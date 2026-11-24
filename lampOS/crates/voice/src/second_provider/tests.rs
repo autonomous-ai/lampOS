@@ -7370,6 +7370,7 @@ async fn told_the_walk_is_under_way_a_made_up_step_is_not_said() {
         on: true,
         updating: None,
         state: None,
+        name_ask: false,
     })
     .unwrap();
     engine.submit(serde_json::from_str(&wire).unwrap());

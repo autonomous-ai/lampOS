@@ -170,7 +170,7 @@ fn idle_start_controls_are_forwarded_on_each_person_turn_without_starting_the_wa
     let mut queue = VecDeque::new();
     let mut told = None;
     for expected_turn in 1..=2 {
-        tell_walk(&mut queue, &mut told, Some(&reply), 7, true, None);
+        tell_walk(&mut queue, &mut told, Some(&reply), 7, true, None, false);
         let Some(ProviderInput::WalkUnderWay {
             request,
             on,
@@ -184,7 +184,7 @@ fn idle_start_controls_are_forwarded_on_each_person_turn_without_starting_the_wa
         assert_eq!(request, expected_turn);
         assert!(!on);
         assert_eq!(sent.as_deref(), Some(&state));
-        tell_walk(&mut queue, &mut told, Some(&reply), 7, true, None);
+        tell_walk(&mut queue, &mut told, Some(&reply), 7, true, None, false);
         assert!(queue.is_empty(), "one update per turn");
         owner.cancel_turn(now(), reply.owner).unwrap();
         reply.owner = owner.admit(now(), AdmittedInput::NewTurn).unwrap();
