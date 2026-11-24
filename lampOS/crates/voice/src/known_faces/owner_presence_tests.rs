@@ -746,7 +746,9 @@ fn default_off_keeps_legacy_owner_removal() {
         let f = Fixture::new();
         f.refresh(json!({"people":["Example Name"]}));
         assert_eq!(owner_now().as_deref(), Some("Example Name"));
-        f.refresh(json!({"people":[]}));
+        // A list the owner is not in is the owner gone; an empty print
+        // store is not, since #8471 (the first builder's 14:01 call).
+        f.refresh(json!({"people":["Someone Else"]}));
         assert_eq!(owner_now(), None);
         assert_eq!(
             std::fs::read_to_string(crate::onboarding::mailbox_of(&f.file)).unwrap(),
