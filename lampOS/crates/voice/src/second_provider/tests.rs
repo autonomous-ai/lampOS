@@ -19,6 +19,7 @@ mod dont_know;
 mod exchange_words;
 mod face_sticky;
 mod forces_past_name;
+mod guest_words;
 mod held_consent;
 mod held_forget;
 mod held_rename;
