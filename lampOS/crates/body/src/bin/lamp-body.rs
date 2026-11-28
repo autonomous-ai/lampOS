@@ -1606,16 +1606,27 @@ impl Hush {
     }
 }
 
-/// `LAMP_BODY_APP_REACH=on` (`body::APP_REACH`).
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn app_reach_on() -> bool {
-    lamp_body::moves::app_reach_from(std::env::var(lamp_body::moves::APP_REACH).ok().as_deref())
-}
-
 /// The base's yaw reach a move is held to: `--reach`'s last number, the
 /// lamp's own; a body started without `--reach` keeps to what it did before
 /// moves were held to the reach: 150 counts.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+/// The three things `LAMP_BODY_APP_REACH` sets in the body, from ONE gate (`moves::app_reach_enabled`: the switch with the map
+/// read and holding, `reach_refuse`): whether the servos' own ranges are read and kept to, whether the app's wide reach is taken
+/// (`Limits::app_reach`), and what a sent move is held to as it is taken. With the switch and no map, all three as with it off
+/// (the reviewer-lead's and Twelve's P1s on #8983). `own`, `app`: `LAMP_BODY_OWN_RANGES` and `LAMP_BODY_APP_REACH` as set.
+fn reach_switches(
+    own: Option<&str>,
+    app: Option<&str>,
+    reach_refuse: bool,
+    yaw_reach: u16,
+) -> (bool, bool, lamp_body::moves::Reach) {
+    (
+        lamp_body::body::own_ranges_enabled(own, app, reach_refuse),
+        lamp_body::moves::app_reach_enabled(app, reach_refuse),
+        lamp_body::moves::admission_reach(app, reach_refuse, yaw_reach),
+    )
+}
+
 fn moves_yaw_reach(reach: Option<[u16; 4]>) -> u16 {
     reach.map_or(lamp_body::moves::YAW_REACH_DEFAULT, |reach| reach[3])
 }
@@ -1885,15 +1896,15 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // Where the head looks as the body applies it, to place a face seen.
     let lease_looked = std::cell::Cell::new([0.0f32; 2]);
     let lease_posed = std::cell::Cell::new(None);
-    // What a move is held to as it is taken: the lamp's own yaw reach, or with
-    // `LAMP_BODY_APP_REACH` the most any lamp may be given (`Reach::ANY`),
-    // the body judging the move against the 90% of its own hardware as it
-    // begins (`body::app_reach_of`).
-    let moves_reach = if app_reach_on() {
-        lamp_body::moves::Reach::ANY
-    } else {
-        lamp_body::moves::Reach::today(moves_yaw_reach(arguments.reach))
-    };
+    // What a move is held to as it is taken: the lamp's own yaw reach, or where the body takes the app's reach (the switch
+    // with the map read and holding) the most any lamp may be given (`Reach::ANY`), the body judging the move against the
+    // 90% of its own hardware and its map as it begins (`moves::admission_reach`).
+    let (own_ranges_on, app_reach_on, moves_reach) = reach_switches(
+        std::env::var(lamp_body::body::OWN_RANGES).ok().as_deref(),
+        std::env::var(lamp_body::moves::APP_REACH).ok().as_deref(),
+        reach_refuse,
+        moves_yaw_reach(arguments.reach),
+    );
     let moves = moves_of(arguments.moves.as_deref(), &moves_reach);
     // `--hold-from` (#2668): a hand on the head from a test input, for
     // tests on a lamp only; what it says this step, for the journal.
@@ -2229,15 +2240,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         move_queue: lamp_body::moves::move_queue_from(
             std::env::var(lamp_body::moves::MOVE_QUEUE).ok().as_deref(),
         ),
-        // The app's reach reads the servos' own ranges, so it turns them on.
-        own_ranges: lamp_body::body::own_ranges_from(
-            std::env::var(lamp_body::body::OWN_RANGES).ok().as_deref(),
-        ) || lamp_body::body::app_reach_from(
-            std::env::var(lamp_body::body::APP_REACH).ok().as_deref(),
-        ),
-        app_reach: lamp_body::body::app_reach_from(
-            std::env::var(lamp_body::body::APP_REACH).ok().as_deref(),
-        ),
+        // The app's reach reads the servos' own ranges, so it turns them on, only where it is taken (the map read and
+        // holding): the switch alone changes nothing (the reviewer-lead's P1 on #8983).
+        own_ranges: own_ranges_on,
+        // #7513's switch-on: the wide reach only behind the map's guard, and only for the joints it holds.
+        app_reach: app_reach_on,
         strain_guard: lamp_body::body::strain_guard_from(
             std::env::var(lamp_body::body::STRAIN_GUARD).ok().as_deref(),
         )
@@ -2259,6 +2266,17 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         }),
         ..limits
     };
+    if lamp_body::body::app_reach_from(std::env::var(lamp_body::body::APP_REACH).ok().as_deref()) {
+        if limits.app_reach {
+            eprintln!(
+                "lamp-body: LAMP_BODY_APP_REACH=on under the reach map: a computer's move may take the shoulder, the elbow and the head's pitch 90% of the hardware's range; the roll and the yaw keep today's reach until the map covers them"
+            );
+        } else {
+            eprintln!(
+                "lamp-body: LAMP_BODY_APP_REACH=on but the reach map is not read and holding (LAMP_BODY_REACH_MAP=on): every joint keeps today's reach"
+            );
+        }
+    }
     if limits.move_queue {
         eprintln!(
             "lamp-body: a computer's move may wait for its own move playing ({}=on)",
@@ -3066,6 +3084,29 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The reviewer-lead's and Twelve's P1s on #8983, at the body's own wiring: on a product lamp with no map file
+    /// (`reach_refuse` false) the switch turns on nothing: no own ranges, no wide reach, a sent move held to today's reach.
+    #[test]
+    fn a_product_lamp_with_the_app_reach_switch_and_no_map_runs_as_before() {
+        use lamp_body::moves::Reach;
+        assert_eq!(
+            reach_switches(None, Some("on"), false, 250),
+            (false, false, Reach::today(250))
+        );
+        assert_eq!(
+            reach_switches(None, None, false, 250),
+            (false, false, Reach::today(250))
+        );
+        assert_eq!(
+            reach_switches(None, Some("on"), true, 250),
+            (true, true, Reach::ANY)
+        );
+        assert_eq!(
+            reach_switches(Some("on"), None, false, 250),
+            (true, false, Reach::today(250))
+        );
+    }
     use lamp_body::gesture::Mood;
 
     #[test]

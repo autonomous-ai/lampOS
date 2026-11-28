@@ -436,6 +436,24 @@ pub const SHADOW_MARGIN: f64 = 48.0;
 /// A pose that went outside is back inside only this many counts farther in, so one riding the edge is said once, not every step.
 pub const HYSTERESIS: f64 = 8.0;
 
+/// Whether the door (lamp-control, which cannot ask the body) finds the map as the body would: [`REACH_MAP`] `on` in its own
+/// environment and the lamp's own map file ([`REACH_MAP_FILE`] or [`REACH_MAP_PATH`], root's and read only, [`read_trusted`]) parsing
+/// and naming this lamp (its host name, the body's `--unit-id %H`). The body's stand check it cannot make; the body's own gate covers it.
+pub fn door_map_guards() -> bool {
+    if mode_from(std::env::var(REACH_MAP).ok().as_deref()) != Mode::On {
+        return false;
+    }
+    let path = std::env::var(REACH_MAP_FILE).unwrap_or_else(|_| REACH_MAP_PATH.to_owned());
+    // The host name as systemd's %H gives it to the body; no /proc (not Linux): no lamp, no map.
+    let Ok(unit) = std::fs::read_to_string("/proc/sys/kernel/hostname") else {
+        return false;
+    };
+    let unit = unit.trim();
+    read_trusted(Path::new(&path), 0)
+        .and_then(|text| ReachMap::parse(&text))
+        .is_ok_and(|map| map.for_unit(unit))
+}
+
 /// What a value of [`REACH_MAP`] asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
