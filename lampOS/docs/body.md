@@ -2438,7 +2438,9 @@ What the body does with the request:
   `dropped: the person is using the lamp`. Paused after a gesture was
   taken, the awake window it opened is given back, so the lamp folds as a
   paused body does: before it began, the gesture is dropped (`dropped:
-  paused`); once it plays, it ends first and the lamp folds after it.
+  paused`); once it plays, the pause ends it there, eased out and said
+  (`ended: paused`), and the lamp folds (the first builder, 29 Nov; it played
+  to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
   outside stands a folded lamp up at any hour. What keeps a sleeping lamp
   down at night is only the Policy's unprompted question ("not late at
@@ -3482,8 +3484,10 @@ it started, and, in a run that will not stand, `asks`.
 **Paused.** Whether or not it publishes, a body that can reach the bus
 reads `lamp/pause` at most once a second ([keeper.md](keeper.md), "Named
 states and the pause"). Paused, every mood is rest and nothing else asked
-of it is taken, and it sees nobody, so a standing lamp folds when its awake
-time runs out even with somebody in front of it; its report says `state`
+of it is taken, and it sees nobody; a gesture or move playing ends eased
+(`ended: paused`) and the awake window is cleared, so a standing lamp folds
+at once, even with somebody in front of it (the first builder's yes of 29 Nov;
+before, it folded only when its awake time ran out); its report says `state`
 `paused`. Nothing kept on the
 topic, or a bus it cannot reach, is not paused.
 

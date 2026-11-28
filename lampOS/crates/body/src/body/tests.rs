@@ -12240,11 +12240,10 @@ fn a_body_with_eyes_says_why_it_does_not_look() {
     assert_eq!(at(15_000), Some("paused"));
 }
 
-/// Paused once the gesture it stood up for plays (the reviewer's 21:50 on
-/// #1080): the gesture plays to its end, and the lamp then folds instead of
-/// staying up, paused, for the rest of a 90 s awake window.
+/// Paused once the gesture it stood up for plays (the reviewer's 21:50 on #1080 had it play to its end, then fold): since the first
+/// builder's yes of 29 Nov (sim-1's pause-gap note on #7814) the pause ends it there, eased and said, and the lamp folds.
 #[test]
-fn a_pause_while_the_gesture_it_stood_up_for_plays_lets_it_end_and_folds() {
+fn a_pause_while_the_gesture_it_stood_up_for_plays_ends_it_and_folds() {
     let pause_at = Duration::from_secs(6);
     let mut asked = false;
     let (report, fates, steps) = skill_run(
@@ -12267,18 +12266,142 @@ fn a_pause_while_the_gesture_it_stood_up_for_plays_lets_it_end_and_folds() {
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.gestures, 1, "{report:?}");
-    assert_eq!(fates, [("nod", "taken: it was folded and stood up for it")]);
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", "ended: paused")
+        ]
+    );
     let nod: Vec<_> = steps.iter().filter(|s| s.2 == Some("nod")).collect();
     assert!(nod[0].0 < pause_at, "{:?}", nod[0].0);
-    let lasted = nod.last().unwrap().0 - nod[0].0;
-    let clip = Duration::from_micros(crate::clips::NOD.duration_us());
-    assert!(lasted + Duration::from_millis(100) >= clip, "{lasted:?}");
+    assert!(
+        nod.last().unwrap().0 < pause_at + Duration::from_millis(100),
+        "it played on past the pause"
+    );
     assert!(nod.iter().all(|s| s.1 == 1.0));
     assert!(
         steps
             .iter()
             .filter(|s| s.0 >= Duration::from_secs(20))
             .all(|s| s.1 == 0.0)
+    );
+}
+
+/// The first builder's yes of 29 Nov to sim-1's pause-gap note on #7814 (lamp-75c9, 01:19: a pause published while a move played, the
+/// move played on to its end and the standing lamp stayed up): a keeper pause ends a gesture already playing, eased out, and says so.
+#[test]
+fn a_keeper_pause_ends_a_playing_gesture_eased_and_says_so() {
+    // Eight seconds of a small sway of the head, from outside: still playing when the pause comes.
+    static LONG: Clip = Clip {
+        name: "long",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let pause_at = Duration::from_secs(9);
+    let mut asked = false;
+    let (report, fates, steps) = skill_run(
+        20,
+        standing(100, 90),
+        gesture_limits(),
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| {
+            if now >= pause_at {
+                return Asked::PAUSED;
+            }
+            let due = !asked && now >= Duration::from_secs(1);
+            asked |= due;
+            Asked {
+                gesture: due.then_some(&LONG),
+                ..Asked::default()
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let first = steps
+        .iter()
+        .find(|s| s.2 == Some("long"))
+        .expect("it played")
+        .0;
+    assert!(first < pause_at, "it began at {first:?}, after the pause");
+    assert!(
+        format!("{fates:?}").contains("ended: paused"),
+        "the pause did not end it: {fates:?}"
+    );
+    let last = steps
+        .iter()
+        .filter(|s| s.2 == Some("long"))
+        .map(|s| s.0)
+        .max()
+        .unwrap();
+    assert!(
+        last < pause_at + Duration::from_millis(500),
+        "it played on to {last:?} past the pause at {pause_at:?}"
+    );
+}
+
+/// The same yes: a keeper pause clears the awake window, so a standing lamp goes to rest (folds) at once, not when its window ends
+/// (before, it stayed up, paused, for up to its 90 s, or presence's 15 min).
+#[test]
+fn a_keeper_pause_folds_a_standing_lamp_at_once_not_when_its_awake_window_ends() {
+    let pause_at = Duration::from_secs(10);
+    // Spoken to from one second to three (the voice listening): up for its 90 s awake window, as 75c9 stood, with no
+    // gesture's window for the pause to give back. The moods are read once a 20 ms step.
+    let mut step = 0u32;
+    let (report, _, steps) = skill_run(
+        24,
+        standing(100, 90),
+        gesture_limits(),
+        |_| {},
+        move || {
+            step += 1;
+            Some(if (50..150).contains(&step) {
+                (Mood::Listening, 100)
+            } else {
+                (Mood::Resting, 0)
+            })
+        },
+        move |now| {
+            if now >= pause_at {
+                return Asked::PAUSED;
+            }
+            Asked::default()
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        steps.iter().any(|s| s.0 < pause_at && s.1 == 1.0),
+        "it never stood before the pause"
+    );
+    // Its fold takes the stand's 4 s; by 4 s more it is down.
+    let late: Vec<_> = steps
+        .iter()
+        .filter(|s| s.0 >= pause_at + Duration::from_secs(8))
+        .collect();
+    assert!(
+        late.iter().all(|s| s.1 == 0.0),
+        "still up {:?} after the pause (stand {})",
+        late[0].0 - pause_at,
+        late[0].1
     );
 }
 
@@ -12291,8 +12414,8 @@ fn shifts_at_rest_and_the_call_are_not_from_outside() {
 }
 
 /// A second gesture taken after the first has ended (fifth's P3 on #1080):
-/// a pause while it plays still gives back the window from before both, so
-/// the lamp folds once it ends instead of staying up for the nod's window.
+/// a pause while it plays still folds the lamp, not after the nod's window;
+/// since the first builder's yes of 29 Nov the pause also ends the shy, eased.
 #[test]
 fn a_pause_during_a_second_gesture_after_the_first_ended_still_folds() {
     let mut asked = (false, false);
@@ -12327,11 +12450,14 @@ fn a_pause_during_a_second_gesture_after_the_first_ended_still_folds() {
         [
             ("nod", "taken: it was folded and stood up for it"),
             ("shy", "taken: it plays"),
+            ("shy", "ended: paused"),
         ]
     );
+    // Since the first builder's yes of 29 Nov the pause ends the shy at once (it played on to its end before).
     let shy: Vec<_> = steps.iter().filter(|s| s.2 == Some("shy")).collect();
     assert!(
-        shy.iter().any(|s| s.0 >= Duration::from_secs(14)),
+        shy.iter()
+            .all(|s| s.0 < Duration::from_secs(14) + Duration::from_millis(100)),
         "{shy:?}"
     );
     assert!(
