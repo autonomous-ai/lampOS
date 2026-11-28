@@ -439,6 +439,12 @@ pub fn gesture_pause_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
+/// `LAMP_BODY_CALLED_LOOKS_ONCE_UP=on` (#8971 piece 3): a call heard on the
+/// way up is listened to once the lamp has stood
+/// (`Limits::called_looks_once_up`). On for the exact value `on` only, read
+/// with [`gesture_pause_from`].
+pub const CALLED_LOOKS_ONCE_UP: &str = "LAMP_BODY_CALLED_LOOKS_ONCE_UP";
+
 /// `LAMP_BODY_OWN_RANGES=on` (#3558): the body reads each joint's own
 /// stored limits at start and bounds the lamp by them (`Limits::own_ranges`).
 pub const OWN_RANGES: &str = "LAMP_BODY_OWN_RANGES";
@@ -1392,6 +1398,8 @@ pub struct Limits {
     /// it is folded is still being listened to once it has stood, so the
     /// gaze turns it to whoever called, and does not lapse while it rises.
     /// Off: listening for a call lasts two seconds from the call, as before.
+    /// [`CALLED_LOOKS_ONCE_UP`]`=on` in the body's environment.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub called_looks_once_up: bool,
     /// Who may ask for a gesture over whom (#940): a gesture asked while
     /// another plays ends it if asked at a higher [`Priority`], easing out

@@ -1913,6 +1913,16 @@ it a call changes nothing the body writes (test
   two seconds a call adds while the voice rests, are left out. Off, as
   before. Test: `with_the_wordless_bar_only_a_sure_hearing_is_a_call`.
 
+- With `LAMP_BODY_CALLED_LOOKS_ONCE_UP=on` (#8971 piece 3), a call taken
+  while the lamp is folded or still rising gets its two seconds of
+  listening again once it has stood (`Limits::called_looks_once_up`).
+  Without it, those two seconds count from the call and run out on the
+  way up (a fold to standing takes about 6 s), so the gaze, which needs the
+  head still before it turns, never turns a lamp called while folded to
+  the person beside it. Off, as before. Test:
+  `called_while_folded_once_up_it_turns_to_whoever_called` (it turns about
+  2.1 s after standing with the switch, never without).
+
 On lamp-52e6 on 2026-10-14, with calls published by hand and nobody in view
 ([verification](verification/look-at-name-lamp-52e6-20261014/)): standing,
 the base began its glance 135 to 204 ms after the call and reached about

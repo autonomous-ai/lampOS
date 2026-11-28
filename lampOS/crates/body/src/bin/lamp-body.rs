@@ -2215,6 +2215,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         rest_glance: arguments.rest_glance,
         pitch_window: arguments.pitch_window.unwrap_or(folded.pitch_window),
         look_at_name: arguments.look_at_name,
+        called_looks_once_up: lamp_body::body::gesture_pause_from(
+            std::env::var(lamp_body::body::CALLED_LOOKS_ONCE_UP)
+                .ok()
+                .as_deref(),
+        ),
         arbitration: arguments.arbitration,
         gesture_pause: lamp_body::body::gesture_pause_from(
             std::env::var(lamp_body::body::GESTURE_PAUSE)

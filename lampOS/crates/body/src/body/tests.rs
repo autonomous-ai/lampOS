@@ -10814,11 +10814,7 @@ fn called_folded_run(called_looks_once_up: bool) -> (u32, Duration, Option<Durat
             steps.push((watched.get(), glimpse.stand, glimpse.goals[2]));
         },
     );
-    let up = steps
-        .iter()
-        .find(|step| step.1 >= 1.0)
-        .expect("it stood")
-        .0;
+    let up = steps.iter().find(|step| step.1 >= 1.0).expect("it stood").0;
     let turned = steps
         .iter()
         .find(|step| step.2 >= 2_015 + 60)
