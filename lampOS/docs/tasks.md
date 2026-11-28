@@ -9036,23 +9036,43 @@ the second route's worker only):
   `lamp-voice: tasks: request N: work A behind work B: told in the hand-over
   (#8966)`. The 20 s line above stays silent for such work.
 - **A repeat joins the waiting work.** A `start_agent_task` while the work
-  this voice handed over last still waits (`queued`, or `working` with
-  `waiting`), read once from the same `work_list` and bound, whose task is
-  the same ask as that work's `words` (`agent_tasks::same_ask`: lower-cased,
-  punctuation dropped, spacing collapsed, and "hey lamp", "lamp", "please",
-  "can you", "could you" left out; then equal), prepares nothing. It is
-  answered `already_waiting` with the work's `work_id`, `label` and
-  `behind` if any, and a `next` telling the model to say it is already
-  waiting and not to call `confirm_agent_task`. The journal says
-  `lamp-voice: tasks: request N: the same ask as waiting work A: nothing
-  prepared (#8966)`. A reworded ask, or one after the work was taken up,
-  is a new task, as before. Nothing handed over: nothing is read.
+  this voice handed over last still waits (`queued`, `working` with
+  `waiting`, or not finished behind earlier unfinished work: lamp-tasks runs
+  one at a time, and OpenClaw direct's queued turn reads `working` with
+  `waiting` false until the watch reads it `starting`), read once from the
+  same `work_list` and bound, that is the same ask (`agent_tasks::same_ask`) prepares nothing. The same ask is
+  decided on word overlap: each line's content words (`agent_tasks::ask_words`,
+  as the #6527 whole-ask check takes them: lower-cased, split at every
+  non-alphanumeric, stemmed, filler and asking words, "lamp" and the
+  agents' names left out), shared words over the smaller line's; when the smaller line has fewer than
+  `agent_tasks::SAME_FEWEST` (4) content words, only the same words count
+  (1, else 0), so "research the history of tea" never joins "... of
+  coffee". It
+  joins when the person's heard words for this request and the heard words
+  kept at the hand-over (those of the request that prepared the work, kept
+  with the work handed over last) overlap at least
+  `agent_tasks::SAME_HEARD` (0.6), or the new task text and the work
+  record's `words` overlap at least `agent_tasks::SAME_TASK` (0.5). On
+  lamp-52e6 the model's second task text was the same 81 bytes with one
+  word of fifteen changed, so exact text never joined. It is answered
+  `already_waiting` with the work's `work_id`, `label` and `behind` if any,
+  and a `next` telling the model to say it is already waiting and not to
+  call `confirm_agent_task`. The journal says `lamp-voice: tasks: request
+  N: the same ask as waiting work A: nothing prepared (#8966)`. Every start
+  that does not join while work is handed over says why, never the words:
+  `lamp-voice: tasks: request N: not the same ask as waiting work A (heard
+  0.40, task 0.20)`, `lamp-voice: tasks: request N: work A not waiting
+  (working)` (taken up, or a state this read does not count as waiting),
+  or `lamp-voice: tasks: request N: no records of work A` (the read refused
+  or unanswered, or the work not listed). Such a start is a new task, as
+  before. Nothing handed over: nothing is read.
 
 Off, both answers are as before and nothing more is read. Tests:
 `agent_tasks::tests::work_handed_over_behind_earlier_work_is_said_so_in_the_hand_over`,
 `agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_unread_or_the_switch_off`,
 `agent_tasks::tests::a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice`,
-`agent_tasks::tests::the_same_ask_is_the_same_words_without_fillers`.
+`agent_tasks::tests::a_start_that_does_not_join_says_why`,
+`agent_tasks::tests::the_same_ask_is_by_shared_content_words`.
 
 ### How the lamp's Harness is (#6061 part B, off unless `LAMP_TASKS_HARNESS_STATUS=on`)
 
