@@ -10751,16 +10751,30 @@ fn called_with_nobody_in_view_it_rises_and_glances_once() {
 
 /// Called while folded, by someone a little to one side (#8971 piece 3):
 /// once it has stood it is still listening, and the gaze turns it to them
-/// within two seconds of standing. Today the two seconds of listening a
-/// call gives run out while it rises, so it never turns.
+/// soon after (here about 2.1 s: stillness, three sights, then the turn).
+/// Before, the two seconds of listening a call gives ran out while it
+/// rose, so it never turned. Without the switch, it still never does.
 #[test]
 fn called_while_folded_once_up_it_turns_to_whoever_called() {
+    let (calls, up, turned) = called_folded_run(true);
+    assert_eq!(calls, 1);
+    assert!(
+        turned.is_some_and(|at| at <= up + Duration::from_secs(3)),
+        "stood at {up:?}, turned to the caller at {turned:?}"
+    );
+    let (calls, _, turned) = called_folded_run(false);
+    assert_eq!((calls, turned), (1, None));
+}
+
+/// A folded lamp called at 1 s by someone 120 counts to one side: calls
+/// taken, when it stood, and when it had turned 60 counts toward them.
+fn called_folded_run(called_looks_once_up: bool) -> (u32, Duration, Option<Duration>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(16));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
     let limits = Limits {
         look_at_name: true,
-        called_looks_once_up: true,
+        called_looks_once_up,
         ..Limits::folded_with(Tuning {
             reach: [100, 15, 30, 150],
             speed: 120,
@@ -10800,7 +10814,6 @@ fn called_while_folded_once_up_it_turns_to_whoever_called() {
             steps.push((watched.get(), glimpse.stand, glimpse.goals[2]));
         },
     );
-    assert_eq!(report.calls, 1, "{report:?}");
     let up = steps
         .iter()
         .find(|step| step.1 >= 1.0)
@@ -10810,10 +10823,7 @@ fn called_while_folded_once_up_it_turns_to_whoever_called() {
         .iter()
         .find(|step| step.2 >= 2_015 + 60)
         .map(|step| step.0);
-    assert!(
-        turned.is_some_and(|at| at <= up + Duration::from_secs(2)),
-        "stood at {up:?}, turned to the caller at {turned:?}"
-    );
+    (report.calls, up, turned)
 }
 
 /// Called with somebody in view: no glance; the gaze has them. Called

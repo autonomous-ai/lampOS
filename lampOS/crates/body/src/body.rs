@@ -7287,6 +7287,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut heard: Option<(Mood, u8, Duration)> = None;
     // Under `Limits::look_at_name`: when the last call was taken.
     let mut called_at: Option<Duration> = None;
+    // Under `Limits::called_looks_once_up`: a call taken before it stood
+    // all the way up, whose listening starts again once it has.
+    let mut called_rising = false;
     // Under `LAMP_NIGHT_STAYS_FOLDED` (#5156, `Asked::night`): asleep for
     // the night while folded, held through Expression's own end of its
     // rest as a line begins; when Expression last said asleep; and whether
@@ -7648,6 +7651,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             awake_until = None;
             pending_window = None;
             called_at = None;
+            called_rising = false;
             if pending.is_some_and(|(clip, _)| !from_outside(clip)) {
                 pending = None;
             }
@@ -7769,6 +7773,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
         {
             called_at = Some(now);
+            called_rising =
+                limits.called_looks_once_up && standing.is_some_and(|up| stand < up.share);
             report.calls += 1;
             // Not over a gesture under way; over shifting at rest, yes.
             if faces_running == 0
@@ -8160,6 +8166,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             if stand > 0.05 {
                 report.stood = true;
+            }
+            // Stood for a call heard on the way up: listened to from here.
+            if called_rising && stand >= up.share {
+                called_at = Some(now);
+                called_rising = false;
             }
             let lift = smooth(stand);
             down_steps = if stand <= 0.0 && stand_velocity == 0.0 {
