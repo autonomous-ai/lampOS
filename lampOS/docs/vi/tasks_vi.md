@@ -4206,7 +4206,10 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
 - **Việc nào.** Giọng nói đọc `tasks_now`, rồi gọi `get_task` cho mọi việc
   đang chạy (`working`, `starting`, `installing`, `needs_input` hoặc
   `unknown`), cùng lúc, không lần lượt từng cái. Bản brief tạo kỹ năng không
-  bao giờ được tính. Một `task` chỉ được tính khi nó là một trong các việc
+  bao giờ được tính. Việc mà `get_task` đọc lỗi cũng không được tính, vì nó
+  có thể là một brief tạo kỹ năng: nó không bao giờ được đưa ra hay bị dừng.
+  Nếu chỉ có việc đó đang chạy, đèn nói "I couldn't stop it just now.", không
+  bao giờ nói "Nothing is running right now." Một `task` chỉ được tính khi nó là một trong các việc
   đang chạy đó: id của một brief tạo kỹ năng, của việc đã xong, hay không
   của việc nào, không dừng gì cả, và model được bảo hỏi về việc đang chạy
   (theo lời trong `which`, nếu lời đó chọn ra được một việc). "Cái đó", hoặc không có từ nội dung nào, nghĩa là việc duy nhất đang

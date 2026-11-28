@@ -279,7 +279,8 @@ fn asks_of(socket: &std::path::Path, ids: &[u64], deadline: Duration) -> BTreeMa
 
 /// The work going now, from the tasks part's `tasks_now` `record`, each
 /// with its ask as `asked_of` gives it. A make handed to the lamp's agent is
-/// not the person's work.
+/// not the person's work. One whose ask could not be read (None) is left
+/// out: it may be a make brief, so it is never offered or stopped.
 pub(crate) fn going_in(record: &Value, asked_of: impl Fn(u64) -> Option<String>) -> Vec<Going> {
     record["tasks"]
         .as_array()
@@ -292,7 +293,7 @@ pub(crate) fn going_in(record: &Value, asked_of: impl Fn(u64) -> Option<String>)
         })
         .filter_map(|task| {
             let id = task["task"].as_u64()?;
-            let asked = asked_of(id).unwrap_or_default();
+            let asked = asked_of(id)?;
             if crate::made_skill::is_brief(&asked) {
                 return None;
             }
@@ -334,8 +335,14 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
         eprintln!("lamp-voice: tasks: request {request}: {STOP} could not read the work going");
         return (told("refused"), true);
     }
-    let asks = asks_of(&socket, &going_ids(&record), left());
+    let ids = going_ids(&record);
+    let asks = asks_of(&socket, &ids, left());
     let going = going_in(&record, |id| asks.get(&id).cloned());
+    // Work going whose ask could not be read: never "nothing is running".
+    if going.is_empty() && ids.iter().any(|id| !asks.contains_key(id)) {
+        eprintln!("lamp-voice: tasks: request {request}: {STOP} could not read the work going");
+        return (told("refused"), true);
+    }
     let which = args.get(WHICH).and_then(Value::as_str);
     let choice = match named {
         Some(id) if going.iter().any(|work| work.id == id) => Choice::One(id),
@@ -971,6 +978,58 @@ mod tests {
         assert_eq!(stop["guard"]["store_id"], "s-by-op");
         assert_eq!(stop["guard"]["revision"], 3);
         assert!(!sent.iter().any(|line| line["op"] == "status"), "{sent:?}");
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// A going task whose `get_task` fails may be a make brief: it is never
+    /// offered or stopped, even named by id. Beside work that reads, the
+    /// person is asked about that; alone, the lamp says it could not stop
+    /// it, never that nothing is running.
+    #[test]
+    fn stop_a_task_whose_ask_cannot_be_read_is_never_offered() {
+        let record = json!({"ok":true,"store_id":"s-by-op","revision":3,"tasks":[
+            {"task":9,"agent":"openclaw","target":"lamp","state":"working"},
+            {"task":7,"agent":"claude","target":"office","state":"working"}]});
+        // Task 9's ask is unreadable (`not_found`); task 7's reads.
+        for named in [json!({"task":9}), json!({})] {
+            let directory = fresh("task-stop-unread-beside");
+            let seen = by_op(
+                &directory,
+                record.clone(),
+                vec![(7, "Fix the parser")],
+                Duration::ZERO,
+                vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+            );
+            let (answered, _) = run(&place(&directory), &named, 8, Duration::from_secs(5));
+            let sent: Vec<Value> = seen.try_iter().map(|(line, _)| line).collect();
+            let stops: Vec<&Value> = sent.iter().filter(|line| line["op"] == "stop").collect();
+            if named.get(TASK).is_some() {
+                assert_eq!(answered["which"], json!(["Fix the parser"]), "{answered}");
+                assert!(stops.is_empty(), "{sent:?}");
+            } else {
+                assert_eq!(answered["stop"], "stopped", "{answered}");
+                assert_eq!(stops.len(), 1, "{sent:?}");
+                assert_eq!(stops[0]["id"], 7);
+            }
+            std::fs::remove_dir_all(&directory).unwrap();
+        }
+        // Only the unreadable one going: not stopped, not "nothing running".
+        let directory = fresh("task-stop-unread-alone");
+        let seen = by_op(&directory, record, vec![], Duration::ZERO, vec![]);
+        let (answered, ok) = run(&place(&directory), &json!({}), 8, Duration::from_secs(5));
+        assert!(ok, "{answered}");
+        assert_eq!(answered["stop"], "refused", "{answered}");
+        assert!(
+            answered["next"]
+                .as_str()
+                .unwrap()
+                .contains(STOP_COULD_NOT_LINE)
+        );
+        let ops: Vec<Value> = seen
+            .try_iter()
+            .map(|(line, _)| line["op"].clone())
+            .collect();
+        assert!(!ops.contains(&json!("stop")), "{ops:?}");
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

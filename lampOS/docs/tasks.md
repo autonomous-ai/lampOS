@@ -8768,7 +8768,10 @@ unchanged: it drops that task, and the model is not called.
 - **Which work.** The voice reads `tasks_now`, then `get_task` for every
   piece of work going (`working`, `starting`, `installing`, `needs_input`
   or `unknown`), all at once, not one after another. A skill's make brief
-  is never counted. A `task` counts only when it is one of that work going:
+  is never counted. Nor is work whose `get_task` fails, since it may be a
+  make brief: it is never offered or stopped. If that is the only work
+  going, the lamp says "I couldn't stop it just now.", never "Nothing is
+  running right now." A `task` counts only when it is one of that work going:
   an id for a make brief, for work already over, or for none at all stops
   nothing, and the model is told to ask about the work that is going (by
   `which`'s words, if they single one out). "That one", or no content words, means the only work going.

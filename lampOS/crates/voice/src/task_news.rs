@@ -6321,4 +6321,49 @@ mod tests {
         assert_eq!(keys, ["s-news-hand:5:hand-over"], "{news:?}");
         std::fs::remove_dir_all(root).unwrap();
     }
+
+    /// A stop this voice asked for and never saw confirmed (kept by
+    /// `task_stop`), then the task really failed: end to end through
+    /// `read_once`, that failure is told; the same kept task that ended
+    /// stopped stays quiet.
+    #[test]
+    fn stop_news_tells_a_failure_after_an_unconfirmed_stop() {
+        let root =
+            std::env::temp_dir().join(format!("task-news-stop-failed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        crate::task_stop::keep_stopped("s-news-unconfirmed", 6);
+        crate::task_stop::keep_stopped("s-news-unconfirmed", 7);
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-unconfirmed","items":[
+                        {"id":6,"observations":1},
+                        {"id":7,"observations":1}]}),
+                    ("get_task", Some(6)) => {
+                        task("claude", json!([seen(6, "failed", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(7)) => {
+                        task("codex", json!([seen(7, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_observation", Some(6)) => json!({"ok":true,"data":{"state":"failed",
+                        "answer":"I could not reach the repository.","truncated":false}}),
+                    ("get_observation", Some(7)) => json!({"ok":true,"data":{"state":"stopped",
+                        "answer":"","truncated":false}}),
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-unconfirmed:6:6"], "{news:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

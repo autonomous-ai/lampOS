@@ -5145,6 +5145,30 @@ mod tests {
         assert!(lamp.fake.aborted().is_empty());
     }
 
+    /// A task for the lamp's own agent still being created by Harness
+    /// (`Pending`, no direct session yet): never "on your computer", and
+    /// never "finished". It is `cannot_stop`, nothing sent, the store as it
+    /// was.
+    #[test]
+    fn a_stop_of_a_pending_lamp_task_cannot_stop() {
+        let (mut engine, id) = lamp_launched(
+            EngineKind::Openclaw,
+            10,
+            LaunchOutcome::Pending {
+                creation_id: "creation-key-00000001".into(),
+            },
+        );
+        assert_eq!(dispatch(&engine, id), DispatchState::Pending);
+        crate::direct::set_test_lamp(None);
+        let revision = engine.revision();
+        assert_eq!(
+            stop_word(&stop(&mut engine, id, 20).unwrap()),
+            "cannot_stop"
+        );
+        assert_eq!(engine.revision(), revision);
+        assert_eq!(dispatch(&engine, id), DispatchState::Pending);
+    }
+
     #[test]
     fn pending_creation_is_unresolved_and_cannot_be_observed_by_name() {
         let (mut engine, _) = opened();
@@ -5209,6 +5233,21 @@ mod tests {
 
     /// #6577: a task handed to the lamp's own `engine`, accepted at `at`.
     fn lamp_accepted(engine_kind: EngineKind, at: u64) -> (Engine<Memory>, u64) {
+        lamp_launched(
+            engine_kind,
+            at,
+            LaunchOutcome::Created {
+                agent_id: AGENT.into(),
+            },
+        )
+    }
+
+    /// A task for the lamp's own agent, its launch finished with `outcome`.
+    fn lamp_launched(
+        engine_kind: EngineKind,
+        at: u64,
+        outcome: LaunchOutcome,
+    ) -> (Engine<Memory>, u64) {
         let targets = BTreeMap::from([(
             crate::runtime::LAMP_TARGET.to_owned(),
             Target {
@@ -5237,15 +5276,7 @@ mod tests {
             engine.begin_launch(&clock(at)).unwrap().unwrap().task_id,
             id
         );
-        engine
-            .finish_launch(
-                id,
-                LaunchOutcome::Created {
-                    agent_id: AGENT.into(),
-                },
-                &clock(at),
-            )
-            .unwrap();
+        engine.finish_launch(id, outcome, &clock(at)).unwrap();
         (engine, id)
     }
 
