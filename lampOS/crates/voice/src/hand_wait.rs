@@ -648,7 +648,7 @@ mod tests {
     fn the_hand_over_starts_the_look_with_no_start_in_the_coordinator() {
         let tasks = include_str!("agent_tasks.rs");
         let handed = tasks
-            .find("handed_over(&pending.id.to_string(), &label_of(&pending.text));")
+            .find("heard_words(pending.request, pending.heard),\n                        );")
             .unwrap();
         let watched = tasks
             .find("crate::hand_wait::watch(")
