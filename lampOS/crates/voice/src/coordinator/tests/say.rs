@@ -1054,6 +1054,13 @@ fn a_skill_sound_played_to_its_end_is_spoken() {
         reply.as_ref().unwrap().notice.origin(),
         SpeechOrigin::SkillSound
     );
+    // An app's sound is admitted as an app's, not the lamp's own (#8988).
+    let admitted = trace
+        .iter()
+        .find(|row| row["kind"] == "input_admitted")
+        .expect("its own turn");
+    assert_eq!(admitted["admission_basis"], "skill_sound");
+    assert_eq!(admitted["origin"], "app", "{admitted}");
     assert!(matches!(answered.try_recv(), Ok(Answer::Begun(_))));
     let mut played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
     assert!(played.last.end_of_speech);
@@ -1391,6 +1398,13 @@ fn an_exact_lines_event_carries_its_text() {
         .find(|row| row["kind"] == "exact_line")
         .expect("an exact_line event");
     assert_eq!(row["text"], line, "{row}");
+    // A computer's or an app's exact say is admitted as an app's (#8988).
+    let admitted = trace
+        .iter()
+        .find(|row| row["kind"] == "input_admitted")
+        .expect("its own turn");
+    assert_eq!(admitted["admission_basis"], "exact_line");
+    assert_eq!(admitted["origin"], "app", "{admitted}");
 }
 
 /// lamp-75c9, 2 Nov, 19:15: in a busy office the voice hears speech most of
