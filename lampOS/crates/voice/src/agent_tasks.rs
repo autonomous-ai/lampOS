@@ -5557,6 +5557,7 @@ fn run_for_asked(
                     request,
                     task,
                     heard_words(request, heard).as_deref(),
+                    &asked_to(who, session),
                     left(),
                 )
             {
@@ -5935,6 +5936,7 @@ fn run_for_asked(
                             &pending.id.to_string(),
                             &label_of(&pending.text),
                             heard_words(pending.request, pending.heard),
+                            asked_to(pending.who, pending.session.as_deref()),
                         );
                         // One line if it still waits for its agent after
                         // 20 s, on a cold session (#8445); asked by voice only.
@@ -6668,7 +6670,7 @@ const LOST_AFTER_RESTART: &str = "The lamp lost track of this piece of work's st
 /// it is the work the voice handed over last and still within
 /// [`OPEN_WORK_WITHIN`] (#7930, [`LOST_AFTER_RESTART`]); none otherwise.
 fn lost_after_restart(id: &str) -> Option<Value> {
-    let (handed, label, at, _) = handed()?;
+    let (handed, label, at, ..) = handed()?;
     (handed == id && at.elapsed() <= OPEN_WORK_WITHIN).then(
         || json!({"work_id": id, "label": label, "lost_track": true, "next": format!("{LOST_AFTER_RESTART} {LABEL_QUOTED}")}),
     )
@@ -6802,10 +6804,11 @@ fn about_work(
 }
 
 /// The work the voice handed over last (#7930): its work id, its label,
-/// when, and the words the person said to ask it (#8966, for
-/// [`same_ask_waiting`]), for [`open_work_note`]. A test reads only what
-/// its own thread handed over ([`HANDED_IN_TEST`]).
-type Handed = (String, String, Instant, Option<String>);
+/// when, and the words the person said to ask it and who it went to
+/// ([`asked_to`]) (#8966, for [`same_ask_waiting`]), for
+/// [`open_work_note`]. A test reads only what its own thread handed over
+/// ([`HANDED_IN_TEST`]).
+type Handed = (String, String, Instant, Option<String>, String);
 
 #[cfg(not(test))]
 static HANDED: Mutex<Option<Handed>> = Mutex::new(None);
@@ -6835,17 +6838,24 @@ fn set_handed(to: Option<Handed>) {
 }
 
 /// Work `id`, labelled `label`, was just handed over (#7930), asked in
-/// the person's `heard` words if any (#8966): the next turns are told it
-/// while it is open ([`open_work_note`]).
-pub(crate) fn handed_over(id: &str, label: &str, heard: Option<String>) {
+/// the person's `heard` words if any, `to` whom ([`asked_to`], #8966):
+/// the next turns are told it while it is open ([`open_work_note`]).
+pub(crate) fn handed_over(id: &str, label: &str, heard: Option<String>, to: String) {
     if work_id_fits(id) {
         set_handed(Some((
             id.to_owned(),
             label.to_owned(),
             Instant::now(),
             heard,
+            to,
         )));
     }
+}
+
+/// Who work goes to, `who` and the `session` named if any, as one key
+/// (#8966): a repeat for another agent or session never joins.
+fn asked_to(who: &str, session: Option<&str>) -> String {
+    format!("{who}\n{}", session.unwrap_or_default())
 }
 
 /// Whether work `id` is the work this voice handed over last (#8445,
@@ -6943,7 +6953,8 @@ fn behind_next(behind: &str) -> String {
 }
 
 /// The answer to a [`START`] of `task`, asked in the person's `heard`
-/// words if any, when it is the same ask ([`same_ask`]) as the work this
+/// words if any `to` whom ([`asked_to`]), when it goes to the same agent
+/// and session and is the same ask ([`same_ask`]) as the work this
 /// voice handed over last and that work still waits for its agent
 /// (`hand_wait::still_waits`), read once within `deadline` (#8966):
 /// nothing is prepared, and the model is told it is already waiting,
@@ -6956,9 +6967,18 @@ fn same_ask_waiting(
     request: u64,
     task: &str,
     heard: Option<&str>,
+    to: &str,
     deadline: Duration,
 ) -> Option<Value> {
-    let (id, label, _, kept) = handed()?;
+    let (id, label, _, kept, handed_to) = handed()?;
+    // Another agent or session (Fifth's P2 on #8974: agent names are no
+    // ask words): a new task, with no I/O.
+    if to != handed_to {
+        eprintln!(
+            "lamp-voice: tasks: request {request}: not the same agent or session as waiting work {id} (#8966)"
+        );
+        return None;
+    }
     let works = work_records(&place.directory, OPEN_WORK_DEADLINE.min(deadline));
     if let Err(why) = joins(request, &id, works.as_deref(), task, heard, kept.as_deref()) {
         eprintln!("{why}");
@@ -7031,47 +7051,30 @@ fn joins(
     Ok(())
 }
 
-// ponytail: fixed overlap of stemmed content words, no synonyms; the knobs
-// are the two thresholds and the fewest words below.
-/// The heard words' [`overlap`] at or past which a repeat is the same ask
-/// (#8966): the person says it again much as before.
-const SAME_HEARD: f64 = 0.6;
-/// The task texts' [`overlap`] at or past which a repeat is the same ask
-/// (#8966: lamp-52e6, the model's second task text one word of fifteen
-/// apart from the first).
-const SAME_TASK: f64 = 0.5;
-/// The fewest content words the smaller line has for [`overlap`] to be a
-/// share (#8966); below it, only the same words are the same ask, so
-/// "research the history of tea" never joins "... of coffee".
-const SAME_FEWEST: usize = 4;
-
-/// The content words ([`ask_words`]) two lines share, over the smaller
-/// line's (#8966): 0 when either has none. Under [`SAME_FEWEST`] words,
-/// 1 for the same words and 0 for any other.
+// ponytail: the same stemmed content words, no synonyms: a repeat in
+// other words is queued again, never lost.
+/// The content words ([`ask_words`]) two lines share, over the larger
+/// line's (#8966): 1 for the same words, 0 when either has none.
 fn overlap(one: &str, other: &str) -> f64 {
     let (one, other) = (ask_words(one, false), ask_words(other, false));
-    let smaller = one.len().min(other.len());
-    if smaller == 0 {
+    let larger = one.len().max(other.len());
+    if one.is_empty() || other.is_empty() {
         return 0.0;
     }
     let shared = one
         .iter()
         .filter(|(word, _)| other.iter().any(|(seen, _)| seen == word))
         .count();
-    if smaller < SAME_FEWEST {
-        return if shared == one.len() && shared == other.len() {
-            1.0
-        } else {
-            0.0
-        };
-    }
-    shared as f64 / smaller as f64
+    shared as f64 / larger as f64
 }
 
-/// Whether a repeat is the same ask as the waiting work (#8966), by its
-/// heard words' and its task text's [`overlap`] with that work's.
+/// Whether a repeat is the same ask as the waiting work (#8966): its
+/// heard words or its task text have the same content words as that
+/// work's ([`overlap`] 1). One word apart is another ask (Fifth's P2 on
+/// #8974: hotels or restaurants in Paris), so a reworded task text joins
+/// only by the person's words said again.
 fn same_ask(by_heard: f64, by_task: f64) -> bool {
-    by_heard >= SAME_HEARD || by_task >= SAME_TASK
+    by_heard >= 1.0 || by_task >= 1.0
 }
 
 /// A one-line note for a turn while the work the voice handed over last is
@@ -7116,7 +7119,7 @@ fn open_work_note_logged(
     request: u64,
     log: &mut dyn FnMut(String),
 ) -> Option<String> {
-    let (id, label, at, _) = handed()?;
+    let (id, label, at, ..) = handed()?;
     if at.elapsed() > OPEN_WORK_WITHIN {
         forget_handed(&id);
         return None;
@@ -11138,7 +11141,7 @@ pub(crate) mod tests {
             "nothing asked with nothing handed over"
         );
 
-        super::handed_over("w3", "Water the garden plants", None);
+        super::handed_over("w3", "Water the garden plants", None, String::new());
         assert!(work_handed());
         let note = open_work_note(&place, &told_file, PEER_WAIT, 5).unwrap();
         assert_eq!(seen.recv().unwrap(), json!({"op":"work","id":"w3"}));
@@ -11170,7 +11173,7 @@ pub(crate) mod tests {
             vec![("request.sock", json!({"ok":true}))],
             false,
         );
-        super::handed_over("w3", "Water the plants", None);
+        super::handed_over("w3", "Water the plants", None, String::new());
         assert_eq!(
             open_work_note(
                 &serving_place(&directory),
@@ -11206,7 +11209,7 @@ pub(crate) mod tests {
             lines.push(line)
         });
         assert!(lines.is_empty(), "{lines:?}");
-        super::handed_over("w3", "Water the plants", None);
+        super::handed_over("w3", "Water the plants", None, String::new());
         for _ in 0..2 {
             let _ = open_work_note_logged(&place, &told_file, PEER_WAIT, 7, &mut |line| {
                 lines.push(line)
@@ -11249,7 +11252,7 @@ pub(crate) mod tests {
             true,
         );
         let place = serving_place(&directory);
-        super::handed_over("w3", "Water the garden plants", None);
+        super::handed_over("w3", "Water the garden plants", None, String::new());
         let note = open_work_note(&place, &told_file, PEER_WAIT, 5).unwrap();
         assert_eq!(seen.recv().unwrap(), json!({"op":"work","id":"w3"}));
         assert!(note.contains("(work_id \"w3\")"), "{note}");
@@ -11411,7 +11414,7 @@ pub(crate) mod tests {
             ],
             true,
         );
-        super::handed_over("w3", "Water the garden plants", None);
+        super::handed_over("w3", "Water the garden plants", None, String::new());
         let owners = ["p-owner".to_owned()];
         let told = forget_sessions_if(
             &directory,
@@ -11448,7 +11451,7 @@ pub(crate) mod tests {
             true,
         );
         let place = serving_place(&directory);
-        super::handed_over("w3", "Water the garden plants", None);
+        super::handed_over("w3", "Water the garden plants", None, String::new());
         for _ in 0..2 {
             let note = open_work_note(&place, &directory.join("told.json"), PEER_WAIT, 5)
                 .expect("told while busy");
@@ -11479,6 +11482,7 @@ pub(crate) mod tests {
             "Water the garden plants".into(),
             long_ago,
             None,
+            String::new(),
         )));
         let (told, _) = checking(&serving_place(&directory), json!({"task":"w3"}));
         assert_eq!(told["none"], true, "{told}");
@@ -15104,7 +15108,12 @@ pub(crate) mod tests {
                 .collect(),
             true,
         );
-        super::handed_over("86", &label_of(FIRST_ASK), Some(FIRST_HEARD.to_owned()));
+        super::handed_over(
+            "86",
+            &label_of(FIRST_ASK),
+            Some(FIRST_HEARD.to_owned()),
+            asked_to(CLAUDE_CODE, None),
+        );
         let call = ToolCall {
             id: "c".into(),
             name: START.into(),
@@ -15133,10 +15142,11 @@ pub(crate) mod tests {
 
     /// #8966 (lamp-52e6: the same ask said again while work 92 waited made
     /// work 93, the model's task text one word of fifteen apart, the 4th):
-    /// a repeat of the work handed over last, still waiting, by its task
-    /// text or by the person's words, prepares nothing and is told it is
-    /// already waiting, behind which work; another ask, work taken up,
-    /// records unread, or the switch off: a new task.
+    /// a repeat of the work handed over last, still waiting, for the same
+    /// agent, by its task text or by the person's words, prepares nothing
+    /// and is told it is already waiting, behind which work; another ask
+    /// (one word apart too), another agent, work taken up, records
+    /// unread, or the switch off: a new task.
     #[test]
     fn a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice() {
         let status =
@@ -15153,9 +15163,19 @@ pub(crate) mod tests {
             assert!(told.get("prepared").is_none(), "{told}");
             assert_eq!(ops, ["work_list"]);
         };
-        // The task text reworded at its 4th word, as on lamp-52e6.
+        // The same task text.
+        let (told, ops) = started_again("same", true, FIRST_ASK, None, vec![works("queued")]);
+        joined(&told, &ops);
+        // The task text reworded at its 4th word, as on lamp-52e6, the
+        // person's words the same clip again.
         let reworded = "Look up tea origins in China and Japan and write a short summary for me";
-        let (told, ops) = started_again("waiting", true, reworded, None, vec![works("queued")]);
+        let (told, ops) = started_again(
+            "waiting",
+            true,
+            reworded,
+            Some(FIRST_HEARD),
+            vec![works("queued")],
+        );
         joined(&told, &ops);
         // Said again in other words, the task text further apart.
         let (told, ops) = started_again(
@@ -15168,7 +15188,7 @@ pub(crate) mod tests {
         joined(&told, &ops);
         // Read `working` with `waiting` false behind work 85 still under
         // way (OpenClaw direct before the watch reads it `starting`).
-        let (told, ops) = started_again("behind", true, reworded, None, vec![works("working")]);
+        let (told, ops) = started_again("behind", true, FIRST_ASK, None, vec![works("working")]);
         joined(&told, &ops);
         let new_task = |tag: &str, task: &str, heard, first: Value| {
             let (told, ops) = started_again(
@@ -15184,23 +15204,53 @@ pub(crate) mod tests {
         // Another ask sharing a word or two, while the first waits.
         let laptops = "Look up the best laptops for coding";
         new_task("another", laptops, Some(laptops), works("queued"));
+        // One word apart, by task text alone (the model's words, not the
+        // person's): another ask may differ by one word only.
+        new_task("one-word", reworded, None, works("queued"));
         // Taken up by its agent, nothing ahead of it.
         let taken_up = json!({"ok":true,"works":[
             work_listed("86", "working", 2_000, FIRST_ASK),
             work_listed("85", "done", 1_000, "Compare three laptops"),
         ]});
-        new_task("taken-up", reworded, None, taken_up);
+        new_task("taken-up", FIRST_ASK, None, taken_up);
         // The records unread.
         new_task(
             "unread",
-            reworded,
+            FIRST_ASK,
             None,
             json!({"ok":false,"error":"bad_request"}),
         );
         // The switch off: as before, nothing read.
-        let (told, ops) = started_again("off", false, reworded, None, vec![status, prepared]);
+        let (told, ops) = started_again("off", false, FIRST_ASK, None, vec![status, prepared]);
         assert!(told["prepared"] == json!(true), "{told}");
         assert_eq!(ops, ["status", "prepare"]);
+    }
+
+    /// #8966 (Fifth's P2 on #8974: agent names are no ask words): the same
+    /// words for another agent or session never join, and nothing is read.
+    #[test]
+    fn the_same_words_for_another_agent_or_session_do_not_join() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory = std::env::temp_dir().join(format!("agent-tasks-to-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let works = json!({"ok":true,"works":waiting_works("queued")});
+        let seen = tasks_part_with(&directory, vec![("request.sock", works)], true);
+        let place = place(&directory, false);
+        let to_claude = asked_to(CLAUDE_CODE, None);
+        let deadline = Duration::from_secs(1);
+        for handed_to in [asked_to("Codex", None), asked_to(CLAUDE_CODE, Some("site"))] {
+            super::handed_over("86", &label_of(FIRST_ASK), None, handed_to);
+            assert!(same_ask_waiting(&place, 9, FIRST_ASK, None, &to_claude, deadline).is_none());
+        }
+        assert_eq!(seen.try_iter().count(), 0, "nothing read");
+        // The same agent and session: joined, as the records say.
+        super::handed_over("86", &label_of(FIRST_ASK), None, to_claude.clone());
+        assert!(same_ask_waiting(&place, 9, FIRST_ASK, None, &to_claude, deadline).is_some());
+        set_handed(None);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     /// #8966: every start that does not join waiting work journals why,
@@ -15225,7 +15275,7 @@ pub(crate) mod tests {
         };
         assert_eq!(
             tea_coffee("Research the history of tea", "Research the history of coffee"),
-            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard 0.00, task 0.00)".to_owned())
+            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard 0.67, task 0.67)".to_owned())
         );
         // Behind earlier work still under way, read `working` with
         // `waiting` false (OpenClaw direct before the watch reads it): it
@@ -15235,7 +15285,7 @@ pub(crate) mod tests {
         behind[1] = work_listed("85", "done", 1_000, "Compare three laptops");
         assert_eq!(
             why(Some(&queued), "Look up the best laptops for coding", None),
-            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard 0.00, task 0.40)".to_owned())
+            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard 0.00, task 0.22)".to_owned())
         );
         assert_eq!(
             why(Some(&behind), FIRST_ASK, None),
@@ -15246,8 +15296,8 @@ pub(crate) mod tests {
         assert_eq!(why(Some(&queued[1..]), FIRST_ASK, None), no_records);
     }
 
-    /// #8966: content words shared over the smaller line's, fillers and
-    /// punctuation dropped; the same ask at or past the thresholds.
+    /// #8966: content words shared over the larger line's, fillers and
+    /// punctuation dropped; the same ask only for the same words.
     #[test]
     fn the_same_ask_is_by_shared_content_words() {
         assert_eq!(
@@ -15260,15 +15310,15 @@ pub(crate) mod tests {
         assert_eq!(overlap("Can you write hello.txt", "write hello txt"), 1.0);
         let tea = "Research the history of tea";
         assert!((overlap(tea, "Research tea's history") - 1.0).abs() < 1e-9);
-        // Short asks: only the same words.
-        assert_eq!(overlap(tea, "Look into where tea comes from"), 0.0);
-        assert_eq!(overlap(tea, "Research the history of coffee"), 0.0);
-        assert_eq!(
+        // Short asks: one word apart is another ask.
+        let coffee = "Research the history of coffee";
+        assert!(!same_ask(overlap(tea, coffee), overlap(tea, coffee)));
+        assert!(overlap(tea, "Look into where tea comes from") < 1.0);
+        assert!(
             overlap(
                 "Hey Lamp, research the history of tea",
                 "Lamp, research the history of coffee"
-            ),
-            0.0
+            ) < 1.0
         );
         assert!(
             (overlap(
@@ -15280,8 +15330,16 @@ pub(crate) mod tests {
         );
         assert_eq!(overlap("please", "lamp"), 0.0);
         assert_eq!(overlap(tea, ""), 0.0);
-        assert!(same_ask(0.6, 0.0) && same_ask(0.0, 0.5));
-        assert!(!same_ask(0.59, 0.49));
+        // Fifth's P2 on #8974: one word of five apart is another ask.
+        let hotels = "Research the best hotels in Paris for families";
+        let restaurants = "Research the best restaurants in Paris for families";
+        assert!(overlap(hotels, restaurants) < 1.0);
+        assert!(!same_ask(
+            overlap(hotels, restaurants),
+            overlap(hotels, restaurants)
+        ));
+        assert!(same_ask(1.0, 0.0) && same_ask(0.0, 1.0));
+        assert!(!same_ask(0.99, 0.99));
     }
 
     /// #8556 (lamp-06c1, 25 Nov, build 15903): the rain ask's read-back
@@ -18091,7 +18149,12 @@ pub(crate) mod tests {
         let _thread = crate::provider_worker::tests::one_thread();
         *PENDING.lock().unwrap() = None;
         decided_here();
-        super::handed_over("39", "look up the tallest mountains in America", None);
+        super::handed_over(
+            "39",
+            "look up the tallest mountains in America",
+            None,
+            String::new(),
+        );
         let directory =
             std::env::temp_dir().join(format!("agent-tasks-yes-start-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);

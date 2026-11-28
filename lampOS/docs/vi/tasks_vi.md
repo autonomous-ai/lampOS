@@ -4187,26 +4187,29 @@ tuyến thứ hai):
   `waiting`, hoặc chưa xong và đứng sau việc trước chưa xong: lamp-tasks
   chạy từng việc một, và lượt OpenClaw direct đang xếp hàng đọc `working`
   với `waiting` false cho tới khi watch đọc nó là `starting`), đọc một lần
-  từ cùng `work_list` và giới hạn đó, mà là cùng
-  một lời nhờ (`agent_tasks::same_ask`) thì không chuẩn bị gì. Cùng một lời
-  nhờ được quyết bằng độ trùng từ: các từ nội dung của mỗi câu
-  (`agent_tasks::ask_words`, như kiểm tra whole-ask của #6527 lấy: viết
-  thường, tách ở mọi ký tự không phải chữ hoặc số, lấy gốc từ, bỏ từ đệm và
-  từ nhờ, "lamp" và tên các agent), số từ chung chia cho số từ của câu ít từ
-  hơn; khi câu ít từ hơn có dưới `agent_tasks::SAME_FEWEST` (4) từ nội
-  dung, chỉ tính khi các từ y hệt nhau (1, không thì 0), nên "research the
-  history of tea" không bao giờ nhập vào "... of coffee". Nhập vào khi lời người dùng nghe được của request này và lời nghe
-  được giữ lúc giao (của request đã chuẩn bị việc đó, giữ cùng việc giao gần
-  nhất) trùng ít nhất `agent_tasks::SAME_HEARD` (0.6), hoặc task mới và
-  `words` trong bản ghi của việc trùng ít nhất `agent_tasks::SAME_TASK`
-  (0.5). Trên lamp-52e6, task lần hai của model vẫn 81 byte nhưng đổi một từ
-  trong mười lăm, nên so nguyên văn không bao giờ nhập. Câu trả lời là
+  từ cùng `work_list` và giới hạn đó, cho cùng agent và session
+  (`agent_tasks::asked_to`, giữ cùng việc giao gần nhất; tên agent không
+  phải từ nhờ, nên "ask Codex to ..." khi việc của Claude Code đang chờ là
+  việc mới, có ghi journal và không đọc gì), mà là cùng một lời nhờ
+  (`agent_tasks::same_ask`) thì không chuẩn bị gì. Cùng một lời nhờ là cùng
+  các từ nội dung (`agent_tasks::ask_words`, như kiểm tra whole-ask của
+  #6527 lấy: viết thường, tách ở mọi ký tự không phải chữ hoặc số, lấy gốc
+  từ, bỏ từ đệm và từ nhờ, "lamp" và tên các agent): giữa lời người dùng
+  nghe được của request này và lời nghe được giữ lúc giao (của request đã
+  chuẩn bị việc đó), hoặc giữa task mới và `words` trong bản ghi của việc.
+  Lệch một từ là lời nhờ khác ("the best hotels in Paris" và "the best
+  restaurants in Paris"), không bao giờ nhập, nên không bao giờ bị mất; lặp
+  lại bằng lời khác thì xếp hàng lần nữa. Trên lamp-52e6, task lần hai của
+  model vẫn 81 byte nhưng đổi một từ trong mười lăm, còn lời người dùng là
+  cùng một clip: nhập theo lời nghe được. Journal ghi từng độ trùng, số từ
+  chung chia cho số từ của câu nhiều từ hơn. Câu trả lời là
   `already_waiting` cùng `work_id`, `label` của việc và `behind` nếu có, và
   một `next` bảo model nói là việc đã đang chờ và không gọi
   `confirm_agent_task`. Journal ghi `lamp-voice: tasks: request N: the same
   ask as waiting work A: nothing prepared (#8966)`. Mỗi lần start không nhập
   trong lúc có việc đã giao đều ghi lý do, không bao giờ ghi lời:
-  `lamp-voice: tasks: request N: not the same ask as waiting work A (heard
+  `lamp-voice: tasks: request N: not the same agent or session as waiting
+  work A (#8966)`, `lamp-voice: tasks: request N: not the same ask as waiting work A (heard
   0.40, task 0.20)`, `lamp-voice: tasks: request N: work A not waiting
   (working)` (đã được nhận, hoặc một trạng thái lần đọc này không tính là
   chờ), hoặc `lamp-voice: tasks: request N: no records of work A` (lần đọc
@@ -4218,6 +4221,7 @@ Khi tắt, cả hai câu trả lời như trước và không đọc gì thêm. 
 `agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_unread_or_the_switch_off`,
 `agent_tasks::tests::a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice`,
 `agent_tasks::tests::a_start_that_does_not_join_says_why`,
+`agent_tasks::tests::the_same_words_for_another_agent_or_session_do_not_join`,
 `agent_tasks::tests::the_same_ask_is_by_shared_content_words`.
 
 ## Harness của đèn đang thế nào (#6061 phần B, tắt trừ khi `LAMP_TASKS_HARNESS_STATUS=on`)
