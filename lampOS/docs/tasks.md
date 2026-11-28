@@ -6974,8 +6974,8 @@ session's readiness. Not yet on a lamp: the whole path (no Hermes lamp row).
 
 The voice's "stop that task" is the tasks part's `stop` op:
 `{"op":"stop","guard":<guard>,"id":<task id>}`, guarded as `cancel` (the
-store's id, a revision, a fresh request id), on the request socket or the
-voice's. Unlike every other mutation, its revision may be stale: a running
+store's id, a revision, a fresh request id), on the voice's socket only
+(below). Unlike every other mutation, its revision may be stale: a running
 direct task's looks and progress move the revision on every few seconds, so
 the guard the voice read a moment before is often old by the time it stops.
 A stop names its task by id and means the same whatever changed meanwhile,
@@ -7003,15 +7003,39 @@ The wait for the engine's confirmation is bounded by
 `direct::STOP_CONFIRM_MOST` (30 s). If the gateway refuses the abort (its
 link broke), the stop answers `unconfirmed` at once and the turn is no longer
 the person's to stop: a later abort of its own ends it `direct::End::Aborted`,
-told as any other end, never as the person's stop. The store answers at once that the task
+told as any other end, never as the person's stop. A wait that only runs out
+keeps the abort the person's. A confirmation that lands later, or while
+another stop of the same turn still waits, ends it `direct::End::Stopped`
+(`stopped_by_person`), never `Aborted` (the Reviewer-lead's P3 2 on #8996).
+The store answers at once that the task
 is the direct session's (`stopping`, never seen by the voice); the service's
 owner then hands the stop to a thread of its own (`direct::stop_finish`), so
-the store, its other requests and the direct session's pump never wait for
-it. `Direct::stop` sends the abort on its own thread too and waits on the
-session's turns without holding the session or any lock, at most the bound,
-for the run's end. The request socket gives a `stop` up to
-`runtime::STOP_REQUEST_DEADLINE` (32 s) instead of the usual 1.1 s, so a
-client of `stop` must wait that long.
+the store and the direct session's pump never wait for it. One stop per task
+is under way: another of the same task meanwhile answers `unconfirmed` at
+once, with no thread or abort of its own. `Direct::stop` sends the abort on
+its own thread too and waits on the session's turns without holding the
+session or any lock, at most the bound, for the run's end. The socket gives a
+`stop` up to `runtime::STOP_REQUEST_DEADLINE` (32 s) instead of the usual
+1.1 s, so a client of `stop` must wait that long. That wait never holds one of
+the socket's `runtime::WORKERS` (4): the stop's reply is awaited and written on
+a thread of its own, so the worker serves the next client at once, and other
+requests (`tasks_now`, `status`, `confirm`, `claim_speech`) never wait behind
+a stop. At most `runtime::MOST_STOP_REPLIES` (4) stop replies are awaited at
+once; past that a stop is refused `busy` at once (the Reviewer-lead's P2 on
+#8996).
+
+`stop` is a trusted op: only the voice's socket (`voice.sock`) takes it. The
+request socket refuses it `untrusted`, so no other client there, the model's
+Actions among them, can abort running work (the Reviewer-lead's P3 3 on
+#8996).
+
+A stop of a task the person's stop already ended answers `stopped`. So the
+same stop asked again after its answer timed out (the voice asks again while
+the store is not sure) is told what it did, never `not_running` (the
+Reviewer-lead's P3 1 on #8996). A direct stop's answer comes from its own
+thread and is never kept as the store's receipt, so it is read from the task:
+its end in the direct session (`direct::End::Stopped`), or its observation
+`stopped` with `stopped_by_person`.
 
 A stop racing the run's own end leaves one end only: the first end the run
 gets is kept (`run.end` is set once). When the abort is confirmed first, the
@@ -7036,7 +7060,8 @@ Tests: `direct::tests::{a_person_stops_a_running_turn_and_the_kept_session_stays
 a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound,
 a_stop_racing_the_runs_own_end_leaves_one_end,
 a_turn_stopped_before_it_is_handed_over_is_never_sent,
-a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines}` (each for
+a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines,
+a_late_confirmation_after_a_stop_that_timed_out_is_the_persons}` (each for
 OpenClaw and Hermes); `engine::tests::{a_stop_before_the_task_began_is_not_started,
 a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
 a_stop_of_a_running_direct_task_is_stopped_by_the_person,
@@ -7046,7 +7071,8 @@ a_stale_stop_before_the_task_began_is_not_started_once,
 a_stop_finish_of_an_unknown_agent_is_not_running,
 a_stop_while_the_hand_over_is_under_way_is_busy,
 a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop}`;
-`runtime::tests::only_a_stop_waits_past_the_usual_request_deadline`;
+`runtime::tests::{only_a_stop_waits_past_the_usual_request_deadline,
+stops_awaiting_their_engines_never_hold_a_worker, one_stop_per_task_is_under_way}`;
 `now::tests::a_task_the_person_stopped_says_why`;
 `works::tests::a_task_the_person_stopped_is_over_with_its_reason`;
 `tests/runtime.rs::stop_over_the_socket_says_how_it_went`.

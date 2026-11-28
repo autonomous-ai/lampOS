@@ -308,6 +308,7 @@ both_engines!(
     a_stop_racing_the_runs_own_end_leaves_one_end,
     a_turn_stopped_before_it_is_handed_over_is_never_sent,
     a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines,
+    a_late_confirmation_after_a_stop_that_timed_out_is_the_persons,
 );
 
 pub(crate) struct Started {
@@ -1259,6 +1260,57 @@ fn a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines(engine: Engine) {
         Some(End::Aborted)
     );
     assert_ne!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+}
+
+/// The Reviewer-lead's P3 2 on #8996: two stops of one turn at once, the
+/// first's wait shorter. Its timeout never clears the abort's mark, so the
+/// engine's confirmation that lands while the second still waits ends the
+/// turn the person's (`Stopped`, [`STOPPED_BY_PERSON`]), never `Aborted`;
+/// and so does one that lands after every wait gave up.
+fn a_late_confirmation_after_a_stop_that_timed_out_is_the_persons(engine: Engine) {
+    let confirm = |lamp: &Started| {
+        let mut state = lamp.fake.state();
+        let (progress, outcome) = state.runs.get_mut(&lamp.fake.run_of(1)).unwrap();
+        *outcome = Some(Outcome::Aborted {
+            progress: progress.clone(),
+        });
+    };
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_ignored = true;
+    let second = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_millis(200)),
+        Stop::Unconfirmed
+    );
+    confirm(&lamp);
+    assert_eq!(second.join().unwrap(), Stop::Stopped);
+    assert_eq!(
+        lamp.direct.lock().find(&agent).unwrap().end,
+        Some(End::Stopped)
+    );
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+
+    // One stop, its wait over, then the confirmation.
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_ignored = true;
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_millis(200)),
+        Stop::Unconfirmed
+    );
+    confirm(&lamp);
+    until("stopped", || lamp.direct.stopped_by_person(&agent));
+    assert_eq!(
         lamp.direct.observe(&agent).unwrap().answer,
         STOPPED_BY_PERSON
     );

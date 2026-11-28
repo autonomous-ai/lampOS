@@ -3810,8 +3810,8 @@ hàng kiểm tra trên đèn Hermes).
 
 Câu "dừng việc đó" của giọng nói là op `stop` của phần tasks:
 `{"op":"stop","guard":<guard>,"id":<id của việc>}`, được bảo vệ như `cancel`
-(id của kho, một revision, một request id mới), trên socket request hoặc
-socket của giọng nói. Khác mọi thay đổi khác, revision của nó có thể đã cũ:
+(id của kho, một revision, một request id mới), chỉ trên socket của giọng
+nói (xem bên dưới). Khác mọi thay đổi khác, revision của nó có thể đã cũ:
 các lần xem và tiến độ của một việc trực tiếp đang chạy đẩy revision lên vài
 giây một lần, nên guard giọng nói vừa đọc thường đã cũ khi nó dừng việc. Một
 lần dừng gọi việc bằng id và có cùng ý nghĩa dù giữa chừng có gì thay đổi, và
@@ -3838,14 +3838,39 @@ Thời gian chờ engine xác nhận bị giới hạn bởi `direct::STOP_CONFI
 (30 s). Nếu gateway từ chối lệnh hủy (kết nối bị đứt), lần dừng trả lời
 `unconfirmed` ngay và lượt đó không còn là việc người dùng dừng: một lần hủy
 tự nó về sau kết thúc là `direct::End::Aborted`, được kể như mọi kết thúc
-khác, không bao giờ như lần dừng của người dùng. Kho trả lời ngay rằng việc thuộc phiên trực tiếp (`stopping`, giọng
+khác, không bao giờ như lần dừng của người dùng. Một lần chờ chỉ hết giờ thì
+lệnh hủy vẫn là của người dùng. Xác nhận đến muộn, hoặc đến khi một lần dừng
+khác của cùng lượt đó vẫn đang chờ, kết thúc lượt là `direct::End::Stopped`
+(`stopped_by_person`), không bao giờ là `Aborted` (P3 2 của Reviewer-lead trên
+#8996). Kho trả lời ngay rằng việc thuộc phiên trực tiếp (`stopping`, giọng
 nói không bao giờ thấy); sau đó owner của service giao lần dừng cho một luồng
-riêng (`direct::stop_finish`), nên kho, các request khác của nó và pump của
-phiên trực tiếp không bao giờ phải chờ. `Direct::stop` cũng gửi lệnh hủy trên
+riêng (`direct::stop_finish`), nên kho và pump của phiên trực tiếp không bao
+giờ phải chờ. Mỗi việc chỉ có một lần dừng đang chạy: một lần dừng khác của
+cùng việc đó trong lúc ấy trả lời `unconfirmed` ngay, không có luồng hay lệnh
+hủy riêng. `Direct::stop` cũng gửi lệnh hủy trên
 một luồng riêng và chờ kết thúc của lần chạy trên danh sách lượt của phiên mà
-không giữ phiên hay bất kỳ khóa nào, tối đa bằng giới hạn đó. Socket request
-cho một `stop` tới `runtime::STOP_REQUEST_DEADLINE` (32 s) thay vì 1,1 s
-thông thường, nên client gọi `stop` phải chờ được lâu như vậy.
+không giữ phiên hay bất kỳ khóa nào, tối đa bằng giới hạn đó. Socket cho một
+`stop` tới `runtime::STOP_REQUEST_DEADLINE` (32 s) thay vì 1,1 s thông thường,
+nên client gọi `stop` phải chờ được lâu như vậy. Lần chờ đó không bao giờ giữ
+một trong các `runtime::WORKERS` (4) của socket: câu trả lời của lần dừng được
+chờ và ghi trên một luồng riêng, nên worker phục vụ client kế tiếp ngay, và
+các request khác (`tasks_now`, `status`, `confirm`, `claim_speech`) không bao
+giờ phải chờ sau một lần dừng. Tối đa `runtime::MOST_STOP_REPLIES` (4) câu trả
+lời dừng được chờ cùng lúc; quá số đó lần dừng bị từ chối `busy` ngay (P2 của
+Reviewer-lead trên #8996).
+
+`stop` là op tin cậy: chỉ socket của giọng nói (`voice.sock`) nhận nó. Socket
+request từ chối nó với `untrusted`, nên không client nào khác ở đó, kể cả
+Actions của model, hủy được việc đang chạy (P3 3 của Reviewer-lead trên
+#8996).
+
+Lần dừng một việc mà lần dừng của người dùng đã kết thúc trả lời `stopped`.
+Nhờ vậy cùng lần dừng đó hỏi lại sau khi câu trả lời hết giờ (giọng nói hỏi
+lại khi kho chưa chắc chắn) được báo đúng điều nó đã làm, không bao giờ là
+`not_running` (P3 1 của Reviewer-lead trên #8996). Câu trả lời của một lần
+dừng trực tiếp đến từ luồng riêng của nó và không bao giờ được giữ làm receipt
+của kho, nên nó được đọc từ việc: kết thúc của nó trong phiên trực tiếp
+(`direct::End::Stopped`), hoặc observation `stopped` với `stopped_by_person`.
 
 Một lần dừng chạy đua với kết thúc tự nhiên của lần chạy chỉ để lại một kết
 thúc: kết thúc đầu tiên lần chạy nhận được là kết thúc được giữ (`run.end`
@@ -3871,7 +3896,8 @@ Kiểm thử: `direct::tests::{a_person_stops_a_running_turn_and_the_kept_sessio
 a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound,
 a_stop_racing_the_runs_own_end_leaves_one_end,
 a_turn_stopped_before_it_is_handed_over_is_never_sent,
-a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines}` (mỗi cái cho cả
+a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines,
+a_late_confirmation_after_a_stop_that_timed_out_is_the_persons}` (mỗi cái cho cả
 OpenClaw và Hermes); `engine::tests::{a_stop_before_the_task_began_is_not_started,
 a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
 a_stop_of_a_running_direct_task_is_stopped_by_the_person,
@@ -3881,7 +3907,8 @@ a_stale_stop_before_the_task_began_is_not_started_once,
 a_stop_finish_of_an_unknown_agent_is_not_running,
 a_stop_while_the_hand_over_is_under_way_is_busy,
 a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop}`;
-`runtime::tests::only_a_stop_waits_past_the_usual_request_deadline`;
+`runtime::tests::{only_a_stop_waits_past_the_usual_request_deadline,
+stops_awaiting_their_engines_never_hold_a_worker, one_stop_per_task_is_under_way}`;
 `now::tests::a_task_the_person_stopped_says_why`;
 `works::tests::a_task_the_person_stopped_is_over_with_its_reason`;
 `tests/runtime.rs::stop_over_the_socket_says_how_it_went`.

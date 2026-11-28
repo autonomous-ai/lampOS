@@ -2568,11 +2568,26 @@ impl<P: Persistence> Engine<P> {
     /// one Harness has on another computer is `remote`, and on the lamp's
     /// own agent (its direct switch off) `cannot_stop`, nothing sent; one
     /// over or unknown, `not_running`; one being handed over now, refused
-    /// `busy`.
+    /// `busy`. One the person's stop ended is `stopped`, so the same stop
+    /// asked again after its answer timed out (the voice's retry) is told
+    /// what it did, never that the task had already finished (the
+    /// Reviewer-lead's P3 1 on #8996): a direct stop's answer comes from its
+    /// own thread, never kept as this store's receipt.
     fn stop_without_change(&self, id: u64) -> Option<Result<Value, Error>> {
         let Some(task) = self.state.tasks.iter().find(|task| task.id == id) else {
             return Some(Ok(stop_body(id, "not_running")));
         };
+        let by_person = task
+            .observations
+            .iter()
+            .any(|seen| stopped_by_person(&seen.data))
+            || task.dispatch.agent_id.as_deref().is_some_and(|agent| {
+                crate::direct::lamp_owns(agent)
+                    .is_some_and(|direct| direct.stopped_by_person(agent))
+            });
+        if by_person {
+            return Some(Ok(stop_body(id, "stopped")));
+        }
         let said = match task.dispatch.state {
             DispatchState::Prepared | DispatchState::Queued => return None,
             DispatchState::Attempting | DispatchState::Uncertain => {
@@ -4861,7 +4876,7 @@ mod tests {
             guard: guard(engine, "stop"),
             id,
         };
-        engine.handle(&request, &clock(at), false)
+        engine.handle(&request, &clock(at), true)
     }
 
     /// The `stop` op's reply word, as the voice reads it (`data.stop`).
@@ -4881,7 +4896,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(parsed.name(), "stop");
-        assert!(!parsed.trusted() && parsed.guard().is_some());
+        assert!(parsed.trusted() && parsed.guard().is_some());
         for confirm in [false, true] {
             let (mut engine, _) = opened();
             let id = if confirm {
@@ -4893,11 +4908,11 @@ mod tests {
                 guard: guard(&engine, "stop"),
                 id,
             };
-            let reply = engine.handle(&request, &clock(1), false).unwrap();
+            let reply = engine.handle(&request, &clock(1), true).unwrap();
             assert_eq!(stop_word(&reply), "not_started");
             assert_eq!(reply["id"], id);
             assert_eq!(dispatch(&engine, id), DispatchState::Cancelled);
-            assert_eq!(engine.handle(&request, &clock(2), false).unwrap(), reply);
+            assert_eq!(engine.handle(&request, &clock(2), true).unwrap(), reply);
             assert!(engine.begin_launch(&clock(2)).unwrap().is_none());
         }
     }
@@ -4973,10 +4988,13 @@ mod tests {
             let job = engine.begin_observation(&clock(30)).unwrap().unwrap();
             let seen = lamp.direct.observe(&agent).unwrap();
             engine.finish_observation(&job, seen, &clock(31)).unwrap();
-            // Asked again: it has ended.
+            // Asked again (the voice's retry after a timeout, the
+            // Reviewer-lead's P3 1 on #8996): the person's stop ended it,
+            // so `stopped`, never `not_running`; before its end is read
+            // into the store too.
             let again = stop(&mut engine, id, 32);
             crate::direct::set_test_lamp(None);
-            assert_eq!(stop_word(&again.unwrap()), "not_running");
+            assert_eq!(stop_word(&again.unwrap()), "stopped");
             let task = &engine.state.tasks[find(&engine.state, id).unwrap()];
             let newest = &task.observations.last().unwrap().data;
             assert_eq!(newest.state, "stopped");
@@ -5057,7 +5075,7 @@ mod tests {
         assert_ne!(engine.revision(), stale.revision);
         crate::direct::set_test_lamp(Some(lamp.direct.clone()));
         let request = Request::Stop { guard: stale, id };
-        let reply = engine.handle(&request, &clock(20), false);
+        let reply = engine.handle(&request, &clock(20), true);
         crate::direct::set_test_lamp(None);
         let reply = reply.unwrap();
         assert_eq!(reply["stop"], crate::direct::STOPPING, "{reply}");
@@ -5066,7 +5084,7 @@ mod tests {
         other.store_id = "ffffffffffffffffffffffffffffffff".into();
         assert_eq!(
             engine
-                .handle(&Request::Stop { guard: other, id }, &clock(21), false)
+                .handle(&Request::Stop { guard: other, id }, &clock(21), true)
                 .unwrap_err()
                 .code,
             "bad_guard"
@@ -5083,10 +5101,10 @@ mod tests {
         prepare(&mut engine, 1);
         assert_ne!(engine.revision(), stale.revision);
         let request = Request::Stop { guard: stale, id };
-        let reply = engine.handle(&request, &clock(2), false).unwrap();
+        let reply = engine.handle(&request, &clock(2), true).unwrap();
         assert_eq!(stop_word(&reply), "not_started");
         assert_eq!(dispatch(&engine, id), DispatchState::Cancelled);
-        assert_eq!(engine.handle(&request, &clock(3), false).unwrap(), reply);
+        assert_eq!(engine.handle(&request, &clock(3), true).unwrap(), reply);
     }
 
     /// The service's finish of a stop whose agent no turn here owns (its

@@ -259,6 +259,10 @@ impl Request {
                 | Self::SignInTakeCode { .. }
                 | Self::SignInAsked { .. }
                 | Self::SignInAnswer { .. }
+                // A person's stop aborts running work: the voice's route
+                // only, never any client of the request socket (the
+                // Reviewer-lead's P3 3 on #8996).
+                | Self::Stop { .. }
         )
     }
 

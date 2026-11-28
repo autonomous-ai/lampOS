@@ -1402,7 +1402,9 @@ impl Direct {
     /// (`stop_asked`, [`Self::after_wait`]). Its own end first (answered,
     /// failed) is the one kept, never a second: `NotRunning`. No end within
     /// `within`, or the abort refused: `Unconfirmed`, and the turn is left to
-    /// its engine. The kept session is never reset for a stop.
+    /// its engine; past `within` the abort is still the person's, so a late
+    /// confirmation ends it [`End::Stopped`]. The kept session is never
+    /// reset for a stop.
     pub fn stop(self: &Arc<Self>, agent: &str, within: Duration) -> Stop {
         let until = Instant::now() + within;
         let (name, run) = {
@@ -1484,9 +1486,10 @@ impl Direct {
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
         };
-        if let Some(entry) = inner.find_mut(agent) {
-            entry.stop_asked = false;
-        }
+        // A wait that ends keeps `stop_asked` (the Reviewer-lead's P3 2 on
+        // #8996): the abort is out, so a confirmation that lands later, or
+        // while another stop of the same turn still waits, is the person's
+        // stop. Only a refused abort clears it (`not_stopping`).
         drop(inner);
         match refused {
             Some(error) => eprintln!(
@@ -1498,6 +1501,13 @@ impl Direct {
             ),
         }
         Stop::Unconfirmed
+    }
+
+    /// Whether `agent`'s turn ended for the person's stop ([`End::Stopped`]).
+    pub(crate) fn stopped_by_person(&self, agent: &str) -> bool {
+        self.lock()
+            .find(agent)
+            .is_some_and(|run| matches!(run.end, Some(End::Stopped)))
     }
 
     /// `agent`'s abort is no longer the person's stop.
