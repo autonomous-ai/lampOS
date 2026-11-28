@@ -3784,25 +3784,19 @@ mod tests {
             );
             inboxes.push(inbox);
         }
-        let record = lamp_msgs::doctor::TurnRecord {
-            turn: 3,
-            at_min: 29_000_000,
-            heard_to_first_sound_ms: Some(1_800),
-            cut_ins: None,
-            tool_calls: 0,
-            tool_timeouts: 0,
-            tool_errors: 0,
-            outcome: lamp_msgs::doctor::Outcome::Answered,
-            words_heard: Some(5),
-            words_said: Some(4),
-            heard_wrongly: false,
-            name_missed: false,
-            held_then_repeated: false,
-            failed: Vec::new(),
-            proofs: Vec::new(),
-            route: lamp_msgs::doctor::Route::Unknown,
-            build: 1,
-        };
+        // A version 2 record, as the voice tells it now (#8830).
+        let mut record: lamp_msgs::doctor::TurnRecord = serde_json::from_value(json!({
+            "turn": 3, "at_min": 29_000_000, "heard_to_first_sound_ms": 1_800, "cut_ins": null,
+            "tool_calls": 0, "tool_timeouts": 0, "tool_errors": 0, "outcome": "answered",
+            "words_heard": 5, "words_said": 4, "heard_wrongly": false, "name_missed": false,
+            "held_then_repeated": false, "failed": [], "proofs": [], "route": "unknown", "build": 1
+        }))
+        .unwrap();
+        record.epoch = 0x5eed;
+        record.seq = 1;
+        record.terminal = lamp_msgs::doctor::Terminal::Completed;
+        record.build_id = Some("3e8af97d64bd".into());
+        assert!(record.check().is_ok());
         // Not running: nobody is told.
         assert_eq!(shared.offer_turn(&record), 0);
         for name in ["doctor", "plain"] {
@@ -3817,6 +3811,24 @@ mod tests {
             inboxes[1].try_recv().is_err(),
             "an app without turns is not"
         );
+        // Version 1's fields only: the epoch, the sequence and the rest of
+        // version 2 stay on the lamp.
+        for (key, _) in event.as_object().unwrap() {
+            assert!(
+                lamp_msgs::doctor::TurnRecord::APP_FIELDS.contains(&key.as_str()),
+                "{key}"
+            );
+        }
+        for kept in [
+            "epoch",
+            "seq",
+            "terminal",
+            "build_id",
+            "admission",
+            "clock_set",
+        ] {
+            assert!(event.get(kept).is_none(), "{kept}");
+        }
         // Whatever it holds, no field of it is text.
         for (key, value) in event.as_object().unwrap() {
             assert!(

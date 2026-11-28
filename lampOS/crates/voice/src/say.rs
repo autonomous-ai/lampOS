@@ -161,7 +161,7 @@
 //! the outcome only.
 mod alone_guard;
 pub mod tts_cache;
-mod unplug_guard;
+pub(crate) mod unplug_guard;
 
 pub use alone_guard::NOT_ALONE;
 

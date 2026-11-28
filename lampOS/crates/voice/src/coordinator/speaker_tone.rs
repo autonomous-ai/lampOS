@@ -191,7 +191,7 @@ pub(super) fn commit_sound_turn(
         .admitted(turn, snapshot.issued_at().as_micros())?;
     record(
         trace,
-        json!({"kind":"input_admitted","owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),
+        json!({"kind":"input_admitted","origin":crate::turn_ledger::sound_origin(basis),"owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),
             "admission_basis":basis,"provider_session":null,
             "boundary":boundary}),
     )?;
