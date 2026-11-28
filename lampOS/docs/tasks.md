@@ -8762,6 +8762,15 @@ work going in the same record. Without the switch it is not declared and
 never run. A "No" or "Never mind" to a task still waiting for its yes is
 unchanged: it drops that task, and the model is not called.
 
+- **A stop said over the lamp's answer, or just after it.** With
+  `LAMP_SPOKEN_STOP_ENDS=on` a short stop said there ("Stop.", "Stop it.")
+  is answered "Okay, I'll stop there." without the model (not-speech.md).
+  A stop that names the agent's work is not: a word among "task", "tasks",
+  "job", "jobs", "agent", "agents", "research" or "work"
+  (`spoken_stop::names_agent_work`) sends it to the model, so "Stop that
+  task." just after "I'm still getting ready; I'll start in a moment."
+  calls `stop_agent_task`, never claiming a stop that did not happen.
+
 - **Arguments.** `which` holds the person's words for the work ("the poem
   one"). `task` holds the `work_id` its hand-over answered. Both are
   optional.
@@ -8844,7 +8853,9 @@ Tests: `task_stop::tests::stop_one_running_task_is_that_task`,
 `task_stop::tests::stop_a_conflict_is_asked_again_once_with_a_fresh_guard`,
 `task_news::tests::stop_news_never_tells_a_task_the_person_stopped`,
 `task_news::tests::stop_news_drops_a_hand_over_failure_of_work_asked_to_stop`,
-`agent_tasks::tests::stop_tool_is_declared_with_tasks_now`.
+`agent_tasks::tests::stop_tool_is_declared_with_tasks_now`,
+`spoken_stop::tests::a_stop_that_names_the_agents_work_is_the_models`,
+`second_provider::tests::a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`.
 
 ### The voice asks about its work (#7930)
 

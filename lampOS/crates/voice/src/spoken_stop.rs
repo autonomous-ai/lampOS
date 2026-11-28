@@ -16,6 +16,13 @@
 //! #4710: "Stop" said as the story's last words played out went to the
 //! model, or was held as a word of the room's): a stop always gets the
 //! same short line.
+//!
+//! A stop that names the agent's work ([`names_agent_work`]: "Stop that
+//! task.", "Stop the research.") is never answered here: it asks to stop
+//! work handed over, not the lamp's words, and goes to the model, which has
+//! `stop_agent_task` (`crate::task_stop`). On a lamp on 29 Nov, "Hey, Lamp.
+//! Stop that task." said within 3 s of "I'm still getting ready; I'll start
+//! in a moment." got "Okay, I'll stop there.", and the task kept working.
 
 /// Where the coordinator reads the switch.
 pub const ENVIRONMENT: &str = "LAMP_SPOKEN_STOP_ENDS";
@@ -50,6 +57,24 @@ pub fn is_stop_request(text: &str) -> bool {
         .iter()
         .any(|word| matches!(word.as_str(), "stop" | "enough"))
         && crate::stop_words::stop_phrase(text))
+}
+
+/// Words that name the agent's work, not the lamp's talk: a stop with one
+/// asks to stop a task handed over (`crate::task_stop`), so it is the
+/// model's. "Stop that task.", "Stop the job.", "Stop the agent.", "Stop
+/// the research.", "Stop that work."; never "Stop.", "Stop it." or "Stop
+/// telling the story.".
+const AGENT_WORK: &[&str] = &[
+    "task", "tasks", "job", "jobs", "agent", "agents", "research", "work",
+];
+
+/// Whether `text` names the agent's work ([`AGENT_WORK`]), so a stop in it
+/// is never answered with [`LINE`] and goes to the model, which stops the
+/// task with `stop_agent_task`.
+pub fn names_agent_work(text: &str) -> bool {
+    crate::not_speech::plain_words(text)
+        .iter()
+        .any(|word| AGENT_WORK.contains(&word.as_str()))
 }
 
 /// Words that open or carry a question.
@@ -188,6 +213,36 @@ mod tests {
             "That is enough.",
         ] {
             assert!(is_stop_request(stop), "{stop}");
+        }
+    }
+
+    #[test]
+    fn a_stop_that_names_the_agents_work_is_the_models() {
+        for work in [
+            "Stop that task.",
+            "Hey, Lamp. Stop that task.",
+            "Stop the task.",
+            "Cancel that job.",
+            "Stop the research.",
+            "Stop the agent.",
+            "Okay, stop all the tasks.",
+            "Stop that work.",
+        ] {
+            assert!(names_agent_work(work), "{work}");
+        }
+        // Still a stop line, so a stop over the lamp is never held as the
+        // room's (`worker`'s `stop_over_the_lamp`) and reaches the model.
+        assert!(is_stop_request("Hey, Lamp. Stop that task."));
+        for plain in [
+            "Stop.",
+            "Stop it.",
+            "Stop telling the story.",
+            "That's enough.",
+            "Never mind.",
+            "Stop working out loud.",
+            "",
+        ] {
+            assert!(!names_agent_work(plain), "{plain}");
         }
     }
 

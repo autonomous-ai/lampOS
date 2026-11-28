@@ -17276,6 +17276,59 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
     assert!(asked("Stop.", false, None).await);
 }
 
+/// On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within 3 s of
+/// the lamp's "I'm still getting ready; I'll start in a moment." was
+/// answered "Okay, I'll stop there.", the model never asked, and the task
+/// kept working. A stop that names the agent's work goes to the model,
+/// which has `stop_agent_task`, just after the answer and over it;
+/// "Stop it." there still gets the one line.
+#[tokio::test]
+async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model() {
+    async fn run(words: &str, over: bool) -> (Vec<String>, bool) {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(words.to_owned())].into()),
+            chats: Mutex::new([vec![text("Okay."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (built, _, _) = scripted(script.clone());
+        let mut engine = built.ending_spoken_stops(true);
+        const BEGAN_US: u64 = 100_000_000;
+        // The answer's last sound played 1 s before the line began.
+        engine
+            .shared
+            .said_until_us
+            .store(BEGAN_US - 1_000_000, Ordering::Relaxed);
+        engine.submit(start_marked(1, over, false, false));
+        engine.submit(ProviderInput::Audio {
+            request: 1,
+            privacy_generation: 1,
+            sequence: 1,
+            read_completed_at_us: BEGAN_US,
+            samples: vec![0; lamp_audio::CAPTURE_SAMPLES],
+        });
+        engine.submit(end(1));
+        let out = turn(&mut engine).await;
+        let asked = !script.asked.lock().unwrap().is_empty();
+        (out, asked)
+    }
+    let stops = format!("said:{}", crate::spoken_stop::LINE);
+    for work in [
+        "Hey, Lamp. Stop that task.",
+        "Stop the task.",
+        "Stop the research.",
+    ] {
+        for over in [false, true] {
+            let (out, asked) = run(work, over).await;
+            assert!(asked, "{work} (over {over}): {out:?}");
+            assert!(!out.contains(&stops), "{work} (over {over}): {out:?}");
+            assert!(!out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
+        }
+    }
+    let (out, asked) = run("Stop it.", false).await;
+    assert!(!asked, "{out:?}");
+    assert!(out.contains(&stops), "{out:?}");
+}
+
 /// The first builder on #4710 (2 Nov): a cut-in that ended the answer with
 /// no words (a cough, a knock) is answered "Um, excuse me, did anyone say something?",
 /// the model not asked, with `LAMP_CUT_IN_WORDLESS_ASKS`. Not without it,

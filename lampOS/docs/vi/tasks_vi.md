@@ -4201,6 +4201,15 @@ công tắc thì hàm không được khai báo và không bao giờ chạy. M�
 hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị bỏ, và model không
 được gọi.
 
+- **Lời dừng nói đè lên câu trả lời của đèn, hoặc ngay sau đó.** Khi
+  `LAMP_SPOKEN_STOP_ENDS=on`, một lời dừng ngắn nói lúc đó ("Stop.", "Stop
+  it.") được đáp "Okay, I'll stop there." mà không hỏi model (not-speech.md).
+  Lời dừng có nêu việc của agent thì không: một từ trong "task", "tasks",
+  "job", "jobs", "agent", "agents", "research" hoặc "work"
+  (`spoken_stop::names_agent_work`) đưa nó tới model, nên "Stop that task."
+  nói ngay sau "I'm still getting ready; I'll start in a moment." sẽ gọi
+  `stop_agent_task`, không bao giờ báo đã dừng khi việc chưa dừng.
+
 - **Tham số.** `which` là lời của người dùng gọi việc đó ("cái bài thơ").
   `task` là `work_id` mà lần giao việc đã trả về. Cả hai đều không bắt buộc.
 - **Việc nào.** Giọng nói đọc `tasks_now`, rồi gọi `get_task` cho mọi việc
@@ -4281,7 +4290,9 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   `stop_a_conflict_is_asked_again_once_with_a_fresh_guard`;
   `task_news::tests::stop_news_never_tells_a_task_the_person_stopped`,
   `stop_news_drops_a_hand_over_failure_of_work_asked_to_stop`;
-  `agent_tasks::tests::stop_tool_is_declared_with_tasks_now`.
+  `agent_tasks::tests::stop_tool_is_declared_with_tasks_now`;
+  `spoken_stop::tests::a_stop_that_names_the_agents_work_is_the_models`,
+  `second_provider::tests::a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`.
 
 ## Chính đèn, với OpenClaw (#6226)
 

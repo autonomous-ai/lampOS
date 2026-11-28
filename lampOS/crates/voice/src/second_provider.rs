@@ -12649,6 +12649,9 @@ async fn spoken(
     // (the Reviewer-lead's P2 on #4004).
     // Or just after the answer ended (Sixth's item 6 on #4710): a stop
     // always gets the same short line.
+    // Never a stop that names the agent's work ("Stop that task."): it
+    // asks to stop a task handed over, so the model hears it and stops it
+    // with `stop_agent_task` (`spoken_stop::names_agent_work`).
     let just_after = !marks.over_the_lamps_voice
         && crate::spoken_stop::just_after(
             said.lock().map_or(0, |said| said.0),
@@ -12686,6 +12689,7 @@ async fn spoken(
         && (marks.over_the_lamps_voice || just_after)
         && !went_on
         && crate::spoken_stop::is_stop_request(&text)
+        && !crate::spoken_stop::names_agent_work(&text)
         && !shared
             .lamp_said
             .lock()
