@@ -49,6 +49,12 @@ SHOWN = frozenset({
     "failed",
     "failures",
     "tool_errors",
+    # TurnRecord v2's names (#8830): counts, fixed names and a 12-hex
+    # build id, never a word. Not in turns.finished today.
+    "epoch", "seq", "admission", "origin", "terminal",
+    "provider_wrote", "local_wrote", "provider_audio", "settled", "provider_complete",
+    "playback_gaps", "build_id", "clock_set", "cases_truncated", "proofs_truncated",
+    "signals_measured",
     "answered_within_5s_pct", "asked_again", "at_min", "band", "cases",
     "cases_dropped", "category", "cut_ins", "diagnosis_version", "fault",
     "heard_to_first_sound_ms", "heard_to_first_sound_ms_median", "heard_to_first_sound_ms_p90", "heard_wrongly", "held",

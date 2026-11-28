@@ -12780,6 +12780,7 @@ fn conversation_with_gate_inner(
             record(
                 trace,
                 json!({"kind":"turn_finished","turn":turn,"generation":current.owner.generation(),"at_us":monotonic_us(),"outcome":current.delivery_outcome(),"playback_gaps":current.playback_gaps,
+                    "settled":true,"provider_complete":matches!(current.cloud.outcome,Some(RequestOutcome::Complete)),"provider_audio_seen":current.had_audio,
                     "provider_session":current.cloud.session,"provider_outcome":current.cloud.outcome,"failure_notice":current.notice.evidence(),
                 "start_gate":current.start_trace(),"start_deficit_us":current.need.deficit_us(),
                 "start_horizon_needed_us":current.need.horizon_us(),
@@ -17472,7 +17473,7 @@ fn commit_written_turn(
         .admitted(turn, snapshot.issued_at().as_micros())?;
     record(
         trace,
-        json!({"kind":"input_admitted","owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),
+        json!({"kind":"input_admitted","origin":crate::turn_ledger::written_origin(basis),"owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),
             "admission_basis":basis,"provider_session":provider_session,
             "boundary":"no sound was heard: a written note stands in for speech"}),
     )?;
@@ -17681,7 +17682,7 @@ fn commit_admitted_input(
     trace
         .receipts
         .admitted(turn, snapshot.issued_at().as_micros())?;
-    let mut admitted = json!({"kind":"input_admitted","owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),"prefix_first_host_read_us":prefix.first().map(|p|p.captured_at_us),"candidate":accepted.candidate.id,"admission_basis":accepted.basis,"provider_session":provider_session});
+    let mut admitted = json!({"kind":"input_admitted","origin":"person","owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),"prefix_first_host_read_us":prefix.first().map(|p|p.captured_at_us),"candidate":accepted.candidate.id,"admission_basis":accepted.basis,"provider_session":provider_session});
     // Said only when it is so, which only `LAMP_CUT_KEEPS_NAME=on` allows.
     if continues {
         admitted["continues"] = json!(true);
@@ -17840,7 +17841,7 @@ fn commit_offline_input(
         .admitted(turn, snapshot.issued_at().as_micros())?;
     record(
         trace,
-        json!({"kind":"input_admitted","owner":turn,"turn":turn.turn(),"at_us":monotonic_us(),
+        json!({"kind":"input_admitted","origin":"person","owner":turn,"turn":turn.turn(),"at_us":monotonic_us(),
             "authority_issued_at_us":snapshot.issued_at().as_micros(),
             "prefix_first_host_read_us":accepted.audio.first().map(|p|p.captured_at_us),
             "candidate":accepted.candidate.id,"admission_basis":accepted.basis,
@@ -18016,7 +18017,7 @@ fn commit_own_line(
         .admitted(turn, snapshot.issued_at().as_micros())?;
     record(
         trace,
-        json!({"kind":"input_admitted","owner":turn,"turn":turn.turn(),"at_us":monotonic_us(),
+        json!({"kind":"input_admitted","origin":"system","owner":turn,"turn":turn.turn(),"at_us":monotonic_us(),
             "authority_issued_at_us":snapshot.issued_at().as_micros(),
             "admission_basis":if signed_out {"signed_out"} else {"back_online"},
             "provider_session":null,"local_only":true,
@@ -18111,7 +18112,7 @@ fn continue_after_early_end(
         .admitted(turn, snapshot.issued_at().as_micros())?;
     record(
         trace,
-        json!({"kind":"input_admitted","owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),"prefix_first_host_read_us":opening.first().map(|p|p.captured_at_us),"candidate":null,"admission_basis":"continued_after_early_end","provider_session":provider_session}),
+        json!({"kind":"input_admitted","origin":"person","owner":turn,"turn":turn.turn(),"at_us":admitted_at_us,"authority_issued_at_us":snapshot.issued_at().as_micros(),"prefix_first_host_read_us":opening.first().map(|p|p.captured_at_us),"candidate":null,"admission_basis":"continued_after_early_end","provider_session":provider_session}),
     )?;
     provider_queue.push_back(ProviderInput::Start {
         session: provider_session,
@@ -19227,6 +19228,7 @@ fn record_cancelled_reply(
     record(
         trace,
         json!({"kind":"turn_finished","owner":current.owner,"turn":current.owner.turn(),"at_us":cancelled_at_us,"outcome":reason,"provider_audio_seen":current.had_audio,"playback_gaps":current.playback_gaps,
+                "settled":false,"provider_complete":matches!(current.cloud.outcome,Some(RequestOutcome::Complete)),
                 "provider_session":current.cloud.session,"provider_outcome":current.cloud.outcome,"failure_notice":current.notice.evidence(),
                 "start_gate":current.start_trace(),"start_deficit_us":current.need.deficit_us(),
                 "start_horizon_needed_us":current.need.horizon_us(),
