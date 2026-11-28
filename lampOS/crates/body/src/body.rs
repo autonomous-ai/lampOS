@@ -374,6 +374,8 @@ const GESTURE_WAIT: Duration = Duration::from_secs(3);
 /// The most a gesture's offsets change in one step: head pitch, head roll,
 /// base yaw, shoulder, elbow. A little over the fastest a clip asks, so that
 /// a clip is followed exactly and one that is dropped goes back no faster.
+/// What a gesture playing when the keeper pauses the lamp is said to have ended with (`lamp/pause`).
+const PAUSE_ENDED: &str = "ended: paused";
 const GESTURE_STEP: [f32; 5] = [24.0, 34.0, 26.0, 21.0, 21.0];
 /// The farthest a gesture takes each of those from where the lamp has it.
 /// At least what a move may ask (`moves::FARTHEST`: 200, 200, the lamp's own
@@ -8064,10 +8066,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 awake_until = None;
                 presence_until = None;
             }
-            // Paused after a gesture was taken: one still waiting is
-            // dropped, and the window it opened is given back (keeper.md: a
-            // paused body goes to rest). One already playing ends, and the
-            // lamp folds once it has.
+            // Paused: one still waiting is dropped, one already playing ends
+            // eased, and the awake window is cleared (keeper.md: a paused body
+            // goes to rest), so the lamp folds now.
             if asked_now.paused {
                 if let Some((clip, _)) = pending.filter(|(clip, _)| from_outside(clip)) {
                     pending = None;
@@ -8080,8 +8081,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     );
                 }
                 // A move waiting for the one playing never plays on a paused
-                // lamp (the Reviewer-lead's must-fix on #8904), and the
-                // window its queue opened is given back.
+                // lamp (the Reviewer-lead's must-fix on #8904).
                 if let Some((clip, by, _)) = queued.take() {
                     report.gestures_dropped += 1;
                     gesture_fates.push_told(
@@ -8091,29 +8091,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             by: None,
                         },
                     );
-                    if let Some((before, opened)) = queued_window.take()
-                        && awake_until == opened
-                    {
-                        let ends =
-                            playing
-                                .filter(|(clip, _)| from_outside(clip))
-                                .map(|(clip, began)| {
-                                    began + Duration::from_micros(clip.duration_within_us(stretch))
-                                });
-                        awake_until = before.max(ends);
+                }
+                // The windows a waiting gesture or a queue opened go with the whole awake window, below.
+                queued_window = None;
+                pending_window = None;
+                // The first builder's yes of 29 Nov (sim-1's pause-gap note on #7814): a pause ends a gesture already playing, eased
+                // out as a hand's end eases it, said once, and clears the awake window whatever opened it (talk, a call, company, a
+                // gesture), so the lamp goes to rest now, not when the window would have ended. Nothing stands it while paused.
+                if let Some((old, _)) = playing.take() {
+                    if from_outside(old) {
+                        gesture_fates.push_told(
+                            (old.name, PAUSE_ENDED),
+                            Told {
+                                source: playing_by.1,
+                                by: None,
+                            },
+                        );
                     }
+                    yielding = true;
+                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
                 }
-                if let Some((before, opened)) = pending_window.take()
-                    && awake_until == opened
-                {
-                    let ends =
-                        playing
-                            .filter(|(clip, _)| from_outside(clip))
-                            .map(|(clip, began)| {
-                                began + Duration::from_micros(clip.duration_within_us(stretch))
-                            });
-                    awake_until = before.max(ends);
-                }
+                awake_until = None;
+                presence_until = None;
             }
             window_before_ask = awake_until;
             if asked_now.gesture.is_some()
