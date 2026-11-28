@@ -3079,16 +3079,30 @@ const _: () = assert!(BEAT_LATE.as_micros() > TALK_OVER_US as u128);
 /// "Here are the three laptops I found …") nor a tool's line ("running
 /// exec: command=…", never spoken): it begins with a plan ("I'll …",
 /// "I'm …", "Let me …") or a capitalised word of doing ("Searching …",
-/// "Reading …"), and has no markdown, code, tool or path marks.
+/// "Reading …"), says no apology or failure, and has no markdown, code,
+/// tool or path marks.
 fn reads_as_progress(about: &str) -> bool {
     const PLANS: [&str; 5] = ["I'll ", "I will ", "I'm ", "I am ", "Let me "];
+    // An apology or a failure reads as the answer ("I'm sorry, I couldn't
+    // find …"), never as what the agent is doing.
+    const FAILS: [&str; 7] = [
+        "sorry",
+        "couldn't",
+        "could not",
+        "can't",
+        "cannot",
+        "unable",
+        "failed",
+    ];
     let first = about.split_whitespace().next().unwrap_or_default();
     let doing = first.chars().next().is_some_and(char::is_uppercase)
         && first.len() > 4
         && first.ends_with("ing")
         && !first.ends_with("thing");
     let plain = about.replace('\u{2019}', "'");
+    let lower = plain.to_lowercase();
     (doing || PLANS.iter().any(|plan| plain.starts_with(plan)))
+        && !FAILS.iter().any(|fail| lower.contains(fail))
         && !["`", "**", "#", "](", "\n", ":", "=", "/", "\\", "{", "exec"]
             .iter()
             .any(|mark| about.contains(mark))
@@ -7167,6 +7181,10 @@ mod tests {
             "Here are the three laptops I found under $1000",
             "The best pick is the MacBook Air M3 for its battery",
             "Something went wrong while fetching the reviews",
+            // An apology or a failure is the answer, not progress.
+            "I'm sorry, I couldn't find any reviews for that model",
+            "I couldn't reach the store's page",
+            "I'm unable to open that link",
             // A tool's line: never spoken.
             "running exec: command=ls -la ~/Documents",
             "Running exec: command=curl https://example.com/reviews",

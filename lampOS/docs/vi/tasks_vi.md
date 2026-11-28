@@ -5572,7 +5572,9 @@ hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` 
   đầu, với nhịp 0) và `get_progress` cho một dòng của agent vẫn đang làm,
   đọc như việc nó đang làm (`reads_as_progress`: bắt đầu bằng một dự định,
   "I'll", "I will", "I'm", "I am" hay "Let me", hoặc một từ chỉ việc đang làm
-  viết hoa như "Searching" hay "Reading", và không có backtick, `**`, `#`,
+  viết hoa như "Searching" hay "Reading", không xin lỗi hay báo thất bại
+  ("sorry", "couldn't", "could not", "can't", "cannot", "unable",
+  "failed"), và không có backtick, `**`, `#`,
   liên kết, xuống dòng, `:`, `=`, `/`, `\`, `{` hay "exec"), nhịp là ghi chú
   tiến độ (`note_progress`, lời `progress` của Task news, không có dấu hiệu,
   thời gian từ lúc giao) thêm một yêu cầu: một câu ngắn nói agent đang làm

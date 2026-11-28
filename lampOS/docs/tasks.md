@@ -10742,8 +10742,9 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   it was first seen, for beat 0) and `get_progress` gives a line of the
   agent still working that reads as what it is doing (`reads_as_progress`:
   it begins with a plan, "I'll", "I will", "I'm", "I am" or "Let me", or
-  a capitalised word of doing such as "Searching" or "Reading", and has
-  no backticks, `**`, `#`, links, new lines, `:`, `=`, `/`, `\`, `{` or
+  a capitalised word of doing such as "Searching" or "Reading", says no
+  apology or failure ("sorry", "couldn't", "could not", "can't",
+  "cannot", "unable", "failed"), and has no backticks, `**`, `#`, links, new lines, `:`, `=`, `/`, `\`, `{` or
   "exec"), the beat is the progress note (`note_progress`, Task news'
   `progress` words, no signs, the time since the hand-over) with one more
   instruction: one short sentence on what it is doing now, no URLs, raw
