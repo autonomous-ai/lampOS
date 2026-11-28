@@ -212,6 +212,11 @@ struct Rig {
     /// private session directory of its own, as the transport requires.
     /// After `speaker`, so the link's sockets go before it.
     gone: Option<SessionDirectory>,
+    /// The reopen hold, on for this rig alone ([`Rig::start_reopen_hold`]):
+    /// set after [`ONE_AT_A_TIME`] is taken and declared just before
+    /// `_alone`, so it clears before the lock is let go and no waiting
+    /// rig's worker starts with another test's switch (#8994).
+    _reopen_hold: Option<ReopenHoldOn>,
     /// Held for the rig's life ([`ONE_AT_A_TIME`]). The last field, so a
     /// rig dropped mid-test closes its channels before the next rig starts.
     _alone: std::sync::MutexGuard<'static, ()>,
@@ -277,6 +282,22 @@ impl Rig {
         rig
     }
 
+    /// [`Self::start_with`] with bounded recovery and the reopen hold on
+    /// for this rig's worker alone (#8994).
+    fn start_reopen_hold(device_name: &'static str) -> Self {
+        let mut rig = Self::spawn_holding(
+            device_name,
+            (0, lamp_audio::device::errno::BUSY),
+            ReferenceRecovery::Bounded,
+            Source::Processed,
+            false,
+            false,
+            (false, true),
+        );
+        rig.handshake();
+        rig
+    }
+
     /// The same, with the loop waiting on the microphone between passes
     /// (`LAMP_CAPTURE_WAIT=on`, #705) or ticking.
     fn start_waiting(device_name: &'static str, wait: bool) -> Self {
@@ -322,13 +343,14 @@ impl Rig {
             stop_words,
             record,
             wait,
-            false,
+            (false, false),
         )
     }
 
     /// [`Self::spawn`], with the microphone's first `configure` held when
     /// `hold_configure` (#4332): the worker sits in `prepare()` until the
-    /// test lets it go, at [`Rig::held`].
+    /// test lets it go, at [`Rig::held`], and the reopen hold on when
+    /// `reopen_hold`.
     fn spawn_holding(
         device_name: &'static str,
         (failed_opens, errno): (usize, i32),
@@ -336,13 +358,16 @@ impl Rig {
         stop_words: Source,
         record: bool,
         wait: bool,
-        hold_configure: bool,
+        (hold_configure, reopen_hold): (bool, bool),
     ) -> Self {
         // A test that failed while holding it leaves it poisoned; the next
         // one still runs alone.
         let alone = ONE_AT_A_TIME
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Inside the lock, and before the worker starts: it reads the switch
+        // once, at its start.
+        let reopen_hold = reopen_hold.then(ReopenHoldOn::on);
         let directory = SessionDirectory::create().unwrap();
         let recording = record.then(|| directory.path.join("capture-audio"));
         let diagnostics = recording.clone();
@@ -431,6 +456,7 @@ impl Rig {
             send_pause: None,
             held,
             gone: None,
+            _reopen_hold: reopen_hold,
             _alone: alone,
         };
         // Nothing is sent before the worker says it is ready, as the
@@ -1509,7 +1535,7 @@ fn held_in_prepare(device_name: &'static str) -> (Rig, HeldCall) {
         Source::Processed,
         false,
         false,
-        true,
+        (true, false),
     );
     let held = rig.held.take().unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -1808,8 +1834,8 @@ fn capture_wait_cost() {
     }
 }
 
-/// Turns the reopen hold on for the capture workers of one test, and off
-/// again however it ends.
+/// Turns the reopen hold on for one rig's capture worker, and off again
+/// however it ends; held by the rig ([`Rig::start_reopen_hold`]).
 struct ReopenHoldOn;
 
 impl ReopenHoldOn {
@@ -1839,12 +1865,11 @@ impl Drop for ReopenHoldOn {
 fn with_the_switch_a_reopen_holds_its_blocks_until_a_late_clock_and_goes_on() {
     warm_up();
     let signal = Signal::new(600);
-    // On before the worker starts: it reads the switch once, at its start.
-    let _on = ReopenHoldOn::on();
-    // Bounded recovery, as `stalls_in_a_row_…`: with it off the reference
-    // the speaker goes on accepting through the stall is a backlog that
-    // ends the worker before it reopens.
-    let mut rig = Rig::start_with("scripted reopen hold", 0, ReferenceRecovery::Bounded);
+    // The rig turns the switch on, inside its lock and before its worker
+    // starts. Bounded recovery, as `stalls_in_a_row_…`: with it off the
+    // reference the speaker goes on accepting through the stall is a
+    // backlog that ends the worker before it reopens.
+    let mut rig = Rig::start_reopen_hold("scripted reopen hold");
     rig.stream(&signal, 30);
     // Every block before the stall handed on, so none counts after it.
     rig.settle(0);
@@ -1881,12 +1906,11 @@ fn with_the_switch_a_reopen_holds_its_blocks_until_a_late_clock_and_goes_on() {
 fn with_the_switch_a_clock_that_never_starts_is_recovered_then_ends_capture() {
     warm_up();
     let signal = Signal::new(600);
-    // On before the worker starts: it reads the switch once, at its start.
-    let _on = ReopenHoldOn::on();
-    // Bounded recovery, as `stalls_in_a_row_…`: with it off the reference
-    // the speaker goes on accepting through the stall is a backlog that
-    // ends the worker before it reopens.
-    let mut rig = Rig::start_with("scripted reopen never", 0, ReferenceRecovery::Bounded);
+    // The rig turns the switch on, inside its lock and before its worker
+    // starts. Bounded recovery, as `stalls_in_a_row_…`: with it off the
+    // reference the speaker goes on accepting through the stall is a
+    // backlog that ends the worker before it reopens.
+    let mut rig = Rig::start_reopen_hold("scripted reopen never");
     rig.tolerate_fault = true;
     rig.stream(&signal, 30);
     // Every block before the stall handed on, so none counts after it.
