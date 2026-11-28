@@ -5569,8 +5569,10 @@ hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` 
   chỗ đã qua trong lúc đó bị bỏ qua. Khi không còn trên `tasks/status`, hay
   sang run mới, nó bị quên.
 - **Nói gì.** Nếu số lần đổi của việc tăng từ nhịp trước (từ lúc thấy lần
-  đầu, với nhịp 0) và `get_progress` cho một dòng của agent vẫn đang làm,
-  đọc như việc nó đang làm (`reads_as_progress`: bắt đầu bằng một dự định,
+  đầu, với nhịp 0), `get_progress` cho một dòng của agent vẫn đang làm, của
+  đúng store và run của status, và `get_task` cho việc của store đó (review
+  #8977: một câu trả lời của store hay run khác, một id việc dùng lại sau khi
+  lamp-tasks khởi động lại, không cho lời nào), và dòng đó đọc như việc nó đang làm (`reads_as_progress`: bắt đầu bằng một dự định,
   "I'll", "I will", "I'm", "I am" hay "Let me", hoặc một từ chỉ việc đang làm
   viết hoa như "Searching" hay "Reading", không xin lỗi hay báo thất bại
   ("sorry", "couldn't", "could not", "can't", "cannot", "unable",

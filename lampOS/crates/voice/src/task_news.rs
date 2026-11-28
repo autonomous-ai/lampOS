@@ -3257,12 +3257,17 @@ impl ProgressReader {
             if self.told.lock().is_ok_and(|told| told.contains(&key)) {
                 continue;
             }
-            let ask_for = |op| ask(&self.socket, &json!({"op":op,"id":task}));
+            // Both replies of the store, and the progress of the run, the
+            // beat is of, as `news` checks them: lamp-tasks restarted, or
+            // another store, between the status and these asks may answer a
+            // reused task id with another task's words (#8977 review).
+            let of_store = |reply: &Value| reply["store_id"].as_str() == Some(of.store.as_str());
+            let ask_for = |op| ask(&self.socket, &json!({"op":op,"id":task})).filter(of_store);
             let progress = rose
                 .then(|| ask_for("get_progress"))
                 .flatten()
                 .filter(|progress| {
-                    progress["store_id"].as_str() == Some(of.store.as_str())
+                    progress["progress"]["run"].as_u64() == Some(of.run)
                         && progress["progress"]["state"].as_str() == Some("working")
                 });
             let about = progress
@@ -7202,5 +7207,79 @@ mod tests {
         ] {
             assert_eq!(kind(doing), Some(doing.chars().count()), "{doing:?}");
         }
+    }
+
+    /// #8977 review: a still beat fetched over the real request socket
+    /// tells a reply's words only when its store and run are the task's
+    /// (`of`); lamp-tasks restarted, or another store, between the status
+    /// and these replies may hand back a reused task id's words. Through
+    /// `beat`, `waiting` and `tell`, as the lamp takes them.
+    fn reviewer_8977_told(case: &str, task_store: &str, progress_run: u64) -> String {
+        let root = std::env::temp_dir().join(format!("tn-8977-{case}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let task_store = task_store.to_owned();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let answer = match asked["op"].as_str() {
+                    Some("get_progress") => json!({"ok":true,"store_id":"s1",
+                        "progress":{"state":"working","run":progress_run,"changes":1,
+                        "about":"Comparing the other laptops for battery","signs_seen":[]}}),
+                    _ => json!({"ok":true,"store_id":task_store,
+                        "text":"Book the dentist for Tuesday","target":{"engine":"openclaw"}}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let (offer, offered) = mpsc::channel();
+        let reader = ProgressReader {
+            socket,
+            offer,
+            told: Arc::new(Mutex::new(BTreeSet::new())),
+            stopping: Arc::new(AtomicBool::new(false)),
+            status: Arc::new(Mutex::new(None)),
+            still: Some(still()),
+        };
+        let status = status_of(AgentState::Working, 1, Some(0));
+        let mut beats = Beats::new();
+        let handed = Instant::now() - Duration::from_secs(31);
+        beats.insert(("s1".into(), 1, 2), (handed, 0, 0));
+        assert!(reader.beat(&still(), Some(&status), &mut beats));
+        let beat = offered.try_recv().expect("beat 0 offered");
+        let (mut news, _) = TaskNews::all_waiting_for_test(vec![beat], Duration::ZERO);
+        *news.status.lock().unwrap() = Some(status);
+        assert!(news.waiting().is_some());
+        let told = news.tell().expect("beat 0 told").note;
+        std::fs::remove_dir_all(root).unwrap();
+        told
+    }
+
+    #[test]
+    fn reviewer_8977_identity_matching_store_and_run_tells_the_agents_line() {
+        let told = reviewer_8977_told("same", "s1", 1);
+        assert!(told.contains("Comparing the other laptops"), "{told}");
+        assert!(told.contains("Book the dentist"), "{told}");
+    }
+
+    #[test]
+    fn reviewer_8977_identity_task_of_another_store_is_no_words() {
+        let told = reviewer_8977_told("store", "s2", 1);
+        assert!(!told.contains("Book the dentist"), "{told}");
+        assert!(!told.contains("Comparing the other laptops"), "{told}");
+        assert!(told.contains("Say only these words, once"), "{told}");
+    }
+
+    #[test]
+    fn reviewer_8977_identity_progress_of_another_run_is_no_words() {
+        let told = reviewer_8977_told("run", "s1", 2);
+        assert!(!told.contains("Comparing the other laptops"), "{told}");
+        assert!(!told.contains("Book the dentist"), "{told}");
+        assert!(told.contains("Say only these words, once"), "{told}");
     }
 }

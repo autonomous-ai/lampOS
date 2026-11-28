@@ -10739,8 +10739,10 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   `MOST` in all; slots that passed meanwhile are skipped. Gone from
   `tasks/status`, or a new run, it is forgotten.
 - **What.** When the task's change count rose since its last beat (since
-  it was first seen, for beat 0) and `get_progress` gives a line of the
-  agent still working that reads as what it is doing (`reads_as_progress`:
+  it was first seen, for beat 0), `get_progress` gives a line of the
+  agent still working, of the status's store and run, and `get_task` the
+  task of that store (#8977 review: a reply of another store or run, a
+  reused task id after lamp-tasks restarted, gives no words), and the line reads as what it is doing (`reads_as_progress`:
   it begins with a plan, "I'll", "I will", "I'm", "I am" or "Let me", or
   a capitalised word of doing such as "Searching" or "Reading", says no
   apology or failure ("sorry", "couldn't", "could not", "can't",
