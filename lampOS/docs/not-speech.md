@@ -591,15 +591,26 @@ one is chosen) and kept in the thread as the lamp's:
   its last sound, is answered "Okay, I'll stop there.". The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's
   last words played out went to the model, or was held as a word of the
-  room's (`Heeding::began_just_after`). Never a stop that names the agent's
-  work (`spoken_stop::names_agent_work`: a word among "task", "tasks",
-  "job", "jobs", "agent", "agents", "research", "work"): "Stop that task."
-  or "Stop the research." asks to stop work handed over, not the lamp's
-  words, so it goes to the model, which stops it with `stop_agent_task`
-  (tasks.md, "Stop that task"). On a lamp on 29 Nov, "Hey, Lamp. Stop that
-  task." said within 3 s of the lamp's answer got "Okay, I'll stop there."
-  and the task kept working. Such a line is still a stop line for the
-  said-to-me hold, so it is never held as the room's. The quiet-run stop
+  room's (`Heeding::began_just_after`). A stop that names the agent's work
+  goes to the model instead, but only while the model can stop it:
+  `LAMP_TASKS_NOW=on`, so `stop_agent_task` is offered (tasks.md, "Stop that
+  task"), and work this voice handed over may still be going
+  (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
+  Such a stop names the work (`spoken_stop::names_agent_work`): "the",
+  "that", "this", "my" or "your", then "task", "tasks", "job", "research",
+  "agent" or "work", or "the agent's work", ending the line, with only
+  "now", "please" or "for me" after it. "Stop that task.", "Stop the task
+  now." and "Stop the research." name it. "Stop, I need to work", "Stop
+  talking about work" and "Stop the job talk" don't: they stop the lamp's
+  talk. "That one" is not counted, since "stop that one" may be the lamp's
+  story too. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
+  3 s of the lamp's answer got "Okay, I'll stop there." and the task kept
+  working. With the switch off, or no work going, it is a stop like any
+  other, so the line is said, the conversation closed and an ask with the
+  agent forgotten: "Stop the agent." said while the lamp asks its agent
+  still ends that ask (the Reviewer-lead's P2 on #8996). Such a line is
+  still a stop line for the said-to-me hold, so it is never held as the
+  room's. The quiet-run stop
   below (#8475) is unchanged: it really ends the skill run it answers.
 - **A stop said to the lamp while it is quiet, with a run under way**
   (#8475 part 2, no switch: its journal tag is `#8475`, not

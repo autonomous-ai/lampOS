@@ -18,11 +18,16 @@
 //! same short line.
 //!
 //! A stop that names the agent's work ([`names_agent_work`]: "Stop that
-//! task.", "Stop the research.") is never answered here: it asks to stop
-//! work handed over, not the lamp's words, and goes to the model, which has
-//! `stop_agent_task` (`crate::task_stop`). On a lamp on 29 Nov, "Hey, Lamp.
-//! Stop that task." said within 3 s of "I'm still getting ready; I'll start
-//! in a moment." got "Okay, I'll stop there.", and the task kept working.
+//! task.", "Stop the research.") is not answered here only while the model
+//! can stop that work: `LAMP_TASKS_NOW` is on (so `stop_agent_task` is
+//! offered, `crate::task_stop`) and work this voice handed over may still
+//! be going (`agent_tasks::work_handed`). Then it asks to stop work handed
+//! over, not the lamp's words, and goes to the model. On a lamp on 29 Nov,
+//! "Hey, Lamp. Stop that task." said within 3 s of "I'm still getting
+//! ready; I'll start in a moment." got "Okay, I'll stop there.", and the
+//! task kept working. Without the tool, or with no work going, it gets the
+//! fixed line as any stop does (the Reviewer-lead's P2 on #8996): the
+//! model would have nothing to stop it with.
 
 /// Where the coordinator reads the switch.
 pub const ENVIRONMENT: &str = "LAMP_SPOKEN_STOP_ENDS";
@@ -59,22 +64,41 @@ pub fn is_stop_request(text: &str) -> bool {
         && crate::stop_words::stop_phrase(text))
 }
 
-/// Words that name the agent's work, not the lamp's talk: a stop with one
-/// asks to stop a task handed over (`crate::task_stop`), so it is the
-/// model's. "Stop that task.", "Stop the job.", "Stop the agent.", "Stop
-/// the research.", "Stop that work."; never "Stop.", "Stop it." or "Stop
-/// telling the story.".
-const AGENT_WORK: &[&str] = &[
-    "task", "tasks", "job", "jobs", "agent", "agents", "research", "work",
-];
+/// The determiners that open a phrase naming the agent's work: "the
+/// task", "that job", "my research".
+const WORK_DETERMINERS: &[&str] = &["the", "that", "this", "my", "your"];
+/// The nouns that name the agent's work in such a phrase.
+const WORK_NOUNS: &[&str] = &["task", "tasks", "job", "research", "agent", "work"];
+/// Words that may follow the phrase at the line's end: "Stop the task
+/// now.", "Stop the research, please.", "Stop the job for me.".
+const WORK_TAIL: &[&[&str]] = &[&["now"], &["please"], &["for", "me"]];
 
-/// Whether `text` names the agent's work ([`AGENT_WORK`]), so a stop in it
-/// is never answered with [`LINE`] and goes to the model, which stops the
-/// task with `stop_agent_task`.
+/// Whether `text` names the agent's work: a determiner
+/// ([`WORK_DETERMINERS`]) and then a noun ([`WORK_NOUNS`]), or "the
+/// agent's work", ending the line, but for a trailing [`WORK_TAIL`].
+/// "Stop that task.", "Stop the task now.", "Stop the research.", "Stop
+/// the agent."; never a work word alone or one that is not the line's
+/// object: "Stop, I need to work", "Stop talking about work", "Stop the
+/// job talk", "Stop it.". A stop that names it may go to the model, which
+/// stops the task with `stop_agent_task`, never answered with [`LINE`]
+/// (only with `LAMP_TASKS_NOW` and work going: the second route checks).
+/// No "the solar one": "one" names anything ("stop that one" is as much
+/// the lamp's story), so it is left to the fixed line.
 pub fn names_agent_work(text: &str) -> bool {
-    crate::not_speech::plain_words(text)
-        .iter()
-        .any(|word| AGENT_WORK.contains(&word.as_str()))
+    let mut words = crate::not_speech::plain_words(text);
+    // Drop trailing "now", "please" or "for me", in any order and number.
+    while let Some(tail) = WORK_TAIL.iter().find(|tail| {
+        words.len() > tail.len() && words[words.len() - tail.len()..].iter().eq(tail.iter())
+    }) {
+        words.truncate(words.len() - tail.len());
+    }
+    match words.as_slice() {
+        [.., the, agents, work] if the == "the" && agents == "agent's" && work == "work" => true,
+        [.., determiner, noun] => {
+            WORK_DETERMINERS.contains(&determiner.as_str()) && WORK_NOUNS.contains(&noun.as_str())
+        }
+        _ => false,
+    }
 }
 
 /// Words that open or carry a question.
@@ -227,6 +251,10 @@ mod tests {
             "Stop the agent.",
             "Okay, stop all the tasks.",
             "Stop that work.",
+            "Stop the task now.",
+            "Stop the research, please.",
+            "Stop my job for me.",
+            "Stop the agent's work.",
         ] {
             assert!(names_agent_work(work), "{work}");
         }
@@ -240,6 +268,14 @@ mod tests {
             "That's enough.",
             "Never mind.",
             "Stop working out loud.",
+            // The Reviewer-lead's P2 on #8996: a work word that is not the
+            // stop's object is a stop of the lamp's talk.
+            "Stop, I need to work",
+            "Stop talking about work.",
+            "Stop the job talk.",
+            "Stop the task talk now.",
+            "Stop agent.",
+            "Now.",
             "",
         ] {
             assert!(!names_agent_work(plain), "{plain}");

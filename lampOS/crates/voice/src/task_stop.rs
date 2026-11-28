@@ -10,7 +10,8 @@
 //! - request `{"op":"stop","guard":<as cancel>,"id":<task id>}`;
 //! - answer `{"id":<id>,"stop":"stopped"|"unconfirmed"|"not_started"|"remote"|"cannot_stop"|"not_running"}`,
 //!   at the top level and again in `data`; `busy` while the task is being
-//!   handed over. The tasks part may take up to 32 s to answer: the lamp
+//!   handed over. The tasks part answers within its 3 s reply wait
+//!   (`unconfirmed` past it; one from before took up to 32 s): the lamp
 //!   speaks within [`STOP_WAIT`], and the answer is read on by itself.
 //!
 //! "That one", or no words, means the only work going. Several going, and
@@ -23,7 +24,16 @@
 //! Work the person stopped ends with `stopped_by_person`. Its stop line
 //! was said already, so the task news never tells it as stopped, and never
 //! again ([`ended_quietly`], [`hand_over_ended_quietly`]). Work whose stop
-//! was never confirmed and that then failed is told as a failure.
+//! was never confirmed and that then failed is told as a failure. The
+//! task is kept as stopped here before its stop is sent, so its end is never
+//! told in the window before the answer ([`keep_stopped`]), and let go again
+//! if the answer says no stop happened ([`kept_as_asked`]).
+//!
+//! At most one stop per task is in flight ([`InFlight`]): another for it
+//! meanwhile answers `unconfirmed` from the first, with no thread or
+//! exchange of its own, and at most [`MOST_IN_FLIGHT`] stops wait at once.
+//! The `stop` goes on the tasks part's trusted `voice.sock`: no other
+//! client may stop a task.
 use crate::agent_tasks::{Place, ask, guard, label_of, nonce};
 use crate::skill_words::{
     STOP_BUSY_LINE, STOP_CANNOT_STOP_LINE, STOP_COULD_NOT_LINE, STOP_NOT_RUNNING_LINE,
@@ -33,7 +43,8 @@ use crate::skill_words::{
 use lamp_gemini::Tool;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    path::PathBuf,
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -49,13 +60,14 @@ pub const STOPPED_BY_PERSON: &str = "stopped_by_person";
 
 /// The longest the person waits for the stop's answer before the lamp
 /// speaks. The tasks part answers `stopped` only once the engine confirmed
-/// it, and may take up to its `STOP_REQUEST_DEADLINE` (32 s): the voice
-/// never holds the turn that long. Past this, the lamp says the stop was
+/// it, and answers `unconfirmed` past its own `STOP_REPLY_WAIT` (3 s): the
+/// voice never holds the turn longer than this. Past this, the lamp says the stop was
 /// asked and is not confirmed yet ([`STOP_UNCONFIRMED_LINE`]), and the
 /// exchange goes on by itself on its own thread.
 pub const STOP_WAIT: Duration = Duration::from_secs(3);
-/// How long that thread reads the `stop` answer: past the tasks part's own
-/// 32 s, so its reply is never cut off and a stop is never left half-asked.
+/// How long that thread reads the `stop` answer: past the longest a tasks
+/// part from before its 3 s reply wait took (32 s), so its reply is never
+/// cut off and a stop is never left half-asked.
 pub const STOP_READ: Duration = Duration::from_secs(33);
 /// Time between one try and the next while the tasks part is not sure.
 const AGAIN_AFTER: Duration = Duration::from_millis(100);
@@ -84,6 +96,57 @@ const NOT_NAMING: [&str; 40] = [
 /// never told as news ([`ended_quietly`]). At most this many are kept.
 const MOST_KEPT: usize = 64;
 static STOPPED_HERE: Mutex<VecDeque<(String, u64)>> = Mutex::new(VecDeque::new());
+
+/// The most stops in flight at once, of different tasks: past it a stop
+/// is refused at once, so the threads waiting on the tasks part stay few.
+pub(crate) const MOST_IN_FLIGHT: usize = 4;
+/// The stops in flight, by the tasks part's socket, store and task id.
+static IN_FLIGHT: Mutex<BTreeSet<(PathBuf, String, u64)>> = Mutex::new(BTreeSet::new());
+
+/// One stop in flight for a task (the Reviewer-lead's P3 1 on #8996): held
+/// by its stop's thread, and let go when that thread ends (or is never
+/// started). Per task rather than one for all, so a stop of one piece of
+/// work never waits on another's slow engine; [`MOST_IN_FLIGHT`] bounds
+/// them all. Nothing joins its thread at shutdown: it holds only a socket
+/// read bounded by [`STOP_READ`], the tasks part finishes a stop sent
+/// whether or not its answer is read, and the stop stays kept here.
+struct InFlight((PathBuf, String, u64));
+
+impl InFlight {
+    /// The stop of task `id` of `store` on `socket` may go; or the outcome
+    /// to answer at once: `unconfirmed` while one for it is in flight (its
+    /// answer is not in yet), `refused` with [`MOST_IN_FLIGHT`] in flight.
+    fn take(socket: &std::path::Path, store: &str, id: u64) -> Result<Self, &'static str> {
+        let key = (socket.to_path_buf(), store.to_owned(), id);
+        let Ok(mut flying) = IN_FLIGHT.lock() else {
+            return Err("refused");
+        };
+        if flying.contains(&key) {
+            return Err("unconfirmed");
+        }
+        if flying.len() >= MOST_IN_FLIGHT {
+            return Err("refused");
+        }
+        flying.insert(key.clone());
+        Ok(Self(key))
+    }
+}
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        if let Ok(mut flying) = IN_FLIGHT.lock() {
+            flying.remove(&self.0);
+        }
+    }
+}
+
+/// Whether a stop that answered `outcome` stays kept as asked here: one
+/// that stopped, was sent and is not confirmed yet, or dropped a task not
+/// begun. Any other (it had ended, cannot be stopped from here, a refusal)
+/// stopped nothing, so the task's end is news as any.
+fn kept_as_asked(outcome: &str) -> bool {
+    matches!(outcome, "stopped" | "unconfirmed" | "not_started")
+}
 
 /// A piece of work going now: its id and its ask, shortened.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -338,8 +401,9 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
     let ids = going_ids(&record);
     let asks = asks_of(&socket, &ids, left());
     let going = going_in(&record, |id| asks.get(&id).cloned());
+    let unread = ids.iter().any(|id| !asks.contains_key(id));
     // Work going whose ask could not be read: never "nothing is running".
-    if going.is_empty() && ids.iter().any(|id| !asks.contains_key(id)) {
+    if going.is_empty() && unread {
         eprintln!("lamp-voice: tasks: request {request}: {STOP} could not read the work going");
         return (told("refused"), true);
     }
@@ -364,6 +428,30 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
         }
         None => choose(&going, which),
     };
+    // More than one piece of work going and one of them unreadable (the
+    // Reviewer-lead's P3 3 on #8996): "stop that task" may mean the one
+    // not seen, so the person is asked whether they mean the one that
+    // reads. Words that name it, or its id, still stop it.
+    let choice = match choice {
+        Choice::One(id)
+            if unread
+                && ids.len() > 1
+                && named != Some(id)
+                && content_words(which.unwrap_or_default()).is_empty() =>
+        {
+            eprintln!(
+                "lamp-voice: tasks: request {request}: {STOP}: work going whose ask could not be read, asked which"
+            );
+            Choice::AskWhich(
+                going
+                    .iter()
+                    .filter(|work| work.id == id)
+                    .map(|work| work.label.clone())
+                    .collect(),
+            )
+        }
+        choice => choice,
+    };
     let id = match choice {
         Choice::Nothing => return (nothing_running(), true),
         Choice::AskWhich(labels) => {
@@ -380,13 +468,33 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
         return (told("refused"), true);
     };
     let line = json!({"op":"stop","guard":guard,"id":id});
-    let outcome = stop_aside(socket, line, STOP_WAIT, move |outcome| {
-        // Said or not, a stop asked is kept, so its end is never news.
-        if matches!(outcome, "stopped" | "unconfirmed" | "not_started") {
-            keep_stopped(&store, id);
+    // On the trusted route: the tasks part takes a stop from the voice only.
+    let voice = place.directory.join("voice.sock");
+    let flight = match InFlight::take(&voice, &store, id) {
+        Ok(flight) => flight,
+        Err(outcome) => {
+            eprintln!(
+                "lamp-voice: tasks: request {request}: {STOP}: task {id}: a stop already in flight or too many: {outcome}"
+            );
+            return (told(outcome), true);
+        }
+    };
+    // Kept before the stop is sent (the Reviewer-lead's P3 2 on #8996):
+    // the task part may write the task stopped before its answer comes, and
+    // its end is never news in that window. Let go if nothing was stopped.
+    keep_stopped(&store, id);
+    let kept = store.clone();
+    let outcome = stop_aside(voice, line, STOP_WAIT, move |outcome| {
+        if !kept_as_asked(outcome) {
+            let_go_stopped(&store, id);
         }
         eprintln!("lamp-voice: tasks: request {request}: {STOP}: task {id}: {outcome}");
+        drop(flight);
     });
+    // Its thread never started: nothing was sent.
+    if !kept_as_asked(&outcome) {
+        let_go_stopped(&kept, id);
+    }
     (told(&outcome), true)
 }
 
@@ -500,6 +608,14 @@ pub(crate) fn keep_stopped(store: &str, id: u64) {
             kept.pop_front();
         }
         kept.push_back((store.to_owned(), id));
+    }
+}
+
+/// Task `id` of `store` is no longer one the voice asked to stop: its stop
+/// stopped nothing.
+fn let_go_stopped(store: &str, id: u64) {
+    if let Ok(mut kept) = STOPPED_HERE.lock() {
+        kept.retain(|(known, kept_id)| !(known == store && *kept_id == id));
     }
 }
 
@@ -693,8 +809,9 @@ mod tests {
                     "request.sock",
                     json!({"ok":true,"text":"Fix the parser","target":{"engine":"claude"}}),
                 ),
+                // The stop on the trusted route only.
                 (
-                    "request.sock",
+                    "voice.sock",
                     json!({"ok":true,"data":{"id":9,"stop":"stopped"}}),
                 ),
             ],
@@ -760,7 +877,8 @@ mod tests {
         assert_eq!(outcome_of(Some(&unknown)), "refused");
     }
 
-    /// The tasks part may take 32 s to answer a stop: its answer is read for
+    /// A tasks part from before its reply wait may take 32 s to answer a
+    /// stop: its answer is read for
     /// at least 33 s, on a thread of its own, and the lamp speaks within
     /// the wait, saying the stop is not confirmed yet; the late answer is
     /// still read whole.
@@ -857,6 +975,8 @@ mod tests {
     /// a thread of its own (so asks sent at once are answered at once):
     /// `tasks_now` with `record`, `get_task` with `asks` after `slow`,
     /// `status` with the store, and each `stop` with the next of `stops`.
+    /// Both sockets answer alike; a `stop` on `request.sock` is refused
+    /// `untrusted`, as the tasks part refuses it.
     fn by_op(
         directory: &Path,
         record: Value,
@@ -864,46 +984,67 @@ mod tests {
         slow: Duration,
         stops: Vec<Value>,
     ) -> std::sync::mpsc::Receiver<(Value, Instant)> {
+        by_op_slow(directory, record, asks, slow, stops, Duration::ZERO)
+    }
+
+    /// [`by_op`], each `stop` answered after `stop_slow`.
+    fn by_op_slow(
+        directory: &Path,
+        record: Value,
+        asks: Vec<(u64, &'static str)>,
+        slow: Duration,
+        stops: Vec<Value>,
+        stop_slow: Duration,
+    ) -> std::sync::mpsc::Receiver<(Value, Instant)> {
         use std::io::{BufRead, Write};
-        let listener =
-            std::os::unix::net::UnixListener::bind(directory.join("request.sock")).unwrap();
         let (sent, seen) = std::sync::mpsc::channel();
         let stops = std::sync::Arc::new(Mutex::new(VecDeque::from(stops)));
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { return };
-                let (record, asks, stops, sent) =
-                    (record.clone(), asks.clone(), stops.clone(), sent.clone());
-                std::thread::spawn(move || {
-                    let mut line = String::new();
-                    std::io::BufReader::new(&stream)
-                        .read_line(&mut line)
-                        .unwrap();
-                    let asked: Value = serde_json::from_str(&line).unwrap();
-                    let _ = sent.send((asked.clone(), Instant::now()));
-                    let answer = match asked["op"].as_str().unwrap() {
-                        "tasks_now" => record,
-                        "get_task" => {
-                            std::thread::sleep(slow);
-                            asks.iter()
-                                .find(|(id, _)| Some(*id) == asked["id"].as_u64())
-                                .map_or(
-                                    json!({"ok":false,"error":"not_found"}),
-                                    |(_, text)| json!({"ok":true,"text":text}),
-                                )
-                        }
-                        "status" => json!({"ok":true,"store_id":"s-by-op","revision":9}),
-                        "stop" => stops
-                            .lock()
-                            .unwrap()
-                            .pop_front()
-                            .unwrap_or(json!({"ok":false,"error":"bad_request"})),
-                        _ => json!({"ok":false,"error":"bad_request"}),
-                    };
-                    let _ = writeln!(stream, "{answer}");
-                });
-            }
-        });
+        for name in ["request.sock", "voice.sock"] {
+            let listener = std::os::unix::net::UnixListener::bind(directory.join(name)).unwrap();
+            let (record, asks, stops, sent) =
+                (record.clone(), asks.clone(), stops.clone(), sent.clone());
+            std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let Ok(mut stream) = stream else { return };
+                    let (record, asks, stops, sent) =
+                        (record.clone(), asks.clone(), stops.clone(), sent.clone());
+                    std::thread::spawn(move || {
+                        let mut line = String::new();
+                        std::io::BufReader::new(&stream)
+                            .read_line(&mut line)
+                            .unwrap();
+                        let asked: Value = serde_json::from_str(&line).unwrap();
+                        let _ = sent.send((asked.clone(), Instant::now()));
+                        let answer = match asked["op"].as_str().unwrap() {
+                            "tasks_now" => record,
+                            "get_task" => {
+                                std::thread::sleep(slow);
+                                asks.iter()
+                                    .find(|(id, _)| Some(*id) == asked["id"].as_u64())
+                                    .map_or(
+                                        json!({"ok":false,"error":"not_found"}),
+                                        |(_, text)| json!({"ok":true,"text":text}),
+                                    )
+                            }
+                            "status" => json!({"ok":true,"store_id":"s-by-op","revision":9}),
+                            "stop" if name == "request.sock" => {
+                                json!({"ok":false,"error":"untrusted"})
+                            }
+                            "stop" => {
+                                std::thread::sleep(stop_slow);
+                                stops
+                                    .lock()
+                                    .unwrap()
+                                    .pop_front()
+                                    .unwrap_or(json!({"ok":false,"error":"bad_request"}))
+                            }
+                            _ => json!({"ok":false,"error":"bad_request"}),
+                        };
+                        let _ = writeln!(stream, "{answer}");
+                    });
+                }
+            });
+        }
         seen
     }
 
@@ -983,15 +1124,21 @@ mod tests {
 
     /// A going task whose `get_task` fails may be a make brief: it is never
     /// offered or stopped, even named by id. Beside work that reads, the
-    /// person is asked about that; alone, the lamp says it could not stop
-    /// it, never that nothing is running.
+    /// person is asked about that, unless they named it; alone, the lamp
+    /// says it could not stop it, never that nothing is running.
     #[test]
     fn stop_a_task_whose_ask_cannot_be_read_is_never_offered() {
         let record = json!({"ok":true,"store_id":"s-by-op","revision":3,"tasks":[
             {"task":9,"agent":"openclaw","target":"lamp","state":"working"},
             {"task":7,"agent":"claude","target":"office","state":"working"}]});
         // Task 9's ask is unreadable (`not_found`); task 7's reads.
-        for named in [json!({"task":9}), json!({})] {
+        for named in [
+            json!({"task":9}),
+            json!({}),
+            json!({"which":"that task"}),
+            json!({"which":"the parser one"}),
+            json!({"task":7}),
+        ] {
             let directory = fresh("task-stop-unread-beside");
             let seen = by_op(
                 &directory,
@@ -1003,13 +1150,21 @@ mod tests {
             let (answered, _) = run(&place(&directory), &named, 8, Duration::from_secs(5));
             let sent: Vec<Value> = seen.try_iter().map(|(line, _)| line).collect();
             let stops: Vec<&Value> = sent.iter().filter(|line| line["op"] == "stop").collect();
-            if named.get(TASK).is_some() {
-                assert_eq!(answered["which"], json!(["Fix the parser"]), "{answered}");
-                assert!(stops.is_empty(), "{sent:?}");
-            } else {
-                assert_eq!(answered["stop"], "stopped", "{answered}");
+            // Named by id or by its words: that one. Otherwise (the
+            // Reviewer-lead's P3 3 on #8996) "stop that task" may mean the
+            // one not read, so the person is asked about the one that reads.
+            let names_it = named == json!({"task":7}) || named[WHICH] == "the parser one";
+            if names_it {
+                assert_eq!(answered["stop"], "stopped", "{named}: {answered}");
                 assert_eq!(stops.len(), 1, "{sent:?}");
                 assert_eq!(stops[0]["id"], 7);
+            } else {
+                assert_eq!(
+                    answered["which"],
+                    json!(["Fix the parser"]),
+                    "{named}: {answered}"
+                );
+                assert!(stops.is_empty(), "{named}: {sent:?}");
             }
             std::fs::remove_dir_all(&directory).unwrap();
         }
@@ -1108,5 +1263,129 @@ mod tests {
         );
         assert!(sent.iter().any(|line| line["op"] == "status"));
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The Reviewer-lead's P3 1 and 2 on #8996: one stop per task in
+    /// flight. A second stop of the same task while the first waits on a
+    /// slow engine answers `unconfirmed` at once, with no stop sent; once
+    /// the first ended, a stop goes again. And the task is kept as stopped
+    /// here from before its stop is sent, so its end is never news while
+    /// the answer is awaited.
+    #[test]
+    fn stop_one_at_a_time_per_task_and_kept_before_it_is_sent() {
+        let record = json!({"ok":true,"store_id":"s-one-flight","revision":3,"tasks":[
+            {"task":7,"agent":"claude","target":"office","state":"working"}]});
+        let directory = fresh("task-stop-one-flight");
+        let seen = by_op_slow(
+            &directory,
+            record,
+            vec![(7, "Fix the parser")],
+            Duration::ZERO,
+            vec![
+                json!({"ok":true,"id":7,"stop":"stopped"}),
+                json!({"ok":true,"id":7,"stop":"stopped"}),
+            ],
+            Duration::from_millis(800),
+        );
+        let here = place(&directory);
+        let first = {
+            let here = here.clone();
+            std::thread::spawn(move || run(&here, &json!({}), 8, Duration::from_secs(5)))
+        };
+        // The first stop is out, its answer not in.
+        let started = Instant::now();
+        while !seen_stop(&seen) {
+            assert!(started.elapsed() < Duration::from_secs(3), "no stop sent");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let stopped = json!({"state":"stopped","answer":""});
+        assert!(ended_quietly("s-one-flight", 7, &stopped), "kept before");
+        let again = Instant::now();
+        let (answered, ok) = run(&here, &json!({}), 9, Duration::from_secs(5));
+        assert!(ok, "{answered}");
+        assert_eq!(answered["stop"], "unconfirmed", "{answered}");
+        assert!(again.elapsed() < Duration::from_millis(400), "waited");
+        let (answered, _) = first.join().unwrap();
+        assert_eq!(answered["stop"], "stopped", "{answered}");
+        let ops: Vec<Value> = seen.try_iter().map(|(line, _)| line).collect();
+        assert!(!ops.iter().any(|line| line["op"] == "stop"), "{ops:?}");
+        // The first let go: a stop goes again.
+        let (answered, _) = run(&here, &json!({}), 10, Duration::from_secs(5));
+        assert_eq!(answered["stop"], "stopped", "{answered}");
+        assert!(seen.try_iter().any(|(line, _)| line["op"] == "stop"));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// Whether a `stop` is among the lines `seen` so far.
+    fn seen_stop(seen: &std::sync::mpsc::Receiver<(Value, Instant)>) -> bool {
+        seen.try_iter().any(|(line, _)| line["op"] == "stop")
+    }
+
+    /// The Reviewer-lead's P3 2 on #8996: kept before the stop is sent, the
+    /// task is let go again when the answer says nothing was stopped (it
+    /// had ended, it can't be stopped from here, a refusal), so its end is
+    /// told as any.
+    #[test]
+    fn stop_that_stopped_nothing_is_let_go() {
+        for (outcome, kept) in [
+            ("not_running", false),
+            ("cannot_stop", false),
+            ("remote", false),
+            ("refused", false),
+            ("stopped", true),
+            ("not_started", true),
+        ] {
+            let store = format!("s-let-go-{outcome}");
+            let record = json!({"ok":true,"store_id":store,"revision":3,"tasks":[
+                {"task":7,"agent":"claude","target":"office","state":"working"}]});
+            let directory = fresh(&format!("task-stop-let-go-{outcome}"));
+            let answer = if outcome == "refused" {
+                json!({"ok":false,"error":"bad_request"})
+            } else {
+                json!({"ok":true,"id":7,"stop":outcome})
+            };
+            let _seen = by_op(
+                &directory,
+                record,
+                vec![(7, "Fix the parser")],
+                Duration::ZERO,
+                vec![answer],
+            );
+            let (answered, _) = run(&place(&directory), &json!({}), 8, Duration::from_secs(5));
+            assert_eq!(answered["stop"], outcome, "{answered}");
+            assert_eq!(
+                ended_quietly(&store, 7, &json!({"state":"stopped","answer":""})),
+                kept,
+                "{outcome}"
+            );
+            std::fs::remove_dir_all(&directory).unwrap();
+        }
+    }
+
+    /// At most [`MOST_IN_FLIGHT`] stops in flight at once: past it a stop
+    /// is refused at once, never a thread more.
+    #[test]
+    fn stop_in_flight_is_bounded() {
+        let socket = std::path::Path::new("/nonexistent/task-stop-bounded.sock");
+        let held: Vec<InFlight> = (0..MOST_IN_FLIGHT as u64)
+            .map_while(|id| InFlight::take(socket, "s-bounded", id).ok())
+            .collect();
+        // Another test's stop may hold a place meanwhile.
+        if held.len() == MOST_IN_FLIGHT {
+            assert_eq!(
+                InFlight::take(socket, "s-bounded", 99).err(),
+                Some("refused")
+            );
+        }
+        assert_eq!(
+            InFlight::take(socket, "s-bounded", 0).err(),
+            Some(if held.is_empty() {
+                "refused"
+            } else {
+                "unconfirmed"
+            })
+        );
+        drop(held);
+        assert!(InFlight::take(socket, "s-bounded", 0).is_ok());
     }
 }

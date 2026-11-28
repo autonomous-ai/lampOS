@@ -8765,11 +8765,19 @@ unchanged: it drops that task, and the model is not called.
 - **A stop said over the lamp's answer, or just after it.** With
   `LAMP_SPOKEN_STOP_ENDS=on` a short stop said there ("Stop.", "Stop it.")
   is answered "Okay, I'll stop there." without the model (not-speech.md).
-  A stop that names the agent's work is not: a word among "task", "tasks",
-  "job", "jobs", "agent", "agents", "research" or "work"
-  (`spoken_stop::names_agent_work`) sends it to the model, so "Stop that
-  task." just after "I'm still getting ready; I'll start in a moment."
-  calls `stop_agent_task`, never claiming a stop that did not happen.
+  A stop that names the agent's work goes to the model instead, so "Stop
+  that task." just after "I'm still getting ready; I'll start in a moment."
+  calls `stop_agent_task` and never claims a stop that did not happen. That
+  holds only while this switch is on and work this voice handed over may
+  still be going (`agent_tasks::work_handed`, kept in memory, so the check
+  reads nothing). Naming the work (`spoken_stop::names_agent_work`) means
+  "the", "that", "this", "my" or "your", then "task", "tasks", "job",
+  "research", "agent" or "work" (or "the agent's work"), ending the line,
+  with only "now", "please" or "for me" after it. "Stop, I need to work",
+  "Stop talking about work" and "Stop the job talk" are stops of the lamp's
+  talk. With the switch off, or no work going, the stop gets the fixed line,
+  the conversation is closed and an ask with the agent is forgotten (the
+  Reviewer-lead's P2 on #8996).
 
 - **Arguments.** `which` holds the person's words for the work ("the poem
   one"). `task` holds the `work_id` its hand-over answered. Both are
@@ -8780,7 +8788,12 @@ unchanged: it drops that task, and the model is not called.
   is never counted. Nor is work whose `get_task` fails, since it may be a
   make brief: it is never offered or stopped. If that is the only work
   going, the lamp says "I couldn't stop it just now.", never "Nothing is
-  running right now." A `task` counts only when it is one of that work going:
+  running right now." If more than one piece of work is going and one of
+  them can't be read, a stop that names nothing ("stop that task") is not
+  taken as the one that reads, since it may mean the other. The model is
+  told to ask whether the person means the one that reads. A stop that
+  names it by its words, or by its `task` id, still stops it (the
+  Reviewer-lead's P3 3 on #8996). A `task` counts only when it is one of that work going:
   an id for a make brief, for work already over, or for none at all stops
   nothing, and the model is told to ask about the work that is going (by
   `which`'s words, if they single one out). "That one", or no content words, means the only work going.
@@ -8791,18 +8804,28 @@ unchanged: it drops that task, and the model is not called.
   characters) and never by its agent. With none going, the lamp says
   "Nothing is running right now."
 - **The stop.** The voice sends `{"op":"stop","guard":<guard>,"id":<id>}`
-  on a thread of its own, its guard from `tasks_now`'s own reply (its
+  on the tasks part's trusted `voice.sock`, the only socket that takes a
+  stop, on a thread of its own, its guard from `tasks_now`'s own reply (its
   `store_id` and `revision`): a stop needs no fresh revision, so no
   `status` is read first. A tasks part from before that answers a stale
   guard `conflict`; the voice then reads `status` and asks once more with
   a fresh guard and request id, never more.
-  That thread reads the answer for up to `STOP_READ` (33 s), past the tasks
-  part's own 32 s, and asks again only while the store is not sure. The
+  That thread reads the answer for up to `STOP_READ` (33 s), past the 32 s a
+  tasks part from before its reply wait took, and asks again only while the store is not sure. The
   call itself waits at most `STOP_WAIT` (3 s), so the turn is never held
   for the engine. With no answer by then, the stop was still sent, so the
   lamp says it is not yet confirmed. The late answer is still read and
   journalled, and it is never said. `stop` is read at the top level of
   the answer, else inside `data`.
+- **One at a time.** Only one stop per task is in flight
+  (`task_stop::InFlight`). Another stop of the same task meanwhile answers
+  `unconfirmed` at once, because the first is asked and not yet confirmed.
+  It gets no thread and no exchange of its own. At most
+  `task_stop::MOST_IN_FLIGHT` (4) stops of different tasks are in flight at
+  once; past that a stop is refused at once ("I couldn't stop it just
+  now."). Nothing joins these threads at shutdown: each holds only a socket
+  read bounded by `STOP_READ`, and the tasks part finishes a stop it was
+  sent whether or not its answer is read.
 - **What the lamp says** (`skill_words::STOP_*_LINE`). The model is told
   to say one line, once, and nothing else:
 
@@ -8821,11 +8844,16 @@ unchanged: it drops that task, and the model is not called.
 - **Task news stays quiet.** A task that ends `stopped_by_person` (as the
   observation's `code`, `reason` or last words, or the dispatch's `code`)
   is never told as stopped or failed, and never retold. So is a task this
-  voice asked to stop (answered `stopped`, `unconfirmed` or `not_started`)
-  that then ended `stopped`, and its hand-over's failure
+  voice asked to stop that then ended `stopped`, and its hand-over's failure
   (`task_stop::ended_quietly`, `hand_over_ended_quietly`). If such work
   failed anyway (an `unconfirmed` stop that never landed), the failure is
-  told as any failure; if it finished anyway, it is told as done.
+  told as any failure; if it finished anyway, it is told as done. The task
+  is kept as asked to stop before the stop is sent, so the tasks part can
+  never write it stopped while the answer is still awaited and have the
+  news tell it. It is let go again when the answer says nothing was stopped
+  (`not_running`, `cannot_stop`, `remote`, `busy` or a refusal); it is kept
+  for `stopped`, `unconfirmed` and `not_started` (the Reviewer-lead's P3 2
+  on #8996).
 - **Latency.** From the call to the stop leaving: `tasks_now`, then the
   asks at once, then the stop: three local exchanges deep whatever the
   number of tasks going (before: `tasks_now`, one `get_task` per task,
@@ -8855,7 +8883,11 @@ Tests: `task_stop::tests::stop_one_running_task_is_that_task`,
 `task_news::tests::stop_news_drops_a_hand_over_failure_of_work_asked_to_stop`,
 `agent_tasks::tests::stop_tool_is_declared_with_tasks_now`,
 `spoken_stop::tests::a_stop_that_names_the_agents_work_is_the_models`,
-`second_provider::tests::a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`.
+`second_provider::tests::a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`,
+`task_stop::tests::stop_one_at_a_time_per_task_and_kept_before_it_is_sent`,
+`task_stop::tests::stop_that_stopped_nothing_is_let_go`,
+`task_stop::tests::stop_in_flight_is_bounded`,
+`task_stop::tests::stop_a_task_whose_ask_cannot_be_read_is_never_offered`.
 
 ### The voice asks about its work (#7930)
 

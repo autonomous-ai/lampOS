@@ -17280,24 +17280,36 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
 /// the lamp's "I'm still getting ready; I'll start in a moment." was
 /// answered "Okay, I'll stop there.", the model never asked, and the task
 /// kept working. A stop that names the agent's work goes to the model,
-/// which has `stop_agent_task`, just after the answer and over it;
-/// "Stop it." there still gets the one line.
+/// which has `stop_agent_task`, just after the answer and over it, while
+/// that tool is offered (`LAMP_TASKS_NOW`) and work handed over may be
+/// going; "Stop it." there still gets the one line. Without the tool, or
+/// with no work going, it is a stop as any (the Reviewer-lead's P2 on
+/// #8996): the line, the conversation closed, the agent ask forgotten.
 #[tokio::test]
 async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model() {
-    async fn run(words: &str, over: bool) -> (Vec<String>, bool) {
+    // It may close the voice's conversation: hold the thread and leave it new.
+    let _thread = crate::provider_worker::tests::one_thread();
+    let _closes = crate::thread::closes_for_test();
+    // What a turn did: its labels, whether the model was asked, whether the
+    // conversation closed, and whether an agent ask was forgotten.
+    async fn run(words: &str, over: bool, task_stops: bool) -> (Vec<String>, bool, bool, bool) {
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(words.to_owned())].into()),
             chats: Mutex::new([vec![text("Okay."), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
         let (built, _, _) = scripted(script.clone());
-        let mut engine = built.ending_spoken_stops(true);
+        let mut engine = built
+            .ending_spoken_stops(true)
+            .offering_task_stops(task_stops);
         const BEGAN_US: u64 = 100_000_000;
         // The answer's last sound played 1 s before the line began.
         engine
             .shared
             .said_until_us
             .store(BEGAN_US - 1_000_000, Ordering::Relaxed);
+        let forgets = crate::agent_asks::forgets();
         engine.submit(start_marked(1, over, false, false));
         engine.submit(ProviderInput::Audio {
             request: 1,
@@ -17309,24 +17321,57 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
         engine.submit(end(1));
         let out = turn(&mut engine).await;
         let asked = !script.asked.lock().unwrap().is_empty();
-        (out, asked)
+        let closed = crate::thread::THREAD.lock().unwrap().closed_at().is_some();
+        let forgot = crate::agent_asks::forgets() > forgets;
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
+        (out, asked, closed, forgot)
     }
     let stops = format!("said:{}", crate::spoken_stop::LINE);
+    let fixed = |work: &str, over: bool, done: &(Vec<String>, bool, bool, bool)| {
+        let (out, asked, closed, forgot) = done;
+        assert!(!asked, "{work} (over {over}): {out:?}");
+        assert!(out.contains(&stops), "{work} (over {over}): {out:?}");
+        assert!(out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
+        assert!(closed, "{work} (over {over}): not closed");
+        assert!(forgot, "{work} (over {over}): the agent ask not forgotten");
+    };
+    // `LAMP_TASKS_NOW` off: no stop tool, so the fixed path, work going or
+    // not ("Stop the agent." while the lamp asks its agent).
+    crate::agent_tasks::handed_over("w3", "Look up solar panels");
+    for over in [false, true] {
+        fixed(
+            "Stop the agent.",
+            over,
+            &run("Stop the agent.", over, false).await,
+        );
+    }
+    // With it and work going: the model's.
     for work in [
         "Hey, Lamp. Stop that task.",
         "Stop the task.",
         "Stop the research.",
+        "Stop the agent.",
+        "Stop the task now.",
     ] {
         for over in [false, true] {
-            let (out, asked) = run(work, over).await;
+            let (out, asked, ..) = run(work, over, true).await;
             assert!(asked, "{work} (over {over}): {out:?}");
             assert!(!out.contains(&stops), "{work} (over {over}): {out:?}");
             assert!(!out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
         }
     }
-    let (out, asked) = run("Stop it.", false).await;
-    assert!(!asked, "{out:?}");
-    assert!(out.contains(&stops), "{out:?}");
+    // A stop that names no work is the line's, tool or not.
+    let done = run("Stop it.", false, true).await;
+    fixed("Stop it.", false, &done);
+    // With it and nothing handed over: the fixed path.
+    crate::agent_tasks::forget_handed("w3");
+    for over in [false, true] {
+        fixed(
+            "Stop that task.",
+            over,
+            &run("Stop that task.", over, true).await,
+        );
+    }
 }
 
 /// The first builder on #4710 (2 Nov): a cut-in that ended the answer with
