@@ -111,9 +111,11 @@ impl Reach {
 /// computer's move may take each joint is 90% of the joint's hardware range
 /// from its pose (`moves::Reach::of_hardware`), on each side, read at start
 /// (the servos' own stored ranges for the head and the base, the arm's window
-/// for the shoulder and the elbow), instead of the caps every lamp has. For
-/// the dev lamps (75c9, a63e) until the hardware team signs the numbers; it
-/// reads the servos' own ranges, so it turns on [`OWN_RANGES`] too. The lamp's
+/// for the shoulder and the elbow), instead of the caps every lamp has. On in
+/// the product since #7513's switch-on, behind the lamp's reach map
+/// ([`app_reach_enabled`]; the joints it holds only, `body::app_reach_mapped`); it
+/// reads the servos' own ranges, so where it is taken it turns on [`OWN_RANGES`] too (`body::own_ranges_enabled`;
+/// the switch alone, with no map, turns on nothing). The lamp's
 /// own life (its moods, its eyes, its built-in clips), the tipping rule, the
 /// heat stop and every speed and acceleration cap are as they were.
 pub const APP_REACH: &str = "LAMP_BODY_APP_REACH";
@@ -123,19 +125,43 @@ pub fn app_reach_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// What the door's pre-check (lamp-control) holds a computer's move to, from
-/// its own environment as the body reads its own: [`Reach::ANY`] with
-/// `LAMP_BODY_APP_REACH=on` (a dev lamp, whose body judges the move against
-/// its own hardware as it begins), else today's, the yaw at 250, the most any
-/// lamp had. Read once.
+/// Whether the body takes the app's reach: [`APP_REACH`] on, and the lamp's own reach map read and
+/// holding (`LAMP_BODY_REACH_MAP=on`, `map_guards`; #7513's switch-on, the first builder on #7814:
+/// the wide reach only behind a guard). Without the map every joint keeps today's reach.
+pub fn app_reach_enabled(value: Option<&str>, map_guards: bool) -> bool {
+    app_reach_from(value) && map_guards
+}
+
+/// What a sent move is held to as it is taken (`Sent::reach_besides`): [`Reach::ANY`] only where the body takes the app's reach
+/// ([`app_reach_enabled`]: the switch with the map read and holding), the body then judging the move against its own hardware and
+/// map as it begins; else today's, the base's yaw at `yaw_reach`. With the switch on and no map: today's, as with it off.
+pub fn admission_reach(value: Option<&str>, map_guards: bool, yaw_reach: u16) -> Reach {
+    if app_reach_enabled(value, map_guards) {
+        Reach::ANY
+    } else {
+        Reach::today(yaw_reach)
+    }
+}
+
+/// What the door's pre-check (lamp-control) holds a computer's move to: the SAME gate as the body's ([`app_reach_enabled`]), so a
+/// lamp whose body keeps today's reach refuses a far move at the door with the reach in the words, as before, never answers
+/// `{"to":"body"}` for one the body will not play (Twelve's P1 on #8983). [`Reach::ANY`] only with the switch and the map in place
+/// for this lamp (`map_guards`), else today's, the yaw at 250, the most any lamp had.
+pub fn door_reach_of(value: Option<&str>, map_guards: bool) -> Reach {
+    admission_reach(value, map_guards, YAW_REACH_ANY)
+}
+
+/// [`door_reach_of`] from lamp-control's own environment: `LAMP_BODY_APP_REACH`, and the map as the body would find it
+/// ([`crate::reach_map::door_map_guards`]: `LAMP_BODY_REACH_MAP=on` and the lamp's own trusted map file naming this lamp). The body's
+/// own start checks (the stand inside the map) the door cannot make: a lamp whose body refused its map keeps today's reach as the
+/// move is taken ([`admission_reach`]) and refuses a far one there, in words. Read once.
 pub fn door_reach() -> Reach {
     static DOOR: std::sync::OnceLock<Reach> = std::sync::OnceLock::new();
     *DOOR.get_or_init(|| {
-        if app_reach_from(std::env::var(APP_REACH).ok().as_deref()) {
-            Reach::ANY
-        } else {
-            Reach::today(YAW_REACH_ANY)
-        }
+        door_reach_of(
+            std::env::var(APP_REACH).ok().as_deref(),
+            crate::reach_map::door_map_guards(),
+        )
     })
 }
 
@@ -661,6 +687,44 @@ fn keep(file: Move) -> &'static Clip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Twelve's P1 on #8983: with the switch on and no map (every product lamp until its file ships) an app's far move (a yaw
+    /// sway of 600) is refused at the door and as it is taken, with the reach in the words, as before the switch; with the map
+    /// in place it is let through to the body, which judges it against its hardware and map as it begins.
+    #[test]
+    fn with_the_switch_and_no_map_a_far_move_is_refused_at_the_door_and_as_it_is_taken() {
+        let mut frames = vec![[0i16; 5]];
+        for step in 1..=20 {
+            frames.push([0, 0, step * 30, 0, 0]);
+        }
+        for step in (0..20).rev() {
+            frames.push([0, 0, step * 30, 0, 0]);
+        }
+        let far = Move {
+            name: "control".to_owned(),
+            step_ms: 100,
+            frames: frames.clone(),
+        };
+        let why = check_reach(&far, &door_reach_of(Some("on"), false)).unwrap_err();
+        assert!(why.contains("farther than 250"), "{why}");
+        assert!(check_reach(&far, &door_reach_of(Some("on"), true)).is_ok());
+        assert!(check_reach(&far, &door_reach_of(None, true)).is_err());
+        let text: Vec<String> = frames
+            .iter()
+            .map(|f| format!("{f:?}").replace(' ', ""))
+            .collect();
+        let datagram = format!(
+            "{{\"move\":{{\"name\":\"control\",\"step_ms\":100,\"frames\":[{}]}}}}",
+            text.join(",")
+        );
+        let mut no_map =
+            Sent::reach_besides(admission_reach(Some("on"), false, 250), &Loaded::default());
+        let why = no_map.take(datagram.as_bytes()).unwrap().unwrap_err();
+        assert!(why.contains("farther than 250"), "{why}");
+        let mut mapped =
+            Sent::reach_besides(admission_reach(Some("on"), true, 250), &Loaded::default());
+        assert!(mapped.take(datagram.as_bytes()).unwrap().is_ok());
+    }
 
     /// A move's `"queue": true` is read as the asker's; absent, it is false; and the product unit never turns the queue on
     /// (off until its row, the first builder on #7814, 27 Nov).
