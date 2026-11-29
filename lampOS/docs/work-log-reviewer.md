@@ -1,5 +1,17 @@
 # Reviewer work log
 
+## 2026-11-29 — updater ROW placement restated
+
+- [#9008 READ-OK / next gate install as ROW](https://github.com/autonomous-ai/lampOS/pull/9008#issuecomment-7257851688), at First's c7257613679 request, on unchanged `09018b87da51e02f4bc34b23adb072e84bbf3809`. The next fixed-SEQ gate installs B over 16605, unattended, ending with an active gateway; installation failure blocks promotion. Recovery/repeat-install, physical privacy/cgroups and the fixed-SEQ verdict remain qualification items. Exit-to-start compares with the matching 14 min 49 s baseline; authenticated RPC interruption and probe resolution remain separate.
+- Original source findings, native retry evidence, failed/partial Mac tests and limits remain. Rechecked exact head and successful native run; no new test result or device/merge/train/promotion action. Published body read back exactly; receipts retained with README/hashes in `/private/tmp/reviewer-9008-row-restate-evidence-20261129/`.
+
+## 2026-11-29 — privacy-indicator test ordering source read
+
+- [#9021 exact-patch READ-OK / no ROW](https://github.com/autonomous-ai/lampOS/issues/9021#issuecomment-7257825851): patch SHA256 `7fe63ee86d0b79dfb92c5c9c4b2bbec04928ba19e6ee75758f4048ca1d92b2f0` on `7118d08c811af80a38058555ba466372ed60f23b`. Source read covers the early frame baseline, preserved polling/authority renewal, exact look after a successful write, and regression for one Off frame with no redundant second write. Production prefix is byte-identical. Crates tree matches at all three cited commits.
+- Clean patch application and changed-file rustfmt pass locally. Cargo/red witness/mutation/repetitions were not independently run: 1.9 GiB free and the author's retained Mac path unavailable here. The 13 module tests, 32 repeats and mutation are explicitly Tests' reported evidence. Original failed and green ARM64 run states verified; no waiver or patched-native qualification inferred. The 200 ms polling guard is not a physical-latency claim.
+
+Published review read back exactly. Exact patch, source proofs and receipts retained with README/hashes in `/private/tmp/reviewer-9021-evidence-20261129/`. No product branch, device, merge or train action. Only this own reviewer log is committed/pushed; previous archives remain untouched.
+
 ## 2026-11-29 — turn-record field-count correction read
 
 - [#9019 READ-OK / no ROW restated](https://github.com/autonomous-ai/lampOS/pull/9019#issuecomment-7257314567) at `7118d08c811af80a38058555ba466372ed60f23b`. The complete delta from `83f32b49ff` is five wording lines across EN/VI README and the matching catalog case. My nonblocking P3 is resolved: 17 legacy data fields plus ev, 18 total. The PR body is corrected; all other 23 tools files are byte-identical.
