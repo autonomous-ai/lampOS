@@ -35,6 +35,13 @@ pub const FIRST_WITHIN: Duration = Duration::from_millis(1_500);
 /// apart by [`PhononTts::not_up`] from a failure of a service that answered.
 const NOT_UP: &str = "the lamp's voice's socket";
 
+/// The step a sentence fails at when `lamp-phonon` took it and sent no
+/// first sound within [`FIRST_WITHIN`]: busy making another asker's
+/// sentence, as it makes one at a time. Told apart by [`PhononTts::busy`]
+/// from a failure of a service that answered (Fifth's P3 1 on #8768's pull
+/// request).
+const NO_FIRST_SOUND: &str = "the lamp's voice's first sound";
+
 /// The service, at its socket, in the person's chosen voice.
 #[derive(Clone, Debug)]
 pub struct PhononTts {
@@ -68,6 +75,13 @@ impl PhononTts {
     /// first sound within [`FIRST_WITHIN`], a stall or a break mid-answer.
     pub fn not_up(why: &Error) -> bool {
         *why == Error::Transport(NOT_UP)
+    }
+
+    /// Whether `why` is a `lamp-phonon` that took the sentence and sent no
+    /// first sound within [`FIRST_WITHIN`] ([`NO_FIRST_SOUND`]): busy with
+    /// another asker's sentence, never a sound begun and then lost.
+    pub fn busy(why: &Error) -> bool {
+        *why == Error::Timeout(NO_FIRST_SOUND)
     }
 
     /// The voice's name, for the journal.
@@ -136,7 +150,11 @@ impl Reader {
     async fn packet(&mut self) -> Result<Option<Vec<i16>>> {
         while !self.ended && self.held.len() < PACKET_SAMPLES {
             let mut bytes = [0; 4];
-            read_within(&mut self.connection, &mut bytes, self.stall).await?;
+            let first = self.stall == FIRST_WITHIN;
+            match read_within(&mut self.connection, &mut bytes, self.stall).await {
+                Err(Error::Timeout(_)) if first => return Err(Error::Timeout(NO_FIRST_SOUND)),
+                read => read?,
+            }
             self.stall = STALL;
             match head(bytes) {
                 Head::End => {
@@ -316,6 +334,9 @@ mod tests {
             took >= FIRST_WITHIN && took < Duration::from_millis(2_500),
             "{took:?}"
         );
+        let busy = tts.speak("Hello.").await.err().unwrap();
+        assert!(PhononTts::busy(&busy), "{busy}");
+        assert!(!PhononTts::not_up(&busy));
     }
 
     /// Dropping the speech after its first packet (a barge-in) closes the
