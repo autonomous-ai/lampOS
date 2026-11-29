@@ -593,4 +593,41 @@ test('new settings default and software receipts cannot fabricate fleet outcomes
     assert.ok(!JSON.stringify(result).includes('PRIVATE_MAINTENANCE_CANARY'));
   }
 });
+test('setup trial receipts cannot create measured outcomes or disclose personal evidence',()=>{
+  const ids=['setup_walk_outcomes_2026_11_29','setup_face_evidence_2026_11_29'];
+  const affected=O.krs.filter(kr=>kr.caseReviews?.some(review=>ids.includes(review.id)));
+  const reviews=O.byId['connections.setup'].caseReviews.filter(review=>ids.includes(review.id));
+  assert.deepEqual(Array.from(reviews,review=>review.id).sort(),ids.slice().sort());
+  assert.equal(reviews.reduce((total,review)=>total+review.cases.length,0),16);
+  assert.equal(O.krs.length,1745);
+  for(const review of reviews) {
+    assert.equal(review.sourceCommit,'2c1447d3ad368692498674722544259eb8d69233');
+    assert.equal(review.contractState,'draft');
+    assert.ok(Object.isFrozen(review)&&Object.isFrozen(review.sources)&&Object.isFrozen(review.cases));
+    assert.equal(new Set(review.cases.map(entry=>entry.id)).size,review.cases.length);
+    assert.ok(review.cases.every(entry=>Object.isFrozen(entry)&&['source_observed','proposed_reference'].includes(entry.basis)));
+  }
+  assert.ok(O.byId['perception.identity'].caseReviews.some(review=>review.id==='temporal_presence_evidence_2026_11_29'));
+  const emptyLamp=lamp('synthetic-setup');
+  const claimed=lamp('synthetic-setup');
+  Object.assign(claimed,{
+    sourceDefaults:{walkV2:true},
+    onboarding:{done_at_unix_ms:begin+240000,steps_ended:[{step:'who_you_are',outcome:'done'}]},
+    requiredFace:{durable:true,wholeSuccess:true,anchors:9,similarity:0.99,person:'PRIVATE_SETUP_CANARY'},
+    skillReceipt:{made:'PRIVATE_SETUP_CANARY',on:true,blue:true},
+    trialGeometry:{accepted:300,rejected:0}
+  });
+  claimed.metrics={setup:{status:'ok',value:100,counts:counts(4,0)},
+    face_detection:{status:'ok',value:100},identity:{name:'PRIVATE_SETUP_CANARY',correct:300}};
+  for(const extra of [[],[lamp('unobserved')]])for(const mode of ['controlled','everyday']) {
+    const result=O.evaluate([claimed,...extra],{...options,mode});
+    assert.deepEqual(result,O.evaluate([emptyLamp,...extra],{...options,mode}));
+    for(const kr of affected) {
+      const observed=row(result,kr.id);
+      assert.equal(observed.value,null,kr.id);assert.equal(observed.reportingLamps,0,kr.id);
+      assert.equal(observed.opportunities,0,kr.id);
+    }
+    assert.ok(!JSON.stringify(result).includes('PRIVATE_SETUP_CANARY'));
+  }
+});
 process.stdout.write(`${tests} OKR aggregation checks passed; ${O.objectives.length} objectives, ${O.krs.length} KR definitions.\n`);
