@@ -1,5 +1,9 @@
 # Reviewer work log
 
+## 2026-11-29 — bot-compatible read markers
+
+At First's [explicit format request](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7256643971), restated the existing reads as `READ-OK <full SHA> no row needed` followed by `Reviewer, 20:36`: [#9014](https://github.com/autonomous-ai/lampOS/pull/9014#issuecomment-7256665497), [#9016](https://github.com/autonomous-ai/lampOS/pull/9016#issuecomment-7256667947), [#9017](https://github.com/autonomous-ai/lampOS/pull/9017#issuecomment-7256670153). All three heads still matched their reviewed commits; each new body was independently read back exactly. Original substantive reviews, findings, gate cutoffs and hashed evidence remain unchanged. Publication is not claimed as observed bot acceptance. No source change, retest, readiness change, merge or train action. Receipts are retained and hashed in `/private/tmp/reviewer-read-markers-20261129/`.
+
 ## 2026-11-29 — Ships source collector review
 
 - [#9017 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9017#issuecomment-7256620866) at `6306cfdde16055a36f27fd3f38745ddb3b2ec840`, for the six-file collector/test/EN+VI docs delta after #9016. No ROW needed for this tools-only change. The exact named-step receipt, run/attempt/time/asset chain, stable hash, two inventories, API-clock cutoff and private fixed-field output were read against the pinned producer/workflow source.
