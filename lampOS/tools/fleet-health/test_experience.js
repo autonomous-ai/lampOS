@@ -66,6 +66,20 @@ test('trends require fixed cohorts, matching populations and chronological evide
   assert.equal(row([{...prior,cohort:'old-suite'},record()]).delta,null);
   assert.equal(row([record('quiet',{id:'prior',events:12,measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY)}),record('quiet')],'quiet').trend,'improved');
 });
+test('prior timestamp conflicts cannot reverse a trend and duplicate latest rows are not history',()=>{
+  const prior=record('hey_lamp',{id:'prior-a',passed:270,measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY)});
+  const current=record('hey_lamp',{passed:285});
+  const conflicting={...prior,id:'prior-b',passed:300};
+  const older={...prior,id:'older',passed:200,measuredAt:iso(NOW-2*DAY),windowStart:iso(NOW-3*DAY),windowEnd:iso(NOW-2*DAY)};
+  for(const history of [[prior,conflicting],[{...prior,id:'prior-b'},{...conflicting,id:'prior-a'}]]) {
+    const result=row([current,...history,older]);
+    assert.equal(result.value,95);assert.equal(result.delta,null);assert.equal(result.trend,'unavailable');
+  }
+  const duplicateLatest=row([current,{...current,id:'duplicate-latest'},prior]);
+  assert.equal(duplicateLatest.previous.length,1);assert.equal(duplicateLatest.previous[0].measuredAt,prior.measuredAt);
+  assert.equal(duplicateLatest.delta,5);
+  assert.equal(row([current,prior,{...prior,id:'duplicate-prior'}]).delta,5);
+});
 test('a complete nine-hour night is normalized; gaps and short windows do not pass',()=>{
   const night=record('ghosts',{events:3,windowStart:iso(NOW-9*3600000),durationSeconds:9*3600});
   assert.equal(row([night],'ghosts').value,4);

@@ -59,7 +59,8 @@ sau mặc định dùng bản cục bộ hiện có. CLI chỉ ghi `data/local/d
 thay tệp nguyên tử với quyền `0600`. Hai tệp đầu vào và kết quả đều tối đa
 24 MiB. Không truy cập mạng hoặc SSH. Nhập lại cùng bản đo không tạo bản sao;
 cùng metric/đèn/ID nhưng dữ kiện khác nhau sẽ từ chối toàn bộ lần nhập, giữ
-nguyên tệp trước đó. Xem [DATA_FORMAT_vi.md](DATA_FORMAT_vi.md).
+nguyên tệp trước đó. Thông báo CLI không in nội dung bị từ chối hay đường dẫn
+riêng tư, kể cả JSON sai cú pháp. Xem [DATA_FORMAT_vi.md](DATA_FORMAT_vi.md).
 
 Nhà sản xuất dữ liệu phải rút journal/hội thoại riêng tư thành số và enum tại
 nguồn được phép trước khi truyền đi. Bộ kiểm tra trên trình duyệt là lớp bảo vệ
@@ -80,7 +81,9 @@ tính người.
   sát khớp nhau. Thiếu đèn thì hiện rõ, không đánh dấu cả đội đạt. Không lấy
   trung bình các trung vị. Khác bộ kiểm thử thì không có xu hướng cải thiện;
   có thể đổi build trong cùng cohort kiểm thử đã cố định. Cohort phải khóa
-  ngưỡng và quy tắc chấm.
+  ngưỡng và quy tắc chấm. Xu hướng dùng thời điểm khác gần nhất trước đó.
+  Nếu thời điểm so sánh có dữ kiện xung đột, không tính xu hướng và không chọn
+  kết quả cũ hơn thuận lợi hơn. Các bản trùng dữ kiện cùng thời điểm là một phép đo.
 - Nguồn wake được duyệt còn có hai giao thức replay bản ghi qua mic đèn, luôn
   ghi rõ là replay: `offline_replay_10w_bar0.9_v1` cho 300 lời gọi và
   `simple_call_detector_lines_bar0.9_v1` cho hội thoại cắt dòng như voice. Không
