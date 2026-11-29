@@ -1,5 +1,9 @@
 Ready for lamp-voice: no
 
+## 29 November 2026 — OpenClaw update recovery, #9007
+
+- Taken by Second at 13:37 GMT+7 on `second/openclaw-install-recovery`, from `b3a58f3ab`. Fifth observed the running gateway lose its npm tree during the 16605 → 16748 update on lamp-52e6. The install plan and exact fleet acceptance row are on [#9007](https://github.com/autonomous-ai/lampOS/issues/9007#issuecomment-7251967162).
+
 ## 29 November 2026 — caller gaze, #8971 piece 3
 
 - [Draft #9006](https://github.com/autonomous-ai/lampOS/pull/9006) at `592dd591c9` contains Second’s default-off build. The original checkout and previous task branch were clean at restart. The retained material was design and evidence, with no uncommitted runtime patch. Runtime commit `5359304158` credits Tests’ frozen #8846 source, SHA-256 `e78055c3a8ddac0300351807e4b35f3a929b0d4c0bcbd64270d32ba8780fad42`. Tests retains its scorer and evidence. [Ownership ruling](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7248952918)
