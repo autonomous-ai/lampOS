@@ -1360,6 +1360,12 @@ pub mod tests {
                 .unwrap()
                 .push(format!("unstage_older {}", older.as_secs()));
         }
+        fn removed(&self, event: &lamp_msgs::Removed) {
+            self.lines
+                .lock()
+                .unwrap()
+                .push(format!("removed {} {}", event.item, event.name));
+        }
         fn installed(&self, event: &lamp_msgs::Installed) {
             self.lines.lock().unwrap().push(format!(
                 "installed {} {} by {} line {:?}",
@@ -1535,6 +1541,51 @@ pub mod tests {
             lines[yes]
         );
         assert!(lines[yes].contains(r#""op":"remove""#));
+    }
+
+    /// Sixth's P2-2 on #9027: a remove the helper took is told to the
+    /// voice, so a first-run line still waiting is never said; a refused
+    /// one is told nothing.
+    #[test]
+    fn a_remove_is_told_to_the_voice_and_a_refused_one_never() {
+        let removed = |fake: &Fake| -> Vec<String> {
+            fake.lines
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|line| line.starts_with("removed "))
+                .cloned()
+                .collect()
+        };
+        let mut fake = Fake::default();
+        fake.apps.push(Fake::app("gym-coach"));
+        let fake = std::sync::Arc::new(fake);
+        let apps = Apps::new(Box::new(Shared(fake.clone())));
+        apps.answer(REMOVE_KIND, &json!({"id": "gym-coach"}))
+            .unwrap()
+            .unwrap();
+        assert_eq!(removed(&fake), ["removed app gym-coach"]);
+
+        // The helper still at it ("removing") is told too.
+        let mut fake = Fake::default();
+        fake.apps.push(Fake::app("gym-coach"));
+        fake.helper_late = true;
+        let fake = std::sync::Arc::new(fake);
+        let apps = Apps::new(Box::new(Shared(fake.clone())));
+        let answer = apps
+            .answer(REMOVE_KIND, &json!({"id": "gym-coach"}))
+            .unwrap()
+            .unwrap();
+        assert_eq!(answer["removing"], true);
+        assert_eq!(removed(&fake), ["removed app gym-coach"]);
+
+        let mut fake = Fake::default();
+        fake.apps.push(Fake::app("gym-coach"));
+        fake.control_answer = Some(json!({"refused": "apps are off on this lamp"}));
+        let fake = std::sync::Arc::new(fake);
+        let apps = Apps::new(Box::new(Shared(fake.clone())));
+        assert!(apps.answer(REMOVE_KIND, &json!({"id": "gym-coach"})).is_err());
+        assert!(removed(&fake).is_empty());
     }
 
     #[test]
@@ -1737,6 +1788,9 @@ pub mod tests {
         }
         fn installed(&self, e: &lamp_msgs::Installed) {
             self.0.installed(e)
+        }
+        fn removed(&self, e: &lamp_msgs::Removed) {
+            self.0.removed(e)
         }
     }
 

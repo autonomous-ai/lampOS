@@ -999,6 +999,80 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Sixth's P2-2 on #9027: an item removed before its line was told is
+    /// never announced: the removal drops its waiting line, and only that
+    /// item's.
+    #[test]
+    fn an_item_removed_before_it_is_told_is_never_said() {
+        let mut waits = Waits::default();
+        let finished = 1_000 * S;
+        waits.came(coach(finished, Some(ASKS)));
+        let mut tips = coach(finished, None);
+        tips.item = "skill".into();
+        tips.name = "gym-tips".into();
+        tips.title = "Gym tips".into();
+        waits.came(tips);
+        // Nobody near: both wait for an answer.
+        assert!(waits.next(&quiet(finished + 100_000)).is_none());
+        let gone = lamp_msgs::Removed {
+            item: "app".into(),
+            name: "gym-coach".into(),
+            removed_us: finished + 3_600 * S,
+        };
+        assert!(waits.removed(&gone), "it waited");
+        assert!(!waits.removed(&gone), "dropped once");
+        let answered = finished + 7_200 * S;
+        let mut after = quiet(answered + AFTER_ANSWER_US);
+        after.answered_at_us = Some(answered);
+        after.lamp_words_ended_us = Some(answered);
+        let told = waits.next(&after).expect("the skill still waits");
+        assert_eq!(told.name, "gym-tips");
+        assert!(waits.next(&after).is_none());
+        assert!(waits.is_empty(), "Gym Coach is never said");
+    }
+
+    #[test]
+    fn only_lamp_clouds_checked_removal_is_taken() {
+        let root = std::path::PathBuf::from(format!("/tmp/lvr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = lamp_bus::Bus::new(&root).unwrap();
+        let mut heard = bus
+            .subscribe_typed(lamp_msgs::Removed::TOPIC, SUBSCRIBER, lamp_msgs::Removed::TYPE)
+            .unwrap();
+        let message = |source: &str, event: &lamp_msgs::Removed, heard: &mut lamp_bus::Subscriber| {
+            let mut out = bus
+                .publisher_declared(
+                    lamp_msgs::Removed::TOPIC,
+                    &lamp_msgs::Removed::declaration(),
+                    source,
+                )
+                .unwrap();
+            for _ in 0..50 {
+                out.publish_json(lamp_ipc::monotonic_us(), event).unwrap();
+                if let Some(message) = heard.recv(Duration::from_millis(100)).unwrap() {
+                    return message;
+                }
+            }
+            panic!("not heard");
+        };
+        let gone = lamp_msgs::Removed {
+            item: "app".into(),
+            name: "gym-coach".into(),
+            removed_us: 7,
+        };
+        assert_eq!(
+            taken_removed(&message("cloud", &gone, &mut heard)),
+            Some(gone.clone())
+        );
+        assert_eq!(
+            taken_removed(&message("skills", &gone, &mut heard)),
+            None,
+            "not lamp-cloud's"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn the_switch_is_on_only_by_on() {
         assert!(on_with(Some("on")));

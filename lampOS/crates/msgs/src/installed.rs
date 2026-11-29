@@ -310,6 +310,35 @@ mod tests {
         assert!(never.check().is_err());
     }
 
+    /// Sixth's P2-2 on #9027: a removal names the item, and only an app's
+    /// or a skill's, by its name.
+    #[test]
+    fn a_removal_names_an_app_or_a_skill_by_its_name() {
+        let gone = Removed {
+            item: APP.into(),
+            name: "gym-coach".into(),
+            removed_us: 5,
+        };
+        assert_eq!(gone.check(), Ok(()));
+        let back: Removed = serde_json::from_str(&serde_json::to_string(&gone).unwrap()).unwrap();
+        assert_eq!(back, gone);
+        assert_eq!(Removed::TOPIC, "store/removed");
+        assert!(installed_topics().iter().any(|(topic, _)| *topic == Removed::TOPIC));
+        for (item, name, removed_us) in [
+            ("addon", "gym-coach", 5),
+            (SKILL, "Gym Coach", 5),
+            (SKILL, "", 5),
+            (APP, "gym-coach", 0),
+        ] {
+            let bad = Removed {
+                item: item.into(),
+                name: name.into(),
+                removed_us,
+            };
+            assert!(bad.check().is_err(), "{bad:?}");
+        }
+    }
+
     #[test]
     fn parentheses_are_refused_in_the_line_and_markup_in_the_title() {
         // The Reviewer-lead's must-fix 1 (c7210755978): a line or a title

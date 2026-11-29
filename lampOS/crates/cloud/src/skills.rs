@@ -2189,6 +2189,32 @@ pub mod tests {
         assert_eq!(folder_holds(&places), ["dance", "plant-water"]);
     }
 
+    /// Sixth's P2-2 on #9027: a skill removed is told on `store/removed`,
+    /// so its first-run line, if it still waits, is never said.
+    #[test]
+    fn a_removed_skill_is_told_to_the_voice() {
+        let _one = crate::installed::tests::ONE_BUS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let places = three("rm-told");
+        let root = tempfile::tempdir().unwrap();
+        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let mut voice = bus
+            .subscribe_typed(
+                lamp_msgs::Removed::TOPIC,
+                "voice",
+                lamp_msgs::Removed::TYPE,
+            )
+            .unwrap();
+        crate::installed::switch(Some(bus));
+        let removed = remove(&places, &json!({"name": "tutor"}));
+        let heard = voice.recv(std::time::Duration::from_secs(2)).unwrap();
+        crate::installed::switch(None);
+        assert!(removed.is_ok(), "{removed:?}");
+        let event: lamp_msgs::Removed = heard.expect("told").parse().unwrap();
+        assert_eq!((event.item.as_str(), event.name.as_str()), ("skill", "tutor"));
+    }
+
     /// One that does not load is still the person's to take off.
     #[test]
     fn an_installed_skill_that_does_not_load_is_removed_too() {

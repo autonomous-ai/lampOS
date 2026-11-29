@@ -10,7 +10,7 @@
 //!
 //! Nothing here waits: the bus is a local socket write, and a lamp with no
 //! bus, or a voice not listening, tells nobody and changes nothing else.
-use lamp_msgs::installed::{APP, FirstRun, Installed, OWNER, SKILL};
+use lamp_msgs::installed::{APP, FirstRun, Installed, OWNER, Removed, SKILL};
 use serde_json::Value;
 use std::sync::Mutex;
 
@@ -107,7 +107,7 @@ pub fn tell(event: &Installed) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
@@ -153,8 +153,12 @@ mod tests {
         assert!(of_skill("Not A Name", "x", None, 9).is_none());
     }
 
+    /// The one bus [`switch`] sets, held by one test at a time.
+    pub(crate) static ONE_BUS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn an_install_goes_on_the_bus_for_the_voice() {
+        let _one = ONE_BUS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let root = tempfile::tempdir().unwrap();
         let bus = lamp_bus::Bus::new(root.path()).unwrap();
         let mut voice = bus
@@ -174,5 +178,33 @@ mod tests {
         let message = heard.expect("the voice hears the install");
         assert_eq!(message.header.source, crate::lamp::SOURCE);
         assert_eq!(message.parse::<Installed>().unwrap(), event);
+    }
+
+    /// Sixth's P2-2 on #9027: a removal goes on `store/removed` for the
+    /// voice, so a line still waiting for the item is dropped.
+    #[test]
+    fn a_removal_goes_on_the_bus_for_the_voice() {
+        let _one = ONE_BUS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let root = tempfile::tempdir().unwrap();
+        let bus = lamp_bus::Bus::new(root.path()).unwrap();
+        let mut voice = bus
+            .subscribe_typed(Removed::TOPIC, "voice", Removed::TYPE)
+            .unwrap();
+        switch(Some(bus));
+        let event = of_removed(APP, "gym-coach", 9).unwrap();
+        let mut heard = None;
+        for _ in 0..50 {
+            tell_removed(&event);
+            if let Some(message) = voice.recv(std::time::Duration::from_millis(100)).unwrap() {
+                heard = Some(message);
+                break;
+            }
+        }
+        switch(None);
+        let message = heard.expect("the voice hears the removal");
+        assert_eq!(message.header.source, crate::lamp::SOURCE);
+        assert_eq!(message.parse::<Removed>().unwrap(), event);
+        assert!(of_removed("addon", "gym-coach", 9).is_none());
+        assert!(of_removed(SKILL, "Not A Name", 9).is_none());
     }
 }
