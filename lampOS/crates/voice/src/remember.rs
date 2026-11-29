@@ -5605,7 +5605,7 @@ fn nothing_in_scope() {
     NOTHING_IN_SCOPE.with(|nothing| nothing.set(true));
 }
 
-/// Whom [`exchanges_forget_about`] asks for, and the key words of each
+/// Whom [`exchanges_forget_heard`] asks for, and the key words of each
 /// subject of `about`: `None` with no known person or no words, when it is
 /// not asked at all.
 fn exchanges_forget_words<'a>(
@@ -5618,24 +5618,6 @@ fn exchanges_forget_words<'a>(
         .map(|(_, words)| words)
         .collect();
     (!words.is_empty()).then_some((person, words))
-}
-
-/// `exchanges_forget` in the memory at `socket`: a known person's own
-/// exchanges with every key word of a subject of `about` (what was said,
-/// never kept), in their scope alone, never the room's
-/// (`DaysClient::forget_exchanges_about`). How many went; `None` with no
-/// known person, no words, no time left or no answer.
-fn exchanges_forget_about(
-    socket: &Path,
-    about: &Value,
-    person: Option<&str>,
-    until: Instant,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-) -> Option<u64> {
-    match exchanges_forget_heard(socket, about, person, until, lease) {
-        ExchangesForget::Answered(removed) => removed,
-        ExchangesForget::NotAsked | ExchangesForget::Unanswered => None,
-    }
 }
 
 /// What [`exchanges_forget_heard`] heard back from the memory.
@@ -5651,7 +5633,11 @@ enum ExchangesForget {
     Answered(Option<u64>),
 }
 
-/// [`exchanges_forget_about`], telling a refusal apart from no answer.
+/// `exchanges_forget` in the memory at `socket`: a known person's own
+/// exchanges with every key word of a subject of `about` (what was said,
+/// never kept), in their scope alone, never the room's
+/// (`DaysClient::forget_exchanges_about`), a refusal told apart from no
+/// answer or no time left.
 fn exchanges_forget_heard(
     socket: &Path,
     about: &Value,
@@ -5686,10 +5672,11 @@ fn exchanges_forget_heard(
 /// The one-face forget their yes agreed to (#5627), held with the words it
 /// was about (`about`), after its forget by id `told`: that person's own
 /// exchanges about those words go too, as a forget about takes them
-/// ([`exchanges_forget_about`], C128), so recall no longer tells the talk
+/// ([`exchanges_forget_heard`], C128), so recall no longer tells the talk
 /// about it (lamp-06c1, build 13523). Only after a by-id forget the memory
 /// confirmed, only in `person`'s scope, never the room's. Some gone,
-/// nothing of this conversation is journalled after it.
+/// nothing of this conversation is journalled after it; asked and not
+/// answered, `history` is [`HISTORY_NOT_REACHED`].
 pub fn agreed_forget_exchanges(
     socket: &Path,
     told: (Value, bool),
@@ -5702,7 +5689,14 @@ pub fn agreed_forget_exchanges(
         return told;
     }
     let until = Instant::now() + deadline;
-    let removed = exchanges_forget_about(socket, about, Some(person), until, Some(lease));
+    // Asked and no answer: some may have gone, so what was said about it
+    // is not known gone, as the several-face forget about says (Sixth's P2
+    // on #9026).
+    let removed = match exchanges_forget_heard(socket, about, Some(person), until, Some(lease)) {
+        ExchangesForget::NotAsked => return told,
+        ExchangesForget::Unanswered => return exchanges_not_reached(told),
+        ExchangesForget::Answered(removed) => removed,
+    };
     if removed.is_some_and(|removed| removed > 0)
         && let Some(client) = DAYS
             .get()
