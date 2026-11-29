@@ -88,6 +88,12 @@ pub const AFTER_LAMP_US: u64 = crate::task_news::AFTER_LAMP_US;
 /// After the lamp's answer to someone, the line follows this soon with
 /// nobody starting: they are talking to the lamp (#8812's 1 s pause).
 pub const AFTER_ANSWER_US: u64 = crate::task_news::PAUSE_US;
+/// The most after [`AFTER_ANSWER_US`] an answer still counts: past it, the
+/// answer is long gone (a night, a pause between), and the line waits for
+/// the next answer (Seventh's P2 on #8842).
+pub const AFTER_ANSWER_SLACK_US: u64 = 4_000_000;
+/// The latest after an answer's words end that the line follows it.
+pub const AFTER_ANSWER_LATEST_US: u64 = AFTER_ANSWER_US + AFTER_ANSWER_SLACK_US;
 /// The longest a line waits for an answer to follow; then it is let go.
 pub const WAITS_AT_MOST: Duration = Duration::from_secs(12 * 3_600);
 /// An at-once line whose words are still rendering into the speech cache
@@ -1159,6 +1165,8 @@ mod tests {
         // The Reviewer-lead's must-fix 2 (c7210755978): the quiet hours and
         // a busy room hold it. A face that is not the owner's does not: face
         // ids are not measured on the body (the first builder, c7214429444).
+        // Seventh's P2 on #8842: once they clear, an answer long past never
+        // tells it; it waits for the next.
         for held in [
             Moment {
                 night: true,
@@ -1179,7 +1187,7 @@ mod tests {
                 ..held
             };
             assert!(waits.next(&moment).is_none(), "{moment:?}");
-            // Nor right after an answer.
+            // Nor right after an answer ("set an alarm for 7", then bed).
             let answered = finished + 60 * S;
             let after = Moment {
                 now_us: answered + AFTER_ANSWER_US,
@@ -1188,12 +1196,73 @@ mod tests {
                 ..moment
             };
             assert!(waits.next(&after).is_none(), "{after:?}");
-            let free = Moment {
+            // It clears 10 min after the answer: nothing is said, and the
+            // item is still kept.
+            let cleared = Moment {
                 night: false,
                 busy: false,
+                face: false,
+                now_us: answered + 600 * S,
                 ..after
             };
-            assert!(waits.next(&free).is_some(), "{free:?}");
+            assert!(waits.next(&cleared).is_none(), "{cleared:?}");
+            assert!(!waits.is_empty(), "kept for the next answer");
+            // The next answer tells it, once.
+            let again = cleared.now_us + 30 * S;
+            let fresh = Moment {
+                now_us: again + AFTER_ANSWER_US,
+                last_speech_us: again - 2 * S,
+                answered_at_us: Some(again),
+                lamp_words_ended_us: Some(again),
+                ..cleared
+            };
+            let told = waits.next(&fresh).expect("right after the fresh answer");
+            assert!(told.after_answer);
+            assert_eq!(says(&told), "By the way, Gym Coach is ready.");
+            assert!(waits.next(&fresh).is_none(), "once");
+            assert!(waits.is_empty());
         }
+    }
+
+    /// Seventh's P2 on #8842: after a long stretch not free (paused, signed
+    /// out, the care hold, listening not ready), the answer before it is
+    /// past: nothing is said until the next answer, then once. Within the
+    /// bound it is still said.
+    #[test]
+    fn an_answer_long_past_a_stretch_not_free_never_tells_it() {
+        let mut waits = Waits::default();
+        let finished = 1_000 * S;
+        waits.came(coach(finished, Some(ASKS)));
+        assert!(
+            waits.next(&quiet(finished + 100_000)).is_none(),
+            "nobody near"
+        );
+        let answered = finished + 60 * S;
+        let mut held = quiet(answered + AFTER_ANSWER_US);
+        held.answered_at_us = Some(answered);
+        held.lamp_words_ended_us = Some(answered);
+        held.last_speech_us = answered - 3 * S;
+        held.free = false;
+        assert!(waits.next(&held).is_none(), "not free");
+        // Free again 10 min later: the answer is past.
+        let mut free = held;
+        free.free = true;
+        free.now_us = answered + 600 * S;
+        assert!(waits.next(&free).is_none(), "{free:?}");
+        // Just past the bound: past too.
+        free.now_us = answered + AFTER_ANSWER_LATEST_US + 1;
+        assert!(waits.next(&free).is_none(), "{free:?}");
+        assert!(!waits.is_empty(), "kept for the next answer");
+        // The next answer, held a moment: at the bound it is still right
+        // after it, and said once.
+        let again = answered + 900 * S;
+        free.answered_at_us = Some(again);
+        free.lamp_words_ended_us = Some(again);
+        free.last_speech_us = again - 2 * S;
+        free.now_us = again + AFTER_ANSWER_LATEST_US;
+        let told = waits.next(&free).expect("within the bound");
+        assert!(told.after_answer);
+        assert_eq!(says(&told), format!("By the way, {ASKS}"));
+        assert!(waits.next(&free).is_none(), "once");
     }
 }
