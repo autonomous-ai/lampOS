@@ -1,5 +1,14 @@
 # Reviewer work log
 
+## 2026-11-29 — turn-record catalog source review
+
+- [#9019 READ-OK / no ROW](https://github.com/autonomous-ai/lampOS/pull/9019#issuecomment-7257240710) at `83f32b49ffb34be83a7fbfc6e0696dd40bd95b29`, for the six-file tools/catalog/test/EN+VI docs delta. Read all 20 cases against `fb20984d`; producer `7b0e689d` is an ancestor. All 302 source fingerprints match, and neither Doctor switch appears in the 180 pinned unit files checked. This establishes source defaults, not installed activation.
+- Six Node suites and all 16 syntax checks passed, including 16 measurement, 10 UI and 32 OKR groups; diff-check passed. Independent parent/head comparisons preserve all 1,745 prior core scoring contracts and earlier case histories. Three draft accounting KRs remain unscored; ten evaluations preserve existing measured values and objective/headline scores. Catalog coverage now has the expected 1,748 denominator.
+- Nonblocking P3: README EN/VI and PR body overcount the legacy app projection. The allowlist includes ev: 17 data fields plus ev are 18 total. The published review requests the wording correction; no product code was changed.
+- Node VM UI scripting: 258.4 ms first render / 25.3 ms maximum repeated scope change, excluding browser I/O/layout/paint and device latency. At 21:20 GMT+7, current-head Clippy and ARM64 build/release jobs passed; ARM64 tests were still running. No independent visual preview, local Rust gate, recorder activation, import, upload, device, merge or train action. Draft hold remains.
+
+Published review read back exactly. Pinned sources, terminal logs, independent assertions and field-count proof are retained with README/hashes in `/private/tmp/reviewer-9019-evidence-20261129/`. Reviewer harness assertion corrections are disclosed; prior archives remain unchanged. Only this own reviewer log was committed/pushed.
+
 ## 2026-11-29 — rebased Ships collector read
 
 - [#9017 READ-OK / no ROW restated](https://github.com/autonomous-ai/lampOS/pull/9017#issuecomment-7256993310) at `c3a935f7390c6ca3b4eea2b6009053bde60bb737`, with the exact bot marker. Independent range-diff and stable patch IDs prove the collector commit unchanged from `6306cfdde1`; source/test and all three producer pins are byte-identical. The only old/new tree delta matches already-reviewed #9014's four-file setup catalog patch exactly.
