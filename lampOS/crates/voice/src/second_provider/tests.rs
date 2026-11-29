@@ -24263,3 +24263,46 @@ async fn an_installed_items_first_run_line_is_said_as_written_with_no_chat() {
     assert!(script.asked.lock().unwrap().is_empty(), "no chat asked");
     assert_eq!(calls.lock().unwrap().len(), 0);
 }
+
+/// Seventh's P3 on #8842: on a lamp in another language the first-run turn
+/// reaches the chat, with the app author's line in its note; it declares
+/// no function, so that line can steer no call.
+#[tokio::test(start_paused = true)]
+async fn a_first_run_turn_in_another_language_is_asked_with_no_function() {
+    let script = Arc::new(Script {
+        chats: Mutex::new(VecDeque::from([vec![
+            text("Gym Coach đã sẵn sàng."),
+            Ok(ChatEvent::Done),
+        ]])),
+        ..Script::default()
+    });
+    let (engine, calls, _) = scripted(script.clone());
+    let mut engine = engine
+        .announcing(false)
+        .in_language(Some(crate::language::Language::Vietnamese));
+    let mut waits = crate::install_told::Waits::default();
+    waits.came(lamp_msgs::Installed {
+        item: "app".into(),
+        name: "gym-coach".into(),
+        title: "Gym Coach".into(),
+        by: "owner".into(),
+        first_run: Some(lamp_msgs::FirstRun {
+            say: "Gym Coach is ready. Want to set your first plan?".into(),
+        }),
+        finished_us: 1_000_000_000,
+    });
+    let told = waits
+        .next(&crate::install_told::Moment {
+            now_us: 1_000_200_000,
+            face: true,
+            free: true,
+            ..Default::default()
+        })
+        .expect("at once");
+    engine.submit(written(1, &told.note));
+    let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "the chat asked");
+    let only = script.told_only.lock().unwrap().clone();
+    assert_eq!(only, [&[] as &[&str]], "no function declared: {labels:?}");
+    assert_eq!(calls.lock().unwrap().len(), 0);
+}

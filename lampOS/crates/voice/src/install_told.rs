@@ -57,7 +57,11 @@
 //!   finish. On the second route, an English lamp says a first-run turn's
 //!   words with no chat asked ([`said_with_no_chat`]), from the cache's
 //!   file when it keeps them ([`kept_clip`]), else rendered as they come;
-//!   in another language the model says it in theirs, as before.
+//!   in another language the model says it in theirs, its chat declaring
+//!   no function (as a quoted line's), so the author's line steers no call.
+//!   On the first route, whose Live session declares its functions once,
+//!   the author's line is never put to the model: only "<Name> is ready."
+//!   ([`Waits::on_the_first_route`]).
 //!
 //! The journal says the item, how it was told and the milliseconds from
 //! the install's finish to the line handed to speech, and once it sounds,
@@ -432,12 +436,34 @@ pub fn is_note(text: &str) -> bool {
 /// The installs waiting, oldest first.
 #[derive(Debug, Default)]
 pub struct Waits {
+    /// The lamp speaks through the first route (Live), whose session
+    /// declares its functions once: a turn there can't be asked with none,
+    /// so the app author's own line is never put to it, only
+    /// "<Title> is ready." (Seventh's P3 on #8842).
+    first_route: bool,
     waiting: VecDeque<Waiting>,
     /// The installs taken, by item, name and finish, so one is told once.
     taken: VecDeque<(String, String, u64)>,
 }
 
 impl Waits {
+    /// Waits for a lamp on the first route ([`Waits::first_route`]).
+    pub fn on_the_first_route() -> Self {
+        Self {
+            first_route: true,
+            ..Self::default()
+        }
+    }
+
+    /// The line `event` is told with on this route.
+    fn line_of(&self, event: &Installed) -> String {
+        if self.first_route {
+            lamp_msgs::installed::ready_line(&event.title)
+        } else {
+            event.line()
+        }
+    }
+
     /// `event` come, with no speech cache: kept to be told, once. The
     /// oldest waiting is let go past [`MOST_WAITING`].
     pub fn came(&mut self, event: Installed) {
@@ -545,7 +571,7 @@ impl Waits {
         })?;
         let waiting = self.waiting.remove(at)?;
         let after_answer = moment.just_answered(waiting.event.finished_us);
-        let line = waiting.event.line();
+        let line = self.line_of(&waiting.event);
         let line = if after_answer {
             by_the_way(&line, &waiting.event.title)
         } else {
@@ -624,7 +650,13 @@ fn start(root: &Path, second_route: bool) {
     static STARTED: std::sync::Once = std::sync::Once::new();
     let root = root.to_owned();
     STARTED.call_once(move || {
-        waits().get_or_insert_with(Waits::default);
+        waits().get_or_insert_with(|| {
+            if second_route {
+                Waits::default()
+            } else {
+                Waits::on_the_first_route()
+            }
+        });
         let started = std::thread::Builder::new()
             .name("lamp-voice-first-run".into())
             .spawn(move || listen(&root, second_route));
@@ -1271,5 +1303,27 @@ mod tests {
         assert!(told.after_answer);
         assert_eq!(says(&told), format!("By the way, {ASKS}"));
         assert!(waits.next(&free).is_none(), "once");
+    }
+
+    /// Seventh's P3 on #8842: on the first route the Live session declares
+    /// its functions once, so the app author's own line is never put to it:
+    /// only "<Title> is ready.", right after an answer too.
+    #[test]
+    fn on_the_first_route_only_the_name_ready_is_said() {
+        let mut waits = Waits::on_the_first_route();
+        let finished = 1_000 * S;
+        waits.came(coach(finished, Some(ASKS)));
+        let mut moment = quiet(finished + 100_000);
+        moment.face = true;
+        let told = waits.next(&moment).expect("at once");
+        assert_eq!(says(&told), "Gym Coach is ready.");
+        assert!(!told.note.contains(ASKS), "{}", told.note);
+        waits.came(coach(finished + 100 * S, Some(ASKS)));
+        let answered = finished + 200 * S;
+        let mut after = quiet(answered + AFTER_ANSWER_US);
+        after.answered_at_us = Some(answered);
+        after.lamp_words_ended_us = Some(answered);
+        let told = waits.next(&after).expect("after the answer");
+        assert_eq!(says(&told), "By the way, Gym Coach is ready.");
     }
 }

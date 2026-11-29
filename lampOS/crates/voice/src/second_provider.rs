@@ -20333,6 +20333,18 @@ async fn answer(
     let looking = matches!(asked, Asker::Written { looking: true, .. });
     let searching = matches!(asked, Asker::Written { search: true, .. });
     let quoted = matches!(asked, Asker::Written { quoted: true, .. });
+    // An installed item's first-run turn (#7814) that reaches the chat (a
+    // lamp in another language): its note carries the app author's line,
+    // so it declares no function, as a quoted line's (Seventh's P3 on
+    // #8842): nothing in that line can steer a call.
+    let first_run_note = matches!(
+        asked,
+        Asker::Written {
+            looking: false,
+            search: false,
+            quoted: false
+        }
+    ) && crate::install_told::is_note(&said);
     let made_said = made_skill_said(&asked, &said);
     let heard_at = Instant::now();
     // The request's own words, for a forget it calls (#3113): never the
@@ -21800,7 +21812,7 @@ async fn answer(
                 && !tries.as_ref().is_some_and(|tries| tries.went()))
             .then(net::Watch::default);
             let mut first_reach = watch.as_ref().map(net::Watch::reach);
-            let told = if quoted || words_round {
+            let told = if quoted || first_run_note || words_round {
                 ChatTold::Only(&[])
             } else {
                 told_for(scope.as_ref())
@@ -21863,8 +21875,9 @@ async fn answer(
             let mut stream = match prepared.take() {
                 // The skill the heard words named: its call alone, at once.
                 _ if by_words.is_some() => named_round(by_words.take()),
-                // A quoted line's every round declares no function at all.
-                _ if quoted => match watch.clone() {
+                // A quoted line's every round declares no function at all,
+                // nor a first-run turn's.
+                _ if quoted || first_run_note => match watch.clone() {
                     Some(watch) => shared.services.chat_watched(messages.clone(), told, watch),
                     None => shared.services.chat_only(messages.clone(), &[]),
                 },
