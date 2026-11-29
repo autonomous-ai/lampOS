@@ -857,7 +857,7 @@ inspection evidence, not a playback grant.
 | `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything"; answers `forgotten` |
 | `confirm` | `guard`, `id`, `prepared_digest`, `session_id` | Trusted person's spoken confirmation |
 | `cancel` | `guard`, `id` | Only before dispatch attempt |
-| `stop` | `guard`, `id` | The person's "stop that task", guarded as `cancel` but its revision may be stale: `{"id","stop"}`, also as `data`, with `stopped`, `unconfirmed`, `not_started`, `remote`, `cannot_stop` or `not_running`; may wait up to 30 s (["A person's stop of a running task"](#a-persons-stop-of-a-running-task-stop)) |
+| `stop` | `guard`, `id` | The person's "stop that task", guarded as `cancel` but its revision may be stale: `{"id","stop"}`, also as `data`, with `stopped`, `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or `not_running`; may wait up to 30 s (["A person's stop of a running task"](#a-persons-stop-of-a-running-task-stop)) |
 | `observe` | `guard`, `id` | Explicit `show` of the bound accepted agent |
 | `claim_speech` | `guard`, `id`, `observation_id`, `text`, `session_id` | Trusted one-time playback grant |
 | `ack_speech` | `guard`, `id`, `observation_id`, `claim_id`, `text_digest`, `session_id`, `played:true` | Trusted completed-playout attestation |
@@ -8926,7 +8926,9 @@ unchanged: it drops that task, and the model is not called.
   out the work whose ask holds every one of them, a word counting in either
   form of a common English inflection: a plural -s, -es or -ies/-y, -ing,
   -ed, or a possessive 's ("the solar battery one" for "solar batteries",
-  "fixing" for "Fix", from the lamp row on #8996). Words that match only in
+  "fixing" for "Fix", from the lamp row on #8996). A stem only matches a
+  word alike once stemmed, never as a prefix: "the planning one" is not
+  "Planet facts for my kid". Words that match only in
   part ("the Paris trip" for "Plan the London trip") are asked about, never
   taken as the best match. An agent's name never counts as such a word.
   Several pieces of work going, with no words that single one out, get
@@ -8980,6 +8982,7 @@ unchanged: it drops that task, and the model is not called.
   | `stopped` | "Okay, I stopped it." |
   | `unconfirmed`, or no answer in time | "I asked it to stop, but I couldn't confirm it yet." |
   | `unsure` (the trusted socket did not connect in time) | "I tried to stop it, but I can't tell yet whether it worked." |
+  | `unresolved` (the tasks part took the stop but sent nothing to the engine yet) | "I tried to stop it, but I can't tell yet whether it worked." Kept as asked, like `unsure` |
   | `not_started` | "Okay, I won't start it." |
   | `remote` | "That one is running on your computer, and I can't stop it from here yet." |
   | `cannot_stop` | "Sorry, I can't stop that one right now. It'll keep going until it's done." |

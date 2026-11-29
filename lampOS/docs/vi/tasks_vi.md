@@ -4375,7 +4375,9 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   Lời nói chọn ra việc có lời nhờ chứa mọi từ của nó, một từ được tính ở
   cả hai dạng biến tố tiếng Anh thường gặp: số nhiều -s, -es hoặc -ies/-y,
   -ing, -ed, hoặc sở hữu 's ("the solar battery one" với "solar batteries",
-  "fixing" với "Fix", từ lần chạy trên đèn ở #8996). Lời chỉ khớp một phần
+  "fixing" với "Fix", từ lần chạy trên đèn ở #8996). Gốc từ chỉ khớp với
+  một từ có cùng gốc, không bao giờ như tiền tố: "the planning one" không
+  phải "Planet facts for my kid". Lời chỉ khớp một phần
   ("the Paris trip" với "Plan the London trip") thì được hỏi lại, không bao
   giờ lấy việc khớp nhiều nhất. Tên agent không bao giờ được tính là một từ
   như vậy. Khi nhiều việc đang chạy mà lời nói không chọn ra được một việc,
@@ -4431,6 +4433,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   | `stopped` | "Okay, I stopped it." |
   | `unconfirmed`, hoặc không trả lời kịp | "I asked it to stop, but I couldn't confirm it yet." |
   | `unsure` (socket tin cậy chưa kết nối kịp) | "I tried to stop it, but I can't tell yet whether it worked." |
+  | `unresolved` (phần tasks đã nhận lệnh dừng nhưng chưa gửi gì tới engine) | "I tried to stop it, but I can't tell yet whether it worked." Được giữ như đã nhờ, giống `unsure` |
   | `not_started` | "Okay, I won't start it." |
   | `remote` | "That one is running on your computer, and I can't stop it from here yet." |
   | `cannot_stop` | "Sorry, I can't stop that one right now. It'll keep going until it's done." |

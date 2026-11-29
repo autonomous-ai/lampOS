@@ -8,7 +8,7 @@
 //! tasks part's `stop`:
 //!
 //! - request `{"op":"stop","guard":<as cancel>,"id":<task id>}`;
-//! - answer `{"id":<id>,"stop":"stopped"|"unconfirmed"|"not_started"|"remote"|"cannot_stop"|"not_running"}`,
+//! - answer `{"id":<id>,"stop":"stopped"|"unconfirmed"|"unresolved"|"not_started"|"remote"|"cannot_stop"|"not_running"}`,
 //!   at the top level and again in `data`; `busy` while the task is being
 //!   handed over. The tasks part answers within its 3 s reply wait
 //!   (`unconfirmed` past it; one from before took up to 32 s): the lamp
@@ -159,7 +159,10 @@ impl Drop for InFlight {
 /// begun. Any other (it had ended, cannot be stopped from here, a refusal)
 /// stopped nothing, so the task's end is news as any.
 fn kept_as_asked(outcome: &str) -> bool {
-    matches!(outcome, "stopped" | "unconfirmed" | "not_started" | UNSURE)
+    matches!(
+        outcome,
+        "stopped" | "unconfirmed" | "not_started" | UNSURE | UNRESOLVED
+    )
 }
 
 /// A piece of work going now: its id and its ask, shortened.
@@ -219,7 +222,7 @@ pub(crate) fn line_for(outcome: &str) -> &'static str {
     match outcome {
         "stopped" => STOP_STOPPED_LINE,
         "unconfirmed" => STOP_UNCONFIRMED_LINE,
-        UNSURE => STOP_UNSURE_LINE,
+        UNSURE | UNRESOLVED => STOP_UNSURE_LINE,
         "not_started" => STOP_NOT_STARTED_LINE,
         "remote" => STOP_REMOTE_LINE,
         "cannot_stop" => STOP_CANNOT_STOP_LINE,
@@ -329,19 +332,20 @@ fn stem(word: &str) -> String {
     word.to_owned()
 }
 
-/// How many of `said` words the work's `label` holds: a word alike once
-/// stemmed ([`stem`]: "battery", "batteries"), or one stem beginning the
-/// other ("parse", "parser") from four letters.
+/// How many of `said` words the work's `label` holds: a word alike, one
+/// beginning the other ("poem", "poems") from four letters, or two alike
+/// once stemmed ([`stem`]: "battery", "batteries"). A stem is never taken
+/// as a prefix: "planning" stems to "plan", which "Planet" begins.
 fn score(said: &[String], label: &str) -> usize {
-    let asked: Vec<String> = content_words(label).iter().map(|word| stem(word)).collect();
+    let asked = content_words(label);
+    let stems: Vec<String> = asked.iter().map(|word| stem(word)).collect();
     said.iter()
-        .map(|word| stem(word))
         .filter(|word| {
             asked.iter().any(|known| {
-                known == word
+                known == *word
                     || (known.len().min(word.len()) >= 4
                         && (known.starts_with(word.as_str()) || word.starts_with(known.as_str())))
-            })
+            }) || stems.contains(&stem(word))
         })
         .count()
 }
@@ -638,6 +642,9 @@ pub(crate) const UNSENT: &str = "unsent";
 /// connect then fails), and said with [`STOP_UNSURE_LINE`], never "I asked
 /// it to stop".
 pub(crate) const UNSURE: &str = "unsure";
+/// The tasks part's answer for a stop it took but could not yet resolve,
+/// with nothing sent to the engine: said and kept as [`UNSURE`].
+pub(crate) const UNRESOLVED: &str = "unresolved";
 
 /// A connect held this long on `socket`, for a test only: a tasks part
 /// whose listen backlog is full, which on Linux blocks a unix-socket
@@ -864,6 +871,21 @@ mod tests {
             choose(&battery, Some("the solar batteries")),
             Choice::One(3)
         );
+        // A stem is never a prefix of another word: "planning" is no "Planet".
+        let planet = [going(8, "Planet facts for my kid")];
+        for which in ["the planning one", "the reading one", "the parsing one"] {
+            assert!(
+                matches!(choose(&planet, Some(which)), Choice::AskWhich(_)),
+                "{which}"
+            );
+        }
+        let ready = [going(6, "Get the ready list and the parsnip soup")];
+        for which in ["the reading one", "the parsing one"] {
+            assert!(
+                matches!(choose(&ready, Some(which)), Choice::AskWhich(_)),
+                "{which}"
+            );
+        }
         let trip = [going(7, "Plan the London trip")];
         for which in ["the Paris trip", "the Paris trips", "planning Paris"] {
             assert!(
@@ -959,6 +981,29 @@ mod tests {
             assert!(next.contains("Say only this, once"), "{next}");
             assert_eq!(next.matches(line).count(), 1, "{next}");
         }
+    }
+
+    /// The tasks part's `unresolved` (nothing was sent to the engine, and it
+    /// can't yet tell): said as unsure, kept as asked like `unsure`; an
+    /// answer it doesn't know is still a refusal.
+    #[test]
+    fn stop_unresolved_is_unsure_and_kept() {
+        assert_eq!(UNRESOLVED, "unresolved");
+        let answer = json!({"ok":true,"id":7,"stop":"unresolved"});
+        assert_eq!(outcome_of(Some(&answer)), "unresolved");
+        let in_data = json!({"ok":true,"data":{"id":7,"stop":"unresolved"}});
+        assert_eq!(outcome_of(Some(&in_data)), "unresolved");
+        assert_eq!(line_for("unresolved"), STOP_UNSURE_LINE);
+        assert!(kept_as_asked("unresolved"));
+        assert!(
+            told("unresolved")["next"]
+                .as_str()
+                .unwrap()
+                .contains(STOP_UNSURE_LINE)
+        );
+        let unknown = json!({"ok":true,"id":7,"stop":"unresolvable"});
+        assert_eq!(outcome_of(Some(&unknown)), "refused");
+        assert!(!kept_as_asked("refused"));
     }
 
     /// No line the lamp says names an agent or a technical word.
