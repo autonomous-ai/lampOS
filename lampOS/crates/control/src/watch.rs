@@ -387,9 +387,18 @@ impl Watch {
                     .as_str()
                     .is_some_and(|state| state != "resting")
             )),
-            "light/state" | "light/drawn" => Some(
-                json!({"on": payload["on"], "colour": payload["colour"], "level": payload["level"]}),
-            ),
+            // With the owner's own colour and step when it has them, so the
+            // pairing cue and a feeling's light (`get`) see the light as
+            // drawn, never brighter than a step 1 (Seventh's P3 on #8870).
+            "light/state" | "light/drawn" => {
+                let mut light = json!({"on": payload["on"], "colour": payload["colour"], "level": payload["level"]});
+                for field in ["tint", "step"] {
+                    if !payload[field].is_null() {
+                        light[field] = payload[field].clone();
+                    }
+                }
+                Some(light)
+            }
             "mood/state" => Some(
                 json!({"energy": payload["energy"], "warmth": payload["warmth"], "awake": payload["awake"], "asleep": payload["asleep"]}),
             ),
@@ -727,7 +736,7 @@ impl Watch {
             return None;
         }
         let mut light: lamp_msgs::Light = serde_json::from_value(self.light.clone()).ok()?;
-        if !light.on || !lamp_msgs::Light::COLOURS.contains(&light.colour.as_str()) {
+        if !light.on || !lamp_msgs::Light::is_colour(&light.colour) {
             return None;
         }
         // The ring draws something else over the person's light: leave it.
@@ -1394,7 +1403,7 @@ mod tests {
             &json!({"on": true, "colour": "pink", "level": 4}),
             S,
         );
-        // The light off, or a colour that is not one of the ten: none.
+        // The light off, or a colour that is not one there is: none.
         watch.take(
             "light/state",
             &json!({"on": false, "colour": "pink", "level": 4}),
@@ -1407,6 +1416,29 @@ mod tests {
             S,
         );
         assert!(watch.cue_light().is_none());
+        // A soft colour, or an owner's own colour nearest one, is the
+        // person's light too: a cue, its tint and step kept (Seventh's P3 on
+        // #8870).
+        watch.take(
+            "light/state",
+            &json!({"on": true, "colour": "lavender", "level": 3, "tint": [190, 160, 255], "step": 7}),
+            S,
+        );
+        watch.take(
+            "light/drawn",
+            &json!({"on": true, "colour": "lavender", "level": 3}),
+            S,
+        );
+        let cue = watch.cue_light().expect("a soft colour's cue");
+        assert_eq!(
+            (cue.colour.as_str(), cue.level, cue.tint, cue.step),
+            ("lavender", 3, Some([190, 160, 255]), Some(7))
+        );
+        watch.take(
+            "light/drawn",
+            &json!({"on": true, "colour": "pink", "level": 4}),
+            S,
+        );
         watch.take(
             "light/state",
             &json!({"on": true, "colour": "pink", "level": 4}),
