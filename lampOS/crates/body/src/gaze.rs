@@ -216,6 +216,15 @@ impl Gaze {
             .clamp(-self.looking.reach[0], self.looking.reach[0])
     }
 
+    /// A face already near the image centre needs no yaw.
+    pub fn toward_face(&self, x: f32) -> f32 {
+        if x.abs() <= NEAR[0] {
+            0.0
+        } else {
+            self.toward(x)
+        }
+    }
+
     /// Whether a turn toward `toward` goes to the side a face was last seen
     /// on, while it is not lost (`LOST_US`, as the gaze lets go): a search
     /// never looks toward a person (#1738). A face near the middle, or one

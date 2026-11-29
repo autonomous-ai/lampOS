@@ -2,6 +2,8 @@
 
 Lamp can track and follow any object the user names. A detector finds the object by name and seeds a ViT tracker, then a fast vision loop follows it in real time while a decoupled servo worker glides the head smoothly toward the target.
 
+The Rust lampOS caller-gaze experiment uses the existing face detector and body writer. With its default-off switch enabled and the unit calibrated, an admitted “Hey Lamp” can pitch toward a seated caller and use one visible face for yaw. [Caller-gaze behavior and measurement](../../../lampOS/docs/face-turn.md)
+
 All tracking code lives in the `hal/drivers/tracking/` package:
 
 | Module | Contents |

@@ -118,6 +118,8 @@ struct Lamp {
     /// Sync goal writes sent in this time (from, until) are lost on the
     /// wire whole: no servo takes them (#6836's P2, a confirming hold lost).
     lost_syncs: Option<(Duration, Duration)>,
+    /// One rejected sync write, reported to the controller before any bytes land.
+    fail_sync_once: Option<(Duration, Rc<Cell<bool>>)>,
     /// One servo neither takes nor answers this many register writes, as
     /// one just given power does.
     deaf: Option<(usize, u8)>,
@@ -236,6 +238,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             goal_turns_torque_on: false,
             drops_goal: None,
             lost_syncs: None,
+            fail_sync_once: None,
             deaf: None,
             mute: None,
             hand: None,
@@ -659,6 +662,13 @@ impl PortIo for Lamp {
         Ok(count)
     }
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.get(4) == Some(&0x83)
+            && let Some((at, failed)) = &self.fail_sync_once
+            && self.time.get() >= *at
+            && !failed.replace(true)
+        {
+            return Err(io::Error::other("synthetic rejected goal write"));
+        }
         self.pass(Duration::from_micros(40));
         self.accepted.extend(bytes);
         self.receive();
@@ -4272,6 +4282,7 @@ fn gesture_run_full(
             let second = then.filter(|(at, _)| !then_asked && time.get() >= *at);
             then_asked |= second.is_some();
             Asked {
+                face_turn: crate::face_turn::Input::OFF,
                 toward: None,
                 seen: None,
                 gesture: due.then_some(clip).or(second.map(|(_, clip)| clip)),
@@ -4410,6 +4421,7 @@ fn expression_run_with(
         None,
         move || Some((mood, 60)),
         move || Asked {
+            face_turn: crate::face_turn::Input::OFF,
             toward: None,
             seen: None,
             gesture: None,
@@ -4588,6 +4600,7 @@ fn speaking_run_with(
             })
         },
         move || Asked {
+            face_turn: crate::face_turn::Input::OFF,
             toward: None,
             seen: None,
             gesture: None,
@@ -5306,6 +5319,7 @@ fn rest_glances_watched(
         None,
         || Some((Mood::Resting, 0)),
         move || Asked {
+            face_turn: crate::face_turn::Input::OFF,
             toward: None,
             seen: None,
             gesture: None,
@@ -5387,6 +5401,7 @@ fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16,
             let looking = now >= Duration::from_secs(12);
             let steps = ((now.as_millis() as f32 - 12_000.0) / 200.0).floor() + 1.0;
             Asked {
+                face_turn: crate::face_turn::Input::OFF,
                 toward: None,
                 seen: None,
                 gesture: None,
@@ -6501,6 +6516,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
         None,
         || Some((Mood::Speaking, 60)),
         || Asked {
+            face_turn: crate::face_turn::Input::OFF,
             toward: None,
             seen: None,
             gesture: None,
@@ -6580,6 +6596,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
         None,
         || Some((Mood::Speaking, 60)),
         move || Asked {
+            face_turn: crate::face_turn::Input::OFF,
             toward: None,
             seen: None,
             gesture: (!std::mem::replace(&mut asked_once, true)).then_some(&crate::clips::NOD),
@@ -6677,6 +6694,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
             let due = !asked_once && time.get() >= Duration::from_secs(8);
             asked_once |= due;
             Asked {
+                face_turn: crate::face_turn::Input::OFF,
                 toward: None,
                 seen: None,
                 gesture: due.then_some(&crate::clips::STRETCHING),
@@ -7457,6 +7475,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                 last = now;
                 let there = (from..until).contains(&now.as_secs());
                 Asked {
+                    face_turn: crate::face_turn::Input::OFF,
                     toward: None,
                     seen: Some(Seen {
                         face: there.then_some(crate::gaze::Sight {
@@ -7549,6 +7568,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 return Asked::PAUSED;
             }
             Asked {
+                face_turn: crate::face_turn::Input::OFF,
                 toward: None,
                 seen: Some(Seen {
                     face: (now >= Duration::from_secs(2)).then_some(crate::gaze::Sight {
@@ -7646,6 +7666,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 return Asked::ASLEEP;
             }
             Asked {
+                face_turn: crate::face_turn::Input::OFF,
                 toward: None,
                 seen: Some(Seen {
                     face: (now >= Duration::from_secs(2)).then_some(crate::gaze::Sight {
@@ -10658,6 +10679,7 @@ fn called_run(
                 last = now;
             }
             Asked {
+                face_turn: crate::face_turn::Input::OFF,
                 toward: None,
                 seen: look.then(|| Seen {
                     face: face_from
@@ -23829,4 +23851,291 @@ fn the_reach_maps_hold_lets_go_a_clips_step_at_a_time_and_never_holds_a_joint_in
         [true; 3]
     ));
     assert_eq!((pitch, arm), (1_836, [2_629, 2_600]));
+}
+
+/// Sensor3: actual typed bus input reaches the existing five-servo writer.
+/// Encoder values below belong only to this simulator, not a calibrated lamp.
+#[test]
+fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
+    use crate::face_turn::{Binding, Inbox};
+    use lamp_msgs::{
+        CallAdmission, CallAdmissionEvent, ClockStamp, FaceEpoch, FaceEvidence, MicrophonePrivacy,
+    };
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    };
+    for mode in 0..5 {
+        // The last pair starts folded with the same face, on and off.
+        let starts_folded = mode >= 3;
+        let enabled = mode != 4;
+        let slow_after_poll = mode == 1;
+        let fail_then_private = mode == 2;
+        let failed_write = Rc::new(Cell::new(false));
+        let root =
+            std::path::Path::new("/tmp").join(format!("ft-writer-{}-{mode}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let now = Arc::new(AtomicU64::new(1));
+        let read_now = now.clone();
+        let bus = lamp_bus::Bus::new(&root)
+            .unwrap()
+            .boot_id(Some("synthetic"))
+            .clocks(|| 1000, move || read_now.load(Ordering::Relaxed));
+        let up = standing(100, 60);
+        let mut input = Inbox::on(
+            &bus,
+            Some(Binding {
+                unit: "synthetic".into(),
+                measured_at: "synthetic".into(),
+                calibration_id: "synthetic".into(),
+                camera_binding: "synthetic".into(),
+                device: "/synthetic".into(),
+                standing_pose: up.pose,
+                pitch: 1880,
+                pitch_bounds: [1750, 1950],
+                yaw_bounds: [1765, 2265],
+                yaw_mapping: 100,
+            }),
+        )
+        .unwrap();
+        let mut eyes = bus
+            .publisher_declared(FaceEvidence::TOPIC, &FaceEvidence::declaration(), "eyes")
+            .unwrap();
+        let mut voice = bus
+            .publisher_declared(CallAdmission::TOPIC, &CallAdmission::declaration(), "voice")
+            .unwrap();
+        assert!(eyes.stamp_monotonic_clock());
+        assert!(voice.stamp_monotonic_clock());
+        let mut epochs = bus
+            .publisher_declared(FaceEpoch::TOPIC, &FaceEpoch::declaration(), "eyes")
+            .unwrap();
+        assert!(epochs.stamp_monotonic_clock());
+        epochs
+            .publish_json(
+                1,
+                &FaceEpoch {
+                    camera_binding: "synthetic".into(),
+                    stamp: ClockStamp {
+                        clock_id: "synthetic".into(),
+                        at_us: 1,
+                        sequence: 1,
+                    },
+                    eyes_epoch: format!("{}/1", eyes.boot()),
+                    open: true,
+                    opened_us: None,
+                },
+            )
+            .unwrap();
+        let mut privacy = bus
+            .publisher_declared(
+                MicrophonePrivacy::TOPIC,
+                &MicrophonePrivacy::declaration(),
+                "voice",
+            )
+            .unwrap();
+        assert!(privacy.stamp_monotonic_clock());
+        let mut privacy_seq = 0;
+        let (mut lamp, mut clock) = folded(Duration::from_secs(if starts_folded { 12 } else { 4 }));
+        if fail_then_private {
+            lamp.fail_sync_once = Some((Duration::from_secs(1), failed_write.clone()));
+        }
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        if !starts_folded {
+            for (servo, position) in lamp
+                .servos
+                .iter_mut()
+                .zip([up.pose[2], up.pose[3], up.pose[4], up.pose[1], up.pose[0]])
+            {
+                servo.position = f32::from(position);
+                servo.goal = position;
+                servo.status = 0;
+            }
+        }
+        let time = clock.time.clone();
+        let mut published = false;
+        let mut frame_sequence = 0;
+        let mut observed = Vec::new();
+        let observed_time = clock.time.clone();
+        let mut thinking = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                look_at_name: true,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(up),
+            starts_folded.then(|| crate::gaze::Looking::new([100, 0], [250, 0]).unwrap()),
+            || {
+                Some((
+                    if starts_folded {
+                        match time.get().as_secs() {
+                            1..3 => Mood::Listening,
+                            3..11 => Mood::Thinking,
+                            _ => Mood::Resting,
+                        }
+                    } else {
+                        Mood::Resting
+                    },
+                    0,
+                ))
+            },
+            || {
+                let at = (time.get().as_micros() as u64).max(1);
+                now.store(at, Ordering::Relaxed);
+                privacy_seq += 1;
+                privacy
+                    .publish_json(
+                        at,
+                        &MicrophonePrivacy {
+                            stamp: ClockStamp {
+                                clock_id: "synthetic".into(),
+                                at_us: at,
+                                sequence: privacy_seq,
+                            },
+                            session_id: privacy.boot().into(),
+                            controller_boot: "11111111111111111111111111111111".into(),
+                            microphone_generation: 1,
+                            observed_us: at,
+                            expires_at_us: at + 50_000,
+                            permitted: !failed_write.get(),
+                            physical_muted: Some(failed_write.get()),
+                            no_slide: false,
+                        },
+                    )
+                    .unwrap();
+                if at >= 900_000 {
+                    frame_sequence += 1;
+                    eyes.publish_json(
+                        at,
+                        &FaceEvidence {
+                            capture: ClockStamp {
+                                clock_id: "synthetic".into(),
+                                at_us: at,
+                                sequence: frame_sequence,
+                            },
+                            epoch_started_us: 1,
+                            ready_us: at,
+                            eyes_epoch: format!("{}/1", eyes.boot()),
+                            face_count: u32::from(starts_folded),
+                            face: starts_folded
+                                .then_some(lamp_msgs::FaceEvidenceFace { x: 0.1, y: 0.5 }),
+                        },
+                    )
+                    .unwrap();
+                }
+                let just_admitted = at >= 1_000_000 && !published;
+                if just_admitted {
+                    published = true;
+                    voice
+                        .publish_json(
+                            at,
+                            &CallAdmission {
+                                stamp: ClockStamp {
+                                    clock_id: "synthetic".into(),
+                                    at_us: at,
+                                    sequence: 1,
+                                },
+                                session_id: voice.boot().into(),
+                                request: 1,
+                                event: CallAdmissionEvent::HeyLamp,
+                            },
+                        )
+                        .unwrap();
+                }
+                Asked {
+                    face_turn: {
+                        let sampled = input.poll(at);
+                        if slow_after_poll && just_admitted {
+                            // Serial/input work consumed the 50 ms permission
+                            // after it was valid at the poll, before the writer.
+                            time.set(time.get() + Duration::from_millis(60));
+                        }
+                        if enabled {
+                            sampled
+                        } else {
+                            crate::face_turn::Input::OFF
+                        }
+                    },
+                    seen: starts_folded.then_some(Seen {
+                        face: Some(crate::gaze::Sight {
+                            x: -0.8,
+                            y: 0.0,
+                            size: 0.2,
+                            turned: 0.0,
+                        }),
+                    }),
+                    called: published && !starts_folded,
+                    ..Asked::default()
+                }
+            },
+            |glimpse| {
+                observed.push((observed_time.get(), glimpse.wanted, glimpse.gesture));
+                if glimpse.mood == Mood::Thinking && glimpse.stand == 1.0 {
+                    thinking.push((glimpse.goals[2], glimpse.looks_dropped));
+                }
+            },
+        );
+        assert!(published);
+        assert_eq!(report.calls, 0, "{report:?}");
+        if starts_folded {
+            assert!(thinking.len() >= 10, "fixture never stood through Thinking");
+            let at_standing = thinking[0].0;
+            let held = thinking.last().unwrap().0;
+            let sustained = at_standing.saturating_sub(held) > 20
+                && thinking
+                    .iter()
+                    .rev()
+                    .take(10)
+                    .all(|(goal, dropped)| *goal == held && dropped.is_none());
+            assert_eq!(
+                sustained, enabled,
+                "mode {mode}, yaw from {at_standing} to {held}"
+            );
+        } else {
+            assert!(
+                observed.iter().any(|(_, wanted, _)| wanted[0] == 1880) != slow_after_poll,
+                "no calibrated target reached writer: {observed:?}"
+            );
+            assert!(
+                observed
+                    .iter()
+                    .all(|(_, _, gesture)| *gesture != Some("called"))
+            );
+            assert!(
+                lamp.goals
+                    .iter()
+                    .any(|write| goal_of(write, Joint::WristPitch) < 1900)
+                    == (mode == 0),
+                "a rejected call goal reached the writer in mode {mode}"
+            );
+            let after: Vec<u16> = observed
+                .iter()
+                .filter(|(at, _, _)| {
+                    *at >= Duration::from_millis(1600) && *at < Duration::from_secs(3)
+                })
+                .map(|(_, wanted, _)| wanted[0])
+                .collect();
+            assert!(!after.is_empty());
+            assert!(
+                after.iter().all(|at| *at == after[0]),
+                "terminal episode recentered: {after:?}"
+            );
+            assert_eq!(
+                after[0] < 1900,
+                mode == 0,
+                "terminal hold, expired permission or rejected goal: {after:?}"
+            );
+            if fail_then_private {
+                assert!(failed_write.get(), "failure seam was not reached");
+            }
+        }
+        drop(input);
+        drop(eyes);
+        drop(voice);
+        drop(bus);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

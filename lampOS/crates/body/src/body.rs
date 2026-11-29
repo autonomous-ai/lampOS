@@ -865,7 +865,7 @@ const COMPANY_SIGHTS: u8 = 6;
 /// this long, which the voice's own listening takes over if the person
 /// goes on; and a call this soon after the last one is let go.
 const CALLED_FOR: Duration = Duration::from_secs(2);
-const CALLED_EVERY: Duration = Duration::from_secs(10);
+pub(crate) const CALLED_EVERY: Duration = Duration::from_secs(10);
 /// Under `LAMP_NIGHT_STAYS_FOLDED` (#5156): the night's sleep, latched
 /// while the lamp is folded ([`Asked::night`]), is let go once Expression
 /// has not said asleep for this long. Expression ends its rest the moment
@@ -906,6 +906,8 @@ fn from_outside(clip: &Clip) -> bool {
 /// its eyes saw, and a gesture it was asked to make.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Asked {
+    /// Capture-dated optional call/face input; no voice authority.
+    pub face_turn: crate::face_turn::Input,
     pub seen: Option<Seen>,
     pub gesture: Option<&'static Clip>,
     /// What the part that plans what the lamp shows asks now
@@ -1052,6 +1054,7 @@ impl Asked {
         gesture: None,
         expression: None,
         called: false,
+        face_turn: crate::face_turn::Input::OFF,
         still: true,
         paused: true,
         stand_share: None,
@@ -1087,6 +1090,7 @@ impl Asked {
         gesture: None,
         expression: None,
         called: false,
+        face_turn: crate::face_turn::Input::OFF,
         still: true,
         paused: false,
         stand_share: None,
@@ -5591,6 +5595,7 @@ pub(crate) fn run_looking(
         gesture: None,
         expression: None,
         called: false,
+        face_turn: crate::face_turn::Input::OFF,
         still: false,
         paused: false,
         stand_share: None,
@@ -7310,6 +7315,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut hot = [0u8; 3];
     let mut heard: Option<(Mood, u8, Duration)> = None;
     // Under `Limits::look_at_name`: when the last call was taken.
+    let mut face_episode = crate::face_turn::Episode::default();
     let mut called_at: Option<Duration> = None;
     // Under `LAMP_NIGHT_STAYS_FOLDED` (#5156, `Asked::night`): asleep for
     // the night while folded, held through Expression's own end of its
@@ -7514,9 +7520,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             heard = Some((mood, level, now));
         }
         // What its eyes saw and a gesture asked of it, since the last step.
+        let face_input_started = bus.runtime.now();
         let (mut asked_now, asked_by, asked_source) = asked();
         // A gesture began on this step (`Glimpse::gesture_began`).
         let mut began_now = false;
+        // Admission owns this opt-in path. A raw acoustic name must never
+        // start the old scan while voice is still deciding whether to admit it.
+        if asked_now.face_turn.enabled {
+            asked_now.called = false;
+        }
         test_misses = test_misses.max(asked_now.missed_by_test);
         // A new energy level only once settled, so that a cap never drops
         // under a joint still moving: no gesture playing or waiting, the
@@ -9002,8 +9014,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else if !blind {
             lean_kept = [None; 2];
         }
-        let mut face = None;
-        let looks_dropped = if gaze.is_none() {
+        let sight_sample = asked_now.seen;
+        let face = sight_sample
+            .filter(|_| gaze.is_some())
+            .and_then(|seen| seen.face)
+            .map(|sight| [sight.x, sight.y, sight.size]);
+        let mut looks_dropped = if gaze.is_none() {
             None
         } else if asked_now.paused {
             Some("paused")
@@ -9016,13 +9032,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             None
         };
-        if let Some(gaze) = gaze.as_mut() {
-            let seen = asked_now.seen;
-            face = seen
-                .and_then(|seen| seen.face)
-                .map(|sight| [sight.x, sight.y, sight.size]);
+        if let Some(gaze) = gaze.as_mut()
+            && !face_episode.directs_gaze(asked_now.face_turn)
+        {
             look = gaze.step(
-                seen,
+                sight_sample,
                 mood,
                 awake_now,
                 u64::from(still_steps) * TICK.as_micros() as u64,
@@ -9196,6 +9210,99 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 sum.round().clamp(0.0, 4_095.0) as u16
             })
         };
+        // This optional target is admitted at the sole writer, after ownership,
+        // pose and ordinary load/tracking/temperature decisions. It is still
+        // bounded, eased and checked by the same downstream motor path.
+        let measured = report.last.map(|last| {
+            [
+                f32::from(last[COMMANDED[0].index()].position),
+                f32::from(last[COMMANDED[2].index()].position),
+            ]
+        });
+        let free_for_caller = !blind
+            && leaving.is_none()
+            && !bus.runtime.recovery_inhibited()
+            && !unplug_latched
+            && !asked_now.paused
+            && !asked_now.asleep
+            && !asked_now.night
+            && !asked_now.still
+            && !asked_now.held_by_test
+            && !asked_now.held
+            && !asked_now.limp
+            && !asked_now.unseat
+            && asked_now.gesture.is_none()
+            && asked_now
+                .expression
+                .is_none_or(|offsets| offsets == [0.0; 3])
+            && asked_now.aim.is_none()
+            && asked_now.pose.is_none()
+            && asked_now.toward.is_none()
+            && mood != Mood::Reading
+            && playing.is_none()
+            && pending.is_none()
+            && easing_out.is_none()
+            && app.is_none()
+            && glance_from.is_none()
+            && !gesturing
+            && !in_hand_now
+            && easing == [0; 3]
+            && over_load == [0; 3]
+            && hot == [0; 3]
+            && off_track == [0; 3]
+            && in_hand == [0; 3];
+        let face_input = asked_now
+            .face_turn
+            .at_writer(bus.runtime.now().saturating_sub(face_input_started));
+        let owned_face_before = face_episode.owns_gaze();
+        let face_target = face_episode.step_for_mood(
+            face_input,
+            crate::face_turn::Envelope {
+                safe: upright
+                    && free_for_caller
+                    && standing.is_some_and(|up| arm_goals == [up.pose[3], up.pose[4]])
+                    && report.last.is_some_and(|last| {
+                        ARM.into_iter().zip(arm_goals).all(|(joint, goal)| {
+                            last[joint.index()].position.abs_diff(goal) <= ARRIVED_COUNTS as u16
+                        })
+                    })
+                    && measured.is_some(),
+                settled: velocity.iter().all(|speed| speed.abs() < 1.0)
+                    && measured.is_some_and(|at| {
+                        (at[0] - commanded[0]).abs() <= 10.0 && (at[1] - commanded[2]).abs() <= 10.0
+                    }),
+                current: measured.unwrap_or([0.0; 2]),
+                hold: [f32::from(written[0]), f32::from(written[2])],
+                home_yaw: home_now[2],
+                low: [low[0], low[2]],
+                high: [high[0], high[2]],
+            },
+            mood,
+            free_for_caller,
+            standing.is_some() && stand < 1.0 && stand_velocity >= 0.0 && !slumped,
+        );
+        if mood == Mood::Thinking
+            && face_target.is_some()
+            && face_episode.attending_while_thinking(face_input)
+        {
+            looks_dropped = None;
+        }
+        if (face_episode.holding() || owned_face_before) && unsent > 0 {
+            // A failed write never became a safe hold. In particular, a
+            // privacy cut on the next (blind) tick must not retry that goal.
+            for index in [0, 2] {
+                goals[index] = written[index];
+                commanded[index] = f32::from(written[index]);
+                velocity[index] = 0.0;
+            }
+        }
+        if face_target.is_some() && !face_episode.holding() {
+            // Like an admitted held look, wake only the existing bounded
+            // follower; resting goals are not a separate motor writer.
+            resting_steps = 0;
+            relaxed = false;
+            asleep = [false; 3];
+        }
         for (index, offset) in offsets.into_iter().enumerate() {
             if blind {
                 continue;
@@ -9249,6 +9356,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     wanted
                 }
             };
+            let wanted = match (face_target, index) {
+                (Some(target), 0) => target[0].clamp(low[0], high[0]),
+                (Some(target), 2) => target[1].clamp(low[2], high[2]),
+                _ => wanted,
+            };
+            if face_target.is_some() && face_episode.holding() && matches!(index, 0 | 2) {
+                // Retiring an episode holds the last bounded goal exactly.
+                // Running follow_step here would coast past it and reverse,
+                // causing a second experimental motion after the deadline.
+                velocity[index] = 0.0;
+                commanded[index] = wanted;
+                goals[index] = wanted.round().clamp(0.0, 4095.0) as u16;
+                wanted_of[index] = wanted;
+                continue;
+            }
             wanted_of[index] = wanted;
             if asleep[index] {
                 if (wanted - commanded[index]).abs() < WAKE_COUNTS && leaving.is_none() {
@@ -9651,6 +9773,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         reach_releasing |= reach_holds;
+        // Serial recovery above may have consumed the whole privacy lease
+        // after polling. Recheck its deadline at the actual write boundary.
+        if face_target.is_some()
+            && face_episode.retire_if_expired(
+                asked_now
+                    .face_turn
+                    .at_writer(bus.runtime.now().saturating_sub(face_input_started)),
+                [f32::from(written[0]), f32::from(written[2])],
+            )
+        {
+            for index in [0, 2] {
+                goals[index] = written[index];
+                commanded[index] = f32::from(written[index]);
+                wanted_of[index] = commanded[index];
+                velocity[index] = 0.0;
+            }
+        }
         still_steps = if goals != written || arm_goals != arm_written {
             0
         } else {
@@ -9663,6 +9802,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             match bus.send_goals(goals, standing.map(|_| arm_goals)) {
                 Ok(()) => {
                     unsent = 0;
+                    if face_target.is_some() {
+                        let at = asked_now
+                            .face_turn
+                            .at_writer(bus.runtime.now().saturating_sub(face_input_started));
+                        face_episode.note_written(
+                            [written[0], written[2]],
+                            [goals[0], goals[2]],
+                            at,
+                        );
+                    }
                     written = goals;
                     arm_written = arm_goals;
                     report.goal_writes += 1;
@@ -9868,6 +10017,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
         }
+        face_episode.journal();
         let mut glimpse = Glimpse {
             gesture_began: began_now && playing.is_some(),
             unplug_safe: false,

@@ -1810,6 +1810,15 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             true
         })?
     };
+    let face_turn_enabled = std::env::var(lamp_body::face_turn::ENVIRONMENT)
+        .ok()
+        .as_deref()
+        == Some("on");
+    let mut face_turn = lamp_body::face_turn::Inbox::from_environment(
+        arguments.unit_id.as_str(),
+        &arguments.device,
+        arguments.standing.as_ref().map(|choice| choice.pose),
+    );
     let config = InspectionConfig::new(
         arguments.device,
         arguments.unit_id,
@@ -2840,6 +2849,14 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let queue = gesture_queue.take() && gesture.is_some();
             let lively = gesture_lively.take() && gesture.is_some();
             let asked = lamp_body::body::Asked {
+                face_turn: face_turn.as_mut().map_or(
+                    if face_turn_enabled {
+                        lamp_body::face_turn::Input::UNAVAILABLE
+                    } else {
+                        lamp_body::face_turn::Input::OFF
+                    },
+                    lamp_body::face_turn::Inbox::poll_live,
+                ),
                 seen: eyes(),
                 gesture,
                 expression: expression

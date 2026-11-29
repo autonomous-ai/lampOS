@@ -57,6 +57,8 @@ lamp-turn-owner = { path = "../turn-owner" }
 rustix = { version = "=1.1.5", features = ["process"] }
 
 [dev-dependencies]
+# Synthetic producer-to-consumer contract, never a runtime dependency.
+lamp-body = { path = "../body" }
 # Decodes the recorded bus messages a replay test reads.
 base64 = "0.22"
 

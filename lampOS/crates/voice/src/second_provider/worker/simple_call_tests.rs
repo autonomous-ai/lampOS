@@ -785,3 +785,374 @@ fn simple_call_a_spoken_stop_in_the_window_is_judged_as_a_line() {
         None
     );
 }
+
+#[test]
+fn face_turn_receipt_follows_actual_simple_admission_not_detector_or_followup() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use lamp_msgs::{CallAdmission, CallAdmissionEvent};
+    let root = std::path::PathBuf::from(format!(
+        "/tmp/s3c-{}-{}",
+        std::process::id(),
+        lamp_ipc::monotonic_us()
+    ));
+    let bus = lamp_bus::Bus::new(&root)
+        .unwrap()
+        .boot_id(Some("test-host"));
+    let mut input = bus
+        .subscribe_typed(CallAdmission::TOPIC, "test", CallAdmission::TYPE)
+        .unwrap();
+    let mut body_input = lamp_body::face_turn::Inbox::on(
+        &bus,
+        Some(lamp_body::face_turn::Binding {
+            unit: "synthetic".into(),
+            measured_at: "synthetic".into(),
+            calibration_id: "synthetic".into(),
+            camera_binding: "synthetic".into(),
+            device: "/synthetic".into(),
+            standing_pose: [1000, 1000, 2000, 1000, 1000],
+            pitch: 1100,
+            pitch_bounds: [900, 1200],
+            yaw_bounds: [1800, 2200],
+            yaw_mapping: 100,
+        }),
+    )
+    .unwrap();
+    let mut privacy = bus
+        .publisher_declared(
+            lamp_msgs::MicrophonePrivacy::TOPIC,
+            &lamp_msgs::MicrophonePrivacy::declaration(),
+            "voice",
+        )
+        .unwrap();
+    let permit = |publisher: &mut lamp_bus::Publisher| {
+        let at_us = monotonic_us();
+        publisher
+            .publish_json(
+                at_us,
+                &lamp_msgs::MicrophonePrivacy {
+                    stamp: lamp_msgs::ClockStamp {
+                        clock_id: "test-host".into(),
+                        at_us,
+                        sequence: publisher.totals().published + 1,
+                    },
+                    session_id: publisher.boot().into(),
+                    controller_boot: "11111111111111111111111111111111".into(),
+                    microphone_generation: 1,
+                    observed_us: at_us,
+                    expires_at_us: at_us + 50_000,
+                    permitted: true,
+                    physical_muted: Some(false),
+                    no_slide: false,
+                },
+            )
+            .unwrap();
+    };
+    let mut episode = lamp_body::face_turn::Episode::default();
+    let envelope = lamp_body::face_turn::Envelope {
+        safe: true,
+        settled: true,
+        current: [1000.0, 2000.0],
+        hold: [1000.0, 2000.0],
+        home_yaw: 2000.0,
+        low: [900.0, 1800.0],
+        high: [1200.0, 2200.0],
+    };
+    let mut rule = heeding(true, None);
+    rule.face_turn_calls = Some(crate::call_out::CallOut::on_bus(&bus).unwrap());
+    assert!(
+        input.recv(Duration::ZERO).unwrap().is_none(),
+        "no admission yet"
+    );
+    let now = monotonic_us();
+    let mut eyes = bus
+        .publisher_declared(
+            lamp_msgs::FaceEvidence::TOPIC,
+            &lamp_msgs::FaceEvidence::declaration(),
+            "eyes",
+        )
+        .unwrap();
+    assert!(eyes.stamp_monotonic_clock());
+    let epoch = format!("{}/1", eyes.boot());
+    let mut lifecycle = bus
+        .publisher_declared(
+            lamp_msgs::FaceEpoch::TOPIC,
+            &lamp_msgs::FaceEpoch::declaration(),
+            "eyes",
+        )
+        .unwrap();
+    assert!(lifecycle.stamp_monotonic_clock());
+    lifecycle
+        .publish_json(
+            1,
+            &lamp_msgs::FaceEpoch {
+                camera_binding: "synthetic".into(),
+                stamp: lamp_msgs::ClockStamp {
+                    clock_id: "test-host".into(),
+                    at_us: 1,
+                    sequence: 1,
+                },
+                eyes_epoch: epoch.clone(),
+                open: true,
+                opened_us: None,
+            },
+        )
+        .unwrap();
+    eyes.publish_json(
+        now,
+        &lamp_msgs::FaceEvidence {
+            capture: lamp_msgs::ClockStamp {
+                clock_id: "test-host".into(),
+                at_us: now - 1000,
+                sequence: 1,
+            },
+            epoch_started_us: 1,
+            ready_us: now,
+            eyes_epoch: epoch,
+            face_count: 0,
+            face: None,
+        },
+    )
+    .unwrap();
+    permit(&mut privacy);
+    assert!(
+        episode
+            .step(body_input.poll(monotonic_us()), envelope)
+            .is_none()
+    );
+    assert_eq!(
+        judged(&mut rule, 10, now, "What time is it?", call_at(now)),
+        None
+    );
+    let packet = input
+        .recv(Duration::from_secs(1))
+        .unwrap()
+        .expect("admitted call receipt");
+    let call = packet.parse::<CallAdmission>().unwrap();
+    assert_eq!(call.event, CallAdmissionEvent::HeyLamp);
+    assert_eq!(call.request, 10);
+    assert_eq!(call.session_id, packet.header.boot);
+    assert_eq!(call.stamp.sequence, packet.header.seq);
+    assert_eq!(call.stamp.clock_id, "test-host");
+    assert!(call.stamp.at_us >= now);
+    permit(&mut privacy);
+    assert_eq!(
+        episode.step(body_input.poll(monotonic_us()), envelope),
+        Some([1100.0, 2000.0]),
+        "actual admission reaches body target consumer"
+    );
+    let first_delivery_us = monotonic_us() - call.stamp.at_us;
+    assert_eq!(
+        judged(&mut rule, 10, now, "What time is it?", call_at(now)),
+        None
+    );
+    rule.said_until_us = Some(monotonic_us());
+    let next = monotonic_us() + 3_000_000;
+    assert_eq!(
+        judged(
+            &mut rule,
+            11,
+            next,
+            "And tomorrow?",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        None
+    );
+    assert!(input.recv(Duration::from_millis(20)).unwrap().is_none());
+    rule.lamp_did(crate::second_provider::Did::Stopped);
+    let cancelled = input
+        .recv(Duration::from_secs(1))
+        .unwrap()
+        .expect("stop receipt")
+        .parse::<CallAdmission>()
+        .unwrap();
+    assert_eq!(cancelled.event, CallAdmissionEvent::Cancelled);
+    assert_eq!(cancelled.request, 10);
+    permit(&mut privacy);
+    assert_eq!(
+        episode.step(body_input.poll(monotonic_us()), envelope),
+        Some(envelope.hold)
+    );
+    assert!(episode.holding());
+
+    // Time the real bounded publisher and serialized body consumer after first
+    // use. The synthetic camera and immediate poll exclude motor/camera latency.
+    let mut repeated_us = Vec::new();
+    for request in 20..40 {
+        let at = monotonic_us();
+        eyes.publish_json(
+            at,
+            &lamp_msgs::FaceEvidence {
+                capture: lamp_msgs::ClockStamp {
+                    clock_id: "test-host".into(),
+                    at_us: at,
+                    sequence: request,
+                },
+                epoch_started_us: 1,
+                ready_us: at,
+                eyes_epoch: format!("{}/1", eyes.boot()),
+                face_count: 0,
+                face: None,
+            },
+        )
+        .unwrap();
+        permit(&mut privacy);
+        let admitted = monotonic_us();
+        rule.face_turn_calls
+            .as_mut()
+            .unwrap()
+            .admitted(request, true, admitted);
+        let message = input.recv(Duration::from_secs(1)).unwrap().unwrap();
+        assert_eq!(message.parse::<CallAdmission>().unwrap().request, request);
+        permit(&mut privacy);
+        assert_eq!(
+            episode.step(body_input.poll(monotonic_us()), envelope),
+            Some([1100.0, 2000.0])
+        );
+        repeated_us.push(monotonic_us() - admitted);
+    }
+    repeated_us.sort_unstable();
+    eprintln!(
+        "caller gaze host admission to body target: first_us={first_delivery_us}, warm_n=20 warm_p95_us={}",
+        repeated_us[18]
+    );
+    drop(rule);
+    drop(body_input);
+    drop(eyes);
+    drop(lifecycle);
+    drop(privacy);
+    drop(input);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn face_turn_observer_does_not_change_verdicts_or_start_for_computer_call() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use lamp_msgs::{CallAdmission, CallAdmissionEvent};
+    let root = std::path::PathBuf::from(format!(
+        "/tmp/s3o-{}-{}",
+        std::process::id(),
+        lamp_ipc::monotonic_us()
+    ));
+    let bus = lamp_bus::Bus::new(&root)
+        .unwrap()
+        .boot_id(Some("test-host"));
+    let mut input = bus
+        .subscribe_typed(CallAdmission::TOPIC, "test", CallAdmission::TYPE)
+        .unwrap();
+    let mut observed = heeding(true, None);
+    let mut off = heeding(true, None);
+    observed.face_turn_calls = Some(crate::call_out::CallOut::on_bus(&bus).unwrap());
+    let now = monotonic_us();
+    for rule in [&mut observed, &mut off] {
+        rule.attention.turn_opened(21);
+    }
+    let result = judged(
+        &mut observed,
+        21,
+        now,
+        "Hello",
+        signs(None, crate::room_told::Room::Unknown, vec![]),
+    );
+    assert_eq!(
+        result,
+        judged(
+            &mut off,
+            21,
+            now,
+            "Hello",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        )
+    );
+    let packet = input
+        .recv(Duration::from_secs(1))
+        .unwrap()
+        .expect("computer call fence");
+    assert_eq!(
+        packet.parse::<CallAdmission>().unwrap().event,
+        CallAdmissionEvent::OtherCall
+    );
+    for rule in [&mut observed, &mut off] {
+        rule.lamp_did(crate::second_provider::Did::Stopped);
+        rule.said_until_us = None;
+    }
+    let later = now + 30 * S;
+    assert_eq!(
+        judged(
+            &mut observed,
+            22,
+            later,
+            "Hey Lamp",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        judged(
+            &mut off,
+            22,
+            later,
+            "Hey Lamp",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        )
+    );
+    assert_eq!(
+        input
+            .recv(Duration::from_secs(1))
+            .unwrap()
+            .unwrap()
+            .parse::<CallAdmission>()
+            .unwrap()
+            .event,
+        CallAdmissionEvent::Cancelled
+    );
+    assert!(
+        input.recv(Duration::from_millis(20)).unwrap().is_none(),
+        "transcript alone is not an admitted name call"
+    );
+    drop(observed);
+    drop(input);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn face_turn_kept_line_is_observed_only_at_its_actual_admission_gate() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use lamp_msgs::{CallAdmission, CallAdmissionEvent};
+    let root = std::path::PathBuf::from(format!(
+        "/tmp/s3k-{}-{}",
+        std::process::id(),
+        lamp_ipc::monotonic_us()
+    ));
+    let bus = lamp_bus::Bus::new(&root)
+        .unwrap()
+        .boot_id(Some("test-host"));
+    let mut input = bus
+        .subscribe_typed(CallAdmission::TOPIC, "test", CallAdmission::TYPE)
+        .unwrap();
+    let mut rule = heeding(true, None);
+    rule.face_turn_calls = Some(crate::call_out::CallOut::on_bus(&bus).unwrap());
+    let now = monotonic_us();
+    rule.attention.name_heard_scored(now + 100_000, 0.99);
+    let span = (now, now + 2_200_000);
+    assert!(rule.simple_lets_out(30, span, "Hey Lynn"));
+    assert!(
+        input.recv(Duration::ZERO).unwrap().is_none(),
+        "predicate isn't admission"
+    );
+    assert!(rule.admitting_kept_line(30, span, "Hey Lynn"));
+    assert_eq!(
+        input
+            .recv(Duration::from_secs(1))
+            .unwrap()
+            .unwrap()
+            .parse::<CallAdmission>()
+            .unwrap()
+            .event,
+        CallAdmissionEvent::HeyLamp
+    );
+    assert!(rule.admitting_kept_line(30, span, "Hey Lynn"));
+    assert!(
+        input.recv(Duration::from_millis(20)).unwrap().is_none(),
+        "one receipt per request"
+    );
+    drop(rule);
+    drop(input);
+    std::fs::remove_dir_all(root).unwrap();
+}

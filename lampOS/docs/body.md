@@ -1881,6 +1881,8 @@ drop-in.
 
 ## Turning to a call
 
+The default-off `LAMP_FACE_TURN` experiment takes its trigger from an admitted spoken opening. It replaces the raw-name glance with one calibrated face-led look and can carry that heading through Thinking. [Caller gaze, unit binding and timing](face-turn.md)
+
 With `--look-at-name on` the body reads `name/heard` on the bus
 ([name.md](name.md)): the lamp's name, heard, subscribed to as `body`
 whether or not `LAMP_BUS` is on; a bus it cannot use is said once in its

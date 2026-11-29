@@ -25,6 +25,7 @@ pub mod energy_in;
 pub mod exit_report;
 #[cfg(any(unix, test))]
 pub mod expression_in;
+pub mod face_turn;
 pub mod hold_in;
 #[cfg(any(unix, test))]
 pub mod inspection;

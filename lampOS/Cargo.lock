@@ -2477,6 +2477,7 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
  "jpeg-encoder",
+ "lamp-body",
  "lamp-bus",
  "lamp-camera",
  "lamp-ipc",

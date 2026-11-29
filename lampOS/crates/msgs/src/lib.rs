@@ -50,6 +50,11 @@ use std::{collections::BTreeMap, fmt, io, time::Duration};
 // this crate. The canonical schema is defined once in lamp_bus::logging.
 pub use lamp_bus::logging::{Log, LogLevel};
 
+mod face_evidence;
+pub use face_evidence::*;
+
+mod call_admission;
+pub use call_admission::*;
 mod expression;
 pub use expression::*;
 mod controls;
@@ -2814,6 +2819,11 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(privacy_topics())
         .chain(sound_class_topics())
         .chain(body_sound_topics())
+        .chain([
+            (CallAdmission::TOPIC, CallAdmission::declaration()),
+            (FaceEvidence::TOPIC, FaceEvidence::declaration()),
+            (FaceEpoch::TOPIC, FaceEpoch::declaration()),
+        ])
         .chain(lamp_did_topics())
         .chain(app_trigger_topics())
         .chain(app_tool_topics())

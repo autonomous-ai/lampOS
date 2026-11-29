@@ -1392,6 +1392,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     };
     // The size the camera opened at, for the frame link's metadata.
     let mut opened_mode = (0u32, 0u32);
+    let mut face_evidence = lamp_eyes::face_evidence::Producer::from_environment();
+    let mut camera_ready_us = 0u64;
+    let mut camera_open_hold = None;
+    let mut latest_evidence = None;
     let joints_bus = arguments
         .full_look
         .and_then(|_| lamp_bus::Bus::from_environment().ok());
@@ -2153,6 +2157,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 eprintln!("lamp-eyes: {}", lamp_eyes::frame_link::said(&event));
             }
         }
+        if let Some(out) = face_evidence.as_mut() {
+            let _ = out.permission(permit.held(), lamp_ipc::monotonic_us());
+        }
         if !permit.holds() {
             // Nothing is seen now: the frames reader is let go too, so it
             // knows at once.
@@ -2163,6 +2170,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 eprintln!("lamp-eyes: the frames reader let go: the camera is not permitted");
             }
             if let Some(mut open) = port.take() {
+                if let Some(out) = face_evidence.as_mut() {
+                    let _ = out.close(lamp_ipc::monotonic_us());
+                }
                 receipt.stopped(open.stop(budget(STOP)));
                 eprintln!("lamp-eyes: camera closed: not permitted");
                 tell(Seen { face: None });
@@ -2289,6 +2299,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
                 found_on = Some(usb_port.clone());
             }
+            // Keep the permission from before open, not a replacement
+            // permission that may arrive while the driver is opening.
+            if let Some(out) = face_evidence.as_mut() {
+                let _ = out.close(lamp_ipc::monotonic_us());
+            }
+            let evidence_open_hold = face_evidence.as_ref().and_then(|_| permit.held());
             epoch += 1;
             let config = LinuxConfig::new(
                 device,
@@ -2375,6 +2391,30 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     opened_as = Some(((width, height), fast.is_some()));
                     opened_mode = (mode.width, mode.height);
                     port = Some(opening);
+                    if face_evidence.is_some() {
+                        camera_ready_us = lamp_ipc::monotonic_us();
+                        camera_open_hold = evidence_open_hold;
+                        if let Some(out) = face_evidence.as_mut() {
+                            // LinuxPort verified these USB ids and the physical port at open.
+                            let binding = format!(
+                                "{:04x}:{:04x}@{}/{}x{}",
+                                arguments.usb.vendor,
+                                arguments.usb.product,
+                                usb_port,
+                                mode.width,
+                                mode.height
+                            );
+                            let _ = out.opened(
+                                &binding,
+                                lamp_eyes::face_evidence::Open {
+                                    at_us: camera_ready_us,
+                                    epoch,
+                                    hold: camera_open_hold,
+                                },
+                                permit.held(),
+                            );
+                        }
+                    }
                     camera = lamp_eyes::bus_out::Camera::Open;
                     reported_at = Instant::now();
                 }
@@ -2420,6 +2460,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if let Some(open) = port.as_mut() {
             loop {
                 let asked_us = lamp_ipc::monotonic_us();
+                let capture_hold = face_evidence.as_ref().and_then(|_| permit.held());
                 match open.try_frame(&mut frame, budget(READ_BUDGET_US)) {
                     Ok(Some(got)) => {
                         frames += 1;
@@ -2445,6 +2486,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         latest = Some(newest);
                         latest_us = lamp_eyes::photo::frame_us(got.timestamp);
+                        if let Some(out) = face_evidence.as_mut() {
+                            let capture = lamp_eyes::face_evidence::Capture {
+                                timestamp: got.timestamp,
+                                sequence: frames_all,
+                                epoch,
+                                hold: capture_hold,
+                            };
+                            let _ = out.captured(capture, permit.held(), lamp_ipc::monotonic_us());
+                            latest_evidence = Some(capture);
+                        }
                     }
                     Ok(None) => break,
                     Err(error) => {
@@ -2458,6 +2509,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             eprintln!("lamp-eyes: camera failed: {error:?}; closing it");
             camera = lamp_eyes::bus_out::Camera::Failed;
             if let Some(mut open) = port.take() {
+                if let Some(out) = face_evidence.as_mut() {
+                    let _ = out.close(lamp_ipc::monotonic_us());
+                }
                 receipt.stopped(open.stop(budget(STOP)));
             }
             tell(Seen { face: None });
@@ -2562,6 +2616,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             )
             && let Some(mut open) = port.take()
         {
+            if let Some(out) = face_evidence.as_mut() {
+                let _ = out.close(lamp_ipc::monotonic_us());
+            }
             let tries = upgrade.tried();
             eprintln!(
                 "lamp-eyes: closing the camera to try the full size again (try {tries}); at the working size if it does not open"
@@ -2597,6 +2654,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             && fast_wanted.map_or(was_fast, |want| !was_fast || want != size)
             && let Some(mut open) = port.take()
         {
+            if let Some(out) = face_evidence.as_mut() {
+                let _ = out.close(lamp_ipc::monotonic_us());
+            }
             eprintln!(
                 "lamp-eyes: closing the camera to reopen it {}",
                 match fast_wanted {
@@ -2633,11 +2693,41 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         } else {
             GLANCE_EVERY
         };
+        let regular_due = looked_at.elapsed() >= every;
+        let call_due = wanted.is_none()
+            && who.as_ref().is_none_or(|who| who.taking.is_none())
+            && face_evidence.as_mut().is_some_and(|out| {
+                out.take_call_look(latest_evidence, permit.held(), lamp_ipc::monotonic_us())
+            });
+        let evidence_open = lamp_eyes::face_evidence::Open {
+            at_us: camera_ready_us,
+            epoch,
+            hold: camera_open_hold,
+        };
+        // Between ordinary looks only the call's observer gets this frame.
+        // No image file, person event, recognition or other cadence changes.
+        if call_due
+            && !regular_due
+            && let (Some(used), Some(capture), Some(out)) =
+                (latest, latest_evidence.take(), face_evidence.as_mut())
+            && let Ok(picture) = Picture::from_jpeg(&frame[..used])
+            && let Ok(faces) = detector.find(&picture)
+        {
+            let _ = out.saw(
+                capture,
+                evidence_open,
+                permit.held(),
+                &faces,
+                picture.filled,
+                lamp_ipc::monotonic_us(),
+            );
+        }
         if let Some(used) = latest
-            && looked_at.elapsed() >= every
+            && regular_due
         {
             latest = None;
             let frame_us = latest_us;
+            let evidence_capture = latest_evidence.take();
             let frame_hold = permit.held();
             // With LAMP_EYES_SPEAKING_STEADY, whether the head moved at this
             // frame, judged before the look's slow work from the joint
@@ -2728,7 +2818,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 stage(&mut stage_at, &mut stages[2]);
                 // A frame like the last one the detector ran on, with
                 // nobody in it then: nobody in it now either.
-                let faces = if detect {
+                let faces = if detect || call_due {
                     let began = Instant::now();
                     let faces = detector.find(&picture);
                     (detected, detecting) = (detected + 1, detecting + began.elapsed());
@@ -2738,6 +2828,20 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 };
                 faces
                     .map(|mut faces| {
+                        // Capture-dated evidence precedes legacy still/largest
+                        // selection. A skipped detector is not a fresh look.
+                        if (detect || call_due)
+                            && let (Some(out), Some(capture)) =
+                                (face_evidence.as_mut(), evidence_capture)
+                        {
+                            let _ = out.saw(
+                                capture, evidence_open, permit.held(),
+                                &faces, picture.filled, lamp_ipc::monotonic_us(),
+                            );
+                        }
+                        if !detect {
+                            faces.clear();
+                        }
                         if let Some(still) = still.as_mut() {
                             let now_us = lamp_ipc::monotonic_us();
                             faces.retain(|face| {

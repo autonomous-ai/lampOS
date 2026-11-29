@@ -1,5 +1,9 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Looking toward a caller (#8971, 2026-11-29)
+
+Tests’ frozen #8846 candidate supplies the simple-call observer, capture evidence and calibrated bounds, verified at SHA-256 `e78055c3a8ddac0300351807e4b35f3a929b0d4c0bcbd64270d32ba8780fad42`. Reuse the V2 eyes’ existing detector and the body’s gaze mapping, pose and servo writer. V1's named-object tracker serves a different request. One post-call exposure and one visual correction suffice for this experiment. The mono microphone stream supplies no acoustic yaw. [Design and measurement](face-turn.md)
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before

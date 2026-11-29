@@ -5860,6 +5860,20 @@ pub fn serve(
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.taking_simple_calls();
+                if std::env::var(crate::call_out::ENVIRONMENT).ok().as_deref() == Some("on") {
+                    heeding.face_turn_calls =
+                        files.bus_root.as_deref().and_then(
+                            |root| match crate::call_out::CallOut::on(root) {
+                                Ok(output) => Some(output),
+                                Err(error) => {
+                                    eprintln!(
+                                        "lamp-voice: face-turn observer unavailable: {error}"
+                                    );
+                                    None
+                                }
+                            },
+                        );
+                }
             }
             engine = engine.taking_simple_calls();
             // Words kept from a line never judged as the line in hand (a
@@ -5869,7 +5883,7 @@ pub fn serve(
             engine = engine.judging_kept_lines(Arc::new(move |request, said, heard| {
                 judge
                     .lock()
-                    .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
+                    .is_ok_and(|mut rule| rule.admitting_kept_line(request, said, heard))
             }));
         }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
@@ -9197,6 +9211,8 @@ pub(crate) struct Heeding {
     name_or_follow_up: bool,
     /// `LAMP_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
     simple_call: bool,
+    /// Optional nonblocking observation of admitted opening calls.
+    face_turn_calls: Option<crate::call_out::CallOut>,
     /// `LAMP_TWO_FACES_HELD=on` ([`Self::holding_two_faces`]): the eyes'
     /// last looks, so two faces make the room busy only when they stay.
     faces_held: Option<Arc<Mutex<FacesHeld>>>,
@@ -10494,6 +10510,7 @@ impl Heeding {
             face_not_speaking: None,
             name_or_follow_up: false,
             simple_call: false,
+            face_turn_calls: None,
             faces_held: None,
             name_stays: false,
             from_start: false,
@@ -11031,6 +11048,24 @@ impl Heeding {
             || (heard.chars().any(char::is_alphanumeric)
                 && (crate::follows_on::due(true, false, self.said_until_us, began_us)
                     || Self::after_the_call(self.called_at, began_us)))
+    }
+
+    /// Called at the engine's kept-line admission gate. The pure predicate
+    /// remains unchanged; only a newly admitted opening call is observed.
+    fn admitting_kept_line(&mut self, request: u64, said: (u64, u64), heard: &str) -> bool {
+        let admitted = self.simple_lets_out(request, said, heard);
+        if admitted
+            && self.simple_call
+            && self.attention.simple_called_over(request, said.0, said.1)
+            && let Some(output) = self.face_turn_calls.as_mut()
+        {
+            output.admitted(
+                request,
+                self.attention.simple_named_over(said.0, said.1),
+                monotonic_us(),
+            );
+        }
+        admitted
     }
 
     /// Whether a line begun at `began_us` began within [`CALL_CARRIES_FOR`]
@@ -12652,6 +12687,9 @@ impl Heeding {
             // `LAMP_SAME_SPEAKER_CARRIES`: a stop ends the conversation
             // carried.
             crate::second_provider::Did::Stopped => {
+                if let Some(output) = self.face_turn_calls.as_mut() {
+                    output.cancelled(monotonic_us());
+                }
                 // `LAMP_SIMPLE_CALL`: a stop keeps the window (the product
                 // owner, 27 Nov 2026: "any conversation has a 20s window so
                 // reminder, proactive, chatting, etc."). The lamp's words end
@@ -14538,6 +14576,15 @@ impl Heeding {
                 seen.began_us,
                 &seen.heard,
             ));
+        }
+        if simple
+            && matches!(
+                verdict,
+                Some(crate::attention::Verdict::Play(SIMPLE_CALLED))
+            )
+            && let Some(output) = self.face_turn_calls.as_mut()
+        {
+            output.admitted(request, attention.simple_named_call(), monotonic_us());
         }
         let alone = alone && !simple;
         let someone_else = someone_else && !simple;
