@@ -23865,6 +23865,14 @@ fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
         Arc,
         atomic::{AtomicU64, Ordering},
     };
+    struct RiseSample {
+        at: Duration,
+        stand: f32,
+        goals: [u16; 2],
+        measured: [u16; 2],
+        yaw: u16,
+    }
+    let mut first_folded_run = None;
     for mode in 0..5 {
         // The last pair starts folded with the same face, on and off.
         let starts_folded = mode >= 3;
@@ -23953,11 +23961,12 @@ fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
             }
         }
         let time = clock.time.clone();
-        let mut published = false;
+        let mut admission = None;
         let mut frame_sequence = 0;
         let mut observed = Vec::new();
         let observed_time = clock.time.clone();
         let mut thinking = Vec::new();
+        let mut rise = Vec::new();
         let report = run_alive(
             &mut lamp,
             &mut clock,
@@ -24026,9 +24035,9 @@ fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
                     )
                     .unwrap();
                 }
-                let just_admitted = at >= 1_000_000 && !published;
+                let just_admitted = at >= 1_000_000 && admission.is_none();
                 if just_admitted {
-                    published = true;
+                    admission = Some(Duration::from_micros(at));
                     voice
                         .publish_json(
                             at,
@@ -24059,7 +24068,7 @@ fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
                             crate::face_turn::Input::OFF
                         }
                     },
-                    seen: starts_folded.then_some(Seen {
+                    seen: (starts_folded && at > 1_100_000).then_some(Seen {
                         face: Some(crate::gaze::Sight {
                             x: -0.8,
                             y: 0.0,
@@ -24067,33 +24076,117 @@ fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
                             turned: 0.0,
                         }),
                     }),
-                    called: published && !starts_folded,
+                    called: admission.is_some() && !starts_folded,
                     ..Asked::default()
                 }
             },
             |glimpse| {
                 observed.push((observed_time.get(), glimpse.wanted, glimpse.gesture));
+                if starts_folded {
+                    rise.push(RiseSample {
+                        at: observed_time.get(),
+                        stand: glimpse.stand,
+                        goals: glimpse.arm_goals,
+                        measured: glimpse.arm_positions,
+                        yaw: glimpse.goals[2],
+                    });
+                }
                 if glimpse.mood == Mood::Thinking && glimpse.stand == 1.0 {
-                    thinking.push((glimpse.goals[2], glimpse.looks_dropped));
+                    thinking.push((observed_time.get(), glimpse.goals[2], glimpse.looks_dropped));
                 }
             },
         );
-        assert!(published);
+        let admission = admission.expect("fixture admitted the spoken opening");
         assert_eq!(report.calls, 0, "{report:?}");
         if starts_folded {
             assert!(thinking.len() >= 10, "fixture never stood through Thinking");
-            let at_standing = thinking[0].0;
-            let held = thinking.last().unwrap().0;
+            let at_standing = thinking[0].1;
+            let held = thinking.last().unwrap().1;
             let sustained = at_standing.saturating_sub(held) > 20
                 && thinking
                     .iter()
                     .rev()
                     .take(10)
-                    .all(|(goal, dropped)| *goal == held && dropped.is_none());
+                    .all(|(_, goal, dropped)| *goal == held && dropped.is_none());
             assert_eq!(
                 sustained, enabled,
                 "mode {mode}, yaw from {at_standing} to {held}"
             );
+            let before = rise
+                .iter()
+                .rev()
+                .find(|sample| sample.at < admission)
+                .unwrap();
+            assert!(
+                rise.iter()
+                    .rev()
+                    .filter(|sample| sample.at < admission)
+                    .take(3)
+                    .all(|sample| sample.stand == 0.0
+                        && sample.measured == before.measured
+                        && sample.goals == before.goals),
+                "the natural rise had already started before admission"
+            );
+            let arms_up = [up.pose[3], up.pose[4]];
+            let rise_goal_at = lamp
+                .goal_times
+                .iter()
+                .zip(&lamp.goals)
+                .find(|(at, goals)| {
+                    **at >= admission && ARM.map(|joint| goal_of(goals, joint)) != before.goals
+                })
+                .expect("the first changed arm command")
+                .0;
+            let first_rise = rise
+                .iter()
+                .find(|sample| {
+                    sample.at >= *rise_goal_at
+                        && sample
+                            .measured
+                            .iter()
+                            .zip(before.measured)
+                            .zip(arms_up)
+                            .any(|((seen, prior), goal)| seen.abs_diff(goal) < prior.abs_diff(goal))
+                })
+                .expect("first arm encoder departure toward standing")
+                .at;
+            let completed = rise
+                .iter()
+                .find(|sample| {
+                    sample.stand == 1.0
+                        && sample.goals == arms_up
+                        && sample
+                            .measured
+                            .iter()
+                            .zip(arms_up)
+                            .all(|(seen, goal)| seen.abs_diff(goal) <= ARRIVED_COUNTS as u16)
+                })
+                .expect("standing targets and both encoder readbacks");
+            let first_motion = (first_rise - admission).as_micros();
+            let rise_complete = (completed.at - admission).as_micros();
+            eprintln!(
+                "caller gaze folded enabled={enabled} admission_to_first_arm_write_us={} admission_to_first_arm_readback_us={first_motion} admission_to_rise_complete_us={rise_complete}",
+                (*rise_goal_at - admission).as_micros()
+            );
+            if enabled {
+                first_folded_run = Some((first_motion, rise_complete));
+                let visual = thinking
+                    .iter()
+                    .find(|(at, yaw, dropped)| {
+                        *at >= completed.at && *yaw < completed.yaw && dropped.is_none()
+                    })
+                    .expect("first changed visual yaw after the natural rise");
+                eprintln!(
+                    "caller gaze folded rise_complete_to_visual_goal_observed_us={}",
+                    (visual.0 - completed.at).as_micros()
+                );
+            } else {
+                assert_eq!(
+                    Some((first_motion, rise_complete)),
+                    first_folded_run,
+                    "the caller-gaze switch changed the physical rise in the simulator"
+                );
+            }
         } else {
             assert!(
                 observed.iter().any(|(_, wanted, _)| wanted[0] == 1880) != slow_after_poll,
