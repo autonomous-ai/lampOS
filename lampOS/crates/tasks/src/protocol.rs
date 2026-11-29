@@ -193,6 +193,18 @@ pub enum Request {
     /// The lamp's default engine as it is now, and whether the app chose
     /// it (#6492), on the app's route only.
     AppEngineDefaultState {},
+    /// The person's default agent on a computer paired through Harness
+    /// (#8697), by the computer's alias and any name Harness gives an
+    /// engine, on the voice's route only: kept in
+    /// [`crate::runtime::REMOTE_DEFAULT_FILE`], apart from the lamp's own
+    /// default engine, which it never changes.
+    RemoteDefault {
+        computer: String,
+        agent: String,
+    },
+    /// Back to the lamp's own agent (#8697), on the voice's route only:
+    /// the remote default's file removed.
+    RemoteDefaultClear {},
 }
 
 /// A spoken yes or no.
@@ -246,6 +258,8 @@ impl Request {
                 | Self::SignInTakeCode { .. }
                 | Self::SignInAsked { .. }
                 | Self::SignInAnswer { .. }
+                | Self::RemoteDefault { .. }
+                | Self::RemoteDefaultClear {}
         )
     }
 
@@ -304,6 +318,8 @@ impl Request {
             Self::AppSignInRelay { .. } => "app_sign_in_relay",
             Self::AppEngineDefault { .. } => "app_engine_default",
             Self::AppEngineDefaultState {} => "app_engine_default_state",
+            Self::RemoteDefault { .. } => "remote_default",
+            Self::RemoteDefaultClear {} => "remote_default_clear",
         }
     }
 }

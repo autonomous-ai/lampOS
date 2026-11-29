@@ -1577,8 +1577,74 @@ pub struct Engine<P: Persistence> {
     /// (#7019: [`crate::runtime::lamp_default`] is the build's order's
     /// first before a look, never the file's).
     lamp_default: Option<EngineKind>,
+    /// The person's default agent on a paired computer (#8697,
+    /// [`crate::runtime::REMOTE_DEFAULT_FILE`]): kept apart from the lamp's
+    /// own default engine, which it never changes. The targets answer says
+    /// it, and the voice hands a plain ask there through Harness.
+    remote_default: Option<RemoteDefault>,
 }
+
+/// An agent on a computer paired through Harness that the person made the
+/// lamp's default for work (#8697): the computer's alias among the targets
+/// and the engine there. The lamp's own default engine is untouched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteDefault {
+    pub computer: String,
+    pub agent: EngineKind,
+}
+
+/// A remote default refused (#8697): the computer is the lamp itself or
+/// not among the targets.
+pub const COMPUTER_UNKNOWN: &str = "computer_unknown";
+/// A remote default refused (#8697): the agent named is not one that
+/// computer is known to have now (its own engine or its engines look's).
+pub const AGENT_NOT_THERE: &str = "agent_not_there";
+
 impl<P: Persistence> Engine<P> {
+    /// The person's default agent on a computer (#8697), as kept: set at
+    /// start from its file and after each change by voice.
+    pub fn set_remote_default(&mut self, remote: Option<RemoteDefault>) {
+        self.remote_default = remote;
+    }
+
+    /// The person's default agent on a computer now (#8697).
+    pub fn remote_default(&self) -> Option<&RemoteDefault> {
+        self.remote_default.as_ref()
+    }
+
+    /// `agent` (any name Harness gives an engine) on `computer` as a remote
+    /// default (#8697), when that computer is one of the targets other than
+    /// the lamp's own and is known to have it now: its own engine, or one
+    /// of its agents ([`Self::computer_agents`]; offline still counts, so a
+    /// computer asleep can be chosen). Else refused, with why.
+    pub fn remote_default_for(&self, computer: &str, agent: &str) -> Result<RemoteDefault, Error> {
+        let computer = computer.trim();
+        let target = self
+            .targets
+            .get(computer)
+            .filter(|_| computer != crate::runtime::LAMP_TARGET)
+            .ok_or_else(|| {
+                err(
+                    COMPUTER_UNKNOWN,
+                    "That computer is not one paired with the lamp through Harness.",
+                )
+            })?;
+        let agent = crate::runtime::engine_named(&agent.trim().to_ascii_lowercase())
+            .filter(|engine| {
+                *engine == target.engine || self.computer_agents(computer).contains(engine)
+            })
+            .ok_or_else(|| {
+                err(
+                    AGENT_NOT_THERE,
+                    "That agent is not known on that computer now.",
+                )
+            })?;
+        Ok(RemoteDefault {
+            computer: computer.to_owned(),
+            agent,
+        })
+    }
+
     /// The lamp's own engines now and its default (#6492), set by the part
     /// before each request: the default is kept only while it is in the
     /// order.
@@ -1833,6 +1899,7 @@ impl<P: Persistence> Engine<P> {
             starting: false,
             lamp_order: Vec::new(),
             lamp_default: None,
+            remote_default: None,
             kept_aside,
             set_aside,
             targets_newer: None,
@@ -2117,6 +2184,13 @@ impl<P: Persistence> Engine<P> {
                 // voice's "<Agent> is ready." line in a conversation: the
                 // voice's route reads this op, not the app's default read.
                 told["gateway"] = crate::direct::gateway_said().into();
+                // The person's default agent on a computer (#8697), so the
+                // voice hands a plain ask there; the lamp's own target and
+                // its engine above are unchanged by it.
+                if let Some(remote) = &self.remote_default {
+                    told["remote_default"] =
+                        json!({"computer":remote.computer,"agent":remote.agent.argument()});
+                }
                 Some(told)
             }
             Request::List { after_id, limit } => {
@@ -6907,6 +6981,140 @@ mod tests {
                 crate::readiness::COMPUTER_OFFLINE
             );
         }
+    }
+
+    /// #8697: the person's default agent on a computer is kept in its own
+    /// file, said in the targets answer as `remote_default`, and cleared in
+    /// one step; the lamp's own target and default engine are untouched by
+    /// it (one agent per lamp, #8665 route 5), and a prepare for the lamp
+    /// still runs there on its default.
+    #[test]
+    fn a_remote_default_is_kept_apart_from_the_lamps_own_default_and_cleared_in_one_step() {
+        use crate::readiness::{Computer, EngineKnown, Reading};
+        use EngineKind::{Hermes, Openclaw};
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(crate::runtime::REMOTE_DEFAULT_FILE);
+        let mut engine = lamp_engine_rig(vec![Openclaw, Hermes], Some(Openclaw));
+        engine.set_readiness(BTreeMap::from([(
+            "desk".to_owned(),
+            Computer {
+                engines: BTreeMap::from([(
+                    "hermes".to_owned(),
+                    EngineKnown {
+                        installed: Some(Reading {
+                            value: true,
+                            read_ms: 0,
+                        }),
+                        ..EngineKnown::default()
+                    },
+                )]),
+                ..Computer::default()
+            },
+        )]));
+        let lamp_before = engine
+            .handle(&Request::Targets {}, &clock(0), false)
+            .unwrap()["targets"]
+            .clone();
+        let set = Request::RemoteDefault {
+            computer: "desk".into(),
+            agent: "Hermes".into(),
+        };
+        let told = crate::runtime::remote_default_operation(&set, &mut engine, &file).unwrap();
+        assert_eq!(
+            told["remote_default"],
+            json!({"computer":"desk","agent":"hermes"})
+        );
+        assert_eq!(
+            serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap(),
+            json!({"version":1,"computer":"desk","agent":"hermes"})
+        );
+        assert_eq!(
+            crate::runtime::read_remote_default(&file),
+            Some(RemoteDefault {
+                computer: "desk".into(),
+                agent: Hermes,
+            })
+        );
+        let targets = engine
+            .handle(&Request::Targets {}, &clock(0), false)
+            .unwrap();
+        assert_eq!(
+            targets["remote_default"],
+            json!({"computer":"desk","agent":"hermes"})
+        );
+        // The lamp's own entry, its engine and order, unchanged.
+        assert_eq!(targets["targets"], lamp_before);
+        let request = lamp_prepare(&engine, "lamp", None);
+        engine.handle(&request, &clock(0), false).unwrap();
+        assert_eq!(launched_engine(&engine), Openclaw);
+        // Cleared: the file gone, nothing said, the lamp's own again.
+        let cleared = crate::runtime::remote_default_operation(
+            &Request::RemoteDefaultClear {},
+            &mut engine,
+            &file,
+        )
+        .unwrap();
+        assert_eq!(cleared["remote_default"], Value::Null);
+        assert!(!file.exists());
+        assert_eq!(engine.remote_default(), None);
+        let targets = engine
+            .handle(&Request::Targets {}, &clock(0), false)
+            .unwrap();
+        assert_eq!(targets.get("remote_default"), None, "{targets}");
+        // Cleared again: still fine, nothing to remove.
+        crate::runtime::remote_default_operation(
+            &Request::RemoteDefaultClear {},
+            &mut engine,
+            &file,
+        )
+        .unwrap();
+        // Never on an untrusted route.
+        assert_eq!(
+            engine.handle(&set, &clock(0), false).unwrap_err().code,
+            "untrusted"
+        );
+    }
+
+    /// #8697: a remote default is refused for the lamp's own target, a
+    /// computer not among the targets, or an agent that computer is not
+    /// known to have; nothing is kept. The computer's own engine (Codex on
+    /// the desk) is always among its agents.
+    #[test]
+    fn a_remote_default_is_refused_for_the_lamp_an_unknown_computer_or_an_agent_not_there() {
+        use EngineKind::Openclaw;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(crate::runtime::REMOTE_DEFAULT_FILE);
+        let mut engine = lamp_engine_rig(vec![Openclaw], Some(Openclaw));
+        for (computer, agent, code) in [
+            ("lamp", "openclaw", COMPUTER_UNKNOWN),
+            ("nowhere", "hermes", COMPUTER_UNKNOWN),
+            ("", "hermes", COMPUTER_UNKNOWN),
+            ("desk", "hermes", AGENT_NOT_THERE),
+            ("desk", "cursor", AGENT_NOT_THERE),
+            ("desk", "", AGENT_NOT_THERE),
+        ] {
+            let set = Request::RemoteDefault {
+                computer: computer.into(),
+                agent: agent.into(),
+            };
+            let refused =
+                crate::runtime::remote_default_operation(&set, &mut engine, &file).unwrap_err();
+            assert_eq!(refused.code, code, "{computer} {agent}");
+            assert!(!file.exists());
+            assert_eq!(engine.remote_default(), None);
+        }
+        let own = Request::RemoteDefault {
+            computer: "desk".into(),
+            agent: "codex".into(),
+        };
+        crate::runtime::remote_default_operation(&own, &mut engine, &file).unwrap();
+        assert_eq!(
+            engine.remote_default(),
+            Some(&RemoteDefault {
+                computer: "desk".into(),
+                agent: EngineKind::Codex,
+            })
+        );
     }
 
     /// #7019 (a): no app choice and no look yet after a start, the targets

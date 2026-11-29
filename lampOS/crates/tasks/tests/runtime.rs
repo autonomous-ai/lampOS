@@ -2845,6 +2845,52 @@ fn engines_from_machines_choose_an_engine_there_and_refuse_early() {
     );
 }
 
+/// #8697: the person's default agent on a computer is set and cleared on
+/// the voice's route only, said in the targets answer as `remote_default`,
+/// kept across a restart in its own file beside the store, and never
+/// changes the computer's target or the lamp's own default engine file.
+#[test]
+fn a_remote_default_is_set_on_the_voices_route_kept_across_a_restart_and_cleared() {
+    let (mut s, _path) = engines_running(true);
+    office_engines(&s, Ok(vec![row("hermes", Some(true), Some(true))]));
+    s.start();
+    let office = json!({"alias":"office","engine":"claude","name":"Office iMac","agents":["hermes"],"status":"online"});
+    targets_until(&s, json!([office.clone()]));
+    let set = json!({"op":"remote_default","computer":"office","agent":"hermes"});
+    assert_eq!(s.ask(set.clone())["error"], "untrusted");
+    let told = s.trusted(set);
+    assert_eq!(told["ok"], true, "{told}");
+    assert_eq!(
+        told["remote_default"],
+        json!({"computer":"office","agent":"hermes"})
+    );
+    let targets = s.ask(json!({"op":"targets"}));
+    assert_eq!(
+        targets["remote_default"],
+        json!({"computer":"office","agent":"hermes"})
+    );
+    assert_eq!(targets["targets"], json!([office.clone()]));
+    let dir = s.config.dir.clone();
+    assert!(dir.join(lamp_tasks::runtime::REMOTE_DEFAULT_FILE).exists());
+    assert!(!dir.join(lamp_tasks::runtime::ENGINE_DEFAULT_FILE).exists());
+    // An agent the office isn't known to have: refused, the default kept.
+    let refused = s.trusted(json!({"op":"remote_default","computer":"office","agent":"openclaw"}));
+    assert_eq!(refused["error"], "agent_not_there", "{refused}");
+    s.stop();
+    s.start();
+    assert_eq!(
+        s.ask(json!({"op":"targets"}))["remote_default"],
+        json!({"computer":"office","agent":"hermes"})
+    );
+    let cleared = s.trusted(json!({"op":"remote_default_clear"}));
+    assert_eq!(cleared["ok"], true, "{cleared}");
+    assert_eq!(cleared["remote_default"], Value::Null);
+    assert!(!dir.join(lamp_tasks::runtime::REMOTE_DEFAULT_FILE).exists());
+    s.stop();
+    s.start();
+    assert_eq!(s.ask(json!({"op":"targets"})).get("remote_default"), None);
+}
+
 /// An engine's program as lamp-update writes it in the lamp's bin: a
 /// wrapper carrying its mark (#6506), which a lamp offers alone.
 const WRAPPER: &str = "#!/bin/sh\n# lampOS: an engine on the lamp. Written by lamp-update.\n";
