@@ -42,6 +42,30 @@ const NOT_UP: &str = "the lamp's voice's socket";
 /// request).
 const NO_FIRST_SOUND: &str = "the lamp's voice's first sound";
 
+/// The least a piece waits for its turn ([`PhononTts::queue`]): long enough
+/// for a short sentence ahead of it made slowly, as the fixed bound was.
+pub const TURN_LEAST: Duration = Duration::from_secs(10);
+/// The most a piece waits for its turn, however much is ahead of it: past
+/// it the lamp's one voice says the piece, so a `lamp-phonon` sending its
+/// sound slowly still holds back no piece longer.
+pub const TURN_MOST: Duration = Duration::from_secs(30);
+/// The pace a sentence ahead is counted at, for a piece's wait: 12
+/// characters a second, the voice's ~15 a second played with a fifth to
+/// spare, since `lamp-phonon` makes speech at about the speed it plays (a
+/// real-time factor of 0.80 to 0.95 on a lamp, `docs/phonon.md`).
+pub const TURN_CHARS_A_SECOND: usize = 12;
+
+/// How long a piece waits for its turn with `sentences` ahead of it,
+/// `chars` characters in all (the Reviewer-lead's P3 1 on #8768's pull
+/// request): each sentence's first sound ([`FIRST_WITHIN`]) and its speech
+/// at [`TURN_CHARS_A_SECOND`], at least [`TURN_LEAST`] and at most
+/// [`TURN_MOST`]. Before, a fixed 10 s, which two long sentences ahead of a
+/// piece outran on a healthy `lamp-phonon`.
+pub fn turn_within(sentences: usize, chars: usize) -> Duration {
+    let speech = Duration::from_secs(chars.div_ceil(TURN_CHARS_A_SECOND) as u64);
+    (FIRST_WITHIN * sentences as u32 + speech).clamp(TURN_LEAST, TURN_MOST)
+}
+
 /// The service, at its socket, in the person's chosen voice.
 #[derive(Clone, Debug)]
 pub struct PhononTts {
@@ -53,10 +77,42 @@ pub struct PhononTts {
     /// was said in the lamp's voice). A piece takes its turn before its
     /// window starts and gives it back when its sentence has been made.
     turn: Arc<Mutex<()>>,
+    /// The sentences waiting for the turn or holding it, and their
+    /// characters in all ([`PhononTts::queue`]).
+    ahead: Arc<std::sync::Mutex<(usize, usize)>>,
 }
 
-/// A piece's turn at `lamp-phonon` ([`PhononTts::turn`]).
-pub type Turn = OwnedMutexGuard<()>;
+/// A piece's turn at `lamp-phonon` ([`PhononTts::turn`]), and its place
+/// among the sentences ahead of later pieces until it is given back.
+pub struct Turn {
+    _held: OwnedMutexGuard<()>,
+    _queued: Option<Queued>,
+}
+
+/// A piece's place in the line for the turn ([`PhononTts::queue`]): counted
+/// ahead of every piece that asks after it until it is dropped, with its
+/// turn given back or its wait given up.
+pub struct Queued {
+    ahead: Arc<std::sync::Mutex<(usize, usize)>>,
+    chars: usize,
+    within: Duration,
+}
+
+impl Queued {
+    /// How long this piece waits for its turn: [`turn_within`] of the
+    /// sentences ahead of it as it asked.
+    pub fn within(&self) -> Duration {
+        self.within
+    }
+}
+
+impl Drop for Queued {
+    fn drop(&mut self) {
+        let mut ahead = self.ahead.lock().unwrap_or_else(|held| held.into_inner());
+        ahead.0 = ahead.0.saturating_sub(1);
+        ahead.1 = ahead.1.saturating_sub(self.chars);
+    }
+}
 
 impl PhononTts {
     /// The service at `socket`, speaking in `voice` (a name
@@ -66,6 +122,7 @@ impl PhononTts {
             socket: socket.into(),
             voice: voice.name,
             turn: Arc::new(Mutex::new(())),
+            ahead: Arc::default(),
         }
     }
 
@@ -93,15 +150,43 @@ impl PhononTts {
     /// service (not chosen, still fetching, stopped), a refusal, or a
     /// first sound later than [`FIRST_WITHIN`].
     pub async fn speak(&self, text: &str) -> Result<BoxStream<'static, Result<Vec<i16>>>> {
-        let turn = self.turn().await;
+        let turn = self.turn_for(self.queue(text)).await;
         self.speak_in_turn(text, turn).await
+    }
+
+    /// `text`'s place in the line for the turn, counted ahead of every
+    /// piece that asks after it, and how long it waits: [`turn_within`] of
+    /// the sentences ahead of it now.
+    pub fn queue(&self, text: &str) -> Queued {
+        let chars = without_tags(text).trim().chars().count();
+        let mut ahead = self.ahead.lock().unwrap_or_else(|held| held.into_inner());
+        let within = turn_within(ahead.0, ahead.1);
+        ahead.0 += 1;
+        ahead.1 += chars;
+        Queued {
+            ahead: Arc::clone(&self.ahead),
+            chars,
+            within,
+        }
     }
 
     /// This voice's turn: waits while another piece's sentence is being
     /// made, in the order the pieces asked. Not counted in a piece's
     /// first-sound window.
     pub async fn turn(&self) -> Turn {
-        self.turn.clone().lock_owned().await
+        Turn {
+            _held: self.turn.clone().lock_owned().await,
+            _queued: None,
+        }
+    }
+
+    /// [`PhononTts::turn`] for the piece `queued`, which stays counted ahead
+    /// of later pieces until the turn is given back.
+    pub async fn turn_for(&self, queued: Queued) -> Turn {
+        Turn {
+            _held: self.turn.clone().lock_owned().await,
+            _queued: Some(queued),
+        }
     }
 
     /// [`PhononTts::speak`] once `turn` is held; the turn is given back when
@@ -337,6 +422,25 @@ mod tests {
         let busy = tts.speak("Hello.").await.err().unwrap();
         assert!(PhononTts::busy(&busy), "{busy}");
         assert!(!PhononTts::not_up(&busy));
+    }
+
+    /// A piece's wait for its turn follows the sentences ahead of it, within
+    /// its bounds, and a piece's place is given back with its turn.
+    #[test]
+    fn a_pieces_wait_follows_the_sentences_ahead_within_its_bounds() {
+        assert_eq!(turn_within(0, 0), TURN_LEAST);
+        assert_eq!(turn_within(1, 15), TURN_LEAST);
+        let two_long = turn_within(2, 2 * 100);
+        assert_eq!(two_long, FIRST_WITHIN * 2 + Duration::from_secs(17));
+        assert_eq!(turn_within(9, 2_000), TURN_MOST);
+        let tts = PhononTts::new("/nonexistent/p.sock", freya());
+        let first = tts.queue("[warmly] A sentence of 28 characters.");
+        assert_eq!(first.within(), TURN_LEAST);
+        let second = tts.queue("Another.");
+        assert_eq!(*tts.ahead.lock().unwrap(), (2, 28 + 8), "tags left out");
+        drop(first);
+        drop(second);
+        assert_eq!(*tts.ahead.lock().unwrap(), (0, 0));
     }
 
     /// Dropping the speech after its first packet (a barge-in) closes the

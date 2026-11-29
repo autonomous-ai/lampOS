@@ -1126,8 +1126,10 @@ impl Voice {
             // #8754: Phonon says it if it can start; else the lamp's one
             // voice does, with no notice (the model may still be fetching).
             // Phonon makes one sentence at a time: a piece waits for its
-            // turn, at most PHONON_TURN_WITHIN (the Reviewer-lead's P3 1 on
-            // #8754's pull request), and its first sound is due within
+            // turn, as long as the sentences ahead of it take at Phonon's
+            // pace, within bounds (net::phonon_tts::turn_within; the
+            // Reviewer-lead's P3 1 on #8754's and on #8768's pull requests),
+            // and its first sound is due within
             // net::PHONON_FIRST_WITHIN of it. A failure at either step,
             // `lamp-phonon` busy with another asker included (the speech
             // cache's line, P2), leaves the lamp's one voice its whole
@@ -1142,7 +1144,9 @@ impl Voice {
                         .await
                         .unwrap_or(Err(net::Error::Timeout("speech's first sound")));
                 }
-                let said = match tokio::time::timeout(PHONON_TURN_WITHIN, phonon.turn()).await {
+                let queued = phonon.queue(text);
+                let within = queued.within();
+                let said = match tokio::time::timeout(within, phonon.turn_for(queued)).await {
                     Ok(held) => {
                         tokio::time::timeout(PHONON_START_WITHIN, phonon.speak_in_turn(text, held))
                             .await
@@ -1267,14 +1271,6 @@ pub(crate) fn unsaid(error: &net::Error) -> bool {
 /// (#1844's C): a host that never answers costs 4 s, not the connection's
 /// 10 s plus its response's.
 const START_WITHIN: std::time::Duration = std::time::Duration::from_secs(4);
-
-/// How long a piece waits for Phonon's turn ([`net::PhononTts::turn`]) while
-/// another piece's sentence is being made (the Reviewer-lead's P3 1 on
-/// #8754's pull request): past it, the lamp's one voice says the piece, so
-/// a `lamp-phonon` sending its sound slowly holds back no piece longer.
-/// Long enough for the two sentences the reply asks ahead to be made at
-/// Phonon's measured pace (`docs/phonon.md`).
-const PHONON_TURN_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How long Phonon has for a piece's first sound once its turn comes: its
 /// own first-sound bound ([`net::PHONON_FIRST_WITHIN`]) and the connection,
@@ -2813,8 +2809,9 @@ pub(crate) mod tests {
 
     /// The Reviewer-lead's P3 1 on #8754's pull request: a piece waited for
     /// Phonon's turn with no bound, so a `lamp-phonon` sending a sentence's
-    /// sound slowly held back every piece after it. A piece waits at most
-    /// [`PHONON_TURN_WITHIN`], then the lamp's voice says it.
+    /// sound slowly held back every piece after it. A piece with one short
+    /// sentence ahead waits at most [`net::PHONON_TURN_LEAST`], then the
+    /// lamp's voice says it.
     #[tokio::test]
     async fn a_piece_waits_for_phonons_turn_no_longer_than_its_bound() {
         let folder = one_at_a_time_service("First", 10, 1_500).await;
@@ -2852,8 +2849,8 @@ pub(crate) mod tests {
         );
         let waited = started.elapsed();
         assert!(
-            waited >= PHONON_TURN_WITHIN
-                && waited < PHONON_TURN_WITHIN + std::time::Duration::from_secs(2),
+            waited >= net::PHONON_TURN_LEAST
+                && waited < net::PHONON_TURN_LEAST + std::time::Duration::from_secs(2),
             "{waited:?}"
         );
         assert_eq!(texts(&lamps_asked), ["Second sentence."]);
@@ -2899,6 +2896,59 @@ pub(crate) mod tests {
             Ok(vec![3, 4])
         );
         assert_eq!(asked.lock().unwrap().len(), 1);
+    }
+
+    /// The Reviewer-lead's P3 1 on #8768's pull request: a piece waited for
+    /// Phonon's turn at most a fixed 10 s, and the turn comes back only once
+    /// the sentence before it is made. With two long sentences ahead, made
+    /// at a healthy pace in 14 s together, the third piece ran out its wait
+    /// and the reply ended in the lamp's voice. The wait is bounded by the
+    /// sentences actually ahead of the piece, so it is Phonon's.
+    #[tokio::test]
+    async fn a_piece_behind_two_long_sentences_waits_for_phonon_as_long_as_they_take() {
+        let folder = one_at_a_time_service("long", 7, 1_000).await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(
+                folder.socket(),
+                lamp_msgs::phonon::voice("Freya").unwrap(),
+            )),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        let long = |name: &str| {
+            format!(
+                "{name} is a long sentence of the reply, the kind a story has, that runs on for about seven seconds."
+            )
+        };
+        let mut first = in_one_voice(voice.clone(), long("First"), turn_of(8768));
+        assert_eq!(
+            first.next().await.unwrap().unwrap(),
+            vec![1; net::PACKET_SAMPLES],
+            "Phonon's"
+        );
+        let started = std::time::Instant::now();
+        let second = in_one_voice(voice.clone(), long("Second"), turn_of(8768));
+        let third = in_one_voice(voice, "The end.".into(), turn_of(8768));
+        let (_, second, third) = tokio::join!(spoken(first), spoken(second), spoken(third));
+        assert!(second.is_ok());
+        assert_eq!(
+            third,
+            Ok(vec![1; net::PACKET_SAMPLES]),
+            "Phonon's, not the lamp's"
+        );
+        assert!(
+            started.elapsed() > std::time::Duration::from_secs(10),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(lamps_asked.lock().unwrap().is_empty());
     }
 
     /// #8754: with no service (not ready yet, stopped, crashed), a sentence
