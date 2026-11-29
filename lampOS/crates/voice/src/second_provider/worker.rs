@@ -3121,8 +3121,17 @@ pub fn serve(
         eprintln!("lamp-voice second: {line}");
     }
     // An installed item's first-run line is said from the speech cache the
-    // voice keeps, in this voice only (#7814).
-    crate::install_told::speaks_as(crate::say::tts_cache::identity_of(&config));
+    // voice keeps, in this voice only (#7814): Phonon read as the cache
+    // reads it (`tts_cache::built_from_environment`).
+    let phonon = match phonon_chosen(
+        own_keys_on,
+        std::env::var_os(crate::second_config::CREDENTIALS_ENV).as_deref(),
+        crate::language::at_start(),
+    ) {
+        PhononChoice::Chosen(voice) => Some(voice),
+        _ => None,
+    };
+    crate::install_told::speaks_as(crate::say::tts_cache::identity_of(&config, phonon));
     // A skill made by the lamp's own model asks this worker's chat.
     if files.tools.make_skill {
         crate::make_skill_local::set_config(config.clone());

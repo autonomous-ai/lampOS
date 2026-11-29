@@ -932,13 +932,32 @@ pub fn kept_under(dir: &Path, identity: &str, text: &str) -> Option<Vec<i16>> {
 }
 
 /// The identity `config` speaks as (`voice|model|language`), as the cache
-/// [`built_from_environment`] is keyed: the person's own voice
-/// ([`own_voice`], #8367) when the lamp's is kept apart from it, else the
-/// lamp's. The second route's worker reads a line kept by the voice with it
-/// ([`kept_under`]).
-pub fn identity_of(config: &crate::second_config::SecondConfig) -> String {
+/// [`built_from_environment`] is keyed ([`voiced`], in its order): Phonon on
+/// the lamp when `phonon` is chosen (#8754), else the person's own Gemini
+/// voice (#8762), else their own ElevenLabs voice ([`own_voice`], #8367)
+/// when the lamp's is kept apart from it, else the lamp's. The second
+/// route's worker reads a line kept by the voice with it ([`kept_under`]).
+pub fn identity_of(
+    config: &crate::second_config::SecondConfig,
+    phonon: Option<lamp_msgs::phonon::Voice>,
+) -> String {
     use crate::second_provider::net::{default_model, voice_name};
     let lamps = lamps_config(config);
+    let language = lamps.stt_language.clone().unwrap_or_default();
+    if let Some(voice) = phonon {
+        return format!(
+            "{}|{}|{language}",
+            own_phonon_voice(voice.name),
+            lamp_msgs::phonon::MODEL_FOLDER
+        );
+    }
+    if let Some(gemini) = &config.hosted.own_gemini_voice {
+        return format!(
+            "{}|{}|{language}",
+            own_gemini_voice(&gemini.voice, crate::second_config::GEMINI_BASE_URL),
+            crate::second_config::GEMINI_SPEECH_MODEL
+        );
+    }
     let voice = if config.hosted.lamps_voice.is_some() {
         own_voice(
             voice_name(config.tts_provider, config.tts_voice.as_deref()),
@@ -951,7 +970,6 @@ pub fn identity_of(config: &crate::second_config::SecondConfig) -> String {
         .tts_model
         .clone()
         .unwrap_or_else(|| default_model(lamps.tts_provider).to_owned());
-    let language = lamps.stt_language.clone().unwrap_or_default();
     format!("{voice}|{model}|{language}")
 }
 
@@ -2519,6 +2537,39 @@ mod tests {
         );
         assert_eq!(*asked.lock().unwrap(), ["lamp:Rachel"]);
         assert_eq!(*persons.lock().unwrap(), ["persons:abc123"]);
+    }
+
+    /// Seventh's P3 on #8842: the identity the second route's worker speaks
+    /// as (`identity_of`, `install_told::speaks_as`) is the one the cache
+    /// [`built_from_environment`] makes (`voiced`) keys its lines with, for
+    /// the lamp's own voice, the person's own ElevenLabs voice, their own
+    /// Gemini voice and Phonon on the lamp: a drift would send every
+    /// first-run line to "rendered as it comes" (before, the Gemini and
+    /// Phonon ones did).
+    #[test]
+    fn the_voice_the_worker_speaks_as_is_the_one_the_cache_keys_with() {
+        let dir = scratch("identity_of");
+        let mut elevenlabs = route("identity-elevenlabs");
+        elevenlabs.hosted.lamps_voice = Some(crate::second_config::LampsVoice {
+            base_url: std::mem::replace(&mut elevenlabs.tts_base_url, ELEVENLABS.to_owned()),
+            key: std::mem::replace(
+                &mut elevenlabs.tts_key,
+                crate::second_config::Key::for_test("sk-planted"),
+            ),
+            voice: elevenlabs.tts_voice.replace("abc123".into()),
+        });
+        let freya = lamp_msgs::phonon::voice("Freya");
+        assert!(freya.is_some());
+        for (whose, config, phonon) in [
+            ("the lamp's own", route("identity-lamps"), None),
+            ("the person's ElevenLabs", elevenlabs, None),
+            ("the person's Gemini", with_gemini("identity-gemini"), None),
+            ("Phonon on the lamp", route("identity-phonon"), freya),
+        ] {
+            let (renderers, _) = phonon_stand_ins(true);
+            let cache = voiced(config.clone(), phonon, &dir, renderers, &|cache| cache);
+            assert_eq!(identity_of(&config, phonon), cache.identity(), "{whose}");
+        }
     }
 
     /// A loopback stand-in for Google that answers one request with
