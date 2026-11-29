@@ -774,6 +774,17 @@ filled canvas and exact scale before measuring native eye distance or using
 `who::align_full` for the 112 by 112 SFace input. A resized crop cannot be
 substituted for native pixels.
 
+The tracked product unit requests 1280 by 960: its filled detector image is
+320 by 240, so 48 native eye pixels equals 12 working pixels. First confirmed
+this capture mode on the trial lamp on 29 November; a smaller capture or the
+existing 320 by 240 camera fallback has a different conversion. No upsampling
+can restore missing native detail. The local journal records the first accepted
+`Seat` and `Closer` anchors once per attempt as `required-face size`, with
+`native_eye_pixels`, original `capture_us` and the decoded `native=WIDTHxHEIGHT`.
+These two bounded records contain no identity, descriptor or image. They are
+observed image sizes, not inferred distances in metres; a phase with no accepted
+anchor has no size record. Cancellation clears any undrained records.
+
 | Trial requirement | Exact rule |
 |---|---|
 | Face count | Exactly one in the complete current detector result |
