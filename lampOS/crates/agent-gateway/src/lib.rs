@@ -129,6 +129,12 @@ pub enum Outcome {
     },
     Aborted {
         progress: Progress,
+        /// Whether the engine itself said the run ended (OpenClaw's
+        /// `aborted`, Hermes's `cancelled` or a run the server no longer
+        /// has). `false`: the adapter stopped following it with no such
+        /// word (Hermes's settle passed while the server still said
+        /// `stopping`), so the run may still be going there.
+        confirmed: bool,
     },
 }
 

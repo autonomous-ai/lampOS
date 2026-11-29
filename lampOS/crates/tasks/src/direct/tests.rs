@@ -41,6 +41,8 @@ pub(crate) struct FakeState {
     /// Called at each `send`, with the turn: the agent's side (the
     /// launcher's claim, a make's `answer.md`).
     on_send: Option<OnSend>,
+    /// The next send is refused after `on_send`, never taken (a 4xx).
+    refused_after_hook: bool,
     /// The kept session's size as the gateway reads it: tokens, messages.
     gateway_size: Option<(u64, u64)>,
     /// Size reads asked of the gateway.
@@ -55,6 +57,10 @@ pub(crate) struct FakeState {
     answered_at_abort: Option<String>,
     /// `abort` is refused (the gateway's link broke as it was asked).
     abort_refused: bool,
+    /// `abort` ends the run here with no end from the engine (Hermes's
+    /// settle that passed while its server still said `stopping`):
+    /// `Outcome::Aborted { confirmed: false }`.
+    abort_unconfirmed: bool,
 }
 
 #[derive(Clone, Default)]
@@ -139,6 +145,9 @@ impl AgentSession for Fake {
         }
         let mut state = self.state();
         state.on_send = hook;
+        if std::mem::take(&mut state.refused_after_hook) {
+            return Err(Error::Refused("the gateway refused the turn".into()));
+        }
         state.next += 1;
         let run = RunId(format!("run-{}", state.next));
         state.sent.push(turn.clone());
@@ -216,9 +225,11 @@ impl AgentSession for Fake {
             }
             return Ok(());
         }
+        let confirmed = !state.abort_unconfirmed;
         if let Some((progress, outcome)) = state.runs.get_mut(run) {
             *outcome = Some(Outcome::Aborted {
                 progress: progress.clone(),
+                confirmed,
             });
         }
         Ok(())
@@ -309,6 +320,10 @@ both_engines!(
     a_turn_stopped_before_it_is_handed_over_is_never_sent,
     a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines,
     a_late_confirmation_after_a_stop_that_timed_out_is_the_persons,
+    a_stop_its_adapter_only_abandoned_is_unconfirmed,
+    a_stop_during_an_unresolved_send_aborts_the_run_it_started,
+    a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
+    a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
 );
 
 pub(crate) struct Started {
@@ -1211,6 +1226,11 @@ fn a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound(engine: Engin
     assert_eq!(said, Stop::Unconfirmed);
     assert!(took >= Duration::from_millis(300), "{took:?}");
     assert!(took < Duration::from_secs(3), "{took:?}");
+    // The abort is on a thread of its own, which may take the session only
+    // after the caller's bound (the pump holds it in a wait slice): waited
+    // for on its own, apart from the caller's bound (CI, #8996).
+    until("aborted once", || lamp.fake.state().aborted.len() == 1);
+    std::thread::sleep(Duration::from_millis(50));
     assert_eq!(lamp.fake.state().aborted.len(), 1);
     assert_eq!(lamp.direct.observe(&agent).unwrap().state, "working");
     lamp.fake.answer(&lamp.fake.run_of(1), "Hanoi on the 3rd.");
@@ -1250,6 +1270,7 @@ fn a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines(engine: Engine) {
         let (progress, outcome) = state.runs.get_mut(&lamp.fake.run_of(1)).unwrap();
         *outcome = Some(Outcome::Aborted {
             progress: progress.clone(),
+            confirmed: true,
         });
     }
     until("aborted", || {
@@ -1276,6 +1297,7 @@ fn a_late_confirmation_after_a_stop_that_timed_out_is_the_persons(engine: Engine
         let (progress, outcome) = state.runs.get_mut(&lamp.fake.run_of(1)).unwrap();
         *outcome = Some(Outcome::Aborted {
             progress: progress.clone(),
+            confirmed: true,
         });
     };
     let lamp = started(Fake::of(engine));
@@ -1314,6 +1336,248 @@ fn a_late_confirmation_after_a_stop_that_timed_out_is_the_persons(engine: Engine
         lamp.direct.observe(&agent).unwrap().answer,
         STOPPED_BY_PERSON
     );
+}
+
+/// The Reviewer's P2 2 on #8996: the adapter ends the run here with no end
+/// from its engine (Hermes's settle passed while its server still said
+/// `stopping`: `Outcome::Aborted { confirmed: false }`). Never the
+/// person's confirmed stop: `unconfirmed`, the turn ended `Aborted`
+/// (`stopped`, no [`STOPPED_BY_PERSON`]), so its news is told as any
+/// stopped task's.
+fn a_stop_its_adapter_only_abandoned_is_unconfirmed(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_unconfirmed = true;
+    let began = Instant::now();
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(5)),
+        Stop::Unconfirmed
+    );
+    assert!(began.elapsed() < Duration::from_secs(3));
+    assert_eq!(lamp.fake.aborted(), vec![lamp.fake.run_of(1)]);
+    assert_eq!(
+        lamp.direct.lock().find(&agent).unwrap().end,
+        Some(End::Aborted)
+    );
+    assert!(!lamp.direct.stopped_by_person(&agent));
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(seen.state, "stopped");
+    assert_ne!(seen.answer, STOPPED_BY_PERSON);
+}
+
+/// A gate a fake `send` waits behind: [`Gate::hook`] tells it entered,
+/// then holds the send until [`Gate::open`].
+#[derive(Clone, Default)]
+struct Gate(Arc<(Mutex<(bool, bool)>, Condvar)>);
+
+impl Gate {
+    fn hook(&self) -> OnSend {
+        let gate = self.clone();
+        Box::new(move |_| {
+            let (lock, changed) = &*gate.0;
+            let mut state = lock.lock().unwrap();
+            state.0 = true;
+            changed.notify_all();
+            while !state.1 {
+                state = changed.wait(state).unwrap();
+            }
+        })
+    }
+    fn entered(&self) -> bool {
+        self.0.0.lock().unwrap().0
+    }
+    fn open(&self) {
+        let (lock, changed) = &*self.0;
+        lock.lock().unwrap().1 = true;
+        changed.notify_all();
+    }
+}
+
+/// A spoken turn whose one send is held at the gateway (`gate`), then
+/// taken and failed timed out: `lamp` and its agent id, with the send
+/// under way.
+fn held_send(engine: Engine, gate: &Gate) -> (Started, String) {
+    let fake = Fake::of(engine);
+    fake.state().on_send = Some(gate.hook());
+    fake.state().taken_then_fail = vec![Error::TimedOut];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("send under way", || gate.entered());
+    (lamp, agent)
+}
+
+/// The Reviewer's P2 3 on #8996: a stop while the turn's send is under
+/// way, the send then taken by the gateway and failed timed out. Never
+/// `stopped` while that run goes on, and the stop's mark never keeps the
+/// pump from adopting it: the gateway's run is adopted (never sent again)
+/// and aborted for the person's stop, within the stop's bound.
+fn a_stop_during_an_unresolved_send_aborts_the_run_it_started(engine: Engine) {
+    let gate = Gate::default();
+    let (lamp, agent) = held_send(engine, &gate);
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(!stop.is_finished(), "never stopped while the send is open");
+    assert!(lamp.fake.aborted().is_empty());
+    gate.open();
+    assert_eq!(stop.join().unwrap(), Stop::Stopped);
+    assert_eq!(lamp.fake.aborted(), vec![lamp.fake.run_of(1)]);
+    assert_eq!(lamp.fake.state().sent.len(), 1, "never sent again");
+    assert!(lamp.direct.stopped_by_person(&agent));
+    assert!(lamp.fake.running().is_empty(), "no run left open");
+
+    // The bound passes first: `unconfirmed`, and the run the send started
+    // is still adopted and aborted, the person's stop.
+    let gate = Gate::default();
+    let (lamp, agent) = held_send(engine, &gate);
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_millis(200)),
+        Stop::Unconfirmed
+    );
+    assert!(lamp.fake.aborted().is_empty());
+    gate.open();
+    until("stopped", || lamp.direct.stopped_by_person(&agent));
+    assert_eq!(lamp.fake.aborted(), vec![lamp.fake.run_of(1)]);
+    assert_eq!(lamp.fake.state().sent.len(), 1, "never sent again");
+    assert!(lamp.fake.running().is_empty(), "no run left open");
+}
+
+/// The Reviewer's P3 on #8996: a first stop's abort taken (no
+/// confirmation within its bound), then a second stop's abort refused.
+/// The refusal never clears the first's mark: the engine's confirmation
+/// that lands later ends the turn the person's.
+fn a_refused_second_stop_keeps_the_first_stops_abort_the_persons(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_ignored = true;
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_millis(200)),
+        Stop::Unconfirmed
+    );
+    until("first abort taken", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_taken
+    });
+    lamp.fake.state().abort_refused = true;
+    assert_eq!(
+        lamp.direct.stop(&agent, Duration::from_secs(5)),
+        Stop::Unconfirmed
+    );
+    assert_eq!(lamp.fake.aborted().len(), 2);
+    assert!(
+        lamp.direct.lock().find(&agent).unwrap().stop_asked,
+        "the first stop's abort is still out"
+    );
+    {
+        let mut state = lamp.fake.state();
+        let (progress, outcome) = state.runs.get_mut(&lamp.fake.run_of(1)).unwrap();
+        *outcome = Some(Outcome::Aborted {
+            progress: progress.clone(),
+            confirmed: true,
+        });
+    }
+    until("stopped", || lamp.direct.stopped_by_person(&agent));
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+}
+
+/// The independent read's P3 1 on #8996: a stop while the send is under
+/// way, the send then refused (never taken): `stopped` at once, nothing
+/// sent again, and the kept session never reset for it.
+fn a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset(engine: Engine) {
+    let gate = Gate::default();
+    let fake = Fake::of(engine);
+    fake.state().on_send = Some(gate.hook());
+    fake.state().refused_after_hook = true;
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("send under way", || gate.entered());
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    until("stop asked", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_asked
+    });
+    gate.open();
+    assert_eq!(stop.join().unwrap(), Stop::Stopped);
+    assert!(lamp.direct.stopped_by_person(&agent));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(lamp.fake.resets(), 0, "never a reset for a stop");
+    assert_eq!(lamp.direct.resets(), 0);
+    assert!(lamp.fake.state().sent.is_empty(), "never sent again");
+    assert!(lamp.fake.aborted().is_empty());
+}
+
+/// The independent read's P2 on #8996, through the real Hermes adapter and
+/// its scripted API server: the server takes the run but its reply comes
+/// after the client's timeout, so the adapter never follows the run
+/// (`running()` is empty) and keeps only its `Idempotency-Key`. A stop
+/// meanwhile never says `stopped` while that run goes on: the turn is sent
+/// again with the same key, the server answers with the run it took (no
+/// second run), and that run is stopped there, the person's stop.
+#[test]
+fn a_stop_after_a_hermes_send_timed_out_stops_the_run_the_server_took() {
+    use lamp_agent_gateway::hermes::{self, fake::Fake as Server};
+    let server = Server::start();
+    let session = hermes::Session::new(hermes::Config {
+        url: server.url(),
+        key_path: server.key_path(),
+        state_path: Some(server.state_path()),
+        call_timeout: Duration::from_millis(500),
+        stream_idle: Duration::from_secs(2),
+        settle: Duration::from_secs(2),
+        poll: Duration::from_millis(50),
+        recheck: Duration::from_millis(200),
+        ..hermes::Config::default()
+    })
+    .with_logger(Arc::new(|_: &str| {}));
+    let stop = Arc::new(AtomicBool::new(false));
+    let direct = Arc::new(Direct::new(Box::new(session), stop.clone()).with_bounds(
+        Duration::from_millis(5),
+        Duration::from_millis(5),
+        Duration::from_millis(5),
+    ));
+    direct.set_lamp_machine(Box::new(|| Some(MACHINE.to_owned())));
+    direct.start().unwrap();
+    until("ready", || direct.is_ready());
+    server.knobs(|k| k.runs_delay = Duration::from_secs(3));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    server.wait_req("POST", "/v1/runs", 1, Duration::from_secs(5));
+    let said = direct.stop(&agent, Duration::from_secs(10));
+    stop.store(true, Ordering::Release);
+    assert_eq!(said, Stop::Stopped);
+    let runs = server.run_ids();
+    assert_eq!(runs.len(), 1, "never a second run");
+    let posts: Vec<_> = server
+        .reqs("POST", "/v1/runs")
+        .into_iter()
+        .filter(|post| post.path == "/v1/runs")
+        .collect();
+    assert_eq!(posts.len(), 2, "sent again once, to learn its run");
+    assert_eq!(
+        posts[0].header("idempotency-key"),
+        posts[1].header("idempotency-key")
+    );
+    assert_eq!(
+        server
+            .reqs("POST", &format!("/v1/runs/{}/stop", runs[0]))
+            .len(),
+        1,
+        "the run the server took is stopped there"
+    );
+    assert!(direct.stopped_by_person(&agent));
 }
 
 /// The run ends on its own just as the stop comes: its own end is the one

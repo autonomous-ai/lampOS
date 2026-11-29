@@ -1488,6 +1488,11 @@ pub struct Recent {
     /// Why its settled answer ended it, when the lamp knows: the person
     /// stopped it ([`crate::direct::STOPPED_BY_PERSON`]).
     pub reason: Option<String>,
+    /// Confirmed and waiting in the store's dispatch queue (a cold
+    /// gateway's wait): not handed over yet, so no agent and no reading.
+    /// "Tasks now" gives it as `"state":"queued"`, so the person's stop can
+    /// find it (the Reviewer's P2 5 on #8996).
+    pub queued: bool,
 }
 
 /// One harness to close ([`Engine::begin_close`]): closed only if a read just
@@ -2566,8 +2571,9 @@ impl<P: Persistence> Engine<P> {
     /// task at work is the direct session's to stop (`stopping`, with its
     /// agent, finished by the service with [`crate::direct::stop_finish`]);
     /// one Harness has on another computer is `remote`, and on the lamp's
-    /// own agent (its direct switch off) `cannot_stop`, nothing sent; one
-    /// over or unknown, `not_running`; one being handed over now, refused
+    /// own agent with no direct session owning it (its direct switch off,
+    /// a named session, or its direct run gone here) `cannot_stop` unless
+    /// an end was read, nothing sent; one over or unknown, `not_running`; one being handed over now, refused
     /// `busy`. One the person's stop ended is `stopped`, so the same stop
     /// asked again after its answer timed out (the voice's retry) is told
     /// what it did, never that the task had already finished (the
@@ -2622,19 +2628,15 @@ impl<P: Persistence> Engine<P> {
                     }
                     Some(_) => "not_running",
                     None if over => "not_running",
-                    // The lamp's own agent spoken to directly, its run gone
-                    // here (pruned, or from before a restart): over.
-                    None if task.target_alias == crate::runtime::LAMP_TARGET => {
-                        if crate::direct::lamp_for(engine_of(task)).is_some() {
-                            "not_running"
-                        } else {
-                            // The lamp's own agent with no direct session
-                            // here (its switch off): Harness has it on the
-                            // lamp, which cannot stop it. Never "on your
-                            // computer", never "finished".
-                            "cannot_stop"
-                        }
-                    }
+                    // The lamp's own agent, its work owned by no direct
+                    // session here: Harness has it on the lamp (its direct
+                    // switch off, or a named session, which bypasses the
+                    // direct path), or the direct run is gone here (pruned,
+                    // from before a restart). With no end read it may be at
+                    // work, and the lamp cannot stop it: never "on your
+                    // computer", never "finished" (the Reviewer's P2 6 on
+                    // #8996: a missing direct entry alone is no end).
+                    None if task.target_alias == crate::runtime::LAMP_TARGET => "cannot_stop",
                     None => "remote",
                 }
             }
@@ -3408,10 +3410,27 @@ impl<P: Persistence> Engine<P> {
         self.state
             .tasks
             .iter()
-            .filter(|task| {
-                task.dispatch.state == DispatchState::Accepted && task.dispatch.agent_id.is_some()
-            })
             .filter_map(|task| {
+                // Confirmed, waiting for its hand-over: going, not begun.
+                if task.dispatch.state == DispatchState::Queued {
+                    return Some(Recent {
+                        task_id: task.id,
+                        engine: engine_of(task).bus_name(),
+                        target: alias_of(task).to_owned(),
+                        watched: false,
+                        settled: None,
+                        settled_ago_ms: None,
+                        told: false,
+                        told_ago_ms: None,
+                        reason: None,
+                        queued: true,
+                    });
+                }
+                if task.dispatch.state != DispatchState::Accepted
+                    || task.dispatch.agent_id.is_none()
+                {
+                    return None;
+                }
                 let watched = watched_age(task, now).is_some();
                 let newest = task.observations.last().filter(|seen| settled(&seen.data));
                 let settled_ago_ms = newest.and_then(|seen| ago(&seen.observed));
@@ -3449,6 +3468,7 @@ impl<P: Persistence> Engine<P> {
                     reason: newest
                         .filter(|seen| stopped_by_person(&seen.data))
                         .map(|_| crate::direct::STOPPED_BY_PERSON.to_owned()),
+                    queued: false,
                 })
             })
             .collect()
@@ -5142,7 +5162,9 @@ mod tests {
     /// switch off, so Harness has it on the lamp): never "on your
     /// computer", and never "finished" while it may be at work. It is
     /// `cannot_stop`, nothing sent. With the direct session on and the run
-    /// gone here (from before a restart), it is over: `not_running`.
+    /// gone here (from before a restart), still `cannot_stop`: no end was
+    /// read, so it may be at work (the Reviewer's P2 6 on #8996); once its
+    /// end is read, `not_running`.
     #[test]
     fn a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop() {
         let (mut engine, id) = lamp_accepted(EngineKind::Openclaw, 10);
@@ -5158,9 +5180,66 @@ mod tests {
             crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
         crate::direct::set_test_lamp(Some(lamp.direct.clone()));
         let reply = stop(&mut engine, id, 21);
+        assert_eq!(stop_word(&reply.unwrap()), "cannot_stop");
+        assert!(lamp.fake.aborted().is_empty());
+        observe(&mut engine, id, "Apples, bananas.", 30);
+        let reply = stop(&mut engine, id, 40);
         crate::direct::set_test_lamp(None);
         assert_eq!(stop_word(&reply.unwrap()), "not_running");
+    }
+
+    /// The Reviewer's P2 6 on #8996: a lamp task in a named session
+    /// (`docs`), which bypasses the direct path for Harness, accepted with
+    /// Harness's agent id and nothing read yet, while the direct session is
+    /// on: `cannot_stop`, never `not_running`; nothing aborted.
+    #[test]
+    fn a_stop_of_a_lamp_task_in_a_named_session_cannot_stop() {
+        let (mut engine, id) = lamp_launched_in(
+            EngineKind::Openclaw,
+            10,
+            Some("docs"),
+            LaunchOutcome::Created {
+                agent_id: AGENT.into(),
+            },
+        );
+        assert_eq!(dispatch(&engine, id), DispatchState::Accepted);
+        let (lamp, _turn) =
+            crate::direct::tests::lamp_running(lamp_agent_gateway::Engine::Openclaw);
+        crate::direct::set_test_lamp(Some(lamp.direct.clone()));
+        let revision = engine.revision();
+        let reply = stop(&mut engine, id, 20);
+        crate::direct::set_test_lamp(None);
+        assert_eq!(stop_word(&reply.unwrap()), "cannot_stop");
+        assert_eq!(engine.revision(), revision);
         assert!(lamp.fake.aborted().is_empty());
+    }
+
+    /// The Reviewer's P2 5 on #8996: a confirmed task waiting in the
+    /// dispatch queue (a cold gateway) is in "tasks now" through
+    /// `Engine::recent` and `Now::body`, as `"state":"queued"`, so the
+    /// person's stop finds it; that stop says `not_started` and it is
+    /// never launched; then it leaves the record. One only prepared is not
+    /// in it.
+    #[test]
+    fn a_confirmed_queued_task_is_in_tasks_now_and_its_stop_prevents_the_launch() {
+        let (mut engine, _) = opened();
+        let prepared = prepare(&mut engine, 0);
+        let id = queued(&mut engine, 1);
+        assert_eq!(dispatch(&engine, id), DispatchState::Queued);
+        let tracker = crate::progress::Tracker::started(1);
+        let mut now = crate::now::Now::new();
+        now.refresh(&engine.recent(&clock(2)), &tracker, 1_000);
+        let body = now.body(1_000);
+        let tasks = body["tasks"].as_array().unwrap();
+        assert_eq!(tasks.len(), 1, "{body}");
+        assert_eq!(tasks[0]["task"], id);
+        assert_eq!(tasks[0]["state"], "queued", "{body}");
+        assert_ne!(tasks[0]["task"], prepared);
+        let reply = stop(&mut engine, id, 3).unwrap();
+        assert_eq!(stop_word(&reply), "not_started");
+        assert!(engine.begin_launch(&clock(4)).unwrap().is_none());
+        now.refresh(&engine.recent(&clock(5)), &tracker, 2_000);
+        assert!(now.body(2_000)["tasks"].as_array().unwrap().is_empty());
     }
 
     /// A task for the lamp's own agent still being created by Harness
@@ -5266,6 +5345,16 @@ mod tests {
         at: u64,
         outcome: LaunchOutcome,
     ) -> (Engine<Memory>, u64) {
+        lamp_launched_in(engine_kind, at, None, outcome)
+    }
+
+    /// [`lamp_launched`] in the named `session`, if any.
+    fn lamp_launched_in(
+        engine_kind: EngineKind,
+        at: u64,
+        session: Option<&str>,
+        outcome: LaunchOutcome,
+    ) -> (Engine<Memory>, u64) {
         let targets = BTreeMap::from([(
             crate::runtime::LAMP_TARGET.to_owned(),
             Target {
@@ -5281,7 +5370,7 @@ mod tests {
             guard: guard(&engine, "prepare"),
             text: "List five fruits that are good when you're sick.".into(),
             target: crate::runtime::LAMP_TARGET.into(),
-            session: None,
+            session: session.map(str::to_owned),
             engine: None,
         };
         let id = engine.handle(&request, &clock(at), false).unwrap()["id"]
@@ -5433,6 +5522,7 @@ mod tests {
                 told: false,
                 told_ago_ms: None,
                 reason: None,
+                queued: false,
             }]
         );
         assert_eq!(engine.revision(), revision);

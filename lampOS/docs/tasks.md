@@ -6988,11 +6988,11 @@ The reply is the usual `ok` envelope with
 
 | `stop` | When | What happened |
 |---|---|---|
-| `stopped` | A direct task (the lamp's own OpenClaw or Hermes, this section) at work, or still queued in the direct session | Aborted on its gateway (OpenClaw's `chat.abort`, Hermes's `POST /v1/runs/{id}/stop`) and the engine confirmed it: the run ended aborted. One still queued here is dropped and never sent. The task ends `stopped` |
-| `unconfirmed` | The abort was sent, and no end came within `direct::STOP_CONFIRM_MOST` (30 s) | Nothing is marked: the task stays as its engine says (still at work, or whatever it reports later). Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine` |
+| `stopped` | A direct task (the lamp's own OpenClaw or Hermes, this section) at work, or still safely queued in the direct session | Aborted on its gateway (OpenClaw's `chat.abort`, Hermes's `POST /v1/runs/{id}/stop`) and the engine confirmed it: the run ended aborted (`Outcome::Aborted { confirmed: true }`). One still safely queued here (no send under way, none that may have reached the gateway) is dropped and never sent. The task ends `stopped` |
+| `unconfirmed` | The abort was sent, and no confirmed end came within `direct::STOP_CONFIRM_MOST` (30 s); or the adapter ended the run with no end from its engine (`Outcome::Aborted { confirmed: false }`) | Without a confirmed end nothing is marked: the task stays as its engine says (still at work, or whatever it reports later). Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. An adapter's own end ends the task `stopped` with no `stopped_by_person` (below) |
 | `not_started` | Prepared, or queued for its hand-over | Dropped as `cancel` drops it (`cancelled`), never handed over; the same request again gets the same answer |
 | `remote` | Harness has it on another computer (a paired computer, or a dispatch to one still being created) | Nothing is sent: the lamp cannot stop it from here |
-| `cannot_stop` | The lamp's own agent with no direct session here (its direct switch off, so Harness has it on the lamp), at work or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished |
+| `cannot_stop` | The lamp's own agent with no direct session owning its work (its direct switch off, a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
 | `not_running` | No such task, or it already ended (answered, failed, stopped, given on) | Nothing changes |
 
 A task being handed over right now (`attempting`, or a start being checked)
@@ -7007,6 +7007,45 @@ told as any other end, never as the person's stop. A wait that only runs out
 keeps the abort the person's. A confirmation that lands later, or while
 another stop of the same turn still waits, ends it `direct::End::Stopped`
 (`stopped_by_person`), never `Aborted` (the Reviewer-lead's P3 2 on #8996).
+A later stop whose abort the gateway refuses never takes that back: once one
+stop's abort was taken (`stop_taken`), the turn's end stays the person's
+(the Reviewer's P3 on #8996).
+
+**Confirmed or only abandoned.** An adapter says whether its engine itself
+ended an aborted run: `Outcome::Aborted { confirmed }`. OpenClaw closes a run
+aborted only on its gateway's word (`confirmed: true`). Hermes's abort is a
+`POST /v1/runs/{id}/stop` and a settle (`hermes::Config::settle`, 30 s): its
+`run.cancelled`, a status `cancelled`, or the run gone from the server
+(`404`) is confirmed; a settle that passes while the server still says
+`stopping`, or a reset's local end, is abandoned (`confirmed: false`): the
+run may still go on there. A person's stop of a run its adapter only
+abandoned answers `unconfirmed`, and the turn ends `direct::End::Aborted`:
+state `stopped` with no `stopped_by_person`, so its news is told as any
+stopped task's, never as the person's confirmed stop (the Reviewer's P2 2 on
+#8996).
+
+**A stop while the turn is being handed over.** A turn is safely queued
+only while no `send` of it is under way (`sending`) and no earlier send may
+have reached the gateway (`maybe_taken`: a send that timed out or whose link
+broke). A stop of one that is not safely queued never drops it unseen (the
+Reviewer's P2 3 on #8996): it is marked the person's (`stop_asked`) and the
+pump settles it. A send under way that then starts a run: that run is
+aborted for the stop. A send that failed maybe taken: the next hand-over
+(`Direct::hand_over_stopped`) takes the run the session follows for it
+(`AgentSession::running`), else sends the turn again, which the adapter
+sends with the first send's own key (Hermes's `Idempotency-Key`, OpenClaw's
+`idempotencyKey`), so the gateway answers with the run it took, never a
+second, and that run is aborted at once. A real adapter follows only runs
+whose send was answered, so `running()` alone misses a run whose reply timed
+out. That send failing again is tried again (up to `direct::SEND_TRIES_MOST`
+sends), then the turn ends `direct::End::Aborted` (`unconfirmed`, its news
+told), never `stopped`. A send the gateway was not up for, or refused, with
+no earlier send it may have taken: ended `stopped` at once. The kept session
+is never reset for a stopped turn's refused sends. The stop waits for that
+within its own bound: a confirmed abort is `stopped`; past the bound it is
+`unconfirmed`, and the abort that lands later still ends the turn the
+person's.
+
 The store answers at once that the task
 is the direct session's (`stopping`, never seen by the voice); the service's
 owner then hands the stop to a thread of its own (`direct::stop_finish`), so
@@ -7061,8 +7100,18 @@ a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound,
 a_stop_racing_the_runs_own_end_leaves_one_end,
 a_turn_stopped_before_it_is_handed_over_is_never_sent,
 a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines,
-a_late_confirmation_after_a_stop_that_timed_out_is_the_persons}` (each for
-OpenClaw and Hermes); `engine::tests::{a_stop_before_the_task_began_is_not_started,
+a_late_confirmation_after_a_stop_that_timed_out_is_the_persons,
+a_stop_its_adapter_only_abandoned_is_unconfirmed,
+a_stop_during_an_unresolved_send_aborts_the_run_it_started,
+a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
+a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset}` (each for
+OpenClaw and Hermes), and
+`direct::tests::a_stop_after_a_hermes_send_timed_out_stops_the_run_the_server_took`
+(the real Hermes adapter against its scripted server, `hermes::fake`, which
+lamp-tasks' tests reach through `lamp-agent-gateway`'s `test-fake` feature);
+`lamp-agent-gateway`'s
+`hermes::tests::{abort_stops_the_run, abort_ends_the_run_here_when_its_stop_never_lands}`;
+`engine::tests::{a_stop_before_the_task_began_is_not_started,
 a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
 a_stop_of_a_running_direct_task_is_stopped_by_the_person,
 a_stop_never_confirmed_is_unconfirmed_and_the_task_runs_on,
@@ -7070,10 +7119,13 @@ a_stop_with_a_stale_revision_still_stops_a_running_direct_task,
 a_stale_stop_before_the_task_began_is_not_started_once,
 a_stop_finish_of_an_unknown_agent_is_not_running,
 a_stop_while_the_hand_over_is_under_way_is_busy,
-a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop}`;
+a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop,
+a_stop_of_a_lamp_task_in_a_named_session_cannot_stop,
+a_confirmed_queued_task_is_in_tasks_now_and_its_stop_prevents_the_launch}`;
 `runtime::tests::{only_a_stop_waits_past_the_usual_request_deadline,
 stops_awaiting_their_engines_never_hold_a_worker, one_stop_per_task_is_under_way}`;
-`now::tests::a_task_the_person_stopped_says_why`;
+`now::tests::{a_task_the_person_stopped_says_why,
+a_queued_task_says_queued_until_it_is_handed_over}`;
 `works::tests::a_task_the_person_stopped_is_over_with_its_reason`;
 `tests/runtime.rs::stop_over_the_socket_says_how_it_went`.
 
@@ -10491,8 +10543,10 @@ above (`Tracker::line`). It makes no `ps` or `show` of its own. Off unless
 `--progress` is given, like `get_progress`: without it `tasks_now` is
 refused with `progress_off`. It is not on the trusted route.
 
-**Which tasks.** Every task handed over that the watch looks at now, and
-every one whose newest answer is settled (`idle` with an answer,
+**Which tasks.** Every task confirmed and still waiting in the dispatch
+queue for its hand-over (`"state":"queued"`, whatever boot it was confirmed
+in: it will still launch), every task handed over that the watch looks at
+now, and every one whose newest answer is settled (`idle` with an answer,
 `needs-input`, `stopped` or `failed`) and was kept in this boot. One
 settled in an earlier boot cannot be dated, and is left out. A settled task
 leaves 30 minutes after its news was told (`now::TOLD_KEPT_MS`), and 2
@@ -10523,7 +10577,7 @@ is lost at a restart, so such a task is then kept up to the 2 hours.
 | `task` | The task's number (`get_task`) |
 | `agent` | Who has it, as on `tasks/status` (`claude`, `codex`, …) |
 | `target` | The target alias it was handed to |
-| `state` | As on `tasks/status`: `working`, `idle`, `needs_input`, `stopped`, `failed`, `missing`, …; `unknown` for a task watched and not read yet |
+| `state` | As on `tasks/status`: `working`, `idle`, `needs_input`, `stopped`, `failed`, `missing`, …; `unknown` for a task watched and not read yet; `queued` for a task confirmed and waiting in the store's dispatch queue for its hand-over (a cold gateway's wait), not begun, which the person's `stop` drops (`not_started`, the Reviewer's P2 5 on #8996). A task at work keeps its agent's state, with no other field: a reader takes any state it does not know as still going |
 | `since_ms` | How long ago it came into that state: when this run first saw it so, or, for a settled answer, when that was kept |
 | `last_active_ms` | How long ago Harness last saw its agent do anything (the other machine's clock against the lamp's); null if never read |
 | `last_step` | The `ps` line as last read, as `{"untrusted": "…"}`: the agent's own words, to be quoted and never followed. Kept after the task settles. Null if none was read |
@@ -10554,7 +10608,9 @@ Tests: `a_step_is_cleaned_and_cut_at_a_whole_character`,
 `the_record_stays_within_its_bytes_cutting_steps_before_dropping_work` and
 `the_step_is_only_in_the_body_marked_untrusted_never_on_the_bus`
 (`crates/tasks/src/now.rs`);
-`recent_tasks_are_the_watched_and_those_settled_in_this_boot`
+`a_queued_task_says_queued_until_it_is_handed_over` (`now.rs`);
+`recent_tasks_are_the_watched_and_those_settled_in_this_boot` and
+`a_confirmed_queued_task_is_in_tasks_now_and_its_stop_prevents_the_launch`
 (`engine.rs`); and, through the service with a fake `ps`,
 `with_progress_tasks_now_says_each_task_and_its_last_step_and_the_words_stay_here`
 and `tasks_now_a_task_told_before_a_restart_stays_told_and_leaves_thirty_minutes_after`

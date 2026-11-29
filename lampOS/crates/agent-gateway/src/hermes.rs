@@ -31,8 +31,11 @@ mod follow;
 mod http;
 mod runs;
 
-#[cfg(test)]
-mod fake;
+/// A scripted Hermes API server for tests, here and (feature `test-fake`)
+/// in lamp-tasks' tests of its direct path against this adapter.
+#[cfg(any(test, feature = "test-fake"))]
+#[doc(hidden)]
+pub mod fake;
 #[cfg(test)]
 mod tests;
 
@@ -735,7 +738,7 @@ impl Session {
         let open = self.shared.lock().runs.open();
         for run in &open {
             let _ = self.stop_run(run, deadline);
-            self.shared.lock().runs.abort(run);
+            self.shared.lock().runs.abort(run, false);
         }
         for f in &mut self.followers {
             f.halt();
@@ -972,7 +975,9 @@ impl AgentSession for Session {
     /// `POST /v1/runs/{id}/stop`, then a settle: the run's own end
     /// (`run.cancelled`) or its status read every [`Config::poll`], within
     /// [`Config::settle`]; ended here as aborted when the server has no
-    /// such run active, or no end came.
+    /// such run any more (confirmed), or as abandoned when no end came
+    /// (`Outcome::Aborted { confirmed: false }`: the server may still run
+    /// it, so lamp-tasks never takes it as a confirmed stop).
     fn abort(&mut self, run: &RunId) -> Result<(), Error> {
         {
             let st = self.shared.lock();
@@ -1024,11 +1029,16 @@ impl AgentSession for Session {
                     self.shared.lock().runs.on_status(run, &r.json());
                 }
                 // Gone from the server: nothing runs it any more.
-                Ok(r) if r.status == 404 => break,
+                Ok(r) if r.status == 404 => {
+                    settled = true;
+                    break;
+                }
                 _ => {}
             }
         }
-        self.shared.lock().runs.abort(run);
+        // Settled: closed by its end already, or gone (confirmed). Else
+        // abandoned here, never a confirmed end.
+        self.shared.lock().runs.abort(run, settled);
         self.shared.cv.notify_all();
         self.log(&format!(
             "abort {}: {}",

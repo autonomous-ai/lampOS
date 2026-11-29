@@ -371,7 +371,10 @@ impl Runs {
                 match o {
                     Outcome::Answered { text, .. } => Outcome::Answered { text, progress },
                     Outcome::Failed { why, .. } => Outcome::Failed { why, progress },
-                    Outcome::Aborted { .. } => Outcome::Aborted { progress },
+                    Outcome::Aborted { confirmed, .. } => Outcome::Aborted {
+                        progress,
+                        confirmed,
+                    },
                 }
             });
         }
@@ -385,7 +388,11 @@ impl Runs {
                 why: why.clone(),
                 progress,
             }),
-            Some(Closed::Aborted) => Some(Outcome::Aborted { progress }),
+            // Closed only on the gateway's own word (`aborted`, a reset).
+            Some(Closed::Aborted) => Some(Outcome::Aborted {
+                progress,
+                confirmed: true,
+            }),
             None => run
                 .end_seen
                 .filter(|at| at.elapsed() >= FINAL_GRACE)

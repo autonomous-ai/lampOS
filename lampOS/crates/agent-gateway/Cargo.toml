@@ -17,6 +17,13 @@ sha2.workspace = true
 # tungstenite already built under the workspace's tokio-tungstenite.
 tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 
+# Hermes's scripted API server (`hermes::fake`) for other crates' tests
+# (lamp-tasks' direct path against the real adapter); never in a product build.
+tempfile = { version = "3", optional = true }
+
+[features]
+test-fake = ["dep:tempfile"]
+
 [dev-dependencies]
 tempfile = "3"
 

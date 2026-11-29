@@ -510,6 +510,16 @@ struct Run {
     /// The person asked to stop it and the abort is out ([`Direct::stop`]):
     /// its engine's abort is then their stop ([`End::Stopped`]).
     stop_asked: bool,
+    /// An abort for the person's stop was taken by the gateway: a later
+    /// stop's refused abort never clears `stop_asked` then.
+    stop_taken: bool,
+    /// Its `send` is under way ([`Direct::hand_over`]): neither queued
+    /// safely nor handed over yet.
+    sending: bool,
+    /// A send of it failed in a way the gateway may still have taken
+    /// (timed out, the link lost): not safely queued; a retry adopts the
+    /// gateway's run first.
+    maybe_taken: bool,
 }
 
 impl Run {
@@ -518,6 +528,11 @@ impl Run {
     }
     fn queued(&self) -> bool {
         self.run.is_none() && self.end.is_none()
+    }
+    /// Queued here with no send that may have reached the gateway: a stop
+    /// can drop it and nothing runs it anywhere.
+    fn safely_queued(&self) -> bool {
+        self.queued() && !self.sending && !self.maybe_taken
     }
 }
 
@@ -833,6 +848,9 @@ impl Direct {
             progress: None,
             end: Some(end),
             stop_asked: false,
+            stop_taken: false,
+            sending: false,
+            maybe_taken: false,
         });
     }
 
@@ -1100,6 +1118,9 @@ impl Direct {
             progress: None,
             end: None,
             stop_asked: false,
+            stop_taken: false,
+            sending: false,
+            maybe_taken: false,
         });
         inner.prune();
         drop(inner);
@@ -1119,7 +1140,8 @@ impl Direct {
     }
 
     fn hand_over(&self, agent: &str) {
-        let Some((turn, make)) = self.lock().find(agent).map(|run| {
+        let Some((turn, make, stop_asked)) = self.lock().find_mut(agent).map(|run| {
+            run.sending = true;
             (
                 Turn {
                     task_id: run.name.clone(),
@@ -1127,10 +1149,18 @@ impl Direct {
                     kind: run.kind,
                 },
                 run.kind == TurnKind::Make,
+                run.stop_asked,
             )
         }) else {
             return;
         };
+        // The person stopped it after a send the gateway may have taken
+        // (`maybe_taken`): never sent again; the gateway's run, if it has
+        // one, is adopted and aborted for their stop, else nothing runs it.
+        if stop_asked {
+            self.hand_over_stopped(agent, &turn);
+            return;
+        }
         let mut session = self.session();
         // The skill-start fence's allow-list, read over the session before
         // each skill run (a restarted gateway may have lost it, #7280) and
@@ -1215,12 +1245,17 @@ impl Direct {
                 inner.turns += 1;
                 inner.failed_sends = 0;
                 let turns = inner.turns;
-                // Cancelled while it was being handed over: aborted at once.
+                // Cancelled while it was being handed over: aborted at once;
+                // stopped by the person meanwhile: aborted for their stop.
                 let mut cancelled = None;
+                let mut stopped = None;
                 if let Some(entry) = inner.find_mut(agent) {
                     if entry.end.is_some() {
                         cancelled = Some(run.clone());
+                    } else if entry.stop_asked {
+                        stopped = Some(run.clone());
                     }
+                    entry.sending = false;
                     entry.run = Some(run);
                     entry.progress = progress;
                 }
@@ -1229,6 +1264,14 @@ impl Direct {
                     && let Err(error) = self.session().abort(&run)
                 {
                     eprintln!("tasks: direct: run {} not aborted: {error}", run.0);
+                }
+                if let Some(run) = stopped
+                    && let Err(error) = self.stop_abort(agent, &run)
+                {
+                    eprintln!(
+                        "tasks: {}: the person's stop of run {} not taken by the gateway: {error}",
+                        turn.task_id, run.0
+                    );
                 }
                 eprintln!(
                     "tasks: {}: turn accepted in {} ms ({})",
@@ -1249,7 +1292,7 @@ impl Direct {
     /// [`SEND_TRIES_MOST`], or broken again after its reset: failed.
     fn send_failed(&self, agent: &str, task: &str, error: Error) {
         eprintln!("tasks: direct: {task}: not handed over: {error}");
-        let (broken, reset_spent, tries) = {
+        let (broken, reset_spent, tries, stop_asked) = {
             let mut inner = self.lock();
             // A gateway not up is not a broken session.
             if !matches!(error, Error::NotReady(_)) {
@@ -1259,7 +1302,30 @@ impl Direct {
             match inner.find_mut(agent) {
                 Some(run) => {
                     run.tries += 1;
-                    (broken, run.reset_spent, run.tries)
+                    run.sending = false;
+                    // A reply that timed out or a link that broke after
+                    // the gateway took it: maybe taken.
+                    if matches!(error, Error::TimedOut | Error::Lost(_)) {
+                        run.maybe_taken = true;
+                    }
+                    // Stopped by the person while this send was under way,
+                    // and the gateway was not up to take it or refused it,
+                    // with no earlier send it may have taken: nothing runs
+                    // it.
+                    if run.stop_asked
+                        && !run.maybe_taken
+                        && matches!(error, Error::NotReady(_) | Error::Refused(_))
+                    {
+                        run.end.get_or_insert(End::Stopped);
+                        return;
+                    }
+                    // The kept session is never reset for a stop.
+                    (
+                        broken && !run.stop_asked,
+                        run.reset_spent,
+                        run.tries,
+                        run.stop_asked,
+                    )
                 }
                 None => return,
             }
@@ -1285,7 +1351,17 @@ impl Direct {
             }
             return;
         }
-        self.end(agent, End::Failed(error.to_string()));
+        // Stopped by the person, its send maybe taken and never resolved:
+        // the gateway may run it, so never their confirmed stop and never
+        // a failure of its own; `Aborted`, the stop `unconfirmed`.
+        self.end(
+            agent,
+            if stop_asked {
+                End::Aborted
+            } else {
+                End::Failed(error.to_string())
+            },
+        );
     }
 
     /// A fresh conversation in place of the kept one, said why.
@@ -1329,10 +1405,22 @@ impl Direct {
                 }
                 Some((End::Failed(why), Some(progress)))
             }
-            // Aborted for the person's stop: their end ([`Direct::stop`]).
-            Ok(Outcome::Aborted { progress }) => {
+            // Aborted for the person's stop, and the engine said it ended:
+            // their end ([`Direct::stop`]). One its adapter only stopped
+            // following (Hermes's settle passed while its server still
+            // said `stopping`, the Reviewer's P2 2 on #8996) may still run
+            // there: `Aborted`, never their confirmed stop, so its news is
+            // told and the stop says `unconfirmed`.
+            Ok(Outcome::Aborted {
+                progress,
+                confirmed,
+            }) => {
                 let asked = inner.find(agent).is_some_and(|run| run.stop_asked);
-                let end = if asked { End::Stopped } else { End::Aborted };
+                let end = if asked && confirmed {
+                    End::Stopped
+                } else {
+                    End::Aborted
+                };
                 Some((end, Some(progress)))
             }
             Err(Error::TimedOut) => None,
@@ -1394,15 +1482,24 @@ impl Direct {
     }
 
     /// The person's stop of `agent`'s turn (the tasks part's `stop`). One
-    /// still queued here is dropped at once ([`End::Stopped`]). One handed
-    /// over is aborted on its gateway, on a thread of its own, and its end
-    /// waited for, at most `within`, on the turns' condition: neither the
-    /// session nor the turns are held while it waits, so the pump goes on
-    /// and reads the run's end; its engine's abort is then the person's stop
-    /// (`stop_asked`, [`Self::after_wait`]). Its own end first (answered,
-    /// failed) is the one kept, never a second: `NotRunning`. No end within
-    /// `within`, or the abort refused: `Unconfirmed`, and the turn is left to
-    /// its engine; past `within` the abort is still the person's, so a late
+    /// safely queued here (no send that may have reached the gateway) is
+    /// dropped at once ([`End::Stopped`]). One handed over is aborted on
+    /// its gateway, on a thread of its own, and its end waited for, at most
+    /// `within`, on the turns' condition: neither the session nor the turns
+    /// are held while it waits, so the pump goes on and reads the run's
+    /// end; its engine's confirmed abort is then the person's stop
+    /// (`stop_asked`, [`Self::after_wait`]). One whose send is under way, or
+    /// whose send failed in a way the gateway may still have taken (the
+    /// Reviewer's P2 3 on #8996), is marked `stop_asked` and never dropped
+    /// unseen: the pump aborts the run that send started, or adopts and
+    /// aborts the gateway's run, or ends it stopped when the gateway has
+    /// none ([`Self::hand_over_stopped`]); the stop waits for that within
+    /// the same bound. Its own end first (answered, failed) is the one
+    /// kept, never a second: `NotRunning`. No confirmed end within
+    /// `within`, the abort refused, or an abort its adapter could not
+    /// confirm (`Outcome::Aborted { confirmed: false }`, ended
+    /// [`End::Aborted`]): `Unconfirmed`, and the turn is left to its
+    /// engine; past `within` the abort is still the person's, so a late
     /// confirmation ends it [`End::Stopped`]. The kept session is never
     /// reset for a stop.
     pub fn stop(self: &Arc<Self>, agent: &str, within: Duration) -> Stop {
@@ -1416,56 +1513,66 @@ impl Direct {
                 return Stop::NotRunning;
             }
             let name = entry.name.clone();
-            match entry.run.clone() {
-                // Not handed over: dropped; one being handed over right now
-                // is aborted at once by `hand_over`, which finds it ended.
-                None => {
-                    entry.end = Some(End::Stopped);
-                    drop(inner);
-                    self.changed.notify_all();
-                    eprintln!("tasks: {name}: stopped by the person before it was handed over");
-                    return Stop::Stopped;
+            if entry.safely_queued() {
+                entry.end = Some(End::Stopped);
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!("tasks: {name}: stopped by the person before it was handed over");
+                return Stop::Stopped;
+            }
+            entry.stop_asked = true;
+            (name, entry.run.clone())
+        };
+        let heard = match run.clone() {
+            // Being handed over, or maybe taken: the pump settles it.
+            None => {
+                self.changed.notify_all();
+                eprintln!(
+                    "tasks: {name}: the person's stop waits for its hand-over to the gateway"
+                );
+                None
+            }
+            Some(id) => {
+                let (said, heard) = std::sync::mpsc::channel();
+                let me = self.clone();
+                let who = agent.to_owned();
+                let spawned = std::thread::Builder::new()
+                    .name(format!("{}-stop", self.engine.argument()))
+                    .spawn(move || {
+                        let _ = said.send(me.stop_abort(&who, &id));
+                    });
+                if let Err(error) = spawned {
+                    self.stop_answered(agent, false);
+                    eprintln!("tasks: {name}: the person's stop not started: {error}");
+                    return Stop::Unconfirmed;
                 }
-                Some(run) => {
-                    entry.stop_asked = true;
-                    (name, run)
-                }
+                Some(heard)
             }
         };
-        let (said, heard) = std::sync::mpsc::channel();
-        let me = self.clone();
-        let who = agent.to_owned();
-        let id = run.clone();
-        let spawned = std::thread::Builder::new()
-            .name(format!("{}-stop", self.engine.argument()))
-            .spawn(move || {
-                let mut session = me.session();
-                let aborted = session.abort(&id);
-                if aborted.is_err() {
-                    // Not taken: the run's own end is its engine's again,
-                    // cleared before the pump (waiting on this session) reads it.
-                    me.not_stopping(&who);
-                }
-                drop(session);
-                let _ = said.send(aborted);
-                me.changed.notify_all();
-            });
-        if let Err(error) = spawned {
-            self.not_stopping(agent);
-            eprintln!("tasks: {name}: the person's stop not started: {error}");
-            return Stop::Unconfirmed;
-        }
+        let ran = |inner: &Inner| {
+            inner
+                .find(agent)
+                .and_then(|entry| entry.run.clone())
+                .map_or_else(|| "none".to_owned(), |run| run.0)
+        };
         let mut inner = self.lock();
         let refused = loop {
             match inner.find(agent).map(|entry| entry.end.clone()) {
                 None => return Stop::NotRunning,
                 Some(Some(End::Stopped)) => {
+                    let run = ran(&inner);
+                    drop(inner);
+                    eprintln!("tasks: {name}: stopped by the person; run {run} aborted");
+                    return Stop::Stopped;
+                }
+                // Aborted with no confirmation from its engine: it may
+                // still run there.
+                Some(Some(End::Aborted)) => {
                     drop(inner);
                     eprintln!(
-                        "tasks: {name}: stopped by the person; run {} aborted",
-                        run.0
+                        "tasks: {name}: the person's stop was sent; its engine never confirmed the run ended"
                     );
-                    return Stop::Stopped;
+                    return Stop::Unconfirmed;
                 }
                 Some(Some(_)) => {
                     drop(inner);
@@ -1474,7 +1581,7 @@ impl Direct {
                 }
                 Some(None) => {}
             }
-            if let Ok(Err(error)) = heard.try_recv() {
+            if let Some(Ok(Err(error))) = heard.as_ref().map(|heard| heard.try_recv()) {
                 break Some(error);
             }
             if Instant::now() >= until {
@@ -1489,7 +1596,8 @@ impl Direct {
         // A wait that ends keeps `stop_asked` (the Reviewer-lead's P3 2 on
         // #8996): the abort is out, so a confirmation that lands later, or
         // while another stop of the same turn still waits, is the person's
-        // stop. Only a refused abort clears it (`not_stopping`).
+        // stop. Only a refused abort with none taken before clears it
+        // ([`Self::stop_answered`]).
         drop(inner);
         match refused {
             Some(error) => eprintln!(
@@ -1503,18 +1611,108 @@ impl Direct {
         Stop::Unconfirmed
     }
 
+    /// The abort of `run` for the person's stop of `agent`'s turn, on the
+    /// session: whether the gateway took it is kept before the session is
+    /// let go, so the pump (waiting on the session) reads the run's end
+    /// with it ([`Self::stop_answered`]).
+    fn stop_abort(&self, agent: &str, run: &RunId) -> Result<(), Error> {
+        let mut session = self.session();
+        let aborted = session.abort(run);
+        self.stop_answered(agent, aborted.is_ok());
+        drop(session);
+        self.changed.notify_all();
+        aborted
+    }
+
+    /// A stop's abort of `agent`'s run was `taken` by the gateway, or
+    /// refused. Refused with none taken before: the run's own end is its
+    /// engine's again. Refused after an earlier stop's abort was taken
+    /// (the Reviewer's P3 on #8996): that abort is still out, so its end
+    /// stays the person's.
+    fn stop_answered(&self, agent: &str, taken: bool) {
+        if let Some(entry) = self.lock().find_mut(agent) {
+            if taken {
+                entry.stop_taken = true;
+            } else if !entry.stop_taken {
+                entry.stop_asked = false;
+            }
+        }
+    }
+
+    /// The pump's hand-over of a turn the person stopped while it was not
+    /// safely queued (its send under way then, or maybe taken): its run is
+    /// found and aborted for their stop. The gateway's run for it
+    /// (`turn`'s task) when the session follows one; else, for a send that
+    /// may have been taken (`maybe_taken`), the turn sent again, which the
+    /// adapter sends with the first send's own key (Hermes's
+    /// `Idempotency-Key`, OpenClaw's `idempotencyKey`), so the gateway
+    /// answers with the run it took, if it did, never a second; a real
+    /// adapter follows only runs whose send was answered, so `running()`
+    /// alone misses one whose reply timed out. That run is aborted at
+    /// once. None sent before: nothing runs it, and it ends
+    /// [`End::Stopped`]. The send failing again: [`Self::send_failed`]
+    /// (tried again, or `Aborted`, never `Stopped`).
+    fn hand_over_stopped(&self, agent: &str, turn: &Turn) {
+        let task = turn.task_id.as_str();
+        let maybe_taken = self
+            .lock()
+            .find(agent)
+            .is_some_and(|entry| entry.maybe_taken);
+        let found = {
+            let mut session = self.session();
+            match session
+                .running()
+                .into_iter()
+                .find(|progress| progress.task_id == task)
+            {
+                Some(progress) => Ok(Some(progress.run)),
+                None if maybe_taken => session.send(turn).map(Some),
+                None => Ok(None),
+            }
+        };
+        let run = match found {
+            Ok(run) => run,
+            Err(error) => {
+                self.send_failed(agent, task, error);
+                self.changed.notify_all();
+                return;
+            }
+        };
+        let mut inner = self.lock();
+        let Some(entry) = inner.find_mut(agent) else {
+            return;
+        };
+        entry.sending = false;
+        match run {
+            Some(run) => {
+                entry.run = Some(run.clone());
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!(
+                    "tasks: {task}: the gateway has it as {}; aborted for the person's stop",
+                    run.0
+                );
+                if let Err(error) = self.stop_abort(agent, &run) {
+                    eprintln!(
+                        "tasks: {task}: the person's stop of run {} not taken by the gateway: {error}",
+                        run.0
+                    );
+                }
+            }
+            None => {
+                entry.end.get_or_insert(End::Stopped);
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!("tasks: {task}: stopped by the person; never handed to the gateway");
+            }
+        }
+    }
+
     /// Whether `agent`'s turn ended for the person's stop ([`End::Stopped`]).
     pub(crate) fn stopped_by_person(&self, agent: &str) -> bool {
         self.lock()
             .find(agent)
             .is_some_and(|run| matches!(run.end, Some(End::Stopped)))
-    }
-
-    /// `agent`'s abort is no longer the person's stop.
-    fn not_stopping(&self, agent: &str) {
-        if let Some(entry) = self.lock().find_mut(agent) {
-            entry.stop_asked = false;
-        }
     }
 
     /// Waits for `agent`'s end until `until` or `cancelled` (then aborted,
@@ -2335,6 +2533,9 @@ pub fn listed_of(
         progress: progress.cloned(),
         end: end.cloned(),
         stop_asked: false,
+        stop_taken: false,
+        sending: false,
+        maybe_taken: false,
     })
 }
 
@@ -2383,6 +2584,9 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         progress: progress.cloned(),
         end: end.cloned(),
         stop_asked: false,
+        stop_taken: false,
+        sending: false,
+        maybe_taken: false,
     })
 }
 

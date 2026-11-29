@@ -3823,11 +3823,11 @@ với `{"id":<id>,"stop":<kết quả>}`, có cả ở cấp ngoài cùng và tr
 
 | `stop` | Khi nào | Điều đã xảy ra |
 |---|---|---|
-| `stopped` | Một việc trực tiếp (OpenClaw hoặc Hermes của chính đèn, mục này) đang chạy, hoặc còn xếp hàng trong phiên trực tiếp | Bị hủy trên gateway của nó (`chat.abort` của OpenClaw, `POST /v1/runs/{id}/stop` của Hermes) và engine đã xác nhận: lần chạy kết thúc ở trạng thái đã hủy. Việc còn xếp hàng ở đây thì bị bỏ và không bao giờ được gửi. Việc kết thúc ở `stopped` |
-| `unconfirmed` | Lệnh hủy đã được gửi, nhưng không có kết thúc nào trong `direct::STOP_CONFIRM_MOST` (30 s) | Không đánh dấu gì: việc giữ nguyên như engine của nó nói (vẫn đang chạy, hoặc bất cứ điều gì nó báo sau). Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine` |
+| `stopped` | Một việc trực tiếp (OpenClaw hoặc Hermes của chính đèn, mục này) đang chạy, hoặc còn xếp hàng an toàn trong phiên trực tiếp | Bị hủy trên gateway của nó (`chat.abort` của OpenClaw, `POST /v1/runs/{id}/stop` của Hermes) và engine đã xác nhận: lần chạy kết thúc ở trạng thái đã hủy (`Outcome::Aborted { confirmed: true }`). Việc còn xếp hàng an toàn ở đây (không có lần gửi nào đang diễn ra, không có lần gửi nào có thể đã tới gateway) thì bị bỏ và không bao giờ được gửi. Việc kết thúc ở `stopped` |
+| `unconfirmed` | Lệnh hủy đã được gửi, nhưng không có kết thúc được xác nhận nào trong `direct::STOP_CONFIRM_MOST` (30 s); hoặc adapter tự kết thúc lần chạy mà engine không báo kết thúc (`Outcome::Aborted { confirmed: false }`) | Không có kết thúc được xác nhận thì không đánh dấu gì: việc giữ nguyên như engine của nó nói (vẫn đang chạy, hoặc bất cứ điều gì nó báo sau). Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Kết thúc do adapter tự đặt làm việc kết thúc ở `stopped` mà không có `stopped_by_person` (bên dưới) |
 | `not_started` | Đã chuẩn bị, hoặc đang xếp hàng chờ giao | Bị bỏ như `cancel` bỏ (`cancelled`), không bao giờ được giao; cùng request đó gửi lại nhận cùng câu trả lời |
 | `remote` | Harness đang giữ nó trên máy tính khác (máy tính đã ghép đôi, hoặc một lần giao tới máy đó còn đang được tạo) | Không gửi gì: đèn không thể dừng nó từ đây |
-| `cannot_stop` | Agent của chính đèn mà không có phiên trực tiếp ở đây (công tắc trực tiếp tắt, nên Harness giữ nó trên đèn), đang chạy hoặc còn đang được tạo | Không gửi gì: đèn không dừng được nó, và không bao giờ nói nó ở trên máy tính hay đã xong |
+| `cannot_stop` | Agent của chính đèn mà không có phiên trực tiếp nào sở hữu công việc của nó (công tắc trực tiếp tắt, một phiên có tên, vốn đi qua Harness và không bao giờ qua đường trực tiếp, hoặc lần chạy trực tiếp của nó không còn ở đây, đã bị dọn hoặc từ trước một lần khởi động lại), và chưa đọc được kết thúc nào; hoặc còn đang được tạo | Không gửi gì: đèn không dừng được nó, và không bao giờ nói nó ở trên máy tính hay đã xong. Chỉ thiếu mục trực tiếp thì không bao giờ được coi là đã kết thúc (P2 6 của Reviewer trên #8996) |
 | `not_running` | Không có việc đó, hoặc nó đã kết thúc (đã trả lời, thất bại, đã dừng, đã chuyển tiếp) | Không thay đổi gì |
 
 Một việc đang được giao ngay lúc đó (`attempting`, hoặc một lần bắt đầu đang
@@ -3842,7 +3842,48 @@ khác, không bao giờ như lần dừng của người dùng. Một lần ch�
 lệnh hủy vẫn là của người dùng. Xác nhận đến muộn, hoặc đến khi một lần dừng
 khác của cùng lượt đó vẫn đang chờ, kết thúc lượt là `direct::End::Stopped`
 (`stopped_by_person`), không bao giờ là `Aborted` (P3 2 của Reviewer-lead trên
-#8996). Kho trả lời ngay rằng việc thuộc phiên trực tiếp (`stopping`, giọng
+#8996). Một lần dừng sau mà lệnh hủy bị gateway từ chối không lấy lại điều
+đó: khi lệnh hủy của một lần dừng đã được nhận (`stop_taken`), kết thúc của
+lượt vẫn là của người dùng (P3 của Reviewer trên #8996).
+
+**Đã xác nhận hay chỉ bị bỏ.** Adapter cho biết chính engine có kết thúc lần
+chạy bị hủy hay không: `Outcome::Aborted { confirmed }`. OpenClaw chỉ đóng một
+lần chạy là đã hủy khi gateway của nó nói vậy (`confirmed: true`). Lệnh hủy
+của Hermes là `POST /v1/runs/{id}/stop` rồi một lần settle
+(`hermes::Config::settle`, 30 s): `run.cancelled`, trạng thái `cancelled`,
+hoặc lần chạy không còn trên server (`404`) là đã xác nhận; settle hết giờ
+khi server vẫn nói `stopping`, hoặc kết thúc tại chỗ của một lần reset, là
+bị bỏ (`confirmed: false`): lần chạy có thể vẫn đang chạy ở đó. Lần dừng của
+người dùng với một lần chạy mà adapter chỉ bỏ trả lời `unconfirmed`, và lượt
+kết thúc là `direct::End::Aborted`: trạng thái `stopped` không có
+`stopped_by_person`, nên tin của nó được kể như mọi việc đã dừng khác, không
+bao giờ như lần dừng đã xác nhận của người dùng (P2 2 của Reviewer trên
+#8996).
+
+**Lần dừng trong lúc lượt đang được giao.** Một lượt chỉ xếp hàng an toàn
+khi không có lần `send` nào của nó đang diễn ra (`sending`) và không có lần
+gửi nào trước đó có thể đã tới gateway (`maybe_taken`: lần gửi hết giờ hoặc
+kết nối bị đứt). Lần dừng một lượt không xếp hàng an toàn không bao giờ bỏ
+nó đi mà không kiểm (P2 3 của Reviewer trên #8996): nó được đánh dấu là của
+người dùng (`stop_asked`) và pump xử lý nó. Lần gửi đang diễn ra mà sau đó
+bắt đầu một lần chạy: lần chạy đó bị hủy cho lần dừng. Lần gửi thất bại mà có
+thể đã được nhận: lần giao tiếp theo (`Direct::hand_over_stopped`) lấy lần
+chạy mà phiên đang theo dõi cho nó (`AgentSession::running`), nếu không thì
+gửi lại lượt đó, adapter gửi với chính khóa của lần gửi đầu
+(`Idempotency-Key` của Hermes, `idempotencyKey` của OpenClaw), nên gateway trả
+lời bằng lần chạy nó đã nhận, không bao giờ tạo lần thứ hai, và lần chạy đó bị
+hủy ngay. Adapter thật chỉ theo dõi lần chạy mà lần gửi đã được trả lời, nên
+chỉ dùng `running()` sẽ bỏ sót lần chạy có câu trả lời hết giờ. Lần gửi đó lại
+thất bại thì được thử lại (tối đa `direct::SEND_TRIES_MOST` lần gửi), rồi lượt
+kết thúc là `direct::End::Aborted` (`unconfirmed`, tin của nó vẫn được kể),
+không bao giờ là `stopped`. Lần gửi mà gateway chưa sẵn sàng nhận, hoặc từ
+chối, khi không có lần gửi nào trước đó có thể đã được nhận: kết thúc
+`stopped` ngay. Phiên được giữ không bao giờ bị reset vì các lần gửi bị từ
+chối của một lượt đã dừng. Lần dừng chờ việc đó trong chính giới hạn của nó:
+lệnh hủy được xác nhận là `stopped`; quá giới hạn thì `unconfirmed`, và lệnh
+hủy đến sau vẫn kết thúc lượt là của người dùng.
+
+Kho trả lời ngay rằng việc thuộc phiên trực tiếp (`stopping`, giọng
 nói không bao giờ thấy); sau đó owner của service giao lần dừng cho một luồng
 riêng (`direct::stop_finish`), nên kho và pump của phiên trực tiếp không bao
 giờ phải chờ. Mỗi việc chỉ có một lần dừng đang chạy: một lần dừng khác của
@@ -3887,6 +3928,14 @@ với `"reason":"stopped_by_person"`, và bản ghi công việc của nó là
 trả lời. Nhờ vậy tin tức về việc của giọng nói có thể nói đó là việc người
 dùng đã kết thúc, không bao giờ là thất bại. Không việc nào khác có `reason`.
 
+Một việc đã được xác nhận và còn chờ trong hàng đợi giao của kho (gateway
+khởi động lạnh) có trong "Tasks now" (`Engine::recent`, `Now::body`) với
+`"state":"queued"`, dù được xác nhận trong lần khởi động nào (nó vẫn sẽ được
+giao), nên lần dừng của người dùng tìm được nó; lần dừng đó trả lời
+`not_started` và nó không bao giờ được giao (P2 5 của Reviewer trên #8996).
+Việc đang chạy giữ nguyên trạng thái của agent, không thêm trường nào: người
+đọc coi mọi trạng thái nó không biết là vẫn đang chạy.
+
 Phiên được giữ không bao giờ bị reset hay thay thế vì một lần dừng: chỉ lần
 chạy đó bị hủy, và lượt tiếp theo vào cùng cuộc hội thoại đó
 (`a_person_stops_a_running_turn_and_the_kept_session_stays`). Đường pane của
@@ -3897,8 +3946,18 @@ a_stop_the_engine_never_confirms_is_unconfirmed_after_the_bound,
 a_stop_racing_the_runs_own_end_leaves_one_end,
 a_turn_stopped_before_it_is_handed_over_is_never_sent,
 a_stop_the_gateway_refuses_leaves_a_later_abort_its_engines,
-a_late_confirmation_after_a_stop_that_timed_out_is_the_persons}` (mỗi cái cho cả
-OpenClaw và Hermes); `engine::tests::{a_stop_before_the_task_began_is_not_started,
+a_late_confirmation_after_a_stop_that_timed_out_is_the_persons,
+a_stop_its_adapter_only_abandoned_is_unconfirmed,
+a_stop_during_an_unresolved_send_aborts_the_run_it_started,
+a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
+a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset}` (mỗi cái cho
+cả OpenClaw và Hermes), và
+`direct::tests::a_stop_after_a_hermes_send_timed_out_stops_the_run_the_server_took`
+(adapter Hermes thật với server giả lập của nó, `hermes::fake`, mà kiểm thử của
+lamp-tasks dùng qua feature `test-fake` của `lamp-agent-gateway`);
+`hermes::tests::{abort_stops_the_run,
+abort_ends_the_run_here_when_its_stop_never_lands}` của `lamp-agent-gateway`;
+`engine::tests::{a_stop_before_the_task_began_is_not_started,
 a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
 a_stop_of_a_running_direct_task_is_stopped_by_the_person,
 a_stop_never_confirmed_is_unconfirmed_and_the_task_runs_on,
@@ -3906,10 +3965,13 @@ a_stop_with_a_stale_revision_still_stops_a_running_direct_task,
 a_stale_stop_before_the_task_began_is_not_started_once,
 a_stop_finish_of_an_unknown_agent_is_not_running,
 a_stop_while_the_hand_over_is_under_way_is_busy,
-a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop}`;
+a_stop_of_a_lamp_task_without_its_direct_session_cannot_stop,
+a_stop_of_a_lamp_task_in_a_named_session_cannot_stop,
+a_confirmed_queued_task_is_in_tasks_now_and_its_stop_prevents_the_launch}`;
 `runtime::tests::{only_a_stop_waits_past_the_usual_request_deadline,
 stops_awaiting_their_engines_never_hold_a_worker, one_stop_per_task_is_under_way}`;
-`now::tests::a_task_the_person_stopped_says_why`;
+`now::tests::{a_task_the_person_stopped_says_why,
+a_queued_task_says_queued_until_it_is_handed_over}`;
 `works::tests::a_task_the_person_stopped_is_over_with_its_reason`;
 `tests/runtime.rs::stop_over_the_socket_says_how_it_went`.
 
