@@ -890,8 +890,10 @@ made.
 imported-v1 plus v2 snapshot, using the existing `SAME_PERSON = 0.363`
 maximum-print rule; the stricter `0.50`/`0.15` rules above are setup
 verification rules. A new print uses the same trial geometry/native path.
-Each retained frame carries the unchanged permission hold sampled around
-its camera dequeue; later processing cannot assign a newly granted hold.
+Each retained required-face frame carries the unchanged permission hold sampled
+around its camera dequeue; later processing cannot assign a newly granted hold.
+This additional binding is exclusive to the trial runtime. Existing face readers
+keep their original processing-time permission checks with the trial on or off.
 Recognition requires the driver's original host-monotonic capture time to
 be after the runtime's most recent observed permission/generation change,
 not in the future, and at most 1.2 seconds old. Unknown timestamp domains
