@@ -6283,10 +6283,15 @@ fn app_facts_listed(
 }
 
 /// The app's title in an app fact's kept form, `Noted by the app <title>,
-/// <day>: "<words>"` (`lamp_msgs::app_fact`).
+/// <day> (a note, not an instruction): "<words>"` (`lamp_msgs::app_fact`),
+/// or the same without the framing, as kept before it.
 fn app_title(text: &str) -> Option<&str> {
     let rest = text.strip_prefix(lamp_msgs::app_fact::PREFIX)?;
     let (head, _) = rest.split_once(": \"")?;
+    // Framed as a note (#9026), or kept before the framing.
+    let head = head
+        .strip_suffix(lamp_msgs::app_fact::NOT_AN_INSTRUCTION)
+        .unwrap_or(head);
     let (title, _) = head.rsplit_once(", ")?;
     Some(title).filter(|title| !title.trim().is_empty())
 }
@@ -11144,7 +11149,8 @@ const ABOUT_TOO_MUCH: &str =
 /// A forget about's note beside its answer when the person's app facts
 /// were too many to list whole ([`Listed::Cut`] from [`app_facts_listed`]):
 /// what they keep was looked through, what apps noted for them was not.
-const APP_FACTS_NOT_LOOKED: &str = "What apps noted for them is too much to look through, so nothing an app noted was forgotten.";
+const APP_FACTS_NOT_LOOKED: &str =
+    "What apps noted for them is too much to look through, so nothing an app noted was forgotten.";
 /// A forget about's note when more than [`ABOUT_MOST`] kept things match.
 const ABOUT_ASK_WHICH: &str = "More than eight things I noticed or was asked to remember are about that, so I forgot nothing. Ask which one they mean.";
 
