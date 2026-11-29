@@ -197,6 +197,9 @@ fn main() -> ExitCode {
     // alike (#8874, #8884): lamp-update's word on the bus, the credential's
     // until it says one.
     let running = lamp::Running::new(bus.clone(), build);
+    // A Store install that finished, told to the voice for its first-run
+    // line (`store/installed`, #7814).
+    lamp_cloud::installed::switch(bus.clone());
     // Health and crash reports (#1683): only with LAMP_REPORTS=on too, and
     // then only with the person's yes, read at each send.
     let shared = reports::on_from_environment()
