@@ -21826,6 +21826,97 @@ fn the_follower_is_as_before_off_and_its_acceleration_slews_under_energy() {
     assert_eq!(energy.clip_ceiling(), Some(1_000.0));
 }
 
+/// `LAMP_BODY_SCURVE` with `LAMP_BODY_ENERGY`: the pose follower reaches its top speed without a corner. Today the speed is clamped
+/// at `--speed` while the pull is still at its most, so the acceleration drops from its full size to nothing in one 20 ms step (a corner in
+/// the speed); with the switch the pull eases off ahead of the cap, at `JERK` times `acceleration` a second, so no acceleration
+/// changes by more than one `JERK` slew a step, from rest to the cap and back to rest, and the joint still arrives.
+#[test]
+fn the_pose_follower_reaches_its_top_speed_without_a_corner_under_the_scurve() {
+    let limits = Limits {
+        energy: true,
+        ..Limits::folded_with(Tuning {
+            reach: [45, 15, 30, 40],
+            speed: 300,
+            servo_speed: 1_000,
+            servo_acceleration: 50,
+        })
+        .unwrap()
+    };
+    let step = TICK.as_secs_f32();
+    let slew = JERK * limits.acceleration * step;
+    // (largest change of the acceleration in one step, top speed, ticks to within a count of the goal, farthest)
+    let sweep = |limits: &Limits| {
+        let (mut at, mut velocity, mut pulled) = (0.0f32, 0.0f32, 0.0f32);
+        let (mut last_acceleration, mut corner, mut top, mut arrived, mut farthest) =
+            (0.0f32, 0.0f32, 0.0f32, None, 0.0f32);
+        for tick in 0..900 {
+            // A goal 600 counts away, which the follower takes at its top speed for a while; then back to where it began.
+            let goal = if tick < 450 { 600.0 } else { 0.0 };
+            let before = velocity;
+            velocity = follow_step(goal - at, velocity, &mut pulled, limits, step);
+            let acceleration = (velocity - before) / step;
+            corner = corner.max((acceleration - last_acceleration).abs());
+            last_acceleration = acceleration;
+            top = top.max(velocity.abs());
+            at += velocity * step;
+            farthest = farthest.max(at);
+            if tick >= 450 && arrived.is_none() && at.abs() < 1.0 && velocity.abs() < 1.0 {
+                arrived = Some(tick - 450);
+            }
+        }
+        (corner, top, arrived, farthest)
+    };
+    let (today_corner, ..) = sweep(&limits);
+    assert!(
+        today_corner > 2.0 * slew,
+        "today the speed cap is a corner: {today_corner} against a slew of {slew}"
+    );
+    let curved = Limits {
+        scurve: true,
+        ..limits
+    };
+    let (corner, top, arrived, farthest) = sweep(&curved);
+    assert!(corner <= slew * 1.05, "{corner} against a slew of {slew}");
+    assert!(top <= curved.speed + 0.01, "{top}");
+    assert!(
+        top >= curved.speed * 0.97,
+        "it still reaches its speed: {top}"
+    );
+    assert!(farthest < 612.0, "no overshoot: {farthest}");
+    let (.., today_arrived, _) = sweep(&limits);
+    assert!(arrived.is_some(), "{arrived:?}");
+    // It still gets there about as fast as before: no more than a tenth of a second longer going and returning.
+    assert!(
+        arrived.unwrap() <= today_arrived.unwrap() + 5,
+        "{arrived:?} against {today_arrived:?}"
+    );
+    // Off (no switch, or no energy), the follower is the one it was, to the bit.
+    let (mut at, mut velocity, mut pulled) = (0.0f32, 0.0f32, 0.0f32);
+    let (mut at_then, mut velocity_then, mut pulled_then) = (0.0f32, 0.0f32, 0.0f32);
+    let off = Limits {
+        energy: false,
+        scurve: true,
+        ..limits
+    };
+    let plain = Limits {
+        scurve: false,
+        ..off
+    };
+    for _ in 0..300 {
+        velocity = follow_step(600.0 - at, velocity, &mut pulled, &off, step);
+        velocity_then = follow_step(
+            600.0 - at_then,
+            velocity_then,
+            &mut pulled_then,
+            &plain,
+            step,
+        );
+        assert_eq!(velocity.to_bits(), velocity_then.to_bits());
+        at += velocity * step;
+        at_then += velocity_then * step;
+    }
+}
+
 /// A step of [`listening_at`]: when, the head's and the arm's goals, the stand.
 type Listened = (Duration, [u16; 3], [u16; 2], f32);
 
