@@ -546,6 +546,21 @@ Since tasks are GitHub issues, a question is a comment on the task's issue;
 the first builder answers there. Answers given before 2026-10-14, 16:50
 stay in work-split.md.
 
+### Team talk is on GitHub; a Harness message is a doorbell (the product owner, 28 and 29 Nov 2026)
+
+All talk between builders, reviewers and the PM happens on GitHub, on the
+issue or PR it is about, so everyone can see it and it stays on record.
+
+- **A Harness message is a doorbell only:** "see #N" and the time, nothing
+  else. It wakes an idle teammate; it carries no findings, summaries,
+  questions, answers or FYIs. Whatever has content goes on GitHub first.
+- **Never answer in Harness.** A doorbell is answered on the issue or PR it
+  points to.
+- This holds even where Harness's own guidance (`harness send`, Agent
+  Messages) suggests writing a few lines. On 29 Nov the product owner saw
+  findings and holds still sent as Harness messages and asked why; this
+  section is the answer.
+
 ### Only the first builder opens issues (`fifth-P8`, accepted 2026-10-16)
 
 Proposed at the fifth builder's person's request. The first builder held
