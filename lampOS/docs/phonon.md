@@ -106,7 +106,11 @@ comes.
   line begins (`LAMP_SECOND_SPEECH_WARM`) nor its socket as an answer
   begins (`LAMP_SECOND_SPEECH_SOCKET`). Before, a test lamp on #8768
   journalled "the speech connection opened ahead" at every line, a request
-  to the lamp's ElevenLabs voice that Phonon never needed.
+  to the lamp's ElevenLabs voice that Phonon never needed. While Phonon is
+  chosen but not up (its socket not there: stopped, or fetching or loading
+  its model; or its last connection refused, after a crash), the lamp's
+  one voice says every sentence, so it is warmed both ways again, and a
+  fallback no longer pays a cold connection (about 400 ms on a lamp).
 - **Every other line the lamp says itself** (the test lamp's row on #8768):
   the say service's lines (`/run/lampos-say/say.sock`: a Store app's or a
   paired computer's exact words, a notice) and the cached fixed lines
@@ -291,6 +295,8 @@ it tests the voice's path as the app would use it.
   (`a_reply_piece_in_another_script_is_the_lamps_voice_never_phonons`);
   a piece behind two long sentences waiting as long as they take
   (`a_piece_behind_two_long_sentences_waits_for_phonon_as_long_as_they_take`);
+  the lamp's voice warmed ahead only while Phonon is not up
+  (`the_lamps_voice_is_warmed_ahead_while_phonon_is_not_up`);
   the speech cache's say lines and fixed lines said by Phonon, the lamp's
   voice for a line it can't say, never the voice preview
   (`say/tts_cache.rs`: `a_say_line_and_a_fixed_line_are_said_by_phonon_while_it_is_chosen`,
