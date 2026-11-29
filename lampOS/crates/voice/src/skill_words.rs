@@ -452,9 +452,10 @@ pub const STOP_CANNOT_STOP_LINE: &str =
 pub const STOP_NOT_RUNNING_LINE: &str = "That one had already finished.";
 /// No work handed over is going now.
 pub const STOP_NOTHING_RUNNING_LINE: &str = "Nothing is running right now.";
-/// The work is being handed over right now (`busy`): nothing stopped yet.
-pub const STOP_BUSY_LINE: &str =
-    "It's just getting started. Ask me again in a moment and I'll stop it.";
+/// The tasks part can't take the stop this moment (`busy`: the work is
+/// being handed over right now, or it has as many stops waiting as it
+/// takes): nothing was stopped, and nothing was asked of the work.
+pub const STOP_BUSY_LINE: &str = "I can't stop it just this second. Ask me again in a moment.";
 /// The tasks part refused the stop, or doesn't know it: nothing stopped.
 pub const STOP_COULD_NOT_LINE: &str = "I couldn't stop it just now.";
 

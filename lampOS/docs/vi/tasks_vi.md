@@ -4237,10 +4237,17 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   đó chỉ đúng khi công tắc này bật và việc giọng nói này đã giao có thể vẫn
   đang chạy (`agent_tasks::work_handed`, giữ trong bộ nhớ, nên lần kiểm tra
   không đọc gì). Nêu việc (`spoken_stop::names_agent_work`) nghĩa là "the",
-  "that", "this", "my" hoặc "your", rồi "task", "tasks", "job", "research",
-  "agent" hoặc "work" (hoặc "the agent's work"), ở cuối câu, sau đó chỉ có
-  thể là "now", "please" hoặc "for me". "Stop, I need to work", "Stop
-  talking about work" và "Stop the job talk" là lời dừng lời nói của đèn.
+  "that", "this", "my" hoặc "your", rồi tối đa ba từ gọi tên việc, rồi
+  "task", "tasks", "job", "research", "agent" hoặc "work" (hoặc "the agent's
+  work"), ở cuối câu, sau đó chỉ có thể là "now", "please" hoặc "for me".
+  Vì vậy "Stop the solar battery task." có nêu việc (P2 4 của Reviewer trên
+  #8996). "One" chỉ nêu việc khi có từ ở giữa: "Stop the solar battery one."
+  có, còn "Stop that one." thì không, vì "that one" cũng dễ là câu chuyện
+  của chính đèn. Một từ như "about", "at", "me" hay "telling" ở giữa nghĩa là
+  cụm đó không phải đối tượng của lời dừng. "Stop, I need to work", "Stop
+  talking about work", "Stop the job talk" và "Stop the task talk now" là
+  lời dừng lời nói của đèn. Khi `LAMP_TASKS_NOW` tắt thì không kiểm tra điều
+  này, nên câu cố định vẫn như cũ.
   Khi công tắc tắt, hoặc không có việc nào đang chạy, lời dừng nhận câu cố
   định, cuộc hội thoại được đóng và lời nhờ đang gửi agent bị quên (P2 của
   Reviewer-lead trên #8996).
@@ -4248,25 +4255,37 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
 - **Tham số.** `which` là lời của người dùng gọi việc đó ("cái bài thơ").
   `task` là `work_id` mà lần giao việc đã trả về. Cả hai đều không bắt buộc.
 - **Việc nào.** Giọng nói đọc `tasks_now`, rồi gọi `get_task` cho mọi việc
-  đang chạy (`working`, `starting`, `installing`, `needs_input` hoặc
-  `unknown`), cùng lúc, không lần lượt từng cái. Bản brief tạo kỹ năng không
+  đang chạy (`state` là `working`, `starting`, `installing`, `needs_input`,
+  `unknown`, hoặc `queued`: việc đã xác nhận còn nằm
+  trong hàng đợi giao việc của phần tasks, P2 5 của Reviewer trên #8996),
+  cùng lúc, không lần lượt từng cái. Mọi trạng thái khác, kể cả trạng thái
+  giọng nói không biết, không phải đang chạy. Việc `queued` nhận cùng lệnh
+  `stop`, và câu trả lời `not_started` của nó là "Okay, I won't start it."
+  Các chỗ đọc `tasks_now` khác của giọng nói coi `queued` là chưa làm và
+  chưa xong: `tasks_now` kể nó là "waiting its turn, not handed over yet",
+  không có `told` hay `quiet_for`, và `harness_status` chỉ đếm việc
+  `working`. Bản brief tạo kỹ năng không
   bao giờ được tính. Việc mà `get_task` đọc lỗi cũng không được tính, vì nó
   có thể là một brief tạo kỹ năng: nó không bao giờ được đưa ra hay bị dừng.
   Nếu chỉ có việc đó đang chạy, đèn nói "I couldn't stop it just now.", không
   bao giờ nói "Nothing is running right now." Nếu có hơn một việc đang chạy
-  và một trong số đó không đọc được, lời dừng không nêu việc nào ("stop that
-  task") không được hiểu là việc đọc được, vì nó có thể nói việc kia. Model
-  được bảo hỏi người dùng có phải ý họ là việc đọc được không. Lời dừng nêu
-  việc đó bằng lời của nó, hoặc bằng id `task`, vẫn dừng nó (P3 3 của
-  Reviewer-lead trên #8996). Một `task` chỉ được tính khi nó là một trong các việc
-  đang chạy đó: id của một brief tạo kỹ năng, của việc đã xong, hay không
-  của việc nào, không dừng gì cả, và model được bảo hỏi về việc đang chạy
-  (theo lời trong `which`, nếu lời đó chọn ra được một việc). "Cái đó", hoặc không có từ nội dung nào, nghĩa là việc duy nhất đang
-  chạy. Lời nói chọn ra việc có lời nhờ chung nhiều từ nhất với nó. Tên agent
-  không bao giờ được tính là một từ như vậy. Khi nhiều việc đang chạy mà lời
-  nói không chọn ra được một việc, model nhận `{"which":[…],"next":…}`: nó hỏi
-  người dùng muốn dừng việc nào, gọi mỗi việc bằng lời nhờ của chính nó (nhãn,
-  tối đa 60 ký tự), không bao giờ bằng tên agent. Khi không có việc nào đang
+  và một trong số đó không đọc được, lời dừng chọn chỉ bằng lời ("stop that
+  task", "the parser one") không được hiểu là việc đọc được, vì nó có thể
+  nói việc kia. Model được bảo hỏi người dùng có phải ý họ là việc đọc được
+  không. Id `task` của nó vẫn dừng nó (P3 3 của Reviewer-lead và P2 1 của
+  Reviewer trên #8996). Một `task` chỉ được tính khi nó là một trong các
+  việc đang chạy đó. Id của một brief tạo kỹ năng, của việc đã xong, hay
+  không của việc nào, không dừng gì cả, và không bao giờ dừng một việc khác
+  thay cho nó, dù `which` khớp với gì. Model được bảo hỏi về việc đang chạy.
+  "Cái đó", hoặc không có từ nội dung nào, nghĩa là việc duy nhất đang chạy.
+  Lời nói chọn ra việc có lời nhờ chứa mọi từ của nó. Lời chỉ khớp một phần
+  ("the Paris trip" với "Plan the London trip") thì được hỏi lại, không bao
+  giờ lấy việc khớp nhiều nhất. Tên agent không bao giờ được tính là một từ
+  như vậy. Khi nhiều việc đang chạy mà lời nói không chọn ra được một việc,
+  model nhận `{"which":[…],"work_ids":[…],"next":…}`: nó hỏi người dùng muốn
+  dừng việc nào, gọi mỗi việc bằng lời nhờ của chính nó (nhãn, tối đa 60 ký
+  tự), không bao giờ bằng tên agent, rồi gọi lại với id `task` của việc được
+  chọn. Khi không có việc nào đang
   chạy, đèn nói "Nothing is running right now."
 - **Lệnh dừng.** Giọng nói gửi `{"op":"stop","guard":<guard>,"id":<id>}`
   trên `voice.sock` tin cậy của phần tasks, socket duy nhất nhận lệnh dừng,
@@ -4277,10 +4296,16 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   guard và request id mới. Luồng
   đó đọc câu trả lời tối đa `STOP_READ` (33 s), lâu hơn 32 s mà một phần
   tasks đời trước, chưa có lần chờ trả lời, từng mất,
-  và chỉ hỏi lại khi kho dữ liệu chưa chắc chắn. Bản thân lần gọi chỉ chờ
-  tối đa `STOP_WAIT` (3 s), nên lượt nói không bao giờ bị giữ để chờ
-  engine. Nếu đến lúc đó chưa có câu trả lời, lệnh dừng vẫn đã được gửi, nên
-  đèn nói là chưa xác nhận được. Câu trả lời đến muộn vẫn được đọc và ghi
+  và chỉ hỏi lại khi kho dữ liệu chưa chắc chắn. Lần gọi có một ngân sách
+  tiền cảnh là `STOP_WAIT` (3 s), hoặc ít hơn nếu deadline của nó ngắn hơn,
+  cho cả các lần đọc lẫn lần chờ. Câu trả lời của lệnh dừng chỉ được chờ
+  phần thời gian các lần đọc còn để lại (P2 7 của Reviewer trên #8996), nên
+  lượt nói không bao giờ bị giữ để chờ engine. Nếu đến lúc đó chưa có câu
+  trả lời, lệnh dừng vẫn đã được gửi, nên đèn nói là chưa xác nhận được.
+  Socket được kết nối trước khi luồng bắt đầu. Nếu `voice.sock` không có
+  hoặc không ai nghe trên đó, không gì được gửi: kết quả là `unsent`, đèn
+  nói "I couldn't stop it just now.", không bao giờ "I asked it to stop", và
+  việc được bỏ giữ (P3 của Reviewer trên #8996). Câu trả lời đến muộn vẫn được đọc và ghi
   vào journal, nhưng không bao giờ được nói ra. `stop` được đọc ở cấp trên
   cùng của câu trả lời, nếu không có thì trong `data`.
 - **Mỗi lần một.** Mỗi việc chỉ có một lần dừng đang chạy
@@ -4303,8 +4328,8 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   | `remote` | "That one is running on your computer, and I can't stop it from here yet." |
   | `cannot_stop` | "Sorry, I can't stop that one right now. It'll keep going until it's done." |
   | `not_running` | "That one had already finished." |
-  | lỗi `busy` (việc đang được giao ngay lúc đó) | "It's just getting started. Ask me again in a moment and I'll stop it." |
-  | bị từ chối, hoặc phần tasks không biết op này | "I couldn't stop it just now." |
+  | lỗi `busy` (việc đang được giao ngay lúc đó, hoặc số lệnh dừng của phần tasks đã đến giới hạn; chưa yêu cầu gì) | "I can't stop it just this second. Ask me again in a moment." |
+  | bị từ chối, phần tasks không biết op này, hoặc `unsent` (không tới được `voice.sock`) | "I couldn't stop it just now." |
 
   Không câu nào nêu tên agent, engine hay mã lỗi.
 - **Tin về việc giữ im lặng.** Một việc kết thúc với `stopped_by_person` (là
@@ -4318,7 +4343,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   dừng trước khi lệnh dừng được gửi, nên phần tasks không bao giờ ghi nó là
   đã dừng trong lúc câu trả lời còn đang chờ mà tin tức lại kể ra. Nó được
   bỏ giữ khi câu trả lời cho biết không dừng được gì (`not_running`,
-  `cannot_stop`, `remote`, `busy` hoặc bị từ chối); nó được giữ với
+  `cannot_stop`, `remote`, `busy`, `unsent` hoặc bị từ chối); nó được giữ với
   `stopped`, `unconfirmed` và `not_started` (P3 2 của Reviewer-lead trên
   #8996).
 - **Độ trễ.** Từ lúc gọi tới lúc lệnh dừng được gửi: `tasks_now`, rồi các
@@ -4326,8 +4351,9 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   bao nhiêu việc đang chạy (trước đây: `tasks_now`, mỗi việc một `get_task`,
   `status`, rồi lệnh dừng, lần lượt). Mỗi lần chỉ vài mili giây trên socket
   request của đèn. Xác nhận của engine sau đó là một vòng tới gateway
-  (`chat.abort` của OpenClaw, lệnh dừng run của Hermes), và lần gọi chờ tối
-  đa `STOP_WAIT` (3 s). Ở lần chạy 6 trên đèn, cả câu trả lời, gồm câu nói,
+  (`chat.abort` của OpenClaw, lệnh dừng run của Hermes), và cả lần gọi, kể
+  cả các lần đọc, mất tối đa `STOP_WAIT` (3 s): một `get_task` 1 s và câu
+  trả lời dừng 4 s được nói ở khoảng 3,0 s. Ở lần chạy 6 trên đèn, cả câu trả lời, gồm câu nói,
   mất 1,6 s, nên đèn không nói "đang dừng" trước: một câu, nói một lần, là
   câu trả lời tự nhiên, và một câu đệm trước đó chỉ thêm lời.
 - **Chưa kiểm chứng:** chưa thử dừng bằng giọng nói trên một đèn có op `stop`
@@ -4351,7 +4377,12 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   `second_provider::tests::a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_model`;
   `task_stop::tests::stop_one_at_a_time_per_task_and_kept_before_it_is_sent`,
   `stop_that_stopped_nothing_is_let_go`, `stop_in_flight_is_bounded`,
-  `stop_a_task_whose_ask_cannot_be_read_is_never_offered`.
+  `stop_a_task_whose_ask_cannot_be_read_is_never_offered`,
+  `stop_an_unavailable_id_or_unmatched_words_never_stop_another_task`,
+  `stop_a_queued_task_is_stoppable_and_never_started`,
+  `stop_reads_and_wait_share_one_foreground_budget`,
+  `stop_never_says_it_asked_when_the_trusted_socket_is_missing`;
+  `agent_tasks::tests::tasks_now_tells_a_queued_task_as_waiting_its_turn`.
 
 ## Chính đèn, với OpenClaw (#6226)
 

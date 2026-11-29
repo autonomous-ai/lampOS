@@ -17339,19 +17339,20 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
     // not ("Stop the agent." while the lamp asks its agent).
     crate::agent_tasks::handed_over("w3", "Look up solar panels");
     for over in [false, true] {
-        fixed(
-            "Stop the agent.",
-            over,
-            &run("Stop the agent.", over, false).await,
-        );
+        for work in ["Stop the agent.", "Stop the solar battery task."] {
+            fixed(work, over, &run(work, over, false).await);
+        }
     }
-    // With it and work going: the model's.
+    // With it and work going: the model's, the work's name with words
+    // between too (the Reviewer's P2 4 on #8996).
     for work in [
         "Hey, Lamp. Stop that task.",
         "Stop the task.",
         "Stop the research.",
         "Stop the agent.",
         "Stop the task now.",
+        "Stop the solar battery task.",
+        "Stop the solar battery one.",
     ] {
         for over in [false, true] {
             let (out, asked, ..) = run(work, over, true).await;
@@ -17360,9 +17361,12 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
             assert!(!out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
         }
     }
-    // A stop that names no work is the line's, tool or not.
-    let done = run("Stop it.", false, true).await;
-    fixed("Stop it.", false, &done);
+    // A stop that names no work is the line's, tool or not: "that one"
+    // alone names nothing in particular.
+    for plain in ["Stop it.", "Stop that one.", "Stop telling the story."] {
+        let done = run(plain, false, true).await;
+        fixed(plain, false, &done);
+    }
     // With it and nothing handed over: the fixed path.
     crate::agent_tasks::forget_handed("w3");
     for over in [false, true] {

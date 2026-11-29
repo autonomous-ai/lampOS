@@ -73,17 +73,35 @@ const WORK_NOUNS: &[&str] = &["task", "tasks", "job", "research", "agent", "work
 /// now.", "Stop the research, please.", "Stop the job for me.".
 const WORK_TAIL: &[&[&str]] = &[&["now"], &["please"], &["for", "me"]];
 
+/// The most words between the determiner and the noun: "the solar battery
+/// task" has two, "the new garden planning one" three.
+const MOST_MODIFIERS: usize = 3;
+/// Words that are never a modifier of the work's name: a phrase with one
+/// of them between the determiner and the noun is not the stop's object
+/// ("Stop telling me about my day at work").
+const NOT_MODIFIERS: &[&str] = &[
+    "the", "that", "this", "my", "your", "a", "an", "at", "about", "of", "in", "on", "to", "with",
+    "for", "from", "me", "you", "i", "it", "talking", "telling", "stop", "cancel", "and", "or",
+    "but", "is", "so", "lamp",
+];
+
 /// Whether `text` names the agent's work: a determiner
-/// ([`WORK_DETERMINERS`]) and then a noun ([`WORK_NOUNS`]), or "the
-/// agent's work", ending the line, but for a trailing [`WORK_TAIL`].
-/// "Stop that task.", "Stop the task now.", "Stop the research.", "Stop
-/// the agent."; never a work word alone or one that is not the line's
-/// object: "Stop, I need to work", "Stop talking about work", "Stop the
-/// job talk", "Stop it.". A stop that names it may go to the model, which
-/// stops the task with `stop_agent_task`, never answered with [`LINE`]
-/// (only with `LAMP_TASKS_NOW` and work going: the second route checks).
-/// No "the solar one": "one" names anything ("stop that one" is as much
-/// the lamp's story), so it is left to the fixed line.
+/// ([`WORK_DETERMINERS`]), up to [`MOST_MODIFIERS`] words naming it, and
+/// then a noun ([`WORK_NOUNS`]), or "the agent's work", ending the line,
+/// but for a trailing [`WORK_TAIL`]. "Stop that task.", "Stop the task
+/// now.", "Stop the research.", "Stop the agent.", "Stop the solar battery
+/// task." (the Reviewer's P2 4 on #8996); never a work word alone or one
+/// that is not the line's object: "Stop, I need to work", "Stop talking
+/// about work", "Stop the job talk", "Stop it.". A stop that names it may
+/// go to the model, which stops the task with `stop_agent_task`, never
+/// answered with [`LINE`] (only with `LAMP_TASKS_NOW` and work going: the
+/// second route checks, and that is the only place this is asked).
+///
+/// "One" names the work only with words that name it between: "Stop the
+/// solar battery one." does, under that same check. "Stop that one." alone
+/// stays the fixed line's: "that one" is as much the lamp's story as the
+/// work, said over the answer it most likely means the answer, and a stop
+/// line that names nothing is the line's whatever is going.
 pub fn names_agent_work(text: &str) -> bool {
     let mut words = crate::not_speech::plain_words(text);
     // Drop trailing "now", "please" or "for me", in any order and number.
@@ -92,13 +110,33 @@ pub fn names_agent_work(text: &str) -> bool {
     }) {
         words.truncate(words.len() - tail.len());
     }
-    match words.as_slice() {
-        [.., the, agents, work] if the == "the" && agents == "agent's" && work == "work" => true,
-        [.., determiner, noun] => {
-            WORK_DETERMINERS.contains(&determiner.as_str()) && WORK_NOUNS.contains(&noun.as_str())
-        }
-        _ => false,
+    if let [.., the, agents, work] = words.as_slice()
+        && the == "the"
+        && agents == "agent's"
+        && work == "work"
+    {
+        return true;
     }
+    let Some((noun, before)) = words.split_last() else {
+        return false;
+    };
+    let one = noun == "one";
+    if !one && !WORK_NOUNS.contains(&noun.as_str()) {
+        return false;
+    }
+    // The nearest determiner before the noun, with only modifiers between.
+    let Some(at) = before
+        .iter()
+        .rposition(|word| WORK_DETERMINERS.contains(&word.as_str()))
+    else {
+        return false;
+    };
+    let modifiers = &before[at + 1..];
+    modifiers.len() <= MOST_MODIFIERS
+        && (!one || !modifiers.is_empty())
+        && modifiers.iter().all(|word| {
+            !NOT_MODIFIERS.contains(&word.as_str()) && !WORK_NOUNS.contains(&word.as_str())
+        })
 }
 
 /// Words that open or carry a question.
@@ -255,6 +293,11 @@ mod tests {
             "Stop the research, please.",
             "Stop my job for me.",
             "Stop the agent's work.",
+            // The Reviewer's P2 4 on #8996: words naming the work between.
+            "Stop the solar battery task.",
+            "Stop the solar battery one.",
+            "Cancel the parser job, please.",
+            "Stop my new garden research.",
         ] {
             assert!(names_agent_work(work), "{work}");
         }
@@ -275,6 +318,11 @@ mod tests {
             "Stop the job talk.",
             "Stop the task talk now.",
             "Stop agent.",
+            // "That one" alone names nothing in particular: the line's.
+            "Stop that one.",
+            "Stop this one.",
+            "Stop Lamp",
+            "Stop telling me about my day at work.",
             "Now.",
             "",
         ] {

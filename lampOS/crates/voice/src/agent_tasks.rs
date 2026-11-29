@@ -7287,6 +7287,9 @@ fn plain_state(state: &str) -> &'static str {
         "idle" => "finished",
         "needs_input" => "waiting for the person to answer it on their computer",
         "stopped" | "failed" => "stopped without finishing",
+        // Confirmed, waiting in the tasks part's dispatch queue (#8996):
+        // not handed over yet, never at work and never over.
+        "queued" => "waiting its turn, not handed over yet",
         "offline" => "its computer is offline",
         "missing" => "its session is gone",
         _ => "handed over, not looked at yet",
@@ -13135,6 +13138,23 @@ pub(crate) mod tests {
         assert_eq!(super::status_name(&"x".repeat(41)), None);
         assert_eq!(super::status_name(""), None);
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// #8996: a confirmed task still in the tasks part's dispatch queue
+    /// (`"state":"queued"`) is told as waiting its turn: never at work (no
+    /// quiet agent), never over (no `told`), never "handed over".
+    #[test]
+    fn tasks_now_tells_a_queued_task_as_waiting_its_turn() {
+        let queued = json!({"task":4,"agent":"claude","target":"office","state":"queued",
+            "since_ms":5_000,"last_active_ms":400_000,"last_step":null,"told":false});
+        let entry = now_entry(&queued, Some("Fix the parser"));
+        assert_eq!(
+            entry["state"], "waiting its turn, not handed over yet",
+            "{entry}"
+        );
+        assert!(entry.get("told").is_none(), "{entry}");
+        assert!(entry.get("quiet_for").is_none(), "{entry}");
+        assert_eq!(entry["asked"], "Fix the parser");
     }
 
     /// #4342: "how's it going?", "what is Claude doing?" and "did the poem

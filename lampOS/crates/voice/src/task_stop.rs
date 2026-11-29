@@ -72,24 +72,38 @@ pub const STOP_READ: Duration = Duration::from_secs(33);
 /// Time between one try and the next while the tasks part is not sure.
 const AGAIN_AFTER: Duration = Duration::from_millis(100);
 
-/// The states of `tasks_now` in which work is still going and can be
-/// stopped: at work, starting, waiting for the person, or handed over and
-/// not looked at yet.
-const GOING: [&str; 5] = [
+/// The states of `tasks_now` (each entry's `state`) in which work is still
+/// going and can be stopped: at work, starting, waiting for the person,
+/// handed over and not looked at yet, or confirmed and waiting in the
+/// tasks part's dispatch queue (`queued`, the Reviewer's P2 5 on #8996:
+/// its stop answers `not_started`, and it is never launched).
+const GOING: [&str; 6] = [
     "working",
     "starting",
     "installing",
     "needs_input",
     "unknown",
+    "queued",
 ];
 
+/// Whether `tasks_now` entry `task` is work going: its `state` one of
+/// [`GOING`]. Any other state (`idle`, `failed`, a word not known here), or
+/// none, is not.
+fn is_going(task: &Value) -> bool {
+    task["state"]
+        .as_str()
+        .is_some_and(|state| GOING.contains(&state))
+}
+
 /// Words that never single out a piece of work: "stop that one", "cancel
-/// the task", and the agents' names (work is never named by its agent).
-const NOT_NAMING: [&str; 40] = [
+/// the task", "the one I asked for", and the agents' names (work is never
+/// named by its agent).
+const NOT_NAMING: [&str; 48] = [
     "the", "that", "this", "these", "those", "one", "ones", "task", "tasks", "work", "job", "stop",
     "cancel", "please", "and", "for", "with", "what", "which", "thing", "you", "your", "doing",
     "running", "agent", "can", "could", "just", "about", "now", "it's", "claude", "code", "codex",
-    "devin", "opencode", "hermes", "openclaw", "harness", "lamp",
+    "devin", "opencode", "hermes", "openclaw", "harness", "lamp", "asked", "gave", "started",
+    "handed", "over", "going", "earlier", "all",
 ];
 
 /// The tasks the voice asked to stop lately, by store and id: their end is
@@ -163,7 +177,7 @@ pub(crate) enum Choice {
     /// This one.
     One(u64),
     /// The person must say which of these.
-    AskWhich(Vec<String>),
+    AskWhich(Vec<Going>),
 }
 
 /// [`STOP`] as the model is given it.
@@ -210,6 +224,7 @@ pub(crate) fn line_for(outcome: &str) -> &'static str {
         "cannot_stop" => STOP_CANNOT_STOP_LINE,
         "not_running" => STOP_NOT_RUNNING_LINE,
         "busy" => STOP_BUSY_LINE,
+        // Nothing was sent, as any refusal: the could-not line.
         _ => STOP_COULD_NOT_LINE,
     }
 }
@@ -225,23 +240,34 @@ fn nothing_running() -> Value {
 }
 
 /// What the model is told when the person must say which work: each by
-/// its own ask, never by its agent.
-pub(crate) fn ask_which(labels: &[String]) -> Value {
+/// its own ask, never by its agent, and its work id, so the call after
+/// their answer names the one they chose by id (words that did not single
+/// it out would only ask again).
+pub(crate) fn ask_which(works: &[Going]) -> Value {
+    let labels: Vec<&str> = works.iter().map(|work| work.label.as_str()).collect();
+    let ids: Vec<String> = works.iter().map(|work| work.id.to_string()).collect();
     let named = labels
         .iter()
         .map(|label| format!("\"{label}\""))
         .collect::<Vec<_>>()
         .join(" or ");
-    let next = if labels.len() == 1 {
-        format!(
-            "Ask them in one short question whether they mean the work {named}. Name it only by those words, never by its agent. Stop nothing until they say; then call stop_agent_task again."
-        )
-    } else {
-        format!(
-            "Ask them in one short question which one to stop: {named}. Name each only by those words, never by its agent. Stop nothing until they say; then call stop_agent_task again with which."
-        )
+    let next = match works {
+        [only] => format!(
+            "Ask them in one short question whether they mean the work {named}. Name it only by those words, never by its agent. Stop nothing until they say; if they say yes, call stop_agent_task again with task \"{}\".",
+            only.id
+        ),
+        _ => {
+            let by_id = works
+                .iter()
+                .map(|work| format!("\"{}\" is task \"{}\"", work.label, work.id))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!(
+                "Ask them in one short question which one to stop: {named}. Name each only by those words, never by its agent. Stop nothing until they say; then call stop_agent_task again with the task of the one they chose ({by_id})."
+            )
+        }
     };
-    json!({"which": labels, "next": next})
+    json!({"which": labels, "work_ids": ids, "next": next})
 }
 
 /// The content words of `text`: lowercase, three letters or more, none of
@@ -269,18 +295,20 @@ fn score(said: &[String], label: &str) -> usize {
 }
 
 /// The work a stop is for, among `going`, from the person's words `which`.
+/// Only work every one of their words names is taken: a word that names
+/// none of it ("the Paris trip" for "Plan the London trip", the Reviewer's
+/// P2 1 on #8996) asks, never stops the best match.
 pub(crate) fn choose(going: &[Going], which: Option<&str>) -> Choice {
     if going.is_empty() {
         return Choice::Nothing;
     }
     let said = content_words(which.unwrap_or_default());
-    let labels = |chosen: &[&Going]| -> Vec<String> {
-        chosen.iter().map(|work| work.label.clone()).collect()
-    };
+    let labels =
+        |chosen: &[&Going]| -> Vec<Going> { chosen.iter().map(|&work| work.clone()).collect() };
     if said.is_empty() {
         return match going {
             [only] => Choice::One(only.id),
-            _ => Choice::AskWhich(labels(&going.iter().collect::<Vec<_>>())),
+            _ => Choice::AskWhich(going.to_vec()),
         };
     }
     let scored: Vec<(usize, &Going)> = going
@@ -289,7 +317,7 @@ pub(crate) fn choose(going: &[Going], which: Option<&str>) -> Choice {
         .collect();
     let best = scored.iter().map(|(score, _)| *score).max().unwrap_or(0);
     if best == 0 {
-        return Choice::AskWhich(labels(&going.iter().collect::<Vec<_>>()));
+        return Choice::AskWhich(going.to_vec());
     }
     let top: Vec<&Going> = scored
         .iter()
@@ -297,7 +325,7 @@ pub(crate) fn choose(going: &[Going], which: Option<&str>) -> Choice {
         .map(|(_, work)| *work)
         .collect();
     match top.as_slice() {
-        [only] => Choice::One(only.id),
+        [only] if best == said.len() => Choice::One(only.id),
         _ => Choice::AskWhich(labels(&top)),
     }
 }
@@ -308,11 +336,7 @@ fn going_ids(record: &Value) -> Vec<u64> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|task| {
-            task["state"]
-                .as_str()
-                .is_some_and(|state| GOING.contains(&state))
-        })
+        .filter(|task| is_going(task))
         .filter_map(|task| task["task"].as_u64())
         .collect()
 }
@@ -349,11 +373,7 @@ pub(crate) fn going_in(record: &Value, asked_of: impl Fn(u64) -> Option<String>)
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|task| {
-            task["state"]
-                .as_str()
-                .is_some_and(|state| GOING.contains(&state))
-        })
+        .filter(|task| is_going(task))
         .filter_map(|task| {
             let id = task["task"].as_u64()?;
             let asked = asked_of(id)?;
@@ -373,18 +393,23 @@ pub(crate) fn going_in(record: &Value, asked_of: impl Fn(u64) -> Option<String>)
         .collect()
 }
 
-/// Run [`STOP`] at `place`, within `deadline` for the reads; the stop's
-/// answer is waited for at most [`STOP_WAIT`] ([`stop_aside`]). Whether
-/// the tasks part answered.
+/// Run [`STOP`] at `place`. Whether the tasks part answered.
+///
+/// One foreground budget, [`STOP_WAIT`] (or `deadline`, if shorter), holds
+/// the reads and the wait for the stop's answer together (the Reviewer's
+/// P2 7 on #8996): the stop's answer is waited for only what the reads
+/// left of it, then read on by itself ([`stop_aside`], [`STOP_READ`]).
 ///
 /// On the way to the stop: `tasks_now`, then every going task's ask at
 /// once ([`asks_of`]), then the stop, guarded from `tasks_now`'s own reply
 /// (a stop needs no fresh revision, so no `status` read before it). A work
 /// id from the model counts only when it is one of the work going: never a
-/// make brief or work already over.
+/// make brief or work already over, and never another task in its place
+/// (the Reviewer's P2 1 on #8996): the person is asked.
 pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Value, bool) {
     let started = Instant::now();
-    let left = || deadline.saturating_sub(started.elapsed());
+    let budget = deadline.min(STOP_WAIT);
+    let left = || budget.saturating_sub(started.elapsed());
     let socket = place.directory.join("request.sock");
     let named = match args.get(TASK) {
         Some(Value::String(said)) => said.trim().parse::<u64>().ok(),
@@ -408,47 +433,32 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
         return (told("refused"), true);
     }
     let which = args.get(WHICH).and_then(Value::as_str);
+    let only_this =
+        |id: u64| -> Vec<Going> { going.iter().filter(|work| work.id == id).cloned().collect() };
     let choice = match named {
         Some(id) if going.iter().any(|work| work.id == id) => Choice::One(id),
-        // Not one of the work going: the person is asked about what is.
+        // Not one of the work going (over, a make brief, unread, unknown):
+        // never another task stopped in its place, whatever the words
+        // match. The person is asked about the work that is going.
         Some(id) => {
             eprintln!("lamp-voice: tasks: request {request}: {STOP}: task {id} is not work going");
             match choose(&going, which) {
-                Choice::One(only) if content_words(which.unwrap_or_default()).is_empty() => {
-                    Choice::AskWhich(
-                        going
-                            .iter()
-                            .filter(|work| work.id == only)
-                            .map(|work| work.label.clone())
-                            .collect(),
-                    )
-                }
+                Choice::One(only) => Choice::AskWhich(only_this(only)),
                 choice => choice,
             }
         }
         None => choose(&going, which),
     };
-    // More than one piece of work going and one of them unreadable (the
-    // Reviewer-lead's P3 3 on #8996): "stop that task" may mean the one
-    // not seen, so the person is asked whether they mean the one that
-    // reads. Words that name it, or its id, still stop it.
+    // Work going whose ask could not be read beside the one chosen by words
+    // alone (the Reviewer-lead's P3 3 and the Reviewer's P2 1 on #8996):
+    // the person may mean the one not seen, so they are asked whether they
+    // mean the one that reads. Its id, from that question, still stops it.
     let choice = match choice {
-        Choice::One(id)
-            if unread
-                && ids.len() > 1
-                && named != Some(id)
-                && content_words(which.unwrap_or_default()).is_empty() =>
-        {
+        Choice::One(id) if unread && named != Some(id) => {
             eprintln!(
                 "lamp-voice: tasks: request {request}: {STOP}: work going whose ask could not be read, asked which"
             );
-            Choice::AskWhich(
-                going
-                    .iter()
-                    .filter(|work| work.id == id)
-                    .map(|work| work.label.clone())
-                    .collect(),
-            )
+            Choice::AskWhich(only_this(id))
         }
         choice => choice,
     };
@@ -484,16 +494,23 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
     // its end is never news in that window. Let go if nothing was stopped.
     keep_stopped(&store, id);
     let kept = store.clone();
-    let outcome = stop_aside(voice, line, STOP_WAIT, move |outcome| {
+    // What the reads left of the foreground budget, never a fresh one.
+    let outcome = stop_aside(voice, line, left(), move |outcome| {
         if !kept_as_asked(outcome) {
             let_go_stopped(&store, id);
         }
         eprintln!("lamp-voice: tasks: request {request}: {STOP}: task {id}: {outcome}");
         drop(flight);
     });
-    // Its thread never started: nothing was sent.
+    // Its thread never started, or the trusted socket could not be reached
+    // (`unsent`): nothing was sent, so it is let go and never "I asked it".
     if !kept_as_asked(&outcome) {
         let_go_stopped(&kept, id);
+    }
+    if outcome == UNSENT {
+        eprintln!(
+            "lamp-voice: tasks: request {request}: {STOP}: task {id}: the trusted socket could not be reached, nothing sent"
+        );
     }
     (told(&outcome), true)
 }
@@ -527,6 +544,11 @@ pub(crate) fn outcome_of(answer: Option<&Value>) -> String {
     }
 }
 
+/// The outcome of a stop never sent: the tasks part's trusted socket is
+/// missing or nobody listens on it (the Reviewer's P3 on #8996). Said with
+/// the could-not line, never "I asked it to stop".
+pub(crate) const UNSENT: &str = "unsent";
+
 /// Send `line` (a `stop`) on a thread of its own, which reads its answer
 /// for up to [`STOP_READ`] and asks again while the store is not sure
 /// (`uncertain`, `timeout`), never on `busy`. A `conflict` (a tasks part
@@ -534,12 +556,18 @@ pub(crate) fn outcome_of(answer: Option<&Value>) -> String {
 /// once more with a fresh guard from `status`. `done` gets the outcome
 /// there. The outcome comes back here if it came within `wait`, else
 /// `unconfirmed` at once: the voice's turn is never held for the engine.
+/// The socket is connected here first (a local socket connects at once or
+/// not at all): one that can't be is [`UNSENT`], with no thread and no
+/// `done`, as nothing was sent.
 fn stop_aside(
     socket: std::path::PathBuf,
     line: Value,
     wait: Duration,
     done: impl FnOnce(&str) + Send + 'static,
 ) -> String {
+    let Ok(connected) = std::os::unix::net::UnixStream::connect(&socket) else {
+        return UNSENT.to_owned();
+    };
     let (sent, answered) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new()
         .name("lamp-voice-task-stop".into())
@@ -548,8 +576,17 @@ fn stop_aside(
             let left = || STOP_READ.saturating_sub(started.elapsed());
             let mut line = line;
             let mut fresh = false;
+            let mut connected = Some(connected);
             let answer = loop {
-                let answer = ask(&socket, &line, left());
+                let answer = match connected.take() {
+                    Some(stream) => crate::tools::exchange_on(
+                        stream,
+                        &line,
+                        left(),
+                        crate::tools::MAX_TASKS_ANSWER_BYTES,
+                    ),
+                    None => ask(&socket, &line, left()),
+                };
                 let conflict = answer
                     .as_ref()
                     .is_some_and(|answer| answer["error"] == "conflict");
@@ -710,11 +747,12 @@ mod tests {
             Some("the Claude one"),
             Some("the garden"),
         ] {
-            let Choice::AskWhich(labels) = choose(&two, which) else {
+            let Choice::AskWhich(works) = choose(&two, which) else {
                 panic!("{which:?}: not asked which");
             };
-            assert_eq!(labels, ["Fix the parser", "Write a short poem about tea"]);
-            let told = ask_which(&labels);
+            assert_eq!(works, two);
+            let told = ask_which(&works);
+            assert_eq!(told["work_ids"], json!(["9", "7"]));
             let next = told["next"].as_str().unwrap();
             assert!(next.contains("\"Fix the parser\""), "{next}");
             assert!(next.contains("\"Write a short poem about tea\""), "{next}");
@@ -747,9 +785,10 @@ mod tests {
             ),
             (
                 "busy",
-                "It's just getting started. Ask me again in a moment and I'll stop it.",
+                "I can't stop it just this second. Ask me again in a moment.",
             ),
             ("something_new", "I couldn't stop it just now."),
+            (UNSENT, "I couldn't stop it just now."),
         ] {
             assert_eq!(line_for(outcome), line, "{outcome}");
             let told = told(outcome);
@@ -1150,10 +1189,11 @@ mod tests {
             let (answered, _) = run(&place(&directory), &named, 8, Duration::from_secs(5));
             let sent: Vec<Value> = seen.try_iter().map(|(line, _)| line).collect();
             let stops: Vec<&Value> = sent.iter().filter(|line| line["op"] == "stop").collect();
-            // Named by id or by its words: that one. Otherwise (the
-            // Reviewer-lead's P3 3 on #8996) "stop that task" may mean the
-            // one not read, so the person is asked about the one that reads.
-            let names_it = named == json!({"task":7}) || named[WHICH] == "the parser one";
+            // Named by id: that one. Otherwise (the Reviewer-lead's P3 3 and
+            // the Reviewer's P2 1 on #8996) the words may mean the one not
+            // read, so the person is asked about the one that reads, its id
+            // given for the call after their answer.
+            let names_it = named == json!({"task":7});
             if names_it {
                 assert_eq!(answered["stop"], "stopped", "{named}: {answered}");
                 assert_eq!(stops.len(), 1, "{sent:?}");
@@ -1164,6 +1204,7 @@ mod tests {
                     json!(["Fix the parser"]),
                     "{named}: {answered}"
                 );
+                assert_eq!(answered["work_ids"], json!(["7"]), "{named}: {answered}");
                 assert!(stops.is_empty(), "{named}: {sent:?}");
             }
             std::fs::remove_dir_all(&directory).unwrap();
@@ -1331,6 +1372,9 @@ mod tests {
             ("not_running", false),
             ("cannot_stop", false),
             ("remote", false),
+            // `busy`: being handed over, or the tasks part's stops are at
+            // their cap. Nothing was asked: never "I asked it to stop".
+            ("busy", false),
             ("refused", false),
             ("stopped", true),
             ("not_started", true),
@@ -1341,6 +1385,8 @@ mod tests {
             let directory = fresh(&format!("task-stop-let-go-{outcome}"));
             let answer = if outcome == "refused" {
                 json!({"ok":false,"error":"bad_request"})
+            } else if outcome == "busy" {
+                json!({"ok":false,"error":"busy"})
             } else {
                 json!({"ok":true,"id":7,"stop":outcome})
             };
@@ -1353,6 +1399,10 @@ mod tests {
             );
             let (answered, _) = run(&place(&directory), &json!({}), 8, Duration::from_secs(5));
             assert_eq!(answered["stop"], outcome, "{answered}");
+            if !kept {
+                let next = answered["next"].as_str().unwrap();
+                assert!(!next.contains(STOP_UNCONFIRMED_LINE), "{outcome}: {next}");
+            }
             assert_eq!(
                 ended_quietly(&store, 7, &json!({"state":"stopped","answer":""})),
                 kept,
@@ -1387,5 +1437,164 @@ mod tests {
         );
         drop(held);
         assert!(InFlight::take(socket, "s-bounded", 0).is_ok());
+    }
+
+    /// The Reviewer's P2 1 on #8996: only task 7, "Plan the London trip",
+    /// going. An id that is not going (9) never stops 7 in its place,
+    /// whatever the words match; words that name it only in part ("the
+    /// Paris trip") ask, never stop the best match; its own words stop it.
+    #[test]
+    fn stop_an_unavailable_id_or_unmatched_words_never_stop_another_task() {
+        let record = json!({"ok":true,"store_id":"s-paris","revision":3,"tasks":[
+            {"task":7,"agent":"claude","target":"office","state":"working"}]});
+        for (args, stops) in [
+            (json!({"task":"9","which":"the Paris trip"}), false),
+            (json!({"task":"9","which":"the London trip"}), false),
+            (json!({"task":9}), false),
+            (json!({"which":"the Paris trip"}), false),
+            (json!({"which":"the London trip"}), true),
+        ] {
+            let directory = fresh("task-stop-paris");
+            let seen = by_op(
+                &directory,
+                record.clone(),
+                vec![(7, "Plan the London trip")],
+                Duration::ZERO,
+                vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+            );
+            let (answered, ok) = run(&place(&directory), &args, 8, Duration::from_secs(5));
+            assert!(ok, "{answered}");
+            let sent: Vec<Value> = seen.try_iter().map(|(line, _)| line).collect();
+            let sent_stop = sent.iter().any(|line| line["op"] == "stop");
+            assert_eq!(sent_stop, stops, "{args}: {sent:?}");
+            if stops {
+                assert_eq!(answered["stop"], "stopped", "{args}: {answered}");
+            } else {
+                assert_eq!(
+                    answered["which"],
+                    json!(["Plan the London trip"]),
+                    "{args}: {answered}"
+                );
+                assert_eq!(answered["work_ids"], json!(["7"]), "{args}: {answered}");
+            }
+            std::fs::remove_dir_all(&directory).unwrap();
+        }
+        // Words alone, two going, one matched in part: asked, never stopped.
+        let two = [going(7, "Plan the London trip"), going(8, "Fix the parser")];
+        assert_eq!(
+            choose(&two, Some("the Paris trip")),
+            Choice::AskWhich(vec![going(7, "Plan the London trip")])
+        );
+    }
+
+    /// The Reviewer's P2 5 on #8996: confirmed work still in the tasks
+    /// part's dispatch queue (`"state":"queued"`) is stoppable, by words
+    /// and by id, with the same `stop`; its `not_started` answer is "I
+    /// won't start it". A state not known here, or none, is not going.
+    #[test]
+    fn stop_a_queued_task_is_stoppable_and_never_started() {
+        let record = json!({"ok":true,"store_id":"s-queued","revision":3,"tasks":[
+            {"task":12,"agent":"claude","target":"office","state":"queued"}]});
+        for args in [
+            json!({}),
+            json!({"task":"12"}),
+            json!({"which":"the poem one"}),
+        ] {
+            let directory = fresh("task-stop-queued");
+            let seen = by_op(
+                &directory,
+                record.clone(),
+                vec![(12, "Write a short poem about tea")],
+                Duration::ZERO,
+                vec![json!({"ok":true,"id":12,"stop":"not_started"})],
+            );
+            let (answered, _) = run(&place(&directory), &args, 8, Duration::from_secs(5));
+            assert_eq!(answered["stop"], "not_started", "{args}: {answered}");
+            assert!(
+                answered["next"]
+                    .as_str()
+                    .unwrap()
+                    .contains(STOP_NOT_STARTED_LINE)
+            );
+            let sent: Vec<Value> = seen.try_iter().map(|(line, _)| line).collect();
+            let stop = sent.iter().find(|line| line["op"] == "stop").unwrap();
+            assert_eq!(stop["id"], 12, "{sent:?}");
+            std::fs::remove_dir_all(&directory).unwrap();
+        }
+        assert!(is_going(&json!({"task":1,"state":"queued"})));
+        assert!(is_going(&json!({"task":1,"state":"working"})));
+        assert!(!is_going(&json!({"task":1})));
+        assert!(!is_going(&json!({"task":1,"state":"idle"})));
+        assert!(!is_going(&json!({"task":1,"state":"something_new"})));
+    }
+
+    /// The Reviewer's P2 7 on #8996: one 3 s foreground budget for the reads
+    /// and the stop's wait together. A 1 s `get_task` and a 4 s stop answer
+    /// are said within about 3.1 s (not 1 s + 3 s), as not confirmed yet,
+    /// and the late answer is still read.
+    #[test]
+    fn stop_reads_and_wait_share_one_foreground_budget() {
+        let record = json!({"ok":true,"store_id":"s-budget","revision":3,"tasks":[
+            {"task":7,"agent":"claude","target":"office","state":"working"}]});
+        let directory = fresh("task-stop-budget");
+        let _seen = by_op_slow(
+            &directory,
+            record,
+            vec![(7, "Fix the parser")],
+            Duration::from_secs(1),
+            vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+            Duration::from_secs(4),
+        );
+        let started = Instant::now();
+        let (answered, _) = run(
+            &place(&directory),
+            &json!({}),
+            8,
+            Duration::from_millis(3_500),
+        );
+        let took = started.elapsed();
+        eprintln!("task_stop latency: slow reads and stop, whole call {took:?}");
+        assert_eq!(answered["stop"], "unconfirmed", "{answered}");
+        assert!(took < Duration::from_millis(3_100), "{took:?}");
+        assert!(took >= Duration::from_millis(2_900), "{took:?}");
+        // Kept as asked: the stop was sent and is read on.
+        assert!(ended_quietly(
+            "s-budget",
+            7,
+            &json!({"state":"stopped","answer":""})
+        ));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The Reviewer's P3 on #8996: no `voice.sock` (nothing listening), so
+    /// nothing is sent. The lamp says it couldn't stop it, never "I asked
+    /// it to stop", and the task is let go, its end news as any.
+    #[test]
+    fn stop_never_says_it_asked_when_the_trusted_socket_is_missing() {
+        let record = json!({"ok":true,"store_id":"s-unsent","revision":3,"tasks":[
+            {"task":7,"agent":"claude","target":"office","state":"working"}]});
+        let directory = fresh("task-stop-unsent");
+        let _seen = by_op(
+            &directory,
+            record,
+            vec![(7, "Fix the parser")],
+            Duration::ZERO,
+            vec![],
+        );
+        std::fs::remove_file(directory.join("voice.sock")).unwrap();
+        let started = Instant::now();
+        let (answered, ok) = run(&place(&directory), &json!({}), 8, Duration::from_secs(5));
+        assert!(ok, "{answered}");
+        assert_eq!(answered["stop"], UNSENT, "{answered}");
+        let next = answered["next"].as_str().unwrap();
+        assert!(next.contains(STOP_COULD_NOT_LINE), "{next}");
+        assert!(!next.contains(STOP_UNCONFIRMED_LINE), "{next}");
+        assert!(started.elapsed() < Duration::from_millis(500));
+        assert!(!ended_quietly(
+            "s-unsent",
+            7,
+            &json!({"state":"stopped","answer":""})
+        ));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 }

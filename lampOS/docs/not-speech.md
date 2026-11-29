@@ -597,13 +597,17 @@ one is chosen) and kept in the thread as the lamp's:
   task"), and work this voice handed over may still be going
   (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
   Such a stop names the work (`spoken_stop::names_agent_work`): "the",
-  "that", "this", "my" or "your", then "task", "tasks", "job", "research",
-  "agent" or "work", or "the agent's work", ending the line, with only
-  "now", "please" or "for me" after it. "Stop that task.", "Stop the task
-  now." and "Stop the research." name it. "Stop, I need to work", "Stop
-  talking about work" and "Stop the job talk" don't: they stop the lamp's
-  talk. "That one" is not counted, since "stop that one" may be the lamp's
-  story too. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
+  "that", "this", "my" or "your", then up to three words naming it, then
+  "task", "tasks", "job", "research", "agent" or "work", or "the agent's
+  work", ending the line, with only "now", "please" or "for me" after it.
+  "Stop that task.", "Stop the task now.", "Stop the research." and "Stop
+  the solar battery task." name it (the Reviewer's P2 4 on #8996). "One"
+  names it only with words between, so "Stop the solar battery one." does.
+  "Stop that one." does not, since "that one" may be the lamp's story too.
+  "Stop, I need to work", "Stop talking about work", "Stop the job talk"
+  and "Stop the task talk now" don't: they stop the lamp's talk. With
+  `LAMP_TASKS_NOW` off the check is never made, so the fixed line is
+  unchanged. On a lamp on 29 Nov, "Hey, Lamp. Stop that task." said within
   3 s of the lamp's answer got "Okay, I'll stop there." and the task kept
   working. With the switch off, or no work going, it is a stop like any
   other, so the line is said, the conversation closed and an ask with the
