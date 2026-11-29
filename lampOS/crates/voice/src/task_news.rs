@@ -4232,6 +4232,8 @@ mod tests {
     /// stopped". Another failure keeps the plain words.
     #[test]
     fn a_task_whose_stop_was_lost_track_of_is_told_so() {
+        // The words are the tasks part's own: a change there must fail here.
+        assert_eq!(LOST_TRACK_WORDS, lamp_tasks::direct::LOST_TRACK);
         let task = task("hermes", json!([]));
         let data = json!({"state":"failed","answer":LOST_TRACK_WORDS,"truncated":false});
         let told = super::note(&own(), &task, &data, 0).unwrap();
