@@ -831,16 +831,22 @@ alone, checked, and keeps it across a sleep or a mute.
 - **The line** is the item's own `first_run.say` (at most 140 characters,
   one question), or "*Name* is ready." with none. It is said as the lamp's
   own written turn (basis `first_run_told`), word for word, in the
-  conversation's language; it stays in the conversation, so the person's
-  answer within the 20 s window is a follow-up like any other and gets the
-  app's tools (`LAMP_FOLLOW_UPS`). On the second route an English lamp says
+  conversation's language. The person's answer within the 20 s window is a
+  follow-up like any other and gets the app's tools (`LAMP_FOLLOW_UPS`),
+  but the thread never keeps the first-run turn (Sixth's P2-1 on #9027):
+  it is kept as an add-on's quoted line is (`Thread::quoted`), so neither
+  its note nor the lamp's words of it, which are the author's line, reach
+  a later turn asked with functions. On the second route an English lamp says
   its words with no chat asked (`install_told::said_with_no_chat`); in
   another language the model says it in theirs, and that turn's chat
   declares no function, as a quoted line's, so the author's line can steer
   no call (Seventh's P3 on #8842). The first route's Live session declares
   its functions once, so a turn there can't go without them: on the first
   route the author's line is never put to the model, and Lamp says only
-  "*Name* is ready." (`Waits::on_the_first_route`).
+  "*Name* is ready." (`Waits::on_the_first_route`), with the item's `name`
+  as the lamp checked it (lowercase letters, digits and hyphens, the
+  hyphens said as spaces: "Gym coach is ready."), never the manifest's
+  title, in the line and in the note (Sixth's P3 on #9027).
 - **From the speech cache** (the first builder's ruling on #8842, comment
   7212623876: the 2 s target is the first sound, from the install's
   finish): the moment `store/installed` comes, before the pause or the
@@ -890,6 +896,16 @@ alone, checked, and keeps it across a sleep or a mute.
 - **Once per install:** taken off the queue as its turn is handed to
   speech; the same install heard twice is taken once; at most 4 wait, the
   oldest let go first; one not said within 12 h is let go untold.
+- **Removed before it is told, never told** (Sixth's P2-2 on #9027):
+  `lamp-cloud` puts one `store/removed` (`lamp_msgs::Removed`: `item`,
+  `name`, `removed_us`) on the bus when the owner removes a Store app
+  (`apps.remove`, as soon as the helper took it, `removing` too) or an
+  installed or made-here skill (`skills.remove`). The voice takes it only
+  from `cloud`, checked, and drops that item's waiting line
+  (`Waits::removed`); a line already handed to speech is not called back.
+- **In memory only:** the waiting lines live in the voice's process
+  (`install_told::WAITS`). A voice restart drops a line still waiting, so
+  it is never said twice, but it may never be said.
 - **The journal** says `lamp-voice: the owner installed app gym-coach: its
   first-run line handed to speech N ms after its install finished, at once`
   (or `right after Lamp's answer`), then `its words kept in the speech

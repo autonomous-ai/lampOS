@@ -5940,16 +5940,23 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
 - **Câu nói** là `first_run.say` của chính món đó (tối đa 140 ký tự, một câu
   hỏi), hoặc "*Tên* is ready." khi không có. Nó được nói như một lượt viết
   của chính đèn (basis `first_run_told`), đúng từng chữ, bằng ngôn ngữ của
-  cuộc trò chuyện; nó nằm trong cuộc trò chuyện, nên câu trả lời của người
-  trong cửa sổ 20 s là một câu nối tiếp như mọi câu khác và có các tool của
-  app (`LAMP_FOLLOW_UPS`). Trên route thứ hai, đèn tiếng Anh nói lời của nó
+  cuộc trò chuyện. Câu trả lời của người trong cửa sổ 20 s là một câu nối
+  tiếp như mọi câu khác và có các tool của app (`LAMP_FOLLOW_UPS`), nhưng
+  thread không bao giờ giữ lượt first-run (P2-1 của Sixth trên #9027): nó
+  được giữ như một câu quoted của add-on (`Thread::quoted`), nên cả ghi chú
+  của nó lẫn lời đèn nói về nó, vốn là câu của tác giả, đều không tới một
+  lượt sau được hỏi có function. Trên route thứ hai, đèn tiếng Anh nói lời của nó
   mà không hỏi chat (`install_told::said_with_no_chat`); ở ngôn ngữ khác,
   model nói nó bằng ngôn ngữ của họ, và chat của lượt đó không khai báo
   function nào, như một câu quoted, nên câu của tác giả app không thể lái
   một lời gọi nào (P3 của Seventh trên #8842). Phiên Live của route thứ
   nhất khai báo function một lần, nên một lượt ở đó không thể không có
   chúng: trên route thứ nhất, câu của tác giả không bao giờ được đưa cho
-  model, và Lamp chỉ nói "*Tên* is ready." (`Waits::on_the_first_route`).
+  model, và Lamp chỉ nói "*Tên* is ready." (`Waits::on_the_first_route`),
+  dùng `name` của món đó như đèn đã kiểm tra (chữ thường, chữ số và dấu
+  gạch nối, dấu gạch nối đọc thành khoảng trắng: "Gym coach is ready."),
+  không bao giờ dùng title trong manifest, cả trong câu nói lẫn trong ghi
+  chú (P3 của Sixth trên #9027).
 - **Từ speech cache** (phán quyết của first builder trên #8842, comment
   7212623876: mục tiêu 2 s là âm thanh đầu tiên, tính từ lúc cài xong): ngay
   khi `store/installed` đến, trước khoảng lặng hay lượt nói, cả hai cách nói
@@ -6000,6 +6007,17 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
 - **Một lần cho mỗi lần cài:** lấy khỏi hàng đợi khi lượt của nó được giao
   cho giọng nói; cùng một lần cài nghe hai lần chỉ lấy một lần; tối đa 4 cái
   chờ, cái cũ nhất bị bỏ trước; cái nào chưa nói sau 12 h thì bỏ, không kể.
+- **Gỡ trước khi được kể thì không bao giờ được kể** (P2-2 của Sixth trên
+  #9027): `lamp-cloud` đặt một `store/removed` (`lamp_msgs::Removed`:
+  `item`, `name`, `removed_us`) lên bus khi chủ đèn gỡ một app từ Store
+  (`apps.remove`, ngay khi helper nhận, cả lúc `removing`) hay một kỹ năng
+  đã cài hoặc làm tại đây (`skills.remove`). Giọng nói chỉ nhận từ `cloud`,
+  đã kiểm tra, và bỏ câu đang chờ của món đó (`Waits::removed`); câu đã giao
+  cho giọng nói thì không gọi lại.
+- **Chỉ trong bộ nhớ:** các câu đang chờ nằm trong tiến trình của giọng nói
+  (`install_told::WAITS`). Giọng nói khởi động lại thì câu còn đang chờ bị
+  bỏ, nên nó không bao giờ được nói hai lần, nhưng có thể không bao giờ
+  được nói.
 - **Nhật ký** ghi `lamp-voice: the owner installed app gym-coach: its
   first-run line handed to speech N ms after its install finished, at once`
   (hoặc `right after Lamp's answer`), rồi `its words kept in the speech

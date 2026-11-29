@@ -299,10 +299,18 @@ The product owner's ask, ruled by the first builder on #7814 (comment
   in the last minute or a face is in view and the room isn't talking, else
   right after Lamp's next answer to a person ("By the way, …"), at most 5 s
   after that answer's words end, never hours later. On the first route
-  (Live) Lamp says only "*title* is ready.": the author's line is never
-  put to a session whose functions are declared once. The person's
-  answer in the 20 s that follow is a follow-up like any other, with the
-  app's tools (`LAMP_FOLLOW_UPS`).
+  (Live) Lamp says only "*name* is ready." with the item's checked `name`,
+  never its title: the author's words are never put to a session whose
+  functions are declared once. The person's answer in the 20 s that
+  follow is a follow-up like any other, with the app's tools
+  (`LAMP_FOLLOW_UPS`); the thread never keeps the first-run turn, so no
+  later turn with functions carries the author's line.
+- **A remove** (`apps.remove`, and `skills.remove` for a skill) puts one
+  `store/removed` on the bus (`lamp_msgs::Removed`: `item`, `name`,
+  `removed_us`; `crate::installed::tell_removed`) once the helper took it,
+  `removing` too: an item removed before its line was told is never
+  told. The voice keeps waiting lines in memory only: a restart drops
+  one, so it is never said twice, but may never be said.
 
 ## On the lamp
 
