@@ -491,6 +491,18 @@ pub fn strain_guard_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
+/// `LAMP_BODY_SCURVE=on`, with `LAMP_BODY_ENERGY=on` (the stretch's ceiling): a gesture's recorded frames are joined by a
+/// monotone cubic instead of a straight line (`clips::Shape`), so every clip starts and ends at rest and has no jump of speed
+/// at a frame. The same frames, the same poses, none farther out than the recording; a step is lengthened only at a clip's
+/// two ends where the servo's speed leaves no room (23 ms at most at any energy level 1 to 5, sleepy), and a step in the middle that
+/// would pass the servo's speed keeps the straight line's way instead. Off: the clips as before (`Limits::scurve`).
+pub const SCURVE: &str = "LAMP_BODY_SCURVE";
+
+/// Whether a value of [`SCURVE`] turns it on.
+pub fn scurve_from(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
 /// `LAMP_BODY_SEAT_COOLS=on` (#7281), under the strain guard: a lamp seated
 /// for heat stands again by itself once the joint that seated it has read
 /// under [`StrainGuard::COOL`] for [`StrainGuard::COOL_FOR`], once an hour
@@ -1468,6 +1480,10 @@ pub struct Limits {
     /// switch, [`crate::energy_in::enabled`], as the level is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub energy: bool,
+    /// `LAMP_BODY_SCURVE=on` ([`SCURVE`]): under `energy`, gestures play their frames through a monotone cubic, at rest at both
+    /// ends ([`crate::clips::Clip::at_shaped`]). Off, or without `energy`: as before.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scurve: bool,
     /// `LAMP_BODY_PRESENCE=on` (#7301): someone at the lamp keeps a standing
     /// lamp up for a bounded time, its shifts at rest come every 20 to 60 s
     /// and sag its arm, livelier for a few minutes after an arrival or
@@ -1675,6 +1691,7 @@ impl Limits {
         reach_refuse: false,
         strain_guard: None,
         energy: false,
+        scurve: false,
         presence: false,
         move_queue: false,
     };
@@ -7306,6 +7323,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut pulled = [0.0f32; 3];
     // Under `Limits::energy`, what a gesture's steps are stretched to.
     let stretch = limits.clip_ceiling();
+    // Under `LAMP_BODY_SCURVE` the clip is joined by a cubic (it needs the stretch's ceiling).
+    let scurved = limits.scurve && stretch.is_some();
     let mut written = found_pose;
     let mut hot = [0u8; 3];
     let mut heard: Option<(Mood, u8, Duration)> = None;
@@ -8059,7 +8078,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     playing
                         .filter(|(clip, _)| from_outside(clip))
                         .map(|(clip, began)| {
-                            began + Duration::from_micros(clip.duration_within_us(stretch))
+                            began + Duration::from_micros(clip.duration_shaped_us(stretch, scurved))
                         });
             } else if mood != Mood::Resting || company || asked_now.woken {
                 awake_until = Some(now + up.awake);
@@ -8501,9 +8520,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         }
                         // It stays up for both, as for a gesture waiting.
                         let needed = since
-                            + Duration::from_micros(first.duration_within_us(stretch))
+                            + Duration::from_micros(first.duration_shaped_us(stretch, scurved))
                             + GESTURE_WAIT
-                            + Duration::from_micros(clip.duration_within_us(stretch));
+                            + Duration::from_micros(clip.duration_shaped_us(stretch, scurved));
                         let before = match queued_window {
                             Some((b, opened)) if opened == awake_until => b,
                             _ => awake_until,
@@ -8583,7 +8602,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // rise, would fold it under the gesture.
                     let needed = begins
                         + GESTURE_WAIT
-                        + Duration::from_micros(clip.duration_within_us(stretch));
+                        + Duration::from_micros(clip.duration_shaped_us(stretch, scurved));
                     awake_until = awake_until.max(Some(needed));
                     // One asked while an earlier one's window still stands,
                     // played or replaced, keeps the window from before both.
@@ -8605,7 +8624,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && std::ptr::eq(first, behind)
             && paused.is_none()
             && !asked_now.paused
-            && now.saturating_sub(since) >= Duration::from_micros(first.duration_within_us(stretch))
+            && now.saturating_sub(since)
+                >= Duration::from_micros(first.duration_shaped_us(stretch, scurved))
         {
             queued = None;
             queued_window = None;
@@ -8751,7 +8771,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let elapsed = now.saturating_sub(since).as_micros();
             match (
                 paused,
-                clip.at_within(elapsed.try_into().unwrap_or(u64::MAX), stretch),
+                clip.at_shaped(elapsed.try_into().unwrap_or(u64::MAX), stretch, scurved),
             ) {
                 // Paused (#2602): eased to a hold where it is; its own clock
                 // stands still meanwhile.
