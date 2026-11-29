@@ -84,7 +84,10 @@ playback timestamps where available, and these checkpoints:
    a different walk. An imported
    legacy identity may return unavailable; it must never claim it was forgotten.
 
-The identity match trial bars are SFace score at least 0.50 and margin at least
+Recognition against the complete v2 gallery uses SFace score at least **0.395**,
+including imported identities, per First's [29 November setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663).
+Record this bar in the trial README; the switch-off legacy reader stays at 0.363.
+Enrollment verification still requires at least 0.50 and margin at least
 0.15 against the best other known identity. The size/yaw gate is 48 native eye
 pixels, YuNet 0.85, front within 15 degrees, sides 15–40 degrees, and closer
 size at least 1.4 times the seated anchor. All are frozen trial settings. No

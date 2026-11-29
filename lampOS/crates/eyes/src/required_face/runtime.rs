@@ -18,6 +18,9 @@ pub const TARGET_ANCHORS: usize = 9;
 pub const STALL_US: u64 = 180_000_000;
 /// Same acquisition-age ceiling as remember_speaker, not measured readiness.
 pub const FRESH_FRAME_US: u64 = 1_200_000;
+/// Frozen v2-gallery trial setting from First's #8971 read on 29 November.
+/// This does not change the legacy reader or enrollment verification bars.
+const RECOGNITION_LIKENESS: f32 = 0.395;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
@@ -741,7 +744,7 @@ impl Snapshot {
                     .iter()
                     .map(|kept| crate::who::likeness(kept.values(), print.values()))
                     .reduce(f32::max)?;
-                (best.is_finite() && best >= crate::who::SAME_PERSON).then_some((person, best))
+                (best.is_finite() && best >= RECOGNITION_LIKENESS).then_some((person, best))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1))?;
         Some(KnownObservation {
@@ -2542,7 +2545,7 @@ mod tests {
     }
 
     #[test]
-    fn anonymous_recognition_uses_exact_stable_id_and_product_similarity() {
+    fn anonymous_recognition_uses_exact_stable_id_and_trial_similarity() {
         let id = PersonId::new("p-0123456789abcdef").unwrap();
         let snapshot = Snapshot {
             authority: binding().authority,
@@ -2575,5 +2578,25 @@ mod tests {
                 .recognize(&unit(0.0), camera(), capture, "generated-clock-1")
                 .is_none()
         );
+        // A print accepted by the old 0.363 reader must not borrow that lower
+        // bar in the larger v2 bank. Exercise the actual cosine boundary.
+        for similarity in [0.363, 0.38, 0.394_999] {
+            assert!(
+                snapshot
+                    .recognize(&unit(similarity), camera(), capture, "generated-clock-1")
+                    .is_none(),
+                "v2 recognized below its trial bar: {similarity}"
+            );
+        }
+        for similarity in [0.395, 0.396, 0.50] {
+            assert_eq!(
+                snapshot
+                    .recognize(&unit(similarity), camera(), capture, "generated-clock-1")
+                    .unwrap()
+                    .person,
+                id,
+                "v2 lost a print at its trial bar: {similarity}"
+            );
+        }
     }
 }

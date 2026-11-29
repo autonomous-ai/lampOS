@@ -973,6 +973,10 @@ match at least 0.50 and exceed every other known person's best score by at least
 0.15; only an empty competing gallery waives the margin. Comparisons promote
 stored f32 values separately, without optimistic boundary rounding.
 
+After setup, recognition against the complete v2 gallery, including imported
+identities, uses the frozen 0.395 trial threshold. It is separate from these
+0.50/0.15 enrollment verification bars; the switch-off legacy reader keeps 0.363.
+
 `who_you_are` becomes done only after the gallery's durable receipt, Voice's
 durable checkpoint and whole playback of the success line. Generic tool reports,
 legacy five-print saves, name-only timeouts and old progress cannot substitute.
