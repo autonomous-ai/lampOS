@@ -2596,10 +2596,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if let Some(open) = port.as_mut() {
             loop {
                 let asked_us = lamp_ipc::monotonic_us();
-                let dequeue_hold = permit.held();
+                let dequeue_hold = who
+                    .as_ref()
+                    .filter(|who| who.required_trial)
+                    .and_then(|_| permit.held());
                 match open.try_frame(&mut frame, budget(READ_BUDGET_US)) {
                     Ok(Some(got)) => {
-                        let retained_hold = frame_dequeue_hold(dequeue_hold, permit.held());
+                        let retained_hold = dequeue_hold
+                            .and_then(|hold| frame_dequeue_hold(Some(hold), permit.held()));
                         frames += 1;
                         frames_all += 1;
                         newest = got.bytes_used.min(frame.len());
@@ -2820,7 +2824,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         {
             latest = None;
             let frame_us = latest_us;
-            let frame_hold = latest_hold.take();
+            let required_frame_hold = latest_hold.take();
+            // Existing readers keep their original processing-time check.
+            // Only required-face setup uses the retained acquisition hold.
+            let frame_hold = permit.held();
             // With LAMP_EYES_SPEAKING_STEADY, whether the head moved at this
             // frame, judged before the look's slow work from the joint
             // reading nearest the frame's capture (on the bus's wall clock),
@@ -2932,7 +2939,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // face must not disappear from the trial's gate.
                             who.known_v2 = required.frame(&faces, &picture, full_frame.as_ref(), epoch,
                                 lamp_msgs::required_face::Capture { sequence: frames_all, at_us: frame_us },
-                                frame_hold, &who.recogniser);
+                                required_frame_hold, &who.recogniser);
                             if let Some(path) = &arguments.known_file {
                                 lamp_eyes::who::keep_required_known(path, who.known_v2.as_ref());
                             }
