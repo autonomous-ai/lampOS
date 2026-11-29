@@ -35,7 +35,7 @@
     empty:'The measurement has no eligible opportunities.',
     exposure:'The observed duration is unknown; an event count alone cannot establish a rate.',
     day:'No promotion check has been recorded for today in the source timezone.',
-    incomparable:'The lamps have different methods, test cohorts, periods or source conditions.',
+    incomparable:'The lamps do not have matching known observation periods, methods, test cohorts or source conditions.',
     ambiguous:'Different current measurements have the same latest timestamp; the producer must disambiguate them.',
     medians:'Per-lamp medians cannot be averaged. A pooled sample or histogram is needed.'
   });
@@ -85,7 +85,7 @@
     for(let index=0;index<raw.records.length;index++) {
       const value=raw.records[index];
       keys(value,['id','metric','lampId','sample','channel','measuredAt','windowStart','windowEnd','clockTrusted','complete','build','cohort','method','source','passed','opportunities','unknown','events','durationSeconds','medianMs','sampleCount','day','timezone','ageBand','workingDay']);
-      if(!token(value.id) || !byId[value.metric] || !token(value.build) || !token(value.cohort) || !methods.has(value.method))fail('invalid identity, build, cohort or method.');
+      if(!token(value.id) || typeof value.metric!=='string' || !Object.hasOwn(byId,value.metric) || !token(value.build) || !token(value.cohort) || !methods.has(value.method))fail('invalid identity, build, cohort or method.');
       if(typeof value.sample!=='boolean' || typeof value.complete!=='boolean' || typeof value.clockTrusted!=='boolean')fail('explicit sample, completion and clock flags required.');
       if(!['current','candidate'].includes(value.channel))fail('current or candidate channel required.');
       if(value.metric==='ships') { if(value.lampId!==null)fail('promotion evidence is fleet-wide.'); }
@@ -145,7 +145,11 @@
   }
   function signature(row) { return `${row.method}|${row.cohort}|${row.sample}|${row.source.kind}|${row.ageBand||''}`; }
   function comparable(rows) {
-    return new Set(rows.map(signature)).size===1 && new Set(rows.map(row=>`${row.windowStart}|${row.windowEnd}`)).size===1;
+    // Missing endpoints cannot establish a shared period. Known endpoints use
+    // instants so supported UTC spellings with zero fractions compare equally.
+    return rows.every(row=>row.windowStart!==null && row.windowEnd!==null) &&
+      new Set(rows.map(signature)).size===1 &&
+      new Set(rows.map(row=>`${Date.parse(row.windowStart)}|${Date.parse(row.windowEnd)}`)).size===1;
   }
   function combined(rows, definition, now) {
     if(!rows.length)return {value:null,reason:'no_data'};
