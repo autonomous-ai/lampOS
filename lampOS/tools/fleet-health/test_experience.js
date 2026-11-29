@@ -122,6 +122,8 @@ test('a complete nine-hour night is normalized; gaps and short windows do not pa
 test('promotion evidence is global, today-local, and respects a declared working day',()=>{
   assert.equal(row([record('ships')],'ships',{lampIds:['synthetic-other']}).value,1);
   assert.equal(row([record('ships',{events:0,workingDay:false})],'ships').status,'not_due');
+  assert.equal(row([record('ships',{events:1,workingDay:false})],'ships').status,'met');
+  assert.equal(row([record('ships',{events:0,workingDay:true})],'ships').status,'below_target');
   assert.equal(row([record('ships',{events:0,workingDay:null})],'ships').status,'measured');
   assert.equal(row([record('ships')],'ships',{now:NOW+DAY}).reason,'day');
   assert.throws(()=>valid([record('ships',{day:'2026-11-28'})]));

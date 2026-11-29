@@ -202,7 +202,7 @@
       const reportingLamps=latest.filter(row=>row.lampId!==null).length;
       const partial=definition.id!=='ships' && reportingLamps<ids.size;
       const meets=result.value!==null && target!==null && (definition.direction==='higher'?result.value>=target:result.value<=target);
-      const status=result.value===null?'no_data':stale?'stale':notDue?'not_due':calendarUnknown && !meets?'measured':target===null?'measured':!meets?'below_target':partial?'partial':'met';
+      const status=result.value===null?'no_data':stale?'stale':notDue && !meets?'not_due':calendarUnknown && !meets?'measured':target===null?'measured':!meets?'below_target':partial?'partial':'met';
       const replay=latest.some(record=>record.method===replayMethods[record.metric]);
       return {...definition,target,...result,status,stale,partial,replay,measuredAt,latest,history,previous,trend,delta,
         reasonText:result.reason?reasons[result.reason]:null,reportingLamps,

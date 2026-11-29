@@ -116,7 +116,10 @@ builds and fixed cohort IDs are explicit local metadata, not person identifiers.
 - “Ships” is global release evidence even inside a lamp view. It does not prove
   that lamp installed the release. A zero on an unknown working-day calendar is
   “Measured,” not a missed-day verdict; a known nonworking day is “Not a working
-  day.” Promotion checks from another local calendar day cannot pass today's row.
+  day” when no promotion occurred. A successful weekend promotion still meets
+  the row. The [source calendar](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7255983035)
+  uses Monday–Friday in GMT+7, promotions 07:00–21:00, and owner-supplied holiday
+  exceptions. Promotion checks from another local calendar day cannot pass today's row.
 
 ## Check the source
 

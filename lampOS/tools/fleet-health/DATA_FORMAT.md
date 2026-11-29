@@ -74,6 +74,13 @@ Promotion `day` is a calendar date in the explicit IANA `timezone`, and must mat
 the source measurement time. `workingDay` is true, false or null; no holiday or
 weekend calendar is guessed. A positive event count means successful promotions,
 not builds, workflow attempts or per-lamp installation. It is fleet-wide only.
+A successful promotion meets the row even on a declared nonworking day; zero
+on that day is **Not a working day**. The [current source calendar](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7255983035)
+is Monday–Friday in GMT+7, with promotions allowed 07:00–21:00. The product owner
+supplies public-holiday exceptions. Producers declare `workingDay` from that
+calendar; the browser still requires the explicit field and does not infer it
+from an import date, a missing promotion or the viewer's timezone. The promotion
+window is an operating rule, not evidence of a successful release.
 
 The approved recorded-lamp source also permits `offline_replay_10w_bar0.9_v1`
 for `hey_lamp` and `simple_call_detector_lines_bar0.9_v1` for `quiet`, with source
