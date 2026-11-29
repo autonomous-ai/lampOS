@@ -337,10 +337,28 @@ impl Still {
         };
         Self {
             first: Duration::from_secs(read(STILL_FIRST_ENVIRONMENT, 1..=3_600, 30)),
-            every: Duration::from_secs(read(STILL_EVERY_ENVIRONMENT, 10..=3_600, 90)),
+            every: still_every(std::env::var(STILL_EVERY_ENVIRONMENT).ok().as_deref()),
             most: u32::try_from(read(STILL_MOST_ENVIRONMENT, 1..=20, 4)).unwrap_or(4),
         }
     }
+}
+
+/// The least `EVERY` (#8977 review): at 10 s the gap from one beat to the
+/// next was the 10 s a beat waits after talk ([`TALK_OVER_US`]); over the
+/// quiet window ([`QUIET_US`]) always.
+const EVERY_LEAST_S: u64 = 20;
+const _: () = assert!(EVERY_LEAST_S * 1_000_000 > QUIET_US);
+
+/// `EVERY` ([`STILL_EVERY_ENVIRONMENT`]): seconds 1 to 3600, else 90; one
+/// under [`EVERY_LEAST_S`] is that, with a journal line.
+fn still_every(value: Option<&str>) -> Duration {
+    let every = setting(STILL_EVERY_ENVIRONMENT, value, 1..=3_600, 90);
+    if every < EVERY_LEAST_S {
+        eprintln!(
+            "lamp-voice: {STILL_EVERY_ENVIRONMENT} is under {EVERY_LEAST_S}: {EVERY_LEAST_S} instead"
+        );
+    }
+    Duration::from_secs(every.max(EVERY_LEAST_S))
 }
 
 /// A setting's `value`: a whole number in `range`, else `default`, with a
@@ -610,7 +628,17 @@ pub struct TaskNews {
     /// so the two are never said back to back. Two policy notes, or two
     /// beats (spaced by [`beat_after`]), are as before.
     progress_told: BTreeMap<(String, u64), (Instant, bool)>,
+    /// When each still beat was told, across all tasks, for
+    /// [`LAMP_BEATS_WITHIN`]: at most [`LAMP_BEATS_MOST`] in it.
+    beats_told: VecDeque<Instant>,
 }
+
+/// At most this many still beats told in any [`LAMP_BEATS_WITHIN`] across
+/// all tasks (#8977 review): one beat a quiet window is a rate, and five
+/// tasks at work would give up to twenty in six and a half minutes. A beat
+/// due past it is dropped (`lamp cap`).
+const LAMP_BEATS_MOST: usize = 4;
+const LAMP_BEATS_WITHIN: Duration = Duration::from_secs(300);
 
 /// How news first in line that has waited [`WAITS_AT_MOST`] is told
 /// (#8240).
@@ -1187,6 +1215,7 @@ impl TaskNews {
             held_said: None,
             short_said: BTreeMap::new(),
             progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         })
     }
 
@@ -1397,6 +1426,12 @@ impl TaskNews {
                 "just told",
             )
         });
+        // Nor more than a few beats in all, however many tasks work.
+        self.beats_told
+            .retain(|at| now.saturating_duration_since(*at) < LAMP_BEATS_WITHIN);
+        let capped = self.beats_told.len() >= LAMP_BEATS_MOST;
+        self.waiting
+            .retain(|news| news.kept(!capped || news.beat().is_none(), "lamp cap"));
         if self.waiting.iter().any(|news| news.progress.is_some())
             && let Ok(status) = self.status.try_lock()
         {
@@ -1499,6 +1534,7 @@ impl TaskNews {
             held_said: None,
             short_said: BTreeMap::new(),
             progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         (news, heard_out)
     }
@@ -1552,6 +1588,9 @@ impl TaskNews {
             return None;
         }
         news.journal_beat("told", "");
+        if news.beat().is_some() {
+            self.beats_told.push_back(Instant::now());
+        }
         if let Some(of) = news.progress.as_ref() {
             self.progress_told.insert(
                 (of.store.clone(), of.task),
@@ -2999,10 +3038,12 @@ fn beat_after(still: &Still, task: u64, n: u32) -> Duration {
 /// The beats due `now`, with when each is let go, the time since the
 /// hand-over, and whether the progress line changed since the last beat:
 /// beat `n` is due [`beat_after`] the hand-over and let go [`BEAT_LATE`]
-/// after, never told late or twice; only while the task is at work.
+/// after, never told late or twice; only while the task is at work, as a
+/// status published within [`STATUS_STALE`] (`status_age`) says.
 fn beats_due(
     still: &Still,
     status: Option<&TaskStatus>,
+    status_age: Duration,
     beats: &mut Beats,
     now: Instant,
 ) -> Vec<(ProgressOf, Instant, Duration, bool)> {
@@ -3039,6 +3080,13 @@ fn beats_due(
             );
         }
         *next = slot + 1;
+        if status_age > STATUS_STALE {
+            eprintln!(
+                "lamp-voice: task news still beat dropped: task {} b{slot}, status stale",
+                entry.task
+            );
+            continue;
+        }
         let until = *handed + beat_after(still, entry.task, slot) + BEAT_LATE.min(still.every);
         if now >= until {
             eprintln!(
@@ -3065,6 +3113,16 @@ fn beats_due(
     due
 }
 
+/// A beat falls due only while the newest `tasks/status` was published
+/// within this (#8977 review): lamp-tasks quiet, the task it last showed
+/// at work may have settled since. It publishes after each read, every
+/// 30 s in a machine's first ten minutes of a task, then every two
+/// minutes (`lamp_tasks::engine::WATCH_LATER_MS`, 120 s; checked above it
+/// in `no_beat_once_the_task_settles_or_its_news_waits_or_its_slot_passed`):
+/// above its slowest read, with room for the read itself, so a status on
+/// time is never stale.
+const STATUS_STALE: Duration = Duration::from_secs(150);
+
 /// A beat not said within this of its time is dropped, not said late: on
 /// lamp-ee17 (27 Nov) a beat held 12 s was said 4 s before its task's
 /// result, and cut. Past the 10 s a beat waits after talk
@@ -3077,12 +3135,13 @@ const _: () = assert!(BEAT_LATE.as_micros() > TALK_OVER_US as u128);
 /// answer (OpenClaw on lamp-ee17, 27 Nov: "se:** Rewrite the frequency
 /// counter to return `Result<(), MyError>` …", or plain prose such as
 /// "Here are the three laptops I found …") nor a tool's line ("running
-/// exec: command=…", never spoken): it begins with a plan ("I'll …",
-/// "I'm …", "Let me …") or a capitalised word of doing ("Searching …",
-/// "Reading …"), says no apology or failure, and has no markdown, code,
-/// tool or path marks.
+/// exec: command=…", never spoken). Only a narrow shape of doing is taken
+/// (#8977 review: "Let me know if you'd like me to book …" and "I'm happy
+/// to report …" are an answer's last sentence): a capitalised word of
+/// doing ("Searching …", "Reading …"), "I'm …ing" or "I am …ing", or "I'll",
+/// "I will" or "Let me" and a verb of [`DOING`]. Never with a digit or
+/// money, an apology or failure, or markdown, code, tool or path marks.
 fn reads_as_progress(about: &str) -> bool {
-    const PLANS: [&str; 5] = ["I'll ", "I will ", "I'm ", "I am ", "Let me "];
     // An apology or a failure reads as the answer ("I'm sorry, I couldn't
     // find …"), never as what the agent is doing.
     const FAILS: [&str; 7] = [
@@ -3094,19 +3153,64 @@ fn reads_as_progress(about: &str) -> bool {
         "unable",
         "failed",
     ];
-    let first = about.split_whitespace().next().unwrap_or_default();
-    let doing = first.chars().next().is_some_and(char::is_uppercase)
-        && first.len() > 4
-        && first.ends_with("ing")
-        && !first.ends_with("thing");
+    // A price or an amount is the answer ("book it for 999 dollars").
+    const MONEY: [&str; 9] = [
+        "dollar", "dollars", "euro", "euros", "pound", "pounds", "yen", "dong", "usd",
+    ];
     let plain = about.replace('\u{2019}', "'");
     let lower = plain.to_lowercase();
-    (doing || PLANS.iter().any(|plan| plain.starts_with(plan)))
+    let doing_word =
+        |word: &str| word.len() > 4 && word.ends_with("ing") && !word.ends_with("thing");
+    let after = |lead: &str| {
+        (plain.strip_prefix(lead))
+            .and_then(|rest| rest.split_whitespace().next())
+            .map(|word| {
+                word.trim_end_matches(|c: char| !c.is_alphabetic())
+                    .to_owned()
+            })
+    };
+    let first = plain.split_whitespace().next().unwrap_or_default();
+    let doing = (first.chars().next().is_some_and(char::is_uppercase) && doing_word(first))
+        || ["I'm ", "I am "].iter().any(|lead| {
+            after(lead)
+                .is_some_and(|word| word.chars().all(|c| c.is_lowercase()) && doing_word(&word))
+        })
+        || ["I'll ", "I will ", "Let me "]
+            .iter()
+            .any(|lead| after(lead).is_some_and(|verb| DOING.contains(&verb.as_str())));
+    doing
         && !FAILS.iter().any(|fail| lower.contains(fail))
+        && !plain.chars().any(|c| c.is_numeric() || "$€£¥".contains(c))
+        && !(lower.split(|c: char| !c.is_alphanumeric())).any(|word| MONEY.contains(&word))
         && !["`", "**", "#", "](", "\n", ":", "=", "/", "\\", "{", "exec"]
             .iter()
             .any(|mark| about.contains(mark))
 }
+
+/// The verbs of doing after "I'll", "I will" or "Let me" a beat tells
+/// ([`reads_as_progress`]): "Let me know …" is not one.
+const DOING: [&str; 20] = [
+    "search",
+    "look",
+    "check",
+    "read",
+    "compare",
+    "pull",
+    "write",
+    "gather",
+    "find",
+    "fetch",
+    "open",
+    "draft",
+    "summarise",
+    "summarize",
+    "review",
+    "collect",
+    "go",
+    "start",
+    "put",
+    "make",
+];
 
 /// Added to the progress note for a beat that tells the agent's line.
 const BEAT_ABOUT: &str = "Say it in one short sentence: what it is doing now. Do not read URLs, raw arguments or file paths, and do not say it is finished.";
@@ -3169,6 +3273,8 @@ impl ProgressReader {
         // names only those not told yet.
         let mut mentioned: BTreeMap<(String, u64), BTreeSet<Sign>> = BTreeMap::new();
         let mut beats = Beats::new();
+        // When the newest status was published, by the bus's wall clock.
+        let mut status_at_ms = 0;
         while !self.stopping.load(Ordering::Relaxed) {
             // Without the policy's decisions, the beats look as often.
             let received = match decisions.as_mut() {
@@ -3190,10 +3296,12 @@ impl ProgressReader {
                         *shared = Some(newer.clone());
                     }
                     status = Some(newer);
+                    status_at_ms = message.header.at_unix_ms;
                 }
             }
+            let status_age = Duration::from_millis(unix_ms().saturating_sub(status_at_ms));
             if let Some(still) = self.still
-                && !self.beat(&still, status.as_ref(), &mut beats)
+                && !self.beat(&still, status.as_ref(), status_age, &mut beats)
             {
                 return;
             }
@@ -3247,8 +3355,14 @@ impl ProgressReader {
     /// Offer each beat due now and not told, the agent's line and task
     /// fetched only when the line changed since the last beat (`rose`):
     /// false once nobody takes news.
-    fn beat(&self, still: &Still, status: Option<&TaskStatus>, beats: &mut Beats) -> bool {
-        for (of, until, at, rose) in beats_due(still, status, beats, Instant::now()) {
+    fn beat(
+        &self,
+        still: &Still,
+        status: Option<&TaskStatus>,
+        status_age: Duration,
+        beats: &mut Beats,
+    ) -> bool {
+        for (of, until, at, rose) in beats_due(still, status, status_age, beats, Instant::now()) {
             let (task, beat) = (of.task, of.beat.unwrap_or_default());
             let key = format!(
                 "{}:{task}:progress-{}-{}-b{beat}",
@@ -5274,6 +5388,7 @@ mod tests {
             held_said: None,
             short_said: BTreeMap::new(),
             progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         let soon = News {
             key: "s:3:progress-1".into(),
@@ -5310,6 +5425,7 @@ mod tests {
             held_said: None,
             short_said: BTreeMap::new(),
             progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         let waiting = |key: &str| News {
             key: key.into(),
@@ -5352,6 +5468,7 @@ mod tests {
             held_said: None,
             short_said: BTreeMap::new(),
             progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         assert!(news.waiting().is_none());
         let one = News {
@@ -5459,6 +5576,7 @@ mod tests {
             held_said: None,
             short_said: BTreeMap::new(),
             progress_told: BTreeMap::new(),
+            beats_told: VecDeque::new(),
         };
         (news, offer, heard)
     }
@@ -6707,7 +6825,7 @@ mod tests {
         let handed = Instant::now();
         let at = |s: u64| handed + Duration::from_secs(s);
         let due = |s: u64, beats: &mut Beats| {
-            beats_due(&still, Some(&status), beats, at(s))
+            beats_due(&still, Some(&status), Duration::ZERO, beats, at(s))
                 .into_iter()
                 .map(|(of, until, _, _)| (of.beat.unwrap(), until))
                 .collect::<Vec<_>>()
@@ -6769,10 +6887,16 @@ mod tests {
             let status = status_of(AgentState::Working, 0, working_s);
             let mut beats = Beats::new();
             let due = |s: u64, beats: &mut Beats| {
-                beats_due(&still, Some(&status), beats, seen + Duration::from_secs(s))
-                    .into_iter()
-                    .map(|(of, _, at, _)| (of.beat, at.as_secs()))
-                    .collect::<Vec<_>>()
+                beats_due(
+                    &still,
+                    Some(&status),
+                    Duration::ZERO,
+                    beats,
+                    seen + Duration::from_secs(s),
+                )
+                .into_iter()
+                .map(|(of, _, at, _)| (of.beat, at.as_secs()))
+                .collect::<Vec<_>>()
             };
             assert_eq!(due(0, &mut beats), [], "{working_s:?}");
             assert_eq!(due(29, &mut beats), [], "{working_s:?}");
@@ -6798,7 +6922,9 @@ mod tests {
             };
             let status = status_of(state, 1, None);
             let at = handed + Duration::from_secs(s);
-            for (of, _, since, _) in beats_due(&still, Some(&status), &mut beats, at) {
+            for (of, _, since, _) in
+                beats_due(&still, Some(&status), Duration::ZERO, &mut beats, at)
+            {
                 told.push((of.beat.unwrap(), since.as_secs()));
             }
         }
@@ -6811,7 +6937,7 @@ mod tests {
         // Gone from `tasks/status`: forgotten.
         let mut gone = status_of(AgentState::Working, 1, None);
         gone.tasks.clear();
-        assert!(beats_due(&still, Some(&gone), &mut beats, handed).is_empty());
+        assert!(beats_due(&still, Some(&gone), Duration::ZERO, &mut beats, handed).is_empty());
         assert!(beats.is_empty());
     }
 
@@ -6824,10 +6950,30 @@ mod tests {
         let mut beats = Beats::new();
         let now = Instant::now();
         let working = status_of(AgentState::Working, 1, Some(0));
-        assert!(beats_due(&still, Some(&working), &mut beats, now).is_empty());
+        assert!(beats_due(&still, Some(&working), Duration::ZERO, &mut beats, now).is_empty());
         let idle = status_of(AgentState::Idle, 1, Some(0));
         let later = now + Duration::from_secs(40);
-        assert!(beats_due(&still, Some(&idle), &mut beats, later).is_empty());
+        assert!(beats_due(&still, Some(&idle), Duration::ZERO, &mut beats, later).is_empty());
+        // #8977 review: lamp-tasks quiet past [`STATUS_STALE`] while the
+        // task reads at work: its beat due is dropped, not told later.
+        let mut stale = Beats::new();
+        let mut stale_at = |age: u64, at: u64| {
+            beats_due(
+                &still,
+                Some(&working),
+                Duration::from_secs(age),
+                &mut stale,
+                now + Duration::from_secs(at),
+            )
+        };
+        assert!(stale_at(0, 0).is_empty());
+        assert!(
+            STATUS_STALE.as_millis() > u128::from(lamp_tasks::engine::WATCH_LATER_MS),
+            "above lamp-tasks' slowest publish"
+        );
+        assert!(stale_at(151, 31).is_empty(), "b0 dropped, status stale");
+        assert!(stale_at(0, 32).is_empty(), "b0 never told late");
+        assert_eq!(stale_at(149, 121).len(), 1, "b1, the status 149 s old");
         assert_eq!(beats.len(), 1, "kept while the task is listed");
         let beat = |until: Instant| News {
             key: "s1:2:progress-1-1-b0".into(),
@@ -6951,6 +7097,60 @@ mod tests {
         );
     }
 
+    /// #8977 review: at most [`LAMP_BEATS_MOST`] beats told in any
+    /// [`LAMP_BEATS_WITHIN`] across all tasks; one more due is dropped
+    /// (`lamp cap`), a policy note kept; once the oldest is past the
+    /// window, a beat is told again.
+    #[test]
+    fn beats_are_capped_a_lamp_in_five_minutes_across_tasks() {
+        let line = |task: u64, beat: Option<u32>| News {
+            key: format!(
+                "s1:{task}:progress-1-1{}",
+                beat.map_or(String::new(), |beat| format!("-b{beat}"))
+            ),
+            note: "(progress)".into(),
+            until: Some(Instant::now() + Duration::from_secs(60)),
+            progress: Some(ProgressOf {
+                store: "s1".into(),
+                task,
+                change: 1,
+                run: 1,
+                beat,
+            }),
+            finished: None,
+            also: Vec::new(),
+            short: None,
+        };
+        let mut working = status_of(AgentState::Working, 1, Some(0));
+        let entry = working.tasks[0].clone();
+        working.tasks = (2..=7)
+            .map(|task| lamp_msgs::TaskProgress {
+                task,
+                ..entry.clone()
+            })
+            .collect();
+        let beats: Vec<News> = (2..=6).map(|task| line(task, Some(0))).collect();
+        let (mut news, _) = TaskNews::all_waiting_for_test(beats, Duration::ZERO);
+        *news.status.lock().unwrap() = Some(working);
+        // Each told a quiet window apart: the cross-task window is over.
+        let mut told = Vec::new();
+        while news.waiting().is_some() {
+            told.extend(news.tell().map(|news| news.task().unwrap()));
+            for (at, _) in news.progress_told.values_mut() {
+                *at -= Duration::from_micros(QUIET_US);
+            }
+        }
+        assert_eq!(told, [2, 3, 4, 5], "task 6's beat dropped, lamp cap");
+        // A policy note is no beat: kept.
+        news.waiting.push_back(line(7, None));
+        assert_eq!(news.waiting().and_then(News::task), Some(7));
+        news.waiting.clear();
+        // The oldest past the window: a beat is told again.
+        news.beats_told[0] -= LAMP_BEATS_WITHIN;
+        news.waiting.push_back(line(7, Some(1)));
+        assert_eq!(news.waiting().and_then(News::task), Some(7));
+    }
+
     /// A beat waits for the talk to be over (`talk_over`, 10 s), as the
     /// coordinator asks it, then for someone there (#8783): with no face
     /// in view, that is the speakers, heard within 15 s. Told 10 s after
@@ -6994,10 +7194,15 @@ mod tests {
         for bad in ["0", "x", "-1", "", "3601", "1.5"] {
             assert_eq!(first(Some(bad)), 30, "{bad}");
         }
+        // `EVERY` above the quiet window (#8977 review): under 20 s is 20.
+        let every = |value| still_every(value).as_secs();
         assert_eq!(
-            setting(STILL_EVERY_ENVIRONMENT, Some("9"), 10..=3_600, 60),
-            60
+            (every(None), every(Some("45")), every(Some("x"))),
+            (90, 45, 90)
         );
+        for under in ["1", "10", "15", "19", "20"] {
+            assert_eq!(every(Some(under)), 20, "{under}");
+        }
         assert_eq!(setting(STILL_MOST_ENVIRONMENT, Some("6"), 1..=20, 4), 6);
         assert_eq!(setting(STILL_MOST_ENVIRONMENT, Some("21"), 1..=20, 4), 4);
         assert_eq!(
@@ -7049,7 +7254,10 @@ mod tests {
                 let settled = scene.settles.is_some_and(|at| t >= at);
                 let changes =
                     u32::try_from(scene.changes.iter().filter(|at| **at <= t).count()).unwrap();
-                let about = format!("Comparing laptop {changes} for battery and weight");
+                let about = format!(
+                    "Comparing the {} laptop for battery and weight",
+                    ["first", "second", "third", "fourth"][usize::try_from(changes).unwrap()]
+                );
                 let status = status_of(
                     if settled {
                         AgentState::Idle
@@ -7065,6 +7273,7 @@ mod tests {
                 for (of, until, at, rose) in beats_due(
                     &still,
                     Some(&status),
+                    Duration::ZERO,
                     &mut beats,
                     base + Duration::from_secs(t),
                 ) {
@@ -7195,6 +7404,18 @@ mod tests {
             "Running exec: command=curl https://example.com/reviews",
             "Ran exec with command=grep -r laptop",
             "Reading /home/orangepi/notes.txt",
+            // An answer's last sentence (#8977 review): only a narrow
+            // shape of doing, never a digit or money.
+            "Let me know if you'd like me to book the Dell XPS 13 for 999 dollars.",
+            "I'm happy to report the MacBook Air is the best pick.",
+            "I hope this helps you choose between them.",
+            "I've found three laptops that fit the budget.",
+            "I recommend the MacBook Air for its battery.",
+            "I'm glad I could help with that.",
+            "I'll be happy to book it for you.",
+            "Searching for the cheapest one at 999",
+            "Comparing prices in euros across the shops",
+            "Checking which one costs \u{a3}800",
         ] {
             assert_eq!(kind(answer), None, "{answer:?}");
         }
@@ -7202,8 +7423,12 @@ mod tests {
             "Running the tests after fixing the parser",
             "I'll write this as a file so it is easy to read",
             "I'll pull from reviewer roundups and manufacturer specs",
-            "Searching reviews of laptops under a thousand dollars",
+            // Without money now (#8977 review): "under a thousand dollars"
+            // is an answer's shape.
+            "Searching reviews of budget laptops",
             "I'm comparing battery life across the three",
+            "I am reading the manufacturer specs",
+            "Let me check the latest reviews first",
         ] {
             assert_eq!(kind(doing), Some(doing.chars().count()), "{doing:?}");
         }
@@ -7250,7 +7475,7 @@ mod tests {
         let mut beats = Beats::new();
         let handed = Instant::now() - Duration::from_secs(31);
         beats.insert(("s1".into(), 1, 2), (handed, 0, 0));
-        assert!(reader.beat(&still(), Some(&status), &mut beats));
+        assert!(reader.beat(&still(), Some(&status), Duration::ZERO, &mut beats));
         let beat = offered.try_recv().expect("beat 0 offered");
         let (mut news, _) = TaskNews::all_waiting_for_test(vec![beat], Duration::ZERO);
         *news.status.lock().unwrap() = Some(status);

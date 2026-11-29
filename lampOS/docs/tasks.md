@@ -10724,7 +10724,10 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   task's number (0, 3 or 6 s by default), so two tasks' beats seldom fall
   together. At most `MOST` beats a task:
   `LAMP_PROGRESS_STILL_FIRST_S` (30, 1 to 3600),
-  `LAMP_PROGRESS_STILL_EVERY_S` (90, 10 to 3600) and
+  `LAMP_PROGRESS_STILL_EVERY_S` (90, 1 to 3600, and at least 20:
+  `EVERY_LEAST_S`, a value under it is 20 with a journal line, so the gap
+  is always over the 15 s quiet window and never the 10 s a beat waits
+  after talk; #8977 review) and
   `LAMP_PROGRESS_STILL_MOST` (4, 1 to 20); a value out of range or not a
   whole number is its default, with a journal line. A beat not said within
   15 s of its time (`BEAT_LATE`, or `EVERY` if shorter; 10 s until 28 Nov,
@@ -10742,9 +10745,18 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   it was first seen, for beat 0), `get_progress` gives a line of the
   agent still working, of the status's store and run, and `get_task` the
   task of that store (#8977 review: a reply of another store or run, a
-  reused task id after lamp-tasks restarted, gives no words), and the line reads as what it is doing (`reads_as_progress`:
-  it begins with a plan, "I'll", "I will", "I'm", "I am" or "Let me", or
-  a capitalised word of doing such as "Searching" or "Reading", says no
+  reused task id after lamp-tasks restarted, gives no words), and the line reads as what it is doing
+  (`reads_as_progress`, a narrow shape only since the #8977 review: it
+  begins with a capitalised word of doing such as "Searching" or
+  "Reading" (not "…thing"), with "I'm" or "I am" and a word of doing
+  ("I'm comparing …"), or with "I'll", "I will" or "Let me" and a verb of
+  `DOING`: search, look, check, read, compare, pull, write, gather, find,
+  fetch, open, draft, summarise, summarize, review, collect, go, start,
+  put, make; so "Let me know …", "I'm happy …", "I hope …", "I've found
+  …" and "I recommend …" are not), has no digit and no money ("$", "€",
+  "£", "¥", "dollar(s)", "euro(s)", "pound(s)", "yen", "dong", "usd":
+  "Let me know if you'd like me to book the Dell XPS 13 for 999 dollars."
+  is an answer's last sentence), says no
   apology or failure ("sorry", "couldn't", "could not", "can't",
   "cannot", "unable", "failed"), and has no backticks, `**`, `#`, links, new lines, `:`, `=`, `/`, `\`, `{` or
   "exec"), the beat is the progress note (`note_progress`, Task news'
@@ -10784,6 +10796,21 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   10 s after it in the same words. One "still on it" line a window is
   enough for a lamp that should seem alive, not report on each task; the
   other task's later beats still come when they fall apart.
+- **At most 4 a lamp in 5 minutes.** One beat a quiet window is a rate,
+  not a count: five tasks at work could give up to twenty in six and a
+  half minutes. So at most `LAMP_BEATS_MOST` (4) beats are told in any
+  `LAMP_BEATS_WITHIN` (300 s) across all tasks; a beat waiting past it is
+  dropped (`dropped: ..., lamp cap`). A policy note is not counted, and
+  is not let go for it (#8977 review).
+- **Not on a stale status.** A beat falls due only while the newest
+  `tasks/status` was published (the bus's `at_unix_ms`) within 150 s
+  (`STATUS_STALE`): lamp-tasks quiet while a task reads working, it may
+  have settled since, so the beat due is dropped (`dropped: ..., status
+  stale`), its slot spent, never told late (#8977 review). lamp-tasks
+  publishes after each read: every 30 s in a machine's first ten minutes
+  of a task, every two minutes after (`WATCH_LATER_MS`); 150 s is above
+  that slowest interval with room for the read, checked in a unit test,
+  so a status on time is never stale.
 - **Stops** once the task is not at work on `tasks/status` (finished,
   stopped, asking, gone) or its own news waits: a beat queued then is
   withdrawn. A change of the progress line does not withdraw a beat.
@@ -10796,14 +10823,17 @@ exactly: words other than `on` and `still` (`on,off`) turn nothing on.
   `... told: task N bK`; `... dropped: task N bK, slot passed` (not said
   within `BEAT_LATE` of its time, or a slot past before it was looked at),
   `, task settled` (not at work, moved off `tasks/status`, or its own news
-  waits) or `, just told` (a line of its task's progress, or another
-  task's beat, told within 15 s).
+  waits), `, just told` (a line of its task's progress, or another
+  task's beat, told within 15 s), `, lamp cap` (4 beats told in the last
+  5 minutes) or `, status stale` (the newest `tasks/status` over 150 s
+  old).
 
 Shown in `task_news::tests` (`beats_come_at_first_then_every_at_most_most_in_other_words`,
 `a_beat_counts_from_when_the_task_is_first_seen_at_work`,
 `a_task_back_at_work_after_asking_keeps_its_count_and_clock`,
 `no_beat_once_the_task_settles_or_its_news_waits_or_its_slot_passed`,
 `a_tasks_progress_is_told_once_a_quiet_window`,
+`beats_are_capped_a_lamp_in_five_minutes_across_tasks`,
 `the_beats_settings_parse_and_bad_values_fall_back`, `beat_timelines`,
 `an_agent_line_like_answer_text_is_no_news`), on a bus in
 `still_alone_beats_a_task_at_work_at_most_most_times_with_no_decision`

@@ -479,8 +479,8 @@ Environment=LAMP_TASKS_NEEDS=/usr/local/bin/harness
 Environment=LAMP_TASK_NEWS=skill
 # LAMP_PROGRESS_NEWS=still: during a long task, a short "still working" line (what the agent does, else fixed)
 # at 30 s after the hand-over, then after gaps of about 90, 120 and 150 s, at most 4, only after 10 s with nobody
-# heard and no turn, someone there;
-# none once the task settles.
+# heard and no turn, someone there; at most 4 a lamp in any 5 min across tasks; EVERY at least 20 s;
+# none once the task settles or tasks/status is over 150 s old.
 # Not the Policy's progress (`on`, off in the product). Its row in docs/switches.md; its settings, at their defaults:
 Environment=LAMP_PROGRESS_NEWS=still
 #Environment=LAMP_PROGRESS_STILL_FIRST_S=30

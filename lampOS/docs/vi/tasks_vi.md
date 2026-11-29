@@ -5554,7 +5554,10 @@ hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` 
   thêm 0, 1 hoặc 2 phần ba mươi `EVERY` theo số của việc (0, 3 hoặc 6 s theo
   mặc định), nên nhịp của hai việc ít khi trùng nhau. Nhiều nhất `MOST` nhịp
   mỗi việc: `LAMP_PROGRESS_STILL_FIRST_S` (30, 1 đến 3600),
-  `LAMP_PROGRESS_STILL_EVERY_S` (90, 10 đến 3600), `LAMP_PROGRESS_STILL_MOST`
+  `LAMP_PROGRESS_STILL_EVERY_S` (90, 1 đến 3600, và ít nhất 20:
+  `EVERY_LEAST_S`, giá trị dưới đó thành 20 kèm một dòng nhật ký, để khoảng
+  cách luôn dài hơn cửa sổ yên lặng 15 s và không bao giờ bằng 10 s một nhịp
+  chờ sau khi nói chuyện; review #8977), `LAMP_PROGRESS_STILL_MOST`
   (4, 1 đến 20); giá trị ngoài khoảng hay không phải số nguyên thì dùng mặc
   định, có một dòng nhật ký. Nhịp không được nói trong 15 s sau thời điểm của
   nó (`BEAT_LATE`, hoặc `EVERY` nếu ngắn hơn; 10 s cho đến 28/11, khi trên
@@ -5572,9 +5575,18 @@ hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` 
   đầu, với nhịp 0), `get_progress` cho một dòng của agent vẫn đang làm, của
   đúng store và run của status, và `get_task` cho việc của store đó (review
   #8977: một câu trả lời của store hay run khác, một id việc dùng lại sau khi
-  lamp-tasks khởi động lại, không cho lời nào), và dòng đó đọc như việc nó đang làm (`reads_as_progress`: bắt đầu bằng một dự định,
-  "I'll", "I will", "I'm", "I am" hay "Let me", hoặc một từ chỉ việc đang làm
-  viết hoa như "Searching" hay "Reading", không xin lỗi hay báo thất bại
+  lamp-tasks khởi động lại, không cho lời nào), và dòng đó đọc như việc nó
+  đang làm (`reads_as_progress`, chỉ một dạng hẹp từ review #8977: bắt đầu
+  bằng một từ chỉ việc đang làm viết hoa như "Searching" hay "Reading"
+  (không phải "…thing"), bằng "I'm" hay "I am" và một từ đang làm ("I'm
+  comparing …"), hoặc bằng "I'll", "I will" hay "Let me" và một động từ
+  trong `DOING`: search, look, check, read, compare, pull, write, gather,
+  find, fetch, open, draft, summarise, summarize, review, collect, go,
+  start, put, make; nên "Let me know …", "I'm happy …", "I hope …", "I've
+  found …" và "I recommend …" thì không), không có chữ số và không có tiền
+  ("$", "€", "£", "¥", "dollar(s)", "euro(s)", "pound(s)", "yen", "dong",
+  "usd": "Let me know if you'd like me to book the Dell XPS 13 for 999
+  dollars." là câu cuối của một câu trả lời), không xin lỗi hay báo thất bại
   ("sorry", "couldn't", "could not", "can't", "cannot", "unable",
   "failed"), và không có backtick, `**`, `#`,
   liên kết, xuống dòng, `:`, `=`, `/`, `\`, `{` hay "exec"), nhịp là ghi chú
@@ -5612,6 +5624,21 @@ hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` 
   lời 10 s sau. Mỗi cửa sổ một câu "vẫn đang làm" là đủ cho một chiếc đèn
   trông như vật sống, không báo cáo từng việc; các nhịp sau của việc kia
   vẫn đến khi chúng cách xa nhau.
+- **Nhiều nhất 4 nhịp mỗi đèn trong 5 phút.** Một nhịp mỗi cửa sổ yên lặng
+  là một tốc độ, không phải một giới hạn số: năm việc cùng làm có thể cho
+  tới hai mươi nhịp trong sáu phút rưỡi. Nên nhiều nhất `LAMP_BEATS_MOST`
+  (4) nhịp được nói trong bất kỳ `LAMP_BEATS_WITHIN` (300 s) nào, tính mọi
+  việc; nhịp đang chờ vượt quá thì bị bỏ (`dropped: ..., lamp cap`). Ghi chú
+  của Policy không được tính, và không bị bỏ vì nó (review #8977).
+- **Không theo một status cũ.** Một nhịp chỉ đến hạn khi `tasks/status` mới
+  nhất được đăng (`at_unix_ms` của bus) trong vòng 150 s (`STATUS_STALE`):
+  lamp-tasks im lặng trong khi một việc trông như đang làm thì việc đó có
+  thể đã xong, nên nhịp đến hạn bị bỏ (`dropped: ..., status stale`), chỗ
+  của nó đã dùng, không bao giờ nói muộn (review #8977). lamp-tasks đăng sau
+  mỗi lần đọc: mỗi 30 s trong mười phút đầu của một việc trên một máy, mỗi
+  hai phút sau đó (`WATCH_LATER_MS`); 150 s dài hơn khoảng chậm nhất đó, có
+  chỗ cho chính lần đọc, được kiểm tra trong một unit test, nên một status đúng
+  hạn không bao giờ bị coi là cũ.
 - **Dừng** khi việc không còn `working` trên `tasks/status` (xong, dừng,
   đang hỏi, mất) hoặc tin của chính nó đang chờ: nhịp đã xếp hàng khi đó bị
   rút lại. Dòng tiến độ đổi không rút lại một nhịp.
@@ -5619,7 +5646,9 @@ hỏi Policy: cùng luồng tiến độ đọc `tasks/status` (không có `on` 
 - **Nhật ký**, không bao giờ lời nói: `lamp-voice: task news still beat
   offered: task N bK at S s, fixed` (hoặc `, about C chars`), `... held: task
   N bK, REASON`, `... told: task N bK`, `... dropped: task N bK, slot
-  passed`, `, task settled` hoặc `, just told`.
+  passed`, `, task settled`, `, just told`, `, lamp cap` (đã nói 4 nhịp
+  trong 5 phút qua) hoặc `, status stale` (`tasks/status` mới nhất cũ hơn
+  150 s).
 
 Test và chi tiết: [tasks.md](../tasks.md#still-working-beats).
 
