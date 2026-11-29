@@ -534,7 +534,8 @@ pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
 /// last step's, by at most [`JERK`] times `limits.acceleration` a second,
 /// so it slews instead of stepping (an S-curve); a joint at rest starts from
 /// none, and one held at its speed eases its pull off (the speed cap itself
-/// still cuts sharply). Off, `pulled` is left alone and the step is as before.
+/// still cuts sharply, unless `LAMP_BODY_SCURVE` is on, where the pull eases off ahead of the cap). Off, `pulled` is left alone and the step
+/// is as before.
 pub fn follow_step(gap: f32, velocity: f32, pulled: &mut f32, limits: &Limits, step: f32) -> f32 {
     let mut pull = (FOLLOW * FOLLOW * gap - 2.0 * FOLLOW * velocity)
         .clamp(-limits.acceleration, limits.acceleration);
@@ -544,6 +545,17 @@ pub fn follow_step(gap: f32, velocity: f32, pulled: &mut f32, limits: &Limits, s
             *pulled = 0.0;
         }
         pull = pull.clamp(*pulled - slew, *pulled + slew);
+        // `LAMP_BODY_SCURVE`: the pull eases off ahead of the cap instead of being cut by it. Speeding up, the speed the joint
+        // still gains while its pull falls to nothing at the slew is `pull^2 / (2 x jerk)`: once that is more than the room
+        // left under `speed`, the pull falls by the slew. The speed then comes to the cap with no acceleration left, so
+        // neither the speed nor the acceleration has a corner there.
+        if limits.scurve && (velocity == 0.0 || pull.signum() == velocity.signum()) {
+            let room = limits.speed - velocity.abs();
+            let jerk = JERK * limits.acceleration;
+            if pull.abs() * pull.abs() / (2.0 * jerk) + pull.abs() * step >= room {
+                pull = pull.signum() * (pulled.abs() - slew).max(0.0);
+            }
+        }
     }
     let next = (velocity + pull * step).clamp(-limits.speed, limits.speed);
     if limits.energy {
