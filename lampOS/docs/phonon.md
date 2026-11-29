@@ -82,8 +82,12 @@ comes.
   time, the journal says so once. The next sentence asks Phonon again.
 - **One sentence at a time:** `lamp-phonon` makes one sentence at a time
   for every asker, the speech cache's lines (below) included. A reply's
-  piece waits for the piece before it at most 10 s
-  (`PHONON_TURN_WITHIN`), then Phonon has 1.5 s for its first sound
+  piece waits for the sentences ahead of it as long as they take at
+  Phonon's pace: 1.5 s for each one's first sound and 1 s for each started
+  12 characters of their words, at least 10 s and at most 30 s
+  (`turn_within`). Before, the wait was a fixed 10 s, and two long
+  sentences ahead of a piece outran it on a healthy Phonon, so the reply
+  ended in the lamp's voice. Then Phonon has 1.5 s for its first sound
   (`FIRST_WITHIN`, within a 2 s bound on the whole start). If either runs
   out (another asker's sentence still being made, or sound sent slowly),
   the lamp's one voice says the piece, with its own full 4 s window. Before,
@@ -285,6 +289,8 @@ it tests the voice's path as the app would use it.
   (`a_reply_from_the_services_the_worker_builds_is_said_by_phonon_when_chosen`);
   a reply's piece in another script said by the lamp's voice
   (`a_reply_piece_in_another_script_is_the_lamps_voice_never_phonons`);
+  a piece behind two long sentences waiting as long as they take
+  (`a_piece_behind_two_long_sentences_waits_for_phonon_as_long_as_they_take`);
   the speech cache's say lines and fixed lines said by Phonon, the lamp's
   voice for a line it can't say, never the voice preview
   (`say/tts_cache.rs`: `a_say_line_and_a_fixed_line_are_said_by_phonon_while_it_is_chosen`,
