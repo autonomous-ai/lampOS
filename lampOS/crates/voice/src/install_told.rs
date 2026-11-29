@@ -1457,7 +1457,9 @@ mod tests {
 
     /// Seventh's P3 on #8842: on the first route the Live session declares
     /// its functions once, so the app author's own line is never put to it:
-    /// only "<Title> is ready.", right after an answer too.
+    /// only "<Name> is ready.", right after an answer too. Sixth's P3 on
+    /// #9027: the name is the item's checked `name`, never the manifest's
+    /// title, in the line and in the note.
     #[test]
     fn on_the_first_route_only_the_name_ready_is_said() {
         let mut waits = Waits::on_the_first_route();
@@ -1466,14 +1468,16 @@ mod tests {
         let mut moment = quiet(finished + 100_000);
         moment.face = true;
         let told = waits.next(&moment).expect("at once");
-        assert_eq!(says(&told), "Gym Coach is ready.");
+        assert_eq!(says(&told), "Gym coach is ready.");
         assert!(!told.note.contains(ASKS), "{}", told.note);
+        assert!(!told.note.contains("Gym Coach"), "{}", told.note);
         waits.came(coach(finished + 100 * S, Some(ASKS)));
         let answered = finished + 200 * S;
         let mut after = quiet(answered + AFTER_ANSWER_US);
         after.answered_at_us = Some(answered);
         after.lamp_words_ended_us = Some(answered);
         let told = waits.next(&after).expect("after the answer");
-        assert_eq!(says(&told), "By the way, Gym Coach is ready.");
+        assert_eq!(says(&told), "By the way, gym coach is ready.");
+        assert!(!told.note.contains("Gym Coach"), "{}", told.note);
     }
 }
