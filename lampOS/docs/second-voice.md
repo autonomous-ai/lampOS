@@ -4367,11 +4367,13 @@ after a take-over, but now for every turn:
   nothing changed the lamp says nothing (`… words were let out before a
   schedule call the hearing rule held; the turn ends here, and nothing
   more is said`); a set held by either after a cancel of its request took
-  its one away, with no move or set run since to replace it
-  (`policy_holds::Change::cancelled_unreplaced`), ends it with
-  `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but
-  didn't set the new one.", the first builder's rulings on #9003); after a
-  move, which set its one again, it ends in silence (Reviewer-three's P2).
+  its one away, with no set run after that cancel to replace it
+  (`policy_holds::Change::cancelled_unreplaced`: each cancel judged against
+  the sets after it, so a change completed before it hides nothing), ends
+  it with `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old
+  one, but didn't set the new one.", the first builder's rulings on
+  #9003); a move, which set its own one again, replaces no other, and
+  after a move alone it ends in silence (Reviewer-three's two P2s).
   A claim of a schedule change said in the held call's own round waits for
   its calls (the claim check below). A line whose words name the
   schedule runs them, as Live's busy-room rule lets it (#1522): "Remind me
