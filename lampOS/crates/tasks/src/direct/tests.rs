@@ -939,6 +939,11 @@ fn a_cancelled_run_is_aborted(engine: Engine) {
     until("ready", || lamp.direct.is_ready());
     let run = skill_run("make-2", Duration::from_millis(300));
     let began = Instant::now();
+    // Cancelled at its deadline, once handed over: on a loaded runner the
+    // pump may not have sent it in 300 ms, and a turn never sent has no
+    // run to abort (`a_cancelled_run_is_aborted::openclaw`, #8996's full
+    // suite). The abort may come from the hand-over's own end, after the
+    // cancel: waited for.
     let ended = skill_turn(
         &lamp.direct,
         &run,
@@ -947,10 +952,12 @@ fn a_cancelled_run_is_aborted(engine: Engine) {
         "Make something slow",
         true,
         began,
-        began + run.deadline,
-        &|| false,
+        began + Duration::from_secs(60),
+        &|| began.elapsed() >= run.deadline && !lamp.fake.state().sent.is_empty(),
     );
     assert!(ended.unwrap_err().contains("deadline"));
+    until("aborted", || !lamp.fake.state().aborted.is_empty());
+    std::thread::sleep(Duration::from_millis(50));
     assert_eq!(lamp.fake.state().aborted, vec![lamp.fake.run_of(1)]);
 }
 
