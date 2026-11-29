@@ -56,6 +56,9 @@ pub mod skill_asked;
 #[path = "tools/make_skill_asked.rs"]
 pub mod make_skill_asked;
 
+#[path = "tools/walk_runtime.rs"]
+pub(crate) mod walk_runtime;
+
 #[path = "tools/schedule_whose.rs"]
 pub mod schedule_whose;
 
@@ -2123,7 +2126,18 @@ fn run_spoken_call_inner(
             return ("the agent skill's yes", ToolAnswer::plain(told), true);
         }
         let call = stop_as_heard(directory, call, request, heard);
-        let (answer, answered) = ask_with_context(directory, &call, ASK_DEADLINE, context);
+        let ticket = walk_runtime::begin(&call, request, heard, lease);
+        let (mut answer, answered) = ask_with_context(directory, &call, ASK_DEADLINE, context);
+        if spoken_scope_current(lease, request, context) {
+            walk_runtime::finish(
+                ticket,
+                &call,
+                (request, heard, lease),
+                &mut answer.told,
+                answered,
+                || spoken_scope_current(lease, request, context),
+            );
+        }
         ("the executive", answer, answered)
     } else {
         let (whom, (mut told, answered)) = run_call_with_scope(route, call, request, heard, lease);
@@ -2315,7 +2329,10 @@ fn run_call_with_scope(
         );
     }
     let deadline = ASK_DEADLINE;
-    let result = match route {
+    let walk_ticket = matches!(route, Route::Executive(_) | Route::MakeLocal(_))
+        .then(|| walk_runtime::begin(call, request, heard, lease))
+        .flatten();
+    let mut result = match route {
         Route::Memory(socket, faces, reminders, tasks) => {
             if crate::remember::is_forget(&call.name) {
                 crate::remember_speaker::forget();
@@ -2820,8 +2837,9 @@ fn run_call_with_scope(
                     args,
                 });
             let call = as_make.as_ref().unwrap_or(call);
-            let mut told =
-                crate::make_skill_local::answer(call, request, heard, lease, skills.as_deref());
+            let mut told = walk_runtime::with_make(walk_ticket.as_ref(), || {
+                crate::make_skill_local::answer(call, request, heard, lease, skills.as_deref())
+            });
             // A question about their skills that came to the made ones
             // (`LAMP_SKILL_STATE_TOLD`, #7335's row): the answer carries
             // every skill's line too. A make's is untouched; off, as before.
@@ -2927,7 +2945,18 @@ fn run_call_with_scope(
             };
             // Whom the eyes replaced goes to the rename only, never to the
             // model (Reviewer-three's P1 on #5149).
-            let (told, replaced) = crate::known_faces::run_scoped_replacing(
+            let forget_ticket = (call.name == crate::known_faces::FORGET)
+                .then(|| {
+                    onboarding
+                        .as_deref()
+                        .and_then(crate::onboarding::forget::Ticket::capture)
+                })
+                .flatten();
+            let crate::known_faces::ScopedFaceAnswer {
+                told,
+                replaced,
+                forgotten,
+            } = crate::known_faces::run_scoped_effects(
                 socket,
                 call,
                 switches,
@@ -2993,8 +3022,19 @@ fn run_call_with_scope(
                 && told.0["ok"] == true
                 && let Some(file) = onboarding
             {
-                crate::known_faces::owner_forgotten();
-                crate::onboarding::face_forgotten(file);
+                if crate::onboarding::walk_v2::on() {
+                    let current =
+                        || crate::known_faces::required_forget_scope(lease, request, person);
+                    if current() {
+                        crate::known_faces::owner_forgotten();
+                        if let (Some(ticket), Some(erased)) = (forget_ticket, forgotten) {
+                            ticket.post(file, erased, current);
+                        }
+                    }
+                } else {
+                    crate::known_faces::owner_forgotten();
+                    crate::onboarding::face_forgotten(file);
+                }
             }
             // A face saved in a line of the room's: the caller's own lines
             // before it follow them (`LAMP_MEMORY_FOLLOWS_FACE`, #2176).
@@ -3135,6 +3175,14 @@ fn run_call_with_scope(
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
     if scope_current(lease, request) {
+        walk_runtime::finish(
+            walk_ticket,
+            call,
+            (request, heard, lease),
+            &mut result.1.0,
+            result.1.1,
+            || scope_current(lease, request),
+        );
         result
     } else {
         (result.0, (unavailable(), false))

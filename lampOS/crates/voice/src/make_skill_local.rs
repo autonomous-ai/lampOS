@@ -1720,11 +1720,14 @@ fn make_with_by(
     if run_on && let Some(directory) = crate::long_make::settle(made_in) {
         let ended_ms = crate::app_make::now_unix_ms().max(now_unix_ms);
         match &made {
-            Ok(made) => crate::long_make::settled(
-                &directory,
-                Ok((made.name.as_str(), made.sha256.as_str())),
-                ended_ms,
-            ),
+            Ok(made) => {
+                crate::tools::walk_runtime::long_settled(made_in, made);
+                crate::long_make::settled(
+                    &directory,
+                    Ok((made.name.as_str(), made.sha256.as_str())),
+                    ended_ms,
+                );
+            }
             Err(Refused(why, _)) => crate::long_make::settled(
                 &directory,
                 Err(why == made_skill::AGENT_LATE_TRY),
@@ -1773,6 +1776,9 @@ fn make_with_by(
         .as_ref()
         .ok()
         .and_then(|made| made_skill::needs_link(&made.uses, linked));
+    if let Ok(made) = &made {
+        crate::tools::walk_runtime::package_kept(made_in, made);
+    }
     // `LAMP_MAKE_NO_ASKS` (the first builder, 18:41): on at once, code too,
     // a clash replaced, and one line with its undo; nothing asked.
     if let Ok(kept) = &made

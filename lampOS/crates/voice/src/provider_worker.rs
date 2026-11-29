@@ -940,6 +940,20 @@ pub enum ProviderInput {
         /// line is answered with it, no chat. Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         updating: Option<String>,
+        /// Where the walk Lamp leads by voice stands (#8871,
+        /// `onboarding::walk_v2`): its own lines for "which step?", "how
+        /// many more?" and "is setup done?", said as they are, no chat.
+        /// Absent with its switch off.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<Box<crate::onboarding::walk_v2::StateLines>>,
+    },
+    /// Trusted whole playback of the exact long-make news in this admitted
+    /// request. The provider retains the original make/person/walk binding;
+    /// this message alone cannot grant it or revive a retired request.
+    LongMakeHeard {
+        request: u64,
+        privacy_generation: u64,
+        key: String,
     },
     /// A whole request in writing, for a turn the lamp begins itself: it is
     /// a start and an end at once and carries no sound.
@@ -1012,6 +1026,7 @@ impl ProviderInput {
             | Self::Onboarding { request, .. }
             | Self::TurnOpened { request, .. }
             | Self::WalkUnderWay { request, .. }
+            | Self::LongMakeHeard { request, .. }
             | Self::WokenByName { request, .. }
             | Self::Written { request, .. }
             | Self::Reminder { request, .. } => *request,
@@ -1053,6 +1068,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::WalkUnderWay {
+                privacy_generation, ..
+            }
+            | Self::LongMakeHeard {
                 privacy_generation, ..
             }
             | Self::WokenByName {
@@ -1281,6 +1299,12 @@ pub enum ProviderOutput {
     MakesUnderWay {
         count: u32,
         within_ms: u64,
+    },
+    /// A whole-news activation/check attempt has settled. This is only a
+    /// teardown acknowledgement, not a success or step-completion receipt.
+    LongMakeFinished {
+        request: u64,
+        key: String,
     },
     /// The second route's times for `request` (19 Oct: an A/B is scored on
     /// each request's first answer audio, never a wait cue), sent once,
@@ -1661,6 +1685,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
             | ProviderOutput::MadeRunNow { .. }
             // The makes under way, whatever turn was cut (#7418).
             | ProviderOutput::MakesUnderWay { .. }
+            | ProviderOutput::LongMakeFinished { .. }
             | ProviderOutput::Ended { .. } => None,
             ProviderOutput::Transcript { request, .. } => *request,
             ProviderOutput::Started { request, .. }
@@ -5614,6 +5639,7 @@ impl ProviderIntake {
                 // air note, which counts it as told.
                 Control::AirSaid { at_us } => self.air_said = Some(at_us),
                 Control::StartCapture
+                | Control::RingHold { .. }
                 | Control::ConnectReference { .. }
                 | Control::NameGrant { .. } => {
                     return Err(io::Error::other("invalid provider command").into());
@@ -6839,6 +6865,8 @@ impl InputHandoff {
             ProviderInput::StopWords { .. } => {}
             // The second route's (#5931).
             ProviderInput::WalkUnderWay { .. } => {}
+            // The second route retains the original onboarding make binding.
+            ProviderInput::LongMakeHeard { .. } => {}
             // Onboarding's sentence (#1803): from now its words and the
             // answer to it are kept out of the thread.
             ProviderInput::CountOnly { .. } => {

@@ -2484,3 +2484,402 @@ fn the_lamps_own_name_over_a_gapped_prompt_does_not_replay_it() {
     assert_eq!(walk.kept().near_call_prompts, 1);
     assert_eq!(next_words(&mut walk, 20 * S), NEAR_MISSED);
 }
+
+/// [`play`] for Call Lamp in the walk Lamp leads by voice: any line.
+fn play_v2(walk: &mut Onboarding, now: u64, unix_ms: u64, turn: u64) -> Prompt {
+    play_v2_as(walk, now, unix_ms, turn, Delivery::Whole)
+}
+
+fn play_v2_as(
+    walk: &mut Onboarding,
+    now: u64,
+    unix_ms: u64,
+    turn: u64,
+    delivery: Delivery,
+) -> Prompt {
+    let token = offer(walk, now);
+    let words = walk.take_invitation(token, now).unwrap();
+    let boot = BootId::new([3; 16]).unwrap();
+    assert!(walk.bind_invitation(token, boot, turn));
+    walk.near_seen(Seen::Speaking {
+        at_ms: unix_ms - 2_000,
+        speaking: true,
+    });
+    set_clock(unix_ms);
+    walk.invitation_finished(boot, turn, delivery, now);
+    walk.near_seen(Seen::Speaking {
+        at_ms: unix_ms + 20,
+        speaking: false,
+    });
+    Prompt {
+        token,
+        words,
+        ended_us: now,
+        ended_ms: unix_ms,
+    }
+}
+
+fn v2_cycle(store: &Store, now: u64) -> Onboarding {
+    let mut walk = store.cycle(now);
+    walk.set_walk_v2();
+    // This isolated near-call fixture starts after required-face success. A
+    // legacy who-you-are outcome alone is intentionally reopened by migration.
+    walk.desired.walk_v2_name_decided = true;
+    walk.desired.walk_v2_face_receipt = Some(BootId::new([77; 16]).unwrap());
+    walk.desired
+        .steps
+        .entry(Step::WhoYouAre.name().into())
+        .or_insert(Kept {
+            outcome: Outcome::Done,
+            at_unix_s: 1,
+            framing: None,
+            offered_at_unix_s: None,
+            later_offers: 0,
+            ended_at_unix_ms: None,
+        });
+    walk.desired
+        .steps
+        .entry(Step::Touch.name().into())
+        .or_insert(Kept {
+            outcome: Outcome::Done,
+            at_unix_s: 1,
+            framing: None,
+            offered_at_unix_s: None,
+            later_offers: 0,
+            ended_at_unix_ms: None,
+        });
+    walk.save();
+    walk.drain_storage_for_test(now);
+    for at in [now, now + 2 * S, now + 4 * S] {
+        walk.tick(at, START_QUIET_US, true, false, face(), true);
+        walk.drain_storage_for_test(at);
+    }
+    walk
+}
+
+fn v2_call(walk: &mut Onboarding, prompt: &Prompt, after_us: u64) -> Result<u64, &'static str> {
+    let ended_us = prompt.ended_us + after_us + 400_000;
+    set_clock(prompt.ended_ms + (after_us + 400_000) / 1_000);
+    walk.near_text_call(prompt.ended_us + after_us, ended_us)
+}
+
+fn has_v2_line(notes: &[String], line: &str) -> bool {
+    notes
+        .iter()
+        .any(|note| note.strip_prefix(OWN_MARK).unwrap_or(note) == line)
+}
+
+#[test]
+fn v2_first_product_call_after_prompt_end_completes_without_calibrating() {
+    let store = Store::new(None);
+    std::fs::write(store.near_file(), b"existing calibration").unwrap();
+    let mut walk = v2_cycle(&store, S);
+    let prompt = play_v2(&mut walk, 20 * S, 1_760_000_020_000, 1);
+    assert_eq!(
+        prompt.words.strip_prefix(OWN_MARK),
+        Some(walk_v2::NEAR_FIRST)
+    );
+    // A level's own-voice tail is not product-call attribution. Neither a
+    // measured rise nor a detector hit is needed after the whole prompt.
+    walk.near_seen(Seen::level(
+        prompt.ended_ms + 100,
+        &RoomSound {
+            level_db: FLOOR,
+            floor_db: Some(FLOOR),
+            own_voice: true,
+        },
+    ));
+    assert!(v2_call(&mut walk, &prompt, 100_000).is_ok());
+    assert!(walk.desired.walk_v2_call_accepted);
+    assert!(!walk.committed.walk_v2_call_accepted);
+    assert_eq!(outcome(&walk), None);
+    assert!(v2_call(&mut walk, &prompt, 100_000).is_err(), "replay");
+    let notes = settle(&mut walk, 21 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Done));
+    assert!(has_v2_line(&notes, walk_v2::NEAR_DONE), "{notes:?}");
+    assert!(walk.kept().walk_v2_call_accepted);
+    assert!(walk.kept().near_call_tries.is_empty());
+    assert_eq!(walk.kept().sentence_prompts, 0);
+    assert_eq!(
+        std::fs::read(store.near_file()).unwrap(),
+        b"existing calibration"
+    );
+    assert!(!walk.near.writing());
+}
+
+#[test]
+fn v2_three_complete_misses_finish_later_without_resetting_the_budget() {
+    let store = Store::new(None);
+    std::fs::write(store.near_file(), b"existing calibration").unwrap();
+    let mut walk = v2_cycle(&store, S);
+    for turn in 1..=3 {
+        let at = turn * 20 * S;
+        let prompt = play_v2(&mut walk, at, 1_760_000_000_000 + at / 1_000, turn);
+        let expected = if turn == 1 {
+            walk_v2::NEAR_FIRST
+        } else {
+            walk_v2::NEAR_RETRY
+        };
+        assert_eq!(prompt.words.strip_prefix(OWN_MARK), Some(expected));
+        // Even a sure detector and a loud measured rise cannot pass v2.
+        room(&mut walk, &prompt, 2_400, 24.0);
+        name(&mut walk, &prompt, 2_000, 1.0);
+        let row = judge(&mut walk, &prompt);
+        assert_eq!(row["accepted"], false);
+        assert_eq!(row["completed_window"], true);
+    }
+    let notes = settle(&mut walk, 70 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Later));
+    assert!(has_v2_line(&notes, walk_v2::NEAR_FALLBACK), "{notes:?}");
+    assert_eq!(walk.kept().near_call_prompts, 3);
+    assert!(!walk.kept().walk_v2_call_accepted);
+    assert!(walk.kept().near_call_tries.is_empty());
+    assert_eq!(walk.kept().sentence_prompts, 0);
+    for at in [80 * S, 120 * S, 300 * S] {
+        walk.tick(at, START_QUIET_US, true, false, face(), true);
+        walk.drain_storage_for_test(at);
+        assert!(
+            walk.pending()
+                .invitations
+                .iter()
+                .all(|i| i.step != lamp_msgs::OnboardingStep::HowYouSound)
+        );
+    }
+    assert_eq!(walk.kept().near_call_prompts, 3);
+    assert_eq!(
+        std::fs::read(store.near_file()).unwrap(),
+        b"existing calibration"
+    );
+}
+
+#[test]
+fn v2_rejects_early_outside_and_overlapping_source_lines() {
+    let store = Store::new(None);
+    let mut walk = v2_cycle(&store, S);
+    let prompt = play_v2(&mut walk, 20 * S, 1_760_000_020_000, 1);
+    set_clock(prompt.ended_ms + 500);
+    assert!(
+        walk.near_text_call(prompt.ended_us - 1, prompt.ended_us + 400_000)
+            .is_err()
+    );
+    assert!(
+        walk.near_text_call(prompt.ended_us + 200_000, prompt.ended_us + 100_000)
+            .is_err()
+    );
+    assert!(v2_call(&mut walk, &prompt, 6 * S).is_err());
+    walk.near_seen(Seen::Speaking {
+        at_ms: prompt.ended_ms + 150,
+        speaking: true,
+    });
+    assert!(v2_call(&mut walk, &prompt, 100_000).is_err());
+    assert!(!walk.desired.walk_v2_call_accepted);
+    walk.invalidate_near();
+    assert!(v2_call(&mut walk, &prompt, 100_000).is_err());
+    assert!(walk.desired.near_call_tries.is_empty());
+}
+
+#[test]
+fn v2_bare_name_and_commands_are_not_strict_product_call_evidence() {
+    struct Switch;
+    impl Drop for Switch {
+        fn drop(&mut self) {
+            walk_v2::set_on_for_test(false);
+        }
+    }
+    walk_v2::set_on_for_test(true);
+    let _switch = Switch;
+    assert!(walk_v2::hey_lamp_first("Hey Lamp"));
+    for text in ["Lamp", "Hey Lamp stop", "Hey Lamp pause", "the lamp", ""] {
+        assert!(!walk_v2::hey_lamp_first(text), "{text}");
+    }
+    let store = Store::new(None);
+    let mut walk = v2_cycle(&store, S);
+    let prompt = play_v2(&mut walk, 20 * S, 1_760_000_020_000, 1);
+    name(&mut walk, &prompt, 2_000, 1.0);
+    assert_eq!(judge(&mut walk, &prompt)["accepted"], false);
+    assert!(!walk.desired.walk_v2_call_accepted);
+}
+
+#[test]
+fn v2_pause_revokes_the_old_window_without_touching_calibration() {
+    let store = Store::new(None);
+    std::fs::write(store.near_file(), b"existing calibration").unwrap();
+    let mut walk = v2_cycle(&store, S);
+    let old = play_v2(&mut walk, 20 * S, 1_760_000_020_000, 1);
+    walk.tick(20 * S + 200_000, 0, false, true, face(), true);
+    assert!(v2_call(&mut walk, &old, 100_000).is_err());
+    walk.drain_storage_for_test(21 * S);
+    assert!(!walk.kept().walk_v2_call_accepted);
+    assert_eq!(
+        std::fs::read(store.near_file()).unwrap(),
+        b"existing calibration"
+    );
+    // A resumed v2 ask again observes the app's announcement lead time.
+    for at in [30 * S, 32 * S, 34 * S] {
+        walk.tick(at, START_QUIET_US, true, false, face(), true);
+        walk.drain_storage_for_test(at);
+    }
+    let fresh = play_v2(&mut walk, 40 * S, 1_760_000_040_000, 2);
+    assert!(v2_call(&mut walk, &old, 100_000).is_err());
+    assert!(v2_call(&mut walk, &fresh, 100_000).is_ok());
+    settle(&mut walk, 41 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Done));
+    assert_eq!(
+        std::fs::read(store.near_file()).unwrap(),
+        b"existing calibration"
+    );
+}
+
+#[test]
+fn v2_miss_budget_and_old_calibration_survive_restart() {
+    let mut store = Store::new(None);
+    std::fs::write(store.near_file(), b"existing calibration").unwrap();
+    let mut walk = v2_cycle(&store, S);
+    for turn in 1..=2 {
+        let at = turn * 20 * S;
+        let prompt = play_v2(&mut walk, at, 1_760_000_000_000 + at / 1_000, turn);
+        walk.near_judge(prompt.ended_us + 7 * S + 300_000);
+        walk.drain_storage_for_test(prompt.ended_us + 8 * S);
+    }
+    assert_eq!(walk.kept().near_call_prompts, 2);
+    drop(walk);
+    store.restart();
+    let mut walk = v2_cycle(&store, 100 * S);
+    let prompt = play_v2(&mut walk, 120 * S, 1_760_000_120_000, 3);
+    assert_eq!(
+        prompt.words.strip_prefix(OWN_MARK),
+        Some(walk_v2::NEAR_RETRY)
+    );
+    assert!(
+        walk.near_text_call(20 * S + 100_000, 20 * S + 500_000)
+            .is_err()
+    );
+    judge(&mut walk, &prompt);
+    settle(&mut walk, 130 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Later));
+    assert_eq!(walk.kept().near_call_prompts, 3);
+    assert_eq!(
+        std::fs::read(store.near_file()).unwrap(),
+        b"existing calibration"
+    );
+}
+
+#[test]
+fn v2_accepted_progress_restores_without_another_call_or_bar_write() {
+    let mut store = Store::new(None);
+    std::fs::write(store.near_file(), b"existing calibration").unwrap();
+    let mut walk = v2_cycle(&store, S);
+    let prompt = play_v2(&mut walk, 20 * S, 1_760_000_020_000, 1);
+    assert!(v2_call(&mut walk, &prompt, 100_000).is_ok());
+    walk.drain_storage_for_test(21 * S);
+    assert!(walk.kept().walk_v2_call_accepted);
+    assert_eq!(outcome(&walk), None);
+    drop(walk);
+    store.restart();
+    let mut walk = v2_cycle(&store, 100 * S);
+    // The resumed owner's first pass at each new time may only submit its
+    // asynchronous mailbox read. Poll the settled owner again without opening
+    // another read interval; no new call or invitation is supplied here.
+    settle(&mut walk, 104 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Done));
+    assert_eq!(walk.kept().near_call_prompts, 1);
+    assert!(walk.kept().near_call_tries.is_empty());
+    assert_eq!(
+        std::fs::read(store.near_file()).unwrap(),
+        b"existing calibration"
+    );
+}
+
+#[test]
+fn v2_incomplete_playback_has_one_durable_replacement_not_a_completed_window() {
+    for delivery in [Delivery::Cut, Delivery::Gapped, Delivery::Unsaid] {
+        let mut store = Store::new(None);
+        std::fs::write(store.near_file(), b"existing calibration").unwrap();
+        let mut walk = v2_cycle(&store, S);
+        let prompt = play_v2_as(&mut walk, 20 * S, 1_760_000_020_000, 1, delivery);
+        assert!(v2_call(&mut walk, &prompt, 100_000).is_err());
+        walk.drain_storage_for_test(21 * S);
+        assert_eq!(walk.kept().near_call_prompts, 0);
+        assert!(walk.kept().near_call_given_back);
+        let row = walk
+            .take_records()
+            .into_iter()
+            .find(|r| r["kind"] == "onboarding_near_try")
+            .unwrap();
+        assert_eq!(row["completed_window"], false);
+        assert_eq!(row["offered_again"], true);
+        drop(walk);
+        store.restart();
+        let mut walk = v2_cycle(&store, 100 * S);
+        play_v2_as(&mut walk, 120 * S, 1_760_000_120_000, 2, delivery);
+        let notes = settle(&mut walk, 121 * S);
+        assert_eq!(outcome(&walk), Some(Outcome::NotAvailable));
+        assert!(has_v2_line(&notes, walk_v2::NEAR_FALLBACK), "{notes:?}");
+        assert!(!walk.kept().walk_v2_call_accepted);
+        assert_eq!(
+            std::fs::read(store.near_file()).unwrap(),
+            b"existing calibration"
+        );
+    }
+}
+
+#[test]
+fn v2_success_waits_for_its_progress_ack_without_blocking_the_loop() {
+    let armed = Arc::new(AtomicBool::new(false));
+    let gate = armed.clone();
+    let (entered, seen) = mpsc::sync_channel(1);
+    let (release, wait) = mpsc::sync_channel(1);
+    let store = Store::new(Some(Box::new(move |_| {
+        if gate.swap(false, Ordering::SeqCst) {
+            let _ = entered.try_send(());
+            wait.recv().map_err(io::Error::other)?;
+        }
+        Ok(())
+    })));
+    let release = Release(Some(release));
+    std::fs::write(store.near_file(), b"existing calibration").unwrap();
+    let mut walk = v2_cycle(&store, S);
+    let prompt = play_v2(&mut walk, 20 * S, 1_760_000_020_000, 1);
+    walk.drain_storage_for_test(prompt.ended_us + 50_000);
+    armed.store(true, Ordering::SeqCst);
+    assert!(v2_call(&mut walk, &prompt, 100_000).is_ok());
+    walk.tick(21 * S, START_QUIET_US, true, false, face(), true);
+    seen.recv_timeout(Duration::from_secs(2)).unwrap();
+    let started = Instant::now();
+    for offset in 0..100 {
+        walk.tick(
+            21 * S + offset * 1_000,
+            START_QUIET_US,
+            true,
+            false,
+            face(),
+            true,
+        );
+    }
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(outcome(&walk), None);
+    assert!(!walk.committed.walk_v2_call_accepted);
+    assert!(walk.owed.is_none());
+    assert_eq!(
+        std::fs::read(store.near_file()).unwrap(),
+        b"existing calibration"
+    );
+    drop(release);
+    let notes = settle(&mut walk, 22 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Done));
+    assert!(has_v2_line(&notes, walk_v2::NEAR_DONE), "{notes:?}");
+}
+
+#[test]
+fn switch_off_keeps_legacy_detector_call_behavior() {
+    let store = Store::new(None);
+    let mut walk = store.teaching(S);
+    let prompt = play(&mut walk, 20 * S, 1_760_000_020_000, 1);
+    room(&mut walk, &prompt, 2_400, 24.0);
+    name(&mut walk, &prompt, 2_000, 1.0);
+    assert_eq!(judge(&mut walk, &prompt)["accepted"], true);
+    settle(&mut walk, 30 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Done));
+    assert!(!walk.kept().walk_v2_call_accepted);
+    assert_eq!(walk.kept().near_call_tries.len(), 1);
+}

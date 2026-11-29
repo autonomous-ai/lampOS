@@ -23,6 +23,7 @@ pub mod caller;
 pub mod camera_authority;
 mod clock;
 pub mod log_relay;
+pub mod private_store;
 mod wait;
 pub use clock::clock_synced;
 pub use wait::readable;

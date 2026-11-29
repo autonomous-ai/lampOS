@@ -1979,6 +1979,10 @@ fn worker_command(
             role,
             var(crate::ring_update::ENVIRONMENT).as_deref(),
         ))
+        .envs(ring_capture_barrier_worker_environment(
+            role,
+            var(crate::onboarding::walk_v2::ENVIRONMENT).as_deref(),
+        ))
         .envs(rest_through_sounds_worker_environment(
             role,
             var(crate::second_provider::REST_THROUGH_SOUNDS_ENVIRONMENT).as_deref(),
@@ -3505,6 +3509,9 @@ fn second_route_worker_environment(
         // A skill made by this worker's own chat (Fourteen's proposal on #4710),
         // the only maker since 3 Nov.
         crate::made_skill::ENVIRONMENT,
+        // The walk Lamp leads by voice (#8871): its order and its try and
+        // make evidence are the worker's too.
+        crate::onboarding::walk_v2::ENVIRONMENT,
         // A recurring thing for the lamp to do told a skill, and listening
         // for a make's words (lamp-9adf, 17 Nov).
         crate::skill_recurring::ENVIRONMENT,
@@ -3707,6 +3714,17 @@ fn ring_update_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::ring_update::ENVIRONMENT, "on"))
+}
+
+// The same default-off walk switch reaches the ring as exact `on` only.
+// A fresh or restarted physical writer then stays blank until the owner's
+// first explicit hold/release handshake, before ordinary authority can paint.
+fn ring_capture_barrier_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "ring" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::onboarding::walk_v2::ENVIRONMENT, "on"))
 }
 
 // Resting through sounds at night (#1672, #4285), the same narrow way: the
@@ -3950,6 +3968,7 @@ mod tests {
             crate::untied_going_on::GRACE_ENVIRONMENT,
             crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT,
             crate::made_skill::ENVIRONMENT,
+            crate::onboarding::walk_v2::ENVIRONMENT,
             crate::skill_recurring::ENVIRONMENT,
             crate::second_provider::net::key_terms::SKILL_ENVIRONMENT,
             crate::make_skill_agent::ENVIRONMENT,
@@ -4451,6 +4470,52 @@ mod tests {
                     output.stdout,
                     expected.as_bytes(),
                     "role {role}, value {value:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ring_capture_barrier_passes_only_exact_on_to_the_actual_worker_command() {
+        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+
+        let boot = new_boot().unwrap();
+        let name = crate::onboarding::walk_v2::ENVIRONMENT;
+        for value in [
+            None,
+            Some(OsString::from("on")),
+            Some(OsString::from("off")),
+            Some(OsString::from("ON")),
+            Some(OsString::from("true")),
+            Some(OsString::from("1")),
+            Some(OsString::from("on ")),
+            Some(OsString::from("")),
+            Some(OsString::from_vec(vec![0xff])),
+        ] {
+            let expected = (value.as_deref() == Some(std::ffi::OsStr::new("on")))
+                .then_some(std::ffi::OsStr::new("on"));
+            let command = worker_command(
+                Path::new("/bin/true"),
+                Path::new("/run/lampos-voice"),
+                "ring",
+                (boot, boot),
+                &[],
+                |asked| (asked == name).then(|| value.clone()).flatten(),
+            );
+            let got = command
+                .get_envs()
+                .find(|(key, _)| *key == name)
+                .and_then(|(_, value)| value);
+            assert_eq!(got, expected);
+            for role in [
+                "provider", "second", "capture", "speaker", "denoise", "echo", "camera", "privacy",
+                "unknown",
+            ] {
+                // Existing provider/second propagation is independently
+                // unchanged; this new helper grants no additional role.
+                assert_eq!(
+                    ring_capture_barrier_worker_environment(role, value.as_deref()),
+                    None
                 );
             }
         }
@@ -5321,6 +5386,7 @@ mod tests {
                     || name == crate::untied_going_on::GRACE_ENVIRONMENT
                     || name == crate::untied_going_on::CALLER_SPEAKING_ENVIRONMENT
                     || name == crate::made_skill::ENVIRONMENT
+                    || name == crate::onboarding::walk_v2::ENVIRONMENT
                     || name == crate::skill_recurring::ENVIRONMENT
                     || name == crate::second_provider::net::key_terms::SKILL_ENVIRONMENT
                     || name == crate::make_skill_agent::ENVIRONMENT
@@ -5654,6 +5720,7 @@ mod tests {
                     "LAMP_NO_FACE_FOLLOW_UP_BY_VOICE=on",
                     "LAMP_NO_WORDS_AGAIN=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
+                    "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_ONE_REPLY_WINDOW=on",
@@ -5783,6 +5850,7 @@ mod tests {
                 vec![
                     "LAMP_DID_RING=on",
                     "LAMP_NIGHT_ASLEEP_FACE=on",
+                    "LAMP_ONBOARDING_WALK_V2=on",
                     "LAMP_RING_UPDATE=on",
                     "LAMP_SHUTDOWN=on",
                     "LAMP_UNPLUG=on",

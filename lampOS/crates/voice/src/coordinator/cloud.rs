@@ -235,6 +235,7 @@ impl CloudRequest {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::WalkUnderWay { .. }
+            | ProviderInput::LongMakeHeard { .. }
             | ProviderInput::WokenByName { .. } => {}
             ProviderInput::Written { .. } | ProviderInput::Reminder { .. } => {
                 self.start_submitted = true;
