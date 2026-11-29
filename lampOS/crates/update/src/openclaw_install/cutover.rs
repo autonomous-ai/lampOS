@@ -8,11 +8,19 @@ use std::time::Instant;
 const SWITCH_LOCK: &str = "openclaw-switch.lock";
 const LISTEN_WITHIN: Duration = Duration::from_secs(180);
 
+#[derive(PartialEq, Eq)]
+enum OnUnknown {
+    TryRunning,
+    ResumeAfterStop,
+    WaitForSelection,
+}
+
 pub(super) struct Cutover<'a> {
     root: &'a Path,
+    read_selection: &'a mut dyn FnMut() -> Gateway,
     pub(super) previous: bool,
     pub(super) accepted: bool,
-    resume_on_unknown: bool,
+    on_unknown: OnUnknown,
     stopped_at: Option<Instant>,
     gate: Option<fs::File>,
     handoff: Option<fs::File>,
@@ -24,7 +32,7 @@ pub(super) struct Cutover<'a> {
 }
 
 impl<'a> Cutover<'a> {
-    pub(super) fn new(root: &'a Path) -> Self {
+    pub(super) fn new(root: &'a Path, read_selection: &'a mut dyn FnMut() -> Gateway) -> Self {
         // A previous package can have a different layout or lockfile.
         let previous = on(root, NODE).is_file()
             && (on(root, OPENCLAW).is_file() || on(root, PREFIX).join("bin/openclaw").is_file())
@@ -32,9 +40,10 @@ impl<'a> Cutover<'a> {
             && on(root, WRAPPER).is_file();
         Self {
             root,
+            read_selection,
             previous,
             accepted: false,
-            resume_on_unknown: false,
+            on_unknown: OnUnknown::TryRunning,
             stopped_at: None,
             gate: None,
             handoff: None,
@@ -44,6 +53,16 @@ impl<'a> Cutover<'a> {
             displaced_home: false,
             old_scripts: Vec::new(),
         }
+    }
+
+    /// Every installer read, including verification and rollback, observes an
+    /// explicit switch away. A later missing reply cannot undo that decision.
+    pub(super) fn selection(&mut self) -> Gateway {
+        let selection = (self.read_selection)();
+        if selection == Gateway::NotWanted {
+            self.on_unknown = OnUnknown::WaitForSelection;
+        }
+        selection
     }
 
     pub(super) fn keep_entry_points(&self, run: &mut Runner) -> bool {
@@ -59,7 +78,6 @@ impl<'a> Cutover<'a> {
         uid: &str,
         records: &Path,
         run: &mut Runner,
-        wanted: &mut dyn FnMut() -> Gateway,
         say: &mut dyn FnMut(&str),
     ) -> Result<bool, String> {
         if self.previous {
@@ -89,14 +107,18 @@ impl<'a> Cutover<'a> {
         let handoff = Self::lock_handoff(records)?;
         let gate = lock_named(records, SWITCH_LOCK, "OpenClaw switch")?;
         let running = running_before_switch(run)?;
-        let selection = wanted();
+        let selection = self.selection();
         if running && selection == Gateway::Unknown {
             say(
                 "OpenClaw's package switch deferred: the gateway is running and lamp-tasks has not confirmed the selection",
             );
             return Ok(false);
         }
-        self.resume_on_unknown = running && selection == Gateway::Wanted;
+        self.on_unknown = if running && selection == Gateway::Wanted {
+            OnUnknown::ResumeAfterStop
+        } else {
+            OnUnknown::WaitForSelection
+        };
         staged
             .begin_switch()
             .map_err(|e| format!("protect staged package before switching: {e}"))?;
@@ -140,22 +162,33 @@ impl<'a> Cutover<'a> {
     /// An unanswered selection preserves the service state we observed before
     /// our own stop. Installed files alone never authorize a cold start.
     pub(super) fn may_start(&self, selection: Gateway) -> bool {
-        selection == Gateway::Wanted || (selection == Gateway::Unknown && self.resume_on_unknown)
+        selection == Gateway::Wanted
+            || (selection == Gateway::Unknown && self.on_unknown == OnUnknown::ResumeAfterStop)
     }
 
+    /// Maintenance of unchanged pins can restart an already running service.
+    pub(super) fn may_try_restart(&mut self) -> bool {
+        match self.selection() {
+            Gateway::Wanted => true,
+            Gateway::Unknown => self.on_unknown == OnUnknown::TryRunning,
+            Gateway::NotWanted => false,
+        }
+    }
+
+    /// Returns true for a serving gateway, false when an explicit selection
+    /// handed it back to the keeper. Only the former needs another listener check.
     pub(super) fn verify_started(
-        &self,
+        &mut self,
         run: &mut Runner,
-        wanted: &mut dyn FnMut() -> Gateway,
         say: &mut dyn FnMut(&str),
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let began = Instant::now();
         for check in 0..=LISTEN_WITHIN.as_secs() / SETTLE_EVERY.as_secs() {
-            if wanted() == Gateway::NotWanted {
+            if self.selection() == Gateway::NotWanted {
                 say(&format!(
                     "{UNIT}: selection changed during startup; the gateway keeper follows the new selection"
                 ));
-                return Ok(());
+                return Ok(false);
             }
             if listening(run) {
                 if let Some(start) = self.stopped_at {
@@ -164,7 +197,7 @@ impl<'a> Cutover<'a> {
                         start.elapsed().as_millis()
                     ));
                 }
-                return Ok(());
+                return Ok(true);
             }
             let remaining = LISTEN_WITHIN.saturating_sub(began.elapsed());
             if remaining.is_zero() {
@@ -180,17 +213,11 @@ impl<'a> Cutover<'a> {
         ))
     }
 
-    pub(super) fn recover(
-        &mut self,
-        run: &mut Runner,
-        records: &Path,
-        wanted: &mut dyn FnMut() -> Gateway,
-        say: &mut dyn FnMut(&str),
-    ) {
+    pub(super) fn recover(&mut self, run: &mut Runner, records: &Path, say: &mut dyn FnMut(&str)) {
         if self.stopped_at.is_none() {
             return;
         }
-        if let Err(why) = self.restore(run, records, wanted, say) {
+        if let Err(why) = self.restore(run, records, say) {
             // On an I/O failure the previous tree may still be in the stage.
             // Retain it for diagnosis instead of deleting the only good copy.
             if let Some(stage) = &mut self.stage {
@@ -219,7 +246,6 @@ impl<'a> Cutover<'a> {
         &mut self,
         run: &mut Runner,
         records: &Path,
-        wanted: &mut dyn FnMut() -> Gateway,
         say: &mut dyn FnMut(&str),
     ) -> Result<(), String> {
         if self.handoff.is_none() {
@@ -283,12 +309,13 @@ impl<'a> Cutover<'a> {
             // The other gateway is changing. The keeper rechecks selection.
             return Ok(());
         };
-        if wanted() != Gateway::NotWanted {
+        if self.selection() != Gateway::NotWanted {
             run(&["systemctl", "reset-failed", UNIT].map(str::to_owned))?;
-            if self.may_start(wanted()) && hermes_down(run) && !hermes_gateway::enabled(self.root) {
+            let at_start = self.selection();
+            if self.may_start(at_start) && hermes_down(run) && !hermes_gateway::enabled(self.root) {
                 run(&["systemctl", "start", UNIT].map(str::to_owned))?;
                 drop(_start);
-                self.verify_started(run, wanted, say)?;
+                self.verify_started(run, say)?;
             }
         }
         Ok(())
