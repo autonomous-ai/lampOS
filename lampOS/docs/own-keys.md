@@ -943,7 +943,8 @@ taken only while the lamp speaks English and only where
 `not_on_this_lamp`, nothing removed. Choosing it removes a person's own
 ElevenLabs or Gemini voice (key, voice and check), and keeping either of
 those removes it and restarts `lamp-phonon.service` so it stops: one own
-voice at a time. `in_use.voice` is `"phonon"` while it is chosen and
+voice at a time. Choosing it removes the other voices first and writes its
+choice last, so a removal that fails leaves the old voice, never both. `in_use.voice` is `"phonon"` while it is chosen and
 speaks, with `agent_why` `tts_only` when no model key is kept. While it is chosen, the answers and every other line the lamp
 says itself (the say service's lines and the cached fixed lines, rendered
 by the speech cache in the voice's main process) are said by
