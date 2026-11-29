@@ -237,6 +237,7 @@ each line plays exactly as before.
 | The second route's lines when a wordless cut-in is picked up again | `cut_in_wordless::BRIDGE` ("Anyway,"), `AGAIN` ("Oops, cut off again. Anyway,"), `PAUSE` ("It's a bit noisy here, so I'll pause. Just say 'Lamp' when you want me to go on.") | rendered ahead as the stop line; the first two then the cut answer's rest (`LAMP_CUT_IN_WORDLESS_RESUMES`, the memory owner's call, 5 Nov; on in the product, #7413) | the owner's words, rendered ahead (`language::fixed_in`); the rest in the answer's own words |
 | The second route's line when a line by name gets no words twice | `second_provider::NO_WORDS_LINE` ("Sorry, I lost my words there. Could you ask me again?") | said as the turn's text (`LAMP_NO_WORDS_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
 | The second route's line when a reply claims again an action no call made | `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me again?") | said as the turn's text (`LAMP_ACTION_CLAIM_CHECKED`, on in the product, #5215) | the owner's words (`language::fixed_in`) |
+| The second route's line when a request ends at a set held, by the hearing rule or the Policy, after a cancel of the same request took its old one away (#9003) | `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but didn't set the new one.") | said as the turn's text, the model asked nothing more; a request ending at a held schedule call with nothing changed says nothing | the owner's words (`language::fixed_in`) |
 | The second route's line when a live figure could not be looked up | `live_fact::COULD_NOT_LINE` ("Sorry, I couldn't look that up just now.") | said as the turn's text (`LAMP_LIVE_FACT_CHECKED`, on in the product, #7605) | the owner's words (`language::fixed_in`) |
 | The second route's bridge when words said before a live figure's hold are not gone on from | `live_fact::BRIDGE` ("… let me check.") | said before the reply asked again, or before the could-not line, once a turn (`LAMP_LIVE_FACT_CHECKED`, on in the product, #8224) | English only, the lamp's own fixed words |
 | The second route's line when an answer to the lamp's own question gets no words | `second_provider::ANSWER_AGAIN_LINE` ("Sorry, could you say that again?") | said as the turn's text (`LAMP_ANSWER_ASK_AGAIN`, off in the product) | the owner's words (`language::fixed_in`) |
@@ -4355,13 +4356,22 @@ after a take-over, but now for every turn:
   (`policy_holds::Change`; Fifth's gate on lamp-52e6 at 16714, 29 Nov
   07:01: "Actually, make it ten." cancelled the five-minute timer, its set
   was held, and none was left): a set held there runs once a cancel or a
-  move of the same request took its one away (`… asked for set_timer:
-  run, as a cancel or a move of the same request took its one away: the
-  change runs whole`), and a cancel or a move after a held set of the same
-  request is held (`… held, as a set of the same request was held: nothing
-  changes`). In a request with a held schedule call no reply may say a
-  timer or a reminder was set, changed or cancelled (the claim check
-  below, `action_claim::HELD_NOTE`). A line whose words name the
+  move of the same request took its one away (`… asked for set_timer: not
+  held by the hearing rule, as a cancel or a move of the same request took
+  its one away: the change runs whole`), still put to the Policy's gate
+  with `LAMP_POLICY_HOLDS_ACTIONS` (Reviewer-three's HOLD on #9003), and a
+  cancel or a move after a held set of the same request is held (`… held,
+  as a set of the same request was held: nothing changes`). A schedule
+  call held there ends its request once the round's calls are answered,
+  as one the Policy holds does: the model is asked nothing more, and with
+  nothing changed the lamp says nothing (`… words were let out before a
+  schedule call the hearing rule held; the turn ends here, and nothing
+  more is said`); a set held by either after a cancel of its request took
+  its one away ends it with `second_provider::CANCELLED_NOT_SET_LINE`
+  ("I cancelled the old one, but didn't set the new one.", the first
+  builder's rulings on #9003). A claim of a schedule change said in the
+  held call's own round waits for its calls (the claim check below). A
+  line whose words name the
   schedule runs them, as Live's busy-room rule lets it (#1522): "Remind me
   in two minutes to stretch." was held here and set on Live. A line
   answering the lamp's own question is never let out this way, so it sets
@@ -4677,17 +4687,19 @@ after a take-over, but now for every turn:
   `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me
   again?", a fixed line), after anything an earlier round held. A step word
   alone (not-speech.md) takes the same one ask again, then the line. **A
-  request with a held schedule call claims no schedule change** (Fifth's
-  gate on lamp-52e6 at 16714, 29 Nov 07:01: after its `set_timer` was
-  held by the hearing rule, "I swapped the five-minute timer for ten." was
-  said, and no timer was left): once a call of the request in
-  `policy_holds::SCHEDULE_HELD` was held, or one of the round's own calls
-  will be (its words are judged before its calls run,
-  `policy_holds::Change::holds_any`), a claim a schedule call could make
-  (`Claim::of_the_schedule`: a timer or a reminder set or changed, a
-  reminder's time, a snooze, "it" turned off, "Done.") stands beside no
-  call, and the model is asked again with `action_claim::HELD_NOTE`, which
-  never tells it to call the function now. The
+  schedule change claimed beside a held schedule call is never said**
+  (Fifth's gate on lamp-52e6 at 16714, 29 Nov 07:01: after its
+  `set_timer` was held by the hearing rule, "I swapped the five-minute
+  timer for ten." was said, and no timer was left). A schedule call the
+  hearing rule holds ends its request, so no round after it is asked; a
+  claim a schedule call could make (`Claim::of_the_schedule`: a timer or a
+  reminder set or changed, a reminder's time, a snooze, "it" turned off,
+  "Done.") said in that call's own round waits for the round's calls,
+  whose outcome its words come before (Reviewer-three's HOLD on #9003:
+  "I swapped …" beside a cancel that cancelled nothing and the set it left
+  held). Once they ran and back it, it is said; when one stays held, it
+  never is (`its reply's timer or reminder claim is not said: a schedule
+  call beside it was held`). The
   journal says the kind and the turn's call count, never the words:
   `its reply claims a timer or reminder action no call made (0 call(s) in
   the turn): not said, asked again (LAMP_ACTION_CLAIM_CHECKED)`, and `…

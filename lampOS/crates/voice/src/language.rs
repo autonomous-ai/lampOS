@@ -529,6 +529,18 @@ const FIXED_LINES: &[(&str, [&str; 5])] = &[
             "Désolée, je ne l'ai pas fait. Vous pouvez me redemander ?",
         ],
     ),
+    // What it says when a request ends at a set held after a cancel of the
+    // same request took its old one away (#9003, the first builder's words).
+    (
+        crate::second_provider::CANCELLED_NOT_SET_LINE,
+        [
+            "Mình đã hủy cái cũ, nhưng chưa đặt cái mới.",
+            "前のは取り消したけど、新しいのはまだ設定していないよ。",
+            "旧的我已经取消了，但还没有设置新的。",
+            "이전 건 취소했지만, 새 건 아직 설정하지 않았어요.",
+            "J'ai annulé l'ancien, mais je n'ai pas réglé le nouveau.",
+        ],
+    ),
     // What it says when a live figure could not be looked up
     // (`LAMP_LIVE_FACT_CHECKED`, #7605).
     (
