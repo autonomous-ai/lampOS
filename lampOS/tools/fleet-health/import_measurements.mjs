@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 import {randomBytes} from 'node:crypto';
 
 const root=path.dirname(fileURLToPath(import.meta.url));
@@ -54,7 +54,12 @@ export function writeSnapshot(filename, data) {
   return canonical.measurements.records.length;
 }
 
-if(process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) {
+function isMainScript() {
+  if(!process.argv[1])return false;
+  try {return fs.realpathSync(fileURLToPath(import.meta.url))===fs.realpathSync(process.argv[1]);}
+  catch {return false;} // Importing from stdin/eval has no entry file.
+}
+if(isMainScript()) {
   const args=process.argv.slice(2);
   if(args.length<1 || args.length>2 || args[0]==='--help') {
     console.log('Usage: node import_measurements.mjs MEASUREMENTS.json [DASHBOARD.json]\nWrites only data/local/dashboard.json. The optional dashboard supplies the lamp inventory and existing evidence.');

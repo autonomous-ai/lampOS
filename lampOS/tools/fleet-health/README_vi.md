@@ -59,8 +59,9 @@ sau mặc định dùng bản cục bộ hiện có. CLI chỉ ghi `data/local/d
 thay tệp nguyên tử với quyền `0600`. Hai tệp đầu vào và kết quả đều tối đa
 24 MiB. Không truy cập mạng hoặc SSH. Nhập lại cùng bản đo không tạo bản sao;
 cùng metric/đèn/ID nhưng dữ kiện khác nhau sẽ từ chối toàn bộ lần nhập, giữ
-nguyên tệp trước đó. Thông báo CLI không in nội dung bị từ chối hay đường dẫn
-riêng tư, kể cả JSON sai cú pháp. Xem [DATA_FORMAT_vi.md](DATA_FORMAT_vi.md).
+nguyên tệp trước đó. Thông báo từ chối nhập không in nội dung bị từ chối hay
+đường dẫn riêng tư, kể cả JSON sai cú pháp. Gọi CLI qua liên kết tệp vẫn thực
+hiện cùng kiểm tra và trả cùng mã lỗi. Xem [DATA_FORMAT_vi.md](DATA_FORMAT_vi.md).
 
 Nhà sản xuất dữ liệu phải rút journal/hội thoại riêng tư thành số và enum tại
 nguồn được phép trước khi truyền đi. Bộ kiểm tra trên trình duyệt là lớp bảo vệ
