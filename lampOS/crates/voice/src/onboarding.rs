@@ -32,6 +32,9 @@ pub(crate) mod walk_v2;
 /// (#8871): lamp-cloud looks once a second (`onboarding_done::EVERY`), so
 /// the app hears the step asked before Lamp speaks.
 const ASKED_LEAD_US: u64 = 1_500_000;
+/// The most the walk's first line waits for its id to be committed (#8871,
+/// Seventh's P2 on #8911); with storage failed, none.
+const ASKED_ID_MOST_US: u64 = 3_000_000;
 #[cfg(test)]
 pub(crate) use legacy_words::*;
 #[cfg(test)]
@@ -279,9 +282,14 @@ impl Step {
             "where" | "sit" | "sitting" | "seat" | "where_i_sit" => Some(Self::WhereYouSit),
             "who" | "name" | "my_name" | "who_i_am" => Some(Self::WhoYouAre),
             "pet" | "head" => Some(Self::Touch),
-            "voice" | "sound" | "how_i_sound" | "call_lamp" => Some(Self::HowYouSound),
-            "try" | "try_a_skill" => Some(Self::TrySkill),
-            "make" | "make_a_skill" | "teach" | "teach_lamp" => Some(Self::MakeSkill),
+            "voice" | "sound" | "how_i_sound" => Some(Self::HowYouSound),
+            // The walk Lamp leads by voice's names (#8871), only with its
+            // switch (Seventh's P3 on #8911): off, as before.
+            "call_lamp" if walk_v2::on() => Some(Self::HowYouSound),
+            "try" | "try_a_skill" if walk_v2::on() => Some(Self::TrySkill),
+            "make" | "make_a_skill" | "teach" | "teach_lamp" if walk_v2::on() => {
+                Some(Self::MakeSkill)
+            }
             _ => None,
         })
     }
@@ -3942,10 +3950,22 @@ impl Onboarding {
             }
             if !self.asked_lead_done {
                 let since = *self.asked_held_us.get_or_insert(now_us);
-                if now_us.saturating_sub(since) < ASKED_LEAD_US || self.committed.walk_id.is_none()
-                {
+                let held = now_us.saturating_sub(since);
+                // The walk's id is waited for only so long, and not at all
+                // once storage has failed (Seventh's P2 on #8911): a save
+                // that can't commit never keeps Lamp from speaking.
+                let id_waits = self.committed.walk_id.is_none()
+                    && !self.storage_failed
+                    && held < ASKED_ID_MOST_US;
+                if held < ASKED_LEAD_US || id_waits {
                     self.save();
                     return None;
+                }
+                if self.committed.walk_id.is_none() {
+                    eprintln!(
+                        "lamp-voice: onboarding: the walk's id not committed after {} ms: the first line said all the same",
+                        held / 1_000
+                    );
                 }
                 self.asked_lead_done = true;
             }
@@ -5471,6 +5491,14 @@ impl Onboarding {
                     Step::TrySkill if by.is_some_and(walk_v2::is_light_call) => {
                         Some(walk_v2::TRY_DONE.to_owned())
                     }
+                    // Said by the make's own words (a link to add, a
+                    // say-back's yes, a code skill's yes, a long make's
+                    // "ready"): done, nothing read back.
+                    Step::MakeSkill
+                        if by == Some(crate::made_skill::MAKE) && told["quiet"] == true =>
+                    {
+                        Some(String::new())
+                    }
                     Step::MakeSkill if by == Some(crate::made_skill::MAKE) => walk_v2::read_back(
                         told.get("made").and_then(Value::as_str).unwrap_or_default(),
                         told.get("does").and_then(Value::as_str).unwrap_or_default(),
@@ -5488,7 +5516,9 @@ impl Onboarding {
                         json!({"kind":"onboarding_heard","step":step.name(),"by":by,"at_us":now_us}),
                     );
                     self.finish(step, Outcome::Done, None, now_us);
-                    self.owed_after = self.owed.replace(line);
+                    if !line.is_empty() {
+                        self.owed_after = self.owed.replace(line);
+                    }
                     continue;
                 }
             }
@@ -9784,6 +9814,106 @@ mod tests {
             "{notes:?}"
         );
         assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
+    }
+
+    /// Seventh's P1 on #8911: the walk v2's face question is the face
+    /// question, in English and Vietnamese (the languages the save reads,
+    /// as for `skill::FACE_ASK`): a yes to it after the name keeps the
+    /// face, and the runner marks it asked with the switch on.
+    #[test]
+    fn the_walk_v2_face_question_is_taken_and_its_yes_saves_the_face() {
+        for language in [None, Some(crate::language::Language::Vietnamese)] {
+            let note = in_language::said(walk_v2::FACE_ASK.to_owned(), language);
+            let face = fixed_words(&note).expect("a fixed line");
+            assert!(crate::known_faces::asks_for_the_face(face), "{face}");
+            let said = crate::known_faces::Said {
+                this: if language.is_some() {
+                    "Được."
+                } else {
+                    "Yes."
+                }
+                .into(),
+                before: vec![
+                    (
+                        "Name is Walter.".into(),
+                        "Walter, did I get that right?".into(),
+                    ),
+                    ("Yes. That's my name.".into(), face.into()),
+                ],
+            };
+            assert_eq!(
+                crate::known_faces::face_agreed_name(&said).as_deref(),
+                Some("Walter"),
+                "{face}"
+            );
+        }
+        let mut room = walk_v2_room("v2-face");
+        let now = unix_ms() / 1_000;
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: now,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::WhoYouAre)
+        );
+        room.walk
+            .lamp_words(fixed_words(walk_v2::FACE_ASK).expect("a fixed line"));
+        assert!(
+            room.walk
+                .led
+                .as_ref()
+                .is_some_and(|led| led.heard.face_asked)
+        );
+    }
+
+    /// Seventh's P2 on #8911: a walk id whose save never commits holds
+    /// the first line at most `ASKED_ID_MOST_US`, then it is said all the
+    /// same. (A walk whose storage failed leads nothing: `under_way`.)
+    #[test]
+    fn the_walk_v2_first_line_never_waits_on_an_uncommitted_id_past_its_bound() {
+        let mut room = walk_v2_room("v2-id-uncommitted");
+        room.walk.drain_storage_for_test(room.at);
+        let start = room.at;
+        let mut notes = Vec::new();
+        while room.at < start + 5 * S && notes.is_empty() {
+            room.walk.drain_storage_for_test(room.at);
+            // A commit that never lands.
+            room.walk.committed.walk_id = None;
+            notes.extend(
+                room.walk
+                    .tick(room.at, room.at, true, false, Some(NEAR_MIDDLE), true),
+            );
+            room.at += S / 4;
+        }
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        let held = room.at - start;
+        assert!(
+            held > ASKED_ID_MOST_US && held <= ASKED_ID_MOST_US + S / 2,
+            "{held}"
+        );
+    }
+
+    /// Seventh's P3 on #8911: the walk v2's step names only with its switch.
+    #[test]
+    fn the_walk_v2_step_names_are_redone_only_with_its_switch() {
+        walk_v2::set_on_for_test(false);
+        assert_eq!(Step::spoken("make"), None);
+        assert_eq!(Step::spoken("call_lamp"), None);
+        walk_v2::set_on_for_test(true);
+        assert_eq!(Step::spoken("make"), Some(Step::MakeSkill));
+        assert_eq!(Step::spoken("try"), Some(Step::TrySkill));
+        walk_v2::set_on_for_test(false);
     }
 
     /// The walk's face question, in every language it speaks, is one the
@@ -15005,7 +15135,7 @@ mod tests {
         assert_eq!(
             walk_v2::state_words("Is setup done?").as_deref(),
             Some(
-                "Almost! Wi-Fi's done, and we're at step 2 of 6, Where you sit: sit where you usually do and look at me."
+                "Not yet. Wi-Fi's done, and we're at step 2 of 6, Where you sit: sit where you usually do and look at me."
             )
         );
         assert_eq!(

@@ -1218,12 +1218,12 @@ pub(super) const LINES: &[Line] = &[
         "음, 좋아요.",
         "Mmm, agréable.",
     ]),
-    ("Can I remember your face? Then I'll know it's you, not a guest. It stays on this lamp.", [
-        "Mình nhớ khuôn mặt bạn được không? Vậy mình sẽ biết là bạn, không phải khách. Nó chỉ ở trên đèn này.",
-        "お顔を覚えてもいいですか？お客さんではなく、あなただとわかります。このLampの中だけに残ります。",
-        "我可以记住你的脸吗？这样我就知道是你，不是客人。它只留在这盏灯上。",
-        "얼굴을 기억해도 될까요? 손님이 아니라 당신인 걸 알 수 있어요. 이 램프에만 남아요.",
-        "Puis-je retenir votre visage ? Je saurai que c'est vous, pas un invité. Il reste sur cette lampe.",
+    ("Can I remember your face? Then I'll know it's you. It stays on this lamp.", [
+        "Mình nhớ khuôn mặt bạn được không? Vậy mình sẽ biết là bạn. Nó chỉ ở trên đèn này.",
+        "お顔を覚えてもいいですか？あなただとわかるようになります。このLampの中だけに残ります。",
+        "我可以记住你的脸吗？这样我就知道是你。它只留在这盏灯上。",
+        "얼굴을 기억해도 될까요? 당신인 걸 알 수 있어요. 이 램프에만 남아요.",
+        "Puis-je retenir votre visage ? Je saurai que c'est vous. Il reste sur cette lampe.",
     ]),
     ("We'll do this later.", [
         "Mình làm phần này sau nhé.",

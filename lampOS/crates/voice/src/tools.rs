@@ -2161,7 +2161,9 @@ fn face_gone_with_everything(settings: &Settings, route: &Route, told: &Value) {
 /// "try a skill" and "make a skill" evidence ([`crate::onboarding::walk_v2::tool_ran`]).
 /// Nothing with the switch or the walk off.
 fn walk_evidence(name: &str, heard: bool, told: &mut Value) {
-    if !heard || !crate::onboarding::walk_v2::on() {
+    // Only while the walk is under way (Fifth's P3 on #8911): never a
+    // mailbox write per light call after it.
+    if !heard || !crate::onboarding::walk_v2::on() || !crate::onboarding::under_way_now() {
         return;
     }
     if let Some(file) = crate::onboarding::file_from_environment() {
@@ -3155,14 +3157,15 @@ fn run_call_with_scope(
         | Route::DeskTime
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
+    if !scope_current(lease, request) {
+        return (result.0, (unavailable(), false));
+    }
+    // After the scope check (Fifth's P3 on #8911): a cut turn's call is no
+    // evidence.
     if matches!(route, Route::Executive(_) | Route::MakeLocal(_)) {
         walk_evidence(&call.name, heard, &mut result.1.0);
     }
-    if scope_current(lease, request) {
-        result
-    } else {
-        (result.0, (unavailable(), false))
-    }
+    result
 }
 
 /// Ask the executive to run one call and wait at most `deadline` for its

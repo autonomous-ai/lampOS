@@ -912,7 +912,7 @@ switch off, nothing below changes anything.
   find you." and ends "There you are."; touch asks "Pet my head. That's
   how you can say hi or hush me without a word." and ends "Mmm, nice.";
   the walk's own face question is "Can I remember your face? Then I'll
-  know it's you, not a guest. It stays on this lamp." (`walk_v2::FACE_ASK`, a question the
+  know it's you. It stays on this lamp." (`walk_v2::FACE_ASK`, a question the
   worker's setup save takes a yes to); a step left for later says "We'll
   do this later.". Who you are keeps the file's "What should I call you?"
   and its consent clauses; how you sound keeps its lines for now.
@@ -966,8 +966,12 @@ switch off, nothing below changes anything.
   ask: "We're on step 5 of 7, Call Lamp: say 'Hey Lamp' when I stop
   talking." for "which step are we on?", "what were we doing?", "where are
   we?"; "Three more, about two minutes. Right now, Call Lamp: …" for "how
-  many more?", "how much longer?"; "Almost! Wi-Fi's done, and we're at step
-  5 of 7, Call Lamp: …" for "is setup done?", "are we finished?". The step
+  many more?", "how much longer?", "how long will this take?" (whole);
+  "Not yet. Wi-Fi's done, and we're at step 5 of 7, Call Lamp: …" ("Almost!"
+  with two steps or fewer left) for "is setup done?", "are we finished?"
+  (whole). Only short lines (7 words at most) are read so, and "how long"
+  or "are we done" only as the whole line, so "how long is this movie?" or
+  "is it finished?" about a skill being made stays the model's. The step
   names are the owner's: Where you sit, Who you are, Touch, Call Lamp, Try a
   skill, Make a skill. They go to the second route's worker with the walk's
   state (`ProviderInput::WalkUnderWay`'s `state`), and a person's line that
