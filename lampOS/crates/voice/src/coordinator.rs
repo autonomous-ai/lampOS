@@ -13463,9 +13463,7 @@ fn conversation_with_gate_inner(
             let turn = current.owner.turn();
             if current.had_audio {
                 lamp_words_ended_us = Some(monotonic_us());
-                if current.local_only.is_none()
-                    && own_turn().load(std::sync::atomic::Ordering::Acquire) != turn
-                {
+                if answers_someone(current) {
                     answered_at_us = lamp_words_ended_us;
                 }
             }
@@ -18179,6 +18177,16 @@ fn record_tool_look(
 fn cycle_controller(boot: BootId) -> Controller {
     own_turn().store(0, std::sync::atomic::Ordering::Release);
     Controller::new(boot, now())
+}
+
+/// Whether `current`, its words played and ended, was the lamp's answer to
+/// someone (`answered_at_us`, read by `install_told` and task news): never
+/// a turn the lamp wrote itself ([`commit_written_turn`], a first-run line's
+/// own among them) or a local-only line.
+fn answers_someone(current: &Reply) -> bool {
+    current.had_audio
+        && current.local_only.is_none()
+        && own_turn().load(std::sync::atomic::Ordering::Acquire) != current.owner.turn()
 }
 
 worker_global! {
