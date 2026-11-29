@@ -46,7 +46,9 @@ but with no key and no check against a service:
 - **One own voice at a time:** choosing Phonon removes a person's own
   ElevenLabs or Gemini key and voice, and keeping either of those removes
   Phonon's choice and restarts `lamp-phonon.service`, which then stays
-  stopped. A refused key keeps Phonon. `keys.get` says `in_use.voice`
+  stopped. A refused key keeps Phonon. Choosing Phonon removes the
+  other voices first and writes its choice last, so a removal that fails
+  is refused with the old voice left and never both voices chosen. `keys.get` says `in_use.voice`
   `"phonon"` while it is chosen on a lamp where it speaks.
 - After a change the helper waits for a quiet moment, restarts
   `lamp-phonon.service` (which starts only while the choice exists), then
@@ -300,6 +302,7 @@ it tests the voice's path as the app would use it.
   ElevenLabs files untouched), chosen without a key, one own voice at a
   time with ElevenLabs and with Gemini both ways
   (`choosing_phonon_turns_off_a_kept_gemini_voice`,
+  `a_phonon_choice_that_fails_to_remove_another_voice_leaves_the_old_one_alone`,
   `saving_a_gemini_voice_turns_off_phonon`), refusals keeping nothing, and
   removal.
 - `-p lamp-cloud keys`: `keys.set` passes a voice name and refuses a key.
