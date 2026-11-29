@@ -480,6 +480,14 @@ pub enum End {
 /// words: its end was never seen, so it may still be running on the agent.
 pub const LOST_TRACK: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
 
+/// Whether an abort's answer says the gateway did not take it. A reply
+/// lost or timed out (`Lost`, `TimedOut`) is no such word: the abort may
+/// have landed, so the stop stays the person's until the run's end says
+/// otherwise (the Reviewer's P3 at fd437915c4).
+fn refused(aborted: &Result<(), Error>) -> bool {
+    !matches!(aborted, Ok(()) | Err(Error::Lost(_) | Error::TimedOut))
+}
+
 /// How a person's stop of a turn went ([`Direct::stop`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
@@ -1779,7 +1787,9 @@ impl Direct {
                 }
                 Some(None) => {}
             }
-            if let Some(Ok(Err(error))) = heard.as_ref().map(|heard| heard.try_recv()) {
+            if let Some(Ok(Err(error))) = heard.as_ref().map(|heard| heard.try_recv())
+                && !matches!(error, Error::Lost(_) | Error::TimedOut)
+            {
                 break Some(error);
             }
             if Instant::now() >= until {
@@ -1820,13 +1830,14 @@ impl Direct {
         self.lock().stops_waiting -= 1;
         self.changed.notify_all();
         let aborted = session.abort(run);
-        self.stop_answered(agent, aborted.is_ok());
+        self.stop_answered(agent, !refused(&aborted));
         drop(session);
         self.changed.notify_all();
         aborted
     }
 
-    /// A stop's abort of `agent`'s run was `taken` by the gateway, or
+    /// A stop's abort of `agent`'s run was `taken` by the gateway (or
+    /// maybe taken: its reply lost or timed out, [`refused`]), or
     /// refused. Refused with none taken before: the run's own end is its
     /// engine's again. Refused after an earlier stop's abort was taken
     /// (the Reviewer's P3 on #8996): that abort is still out, so its end

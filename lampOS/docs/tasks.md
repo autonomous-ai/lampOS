@@ -7010,7 +7010,11 @@ another stop of the same turn still waits, ends it `direct::End::Stopped`
 (`stopped_by_person`), never `Aborted` (the Reviewer-lead's P3 2 on #8996).
 A later stop whose abort the gateway refuses never takes that back: once one
 stop's abort was taken (`stop_taken`), the turn's end stays the person's
-(the Reviewer's P3 on #8996).
+(the Reviewer's P3 on #8996). An abort whose reply was lost or timed out
+(`Error::Lost`, `Error::TimedOut`) is no refusal: it may have landed, so it
+counts as taken and the stop keeps waiting for the run's end; a confirmed
+end that follows is `stopped_by_person` (the Reviewer's P3 at fd437915c4).
+Only another error (`Refused`, `NotReady`, `UnknownRun`, …) is a refusal.
 
 **Confirmed, not yet, or abandoned.** An adapter says whether its engine
 itself ended an aborted run: `Outcome::Aborted { confirmed }`. OpenClaw closes
@@ -7156,7 +7160,8 @@ OpenClaw and Hermes), and
 a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again,
 a_hermes_stop_never_confirmed_can_be_asked_again,
 an_unresolved_hermes_stop_that_expires_never_says_the_work_ended,
-a_stopped_turn_whose_run_already_ended_keeps_that_end}`
+a_stopped_turn_whose_run_already_ended_keeps_that_end,
+a_stop_whose_abort_reply_is_lost_stays_the_persons}`
 (the real Hermes adapter against its scripted server, `hermes::fake`, which
 lamp-tasks' tests reach through `lamp-agent-gateway`'s `test-fake` feature);
 `lamp-agent-gateway`'s

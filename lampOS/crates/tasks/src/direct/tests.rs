@@ -58,8 +58,11 @@ pub(crate) struct FakeState {
     /// The run ends answered with these words just as the abort comes: a
     /// stop racing the run's own end, which the end wins.
     answered_at_abort: Option<String>,
-    /// `abort` is refused (the gateway's link broke as it was asked).
+    /// `abort` is refused (the gateway said no).
     abort_refused: bool,
+    /// `abort` is taken and the run ends aborted, confirmed, but its reply
+    /// is lost (the link broke after the gateway took it).
+    abort_lost: bool,
     /// `abort` ends the run here with no end from the engine (Hermes's
     /// settle that passed while its server still said `stopping`):
     /// `Outcome::Aborted { confirmed: false }`.
@@ -225,7 +228,16 @@ impl AgentSession for Fake {
         let mut state = self.state();
         state.aborted.push(run.clone());
         if state.abort_refused {
-            return Err(Error::Lost("the gateway closed the link".into()));
+            return Err(Error::Refused("the gateway refused the abort".into()));
+        }
+        if state.abort_lost {
+            if let Some((progress, outcome)) = state.runs.get_mut(run) {
+                *outcome = Some(Outcome::Aborted {
+                    progress: progress.clone(),
+                    confirmed: true,
+                });
+            }
+            return Err(Error::Lost("the link broke after the abort".into()));
         }
         if state.abort_ignored {
             return Ok(());
@@ -342,6 +354,7 @@ both_engines!(
     a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
     a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
     a_stopped_turn_whose_run_already_ended_keeps_that_end,
+    a_stop_whose_abort_reply_is_lost_stays_the_persons,
 );
 
 pub(crate) struct Started {
@@ -1701,6 +1714,26 @@ fn a_stopped_turn_whose_run_already_ended_keeps_that_end(engine: Engine) {
             assert_eq!(said, Stop::Stopped);
         }
     }
+}
+
+/// The Reviewer's P3 at fd437915c4: the gateway takes the person's abort
+/// and ends the run, but the abort's reply is lost (`Lost`). That is no
+/// refusal: the stop stays the person's, and the run's confirmed end is
+/// their stop (`stopped_by_person`), never `Aborted`.
+fn a_stop_whose_abort_reply_is_lost_stays_the_persons(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    let agent = running_turn(&lamp, engine, "Plan my trip");
+    lamp.fake.state().abort_lost = true;
+    let said = lamp.direct.stop(&agent, Duration::from_secs(2));
+    assert_ne!(said, Stop::NotRunning);
+    until("ended", || {
+        lamp.direct.lock().find(&agent).unwrap().end.is_some()
+    });
+    assert!(lamp.direct.stopped_by_person(&agent));
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
 }
 
 /// The Reviewer's P2 1 at fd437915c4, through the real Hermes adapter: the

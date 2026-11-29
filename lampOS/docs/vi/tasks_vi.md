@@ -3845,7 +3845,12 @@ khác của cùng lượt đó vẫn đang chờ, kết thúc lượt là `direc
 (`stopped_by_person`), không bao giờ là `Aborted` (P3 2 của Reviewer-lead trên
 #8996). Một lần dừng sau mà lệnh hủy bị gateway từ chối không lấy lại điều
 đó: khi lệnh hủy của một lần dừng đã được nhận (`stop_taken`), kết thúc của
-lượt vẫn là của người dùng (P3 của Reviewer trên #8996).
+lượt vẫn là của người dùng (P3 của Reviewer trên #8996). Lệnh hủy mà câu trả
+lời bị mất hoặc hết giờ (`Error::Lost`, `Error::TimedOut`) không phải là từ
+chối: nó có thể đã tới, nên được tính là đã nhận và lần dừng tiếp tục chờ kết
+thúc của lần chạy; kết thúc đã xác nhận sau đó là `stopped_by_person` (P3 của
+Reviewer tại fd437915c4). Chỉ lỗi khác (`Refused`, `NotReady`, `UnknownRun`, …)
+mới là từ chối.
 
 **Đã xác nhận, chưa, hay bị bỏ.** Adapter cho biết chính engine có kết thúc
 lần chạy bị hủy hay không: `Outcome::Aborted { confirmed }`. OpenClaw chỉ đóng
@@ -4002,7 +4007,8 @@ OpenClaw và Hermes), và
 a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again,
 a_hermes_stop_never_confirmed_can_be_asked_again,
 an_unresolved_hermes_stop_that_expires_never_says_the_work_ended,
-a_stopped_turn_whose_run_already_ended_keeps_that_end}`
+a_stopped_turn_whose_run_already_ended_keeps_that_end,
+a_stop_whose_abort_reply_is_lost_stays_the_persons}`
 (adapter Hermes thật với server giả lập của nó, `hermes::fake`, mà kiểm thử của
 lamp-tasks dùng qua feature `test-fake` của `lamp-agent-gateway`);
 `hermes::tests::{abort_stops_the_run,
