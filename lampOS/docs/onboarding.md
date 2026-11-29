@@ -959,7 +959,15 @@ switch off, nothing below changes anything.
   here." / "Just a light tap on top." / "Touch the top of my head,
   gently."; where you sit, try a skill and make a skill each have three
   too. Who you are is asked with its own note again (its face part stays
-  optional, with consent: a no to the face is fine; the name is needed).
+  optional, with consent: a no to the face is fine). A clear decline of
+  the name ("I don't want to say", "no name", "skip my name";
+  `walk_v2::declines_name`) is taken at once (the owner's call, 29 Nov):
+  "That's okay, I'll call you friend. Can I remember your face? Then I'll
+  know it's you. It stays on this lamp." (`{"walk":"no_name"}` to the
+  mailbox marks the name told and agreed, the face asked); a yes to it
+  keeps the face under "Friend" (`walk_v2::friend_face_yes`, read by the
+  worker's setup save). A vague answer or silence keeps the coached
+  re-asks.
   There is no "No worries" line in the walk. A model's `setup_step`
   skipped of a walk step is refused with `walk_v2::SKIP_REFUSED`: it says
   "This one's needed. Let's try once more." and asks again.
@@ -986,24 +994,35 @@ switch off, nothing below changes anything.
   Lamp'." in turn with them (never "Just say 'Lamp'"). The step is never
   ended by its prompts: the kept count starts again from the calls
   accepted when it reaches the progress file's bound (5), and the misses
-  are counted in memory. While it waits for a call, a line that begins
-  "Hey Lamp" with a short sentence after it is a call too
-  (`walk_v2::hey_lamp_first`), never answered as a turn. Each accepted
+  are counted in memory. Plead, then let through (the owner's call, 29
+  Nov): after 8 misses or 3 minutes since its first prompt
+  (`walk_v2::NEAR_LET_THROUGH_MISSES`, `NEAR_LET_THROUGH_US`), between
+  tries, Lamp says "Let's keep going. I'll keep learning your voice as we
+  talk." (`walk_v2::NEAR_LET_THROUGH`) and the step ends `later`, never
+  asked again in this walk; the app gets it as any `later`. While it
+  waits for a call, a line that begins "Hey Lamp" with a short sentence
+  after it (8 words at most) is a call too (`walk_v2::hey_lamp_first`),
+  never answered as a turn; one the walk reads ("Hey Lamp, pause setup",
+  "Hey Lamp, which step are we on?") is not a call. Each accepted
   call is told to the app: the heartbeat's `asking` gets `tries`,
   `{ok, need}`, and a new `at`, and lamp-cloud adds `tries_ok` and
   `tries_need` to its `onboarding.step` `asked` event.
 - **The answer window is the walk's own.** While a step's ask waits (led,
   asked, the walk not paused: `StateLines::waits`), the person's plain
-  answer is said to Lamp with no name and no face turned, however long
-  after the ask (`walk_v2::holds_answer`, read by the second route's
-  attention verdict and by `said_to_me::judge`). Another voice than the
+  answer is said to Lamp with no name and no face turned, within 20 s of
+  Lamp's ask, reminder or re-ask (`walk_v2::HELD_FOR_MS`,
+  `StateLines::asked_at_ms`; `walk_v2::holds_answer`, read by the second
+  route's attention verdict and by `said_to_me::judge`); a line later
+  than that (a phone call at the desk) goes by the usual rule. Another voice than the
   conversation's is not taken as the answer. The window ends when the
   walk pauses, is left or is done.
 - **What the person says to the walk itself (phase 2).** Answered by the
   walk's own lines in the second route's worker, no chat asked, each with
   the step's ask (`walk_v2::talk_words`, from `StateLines::talk`):
   impatience ("how long?", "this is taking forever", "is this necessary?",
-  "I'm bored", "can we skip this?") gets a pleading line with the real
+  "I'm bored", "can we skip this?", opening a short line of 8 words at
+  most, after "Hey Lamp", "ugh" and the like; "what do I do?" the same)
+  gets a pleading line with the real
   steps left, rotated so none is said twice in a row: "I know, sorry it's
   taking a bit! Just N more, I promise. It'll help me really get you." /
   "Please bear with me, only N steps left. After this, I'll know how to
@@ -1020,7 +1039,12 @@ switch off, nothing below changes anything.
   to it, carries on (`{"walk":"resume"}`) at the same step. A start over
   posts `{"redo": true}`. "Redo the whole setup", "from the start",
   "everything" are the whole walk, and a redo is never refused twice in a
-  row (`walk_v2::whole_walk`, `walk_v2::refused_again`).
+  row (`walk_v2::whole_walk`, `walk_v2::refused_again`); while the walk is
+  under way neither starts over at once: the model is told to ask "Start
+  setup over from the beginning? Just say yes." and the person's yes
+  starts over (`walk_v2::ask_start_over`). Outside the walk a no-step redo
+  is refused every time. A start over clears the walk's pause, coached
+  and re-ask state too.
 - **Off-topic, brought back.** While the ask waits, the model's turn gets
   one note (`walk_v2::STEER_NOTE`): setup isn't finished, answer anything
   else in one short sentence and gently bring them back. Never which step

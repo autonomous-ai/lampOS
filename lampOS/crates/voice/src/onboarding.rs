@@ -1240,7 +1240,7 @@ pub struct Onboarding {
     /// is offered only then.
     make_on: bool,
     /// The state lines last set ([`walk_v2::set_state`]), by what they say.
-    state_key: Option<(Step, usize, usize, bool, bool)>,
+    state_key: Option<(Step, usize, usize, bool, bool, u64)>,
     /// The walk step told to the app as asked (#8871), with when in Unix
     /// ms ([`lamp_msgs::OnboardingPending::asking`]), and since when the
     /// walk's first line is held for it ([`ASKED_LEAD_US`]).
@@ -1250,6 +1250,8 @@ pub struct Onboarding {
     /// until they carry on. Since when nobody has been in view while
     /// paused, and whether the one offer to carry on was made since.
     voice_paused: bool,
+    /// [`Self::let_through`] is ending a step `later`: not asked again.
+    letting_through: bool,
     /// Every walk step is needed (#8871, the owner): a step tried and not
     /// done is asked again, coached, never ended `later`. How many times
     /// each was asked again, the step asked again next and from when
@@ -1859,6 +1861,7 @@ impl Onboarding {
             state_key: None,
             asked_told: None,
             voice_paused: false,
+            letting_through: false,
             coached: std::collections::BTreeMap::new(),
             reask: None,
             reasked: None,
@@ -3783,7 +3786,7 @@ impl Onboarding {
                 self.owed = None;
                 self.owed_after = None;
             }
-            self.publish_state(paused || self.voice_paused);
+            self.publish_state(paused || self.voice_paused, now_us);
             if self.voice_paused {
                 return self.tick_voice_paused(now_us, quiet_us, can_speak, face);
             }
@@ -3841,13 +3844,23 @@ impl Onboarding {
     /// The state lines for where the walk stands now (#8871), set for the
     /// second route's worker as they change: the step led, else the next
     /// one, while the walk is under way; none once it is over.
-    fn publish_state(&mut self, paused: bool) {
+    fn publish_state(&mut self, paused: bool, now_us: u64) {
         // The ask waits for an answer: led and asked, the walk not paused.
         let waits = !paused
             && self
                 .led
                 .as_ref()
                 .is_some_and(|led| led.asked_us.is_some() && walk_v2::WALK.contains(&led.step));
+        // When Lamp last asked it, in Unix ms (its ask, reminder or
+        // re-ask), for the held window's bound.
+        let asked_at_ms = self
+            .led
+            .as_ref()
+            .and_then(|led| led.asked_us.max(led.guided_us))
+            .filter(|_| waits)
+            .map_or(0, |at| {
+                unix_ms().saturating_sub(now_us.saturating_sub(at) / 1_000)
+            });
         let step = self
             .led
             .as_ref()
@@ -3858,19 +3871,27 @@ impl Onboarding {
         let key = step.and_then(|step| {
             let offered = self.walk_steps();
             let at = offered.iter().position(|name| name == step.name())?;
-            Some((step, at + 2, offered.len() + 1, waits, self.voice_paused))
+            Some((
+                step,
+                at + 2,
+                offered.len() + 1,
+                waits,
+                self.voice_paused,
+                asked_at_ms,
+            ))
         });
         if key == self.state_key {
             return;
         }
         self.state_key = key;
-        walk_v2::set_state(
-            key.map(|(step, at, of, waits, paused)| walk_v2::StateLines {
+        walk_v2::set_state(key.map(|(step, at, of, waits, paused, asked_at_ms)| {
+            walk_v2::StateLines {
                 waits,
                 paused,
+                asked_at_ms,
                 ..walk_v2::state_lines(step, at, of, self.language)
-            }),
-        );
+            }
+        }));
     }
 
     /// The walk paused by voice (#8871 phase 2): nothing asked, the step
@@ -4942,6 +4963,7 @@ impl Onboarding {
         // skipped or left for later, it is asked again, coached, after a
         // quiet gap; only done (or no hardware) ends it.
         if self.walk_v2
+            && !self.letting_through
             && walk_v2::WALK.contains(&step)
             && matches!(outcome, Outcome::Failed | Outcome::Later | Outcome::Skipped)
         {
@@ -5081,6 +5103,19 @@ impl Onboarding {
         self.save();
     }
 
+    /// A walk step the person can't pass, let through (the owner's call on
+    /// #8929, 29 Nov): ended `later` with its one warm `line`, never asked
+    /// again in this walk.
+    pub(super) fn let_through(&mut self, step: Step, line: &str, now_us: u64) {
+        self.records
+            .push(json!({"kind":"onboarding_let_through","step":step.name(),"at_us":now_us}));
+        self.letting_through = true;
+        self.finish(step, Outcome::Later, None, now_us);
+        self.letting_through = false;
+        self.reask = None;
+        self.owed_after = self.owed.replace(line.to_owned());
+    }
+
     /// A walk step not done, asked again (#8871): its led state let go,
     /// its failed or later line not said ([`Self::reasked`]), and its next
     /// ask a coached line after [`walk_v2::reask_gap_us`].
@@ -5117,6 +5152,7 @@ impl Onboarding {
             self.forget_near();
             self.near.missed = 0;
             self.near.miss = None;
+            self.near.since_us = None;
             self.near.retry_after_us = after;
             self.save();
         }
@@ -5551,6 +5587,25 @@ impl Onboarding {
                 && let Some(walk) = told.get("walk").and_then(Value::as_str)
             {
                 match walk {
+                    // A clear decline of the name (the owner's call on
+                    // #8929, 29 Nov): taken as the name "friend", read back
+                    // and agreed, the face question already asked by the
+                    // worker's line; the step ends as one with a name does.
+                    "no_name" => {
+                        if let Some(led) =
+                            self.led.as_mut().filter(|led| led.step == Step::WhoYouAre)
+                        {
+                            eprintln!(
+                                "lamp-voice: onboarding: who_you_are: the name declined: \"friend\", the face still asked"
+                            );
+                            led.heard.name = true;
+                            led.heard.name_us = Some(now_us);
+                            led.heard.read_back = Some(true);
+                            led.heard.name_yes = true;
+                            led.heard.face_asked = true;
+                            led.words = true;
+                        }
+                    }
                     "pause" => {
                         eprintln!(
                             "lamp-voice: onboarding: paused by voice: nothing asked until they carry on"
@@ -5662,6 +5717,14 @@ impl Onboarding {
                 continue;
             }
             if told.get("redo").and_then(Value::as_bool) == Some(true) {
+                // The walk v2's own state starts over too (the
+                // Reviewer-lead's P3 on #8929).
+                self.voice_paused = false;
+                self.paused_gone_since_us = None;
+                self.paused_offered = false;
+                self.coached.clear();
+                self.reask = None;
+                self.reasked = None;
                 self.storage_failed = false;
                 self.invalidate_privacy(privacy::Invalidation::Redo);
                 self.forget_near();
@@ -7042,6 +7105,21 @@ fn refuse_redo(order: Option<&[Step]>) -> (Value, bool) {
     (json!({ "error": error }), true)
 }
 
+/// A redo naming no step it knows: refused, except a second in a row
+/// during the walk Lamp leads by voice, which asks whether to start over
+/// (#8871; the Reviewer-lead's item 3 on #8929: never a wipe unasked, and
+/// never outside the walk).
+fn refuse_or_ask_over(order: Option<&[Step]>) -> (Value, bool) {
+    if walk_v2::on()
+        && walk_v2::state().is_some()
+        && walk_v2::refused_again()
+        && let Some(asked) = walk_v2::ask_start_over()
+    {
+        return (asked, true);
+    }
+    refuse_redo(order)
+}
+
 fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool) {
     let line = match call.name.as_str() {
         // One step, or the whole walk only when it was asked for by name:
@@ -7052,19 +7130,25 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
             // The walk Lamp leads by voice (#8871, lamp-9adf at 16443:
             // "redo the whole setup, from the start" refused twice): words
             // for the whole walk are the whole walk.
-            Some(said) if walk_v2::on() && walk_v2::whole_walk(said) => json!({"redo": true}),
+            // During the walk it is asked once first (the Reviewer-lead's
+            // item 3 on #8929), as "start over" is.
+            Some(said) if walk_v2::on() && walk_v2::whole_walk(said) => {
+                match walk_v2::ask_start_over() {
+                    Some(asked) => return (asked, true),
+                    None => json!({"redo": true}),
+                }
+            }
             Some(said) => match Step::spoken(said) {
                 Some(step) => match redo_one(step, order) {
                     Ok(line) => line,
                     Err(error) => return (error, true),
                 },
-                None if walk_v2::on() && walk_v2::refused_again() => json!({"redo": true}),
-                None => return refuse_redo(order),
+                None => return refuse_or_ask_over(order),
             },
             // With the walk Lamp leads by voice, never refused twice in a
-            // row: the second ask with no step is the whole walk.
-            None if walk_v2::on() && walk_v2::refused_again() => json!({"redo": true}),
-            None => return refuse_redo(order),
+            // row: the second ask with no step, during the walk, asks
+            // whether to start over.
+            None => return refuse_or_ask_over(order),
         },
         STEP => {
             let step = call.args.get("step").and_then(Value::as_str);
@@ -10160,6 +10244,42 @@ mod tests {
                 .led
                 .as_ref()
                 .is_some_and(|led| led.heard.face_asked)
+        );
+    }
+
+    /// The owner's call on #8929 (29 Nov): the worker's word that the name
+    /// was clearly declined marks it told and agreed, the face asked, so
+    /// "who you are" ends as one with a name does, never pleaded again.
+    #[test]
+    fn a_declined_name_from_the_worker_lets_who_you_are_end() {
+        let mut room = walk_v2_room("v2-no-name");
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::WhoYouAre)
+        );
+        std::fs::write(mailbox_of(&room.walk.file), "{\"walk\":\"no_name\"}\n").unwrap();
+        room.wait(S, Some(NEAR_MIDDLE));
+        let heard = room.walk.led.as_ref().map(|led| led.heard);
+        assert!(
+            heard.is_some_and(|heard| heard.name
+                && heard.face_asked
+                && heard.name_yes
+                && heard.read_back == Some(true)),
+            "{heard:?}"
         );
     }
 
@@ -15685,15 +15805,36 @@ mod tests {
         let (second, _) = run_in(&room.walk.file, &redo(Value::Null), None);
         assert!(refused(&first) && refused(&second));
         walk_v2::set_on_for_test(true);
+        // Outside the walk: the whole setup asked by its words is redone;
+        // a no-step ask is refused every time, never a wipe (item 3 on
+        // #8929).
+        walk_v2::set_state(None);
         let (whole, _) = run_in(&room.walk.file, &redo(json!("the whole setup")), None);
         assert!(!refused(&whole) && whole.get("error").is_none(), "{whole}");
         let (first, _) = run_in(&room.walk.file, &redo(Value::Null), None);
         let (second, _) = run_in(&room.walk.file, &redo(Value::Null), None);
+        assert!(refused(&first) && refused(&second), "{second}");
+        // During the walk: never refused twice, and never done at once:
+        // asked once, the person's yes starting it over.
+        walk_v2::set_state(Some(walk_v2::state_lines(Step::Touch, 4, 7, None)));
+        let asks = |answer: &Value| {
+            answer["note"].as_str().is_some_and(|note| {
+                note.contains("Start setup over from the beginning? Just say yes.")
+            })
+        };
+        let (whole, _) = run_in(&room.walk.file, &redo(json!("the whole setup")), None);
+        assert!(asks(&whole), "{whole}");
+        let (first, _) = run_in(&room.walk.file, &redo(Value::Null), None);
+        let (second, _) = run_in(&room.walk.file, &redo(Value::Null), None);
         assert!(refused(&first), "{first}");
-        assert!(
-            !refused(&second) && second.get("error").is_none(),
-            "{second}"
+        assert!(asks(&second), "{second}");
+        let posted = std::cell::RefCell::new(Vec::new());
+        assert_eq!(
+            walk_v2::talk_words("Yes.", |line| posted.borrow_mut().push(line.clone())).as_deref(),
+            Some("Okay, let's start from the beginning.")
         );
+        assert_eq!(posted.borrow().as_slice(), [json!({"redo": true})]);
+        walk_v2::set_state(None);
         walk_v2::set_on_for_test(false);
     }
 

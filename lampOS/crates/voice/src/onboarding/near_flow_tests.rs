@@ -2526,7 +2526,8 @@ fn with_the_walk_v2_call_lamp_keeps_asking_after_misses_and_is_done_on_three() {
     let mut turn = 0;
     let mut try_at = |walk: &mut Onboarding, heard: bool, said: &mut Vec<String>| {
         turn += 1;
-        let at = turn * 20 * S;
+        // Ten tries inside the let-through's three minutes.
+        let at = turn * 15 * S;
         let prompt = play_v2(walk, at, 1_760_000_000_000 + at / 1_000, turn);
         said.push(prompt.words.clone());
         room(walk, &prompt, 2_400, 21.0);
@@ -2579,4 +2580,37 @@ fn with_the_walk_v2_call_lamp_keeps_asking_after_misses_and_is_done_on_three() {
         "{notes:?}"
     );
     assert_eq!(walk.kept().near_call_tries.len(), 3);
+}
+
+/// The owner's call on #8929 (29 Nov): Call Lamp pleads, then lets them
+/// through: after eight misses one warm line, the step `later`, never
+/// asked again.
+#[test]
+fn with_the_walk_v2_call_lamp_lets_them_through_after_eight_misses() {
+    let store = Store::new(None);
+    let mut walk = store.cycle(S);
+    walk.set_walk_v2();
+    for at in [S, 3 * S, 5 * S] {
+        walk.tick(at, START_QUIET_US, true, false, face(), true);
+        walk.drain_storage_for_test(at);
+    }
+    for turn in 1..=8 {
+        let at = turn * 15 * S;
+        let prompt = play_v2(&mut walk, at, 1_760_000_000_000 + at / 1_000, turn);
+        room(&mut walk, &prompt, 2_400, 21.0);
+        assert_eq!(judge(&mut walk, &prompt)["accepted"], false);
+        assert_eq!(outcome(&walk), None);
+    }
+    let notes = settle(&mut walk, 200 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Later), "{notes:?}");
+    assert!(
+        notes.iter().any(
+            |note| note.contains("Let's keep going. I'll keep learning your voice as we talk.")
+        ),
+        "{notes:?}"
+    );
+    assert!(
+        notes.iter().all(|note| !note.contains("Say 'Hey Lamp'")),
+        "never asked again: {notes:?}"
+    );
 }

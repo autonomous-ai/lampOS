@@ -349,6 +349,12 @@ const NEAR_OVER: &str =
 const NEAR_LOUDER: &str =
     "(Say only this, nothing before or after it: \"Say 'Hey Lamp' a bit louder.\")";
 const NEAR_CLOSER: &str = "(Say only this, nothing before or after it: \"Come a little closer.\")";
+/// The owner's call on #8929 (29 Nov): after [`NEAR_LET_THROUGH_MISSES`]
+/// misses or [`NEAR_LET_THROUGH_US`] in the step, Lamp pleads no more and
+/// lets them through, the step `later`.
+pub(crate) const NEAR_LET_THROUGH: &str = "(Say only this, nothing before or after it: \"Let's keep going. I'll keep learning your voice as we talk.\")";
+pub(crate) const NEAR_LET_THROUGH_MISSES: u8 = 8;
+pub(crate) const NEAR_LET_THROUGH_US: u64 = 180_000_000;
 /// After [`NEAR_JUST_AFTER`] misses: plainly the call, never "Just say
 /// 'Lamp'" (#8892: only "Hey Lamp" calls count).
 const NEAR_JUST: &str = "(Say only this, nothing before or after it: \"Just say 'Hey Lamp'.\")";
@@ -386,7 +392,17 @@ pub(crate) fn near_coach(miss: Miss, missed: u8) -> &'static str {
 /// waits for a call, "Hey Lamp, what time is it?" is a call too.
 pub(crate) fn hey_lamp_first(text: &str) -> bool {
     on() && plain(text).starts_with(" hey lamp ")
+        && plain(text).split_whitespace().count() <= HEY_LAMP_MOST_WORDS
+        // "Hey Lamp, pause setup" is the walk's, not a call (the
+        // Reviewer-lead's P3 on #8929).
+        && talk_asked(text, false).is_none()
+        && talk_asked(text, true).is_none()
+        && state_asked(text).is_none()
 }
+
+/// The most words a "Hey Lamp" line may have and still be a call: the
+/// name and a short sentence.
+const HEY_LAMP_MOST_WORDS: usize = 8;
 
 /// The model's note for a turn while the walk waits for its step (#8871
 /// phase 2): the setup isn't finished, so its answer to something else
@@ -436,6 +452,7 @@ pub(crate) fn coached_notes() -> Vec<&'static str> {
             NEAR_LOUDER,
             NEAR_CLOSER,
             NEAR_JUST,
+            NEAR_LET_THROUGH,
         ])
         .collect()
 }
@@ -725,6 +742,9 @@ pub(crate) enum Asked {
 /// state (`ProviderInput::WalkUnderWay`'s `state`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StateLines {
+    /// The step's id ("who_you_are"), for what only it takes.
+    #[serde(default)]
+    pub step: String,
     pub which: String,
     pub how_many: String,
     pub done: String,
@@ -734,6 +754,10 @@ pub struct StateLines {
     /// waits. False while the walk is paused, left or between asks.
     #[serde(default)]
     pub waits: bool,
+    /// When Lamp last asked the step (its ask, reminder or re-ask), in Unix
+    /// ms: the window holds a plain answer only [`HELD_FOR_MS`] after it.
+    #[serde(default)]
+    pub asked_at_ms: u64,
     /// The person paused the walk by voice (#8871 phase 2): only "carry
     /// on" is the walk's then.
     #[serde(default)]
@@ -747,8 +771,17 @@ pub struct StateLines {
 /// (#8871): with the switch on, while [`StateLines::waits`], and not
 /// another voice than the conversation's (a room voice is no answer).
 pub(crate) fn holds_answer(other_voice: bool) -> bool {
-    !other_voice && on() && state().is_some_and(|lines| lines.waits)
+    !other_voice
+        && on()
+        && state().is_some_and(|lines| {
+            lines.waits && super::unix_ms().saturating_sub(lines.asked_at_ms) <= HELD_FOR_MS
+        })
 }
+
+/// How long after Lamp's ask (or re-ask) the person's plain answer is
+/// held as said to it (the Reviewer-lead's item 4 on #8929): a phone call
+/// at the desk later is not the walk's, and goes by the usual rule.
+pub(crate) const HELD_FOR_MS: u64 = 20_000;
 
 /// The state lines for `step`, at place `at` of `of` (Wi-Fi counted as the
 /// first), in `language`.
@@ -849,10 +882,12 @@ pub(crate) fn state_lines(
     };
     let own = |words: String| super::said_as_is(&words).unwrap_or_default();
     StateLines {
+        step: step.name().to_owned(),
         which: own(which),
         how_many: own(how_many),
         done: own(done),
         waits: false,
+        asked_at_ms: 0,
         paused: false,
         talk: talk_lines(step, left, language),
     }
@@ -1078,6 +1113,10 @@ pub struct TalkLines {
     pub over: String,
     /// Carrying on from a pause: "Great, let's carry on."
     pub carry_on: String,
+    /// A clear decline of the name (the owner, 29 Nov): "That's okay,
+    /// I'll call you friend." and the face question.
+    #[serde(default)]
+    pub friend: String,
 }
 
 /// [`TalkLines`] for `step`, with `left` steps left (it counted), in
@@ -1167,7 +1206,72 @@ pub(crate) fn talk_lines(step: Step, left: usize, language: Option<Language>) ->
         over_ask: own(over_ask),
         over: own(over),
         carry_on: own(carry_on),
+        friend: own(friend_line(language).to_owned()),
     }
+}
+
+/// The line for a clear decline of the name (the owner's call on #8929, 29
+/// Nov): taken at once, Lamp calls them "friend" and still asks for the
+/// face, in words the setup save takes a yes to.
+fn friend_line(language: Option<Language>) -> &'static str {
+    match language {
+        None => {
+            "That's okay, I'll call you friend. Can I remember your face? Then I'll know it's you. It stays on this lamp."
+        }
+        Some(Language::Vietnamese) => {
+            "Không sao, mình sẽ gọi bạn là 'bạn' nhé. Mình nhớ khuôn mặt bạn được không? Vậy mình sẽ biết là bạn. Nó chỉ ở trên đèn này."
+        }
+        Some(Language::Japanese) => {
+            "大丈夫です、「フレンド」と呼びますね。お顔を覚えてもいいですか？あなただとわかるようになります。このLampの中だけに残ります。"
+        }
+        Some(Language::Chinese) => {
+            "没关系，我就叫你“朋友”吧。我可以记住你的脸吗？这样我就知道是你。它只留在这盏灯上。"
+        }
+        Some(Language::Korean) => {
+            "괜찮아요, '친구'라고 부를게요. 얼굴을 기억해도 될까요? 당신인 걸 알 수 있어요. 이 램프에만 남아요."
+        }
+        Some(Language::French) => {
+            "Pas de souci, je vous appellerai « ami ». Puis-je retenir votre visage ? Je saurai que c'est vous. Il reste sur cette lampe."
+        }
+    }
+}
+
+/// The name a declined name is kept as, in `language`.
+pub(crate) fn friend_name(language: Option<Language>) -> &'static str {
+    match language {
+        None => "Friend",
+        Some(Language::Vietnamese) => "Bạn",
+        Some(Language::Japanese) => "フレンド",
+        Some(Language::Chinese) => "朋友",
+        Some(Language::Korean) => "친구",
+        Some(Language::French) => "Ami",
+    }
+}
+
+/// A clear decline of the name, the whole of a short line's point: "I
+/// don't want to say", "no name", "skip my name". A vague answer or
+/// silence is not one; those keep the coached re-asks.
+const DECLINES_NAME: [&str; 12] = [
+    "i don't want to say",
+    "i dont want to say",
+    "i'd rather not say",
+    "rather not say",
+    "no name",
+    "skip my name",
+    "skip the name",
+    "i don't want to give my name",
+    "i don't want to tell you my name",
+    "not telling you my name",
+    "không muốn nói tên",
+    "bỏ qua tên",
+];
+
+pub(crate) fn declines_name(text: &str) -> bool {
+    let text = plain(text);
+    text.split_whitespace().count() <= 10
+        && DECLINES_NAME
+            .iter()
+            .any(|phrase| text.contains(&format!(" {phrase} ")))
 }
 
 /// What a person's line says to the walk itself (#8871 phase 2).
@@ -1272,6 +1376,40 @@ pub(crate) fn talk_asked(text: &str, paused: bool) -> Option<Talk> {
             .iter()
             .any(|phrase| text.contains(&format!(" {phrase} ")))
     };
+    // Impatience and "what do I do?" open the line, after the name or a
+    // filler at most, in a short one (the Reviewer-lead's P3 on #8929):
+    // "I asked her what do I do about it" is the model's.
+    let opened = {
+        let mut rest = text.as_str();
+        for lead in [
+            " hey lamp",
+            " lamp",
+            " ugh",
+            " um",
+            " so",
+            " ok",
+            " okay",
+            " wait",
+            " oh",
+        ] {
+            if let Some(after) = rest.strip_prefix(lead)
+                && after.starts_with(' ')
+            {
+                rest = after;
+            }
+        }
+        rest.to_owned()
+    };
+    // The phrase within its first words ("this is taking forever"), not
+    // told of later in a line ("my friend said this is taking forever").
+    let opens = |phrases: &[&str]| {
+        opened.split_whitespace().count() <= TALK_MOST_WORDS
+            && phrases.iter().any(|phrase| {
+                opened
+                    .find(&format!(" {phrase} "))
+                    .is_some_and(|at| opened[..at].split_whitespace().count() <= 2)
+            })
+    };
     if has(&START_OVER) {
         Some(Talk::StartOver)
     } else if paused {
@@ -1283,18 +1421,21 @@ pub(crate) fn talk_asked(text: &str, paused: bool) -> Option<Talk> {
         .any(|phrase| text == format!(" {phrase} ") || text == format!(" {phrase} please "))
     {
         Some(Talk::Skip)
-    } else if has(&IMPATIENT)
+    } else if opens(&IMPATIENT)
         || IMPATIENT_ALONE
             .iter()
             .any(|phrase| text == format!(" {phrase} "))
     {
         Some(Talk::Impatient)
-    } else if has(&WHAT) {
+    } else if opens(&WHAT) {
         Some(Talk::What)
     } else {
         None
     }
 }
+
+/// The most words a line of impatience or "what do I do?" has.
+const TALK_MOST_WORDS: usize = 8;
 
 /// A confirm the walk asked and waits for (pause, start over), in this
 /// process, with when it was asked.
@@ -1313,6 +1454,22 @@ const CONFIRM_FOR: std::time::Duration = std::time::Duration::from_secs(30);
 struct Said {
     last_plea: Option<usize>,
     confirm: Option<(Confirm, std::time::Instant)>,
+    /// The face question asked after a declined name: its yes keeps the
+    /// face under [`friend_name`] ([`friend_face_yes`]).
+    friend_face: Option<std::time::Instant>,
+}
+
+/// Whether `said` is a yes to the face question asked after a declined
+/// name (the owner's call, 29 Nov), within [`CONFIRM_FOR`]: the setup save
+/// keeps the face under [`friend_name`]. Taken once.
+pub(crate) fn friend_face_yes(said: &str) -> bool {
+    on() && crate::services::plain_yes(said)
+        && with_said(|memory| {
+            memory
+                .friend_face
+                .take()
+                .is_some_and(|at| at.elapsed() <= CONFIRM_FOR)
+        })
 }
 
 fn with_said<T>(apply: impl FnOnce(&mut Said) -> T) -> T {
@@ -1376,6 +1533,13 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
         post(&json!({"walk": "resume"}));
         return own(&talk.carry_on);
     }
+    // A clear decline of the name, while "who you are" asks it (the
+    // owner's call, 29 Nov): taken at once.
+    if !lines.paused && lines.step == Step::WhoYouAre.name() && declines_name(said) {
+        post(&json!({"walk": "no_name"}));
+        with_said(|memory| memory.friend_face = Some(std::time::Instant::now()));
+        return own(&talk.friend);
+    }
     match talk_asked(said, lines.paused)? {
         Talk::Impatient => {
             let at = with_said(|memory| {
@@ -1405,6 +1569,26 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
             own(&talk.carry_on)
         }
     }
+}
+
+/// A redo of the whole setup asked of the model while the walk is under
+/// way (the Reviewer-lead's item 3 on #8929): never done at once, but
+/// asked once, "Start setup over from the beginning? Just say yes.", the
+/// person's yes then starting it over ([`talk_words`]). None outside the
+/// walk.
+pub(crate) fn ask_start_over() -> Option<Value> {
+    if !on() {
+        return None;
+    }
+    let lines = state()?;
+    with_said(|memory| {
+        memory.confirm = Some((Confirm::StartOver, std::time::Instant::now()));
+    });
+    let ask = super::own_words(&lines.talk.over_ask).unwrap_or_default();
+    Some(json!({
+        "ok": true,
+        "note": format!("Nothing is redone yet. Say only this: \"{ask}\" The lamp starts over on their yes."),
+    }))
 }
 
 /// The one offer to carry on when the person is back in view after a
@@ -1786,6 +1970,76 @@ mod tests {
         assert!(near_countdown(2).contains("One more."));
     }
 
+    /// The owner's call on #8929 (29 Nov): a clear decline of the name is
+    /// taken at once, Lamp calls them friend and still asks for the face;
+    /// a vague line is not one.
+    #[test]
+    fn a_clear_decline_of_the_name_is_taken_and_the_face_still_asked() {
+        set_on_for_test(true);
+        assert!(declines_name("I don't want to say."));
+        assert!(declines_name("No name, please."));
+        assert!(declines_name("Skip my name"));
+        assert!(!declines_name("Hmm, I don't know."));
+        assert!(!declines_name("My name is Walter."));
+        // Only while "who you are" asks it.
+        set_state(Some(state_lines(Step::Touch, 4, 7, None)));
+        assert_eq!(talk_words("No name.", |_| panic!("not posted")), None);
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        let posted = std::cell::RefCell::new(Vec::new());
+        let line = talk_words("I don't want to say.", |line| {
+            posted.borrow_mut().push(line.clone())
+        });
+        assert_eq!(
+            line.as_deref(),
+            Some(
+                "That's okay, I'll call you friend. Can I remember your face? Then I'll know it's you. It stays on this lamp."
+            )
+        );
+        assert_eq!(posted.borrow().as_slice(), [json!({"walk": "no_name"})]);
+        // Its face question is the face question, and its yes is taken once.
+        assert!(crate::known_faces::asks_for_the_face(
+            line.as_deref().unwrap()
+        ));
+        assert!(friend_face_yes("Yes."));
+        assert!(!friend_face_yes("Yes."));
+        for language in [
+            Language::Vietnamese,
+            Language::Japanese,
+            Language::Chinese,
+            Language::Korean,
+            Language::French,
+        ] {
+            assert_ne!(friend_line(Some(language)), friend_line(None));
+            assert_ne!(friend_name(Some(language)), friend_name(None));
+        }
+        set_state(None);
+        set_on_for_test(false);
+    }
+
+    /// The Reviewer-lead's P3s on #8929: "Hey Lamp, pause setup" is no
+    /// call, nor a long line; impatience and "what do I do?" open the line.
+    #[test]
+    fn the_walks_own_words_are_read_only_where_they_are_meant() {
+        set_on_for_test(true);
+        assert!(!hey_lamp_first("Hey Lamp, pause setup"));
+        assert!(!hey_lamp_first("Hey Lamp, which step are we on?"));
+        assert!(!hey_lamp_first(
+            "Hey Lamp, I want to tell you about the trip we took last summer"
+        ));
+        assert!(hey_lamp_first("Hey Lamp, turn blue."));
+        assert_eq!(talk_asked("I asked her what do I do about it", false), None);
+        assert_eq!(
+            talk_asked("My friend said this is taking forever at work", false),
+            None
+        );
+        assert_eq!(
+            talk_asked("Ugh, this is taking forever", false),
+            Some(Talk::Impatient)
+        );
+        assert_eq!(talk_asked("Lamp, what do I do?", false), Some(Talk::What));
+        set_on_for_test(false);
+    }
+
     /// The coached asks rotate, never the same twice in a row, and are
     /// spaced: 15 s, then gently longer, at most a minute.
     #[test]
@@ -1940,11 +2194,18 @@ mod tests {
         set_on_for_test(true);
         let waiting = StateLines {
             waits: true,
+            asked_at_ms: super::super::unix_ms(),
             ..state_lines(Step::WhoYouAre, 3, 7, None)
         };
         set_state(Some(waiting.clone()));
         assert!(holds_answer(false));
         assert!(!holds_answer(true), "a room voice is no answer");
+        // Bounded: a line long after the ask is not held (item 4 on #8929).
+        set_state(Some(StateLines {
+            asked_at_ms: super::super::unix_ms() - HELD_FOR_MS - 1_000,
+            ..waiting.clone()
+        }));
+        assert!(!holds_answer(false), "past the window");
         set_state(Some(StateLines {
             waits: false,
             ..waiting.clone()

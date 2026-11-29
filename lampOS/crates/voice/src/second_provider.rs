@@ -18207,7 +18207,11 @@ fn yes_save(
         return None;
     }
     let said = said_window(shared);
-    let (name, face) = match crate::known_faces::face_agreed_name(&said) {
+    // A yes to the face question asked after a declined name (the owner's
+    // call on #8929, 29 Nov): the face kept under "friend".
+    let friend = crate::onboarding::walk_v2::friend_face_yes(&said.this)
+        .then(|| crate::onboarding::walk_v2::friend_name(crate::language::at_start()).to_owned());
+    let (name, face) = match friend.or_else(|| crate::known_faces::face_agreed_name(&said)) {
         Some(name) => (name, true),
         None => (crate::known_faces::read_back_name(&said)?, false),
     };

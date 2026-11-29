@@ -1220,6 +1220,13 @@ pub(super) const LINES: &[Line] = &[
     ]),
     // The walk v2's phase 2 (#8871): coached re-asks, missing hardware and
     // Call Lamp.
+    ("Let's keep going. I'll keep learning your voice as we talk.", [
+        "Mình đi tiếp nhé. Mình sẽ học dần giọng bạn khi mình nói chuyện.",
+        "先に進みましょう。話しているうちに、あなたの声を覚えていきますね。",
+        "我们继续吧。我们聊着聊着，我会慢慢记住你的声音。",
+        "계속 진행해요. 이야기하면서 목소리를 계속 배울게요.",
+        "Continuons. J'apprendrai votre voix au fil de nos conversations.",
+    ]),
     ("I can't see you yet. Sit in front of me and look my way.", [
         "Mình chưa thấy bạn. Ngồi trước mặt mình và nhìn về phía mình nhé.",
         "まだ見えません。私の前に座って、こちらを見てください。",

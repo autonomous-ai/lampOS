@@ -327,6 +327,9 @@ pub(crate) struct NearFlow {
     pub(super) missed: u8,
     /// Why the last call try was missed.
     pub(super) miss: Option<super::walk_v2::Miss>,
+    /// When the step's first prompt was offered (#8929 item 2), for its
+    /// let-through.
+    pub(super) since_us: Option<u64>,
 }
 
 impl NearFlow {
@@ -1481,6 +1484,30 @@ impl Onboarding {
         if now_us < self.near.retry_after_us {
             return;
         }
+        // Plead, then let through (the owner's call on #8929, 29 Nov):
+        // after eight misses or three minutes in the step, the step ends
+        // `later` with one warm line, between tries.
+        if self.near.v2
+            && !sentence
+            && self.near.offer.is_none()
+            && self.near.finishing.is_none()
+            // Never once its three calls are in: that step ends done.
+            && self.desired.near_call_tries.len() < 3
+            && (self.near.missed >= super::walk_v2::NEAR_LET_THROUGH_MISSES
+                || self
+                    .near
+                    .since_us
+                    .is_some_and(|since| now_us.saturating_sub(since) >= super::walk_v2::NEAR_LET_THROUGH_US))
+        {
+            eprintln!(
+                "lamp-voice: onboarding: how_you_sound: {} misses: let through, later",
+                self.near.missed
+            );
+            self.invalidate_near();
+            self.forget_near();
+            self.let_through(Step::HowYouSound, super::walk_v2::NEAR_LET_THROUGH, now_us);
+            return;
+        }
         let v2 = self.near.v2;
         let again = |prompts: u8, accepted: usize, three: bool| {
             if v2 {
@@ -1591,6 +1618,9 @@ impl Onboarding {
         };
         let prompt = prompts.saturating_add(1);
         debug_assert!(sentence || usize::from(prompt) <= MOST_PROMPTS);
+        if v2 {
+            self.near.since_us.get_or_insert(now_us);
+        }
         self.near.offer = Some(Offer {
             token,
             sentence,
