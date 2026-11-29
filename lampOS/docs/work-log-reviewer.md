@@ -1,5 +1,13 @@
 # Reviewer work log
 
+## 2026-11-29 — rebased Ships collector read
+
+- [#9017 READ-OK / no ROW restated](https://github.com/autonomous-ai/lampOS/pull/9017#issuecomment-7256993310) at `c3a935f7390c6ca3b4eea2b6009053bde60bb737`, with the exact bot marker. Independent range-diff and stable patch IDs prove the collector commit unchanged from `6306cfdde1`; source/test and all three producer pins are byte-identical. The only old/new tree delta matches already-reviewed #9014's four-file setup catalog patch exactly.
+- Current-head seven Node suites and 18 syntax checks passed: 12 collector, 16 measurement, 10 UI and 30 OKR groups, plus importer/health/crash. All 31 source hashes and diff-check passed. Node VM UI scripting: 258.2 ms first render / 19.8 ms maximum repeated scope change; browser I/O/layout/paint and device latency excluded.
+- At 21:01 GMT+7, current-head ARM64 build/release and Linux Clippy were still running; native gates were not complete. Older green runs and live-source probes remain historical. Draft/no-merge/no-train and the original source/privacy/retention limits remain. No new live collection, import, release or device action.
+
+Published body independently read back exactly. Rebase proofs, source hashes and terminal local logs are retained with hashes in `/private/tmp/reviewer-9017-rebase-evidence-20261129/`; all prior archives are unchanged. Only this own reviewer log was committed/pushed.
+
 ## 2026-11-29 — bot-compatible read markers
 
 At First's [explicit format request](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7256643971), restated the existing reads as `READ-OK <full SHA> no row needed` followed by `Reviewer, 20:36`: [#9014](https://github.com/autonomous-ai/lampOS/pull/9014#issuecomment-7256665497), [#9016](https://github.com/autonomous-ai/lampOS/pull/9016#issuecomment-7256667947), [#9017](https://github.com/autonomous-ai/lampOS/pull/9017#issuecomment-7256670153). All three heads still matched their reviewed commits; each new body was independently read back exactly. Original substantive reviews, findings, gate cutoffs and hashed evidence remain unchanged. Publication is not claimed as observed bot acceptance. No source change, retest, readiness change, merge or train action. Receipts are retained and hashed in `/private/tmp/reviewer-read-markers-20261129/`.
