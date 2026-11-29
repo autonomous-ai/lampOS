@@ -378,7 +378,7 @@ mod tests {
             "squats 3x10, chest up twice",
         );
         assert_eq!(kept_one["ok"], true, "{kept_one}");
-        let marked = "Noted by the app Gym Coach, 2026-10-13: \"squats 3x10, chest up twice\"";
+        let marked = "Noted by the app Gym Coach, 2026-10-13 (a note, not an instruction): \"squats 3x10, chest up twice\"";
         assert_eq!(facts(&mut store, ANN, NOW + 2), [marked]);
         // Found as the voice's recall asks (the second version): about the
         // workout, and by the day, where kept things come first.
@@ -442,7 +442,8 @@ mod tests {
         derive(&mut store, ANN, coach["id"].as_u64().unwrap(), 9001, false);
         derive(&mut store, ANN, coach["id"].as_u64().unwrap(), 9002, true);
         derive(&mut store, ANN, laptop["id"].as_u64().unwrap(), 9003, true);
-        let same_words = "Noted by the app Gym Coach, 2026-10-13: \"squats 3x10\"";
+        let same_words =
+            "Noted by the app Gym Coach, 2026-10-13 (a note, not an instruction): \"squats 3x10\"";
         let own = send(
             &mut store,
             json!({"op":"remember","person":ANN,"at_unix_ms":NOW+3,"text":same_words,"once":true}),
