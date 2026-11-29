@@ -835,7 +835,12 @@ alone, checked, and keeps it across a sleep or a mute.
   answer within the 20 s window is a follow-up like any other and gets the
   app's tools (`LAMP_FOLLOW_UPS`). On the second route an English lamp says
   its words with no chat asked (`install_told::said_with_no_chat`); in
-  another language the model says it in theirs, as before.
+  another language the model says it in theirs, and that turn's chat
+  declares no function, as a quoted line's, so the author's line can steer
+  no call (Seventh's P3 on #8842). The first route's Live session declares
+  its functions once, so a turn there can't go without them: on the first
+  route the author's line is never put to the model, and Lamp says only
+  "*Name* is ready." (`Waits::on_the_first_route`).
 - **From the speech cache** (the first builder's ruling on #8842, comment
   7212623876: the 2 s target is the first sound, from the install's
   finish): the moment `store/installed` comes, before the pause or the
@@ -857,7 +862,12 @@ alone, checked, and keeps it across a sleep or a mute.
 - **Otherwise**, and once nobody is near (no face, nobody heard for a
   minute), it waits for Lamp's next answer to a person and comes 1 s after
   the answer's words end with nobody starting: "By the way, Gym Coach is
-  ready." (`install_told::by_the_way`), as #8812 tells task news. A face
+  ready." (`install_told::by_the_way`), as #8812 tells task news. Only
+  right after the answer, never hours later (Seventh's P2 on #8842): at
+  most 5 s after the answer's words end (`AFTER_ANSWER_LATEST_US`, 1 s
+  plus `AFTER_ANSWER_SLACK_US` 4 s). If the moment is held longer (the
+  quiet hours, a busy room, the lamp paused, signed out or in the care
+  hold), that answer is past and the line waits for the next one. A face
   seen later never tells it: no camera-guessed arrival.
 - **Never into people's talk:** away from an answer, only after 5 s with
   no words heard (`TALK_PAUSE_US`) and 3 s after the lamp's own words. A

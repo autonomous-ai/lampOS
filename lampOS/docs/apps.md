@@ -297,7 +297,10 @@ The product owner's ask, ruled by the first builder on #7814 (comment
   ([tasks.md](tasks.md), "An installed item's first-run line"): the line, or
   "*title* is ready.", once: within 2 s of the finish when someone was heard
   in the last minute or a face is in view and the room isn't talking, else
-  right after Lamp's next answer to a person ("By the way, …"). The person's
+  right after Lamp's next answer to a person ("By the way, …"), at most 5 s
+  after that answer's words end, never hours later. On the first route
+  (Live) Lamp says only "*title* is ready.": the author's line is never
+  put to a session whose functions are declared once. The person's
   answer in the 20 s that follow is a follow-up like any other, with the
   app's tools (`LAMP_FOLLOW_UPS`).
 

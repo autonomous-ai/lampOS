@@ -5944,7 +5944,12 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
   trong cửa sổ 20 s là một câu nối tiếp như mọi câu khác và có các tool của
   app (`LAMP_FOLLOW_UPS`). Trên route thứ hai, đèn tiếng Anh nói lời của nó
   mà không hỏi chat (`install_told::said_with_no_chat`); ở ngôn ngữ khác,
-  model nói nó bằng ngôn ngữ của họ, như trước.
+  model nói nó bằng ngôn ngữ của họ, và chat của lượt đó không khai báo
+  function nào, như một câu quoted, nên câu của tác giả app không thể lái
+  một lời gọi nào (P3 của Seventh trên #8842). Phiên Live của route thứ
+  nhất khai báo function một lần, nên một lượt ở đó không thể không có
+  chúng: trên route thứ nhất, câu của tác giả không bao giờ được đưa cho
+  model, và Lamp chỉ nói "*Tên* is ready." (`Waits::on_the_first_route`).
 - **Từ speech cache** (phán quyết của first builder trên #8842, comment
   7212623876: mục tiêu 2 s là âm thanh đầu tiên, tính từ lúc cài xong): ngay
   khi `store/installed` đến, trước khoảng lặng hay lượt nói, cả hai cách nói
@@ -5966,7 +5971,12 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
   thấy trong một phút), nó chờ câu trả lời tiếp theo của Lamp cho một người
   và đến 1 s sau khi lời của câu trả lời kết thúc mà không ai bắt đầu nói:
   "By the way, Gym Coach is ready." (`install_told::by_the_way`), như #8812
-  kể tin công việc. Một khuôn mặt thấy sau đó không bao giờ khiến nó được kể:
+  kể tin công việc. Chỉ ngay sau câu trả lời, không bao giờ vài giờ sau (P2
+  của Seventh trên #8842): tối đa 5 s sau khi lời của câu trả lời kết thúc
+  (`AFTER_ANSWER_LATEST_US`, 1 s cộng `AFTER_ANSWER_SLACK_US` 4 s). Nếu lúc
+  đó bị giữ lâu hơn (giờ yên tĩnh, phòng bận, đèn tạm dừng, đã đăng xuất
+  hay trong care hold), câu trả lời đó đã qua và câu nói chờ câu trả lời
+  tiếp theo. Một khuôn mặt thấy sau đó không bao giờ khiến nó được kể:
   không có lần "đến nơi" do camera đoán.
 - **Không bao giờ chen vào lời người nói:** ngoài lúc vừa trả lời, chỉ sau
   5 s không nghe thấy lời nào (`TALK_PAUSE_US`) và 3 s sau lời của chính đèn.
