@@ -1381,4 +1381,172 @@ mod tests {
             let _ = std::fs::remove_dir_all(root);
         }
     }
+
+    /// The worker's control link for a longer rest: the microphone allowed
+    /// and an authority renewed every 100 ms, as the voice renews it, then
+    /// Stop at `until`.
+    struct Renewing {
+        controller: lamp_turn_owner::Controller,
+        renewed: Option<std::time::Instant>,
+        until: std::time::Instant,
+    }
+    impl crate::ring_worker::RingLink for Renewing {
+        fn receive_control(&mut self) -> io::Result<Option<crate::wire::Control>> {
+            use lamp_turn_owner::{AdmissionState, CaptureState, MonoTime};
+            if std::time::Instant::now() >= self.until {
+                return Ok(Some(crate::wire::Control::Stop));
+            }
+            if self
+                .renewed
+                .is_some_and(|at| at.elapsed() < Duration::from_millis(100))
+            {
+                return Ok(None);
+            }
+            self.renewed = Some(std::time::Instant::now());
+            let now = MonoTime::from_micros(lamp_ipc::monotonic_us());
+            let until = MonoTime::from_micros(now.as_micros() + 500_000);
+            self.controller
+                .set_capture(now, CaptureState::RetainingUntil(until))
+                .unwrap();
+            self.controller
+                .set_admission(now, AdmissionState::OpenUntil(until))
+                .unwrap();
+            let snapshot = self.controller.snapshot(now).unwrap();
+            Ok(Some(crate::wire::Control::Authority { snapshot }))
+        }
+        fn receive_frame(&mut self) -> io::Result<Option<crate::ring_wire::RingFrame>> {
+            Ok(None)
+        }
+        fn publish(&mut self, _: crate::wire::WorkerEvent) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A sink that keeps each frame with when it was written.
+    struct Timed(Arc<Mutex<Vec<(u64, lamp_ring::EncodedFrame)>>>);
+    impl lamp_ring::FrameSink for Timed {
+        fn write_frame(&mut self, frame: &lamp_ring::EncodedFrame) -> io::Result<()> {
+            let at = lamp_ipc::monotonic_us();
+            self.0.lock().unwrap().push((at, frame.clone()));
+            Ok(())
+        }
+    }
+
+    /// #8934's review through the actual worker loop and its guarded sink:
+    /// the speaker muted and the watch's mark (blue at level 1) just taken
+    /// as the lamp's name is heard. The ring says the mark reached once,
+    /// only after the teal swell over it is over and the mark has shown
+    /// again for the 350 ms the ring always counts, and from a frame of the
+    /// mark. The review found it said 350 ms in, under the swell.
+    #[test]
+    fn the_worker_says_a_mark_reached_only_once_the_swell_over_it_is_gone() {
+        use lamp_msgs::{Claim, Light, LightReached, LightRequest, Priority};
+        use lamp_turn_owner::{Controller, MonoTime, Permission};
+        let root = root("swell-mark");
+        let (mut light, _) = crate::ring_light::RingLight::on(&root).unwrap();
+        light.take_requests(&root, "boot-test").unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut reached = bus.subscribe(LightReached::TOPIC, "test").unwrap();
+        let mut asks = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+            .unwrap();
+        let mark = Light::new(true, "blue", 1).unwrap();
+        asks.publish_json(
+            1,
+            &LightRequest {
+                claim: Claim {
+                    source: "skill:watch".into(),
+                    priority: Priority::Skill,
+                    clock_id: "boot-test".into(),
+                    until_us: lamp_ipc::monotonic_us() + 20_000_000,
+                },
+                light: mark.clone(),
+                pattern: None,
+                fade_ms: None,
+                pixels: None,
+            },
+        )
+        .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while light.face() != &mark {
+            assert!(std::time::Instant::now() < deadline, "never taken");
+            light.tick(lamp_ipc::monotonic_us());
+            thread::sleep(Duration::from_millis(2));
+        }
+        let begins = crate::ring_light::lit(&mark).unwrap();
+        let muted = Speaker::Muted {
+            said: SpeakerState::TOPIC,
+            level: Some(0),
+        };
+        let heard = lamp_ipc::monotonic_us();
+        let (speaker, _) = RingSpeaker::found_heard(muted, Some(0.97));
+        let now = || MonoTime::from_micros(lamp_ipc::monotonic_us());
+        let boot = crate::process::new_boot().unwrap();
+        let mut controller = Controller::new(boot, now());
+        controller
+            .set_microphone_permission(now(), Permission::Allowed)
+            .unwrap();
+        let frames = Arc::new(Mutex::new(Vec::new()));
+        crate::ring_worker::run_with_sink_senses(
+            Renewing {
+                controller,
+                renewed: None,
+                until: std::time::Instant::now() + Duration::from_secs(3),
+            },
+            boot,
+            Timed(frames.clone()),
+            Some(24),
+            crate::ring_worker::Senses {
+                speaker: Some(speaker),
+                light: Some((light, begins)),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut said = Vec::new();
+        while let Some(message) = reached.recv(Duration::ZERO).unwrap() {
+            said.push((
+                message.header.at_us,
+                message.parse::<LightReached>().unwrap(),
+            ));
+        }
+        let frames: Vec<(u64, [u32; 3])> = frames
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(at, frame)| {
+                let sums = decoded(frame).iter().fold([0u32; 3], |[r, g, b], pixel| {
+                    [
+                        r + u32::from(pixel.red),
+                        g + u32::from(pixel.green),
+                        b + u32::from(pixel.blue),
+                    ]
+                });
+                (*at, sums)
+            })
+            .collect();
+        // The swell was drawn over the mark: teal in its first half second.
+        assert!(
+            frames.iter().any(|(at, [red, green, blue])| {
+                *at < heard + 500_000 && *red == 0 && green > blue
+            }),
+            "no teal swell drawn"
+        );
+        let watch = LightReached {
+            source: "skill:watch".into(),
+            light: mark,
+        };
+        assert_eq!(said.len(), 1, "{said:?}");
+        let (word, told) = &said[0];
+        assert_eq!(told, &watch);
+        assert!(
+            *word >= heard + crate::ring_face::HEARD_US + crate::ring_light::REACHED_AFTER_US,
+            "said reached {} ms after the hearing, under the swell",
+            word.saturating_sub(heard) / 1_000
+        );
+        // From a frame of the mark: the last one written before the word.
+        let (_, [red, green, blue]) = frames.iter().rev().find(|(at, _)| at <= word).unwrap();
+        assert!(*red == 0 && blue > green, "{red} {green} {blue}");
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

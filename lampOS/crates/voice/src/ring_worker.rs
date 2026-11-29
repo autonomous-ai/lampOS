@@ -1022,7 +1022,10 @@ fn service(
                         crate::ring_mark::marked(pixels)
                     };
                 }
-                let own_light = face.rests_on_its_light(at);
+                // Not under a hearing's swell, which covers the light: a
+                // light asked for is said reached only once it shows again
+                // (#8934's review).
+                let own_light = face.showed_its_light(at);
                 let painted = rest(ring, &pixels, ceiling, own_light, light.as_mut())?;
                 rested = painted;
                 if painted

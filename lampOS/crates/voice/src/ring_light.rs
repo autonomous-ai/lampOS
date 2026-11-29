@@ -25,7 +25,9 @@
 //! ring says so on `light/reached`, naming its asker, and again each time
 //! the asker renews it while it is shown, so a skill can wait for the light
 //! it asked for. A turn's face has colours of its own and never shows the
-//! lamp's light, so nothing is reached inside a turn (the reviewer on #1166).
+//! lamp's light, so nothing is reached inside a turn (the reviewer on #1166),
+//! nor while a hearing's swell covers it with the speaker muted (#8934's
+//! review).
 //! A request the ring holds but does not show, because another request or
 //! the person's light is over it, is said on `light/outranked`, naming
 //! what is over it, so its asker is told it lost (#940).
@@ -752,9 +754,10 @@ impl RingLight {
     }
 
     /// A resting frame written at `drawn_at_us`, showing the lamp's own
-    /// light or not (a tap's listening face, the face closing after a turn):
-    /// a request's light shown for [`REACHED_AFTER_US`] running is said
-    /// reached, and again after its asker renewed it.
+    /// light or not (a tap's listening face, the face closing after a turn,
+    /// a hearing's swell with the speaker muted): a request's light shown
+    /// for [`REACHED_AFTER_US`] running is said reached, and again after its
+    /// asker renewed it.
     fn reach(&mut self, drawn_at_us: u64, own_light: bool) {
         let Some(reaching) = self.reaching.as_mut() else {
             return;
@@ -790,7 +793,7 @@ impl RingLight {
 
     /// Call when the ring wrote a resting frame, at the write's own time,
     /// with whether the face showed its own light in it
-    /// ([`crate::ring_face::Face::rests_on_its_light`]). What it drew is
+    /// ([`crate::ring_face::Face::showed_its_light`]). What it drew is
     /// said when it changes and once a second.
     pub fn drew(&mut self, drawn_at_us: u64, own_light: bool) {
         self.reach(drawn_at_us, own_light);
@@ -1995,5 +1998,335 @@ mod tests {
         assert!(two < three, "{two} under {three}");
         assert!(least * 10 <= two * 12, "{least} against level 2's {two}");
         assert!(most * 10 >= three * 9, "{most} against level 3's {three}");
+    }
+
+    /// The speaker muted, as `speaker/state` says it at a level of 0.
+    const MUTED: crate::ring_speaker::Speaker = crate::ring_speaker::Speaker::Muted {
+        said: lamp_msgs::SpeakerState::TOPIC,
+        level: Some(0),
+    };
+
+    /// The watch's mark as it asks for it (`lamp-skills`' watch): blue at
+    /// level 1, held until `until_us` on the ring's clock.
+    fn watch_mark(until_us: u64) -> LightRequest {
+        let mut asked = request("skill:watch", lamp_msgs::Priority::Skill, until_us, "blue");
+        asked.light.level = 1;
+        asked
+    }
+
+    /// What the ring says once the watch's mark is reached.
+    fn watch_reached() -> LightReached {
+        LightReached {
+            source: "skill:watch".into(),
+            light: light(true, "blue", 1),
+        }
+    }
+
+    /// A frame's red, green and blue, each summed round the ring.
+    fn channels(frame: &[lamp_ring::Rgb; lamp_ring::PIXEL_COUNT]) -> [u32; 3] {
+        frame.iter().fold([0; 3], |[red, green, blue], pixel| {
+            [
+                red + u32::from(pixel.red),
+                green + u32::from(pixel.green),
+                blue + u32::from(pixel.blue),
+            ]
+        })
+    }
+
+    /// One resting frame drawn by [`Resting`]: when; what it showed, and
+    /// what a twin face given all the same but the hearing showed; whether a
+    /// hearing's swell was in it; whether the face said it showed its own
+    /// light, and whether it rested on it; the light given to the face; and
+    /// what the ring said reached or outranked as it was told of the frame.
+    struct Rested {
+        at: u64,
+        pixels: [lamp_ring::Rgb; lamp_ring::PIXEL_COUNT],
+        twin: [lamp_ring::Rgb; lamp_ring::PIXEL_COUNT],
+        swelled: bool,
+        showed: bool,
+        rests: bool,
+        light: Light,
+        said: Vec<LightReached>,
+        outranked: usize,
+    }
+
+    /// The ring worker's loop at rest on the ring's own clock (the
+    /// reviewer's probe on #8934): each frame the speaker's mute shown as
+    /// the worker shows it (`ring_speaker::shown`; with
+    /// `LAMP_RING_SPEAKER_MUTED` off, never), the light looked at and handed
+    /// to the face, a resting frame every 25 ms under the night's cap of 24,
+    /// and the ring told it was written with whether the face showed its own
+    /// light in it, as the worker tells it (`ring_worker`'s `rest`).
+    struct Resting {
+        ring: RingLight,
+        reached: Subscriber,
+        outranked: Subscriber,
+        glows: Publisher,
+        asked: u64,
+        face: crate::ring_face::Face,
+        twin: crate::ring_face::Face,
+        muted: bool,
+        at: u64,
+        /// Last, so the bus's sockets go before its directory.
+        _root: Root,
+    }
+
+    impl Resting {
+        /// On the person's first light, the speaker `muted`, or the switch
+        /// off.
+        fn new(name: &str, muted: bool) -> Self {
+            let root = Root::new(name);
+            let (mut ring, begins) = RingLight::on(&root.0).unwrap();
+            ring.take_requests(&root.0, "boot-test").unwrap();
+            let bus = Bus::new(&root.0).unwrap();
+            let reached = bus.subscribe(LightReached::TOPIC, "test").unwrap();
+            let outranked = bus.subscribe(LightOutranked::TOPIC, "test").unwrap();
+            let glows = bus
+                .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+                .unwrap();
+            let mut face = crate::ring_face::Face::new();
+            face.light(begins);
+            ring.tick(0);
+            Self {
+                ring,
+                reached,
+                outranked,
+                glows,
+                asked: 0,
+                twin: face.clone(),
+                face,
+                muted,
+                at: 0,
+                _root: root,
+            }
+        }
+
+        /// A light asked for on `light/request`, taken at the ring's next
+        /// look.
+        fn ask(&mut self, asked: &LightRequest) {
+            self.asked += 1;
+            self.glows.publish_json(self.asked, asked).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        /// The lamp's name heard as the last frame was drawn: whether the
+        /// face began a swell. The twin hears nothing.
+        fn hear(&mut self) -> bool {
+            self.face.heard(self.at)
+        }
+
+        /// The resting frames of the next `for_us`.
+        fn frames(&mut self, for_us: u64) -> Vec<Rested> {
+            let until = self.at + for_us;
+            let mut frames = Vec::new();
+            while self.at < until {
+                frames.push(self.frame());
+            }
+            frames
+        }
+
+        fn frame(&mut self) -> Rested {
+            self.at += 25_000;
+            let at = self.at;
+            if self.muted {
+                let muted = crate::ring_speaker::shown(MUTED, self.ring.persons_own());
+                self.face.speaker_muted(muted);
+                self.twin.speaker_muted(muted);
+            }
+            let asked = self.ring.tick(at);
+            for face in [&mut self.face, &mut self.twin] {
+                if let Some(lit) = asked {
+                    face.light(lit);
+                }
+                face.pattern(self.ring.pattern());
+                face.fade(self.ring.fade(), at);
+                face.skill_light(self.ring.held());
+                face.pixels(self.ring.pixels());
+            }
+            let resting = crate::ring_face::Mood::Resting;
+            let pixels = self.face.render(resting, 0, at, 24);
+            let twin = self.twin.render(resting, 0, at, 24);
+            let showed = self.face.showed_its_light(at);
+            self.ring.drew(at, showed);
+            let mut said = Vec::new();
+            while let Some(message) = self.reached.recv(Duration::ZERO).unwrap() {
+                said.push(message.parse().unwrap());
+            }
+            let mut outranked = 0;
+            while self.outranked.recv(Duration::ZERO).unwrap().is_some() {
+                outranked += 1;
+            }
+            Rested {
+                at,
+                pixels,
+                twin,
+                swelled: self.face.swelled(),
+                showed,
+                rests: self.face.rests_on_its_light(at),
+                light: self.ring.face().clone(),
+                said,
+                outranked,
+            }
+        }
+    }
+
+    /// Each light said reached in `frames`, with when.
+    fn said(frames: &[Rested]) -> Vec<(u64, LightReached)> {
+        frames
+            .iter()
+            .flat_map(|frame| frame.said.iter().map(move |said| (frame.at, said.clone())))
+            .collect()
+    }
+
+    /// When the watch's mark was first given to the face in `frames`.
+    fn marked_at(frames: &[Rested]) -> u64 {
+        frames
+            .iter()
+            .find(|frame| frame.light == light(true, "blue", 1))
+            .expect("the mark taken")
+            .at
+    }
+
+    /// The frame drawn at `at`.
+    fn drawn_at(frames: &[Rested], at: u64) -> &Rested {
+        frames
+            .iter()
+            .find(|frame| frame.at == at)
+            .expect("a frame then")
+    }
+
+    /// A frame of the watch's mark as it is with no hearing at all: blue
+    /// over green, no red, and every pixel within a step of its twin's in
+    /// each colour (the swell's last trace can still round a pixel the
+    /// other way).
+    fn assert_the_mark(frame: &Rested) {
+        let [red, green, blue] = channels(&frame.pixels);
+        assert!(
+            red == 0 && blue > green,
+            "the mark at {}: {red} {green} {blue}",
+            frame.at
+        );
+        let near = |shown: u8, twin: u8| shown.abs_diff(twin) <= 1;
+        assert!(
+            frame.pixels.iter().zip(&frame.twin).all(|(shown, twin)| {
+                near(shown.red, twin.red)
+                    && near(shown.green, twin.green)
+                    && near(shown.blue, twin.blue)
+            }),
+            "the mark at {}: {:?} against {:?}",
+            frame.at,
+            frame.pixels,
+            frame.twin
+        );
+    }
+
+    /// A frame of the swell: teal, many times its twin's light.
+    fn assert_teal(frame: &Rested) {
+        let [red, green, blue] = channels(&frame.pixels);
+        let twin = channels(&frame.twin);
+        assert!(
+            frame.swelled && red == 0 && green > blue && green > 4 * twin[1].max(twin[2]),
+            "teal at {}: {red} {green} {blue} over {twin:?}",
+            frame.at
+        );
+    }
+
+    /// #8934's review: with the speaker muted, the lamp's name heard swells
+    /// the ring into teal for a second over any light asked for, and the
+    /// watch asks for its mark (blue at level 1) in it. The mark is said
+    /// reached only once the swell is over and the mark has shown again for
+    /// the settling the ring always counts, from a frame that is the mark's
+    /// own: frames under the swell never count toward it.
+    #[test]
+    fn a_mark_asked_for_under_the_muted_swell_is_said_reached_once_it_shows_again() {
+        let mut rest = Resting::new("swell-asked", true);
+        assert!(said(&rest.frames(1_000_000)).is_empty());
+        assert!(rest.hear(), "the swell begins");
+        let heard = rest.at;
+        let over = heard + crate::ring_face::HEARD_US;
+        let mut frames = rest.frames(200_000);
+        rest.ask(&watch_mark(rest.at + 20_000_000));
+        frames.extend(rest.frames(2_000_000));
+        assert!(
+            marked_at(&frames) + REACHED_AFTER_US < over,
+            "taken early in the swell"
+        );
+        assert_teal(drawn_at(&frames, heard + 300_000));
+        assert_eq!(said(&frames), [(over + REACHED_AFTER_US, watch_reached())]);
+        assert_the_mark(drawn_at(&frames, over + REACHED_AFTER_US));
+    }
+
+    /// The same for a mark renewed in the swell, as the watch renews its
+    /// mark about every 10 s and is told it shows after each: said reached
+    /// once before the hearing, not again under the teal, and again once the
+    /// swell is over and the mark has settled.
+    #[test]
+    fn a_mark_renewed_under_the_muted_swell_is_said_reached_again_once_it_shows_again() {
+        let mut rest = Resting::new("swell-renewed", true);
+        rest.ask(&watch_mark(20_000_000));
+        let before = rest.frames(1_000_000);
+        let first = marked_at(&before) + REACHED_AFTER_US;
+        assert_eq!(said(&before), [(first, watch_reached())]);
+        assert!(rest.hear(), "the swell begins");
+        let heard = rest.at;
+        let over = heard + crate::ring_face::HEARD_US;
+        let mut frames = rest.frames(200_000);
+        rest.ask(&watch_mark(rest.at + 20_000_000));
+        frames.extend(rest.frames(2_000_000));
+        assert_teal(drawn_at(&frames, heard + 300_000));
+        assert_eq!(said(&frames), [(over + REACHED_AFTER_US, watch_reached())]);
+        assert_the_mark(drawn_at(&frames, over + REACHED_AFTER_US));
+    }
+
+    /// A mark said reached before the swell keeps that word: under the teal
+    /// and after it the ring says nothing more of it, reached or outranked,
+    /// and once the swell is over and settled its own pixels are back.
+    #[test]
+    fn a_mark_said_reached_before_the_muted_swell_is_not_said_again_and_comes_back() {
+        let mut rest = Resting::new("swell-kept", true);
+        rest.ask(&watch_mark(20_000_000));
+        let before = rest.frames(1_000_000);
+        let first = marked_at(&before) + REACHED_AFTER_US;
+        assert_eq!(said(&before), [(first, watch_reached())]);
+        assert_the_mark(before.last().unwrap());
+        assert!(rest.hear(), "the swell begins");
+        let heard = rest.at;
+        let over = heard + crate::ring_face::HEARD_US;
+        let frames = rest.frames(2_500_000);
+        assert_teal(drawn_at(&frames, heard + 150_000));
+        assert!(said(&frames).is_empty(), "said again: {:?}", said(&frames));
+        assert!(frames.iter().all(|frame| frame.outranked == 0));
+        for frame in frames
+            .iter()
+            .filter(|frame| frame.at >= over + REACHED_AFTER_US)
+        {
+            assert_the_mark(frame);
+        }
+    }
+
+    /// With `LAMP_RING_SPEAKER_MUTED` off the ring has no reader of the
+    /// speaker: the face is never muted and a hearing swells nothing. Every
+    /// frame is the one drawn with no hearing, the face says it showed its
+    /// light exactly when it rests on it (what the ring was told before
+    /// #8934), and the mark is said reached as before: 350 ms after it is
+    /// first drawn, and again at the next frame once renewed.
+    #[test]
+    fn with_the_speakers_mute_off_a_hearing_changes_no_frame_and_no_word() {
+        let mut rest = Resting::new("swell-off", false);
+        let mut frames = rest.frames(1_000_000);
+        assert!(!rest.hear(), "no swell with the switch off");
+        frames.extend(rest.frames(200_000));
+        rest.ask(&watch_mark(rest.at + 20_000_000));
+        let asked = rest.frames(1_000_000);
+        let first = marked_at(&asked) + REACHED_AFTER_US;
+        assert_eq!(said(&asked), [(first, watch_reached())]);
+        rest.ask(&watch_mark(rest.at + 20_000_000));
+        let renewed = rest.frames(500_000);
+        assert_eq!(said(&renewed), [(renewed[0].at, watch_reached())]);
+        for frame in frames.iter().chain(&asked).chain(&renewed) {
+            assert!(!frame.swelled, "at {}", frame.at);
+            assert_eq!(frame.showed, frame.rests, "at {}", frame.at);
+            assert_eq!(frame.pixels, frame.twin, "at {}", frame.at);
+        }
     }
 }

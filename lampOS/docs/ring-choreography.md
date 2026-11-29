@@ -789,6 +789,14 @@ colour of its own, teal:
   frame is drawn under, the output cap's included, so they never pass it.
 - **What is said:** `light/state` and `light/drawn` go on saying the person's
   light, as under the night's sleep: the teal is the face's, not a light.
+- **A light someone asked for, under a swell** (#8934's review): the swell
+  covers it, so while it lasts the ring says no such light reached
+  (`light/reached`). One asked for or renewed during a swell is said reached
+  only once the swell is over and the light has shown again for the 350 ms
+  the ring always counts ("The lamp's own light", below). One said reached
+  before keeps that word: nothing is said of it again, reached or
+  outranked, and once the swell is over its own pixels are back. So the
+  watch counts no visit on a mark the teal hides (`watch::mark_shown`).
 - **With the ring's other looks at rest,** both off in the product: the
   night's asleep face (`LAMP_NIGHT_ASLEEP_FACE`) still eases in over the
   light off, over the teal ember too, and an update's breath
@@ -855,7 +863,17 @@ kept warm while at level 1 it rests teal),
 `a_swell_under_a_computers_pixels_is_journalled_not_drawn` (the same loop:
 one teal swell when drawn, "not drawn: privacy" with the switch closed,
 "not drawn: a computer's pixels" under them; both fail with the reviewed
-head's journal line put back);
+head's journal line put back),
+`the_worker_says_a_mark_reached_only_once_the_swell_over_it_is_gone` (the
+same loop: the watch's mark said reached once, after the swell and 350 ms,
+from a frame of the mark);
+`ring_light`'s
+`a_mark_asked_for_under_the_muted_swell_is_said_reached_once_it_shows_again`,
+`a_mark_renewed_under_the_muted_swell_is_said_reached_again_once_it_shows_again`,
+`a_mark_said_reached_before_the_muted_swell_is_not_said_again_and_comes_back`
+and `with_the_speakers_mute_off_a_hearing_changes_no_frame_and_no_word` (the
+ring's loop on its own clock with a real bus, every frame drawn beside a
+twin face that heard nothing, and each word the ring said);
 `ring_worker`'s
 `the_muted_face_and_its_swell_are_never_drawn_over_privacy_or_a_turn` and
 `a_resting_frame_tells_a_swell_drawn_only_as_written_with_it`; and
@@ -1033,9 +1051,10 @@ that takes the light (`src/ring_light.rs`). Started with
   first. `light/state` goes on saying the person's light; `light/drawn`
   says the request's while it is drawn. Once resting frames have shown a
   request's light for 350 ms running (five of the face's 70 ms fade times;
-  frames more than 100 ms apart, or a tap's listening face or the face
-  closing after a turn over it, begin the count again), the ring says so on
-  `light/reached` (`lamp_msgs/LightReached`: the request's `source` and the
+  frames more than 100 ms apart, or a tap's listening face, the face
+  closing after a turn or a hearing's teal swell with the speaker muted
+  ("The speaker muted or at 0", above) over it, begin the count again),
+  the ring says so on `light/reached` (`lamp_msgs/LightReached`: the request's `source` and the
   `light`), so a skill can wait for its light. It is said again at the next
   frame after its asker renews it, so an asker that asks twice hears it
   twice; a new light, even from the same asker, or the same light back
@@ -1058,9 +1077,9 @@ that takes the light (`src/ring_light.rs`). Started with
   shown by itself once what is over it lapses or is given back. A request
   may carry a `pattern` (#940 item 3, `lamp_msgs/LightPattern`), and the
   face moves the lamp's own light at rest in it, from the first resting
-  frame that draws that light (a renewal keeps it, a self-test never
-  starts it): `breathe`, the whole ring on a sine between the pattern's
-  `low` and the light's level, starting low, 4–12 s a breath (6 s when a
+  frame that draws that light (a renewal keeps it; a self-test, or a
+  hearing's swell over the light, never starts it): `breathe`, the whole
+  ring on a sine between the pattern's `low` and the light's level, starting low, 4–12 s a breath (6 s when a
   skill names none; under 5 s reads as anxious); `candle`, each pixel
   wandering at most a fifth under the level, as V1's candle did, on two
   slow waves of two and three lobes so neighbours stay close, 1–4 s a

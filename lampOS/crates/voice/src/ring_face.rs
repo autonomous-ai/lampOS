@@ -536,6 +536,20 @@ impl Face {
                 .is_none_or(|at| now_us >= at.saturating_add(LET_GO_US))
     }
 
+    /// Whether the resting frame just drawn at `now_us` showed the lamp's
+    /// own light, for a requested light's reach and the start of its
+    /// pattern ([`crate::ring_light::RingLight::drew`]): as
+    /// [`Face::rests_on_its_light`] says, and not while a hearing's swell
+    /// was over it, which covers the light in the muted colour (#8934's
+    /// review). So a light asked for or renewed during a swell is said
+    /// reached only once the swell is over and the ring has shown the light
+    /// again for the settling it always counts
+    /// ([`crate::ring_light::REACHED_AFTER_US`]); one said reached before
+    /// keeps that word, and is not said again. Call after [`Face::render`].
+    pub fn showed_its_light(&self, now_us: u64) -> bool {
+        self.rests_on_its_light(now_us) && !self.swelled
+    }
+
     /// Show the accent `code` ([`accent_code`]) from `at_us` for [`ACCENT_US`].
     pub fn accent(&mut self, code: u8, at_us: u64) {
         self.accent = code;
