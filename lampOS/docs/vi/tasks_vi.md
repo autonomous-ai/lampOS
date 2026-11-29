@@ -3824,7 +3824,8 @@ với `{"id":<id>,"stop":<kết quả>}`, có cả ở cấp ngoài cùng và tr
 | `stop` | Khi nào | Điều đã xảy ra |
 |---|---|---|
 | `stopped` | Một việc trực tiếp (OpenClaw hoặc Hermes của chính đèn, mục này) đang chạy, hoặc còn xếp hàng an toàn trong phiên trực tiếp | Bị hủy trên gateway của nó (`chat.abort` của OpenClaw, `POST /v1/runs/{id}/stop` của Hermes) và engine đã xác nhận: lần chạy kết thúc ở trạng thái đã hủy (`Outcome::Aborted { confirmed: true }`). Việc còn xếp hàng an toàn ở đây (không có lần gửi nào đang diễn ra, không có lần gửi nào có thể đã tới gateway) thì bị bỏ và không bao giờ được gửi. Việc kết thúc ở `stopped` |
-| `unconfirmed` | Lệnh hủy đã được gửi, nhưng không có kết thúc được xác nhận nào trong `direct::STOP_CONFIRM_MOST` (30 s); hoặc gateway có thể đã nhận lượt mà không biết lần chạy nào của nó để hủy (bên dưới); hoặc adapter thôi theo dõi lần chạy mà engine không báo kết thúc (`Outcome::Aborted { confirmed: false }`) | Không có kết thúc được xác nhận thì không đánh dấu gì: việc vẫn đang chạy (`working`, không bao giờ `stopped`), lần chạy vẫn được theo dõi, và một lần dừng sau sẽ thử lại. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Chỉ khi adapter thôi theo dõi thì việc mới kết thúc, ở `stopped` mà không có `stopped_by_person` (bên dưới) |
+| `unconfirmed` | Lệnh hủy đã được gửi, nhưng không có kết thúc được xác nhận nào trong `direct::STOP_CONFIRM_MOST` (30 s); hoặc adapter thôi theo dõi lần chạy mà engine không báo kết thúc (`Outcome::Aborted { confirmed: false }`) | Không có kết thúc được xác nhận thì không đánh dấu gì: việc vẫn đang chạy (`working`, không bao giờ `stopped`), lần chạy vẫn được theo dõi, và một lần dừng sau sẽ thử lại. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Chỉ khi adapter thôi theo dõi thì việc mới kết thúc, ở `stopped` mà không có `stopped_by_person` (bên dưới) |
+| `unresolved` | Một việc trực tiếp mà lần gửi có thể đã tới gateway, và không biết lần chạy nào của nó để hủy (Hermes, bên dưới) | Không gửi gì tới engine. Việc vẫn đang chạy (`working`), phiên không gửi lượt nào khác cho tới khi nó được giải quyết hoặc hết hạn, và hỏi dừng lại thì trả lời `unresolved` ngay |
 | `not_started` | Đã chuẩn bị, hoặc đang xếp hàng chờ giao | Bị bỏ như `cancel` bỏ (`cancelled`), không bao giờ được giao; cùng request đó gửi lại nhận cùng câu trả lời |
 | `remote` | Harness đang giữ nó trên máy tính khác (máy tính đã ghép đôi, hoặc một lần giao tới máy đó còn đang được tạo) | Không gửi gì: đèn không thể dừng nó từ đây |
 | `cannot_stop` | Agent của chính đèn mà không có phiên trực tiếp nào sở hữu công việc của nó (công tắc trực tiếp tắt, một phiên có tên, vốn đi qua Harness và không bao giờ qua đường trực tiếp, hoặc lần chạy trực tiếp của nó không còn ở đây, đã bị dọn hoặc từ trước một lần khởi động lại), và chưa đọc được kết thúc nào; hoặc còn đang được tạo | Không gửi gì: đèn không dừng được nó, và không bao giờ nói nó ở trên máy tính hay đã xong. Chỉ thiếu mục trực tiếp thì không bao giờ được coi là đã kết thúc (P2 6 của Reviewer trên #8996) |
@@ -3883,11 +3884,23 @@ POST thứ hai với khóa đó sẽ bắt đầu chính lần chạy người d
 đầu chưa từng tới server (idempotency chặn lần chạy thứ hai, không chặn lần
 đầu; P2 2 của Reviewer trên #8996). Vì vậy, khi không theo dõi lần chạy nào sau
 một lần gửi có thể đã được nhận, lần dừng được để ở trạng thái chưa giải quyết
-(`Run::unresolved_since`): không gửi gì, lần dừng trả lời `unconfirmed`, lượt
-đọc là `working` (không xếp hàng, cũng không kết thúc), và hỏi dừng lần nữa
-thì trả lời `unconfirmed` ngay. Quá giới hạn kẹt (`STUCK_AFTER`, 5 phút) mà
-không nghe gì về lần chạy, nó kết thúc là `direct::End::Aborted` (`stopped`
-không có `stopped_by_person`, tin của nó vẫn được kể). Lần gửi mà gateway
+(`Run::unresolved_since`): không gửi gì, lần dừng trả lời `unresolved`
+(`direct::Stop::Unresolved`: không có gì tới engine), lượt đọc là `working`
+(không xếp hàng, cũng không kết thúc), và hỏi dừng lần nữa thì trả lời
+`unresolved` ngay. Lần chạy có thể vẫn đang diễn ra trong cuộc hội thoại được
+giữ mà không được theo dõi, nên trong lúc đó phiên không gửi lượt nào khác
+(mỗi lần một lượt). Quá giới hạn kẹt (`STUCK_AFTER`, 5 phút) mà không nghe gì
+về lần chạy, nó chỉ kết thúc tại chỗ là `direct::End::Aborted` (`stopped`
+không có `stopped_by_person`, tin của nó vẫn được kể) và lượt tiếp theo được
+gửi. Lần chạy mà server đã tạo (nếu có) có thể vẫn chạy ở đó mà không ai theo
+dõi, và kết quả của nó bị mất: adapter không dùng route Hermes nào liệt kê
+các lần chạy hay tìm lần chạy theo phiên (các route v0.22.2 đã ghim mà
+`hermes::fake` mô phỏng chỉ theo id lần chạy), nên không có gì tìm ra nó.
+Trong `direct::UNRESOLVED_GRACE` (60 s) sau lần hết hạn đó, một lần gửi bị từ
+chối được giữ lại và thử lại mỗi `direct::REFUSED_HELD_FOR` (2 s), không bao
+giờ tính là phiên hỏng và không bao giờ reset cuộc hội thoại được giữ, vì lần
+chạy không được theo dõi có thể vẫn đang kết thúc (phiên được giữ là trên
+hết). Lần gửi mà gateway
 chưa sẵn sàng nhận, hoặc từ chối, khi không có lần gửi nào trước đó có thể đã
 được nhận: kết thúc `stopped` ngay. Phiên được giữ không bao giờ bị reset vì
 các lần gửi bị từ chối của một lượt đã dừng. Lần dừng chờ việc đó trong chính
@@ -3975,10 +3988,11 @@ a_stop_its_adapter_only_abandoned_is_unconfirmed,
 a_stop_during_an_unresolved_send_aborts_the_run_it_started,
 a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
 a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
-a_stop_between_the_pumps_pick_and_its_send_never_sends_it}` (mỗi cái cho cả
+a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
+a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session}` (mỗi cái cho cả
 OpenClaw và Hermes), và
 `direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
-a_stop_after_a_hermes_send_timed_out_is_unconfirmed_and_never_sent_again,
+a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again,
 a_hermes_stop_never_confirmed_can_be_asked_again}`
 (adapter Hermes thật với server giả lập của nó, `hermes::fake`, mà kiểm thử của
 lamp-tasks dùng qua feature `test-fake` của `lamp-agent-gateway`);

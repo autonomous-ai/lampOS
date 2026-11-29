@@ -383,6 +383,13 @@ pub const STOP_CONFIRM_MOST: Duration = Duration::from_secs(30);
 /// under way: the engine's answer to the service ([`stop_finish`] replaces
 /// it), never the voice's.
 pub const STOPPING: &str = "stopping";
+/// After a stop left unresolved expires, this long a refused send is held
+/// and tried again, never a broken session (no reset of the kept
+/// conversation): the untracked run may still be ending on the gateway.
+pub const UNRESOLVED_GRACE: Duration = Duration::from_secs(60);
+/// How long a refused send held ([`UNRESOLVED_GRACE`]) waits before it is
+/// tried again.
+pub const REFUSED_HELD_FOR: Duration = Duration::from_secs(2);
 /// Sends failed in a row that make the session broken: reset, then the
 /// waiting turn tried once more.
 pub const BROKEN_SENDS: u32 = 2;
@@ -469,13 +476,16 @@ pub enum Stop {
     /// Ended by the stop: dropped from the queue, or aborted on the gateway
     /// and confirmed there ([`End::Stopped`]).
     Stopped,
-    /// The abort was sent, or could not be (no run of it known after a
-    /// send the gateway may have taken); no confirmation came within the
-    /// bound. The turn is left at work, not ended, for its engine's own
+    /// The abort was sent; no confirmation came within the bound. The turn is left at work, not ended, for its engine's own
     /// end, and a later stop tries again.
     Unconfirmed,
     /// Already ended (on its own, first, when they race), or not here.
     NotRunning,
+    /// Nothing was sent to the engine: a send the gateway may have taken,
+    /// and no run of it known to abort ([`Run::unresolved_since`]). The
+    /// turn is left at work, and the session sends nothing else until it
+    /// resolves or expires.
+    Unresolved,
 }
 
 impl Stop {
@@ -485,6 +495,7 @@ impl Stop {
             Stop::Stopped => "stopped",
             Stop::Unconfirmed => "unconfirmed",
             Stop::NotRunning => "not_running",
+            Stop::Unresolved => "unresolved",
         }
     }
 }
@@ -527,7 +538,7 @@ struct Run {
     /// send's key, and only a send creates a run there): never sent again,
     /// since a send with that key would start the run if the first never
     /// reached the server (the Reviewer's P2 2 on #8996). Since then its
-    /// stop is unconfirmed and it reads `working`, neither queued nor
+    /// stop is unresolved (`Stop::Unresolved`) and it reads `working`, neither queued nor
     /// ended; past the stuck limit with no word of it, ended `Aborted`
     /// ([`Direct::expire_unresolved`]).
     unresolved_since: Option<Instant>,
@@ -576,9 +587,39 @@ struct Inner {
     /// pump takes it again a moment after each wait slice, so a stop's
     /// abort could wait behind it for seconds (ARM64 CI on #8996, 5 s).
     stops_waiting: u32,
+    /// Until then a refused send is held and tried again, never a broken
+    /// session: set when a stop left unresolved expires
+    /// ([`UNRESOLVED_GRACE`] after it), since its untracked run may still
+    /// hold the kept conversation on the gateway.
+    refused_held_until: Option<Instant>,
+    /// No send before then (a refused send held, [`Self::refused_held_until`]).
+    sends_held_until: Option<Instant>,
 }
 
 impl Inner {
+    /// A turn whose stop is unresolved and not yet expired: its run may be
+    /// going in the kept conversation, untracked.
+    fn unresolved(&self) -> bool {
+        self.runs
+            .iter()
+            .any(|run| run.end.is_none() && run.unresolved_since.is_some())
+    }
+    /// Whether the pump sends nothing now: a stop unresolved (the
+    /// independent read's Q1 on 2254a9879d: one turn at a time holds for a
+    /// run it cannot see), or a refused send held.
+    fn sends_held(&self) -> bool {
+        self.unresolved()
+            || self
+                .sends_held_until
+                .is_some_and(|until| Instant::now() < until)
+    }
+    /// Whether a refused send now is held, never a broken session.
+    fn refused_is_held(&self) -> bool {
+        self.unresolved()
+            || self
+                .refused_held_until
+                .is_some_and(|until| Instant::now() < until)
+    }
     fn find(&self, agent: &str) -> Option<&Run> {
         self.runs.iter().find(|run| run.agent == agent)
     }
@@ -961,6 +1002,10 @@ impl Direct {
                 continue;
             }
             self.expire_unresolved();
+            if self.lock().sends_held() {
+                self.rest(Duration::from_millis(200));
+                continue;
+            }
             let next = {
                 let inner = self.lock();
                 // Spoken tasks go ahead of skill runs and makes, as in the
@@ -1020,13 +1065,16 @@ impl Direct {
                 ended.push(run.name.clone());
             }
         }
+        if !ended.is_empty() {
+            inner.refused_held_until = Some(Instant::now() + UNRESOLVED_GRACE);
+        }
         drop(inner);
         if ended.is_empty() {
             return;
         }
         for name in ended {
             eprintln!(
-                "tasks: {name}: its stop stayed unconfirmed and no run of it was heard of in {} s; ended",
+                "tasks: {name}: its stop stayed unresolved and no run of it was heard of in {} s; ended",
                 most.as_secs()
             );
         }
@@ -1388,6 +1436,23 @@ impl Direct {
         eprintln!("tasks: direct: {task}: not handed over: {error}");
         let (broken, reset_spent, tries, stop_asked) = {
             let mut inner = self.lock();
+            // Refused while a stop is unresolved or just after it expired
+            // (the manager's rule on #8996: the kept session first): the
+            // untracked run may still hold the conversation, so the turn
+            // is held and tried again, never counted, never a reset. A
+            // turn the person stopped is settled below as ever.
+            let stopped = inner.find(agent).is_some_and(|run| run.stop_asked);
+            if matches!(error, Error::Refused(_)) && !stopped && inner.refused_is_held() {
+                inner.sends_held_until = Some(Instant::now() + REFUSED_HELD_FOR);
+                if let Some(run) = inner.find_mut(agent) {
+                    run.sending = false;
+                }
+                drop(inner);
+                eprintln!(
+                    "tasks: direct: {task}: refused just after an unresolved stop; held and tried again, the kept session kept"
+                );
+                return;
+            }
             // A gateway not up is not a broken session.
             if !matches!(error, Error::NotReady(_)) {
                 inner.failed_sends += 1;
@@ -1591,8 +1656,9 @@ impl Direct {
     /// and no run of it is known ([`Self::hand_over_stopped`]: never sent
     /// again); the stop waits for that within the same bound. Its own end
     /// first (answered, failed) is the one kept, never a second:
-    /// `NotRunning`. No confirmed end within `within`, the abort refused,
-    /// the stop unresolved, or an abort its adapter gave up following
+    /// `NotRunning`. The stop unresolved: `Unresolved` (nothing was sent to
+    /// the engine), at once. No confirmed end within `within`, the abort
+    /// refused, or an abort its adapter gave up following
     /// (`Outcome::Aborted { confirmed: false }`, ended [`End::Aborted`]):
     /// `Unconfirmed`. Only that last one is ended; any other unconfirmed
     /// turn stays at work (`working`, not `stopped`), its run followed, so
@@ -1611,13 +1677,13 @@ impl Direct {
             }
             let name = entry.name.clone();
             // Its stop already unresolved: no run to abort and nothing to
-            // send, so asked again it is still `unconfirmed`, at once.
+            // send, so asked again it is still `unresolved`, at once.
             if entry.unresolved_since.is_some() {
                 drop(inner);
                 eprintln!(
-                    "tasks: {name}: the person's stop is still unconfirmed; no run of it to abort"
+                    "tasks: {name}: the person's stop is still unresolved; no run of it to abort"
                 );
-                return Stop::Unconfirmed;
+                return Stop::Unresolved;
             }
             if entry.safely_queued() {
                 entry.end = Some(End::Stopped);
@@ -1688,9 +1754,9 @@ impl Direct {
                 {
                     drop(inner);
                     eprintln!(
-                        "tasks: {name}: the gateway may have it and no run of it is known; the person's stop is unconfirmed"
+                        "tasks: {name}: the gateway may have it and no run of it is known; the person's stop is unresolved"
                     );
-                    return Stop::Unconfirmed;
+                    return Stop::Unresolved;
                 }
                 Some(Some(_)) => {
                     drop(inner);
@@ -1813,7 +1879,7 @@ impl Direct {
                 drop(inner);
                 self.changed.notify_all();
                 eprintln!(
-                    "tasks: {task}: the gateway may have it, and no run of it is known to abort; never sent again, the person's stop unconfirmed"
+                    "tasks: {task}: the gateway may have it, and no run of it is known to abort; never sent again, the person's stop unresolved"
                 );
             }
             None => {

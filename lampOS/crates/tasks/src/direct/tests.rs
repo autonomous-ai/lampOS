@@ -43,6 +43,9 @@ pub(crate) struct FakeState {
     on_send: Option<OnSend>,
     /// The next send is refused after `on_send`, never taken (a 4xx).
     refused_after_hook: bool,
+    /// The next send's link breaks after `on_send`, the turn never taken
+    /// (Hermes's POST closed before the server took any run).
+    lost_after_hook: bool,
     /// The kept session's size as the gateway reads it: tokens, messages.
     gateway_size: Option<(u64, u64)>,
     /// Size reads asked of the gateway.
@@ -147,6 +150,11 @@ impl AgentSession for Fake {
         state.on_send = hook;
         if std::mem::take(&mut state.refused_after_hook) {
             return Err(Error::Refused("the gateway refused the turn".into()));
+        }
+        if std::mem::take(&mut state.lost_after_hook) {
+            return Err(Error::Lost(
+                "the link broke before the turn was taken".into(),
+            ));
         }
         state.next += 1;
         let run = RunId(format!("run-{}", state.next));
@@ -325,6 +333,7 @@ both_engines!(
     a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
     a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
     a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
+    a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
 );
 
 pub(crate) struct Started {
@@ -1557,6 +1566,73 @@ fn a_stop_between_the_pumps_pick_and_its_send_never_sends_it(engine: Engine) {
     );
 }
 
+/// The independent read's Q1 on 2254a9879d: a stop left unresolved (the
+/// turn's send broke before the gateway took it, no run of it followed)
+/// answers `unresolved`, never `unconfirmed`: nothing was sent to the
+/// engine. The run may still go on in the kept conversation, so the next
+/// turn is held, not sent, until that stop expires at the stuck limit.
+/// Just after, the gateway refusing the held turn (that run still busy
+/// there) is never a broken session: no reset of the kept conversation;
+/// the turn is held and sent again.
+fn a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session(engine: Engine) {
+    let gate = Gate::default();
+    let fake = Fake::of(engine);
+    fake.state().on_send = Some(gate.hook());
+    fake.state().lost_after_hook = true;
+    let lamp = started_with(fake, Duration::from_millis(800), Duration::from_secs(600));
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("send under way", || gate.entered());
+    let stop = {
+        let (direct, agent) = (lamp.direct.clone(), agent.clone());
+        std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+    };
+    until("stop asked", || {
+        lamp.direct.lock().find(&agent).unwrap().stop_asked
+    });
+    gate.open();
+    let said = stop.join().unwrap();
+    assert_eq!(said, Stop::Unresolved, "nothing reached the engine");
+    assert_eq!(said.word(), "unresolved");
+    let next = lamp
+        .direct
+        .enqueue(
+            "lamp-fedcba9876543210fedcba9876543210",
+            TurnKind::Spoken,
+            "And the hotel",
+        )
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        lamp.fake.state().sent.is_empty(),
+        "the next turn is held while a run may be going"
+    );
+    // The held turn's first send after the expiry is refused.
+    lamp.fake.state().refused_after_hook = true;
+    until("expired", || {
+        lamp.direct.observe(&agent).unwrap().state == "stopped"
+    });
+    let by = Instant::now() + Duration::from_secs(8);
+    while lamp.fake.state().sent.is_empty() {
+        assert!(Instant::now() < by, "never: the held turn sent");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        lamp.fake.resets(),
+        0,
+        "never a reset after an unresolved stop"
+    );
+    assert_eq!(lamp.direct.resets(), 0);
+    assert_ne!(lamp.direct.observe(&next).unwrap().state, "failed");
+    assert_ne!(
+        lamp.direct.observe(&agent).unwrap().answer,
+        STOPPED_BY_PERSON
+    );
+}
+
 /// A direct Hermes session on the real adapter and its scripted API server,
 /// its client's bounds `call_timeout` and `settle`: the session, its pump's
 /// stop flag, and the server.
@@ -1608,7 +1684,7 @@ fn runs_posted(server: &lamp_agent_gateway::hermes::fake::Fake) -> Vec<String> {
 /// `POST /v1/runs` is held, then its connection closed before the server
 /// took any run or key; the person stops meanwhile. A second POST with the
 /// same key would start the run they stopped (idempotency stops a second
-/// run, not a first), so none is sent: the stop is `unconfirmed` (the
+/// run, not a first), so none is sent: the stop is `unresolved` (the
 /// adapter has no lookup that never creates one), and the turn is not
 /// ended `stopped`.
 #[test]
@@ -1625,13 +1701,13 @@ fn a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again
     stop.store(true, Ordering::Release);
     assert_eq!(posts.len(), 1, "never sent again: {posts:?}");
     assert!(runs_after_stop.is_empty(), "{runs_after_stop:?}");
-    assert_eq!(said, Stop::Unconfirmed);
+    assert_eq!(said, Stop::Unresolved);
     assert_eq!(local, "working");
-    // Asked again: still unconfirmed, at once, and nothing sent.
+    // Asked again: still unresolved, at once, and nothing sent.
     let again = Instant::now();
     assert_eq!(
         direct.stop(&agent, Duration::from_secs(4)),
-        Stop::Unconfirmed
+        Stop::Unresolved
     );
     assert!(again.elapsed() < Duration::from_secs(1));
     assert_eq!(runs_posted(&server).len(), 1);
@@ -1641,10 +1717,10 @@ fn a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again
 /// server took the run, but its reply came after the client's bound, so the
 /// adapter follows no run of it and keeps only its key. Never sent again to
 /// learn its run (that same send would start one had it never arrived):
-/// `unconfirmed`, one POST, one run on the server, and the turn left at
+/// `unresolved`, one POST, one run on the server, and the turn left at
 /// work, never `stopped` while that run goes on.
 #[test]
-fn a_stop_after_a_hermes_send_timed_out_is_unconfirmed_and_never_sent_again() {
+fn a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again() {
     let (direct, stop, server) = hermes_direct(Duration::from_millis(500), Duration::from_secs(2));
     server.knobs(|k| k.runs_delay = Duration::from_secs(3));
     let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
@@ -1652,7 +1728,7 @@ fn a_stop_after_a_hermes_send_timed_out_is_unconfirmed_and_never_sent_again() {
     let said = direct.stop(&agent, Duration::from_secs(4));
     let local = direct.observe(&agent).unwrap().state;
     stop.store(true, Ordering::Release);
-    assert_eq!(said, Stop::Unconfirmed);
+    assert_eq!(said, Stop::Unresolved);
     assert_eq!(runs_posted(&server).len(), 1, "never sent again");
     assert_eq!(server.run_ids().len(), 1, "the run the server took");
     assert_eq!(local, "working");

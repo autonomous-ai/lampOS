@@ -110,7 +110,7 @@ pub enum Request {
     /// begun dropped as `cancel` drops it. Guarded as `cancel` is, but its
     /// guard's revision may be stale: a stop needs only the store's id and
     /// a fresh request id. Answered `{"id","stop"}`: `stopped`,
-    /// `unconfirmed`, `not_started`, `remote`, `cannot_stop` or
+    /// `unconfirmed`, `unresolved`, `not_started`, `remote`, `cannot_stop` or
     /// `not_running` (`docs/tasks.md`, "A person's stop of a running task").
     Stop {
         guard: Guard,
