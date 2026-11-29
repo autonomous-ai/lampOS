@@ -191,6 +191,11 @@ pub struct NewsWords {
     /// Stopped, or failed, without finishing: `{who}`, `{asked}`,
     /// `{answer}`.
     pub stopped: String,
+    /// Said whole, once, when a stop the lamp told was not confirmed yet is
+    /// confirmed within `task_stop::TOLD_AGAIN_WITHIN` (no slots): never a
+    /// news report of a stop. A skill without it says the built-in words.
+    #[serde(default = "stopped_as_asked")]
+    pub stopped_as_asked: String,
     /// `{when}`: within ten minutes...
     pub just: String,
     /// ...or longer ago.
@@ -350,6 +355,11 @@ fn failed_folder() -> String {
 /// [`NewsWords::failed_no_prompt`]'s words, built in.
 fn failed_no_prompt() -> String {
     "The work the person asked you to hand over, \"{asked}\", did not reach {who}: {computer} can't start it with work yet, so trying again won't help. Tell them that in one plain, light sentence, with no technical words, and that the software on that computer has to be updated first.".into()
+}
+
+/// [`NewsWords::stopped_as_asked`]'s words, built in.
+fn stopped_as_asked() -> String {
+    "It's stopped now.".into()
 }
 
 /// [`NewsWords::failed_busy`]'s words, built in.
@@ -528,6 +538,7 @@ impl NewsWords {
             waiting: "Tell them once, in one short sentence, that {who} is waiting for them on {computer} and that they can answer it there. It did not say what it is asking: do not ask a question for it or guess one.".into(),
             waiting_said: "Tell them once, in one short sentence, that {who} is waiting for them on {computer} and that they can answer it there. If what it last said is a question to them, you may pass it on in your own words; otherwise do not ask a question for it or guess one.".into(),
             stopped: "News from work you handed over for the person. {who} stopped without finishing the task they gave it: \"{asked}\". What it last said: \"{answer}\". Tell them in one short, plain sentence, without alarm.".into(),
+            stopped_as_asked: stopped_as_asked(),
             just: "just".into(),
             while_ago: "a while ago, and you have not told them yet:".into(),
             no_question: "No question at the end.".into(),
@@ -600,6 +611,7 @@ impl NewsWords {
                 ("waiting", &self.waiting, &["computer", "who"]),
                 ("waiting_said", &self.waiting_said, &["computer", "who"]),
                 ("stopped", &self.stopped, &["answer", "asked", "who"]),
+                ("stopped_as_asked", &self.stopped_as_asked, &[]),
                 ("just", &self.just, &[]),
                 ("while_ago", &self.while_ago, &[]),
                 ("no_question", &self.no_question, &[]),
@@ -737,6 +749,7 @@ impl NewsWords {
                 ("asking", note(&self.asking, &waiting)),
                 ("asking_said", note(&self.asking_said, &waiting)),
                 ("stopped", note(&self.stopped, &[])),
+                ("stopped_as_asked", note(&self.stopped_as_asked, &[])),
                 ("failed", note(&self.failed, &[])),
                 ("failed_unsure", note(&self.failed_unsure, &[])),
                 ("failed_folder", note(&self.failed_folder, &[])),
@@ -953,6 +966,7 @@ mod tests {
                     "failed_signed_out = ",
                     "failed_no_prompt = ",
                     "failed_busy = ",
+                    "stopped_as_asked = ",
                     "failed_closed = ",
                     "failed_closed_soon = ",
                     "failed_not_ready = ",
@@ -980,6 +994,7 @@ mod tests {
         assert_eq!(read.failed_signed_out, failed_signed_out());
         assert_eq!(read.failed_no_prompt, failed_no_prompt());
         assert_eq!(read.failed_busy, failed_busy());
+        assert_eq!(read.stopped_as_asked, stopped_as_asked());
         assert_eq!(read.failed_closed, failed_closed());
         assert_eq!(read.failed_closed_soon, failed_closed_soon());
         assert_eq!(read.failed_not_ready, failed_not_ready());

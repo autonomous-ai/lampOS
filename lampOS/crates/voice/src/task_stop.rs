@@ -111,6 +111,15 @@ const NOT_NAMING: [&str; 49] = [
 const MOST_KEPT: usize = 64;
 static STOPPED_HERE: Mutex<VecDeque<(String, u64)>> = Mutex::new(VecDeque::new());
 
+/// How long after the lamp said a stop was not confirmed yet its
+/// confirmed end is still told, once, as [`crate::skill_words::NewsWords::stopped_as_asked`]
+/// (the lamp row on #8996: Hermes confirmed 3.74 s after the call, past
+/// the 3 s budget, and the lamp then said nothing). Past it, quiet.
+pub(crate) const TOLD_AGAIN_WITHIN: Duration = Duration::from_secs(30);
+/// The tasks the lamp told "not confirmed yet" (`unconfirmed`, `unsure` or
+/// `unresolved`), by store and id, with when. At most [`MOST_KEPT`].
+static TOLD_UNCONFIRMED: Mutex<VecDeque<(String, u64, Instant)>> = Mutex::new(VecDeque::new());
+
 /// The most stops in flight at once, of different tasks: past it a stop
 /// is refused at once, so the threads waiting on the tasks part stay few.
 pub(crate) const MOST_IN_FLIGHT: usize = 4;
@@ -210,7 +219,7 @@ pub fn tool() -> Tool {
 }
 
 /// What the model is told to say: `line`, once, and nothing more.
-fn say(line: &str) -> String {
+pub(crate) fn say(line: &str) -> String {
     format!(
         "Say only this, once, in the conversation's language: \"{line}\" Add nothing else, and call nothing more."
     )
@@ -596,6 +605,13 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
     if !kept_as_asked(&outcome) {
         let_go_stopped(&kept, id);
     }
+    // Said "not confirmed yet": its end, if confirmed within
+    // [`TOLD_AGAIN_WITHIN`], is told once (the lamp row on #8996). Marked
+    // after the answer, never before: a stop confirmed in the budget is
+    // never told twice.
+    if matches!(outcome.as_str(), "unconfirmed" | UNSURE | UNRESOLVED) {
+        keep_told_unconfirmed(&kept, id, Instant::now());
+    }
     if outcome == UNSENT {
         eprintln!(
             "lamp-voice: tasks: request {request}: {STOP}: task {id}: the trusted socket could not be reached, nothing sent"
@@ -793,9 +809,47 @@ fn stopped_here(store: &str, id: u64) -> bool {
     })
 }
 
+/// Mark task `id` of `store` as told its stop was not confirmed yet, at
+/// `at`: replacing any mark it had.
+pub(crate) fn keep_told_unconfirmed(store: &str, id: u64, at: Instant) {
+    if let Ok(mut kept) = TOLD_UNCONFIRMED.lock() {
+        kept.retain(|(known, kept_id, _)| !(known == store && *kept_id == id));
+        if kept.len() >= MOST_KEPT {
+            kept.pop_front();
+        }
+        kept.push_back((store.to_owned(), id, at));
+    }
+}
+
+/// Whether task `id` of `store` holds a told-unconfirmed mark, for tests.
+#[cfg(test)]
+pub(crate) fn told_unconfirmed(store: &str, id: u64) -> bool {
+    TOLD_UNCONFIRMED.lock().is_ok_and(|kept| {
+        kept.iter()
+            .any(|(known, kept_id, _)| known == store && *kept_id == id)
+    })
+}
+
+/// Take task `id` of `store`'s told-unconfirmed mark: whether it had one
+/// made within [`TOLD_AGAIN_WITHIN`] of `now`. The mark is dropped either
+/// way, so its end is told at most once.
+fn take_told_unconfirmed(store: &str, id: u64, now: Instant) -> bool {
+    let Ok(mut kept) = TOLD_UNCONFIRMED.lock() else {
+        return false;
+    };
+    let Some(at) = kept
+        .iter()
+        .position(|(known, kept_id, _)| known == store && *kept_id == id)
+    else {
+        return false;
+    };
+    let (_, _, marked) = kept.remove(at).unwrap_or_else(|| unreachable!());
+    now.saturating_duration_since(marked) <= TOLD_AGAIN_WITHIN
+}
+
 /// Whether `value` says it ended for [`STOPPED_BY_PERSON`]: its `code` or
 /// `reason`, or the end's words.
-fn says_stopped_by_person(value: &Value) -> bool {
+pub(crate) fn says_stopped_by_person(value: &Value) -> bool {
     ["code", "reason", "answer"]
         .iter()
         .any(|key| value[*key].as_str().map(str::trim) == Some(STOPPED_BY_PERSON))
@@ -807,11 +861,13 @@ fn says_stopped_by_person(value: &Value) -> bool {
 /// person's stop ended it. Work the voice asked to stop that ended
 /// `stopped` without it (its stop never confirmed, the Reviewer's P2 3 on
 /// #8996) is told as stopped, work that failed anyway as a failure, and
-/// work that finished anyway as done. `store` and `id` are kept for the
-/// callers' shape; the voice's own mark ([`keep_stopped`]) never hides an
-/// end.
-pub fn ended_quietly(_store: &str, _id: u64, data: &Value) -> bool {
-    says_stopped_by_person(data)
+/// work that finished anyway as done. The voice's own mark
+/// ([`keep_stopped`]) never hides an end. A `stopped_by_person` end of a
+/// stop the lamp told "not confirmed yet" within [`TOLD_AGAIN_WITHIN`] is
+/// not quiet, once: its mark is taken, and the news says
+/// [`crate::skill_words::NewsWords::stopped_as_asked`] only.
+pub fn ended_quietly(store: &str, id: u64, data: &Value) -> bool {
+    says_stopped_by_person(data) && !take_told_unconfirmed(store, id, Instant::now())
 }
 
 /// Whether the hand-over of list `item` of `store` ended because the
@@ -1222,6 +1278,73 @@ mod tests {
             44,
             &json!({"state":"idle","answer":"Done."})
         ));
+    }
+
+    /// A stop told "not confirmed yet" whose `stopped_by_person` end comes
+    /// within [`TOLD_AGAIN_WITHIN`] is told once (the lamp row on #8996:
+    /// Hermes confirmed 3.74 s after the call); past it, quiet; one whose
+    /// stop was confirmed in the budget stays quiet; an end of any other
+    /// kind is news as any.
+    #[test]
+    fn stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s() {
+        let by_person = json!({"state":"stopped","code":STOPPED_BY_PERSON,"answer":""});
+        keep_told_unconfirmed("s-late", 1, Instant::now());
+        assert!(!ended_quietly("s-late", 1, &by_person));
+        assert!(ended_quietly("s-late", 1, &by_person), "told once only");
+        let long_ago = Instant::now()
+            .checked_sub(TOLD_AGAIN_WITHIN + Duration::from_secs(1))
+            .unwrap();
+        keep_told_unconfirmed("s-late", 2, long_ago);
+        assert!(ended_quietly("s-late", 2, &by_person));
+        assert!(ended_quietly("s-late", 3, &by_person));
+        keep_told_unconfirmed("s-late", 4, Instant::now());
+        let failed = json!({"state":"failed","answer":"I could not reach the repository."});
+        assert!(!ended_quietly("s-late", 4, &failed));
+        assert!(!ended_quietly(
+            "s-late",
+            4,
+            &json!({"state":"idle","answer":"Done."})
+        ));
+    }
+
+    /// End to end: a stop past the budget (said unconfirmed) is marked; one
+    /// confirmed in it ("Okay, I stopped it.") is not.
+    #[test]
+    fn stop_past_the_budget_is_marked_and_one_in_it_is_not() {
+        let record = json!({"ok":true,"store_id":"s-told-late","revision":3,"tasks":[
+            {"task":7,"agent":"hermes","target":"lamp","state":"working"}]});
+        let directory = fresh("task-stop-told-late");
+        let _seen = by_op_slow(
+            &directory,
+            record.clone(),
+            vec![(7, "Plan the London trip")],
+            Duration::ZERO,
+            vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+            Duration::from_millis(1_500),
+        );
+        let (answered, _) = run(
+            &place(&directory),
+            &json!({}),
+            8,
+            Duration::from_millis(500),
+        );
+        assert_eq!(answered["stop"], "unconfirmed", "{answered}");
+        assert!(told_unconfirmed("s-told-late", 7));
+        std::fs::remove_dir_all(&directory).unwrap();
+        let record = json!({"ok":true,"store_id":"s-told-in-time","revision":3,"tasks":[
+            {"task":7,"agent":"hermes","target":"lamp","state":"working"}]});
+        let directory = fresh("task-stop-told-in-time");
+        let _seen = by_op(
+            &directory,
+            record,
+            vec![(7, "Plan the London trip")],
+            Duration::ZERO,
+            vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+        );
+        let (answered, _) = run(&place(&directory), &json!({}), 8, Duration::from_secs(5));
+        assert_eq!(answered["stop"], "stopped", "{answered}");
+        assert!(!told_unconfirmed("s-told-in-time", 7));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     /// A fake tasks part answering each line by its op, each connection on

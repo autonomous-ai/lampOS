@@ -9019,6 +9019,22 @@ unchanged: it drops that task, and the model is not called.
   (`not_running`, `cannot_stop`, `remote`, `busy`, `unsent` or a refusal); it is kept
   for `stopped`, `unconfirmed`, `unsure` and `not_started` (the Reviewer-lead's P3 2
   on #8996).
+- **A late confirmation is told once.** On the lamp, Hermes confirmed a
+  stop 3.74 s after the call, past the 3 s budget: the lamp had said "I
+  asked it to stop, but I couldn't confirm it yet." and then nothing. Now a
+  stop answered `unconfirmed`, `unsure` or `unresolved` is marked, with its
+  time, after the answer (never before, so a stop confirmed in the budget,
+  "Okay, I stopped it.", stays quiet). If that task's `stopped_by_person`
+  end is read within `task_stop::TOLD_AGAIN_WITHIN` (30 s) of the mark,
+  `ended_quietly` is false once and the mark is dropped: the news says
+  Task news' `stopped_as_asked` ("It's stopped now.", built in for a skill
+  without it) as that one line, through the usual news gates, never as a
+  stopped report. Past 30 s it stays quiet. An end of any other kind (done,
+  failed) is news as before. Only with `LAMP_TASKS_NOW` on, where
+  `stop_agent_task` is offered. Tests:
+  `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
+  `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
+  `task_news::tests::stop_news_tells_a_late_confirmed_stop_once`.
 - **Latency.** From the call to the stop leaving: `tasks_now`, then the
   asks at once, then the stop: three local exchanges deep whatever the
   number of tasks going (before: `tasks_now`, one `get_task` per task,

@@ -4471,6 +4471,23 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   `cannot_stop`, `remote`, `busy`, `unsent` hoặc bị từ chối); nó được giữ với
   `stopped`, `unconfirmed`, `unsure` và `not_started` (P3 2 của Reviewer-lead trên
   #8996).
+- **Xác nhận đến muộn được kể một lần.** Trên đèn, Hermes xác nhận một lệnh
+  dừng 3,74 s sau lần gọi, quá ngân sách 3 s: đèn đã nói "I asked it to
+  stop, but I couldn't confirm it yet." rồi không nói gì nữa. Giờ một lệnh
+  dừng được trả lời `unconfirmed`, `unsure` hoặc `unresolved` được đánh dấu,
+  kèm thời điểm, sau câu trả lời (không bao giờ trước, nên lệnh dừng được
+  xác nhận trong ngân sách, "Okay, I stopped it.", vẫn im lặng). Nếu kết
+  thúc `stopped_by_person` của việc đó được đọc trong vòng
+  `task_stop::TOLD_AGAIN_WITHIN` (30 s) kể từ lúc đánh dấu, `ended_quietly`
+  trả về false một lần và dấu bị bỏ: tin tức nói `stopped_as_asked` của
+  Task news ("It's stopped now.", có sẵn cho kỹ năng không có nó) đúng một
+  câu đó, qua các cổng tin tức thường lệ, không bao giờ như một bản tin đã
+  dừng. Quá 30 s thì vẫn im lặng. Kết thúc kiểu khác (xong, thất bại) vẫn là
+  tin tức như trước. Chỉ khi `LAMP_TASKS_NOW` bật, lúc `stop_agent_task`
+  được đưa ra. Kiểm thử:
+  `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
+  `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
+  `task_news::tests::stop_news_tells_a_late_confirmed_stop_once`.
 - **Độ trễ.** Từ lúc gọi tới lúc lệnh dừng được gửi: `tasks_now`, rồi các
   lời nhờ cùng lúc, rồi lệnh dừng: ba lần trao đổi cục bộ nối tiếp, dù có
   bao nhiêu việc đang chạy (trước đây: `tasks_now`, mỗi việc một `get_task`,

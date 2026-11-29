@@ -1938,6 +1938,21 @@ fn read_once_with(
             if crate::task_stop::ended_quietly(&store, id, &data) {
                 continue;
             }
+            // Its stop was told "not confirmed yet", and is confirmed now
+            // (`task_stop::TOLD_AGAIN_WITHIN`, the lamp row on #8996): that
+            // one line only, never a stopped report.
+            if crate::task_stop::says_stopped_by_person(&data) {
+                news.push(News {
+                    key,
+                    note: unprompted(&crate::task_stop::say(&words.stopped_as_asked)),
+                    until,
+                    progress: None,
+                    finished: None,
+                    also: Vec::new(),
+                    short: None,
+                });
+                continue;
+            }
             // The watch follows an idle answer and keeps the end the agent
             // went on to; Harness gives that answer with the earlier one at
             // its front (lamp-75c9, 2026-10-16, "…once it finishes.done"),
@@ -6282,6 +6297,76 @@ mod tests {
         let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
         let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
         assert_eq!(keys, ["s-news-stop:2:2"], "{news:?}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A stop the lamp told "not confirmed yet", then confirmed within
+    /// `task_stop::TOLD_AGAIN_WITHIN` (the lamp row on #8996): told once,
+    /// as "It's stopped now." only, never a stopped report; past it, or
+    /// confirmed in the budget, quiet; one that failed is told as failed.
+    #[test]
+    fn stop_news_tells_a_late_confirmed_stop_once() {
+        let root = std::env::temp_dir().join(format!("task-news-stop-late-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let store = "s-news-late";
+        let long_ago = std::time::Instant::now()
+            .checked_sub(crate::task_stop::TOLD_AGAIN_WITHIN + Duration::from_secs(1))
+            .unwrap();
+        crate::task_stop::keep_told_unconfirmed(store, 1, std::time::Instant::now());
+        crate::task_stop::keep_told_unconfirmed(store, 2, long_ago);
+        crate::task_stop::keep_told_unconfirmed(store, 4, std::time::Instant::now());
+        let socket = root.join("request.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let asked: Value = serde_json::from_str(&line).unwrap();
+                let by_person = json!({"ok":true,"data":{"state":"stopped",
+                    "answer":"","code":crate::task_stop::STOPPED_BY_PERSON,"truncated":false}});
+                let answer = match (asked["op"].as_str().unwrap(), asked["id"].as_u64()) {
+                    ("list", _) => json!({"ok":true,"store_id":"s-news-late","items":[
+                        {"id":1,"observations":1},
+                        {"id":2,"observations":1},
+                        {"id":3,"observations":1},
+                        {"id":4,"observations":1}]}),
+                    ("get_task", Some(4)) => {
+                        task("hermes", json!([seen(1, "failed", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_task", Some(_)) => {
+                        task("hermes", json!([seen(1, "stopped", "boot-a", NOW - 1_000)]))
+                    }
+                    ("get_observation", Some(4)) => json!({"ok":true,"data":{"state":"failed",
+                        "answer":"I could not reach the repository.","truncated":false}}),
+                    ("get_observation", Some(_)) => by_person,
+                    _ => json!({"ok":false}),
+                };
+                writeln!(stream, "{answer}").unwrap();
+            }
+        });
+        let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-late:1:1", "s-news-late:4:1"], "{news:?}");
+        let late = &news[0];
+        assert!(late.note.contains("\"It's stopped now.\""), "{}", late.note);
+        assert!(late.note.contains("Say only this, once"), "{}", late.note);
+        assert!(
+            !late.note.contains("stopped without finishing"),
+            "{}",
+            late.note
+        );
+        assert!(late.finished.is_none() && late.short.is_none(), "{late:?}");
+        assert!(
+            !news[1].note.contains("It's stopped now."),
+            "{}",
+            news[1].note
+        );
+        // Told once: read again, nothing more of it.
+        let again = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = again.iter().map(|news| news.key.as_str()).collect();
+        assert_eq!(keys, ["s-news-late:4:1"], "{again:?}");
         std::fs::remove_dir_all(root).unwrap();
     }
 
