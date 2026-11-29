@@ -14736,6 +14736,15 @@ impl Heeding {
     /// line in the 20 s after the lamp's words is answered). On lamp-52e6 on
     /// 28 Nov at 14:22 (#8945's ROW) "Actually, cancel that.", said right after
     /// the lamp set a reminder, was held here, and the reminder stayed.
+    ///
+    /// This judges each call alone; the engine keeps the request's change
+    /// whole across its rounds (`policy_holds::Change`, Fifth's gate on
+    /// lamp-52e6 at 16714, where "Actually, make it ten." cancelled the
+    /// five-minute timer and its set was held here a round later): a set
+    /// held here runs once a cancel or a move of the same request took its
+    /// one away, and a cancel or a move after a set of it held here is held.
+    /// Under `LAMP_SIMPLE_CALL` no line is let out only as the conversation
+    /// going on (`alone` stays empty), so nothing is held here.
     pub(crate) fn holds_call(&self, request: u64, name: &str) -> bool {
         self.alone == Some(request)
             && crate::policy_holds::SCHEDULE_HELD.contains(&name)

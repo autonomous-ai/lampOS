@@ -98,6 +98,12 @@
 //!   to it on 2026-10-16) can now change the light or the volume, which the
 //!   person sees or hears and can ask back.
 //!
+//! - **The second route's hearing rule holds the schedule's sets too**, on
+//!   a line let out only as the conversation going on
+//!   (`worker::Heeding::holds_call`, with or without this switch), and a
+//!   request's change of the schedule is kept whole there across its chat
+//!   rounds ([`Change`], Fifth's gate on lamp-52e6 at 16714).
+//!
 //! Nothing of what was heard is read here: the decision's choice and its
 //! `follows_lamp` answer only.
 use serde_json::{Value, json};
@@ -169,6 +175,104 @@ pub const SETS: [&str; 4] = [
     "cancel_reminder",
     lamp_actions::schedule::MOVE,
 ];
+
+/// Of [`SCHEDULE_HELD`], the two that only set something to come.
+pub const SETS_TO_COME: [&str; 2] = ["set_timer", "set_reminder"];
+
+/// Of [`SCHEDULE_HELD`], the two that take away what was set: a cancel, and
+/// a move, which takes the one moved from its old time (#8840).
+pub const TAKES_AWAY: [&str; 2] = ["cancel_reminder", lamp_actions::schedule::MOVE];
+
+/// A request's change of the schedule, kept whole on the second route
+/// (Fifth's gate on lamp-52e6 at 16714, 29 Nov 07:01). There the hearing
+/// rule holds a set on a line let out only as the conversation going on
+/// (`worker::Heeding::holds_call`, #1712), and since #8840 lets a cancel or
+/// a move said back to the lamp run. "Actually, make it ten." listed the
+/// timers, cancelled the five-minute one and had its `set_timer` held, in
+/// three chat rounds of one request: no timer was left, and the lamp said
+/// "I swapped the five-minute timer for ten." So, across all of a
+/// request's rounds, in their order:
+/// - a set the rule holds runs once a cancel or a move of the same request
+///   took its one away (the schedule answered `cancelled` or `moved` true;
+///   never one that failed, found nothing, or kept the old one), so the
+///   change runs whole;
+/// - a cancel or a move the rule lets run is held once a call of the same
+///   request in [`SCHEDULE_HELD`] was held, so nothing changes.
+///
+/// A line with no cancel or move that took something away in its request
+/// still sets nothing, and "Actually, cancel that." still cancels. Every
+/// other call is as the rule judged it. The Policy's own gate is not this:
+/// it judges the turn as a whole.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    /// A cancel or a move of the request took its one away.
+    took_away: bool,
+    /// A call of the request in [`SCHEDULE_HELD`] was held.
+    held: bool,
+}
+
+/// What a request's [`Change`] makes of a call the hearing rule judged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Judged {
+    /// As the rule judged it: held, or not.
+    AsTheRule(bool),
+    /// A set the rule held, run: a cancel or a move of its request took its
+    /// one away, so the change runs whole.
+    Whole,
+    /// A cancel or a move the rule let run, held: a schedule call of its
+    /// request was held, so nothing changes.
+    Unchanged,
+}
+
+impl Judged {
+    /// Whether the call is held.
+    pub fn held(self) -> bool {
+        matches!(self, Self::AsTheRule(true) | Self::Unchanged)
+    }
+}
+
+impl Change {
+    /// What becomes of the request's call of `name`, which the hearing rule
+    /// holds or not (`held`), judged in the order the request's calls come.
+    pub fn judge(&mut self, name: &str, held: bool) -> Judged {
+        let judged = if held && self.took_away && SETS_TO_COME.contains(&name) {
+            Judged::Whole
+        } else if !held && self.held && TAKES_AWAY.contains(&name) {
+            Judged::Unchanged
+        } else {
+            Judged::AsTheRule(held)
+        };
+        self.held |= judged.held() && SCHEDULE_HELD.contains(&name);
+        judged
+    }
+
+    /// The request's call of `name` ran, answered `told`: a cancel or a move
+    /// that took its one away lets the request's sets run.
+    pub fn ran(&mut self, name: &str, told: &Value) {
+        self.took_away |=
+            TAKES_AWAY.contains(&name) && (told["cancelled"] == true || told["moved"] == true);
+    }
+
+    /// Whether a call of the request in [`SCHEDULE_HELD`] was held.
+    pub fn held(self) -> bool {
+        self.held
+    }
+
+    /// Whether a call of the request in [`SCHEDULE_HELD`] was held, or one
+    /// of `round`'s will be (each its name and whether the rule holds it),
+    /// judged in their order before any of them runs, a cancel or a move
+    /// the rule lets run taken as taking its one away. A request with one
+    /// claims no change of the schedule (`action_claim::Claim::of_the_schedule`):
+    /// a round's words are judged before its calls run.
+    pub fn holds_any(mut self, round: &[(&str, bool)]) -> bool {
+        for &(name, held) in round {
+            if !self.judge(name, held).held() && TAKES_AWAY.contains(&name) {
+                self.took_away = true;
+            }
+        }
+        self.held
+    }
+}
 
 /// Whether a call, by its route and its name, waits for the Policy's
 /// decision: every one of the executive's and the connected services'
@@ -702,6 +806,77 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Fifth's gate on lamp-52e6 at 16714: a request's change of the
+    /// schedule runs whole or not at all, across its rounds and in their
+    /// order. A set the hearing rule holds runs after a cancel or a move
+    /// that took its one away, never after one that failed, found nothing
+    /// or kept the old one; a cancel or a move after a held set is held.
+    #[test]
+    fn a_requests_change_of_the_schedule_runs_whole_or_not_at_all() {
+        use lamp_actions::schedule::MOVE;
+        // The list, the cancel, then the set the rule holds: it runs.
+        let mut change = Change::default();
+        assert_eq!(
+            change.judge("list_reminders", false),
+            Judged::AsTheRule(false)
+        );
+        assert_eq!(
+            change.judge("cancel_reminder", false),
+            Judged::AsTheRule(false)
+        );
+        change.ran(
+            "cancel_reminder",
+            &json!({"status": "committed", "id": 7, "cancelled": true}),
+        );
+        assert_eq!(change.judge("set_timer", true), Judged::Whole);
+        assert!(!change.holds_any(&[]));
+        // After a move that moved, the same.
+        let mut change = Change::default();
+        change.ran(MOVE, &json!({"moved": true, "status": "committed"}));
+        assert_eq!(change.judge("set_reminder", true), Judged::Whole);
+        // Nothing taken away: the set stays held.
+        for (name, told) in [
+            ("cancel_reminder", json!({"error": "no such reminder"})),
+            (
+                "cancel_reminder",
+                json!({"cancelled": false, "matches": []}),
+            ),
+            (MOVE, json!({"moved": false, "old_kept": true})),
+            ("list_reminders", json!({"items": []})),
+            ("set_timer", json!({"cancelled": true})),
+        ] {
+            let mut change = Change::default();
+            change.ran(name, &told);
+            assert_eq!(
+                change.judge("set_timer", true),
+                Judged::AsTheRule(true),
+                "{name} {told}"
+            );
+        }
+        // The set held first: a cancel or a move after it is held too.
+        let mut change = Change::default();
+        assert_eq!(change.judge("set_timer", true), Judged::AsTheRule(true));
+        assert_eq!(change.judge("cancel_reminder", false), Judged::Unchanged);
+        assert_eq!(change.judge(MOVE, false), Judged::Unchanged);
+        assert!(change.holds_any(&[]));
+        // Every other call is as the rule judged it.
+        assert_eq!(
+            change.judge("list_reminders", false),
+            Judged::AsTheRule(false)
+        );
+        assert_eq!(change.judge("the_time", false), Judged::AsTheRule(false));
+        assert!(Judged::AsTheRule(true).held() && Judged::Unchanged.held());
+        assert!(!Judged::AsTheRule(false).held() && !Judged::Whole.held());
+        // A round's calls judged before any runs: a set after a cancel the
+        // rule lets run is taken as run; one before it, or alone, as held.
+        let fresh = Change::default();
+        assert!(!fresh.holds_any(&[("cancel_reminder", false), ("set_timer", true)]));
+        assert!(fresh.holds_any(&[("set_timer", true), ("cancel_reminder", false)]));
+        assert!(fresh.holds_any(&[("set_reminder", true)]));
+        assert!(!fresh.holds_any(&[("the_time", true), ("list_reminders", false)]));
+        assert_eq!(fresh, Change::default(), "only judged, never kept");
     }
 
     /// The executive's functions and the schedule's three that set or take
