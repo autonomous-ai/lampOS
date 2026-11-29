@@ -52,8 +52,8 @@ a delivery guarantee or retained history. The one-second stop wait bounds the
 caller, not the publisher drain. Missing snapshots, losses, saturation, clock
 jumps and pending work leave coverage unknown. Software completion is distinct
 from semantic correctness and audible output; endpoint-decision-to-speaker-write
-timing cannot fill the acoustic latency row. Apps receive only 18 legacy fields
-plus the event name, without v2 identity or accounting. This catalog adds no bus
+timing cannot fill the acoustic latency row. Apps receive 17 legacy data fields
+plus `ev` (18 total), without v2 identity or accounting. This catalog adds no bus
 consumer, recorder, importer, collection switch or upload.
 
 ## Open locally

@@ -53,8 +53,8 @@ hay lịch sử lưu giữ. Giới hạn chờ dừng một giây áp dụng cho
 thời hạn bộ phát xử lý hết hàng đợi. Thiếu snapshot, mất bản ghi, bão hòa, nhảy
 đồng hồ và việc còn chờ khiến độ bao phủ chưa xác định. Hoàn tất phần mềm khác
 với nội dung đúng hay âm thanh thực tế; thời gian từ quyết định kết thúc lời nói
-đến ghi vào loa không điền vào dòng độ trễ âm thanh. App chỉ nhận 18 trường cũ
-cùng tên sự kiện, không nhận định danh v2 hay accounting. Danh mục không thêm
+đến ghi vào loa không điền vào dòng độ trễ âm thanh. App nhận 17 trường dữ liệu cũ
+cùng `ev` (tổng cộng 18), không nhận định danh v2 hay accounting. Danh mục không thêm
 bộ đọc bus, bộ lưu, bộ nhập, công tắc thu thập hoặc chức năng tải lên.
 
 ## Mở cục bộ
