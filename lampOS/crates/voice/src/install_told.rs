@@ -16,8 +16,12 @@
 //! - **Otherwise** ([`Mode::AfterAnswer`]) it waits, and comes right after
 //!   Lamp's next answer to a person ("By the way, Gym Coach is ready."),
 //!   [`AFTER_ANSWER_US`] after the answer's words end with nobody starting,
-//!   the way #8812 tells task news. Never at an arrival the camera guessed:
-//!   a face seen later does not tell it.
+//!   the way #8812 tells task news. Only right after it: at most
+//!   [`AFTER_ANSWER_LATEST_US`] after those words. An answer longer ago (the
+//!   quiet hours, a busy room or a stretch not free between) is past, and
+//!   the line waits for the next answer, never said hours later to an empty
+//!   room. Never at an arrival the camera guessed: a face seen later does
+//!   not tell it.
 //! - **Never into people's talk**: away from an answer, only after a pause
 //!   of [`TALK_PAUSE_US`] in anyone's speech with words and [`AFTER_LAMP_US`]
 //!   after the lamp's own words. A turn that heard no words leaves the pause
@@ -200,12 +204,15 @@ impl Moment {
     }
 
     /// The lamp answered someone at or after `since_us`, and that answer's
-    /// words ended [`AFTER_ANSWER_US`] ago with nobody starting since
-    /// (their own words' tail aside, `task_news::LAMP_TAIL_US`).
+    /// words ended [`AFTER_ANSWER_US`] ago, at most
+    /// [`AFTER_ANSWER_LATEST_US`], with nobody starting since (their own
+    /// words' tail aside, `task_news::LAMP_TAIL_US`). An answer longer ago
+    /// (a night or a hold between) is past: the next one tells it.
     pub fn just_answered(&self, since_us: u64) -> bool {
         self.answered_at_us.is_some_and(|answered| {
+            let after = self.now_us.saturating_sub(answered);
             answered >= since_us
-                && self.now_us.saturating_sub(answered) >= AFTER_ANSWER_US
+                && (AFTER_ANSWER_US..=AFTER_ANSWER_LATEST_US).contains(&after)
                 && self.last_speech_us <= answered.saturating_add(crate::task_news::LAMP_TAIL_US)
         })
     }
