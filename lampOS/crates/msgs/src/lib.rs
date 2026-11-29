@@ -102,7 +102,7 @@ pub use arrival::*;
 mod attachments;
 pub use attachments::*;
 pub mod installed;
-pub use installed::{FirstRun, Installed, installed_topics};
+pub use installed::{FirstRun, Installed, Removed, installed_topics};
 mod skill_ask;
 pub use skill_ask::*;
 // The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.

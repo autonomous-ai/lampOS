@@ -785,6 +785,7 @@ const BUS_TOPICS: &[&str] = &[
     "speaker1/play",
     "stop/heard",
     "store/installed",
+    "store/removed",
     "tasks/status",
     "tasks/step",
     "update/check",

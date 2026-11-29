@@ -8,6 +8,10 @@
 //! and carries the item's first-run line when it declares one. The voice
 //! decides whether and when Lamp says it (`LAMP_INSTALL_FIRST_RUN`).
 //!
+//! A Store app's or skill's remove is told the same way, on
+//! `store/removed` (`lamp_msgs::Removed`, [`tell_removed`]), so a first-run
+//! line still waiting for it is never said (Sixth's P2-2 on #9027).
+//!
 //! Nothing here waits: the bus is a local socket write, and a lamp with no
 //! bus, or a voice not listening, tells nobody and changes nothing else.
 use lamp_msgs::installed::{APP, FirstRun, Installed, OWNER, Removed, SKILL};
@@ -106,6 +110,48 @@ pub fn tell(event: &Installed) {
     }
 }
 
+/// A removal of `item` `name` at `removed_us`; none when they are not an
+/// app's or a skill's.
+pub fn of_removed(item: &str, name: &str, removed_us: u64) -> Option<Removed> {
+    let event = Removed {
+        item: item.to_owned(),
+        name: name.to_owned(),
+        removed_us,
+    };
+    event.check().is_ok().then_some(event)
+}
+
+/// `event` on `store/removed` (Sixth's P2-2 on #9027): the voice drops the
+/// item's first-run line if it still waits.
+pub fn tell_removed(event: &Removed) {
+    let Ok(kept) = BUS.lock() else {
+        return;
+    };
+    let Some(bus) = kept.as_ref() else {
+        return;
+    };
+    let told = bus
+        .publisher_declared(Removed::TOPIC, &Removed::declaration(), crate::lamp::SOURCE)
+        .and_then(|mut out| {
+            out.publish_json(lamp_ipc::monotonic_us(), event)
+                .map(|_| ())
+        });
+    match told {
+        Ok(()) => eprintln!(
+            "lamp-cloud: the owner removed {} {}: told on {} (#9027)",
+            event.item,
+            event.name,
+            Removed::TOPIC
+        ),
+        Err(error) => eprintln!(
+            "lamp-cloud: the owner removed {} {}, not told on {}: {error} (#9027)",
+            event.item,
+            event.name,
+            Removed::TOPIC
+        ),
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -158,7 +204,9 @@ pub(crate) mod tests {
 
     #[test]
     fn an_install_goes_on_the_bus_for_the_voice() {
-        let _one = ONE_BUS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _one = ONE_BUS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let root = tempfile::tempdir().unwrap();
         let bus = lamp_bus::Bus::new(root.path()).unwrap();
         let mut voice = bus
@@ -184,7 +232,9 @@ pub(crate) mod tests {
     /// voice, so a line still waiting for the item is dropped.
     #[test]
     fn a_removal_goes_on_the_bus_for_the_voice() {
-        let _one = ONE_BUS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _one = ONE_BUS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let root = tempfile::tempdir().unwrap();
         let bus = lamp_bus::Bus::new(root.path()).unwrap();
         let mut voice = bus

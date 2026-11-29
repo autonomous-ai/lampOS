@@ -751,12 +751,20 @@ pub fn remove(places: &Places, data: &Value) -> Result<Value, String> {
             "{name} is a core skill: it comes with the lamp, so it can't be removed"
         ));
     }
-    changed(
+    let page = changed(
         places,
         "skills.remove",
         &json!({ "remove": name }),
         ASK_TIMEOUT,
-    )
+    )?;
+    // Told to the voice: a first-run line still waiting for it is never
+    // said (`store/removed`, #9027).
+    if let Some(event) =
+        crate::installed::of_removed(lamp_msgs::installed::SKILL, name, lamp_ipc::monotonic_us())
+    {
+        crate::installed::tell_removed(&event);
+    }
+    Ok(page)
 }
 
 /// `skills.off {"name"}` and `skills.on {"name"}` (#2815): a skill turned
@@ -2200,11 +2208,7 @@ pub mod tests {
         let root = tempfile::tempdir().unwrap();
         let bus = lamp_bus::Bus::new(root.path()).unwrap();
         let mut voice = bus
-            .subscribe_typed(
-                lamp_msgs::Removed::TOPIC,
-                "voice",
-                lamp_msgs::Removed::TYPE,
-            )
+            .subscribe_typed(lamp_msgs::Removed::TOPIC, "voice", lamp_msgs::Removed::TYPE)
             .unwrap();
         crate::installed::switch(Some(bus));
         let removed = remove(&places, &json!({"name": "tutor"}));
@@ -2212,7 +2216,10 @@ pub mod tests {
         crate::installed::switch(None);
         assert!(removed.is_ok(), "{removed:?}");
         let event: lamp_msgs::Removed = heard.expect("told").parse().unwrap();
-        assert_eq!((event.item.as_str(), event.name.as_str()), ("skill", "tutor"));
+        assert_eq!(
+            (event.item.as_str(), event.name.as_str()),
+            ("skill", "tutor")
+        );
     }
 
     /// One that does not load is still the person's to take off.

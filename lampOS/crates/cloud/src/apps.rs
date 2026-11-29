@@ -171,6 +171,9 @@ pub trait Backend: Send + Sync {
     /// An install finished (never an update): told to the voice on the bus
     /// (`crate::installed`, #7814).
     fn installed(&self, _event: &lamp_msgs::Installed) {}
+    /// A remove the helper took: told to the voice on the bus
+    /// (`crate::installed::tell_removed`, #9027).
+    fn removed(&self, _event: &lamp_msgs::Removed) {}
 }
 
 /// How long a staged package may stay: past the owner's yes (it expires at
@@ -388,15 +391,28 @@ impl Apps {
             self.backend
                 .control(&Wire::yes("remove", &name, &package, &[], false, false))?;
         refused(&recorded)?;
+        // A remove the helper took is told to the voice, "removing" too: a
+        // first-run line still waiting for the app is never said (#9027).
+        let tell = || {
+            if let Some(event) = crate::installed::of_removed(
+                lamp_msgs::installed::APP,
+                &name,
+                lamp_ipc::monotonic_us(),
+            ) {
+                self.backend.removed(&event);
+            }
+        };
         let answer = match self.backend.helper(&Wire::remove(&name)) {
             // The helper waits for the app's processes to go: not yet is
             // "removing" (the list says so), never a failure.
             Err(late) if late == HELPER_LATE => {
+                tell();
                 return Ok(json!({ "id": name, "removed": false, "removing": true }));
             }
             other => other?,
         };
         refused(&answer)?;
+        tell();
         Ok(json!({ "id": name, "removed": true }))
     }
 
@@ -1031,6 +1047,9 @@ pub fn output_within(program: &str, args: &[&str], wait: Duration) -> Option<Str
 }
 
 impl Backend for Real {
+    fn removed(&self, event: &lamp_msgs::Removed) {
+        crate::installed::tell_removed(event);
+    }
     fn installed(&self, event: &lamp_msgs::Installed) {
         crate::installed::tell(event);
     }
@@ -1584,7 +1603,10 @@ pub mod tests {
         fake.control_answer = Some(json!({"refused": "apps are off on this lamp"}));
         let fake = std::sync::Arc::new(fake);
         let apps = Apps::new(Box::new(Shared(fake.clone())));
-        assert!(apps.answer(REMOVE_KIND, &json!({"id": "gym-coach"})).is_err());
+        assert!(
+            apps.answer(REMOVE_KIND, &json!({"id": "gym-coach"}))
+                .is_err()
+        );
         assert!(removed(&fake).is_empty());
     }
 

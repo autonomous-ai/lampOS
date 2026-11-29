@@ -524,6 +524,16 @@ impl Waits {
         self.waiting.is_empty()
     }
 
+    /// `event`'s item was removed (Sixth's P2-2 on #9027): its line, if it
+    /// still waits, is let go untold. Whether one waited.
+    pub fn removed(&mut self, event: &lamp_msgs::Removed) -> bool {
+        let before = self.waiting.len();
+        self.waiting.retain(|waiting| {
+            (&waiting.event.item, &waiting.event.name) != (&event.item, &event.name)
+        });
+        self.waiting.len() < before
+    }
+
     /// The turn to hand to speech now, if any: the first waiting whose
     /// moment it is, taken off the queue (once). Each install's mode is
     /// decided at its first look: at once if someone is near and it is
@@ -644,8 +654,18 @@ pub fn taken(message: &lamp_bus::Message) -> Option<Installed> {
     Some(event)
 }
 
+/// The removal `message` tells: only from `lamp-cloud`, only checked.
+pub fn taken_removed(message: &lamp_bus::Message) -> Option<lamp_msgs::Removed> {
+    if message.header.source != CLOUD {
+        return None;
+    }
+    let event: lamp_msgs::Removed = message.parse().ok()?;
+    event.check().ok()?;
+    Some(event)
+}
+
 /// The listener, once a process: each install taken is kept for the
-/// coordinator.
+/// coordinator, and each removal drops its item's waiting line.
 fn start(root: &Path, second_route: bool) {
     static STARTED: std::sync::Once = std::sync::Once::new();
     let root = root.to_owned();
@@ -657,11 +677,20 @@ fn start(root: &Path, second_route: bool) {
                 Waits::on_the_first_route()
             }
         });
+        let removals = root.clone();
         let started = std::thread::Builder::new()
             .name("lamp-voice-first-run".into())
             .spawn(move || listen(&root, second_route));
         if started.is_err() {
             eprintln!("lamp-voice: installs can't be listened for ({ENVIRONMENT})");
+        }
+        // Their own thread, so an install's line is never held behind a
+        // wait for a removal.
+        let started = std::thread::Builder::new()
+            .name("lamp-voice-first-run-removed".into())
+            .spawn(move || listen_removed(&removals));
+        if started.is_err() {
+            eprintln!("lamp-voice: removals can't be listened for ({ENVIRONMENT})");
         }
     });
 }
@@ -713,6 +742,48 @@ fn listen(root: &Path, second_route: bool) {
             None => eprintln!(
                 "lamp-voice: a store/installed message not taken: not lamp-cloud's, or not one ({ENVIRONMENT})"
             ),
+        }
+    }
+}
+
+/// Removals from the Store: each drops its item's waiting line.
+fn listen_removed(root: &Path) {
+    let Ok(bus) = lamp_bus::Bus::new(root) else {
+        return;
+    };
+    let mut removals = None;
+    loop {
+        if removals.is_none() {
+            removals = bus
+                .subscribe_typed(
+                    lamp_msgs::Removed::TOPIC,
+                    SUBSCRIBER,
+                    lamp_msgs::Removed::TYPE,
+                )
+                .ok();
+        }
+        let message = match removals.as_mut() {
+            Some(removals) => removals.recv(Duration::from_secs(1)).ok().flatten(),
+            None => {
+                std::thread::sleep(Duration::from_secs(1));
+                None
+            }
+        };
+        let Some(message) = message else {
+            continue;
+        };
+        let Some(event) = taken_removed(&message) else {
+            eprintln!(
+                "lamp-voice: a store/removed message not taken: not lamp-cloud's, or not one ({ENVIRONMENT})"
+            );
+            continue;
+        };
+        let dropped = waits().as_mut().is_some_and(|waits| waits.removed(&event));
+        if dropped {
+            eprintln!(
+                "lamp-voice: {} {}'s first-run line let go untold: the owner removed it ({ENVIRONMENT}, #9027)",
+                event.item, event.name
+            );
         }
     }
 }
@@ -1038,24 +1109,29 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = lamp_bus::Bus::new(&root).unwrap();
         let mut heard = bus
-            .subscribe_typed(lamp_msgs::Removed::TOPIC, SUBSCRIBER, lamp_msgs::Removed::TYPE)
+            .subscribe_typed(
+                lamp_msgs::Removed::TOPIC,
+                SUBSCRIBER,
+                lamp_msgs::Removed::TYPE,
+            )
             .unwrap();
-        let message = |source: &str, event: &lamp_msgs::Removed, heard: &mut lamp_bus::Subscriber| {
-            let mut out = bus
-                .publisher_declared(
-                    lamp_msgs::Removed::TOPIC,
-                    &lamp_msgs::Removed::declaration(),
-                    source,
-                )
-                .unwrap();
-            for _ in 0..50 {
-                out.publish_json(lamp_ipc::monotonic_us(), event).unwrap();
-                if let Some(message) = heard.recv(Duration::from_millis(100)).unwrap() {
-                    return message;
+        let message =
+            |source: &str, event: &lamp_msgs::Removed, heard: &mut lamp_bus::Subscriber| {
+                let mut out = bus
+                    .publisher_declared(
+                        lamp_msgs::Removed::TOPIC,
+                        &lamp_msgs::Removed::declaration(),
+                        source,
+                    )
+                    .unwrap();
+                for _ in 0..50 {
+                    out.publish_json(lamp_ipc::monotonic_us(), event).unwrap();
+                    if let Some(message) = heard.recv(Duration::from_millis(100)).unwrap() {
+                        return message;
+                    }
                 }
-            }
-            panic!("not heard");
-        };
+                panic!("not heard");
+            };
         let gone = lamp_msgs::Removed {
             item: "app".into(),
             name: "gym-coach".into(),

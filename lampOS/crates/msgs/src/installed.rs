@@ -12,6 +12,9 @@
 //!   [`Installed::TOPIC`] when a Store install finishes: what was installed,
 //!   that the owner installed it (never a person's name), and its first-run
 //!   line if it has one. An update says nothing, so has no event.
+//! - **A removal.** It puts one [`Removed`] on [`Removed::TOPIC`] when the
+//!   owner removes a Store app or a skill, so a line still waiting for it
+//!   is never said (Sixth's P2-2 on #9027).
 use crate::Invalid;
 use lamp_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -155,13 +158,7 @@ impl Installed {
         if !matches!(self.item.as_str(), APP | SKILL) {
             return Err(Invalid("an install is of an app or a skill".into()));
         }
-        if self.name.is_empty()
-            || self.name.len() > 64
-            || !self
-                .name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        {
+        if !name_ok(&self.name) {
             return Err(Invalid(
                 "an installed item's name is 1 to 64 lowercase letters, digits and hyphens".into(),
             ));
@@ -197,9 +194,59 @@ impl Installed {
     }
 }
 
-/// The installs' topic, apart from the first topics.
+/// A Store app or skill the owner removed (Sixth's P2-2 on #9027): its
+/// first-run line, if it still waits, is never said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Removed {
+    /// [`APP`] or [`SKILL`].
+    pub item: String,
+    /// The item's name, as [`Installed::name`].
+    pub name: String,
+    /// When it was removed, on this host's monotonic clock.
+    pub removed_us: u64,
+}
+
+impl Removed {
+    pub const TYPE: &str = "lamp_msgs/Removed";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "store/removed";
+    pub const LASTS: Duration = Installed::LASTS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event).lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !matches!(self.item.as_str(), APP | SKILL) {
+            return Err(Invalid("a removal is of an app or a skill".into()));
+        }
+        if !name_ok(&self.name) {
+            return Err(Invalid(
+                "a removed item's name is 1 to 64 lowercase letters, digits and hyphens".into(),
+            ));
+        }
+        if self.removed_us == 0 {
+            return Err(Invalid("a removal says when it was".into()));
+        }
+        Ok(())
+    }
+}
+
+/// An item's name: 1 to 64 lowercase letters, digits and hyphens.
+fn name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// The installs' and removals' topics, apart from the first topics.
 pub fn installed_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(Installed::TOPIC, Installed::declaration())]
+    vec![
+        (Installed::TOPIC, Installed::declaration()),
+        (Removed::TOPIC, Removed::declaration()),
+    ]
 }
 
 #[cfg(test)]
@@ -323,7 +370,11 @@ mod tests {
         let back: Removed = serde_json::from_str(&serde_json::to_string(&gone).unwrap()).unwrap();
         assert_eq!(back, gone);
         assert_eq!(Removed::TOPIC, "store/removed");
-        assert!(installed_topics().iter().any(|(topic, _)| *topic == Removed::TOPIC));
+        assert!(
+            installed_topics()
+                .iter()
+                .any(|(topic, _)| *topic == Removed::TOPIC)
+        );
         for (item, name, removed_us) in [
             ("addon", "gym-coach", 5),
             (SKILL, "Gym Coach", 5),
