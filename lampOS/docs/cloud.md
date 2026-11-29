@@ -307,17 +307,22 @@ none is kept for a reconnect (`crates/cloud/src/devices.rs`).
 ### The light: V1's colours on this lamp's
 
 V1's resting light is any `[r, g, b]`. This lamp's light is the person's
-own, as a voice asks for it: on or off, one of ten colours by name, a
-level from 1 to 5 (`lamp_msgs::Light`). So a colour the app sends is the
-nearest of the ten (its channels against each colour's tint, both scaled
-to their brightest, `Light::TINTS`, the table the ring draws from), at the
-level its brightest channel reaches, rounded up so a faint colour is the
-lowest level and not off. A light is told to the app as its tint at its
-level's share of 255, so each of the fifty lights read and saved unchanged
-is the same light. Two differences from V1 the page should know:
+own, as a voice asks for it: on or off, a colour, and a brightness of ten
+steps (`lamp_msgs::Light`). A colour the app sends is kept as it is: its
+hue, scaled to its brightest, is the light's own `tint` (named, with no
+`tint`, only when it is exactly one of the named colours, `Light::TINTS`
+and `Light::SOFT_TINTS`), at the nearest of the ten steps to its
+brightest channel (step n is n/10 of 255), a faint colour being the
+lowest step and not off. A light is told to the app as its hue at its
+step's share of 255, so a light read and saved unchanged is the same
+light. What the page should know:
 
-- a colour between two of the ten comes back as the nearer one: the page
-  shows what the lamp took, from the reply;
+- an app that reads neither `colours` nor `levels` (one made for five
+  levels) gets the nearest of ten steps where it got a level of five
+  rounded up: a mid colour can now draw about a level dimmer than it did
+  (`[128, 70, 0]` was level 3, which is step 7, and is now step 5) and
+  reads back as sent, its brightest channel 128 where it was 153, so such a
+  page should show what the lamp took, from the reply;
 - the light lasts until the board restarts, as a voice's does
   (`docs/ring-choreography.md`), where V1 keeps the choice on disk; after a
   restart the page reads `default`.
