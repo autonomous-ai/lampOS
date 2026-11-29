@@ -1621,12 +1621,14 @@ the battery's counters read both routes alike.
   nothing more, so no reply of its own can say the change was made, and
   with nothing changed the lamp says nothing, as the held answer's "Say
   nothing at all" always meant, the line perhaps not the lamp's. A set held
-  by either after a cancel of its request took its one away, with no move
-  or set run since to replace it, ends the request with "I cancelled the
-  old one, but didn't set the new one."
+  by either after a cancel of its request took its one away, with no set
+  run after that cancel to replace it, ends the request with "I cancelled
+  the old one, but didn't set the new one."
   (`second_provider::CANCELLED_NOT_SET_LINE`, the first builder's rulings
-  on #9003); after a move, which set its one again, nothing is missing,
-  and the request ends in silence. A claim of a schedule change said in
+  on #9003). Each cancel is judged against the sets run after it, so a
+  change completed before it hides nothing; a move, which set its own one
+  again, replaces no other, and after a move alone nothing is missing and
+  the request ends in silence. A claim of a schedule change said in
   the same round as a schedule call the rule holds (`action_claim`) waits
   for that round's calls: said once they ran and back it, never when one
   stays held, and never once a forget among them dropped the context it
