@@ -17546,7 +17546,10 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// answer to it (`Thread::written`). An add-on's quoted line is not: neither
 /// it nor what the lamp says of it is kept, so a person's later turn, with
 /// its functions, never carries the partner's words (the reviewer-lead on
-/// #2675).
+/// #2675). Nor is an installed item's first-run turn (Sixth's P2-1 on
+/// #9027): its note and the lamp's words of it are the app author's line,
+/// so it is kept as a quoted line is. A fixed note in its place would still
+/// leave the lamp's words, the author's line, as the exchange's answer.
 fn keep_written(thread: &mut crate::thread::Thread, command: &ProviderInput, scopes_context: bool) {
     match command {
         ProviderInput::Written {
@@ -17554,6 +17557,9 @@ fn keep_written(thread: &mut crate::thread::Thread, command: &ProviderInput, sco
             quoted: true,
             ..
         } => thread.quoted(*request),
+        ProviderInput::Written { request, text, .. } if crate::install_told::is_note(text) => {
+            thread.quoted(*request)
+        }
         // A written request is admitted as the room's.
         ProviderInput::Written { request, text, .. } if scopes_context => {
             thread.written_for(*request, text, None);
