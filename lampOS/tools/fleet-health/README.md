@@ -27,6 +27,15 @@ measured or passing features. A headline success does not certify its supporting
 features, privacy or safety. Catalog entries carry source pins and must be
 reviewed when features change; no automatic source watcher is installed here.
 
+The default-off six-step setup has 16 additional draft cases, reviewed against
+[#9013 at `2c1447d3a`](https://github.com/autonomous-ai/lampOS/commit/2c1447d3ad368692498674722544259eb8d69233).
+They cover optional names, complete prompts, actual skill effects, face
+verification, recovery, privacy and timing. These append to existing contracts;
+the eight rows, targets and 1,745 KR IDs are unchanged. Software receipts and
+setup geometry supply no new measured result. Earlier builds and trial settings
+retain separate evaluation cohorts; presence and recognition still need
+independent reference observations.
+
 ## Open locally
 
 ```sh

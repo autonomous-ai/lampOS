@@ -28,6 +28,15 @@ bản thử nghiệm và các đánh giá tính năng liên quan. Danh mục 12 
 quyền riêng tư hay an toàn. Mỗi hợp đồng có mốc mã nguồn; cần rà soát khi tính
 năng thay đổi. Công cụ này chưa cài bộ tự động theo dõi mã nguồn.
 
+Luồng thiết lập sáu bước, mặc định tắt, có thêm 16 ca đánh giá dạng nháp, rà soát
+theo [#9013 tại `2c1447d3a`](https://github.com/autonomous-ai/lampOS/commit/2c1447d3ad368692498674722544259eb8d69233).
+Các ca gồm tên tùy chọn, lời hướng dẫn phát trọn vẹn, tác dụng thực tế của kỹ
+năng, xác minh khuôn mặt, khôi phục, quyền riêng tư và thời gian. Chúng bổ sung
+vào hợp đồng hiện có; tám dòng, mục tiêu và 1.745 mã KR không đổi. Biên nhận
+phần mềm và điều kiện hình học khi thiết lập không tạo kết quả đo mới. Bản cũ
+và cấu hình thử nghiệm cũ giữ nhóm đánh giá riêng; hiện diện và nhận dạng vẫn
+cần quan sát tham chiếu độc lập.
+
 ## Mở cục bộ
 
 ```sh
