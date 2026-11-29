@@ -8896,7 +8896,10 @@ unchanged: it drops that task, and the model is not called.
   (`{"which":7}`): neither is read as left out, so neither stops the only
   work going. A `task` left out, null or blank is no id.
   "That one", or no content words, means the only work going. Words single
-  out the work whose ask holds every one of them. Words that match only in
+  out the work whose ask holds every one of them, a word counting in either
+  form of a common English inflection: a plural -s, -es or -ies/-y, -ing,
+  -ed, or a possessive 's ("the solar battery one" for "solar batteries",
+  "fixing" for "Fix", from the lamp row on #8996). Words that match only in
   part ("the Paris trip" for "Plan the London trip") are asked about, never
   taken as the best match. An agent's name never counts as such a word.
   Several pieces of work going, with no words that single one out, get

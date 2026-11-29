@@ -96,14 +96,14 @@ fn is_going(task: &Value) -> bool {
 }
 
 /// Words that never single out a piece of work: "stop that one", "cancel
-/// the task", "the one I asked for", and the agents' names (work is never
+/// the task", "the one I asked for", "hey lamp", and the agents' names (work is never
 /// named by its agent).
-const NOT_NAMING: [&str; 48] = [
+const NOT_NAMING: [&str; 49] = [
     "the", "that", "this", "these", "those", "one", "ones", "task", "tasks", "work", "job", "stop",
     "cancel", "please", "and", "for", "with", "what", "which", "thing", "you", "your", "doing",
     "running", "agent", "can", "could", "just", "about", "now", "it's", "claude", "code", "codex",
     "devin", "opencode", "hermes", "openclaw", "harness", "lamp", "asked", "gave", "started",
-    "handed", "over", "going", "earlier", "all",
+    "handed", "over", "going", "earlier", "all", "hey",
 ];
 
 /// The tasks the voice asked to stop lately, by store and id: their end is
@@ -280,14 +280,65 @@ fn content_words(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// How many of `said` words the work's `label` holds: a word alike, or one
-/// beginning the other ("poem", "poems") from four letters.
+/// `word` (lowercase) without its common English inflection, so either
+/// form of a word stems alike (the lamp row on #8996: "battery" for
+/// "batteries"): a possessive 's, a plural -s, -es or -ies (as -y), and
+/// -ing, -ed or -ied (as -y), with a doubled last letter after -ing or -ed
+/// made single ("planning", "plan"). Never a stem under three letters.
+fn stem(word: &str) -> String {
+    let word = word
+        .strip_suffix("'s")
+        .or_else(|| word.strip_suffix('\''))
+        .unwrap_or(word);
+    let long = |rest: &str| rest.len() >= 3;
+    if let Some(rest) = word.strip_suffix("ies").filter(|rest| long(rest)) {
+        return format!("{rest}y");
+    }
+    if let Some(rest) = word.strip_suffix("ied").filter(|rest| long(rest)) {
+        return format!("{rest}y");
+    }
+    if let Some(rest) = word.strip_suffix("es").filter(|rest| {
+        long(rest)
+            && ["s", "x", "z", "ch", "sh"]
+                .iter()
+                .any(|end| rest.ends_with(end))
+    }) {
+        return rest.to_owned();
+    }
+    if let Some(rest) = word
+        .strip_suffix("ing")
+        .or_else(|| word.strip_suffix("ed"))
+        .filter(|rest| long(rest))
+    {
+        let mut letters = rest.chars().rev();
+        return match (letters.next(), letters.next()) {
+            (Some(last), Some(before))
+                if last == before && rest.len() > 3 && !"aeioulsz".contains(last) =>
+            {
+                rest[..rest.len() - last.len_utf8()].to_owned()
+            }
+            _ => rest.to_owned(),
+        };
+    }
+    if let Some(rest) = word
+        .strip_suffix('s')
+        .filter(|rest| long(rest) && !["s", "u", "i"].iter().any(|end| rest.ends_with(end)))
+    {
+        return rest.to_owned();
+    }
+    word.to_owned()
+}
+
+/// How many of `said` words the work's `label` holds: a word alike once
+/// stemmed ([`stem`]: "battery", "batteries"), or one stem beginning the
+/// other ("parse", "parser") from four letters.
 fn score(said: &[String], label: &str) -> usize {
-    let asked = content_words(label);
+    let asked: Vec<String> = content_words(label).iter().map(|word| stem(word)).collect();
     said.iter()
+        .map(|word| stem(word))
         .filter(|word| {
             asked.iter().any(|known| {
-                known == *word
+                known == word
                     || (known.len().min(word.len()) >= 4
                         && (known.starts_with(word.as_str()) || word.starts_with(known.as_str())))
             })
@@ -784,6 +835,41 @@ mod tests {
     fn place(directory: &Path) -> Place {
         let flags: Vec<String> = ["--tasks-dir".to_owned(), directory.display().to_string()].into();
         crate::agent_tasks::take(&flags).unwrap().0.unwrap()
+    }
+
+    /// The person's words name the work across common inflections, either
+    /// way round ("the solar battery one" for "solar batteries", "fixing"
+    /// for "Fix"), from the lamp row on #8996; a word that really differs
+    /// ("Paris" for "London") still asks.
+    #[test]
+    fn stop_words_match_across_inflection_and_a_different_word_asks() {
+        let solar = crate::agent_tasks::label_of(
+            "Research home solar batteries across several review sites and write me a short report.",
+        );
+        let only = [going(4, &solar)];
+        for which in [
+            "the solar battery one",
+            "Hey Lamp, stop the solar battery one.",
+            "the battery's research",
+        ] {
+            assert_eq!(choose(&only, Some(which)), Choice::One(4), "{which}");
+        }
+        let fix = [going(9, "Fix the parser")];
+        for which in ["the one fixing parsers", "the fixed parser's one"] {
+            assert_eq!(choose(&fix, Some(which)), Choice::One(9), "{which}");
+        }
+        let battery = [going(3, "Compare one solar battery")];
+        assert_eq!(
+            choose(&battery, Some("the solar batteries")),
+            Choice::One(3)
+        );
+        let trip = [going(7, "Plan the London trip")];
+        for which in ["the Paris trip", "the Paris trips", "planning Paris"] {
+            assert!(
+                matches!(choose(&trip, Some(which)), Choice::AskWhich(_)),
+                "{which}"
+            );
+        }
     }
 
     /// "Stop that task" with one piece of work going: that one, whatever

@@ -4345,7 +4345,10 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   nào dừng việc duy nhất đang chạy. Một `task` bỏ trống, null hoặc chỉ có
   khoảng trắng thì không phải id.
   "Cái đó", hoặc không có từ nội dung nào, nghĩa là việc duy nhất đang chạy.
-  Lời nói chọn ra việc có lời nhờ chứa mọi từ của nó. Lời chỉ khớp một phần
+  Lời nói chọn ra việc có lời nhờ chứa mọi từ của nó, một từ được tính ở
+  cả hai dạng biến tố tiếng Anh thường gặp: số nhiều -s, -es hoặc -ies/-y,
+  -ing, -ed, hoặc sở hữu 's ("the solar battery one" với "solar batteries",
+  "fixing" với "Fix", từ lần chạy trên đèn ở #8996). Lời chỉ khớp một phần
   ("the Paris trip" với "Plan the London trip") thì được hỏi lại, không bao
   giờ lấy việc khớp nhiều nhất. Tên agent không bao giờ được tính là một từ
   như vậy. Khi nhiều việc đang chạy mà lời nói không chọn ra được một việc,
