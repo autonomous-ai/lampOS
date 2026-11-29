@@ -22401,6 +22401,11 @@ fn a_spoken_nod_grows_with_the_energy_level_inside_expressions_reach() {
 /// 130 counts in 100 ms (1,300 a second, `FASTEST`'s) asked at 8 s while it
 /// speaks; each step's head roll goal.
 fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
+    rolled_in_a_gesture_with(level, false)
+}
+
+/// [`rolled_in_a_gesture`], with `LAMP_BODY_SCURVE` as `scurve` says.
+fn rolled_in_a_gesture_with(level: u8, scurve: bool) -> (BodyReport, Vec<u16>) {
     static TILT: Clip = Clip {
         name: "tilt",
         step_ms: 100,
@@ -22416,6 +22421,7 @@ fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
     lamp.overload_clears = 1;
     let limits = Limits {
         energy: true,
+        scurve,
         ..Limits::folded_with(Tuning {
             reach: [150, 15, 1, 250],
             speed: 120,
@@ -22447,6 +22453,47 @@ fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
         |glimpse| rolls.push(glimpse.goals[1]),
     );
     (report, rolls)
+}
+
+/// `LAMP_BODY_SCURVE=on`: the same gesture, the same roll and the same count of gestures, still no faster than the servo's
+/// 1,000 counts a second (20 a 20 ms step, under `GESTURE_STEP`'s 34), and it comes home to where it began; the body's
+/// per-step cap sits above the servo's own speed, so no shaped clip is ever cut by it.
+#[test]
+fn a_gesture_played_through_the_scurve_is_the_same_gesture_and_is_never_cut_by_the_step_cap() {
+    let (report, straight) = rolled_in_a_gesture_with(5, false);
+    let (report_curved, curved) = rolled_in_a_gesture_with(5, true);
+    assert_eq!(report.gestures, 1, "{report:?}");
+    assert_eq!(report_curved.stop, Stop::Cancelled, "{report_curved:?}");
+    assert_eq!(report_curved.gestures, 1, "{report_curved:?}");
+    assert_eq!(report_curved.gestures_dropped, 0, "{report_curved:?}");
+    let farthest = |rolls: &[u16]| {
+        rolls
+            .iter()
+            .map(|roll| roll.abs_diff(HOME[1]))
+            .max()
+            .unwrap()
+    };
+    assert!(
+        farthest(&curved).abs_diff(farthest(&straight)) <= 1,
+        "{} {}",
+        farthest(&curved),
+        farthest(&straight)
+    );
+    assert!(farthest(&curved) <= 130, "{}", farthest(&curved));
+    for pair in curved.windows(2) {
+        assert!(pair[0].abs_diff(pair[1]) <= 21, "{pair:?}");
+    }
+    assert!(
+        curved.last().unwrap().abs_diff(HOME[1]) <= 1,
+        "{:?}",
+        curved.last()
+    );
+    for step in GESTURE_STEP {
+        assert!(
+            step / TICK.as_secs_f32() >= f32::from(Tuning::SERVO_SPEED_CAP),
+            "{step}"
+        );
+    }
 }
 
 /// Level 5 unlocks a gesture's head roll (its `stand_roll` over the unit's

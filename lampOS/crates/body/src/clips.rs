@@ -10,6 +10,9 @@
 //! far a joint may be taken and what is watched while it plays belong to
 //! the engine that asks.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
 #[rustfmt::skip]
 mod data;
 pub use data::*;
@@ -120,6 +123,225 @@ impl Clip {
         }
         None
     }
+
+    /// [`Self::duration_within_us`] as `LAMP_BODY_SCURVE` plays the clip: with `smooth` and a ceiling
+    /// the same frames are joined by [`Shape`]'s monotone cubic, a step lengthened only where the
+    /// cubic would pass `ceiling`. Without either, the clip as [`Self::duration_within_us`] has it.
+    pub fn duration_shaped_us(&self, ceiling: Option<f32>, smooth: bool) -> u64 {
+        match ceiling.filter(|_| smooth) {
+            Some(ceiling) => *self.shape(ceiling).starts.last().unwrap_or(&0),
+            None => self.duration_within_us(ceiling),
+        }
+    }
+
+    /// [`Self::at_within`] as `LAMP_BODY_SCURVE` plays the clip (see [`Self::duration_shaped_us`]).
+    pub fn at_shaped(
+        &self,
+        elapsed_us: u64,
+        ceiling: Option<f32>,
+        smooth: bool,
+    ) -> Option<[f32; 5]> {
+        let Some(ceiling) = ceiling.filter(|_| smooth) else {
+            return self.at_within(elapsed_us, ceiling);
+        };
+        let shape = self.shape(ceiling);
+        let last = *shape.starts.last()?;
+        if elapsed_us >= last {
+            return None;
+        }
+        let segment = shape.starts.partition_point(|start| *start <= elapsed_us) - 1;
+        let h = (shape.starts[segment + 1] - shape.starts[segment]) as f64 / 1e6;
+        let s = (elapsed_us - shape.starts[segment]) as f64 / 1e6 / h;
+        let (from, to) = (self.frames[segment], self.frames[segment + 1]);
+        Some(std::array::from_fn(|joint| {
+            hermite(
+                f64::from(from[joint]),
+                f64::from(to[joint]),
+                h,
+                shape.ends[segment][joint].0,
+                shape.ends[segment][joint].1,
+                s,
+            ) as f32
+        }))
+    }
+
+    /// This clip's [`Shape`] at `ceiling`, built once and kept: a clip is `'static` data, so its
+    /// frames' address names it.
+    pub(crate) fn shape(&self, ceiling: f32) -> Arc<Shape> {
+        static KEPT: OnceLock<Mutex<Kept>> = OnceLock::new();
+        let key = (
+            self.frames.as_ptr() as usize,
+            self.frames.len(),
+            ceiling.to_bits(),
+        );
+        let mut kept = KEPT
+            .get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Arc::clone(
+            kept.entry(key)
+                .or_insert_with(|| Arc::new(Shape::of(self, ceiling))),
+        )
+    }
+}
+
+/// The shapes made so far, by a clip's frames' address and count and the ceiling's bits.
+type Kept = HashMap<(usize, usize, u32), Arc<Shape>>;
+
+/// How a clip's frames are joined under `LAMP_BODY_SCURVE`: where each frame falls in time (the
+/// stretch of [`Clip::step_within_us`], a step lengthened only where nothing else keeps it under
+/// the ceiling) and each joint's speed at the start and at the end of each step, counts a second.
+///
+/// The curve is a monotone cubic Hermite (Fritsch-Carlson) through every frame, at that frame's
+/// time: no frame, pose or envelope changes. A joint's speed is 0 at the first and last frame and
+/// at any frame where it turns or holds, and elsewhere the weighted harmonic mean of its two steps'
+/// mean speeds, so each step stays between its two frames and the speed has no jump at a frame.
+///
+/// A cubic that goes from rest to its cruise, or from a slow step to a fast one, peaks above the
+/// fast step's mean speed, and a step already at the servo's speed would have to be lengthened:
+/// in the quicker clips of energy levels 2 to 5 that was up to 214 ms. So the step is first given
+/// the straight line's way instead, its two ends eased toward its own mean speed (a quarter at a
+/// time, never past it, so still monotone), which leaves a jump in speed at that frame just as the
+/// straight line has; only a step with a clip end (speed 0 there) is lengthened, and then by the
+/// least that keeps it under the ceiling. The growth of a built-in clip at any energy level is
+/// bounded by the test `the_scurve_goes_no_faster_than_the_ceiling...`.
+pub(crate) struct Shape {
+    /// Microseconds from the clip's start to each frame; the last is its end.
+    pub(crate) starts: Vec<u64>,
+    /// Each step's joints' speed at its start and at its end.
+    pub(crate) ends: Vec<[(f64, f64); 5]>,
+}
+
+impl Shape {
+    fn of(clip: &Clip, ceiling: f32) -> Self {
+        let frames = clip.frames;
+        let steps = frames.len().saturating_sub(1);
+        let mut lengths: Vec<u64> = (0..steps)
+            .map(|frame| clip.step_within_us(frame, ceiling))
+            .collect();
+        let limit = f64::from(ceiling) * 1.0005;
+        // A step the ends' easing cannot keep under the ceiling (one with a clip end) is lengthened by the least that does,
+        // a few passes at most; most clips need none.
+        let (mut ends, mut over) = Self::ends_for(frames, &lengths, limit);
+        for _ in 0..16 {
+            if over.is_empty() {
+                break;
+            }
+            for (step, peak) in &over {
+                lengths[*step] = (lengths[*step] as f64 * peak / f64::from(ceiling)).ceil() as u64;
+            }
+            (ends, over) = Self::ends_for(frames, &lengths, limit);
+        }
+        let mut starts = vec![0u64];
+        for length in &lengths {
+            starts.push(starts.last().copied().unwrap_or(0) + length);
+        }
+        Self { starts, ends }
+    }
+
+    /// Each step's eased ends, and the steps (with their peak) still over `limit`, for steps of `lengths` microseconds.
+    #[allow(clippy::type_complexity)]
+    fn ends_for(
+        frames: &[[i16; 5]],
+        lengths: &[u64],
+        limit: f64,
+    ) -> (Vec<[(f64, f64); 5]>, Vec<(usize, f64)>) {
+        let tangents = tangents_of(frames, lengths);
+        let last = frames.len().saturating_sub(1);
+        let mut ends = Vec::with_capacity(lengths.len());
+        let mut over = Vec::new();
+        for (step, length) in lengths.iter().enumerate() {
+            let h = *length as f64 / 1e6;
+            let mut each = [(0.0, 0.0); 5];
+            let mut worst = 0.0f64;
+            for (joint, slot) in each.iter_mut().enumerate() {
+                let (y0, y1) = (
+                    f64::from(frames[step][joint]),
+                    f64::from(frames[step + 1][joint]),
+                );
+                let mean = (y1 - y0) / h;
+                let (d0, d1) = (tangents[step][joint], tangents[step + 1][joint]);
+                let mut best = (d0, d1);
+                let mut peak = peak_speed(y0, y1, h, d0, d1);
+                for quarter in 1..=4 {
+                    if peak <= limit {
+                        break;
+                    }
+                    let k = f64::from(quarter) / 4.0;
+                    let eased = (
+                        if step > 0 && d0 != 0.0 {
+                            d0 + k * (mean - d0)
+                        } else {
+                            d0
+                        },
+                        if step + 1 < last && d1 != 0.0 {
+                            d1 + k * (mean - d1)
+                        } else {
+                            d1
+                        },
+                    );
+                    best = eased;
+                    peak = peak_speed(y0, y1, h, eased.0, eased.1);
+                }
+                *slot = best;
+                worst = worst.max(peak);
+            }
+            if worst > limit {
+                over.push((step, worst));
+            }
+            ends.push(each);
+        }
+        (ends, over)
+    }
+}
+
+/// Each joint's speed at each frame (counts a second) for steps of `lengths` microseconds: 0 at both ends and where the
+/// two steps beside a frame do not go the same way; else the weighted harmonic mean of their mean speeds (never over twice the smaller).
+fn tangents_of(frames: &[[i16; 5]], lengths: &[u64]) -> Vec<[f64; 5]> {
+    let mut tangents = vec![[0.0f64; 5]; frames.len()];
+    for frame in 1..frames.len().saturating_sub(1) {
+        let (before, after) = (lengths[frame - 1] as f64 / 1e6, lengths[frame] as f64 / 1e6);
+        for joint in 0..5 {
+            let m0 =
+                (f64::from(frames[frame][joint]) - f64::from(frames[frame - 1][joint])) / before;
+            let m1 =
+                (f64::from(frames[frame + 1][joint]) - f64::from(frames[frame][joint])) / after;
+            if m0 * m1 > 0.0 {
+                let (w0, w1) = (2.0 * after + before, after + 2.0 * before);
+                tangents[frame][joint] = (w0 + w1) / (w0 / m0 + w1 / m1);
+            }
+        }
+    }
+    tangents
+}
+
+/// The cubic Hermite through `y0` and `y1`, a step of `h` seconds, with speeds `d0` and `d1` at its ends, `s` of the way.
+fn hermite(y0: f64, y1: f64, h: f64, d0: f64, d1: f64, s: f64) -> f64 {
+    let (s2, s3) = (s * s, s * s * s);
+    (2.0 * s3 - 3.0 * s2 + 1.0) * y0
+        + (s3 - 2.0 * s2 + s) * h * d0
+        + (-2.0 * s3 + 3.0 * s2) * y1
+        + (s3 - s2) * h * d1
+}
+
+/// The fastest that cubic goes, counts a second: its speed is a quadratic of `s`, so at an end or at its vertex.
+fn peak_speed(y0: f64, y1: f64, h: f64, d0: f64, d1: f64) -> f64 {
+    let speed = |s: f64| {
+        (((6.0 * s * s - 6.0 * s) * y0 + (-6.0 * s * s + 6.0 * s) * y1) / h
+            + (3.0 * s * s - 4.0 * s + 1.0) * d0
+            + (3.0 * s * s - 2.0 * s) * d1)
+            .abs()
+    };
+    let a = 6.0 * (y0 - y1) / h + 3.0 * (d0 + d1);
+    let b = -6.0 * (y0 - y1) / h - 4.0 * d0 - 2.0 * d1;
+    let mut peak = speed(0.0).max(speed(1.0));
+    if a.abs() > 1e-12 {
+        let vertex = -b / (2.0 * a);
+        if (0.0..1.0).contains(&vertex) {
+            peak = peak.max(speed(vertex));
+        }
+    }
+    peak
 }
 
 /// A glance for a call with nobody in view: the base turns a little to one
@@ -350,6 +572,231 @@ mod tests {
                 last = now;
             }
             assert!(clip.duration_within_us(ceiling) >= clip.duration_us());
+        }
+    }
+
+    /// Every clip played by the body: [`ALL`] as each energy level 1 to 5 plays them, the shifts at rest, the call's glance, and
+    /// every recording's whole (level 5).
+    fn played() -> Vec<&'static Clip> {
+        // The body plays a built-in clip as `energy::livelier` makes it at the lamp's level: quicker and larger above level 1,
+        // its steps already at the servo's speed.
+        let mut all: Vec<&'static Clip> = ALL
+            .into_iter()
+            .flat_map(|clip| (1..=5).map(move |level| crate::energy::livelier(clip, level)))
+            .collect();
+        all.extend(crate::idle::MOVES);
+        all.push(&CALLED);
+        all.extend(WHOLE.iter().map(|whole| whole.whole));
+        all.dedup_by_key(|clip| clip.frames.as_ptr());
+        all
+    }
+
+    const CEILING: f32 = 1_000.0;
+
+    /// `LAMP_BODY_SCURVE`'s first promise (the person, 28 Nov: "keep the original presentation of motion, just change how we play it"):
+    /// every recorded frame is hit exactly, at its time, by all five joints; nothing between is a different pose.
+    #[test]
+    fn the_scurve_hits_every_recorded_frame_exactly_at_its_time() {
+        for clip in played() {
+            let shape = clip.shape(CEILING);
+            assert_eq!(shape.starts.len(), clip.frames.len(), "{}", clip.name);
+            for (index, frame) in clip.frames.iter().enumerate().take(clip.frames.len() - 1) {
+                let at = clip
+                    .at_shaped(shape.starts[index], Some(CEILING), true)
+                    .unwrap();
+                for joint in 0..5 {
+                    assert!(
+                        (at[joint] - f32::from(frame[joint])).abs() < 1e-3,
+                        "{} frame {index} joint {joint}: {} not {}",
+                        clip.name,
+                        at[joint],
+                        frame[joint]
+                    );
+                }
+            }
+            let end = *shape.starts.last().unwrap();
+            assert_eq!(clip.at_shaped(end, Some(CEILING), true), None);
+            assert!(clip.at_shaped(end - 1, Some(CEILING), true).is_some());
+        }
+    }
+
+    /// A clip ends at nothing and at rest: the offsets are 0 at both ends (every built-in clip), and the speed with them.
+    /// The straight line the body plays today leaves a cut recording at a speed.
+    #[test]
+    fn the_scurve_starts_and_ends_every_clip_at_rest_where_the_straight_line_does_not() {
+        let speed_after = |clip: &Clip, from: u64, smooth: bool| {
+            let (a, b) = (
+                clip.at_shaped(from, Some(CEILING), smooth).unwrap(),
+                clip.at_shaped(from + 50, Some(CEILING), smooth).unwrap(),
+            );
+            (0..5)
+                .map(|joint| (b[joint] - a[joint]).abs() / 50e-6)
+                .fold(0.0f32, f32::max)
+        };
+        let mut straight_ends_at_speed = Vec::new();
+        for clip in ALL.into_iter().chain([&CALLED]) {
+            let shape = clip.shape(CEILING);
+            for joint in 0..5 {
+                assert_eq!(shape.ends[0][joint].0, 0.0, "{}", clip.name);
+                assert_eq!(
+                    shape.ends[clip.frames.len() - 2][joint].1,
+                    0.0,
+                    "{}",
+                    clip.name
+                );
+            }
+            let end = *shape.starts.last().unwrap();
+            for from in [0, end - 50 - 1] {
+                let speed = speed_after(clip, from, true);
+                // 50 microseconds from rest is a few counts a second at most (a step of 55 counts in 92 ms: 2).
+                assert!(speed <= 10.0, "{} at {from}: {speed}", clip.name);
+            }
+            if speed_after(clip, clip.duration_within_us(Some(CEILING)) - 50 - 1, false) > 100.0 {
+                straight_ends_at_speed.push(clip.name);
+            }
+            assert_eq!(
+                clip.at_shaped(0, Some(CEILING), true),
+                Some([0.0; 5]),
+                "{}",
+                clip.name
+            );
+        }
+        assert!(
+            straight_ends_at_speed.len() >= 8,
+            "the cut recordings end at a speed on the straight line: {straight_ends_at_speed:?}"
+        );
+    }
+
+    /// A joint that holds still, or turns, between two frames has no speed at that frame: a held frame stays held, a peak is a stop.
+    #[test]
+    fn the_scurve_has_no_speed_where_a_joint_holds_or_turns() {
+        let mut checked = 0;
+        for clip in played() {
+            let shape = clip.shape(CEILING);
+            for frame in 1..clip.frames.len() - 1 {
+                for joint in 0..5 {
+                    let before = i32::from(clip.frames[frame][joint])
+                        - i32::from(clip.frames[frame - 1][joint]);
+                    let after = i32::from(clip.frames[frame + 1][joint])
+                        - i32::from(clip.frames[frame][joint]);
+                    if before * after <= 0 {
+                        assert_eq!(
+                            (shape.ends[frame - 1][joint].1, shape.ends[frame][joint].0),
+                            (0.0, 0.0),
+                            "{} frame {frame} joint {joint}",
+                            clip.name
+                        );
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 1_000, "{checked}");
+    }
+
+    /// No pose is added: a joint between two frames stays between them (no overshoot, so the clip's envelope, its reach and the
+    /// anti-tip check of its frames hold exactly), sampled every millisecond.
+    #[test]
+    fn the_scurve_never_leaves_the_frames_it_joins() {
+        for clip in played() {
+            let shape = clip.shape(CEILING);
+            let end = *shape.starts.last().unwrap();
+            for elapsed in (0..end).step_by(1_000) {
+                let segment = shape.starts.partition_point(|start| *start <= elapsed) - 1;
+                let at = clip.at_shaped(elapsed, Some(CEILING), true).unwrap();
+                for (joint, offset) in at.iter().enumerate() {
+                    let (a, b) = (
+                        f32::from(clip.frames[segment][joint]),
+                        f32::from(clip.frames[segment + 1][joint]),
+                    );
+                    assert!(
+                        *offset >= a.min(b) - 0.01 && *offset <= a.max(b) + 0.01,
+                        "{} at {elapsed} joint {joint}: {offset} outside {a}..{b}",
+                        clip.name
+                    );
+                }
+            }
+        }
+    }
+
+    /// No joint goes faster than the servo's own speed (the stretch's ceiling), which the body's per-step cap
+    /// (`GESTURE_STEP`) is above; and no clip, at any energy level 1 to 5, is more than 25 ms longer than the stretch alone makes it
+    /// (the first release said 20 ms and held only at level 1: laugh at level 5 grew 214 ms, 27 clip and level pairs over 20).
+    #[test]
+    fn the_scurve_goes_no_faster_than_the_ceiling_and_is_never_more_than_25_ms_longer_at_any_level()
+    {
+        let mut longest = (0, "");
+        for clip in played() {
+            let end = clip.duration_shaped_us(Some(CEILING), true);
+            let mut last = clip.at_shaped(0, Some(CEILING), true).unwrap();
+            for elapsed in (500..end).step_by(500) {
+                let now = clip.at_shaped(elapsed, Some(CEILING), true).unwrap();
+                for joint in 0..5 {
+                    let speed = (now[joint] - last[joint]).abs() / 500e-6;
+                    assert!(
+                        speed <= CEILING * 1.01,
+                        "{} at {elapsed} joint {joint}: {speed}",
+                        clip.name
+                    );
+                }
+                last = now;
+            }
+            let grew = end - clip.duration_within_us(Some(CEILING));
+            assert!(grew <= 25_000, "{} grew {grew} us", clip.name);
+            if grew > longest.0 {
+                longest = (grew, clip.name);
+            }
+        }
+        eprintln!("longest growth {longest:?}");
+    }
+
+    /// Latency (CLAUDE.md rule 7): the first count of motion of a clip asked for comes no more than 20 ms later than on the
+    /// straight line (a shift at rest is nobody's ask: `settle`'s slow start comes 28 ms later and is left as it is).
+    #[test]
+    fn the_scurve_starts_moving_within_20_ms_of_the_straight_line() {
+        let first = |clip: &Clip, smooth: bool| {
+            (0..clip.duration_shaped_us(Some(CEILING), smooth))
+                .step_by(1_000)
+                .find(|elapsed| {
+                    clip.at_shaped(*elapsed, Some(CEILING), smooth)
+                        .unwrap()
+                        .iter()
+                        .any(|offset| offset.abs() >= 3.0)
+                })
+        };
+        for clip in ALL
+            .into_iter()
+            .flat_map(|clip| (1..=5).map(move |level| crate::energy::livelier(clip, level)))
+            .chain([&CALLED])
+        {
+            let (straight, curved) = (first(clip, false), first(clip, true));
+            assert!(
+                curved.unwrap_or(0) <= straight.unwrap_or(0) + 20_000,
+                "{}: {straight:?} then {curved:?}",
+                clip.name
+            );
+        }
+    }
+
+    /// Off (no ceiling, or no smoothing), a clip is played as it is today, bit for bit.
+    #[test]
+    fn without_the_scurve_a_clip_is_played_as_before() {
+        for clip in played() {
+            for ceiling in [None, Some(CEILING)] {
+                assert_eq!(
+                    clip.duration_shaped_us(ceiling, false),
+                    clip.duration_within_us(ceiling)
+                );
+                for elapsed in (0..clip.duration_within_us(ceiling)).step_by(7_000) {
+                    assert_eq!(
+                        clip.at_shaped(elapsed, ceiling, false),
+                        clip.at_within(elapsed, ceiling)
+                    );
+                }
+            }
+            // Smoothing needs the stretch's ceiling: with none, the recorded clip.
+            assert_eq!(clip.duration_shaped_us(None, true), clip.duration_us());
+            assert_eq!(clip.at_shaped(33_000, None, true), clip.at(33_000));
         }
     }
 
