@@ -58,7 +58,8 @@ The optional dashboard supplies inventory and existing projected evidence. The
 CLI writes only `data/local/dashboard.json`, atomically with mode `0600`. Both
 inputs and the merged result are limited to 24 MiB. It performs no network or
 SSH operations. Re-importing an identical measurement is idempotent; conflicting
-facts under the same metric/lamp/ID reject the entire import. The previous file
+facts under the same metric/lamp/ID reject the entire import. CLI diagnostics
+never echo rejected file contents or private paths, including malformed JSON. The previous file
 is left intact. See [DATA_FORMAT.md](DATA_FORMAT.md) for the closed contract.
 
 Only numeric/enum projections may enter the measurement reader. Producers must
@@ -80,6 +81,9 @@ builds and fixed cohort IDs are explicit local metadata, not person identifiers.
   “At target” fleet status. Per-lamp medians are never averaged. Different suites
   cannot yield an improvement trend; builds may change within the same frozen
   test cohort. The source cohort must bind thresholds and scoring rules.
+  Trends use the nearest distinct prior timestamp. Conflicting records at that
+  timestamp suppress the trend; an older favorable result is not substituted.
+  Identical duplicate records at one time are one observation.
 - The approved wake source also supports the explicitly labelled recorded-lamp
   replay protocols: `offline_replay_10w_bar0.9_v1` for 300 calls and
   `simple_call_detector_lines_bar0.9_v1` for voice-segmented room talk. They stay

@@ -67,7 +67,9 @@ if(process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[
       const count=writeSnapshot(output,merged);
       console.log(`Imported ${count} aggregate measurements into the ignored local snapshot.`);
     } catch(error) {
-      console.error(`Import refused: ${error.code?'local file unavailable':error.message}`);
+      // Keep rejected file contents and machine paths out of terminal/CI logs,
+      // including future validation errors that may contain input excerpts.
+      console.error(`Import refused: ${error.code?'local file unavailable':error.message==='The file is not valid JSON.'?'invalid JSON input':'invalid or unsupported local data'}.`);
       process.exitCode=1;
     }
   }

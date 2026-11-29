@@ -3,7 +3,8 @@
 `experience.js` validates `measurements` inside the existing
 `lamp-health-dashboard/1` document. `loader.js` is the sole browser loader for
 file selection, local HTTP and embedded JSON. `import_measurements.mjs` uses
-those same validators before atomic local writes. Legacy projected metrics,
+those same validators before atomic local writes. Malformed JSON produces a fixed content-free error;
+CLI diagnostics never include rejected input excerpts or private paths. Legacy projected metrics,
 controlled evaluations and health/crash sidecars remain available in drill-down.
 
 The `lamp-scorecard-measurements/1` envelope has only `schema` and `records`.
@@ -89,7 +90,10 @@ software or offline boundary to force a headline to pass.
 
 Candidate records never enter current selection. For each lamp, the newest dated
 current record is selected even when incomplete. Conflicting latest-time ties
-are unqualified, rather than resolved by ID ordering. Undated evidence is retained
+are unqualified, rather than resolved by ID ordering. Trend comparison uses the
+nearest distinct prior timestamp and refuses conflicting facts at that time; it
+does not fall back to an older result. Identical duplicates are one observation.
+Undated evidence is retained
 but cannot supersede dated history. Fleet aggregation requires compatible cohorts
 and windows. Trends compare the same lamp population and method, and cannot
 average per-lamp medians. There is no single composite quality percentage.

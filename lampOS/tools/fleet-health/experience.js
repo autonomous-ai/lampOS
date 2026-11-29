@@ -166,15 +166,25 @@
       const candidates=history.filter(row=>row.channel==='current');
       const groups=new Map();
       for(const record of candidates) { const key=record.lampId||'fleet';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(record); }
-      const latest=[...groups.values()].map(list=>list[0]);
-      const previous=[...groups.values()].map(list=>list[1]).filter(Boolean);
       const facts=record=>JSON.stringify({...record,id:null});
-      const ambiguous=[...groups.values()].some(list=>{
-        const first=facts(list[0]);
-        return list.some((record,index)=>index>0 && stamp(list[0])===stamp(record) && first!==facts(record));
+      const conflict=list=>list.length>1 && list.slice(1).some(record=>facts(record)!==facts(list[0]));
+      const selected=[...groups.values()].map(list=>{
+        let next=1;
+        while(next<list.length && stamp(list[next])===stamp(list[0]))next++;
+        const current=list.slice(0,next);
+        let end=next+1;
+        while(end<list.length && stamp(list[end])===stamp(list[next]))end++;
+        const prior=list.slice(next,end);
+        return {current,prior};
       });
+      const latest=selected.map(group=>group.current[0]);
+      const previous=selected.map(group=>group.prior[0]).filter(Boolean);
+      const ambiguous=selected.some(group=>conflict(group.current));
+      const priorAmbiguous=selected.some(group=>conflict(group.prior));
       const result=ambiguous?{value:null,reason:'ambiguous'}:combined(latest,definition,now);
-      const prior=combined(previous,definition,definition.id==='ships' && previous[0]?.measuredAt?Date.parse(previous[0].measuredAt):now);
+      // Do not skip a conflicting nearest prior time to cherry-pick an older
+      // comparison. Identical duplicates are one observation, never a trend.
+      const prior=priorAmbiguous?{value:null,reason:'ambiguous'}:combined(previous,definition,definition.id==='ships' && previous[0]?.measuredAt?Date.parse(previous[0].measuredAt):now);
       const knownDates=latest.filter(row=>row.clockTrusted && row.measuredAt && Date.parse(row.measuredAt)<=now).map(row=>Date.parse(row.measuredAt));
       const measuredAt=knownDates.length===latest.length && latest.length?new Date(Math.min(...knownDates)).toISOString():null;
       const stale=measuredAt!==null && now-Date.parse(measuredAt)>7*DAY;

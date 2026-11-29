@@ -3,7 +3,8 @@
 `experience.js` kiểm tra `measurements` trong tài liệu
 `lamp-health-dashboard/1` hiện có. `loader.js` là nơi đọc chung cho tệp được
 chọn, HTTP cục bộ và JSON nhúng. `import_measurements.mjs` dùng cùng bộ kiểm
-tra trước khi thay tệp nguyên tử. Metric đã lọc, đánh giá có kiểm soát và
+tra trước khi thay tệp nguyên tử. JSON sai cú pháp có lỗi cố định không chứa
+nội dung tệp; thông báo CLI không in đoạn dữ liệu bị từ chối hay đường dẫn riêng tư. Metric đã lọc, đánh giá có kiểm soát và
 sidecar health/crash trước đây vẫn nằm trong phần chi tiết.
 
 Envelope `lamp-scorecard-measurements/1` chỉ có `schema` và `records`, tối đa
@@ -89,7 +90,10 @@ này. Không đổi nhãn ranh giới phần mềm/offline để ép dòng chín
 
 Candidate không vào lựa chọn current. Với mỗi đèn, bản current có ngày mới
 nhất được chọn ngay cả khi chưa hoàn tất. Cùng thời điểm mới nhất nhưng khác
-dữ kiện thì không đủ điều kiện, không chọn theo thứ tự ID. Bản không ngày vẫn lưu nhưng không
+dữ kiện thì không đủ điều kiện, không chọn theo thứ tự ID. Xu hướng dùng thời
+điểm khác gần nhất trước đó; có dữ kiện xung đột ở mốc này thì không tính, không
+lấy kết quả cũ hơn thay thế. Các bản trùng dữ kiện cùng mốc là một phép đo.
+Bản không ngày vẫn lưu nhưng không
 thay lịch sử có ngày. Chỉ tổng hợp đội đèn khi cohort và cửa sổ tương thích.
 Xu hướng cần cùng quần thể đèn và phương pháp; không lấy trung bình trung vị.
 Không có một phần trăm chất lượng tổng hợp duy nhất.
