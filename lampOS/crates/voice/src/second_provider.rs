@@ -19673,7 +19673,7 @@ fn agree_held_forget(
     });
     match (agreed, scope, held.args["source_id"].as_u64()) {
         (Some(call), Some(scope), Some(id)) => {
-            scope.mark_forget_agreed(&OneFaceForgetYes(()), id);
+            scope.mark_forget_agreed(&OneFaceForgetYes(()), id, held.args["about"].as_str());
             call.args = held.args;
             eprintln!(
                 "lamp-voice second: request {request} chat round {round}: the model's forget is their yes: the one-face forget held runs as held (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
@@ -19726,8 +19726,10 @@ fn told_on_forget(
 /// is refused as before, for any other call or line: a bare forget, two
 /// faces in view (the line is then nobody's by one face), a line held by a
 /// gap, or no one kept thing named ([`crate::remember::one_face_forget_target`]).
-/// The kept thing is looked up off the runtime's thread (#8204): its two
-/// listings wait up to `tools::ASK_DEADLINE` each on lamp-memory, and on
+/// The kept thing is looked up off the runtime's thread (#8204): its three
+/// listings (the kept things, then the person's app-fact pages within the
+/// same `tools::ASK_DEADLINE`, then the kept ids within another, #8228)
+/// wait up to two `tools::ASK_DEADLINE`s in all on lamp-memory, and on
 /// that thread the worker's control loop read nothing meanwhile, so the
 /// coordinator's renewals filled its socket and the voice ended. The turn
 /// still waits for it, so the forget's answer goes out in its place.
@@ -19874,7 +19876,7 @@ fn agreed_on_face_yes(
         );
         return None;
     }
-    lease.mark_forget_agreed(&OneFaceForgetYes(()), id);
+    lease.mark_forget_agreed(&OneFaceForgetYes(()), id, None);
     eprintln!(
         "lamp-voice second: request {request}: their plain yes, their face the one face in view, agrees to the forget the model asked about: it runs as the forget of their keep in request {kept_at}, not asked again (LAMP_ONE_FACE_FORGETS_ON_YES)"
     );
@@ -20230,7 +20232,7 @@ async fn run_held_call(
         && let Some(scope) = scope
         && let Some(id) = call.args["source_id"].as_u64()
     {
-        scope.mark_forget_agreed(&OneFaceForgetYes(()), id);
+        scope.mark_forget_agreed(&OneFaceForgetYes(()), id, call.args["about"].as_str());
     }
     // Their yes to the `forget_everything`, `forget_my_face` or correction
     // held on a line theirs by their face alone in view
