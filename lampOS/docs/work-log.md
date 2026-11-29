@@ -3,6 +3,9 @@ Ready for lamp-voice: no
 ## 29 November 2026 — OpenClaw update recovery, #9007
 
 - Taken by Second at 13:37 GMT+7 on `second/openclaw-install-recovery`, from `b3a58f3ab`. Fifth observed the running gateway lose its npm tree during the 16605 → 16748 update on lamp-52e6. The install plan and exact fleet acceptance row are on [#9007](https://github.com/autonomous-ai/lampOS/issues/9007#issuecomment-7251967162).
+- [Draft #9008](https://github.com/autonomous-ai/lampOS/pull/9008) is at `2c4099f595e580a694950e71a6f973b8741896da`. Build 16748 legitimately introduced a new pinned plugin. This updater stages it while the old runtime serves, stops the gateway for the verified file exchange, resets the start limit, and checks the selected gateway or restores its previous runtime. The 108 OpenClaw and 18 scheduling tests passed on Mac. Under build load the two-directory switch took 19.363 ms on first use and 34.073 ms at p95 over 100 repeats on APFS.
+- First and the Reviewer were asked to read the recovery and privacy handoff. The PM and Fifth have the 16605 migration and repeat-round run sheet. The fixed-build RPC outage, unattended fleet state and next install verdict await the fleet run. [Review](https://github.com/autonomous-ai/lampOS/pull/9008#issuecomment-7252395046) · [Fleet request](https://github.com/autonomous-ai/lampOS/issues/9007#issuecomment-7252385967)
+- On the committed head, all 827 runnable updater unit tests passed on Mac, with two ignored. Workspace formatting and build passed. Strict Clippy on the 15 affected Mac crates passed. GitHub's [Linux workspace Clippy](https://github.com/autonomous-ai/lampOS/actions/runs/46237263948) and [documentation check](https://github.com/autonomous-ai/lampOS/actions/runs/46237263902) passed.
 
 ## 29 November 2026 — caller gaze, #8971 piece 3
 
