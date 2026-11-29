@@ -1877,7 +1877,7 @@ fn install_said(
         let _ = fs::remove_file(records.join(RECORD));
         None
     } else {
-        let mut cutover = cutover::Cutover::new(root);
+        let mut cutover = cutover::Cutover::new(root, &mut wanted);
         let shown = Shown {
             skills: asked.skills,
             tasks: asked.tasks,
@@ -1891,11 +1891,10 @@ fn install_said(
             say,
             kit,
             shown,
-            &mut wanted,
             &mut cutover,
         );
         if !cutover.accepted {
-            cutover.recover(run, records, &mut wanted, say);
+            cutover.recover(run, records, say);
             if said.install == "failed" && !cutover.keep_entry_points(run) {
                 remove_entry_points(root, run, say);
             }
@@ -1957,18 +1956,11 @@ fn remove_entry_points(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str))
 /// and token, and let the selected gateway start once the new config and
 /// entry points are ready. A failed cutover restores a previous installation.
 ///
-/// One agent gateway at a time: `wanted` ([`gateway_wanted`], read right
-/// before) says whether the gateway may be (re)started. Wanted (always with
-/// [`BY_DEFAULT_SWITCH`] off), as above, `wanted` read again right before
-/// the restart, after [`settled`]'s wait, and Hermes's gateway down then
-/// ([`hermes_gateway::down`]): else it is not restarted, said once, and
-/// [`crate::gateway_keeper`] starts it once both hold. Not wanted (another engine the
-/// lamp's default), it is neither started nor restarted: OpenClaw's files
-/// are installed, its allow-list waits for a gateway that runs, and
-/// [`crate::gateway_keeper`] stops one still running. Unknown (lamp-tasks
-/// not answering, as right after lamp-tasks' own restart), a gateway that
-/// was running before our stop is started and checked. One already down
-/// waits for an affirmative selection.
+/// The cutover reads [`gateway_wanted`] again under the gateway start lock.
+/// An unanswered selection can resume the running gateway that the installer
+/// itself stopped. Seeing another selection revokes that permission for both
+/// the candidate and rollback. A fresh affirmative selection can start it
+/// while Hermes is down and disabled. The keeper follows later changes.
 #[allow(clippy::too_many_arguments)]
 fn steps(
     root: &Path,
@@ -1978,7 +1970,6 @@ fn steps(
     say: &mut dyn FnMut(&str),
     kit: &Kit,
     shown: Shown,
-    wanted: &mut dyn FnMut() -> Gateway,
     cutover: &mut cutover::Cutover<'_>,
 ) -> OpenclawInstall {
     // What the record says of agent main's entry before this run: kept
@@ -1990,7 +1981,7 @@ fn steps(
         ));
         sync_launcher(root, shown, say);
         sync_socket_dir(root, run, shown, say);
-        gateway_block(root, run, say, wanted);
+        gateway_block(root, run, say, &mut || cutover.selection());
         let before = record(records).filter(|said| said.install == "installed");
         if let Some(said) = &before
             && said.exec_allowlist == shown.one_path
@@ -2062,7 +2053,7 @@ fn steps(
     let pinned_there =
         package_due(root, kit).is_none() && owner(root, PLACE).as_deref() == Some(uid.as_str());
     if !pinned_there {
-        if cutover.previous && wanted() == Gateway::Unknown {
+        if cutover.previous && cutover.selection() == Gateway::Unknown {
             match cutover::running_before_switch(run) {
                 Ok(true) => {
                     say(
@@ -2111,7 +2102,7 @@ fn steps(
         };
         // Finish the old gateway's startup while it can still serve. Draining
         // it during its first listen can take 80 seconds on a lamp (#8324).
-        if cutover.previous && wanted() != Gateway::NotWanted {
+        if cutover.previous && cutover.selection() != Gateway::NotWanted {
             settled(root, run, say, false);
         }
         // Another build or a switch-off may have changed the unit during npm.
@@ -2122,7 +2113,7 @@ fn steps(
                 say,
             );
         }
-        match cutover.activate(staged, &uid, records, run, wanted, say) {
+        match cutover.activate(staged, &uid, records, run, say) {
             Ok(true) => {}
             Ok(false) => return unchecked,
             Err(why) => return fail("gateway", why, say),
@@ -2183,7 +2174,7 @@ fn steps(
     // A gateway past its start limit refuses a restart: its failed state
     // is reset first (#8238), a no-op for any other.
     // Only while OpenClaw's gateway is wanted (one agent gateway at a time).
-    let gateway = wanted();
+    let gateway = cutover.selection();
     if gateway != Gateway::NotWanted {
         if !pinned_there {
             search_merged(root, say, &mut || std::thread::sleep(SETTLE_SLEEP));
@@ -2195,14 +2186,13 @@ fn steps(
     cutover.allow_start();
     let mut restarted = false;
     // Re-read the selection after lamp-tasks' restart and the search merge.
-    // An unknown selection preserves the state observed before our own stop.
-    let mut selected = wanted();
+    let mut selected = cutover.selection();
     if !pinned_there && selected == Gateway::Unknown {
         // lamp-tasks has just restarted. Its answer can become available
         // during the keeper's normal ten-second interval.
         for _ in 0..KEEP_EVERY.as_secs() / SETTLE_EVERY.as_secs() {
             std::thread::sleep(SETTLE_SLEEP);
-            selected = wanted();
+            selected = cutover.selection();
             if selected != Gateway::Unknown {
                 break;
             }
@@ -2219,7 +2209,8 @@ fn steps(
     }
     if cutover.may_start(selected) {
         let start = hermes_gateway::start_lock(records);
-        if !cutover.may_start(wanted()) {
+        let at_start = cutover.selection();
+        if !cutover.may_start(at_start) {
             say(&format!(
                 "{UNIT} not restarted: OpenClaw is no longer the lamp's agent"
             ));
@@ -2229,7 +2220,7 @@ fn steps(
                 hermes_gateway::UNIT
             ));
         } else {
-            if selected == Gateway::Unknown {
+            if at_start == Gateway::Unknown {
                 say(&format!(
                     "{UNIT}: lamp-tasks has not answered; restoring the gateway that was running before the package switch"
                 ));
@@ -2240,7 +2231,7 @@ fn steps(
             }
             restarted = true;
         }
-    } else if selected == Gateway::Unknown && pinned_there && wanted() != Gateway::NotWanted {
+    } else if selected == Gateway::Unknown && pinned_there && cutover.may_try_restart() {
         if let Err(why) = run(&["systemctl", "try-restart", "--", UNIT].map(str::to_owned)) {
             return fail(
                 "gateway",
@@ -2253,7 +2244,7 @@ fn steps(
         ));
     } else if selected == Gateway::Unknown {
         say(&format!(
-            "{UNIT} left down: it was not running before the switch and lamp-tasks has not selected OpenClaw"
+            "{UNIT} left down: lamp-tasks has not confirmed OpenClaw and the installer has no permission to resume it"
         ));
     } else if gateway == Gateway::Wanted {
         say(&format!(
@@ -2264,16 +2255,23 @@ fn steps(
             "{UNIT} not started: OpenClaw is not the lamp's agent"
         ));
     }
-    if restarted
-        && !pinned_there
-        && let Err(why) = cutover.verify_started(run, wanted, say)
-    {
-        return fail("gateway", why, say);
-    }
+    let started_candidate = restarted && !pinned_there;
+    let serving = if started_candidate {
+        match cutover.verify_started(run, say) {
+            Ok(serving) => serving,
+            Err(why) => return fail("gateway", why, say),
+        }
+    } else {
+        false
+    };
     cutover.serving_or_deferred();
     // Joined CLIs can send a gateway in early startup into offline maintenance.
     // Keep the prior approval record until a settled gateway can accept edits.
-    let exec_allowlist = if restarted && !pinned_there && !past_startup(root, run) {
+    let exec_allowlist = if started_candidate && !serving {
+        // The user selected another agent during startup. The keeper may
+        // already have stopped this gateway.
+        had
+    } else if serving && !past_startup(root, run) {
         say(
             "OpenClaw's exec allow-list waits for a gateway past startup; the next round checks it",
         );
@@ -2281,10 +2279,9 @@ fn steps(
     } else {
         exec_allowlist(root, run, shown, say).unwrap_or(had)
     };
-    if restarted
-        && !pinned_there
+    if serving
         && !cutover::listening(run)
-        && let Err(why) = cutover.verify_started(run, wanted, say)
+        && let Err(why) = cutover.verify_started(run, say)
     {
         return fail("gateway", why, say);
     }
