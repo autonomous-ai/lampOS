@@ -97,7 +97,9 @@ pub fn relative(now: Option<&Light>, call: &Call) -> Result<Call, &'static str> 
     if low == now.level {
         // No level under it: the warmth alone, steady, if it is asked for
         // and the colour has a step left (#3691).
-        if *warm_at_dimmest && colour != now.colour {
+        // Not under level 1's step, though: the warmth asked at level 1
+        // would draw brighter than an owner's step 1 (Seventh's P3 on #8870).
+        if *warm_at_dimmest && colour != now.colour && !under_level_one(now) {
             return Ok(Call::Light {
                 colour: colour.into(),
                 level: Some(now.level),
@@ -134,6 +136,12 @@ pub fn relative(now: Option<&Light>, call: &Call) -> Result<Call, &'static str> 
     })
 }
 
+/// Whether `now` is drawn under level 1's step (an owner's step 1), so any
+/// light asked at a level would be brighter than it.
+fn under_level_one(now: &Light) -> bool {
+    now.step_now() < Light::LEGACY_STEPS[0]
+}
+
 /// A `no_brighter` light over `now`: its level at most the person's, and a
 /// breath's low under it; a breath with no level under it is steady.
 fn no_brighter(
@@ -157,6 +165,13 @@ fn no_brighter(
         None => asked,
         Some(now) if !now.on => {
             return Err("the light is off: no light brighter than the person's");
+        }
+        // Under level 1's step (an owner's step 1), level 1 is brighter
+        // than theirs: nothing (Seventh's P3 on #8870, as a dim keeps it).
+        Some(now) if under_level_one(now) => {
+            return Err(
+                "the person's light is under its dimmest level: no light brighter than theirs",
+            );
         }
         Some(now) => asked.min(now.level.max(1)),
     };
@@ -1052,6 +1067,44 @@ mod tests {
                     "{colour}"
                 );
             }
+        }
+    }
+
+    /// An owner's light under level 1's step (their step 1): a feeling's
+    /// warmth alone and a no-brighter light would draw at level 1, step 2,
+    /// brighter than theirs, so neither is asked (Seventh's P3 on #8870, as
+    /// a dim keeps step 1). At steps 2 to 4, level 1, they are asked as
+    /// ever, never brighter.
+    #[test]
+    fn under_level_ones_step_no_glow_draws_brighter_than_the_owners_light() {
+        for breathe in [Some(6_000), None] {
+            let softest = light(true, "white", 1).at_step(1);
+            assert_eq!(
+                relative(Some(&softest), &feeling(breathe)),
+                Err("the person's light is at its dimmest: no evening glow"),
+                "{breathe:?}"
+            );
+            for step in 2..=4 {
+                let lit = light(true, "white", 1).at_step(step);
+                let Ok(Call::Light { level, .. }) = relative(Some(&lit), &feeling(breathe)) else {
+                    panic!("warmth over step {step}");
+                };
+                assert_eq!(level, Some(1));
+                assert!(Light::LEGACY_STEPS[0] <= lit.step_now(), "step {step}");
+            }
+        }
+        for colour in ["warm", "white"] {
+            assert_eq!(
+                relative(Some(&light(true, colour, 1).at_step(1)), &unwell()),
+                Err("the person's light is under its dimmest level: no light brighter than theirs"),
+                "{colour}"
+            );
+            let Ok(Call::Light { level, .. }) =
+                relative(Some(&light(true, colour, 1).at_step(2)), &unwell())
+            else {
+                panic!("a light over {colour} step 2");
+            };
+            assert_eq!(level, Some(1));
         }
     }
 
