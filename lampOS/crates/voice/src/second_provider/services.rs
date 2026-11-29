@@ -1459,6 +1459,12 @@ impl Net {
     /// The turn's voice, and the same at its own address when that one is
     /// near (#2882). The person's own Gemini voice is never near: their key
     /// goes to Google alone (#8754).
+    /// Whether Phonon is chosen but not up ([`net::PhononTts::down`]): the
+    /// lamp's one voice says every piece then, and is warmed ahead.
+    fn phonon_down(&self) -> bool {
+        self.phonon.as_ref().is_some_and(|phonon| phonon.down())
+    }
+
     fn turn_voice(&self) -> (Voice, Option<(Voice, Taken, Service)>) {
         // Phonon is on the lamp, and the person's own Gemini voice goes to
         // Google alone: neither is near, nor at another address.
@@ -1663,11 +1669,14 @@ impl Services for Net {
 
     fn open_speech_ahead(&self, request: u64) {
         // The configured voice only when it is the lamp's one voice, and
-        // not while the person's Gemini voice or Phonon speaks (#8754).
+        // not while the person's Gemini voice or Phonon speaks (#8754); with
+        // Phonon chosen but not up, the lamp's voice says every piece, so
+        // its socket is opened ahead (the Reviewer-lead's P3 2 on #8768's
+        // pull request).
         if !self.speech_socket
             || self.gemini_tts.is_some()
             || self.speaks_the_persons_gemini()
-            || self.phonon.is_some()
+            || (self.phonon.is_some() && !self.phonon_down())
         {
             return;
         }
@@ -1722,9 +1731,13 @@ impl Services for Net {
         });
         // The configured voice only when it is the lamp's one voice, and
         // not while Phonon speaks (#8754, the test lamp on #8768: it was
-        // opened ahead at every line, though Phonon said every piece).
-        let configured = (self.warm_speech && gemini.is_none() && self.phonon.is_none())
-            .then(|| self.turn_tts());
+        // opened ahead at every line, though Phonon said every piece). With
+        // Phonon chosen but not up (stopped, crashed, fetching its model),
+        // the lamp's voice says every piece, so it is warmed ahead (the
+        // Reviewer-lead's P3 2 on #8768's pull request).
+        let phonon_speaks = self.phonon.is_some() && !self.phonon_down();
+        let configured =
+            (self.warm_speech && gemini.is_none() && !phonon_speaks).then(|| self.turn_tts());
         let provider = self.config.tts_provider.name();
         Box::pin(async move {
             let speech = async {
@@ -3083,6 +3096,46 @@ pub(crate) mod tests {
             ]
         );
         assert!(lamps_asked.lock().unwrap().is_empty());
+    }
+
+    /// The Reviewer-lead's P3 2 on #8768's pull request: with Phonon chosen
+    /// but not up (stopped, crashed, fetching its model the first time),
+    /// every piece falls back to the lamp's voice, and nothing warmed it, so
+    /// each paid a cold connection (about 400 ms on a lamp). While Phonon is
+    /// not up the lamp's voice is warmed ahead as a line begins; once it
+    /// serves, it is not.
+    #[tokio::test]
+    async fn the_lamps_voice_is_warmed_ahead_while_phonon_is_not_up() {
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 0),
+            Vec::new(),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let config = config_at("phonon-down-warm", LAMPS_KEY, &lamps_url, &lamps_url);
+        let folder = PhononFolder::new();
+        let net = Net::new(config, Arc::new(Vec::new))
+            .unwrap()
+            .speaking_on_the_lamp_at(&folder.socket())
+            .warming_the_speech(true);
+        assert!(net.phonon_down(), "no socket: not up");
+        net.warm().await;
+        assert_eq!(lamps_asked.lock().unwrap().len(), 1, "warmed ahead");
+
+        let (up, _asked) = phonon_service(vec![3]).await;
+        let config = config_at("phonon-up-warm", LAMPS_KEY, &lamps_url, &lamps_url);
+        let net = Net::new(config, Arc::new(Vec::new))
+            .unwrap()
+            .speaking_on_the_lamp_at(&up.socket())
+            .warming_the_speech(true);
+        assert!(!net.phonon_down());
+        net.warm().await;
+        assert_eq!(
+            lamps_asked.lock().unwrap().len(),
+            1,
+            "not warmed while it serves"
+        );
     }
 
     /// #8754: Phonon is the turn's voice at its own socket, never a near
