@@ -700,9 +700,21 @@
   document.addEventListener('input',event=>{if(event.target.id==='fleet-search'){clearTimeout(searchTimer);const start=event.target.selectionStart;state.search=event.target.value;searchTimer=setTimeout(()=>{render();const input=document.getElementById('fleet-search');input?.focus();input?.setSelectionRange(start,start);},150);}});
   let okrSearchTimer;
   document.addEventListener('input',event=>{if(event.target.id==='okr-search'){clearTimeout(okrSearchTimer);const start=event.target.selectionStart;state.okrSearch=event.target.value;okrSearchTimer=setTimeout(()=>{render();const input=document.getElementById('okr-search');input?.focus();input?.setSelectionRange(start,start);},150);}});
+  // Startup and file reads share one ordering; stale successes, failures and
+  // cleanup must never replace a more recently requested selection.
+  let dataLoadGeneration=0;
   document.getElementById('data-file').addEventListener('change',async event=>{
     const file=event.target.files[0];if(!file)return;
-    try{setData(await window.HealthData.fromFile(file));setNotice('Local health data opened. No file was uploaded.');}catch(error){setNotice(`Could not open this data: ${error.message}`,true);}finally{event.target.value='';}
+    const generation=++dataLoadGeneration;
+    try {
+      const data=await window.HealthData.fromFile(file);
+      if(generation!==dataLoadGeneration)return;
+      setData(data);setNotice('Local health data opened. No file was uploaded.');
+    } catch(error) {
+      if(generation===dataLoadGeneration)setNotice(`Could not open this data: ${error.message}`,true);
+    } finally {
+      if(generation===dataLoadGeneration)event.target.value='';
+    }
   });
   document.addEventListener('pointermove',showTooltip);
   document.addEventListener('focusin',showTooltip);
@@ -713,11 +725,16 @@
   async function start() {
     let saved=null;try{saved=localStorage.getItem('lamp-self-evaluation-theme');}catch(_){/* Optional preference only. */}
     applyTheme(saved?saved==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const generation=++dataLoadGeneration;
     try {
       const result=await window.HealthData.read();
+      if(generation!==dataLoadGeneration)return;
       if(result.data)setData(result.data);
       else{state.view='okr';render();if(result.reason==='file_picker')setNotice('Offline file view: open a health JSON file, or use the generated local-review.html.');}
-    } catch(error) {state.view='okr';render();setNotice(`Local data could not be loaded: ${error.message}`,true);}
+    } catch(error) {
+      if(generation!==dataLoadGeneration)return;
+      state.view='okr';render();setNotice(`Local data could not be loaded: ${error.message}`,true);
+    }
   }
   window.LampHealthUI=Object.freeze({ getState:()=>({...state,data:state.data?{schema:state.data.schema,lamps:state.data.lamps.length}:null}), setData:data=>setData(window.HealthData.validate(data)), rangeConfig, aggregateRows });
   start();
