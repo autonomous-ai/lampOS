@@ -2163,6 +2163,26 @@ fn the_product_tells_an_apps_live_line() {
     );
 }
 
+/// A Store app with the `remember` grant keeps a fact for the person in
+/// the product (#7415 C166, Sixth's P3 on #9026): `LAMP_APP_REMEMBER=on`,
+/// once, in lamp-control's unit, the one that reads it.
+#[test]
+fn the_product_keeps_an_apps_fact() {
+    let control = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "lamp-control.service")
+        .unwrap()
+        .1;
+    let service = section(control, "Service");
+    assert_eq!(
+        service
+            .iter()
+            .filter(|line| line.starts_with("Environment=LAMP_APP_REMEMBER="))
+            .collect::<Vec<_>>(),
+        [&"Environment=LAMP_APP_REMEMBER=on"]
+    );
+}
+
 /// The memory's corrections, forget-about and recall v2 are on in the
 /// product (#2510, #2176): each passed its check on lamp-06c1 on 4 Nov
 /// (build 10012): "green now, not violet" with `replaces`, both bicycle
