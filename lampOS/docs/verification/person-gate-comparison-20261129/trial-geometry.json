@@ -1,0 +1,499 @@
+{
+  "schema": "public-fixture-setup-geometry/1",
+  "status": "NOT_QUALIFIED",
+  "scope": "public_and_synthetic_5b_fixtures_only",
+  "source_head": "108137509045bd6c7fa06288d56d695aa8087b60",
+  "thresholds": {
+    "score": 0.85,
+    "native_eye_pixels": 48,
+    "front_degrees": 15,
+    "side_degrees": 40,
+    "closer_ratio": 1.4
+  },
+  "planned_cases": 3636,
+  "processing_errors": 0,
+  "fixture_native_dimensions": [
+    320,
+    240
+  ],
+  "original_manifest_sha256": "f3847a4ff01434d031407e428e3c22896800676c29259b0e560846d47072e89f",
+  "original_predictions_sha256": "50336d0f284aabf85bd64837b03dad0efa7e14a8bbc05f54aa568172d6a9564b",
+  "source_files": [
+    {
+      "path": "lampOS/crates/eyes/src/required_face/trial.rs",
+      "head": "108137509045bd6c7fa06288d56d695aa8087b60",
+      "source_sha256": "d652b54f1e3c373edbf114e725802e666343ee7ab0d9a1f15fe9bc927478e2ec",
+      "retained": "trial.rs",
+      "retained_sha256": "d652b54f1e3c373edbf114e725802e666343ee7ab0d9a1f15fe9bc927478e2ec",
+      "whole_module_verbatim": true,
+      "excerpt_prefix": ""
+    },
+    {
+      "path": "lampOS/crates/eyes/src/picture.rs",
+      "head": "108137509045bd6c7fa06288d56d695aa8087b60",
+      "source_sha256": "729b68e9345ee7e8a9a7dd046969eaadca257090d220c6cec7f0a8e5f0a60504",
+      "retained": "picture.rs",
+      "retained_sha256": "729b68e9345ee7e8a9a7dd046969eaadca257090d220c6cec7f0a8e5f0a60504",
+      "whole_module_verbatim": true,
+      "excerpt_prefix": ""
+    },
+    {
+      "path": "lampOS/crates/eyes/src/facing.rs",
+      "head": "108137509045bd6c7fa06288d56d695aa8087b60",
+      "source_sha256": "e75585aeaa5bd6cb01eb4ba317a20a4c5cc7363d95164438b207886d6614b885",
+      "retained": "facing.rs",
+      "retained_sha256": "e75585aeaa5bd6cb01eb4ba317a20a4c5cc7363d95164438b207886d6614b885",
+      "whole_module_verbatim": true,
+      "excerpt_prefix": ""
+    },
+    {
+      "path": "lampOS/crates/eyes/src/faces.rs",
+      "head": "108137509045bd6c7fa06288d56d695aa8087b60",
+      "source_sha256": "e64bebac2ca556ed46bec044e25a63a5b4ec181dba73c554b713db480fe06045",
+      "retained": "faces.rs",
+      "retained_sha256": "ef472f0b8d1453fb6f8bb66bac5f28b4b6921f7cec49713f1cea1db636bb7bfa",
+      "whole_module_verbatim": false,
+      "excerpt_prefix": ""
+    },
+    {
+      "path": "lampOS/crates/msgs/src/required_face.rs",
+      "head": "108137509045bd6c7fa06288d56d695aa8087b60",
+      "source_sha256": "40a5e9780b80e0400e7300a2d609cb109b17293d51f45449b3e3c626fca42ae8",
+      "retained": "required_face.rs",
+      "retained_sha256": "06d881a4b7afac03568fabc48271a95e87000ca90cb6729a2f085a710365eb5f",
+      "whole_module_verbatim": false,
+      "excerpt_prefix": "use serde::{Deserialize, Serialize};\n"
+    }
+  ],
+  "wrapper_sha256": "146350caa79d9c265b6f073a4ef489586595383eaba0d5e782f29de43274fb61",
+  "cargo_lock_sha256": "ad3b94308943f912c2f392ce28db9bcfe283c14cf02664d0a280e243e7267dba",
+  "rust_tests_passed": 19,
+  "standalone_clippy": "passed",
+  "same_builder_sql_recount_and_hash_audit": "passed",
+  "device_or_inference_latency": null,
+  "full_cue_sequence_outcomes": null,
+  "full_cue_sequence_reason": "No genuine timed cue and verification sequence in this frozen still set",
+  "cohorts": {
+    "cal/object": {
+      "planned": 956,
+      "source_groups": 151,
+      "current_detected": 339,
+      "ambient_static": 0,
+      "ambient_shifted": 220,
+      "setup_geometry": 5,
+      "first_failure_or_pass": {
+        "LowScore": 156,
+        "MultipleFaces": 3,
+        "NoFace": 617,
+        "Pass": 5,
+        "Small": 175
+      },
+      "accepted_yaw": {
+        "Left": 5
+      }
+    },
+    "cal/person": {
+      "planned": 840,
+      "source_groups": 140,
+      "current_detected": 358,
+      "ambient_static": 0,
+      "ambient_shifted": 190,
+      "setup_geometry": 2,
+      "first_failure_or_pass": {
+        "Clipped": 69,
+        "Invalid": 24,
+        "LowScore": 110,
+        "MultipleFaces": 5,
+        "NoFace": 482,
+        "Pass": 2,
+        "Small": 147,
+        "Turned": 1
+      },
+      "accepted_yaw": {
+        "Left": 2
+      }
+    },
+    "cal/real_primary": {
+      "planned": 67,
+      "source_groups": 67,
+      "current_detected": 49,
+      "ambient_static": 0,
+      "ambient_shifted": 37,
+      "setup_geometry": 1,
+      "first_failure_or_pass": {
+        "LowScore": 15,
+        "NoFace": 18,
+        "Pass": 1,
+        "Small": 33
+      },
+      "accepted_yaw": {
+        "Left": 1
+      }
+    },
+    "cal/rendered_primary": {
+      "planned": 36,
+      "source_groups": 6,
+      "current_detected": 36,
+      "ambient_static": 0,
+      "ambient_shifted": 36,
+      "setup_geometry": 0,
+      "first_failure_or_pass": {
+        "LowScore": 1,
+        "Small": 35
+      },
+      "accepted_yaw": {}
+    },
+    "cal/unknown": {
+      "planned": 12,
+      "source_groups": 3,
+      "current_detected": 1,
+      "ambient_static": 0,
+      "ambient_shifted": 0,
+      "setup_geometry": 0,
+      "first_failure_or_pass": {
+        "LowScore": 1,
+        "NoFace": 11
+      },
+      "accepted_yaw": {}
+    },
+    "test/object": {
+      "planned": 960,
+      "source_groups": 152,
+      "current_detected": 283,
+      "ambient_static": 0,
+      "ambient_shifted": 181,
+      "setup_geometry": 0,
+      "first_failure_or_pass": {
+        "LowScore": 135,
+        "MultipleFaces": 10,
+        "NoFace": 677,
+        "Small": 138
+      },
+      "accepted_yaw": {}
+    },
+    "test/person": {
+      "planned": 852,
+      "source_groups": 143,
+      "current_detected": 298,
+      "ambient_static": 0,
+      "ambient_shifted": 159,
+      "setup_geometry": 0,
+      "first_failure_or_pass": {
+        "Clipped": 45,
+        "Invalid": 26,
+        "LowScore": 104,
+        "MultipleFaces": 6,
+        "NoFace": 554,
+        "Small": 117
+      },
+      "accepted_yaw": {}
+    },
+    "test/real_primary": {
+      "planned": 67,
+      "source_groups": 67,
+      "current_detected": 45,
+      "ambient_static": 0,
+      "ambient_shifted": 30,
+      "setup_geometry": 0,
+      "first_failure_or_pass": {
+        "LowScore": 15,
+        "MultipleFaces": 2,
+        "NoFace": 22,
+        "Small": 28
+      },
+      "accepted_yaw": {}
+    },
+    "test/rendered_primary": {
+      "planned": 36,
+      "source_groups": 6,
+      "current_detected": 36,
+      "ambient_static": 0,
+      "ambient_shifted": 36,
+      "setup_geometry": 0,
+      "first_failure_or_pass": {
+        "LowScore": 1,
+        "Small": 35
+      },
+      "accepted_yaw": {}
+    },
+    "test/unknown": {
+      "planned": 16,
+      "source_groups": 4,
+      "current_detected": 2,
+      "ambient_static": 0,
+      "ambient_shifted": 0,
+      "setup_geometry": 0,
+      "first_failure_or_pass": {
+        "LowScore": 2,
+        "NoFace": 14
+      },
+      "accepted_yaw": {}
+    }
+  },
+  "family_slices": [
+    {
+      "split": "cal",
+      "cohort": "object",
+      "family": "ceramic_bust",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "cal",
+      "cohort": "object",
+      "family": "constructed_display",
+      "planned": 268,
+      "setup_geometry": 2
+    },
+    {
+      "split": "cal",
+      "cohort": "object",
+      "family": "constructed_print",
+      "planned": 268,
+      "setup_geometry": 3
+    },
+    {
+      "split": "cal",
+      "cohort": "object",
+      "family": "headphones",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "cal",
+      "cohort": "object",
+      "family": "photo_screen",
+      "planned": 4,
+      "setup_geometry": 0
+    },
+    {
+      "split": "cal",
+      "cohort": "object",
+      "family": "public_object_scene",
+      "planned": 308,
+      "setup_geometry": 0
+    },
+    {
+      "split": "cal",
+      "cohort": "object",
+      "family": "round_lamp",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "cal",
+      "cohort": "person",
+      "family": "public_person_scene",
+      "planned": 804,
+      "setup_geometry": 2
+    },
+    {
+      "split": "cal",
+      "cohort": "person",
+      "family": "rendered_person",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "cal",
+      "cohort": "real_primary",
+      "family": "public_person_scene",
+      "planned": 67,
+      "setup_geometry": 1
+    },
+    {
+      "split": "cal",
+      "cohort": "rendered_primary",
+      "family": "rendered_person",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "cal",
+      "cohort": "unknown",
+      "family": "unresolved_scene",
+      "planned": 12,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "object",
+      "family": "ceramic_bust",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "object",
+      "family": "constructed_display",
+      "planned": 268,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "object",
+      "family": "constructed_print",
+      "planned": 268,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "object",
+      "family": "framed_photo",
+      "planned": 4,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "object",
+      "family": "game_screen",
+      "planned": 4,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "object",
+      "family": "headphones",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "object",
+      "family": "public_object_scene",
+      "planned": 308,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "object",
+      "family": "round_lamp",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "person",
+      "family": "public_person_scene",
+      "planned": 816,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "person",
+      "family": "rendered_person",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "real_primary",
+      "family": "public_person_scene",
+      "planned": 67,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "rendered_primary",
+      "family": "rendered_person",
+      "planned": 36,
+      "setup_geometry": 0
+    },
+    {
+      "split": "test",
+      "cohort": "unknown",
+      "family": "unresolved_scene",
+      "planned": 16,
+      "setup_geometry": 0
+    }
+  ],
+  "size_coverage_from_retained_cpu_features": {
+    "cal/person": {
+      "planned": 840,
+      "retained_faces": 363,
+      "max_native_eye_pixels": 57.91317367553711,
+      "faces_at_least_48": 4,
+      "faces_score_at_least_085": 188,
+      "geometry_passes": 2
+    },
+    "cal/object": {
+      "planned": 956,
+      "retained_faces": 342,
+      "max_native_eye_pixels": 58.538246154785156,
+      "faces_at_least_48": 6,
+      "faces_score_at_least_085": 180,
+      "geometry_passes": 5
+    },
+    "cal/unknown": {
+      "planned": 12,
+      "retained_faces": 1,
+      "max_native_eye_pixels": 14.829244613647461,
+      "faces_at_least_48": 0,
+      "faces_score_at_least_085": 0,
+      "geometry_passes": 0
+    },
+    "cal/real_primary": {
+      "planned": 67,
+      "retained_faces": 49,
+      "max_native_eye_pixels": 48.8065185546875,
+      "faces_at_least_48": 1,
+      "faces_score_at_least_085": 34,
+      "geometry_passes": 1
+    },
+    "cal/rendered_primary": {
+      "planned": 36,
+      "retained_faces": 36,
+      "max_native_eye_pixels": 31.115467071533203,
+      "faces_at_least_48": 0,
+      "faces_score_at_least_085": 35,
+      "geometry_passes": 0
+    },
+    "test/person": {
+      "planned": 852,
+      "retained_faces": 304,
+      "max_native_eye_pixels": 39.05796432495117,
+      "faces_at_least_48": 0,
+      "faces_score_at_least_085": 148,
+      "geometry_passes": 0
+    },
+    "test/object": {
+      "planned": 960,
+      "retained_faces": 293,
+      "max_native_eye_pixels": 33.11937713623047,
+      "faces_at_least_48": 0,
+      "faces_score_at_least_085": 144,
+      "geometry_passes": 0
+    },
+    "test/unknown": {
+      "planned": 16,
+      "retained_faces": 2,
+      "max_native_eye_pixels": 5.858393669128418,
+      "faces_at_least_48": 0,
+      "faces_score_at_least_085": 0,
+      "geometry_passes": 0
+    },
+    "test/real_primary": {
+      "planned": 67,
+      "retained_faces": 47,
+      "max_native_eye_pixels": 36.78252410888672,
+      "faces_at_least_48": 0,
+      "faces_score_at_least_085": 29,
+      "geometry_passes": 0
+    },
+    "test/rendered_primary": {
+      "planned": 36,
+      "retained_faces": 36,
+      "max_native_eye_pixels": 31.067272186279297,
+      "faces_at_least_48": 0,
+      "faces_score_at_least_085": 35,
+      "geometry_passes": 0
+    }
+  },
+  "qualification_limits": [
+    "Original splits, previously inspected; no retuning or fresh held-out qualification",
+    "Correlated transformations are not independent trials",
+    "Geometry is setup-frame eligibility, not ambient presence or a complete cue outcome",
+    "No test detected face reaches the 48-native-eye-pixel floor",
+    "CPU detections are retained; no shipped-runtime inference parity claim"
+  ]
+}

@@ -123,7 +123,8 @@ calls the setup behavior `trial_cue`, meaning challenge response observed,
 and explicitly withdraws a liveness claim. The published #8975 module has
 no cue-input contract. Its displacement rule and the setup challenge must
 not be presented as one measured implementation. The exact setup trial
-implementation was requested on #8971 and is pending in this report.
+implementation was pending in the original comparison. The addendum below pins
+the subsequently published setup geometry; complete cue outcomes remain unmeasured.
 
 The replay completed 10,908 rows with zero processing errors. All 29 Rust
 tests passed: the retained upstream tests and seven added controls. Those
@@ -145,3 +146,71 @@ and audit stay with the private evaluation evidence. No device, ARM timing,
 voice-load timing, real cue sequence or default-on behavior was tested.
 This change publishes aggregate evidence only; it changes no runtime,
 settings, model, threshold or unit.
+
+## Published setup geometry addendum
+
+**29 November 2026 — still NOT QUALIFIED.** This addendum uses only the public
+and synthetic 5b fixtures. The setup code is now published in
+[#9013](https://github.com/autonomous-ai/lampOS/pull/9013), pinned here at
+`108137509045bd6c7fa06288d56d695aa8087b60`. Its
+[`trial::measure`](https://github.com/autonomous-ai/lampOS/blob/108137509045bd6c7fa06288d56d695aa8087b60/lampOS/crates/eyes/src/required_face/trial.rs)
+checks one detected face, YuNet score at least 0.85, at least 48 native pixels
+between the eyes, valid unclipped geometry, and estimated yaw within 40 degrees.
+Front includes ±15 degrees; side bins are (15, 40]. These five-mark angles are
+uncalibrated estimates, not measured physical head angles.
+
+This is a **setup frame eligibility check**, separate from the ambient
+`LAMP_EYES_CONFIRMED_PERSON` filter. It consumes the entire detector face list
+before ambient suppression. A geometry pass does not establish the ordered
+spoken cues, stable track, acquisition freshness, look-away/back, identity
+verification, liveness or spoof resistance. No full sequence outcome is scored.
+
+The exact Rust trial, facing and picture modules are retained verbatim. The
+`Face` and `Yaw` records are verbatim excerpts; the latter has only its serde
+import added. The replay reads each original fixture JPEG in place with the
+pinned Rust decoder, verifies its SHA-256 and native/filled dimensions, then
+feeds the original CPU detections without prefiltering. All fixtures are native
+320×240 files: native here means the materialized fixture, not the larger source
+photo or an actual setup camera acquisition. No image is enlarged, recropped or re-inferred for this addendum;
+the prior CPU/shipped-inference limitation remains.
+
+| Frozen test cohort | Current detector | #8975 unchanged | #8975 authored shift | Setup geometry |
+| --- | ---: | ---: | ---: | ---: |
+| Objects | 29.48% (283/960) | 0.00% (0/960) | 18.85% (181/960) | 0.00% (0/960) |
+| Primary public person photos | 67.16% (45/67) | 0.00% (0/67) | 44.78% (30/67) | 0.00% (0/67) |
+| Primary rendered people | 100.00% (36/36) | 0.00% (0/36) | 100.00% (36/36) | 0.00% (0/36) |
+| All person conditions, diagnostic | 34.98% (298/852) | 0.00% (0/852) | 18.66% (159/852) | 0.00% (0/852) |
+
+The three earlier columns retain their original meanings and outputs; setup
+geometry is one necessary condition for another experience, not an ambient
+presence confirmation. Fractions retain all planned cases and correlated source
+variants. The 16 test unknown-label cases remain outside accuracy denominators.
+
+**The zero test acceptance is not a discrimination result.** The retained
+detector features contain no test face with 48 native eye pixels. Across all
+test person conditions the maximum is 39.06 pixels; among primary public person
+photos it is 36.78. Of the 67 primary photos, the first rejection is `NoFace` in
+22, `MultipleFaces` in 2, `LowScore` in 15 and `Small` in 28. The 960 object
+conditions first fail as `NoFace` in 677, `MultipleFaces` in 10, `LowScore` in
+135 and `Small` in 138. Both denominators are conserved.
+
+Calibration remains separate: geometry admits **5/956 object variants (0.52%)**
+and **1/67 primary public person photos (1.49%)**. The five negatives are two
+constructed-display and three constructed-print variants, all in the left yaw
+bin. They are geometry passes, not complete challenge-response successes, and
+are not five independent spoof trials. No threshold was chosen from these
+results. This set lacks close eligible positives in its test split and cannot
+qualify the setup challenge or real-person retention.
+
+All 3,636 frozen cases completed without a processing error. Nineteen Rust
+source/binding tests and strict standalone Clippy passed. A separate SQL recount
+checked the original current/candidate outputs, source pins, complete rows and
+every image hash. This is the same builder's cross-check, not independent human
+validation. No device or inference latency was measured.
+
+[trial-geometry.json](trial-geometry.json) records the two splits, first-failure
+counts, accepted yaw bins, family slices, size-coverage diagnostics and code
+hashes for this addendum. The earlier [numeric.json](numeric.json) remains the
+frozen original comparison, including its then-pending implementation field.
+The current missing evidence is the actual timed cue sequence and a separate,
+predeclared close-face test set. Frame eligibility cannot fill those outcomes.

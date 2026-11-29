@@ -116,8 +116,9 @@ dõi, ID thiết bị hay đường dẫn cục bộ.
 gọi hành vi setup là `trial_cue`, nghĩa là đã quan sát phản ứng với thử thách,
 và rút lại tuyên bố chứng minh người sống. Module #8975 đã công bố không
 có giao diện nhận lời nhắc. Không trình bày quy tắc dịch chuyển và thử thách
-setup như cùng một triển khai đã đo. Đã yêu cầu mã setup chính xác trên
-#8971; phần này vẫn đang chờ trong báo cáo.
+setup như cùng một triển khai đã đo. Mã setup chính xác còn đang chờ ở lần
+so sánh đầu. Phụ lục dưới đây chốt mã hình học đã công bố sau đó; kết quả
+toàn bộ chuỗi lời nhắc vẫn chưa được đo.
 
 Replay hoàn tất 10,908 hàng, không lỗi xử lý. Cả 29 kiểm tra Rust đều qua:
 các kiểm tra upstream giữ nguyên và bảy đối chứng thêm. Đối chứng cũng tái
@@ -138,3 +139,69 @@ cuối, lát cắt loại âm, trường đang chờ và mã băm bằng chứng
 Chưa đo thiết bị, thời gian ARM, tải voice, chuỗi lời nhắc thật hay hành vi
 bật mặc định. Thay đổi này chỉ công bố số liệu tổng hợp, không đổi runtime,
 cấu hình, model, ngưỡng hoặc unit.
+
+## Phụ lục hình học setup đã công bố
+
+**29 tháng 11 năm 2026 — vẫn CHƯA ĐẠT.** Phụ lục chỉ dùng các fixture công
+khai và tổng hợp của 5b. Mã setup đã được công bố trong
+[#9013](https://github.com/autonomous-ai/lampOS/pull/9013), chốt tại
+`108137509045bd6c7fa06288d56d695aa8087b60`. Hàm
+[`trial::measure`](https://github.com/autonomous-ai/lampOS/blob/108137509045bd6c7fa06288d56d695aa8087b60/lampOS/crates/eyes/src/required_face/trial.rs)
+yêu cầu đúng một mặt, điểm YuNet ít nhất 0.85, khoảng cách hai mắt ít nhất
+48 pixel gốc, hình học hợp lệ không cắt biên và yaw ước tính trong 40 độ.
+Hướng trước gồm ±15 độ; hai hướng bên là (15, 40]. Góc từ năm mốc chưa được
+hiệu chỉnh, không phải góc đầu vật lý đã đo.
+
+Đây là **kiểm tra điều kiện một khung hình cho setup**, tách khỏi bộ lọc
+hiện diện `LAMP_EYES_CONFIRMED_PERSON`. Hàm nhận toàn bộ danh sách mặt trước
+khi bộ lọc hiện diện loại bớt. Qua hình học chưa xác nhận chuỗi lời nhắc đã
+phát hết, track ổn định, thời điểm thu còn mới, quay đi/quay lại, xác minh
+danh tính, người sống hay chống giả mạo. Không chấm kết quả toàn bộ chuỗi.
+
+Giữ nguyên văn các module Rust trial, facing và picture. Kiểu `Face` và
+`Yaw` là trích đoạn nguyên văn; kiểu sau chỉ thêm import serde. Replay đọc
+từng JPEG fixture gốc tại chỗ bằng decoder Rust đã chốt, kiểm tra SHA-256
+và kích thước gốc/filled, rồi dùng các phát hiện CPU cũ mà không lọc trước.
+Mọi fixture là tệp 320×240 đã tạo; "gốc" ở đây là tệp fixture, không phải
+ảnh nguồn lớn hơn hay khung camera setup thật. Không phóng lớn, cắt lại hay chạy lại suy
+luận cho phụ lục; giới hạn so sánh CPU với runtime sản phẩm vẫn giữ nguyên.
+
+| Nhóm test cố định | Detector hiện tại | #8975 không đổi | #8975 dịch nhân tạo | Hình học setup |
+| --- | ---: | ---: | ---: | ---: |
+| Đồ vật | 29.48% (283/960) | 0.00% (0/960) | 18.85% (181/960) | 0.00% (0/960) |
+| Ảnh người công khai chính | 67.16% (45/67) | 0.00% (0/67) | 44.78% (30/67) | 0.00% (0/67) |
+| Người dựng chính | 100.00% (36/36) | 0.00% (0/36) | 100.00% (36/36) | 0.00% (0/36) |
+| Mọi điều kiện người, chẩn đoán | 34.98% (298/852) | 0.00% (0/852) | 18.66% (159/852) | 0.00% (0/852) |
+
+Ba cột cũ giữ nguyên ý nghĩa và đầu ra. Hình học setup là điều kiện cần của
+một trải nghiệm khác, không phải xác nhận hiện diện. Phân số giữ mọi ca đã
+dự kiến và các biến thể nguồn có tương quan. 16 ca test chưa rõ nhãn vẫn
+nằm ngoài mẫu số độ chính xác.
+
+**Không nhận ca test nào không chứng minh khả năng phân biệt.** Đặc trưng
+detector đã lưu không có mặt test nào đạt 48 pixel gốc giữa hai mắt. Giá trị
+lớn nhất của mọi điều kiện người test là 39.06 pixel; trong ảnh người công
+khai chính là 36.78. Với 67 ảnh chính, lý do loại đầu tiên là `NoFace` ở
+22 ca, `MultipleFaces` ở 2, `LowScore` ở 15 và `Small` ở 28. Với 960 ca đồ
+vật, tương ứng là 677 `NoFace`, 10 `MultipleFaces`, 135 `LowScore` và
+138 `Small`. Cả hai mẫu số được bảo toàn.
+
+Giữ nhánh hiệu chỉnh riêng: hình học cho qua **5/956 biến thể đồ vật (0.52%)**
+và **1/67 ảnh người công khai chính (1.49%)**. Năm ca âm gồm hai biến thể
+màn hình dựng và ba biến thể bản in dựng, đều thuộc bin yaw trái. Đây là
+qua hình học, chưa phải hoàn tất thử thách, cũng không phải năm lần thử giả
+mạo độc lập. Không chọn lại ngưỡng từ kết quả. Nhánh test thiếu ca dương ở
+gần đủ điều kiện, nên chưa thể xác nhận thử thách setup hay khả năng giữ người.
+
+Cả 3,636 ca cố định hoàn tất không lỗi xử lý. 19 kiểm tra Rust nguồn/liên kết
+đầu vào và Clippy nghiêm ngặt của chương trình riêng đều qua. Đếm lại riêng
+bằng SQL kiểm tra đầu ra current/candidate cũ, phiên bản nguồn, đủ hàng và
+mã băm từng ảnh. Đây là đối chiếu của cùng builder, không phải xác nhận của
+người đánh giá độc lập. Chưa đo độ trễ thiết bị hay suy luận.
+
+[trial-geometry.json](trial-geometry.json) ghi hai nhánh, số lý do loại đầu,
+bin yaw được nhận, lát cắt theo nhóm, chẩn đoán kích thước và mã băm code của
+phụ lục. [numeric.json](numeric.json) giữ nguyên lần so sánh đầu, kể cả trường
+mã triển khai lúc đó còn chờ. Bằng chứng hiện thiếu là chuỗi lời nhắc có thời
+gian thật và một bộ test mặt gần riêng được công bố trước. Điều kiện một khung
+không thay được các kết quả ấy.
