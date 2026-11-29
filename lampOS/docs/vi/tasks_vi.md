@@ -3890,9 +3890,12 @@ một lần gửi có thể đã được nhận, lần dừng được để �
 `unresolved` ngay. Lần chạy có thể vẫn đang diễn ra trong cuộc hội thoại được
 giữ mà không được theo dõi, nên trong lúc đó phiên không gửi lượt nào khác
 (mỗi lần một lượt). Quá giới hạn kẹt (`STUCK_AFTER`, 5 phút) mà không nghe gì
-về lần chạy, nó chỉ kết thúc tại chỗ là `direct::End::Aborted` (`stopped`
-không có `stopped_by_person`, tin của nó vẫn được kể) và lượt tiếp theo được
-gửi. Lần chạy mà server đã tạo (nếu có) có thể vẫn chạy ở đó mà không ai theo
+về lần chạy, nó không còn được theo dõi: `direct::End::Abandoned`, không rõ
+kết thúc, không bao giờ là đã dừng hay đã xong (P2 1 của Reviewer tại
+fd437915c4). Nó đọc là `failed` với lời cuối `direct::LOST_TRACK` ("I lost
+track of this task after you asked me to stop it, so it may still be
+running. Please check on it."), tin của nó kể lời đó, và hỏi dừng lại thì trả
+lời `unresolved`, không bao giờ là `not_running`; lượt tiếp theo được gửi. Lần chạy mà server đã tạo (nếu có) có thể vẫn chạy ở đó mà không ai theo
 dõi, và kết quả của nó bị mất: adapter không dùng route Hermes nào liệt kê
 các lần chạy hay tìm lần chạy theo phiên (các route v0.22.2 đã ghim mà
 `hermes::fake` mô phỏng chỉ theo id lần chạy), nên không có gì tìm ra nó.
@@ -3993,7 +3996,8 @@ a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session}` (mỗi
 OpenClaw và Hermes), và
 `direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
 a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again,
-a_hermes_stop_never_confirmed_can_be_asked_again}`
+a_hermes_stop_never_confirmed_can_be_asked_again,
+an_unresolved_hermes_stop_that_expires_never_says_the_work_ended}`
 (adapter Hermes thật với server giả lập của nó, `hermes::fake`, mà kiểm thử của
 lamp-tasks dùng qua feature `test-fake` của `lamp-agent-gateway`);
 `hermes::tests::{abort_stops_the_run,

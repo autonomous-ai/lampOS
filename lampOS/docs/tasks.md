@@ -7053,8 +7053,12 @@ after a send that may have been taken leaves the stop unresolved
 `unresolved` at once. The run may still be going in the kept conversation,
 untracked, so the session sends no other turn meanwhile (one turn at a
 time). Past the stuck limit (`STUCK_AFTER`, 5 min) with no word of a run it
-ends `direct::End::Aborted` here only (`stopped` with no
-`stopped_by_person`, its news told) and the next turn goes on. A run the
+is no longer followed: `direct::End::Abandoned`, its end unknown, never a
+stop or a finish (the Reviewer's P2 1 at fd437915c4). It reads `failed`
+with `direct::LOST_TRACK` as its last words ("I lost track of this task
+after you asked me to stop it, so it may still be running. Please check on
+it."), which its news tells, and a stop of it asked again answers
+`unresolved`, never `not_running`; the next turn goes on. A run the
 server did create may still go on there untracked, and its result is lost:
 the adapter speaks no Hermes route that lists runs or finds one by its
 session (the pinned v0.22.2 routes `hermes::fake` models are by run id
@@ -7146,7 +7150,8 @@ a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session}` (each 
 OpenClaw and Hermes), and
 `direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
 a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again,
-a_hermes_stop_never_confirmed_can_be_asked_again}`
+a_hermes_stop_never_confirmed_can_be_asked_again,
+an_unresolved_hermes_stop_that_expires_never_says_the_work_ended}`
 (the real Hermes adapter against its scripted server, `hermes::fake`, which
 lamp-tasks' tests reach through `lamp-agent-gateway`'s `test-fake` feature);
 `lamp-agent-gateway`'s

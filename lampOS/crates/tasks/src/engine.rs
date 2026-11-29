@@ -2618,9 +2618,17 @@ impl<P: Persistence> Engine<P> {
                         settled(&seen.data) && seen.data.state != "needs-input"
                     });
                 let agent = task.dispatch.agent_id.as_deref();
+                // No longer followed, its end unknown (`direct::End::Abandoned`,
+                // its words `direct::LOST_TRACK`): never "already finished".
+                let lost = task
+                    .observations
+                    .last()
+                    .is_some_and(|seen| seen.data.answer == crate::direct::LOST_TRACK);
                 match agent
                     .and_then(|agent| crate::direct::lamp_owns(agent).map(|direct| (agent, direct)))
                 {
+                    _ if lost => "unresolved",
+                    Some((agent, direct)) if direct.abandoned(agent) => "unresolved",
                     Some((agent, direct)) if !over && !direct.ended(agent) => {
                         let mut body = stop_body(id, crate::direct::STOPPING);
                         body["agent"] = agent.into();

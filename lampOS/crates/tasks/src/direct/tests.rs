@@ -1612,9 +1612,11 @@ fn a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session(engin
     );
     // The held turn's first send after the expiry is refused.
     lamp.fake.state().refused_after_hook = true;
+    // Its end unknown: `failed`, its words saying so, never `stopped`.
     until("expired", || {
-        lamp.direct.observe(&agent).unwrap().state == "stopped"
+        lamp.direct.observe(&agent).unwrap().state == "failed"
     });
+    assert_eq!(lamp.direct.observe(&agent).unwrap().answer, LOST_TRACK);
     let by = Instant::now() + Duration::from_secs(8);
     while lamp.fake.state().sent.is_empty() {
         assert!(Instant::now() < by, "never: the held turn sent");
@@ -1631,6 +1633,48 @@ fn a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session(engin
         lamp.direct.observe(&agent).unwrap().answer,
         STOPPED_BY_PERSON
     );
+}
+
+/// The Reviewer's P2 1 at fd437915c4, through the real Hermes adapter: the
+/// server took the run (its reply late), the stop is unresolved, and its
+/// hold expires (the expiry stamp moved back, the server's run still
+/// `running`). Lamp-tasks stops following it, but never says it ended:
+/// not `stopped`, not `idle`, told in words, and a stop asked again is
+/// `unresolved`, never `not_running` ("already finished").
+#[test]
+fn an_unresolved_hermes_stop_that_expires_never_says_the_work_ended() {
+    let (direct, stop, server) = hermes_direct(Duration::from_millis(500), Duration::from_secs(2));
+    server.knobs(|k| k.runs_delay = Duration::from_secs(3));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    server.wait_req("POST", "/v1/runs", 1, Duration::from_secs(5));
+    assert_eq!(
+        direct.stop(&agent, Duration::from_secs(4)).word(),
+        "unresolved"
+    );
+    direct.lock().find_mut(&agent).unwrap().unresolved_since = Some(
+        Instant::now()
+            .checked_sub(STUCK_AFTER + Duration::from_secs(1))
+            .unwrap(),
+    );
+    until("expired", || {
+        direct.lock().find(&agent).unwrap().end.is_some()
+    });
+    let local = direct.observe(&agent).unwrap();
+    let retry = direct.stop(&agent, Duration::from_secs(1));
+    let runs = server.run_ids();
+    stop.store(true, Ordering::Release);
+    assert_eq!(runs.len(), 1, "the server's run, still running");
+    assert!(
+        server
+            .reqs("POST", &format!("/v1/runs/{}/stop", runs[0]))
+            .is_empty()
+    );
+    assert_eq!(runs_posted(&server).len(), 1);
+    assert_ne!(local.state, "stopped", "never a clean stop");
+    assert_ne!(local.state, "idle", "never finished");
+    assert!(!local.answer.is_empty(), "told in words");
+    assert_ne!(retry, Stop::NotRunning, "never already finished");
+    assert_eq!(retry.word(), "unresolved");
 }
 
 /// A direct Hermes session on the real adapter and its scripted API server,

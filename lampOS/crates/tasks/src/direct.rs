@@ -468,7 +468,17 @@ pub enum End {
     /// Aborted because the person asked, and the engine confirmed it
     /// ([`Direct::stop`], [`STOPPED_BY_PERSON`]).
     Stopped,
+    /// No longer followed, its end unknown: a stop left unresolved past
+    /// the stuck limit ([`Direct::expire_unresolved`]). Never a stop or a
+    /// finish: state `failed` with [`LOST_TRACK`] as its words, and a
+    /// later stop of it answers `unresolved` (the Reviewer's P2 1 at
+    /// fd437915c4).
+    Abandoned,
 }
+
+/// What a turn no longer followed ([`End::Abandoned`]) says as its last
+/// words: its end was never seen, so it may still be running on the agent.
+pub const LOST_TRACK: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
 
 /// How a person's stop of a turn went ([`Direct::stop`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1050,8 +1060,8 @@ impl Direct {
     }
 
     /// Turns whose stop stayed unresolved ([`Run::unresolved_since`]) past
-    /// the stuck limit with no word of a run: ended `Aborted`, never the
-    /// person's confirmed stop, so their news is told.
+    /// the stuck limit with no word of a run: no longer followed,
+    /// [`End::Abandoned`], never a stop or a finish (its run may go on).
     fn expire_unresolved(&self) {
         let mut inner = self.lock();
         let most = self.stuck_after;
@@ -1061,7 +1071,7 @@ impl Direct {
                 .unresolved_since
                 .is_some_and(|since| since.elapsed() >= most)
             {
-                run.end = Some(End::Aborted);
+                run.end = Some(End::Abandoned);
                 ended.push(run.name.clone());
             }
         }
@@ -1672,6 +1682,10 @@ impl Direct {
             let Some(entry) = inner.find_mut(agent) else {
                 return Stop::NotRunning;
             };
+            // No longer followed, its end unknown: never "already ended".
+            if entry.end == Some(End::Abandoned) {
+                return Stop::Unresolved;
+            }
             if entry.end.is_some() {
                 return Stop::NotRunning;
             }
@@ -1889,6 +1903,14 @@ impl Direct {
                 eprintln!("tasks: {task}: stopped by the person; never handed to the gateway");
             }
         }
+    }
+
+    /// Whether `agent`'s turn is no longer followed, its end unknown
+    /// ([`End::Abandoned`]).
+    pub(crate) fn abandoned(&self, agent: &str) -> bool {
+        self.lock()
+            .find(agent)
+            .is_some_and(|run| run.end == Some(End::Abandoned))
     }
 
     /// Whether `agent`'s turn ended for the person's stop ([`End::Stopped`]).
@@ -2230,6 +2252,7 @@ pub fn skill_turn(
             ran.map(|()| 0)
         }
         Some(End::Failed(why)) => Err(why),
+        Some(End::Abandoned) => Err(LOST_TRACK.into()),
         Some(End::Aborted | End::Stopped) | None => {
             if began.elapsed() >= run.deadline || Instant::now() >= until {
                 Err(format!(
@@ -2575,6 +2598,8 @@ pub fn state_of(queued: bool, phase: Option<&Phase>, end: Option<&End>) -> &'sta
         // agent the store would wait on for ever.
         (Some(End::Answered(_) | End::Failed(_)), _) => "failed",
         (Some(End::Aborted | End::Stopped), _) => "stopped",
+        // Its end unknown: never a stop or a finish.
+        (Some(End::Abandoned), _) => "failed",
         // Not yet handed over: starting. Handed over, the gateway has it:
         // working from then on, its first event or not (ee17, 13:58:48: the
         // bus read `starting` while `get_progress` read `working`).
@@ -2734,6 +2759,7 @@ fn observation_of_run(run: &Run) -> Observation {
         }
         // Stopped by the person: the code the store and the voice read.
         Some(End::Stopped) => (STOPPED_BY_PERSON.to_owned(), false),
+        Some(End::Abandoned) => (LOST_TRACK.to_owned(), false),
         _ => (String::new(), false),
     };
     Observation {
