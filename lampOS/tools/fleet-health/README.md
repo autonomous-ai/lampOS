@@ -22,7 +22,7 @@ See [Tiếng Việt](README_vi.md).
 The primary view shows latest current result, target, measurement date and
 comparable trend. Click an outcome for counts, dates, source hashes, measurement
 method, candidates and supporting feature evaluations. The existing 12-domain,
-1,745-evaluation inventory remains a **draft evaluation catalog**, not 1,745
+1,748-evaluation inventory remains a **draft evaluation catalog**, not 1,748
 measured or passing features. A headline success does not certify its supporting
 features, privacy or safety. Catalog entries carry source pins and must be
 reviewed when features change; no automatic source watcher is installed here.
@@ -31,10 +31,30 @@ The default-off six-step setup has 16 additional draft cases, reviewed against
 [#9013 at `2c1447d3a`](https://github.com/autonomous-ai/lampOS/commit/2c1447d3ad368692498674722544259eb8d69233).
 They cover optional names, complete prompts, actual skill effects, face
 verification, recovery, privacy and timing. These append to existing contracts;
-the eight rows, targets and 1,745 KR IDs are unchanged. Software receipts and
+the eight rows, targets and the existing 1,745 KR IDs are unchanged. Software receipts and
 setup geometry supply no new measured result. Earlier builds and trial settings
 retain separate evaluation cohorts; presence and recognition still need
 independent reference observations.
+
+The 29 November source audit at
+[`fb20984dbd`](https://github.com/autonomous-ai/lampOS/commit/fb20984dbdf39c09da929e8504a102028ddff125)
+finds 421 registered features plus the separate 64-item hardware inventory.
+The one added signal, `voice/turn_accounting`, adds three draft KRs for coverage,
+fidelity and isolation; none has a target or measured result. Twenty versioned
+cases cover TurnRecord v2, TurnAccounting v1 and the unchanged app v1 projection.
+Earlier app/evaluator reviews and all previous KR identities and targets remain.
+Updated source fingerprints describe the registry pin, not qualification of every
+behavior changed since an older pin.
+
+Both Doctor switches remain absent from product units. The accounting producer
+schedules a Latest snapshot every 600 seconds and on an ordered stop; neither is
+a delivery guarantee or retained history. The one-second stop wait bounds the
+caller, not the publisher drain. Missing snapshots, losses, saturation, clock
+jumps and pending work leave coverage unknown. Software completion is distinct
+from semantic correctness and audible output; endpoint-decision-to-speaker-write
+timing cannot fill the acoustic latency row. Apps receive only 18 legacy fields
+plus the event name, without v2 identity or accounting. This catalog adds no bus
+consumer, recorder, importer, collection switch or upload.
 
 ## Open locally
 
