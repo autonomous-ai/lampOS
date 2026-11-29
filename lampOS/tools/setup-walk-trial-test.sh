@@ -70,6 +70,7 @@ case $command in
         printf '{ path=%s ; argv[]=%s %s ; ignore_errors=no ; }\n' "$path" "$path" "$args" ;;
       Environment)
         if [[ $unit == lamp-voice.service ]]; then
+          [[ ! -f $r/run/systemd/system/$unit.d/zz-simple-call-1129.conf ]] || printf 'LAMP_SIMPLE_CALL=on '
           printf 'LAMP_ONBOARDING_FILE=/var/lib/lampOS/voice/onboarding/progress.json LAMP_ONBOARDING=on LAMP_CAMERA_FOLLOWS_EYES=on\n'
         elif [[ $unit == lamp-cloud.service ]]; then
           printf 'LAMP_CLOUD=on LAMP_APP_ONBOARDING_DONE=on\n'
@@ -90,12 +91,16 @@ case $command in
         if [[ $unit == lamp-cloud.service && -f $r/cloud-post-hook ]]; then
           printf '{ path=/usr/bin/false ; argv[]=/usr/bin/false ; ignore_errors=yes ; }\n'
         fi ;;
-      RootDirectory|RootImage|BindPaths|BindReadOnlyPaths|TemporaryFileSystem|ExecStop|ExecStopPost) ;;
+      ExecStopPost)
+        [[ ! -f $r/service/$unit.stop-post ]] || cat "$r/service/$unit.stop-post" ;;
+      RootDirectory|RootImage|BindPaths|BindReadOnlyPaths|TemporaryFileSystem|ExecStop) ;;
       *) exit 81 ;;
     esac ;;
   cat)
     cat "$r/units/$unit"
-    for f in "$r/run/systemd/system/$unit.d/"*.conf; do [[ ! -e $f ]] || cat "$f"; done ;;
+    for f in "$r/etc/systemd/system/$unit.d/"*.conf "$r/run/systemd/system/$unit.d/"*.conf; do
+      [[ ! -e $f ]] || cat "$f"
+    done ;;
   stop)
     [[ ! -f $r/fail-stop ]] || exit 82
     printf 'inactive\n' >"$r/service/$unit.active" ;;
@@ -166,6 +171,13 @@ MOCK
 run() { PATH="$CASE/mock:$PATH" bash "$SCRIPT" "$@"; }
 apply() { run apply --bundle "$CASE/bundle" --state "$STATE" >"$CASE/apply.log" 2>&1; }
 restore() { run restore --state "$STATE" >>"$CASE/restore.log" 2>&1; }
+product_exit_note() {
+  local unit=$1 path=/opt/lampOS/cloud/current/lamp-cloud
+  mkdir -p "$CASE/etc/systemd/system/$unit.d"
+  cp "$HERE/../deploy/product/exit-note.conf" "$CASE/etc/systemd/system/$unit.d/exit-note.conf"
+  printf '{ path=%s ; argv[]=%s exit-note %s ; ignore_errors=yes ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\n' \
+    "$path" "$path" "$unit" >"$CASE/service/$unit.stop-post"
+}
 assert_baseline() {
   grep -qx baseline-gallery "$CASE/var/lib/lampos-eyes/people.json"
   grep -qx baseline-progress "$CASE/var/lib/lampOS/voice/onboarding/progress.json"
@@ -354,5 +366,48 @@ touch "$CASE/cloud-post-hook"
 if apply; then exit 1; fi
 ! grep -qE -- '--no-block (start|stop)' "$CASE/mock-calls"
 pass 'an unknown startup post-hook is refused before any service changes'
+
+new_case product_exit_notes_and_simple_call
+for unit in lamp-eyes.service lamp-cloud.service lamp-voice.service; do product_exit_note "$unit"; done
+printf '[Service]\nEnvironment=LAMP_SIMPLE_CALL=on\n' >"$CASE/run/systemd/system/lamp-voice.service.d/zz-simple-call-1129.conf"
+apply
+[[ -f $STATE/APPLIED ]]
+grep -q '^LAMP_SIMPLE_CALL=on ' "$STATE/catalog/lamp-voice.service.environment"
+restore
+assert_baseline
+for unit in lamp-eyes.service lamp-cloud.service lamp-voice.service; do
+  cmp "$HERE/../deploy/product/exit-note.conf" "$CASE/etc/systemd/system/$unit.d/exit-note.conf"
+done
+grep -qx 'Environment=LAMP_SIMPLE_CALL=on' "$CASE/run/systemd/system/lamp-voice.service.d/zz-simple-call-1129.conf"
+pass 'product exit-note hooks on all three services and simple-call drop-in survive apply and restore'
+
+for unit in lamp-eyes.service lamp-cloud.service lamp-voice.service; do
+  for variant in wrong_path wrong_unit extra_argument not_ignored extra_hook_space extra_hook_newline missing_privilege raw_reset unloaded_hook missing_source; do
+    new_case "${unit%.service}-$variant"
+    product_exit_note "$unit"
+    hook=$CASE/etc/systemd/system/$unit.d/exit-note.conf
+    effective=$CASE/service/$unit.stop-post
+    post=$(cat "$effective")
+    case $variant in
+      wrong_path) post=${post/\/opt\/lampOS\/cloud\/current\/lamp-cloud/\/unreviewed\/lamp-cloud} ;;
+      wrong_unit) post=${post/exit-note $unit/exit-note lamp-name.service} ;;
+      extra_argument) post=${post/exit-note $unit/exit-note $unit extra} ;;
+      not_ignored) post=${post/ignore_errors=yes/ignore_errors=no} ;;
+      extra_hook_space) post="$post { path=/usr/bin/false ; argv[]=/usr/bin/false ; ignore_errors=yes ; }" ;;
+      extra_hook_newline) post="$post"$'\n''{ path=/usr/bin/false ; argv[]=/usr/bin/false ; ignore_errors=yes ; }' ;;
+      missing_privilege) printf '[Service]\nExecStopPost=-/opt/lampOS/cloud/current/lamp-cloud exit-note %%n\n' >"$hook" ;;
+      raw_reset) printf 'ExecStopPost=\nExecStopPost=-+/opt/lampOS/cloud/current/lamp-cloud exit-note %%n\n' >>"$hook" ;;
+      unloaded_hook) post= ;;
+      missing_source) mv "$hook" "$CASE/retained-exit-note.conf" ;;
+    esac
+    printf '%s\n' "$post" >"$effective"
+    if apply; then exit 1; fi
+    grep -qx "setup-walk-trial: unreviewed ExecStopPost: $unit" "$CASE/apply.log"
+    ! grep -qE -- '--no-block (start|stop)' "$CASE/mock-calls"
+    [[ ! -e $STATE/PREPARED && ! -e $STATE/BACKUP_COMPLETE ]]
+    assert_baseline
+    pass "$unit rejects $variant before stopping a service"
+  done
+done
 
 printf 'PASS: %s generated cases; no real systemctl, network, installation or device used.\n' "$passed"
