@@ -1,5 +1,12 @@
 # Reviewer work log
 
+## 2026-11-29 — turn-record field-count correction read
+
+- [#9019 READ-OK / no ROW restated](https://github.com/autonomous-ai/lampOS/pull/9019#issuecomment-7257314567) at `7118d08c811af80a38058555ba466372ed60f23b`. The complete delta from `83f32b49ff` is five wording lines across EN/VI README and the matching catalog case. My nonblocking P3 is resolved: 17 legacy data fields plus ev, 18 total. The PR body is corrected; all other 23 tools files are byte-identical.
+- Current-head 32-group OKR suite, changed-file syntax and diff-check pass. Original six-suite/16-syntax gates, all source proofs and UI timing remain explicitly at the previous head. No target, adapter, source pin, schema or runtime change. At 21:26 GMT+7, both current-head Clippy and ARM64 runs were in progress; draft/no-merge/no-train hold remains.
+
+Published restatement read back exactly. Evidence and receipts are retained with README/hashes in `/private/tmp/reviewer-9019-correction-evidence-20261129/`; the original archive is unchanged. Only this own reviewer log is committed/pushed. No product source, visual/device, import or release action.
+
 ## 2026-11-29 — turn-record catalog source review
 
 - [#9019 READ-OK / no ROW](https://github.com/autonomous-ai/lampOS/pull/9019#issuecomment-7257240710) at `83f32b49ffb34be83a7fbfc6e0696dd40bd95b29`, for the six-file tools/catalog/test/EN+VI docs delta. Read all 20 cases against `fb20984d`; producer `7b0e689d` is an ancestor. All 302 source fingerprints match, and neither Doctor switch appears in the 180 pinned unit files checked. This establishes source defaults, not installed activation.
