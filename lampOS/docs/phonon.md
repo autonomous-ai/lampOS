@@ -169,7 +169,9 @@ comes.
   A line said in the lamp's voice in Phonon's place is never kept under
   Phonon's key: a warmed fixed line is kept under the lamp's key and
   warmed in Phonon's voice on a later try, and an offline reminder's clip
-  is not kept and is rendered again after the clips' backoff. A say line
+  is not kept and is rendered again after the clips' backoff, or in 5 s
+  (`NOT_UP_EVERY`, for two minutes, as the warming) while Phonon is not
+  up yet. A say line
   with any letter of another script (Japanese, Chinese, Korean, Cyrillic
   and so on) is never asked of Phonon, whose model speaks English only:
   the lamp's own voice says it, and it is no failure. Lines in other
@@ -306,6 +308,7 @@ it tests the voice's path as the app would use it.
   `a_say_line_while_phonon_is_busy_with_another_asker_is_no_failure`,
   `a_line_phonon_makes_whole_is_given_time_at_its_pace`,
   `the_voice_preview_is_never_phonons`,
+  `ring_clips.rs`: `a_clip_pass_while_phonon_is_not_up_asks_again_in_seconds`,
   `the_phonon_render_asks_lamp_phonon_in_the_chosen_voice_and_fails_without_it`,
   and the pin
   `the_lamps_voice_and_the_persons_elevenlabs_voice_render_as_before`).
