@@ -4476,10 +4476,16 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   stop, but I couldn't confirm it yet." rồi không nói gì nữa. Giờ một lệnh
   dừng được trả lời `unconfirmed`, `unsure` hoặc `unresolved` được đánh dấu,
   kèm thời điểm, sau câu trả lời (không bao giờ trước, nên lệnh dừng được
-  xác nhận trong ngân sách, "Okay, I stopped it.", vẫn im lặng). Nếu kết
-  thúc `stopped_by_person` của việc đó được đọc trong vòng
-  `task_stop::TOLD_AGAIN_WITHIN` (30 s) kể từ lúc đánh dấu, `ended_quietly`
-  trả về false một lần và dấu bị bỏ: tin tức nói `stopped_as_asked` của
+  xác nhận trong ngân sách, "Okay, I stopped it.", vẫn im lặng). Mọi câu
+  trả lời khác cho một lệnh dừng sau đó của việc này đều bỏ dấu, nên lệnh
+  dừng thứ hai được xác nhận trong ngân sách không bao giờ bị kể hai lần.
+  Nếu kết thúc `stopped_by_person` của việc đó xảy ra trong vòng
+  `task_stop::TOLD_AGAIN_WITHIN` (30 s) kể từ lúc đánh dấu, tính theo thời
+  điểm của chính kết thúc (thời điểm đọc trừ tuổi của nó), không phải lúc
+  đọc, `ended_quietly` trả về false cho đúng kết thúc đó: kết thúc đầu tiên
+  được thấy giữ dấu, và một lần đọc không dùng hết dấu, nên tin đã đọc mà
+  chưa nói vẫn được kể sau; khoá của nó (`<store>:<id>:<observation>`, được
+  giữ là đã đưa ra và đã kể) khiến nó chỉ được kể một lần. Tin tức nói `stopped_as_asked` của
   Task news ("It's stopped now.", có sẵn cho kỹ năng không có nó) đúng một
   câu đó, qua các cổng tin tức thường lệ, không bao giờ như một bản tin đã
   dừng. Quá 30 s thì vẫn im lặng. Kết thúc kiểu khác (xong, thất bại) vẫn là
@@ -4487,6 +4493,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   được đưa ra. Kiểm thử:
   `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
   `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
+  `task_stop::tests::stop_a_second_stop_confirmed_in_budget_drops_the_mark`,
   `task_news::tests::stop_news_tells_a_late_confirmed_stop_once`.
 - **Độ trễ.** Từ lúc gọi tới lúc lệnh dừng được gửi: `tasks_now`, rồi các
   lời nhờ cùng lúc, rồi lệnh dừng: ba lần trao đổi cục bộ nối tiếp, dù có

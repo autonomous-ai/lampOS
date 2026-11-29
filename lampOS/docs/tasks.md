@@ -9024,9 +9024,15 @@ unchanged: it drops that task, and the model is not called.
   asked it to stop, but I couldn't confirm it yet." and then nothing. Now a
   stop answered `unconfirmed`, `unsure` or `unresolved` is marked, with its
   time, after the answer (never before, so a stop confirmed in the budget,
-  "Okay, I stopped it.", stays quiet). If that task's `stopped_by_person`
-  end is read within `task_stop::TOLD_AGAIN_WITHIN` (30 s) of the mark,
-  `ended_quietly` is false once and the mark is dropped: the news says
+  "Okay, I stopped it.", stays quiet). Any other answer to a later stop of
+  that task drops the mark, so a second stop confirmed in the budget is
+  never told twice. If that task's `stopped_by_person` end happened within
+  `task_stop::TOLD_AGAIN_WITHIN` (30 s) of the mark, by the end's own time
+  (the read's time less its age), not the read's, `ended_quietly` is false
+  for that one end: the first end seen holds the mark, and the mark is not
+  used up by a read, so news read but not said yet is told later; its key
+  (`<store>:<id>:<observation>`, kept as offered and told) says it once.
+  The news says
   Task news' `stopped_as_asked` ("It's stopped now.", built in for a skill
   without it) as that one line, through the usual news gates, never as a
   stopped report. Past 30 s it stays quiet. An end of any other kind (done,
@@ -9034,6 +9040,7 @@ unchanged: it drops that task, and the model is not called.
   `stop_agent_task` is offered. Tests:
   `task_stop::tests::stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s`,
   `task_stop::tests::stop_past_the_budget_is_marked_and_one_in_it_is_not`,
+  `task_stop::tests::stop_a_second_stop_confirmed_in_budget_drops_the_mark`,
   `task_news::tests::stop_news_tells_a_late_confirmed_stop_once`.
 - **Latency.** From the call to the stop leaving: `tasks_now`, then the
   asks at once, then the stop: three local exchanges deep whatever the

@@ -116,9 +116,17 @@ static STOPPED_HERE: Mutex<VecDeque<(String, u64)>> = Mutex::new(VecDeque::new()
 /// (the lamp row on #8996: Hermes confirmed 3.74 s after the call, past
 /// the 3 s budget, and the lamp then said nothing). Past it, quiet.
 pub(crate) const TOLD_AGAIN_WITHIN: Duration = Duration::from_secs(30);
-/// The tasks the lamp told "not confirmed yet" (`unconfirmed`, `unsure` or
-/// `unresolved`), by store and id, with when. At most [`MOST_KEPT`].
-static TOLD_UNCONFIRMED: Mutex<VecDeque<(String, u64, Instant)>> = Mutex::new(VecDeque::new());
+/// A task the lamp told "not confirmed yet" (`unconfirmed`, `unsure` or
+/// `unresolved`): its store and id, when, and the one end of it news may
+/// tell ([`EndSeen::observation`], the first one read in the window).
+struct ToldUnconfirmed {
+    store: String,
+    id: u64,
+    at: Instant,
+    end: Option<u64>,
+}
+/// The [`ToldUnconfirmed`] marks, at most [`MOST_KEPT`].
+static TOLD_UNCONFIRMED: Mutex<VecDeque<ToldUnconfirmed>> = Mutex::new(VecDeque::new());
 
 /// The most stops in flight at once, of different tasks: past it a stop
 /// is refused at once, so the threads waiting on the tasks part stay few.
@@ -609,8 +617,12 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
     // [`TOLD_AGAIN_WITHIN`], is told once (the lamp row on #8996). Marked
     // after the answer, never before: a stop confirmed in the budget is
     // never told twice.
+    // Any other answer drops an earlier stop's mark: a second stop
+    // confirmed in the budget is never told again.
     if matches!(outcome.as_str(), "unconfirmed" | UNSURE | UNRESOLVED) {
         keep_told_unconfirmed(&kept, id, Instant::now());
+    } else {
+        drop_told_unconfirmed(&kept, id);
     }
     if outcome == UNSENT {
         eprintln!(
@@ -813,38 +825,61 @@ fn stopped_here(store: &str, id: u64) -> bool {
 /// `at`: replacing any mark it had.
 pub(crate) fn keep_told_unconfirmed(store: &str, id: u64, at: Instant) {
     if let Ok(mut kept) = TOLD_UNCONFIRMED.lock() {
-        kept.retain(|(known, kept_id, _)| !(known == store && *kept_id == id));
+        kept.retain(|mark| !(mark.store == store && mark.id == id));
         if kept.len() >= MOST_KEPT {
             kept.pop_front();
         }
-        kept.push_back((store.to_owned(), id, at));
+        kept.push_back(ToldUnconfirmed {
+            store: store.to_owned(),
+            id,
+            at,
+            end: None,
+        });
+    }
+}
+
+/// Drop task `id` of `store`'s told-unconfirmed mark: a later stop of it
+/// was answered otherwise ("Okay, I stopped it.", or nothing stopped), so
+/// its end is never told again as [`crate::skill_words::NewsWords::stopped_as_asked`].
+fn drop_told_unconfirmed(store: &str, id: u64) {
+    if let Ok(mut kept) = TOLD_UNCONFIRMED.lock() {
+        kept.retain(|mark| !(mark.store == store && mark.id == id));
     }
 }
 
 /// Whether task `id` of `store` holds a told-unconfirmed mark, for tests.
 #[cfg(test)]
 pub(crate) fn told_unconfirmed(store: &str, id: u64) -> bool {
-    TOLD_UNCONFIRMED.lock().is_ok_and(|kept| {
-        kept.iter()
-            .any(|(known, kept_id, _)| known == store && *kept_id == id)
-    })
+    TOLD_UNCONFIRMED
+        .lock()
+        .is_ok_and(|kept| kept.iter().any(|mark| mark.store == store && mark.id == id))
 }
 
-/// Take task `id` of `store`'s told-unconfirmed mark: whether it had one
-/// made within [`TOLD_AGAIN_WITHIN`] of `now`. The mark is dropped either
-/// way, so its end is told at most once.
-fn take_told_unconfirmed(store: &str, id: u64, now: Instant) -> bool {
+/// Whether `end` of task `id` of `store` is the end of a stop told "not
+/// confirmed yet": seen within [`TOLD_AGAIN_WITHIN`] of the mark, by the
+/// end's own time, never the read's. Never used up by a read: an end news
+/// read but did not say yet (someone talking, a gate) is told at a later
+/// read, and the news key (`<store>:<id>:<observation>`, kept as told and
+/// offered) says it once. The first end seen holds the mark, so no other
+/// end of that task is ever told this way.
+fn told_again(store: &str, id: u64, end: EndSeen) -> bool {
     let Ok(mut kept) = TOLD_UNCONFIRMED.lock() else {
         return false;
     };
-    let Some(at) = kept
-        .iter()
-        .position(|(known, kept_id, _)| known == store && *kept_id == id)
+    let Some(mark) = kept
+        .iter_mut()
+        .find(|mark| mark.store == store && mark.id == id)
     else {
         return false;
     };
-    let (_, _, marked) = kept.remove(at).unwrap_or_else(|| unreachable!());
-    now.saturating_duration_since(marked) <= TOLD_AGAIN_WITHIN
+    let apart = end
+        .at
+        .saturating_duration_since(mark.at)
+        .max(mark.at.saturating_duration_since(end.at));
+    if apart > TOLD_AGAIN_WITHIN {
+        return false;
+    }
+    *mark.end.get_or_insert(end.observation) == end.observation
 }
 
 /// Whether `value` says it ended for [`STOPPED_BY_PERSON`]: its `code` or
@@ -863,11 +898,20 @@ pub(crate) fn says_stopped_by_person(value: &Value) -> bool {
 /// #8996) is told as stopped, work that failed anyway as a failure, and
 /// work that finished anyway as done. The voice's own mark
 /// ([`keep_stopped`]) never hides an end. A `stopped_by_person` end of a
-/// stop the lamp told "not confirmed yet" within [`TOLD_AGAIN_WITHIN`] is
-/// not quiet, once: its mark is taken, and the news says
-/// [`crate::skill_words::NewsWords::stopped_as_asked`] only.
-pub fn ended_quietly(store: &str, id: u64, data: &Value) -> bool {
-    says_stopped_by_person(data) && !take_told_unconfirmed(store, id, Instant::now())
+/// stop the lamp told "not confirmed yet", `end` seen within
+/// [`TOLD_AGAIN_WITHIN`] of that ([`told_again`]), is not quiet: the news
+/// says [`crate::skill_words::NewsWords::stopped_as_asked`] only, once by
+/// its key.
+pub fn ended_quietly(store: &str, id: u64, data: &Value, end: Option<EndSeen>) -> bool {
+    says_stopped_by_person(data) && !end.is_some_and(|end| told_again(store, id, end))
+}
+
+/// A settled look at a task, as news reads it: its observation and when
+/// it was seen (the read's time less its age).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndSeen {
+    pub observation: u64,
+    pub at: Instant,
 }
 
 /// Whether the hand-over of list `item` of `store` ended because the
@@ -1227,20 +1271,21 @@ mod tests {
     #[test]
     fn stop_news_stays_silent_on_stopped_by_person() {
         let by_person = json!({"state":"failed","code":STOPPED_BY_PERSON,"answer":""});
-        assert!(ended_quietly("s1", 41, &by_person));
+        assert!(ended_quietly("s1", 41, &by_person, None));
         let by_reason = json!({"state":"stopped","reason":STOPPED_BY_PERSON});
-        assert!(ended_quietly("s1", 41, &by_reason));
+        assert!(ended_quietly("s1", 41, &by_reason, None));
         let ordinary = json!({"state":"stopped","answer":"I could not reach the repository."});
-        assert!(!ended_quietly("s1", 42, &ordinary));
+        assert!(!ended_quietly("s1", 42, &ordinary, None));
         // Asked to stop here, but ended `stopped` with no word that the
         // person's stop did it (its stop unconfirmed): told.
         keep_stopped("s1", 43);
-        assert!(!ended_quietly("s1", 43, &ordinary));
-        assert!(!ended_quietly("s2", 43, &ordinary));
+        assert!(!ended_quietly("s1", 43, &ordinary, None));
+        assert!(!ended_quietly("s2", 43, &ordinary, None));
         assert!(!ended_quietly(
             "s1",
             43,
-            &json!({"state":"idle","answer":"Done."})
+            &json!({"state":"idle","answer":"Done."}),
+            None,
         ));
         assert!(hand_over_ended_quietly(
             "s1",
@@ -1262,49 +1307,122 @@ mod tests {
     fn stop_a_failure_after_an_unconfirmed_stop_is_told() {
         keep_stopped("s-unconfirmed", 44);
         let failed = json!({"state":"failed","answer":"I could not reach the repository."});
-        assert!(!ended_quietly("s-unconfirmed", 44, &failed));
+        assert!(!ended_quietly("s-unconfirmed", 44, &failed, None));
         assert!(!ended_quietly(
             "s-unconfirmed",
             44,
-            &json!({"state":"stopped","answer":""})
+            &json!({"state":"stopped","answer":""}),
+            None,
         ));
         assert!(ended_quietly(
             "s-unconfirmed",
             44,
-            &json!({"state":"stopped","answer":STOPPED_BY_PERSON})
+            &json!({"state":"stopped","answer":STOPPED_BY_PERSON}),
+            None,
         ));
         assert!(!ended_quietly(
             "s-unconfirmed",
             44,
-            &json!({"state":"idle","answer":"Done."})
+            &json!({"state":"idle","answer":"Done."}),
+            None,
         ));
     }
 
     /// A stop told "not confirmed yet" whose `stopped_by_person` end comes
-    /// within [`TOLD_AGAIN_WITHIN`] is told once (the lamp row on #8996:
-    /// Hermes confirmed 3.74 s after the call); past it, quiet; one whose
-    /// stop was confirmed in the budget stays quiet; an end of any other
-    /// kind is news as any.
+    /// within [`TOLD_AGAIN_WITHIN`] of the mark, by the end's own time, is
+    /// told (the lamp row on #8996: Hermes confirmed 3.74 s after the
+    /// call): for that one end only, as often as news reads it until its
+    /// key is told, so a news item not yet said is never lost. An end 25 s
+    /// after the mark read at 35 s is told; one past 30 s, or with no mark
+    /// (confirmed in the budget), is quiet; an end of any other kind is
+    /// news as any.
     #[test]
     fn stop_told_unconfirmed_then_confirmed_is_told_once_within_30_s() {
         let by_person = json!({"state":"stopped","code":STOPPED_BY_PERSON,"answer":""});
+        let ago = |secs: u64| {
+            Instant::now()
+                .checked_sub(Duration::from_secs(secs))
+                .unwrap()
+        };
+        let seen = |observation: u64, at: Instant| Some(EndSeen { observation, at });
         keep_told_unconfirmed("s-late", 1, Instant::now());
-        assert!(!ended_quietly("s-late", 1, &by_person));
-        assert!(ended_quietly("s-late", 1, &by_person), "told once only");
-        let long_ago = Instant::now()
-            .checked_sub(TOLD_AGAIN_WITHIN + Duration::from_secs(1))
-            .unwrap();
-        keep_told_unconfirmed("s-late", 2, long_ago);
-        assert!(ended_quietly("s-late", 2, &by_person));
-        assert!(ended_quietly("s-late", 3, &by_person));
+        assert!(!ended_quietly(
+            "s-late",
+            1,
+            &by_person,
+            seen(1, Instant::now())
+        ));
+        // Read again before it was said: still told; never another end.
+        assert!(!ended_quietly(
+            "s-late",
+            1,
+            &by_person,
+            seen(1, Instant::now())
+        ));
+        assert!(ended_quietly(
+            "s-late",
+            1,
+            &by_person,
+            seen(2, Instant::now())
+        ));
+        // Ended 25 s after the mark, read 35 s after it: told.
+        keep_told_unconfirmed("s-late", 5, ago(35));
+        assert!(!ended_quietly("s-late", 5, &by_person, seen(1, ago(10))));
+        // Ended 31 s after the mark: quiet.
+        keep_told_unconfirmed("s-late", 2, ago(31));
+        assert!(ended_quietly(
+            "s-late",
+            2,
+            &by_person,
+            seen(1, Instant::now())
+        ));
+        assert!(ended_quietly(
+            "s-late",
+            3,
+            &by_person,
+            seen(1, Instant::now())
+        ));
         keep_told_unconfirmed("s-late", 4, Instant::now());
         let failed = json!({"state":"failed","answer":"I could not reach the repository."});
-        assert!(!ended_quietly("s-late", 4, &failed));
         assert!(!ended_quietly(
             "s-late",
             4,
-            &json!({"state":"idle","answer":"Done."})
+            &failed,
+            seen(1, Instant::now())
         ));
+        assert!(!ended_quietly(
+            "s-late",
+            4,
+            &json!({"state":"idle","answer":"Done."}),
+            seen(1, Instant::now())
+        ));
+    }
+
+    /// A first stop said "couldn't confirm", then a second one confirmed in
+    /// the budget ("Okay, I stopped it."): its mark is dropped, so the end
+    /// is never told again as "It's stopped now.".
+    #[test]
+    fn stop_a_second_stop_confirmed_in_budget_drops_the_mark() {
+        keep_told_unconfirmed("s-second", 7, Instant::now());
+        let record = json!({"ok":true,"store_id":"s-second","revision":3,"tasks":[
+            {"task":7,"agent":"hermes","target":"lamp","state":"working"}]});
+        let directory = fresh("task-stop-second");
+        let _seen = by_op(
+            &directory,
+            record,
+            vec![(7, "Plan the London trip")],
+            Duration::ZERO,
+            vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+        );
+        let (answered, _) = run(&place(&directory), &json!({}), 8, Duration::from_secs(5));
+        assert_eq!(answered["stop"], "stopped", "{answered}");
+        let by_person = json!({"state":"stopped","code":STOPPED_BY_PERSON,"answer":""});
+        let end = Some(EndSeen {
+            observation: 1,
+            at: Instant::now(),
+        });
+        assert!(ended_quietly("s-second", 7, &by_person, end));
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
     /// End to end: a stop past the budget (said unconfirmed) is marked; one
@@ -1425,7 +1543,8 @@ mod tests {
     }
 
     fn fresh(name: &str) -> std::path::PathBuf {
-        let directory = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+        let directory =
+            std::env::temp_dir().join(format!("voice-task-stop-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
         directory

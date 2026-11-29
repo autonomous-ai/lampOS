@@ -1935,7 +1935,13 @@ fn read_once_with(
             let mut data = observation["data"].clone();
             // Work the person stopped ends quietly: its stop line was
             // said already (`crate::task_stop`).
-            if crate::task_stop::ended_quietly(&store, id, &data) {
+            let end = crate::task_stop::EndSeen {
+                observation: observation_id,
+                at: std::time::Instant::now()
+                    .checked_sub(Duration::from_millis(age_ms))
+                    .unwrap_or_else(std::time::Instant::now),
+            };
+            if crate::task_stop::ended_quietly(&store, id, &data, Some(end)) {
                 continue;
             }
             // Its stop was told "not confirmed yet", and is confirmed now
@@ -6304,6 +6310,8 @@ mod tests {
     /// `task_stop::TOLD_AGAIN_WITHIN` (the lamp row on #8996): told once,
     /// as "It's stopped now." only, never a stopped report; past it, or
     /// confirmed in the budget, quiet; one that failed is told as failed.
+    /// Counted to the end's own time (one 25 s after its mark read at 35 s
+    /// is told), and offered again until its key is told.
     #[test]
     fn stop_news_tells_a_late_confirmed_stop_once() {
         let root = std::env::temp_dir().join(format!("task-news-stop-late-{}", std::process::id()));
@@ -6316,6 +6324,11 @@ mod tests {
         crate::task_stop::keep_told_unconfirmed(store, 1, std::time::Instant::now());
         crate::task_stop::keep_told_unconfirmed(store, 2, long_ago);
         crate::task_stop::keep_told_unconfirmed(store, 4, std::time::Instant::now());
+        // Ended 25 s after its mark, read 35 s after it: told.
+        let marked_35_s_ago = std::time::Instant::now()
+            .checked_sub(Duration::from_secs(35))
+            .unwrap();
+        crate::task_stop::keep_told_unconfirmed(store, 5, marked_35_s_ago);
         let socket = root.join("request.sock");
         let listener = UnixListener::bind(&socket).unwrap();
         std::thread::spawn(move || {
@@ -6331,7 +6344,12 @@ mod tests {
                         {"id":1,"observations":1},
                         {"id":2,"observations":1},
                         {"id":3,"observations":1},
-                        {"id":4,"observations":1}]}),
+                        {"id":4,"observations":1},
+                        {"id":5,"observations":1}]}),
+                    ("get_task", Some(5)) => task(
+                        "hermes",
+                        json!([seen(1, "stopped", "boot-a", NOW - 10_000)]),
+                    ),
                     ("get_task", Some(4)) => {
                         task("hermes", json!([seen(1, "failed", "boot-a", NOW - 1_000)]))
                     }
@@ -6348,7 +6366,11 @@ mod tests {
         });
         let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
         let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
-        assert_eq!(keys, ["s-news-late:1:1", "s-news-late:4:1"], "{news:?}");
+        assert_eq!(
+            keys,
+            ["s-news-late:1:1", "s-news-late:4:1", "s-news-late:5:1"],
+            "{news:?}"
+        );
         let late = &news[0];
         assert!(late.note.contains("\"It's stopped now.\""), "{}", late.note);
         assert!(late.note.contains("Say only this, once"), "{}", late.note);
@@ -6363,8 +6385,20 @@ mod tests {
             "{}",
             news[1].note
         );
-        // Told once: read again, nothing more of it.
+        assert!(
+            news[2].note.contains("It's stopped now."),
+            "{}",
+            news[2].note
+        );
+        // Not said yet (someone talking, a gate): read again, still there.
         let again = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
+        let keys: Vec<&str> = again.iter().map(|news| news.key.as_str()).collect();
+        assert!(keys.contains(&"s-news-late:1:1"), "{again:?}");
+        // Told: never again.
+        let told: BTreeSet<String> = ["s-news-late:1:1", "s-news-late:5:1"]
+            .map(str::to_owned)
+            .into();
+        let again = read_once(&socket, &now(), &told, &BTreeSet::new());
         let keys: Vec<&str> = again.iter().map(|news| news.key.as_str()).collect();
         assert_eq!(keys, ["s-news-late:4:1"], "{again:?}");
         std::fs::remove_dir_all(root).unwrap();
