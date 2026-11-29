@@ -62,14 +62,15 @@
 //! [`NOT_DONE_LINE`]. Anything else, an answer to a question included, is
 //! untouched. Off unless the environment says exactly `on`.
 //!
-//! **A request with a held schedule call claims no schedule change**
+//! **A schedule change claimed beside a held schedule call is never said**
 //! (Fifth's gate on lamp-52e6 at 16714, 29 Nov 07:01: the hearing rule held
 //! the `set_timer` of "Actually, make it ten." after its cancel ran, and the
 //! lamp said "I swapped the five-minute timer for ten." with no timer left).
-//! Once one of the request's schedule calls was held, or one of the round's
-//! own calls will be (`policy_holds::Change::holds_any`), a claim a schedule
-//! call could make ([`Claim::of_the_schedule`]) stands beside no call, and
-//! the model is asked again with [`HELD_NOTE`], never told to call it now.
+//! A schedule call the hearing rule holds ends its request, so no round
+//! after it is asked (`second_provider`, #9003); a claim a schedule call
+//! could make ([`Claim::of_the_schedule`]) said in that call's own round
+//! waits for the round's calls, said once they ran and back it, never when
+//! one stays held (Reviewer-three's HOLD on #9003).
 //!
 //! **Worded claims** (`LAMP_ACTION_CLAIM_WORDED`, beside the switch above,
 //! #5215's open shape): the model also words claims its own way, which the
@@ -307,14 +308,6 @@ pub const FORGET_NOTE: &str = "(For you to know: your last reply said something 
 /// Said when the round asked again claims again with no call.
 pub const NOT_DONE_LINE: &str = "Sorry, I didn't do that. Could you ask me again?";
 
-/// Told before the round asked again after a reply said a timer or a
-/// reminder was set or changed in a request one of whose schedule calls was
-/// held ([`Claim::of_the_schedule`]; Fifth's gate on lamp-52e6 at 16714, 29
-/// Nov 07:01: "I swapped the five-minute timer for ten." said after its
-/// `set_timer` was held, and no timer was left). Never "call its function
-/// now": a held call is not to be called again for the request.
-pub const HELD_NOTE: &str = "(For you to know: your last reply said a timer or a reminder was set, changed or cancelled, but it was not: that call was held, as its answer told you, and those words were not said. Do not call it again for this request, and do not say it was done.)";
-
 /// Told before the round asked again after a made skill said removed,
 /// turned off or on with no `make_skill` that did it ([`Claim::SkillRemoved`],
 /// [`Claim::SkillOff`], [`Claim::SkillOn`], #7683). A `make_skill` that ran (a remove's
@@ -429,9 +422,9 @@ impl Claim {
 
     /// Whether a schedule call could make this claim: a timer or a reminder
     /// set or changed, a reminder's time, a snooze, "it" turned off (which
-    /// may be an alarm cancelled) and "Done.", any call's line. In a request
-    /// one of whose schedule calls was held none stands
-    /// (`policy_holds::Change`, Fifth's gate on lamp-52e6 at 16714).
+    /// may be an alarm cancelled) and "Done.", any call's line. Said beside
+    /// a schedule call the hearing rule holds, it waits for that round's
+    /// calls (`second_provider`, Reviewer-three's HOLD on #9003).
     pub fn of_the_schedule(self) -> bool {
         matches!(
             self,
@@ -4164,8 +4157,8 @@ pub(crate) mod tests {
     /// Fifth's gate on lamp-52e6 at 16714: "I swapped the five-minute timer
     /// for ten.", said after its `set_timer` was held, is a worded claim of
     /// a timer changed, which a set or a move makes; talk about one is none.
-    /// Of the claims, those a schedule call could make are the ones a
-    /// request with a held schedule call never stands for.
+    /// Of the claims, those a schedule call could make are the ones that
+    /// wait beside a schedule call the hearing rule holds.
     #[test]
     fn a_timer_or_reminder_said_changed_is_a_worded_claim() {
         for reply in [

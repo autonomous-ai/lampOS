@@ -143,6 +143,13 @@ pub(crate) const WORDS_AFTER_CAP_NOTE: &str = "(For you to know: this request ma
 /// What the lamp says when that round has no words either: never silence
 /// after the person waited through every round.
 pub(crate) const UNFINISHED_LINE: &str = "Sorry, I couldn't finish that. Could you ask me again?";
+/// What the lamp says when a request ends at a set that was held, the
+/// hearing rule's or the Policy's, after a cancel of the same request took
+/// its old one away (the first builder's words on #9003): the person would
+/// otherwise be left with neither, and told nothing. A request ending at a
+/// held schedule call with nothing changed says nothing at all.
+pub(crate) const CANCELLED_NOT_SET_LINE: &str =
+    "I cancelled the old one, but didn't set the new one.";
 
 /// What a call is answered that can't run once an app the model started in
 /// the same round holds the turn (`start_app`, #7415): another app start, a
@@ -8416,11 +8423,12 @@ impl Engine {
     /// "Yes, give me five minutes", said to someone else, set a timer).
     /// A request's change of the schedule is kept whole across its rounds
     /// ([`crate::policy_holds::Change`]): a set `hold` holds runs once a
-    /// cancel or a move of the same request took its one away, a cancel or
-    /// a move it lets run is held once a set of the request was held, and in
-    /// a request with a held schedule call no change of the schedule a reply
-    /// claims is said ([`crate::action_claim::HELD_NOTE`]). Before any turn
-    /// only.
+    /// cancel or a move of the same request took its one away, still put to
+    /// the Policy's gate, and a cancel or a move it lets run is held once a
+    /// set of the request was held. A schedule call held so ends the request
+    /// once its round's calls are answered: the model is asked nothing more,
+    /// and the lamp says nothing, or [`CANCELLED_NOT_SET_LINE`] when a cancel
+    /// of the request took its one away (#9003). Before any turn only.
     pub fn holding_calls(mut self, hold: CallHold) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.hold = Some(hold);
@@ -19729,12 +19737,9 @@ fn claim_released(
 /// or a claim that `called` (the turn's calls so far) stands for. `turns`
 /// is the turn's (worded, forget, doing) claims; `made` the person's made
 /// skills and whether the line was asked, for a skill told removed, off or
-/// on (#7683). With `schedule_held` (one of the request's schedule calls was
-/// held, `policy_holds::Change`), a claim a schedule call could make stands
-/// for nothing (`action_claim::Claim::of_the_schedule`, Fifth's gate on
-/// lamp-52e6 at 16714).
+/// on (#7683).
 fn claim_lets_go(
-    (claims, schedule_held): (bool, bool),
+    claims: bool,
     held: &str,
     turns: (bool, bool, bool),
     read_asked: bool,
@@ -19747,7 +19752,6 @@ fn claim_lets_go(
     }
     match crate::action_claim::claim_checked_on(held, false, turns, (made, made_asked), nudge) {
         Some(None) => true,
-        Some(Some(kind)) if schedule_held && kind.of_the_schedule() => false,
         Some(Some(kind)) => crate::action_claim::stands_made_on(
             kind,
             held,
@@ -21928,7 +21932,7 @@ async fn answer(
                     if let Some(held) = action_held.take_if(|held| {
                         !held.is_empty()
                             && claim_lets_go(
-                                (shared.action_claims, change.held()),
+                                shared.action_claims,
                                 held,
                                 (worded_turn, forget_turn, doing_turn),
                                 read_asked,
@@ -22175,7 +22179,7 @@ async fn answer(
                                 }
                                 // Undecided, or a claim with no call yet: held.
                                 if !claim_lets_go(
-                                    (shared.action_claims, change.held()),
+                                    shared.action_claims,
                                     held,
                                     (worded_turn, forget_turn, doing_turn),
                                     read_asked,
@@ -23069,6 +23073,37 @@ async fn answer(
                     }
                 }
             }
+            // A change of the schedule claimed beside one of this round's
+            // schedule calls that the hearing rule holds: whether it is true
+            // is known only once the calls ran, so its words wait for them,
+            // said if those calls ran and back it, never if one stays held
+            // (Reviewer-three's HOLD on #9003: "I swapped …" beside a cancel
+            // that cancelled nothing and the set it left held).
+            let mut claim_waits: Option<(String, crate::action_claim::Claim)> = None;
+            if let Some(words) = action_held.as_deref().filter(|held| !held.is_empty())
+                && calls.iter().any(|call| {
+                    crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str())
+                        && shared
+                            .hold
+                            .as_ref()
+                            .is_some_and(|hold| hold(request, &call.name))
+                })
+                && let Some(kind) = crate::action_claim::claim_checked_on(
+                    words,
+                    true,
+                    (worded_turn, forget_turn, doing_turn),
+                    (&made_names, made_asked),
+                    shared.nudge_claims,
+                )
+                .flatten()
+                .filter(|kind| kind.of_the_schedule())
+            {
+                eprintln!(
+                    "lamp-voice second: request {request} chat round {round}: its reply claims a {} action beside a schedule call the hearing rule holds: not said until its calls ran (LAMP_ACTION_CLAIM_CHECKED)",
+                    kind.label()
+                );
+                claim_waits = action_held.take().map(|words| (words, kind));
+            }
             // A reply that claims an action in the acting part's own words
             // (#5215: lamp-52e6 at 9928, "Timer set. It rings at 9:39 am."
             // with no call; earlier, "Louder.", "Brighter.", "Cooler." with
@@ -23085,23 +23120,6 @@ async fn answer(
                         .map(|(name, args)| (name.as_str(), args))
                         .chain(calls.iter().map(|call| (call.name.as_str(), &call.args)))
                 };
-                // One of the request's schedule calls was held, or one of
-                // this round's will be by the hearing rule: these words come
-                // before its calls run. Then no change of the schedule they
-                // claim stands, its held call's own included (Fifth's gate on
-                // lamp-52e6 at 16714: "I swapped the five-minute timer for
-                // ten." after its `set_timer` was held).
-                let judged_calls: Vec<(&str, bool)> = calls
-                    .iter()
-                    .map(|call| {
-                        let by_rule = shared
-                            .hold
-                            .as_ref()
-                            .is_some_and(|hold| hold(request, &call.name));
-                        (call.name.as_str(), by_rule)
-                    })
-                    .collect();
-                let schedule_held = change.holds_any(&judged_calls);
                 let unmade = crate::action_claim::claim_checked_on(
                     &held,
                     true,
@@ -23111,18 +23129,15 @@ async fn answer(
                 )
                 .flatten()
                 .filter(|kind| {
-                    (schedule_held && kind.of_the_schedule())
-                        || !crate::action_claim::stands_made_on(
-                            *kind,
-                            &held,
-                            read_asked,
-                            called(),
-                            &call_statuses,
-                            &made_names,
-                        )
+                    !crate::action_claim::stands_made_on(
+                        *kind,
+                        &held,
+                        read_asked,
+                        called(),
+                        &call_statuses,
+                        &made_names,
+                    )
                 });
-                // Said in a request whose schedule call was held: told so.
-                let held_said = schedule_held && unmade.is_some_and(|kind| kind.of_the_schedule());
                 // An unplug's act said (#6457): while the skill's turn-off
                 // ask is open its answer is the skill's own line, so the
                 // words are dropped with no ask again; said in the round
@@ -23200,16 +23215,13 @@ async fn answer(
                 // that nothing ran.
                 let limited = !forget_said
                     && !skill_said
-                    && !held_said
                     && unmade.is_some_and(|kind| {
                         kind == crate::action_claim::Claim::LightKept
                             || crate::action_claim::worded_limit(&held).is_some()
                     })
                     && called().next().is_some();
                 // Whether only the worded claims found it: the journal says so.
-                let worded = if held_said {
-                    ", a schedule call of its request held"
-                } else if limited {
+                let worded = if limited {
                     ", in other words: LAMP_ACTION_CLAIM_WORDED, a said limit no call carried"
                 } else if skill_said {
                     ", a made skill's change in the lamp's own result words"
@@ -23291,8 +23303,6 @@ async fn answer(
                             crate::action_claim::FORGET_NOTE.to_owned()
                         } else if skill_said {
                             crate::action_claim::SKILL_NOTE.to_owned()
-                        } else if held_said {
-                            crate::action_claim::HELD_NOTE.to_owned()
                         } else if limited {
                             crate::action_claim::LIMIT_NOTE.to_owned()
                         } else {
@@ -23313,8 +23323,6 @@ async fn answer(
                             crate::action_claim::FORGET_NOTE
                         } else if skill_said {
                             crate::action_claim::SKILL_NOTE
-                        } else if held_said {
-                            crate::action_claim::HELD_NOTE
                         } else if limited {
                             crate::action_claim::LIMIT_NOTE
                         } else {
@@ -23924,11 +23932,21 @@ async fn answer(
             // round, as the Live route parks a round's calls at once, never
             // one wait after another (the peer read on #1984: three actions
             // with the Policy down took 6 s). The lamp's own turns, and calls
-            // the rule holds, are never put to it.
+            // the rule holds, are never put to it; a set the rule holds that
+            // the request's change may yet free is (`Change::may_run`,
+            // Reviewer-three's HOLD on #9003), so it runs only as the Policy
+            // lets it.
+            let may_run = change.may_run(
+                &calls
+                    .iter()
+                    .zip(&held_by_rule)
+                    .map(|(call, held)| (call.name.as_str(), *held))
+                    .collect::<Vec<_>>(),
+            );
             let policed: Vec<Policed> = match &shared.policy {
                 Some(gate) if heard => {
-                    let waits = calls.iter().zip(&held_by_rule).map(|(call, held)| {
-                        if *held {
+                    let waits = calls.iter().zip(&may_run).map(|(call, may_run)| {
+                        if !*may_run {
                             Box::pin(async { Policed::Run }) as BoxFuture<'static, Policed>
                         } else {
                             gate(request, call.name.clone())
@@ -23944,6 +23962,11 @@ async fn answer(
             };
             // A held call still ends the turn even if a forget stops the batch.
             let policy_held = policed.contains(&Policed::Held);
+            // A schedule call the hearing rule held in this round, and a set
+            // held after a cancel or a move of the request took its one away:
+            // the request ends after the round (#9003).
+            let mut hearing_held = false;
+            let mut replacement_held = false;
             // An app the model started in this round took the line
             // (`start_app`, #7415): the round's other calls still run, as
             // they were asked ("turn the volume down and start the coach",
@@ -23984,15 +24007,16 @@ async fn answer(
                 // The request's change of the schedule runs whole or not at
                 // all, across its rounds (`policy_holds::Change`): a set the
                 // rule holds runs once a cancel or a move of the request took
-                // its one away; a cancel or a move it lets run is held once
-                // a set of the request was held.
+                // its one away, as the Policy lets it; a cancel or a move it
+                // lets run is held once a set of the request was held.
                 let judged = change.judge(&call.name, held);
                 if judged == crate::policy_holds::Judged::Whole {
                     eprintln!(
-                        "lamp-voice second: request {request} asked for {}: run, as a cancel or a move of the same request took its one away: the change runs whole",
+                        "lamp-voice second: request {request} asked for {}: not held by the hearing rule, as a cancel or a move of the same request took its one away: the change runs whole",
                         call.name
                     );
                 }
+                let schedule_set = crate::policy_holds::SETS_TO_COME.contains(&call.name.as_str());
                 if judged.held() {
                     eprintln!(
                         "lamp-voice second: request {request} asked for {}: held, {}",
@@ -24003,6 +24027,9 @@ async fn answer(
                             "nothing shows it was said to the lamp"
                         }
                     );
+                    hearing_held |=
+                        crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str());
+                    replacement_held |= schedule_set && change.took_away();
                     messages.push(Message::tool(
                         call.id.clone(),
                         crate::policy_holds::held().to_string(),
@@ -24010,6 +24037,7 @@ async fn answer(
                     continue;
                 }
                 if policed == Policed::Held {
+                    replacement_held |= schedule_set && change.took_away();
                     messages.push(Message::tool(
                         call.id.clone(),
                         crate::policy_holds::held().to_string(),
@@ -24991,6 +25019,72 @@ async fn answer(
                 drop_carried_rounds(shared, request);
             } else {
                 carry_round(shared, request, context_epoch, &messages[round_at..]);
+            }
+            // The words that waited for this round's calls: never said once
+            // one of its schedule calls was held; said once they ran and
+            // back them; else not said, and the next round told so, as a
+            // claim beside other calls is.
+            if let Some((words, kind)) = claim_waits.take() {
+                let called = turn_called.iter().map(|(name, args)| (name.as_str(), args));
+                if hearing_held || policy_held {
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: its reply's {} claim is not said: a schedule call beside it was held (LAMP_ACTION_CLAIM_CHECKED)",
+                        kind.label()
+                    );
+                } else if crate::action_claim::stands_made_on(
+                    kind,
+                    &words,
+                    read_asked,
+                    called,
+                    &call_statuses,
+                    &made_names,
+                ) {
+                    // Said whole now, as words with calls are before them.
+                    let whole = split.push(&words).into_iter().chain(split.finish());
+                    for sentence in whole.collect::<Vec<_>>() {
+                        if let Some(sentence) = said_quietly(
+                            &mut live,
+                            &mut quiet,
+                            &mut offer_hold,
+                            sentence,
+                            remember_ran,
+                            request,
+                        ) {
+                            queue.push(sentence).await?;
+                        }
+                    }
+                } else {
+                    eprintln!(
+                        "lamp-voice second: request {request} chat round {round}: its reply claims a {} action with no such call: not said, its {} other call(s) run (LAMP_ACTION_CLAIM_CHECKED)",
+                        kind.label(),
+                        calls.len()
+                    );
+                    action_claim_asked = true;
+                    action_claim_note = Some(crate::action_claim::beside_calls_note(kind));
+                }
+            }
+            // A schedule call the hearing rule held ends the request here, as
+            // a call the Policy holds does: the model is asked nothing more,
+            // so no reply of its own can say the change was made, and with
+            // nothing changed the lamp says nothing, as its held answer's
+            // "Say nothing at all" always meant; the line may not have been
+            // the lamp's. A set held after a cancel of the request took its
+            // one away, by either, is said as it stands (the first builder's
+            // rulings on #9003, after Reviewer-three's HOLD).
+            if replacement_held {
+                eprintln!(
+                    "lamp-voice second: request {request}: a set was held after a cancel or a move of the same request took its one away; the turn ends here with the line that says so"
+                );
+                return queue
+                    .push(shared.fixed(CANCELLED_NOT_SET_LINE).to_owned())
+                    .await;
+            }
+            if hearing_held {
+                eprintln!(
+                    "lamp-voice second: request {request}: {} words were let out before a schedule call the hearing rule held; the turn ends here, and nothing more is said",
+                    words_out.load(Ordering::Relaxed)
+                );
+                return Err(Stop::Held);
             }
             // Held: nothing more of the turn is said, as on the Live route,
             // where none of a held turn's sound is let out. What the model

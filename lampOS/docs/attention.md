@@ -1613,12 +1613,22 @@ the battery's counters read both routes alike.
   listed the timers, cancelled the five-minute one and had its set held in
   the round after, so no timer was left, and the lamp said "I swapped the
   five-minute timer for ten." A line with no cancel or move that took
-  something away in its request still sets nothing. In a request with a
-  held schedule call the claim check (`action_claim`) lets no reply say a
-  timer or a reminder was set, changed or cancelled, the held call's own
-  round included: it is not said, and the model is told the call was held
-  (`action_claim::HELD_NOTE`). Under `LAMP_SIMPLE_CALL` no line is let
-  out only as the conversation going on, so the rule holds none of these.
+  something away in its request still sets nothing. A set the change
+  frees is still put to the Policy's gate with the round's other calls,
+  so it runs only as the Policy lets it (Reviewer-three's HOLD on #9003).
+  A schedule call the rule holds ends its request once the round's calls
+  are answered, as a call the Policy holds does: the model is asked
+  nothing more, so no reply of its own can say the change was made, and
+  with nothing changed the lamp says nothing, as the held answer's "Say
+  nothing at all" always meant, the line perhaps not the lamp's. A set held
+  by either after a cancel of its request took its one away ends the
+  request with "I cancelled the old one, but didn't set the new one."
+  (`second_provider::CANCELLED_NOT_SET_LINE`, the first builder's rulings
+  on #9003). A claim of a schedule change said in the same round as a
+  schedule call the rule holds (`action_claim`) waits for that round's
+  calls: said once they ran and back it, never when one stays held. Under
+  `LAMP_SIMPLE_CALL` no line is let out only as the conversation going on,
+  so the rule holds none of these.
 - **The wait is in the turn's own task.** The call looks for its decision
   every 20 ms (`policy::LOOK_EVERY`) for at most 2 s, and nothing else
   waits. A round's calls are put to the gate together, so the round waits

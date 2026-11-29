@@ -102,7 +102,9 @@
 //!   a line let out only as the conversation going on
 //!   (`worker::Heeding::holds_call`, with or without this switch), and a
 //!   request's change of the schedule is kept whole there across its chat
-//!   rounds ([`Change`], Fifth's gate on lamp-52e6 at 16714).
+//!   rounds ([`Change`], Fifth's gate on lamp-52e6 at 16714). A set that
+//!   frees is still put to this gate, and a schedule call held by either
+//!   ends its request, as a call held here does (#9003).
 //!
 //! Nothing of what was heard is read here: the decision's choice and its
 //! `follows_lamp` answer only.
@@ -201,8 +203,9 @@ pub const TAKES_AWAY: [&str; 2] = ["cancel_reminder", lamp_actions::schedule::MO
 ///
 /// A line with no cancel or move that took something away in its request
 /// still sets nothing, and "Actually, cancel that." still cancels. Every
-/// other call is as the rule judged it. The Policy's own gate is not this:
-/// it judges the turn as a whole.
+/// other call is as the rule judged it. A set this frees is still put to
+/// the Policy's gate ([`Self::may_run`], Reviewer-three's HOLD on #9003),
+/// which judges the turn as a whole.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Change {
     /// A cancel or a move of the request took its one away.
@@ -253,24 +256,26 @@ impl Change {
             TAKES_AWAY.contains(&name) && (told["cancelled"] == true || told["moved"] == true);
     }
 
-    /// Whether a call of the request in [`SCHEDULE_HELD`] was held.
-    pub fn held(self) -> bool {
-        self.held
+    /// Whether a cancel or a move of the request took its one away.
+    pub fn took_away(self) -> bool {
+        self.took_away
     }
 
-    /// Whether a call of the request in [`SCHEDULE_HELD`] was held, or one
-    /// of `round`'s will be (each its name and whether the rule holds it),
-    /// judged in their order before any of them runs, a cancel or a move
-    /// the rule lets run taken as taking its one away. A request with one
-    /// claims no change of the schedule (`action_claim::Claim::of_the_schedule`):
-    /// a round's words are judged before its calls run.
-    pub fn holds_any(mut self, round: &[(&str, bool)]) -> bool {
-        for &(name, held) in round {
-            if !self.judge(name, held).held() && TAKES_AWAY.contains(&name) {
-                self.took_away = true;
-            }
-        }
-        self.held
+    /// Which of a round's calls may run (each its name and whether the rule
+    /// holds it), judged in their order before any of them runs, a cancel or
+    /// a move the rule lets run taken as taking its one away: the calls the
+    /// Policy's gate is asked of, so a set this change frees runs only as
+    /// the Policy lets it (Reviewer-three's HOLD on #9003). One the rule
+    /// holds that nothing may free is never put to the gate.
+    pub fn may_run(mut self, round: &[(&str, bool)]) -> Vec<bool> {
+        round
+            .iter()
+            .map(|&(name, held)| {
+                let runs = !self.judge(name, held).held();
+                self.took_away |= runs && TAKES_AWAY.contains(&name);
+                runs
+            })
+            .collect()
     }
 }
 
@@ -831,7 +836,7 @@ mod tests {
             &json!({"status": "committed", "id": 7, "cancelled": true}),
         );
         assert_eq!(change.judge("set_timer", true), Judged::Whole);
-        assert!(!change.holds_any(&[]));
+        assert!(change.took_away());
         // After a move that moved, the same.
         let mut change = Change::default();
         change.ran(MOVE, &json!({"moved": true, "status": "committed"}));
@@ -849,6 +854,7 @@ mod tests {
         ] {
             let mut change = Change::default();
             change.ran(name, &told);
+            assert!(!change.took_away(), "{name} {told}");
             assert_eq!(
                 change.judge("set_timer", true),
                 Judged::AsTheRule(true),
@@ -860,7 +866,6 @@ mod tests {
         assert_eq!(change.judge("set_timer", true), Judged::AsTheRule(true));
         assert_eq!(change.judge("cancel_reminder", false), Judged::Unchanged);
         assert_eq!(change.judge(MOVE, false), Judged::Unchanged);
-        assert!(change.holds_any(&[]));
         // Every other call is as the rule judged it.
         assert_eq!(
             change.judge("list_reminders", false),
@@ -869,14 +874,29 @@ mod tests {
         assert_eq!(change.judge("the_time", false), Judged::AsTheRule(false));
         assert!(Judged::AsTheRule(true).held() && Judged::Unchanged.held());
         assert!(!Judged::AsTheRule(false).held() && !Judged::Whole.held());
-        // A round's calls judged before any runs: a set after a cancel the
-        // rule lets run is taken as run; one before it, or alone, as held.
+        // A round's calls judged before any runs, for the Policy's gate
+        // (Reviewer-three's HOLD on #9003): a set after a cancel the rule
+        // lets run may run, so it is put to the gate; one before it, or
+        // alone, is held and never put to it.
         let fresh = Change::default();
-        assert!(!fresh.holds_any(&[("cancel_reminder", false), ("set_timer", true)]));
-        assert!(fresh.holds_any(&[("set_timer", true), ("cancel_reminder", false)]));
-        assert!(fresh.holds_any(&[("set_reminder", true)]));
-        assert!(!fresh.holds_any(&[("the_time", true), ("list_reminders", false)]));
+        assert_eq!(
+            fresh.may_run(&[("cancel_reminder", false), ("set_timer", true)]),
+            [true, true]
+        );
+        assert_eq!(
+            fresh.may_run(&[("set_timer", true), ("cancel_reminder", false)]),
+            [false, false]
+        );
+        assert_eq!(fresh.may_run(&[("set_reminder", true)]), [false]);
+        assert_eq!(
+            fresh.may_run(&[("the_time", false), ("light_on", false)]),
+            [true, true]
+        );
         assert_eq!(fresh, Change::default(), "only judged, never kept");
+        // After a cancel that took its one away, a later round's set may run.
+        let mut change = Change::default();
+        change.ran("cancel_reminder", &json!({"cancelled": true}));
+        assert_eq!(change.may_run(&[("set_timer", true)]), [true]);
     }
 
     /// The executive's functions and the schedule's three that set or take

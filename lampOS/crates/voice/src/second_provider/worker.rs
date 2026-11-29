@@ -14742,9 +14742,11 @@ impl Heeding {
     /// lamp-52e6 at 16714, where "Actually, make it ten." cancelled the
     /// five-minute timer and its set was held here a round later): a set
     /// held here runs once a cancel or a move of the same request took its
-    /// one away, and a cancel or a move after a set of it held here is held.
-    /// Under `LAMP_SIMPLE_CALL` no line is let out only as the conversation
-    /// going on (`alone` stays empty), so nothing is held here.
+    /// one away, still put to the Policy's gate, and a cancel or a move
+    /// after a set of it held here is held. A schedule call held here ends
+    /// its request, the model asked nothing more (#9003). Under
+    /// `LAMP_SIMPLE_CALL` no line is let out only as the conversation going
+    /// on (`alone` stays empty), so nothing is held here.
     pub(crate) fn holds_call(&self, request: u64, name: &str) -> bool {
         self.alone == Some(request)
             && crate::policy_holds::SCHEDULE_HELD.contains(&name)
