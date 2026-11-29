@@ -1724,7 +1724,11 @@ pub fn output_of(argv: &[String]) -> Result<String, String> {
 
 /// How long [`output_of`] waits for `argv`.
 pub fn bound_of(argv: &[String]) -> Duration {
-    if crate::openclaw_install::runs_long_step(argv) {
+    if argv == ["systemctl", "stop", crate::openclaw_install::UNIT] {
+        // The gateway may take its full 150-second systemd stop timeout
+        // to drain. Wait for the stop job before touching its files.
+        Duration::from_secs(165)
+    } else if crate::openclaw_install::runs_long_step(argv) {
         crate::openclaw_install::LONG_STEP_WITHIN
     } else if runs_hermes_stage(argv) {
         HERMES_STAGE_WITHIN
