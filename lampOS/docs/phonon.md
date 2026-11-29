@@ -106,7 +106,19 @@ comes.
   English), so while Phonon is chosen it asks `lamp-phonon` on its socket
   for them too; one journal line, "the speech cache keeps its lines in
   Phonon on the lamp, voice <name>". Before, every such line was the
-  lamp's own ElevenLabs voice. Their key names the voice:
+  lamp's own ElevenLabs voice. A say line plays as Phonon makes it, frame
+  by frame, as a reply's sentence does: its first sound is due within
+  Phonon's 1.5 s first-sound bound, each later read within its 4 s stall
+  bound, and the whole line has no bound of its own, since Phonon makes
+  speech at about the speed it plays (the real-time factor below). A long
+  line is asked in its pieces, each once the one before it began to play.
+  Before, a say line was made whole first, within a bound that assumed a
+  render at twice the speed it plays: a line of more than about 6 s of
+  speech missed it every time, 5 to 6 s of silence and then the lamp's
+  own voice. The lines kept on the lamp (the fixed lines, the warmed
+  ones, the offline rings' clips) are still made whole, now within a bound
+  sized from Phonon's pace (`phonon_render_within`): 2 s, then 1 s for
+  each started 12 characters, at least 5 s and at most 20 s. Their key names the voice:
   `phonon:<voice>` with the model `phonon-31m-en`, never the lamp's lines
   or a person's ElevenLabs voice's. A line Phonon can't say (not serving
   yet, stopped, a failure, no sound within the render's bound) is said in
@@ -129,9 +141,12 @@ comes.
   (`NOT_UP_EVERY`) for two minutes, then a minute later and twice as long
   each time, at most hourly, as any other line not warmed yet. A line kept
   in Phonon's voice already still plays it in that time; past it Phonon is
-  asked again, and a line it says starts the count over. A long say line
-  rendered piece by piece as it plays stays in the lamp's voice from the
-  first piece Phonon fails to its end, never back to Phonon in the middle.
+  asked again, and a line it says starts the count over. A say line stays
+  in the lamp's voice from the first piece Phonon fails to its end, never
+  back to Phonon in the middle. A line Phonon breaks off after some of its
+  sound (a stall or a failure mid-answer) counts as a failure, and the
+  lamp's voice says the piece it broke off again from its start, so no
+  word is lost, then the rest of the line.
   A line said in the lamp's voice in Phonon's place is never kept under
   Phonon's key: a warmed fixed line is kept under the lamp's key and
   warmed in Phonon's voice on a later try, and an offline reminder's clip
@@ -261,6 +276,9 @@ it tests the voice's path as the app would use it.
   voice for a line it can't say, never the voice preview
   (`say/tts_cache.rs`: `a_say_line_and_a_fixed_line_are_said_by_phonon_while_it_is_chosen`,
   `a_line_phonon_cannot_say_is_said_in_the_lamps_own_and_phonon_is_asked_again`,
+  `a_say_line_of_7_s_is_said_by_phonon_as_its_sound_comes`,
+  `a_say_line_phonon_breaks_off_is_the_lamps_to_its_end`,
+  `a_line_phonon_makes_whole_is_given_time_at_its_pace`,
   `the_voice_preview_is_never_phonons`,
   `the_phonon_render_asks_lamp_phonon_in_the_chosen_voice_and_fails_without_it`,
   and the pin
