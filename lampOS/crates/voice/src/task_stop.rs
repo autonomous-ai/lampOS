@@ -38,7 +38,7 @@ use crate::agent_tasks::{Place, ask, guard, label_of, nonce};
 use crate::skill_words::{
     STOP_BUSY_LINE, STOP_CANNOT_STOP_LINE, STOP_COULD_NOT_LINE, STOP_NOT_RUNNING_LINE,
     STOP_NOT_STARTED_LINE, STOP_NOTHING_RUNNING_LINE, STOP_REMOTE_LINE, STOP_STOPPED_LINE,
-    STOP_UNCONFIRMED_LINE,
+    STOP_UNCONFIRMED_LINE, STOP_UNSURE_LINE,
 };
 use lamp_gemini::Tool;
 use serde_json::{Value, json};
@@ -159,7 +159,7 @@ impl Drop for InFlight {
 /// begun. Any other (it had ended, cannot be stopped from here, a refusal)
 /// stopped nothing, so the task's end is news as any.
 fn kept_as_asked(outcome: &str) -> bool {
-    matches!(outcome, "stopped" | "unconfirmed" | "not_started")
+    matches!(outcome, "stopped" | "unconfirmed" | "not_started" | UNSURE)
 }
 
 /// A piece of work going now: its id and its ask, shortened.
@@ -219,6 +219,7 @@ pub(crate) fn line_for(outcome: &str) -> &'static str {
     match outcome {
         "stopped" => STOP_STOPPED_LINE,
         "unconfirmed" => STOP_UNCONFIRMED_LINE,
+        UNSURE => STOP_UNSURE_LINE,
         "not_started" => STOP_NOT_STARTED_LINE,
         "remote" => STOP_REMOTE_LINE,
         "cannot_stop" => STOP_CANNOT_STOP_LINE,
@@ -548,6 +549,31 @@ pub(crate) fn outcome_of(answer: Option<&Value>) -> String {
 /// missing or nobody listens on it (the Reviewer's P3 on #8996). Said with
 /// the could-not line, never "I asked it to stop".
 pub(crate) const UNSENT: &str = "unsent";
+/// The outcome of a stop whose socket did not connect within the wait: it
+/// may yet be sent, or not. Kept as asked (its thread lets it go if the
+/// connect then fails), and said with [`STOP_UNSURE_LINE`], never "I asked
+/// it to stop".
+pub(crate) const UNSURE: &str = "unsure";
+
+/// A connect held this long on `socket`, for a test only: a tasks part
+/// whose listen backlog is full, which on Linux blocks a unix-socket
+/// connect with no timeout.
+#[cfg(test)]
+static SLOW_CONNECT: Mutex<Option<(PathBuf, Duration)>> = Mutex::new(None);
+
+/// Connect to the tasks part's trusted `socket` for a stop: blocking, so
+/// only ever on the stop's own thread ([`stop_aside`]).
+fn connect_stop(socket: &std::path::Path) -> std::io::Result<std::os::unix::net::UnixStream> {
+    #[cfg(test)]
+    if let Some(slow) = SLOW_CONNECT.lock().ok().and_then(|slow| {
+        slow.as_ref()
+            .filter(|(known, _)| known == socket)
+            .map(|(_, slow)| *slow)
+    }) {
+        std::thread::sleep(slow);
+    }
+    std::os::unix::net::UnixStream::connect(socket)
+}
 
 /// Send `line` (a `stop`) on a thread of its own, which reads its answer
 /// for up to [`STOP_READ`] and asks again while the store is not sure
@@ -556,22 +582,29 @@ pub(crate) const UNSENT: &str = "unsent";
 /// once more with a fresh guard from `status`. `done` gets the outcome
 /// there. The outcome comes back here if it came within `wait`, else
 /// `unconfirmed` at once: the voice's turn is never held for the engine.
-/// The socket is connected here first (a local socket connects at once or
-/// not at all): one that can't be is [`UNSENT`], with no thread and no
-/// `done`, as nothing was sent.
+/// The socket is connected on that thread too, never the caller's (on
+/// Linux a connect to a socket whose listen backlog is full blocks with no
+/// timeout), and the thread says first whether it connected. One that
+/// can't be is [`UNSENT`], as nothing was sent; no word within `wait` is
+/// [`UNSURE`]: it may yet be sent.
 fn stop_aside(
     socket: std::path::PathBuf,
     line: Value,
     wait: Duration,
     done: impl FnOnce(&str) + Send + 'static,
 ) -> String {
-    let Ok(connected) = std::os::unix::net::UnixStream::connect(&socket) else {
-        return UNSENT.to_owned();
-    };
+    let began = Instant::now();
+    let (reached, connecting) = std::sync::mpsc::channel();
     let (sent, answered) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new()
         .name("lamp-voice-task-stop".into())
         .spawn(move || {
+            let Ok(connected) = connect_stop(&socket) else {
+                let _ = reached.send(false);
+                done(UNSENT);
+                return;
+            };
+            let _ = reached.send(true);
             let started = Instant::now();
             let left = || STOP_READ.saturating_sub(started.elapsed());
             let mut line = line;
@@ -618,8 +651,13 @@ fn stop_aside(
     if spawned.is_err() {
         return "refused".to_owned();
     }
+    match connecting.recv_timeout(wait) {
+        Ok(true) => {}
+        Ok(false) => return UNSENT.to_owned(),
+        Err(_) => return UNSURE.to_owned(),
+    }
     answered
-        .recv_timeout(wait)
+        .recv_timeout(wait.saturating_sub(began.elapsed()))
         .unwrap_or_else(|_| "unconfirmed".to_owned())
 }
 
@@ -789,6 +827,10 @@ mod tests {
             ),
             ("something_new", "I couldn't stop it just now."),
             (UNSENT, "I couldn't stop it just now."),
+            (
+                UNSURE,
+                "I tried to stop it, but I can't tell yet whether it worked.",
+            ),
         ] {
             assert_eq!(line_for(outcome), line, "{outcome}");
             let told = told(outcome);
@@ -812,6 +854,7 @@ mod tests {
             STOP_NOTHING_RUNNING_LINE,
             STOP_COULD_NOT_LINE,
             STOP_BUSY_LINE,
+            STOP_UNSURE_LINE,
         ];
         for line in lines {
             for word in
@@ -1592,6 +1635,49 @@ mod tests {
         assert!(started.elapsed() < Duration::from_millis(500));
         assert!(!ended_quietly(
             "s-unsent",
+            7,
+            &json!({"state":"stopped","answer":""})
+        ));
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// The Reviewer's P3 on #8996, a wedged tasks part: its socket's connect
+    /// is held (on Linux, a full listen backlog blocks it with no timeout).
+    /// The connect is on the stop's own thread, so the lamp still answers
+    /// within about 3.1 s, and says it can't tell yet, never that it asked
+    /// and never that nothing was sent; the task stays kept as asked.
+    #[test]
+    fn stop_a_connect_that_hangs_never_holds_the_turn() {
+        let record = json!({"ok":true,"store_id":"s-slow-connect","revision":3,"tasks":[
+            {"task":7,"agent":"claude","target":"office","state":"working"}]});
+        let directory = fresh("task-stop-slow-connect");
+        let _seen = by_op(
+            &directory,
+            record,
+            vec![(7, "Fix the parser")],
+            Duration::ZERO,
+            vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+        );
+        *SLOW_CONNECT.lock().unwrap() =
+            Some((directory.join("voice.sock"), Duration::from_secs(5)));
+        let started = Instant::now();
+        let (answered, ok) = run(
+            &place(&directory),
+            &json!({}),
+            8,
+            Duration::from_millis(3_500),
+        );
+        let took = started.elapsed();
+        *SLOW_CONNECT.lock().unwrap() = None;
+        eprintln!("task_stop latency: a connect held, whole call {took:?}");
+        assert!(ok, "{answered}");
+        assert_eq!(answered["stop"], UNSURE, "{answered}");
+        let next = answered["next"].as_str().unwrap();
+        assert!(next.contains(STOP_UNSURE_LINE), "{next}");
+        assert!(!next.contains(STOP_UNCONFIRMED_LINE), "{next}");
+        assert!(took < Duration::from_millis(3_100), "{took:?}");
+        assert!(ended_quietly(
+            "s-slow-connect",
             7,
             &json!({"state":"stopped","answer":""})
         ));

@@ -438,6 +438,9 @@ pub const SWITCHED_LINE: &str =
 pub const STOP_STOPPED_LINE: &str = "Okay, I stopped it.";
 /// The stop was asked, but the tasks part could not confirm it in time.
 pub const STOP_UNCONFIRMED_LINE: &str = "I asked it to stop, but I couldn't confirm it yet.";
+/// The stop may or may not have reached the tasks part: its socket did not
+/// connect within the wait (`unsure`), so the lamp never says it asked.
+pub const STOP_UNSURE_LINE: &str = "I tried to stop it, but I can't tell yet whether it worked.";
 /// The work had not started yet, and now never will.
 pub const STOP_NOT_STARTED_LINE: &str = "Okay, I won't start it.";
 /// The work runs on the person's computer, which the lamp can't stop yet.

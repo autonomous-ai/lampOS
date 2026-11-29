@@ -4364,10 +4364,19 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   phần thời gian các lần đọc còn để lại (P2 7 của Reviewer trên #8996), nên
   lượt nói không bao giờ bị giữ để chờ engine. Nếu đến lúc đó chưa có câu
   trả lời, lệnh dừng vẫn đã được gửi, nên đèn nói là chưa xác nhận được.
-  Socket được kết nối trước khi luồng bắt đầu. Nếu `voice.sock` không có
-  hoặc không ai nghe trên đó, không gì được gửi: kết quả là `unsent`, đèn
-  nói "I couldn't stop it just now.", không bao giờ "I asked it to stop", và
-  việc được bỏ giữ (P3 của Reviewer trên #8996). Câu trả lời đến muộn vẫn được đọc và ghi
+  Các lần đọc (`tasks_now` và mọi `get_task`) dùng chung ngân sách 3 s đó,
+  nên một lần đọc chậm hơn thế kết thúc là chưa đọc được: không có bản ghi
+  nghĩa là không tới được phần tasks, và lời nhờ không đọc kịp thì không
+  bao giờ được đưa ra hay bị dừng. Socket được kết nối trên chính luồng của
+  lệnh dừng, không bao giờ trên luồng gọi (trên Linux, kết nối tới một
+  socket có hàng đợi listen đã đầy bị chặn mà không có timeout), và luồng
+  báo trước là đã kết nối được hay chưa. Nếu `voice.sock` không có hoặc
+  không ai nghe trên đó, không gì được gửi: kết quả là `unsent`, đèn nói "I
+  couldn't stop it just now.", không bao giờ "I asked it to stop", và việc
+  được bỏ giữ (P3 của Reviewer trên #8996). Nếu kết nối chưa xong trong
+  ngân sách, lệnh dừng có thể vẫn sẽ được gửi: kết quả là `unsure`, đèn nói
+  "I tried to stop it, but I can't tell yet whether it worked.", và việc
+  vẫn được giữ là đã yêu cầu dừng cho tới khi luồng thấy kết nối thất bại. Câu trả lời đến muộn vẫn được đọc và ghi
   vào journal, nhưng không bao giờ được nói ra. `stop` được đọc ở cấp trên
   cùng của câu trả lời, nếu không có thì trong `data`.
 - **Mỗi lần một.** Mỗi việc chỉ có một lần dừng đang chạy
@@ -4386,6 +4395,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   |---|---|
   | `stopped` | "Okay, I stopped it." |
   | `unconfirmed`, hoặc không trả lời kịp | "I asked it to stop, but I couldn't confirm it yet." |
+  | `unsure` (socket tin cậy chưa kết nối kịp) | "I tried to stop it, but I can't tell yet whether it worked." |
   | `not_started` | "Okay, I won't start it." |
   | `remote` | "That one is running on your computer, and I can't stop it from here yet." |
   | `cannot_stop` | "Sorry, I can't stop that one right now. It'll keep going until it's done." |
@@ -4406,7 +4416,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   đã dừng trong lúc câu trả lời còn đang chờ mà tin tức lại kể ra. Nó được
   bỏ giữ khi câu trả lời cho biết không dừng được gì (`not_running`,
   `cannot_stop`, `remote`, `busy`, `unsent` hoặc bị từ chối); nó được giữ với
-  `stopped`, `unconfirmed` và `not_started` (P3 2 của Reviewer-lead trên
+  `stopped`, `unconfirmed`, `unsure` và `not_started` (P3 2 của Reviewer-lead trên
   #8996).
 - **Độ trễ.** Từ lúc gọi tới lúc lệnh dừng được gửi: `tasks_now`, rồi các
   lời nhờ cùng lúc, rồi lệnh dừng: ba lần trao đổi cục bộ nối tiếp, dù có
@@ -4444,6 +4454,7 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   `stop_a_queued_task_is_stoppable_and_never_started`,
   `stop_reads_and_wait_share_one_foreground_budget`,
   `stop_never_says_it_asked_when_the_trusted_socket_is_missing`;
+  `task_stop::tests::stop_a_connect_that_hangs_never_holds_the_turn`;
   `agent_tasks::tests::tasks_now_tells_a_queued_task_as_waiting_its_turn`.
 
 ## Chính đèn, với OpenClaw (#6226)

@@ -8914,10 +8914,19 @@ unchanged: it drops that task, and the model is not called.
   answer is waited for only what the reads left (the Reviewer's P2 7 on
   #8996), so the turn is never held for the engine. With no answer by then,
   the stop was still sent, so the lamp says it is not yet confirmed. The
-  socket is connected before the thread starts. If `voice.sock` is missing
-  or nobody listens on it, nothing is sent: the outcome is `unsent`, the
-  lamp says "I couldn't stop it just now.", never "I asked it to stop", and
-  the task is let go (the Reviewer's P3 on #8996). The late answer is still read and
+  reads (`tasks_now` and every `get_task`) share that same 3 s budget, so a
+  read slower than that ends as unread: no record means the tasks part was
+  not reached, and an ask not read in time is never offered or stopped.
+  The socket is connected on the stop's own thread, never the caller's (on
+  Linux a connect to a socket whose listen backlog is full blocks with no
+  timeout), and the thread says first whether it connected. If `voice.sock`
+  is missing or nobody listens on it, nothing is sent: the outcome is
+  `unsent`, the lamp says "I couldn't stop it just now.", never "I asked it
+  to stop", and the task is let go (the Reviewer's P3 on #8996). If the
+  connect has not finished within the budget, the stop may yet be sent:
+  the outcome is `unsure`, the lamp says "I tried to stop it, but I can't
+  tell yet whether it worked.", and the task stays kept as asked until the
+  thread finds the connect failed. The late answer is still read and
   journalled, and it is never said. `stop` is read at the top level of
   the answer, else inside `data`.
 - **One at a time.** Only one stop per task is in flight
@@ -8936,6 +8945,7 @@ unchanged: it drops that task, and the model is not called.
   |---|---|
   | `stopped` | "Okay, I stopped it." |
   | `unconfirmed`, or no answer in time | "I asked it to stop, but I couldn't confirm it yet." |
+  | `unsure` (the trusted socket did not connect in time) | "I tried to stop it, but I can't tell yet whether it worked." |
   | `not_started` | "Okay, I won't start it." |
   | `remote` | "That one is running on your computer, and I can't stop it from here yet." |
   | `cannot_stop` | "Sorry, I can't stop that one right now. It'll keep going until it's done." |
@@ -8955,7 +8965,7 @@ unchanged: it drops that task, and the model is not called.
   never write it stopped while the answer is still awaited and have the
   news tell it. It is let go again when the answer says nothing was stopped
   (`not_running`, `cannot_stop`, `remote`, `busy`, `unsent` or a refusal); it is kept
-  for `stopped`, `unconfirmed` and `not_started` (the Reviewer-lead's P3 2
+  for `stopped`, `unconfirmed`, `unsure` and `not_started` (the Reviewer-lead's P3 2
   on #8996).
 - **Latency.** From the call to the stop leaving: `tasks_now`, then the
   asks at once, then the stop: three local exchanges deep whatever the
@@ -8996,6 +9006,7 @@ Tests: `task_stop::tests::stop_one_running_task_is_that_task`,
 `task_stop::tests::stop_a_queued_task_is_stoppable_and_never_started`,
 `task_stop::tests::stop_reads_and_wait_share_one_foreground_budget`,
 `task_stop::tests::stop_never_says_it_asked_when_the_trusted_socket_is_missing`,
+`task_stop::tests::stop_a_connect_that_hangs_never_holds_the_turn`,
 `agent_tasks::tests::tasks_now_tells_a_queued_task_as_waiting_its_turn`.
 
 ### The voice asks about its work (#7930)
