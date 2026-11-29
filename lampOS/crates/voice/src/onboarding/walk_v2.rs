@@ -130,8 +130,10 @@ pub(crate) const TOUCH_FIRST: &str = "(Say only this, nothing before or after it
 pub(crate) const TOUCH_DONE: &str = "(Say only this, nothing before or after it: \"Mmm, nice.\")";
 /// The face question (#8871), asked in place of `skill::FACE_ASK`: a
 /// question the worker's setup save still takes a yes to
-/// (`known_faces::asks_for_the_face`).
-pub(crate) const FACE_ASK: &str = "(Say only this, nothing before or after it: \"Can I remember your face? Then I'll know it's you, not a guest. It stays on this lamp.\")";
+/// (`known_faces::asks_for_the_face`). No word in it may turn the question
+/// round ("not", "never", "or", …, `known_faces::TURNS_IT_ROUND`): Seventh's
+/// P1 on #8911, "not a guest" made a yes keep no face.
+pub(crate) const FACE_ASK: &str = "(Say only this, nothing before or after it: \"Can I remember your face? Then I'll know it's you. It stays on this lamp.\")";
 pub(crate) const LATER: &str =
     "(Say only this, nothing before or after it: \"We'll do this later.\")";
 
@@ -161,7 +163,8 @@ pub(crate) const MAKE_READ_BACK_NEXT: &str =
     "The lamp reads this skill back itself now. Say nothing more.";
 /// What it is told for a make refused while the walk leads it: one simpler
 /// example, never a list.
-pub(crate) const MAKE_SIMPLER_NEXT: &str = "Say only this: \"Let's start with something simpler, like: remind me to drink water every 30 minutes.\"";
+pub(crate) const MAKE_SIMPLER_NEXT: &str =
+    "say: \"Let's start with something simpler, like: remind me to drink water every 30 minutes.\"";
 
 /// Every fixed line and note of the new steps, for the language tests.
 #[cfg(test)]
@@ -524,9 +527,9 @@ fn store_sentence(language: Option<Language>) -> &'static str {
     }
 }
 
-/// The walk's done line (#8871): "All set! Find more skills in the Store,
-/// in the app.", kept in English, the name put in when it is said and short
-/// (`in_language::with_name`).
+/// The walk's done line (#8871): "All set! Thanks for your patience. Find
+/// more skills in the Store, in the app.", kept in English, the name put
+/// in when it is said and short (`in_language::with_name`).
 pub(crate) fn done_line() -> String {
     format!("{DONE_OPENING}{STORE}\")")
 }
@@ -759,6 +762,8 @@ pub(crate) fn state_lines(
     let ask = step_ask(step, language);
     let left = of.saturating_sub(at) + 1;
     let mins = minutes(left);
+    // "Almost!" only with two steps or fewer left (Fifth's P3 on #8911).
+    let near = left <= 2;
     let (which, how_many, done) = match language {
         None => {
             let how_long = if mins == 1 {
@@ -777,28 +782,55 @@ pub(crate) fn state_lines(
             (
                 format!("We're on step {at} of {of}, {name}: {ask}"),
                 how_many,
-                format!("Almost! Wi-Fi's done, and we're at step {at} of {of}, {name}: {ask}"),
+                format!(
+                    "{} Wi-Fi's done, and we're at step {at} of {of}, {name}: {ask}",
+                    if near { "Almost!" } else { "Not yet." }
+                ),
             )
         }
         Some(Language::Vietnamese) => (
             format!("Mình đang ở bước {at} trên {of}, {name}: {ask}"),
             format!("Còn {left} bước nữa, khoảng {mins} phút. Bây giờ là {name}: {ask}"),
-            format!("Gần xong rồi! Wi-Fi đã xong, giờ mình ở bước {at} trên {of}, {name}: {ask}"),
+            format!(
+                "{} Wi-Fi đã xong, giờ mình ở bước {at} trên {of}, {name}: {ask}",
+                if near {
+                    "Gần xong rồi!"
+                } else {
+                    "Chưa xong đâu."
+                }
+            ),
         ),
         Some(Language::Japanese) => (
             format!("いまはステップ{at}/{of}、{name}です。{ask}"),
             format!("あと{left}ステップ、{mins}分ほどです。いまは{name}：{ask}"),
-            format!("もう少しです！Wi-Fiは完了、いまはステップ{at}/{of}、{name}です。{ask}"),
+            format!(
+                "{}Wi-Fiは完了、いまはステップ{at}/{of}、{name}です。{ask}",
+                if near {
+                    "もう少しです！"
+                } else {
+                    "まだです。"
+                }
+            ),
         ),
         Some(Language::Chinese) => (
             format!("我们在第{at}步，共{of}步，{name}：{ask}"),
             format!("还有{left}步，大约{mins}分钟。现在是{name}：{ask}"),
-            format!("快好了！Wi-Fi 已完成，我们在第{at}步，共{of}步，{name}：{ask}"),
+            format!(
+                "{}Wi-Fi 已完成，我们在第{at}步，共{of}步，{name}：{ask}",
+                if near { "快好了！" } else { "还没有。" }
+            ),
         ),
         Some(Language::Korean) => (
             format!("지금 {of}단계 중 {at}단계예요: {name}. {ask}"),
             format!("{left}단계 남았어요, {mins}분 정도요. 지금은 {name}: {ask}"),
-            format!("거의 다 됐어요! Wi-Fi는 끝났고, 지금 {of}단계 중 {at}단계예요: {name}. {ask}"),
+            format!(
+                "{} Wi-Fi는 끝났고, 지금 {of}단계 중 {at}단계예요: {name}. {ask}",
+                if near {
+                    "거의 다 됐어요!"
+                } else {
+                    "아직이에요."
+                }
+            ),
         ),
         Some(Language::French) => {
             let steps = if left == 1 { "étape" } else { "étapes" };
@@ -809,7 +841,8 @@ pub(crate) fn state_lines(
                     "Encore {left} {steps}, environ {mins} {minute}. Pour l'instant, {name} : {ask}"
                 ),
                 format!(
-                    "Presque ! Le Wi-Fi est fait, et nous en sommes à l'étape {at} sur {of}, {name} : {ask}"
+                    "{} Le Wi-Fi est fait, et nous en sommes à l'étape {at} sur {of}, {name} : {ask}",
+                    if near { "Presque !" } else { "Pas encore." }
                 ),
             )
         }
@@ -869,31 +902,44 @@ const HOW_MANY: [&str; 5] = [
     "còn mấy bước",
     "còn bao lâu",
 ];
-const DONE: [&str; 10] = [
+/// Aimed at setup by their words: "is setup done?" (not "is it finished?"
+/// about the skill being made, Fifth's P3 on #8911).
+const DONE: [&str; 7] = [
     "is setup done",
     "is the setup done",
     "is onboarding done",
     "is the onboarding done",
     "is setup finished",
+    "is the setup finished",
+    "setup xong chưa",
+];
+/// The whole line only: "Are we done?".
+const DONE_ALONE: [&str; 4] = [
     "are we done",
     "are we finished",
-    "is it finished",
     "xong chưa",
     "đã xong chưa",
 ];
+/// A state question is a short one (#8871, Seventh's P3 on #8911): a longer
+/// line is about something else, and the model's.
+const STATE_MOST_WORDS: usize = 7;
 
 /// What `text` asks of where the walk stands, if it asks that: a few plain
 /// phrases (#8871), in English and Vietnamese. Anything else is the model's.
 pub(crate) fn state_asked(text: &str) -> Option<Asked> {
     let text = plain(text);
+    if text.split_whitespace().count() > STATE_MOST_WORDS {
+        return None;
+    }
     let has = |phrases: &[&str]| {
         phrases
             .iter()
             .any(|phrase| text.contains(&format!(" {phrase} ")))
     };
+    let alone = |phrases: &[&str]| phrases.iter().any(|phrase| text == format!(" {phrase} "));
     if has(&HOW_MANY) {
         Some(Asked::HowMany)
-    } else if has(&DONE) {
+    } else if has(&DONE) || alone(&DONE_ALONE) {
         Some(Asked::Done)
     } else if has(&WHICH)
         || WHICH_ALONE
@@ -1438,28 +1484,78 @@ pub(crate) fn tool_ran(
         return;
     }
     let leading = led_now(file, order) == Some(Step::MakeSkill);
+    // A skill with code of its own, put on at its later yes (Fifth's P2-2
+    // on #8911): `{"on": NAME}`, no `made`. Its make said `on: false` and
+    // `code_waits_for_yes`, so only now is the step done; the model's own
+    // words say it is on, so the walk reads nothing back.
+    if told.get("made").is_none()
+        && told.get("error").is_none()
+        && let Some(on) = told.get("on").and_then(Value::as_str)
+    {
+        post_made(file, on, "", true);
+        return;
+    }
     if let Some(made) = told.get("made").and_then(Value::as_str) {
         if told["on"] != true {
             return;
         }
-        let line = json!({
-            "step": MAKE_SKILL,
-            "outcome": "done",
-            "by": crate::made_skill::MAKE,
-            "made": clean(made, MOST_NAME),
-            "does": clean(told["description"].as_str().unwrap_or_default(), MOST_DOES),
-        });
-        match super::post(file, &line) {
-            Ok(()) if leading => told["next"] = json!(MAKE_READ_BACK_NEXT),
-            Ok(()) => {}
-            Err(error) => {
-                eprintln!(
-                    "lamp-voice: onboarding: a skill made, not noted for \"make a skill\": {error}"
-                );
-            }
+        // Only a plain make, nothing more to say or ask, is read back by
+        // the walk (Seventh's and Fifth's P2s on #8911). One that still
+        // needs a link, or whose writes wait for a yes, keeps the make's
+        // own words (the link to add, the say-back and its yes); the step
+        // is done all the same, said by those words.
+        let plain = told.get("needs_link").is_none()
+            && told.get("writes_wait_for_yes").is_none()
+            && told.get(crate::skill_write_yes::APPROVE_ID).is_none();
+        let does = told["description"].as_str().unwrap_or_default().to_owned();
+        if post_made(file, made, &does, !plain) && plain && leading {
+            told["next"] = json!(MAKE_READ_BACK_NEXT);
         }
-    } else if leading && told.get("error").is_some() && told.get("next").is_some() {
-        told["next"] = json!(MAKE_SIMPLER_NEXT);
+    } else if leading
+        && told.get("error").is_some()
+        && let Some(next) = told.get("next").and_then(Value::as_str)
+    {
+        // A refusal keeps the make's own words, its why (the owner, 10
+        // Nov: "phải nói rõ tại sao không được"), with one simpler example
+        // after them (Seventh's P2 on #8911).
+        told["next"] = json!(format!("{next} Then: {MAKE_SIMPLER_NEXT}"));
+    }
+}
+
+/// A long make settled made (#6811), past its turn: the walk's "make a
+/// skill" done, said by the long make's own "it's ready" (Seventh's P3 on
+/// #8911). Nothing with the switch or the walk off.
+pub(crate) fn long_made(name: &str) {
+    if !on() || !super::under_way_now() {
+        return;
+    }
+    if let Some(file) = super::file_from_environment() {
+        post_made(&file, name, "", true);
+    }
+}
+
+/// "Make a skill" done by `made`, which does `does`; `quiet` when the
+/// make's own words say it, so the walk reads nothing back. Whether it was
+/// noted.
+fn post_made(file: &Path, made: &str, does: &str, quiet: bool) -> bool {
+    let mut line = json!({
+        "step": MAKE_SKILL,
+        "outcome": "done",
+        "by": crate::made_skill::MAKE,
+        "made": clean(made, MOST_NAME),
+        "does": clean(does, MOST_DOES),
+    });
+    if quiet {
+        line["quiet"] = json!(true);
+    }
+    match super::post(file, &line) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!(
+                "lamp-voice: onboarding: a skill made, not noted for \"make a skill\": {error}"
+            );
+            false
+        }
     }
 }
 
@@ -1538,11 +1634,16 @@ mod tests {
                 "Three more, about two minutes. Right now, Call Lamp: say 'Hey Lamp' when I stop talking."
             )
         );
+        // Three steps left is no "almost" (Fifth's P3 on #8911).
         assert_eq!(
             super::super::own_words(&lines.done),
             Some(
-                "Almost! Wi-Fi's done, and we're at step 5 of 7, Call Lamp: say 'Hey Lamp' when I stop talking."
+                "Not yet. Wi-Fi's done, and we're at step 5 of 7, Call Lamp: say 'Hey Lamp' when I stop talking."
             )
+        );
+        let near = state_lines(Step::TrySkill, 6, 7, None);
+        assert!(
+            super::super::own_words(&near.done).is_some_and(|line| line.starts_with("Almost! "))
         );
         let last = state_lines(Step::MakeSkill, 7, 7, None);
         assert!(last.how_many.contains("Just this one, about a minute."));
@@ -1959,7 +2060,77 @@ mod tests {
             true,
             &mut refused,
         );
-        assert_eq!(refused["next"], MAKE_SIMPLER_NEXT);
+        // Its own why kept, the simpler example after it.
+        assert_eq!(
+            refused["next"],
+            format!("Tell them why. Then: {MAKE_SIMPLER_NEXT}")
+        );
+    }
+
+    /// Seventh's and Fifth's P2s on #8911: a make with more to say keeps
+    /// its own words and is done quietly; a code skill is done at its yes.
+    #[test]
+    fn a_make_with_a_yes_or_a_link_to_ask_keeps_its_words_and_is_done() {
+        let ended = json!({"outcome":"done","at_unix_s":1});
+        let (_dir, file) = walk_file(
+            "more-to-say",
+            json!({
+                "where_you_sit": ended, "who_you_are": ended, "touch": ended,
+                "how_you_sound": ended, "try_skill": ended
+            }),
+        );
+        let mailbox = super::super::mailbox_of(&file);
+        let read = || std::fs::read_to_string(&mailbox).unwrap_or_default();
+        let make =
+            |told: &mut Value| tool_ran(&file, Some(&ORDER), crate::made_skill::MAKE, true, told);
+        // A skill that writes: its say-back and yes ask stay.
+        let mut writes = json!({"made":"mail-boss","on":true,"writes_wait_for_yes":true,
+            "approve_id":"a1","next":"Say it back whole, then wait for their yes."});
+        make(&mut writes);
+        assert_eq!(
+            writes["next"],
+            "Say it back whole, then wait for their yes."
+        );
+        assert!(
+            read().contains("\"made\":\"mail-boss\"") && read().contains("\"quiet\":true"),
+            "{}",
+            read()
+        );
+        // A skill that needs a link: the link ask stays.
+        let mut link = json!({"made":"calendar-nudge","on":true,
+            "needs_link":[{"service":"calendar"}],"next":"Made. Link your calendar in the app."});
+        make(&mut link);
+        assert_eq!(link["next"], "Made. Link your calendar in the app.");
+        // A code skill: made off, waiting for its yes, not yet done.
+        let before = read();
+        let mut code = json!({"made":"first-event","on":false,"code_waits_for_yes":true,
+            "next":"Ask whether to put it on."});
+        make(&mut code);
+        assert_eq!(read(), before);
+        assert_eq!(code["next"], "Ask whether to put it on.");
+        // Its yes puts it on: done, quietly, the model's words kept.
+        let mut approved = json!({"on":"first-event","task":true});
+        make(&mut approved);
+        assert!(read().ends_with("\"made\":\"first-event\",\"outcome\":\"done\",\"quiet\":true,\"step\":\"make_skill\"}\n")
+            || read().lines().last().is_some_and(|line| line.contains("first-event") && line.contains("\"quiet\":true")), "{}", read());
+        assert!(approved.get("next").is_none());
+    }
+
+    /// Seventh's and Fifth's P3s on #8911: a state question is a short one
+    /// aimed at setup; anything else is the model's.
+    #[test]
+    fn only_short_questions_about_setup_are_state_questions() {
+        assert_eq!(state_asked("How long is this movie?"), None);
+        assert_eq!(state_asked("Is it finished?"), None);
+        assert_eq!(
+            state_asked("Are we done with dinner plans for tonight or not?"),
+            None
+        );
+        // "How long?" is impatience in phase 2, pleaded with (talk_asked).
+        assert_eq!(state_asked("How long will this take?"), None);
+        assert_eq!(state_asked("How many more?"), Some(Asked::HowMany));
+        assert_eq!(state_asked("Are we done?"), Some(Asked::Done));
+        assert_eq!(state_asked("Is the setup finished?"), Some(Asked::Done));
     }
 
     #[test]
