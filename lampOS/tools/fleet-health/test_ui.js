@@ -110,6 +110,7 @@ async function startHarness(data, options = {}) {
     console: { log() {}, warn() {}, error: (...args) => consoleErrors.push(args) },
     fetch: async (url, init) => {
       requests.push({ url, init });
+      if (options.fetch) return options.fetch(url, init);
       if (options.httpMissing) return { status: 404, ok: false };
       throw new Error('Unexpected network access in a local bootstrap test.');
     }
@@ -127,7 +128,7 @@ async function startHarness(data, options = {}) {
   assert.equal(consoleErrors.length, 0, 'A UI script wrote to console.error.');
   assert.equal(asyncErrors.length, 0, 'A UI script rejected an unhandled promise.');
   assert.ok(window.LampHealthUI, 'The application must finish defining its public interface.');
-  assert.ok(window.LampHealthPerformance?.renders > 0, 'Startup must actually render.');
+  if (!options.pendingStartup) assert.ok(window.LampHealthPerformance?.renders > 0, 'Startup must actually render.');
   if (options.evaluateOKR) {
     window.LampOKR = { ...window.LampOKR, evaluate: options.evaluateOKR };
     await document.emit('click', { target: new Element('button', { 'data-all-evaluations': '' }) });
@@ -152,6 +153,21 @@ function fixture(records=[]) {
 }
 const tests=[];
 function test(name,run){tests.push({name,run});}
+function deferred() {
+  let resolve, reject;
+  const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
+  return {promise,resolve,reject};
+}
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+function chooseFile(harness, pending) {
+  const input=harness.elements.get('data-file');
+  input.value='selected-health.json';
+  input.files=[{size:1000,text:()=>pending.promise}];
+  return input.emit('change');
+}
+function response(data) {
+  return {ok:true,status:200,headers:{get:()=>null},text:async()=>JSON.stringify(data)};
+}
 test('empty file and HTTP views render exactly eight rows and no fabricated success',async()=>{
   for(const options of [{},{protocol:'http:',httpMissing:true}]) {
     const harness=await startHarness(undefined,options);
@@ -208,6 +224,64 @@ test('invalid imports fail without printing a privacy canary',async()=>{
     const invalid=await startHarness(undefined,{bootstrapText:text});
     assert.ok(!invalid.elements.get('notice').textContent.includes('PRIVATE_'));
     assert.equal(invalid.elements.get('notice').hidden,false);
+  }
+});
+test('newer file selections own results and notices across both completion orders',async()=>{
+  for(const source of ['startup','file'])for(const order of ['older-first','newer-first'])for(const fails of [false,true]) {
+    const older=deferred(),newer=deferred();
+    const harness=await startHarness(source==='startup'?undefined:fixture([record('hey_lamp',{passed:150})]),
+      source==='startup'?{protocol:'http:',pendingStartup:true,fetch:()=>older.promise}:{});
+    const olderDone=source==='file'?chooseFile(harness,older):null;
+    const newerDone=chooseFile(harness,newer);
+    const before=harness.html(),notice=harness.elements.get('notice').textContent;
+    async function finishOlder() {
+      if(fails)older.reject(new Error('Older read failed.'));
+      else older.resolve(source==='startup'?response(fixture([record()])):JSON.stringify(fixture([record()])));
+      if(olderDone)await olderDone;
+      await settle();
+    }
+    async function finishNewer() {
+      newer.resolve(JSON.stringify(fixture([record('hey_lamp',{passed:203})])));
+      await newerDone;
+    }
+    if(order==='older-first') {
+      await finishOlder();
+      assert.equal(harness.html(),before,`${source}: old result changed the view while the selected file was pending`);
+      assert.equal(harness.elements.get('notice').textContent,notice);
+      assert.equal(harness.elements.get('data-file').value,'selected-health.json');
+      await finishNewer();
+    } else {
+      await finishNewer();await finishOlder();
+    }
+    assert.ok(harness.html().includes('67.7%'),`${source}: newest selected file must remain visible`);
+    assert.equal(harness.elements.get('notice').textContent,'Local health data opened. No file was uploaded.');
+    assert.equal(harness.elements.get('notice').classList.contains('error-notice'),false);
+    assert.equal(harness.elements.get('data-file').value,'');
+  }
+  const completed=await startHarness(undefined,{protocol:'http:',fetch:async()=>response(fixture([record()]))});
+  const selected=deferred(),done=chooseFile(completed,selected);
+  selected.resolve(JSON.stringify(fixture([record('hey_lamp',{passed:203})])));await done;
+  assert.ok(completed.html().includes('67.7%'),'manual selection after completed startup still works');
+});
+test('a rejected newer selection keeps its notice and never revives an earlier pending load',async()=>{
+  for(const source of ['startup','file'])for(const order of ['older-first','newer-first']) {
+    const older=deferred(),newer=deferred();
+    const harness=await startHarness(source==='startup'?undefined:fixture([record('hey_lamp',{passed:150})]),
+      source==='startup'?{protocol:'http:',pendingStartup:true,fetch:()=>older.promise}:{});
+    const before=harness.html();
+    const olderDone=source==='file'?chooseFile(harness,older):null;
+    const newerDone=chooseFile(harness,newer);
+    async function finishOlder() {
+      older.resolve(source==='startup'?response(fixture([record()])):JSON.stringify(fixture([record()])));
+      if(olderDone)await olderDone;
+      await settle();
+    }
+    async function finishNewer() {newer.reject(new Error('Selected file could not be read.'));await newerDone;}
+    if(order==='older-first'){await finishOlder();await finishNewer();}
+    else{await finishNewer();await finishOlder();}
+    assert.equal(harness.html(),before);
+    assert.equal(harness.elements.get('notice').textContent,'Could not open this data: Selected file could not be read.');
+    assert.equal(harness.elements.get('notice').classList.contains('error-notice'),true);
   }
 });
 test('the evidence selector controls supporting evaluations and keeps headline sources fixed',async()=>{

@@ -94,7 +94,10 @@ dữ kiện thì không đủ điều kiện, không chọn theo thứ tự ID. 
 điểm khác gần nhất trước đó; có dữ kiện xung đột ở mốc này thì không tính, không
 lấy kết quả cũ hơn thay thế. Các bản trùng dữ kiện cùng mốc là một phép đo.
 Bản không ngày vẫn lưu nhưng không
-thay lịch sử có ngày. Chỉ tổng hợp đội đèn khi cohort và cửa sổ tương thích.
+thay lịch sử có ngày. Chỉ tổng hợp đội đèn khi cohort và cửa sổ đã biết tương
+thích. Đầu/cuối null không xác lập kỳ chung, nhưng kết quả số đếm từng đèn vẫn
+dùng được. So sánh mốc đã biết theo thời điểm thực: `Z`, `.0Z`, `.00Z` và
+`.000Z` của cùng một giây là tương đương.
 Xu hướng cần cùng quần thể đèn và phương pháp; không lấy trung bình trung vị.
 Không có một phần trăm chất lượng tổng hợp duy nhất.
 

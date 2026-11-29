@@ -95,7 +95,10 @@ nearest distinct prior timestamp and refuses conflicting facts at that time; it
 does not fall back to an older result. Identical duplicates are one observation.
 Undated evidence is retained
 but cannot supersede dated history. Fleet aggregation requires compatible cohorts
-and windows. Trends compare the same lamp population and method, and cannot
+and known windows. Null endpoints never establish a shared period, although
+per-lamp count results remain usable. Known endpoints compare by instant, so
+`Z`, `.0Z`, `.00Z` and `.000Z` spellings of the same second are equivalent.
+Trends compare the same lamp population and method, and cannot
 average per-lamp medians. There is no single composite quality percentage.
 
 Example: deliberately **synthetic**, not automatically loaded by the UI:

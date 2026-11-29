@@ -40,6 +40,10 @@ open `index.html` using `file://`, then use **Open health JSON**, or **Data → 
 health JSON**. The file is read locally; nothing is uploaded. Light/dark mode
 and a stacked narrow layout are included.
 
+The most recently requested file controls the next result and load notice, even
+if startup or an earlier file finishes later. A rejected selection retains the
+already displayed data; it cannot revive an older pending load.
+
 `data/local/` and `local-review.html` are ignored. Never commit real device data,
 API responses, credentials, journals, voice records or private images. Bind only
 to loopback for local review. The source contains no backend key or live API
@@ -79,8 +83,11 @@ builds and fixed cohort IDs are explicit local metadata, not person identifiers.
   A later incomplete current run shadows an older passing one. Undated records
   cannot be chronologically ranked and remain unqualified in history.
 - Fleet rates pool numerators and denominators only for matching method, cohort,
-  sample status and observation window. Missing lamps are visible and prevent an
-  “At target” fleet status. Per-lamp medians are never averaged. Different suites
+  sample status and known observation window. Window endpoints are compared as
+  instants, so equivalent UTC spellings match. Missing windows retain per-lamp
+  count results but cannot establish a shared fleet period. Missing lamps are
+  visible and prevent an “At target” fleet status. Per-lamp medians are never
+  averaged. Different suites
   cannot yield an improvement trend; builds may change within the same frozen
   test cohort. The source cohort must bind thresholds and scoring rules.
   Trends use the nearest distinct prior timestamp. Conflicting records at that

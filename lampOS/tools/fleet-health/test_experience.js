@@ -59,6 +59,35 @@ test('fleet rates pool counts, expose missing lamps, and never average medians',
   assert.equal(row([first,{...other,cohort:'another-suite'}],'setup',scope).reason,'incomparable');
   assert.equal(row([record('answers_fast'),record('answers_fast',{lampId:'synthetic-other'})],'answers_fast',scope).reason,'medians');
 });
+test('unknown observation windows retain lamp values without establishing a fleet period',()=>{
+  const scope={lampIds:['synthetic-lamp','synthetic-other']};
+  const current=record('hey_lamp');
+  const older=record('hey_lamp',{lampId:'synthetic-other',passed:270,measuredAt:iso(NOW-6*DAY),windowStart:iso(NOW-7*DAY),windowEnd:iso(NOW-6*DAY)});
+  assert.equal(row([current,older],'hey_lamp',scope).reason,'incomparable');
+  const unknown=[current,older].map(value=>({...value,windowStart:null,windowEnd:null}));
+  assert.equal(row(unknown,'hey_lamp',scope).value,null);
+  assert.equal(row(unknown,'hey_lamp',scope).reason,'incomparable');
+  assert.equal(row(unknown).value,100);
+  assert.equal(row(unknown,'hey_lamp',{lampIds:['synthetic-other']}).value,90);
+  assert.equal(row([current,unknown[1]],'hey_lamp',scope).reason,'incomparable');
+});
+test('fleet periods compare timestamp instants rather than their supported spellings',()=>{
+  const scope={lampIds:['synthetic-lamp','synthetic-other']};
+  const first=record('hey_lamp');
+  for(const suffix of ['Z','.0Z','.00Z','.000Z']) {
+    const other=record('hey_lamp',{lampId:'synthetic-other',windowStart:first.windowStart.replace('.000Z',suffix),windowEnd:first.windowEnd.replace('.000Z',suffix)});
+    const result=row([first,other],'hey_lamp',scope);
+    assert.equal(result.value,100);assert.equal(result.status,'met');
+  }
+  const different=record('hey_lamp',{lampId:'synthetic-other',windowStart:iso(Date.parse(first.windowStart)+1)});
+  assert.equal(row([first,different],'hey_lamp',scope).reason,'incomparable');
+});
+test('metric identity accepts only own members of the closed string enum',()=>{
+  for(const metric of ['constructor','toString','__proto__','hasOwnProperty',['ships'],{},null,42]) {
+    const value=record('ships',{metric,lampId:'synthetic-lamp'});
+    assert.throws(()=>valid([value]),/invalid identity/);
+  }
+});
 test('trends require fixed cohorts, matching populations and chronological evidence',()=>{
   const prior=record('hey_lamp',{id:'prior',passed:270,measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY)});
   assert.equal(row([prior,record()]).delta,10);

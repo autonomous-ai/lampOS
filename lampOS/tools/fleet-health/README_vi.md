@@ -41,6 +41,10 @@ Checkout chưa có dữ liệu vẫn hiển thị tám dòng và các mục tiê
 JSON**. Tệp chỉ được đọc trên máy, không tải lên mạng. Có giao diện sáng, tối
 và bố cục xếp dọc trên màn hình hẹp.
 
+Yêu cầu mở tệp mới nhất quyết định kết quả và thông báo tải tiếp theo, kể cả
+khi tải ban đầu hoặc tệp trước đó hoàn tất muộn hơn. Tệp bị từ chối giữ nguyên
+dữ liệu đang hiển thị; không khôi phục một lần tải cũ còn đang chờ.
+
 `data/local/` và `local-review.html` được git bỏ qua. Không commit dữ liệu đèn
 thật, phản hồi API, khóa, journal, bản ghi hội thoại hoặc ảnh riêng tư. Chỉ bind
 loopback khi duyệt cục bộ. Mã nguồn không có khóa backend hay adapter API trực
@@ -79,8 +83,11 @@ tính người.
   dữ kiện không đủ điều kiện. Bản không có ngày vẫn lưu trong lịch sử,
   nhưng không thể xếp thứ tự thời gian và không đủ điều kiện.
 - Chỉ cộng tử số/mẫu số khi phương pháp, cohort, trạng thái mẫu và cửa sổ quan
-  sát khớp nhau. Thiếu đèn thì hiện rõ, không đánh dấu cả đội đạt. Không lấy
-  trung bình các trung vị. Khác bộ kiểm thử thì không có xu hướng cải thiện;
+  sát đã biết khớp nhau. So sánh đầu/cuối cửa sổ theo thời điểm thực, nên các
+  cách viết UTC tương đương vẫn khớp. Thiếu cửa sổ vẫn giữ kết quả số đếm của
+  từng đèn nhưng không xác lập được kỳ chung của cả đội. Thiếu đèn thì hiện rõ,
+  không đánh dấu cả đội đạt. Không lấy trung bình các trung vị. Khác bộ kiểm
+  thử thì không có xu hướng cải thiện;
   có thể đổi build trong cùng cohort kiểm thử đã cố định. Cohort phải khóa
   ngưỡng và quy tắc chấm. Xu hướng dùng thời điểm khác gần nhất trước đó.
   Nếu thời điểm so sánh có dữ kiện xung đột, không tính xu hướng và không chọn
