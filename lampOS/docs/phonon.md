@@ -90,6 +90,11 @@ comes.
 - **Not English:** with the lamp in another language, the voice journals
   that Phonon is chosen but speaks English only, and uses the lamp's one
   voice.
+- **Another script:** a reply's sentence with any letter of another script
+  (a name in Chinese, Japanese, Korean, Cyrillic and so on) is never asked
+  of Phonon: the lamp's one voice says it, with no notice and no wait for
+  Phonon's turn, and the next sentence asks Phonon again. Say lines follow
+  the same rule (below).
 - Phonon is never "near" and never at another address. While Phonon
   speaks, the lamp's one voice is not warmed: neither its connection as a
   line begins (`LAMP_SECOND_SPEECH_WARM`) nor its socket as an answer
@@ -276,6 +281,8 @@ it tests the voice's path as the app would use it.
   services the worker builds (`worker::services`) said by Phonon with the
   lamp's voice neither asked nor warmed
   (`a_reply_from_the_services_the_worker_builds_is_said_by_phonon_when_chosen`);
+  a reply's piece in another script said by the lamp's voice
+  (`a_reply_piece_in_another_script_is_the_lamps_voice_never_phonons`);
   the speech cache's say lines and fixed lines said by Phonon, the lamp's
   voice for a line it can't say, never the voice preview
   (`say/tts_cache.rs`: `a_say_line_and_a_fixed_line_are_said_by_phonon_while_it_is_chosen`,

@@ -1133,6 +1133,15 @@ impl Voice {
             // cache's line, P2), leaves the lamp's one voice its whole
             // START_WITHIN for the piece.
             Self::Phonon(phonon, lamps) => {
+                // Phonon's model speaks English only: a piece with a letter
+                // of another script is the lamp's one voice's, as a say line
+                // is (Fifth's P3 2 on #8768's pull request), with no notice
+                // and no wait for Phonon's turn.
+                if crate::not_speech::in_another_script(text) {
+                    return tokio::time::timeout(START_WITHIN, Box::pin(lamps.first(text, turn)))
+                        .await
+                        .unwrap_or(Err(net::Error::Timeout("speech's first sound")));
+                }
                 let said = match tokio::time::timeout(PHONON_TURN_WITHIN, phonon.turn()).await {
                     Ok(held) => {
                         tokio::time::timeout(PHONON_START_WITHIN, phonon.speak_in_turn(text, held))
@@ -2848,6 +2857,48 @@ pub(crate) mod tests {
             "{waited:?}"
         );
         assert_eq!(texts(&lamps_asked), ["Second sentence."]);
+    }
+
+    /// Fifth's P3 2 on #8768's pull request: Phonon's model speaks English
+    /// only, and the say path keeps a line in another script from it, but a
+    /// reply's piece with a name in another script went to Phonon. Such a
+    /// piece is the lamp's one voice's, Phonon never asked; the next English
+    /// piece is Phonon's again.
+    #[tokio::test]
+    async fn a_reply_piece_in_another_script_is_the_lamps_voice_never_phonons() {
+        let (folder, asked) = phonon_service(vec![3, 4]).await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(
+                folder.socket(),
+                lamp_msgs::phonon::voice("Freya").unwrap(),
+            )),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        assert_eq!(
+            spoken(in_one_voice(
+                voice.clone(),
+                "Message from 李明.".into(),
+                turn_of(8768)
+            ))
+            .await,
+            Ok(vec![10, 12]),
+            "said in the lamp's voice"
+        );
+        assert_eq!(texts(&lamps_asked), ["Message from 李明."]);
+        assert!(asked.lock().unwrap().is_empty(), "Phonon never asked");
+        assert_eq!(
+            spoken(in_one_voice(voice, "Hello there.".into(), turn_of(8768))).await,
+            Ok(vec![3, 4])
+        );
+        assert_eq!(asked.lock().unwrap().len(), 1);
     }
 
     /// #8754: with no service (not ready yet, stopped, crashed), a sentence
