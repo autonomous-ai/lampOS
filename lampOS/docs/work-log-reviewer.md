@@ -1,5 +1,13 @@
 # Reviewer work log
 
+## 2026-11-29 — scorecard source read and completed host gates
+
+- [#9011 HOLD](https://github.com/autonomous-ai/lampOS/pull/9011#issuecomment-7255028298) at `3bcdf95f04aeb238fa69a716578aa9e695e3d78e`: three reproduced P2s remain in load ordering and fleet-window comparability; a P3 accepts inherited metric names. Prior-timestamp ambiguity and rejected-JSON diagnostics are fixed. All six Node suites and 16 syntax checks passed at `4101defc87`; the four-file alias follow-up passed its focused importer/alias and syntax gates, with the other 22 files hash-identical. Synthetic 7,000-record UI scripting: 317.0 ms first render, 20.6 ms maximum scope change; browser QA unavailable. All 118 evidence files are hashed and verified; no real data was read.
+- #8996 retains HOLD after the complete local gates: tasks 1,254 passed / one failed / four ignored; gateway 80 passed / five ignored; voice 8,674 passed / 18 failed / 31 ignored. All fmt/strict Clippy gates passed. Eighteen isolated voice rechecks yielded two passes and 16 failures; failing source files match the merge base. The original and isolated results remain separate; no flake waiver is inferred. The same published comment carries terminal counts and hosted failure limits; the 115-file evidence archive is sealed.
+- #9006 retains HOLD after the complete local gates: body 962/0/1, eyes 516/0/5, msgs 321/0/0, voice 8,682/16/31 and exporter 625/1/0 (passed/failed/ignored). All fmt/strict Clippy gates passed. The new caller-admission regression failed in both full and isolated runs at different assertions; no single cause is claimed. One embedded child failure is excluded from aggregate totals. The same published comment carries the final results; the 69-file evidence archive is sealed.
+
+No product source change, device access, merge or train. The two updater suites continue separately; their final results will update the existing review records.
+
 ## 2026-11-29 — sensor-team review batch
 
 - [#8997 READ-OK](https://github.com/autonomous-ai/lampOS/pull/8997#issuecomment-7253414597) at `0717ea9df1ab145e97e7a07b01dd884592457ad9` lifts my earlier trailing-cell HOLD. The corrected conservative export refuses the original unsafe case and the independent midpoint/boundary probes; all 1,188 unsafe samples in the synthetic cross-check are refused. Body: 955 passed, one ignored; fmt and strict Clippy pass. This does not recreate a full CAD map or establish physical clearance.
