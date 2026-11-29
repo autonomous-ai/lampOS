@@ -23897,6 +23897,84 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Sixth's P3 (a) on #9026: app facts too many to list whole (past
+    /// [`APP_FACT_PAGES`]) never make a known person's forget about their
+    /// own kept thing "too much": it goes, the app facts are not looked
+    /// through, and the answer says so.
+    #[test]
+    fn app_facts_past_their_pages_leave_a_forget_about_its_kept_thing() {
+        const OWNER: &str = "p-0123456789abcdef";
+        let socket = std::env::temp_dir().join(format!(
+            "lamp-remember-app-facts-cut-{}.sock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let served = std::thread::spawn(move || {
+            let mut asked: Vec<Value> = vec![];
+            loop {
+                let until = Instant::now() + Duration::from_millis(500);
+                let mut stream = loop {
+                    match listener.accept() {
+                        Ok((stream, _)) => break stream,
+                        Err(_) if Instant::now() < until => {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(_) => return asked,
+                    }
+                };
+                stream.set_nonblocking(false).unwrap();
+                let mut line = String::new();
+                BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                let line: Value = serde_json::from_str(&line).unwrap();
+                let answer = match line["op"].as_str() {
+                    // Every page full: the listing never ends.
+                    Some("kept") if line["app_facts"] == true => {
+                        let said = "z".repeat(270);
+                        let entries: Vec<Value> = (0..60u64)
+                            .map(|n| {
+                                json!({"id": 1_000 - n, "at_unix_ms": 1, "source": "app:gym-coach",
+                                       "text": format!("Noted by the app Gym Coach, 22 Nov: \"{said}\"")})
+                            })
+                            .collect();
+                        json!({"ok": true, "entries": entries})
+                    }
+                    Some("kept") => json!({"ok": true, "entries": [
+                        {"id": 5, "at_unix_ms": 1, "text": "My umbrella is the blue one."},
+                    ]}),
+                    Some("forget") => json!({"ok": true, "removed": 1}),
+                    _ => json!({"ok": true, "removed": 0}),
+                };
+                let _ = stream.write_all(format!("{answer}\n").as_bytes());
+                asked.push(line);
+            }
+        });
+        let client = DaysClient::new(socket.clone()).unwrap();
+        client.forget_about.store(true, Ordering::Release);
+        let (told, answered) = client.run_at(
+            &call(FORGET, json!({"about": "my umbrella"})),
+            FIRST_READ,
+            NOW,
+            Some(&EAST),
+            Some(OWNER),
+        );
+        let asked = served.join().unwrap();
+        assert!(answered, "{told}");
+        assert_eq!(told["forgotten"], true, "{told}");
+        assert_eq!(told["count"], 1, "{told}");
+        assert!(told["app_facts_note"].is_string(), "{told}");
+        assert!(
+            asked
+                .iter()
+                .any(|line| line["op"] == "forget" && line["id"] == 5),
+            "{asked:?}"
+        );
+        let _ = std::fs::remove_file(socket);
+    }
+
     /// The services' forgets a forget about `about` by `speaker` sent the
     /// memory, private room `room`, the owner's typed name "Owner Example"
     /// (the first owner id) and their face kept as "Owner" (the second).
