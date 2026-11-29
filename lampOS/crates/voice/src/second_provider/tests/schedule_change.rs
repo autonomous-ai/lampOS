@@ -700,6 +700,130 @@ fn a_set_held_after_a_move_leaves_nothing_missing() {
     assert!(said_lines.is_empty(), "{said_lines:?}");
 }
 
+/// Reviewer-three's P2 on #9003 at `8805147ee3` (its probes' shape): "Actually,
+/// make both ten." changes two timers, or a reminder and a timer, in one
+/// request. The first change completes (a cancel and its set, or a move),
+/// then the second timer's cancel runs and the Policy holds its new one. The
+/// second timer is gone with nothing in its place, so the lamp says so: an
+/// earlier completed change never hides it.
+fn a_later_cancel_with_its_set_held_says_so(first_moves: bool) {
+    let _one = crate::provider_worker::tests::one_thread();
+    let heard = "Actually, make both ten.";
+    let (first, first_after) = if first_moves {
+        (
+            json!({"text": "stretch", "time": "16:00", "repeat": "daily"}),
+            json!({"text": "stretch", "time": "16:30", "repeat": "daily"}),
+        )
+    } else {
+        (
+            json!({"text": "first timer", "seconds": 300}),
+            json!({"text": "first timer", "seconds": 600}),
+        )
+    };
+    let schedule = Schedule::holding(&[
+        (7, first),
+        (9, json!({"text": "second timer", "seconds": 300})),
+    ]);
+    let mut rounds = if first_moves {
+        vec![calling(vec![call(
+            "move_first",
+            lamp_actions::schedule::MOVE,
+            json!({"id": 7, "time": "16:30"}),
+        )])]
+    } else {
+        vec![
+            calling(vec![call(
+                "cancel_first",
+                "cancel_reminder",
+                json!({"id": 7}),
+            )]),
+            calling(vec![call("set_first", "set_timer", first_after.clone())]),
+        ]
+    };
+    rounds.extend([
+        calling(vec![call(
+            "cancel_second",
+            "cancel_reminder",
+            json!({"id": 9}),
+        )]),
+        calling(vec![call(
+            "set_second",
+            "set_timer",
+            json!({"text": "second timer", "seconds": 600}),
+        )]),
+        saying("Done."),
+    ]);
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(heard.to_owned())].into()),
+        chats: Mutex::new(rounds.into()),
+        ..Script::default()
+    });
+    let held = rule(heard, false);
+    assert!(held.lock().unwrap().holds_call(1, "set_timer"));
+    // The Policy lets the first timer's set run and holds the second's.
+    let put = Arc::new(Mutex::new(Vec::new()));
+    let gate_put = put.clone();
+    let sets_seen = Arc::new(AtomicUsize::new(0));
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        schedule.runner(),
+        Arc::new(Instant::now),
+    )
+    .announcing(false)
+    .answering_short(true)
+    .saying_at_once(true)
+    .checking_action_claims(true)
+    .checking_worded_claims(true)
+    .holding_calls(Arc::new(move |request, name| {
+        held.lock().is_ok_and(|rule| rule.holds_call(request, name))
+    }))
+    .holding_for_the_policy(Arc::new(move |_, name| {
+        gate_put.lock().unwrap().push(name.clone());
+        let holds = name == "set_timer"
+            && sets_seen.fetch_add(1, Ordering::Relaxed) >= usize::from(!first_moves);
+        Box::pin(async move { if holds { Policed::Held } else { Policed::Run } })
+    }));
+    let labels = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            engine.submit(start(1));
+            engine.submit(audio(1, 1));
+            engine.submit(end(1));
+            turn(&mut engine).await
+        });
+    let ran = if first_moves {
+        vec![lamp_actions::schedule::MOVE, "cancel_reminder"]
+    } else {
+        vec!["cancel_reminder", "set_timer", "cancel_reminder"]
+    };
+    assert_eq!(schedule.ran(), ran);
+    assert_eq!(schedule.kept(), [first_after], "the second timer is gone");
+    assert_eq!(put.lock().unwrap().len(), ran.len() + 1);
+    assert_eq!(script.asked.lock().unwrap().len(), ran.len() + 1);
+    let said_lines: Vec<String> = labels
+        .into_iter()
+        .filter(|label| label.starts_with("said:"))
+        .collect();
+    assert_eq!(
+        said_lines,
+        said(&[CANCELLED_NOT_SET]),
+        "the second cancel has no replacement; an earlier completed change must not hide it"
+    );
+}
+
+#[test]
+fn an_earlier_set_never_hides_a_later_cancels_missing_set() {
+    a_later_cancel_with_its_set_held_says_so(false);
+}
+
+#[test]
+fn an_earlier_move_never_hides_a_later_cancels_missing_set() {
+    a_later_cancel_with_its_set_held_says_so(true);
+}
+
 /// #8840's two wins stay: "Actually, cancel that.", said right after the
 /// lamp set a reminder, cancels it, and a move said back to the lamp moves
 /// the reminder whole, its words and repeat kept.
