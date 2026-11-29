@@ -93,6 +93,18 @@ pixels, YuNet 0.85, front within 15 degrees, sides 15–40 degrees, and closer
 size at least 1.4 times the seated anchor. All are frozen trial settings. No
 threshold fitting is allowed on these trial outcomes.
 
+First confirmed the trial lamp's actual `camera open, 1280 by 960` journal on
+29 November and retained the 48-native-pixel floor. YuNet's 320-by-256 canvas
+contains a 320-by-240 image at that mode: 48 native equals 12 working pixels.
+Record the actual open mode and the two `required-face size` journal lines:
+the first accepted `Seat` and `Closer` native eye separations, original capture
+times and decoded frame dimensions. These are local numeric measurements, not
+physical distance estimates. The earlier 14–21 working-pixel desk observation
+maps to 56–84 native pixels, but has no recorded distance. Measure the actual
+seat distance separately during the attended run; do not label it 0.8 m from
+pixel counts alone. If a phase never accepts an anchor, retain that missing
+measurement and its failure reason rather than inventing a size.
+
 ## Timing and limits
 
 Record first use and warm observations separately, with exact start/end events:

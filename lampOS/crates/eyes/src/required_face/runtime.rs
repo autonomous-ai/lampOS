@@ -61,6 +61,15 @@ pub enum Event {
     StagedTrialCue,
 }
 
+/// Two local size records per attempt, from accepted anchors only. No identity,
+/// descriptor, image pixels or inferred physical distance is recorded.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SizeObservation {
+    distance: Distance,
+    native_eye_pixels: f32,
+    captured_at_us: u64,
+}
+
 pub struct Session {
     binding: Binding,
     step: Step,
@@ -75,6 +84,7 @@ pub struct Session {
     collector: Option<Collector>,
     verification_bank: Option<Vec<UnitPrint>>,
     seat_eye_pixels: Option<f32>,
+    pending_sizes: [Option<SizeObservation>; 2],
     stage_anchors: usize,
     camera: Option<Camera>,
     candidate: Option<Candidate>,
@@ -104,6 +114,7 @@ impl Session {
             collector: None,
             verification_bank: None,
             seat_eye_pixels: None,
+            pending_sizes: [None; 2],
             stage_anchors: 0,
             camera: None,
             candidate: None,
@@ -282,7 +293,12 @@ impl Session {
             let _ = collector.cancel(self.binding);
         }
         self.verification_bank = None;
+        self.pending_sizes = [None; 2];
         self.step = Step::Cancelled;
+    }
+
+    fn take_size_observations(&mut self) -> [Option<SizeObservation>; 2] {
+        std::mem::take(&mut self.pending_sizes)
     }
 
     pub fn tick(&mut self, now_us: u64) -> Option<Event> {
@@ -501,6 +517,18 @@ impl Session {
                 }
                 if self.seat_eye_pixels.is_none() {
                     self.seat_eye_pixels = Some(geometry.native_eye_pixels);
+                    self.pending_sizes[0] = Some(SizeObservation {
+                        distance: Distance::Seat,
+                        native_eye_pixels: geometry.native_eye_pixels,
+                        captured_at_us: capture.at_us,
+                    });
+                }
+                if self.step == Step::Closer && self.stage_anchors == 0 {
+                    self.pending_sizes[1] = Some(SizeObservation {
+                        distance: Distance::Closer,
+                        native_eye_pixels: geometry.native_eye_pixels,
+                        captured_at_us: capture.at_us,
+                    });
                 }
                 self.stage_anchors += 1;
                 self.last_progress_us = current.now_us;
@@ -1329,6 +1357,19 @@ impl Runtime {
             ) {
                 eprintln!("lamp-eyes: required-face {event:?}");
             }
+            for size in session.take_size_observations().into_iter().flatten() {
+                // Geometry already qualified this same decoded native frame.
+                if let Some(native) = native {
+                    eprintln!(
+                        "lamp-eyes: required-face size stage={:?} native_eye_pixels={:.3} capture_us={} native={}x{}",
+                        size.distance,
+                        size.native_eye_pixels,
+                        size.captured_at_us,
+                        native.width,
+                        native.height,
+                    );
+                }
+            }
             if let Some(staged) = session.take_staged() {
                 self.pending_commit = Some(staged);
             }
@@ -2035,6 +2076,61 @@ mod tests {
                 .anchors,
             3
         );
+    }
+
+    #[test]
+    fn size_records_use_first_accepted_seat_and_closer_captures_once() {
+        let mut s = session(9);
+        let print = unit(1.0);
+        finish(&mut s, Cue::Notice, 1000);
+        s.begin(binding(), 1001);
+        offer(&mut s, 1, Yaw::Front, 55.0, None);
+        assert_eq!(s.take_size_observations(), [None; 2]);
+        offer(&mut s, 2, Yaw::Front, 56.0, Some(&print));
+        assert_eq!(
+            s.take_size_observations(),
+            [
+                Some(SizeObservation {
+                    distance: Distance::Seat,
+                    native_eye_pixels: 56.0,
+                    captured_at_us: 1_000_000,
+                }),
+                None,
+            ]
+        );
+        assert_eq!(s.take_size_observations(), [None; 2]);
+        offer(&mut s, 3, Yaw::Front, 57.0, Some(&print));
+        assert_eq!(s.take_size_observations(), [None; 2]);
+        // An unacknowledged closer cue, side pose and insufficient size must
+        // not become the measured closer anchor in the journal.
+        offer(&mut s, 4, Yaw::Front, 80.0, Some(&print));
+        assert_eq!(s.take_size_observations(), [None; 2]);
+        finish(&mut s, Cue::Closer, 2_000_010);
+        offer(&mut s, 5, Yaw::Left, 100.0, Some(&print));
+        offer(&mut s, 6, Yaw::Front, 78.0, Some(&print));
+        assert_eq!(s.take_size_observations(), [None; 2]);
+        offer(&mut s, 7, Yaw::Front, 80.0, Some(&print));
+        assert_eq!(
+            s.take_size_observations(),
+            [
+                None,
+                Some(SizeObservation {
+                    distance: Distance::Closer,
+                    native_eye_pixels: 80.0,
+                    captured_at_us: 3_500_000,
+                }),
+            ]
+        );
+        offer(&mut s, 8, Yaw::Front, 81.0, Some(&print));
+        assert_eq!(s.take_size_observations(), [None; 2]);
+    }
+
+    #[test]
+    fn cancellation_discards_undrained_size_records() {
+        let (mut s, _) = through_anchors(9);
+        assert!(s.pending_sizes.iter().all(Option::is_some));
+        s.cancel();
+        assert_eq!(s.take_size_observations(), [None; 2]);
     }
 
     #[test]
