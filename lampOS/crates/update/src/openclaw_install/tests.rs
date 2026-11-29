@@ -2968,6 +2968,163 @@ fn an_unknown_selection_never_overrides_a_late_hermes_start_or_selection() {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterDeselection {
+    Unknown,
+    RollbackWhileUnknown,
+    OpenclawAgain,
+}
+
+fn check_post_stop_deselection(case: AfterDeselection) {
+    let lamp = earlier_openclaw();
+    let runs = Runs::new(&lamp);
+    assert!(cutover::listening(&mut runs.runner()));
+    let hermes_seen = Cell::new(false);
+    let unknown_seen = Cell::new(false);
+    let openclaw_chosen_again = Cell::new(false);
+    let mut forced_failure = false;
+    let mut starts = Vec::new();
+    let mut inner = runs.runner();
+    let mut run = |argv: &[String]| {
+        if gateway_job(argv, "start")
+            || gateway_job(argv, "restart")
+            || gateway_job(argv, "try-restart")
+        {
+            starts.push(if holds(lamp.root(), LOCKFILE_AT, LOCKFILE) {
+                "candidate"
+            } else {
+                "previous"
+            });
+            if case == AfterDeselection::OpenclawAgain {
+                assert!(
+                    openclaw_chosen_again.get(),
+                    "start before OpenClaw was chosen again"
+                );
+            }
+        }
+        let reply = inner(argv)?;
+        if case == AfterDeselection::RollbackWhileUnknown
+            && !forced_failure
+            && gateway_job(argv, "reset-failed")
+        {
+            assert!(hermes_seen.get() && unknown_seen.get());
+            assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+            assert!(starts.is_empty() && !runs.running.get());
+            forced_failure = true;
+            return Err("candidate reset failed before its first start".into());
+        }
+        Ok(reply)
+    };
+    let result = install_for_selection(&lamp, &mut run, &mut || {
+        if !runs.lines().contains(&format!("systemctl stop {UNIT}")) {
+            return said_is("openclaw");
+        }
+        if !hermes_seen.replace(true) {
+            assert!(
+                !runs.running.get(),
+                "Hermes is selected after the updater's stop"
+            );
+            return said_is("hermes");
+        }
+        if !unknown_seen.replace(true) || case != AfterDeselection::OpenclawAgain {
+            return None;
+        }
+        openclaw_chosen_again.set(true);
+        said_is("openclaw")
+    });
+    assert!(hermes_seen.get() && unknown_seen.get());
+    if case == AfterDeselection::RollbackWhileUnknown {
+        assert!(forced_failure);
+        assert_eq!(result.error.as_deref(), Some("gateway"));
+        check_earlier_tree(&lamp);
+    } else {
+        assert_eq!(result.install, "installed");
+        assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+    }
+    let expected: &[&str] = if case == AfterDeselection::OpenclawAgain {
+        &["candidate"]
+    } else {
+        &[]
+    };
+    assert_eq!(starts, expected, "{case:?}: {:?}", gateway_starts(&runs));
+    assert_eq!(runs.running.get(), case == AfterDeselection::OpenclawAgain);
+    if case == AfterDeselection::OpenclawAgain {
+        assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        let start = runs.position(&format!("systemctl start {UNIT}"));
+        assert!(
+            runs.lines()[start + 1..]
+                .iter()
+                .any(|line| line.starts_with("ss -Hltn"))
+        );
+    }
+}
+
+#[test]
+fn post_stop_deselection_prevents_an_unknown_candidate_start() {
+    check_post_stop_deselection(AfterDeselection::Unknown);
+}
+
+#[test]
+fn post_stop_deselection_prevents_an_unknown_rollback_start() {
+    check_post_stop_deselection(AfterDeselection::RollbackWhileUnknown);
+}
+
+#[test]
+fn post_stop_deselection_allows_one_start_after_a_fresh_openclaw_selection() {
+    check_post_stop_deselection(AfterDeselection::OpenclawAgain);
+}
+
+#[test]
+fn post_stop_deselection_during_first_readiness_check_leaves_the_candidate_with_the_keeper() {
+    let lamp = earlier_openclaw();
+    let mut previous = lamp.said().unwrap();
+    previous.exec_allowlist = true;
+    write(&lamp.records(), previous);
+    let runs = Runs::new(&lamp);
+    assert!(cutover::listening(&mut runs.runner()));
+    let start = format!("systemctl start {UNIT}");
+    let mut deselected_at = None;
+    let result = install_for_selection(&lamp, &mut runs.runner(), &mut || {
+        let calls = runs.lines();
+        if !calls.contains(&start) {
+            return said_is("openclaw");
+        }
+        if deselected_at.is_none() {
+            assert_eq!(calls.last(), Some(&start));
+            assert!(runs.running.get() && holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+            // The keeper follows Hermes as soon as verification reads the change.
+            runs.running.set(false);
+            deselected_at = Some(calls.len());
+            return said_is("hermes");
+        }
+        None
+    });
+    let calls = runs.lines();
+    let after = &calls[deselected_at.expect("verification saw Hermes")..];
+    let probes = after
+        .iter()
+        .filter(|call| call.starts_with("systemctl is-active") || call.starts_with("ss -Hltn"))
+        .count();
+    let allowlist_calls = after
+        .iter()
+        .filter(|call| call.contains(" approvals allowlist "))
+        .count();
+    let starts = gateway_starts(&runs);
+    assert_eq!(
+        (
+            result.install.as_str(),
+            holds(lamp.root(), LOCKFILE_AT, LOCKFILE),
+            starts.len(),
+            probes,
+            allowlist_calls
+        ),
+        ("installed", true, 1, 0, 0),
+        "install, candidate live, start jobs, service probes, allow-list commands"
+    );
+    assert_eq!(starts, [start]);
+    assert!(result.exec_allowlist && !runs.running.get());
+}
+
 #[test]
 fn a_failed_switch_restores_the_previous_tree_before_restarting_the_selected_gateway() {
     for failure in ["stop", "listen", "interrupted config check"] {

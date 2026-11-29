@@ -2666,6 +2666,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      existing state and gateway token stay in its home. The installer
      writes the entry points, asks lamp-tasks to merge its configuration
      and releases the switch lock before starting the selected gateway.
+     An unanswered selection before the stop leaves a running gateway
+     serving. If lamp-tasks confirmed OpenClaw immediately before the
+     installer stopped it, a missing reply afterward can resume that
+     service. Once the installer sees another agent selected, it requires
+     a fresh affirmative answer to start OpenClaw, including on rollback.
+     If the selection changes away during startup, the keeper takes over.
+     The installer skips later listener and allow-list checks for that start.
      After the directory exchanges the installer syncs both parent
      directories. If activation or startup returns an error, it restores the previous
      runtime and wrapper scripts when available. If it already asked
