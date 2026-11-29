@@ -324,6 +324,7 @@ both_engines!(
     a_stop_during_an_unresolved_send_aborts_the_run_it_started,
     a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
     a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
+    a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
 );
 
 pub(crate) struct Started {
@@ -1375,15 +1376,17 @@ struct Gate(Arc<(Mutex<(bool, bool)>, Condvar)>);
 impl Gate {
     fn hook(&self) -> OnSend {
         let gate = self.clone();
-        Box::new(move |_| {
-            let (lock, changed) = &*gate.0;
-            let mut state = lock.lock().unwrap();
-            state.0 = true;
-            changed.notify_all();
-            while !state.1 {
-                state = changed.wait(state).unwrap();
-            }
-        })
+        Box::new(move |_| gate.hold())
+    }
+    /// Tells it entered, then waits for [`Gate::open`].
+    fn hold(&self) {
+        let (lock, changed) = &*self.0;
+        let mut state = lock.lock().unwrap();
+        state.0 = true;
+        changed.notify_all();
+        while !state.1 {
+            state = changed.wait(state).unwrap();
+        }
     }
     fn entered(&self) -> bool {
         self.0.0.lock().unwrap().0
@@ -1522,24 +1525,58 @@ fn a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset(engine: Engi
     assert!(lamp.fake.aborted().is_empty());
 }
 
-/// The independent read's P2 on #8996, through the real Hermes adapter and
-/// its scripted API server: the server takes the run but its reply comes
-/// after the client's timeout, so the adapter never follows the run
-/// (`running()` is empty) and keeps only its `Idempotency-Key`. A stop
-/// meanwhile never says `stopped` while that run goes on: the turn is sent
-/// again with the same key, the server answers with the run it took (no
-/// second run), and that run is stopped there, the person's stop.
-#[test]
-fn a_stop_after_a_hermes_send_timed_out_stops_the_run_the_server_took() {
+/// The Reviewer's P2 1 on #8996: the pump picks a queued turn, lets the
+/// turns go, and a stop comes before its hand-over. That stop answers
+/// `stopped` (nothing has reached the gateway), so the hand-over must not
+/// send it: nothing sent after the stop, nothing aborted.
+fn a_stop_between_the_pumps_pick_and_its_send_never_sends_it(engine: Engine) {
+    let lamp = started(Fake::of(engine));
+    until("ready", || lamp.direct.is_ready());
+    let gate = Gate::default();
+    {
+        let gate = gate.clone();
+        *lamp.direct.picked.lock().unwrap() = Some(Box::new(move |_| gate.hold()));
+    }
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Plan my trip")),
+    );
+    until("picked", || gate.entered());
+    let said = lamp.direct.stop(&agent, Duration::from_secs(2));
+    gate.open();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(said, Stop::Stopped);
+    let sent_after_stop = lamp.fake.state().sent.len();
+    assert_eq!(sent_after_stop, 0, "sent after the stop");
+    assert!(lamp.fake.running().is_empty(), "no run open");
+    assert!(lamp.fake.aborted().is_empty());
+    let seen = lamp.direct.observe(&agent).unwrap();
+    assert_eq!(
+        (seen.state.as_str(), seen.answer.as_str()),
+        ("stopped", STOPPED_BY_PERSON)
+    );
+}
+
+/// A direct Hermes session on the real adapter and its scripted API server,
+/// its client's bounds `call_timeout` and `settle`: the session, its pump's
+/// stop flag, and the server.
+fn hermes_direct(
+    call_timeout: Duration,
+    settle: Duration,
+) -> (
+    Arc<Direct>,
+    Arc<AtomicBool>,
+    lamp_agent_gateway::hermes::fake::Fake,
+) {
     use lamp_agent_gateway::hermes::{self, fake::Fake as Server};
     let server = Server::start();
     let session = hermes::Session::new(hermes::Config {
         url: server.url(),
         key_path: server.key_path(),
         state_path: Some(server.state_path()),
-        call_timeout: Duration::from_millis(500),
+        call_timeout,
         stream_idle: Duration::from_secs(2),
-        settle: Duration::from_secs(2),
+        settle,
         poll: Duration::from_millis(50),
         recheck: Duration::from_millis(200),
         ..hermes::Config::default()
@@ -1554,32 +1591,103 @@ fn a_stop_after_a_hermes_send_timed_out_stops_the_run_the_server_took() {
     direct.set_lamp_machine(Box::new(|| Some(MACHINE.to_owned())));
     direct.start().unwrap();
     until("ready", || direct.is_ready());
-    server.knobs(|k| k.runs_delay = Duration::from_secs(3));
-    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
-    server.wait_req("POST", "/v1/runs", 1, Duration::from_secs(5));
-    let said = direct.stop(&agent, Duration::from_secs(10));
-    stop.store(true, Ordering::Release);
-    assert_eq!(said, Stop::Stopped);
-    let runs = server.run_ids();
-    assert_eq!(runs.len(), 1, "never a second run");
-    let posts: Vec<_> = server
+    (direct, stop, server)
+}
+
+/// The `POST /v1/runs` the server read (not its runs' `/stop`s).
+fn runs_posted(server: &lamp_agent_gateway::hermes::fake::Fake) -> Vec<String> {
+    server
         .reqs("POST", "/v1/runs")
         .into_iter()
         .filter(|post| post.path == "/v1/runs")
-        .collect();
-    assert_eq!(posts.len(), 2, "sent again once, to learn its run");
+        .filter_map(|post| post.header("idempotency-key").map(str::to_owned))
+        .collect()
+}
+
+/// The Reviewer's P2 2 on #8996, through the real Hermes adapter: the first
+/// `POST /v1/runs` is held, then its connection closed before the server
+/// took any run or key; the person stops meanwhile. A second POST with the
+/// same key would start the run they stopped (idempotency stops a second
+/// run, not a first), so none is sent: the stop is `unconfirmed` (the
+/// adapter has no lookup that never creates one), and the turn is not
+/// ended `stopped`.
+#[test]
+fn a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(3), Duration::from_secs(2));
+    server.knobs(|k| k.runs_lost_after = Duration::from_millis(500));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    server.wait_req("POST", "/v1/runs", 1, Duration::from_secs(5));
+    let said = direct.stop(&agent, Duration::from_secs(4));
+    std::thread::sleep(Duration::from_millis(300));
+    let posts = runs_posted(&server);
+    let runs_after_stop = server.run_ids();
+    let local = direct.observe(&agent).unwrap().state;
+    stop.store(true, Ordering::Release);
+    assert_eq!(posts.len(), 1, "never sent again: {posts:?}");
+    assert!(runs_after_stop.is_empty(), "{runs_after_stop:?}");
+    assert_eq!(said, Stop::Unconfirmed);
+    assert_eq!(local, "working");
+    // Asked again: still unconfirmed, at once, and nothing sent.
+    let again = Instant::now();
     assert_eq!(
-        posts[0].header("idempotency-key"),
-        posts[1].header("idempotency-key")
+        direct.stop(&agent, Duration::from_secs(4)),
+        Stop::Unconfirmed
     );
-    assert_eq!(
-        server
-            .reqs("POST", &format!("/v1/runs/{}/stop", runs[0]))
-            .len(),
-        1,
-        "the run the server took is stopped there"
-    );
-    assert!(direct.stopped_by_person(&agent));
+    assert!(again.elapsed() < Duration::from_secs(1));
+    assert_eq!(runs_posted(&server).len(), 1);
+}
+
+/// The control of the case above, through the real Hermes adapter: the
+/// server took the run, but its reply came after the client's bound, so the
+/// adapter follows no run of it and keeps only its key. Never sent again to
+/// learn its run (that same send would start one had it never arrived):
+/// `unconfirmed`, one POST, one run on the server, and the turn left at
+/// work, never `stopped` while that run goes on.
+#[test]
+fn a_stop_after_a_hermes_send_timed_out_is_unconfirmed_and_never_sent_again() {
+    let (direct, stop, server) = hermes_direct(Duration::from_millis(500), Duration::from_secs(2));
+    server.knobs(|k| k.runs_delay = Duration::from_secs(3));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    server.wait_req("POST", "/v1/runs", 1, Duration::from_secs(5));
+    let said = direct.stop(&agent, Duration::from_secs(4));
+    let local = direct.observe(&agent).unwrap().state;
+    stop.store(true, Ordering::Release);
+    assert_eq!(said, Stop::Unconfirmed);
+    assert_eq!(runs_posted(&server).len(), 1, "never sent again");
+    assert_eq!(server.run_ids().len(), 1, "the run the server took");
+    assert_eq!(local, "working");
+    assert!(!direct.stopped_by_person(&agent));
+}
+
+/// The Reviewer's P2 3 on #8996, through the real Hermes adapter: the
+/// server takes the stop but never ends the run (`stopping`). The first
+/// stop is `unconfirmed`, the turn is left at work (never `stopped`), a
+/// second stop asks the server again (another attempt, never
+/// `not_running`), and the run's later `cancelled` is still read: the
+/// person's stop.
+#[test]
+fn a_hermes_stop_never_confirmed_can_be_asked_again() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(2), Duration::from_millis(500));
+    let agent = joined(direct.spoken_launch(&launch(EngineKind::Hermes, "Plan my trip")));
+    until("handed over", || {
+        direct.observe(&agent).unwrap().state == "working" && server.run_ids().len() == 1
+    });
+    let run = server.run_ids()[0].clone();
+    server.knobs(|k| k.stop_ignored = true);
+    let first = direct.stop(&agent, Duration::from_secs(1));
+    let local_state = direct.observe(&agent).unwrap().state;
+    let retry = direct.stop(&agent, Duration::from_secs(1));
+    let stops = server.reqs("POST", &format!("/v1/runs/{run}/stop")).len();
+    assert_eq!(first, Stop::Unconfirmed);
+    assert_ne!(retry, Stop::NotRunning, "a retry is another attempt");
+    assert_eq!(retry, Stop::Unconfirmed);
+    assert_ne!(local_state, "stopped");
+    assert_eq!(direct.observe(&agent).unwrap().state, "working");
+    assert_eq!(stops, 2, "the retry asks the server again");
+    server.push(&run, "run.cancelled", serde_json::json!({}));
+    until("stopped", || direct.stopped_by_person(&agent));
+    stop.store(true, Ordering::Release);
+    assert_eq!(direct.observe(&agent).unwrap().answer, STOPPED_BY_PERSON);
 }
 
 /// The run ends on its own just as the stop comes: its own end is the one

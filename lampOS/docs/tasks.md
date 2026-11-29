@@ -6989,7 +6989,7 @@ The reply is the usual `ok` envelope with
 | `stop` | When | What happened |
 |---|---|---|
 | `stopped` | A direct task (the lamp's own OpenClaw or Hermes, this section) at work, or still safely queued in the direct session | Aborted on its gateway (OpenClaw's `chat.abort`, Hermes's `POST /v1/runs/{id}/stop`) and the engine confirmed it: the run ended aborted (`Outcome::Aborted { confirmed: true }`). One still safely queued here (no send under way, none that may have reached the gateway) is dropped and never sent. The task ends `stopped` |
-| `unconfirmed` | The abort was sent, and no confirmed end came within `direct::STOP_CONFIRM_MOST` (30 s); or the adapter ended the run with no end from its engine (`Outcome::Aborted { confirmed: false }`) | Without a confirmed end nothing is marked: the task stays as its engine says (still at work, or whatever it reports later). Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. An adapter's own end ends the task `stopped` with no `stopped_by_person` (below) |
+| `unconfirmed` | The abort was sent, and no confirmed end came within `direct::STOP_CONFIRM_MOST` (30 s); or the gateway may have the turn and no run of it is known to abort (below); or the adapter gave up following the run with no end from its engine (`Outcome::Aborted { confirmed: false }`) | Without a confirmed end nothing is marked: the task stays at work (`working`, never `stopped`), its run still followed, and a later stop tries again. Journal: `tasks: <id>: the person's stop was sent; no confirmation in <s> s, left to its engine`. Only an adapter that gave up following ends the task, `stopped` with no `stopped_by_person` (below) |
 | `not_started` | Prepared, or queued for its hand-over | Dropped as `cancel` drops it (`cancelled`), never handed over; the same request again gets the same answer |
 | `remote` | Harness has it on another computer (a paired computer, or a dispatch to one still being created) | Nothing is sent: the lamp cannot stop it from here |
 | `cannot_stop` | The lamp's own agent with no direct session owning its work (its direct switch off, a named session, which goes to Harness and never the direct path, or its direct run gone here, pruned or from before a restart), and no end read; or still being created | Nothing is sent: the lamp cannot stop it, and it is never said to be on a computer or finished. A missing direct entry alone is never an end (the Reviewer's P2 6 on #8996) |
@@ -7011,40 +7011,64 @@ A later stop whose abort the gateway refuses never takes that back: once one
 stop's abort was taken (`stop_taken`), the turn's end stays the person's
 (the Reviewer's P3 on #8996).
 
-**Confirmed or only abandoned.** An adapter says whether its engine itself
-ended an aborted run: `Outcome::Aborted { confirmed }`. OpenClaw closes a run
-aborted only on its gateway's word (`confirmed: true`). Hermes's abort is a
-`POST /v1/runs/{id}/stop` and a settle (`hermes::Config::settle`, 30 s): its
-`run.cancelled`, a status `cancelled`, or the run gone from the server
-(`404`) is confirmed; a settle that passes while the server still says
-`stopping`, or a reset's local end, is abandoned (`confirmed: false`): the
-run may still go on there. A person's stop of a run its adapter only
-abandoned answers `unconfirmed`, and the turn ends `direct::End::Aborted`:
-state `stopped` with no `stopped_by_person`, so its news is told as any
-stopped task's, never as the person's confirmed stop (the Reviewer's P2 2 on
-#8996).
+**Confirmed, not yet, or abandoned.** An adapter says whether its engine
+itself ended an aborted run: `Outcome::Aborted { confirmed }`. OpenClaw closes
+a run aborted only on its gateway's word (`confirmed: true`). Hermes's abort
+is a `POST /v1/runs/{id}/stop` and a settle (`hermes::Config::settle`, 30 s):
+its `run.cancelled`, a status `cancelled`, or the run gone from the server
+(`404`) is confirmed. A settle that passes while the server still says
+`stopping` is no end at all: the run stays open and followed, so its later
+end (cancelled, answered or failed) is still read, and a later abort asks
+the server again (the Reviewer's P2 3 on #8996). The stop answers
+`unconfirmed` and the turn stays at work (`working`), so a second stop is
+another attempt, never `not_running`, and the voice's news of it is told.
+Only a reset's local end is abandoned (`confirmed: false`): the adapter
+stops following the run, which may still go on there. A person's stop of a
+run its adapter abandoned answers `unconfirmed`, and the turn ends
+`direct::End::Aborted`: state `stopped` with no `stopped_by_person`, so its
+news is told as any stopped task's, never as the person's confirmed stop
+(the Reviewer's P2 2 on #8996).
 
 **A stop while the turn is being handed over.** A turn is safely queued
 only while no `send` of it is under way (`sending`) and no earlier send may
 have reached the gateway (`maybe_taken`: a send that timed out or whose link
 broke). A stop of one that is not safely queued never drops it unseen (the
 Reviewer's P2 3 on #8996): it is marked the person's (`stop_asked`) and the
-pump settles it. A send under way that then starts a run: that run is
-aborted for the stop. A send that failed maybe taken: the next hand-over
-(`Direct::hand_over_stopped`) takes the run the session follows for it
-(`AgentSession::running`), else sends the turn again, which the adapter
-sends with the first send's own key (Hermes's `Idempotency-Key`, OpenClaw's
-`idempotencyKey`), so the gateway answers with the run it took, never a
-second, and that run is aborted at once. A real adapter follows only runs
-whose send was answered, so `running()` alone misses a run whose reply timed
-out. That send failing again is tried again (up to `direct::SEND_TRIES_MOST`
-sends), then the turn ends `direct::End::Aborted` (`unconfirmed`, its news
-told), never `stopped`. A send the gateway was not up for, or refused, with
-no earlier send it may have taken: ended `stopped` at once. The kept session
-is never reset for a stopped turn's refused sends. The stop waits for that
-within its own bound: a confirmed abort is `stopped`; past the bound it is
-`unconfirmed`, and the abort that lands later still ends the turn the
-person's.
+pump settles it, and never sends it again. A send under way that then
+starts a run: that run is aborted for the stop. A send that failed maybe
+taken: the next hand-over (`Direct::hand_over_stopped`) takes the run the
+session follows for it (`AgentSession::running`) and aborts it. OpenClaw
+registers each run under its own key (`idempotencyKey`) before the send, so
+one whose reply timed out is followed and aborted by that key
+(`chat.abort`, which never starts a run). Hermes follows only runs whose
+`POST /v1/runs` was answered and has no lookup by its `Idempotency-Key` that
+never creates one: a second POST with that key would start the very run the
+person stopped had the first never reached the server (idempotency stops a
+second run, not a first; the Reviewer's P2 2 on #8996). So no run followed
+after a send that may have been taken leaves the stop unresolved
+(`Run::unresolved_since`): nothing is sent, the stop answers `unconfirmed`,
+the turn reads `working` (neither queued nor ended), and a stop asked again
+answers `unconfirmed` at once. Past the stuck limit (`STUCK_AFTER`, 5 min)
+with no word of a run it ends `direct::End::Aborted` (`stopped` with no
+`stopped_by_person`, its news told). A send the gateway was not up for, or
+refused, with no earlier send it may have taken: ended `stopped` at once.
+The kept session is never reset for a stopped turn's refused sends. The
+stop waits for that within its own bound: a confirmed abort is `stopped`;
+past the bound it is `unconfirmed`, and the abort that lands later still
+ends the turn the person's.
+
+**A stop between the pump's pick and its send.** The pump picks the next
+queued turn under the turns' lock, lets it go, then hands it over. The hand-
+over claims the turn (`sending`) under the same lock as its check that the
+turn is still queued and not ended, so a stop in between that dropped it and
+answered `stopped` is never followed by a send, and a stop after the claim
+waits for the send as above (the Reviewer's P2 1 on #8996).
+
+**A stop's abort goes before the pump's next wait.** The pump holds the
+session through each wait slice and takes it again a moment later; the
+session's lock is not fair, so a stop's abort could wait behind it for
+seconds (ARM64 CI on #8996: 5 s). A stop's abort waiting for the session
+(`stops_waiting`) is let in before the pump's next wait (at most 1 s).
 
 The store answers at once that the task
 is the direct session's (`stopping`, never seen by the voice); the service's
@@ -7104,13 +7128,16 @@ a_late_confirmation_after_a_stop_that_timed_out_is_the_persons,
 a_stop_its_adapter_only_abandoned_is_unconfirmed,
 a_stop_during_an_unresolved_send_aborts_the_run_it_started,
 a_refused_second_stop_keeps_the_first_stops_abort_the_persons,
-a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset}` (each for
+a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
+a_stop_between_the_pumps_pick_and_its_send_never_sends_it}` (each for
 OpenClaw and Hermes), and
-`direct::tests::a_stop_after_a_hermes_send_timed_out_stops_the_run_the_server_took`
+`direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
+a_stop_after_a_hermes_send_timed_out_is_unconfirmed_and_never_sent_again,
+a_hermes_stop_never_confirmed_can_be_asked_again}`
 (the real Hermes adapter against its scripted server, `hermes::fake`, which
 lamp-tasks' tests reach through `lamp-agent-gateway`'s `test-fake` feature);
 `lamp-agent-gateway`'s
-`hermes::tests::{abort_stops_the_run, abort_ends_the_run_here_when_its_stop_never_lands}`;
+`hermes::tests::{abort_stops_the_run, an_abort_whose_stop_never_lands_keeps_following_the_run}`;
 `engine::tests::{a_stop_before_the_task_began_is_not_started,
 a_stop_of_a_harness_task_is_remote_and_of_an_ended_one_not_running,
 a_stop_of_a_running_direct_task_is_stopped_by_the_person,
@@ -8963,11 +8990,13 @@ unchanged: it drops that task, and the model is not called.
   No line names an agent, an engine or a code.
 - **Task news stays quiet.** A task that ends `stopped_by_person` (as the
   observation's `code`, `reason` or last words, or the dispatch's `code`)
-  is never told as stopped or failed, and never retold. So is a task this
-  voice asked to stop that then ended `stopped`, and its hand-over's failure
-  (`task_stop::ended_quietly`, `hand_over_ended_quietly`). If such work
-  failed anyway (an `unconfirmed` stop that never landed), the failure is
-  told as any failure; if it finished anyway, it is told as done. The task
+  is never told as stopped or failed, and never retold
+  (`task_stop::ended_quietly`). So is the hand-over's failure of a task this
+  voice asked to stop (`hand_over_ended_quietly`). A task this voice asked
+  to stop that ended `stopped` with no `stopped_by_person` (its stop never
+  confirmed) is told as stopped (the Reviewer's P2 3 on #8996); if it
+  failed anyway, the failure is told as any failure; if it finished anyway,
+  it is told as done. The task
   is kept as asked to stop before the stop is sent, so the tasks part can
   never write it stopped while the answer is still awaited and have the
   news tell it. It is let go again when the answer says nothing was stopped

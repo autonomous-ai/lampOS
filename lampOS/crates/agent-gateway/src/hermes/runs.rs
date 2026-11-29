@@ -32,8 +32,8 @@ enum Closed {
     /// The server said so: `run.cancelled`, status `cancelled`, or no
     /// such run any more.
     Aborted,
-    /// Ended here with no end from the server (a settle that passed while
-    /// it still said `stopping`, a reset): it may still run there.
+    /// Ended here with no end from the server (a reset that stopped
+    /// following it): it may still run there.
     Abandoned,
 }
 

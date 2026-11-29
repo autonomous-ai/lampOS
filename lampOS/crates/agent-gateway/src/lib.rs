@@ -132,8 +132,9 @@ pub enum Outcome {
         /// Whether the engine itself said the run ended (OpenClaw's
         /// `aborted`, Hermes's `cancelled` or a run the server no longer
         /// has). `false`: the adapter stopped following it with no such
-        /// word (Hermes's settle passed while the server still said
-        /// `stopping`), so the run may still be going there.
+        /// word (Hermes's session replaced under it), so the run may still
+        /// be going there. An abort not yet confirmed is no outcome at
+        /// all: the run stays open and followed.
         confirmed: bool,
     },
 }

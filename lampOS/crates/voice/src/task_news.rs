@@ -6324,8 +6324,9 @@ mod tests {
 
     /// A stop this voice asked for and never saw confirmed (kept by
     /// `task_stop`), then the task really failed: end to end through
-    /// `read_once`, that failure is told; the same kept task that ended
-    /// stopped stays quiet.
+    /// `read_once`, that failure is told; and so is the same kept task that
+    /// ended stopped with no `stopped_by_person` (the Reviewer's P2 3 on
+    /// #8996).
     #[test]
     fn stop_news_tells_a_failure_after_an_unconfirmed_stop() {
         let root =
@@ -6363,7 +6364,11 @@ mod tests {
         });
         let news = read_once(&socket, &now(), &BTreeSet::new(), &BTreeSet::new());
         let keys: Vec<&str> = news.iter().map(|news| news.key.as_str()).collect();
-        assert_eq!(keys, ["s-news-unconfirmed:6:6"], "{news:?}");
+        assert_eq!(
+            keys,
+            ["s-news-unconfirmed:6:6", "s-news-unconfirmed:7:7"],
+            "{news:?}"
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

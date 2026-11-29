@@ -24,7 +24,7 @@
 //! Work the person stopped ends with `stopped_by_person`. Its stop line
 //! was said already, so the task news never tells it as stopped, and never
 //! again ([`ended_quietly`], [`hand_over_ended_quietly`]). Work whose stop
-//! was never confirmed and that then failed is told as a failure. The
+//! was never confirmed and that then failed, or ended `stopped`, is told. The
 //! task is kept as stopped here before its stop is sent, so its end is never
 //! told in the window before the answer ([`keep_stopped`]), and let go again
 //! if the answer says no stop happened ([`kept_as_asked`]).
@@ -795,15 +795,16 @@ fn says_stopped_by_person(value: &Value) -> bool {
 }
 
 /// Whether the settled look `data` at task `id` of `store` is the end of
-/// a stop the person asked for: news never tells it, or again. That is a
-/// task ended `stopped_by_person`, or one this voice asked to stop that
-/// ended `stopped`. Work the voice asked to stop that failed anyway (its
-/// stop unconfirmed) is told as a failure, and work that finished anyway
-/// as done.
-pub fn ended_quietly(store: &str, id: u64, data: &Value) -> bool {
-    // Only a stop: a stop never confirmed may not have landed, and a task
-    // that then failed for its own reasons is told as any failure.
-    says_stopped_by_person(data) || (data["state"] == "stopped" && stopped_here(store, id))
+/// a stop the person asked for: news never tells it, or again. That is
+/// only a task ended `stopped_by_person`, the tasks part's word that the
+/// person's stop ended it. Work the voice asked to stop that ended
+/// `stopped` without it (its stop never confirmed, the Reviewer's P2 3 on
+/// #8996) is told as stopped, work that failed anyway as a failure, and
+/// work that finished anyway as done. `store` and `id` are kept for the
+/// callers' shape; the voice's own mark ([`keep_stopped`]) never hides an
+/// end.
+pub fn ended_quietly(_store: &str, _id: u64, data: &Value) -> bool {
+    says_stopped_by_person(data)
 }
 
 /// Whether the hand-over of list `item` of `store` ended because the
@@ -1029,11 +1030,7 @@ mod tests {
         assert_eq!(sent[2]["guard"]["store_id"], "s-stop");
         assert_eq!(sent[2]["guard"]["revision"], 4);
         // Its end is never news.
-        assert!(ended_quietly(
-            "s-stop",
-            9,
-            &json!({"state":"stopped","answer":""})
-        ));
+        assert!(stopped_here("s-stop", 9));
         std::fs::remove_dir_all(&directory).unwrap();
 
         let directory = std::env::temp_dir().join(format!("task-stop-none-{}", std::process::id()));
@@ -1134,8 +1131,10 @@ mod tests {
         assert!(ended_quietly("s1", 41, &by_reason));
         let ordinary = json!({"state":"stopped","answer":"I could not reach the repository."});
         assert!(!ended_quietly("s1", 42, &ordinary));
+        // Asked to stop here, but ended `stopped` with no word that the
+        // person's stop did it (its stop unconfirmed): told.
         keep_stopped("s1", 43);
-        assert!(ended_quietly("s1", 43, &ordinary));
+        assert!(!ended_quietly("s1", 43, &ordinary));
         assert!(!ended_quietly("s2", 43, &ordinary));
         assert!(!ended_quietly(
             "s1",
@@ -1153,17 +1152,25 @@ mod tests {
     }
 
     /// A stop the engine never confirmed, then the task really failed: that
-    /// failure is told as any failure, never dropped. Only a task that ended
-    /// stopped stays quiet; one that finished is told as done.
+    /// failure is told as any failure, never dropped; one that finished is
+    /// told as done; and one that ended `stopped` with no
+    /// `stopped_by_person` (the Reviewer's P2 3 on #8996: its stop never
+    /// confirmed) is told as stopped. Only the person's confirmed stop
+    /// stays quiet.
     #[test]
     fn stop_a_failure_after_an_unconfirmed_stop_is_told() {
         keep_stopped("s-unconfirmed", 44);
         let failed = json!({"state":"failed","answer":"I could not reach the repository."});
         assert!(!ended_quietly("s-unconfirmed", 44, &failed));
-        assert!(ended_quietly(
+        assert!(!ended_quietly(
             "s-unconfirmed",
             44,
             &json!({"state":"stopped","answer":""})
+        ));
+        assert!(ended_quietly(
+            "s-unconfirmed",
+            44,
+            &json!({"state":"stopped","answer":STOPPED_BY_PERSON})
         ));
         assert!(!ended_quietly(
             "s-unconfirmed",
@@ -1568,8 +1575,7 @@ mod tests {
             assert!(started.elapsed() < Duration::from_secs(3), "no stop sent");
             std::thread::sleep(Duration::from_millis(10));
         }
-        let stopped = json!({"state":"stopped","answer":""});
-        assert!(ended_quietly("s-one-flight", 7, &stopped), "kept before");
+        assert!(stopped_here("s-one-flight", 7), "kept before");
         let again = Instant::now();
         let (answered, ok) = run(&here, &json!({}), 9, Duration::from_secs(5));
         assert!(ok, "{answered}");
@@ -1632,11 +1638,7 @@ mod tests {
                 let next = answered["next"].as_str().unwrap();
                 assert!(!next.contains(STOP_UNCONFIRMED_LINE), "{outcome}: {next}");
             }
-            assert_eq!(
-                ended_quietly(&store, 7, &json!({"state":"stopped","answer":""})),
-                kept,
-                "{outcome}"
-            );
+            assert_eq!(stopped_here(&store, 7), kept, "{outcome}");
             std::fs::remove_dir_all(&directory).unwrap();
         }
     }
@@ -1787,11 +1789,7 @@ mod tests {
         assert!(took < Duration::from_millis(3_100), "{took:?}");
         assert!(took >= Duration::from_millis(2_900), "{took:?}");
         // Kept as asked: the stop was sent and is read on.
-        assert!(ended_quietly(
-            "s-budget",
-            7,
-            &json!({"state":"stopped","answer":""})
-        ));
+        assert!(stopped_here("s-budget", 7));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
@@ -1819,11 +1817,7 @@ mod tests {
         assert!(next.contains(STOP_COULD_NOT_LINE), "{next}");
         assert!(!next.contains(STOP_UNCONFIRMED_LINE), "{next}");
         assert!(started.elapsed() < Duration::from_millis(500));
-        assert!(!ended_quietly(
-            "s-unsent",
-            7,
-            &json!({"state":"stopped","answer":""})
-        ));
+        assert!(!stopped_here("s-unsent", 7));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
@@ -1862,11 +1856,7 @@ mod tests {
         assert!(next.contains(STOP_UNSURE_LINE), "{next}");
         assert!(!next.contains(STOP_UNCONFIRMED_LINE), "{next}");
         assert!(took < Duration::from_millis(3_100), "{took:?}");
-        assert!(ended_quietly(
-            "s-slow-connect",
-            7,
-            &json!({"state":"stopped","answer":""})
-        ));
+        assert!(stopped_here("s-slow-connect", 7));
         std::fs::remove_dir_all(&directory).unwrap();
     }
 }

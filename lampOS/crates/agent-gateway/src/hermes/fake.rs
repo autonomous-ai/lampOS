@@ -29,6 +29,10 @@ pub struct Knobs {
     pub missing_feature: Option<&'static str>,
     /// `POST /v1/runs` takes the run, then holds its reply this long.
     pub runs_delay: Duration,
+    /// The next `POST /v1/runs` is held this long, then its connection
+    /// closed before any run or idempotency key is taken: a hand-over that
+    /// never reached the server. Once; the next POST is served.
+    pub runs_lost_after: Duration,
     /// `POST /v1/runs` answers this status (an error) instead.
     pub runs_status: Option<u16>,
     /// `/stop` answers `stopping` and the run goes on.
@@ -571,10 +575,19 @@ fn serve(inner: &Inner, mut stream: TcpStream, generation: u64) {
 }
 
 fn post_run(inner: &Inner, stream: &mut TcpStream, req: &Rec) {
-    let (forced, delay) = {
-        let st = inner.lock();
-        (st.knobs.runs_status, st.knobs.runs_delay)
+    let (forced, delay, lost_after) = {
+        let mut st = inner.lock();
+        (
+            st.knobs.runs_status,
+            st.knobs.runs_delay,
+            std::mem::take(&mut st.knobs.runs_lost_after),
+        )
     };
+    if !lost_after.is_zero() {
+        std::thread::sleep(lost_after);
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+        return;
+    }
     if let Some(code) = forced {
         return reply(stream, code, &error("forced", "forced by the test"), &[]);
     }
