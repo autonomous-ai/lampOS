@@ -60,7 +60,8 @@ playback timestamps where available, and these checkpoints:
    The resulting identity remains stable without a name.
 2. The ring blank completes before the face notice. No ordinary ring/light
    output occurs during the face phase, including a ring worker restart.
-   Privacy and stop still work.
+   Privacy and stop still work. The GPIO privacy worker refuses the internal
+   `RingHold` command; only the ring worker issues `RingHeld` receipts.
 3. Notice, closer and the one combined turn sentence finish wholly before their
    respective anchors count. Closer is at most once per attempt. Slow progress
    may get the approved patience line; it cannot become success by timeout.
