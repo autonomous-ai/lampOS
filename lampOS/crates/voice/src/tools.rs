@@ -9021,6 +9021,17 @@ mod tests {
         listing_after: Duration,
         forget: fn(&Value) -> Value,
     ) -> std::thread::JoinHandle<Vec<Value>> {
+        agreed_memory_slow(socket, listing_after, Duration::ZERO, forget)
+    }
+
+    /// [`agreed_memory`], its `exchanges_forget` answered after
+    /// `exchanges_after`.
+    fn agreed_memory_slow(
+        socket: &std::path::Path,
+        listing_after: Duration,
+        exchanges_after: Duration,
+        forget: fn(&Value) -> Value,
+    ) -> std::thread::JoinHandle<Vec<Value>> {
         let _ = std::fs::remove_file(socket);
         let listener = UnixListener::bind(socket).unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -9055,6 +9066,10 @@ mod tests {
                         ]})
                     }
                     Some("kept") => json!({"ok": true, "entries": []}),
+                    Some("exchanges_forget") => {
+                        std::thread::sleep(exchanges_after);
+                        json!({"ok": true, "removed": 0})
+                    }
                     _ => json!({"ok": true, "removed": 0}),
                 };
                 let _ = stream.write_all(format!("{answer}\n").as_bytes());
@@ -9227,6 +9242,53 @@ mod tests {
             !asked
                 .iter()
                 .any(|line| line["op"] == "forget" && line["id"] != 3),
+            "{asked:?}"
+        );
+        // Sixth's P2 on #9026: the exchanges forget is asked before the
+        // slow listing, which never spends its time.
+        assert_eq!(asked[1]["op"], json!("exchanges_forget"), "{asked:?}");
+        assert!(told.get("history").is_none(), "{told}");
+        std::fs::remove_file(socket).unwrap();
+    }
+
+    /// Sixth's P2 on #9026: the agreed forget's exchanges forget asked and
+    /// not answered in time leaves `history` not reached, as the
+    /// several-face forget about says, never a plain "forgotten".
+    #[test]
+    fn an_unanswered_exchanges_forget_after_the_agreed_forget_is_not_reached() {
+        let Some(socket) = agreed_days_child(
+            "an_unanswered_exchanges_forget_after_the_agreed_forget_is_not_reached",
+        ) else {
+            return;
+        };
+        let served = agreed_memory_slow(
+            &socket,
+            Duration::ZERO,
+            ASK_DEADLINE + Duration::from_millis(200),
+            |_| json!({"ok": true, "removed": 1}),
+        );
+        let owner = agreed_lease(9_026_100, "gym coach");
+        let lease = owner.lease();
+        let settings = Settings {
+            memory: Some(socket.clone()),
+            ..Default::default()
+        };
+        let call = ToolCall {
+            id: "a9026".into(),
+            name: crate::remember::FORGET.into(),
+            args: json!({"source_id": 3, "about": "gym coach"}),
+        };
+        let told = answer_scoped(&settings, &call, 9_026_100, false, &lease);
+        let asked = served.join().unwrap();
+        assert_eq!(told["forgotten"], true, "{told}");
+        assert_eq!(
+            told["history"],
+            json!(crate::remember::HISTORY_NOT_REACHED),
+            "{told}"
+        );
+        assert!(told["history_note"].is_string(), "{told}");
+        assert!(
+            asked.iter().any(|line| line["op"] == "exchanges_forget"),
             "{asked:?}"
         );
         std::fs::remove_file(socket).unwrap();
