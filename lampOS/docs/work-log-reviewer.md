@@ -1,5 +1,13 @@
 # Reviewer work log
 
+## 2026-11-29 — setup evaluation catalog review
+
+- [#9014 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9014#issuecomment-7256110609) at `c00ecbfb613ea04897392eb9af28398d94c2cd30`, limited to the four-file catalog/test/docs follow-up. Its complete tree `31637ca246947d35c0eb97c15dbe4388638f6c08` and patch match tested `9f6b7c1d77` after the rebase onto integrated #9011.
+- All 1,745 existing KR definitions, targets and old reviews remain unchanged. The 16 new draft cases attach to 38 KRs; ten parent/current evaluations differ only in added case metadata. The 21 source citations at `2c1447d3a` support the stated setup/face contracts. Proposed physical, privacy, recovery and holdout cases remain expectations; no software receipt becomes measured quality. This does not approve #9013's runtime or an installed trial.
+- Six Node suites and 16 syntax checks passed (16 measurement, 10 UI, 30 OKR groups), plus independent invariance, source-hash and diff checks. Node VM scripting measured 255.4 ms first render / 20.5 ms maximum scope change, excluding browser I/O/layout/paint and device latency. At the 19:50 GMT+7 cutoff, new-head ARM64 build/release and Linux Clippy passed; ARM64 tests remained running. Prior same-tree native passes are recorded separately.
+
+The published body was read back exactly. Evidence is retained and hashed under `/private/tmp/reviewer-9014-current-evidence-20261129/`. Draft/no-merge/no-train remains; no product edit, collection, deployment or device action. Only this own review log was committed/pushed.
+
 ## 2026-11-29 — corrected scorecard and terminal updater records
 
 - [#9011 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9011#issuecomment-7255243014) at `d277a7b70345b9958d365052c1d8d8dc8cdec35a` lifts my prior HOLD. The original three P2 counterexamples and the inherited-metric P3 are fixed. Six Node suites, 16 syntax checks, independent original-counterexample/error-order controls and diff-check pass; all 26 source files match the clean checkout. UI scripting: 259.7 ms first render / 21.4 ms maximum repeated scope change, excluding browser I/O/layout/paint. Browser/collector/device and hosted release gates remain outside this source approval. The corrected-head 42-file archive and original 118-file archive are retained and hashed.
