@@ -58,8 +58,10 @@ The optional dashboard supplies inventory and existing projected evidence. The
 CLI writes only `data/local/dashboard.json`, atomically with mode `0600`. Both
 inputs and the merged result are limited to 24 MiB. It performs no network or
 SSH operations. Re-importing an identical measurement is idempotent; conflicting
-facts under the same metric/lamp/ID reject the entire import. CLI diagnostics
-never echo rejected file contents or private paths, including malformed JSON. The previous file
+facts under the same metric/lamp/ID reject the entire import. Import-refusal diagnostics
+never echo rejected file contents or private paths, including malformed JSON.
+Invoking the CLI through a filesystem alias performs the same validation and
+returns the same failure status. The previous file
 is left intact. See [DATA_FORMAT.md](DATA_FORMAT.md) for the closed contract.
 
 Only numeric/enum projections may enter the measurement reader. Producers must

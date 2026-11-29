@@ -35,6 +35,8 @@ try {
   const isolatedOutput=path.join(isolated,'data/local/dashboard.json');fs.mkdirSync(path.dirname(isolatedOutput),{recursive:true});
   const sentinel='{"synthetic_sentinel":true}\n';fs.writeFileSync(isolatedOutput,sentinel);
   const canary='PRIVATE_CANARY';
+  const cli=path.join(isolated,'import_measurements.mjs'),alias=path.join(isolated,'import-alias.mjs');
+  fs.symlinkSync(cli,alias);
   const prototypeBase=JSON.parse(JSON.stringify(base));Object.defineProperty(prototypeBase,'__proto__',{value:{private:canary},enumerable:true});
   for(const [label,measurementText,dashboardText] of [
     ['malformed measurements',canary,JSON.stringify(base)],
@@ -44,10 +46,12 @@ try {
   ]) {
     const measurementFile=path.join(directory,'cli-measurements.json'),dashboardFile=path.join(directory,'cli-dashboard.json');
     fs.writeFileSync(measurementFile,measurementText);fs.writeFileSync(dashboardFile,dashboardText);
-    const run=spawnSync(process.execPath,[path.join(isolated,'import_measurements.mjs'),measurementFile,dashboardFile],{encoding:'utf8',timeout:15000,maxBuffer:65536});
-    assert.equal(run.status,1,label);assert.ok(!run.error,label);
-    assert.ok(!(run.stdout+run.stderr).includes('PRIVATE_'),`${label} echoed rejected input`);
-    assert.equal(fs.readFileSync(isolatedOutput,'utf8'),sentinel,`${label} changed the output`);
+    for(const entry of [cli,alias]) {
+      const run=spawnSync(process.execPath,[entry,measurementFile,dashboardFile],{encoding:'utf8',timeout:15000,maxBuffer:65536});
+      assert.equal(run.status,1,label);assert.ok(!run.error,label);
+      assert.ok(!(run.stdout+run.stderr).includes('PRIVATE_'),`${label} echoed rejected input`);
+      assert.equal(fs.readFileSync(isolatedOutput,'utf8'),sentinel,`${label} changed the output`);
+    }
   }
   console.log('PASS atomic local import, exact deduplication, conflicting facts, private fields, permissions and prototype guards');
   console.log('PASS actual CLI malformed measurement/dashboard and forbidden-field diagnostics contain no rejected content');
