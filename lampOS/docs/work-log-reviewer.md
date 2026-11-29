@@ -1,5 +1,12 @@
 # Reviewer work log
 
+## 2026-11-29 — setup trial exit-note preflight HOLD
+
+- [#9013 kit-only HOLD](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7259033730) at `0bc0d7355a9f9e8d8b8a8ba457119c9d81c2430d`, for First's 23:27 assignment. P2: the legacy ExecStopPost property omits the effective privilege prefix, while systemctl cat reads disk. A loaded `-` hook with corrected on-disk `-+` text passes preflight and reaches the first stop with unreviewed flags. Complete loaded flags and reload-needed state are never queried. Requested an effective-flags check, fail-closed unknowns and per-service stale-prefix regression.
+- Both shell syntax checks, diff-check and all 50 generated cases pass. An independent exact-kit probe reproduces wrong acceptance for Eyes, Cloud and Voice; the approved control also applies/restores. All four fixtures restore. These are mocked-service results, not native systemd or device execution. The three-file amendment leaves runtime crates unchanged; this read does not approve the whole setup-walk runtime.
+
+Published HOLD read back exactly; Team Lead notified by Harness doorbell. Exact source, primary documentation references, logs and 4,287 retained fixture files plus one symlink are covered by README/hash manifests in `/private/tmp/reviewer-9013-exit-note-evidence-20261129/`. No raw data deleted, product edit, device access, merge or train. Only this own reviewer log is committed/pushed.
+
 ## 2026-11-29 — updater ROW placement restated
 
 - [#9008 READ-OK / next gate install as ROW](https://github.com/autonomous-ai/lampOS/pull/9008#issuecomment-7257851688), at First's c7257613679 request, on unchanged `09018b87da51e02f4bc34b23adb072e84bbf3809`. The next fixed-SEQ gate installs B over 16605, unattended, ending with an active gateway; installation failure blocks promotion. Recovery/repeat-install, physical privacy/cgroups and the fixed-SEQ verdict remain qualification items. Exit-to-start compares with the matching 14 min 49 s baseline; authenticated RPC interruption and probe resolution remain separate.
