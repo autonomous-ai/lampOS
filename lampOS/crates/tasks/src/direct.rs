@@ -1844,9 +1844,10 @@ impl Direct {
     /// The pump's hand-over of a turn the person stopped while it was not
     /// safely queued (its send under way then, or maybe taken): never sent
     /// again. The gateway's run for it (`turn`'s task), when the session
-    /// follows one (OpenClaw registers each run under its own key before
-    /// the send, so one whose reply timed out is followed too), is aborted
-    /// for their stop. None followed and no send that may have been taken:
+    /// knows one ([`AgentSession::known`], ended or not: OpenClaw registers
+    /// each run under its own key before the send, so one whose reply timed
+    /// out is known too), is aborted for their stop, or, already ended,
+    /// kept with its own end. None followed and no send that may have been taken:
     /// nothing runs it, and it ends [`End::Stopped`]. None followed after a
     /// send that may have been taken (Hermes keeps only that send's
     /// `Idempotency-Key`, and has no lookup by it that never creates a
@@ -1859,18 +1860,34 @@ impl Direct {
             .lock()
             .find(agent)
             .is_some_and(|entry| entry.maybe_taken);
-        let run = self
-            .session()
-            .running()
-            .into_iter()
-            .find(|progress| progress.task_id == task)
-            .map(|progress| progress.run);
+        // Its run as the session knows it, ended or not (the Reviewer's
+        // P2 2 at fd437915c4: an OpenClaw run whose answer came before this
+        // is no longer `running()`), never sent for: one already ended is
+        // only adopted, and the pump reads that end (an answer told, an
+        // abort the person's stop).
+        let (run, ended) = {
+            let mut session = self.session();
+            let run = session.known(task);
+            let ended = run
+                .as_ref()
+                .is_some_and(|run| session.wait(run, Duration::ZERO).is_ok());
+            (run, ended)
+        };
         let mut inner = self.lock();
         let Some(entry) = inner.find_mut(agent) else {
             return;
         };
         entry.sending = false;
         match run {
+            Some(run) if ended => {
+                entry.run = Some(run.clone());
+                drop(inner);
+                self.changed.notify_all();
+                eprintln!(
+                    "tasks: {task}: the gateway's run {} for it had already ended; its end is kept",
+                    run.0
+                );
+            }
             Some(run) => {
                 entry.run = Some(run.clone());
                 drop(inner);

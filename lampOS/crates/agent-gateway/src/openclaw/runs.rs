@@ -419,6 +419,15 @@ impl Runs {
         Some(run.p.clone())
     }
 
+    /// The newest run kept for `task_id`, ended or not.
+    pub(crate) fn known(&self, task_id: &str) -> Option<RunId> {
+        self.list
+            .iter()
+            .rev()
+            .find(|r| r.p.task_id == task_id)
+            .map(|r| r.id.clone())
+    }
+
     pub(crate) fn running(&self) -> Vec<Progress> {
         self.list
             .iter()

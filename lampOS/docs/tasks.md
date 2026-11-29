@@ -7038,7 +7038,11 @@ Reviewer's P2 3 on #8996): it is marked the person's (`stop_asked`) and the
 pump settles it, and never sends it again. A send under way that then
 starts a run: that run is aborted for the stop. A send that failed maybe
 taken: the next hand-over (`Direct::hand_over_stopped`) takes the run the
-session follows for it (`AgentSession::running`) and aborts it. OpenClaw
+session knows for it (`AgentSession::known`, ended or not, a lookup that
+never sends) and aborts it. One whose end the session already has (an
+OpenClaw answer that came on its event link first, no longer `running`) is
+only adopted and keeps that end: an answer is told, an abort is the
+person's stop (the Reviewer's P2 2 at fd437915c4). OpenClaw
 registers each run under its own key (`idempotencyKey`) before the send, so
 one whose reply timed out is followed and aborted by that key
 (`chat.abort`, which never starts a run). Hermes follows only runs whose
@@ -7151,7 +7155,8 @@ OpenClaw and Hermes), and
 `direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
 a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again,
 a_hermes_stop_never_confirmed_can_be_asked_again,
-an_unresolved_hermes_stop_that_expires_never_says_the_work_ended}`
+an_unresolved_hermes_stop_that_expires_never_says_the_work_ended,
+a_stopped_turn_whose_run_already_ended_keeps_that_end}`
 (the real Hermes adapter against its scripted server, `hermes::fake`, which
 lamp-tasks' tests reach through `lamp-agent-gateway`'s `test-fake` feature);
 `lamp-agent-gateway`'s

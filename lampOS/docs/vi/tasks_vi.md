@@ -3875,7 +3875,11 @@ người dùng (`stop_asked`) và pump xử lý nó, không bao giờ gửi lạ
 đang diễn ra mà sau đó bắt đầu một lần chạy: lần chạy đó bị hủy cho lần dừng.
 Lần gửi thất bại mà có thể đã được nhận: lần giao tiếp theo
 (`Direct::hand_over_stopped`) lấy lần chạy mà phiên đang theo dõi cho nó
-(`AgentSession::running`) và hủy nó. OpenClaw đăng ký mỗi lần chạy dưới khóa
+(`AgentSession::known`, đã kết thúc hay chưa, một lần tra không bao giờ gửi) và
+hủy nó. Lần chạy mà phiên đã có kết thúc (một câu trả lời OpenClaw tới qua
+event link trước, không còn trong `running`) chỉ được nhận lại và giữ kết thúc
+đó: câu trả lời được kể, lần hủy là lần dừng của người dùng (P2 2 của Reviewer
+tại fd437915c4). OpenClaw đăng ký mỗi lần chạy dưới khóa
 riêng của nó (`idempotencyKey`) trước khi gửi, nên lần chạy có câu trả lời hết
 giờ vẫn được theo dõi và bị hủy bằng khóa đó (`chat.abort`, không bao giờ bắt
 đầu lần chạy nào). Hermes chỉ theo dõi lần chạy mà `POST /v1/runs` đã được trả
@@ -3997,7 +4001,8 @@ OpenClaw và Hermes), và
 `direct::tests::{a_stop_after_a_hermes_send_lost_before_the_server_took_it_sends_nothing_again,
 a_stop_after_a_hermes_send_timed_out_is_unresolved_and_never_sent_again,
 a_hermes_stop_never_confirmed_can_be_asked_again,
-an_unresolved_hermes_stop_that_expires_never_says_the_work_ended}`
+an_unresolved_hermes_stop_that_expires_never_says_the_work_ended,
+a_stopped_turn_whose_run_already_ended_keeps_that_end}`
 (adapter Hermes thật với server giả lập của nó, `hermes::fake`, mà kiểm thử của
 lamp-tasks dùng qua feature `test-fake` của `lamp-agent-gateway`);
 `hermes::tests::{abort_stops_the_run,

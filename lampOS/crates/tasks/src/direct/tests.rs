@@ -214,6 +214,13 @@ impl AgentSession for Fake {
             .map(|(progress, _)| progress.clone())
             .collect()
     }
+    fn known(&self, task_id: &str) -> Option<RunId> {
+        self.state()
+            .runs
+            .values()
+            .find(|(progress, _)| progress.task_id == task_id)
+            .map(|(progress, _)| progress.run.clone())
+    }
     fn abort(&mut self, run: &RunId) -> Result<(), Error> {
         let mut state = self.state();
         state.aborted.push(run.clone());
@@ -334,6 +341,7 @@ both_engines!(
     a_stop_during_a_send_the_gateway_refuses_ends_it_without_a_reset,
     a_stop_between_the_pumps_pick_and_its_send_never_sends_it,
     a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session,
+    a_stopped_turn_whose_run_already_ended_keeps_that_end,
 );
 
 pub(crate) struct Started {
@@ -1633,6 +1641,66 @@ fn a_stop_left_unresolved_holds_the_next_turn_and_never_resets_the_session(engin
         lamp.direct.observe(&agent).unwrap().answer,
         STOPPED_BY_PERSON
     );
+}
+
+/// The Reviewer's P2 2 at fd437915c4: a stop while the send is under way,
+/// the send taken and its reply timed out, and the run's end (here its
+/// answer, then an abort) already known to the session before the pump
+/// settles the stop, so `running()` no longer lists it. That known end is
+/// kept: the answer is told, an abort is the person's stop. Never
+/// unresolved, never aborted again, never sent again.
+fn a_stopped_turn_whose_run_already_ended_keeps_that_end(engine: Engine) {
+    for (end, want) in [("answered", "idle"), ("aborted", "stopped")] {
+        let gate = Gate::default();
+        let (lamp, agent) = held_send(engine, &gate);
+        {
+            let fake = lamp.fake.clone();
+            *lamp.direct.picked.lock().unwrap() = Some(Box::new(move |_| {
+                let run = fake.run_of(1);
+                let open = fake
+                    .state()
+                    .runs
+                    .get(&run)
+                    .is_some_and(|(_, outcome)| outcome.is_none());
+                if !open {
+                    return;
+                }
+                if end == "answered" {
+                    fake.answer(&run, "Hanoi on the 3rd.");
+                } else {
+                    let mut state = fake.state();
+                    let (progress, outcome) = state.runs.get_mut(&run).unwrap();
+                    *outcome = Some(Outcome::Aborted {
+                        progress: progress.clone(),
+                        confirmed: true,
+                    });
+                }
+            }));
+        }
+        let stop = {
+            let (direct, agent) = (lamp.direct.clone(), agent.clone());
+            std::thread::spawn(move || direct.stop(&agent, Duration::from_secs(5)))
+        };
+        until("stop asked", || {
+            lamp.direct.lock().find(&agent).unwrap().stop_asked
+        });
+        gate.open();
+        let said = stop.join().unwrap();
+        until(end, || lamp.direct.observe(&agent).unwrap().state == want);
+        let seen = lamp.direct.observe(&agent).unwrap();
+        assert_eq!(lamp.fake.state().sent.len(), 1, "never sent again");
+        assert!(
+            lamp.fake.aborted().is_empty(),
+            "an ended run is not aborted"
+        );
+        if end == "answered" {
+            assert_eq!(seen.answer, "Hanoi on the 3rd.");
+            assert_eq!(said, Stop::NotRunning);
+        } else {
+            assert_eq!(seen.answer, STOPPED_BY_PERSON);
+            assert_eq!(said, Stop::Stopped);
+        }
+    }
 }
 
 /// The Reviewer's P2 1 at fd437915c4, through the real Hermes adapter: the

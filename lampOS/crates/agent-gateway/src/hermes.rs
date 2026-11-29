@@ -972,6 +972,10 @@ impl AgentSession for Session {
         self.shared.lock().runs.running()
     }
 
+    fn known(&self, task_id: &str) -> Option<RunId> {
+        self.shared.lock().runs.known(task_id)
+    }
+
     /// `POST /v1/runs/{id}/stop`, then a settle: the run's own end
     /// (`run.cancelled`) or its status read every [`Config::poll`], within
     /// [`Config::settle`]; ended here as aborted when the server has no
