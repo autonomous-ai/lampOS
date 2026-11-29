@@ -22,8 +22,8 @@ Xem [bản tiếng Anh](README.md).
 
 Trang chính hiển thị kết quả hiện hành mới nhất, mục tiêu, ngày đo và xu hướng
 có thể so sánh. Bấm một dòng để xem số đếm, thời gian, hash nguồn, phương pháp,
-bản thử nghiệm và các đánh giá tính năng liên quan. Danh mục 12 nhóm với 1.745
-đánh giá vẫn là **hợp đồng đánh giá dạng nháp**, không phải 1.745 tính năng đã
+bản thử nghiệm và các đánh giá tính năng liên quan. Danh mục 12 nhóm với 1.748
+đánh giá vẫn là **hợp đồng đánh giá dạng nháp**, không phải 1.748 tính năng đã
 được đo hoặc đã đạt. Một dòng đạt không xác nhận toàn bộ tính năng bên dưới,
 quyền riêng tư hay an toàn. Mỗi hợp đồng có mốc mã nguồn; cần rà soát khi tính
 năng thay đổi. Công cụ này chưa cài bộ tự động theo dõi mã nguồn.
@@ -32,10 +32,30 @@ Luồng thiết lập sáu bước, mặc định tắt, có thêm 16 ca đánh 
 theo [#9013 tại `2c1447d3a`](https://github.com/autonomous-ai/lampOS/commit/2c1447d3ad368692498674722544259eb8d69233).
 Các ca gồm tên tùy chọn, lời hướng dẫn phát trọn vẹn, tác dụng thực tế của kỹ
 năng, xác minh khuôn mặt, khôi phục, quyền riêng tư và thời gian. Chúng bổ sung
-vào hợp đồng hiện có; tám dòng, mục tiêu và 1.745 mã KR không đổi. Biên nhận
+vào hợp đồng hiện có; tám dòng, mục tiêu và 1.745 mã KR đã có không đổi. Biên nhận
 phần mềm và điều kiện hình học khi thiết lập không tạo kết quả đo mới. Bản cũ
 và cấu hình thử nghiệm cũ giữ nhóm đánh giá riêng; hiện diện và nhận dạng vẫn
 cần quan sát tham chiếu độc lập.
+
+Rà soát mã nguồn ngày 29 tháng 11 tại
+[`fb20984dbd`](https://github.com/autonomous-ai/lampOS/commit/fb20984dbdf39c09da929e8504a102028ddff125)
+ghi nhận 421 tính năng đăng ký, bên cạnh danh mục riêng gồm 64 mục phần cứng.
+Tín hiệu mới duy nhất, `voice/turn_accounting`, thêm ba KR nháp về độ bao phủ,
+độ chính xác của bằng chứng và cách ly; chưa có mục tiêu hay kết quả đo. Hai mươi
+ca có phiên bản bao quát TurnRecord v2, TurnAccounting v1 và phép chiếu v1 cho app
+không đổi. Các đánh giá app/bộ chấm trước đây và toàn bộ mã KR, mục tiêu đã có
+được giữ nguyên. Dấu vân tay nguồn mới mô tả mốc danh mục, không xác nhận mọi
+hành vi đã thay đổi kể từ mốc cũ đều đạt yêu cầu.
+
+Hai công tắc Doctor vẫn không có trong unit sản phẩm. Bộ phát accounting lên lịch
+snapshot Latest mỗi 600 giây và khi dừng có thứ tự; không bảo đảm thời hạn giao
+hay lịch sử lưu giữ. Giới hạn chờ dừng một giây áp dụng cho bên gọi, không phải
+thời hạn bộ phát xử lý hết hàng đợi. Thiếu snapshot, mất bản ghi, bão hòa, nhảy
+đồng hồ và việc còn chờ khiến độ bao phủ chưa xác định. Hoàn tất phần mềm khác
+với nội dung đúng hay âm thanh thực tế; thời gian từ quyết định kết thúc lời nói
+đến ghi vào loa không điền vào dòng độ trễ âm thanh. App chỉ nhận 18 trường cũ
+cùng tên sự kiện, không nhận định danh v2 hay accounting. Danh mục không thêm
+bộ đọc bus, bộ lưu, bộ nhập, công tắc thu thập hoặc chức năng tải lên.
 
 ## Mở cục bộ
 

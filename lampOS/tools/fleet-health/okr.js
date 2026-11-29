@@ -191,6 +191,10 @@
       ['coverage','Account for measurement delivery','Reference records delivered once / independently counted eligible source events while this path is enabled. Admitted, finalized, unfinished, lost and unknown remain distinct; received terminal records are not all intended interactions.'],
       ['fidelity','Preserve the evidence boundary','Faithful records / reference cases with known source outcome, clock, epoch and build. Provider PCM arrival, first accepted speaker write and matched final retirement are different; absent or unsupported fields remain unknown.'],
       ['isolation','Enforce collection and delivery permissions','Correct default-off, grant, privacy and content-boundary behavior / labelled permission and canary cases. App delivery requires the installed turns grant; local turn/request IDs and event minutes never become fleet aggregates. A local receipt is not an upload or user-experience success.']]],
+    evaluation_accounting:['evaluation',[
+      ['coverage','Account for the observed interval','Reference intervals with verified snapshot continuity and loss accounting / independently observed eligible intervals while the producer is enabled. A Latest value is not interval history; missing, pending and unknown coverage stay explicit.'],
+      ['fidelity','Preserve conservation and attribution','Correct counts, gauges and source attribution / independently labelled epoch, loss, saturation, clock and build cases. Conservation is conditional on unsaturated counts; unknown boundaries cannot become a comparable hourly rate.'],
+      ['isolation','Keep accounting local and bounded','Correct privacy, collection, cost and content boundaries / labelled default-off, permission, shutdown and canary cases. Accounting is not forwarded to apps; local epoch, sequence and minute values never become fleet aggregates. No recorder, upload or permission is implied.']]],
     optional_app:['evaluation',[
       ['activation','Verify optional activation','Correct start or refusal decisions / independently labelled installation, selected-entry and grant cases. Source availability does not prove installation, execution or enabled capabilities; missing installation evidence is unknown.'],
       ['persistence','Verify bounded local retention','Faithfully retained local state / reference write, restart, day-roll and capacity cases. A local note or panel acknowledgement is not an uploaded daily report or interaction outcome.'],
@@ -263,7 +267,8 @@
       if(index>=0)krs[index]=Object.freeze({...krs[index],inventoryId:feature.id,source:`${feature.source}:${feature.line}`});
       continue;
     }
-    const template=feature.kind==='expression'?expressionTemplate(feature):templates[feature.kind==='skill'&&feature.trigger==='on_demand'?'requested_skill':feature.kind];
+    const template=feature.id==='evaluation_signal.voice.turn_accounting'?templates.evaluation_accounting:
+      feature.kind==='expression'?expressionTemplate(feature):templates[feature.kind==='skill'&&feature.trigger==='on_demand'?'requested_skill':feature.kind];
     if(!template)continue;
     for(const [suffix,title,definition] of template[1])add(template[0],`${feature.id}.${suffix}`,`${feature.title}: ${title.toLowerCase()}`,
       `${definition} Activation: ${feature.trigger || 'must be established'}. ${feature.trigger==='mixed'?'Score explicit requests and autonomous triggers as separate populations. ':''}Availability: ${feature.availability || 'must be established on this build and lamp'}.`,
@@ -945,6 +950,62 @@
     ]
   });
   appendReview(setupFaceReview,['connections.setup','perception.person','perception.face','perception.identity','perception.false_positive','memory.forget','control.privacy','control.permissions','control.reset','evaluation.opportunities','evaluation.clock','evaluation.judge','evaluation.privacy','evaluation.cost'],['skill.onboarding','service.lamp-eyes.service']);
+  // Wire versions, app projections and fleet evaluation versions are separate.
+  // These source reviews describe cases; no producer is enabled or consumed.
+  function turnWireReview(details) {
+    return Object.freeze({...details,contractState:'draft',
+      sourceCommit:'fb20984dbdf39c09da929e8504a102028ddff125',
+      producerCommit:'7b0e689d1649ebc0f2285860baa9b9e832af77a2',
+      applicability:'TurnRecord v2 and TurnAccounting v1 from #8988 only. LAMP_DOCTOR_TURNS and LAMP_DOCTOR_REPORT remain absent from product units; establish installed versions and effective switches separately. Preserve earlier producer, app and evaluator cohorts.',
+      sources:Object.freeze(details.sources),cases:Object.freeze(details.cases.map(Object.freeze))});
+  }
+  const turnRecordReview=turnWireReview({
+    id:'turn_record_v2_2026_11_29',
+    sources:['crates/msgs/src/doctor.rs:34','crates/msgs/src/doctor.rs:202','crates/msgs/src/doctor.rs:292','crates/voice/src/turn_ledger.rs:26','crates/voice/src/turn_ledger.rs:333','crates/voice/src/turn_ledger.rs:598','crates/voice/src/turn_ledger.rs:654','crates/voice/src/turn_ledger.rs:803','crates/voice/src/turn_ledger.rs:981'],
+    measurementLimit:'Software delivery and typed local identity do not establish semantic correctness, acoustic onset, complete intended-interaction coverage or an installed recorder. This review adds no record adapter or measured result; unmeasured hearing, name and repeat signals remain unknown.',
+    privacy:'Correlate epoch, sequence, turn and request identities locally only. Words, tool arguments, proof identities and individual event minutes are not fleet evidence. A future numeric projection requires separate permission and privacy validation.',
+    cases:[
+      {id:'wire_identity_and_old_shapes',basis:'source_observed',expected:'A native v2 record has a nonzero epoch and sequence. A v1 JSON shape defaults to identity 0/0 and unknown new evidence; it cannot gain deduplication or coverage by arrival order. JSON defaults do not establish cross-version bus compatibility or deployed consumer readiness.'},
+      {id:'software_completion_truth',basis:'source_observed',expected:'Completed requires an accepted provider speaker write, settled output, provider completion and known zero playback gaps. Positive gaps produce completed_with_gaps; unknown gaps or unsettled evidence remain unknown. Provider PCM arrival and a legacy answered label alone are insufficient.'},
+      {id:'local_and_failed_output',basis:'source_observed',expected:'A settled local-only write can be completed_local and must remain separate from provider completion. A provider_failed terminal remains failed even when a local failure clip speaks. No provider or local write yields no_audio for a delivery completion; this is still software evidence, not an acoustic observation.'},
+      {id:'origin_admission_and_cancellation',basis:'proposed_reference',expected:'Independently label person, task, app, system, other and unknown origins, admitted and unadmitted terminals, intended stops/privacy cancellations and unexpected failures. Preserve these populations; no received-terminal count alone is all spoken prompts or all intended interactions.'},
+      {id:'software_timing_boundary',basis:'source_observed',expected:'heard_to_first_sound_ms uses local_endpoint to the first speaker_first_write, with a missing or reversed boundary left unknown. It excludes the preceding silence decision wait and the remaining audio path; it cannot fill the speech-end-to-observed-sound headline or prove the person heard an answer.'},
+      {id:'heuristic_fields_unmeasured',basis:'source_observed',expected:'The producer sets signals_measured=false. Its false heard_wrongly, name_missed and held_then_repeated placeholders are not measured negatives; they cannot establish hearing accuracy, first-try wake success or continued-conversation success.'},
+      {id:'build_clock_and_truncation',basis:'source_observed',expected:'Per-record clock trust and optional 12-hex build ID remain explicit; the publisher reads build state once. Failed cases and proofs are each bounded to 16 with truncation counts. Unknown source time/build and truncated evidence cannot be repaired from dashboard import time or the current lamp snapshot.'},
+      {id:'future_recorder_mapping',basis:'proposed_reference',expected:'Before any consumer is enabled, test exact mappings for completed_local, gapped completion, every cancellation and unknown Evidence, plus duplicate identities and restarts. An internal rubric version is not a wire version. Prove bounded cost, consent, deletion, coverage and upload independently; source availability supplies none of those measurements.'}
+    ]
+  });
+  appendReview(turnRecordReview,[],['evaluation_signal.voice.turn_record']);
+  const turnAccountingReview=turnWireReview({
+    id:'turn_accounting_v1_2026_11_29',
+    sources:['crates/msgs/src/doctor.rs:360','crates/msgs/src/doctor.rs:419','crates/voice/src/turn_ledger.rs:714','crates/voice/src/turn_ledger.rs:868','crates/voice/src/turn_ledger.rs:901','crates/voice/src/turn_ledger.rs:914','crates/voice/src/turn_ledger.rs:945','crates/voice/src/turn_ledger.rs:981','crates/voice/src/turn_ledger.rs:1047'],
+    measurementLimit:'Latest cumulative accounting can expose missing coverage only when a qualified consumer keeps the necessary observations. It supplies no retained 24-hour history, hourly distribution, user-success denominator or complete delivery proof. No accounting adapter or recorder is added.',
+    privacy:'Keep epoch, snapshot sequence, record watermark, event minutes and local correlation on the lamp. Export only a separately reviewed bounded numeric aggregate with fixed coverage reasons and reporting consent; never raw records, words, names, paths or identities.',
+    cases:[
+      {id:'latest_schedule_and_start',basis:'source_observed',expected:'The topic is version 1, Kind::Latest. The publishing loop schedules every 600 seconds from start and checks its deadline even with a backlog; an ordered stop requests another snapshot. This is not a bus delivery-period guarantee, active self-test, nightly evaluation or durable history.'},
+      {id:'admission_conservation',basis:'source_observed',expected:'While unsaturated, admitted equals finalized plus evicted plus unfinished. finalized counts admitted finishes; finalized_unadmitted is separate. unfinished is a gauge, and late_finish counts a remembered evicted finish without making it a successful finalized turn.'},
+      {id:'publication_conservation',basis:'source_observed',expected:'While unsaturated, last_seq equals finalized plus finalized_unadmitted and also published plus refused plus bus_failed plus lost_queue plus pending. pending is a gauge; validation refusal, failed bus writes and full or absent queue losses remain separate. Published means the bus accepted the write, not recorder receipt or upload.'},
+      {id:'sequence_epoch_and_saturation',basis:'proposed_reference',expected:'Test duplicate and missed snapshots, prev_seq gaps, a new epoch, counter saturation and consumer restart. Cumulative snapshots cannot be added. Saturated counts are lower bounds, and missing intervals or unresolved gauges cannot be scored as zero losses or a complete day.'},
+      {id:'clock_and_bucket_attribution',basis:'source_observed',expected:'A backwards wall clock or a wall-versus-monotonic shift over 120 seconds sets clock_jump. Such deltas belong to no single time bucket. Missing clock trust, build identity or observation continuity cannot be repaired by server receipt time, and ten-minute cumulative values do not reveal individual event times.'},
+      {id:'ordered_stop_and_unknown_tail',basis:'source_observed',expected:'A clean stop is an ordered stop snapshot, not a claim that unfinished or pending are zero. STOP_WAIT bounds the caller to one second, not the publisher drain. A queued final snapshot may arrive later if the process survives; a missing or late final snapshot remains unknown and alone proves neither a crash nor successful shutdown delivery.'},
+      {id:'bounded_work_and_slow_dependencies',basis:'proposed_reference',expected:'Measure first use, repeated turns, a busy or absent bus, full queue and slow shutdown on authorized hardware. Record the interaction-thread overhead and producer/consumer resource bounds separately. A nonblocking try_send and passing source tests alone do not establish device or acoustic latency.'},
+      {id:'coverage_requires_independent_reference',basis:'proposed_reference',expected:'Freeze an independently counted admitted/unadmitted/finalized/unfinished/lost population and verify any future recorder against it. Keep producer coverage, consumer coverage, retention and backend acknowledgement separate. No active producer, permission, empty-day success or customer upload follows from this catalog.'}
+    ]
+  });
+  appendReview(turnAccountingReview,[],['evaluation_signal.voice.turn_accounting']);
+  const appTurnProjectionReview=turnWireReview({
+    id:'app_turn_projection_v1_2026_11_29',
+    sources:['crates/msgs/src/doctor.rs:298','crates/control/src/app_turns.rs:14','crates/control/src/app_turns.rs:27','sdk/apps/lamp-doctor/app.json:6','sdk/apps/lamp-doctor/src/lamp_doctor/app.py:60'],
+    measurementLimit:'The app receives the fixed v1 projection, not TurnRecord v2 or TurnAccounting. An app receipt, optional watcher or separately named v2 scorer cannot establish the new identity, delivery or coverage evidence. No app installation or fleet report is enabled.',
+    privacy:'The turns grant is an installed-app permission, not paired-computer authority or health-report consent. The v1 projection still carries local IDs/minutes; do not copy it into fleet uploads. Test rejected content with a canary before any new projection.',
+    cases:[
+      {id:'closed_v1_projection',basis:'source_observed',expected:'Control parses and checks a record, retains only the 18 APP_FIELDS and adds ev=turns.finished. Epoch, sequence, v2 delivery/accounting fields and the separate voice/turn_accounting topic are not forwarded to apps.'},
+      {id:'app_permission_and_loss',basis:'proposed_reference',expected:'Verify enabled producer, installed app, effective turns grant, privacy and delivery filtering independently. Missing or filtered app events are unknown; app receipt supplies neither replay, durable acknowledgement nor a complete interaction denominator.'},
+      {id:'watcher_version_is_not_wire_version',basis:'source_observed',expected:'The optional Doctor manifest still selects the v1 watcher. Its separately named v2 scorer is an evaluator contract, not a new wire consumer or an activated recorder. Preserve the older pinned app case reviews instead of rewriting their history.'},
+      {id:'mixed_builds_and_canary',basis:'proposed_reference',expected:'Test old/new producer and control combinations, closed-field refusals, grant revocation and content canaries before any deployment. Passing JSON defaults or source projection tests does not prove bus negotiation, device delivery, permission to upload or a measured fleet result.'}
+    ]
+  });
+  appendReview(appTurnProjectionReview,[],['evaluation_signal.turns.finished']);
   const byId=Object.freeze(Object.fromEntries(krs.map(kr=>[kr.id,kr])));
   if(Object.keys(byId).length!==krs.length)throw new Error('Duplicate OKR definitions.');
   const count=value=>Number.isSafeInteger(value)&&value>=0;

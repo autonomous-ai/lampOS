@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
+const {createHash}=require('node:crypto');
 const context=vm.createContext({window:{},Date,Number,Object,Array,Set,Map,Math,JSON});
 for(const file of ['catalog.js','feature_inventory.js','hardware_inventory.js','okr.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,file),'utf8'),context,{filename:file});
 const O=context.window.LampOKR;
@@ -40,9 +41,9 @@ test('source-backed registry expands every supported feature into unscored KR co
 });
 test('Doctor measurement infrastructure stays draft and cannot inherit conversation success',()=>{
   const signals=context.window.LampFeatures.features.filter(feature=>feature.kind==='evaluation_signal');
-  assert.deepEqual(Array.from(signals,feature=>feature.id).sort(),['evaluation_signal.turns.finished','evaluation_signal.voice.turn_record']);
+  assert.deepEqual(Array.from(signals,feature=>feature.id).sort(),['evaluation_signal.turns.finished','evaluation_signal.voice.turn_accounting','evaluation_signal.voice.turn_record']);
   const ids=signals.flatMap(feature=>O.krs.filter(kr=>kr.inventoryId===feature.id).map(kr=>kr.id));
-  assert.equal(ids.length,6);
+  assert.equal(ids.length,9);
   for(const id of ids) {
     const definition=O.byId[id];
     assert.equal(definition.objective,'evaluation');
@@ -130,7 +131,7 @@ test('missing, filtered, cumulative and local-only Doctor evidence cannot create
   }
 });
 test('routing consent and skill permission reviews append versioned draft cases to existing KRs',()=>{
-  assert.equal(context.window.LampFeatures.features.length,420);assert.equal(O.krs.length,1745);
+  assert.equal(context.window.LampFeatures.features.length,421);assert.equal(O.krs.length,1748);
   const groups=[
     ['agent_own_model_route_2026_11_27','work.routing',12],
     ['spoken_desk_consent_2026_11_27','action.look_at_my_desk.selection',9],
@@ -195,7 +196,7 @@ test('Store publication prerequisites stay separate from installed-app outcomes 
   assert.equal(review.cases.find(item=>item.id==='version_signing_and_retry').basis,'proposed_reference');
   assert.ok(Object.isFrozen(review)&&Object.isFrozen(review.cases)&&review.cases.every(Object.isFrozen));
   assert.deepEqual(Array.from(O.krs.filter(kr=>kr.caseReviews?.includes(review)),kr=>kr.id).sort(),ids.slice().sort());
-  assert.equal(context.window.LampFeatures.features.length,420);assert.equal(O.krs.length,1745);
+  assert.equal(context.window.LampFeatures.features.length,421);assert.equal(O.krs.length,1748);
   const evidence=lamp('synthetic-publisher');
   evidence.storeReports=[{status:1,data:{review_status:'approved',visibility:'public',public_requested:true}},
     {status:1,data:{}},{error_code:'skill_version_exists'}];
@@ -261,7 +262,7 @@ test('posture predictions authored fixtures and stop receipts cannot fill outcom
   }
 });
 test('key coordination and sign-in routing changes append draft cases without reversioning earlier contracts',()=>{
-  assert.equal(context.window.LampFeatures.features.length,420);assert.equal(O.krs.length,1745);
+  assert.equal(context.window.LampFeatures.features.length,421);assert.equal(O.krs.length,1748);
   const groups=[
     ['model_key_coordination_2026_11_27','app_operation.keys.set.acceptance',10,18],
     ['spoken_sign_in_admission_2026_11_27','action.sign_in_computer.selection',9,11],
@@ -344,7 +345,7 @@ test('task snapshots launch receipts told and skill events cannot create fulfill
   }
   const review=reviews.find(item=>item.id==='task_history_coverage_2026_11_27');
   assert.equal(review.cases.find(item=>item.id==='failed_latest_publish_advances_ack').knownGap,true);
-  assert.equal(O.krs.length,1745);assert.equal(context.window.LampFeatures.features.length,420);
+  assert.equal(O.krs.length,1748);assert.equal(context.window.LampFeatures.features.length,421);
 });
 test('restart-notice cases remain versioned draft metadata without adding measurements or changing denominators',()=>{
   const expected=['work.failure',...['eligibility','execution','effect','usefulness','guardrails'].map(suffix=>`skill.task-news.${suffix}`)].sort();
@@ -498,8 +499,8 @@ const sourceWatchReviews=new Map(sourceWatchKrs.flatMap(kr=>kr.caseReviews)
   .filter(review=>sourceWatchIds.includes(review.id)).map(review=>[review.id,review]));
 test('eight pinned source reviews add cases without feature IDs targets or evidence adapters',()=>{
   assert.deepEqual([...sourceWatchReviews.keys()].sort(),sourceWatchIds.slice().sort());
-  assert.equal(O.krs.length,1745);
-  assert.equal(context.window.LampFeatures.features.length,420);
+  assert.equal(O.krs.length,1748);
+  assert.equal(context.window.LampFeatures.features.length,421);
   assert.equal(context.window.LampHardwareFeatures.features.length,64);
   let cases=0;
   for(const review of sourceWatchReviews.values()) {
@@ -599,7 +600,7 @@ test('setup trial receipts cannot create measured outcomes or disclose personal 
   const reviews=O.byId['connections.setup'].caseReviews.filter(review=>ids.includes(review.id));
   assert.deepEqual(Array.from(reviews,review=>review.id).sort(),ids.slice().sort());
   assert.equal(reviews.reduce((total,review)=>total+review.cases.length,0),16);
-  assert.equal(O.krs.length,1745);
+  assert.equal(O.krs.length,1748);
   for(const review of reviews) {
     assert.equal(review.sourceCommit,'2c1447d3ad368692498674722544259eb8d69233');
     assert.equal(review.contractState,'draft');
@@ -628,6 +629,72 @@ test('setup trial receipts cannot create measured outcomes or disclose personal 
       assert.equal(observed.opportunities,0,kr.id);
     }
     assert.ok(!JSON.stringify(result).includes('PRIVATE_SETUP_CANARY'));
+  }
+});
+test('turn wire reviews preserve prior contracts and add only three draft accounting KRs',()=>{
+  const added='evaluation_signal.voice.turn_accounting';
+  const prior=O.krs.filter(kr=>kr.inventoryId!==added);
+  assert.equal(prior.length,1745);
+  // Frozen IDs, objectives, attribution, targets, states and adapters at fb20984dbd.
+  const stable=prior.map(k=>({id:k.id,objective:k.objective,inventoryId:k.inventoryId,
+    sourceMetric:k.sourceMetric,target:k.target,targetState:k.targetState,contractState:k.contractState,adapter:k.adapter}))
+    .sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  assert.equal(createHash('sha256').update(JSON.stringify(stable)).digest('hex'),
+    '26afb46e77eee5b44c6d8e8c0ba7354b7bec25e4e9f625a7727a0668830b2b9b');
+  const features=context.window.LampFeatures;
+  assert.equal(features.sourceCommit,'fb20984dbdf39c09da929e8504a102028ddff125');
+  assert.equal(features.features.length,421);
+  assert.equal(features.features.find(feature=>feature.id===added).trigger,'scheduled');
+  const groups=[
+    ['evaluation_signal.voice.turn_record','turn_record_v2_2026_11_29',8],
+    [added,'turn_accounting_v1_2026_11_29',8],
+    ['evaluation_signal.turns.finished','app_turn_projection_v1_2026_11_29',4]
+  ];
+  for(const [inventoryId,reviewId,count] of groups) {
+    const children=O.krs.filter(kr=>kr.inventoryId===inventoryId);
+    assert.equal(children.length,3);
+    const review=children[0].caseReviews.find(review=>review.id===reviewId);
+    assert.equal(review.sourceCommit,features.sourceCommit);
+    assert.equal(review.producerCommit,'7b0e689d1649ebc0f2285860baa9b9e832af77a2');
+    assert.equal(review.cases.length,count);
+    assert.equal(new Set(review.cases.map(entry=>entry.id)).size,count);
+    assert.ok(Object.isFrozen(review)&&Object.isFrozen(review.sources)&&Object.isFrozen(review.cases));
+    assert.ok(review.cases.every(entry=>Object.isFrozen(entry)&&['source_observed','proposed_reference'].includes(entry.basis)));
+    for(const child of children) {
+      assert.equal(child.objective,'evaluation');assert.equal(child.target,null);
+      assert.equal(child.targetState,'unset');assert.equal(child.contractState,'draft');
+      assert.equal(child.sourceMetric,null);assert.ok(child.caseReviews.includes(review));
+    }
+    assert.equal(O.krs.filter(kr=>kr.caseReviews?.includes(review)).length,3);
+  }
+  for(const id of ['optional_app.lamp-doctor.activation','evaluator.lamp-doctor.watch-v1.fidelity','evaluator.lamp-doctor.turns-v2.accounting']) {
+    assert.equal(O.byId[id].caseReviews.length,1);
+    assert.equal(O.byId[id].caseReviews[0].sourceCommit,'c89e2f50dacee2e3ad2ab9ea5853a8b67d8e5859');
+  }
+});
+test('claimed turn records and accounting never supply scores coverage or private event content',()=>{
+  const at='2026-01-01T06:00:00Z';
+  const record={epoch:1,seq:1,admission:'admitted',origin:'person',terminal:'completed',
+    provider_wrote:'yes',local_wrote:'no',provider_audio:'yes',settled:'yes',provider_complete:'yes',
+    playback_gaps:0,clock_set:'yes',build_id:'a'.repeat(12),signals_measured:false,
+    heard_wrongly:false,name_missed:false,held_then_repeated:false,heard_to_first_sound_ms:0,
+    words:'PRIVATE_TURN_WIRE_CANARY'};
+  const account={epoch:1,seq:1,prev_seq:0,admitted:1,finalized:1,finalized_unadmitted:0,
+    unfinished:0,evicted:0,late_finish:0,last_seq:1,published:1,refused:0,bus_failed:0,
+    lost_queue:0,pending:0,reason:'periodic',clean_stop:false,clock_jump:false,saturated:false};
+  const patches=[{}, {pending:1,published:0}, {lost_queue:1,published:0},
+    {seq:3,prev_seq:2}, {epoch:2}, {saturated:true}, {clock_jump:true},
+    {clock_set:'unknown'}, {reason:'stop',clean_stop:true,unfinished:1,admitted:2}];
+  for(const patch of patches)for(const extra of [[],[lamp('unobserved')]])for(const mode of ['controlled','everyday']) {
+    const emptyLamp=lamp('synthetic-wire');
+    const claimed={...emptyLamp,turnRecords:[record,record],turnAccounting:[account,{...account,...patch}],
+      appEvents:[{ev:'turns.finished',...record}],doctorReports:[{score:10}],
+      metrics:{answering:{source:'turn_record_v2',hourly:[{at,counts:counts(1,0)}]},
+        answer_completion:{source:'turn_accounting_v1',hourly:[{at,counts:counts(1,0)}]}}};
+    const result=O.evaluate([claimed,...extra],{...options,mode});
+    assert.deepEqual(result,O.evaluate([emptyLamp,...extra],{...options,mode}));
+    assert.equal(result.measuredKrs,0);assert.equal(result.coverage,0);assert.equal(result.score,null);
+    assert.ok(!JSON.stringify(result).includes('PRIVATE_TURN_WIRE_CANARY'));
   }
 });
 process.stdout.write(`${tests} OKR aggregation checks passed; ${O.objectives.length} objectives, ${O.krs.length} KR definitions.\n`);

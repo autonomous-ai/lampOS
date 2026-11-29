@@ -150,7 +150,7 @@ test('every existing feature evaluation has exactly one headline owner',()=>{
   const realm=vm.createContext({window:{}});
   for(const file of ['catalog.js','feature_inventory.js','hardware_inventory.js','okr.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,file),'utf8'),realm);
   const all=realm.window.LampOKR.krs;
-  assert.equal(all.length,1745);
+  assert.equal(all.length,1748);
   for(const kr of all)assert.ok(E.byId[E.owner(kr)],kr.id);
   assert.equal(new Set(all.map(kr=>E.owner(kr))).size,8);
 });
