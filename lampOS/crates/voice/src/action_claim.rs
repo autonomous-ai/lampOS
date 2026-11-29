@@ -62,6 +62,15 @@
 //! [`NOT_DONE_LINE`]. Anything else, an answer to a question included, is
 //! untouched. Off unless the environment says exactly `on`.
 //!
+//! **A request with a held schedule call claims no schedule change**
+//! (Fifth's gate on lamp-52e6 at 16714, 29 Nov 07:01: the hearing rule held
+//! the `set_timer` of "Actually, make it ten." after its cancel ran, and the
+//! lamp said "I swapped the five-minute timer for ten." with no timer left).
+//! Once one of the request's schedule calls was held, or one of the round's
+//! own calls will be (`policy_holds::Change::holds_any`), a claim a schedule
+//! call could make ([`Claim::of_the_schedule`]) stands beside no call, and
+//! the model is asked again with [`HELD_NOTE`], never told to call it now.
+//!
 //! **Worded claims** (`LAMP_ACTION_CLAIM_WORDED`, beside the switch above,
 //! #5215's open shape): the model also words claims its own way, which the
 //! strict test lets through. On 10441 (5 Nov 04:24) "Hey Lamp, keep the
@@ -70,8 +79,9 @@
 //! switch a reply that opens (bare or after a lead-in such as "Okay,") with
 //! one of [`WORDED`]'s short word runs is a claim too, held and judged the
 //! same way. Each run is tied to one family with a call behind it: a timer,
-//! reminder or alarm set ("I've set a timer …", "Timer set for one minute"),
-//! the light or volume changed ("I've turned the volume up.", "Okay,
+//! reminder or alarm set ("I've set a timer …", "Timer set for one minute")
+//! or changed ("I swapped the five-minute timer for ten."), the light or
+//! volume changed ("I've turned the volume up.", "Okay,
 //! louder."), or the light kept on or off until a time
 //! ([`Claim::LightKept`]; "for" only with a time after it). GO-159
 //! (lamp-52e6, 11091) found the kept light's claim still said 7 of 8 times
@@ -297,6 +307,14 @@ pub const FORGET_NOTE: &str = "(For you to know: your last reply said something 
 /// Said when the round asked again claims again with no call.
 pub const NOT_DONE_LINE: &str = "Sorry, I didn't do that. Could you ask me again?";
 
+/// Told before the round asked again after a reply said a timer or a
+/// reminder was set or changed in a request one of whose schedule calls was
+/// held ([`Claim::of_the_schedule`]; Fifth's gate on lamp-52e6 at 16714, 29
+/// Nov 07:01: "I swapped the five-minute timer for ten." said after its
+/// `set_timer` was held, and no timer was left). Never "call its function
+/// now": a held call is not to be called again for the request.
+pub const HELD_NOTE: &str = "(For you to know: your last reply said a timer or a reminder was set, changed or cancelled, but it was not: that call was held, as its answer told you, and those words were not said. Do not call it again for this request, and do not say it was done.)";
+
 /// Told before the round asked again after a made skill said removed,
 /// turned off or on with no `make_skill` that did it ([`Claim::SkillRemoved`],
 /// [`Claim::SkillOff`], [`Claim::SkillOn`], #7683). A `make_skill` that ran (a remove's
@@ -407,6 +425,18 @@ impl Claim {
             | Self::SkillOn
             | Self::NudgeOff => false,
         }
+    }
+
+    /// Whether a schedule call could make this claim: a timer or a reminder
+    /// set or changed, a reminder's time, a snooze, "it" turned off (which
+    /// may be an alarm cancelled) and "Done.", any call's line. In a request
+    /// one of whose schedule calls was held none stands
+    /// (`policy_holds::Change`, Fifth's gate on lamp-52e6 at 16714).
+    pub fn of_the_schedule(self) -> bool {
+        matches!(
+            self,
+            Self::Schedule | Self::ReminderTime | Self::Snoozed | Self::OffOrDown | Self::AnyCall
+        )
     }
 
     /// What it claims, in the words a note tells the model.
@@ -1959,7 +1989,7 @@ fn read_as_asked(said: &str) -> (bool, bool, bool) {
 /// After the run, the sentence it opens must not end in a '?'. Each run is
 /// tied to a family with a call behind it, and never a colour said ("My
 /// light is blue now." also answers a colour question).
-const WORDED: [(&str, Claim); 73] = [
+const WORDED: [(&str, Claim); 75] = [
     // "Timer set for one minute.", "Reminder set."
     ("timer|reminder|alarm set|started", Claim::Schedule),
     ("timer's|reminder's|alarm's set|started", Claim::Schedule),
@@ -1984,6 +2014,17 @@ const WORDED: [(&str, Claim); 73] = [
     ),
     (
         "i have set|started|added * timer|reminder|alarm|timers|reminders|alarms",
+        Claim::Schedule,
+    ),
+    // "I swapped the five-minute timer for ten." (lamp-52e6 at 16714, 29
+    // Nov 07:01, said after its `set_timer` was held): one set changed,
+    // which a set or a move makes.
+    (
+        "i've|i swapped|changed|switched|replaced|moved|updated * timer|reminder|alarm|timers|reminders|alarms",
+        Claim::Schedule,
+    ),
+    (
+        "i have swapped|changed|switched|replaced|moved|updated * timer|reminder|alarm|timers|reminders|alarms",
         Claim::Schedule,
     ),
     // "I'll remind you in ten minutes.": a set, never an answer about one
@@ -4118,6 +4159,78 @@ pub(crate) mod tests {
             claim_as("Louder.", true, true),
             Some(Some(Claim::LightOrVolume))
         );
+    }
+
+    /// Fifth's gate on lamp-52e6 at 16714: "I swapped the five-minute timer
+    /// for ten.", said after its `set_timer` was held, is a worded claim of
+    /// a timer changed, which a set or a move makes; talk about one is none.
+    /// Of the claims, those a schedule call could make are the ones a
+    /// request with a held schedule call never stands for.
+    #[test]
+    fn a_timer_or_reminder_said_changed_is_a_worded_claim() {
+        for reply in [
+            "I swapped the five-minute timer for ten.",
+            "Okay, I've changed your timer to ten minutes.",
+            "I have moved your reminder to 4:30 pm.",
+            "Done. I replaced the timer.",
+            "I updated the stretch reminder.",
+        ] {
+            assert_eq!(
+                claim_as(reply, true, true),
+                Some(Some(if reply.starts_with("Done") {
+                    Claim::AnyCall
+                } else {
+                    Claim::Schedule
+                })),
+                "{reply:?}"
+            );
+            assert_eq!(
+                claim_as(reply, true, false),
+                claim(reply, true),
+                "{reply:?}"
+            );
+        }
+        for talk in [
+            "I changed my mind about it.",
+            "Should I swap the timer for ten?",
+            "I couldn't change it.",
+            "The timer I changed rings at 7:11.",
+        ] {
+            assert_eq!(claim_as(talk, true, true), Some(None), "{talk:?}");
+        }
+        let swapped = "I swapped the five-minute timer for ten.";
+        let ten = serde_json::json!({"seconds": 600});
+        assert!(stands(
+            Claim::Schedule,
+            swapped,
+            false,
+            [("set_timer", &ten)]
+        ));
+        assert!(!stands(
+            Claim::Schedule,
+            swapped,
+            false,
+            [("cancel_reminder", &ten)]
+        ));
+        for kind in [
+            Claim::Schedule,
+            Claim::ReminderTime,
+            Claim::Snoozed,
+            Claim::OffOrDown,
+            Claim::AnyCall,
+        ] {
+            assert!(kind.of_the_schedule(), "{kind:?}");
+        }
+        for kind in [
+            Claim::LightOrVolume,
+            Claim::LightKept,
+            Claim::Forgot,
+            Claim::Made,
+            Claim::Unplug,
+            Claim::NudgeOff,
+        ] {
+            assert!(!kind.of_the_schedule(), "{kind:?}");
+        }
     }
 
     /// #5215's rest: a claim said as it is done ("Turning it up.") is a
