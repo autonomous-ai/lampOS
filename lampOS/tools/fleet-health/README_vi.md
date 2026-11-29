@@ -95,9 +95,10 @@ tính người.
   ký ngày 1/ngày 7. Giá trị làm tròn ngay ngưỡng và kết quả không rõ phải để
   unknown. Tuổi hồ sơ khác chưa có mục tiêu được duyệt.
 - Các lần hiện diện cách nhau không quá 60 giây gộp thành một đợt. Quy tắc đủ
-  điều kiện **đang đề xuất** yêu cầu cửa sổ phòng trống có nhãn, quan sát đầy đủ
+  điều kiện **đã xác nhận** yêu cầu cửa sổ phòng trống có nhãn, quan sát đầy đủ
   ít nhất chín giờ (22:00–07:00), rồi chuẩn hóa thành tỷ lệ 12 giờ. Số giờ thực
-  vẫn hiển thị. Ngưỡng tối thiểu này chờ chủ sản phẩm/lead xác nhận. Thời lượng
+  vẫn hiển thị. Lead đã xác nhận ngưỡng này tại
+  [#8793](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7254737406). Thời lượng
   null vẫn giữ số đợt nhưng không thành tỷ lệ hoặc kết quả không lỗi. Mốc đầu
   và cuối journal không chứng minh quan sát liên tục.
 - “Ships” là bằng chứng phát hành toàn đội dù xem một đèn; không chứng minh đèn

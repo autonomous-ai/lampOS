@@ -59,7 +59,7 @@ Median milliseconds are finite, 0–3,600,000, and need a positive sample count.
 `durationSeconds` is finite 0–2,678,400, or **null** for unknown observed exposure.
 It cannot exceed a supplied window. Null retains an observed positive event count
 without constructing a rate. Quiet needs at least 3,600 observed seconds. The
-proposed empty-room qualification needs at least 32,400 seconds and exposure
+confirmed empty-room qualification needs at least 32,400 seconds and exposure
 equal to the whole labelled window; gaps do not qualify. Nine-hour nights are
 normalized by `events * 43200 / durationSeconds`, not presented as 12-hour counts.
 

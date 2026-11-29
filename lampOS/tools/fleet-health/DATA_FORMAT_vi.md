@@ -59,7 +59,7 @@ hữu hạn 0–3.600.000 và cần số mẫu dương.
 `durationSeconds` là số hữu hạn 0–2.678.400, hoặc **null** khi không rõ thời
 lượng quan sát. Không được vượt quá cửa sổ đã cho. Null giữ được số đợt dương
 mà không tạo tỷ lệ. Quiet cần ít nhất 3.600 giây thực quan sát. Điều kiện phòng
-trống đang đề xuất cần ít nhất 32.400 giây và thời lượng bằng toàn bộ cửa sổ
+trống đã xác nhận cần ít nhất 32.400 giây và thời lượng bằng toàn bộ cửa sổ
 đã gán nhãn; có khoảng trống thì không đủ điều kiện. Đêm chín giờ được chuẩn
 hóa bằng `events * 43200 / durationSeconds`, không ghi thành số đếm 12 giờ.
 
