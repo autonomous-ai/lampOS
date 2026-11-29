@@ -94,9 +94,10 @@ builds and fixed cohort IDs are explicit local metadata, not person identifiers.
   and day-1/day-7 age band. Rounded boundary values and unknown outcomes cannot
   establish success. Other ages have no approved target in this version.
 - Empty-room episodes merge appearances at most 60 seconds apart. The current
-  **proposed** qualification is a complete labelled window of at least nine hours
+  **confirmed** qualification is a complete labelled window of at least nine hours
   (22:00–07:00), normalized to a 12-hour rate. Actual observed hours remain visible.
-  This minimum awaits owner/lead confirmation. Null exposure retains counts but
+  The lead confirmed this minimum in [#8793](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7254737406).
+  Null exposure retains counts but
   cannot become a rate or a zero-error success. A journal's first/last timestamp
   does not establish continuous exposure.
 - “Ships” is global release evidence even inside a lamp view. It does not prove
