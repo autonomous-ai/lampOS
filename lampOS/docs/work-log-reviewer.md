@@ -1,5 +1,14 @@
 # Reviewer work log
 
+## 2026-11-29 — Ships source collector review
+
+- [#9017 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9017#issuecomment-7256620866) at `6306cfdde16055a36f27fd3f38745ddb3b2ec840`, for the six-file collector/test/EN+VI docs delta after #9016. No ROW needed for this tools-only change. The exact named-step receipt, run/attempt/time/asset chain, stable hash, two inventories, API-clock cutoff and private fixed-field output were read against the pinned producer/workflow source.
+- Seven Node suites and 18 syntax checks passed (12 collector, 16 measurement, 10 UI, 29 OKR groups), with all 31 source hashes and diff-check. Six reviewer controls passed for cross-day counting, chained/duplicate assets, earliest clock and elapsed-budget refusal. Node VM scripting measured 260.7 ms first render / 23.1 ms maximum scope change, excluding browser I/O/layout/paint and device latency.
+- Actual GET-only collection observed 201 retained dispatches and zero current-day promotions as of 20:28:10 GMT+7, a nonworking day; files were 0600 and the source hash matched. A separate five-read historical probe verified run 46087369029 / job 140799995145 and its three producer hashes; its 28-November promoted receipt matched the stable asset but supplies no positive for today. Raw step logs were not retained; no dashboard import occurred.
+- At the 20:31 GMT+7 cutoff, exact-head ARM64 build/release and Linux Clippy passed; ARM64 test job 141360474030 remained running and is not credited as a pass. Draft/no-merge/no-train remains. The source's retained-history and cumulative-day limits stay explicit.
+
+Published body read back exactly. Evidence and reports are retained with hashes in `/private/tmp/reviewer-9017-evidence-20261129/`. No product edit, release mutation, schedule or device action; only this own review log was committed/pushed.
+
 ## 2026-11-29 — Ships calendar review
 
 - [#9016 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9016#issuecomment-7256247922) at `80ccfa8e64aad8231724af927b7fd10e0052dcdb`, the six-file tools/test/EN+VI docs change. Eligible positive promotions now meet Ships on a declared nonworking day; zero remains exempt. Known-workday zero remains Below target, unknown-calendar zero Measured, and the producer still supplies the calendar.
