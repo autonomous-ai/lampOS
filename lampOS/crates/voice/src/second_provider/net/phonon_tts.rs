@@ -80,6 +80,9 @@ pub struct PhononTts {
     /// The sentences waiting for the turn or holding it, and their
     /// characters in all ([`PhononTts::queue`]).
     ahead: Arc<std::sync::Mutex<(usize, usize)>>,
+    /// The last connection was refused ([`NOT_UP`]): a socket left by a
+    /// service that stopped or crashed ([`PhononTts::down`]).
+    refused: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// A piece's turn at `lamp-phonon` ([`PhononTts::turn`]), and its place
@@ -123,6 +126,7 @@ impl PhononTts {
             voice: voice.name,
             turn: Arc::new(Mutex::new(())),
             ahead: Arc::default(),
+            refused: Arc::default(),
         }
     }
 
@@ -139,6 +143,16 @@ impl PhononTts {
     /// another asker's sentence, never a sound begun and then lost.
     pub fn busy(why: &Error) -> bool {
         *why == Error::Timeout(NO_FIRST_SOUND)
+    }
+
+    /// Whether `lamp-phonon` is not up, as far as is known without asking
+    /// it: its socket not there (not started, stopped, fetching or loading
+    /// its model), or the last connection to it refused (a socket left by a
+    /// service that crashed). The lamp's one voice says every piece then,
+    /// so it is warmed ahead (the Reviewer-lead's P3 2 on #8768's pull
+    /// request).
+    pub fn down(&self) -> bool {
+        !self.socket.exists() || self.refused.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// The voice's name, for the journal.
@@ -197,9 +211,14 @@ impl PhononTts {
         turn: Turn,
     ) -> Result<BoxStream<'static, Result<Vec<i16>>>> {
         let text = without_tags(text);
-        let mut connection = UnixStream::connect(&self.socket)
+        let connected = UnixStream::connect(&self.socket)
             .await
-            .map_err(not_connected)?;
+            .map_err(not_connected);
+        self.refused.store(
+            connected.as_ref().is_err_and(Self::not_up),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        let mut connection = connected?;
         connection
             .write_all(request(text.trim(), self.voice).as_bytes())
             .await
@@ -388,6 +407,11 @@ mod tests {
             .err()
             .unwrap();
         assert!(PhononTts::not_up(&refused), "{refused}");
+        let left = PhononTts::new(&stale, freya());
+        assert!(!left.down(), "a socket there, not asked yet");
+        assert!(left.speak("Hello.").await.is_err());
+        assert!(left.down(), "refused: down");
+        assert!(tts.down(), "no socket: down");
         let (_folder, path, _task) = service(vec![], Some(FAIL)).await;
         let tts = PhononTts::new(&path, freya());
         let failed = tts.speak("Hello.").await.err().unwrap();
