@@ -538,6 +538,11 @@ impl FixtureProvider {
                 privacy_generation,
                 ..
             }
+            | ProviderInput::LongMakeHeard {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::WokenByName {
                 request,
                 privacy_generation,
@@ -649,6 +654,7 @@ impl FixtureProvider {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::WalkUnderWay { .. }
+            | ProviderInput::LongMakeHeard { .. }
             | ProviderInput::WokenByName { .. } => {}
             ProviderInput::End { .. } => {
                 let input = self
@@ -776,6 +782,7 @@ impl FixtureProvider {
                 Some(Control::CheckLink | Control::AirSaid { .. }) => {}
                 Some(
                     Control::StartCapture
+                    | Control::RingHold { .. }
                     | Control::ConnectReference { .. }
                     | Control::NameGrant { .. },
                 ) => {
@@ -874,6 +881,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::OwnershipAssumed { .. }
         | ProviderOutput::MadeRunNow { .. }
         | ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::LongMakeFinished { .. }
         | ProviderOutput::Ended { .. } => None,
         ProviderOutput::Started { request, .. }
         | ProviderOutput::Audio { request, .. }

@@ -4,7 +4,11 @@
 //! voice gives the model two functions that ask the eyes to remember or
 //! forget the face in front of the lamp, and reads which of those people is
 //! at the lamp from the eyes' small file, so that a skill's note and what a person
-//! says can carry their name.
+//! says can carry their name. With the required-face walk on, the separate v2
+//! observation carries the stable identity and an optional display name. Its
+//! original kernel-clock acquisition expiry is never renewed by file reads.
+//! V2 forget runs on the existing tool worker, with two bounded local exchanges
+//! (500 ms each) and the request's live scope fence. No new worker is installed.
 use lamp_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
@@ -2461,6 +2465,14 @@ pub fn tools_for(switches: FaceSwitches) -> Vec<Tool> {
             silent: false,
         },
     ];
+    if crate::onboarding::walk_v2::on()
+        && let Some(forget) = tools.iter_mut().find(|tool| tool.name == FORGET)
+    {
+        forget.description = "Call this only when the person asks to forget their own face. Their name is optional. Say it was forgotten only when the result confirms success.".into();
+        forget.parameters = Some(json!({"type":"object","properties":{
+            "name":{"type":"string","description":"Optional name they asked to forget; omit it if no name is known."}
+        },"required":[],"additionalProperties":false}));
+    }
     if switches.visits {
         tools.extend(visits_tools(switches.face_no_ask));
     }
@@ -2598,6 +2610,12 @@ fn run_face(
     fence: Option<&dyn Fn() -> bool>,
     replaced: &mut Option<Vec<String>>,
 ) -> (Value, bool) {
+    if crate::onboarding::walk_v2::on() && call.name == REMEMBER {
+        return (json!({"error":REQUIRED_ENROLLMENT}), true);
+    }
+    if crate::onboarding::walk_v2::on() && call.name == FORGET {
+        return run_required_forget(socket, call, person, fence);
+    }
     if switches.remember_speaker && call.name == REMEMBER {
         return (json!({"error": crate::remember_speaker::NOT_SEEN}), true);
     }
@@ -2667,7 +2685,46 @@ pub fn run_scoped_replacing(
     request: u64,
     lease: Option<&crate::memory_scope::ScopeLease>,
 ) -> ((Value, bool), Option<Vec<String>>) {
+    let answer = run_scoped_effects(socket, call, switches, person, line, request, lease);
+    (answer.told, answer.replaced)
+}
+
+/// A server-acknowledged v2 erasure, retained beside the model's answer.
+/// This never supplies identity from a name, visible face or model field.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct VerifiedForget {
+    pub person: lamp_msgs::required_face::PersonId,
+    pub before: lamp_msgs::required_face::Authority,
+    pub after: lamp_msgs::required_face::Authority,
+}
+
+impl VerifiedForget {
+    pub(crate) fn valid(&self) -> bool {
+        self.before.privacy_epoch == self.after.privacy_epoch
+            && self.before.reset_generation.checked_add(1) == Some(self.after.reset_generation)
+    }
+}
+
+pub(crate) struct ScopedFaceAnswer {
+    pub told: (Value, bool),
+    pub replaced: Option<Vec<String>>,
+    pub forgotten: Option<VerifiedForget>,
+}
+
+/// The typed erasure receipt is available only to trusted local follow-up
+/// effects. It is never inserted into the model-facing JSON answer.
+pub(crate) fn run_scoped_effects(
+    socket: &Path,
+    call: &ToolCall,
+    switches: FaceSwitches,
+    person: Option<&str>,
+    line: Option<&crate::speaking_faces::LineSeen>,
+    request: u64,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+) -> ScopedFaceAnswer {
     let mut replaced = None;
+    let mut forgotten = None;
     let told = run_scoped_into(
         socket,
         call,
@@ -2677,8 +2734,13 @@ pub fn run_scoped_replacing(
         request,
         lease,
         &mut replaced,
+        &mut forgotten,
     );
-    (told, replaced)
+    ScopedFaceAnswer {
+        told,
+        replaced,
+        forgotten,
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2691,7 +2753,15 @@ fn run_scoped_into(
     request: u64,
     lease: Option<&crate::memory_scope::ScopeLease>,
     replaced: &mut Option<Vec<String>>,
+    forgotten: &mut Option<VerifiedForget>,
 ) -> (Value, bool) {
+    if crate::onboarding::walk_v2::on() && call.name == REMEMBER {
+        return (json!({"error":REQUIRED_ENROLLMENT}), true);
+    }
+    if crate::onboarding::walk_v2::on() && call.name == FORGET {
+        let current = || required_forget_scope(lease, request, person);
+        return run_required_forget_into(socket, call, person, Some(&current), forgotten);
+    }
     if call.name != REMEMBER || !switches.remember_speaker {
         return run_for_with(socket, call, switches, person, line, None, replaced);
     }
@@ -2720,6 +2790,170 @@ fn run_scoped_into(
         told = setup_no_ask_speaker(told, call);
     }
     record_told(socket, call, told, switches, person, line)
+}
+
+/// Anonymous identity is still an identity, but a held, room, narrowed or
+/// revoked line cannot erase it. A name or a carried scope cannot replace the
+/// exact stable identity admitted for this request.
+pub(crate) fn required_forget_scope(
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    request: u64,
+    person: Option<&str>,
+) -> bool {
+    let (Some(lease), Some(person)) = (lease, person) else {
+        return false;
+    };
+    lamp_msgs::known::is_person_id(person)
+        && lease.key().request == request
+        && lease.is_current()
+        && lease.admitted_person() == Some(person)
+        && !lease.forgets_need_mouth()
+        && lease
+            .scope()
+            .is_some_and(|scope| scope.person() == Some(person) && !scope.held() && !scope.sticky())
+}
+
+const REQUIRED_FORGET_DEADLINE: Duration = Duration::from_millis(500);
+const REQUIRED_FORGET_UNKNOWN: &str = "I could not confirm that your face was forgotten.";
+const REQUIRED_ENROLLMENT: &str =
+    "Please continue the required face-learning step. No face was saved by this request.";
+
+fn run_required_forget(
+    socket: &Path,
+    call: &ToolCall,
+    person: Option<&str>,
+    fence: Option<&dyn Fn() -> bool>,
+) -> (Value, bool) {
+    run_required_forget_into(socket, call, person, fence, &mut None)
+}
+
+fn run_required_forget_into(
+    socket: &Path,
+    call: &ToolCall,
+    person: Option<&str>,
+    fence: Option<&dyn Fn() -> bool>,
+    forgotten: &mut Option<VerifiedForget>,
+) -> (Value, bool) {
+    *forgotten = None;
+    let Some(fence) = fence else {
+        return (json!({"error":NOT_THEIRS}), true);
+    };
+    let known = known_file_of(socket);
+    required_forget_with(
+        call,
+        person,
+        fence,
+        || FaceObservation::read_required(&known),
+        |request, current| {
+            // This existing nonblocking-connect transport reads the scope fence
+            // before connect, before each write and on return. Its 8192-byte reply
+            // cap is stricter than the shared protocol's 16384-byte maximum.
+            let bytes = lamp_msgs::required_face::encode_request(request).ok()?;
+            let value = serde_json::from_slice(&bytes).ok()?;
+            let answer = crate::remember::bounded_exchange_fenced(
+                socket,
+                &value,
+                REQUIRED_FORGET_DEADLINE,
+                current,
+            )?;
+            let bytes = serde_json::to_vec(&answer).ok()?;
+            lamp_msgs::required_face::decode_reply(&bytes).ok()
+        },
+        forgotten,
+    )
+}
+
+fn required_forget_with(
+    call: &ToolCall,
+    person: Option<&str>,
+    fence: &dyn Fn() -> bool,
+    read: impl Fn() -> Option<FaceObservation>,
+    mut exchange: impl FnMut(
+        &lamp_msgs::required_face::Request,
+        &dyn Fn() -> bool,
+    ) -> Option<lamp_msgs::required_face::Reply>,
+    forgotten: &mut Option<VerifiedForget>,
+) -> (Value, bool) {
+    *forgotten = None;
+    use lamp_msgs::required_face::{Reply, Request};
+    let refused = || (json!({"error":NOT_THEIRS}), true);
+    let unknown = || (json!({"error":REQUIRED_FORGET_UNKNOWN}), false);
+    if !fence() {
+        return refused();
+    }
+    let Some(observation) = read() else {
+        return refused();
+    };
+    let Some(source) = &observation.required else {
+        return refused();
+    };
+    if person != Some(source.person.as_str()) || !observation.is_fresh(Instant::now()) {
+        return refused();
+    }
+    let Some(args) = call.args.as_object() else {
+        return refused();
+    };
+    if args.keys().any(|key| key != "name") {
+        return refused();
+    }
+    if let Some(asked) = args.get("name") {
+        let Some(asked) = asked.as_str() else {
+            return refused();
+        };
+        let asked = asked.trim();
+        if !asked.is_empty()
+            && (source.display_name.is_none()
+                || asked.len() > MOST_NAME_BYTES
+                || folded_words(asked) != folded_words(observation.name()))
+        {
+            return refused();
+        }
+    }
+    let current = || fence() && observation.is_fresh(Instant::now());
+    let Some(Reply::Authority { authority }) = exchange(&Request::State, &current) else {
+        return unknown();
+    };
+    // State can be slow. Re-read the actual source before the destructive send,
+    // without renewing this request's original acquisition expiry. A new camera
+    // lineage or another stable identity cannot inherit the admitted request.
+    if !current()
+        || !read().is_some_and(|fresh| {
+            fresh.is_fresh(Instant::now())
+                && fresh.required.as_ref().is_some_and(|next| {
+                    next.person == source.person
+                        && next.clock_id == source.clock_id
+                        && next.camera_boot == source.camera_boot
+                        && next.camera_epoch == source.camera_epoch
+                })
+        })
+    {
+        return refused();
+    }
+    let Some(next_reset) = authority.reset_generation.checked_add(1) else {
+        return unknown();
+    };
+    let request = Request::Forget {
+        person: source.person.clone(),
+        authority,
+    };
+    match exchange(&request, &current) {
+        Some(Reply::Forgotten {
+            person,
+            authority: after,
+        }) if current()
+            && person == source.person
+            && after.privacy_epoch == authority.privacy_epoch
+            && after.reset_generation == next_reset =>
+        {
+            *forgotten = Some(VerifiedForget {
+                person,
+                before: authority,
+                after,
+            });
+            (json!({"ok":true}), true)
+        }
+        _ => unknown(),
+    }
 }
 
 /// [`run_scoped`]'s own enrollment, before a refusal is told the record
@@ -3202,6 +3436,9 @@ fn run_switched(
     fence: Option<&dyn Fn() -> bool>,
     replaced: &mut Option<Vec<String>>,
 ) -> (Value, bool) {
+    if crate::onboarding::walk_v2::on() && call.name == REMEMBER {
+        return (json!({"error":REQUIRED_ENROLLMENT}), true);
+    }
     let checked = switches.checked;
     let Some(name) = call
         .args
@@ -3929,11 +4166,15 @@ pub struct FaceObservation {
     /// `LAMP_MEMORY_STABLE_ID=on` on their side; `None` in a file of the
     /// name alone.
     id: Option<String>,
+    required: Option<lamp_msgs::required_face::KnownObservation>,
     valid_until: Instant,
 }
 
 impl FaceObservation {
     pub fn read(path: &Path) -> Option<Self> {
+        if crate::onboarding::walk_v2::on() {
+            return Self::read_required(path);
+        }
         use std::io::Read;
         // Anchor before file I/O so slow reads cannot renew source freshness.
         let now = Instant::now();
@@ -3977,6 +4218,76 @@ impl FaceObservation {
         Some(Self {
             name: name.to_owned(),
             id: None,
+            required: None,
+            valid_until: now.checked_add(remaining)?,
+        })
+    }
+
+    /// Strict v2-only source. Neither a missing v2 file nor a rejected clock,
+    /// age, envelope or identity may fall back to the legacy named file.
+    pub(crate) fn read_required(path: &Path) -> Option<Self> {
+        use std::io::Read;
+        let now = Instant::now();
+        let wall = SystemTime::now();
+        let mono_us = lamp_ipc::monotonic_us();
+        let clock = lamp_bus::kernel_boot_id()?;
+        let source = required_known_of(path);
+        let fd = rustix::fs::open(
+            &source,
+            rustix::fs::OFlags::RDONLY
+                | rustix::fs::OFlags::NOFOLLOW
+                | rustix::fs::OFlags::NONBLOCK
+                | rustix::fs::OFlags::CLOEXEC,
+            rustix::fs::Mode::empty(),
+        )
+        .ok()?;
+        let file = std::fs::File::from(fd);
+        let metadata = file.metadata().ok()?;
+        if !metadata.is_file() {
+            return None;
+        }
+        let modified = metadata.modified().ok()?;
+        let mut bytes = Vec::new();
+        file.take(REQUIRED_KNOWN_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        let observation = Self::from_required(&bytes, modified, wall, now, mono_us, clock)?;
+        if !observation.is_fresh(Instant::now()) {
+            return None;
+        }
+        note_seen(observation.name(), observation.id.as_deref());
+        Some(observation)
+    }
+
+    fn from_required(
+        bytes: &[u8],
+        modified: SystemTime,
+        wall: SystemTime,
+        now: Instant,
+        mono_us: u64,
+        clock: &str,
+    ) -> Option<Self> {
+        if bytes.is_empty() || bytes.len() > REQUIRED_KNOWN_BYTES {
+            return None;
+        }
+        let frame: RequiredKnownFrame = serde_json::from_slice(bytes).ok()?;
+        let source = frame.required_face_known_v2;
+        if source.clock_id != clock || source.capture.sequence == 0 {
+            return None;
+        }
+        let capture_age = Duration::from_micros(mono_us.checked_sub(source.capture.at_us)?);
+        let written_age = wall.duration_since(modified).ok()?;
+        let remaining = FRESH.checked_sub(capture_age.max(written_age))?;
+        if remaining.is_zero() {
+            return None;
+        }
+        Some(Self {
+            name: source
+                .display_name
+                .as_ref()
+                .map_or_else(String::new, |name| name.as_str().to_owned()),
+            id: Some(source.person.as_str().to_owned()),
+            required: Some(source),
             valid_until: now.checked_add(remaining)?,
         })
     }
@@ -3984,8 +4295,17 @@ impl FaceObservation {
     pub fn name(&self) -> &str {
         &self.name
     }
+    /// Fresh, strict v2 identity only. A legacy name or expired observation is
+    /// never authority to choose an existing enrollment target.
+    pub(crate) fn required_person(&self) -> Option<&lamp_msgs::required_face::PersonId> {
+        self.is_fresh(Instant::now()).then_some(())?;
+        Some(&self.required.as_ref()?.person)
+    }
     /// Whose memory this face is: [`person_of`] its name and id.
     pub fn person(&self) -> String {
+        if let Some(source) = &self.required {
+            return source.person.as_str().to_owned();
+        }
         person_of(&self.name, self.id.as_deref(), stable_ids())
     }
     pub fn valid_until(&self) -> Instant {
@@ -3994,6 +4314,20 @@ impl FaceObservation {
     pub fn is_fresh(&self, now: Instant) -> bool {
         now < self.valid_until
     }
+}
+
+const REQUIRED_KNOWN_BYTES: usize = 4096;
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RequiredKnownFrame {
+    required_face_known_v2: lamp_msgs::required_face::KnownObservation,
+}
+
+fn required_known_of(known: &Path) -> PathBuf {
+    let mut path = known.as_os_str().to_owned();
+    path.push("-required-face-v2");
+    PathBuf::from(path)
 }
 
 /// Whether memory is keyed on the eyes' stable id
@@ -4055,6 +4389,9 @@ impl SeenIds {
     /// `name` was read with `id` beside it, or none.
     pub fn note(&mut self, name: &str, id: Option<&str>) {
         let key = Self::key(name);
+        if key.is_empty() {
+            return;
+        }
         self.0.retain(|(seen, _)| *seen != key);
         if let Some(id) = id.filter(|id| lamp_msgs::known::is_person_id(id)) {
             self.0.push((key, id.to_owned()));
@@ -4077,8 +4414,455 @@ impl SeenIds {
 
 static SEEN_IDS: std::sync::Mutex<SeenIds> = std::sync::Mutex::new(SeenIds(Vec::new()));
 
+#[cfg(test)]
+mod required_v2_tests {
+    use super::*;
+    use lamp_msgs::required_face::{
+        Authority, Capture, KnownObservation, Name, PersonId, Reply, Request,
+    };
+    use lamp_turn_owner::BootId;
+    use std::cell::{Cell, RefCell};
+
+    const PERSON: &str = "p-0123456789abcdef";
+    const OTHER: &str = "p-fedcba9876543210";
+    const CLOCK: &str = "generated-clock";
+
+    struct Switch;
+    impl Switch {
+        fn on() -> Self {
+            crate::onboarding::walk_v2::set_on_for_test(true);
+            Self
+        }
+    }
+    impl Drop for Switch {
+        fn drop(&mut self) {
+            crate::onboarding::walk_v2::set_on_for_test(false);
+        }
+    }
+
+    fn source(name: Option<&str>) -> KnownObservation {
+        KnownObservation {
+            person: PersonId::new(PERSON).unwrap(),
+            display_name: name.map(|n| Name::new(n).unwrap()),
+            clock_id: CLOCK.into(),
+            camera_boot: BootId::new([7; 16]).unwrap(),
+            camera_epoch: 9,
+            capture: Capture {
+                sequence: 11,
+                at_us: 9_000_000,
+            },
+        }
+    }
+    fn bytes(source: &KnownObservation) -> Vec<u8> {
+        serde_json::to_vec(&json!({"required_face_known_v2":source})).unwrap()
+    }
+    fn observation(name: Option<&str>) -> FaceObservation {
+        let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        FaceObservation::from_required(
+            &bytes(&source(name)),
+            wall,
+            wall,
+            Instant::now(),
+            10_000_000,
+            CLOCK,
+        )
+        .unwrap()
+    }
+    fn call(args: Value) -> ToolCall {
+        ToolCall {
+            id: "generated".into(),
+            name: FORGET.into(),
+            args,
+        }
+    }
+    fn auth() -> Authority {
+        Authority {
+            privacy_epoch: 4,
+            reset_generation: 5,
+        }
+    }
+    fn forgotten() -> Reply {
+        Reply::Forgotten {
+            person: PersonId::new(PERSON).unwrap(),
+            authority: Authority {
+                privacy_epoch: 4,
+                reset_generation: 6,
+            },
+        }
+    }
+
+    #[test]
+    fn anonymous_v2_identity_has_no_name_but_uses_its_exact_stable_id() {
+        let observation = observation(None);
+        assert_eq!(observation.name(), "");
+        assert_eq!(observation.person(), PERSON);
+        assert_eq!(
+            person_of("", Some(PERSON), false),
+            lamp_msgs::known::person_id("")
+        );
+        let mut ids = SeenIds::default();
+        ids.note("", Some(PERSON));
+        ids.note("  ", Some(OTHER));
+        assert!(ids.0.is_empty());
+    }
+
+    #[test]
+    fn source_age_is_the_stricter_of_original_capture_and_file_time() {
+        let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        let now = Instant::now();
+        let b = bytes(&source(None));
+        let first = FaceObservation::from_required(&b, wall, wall, now, 10_000_000, CLOCK).unwrap();
+        let again = FaceObservation::from_required(
+            &b,
+            wall + Duration::from_secs(1),
+            wall + Duration::from_secs(1),
+            now + Duration::from_secs(1),
+            11_000_000,
+            CLOCK,
+        )
+        .unwrap();
+        assert_eq!(
+            first.valid_until(),
+            again.valid_until(),
+            "rewriting mtime cannot freshen capture"
+        );
+        let old_file = FaceObservation::from_required(
+            &b,
+            wall - Duration::from_secs(3),
+            wall,
+            now,
+            10_000_000,
+            CLOCK,
+        )
+        .unwrap();
+        assert_eq!(old_file.valid_until(), now + FRESH - Duration::from_secs(3));
+        assert!(FaceObservation::from_required(&b, wall, wall, now, 13_000_000, CLOCK).is_none());
+        assert!(
+            FaceObservation::from_required(&b, wall - FRESH, wall, now, 10_000_000, CLOCK)
+                .is_none()
+        );
+        assert!(
+            FaceObservation::from_required(
+                &b,
+                wall + Duration::from_nanos(1),
+                wall,
+                now,
+                10_000_000,
+                CLOCK
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn strict_envelope_clock_capture_and_size_reject_bad_sources() {
+        let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
+        let parse = |b: &[u8]| {
+            FaceObservation::from_required(b, wall, wall, Instant::now(), 10_000_000, CLOCK)
+        };
+        for b in [
+            b"legacy name\np-0123456789abcdef\n".to_vec(),
+            vec![b'x'; REQUIRED_KNOWN_BYTES + 1],
+            serde_json::to_vec(&json!({"required_face_known_v2":source(None),"extra":true}))
+                .unwrap(),
+        ] {
+            assert!(parse(&b).is_none());
+        }
+        for change in 0..4 {
+            let mut source = source(None);
+            match change {
+                0 => source.clock_id = "other-clock".into(),
+                1 => source.capture.at_us = 10_000_001,
+                2 => source.capture.sequence = 0,
+                _ => source.clock_id = "invalid clock".into(),
+            }
+            assert!(parse(&bytes(&source)).is_none());
+        }
+        let mut value = json!({"required_face_known_v2":source(None)});
+        value["required_face_known_v2"]["person"] = json!("guessed-name");
+        assert!(parse(&serde_json::to_vec(&value).unwrap()).is_none());
+    }
+
+    #[test]
+    fn cache_mark_changes_for_identity_or_camera_lineage_not_frame_sequence() {
+        let first = observation(None);
+        let mut later = first.clone();
+        later.required.as_mut().unwrap().capture.sequence += 1;
+        later.required.as_mut().unwrap().capture.at_us += 500_000;
+        assert_eq!(
+            KnownMark::required(Some(&first)),
+            KnownMark::required(Some(&later))
+        );
+        later.required.as_mut().unwrap().camera_epoch += 1;
+        assert_ne!(
+            KnownMark::required(Some(&first)),
+            KnownMark::required(Some(&later))
+        );
+        later = first.clone();
+        later.required.as_mut().unwrap().person = PersonId::new(OTHER).unwrap();
+        assert_ne!(
+            KnownMark::required(Some(&first)),
+            KnownMark::required(Some(&later))
+        );
+        later = first.clone();
+        later.required.as_mut().unwrap().display_name = Some(Name::new("Generated").unwrap());
+        assert_ne!(
+            KnownMark::required(Some(&first)),
+            KnownMark::required(Some(&later))
+        );
+    }
+
+    #[test]
+    fn missing_v2_never_uses_fresh_legacy_known_or_held_files() {
+        let _on = Switch::on();
+        let root = std::env::temp_dir().join(format!(
+            "required-known-{}",
+            crate::process::boot_text(crate::process::new_boot().unwrap())
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let known = root.join("known");
+        std::fs::write(&known, "Generated\np-0123456789abcdef\n").unwrap();
+        std::fs::write(known_held_of(&known), "held").unwrap();
+        assert!(FaceObservation::read(&known).is_none());
+        assert!(known_now(&known).is_none());
+        assert!(known_lately(&known).is_none());
+        assert!(!held_mark(&known));
+        assert_eq!(KnownMark::read(&known), KnownMark::required(None));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn anonymous_forget_sends_only_current_person_and_durable_server_authority() {
+        let observation = observation(None);
+        let mut requests = Vec::new();
+        let mut effect = None;
+        let result = required_forget_with(
+            &call(json!({})),
+            Some(PERSON),
+            &|| true,
+            || Some(observation.clone()),
+            |request, current| {
+                assert!(current());
+                requests.push(request.clone());
+                match request {
+                    Request::State => Some(Reply::Authority { authority: auth() }),
+                    Request::Forget { person, authority } => {
+                        assert_eq!(person.as_str(), PERSON);
+                        assert_eq!(*authority, auth());
+                        Some(forgotten())
+                    }
+                    _ => panic!("no legacy operation"),
+                }
+            },
+            &mut effect,
+        );
+        assert_eq!(result, (json!({"ok":true}), true));
+        assert_eq!(requests.len(), 2);
+        let effect = effect.unwrap();
+        assert_eq!(effect.person.as_str(), PERSON);
+        assert_eq!(effect.before, auth());
+        assert_eq!(effect.after.reset_generation, 6);
+        assert!(effect.valid());
+        assert!(!result.0.to_string().contains(PERSON));
+    }
+
+    #[test]
+    fn room_wrong_identity_unknown_source_and_conflicting_name_send_nothing() {
+        let named = observation(Some("Generated"));
+        let anonymous = observation(None);
+        for (person, args, read) in [
+            (None, json!({}), Some(named.clone())),
+            (Some(OTHER), json!({}), Some(named.clone())),
+            (Some(PERSON), json!({"name":"Other"}), Some(named.clone())),
+            (
+                Some(PERSON),
+                json!({"name":"Generated"}),
+                Some(anonymous.clone()),
+            ),
+            (Some(PERSON), json!({"person":PERSON}), Some(anonymous)),
+            (Some(PERSON), json!({}), None),
+        ] {
+            let result = required_forget_with(
+                &call(args),
+                person,
+                &|| true,
+                || read.clone(),
+                |_, _| panic!("refused before RPC"),
+                &mut None,
+            );
+            assert_eq!(result, (json!({"error":NOT_THEIRS}), true));
+        }
+    }
+
+    #[test]
+    fn scope_loss_or_person_change_during_state_lookup_prevents_forget() {
+        for change_person in [false, true] {
+            let open = Cell::new(true);
+            let seen = RefCell::new(observation(None));
+            let mut requests = 0;
+            let result = required_forget_with(
+                &call(json!({})),
+                Some(PERSON),
+                &|| open.get(),
+                || Some(seen.borrow().clone()),
+                |request, _| {
+                    requests += 1;
+                    assert!(matches!(request, Request::State));
+                    if change_person {
+                        seen.borrow_mut().required.as_mut().unwrap().person =
+                            PersonId::new(OTHER).unwrap();
+                    } else {
+                        open.set(false);
+                    }
+                    Some(Reply::Authority { authority: auth() })
+                },
+                &mut None,
+            );
+            assert_ne!(result.0["ok"], true);
+            assert_eq!(requests, 1);
+        }
+    }
+
+    #[test]
+    fn only_exact_durable_forget_receipt_reports_success() {
+        let observation = observation(None);
+        for response in [
+            None,
+            Some(Reply::Authority { authority: auth() }),
+            Some(Reply::Forgotten {
+                person: PersonId::new(OTHER).unwrap(),
+                authority: Authority {
+                    privacy_epoch: 4,
+                    reset_generation: 6,
+                },
+            }),
+            Some(Reply::Forgotten {
+                person: PersonId::new(PERSON).unwrap(),
+                authority: auth(),
+            }),
+            Some(Reply::ForgetUnavailable {
+                person: PersonId::new(PERSON).unwrap(),
+                reason: lamp_msgs::required_face::Unavailable::Unsupported,
+            }),
+        ] {
+            let mut count = 0;
+            let mut effect = None;
+            let result = required_forget_with(
+                &call(json!({})),
+                Some(PERSON),
+                &|| true,
+                || Some(observation.clone()),
+                |request, _| {
+                    count += 1;
+                    if matches!(request, Request::State) {
+                        Some(Reply::Authority { authority: auth() })
+                    } else {
+                        response.clone()
+                    }
+                },
+                &mut effect,
+            );
+            assert_eq!(result, (json!({"error":REQUIRED_FORGET_UNKNOWN}), false));
+            assert_eq!(count, 2, "no retry or legacy fallback");
+            assert!(effect.is_none());
+        }
+    }
+
+    #[test]
+    fn verified_forget_is_strict_and_has_checked_authority_successor() {
+        let effect = VerifiedForget {
+            person: PersonId::new(PERSON).unwrap(),
+            before: auth(),
+            after: Authority {
+                privacy_epoch: 4,
+                reset_generation: 6,
+            },
+        };
+        assert!(effect.valid());
+        let mut changed = effect.clone();
+        changed.after.privacy_epoch += 1;
+        assert!(!changed.valid());
+        changed = effect.clone();
+        changed.after.reset_generation = changed.before.reset_generation;
+        assert!(!changed.valid());
+        changed.before.reset_generation = u64::MAX;
+        changed.after.reset_generation = 0;
+        assert!(!changed.valid());
+        let mut value = serde_json::to_value(effect).unwrap();
+        value["extra"] = json!(true);
+        assert!(serde_json::from_value::<VerifiedForget>(value).is_err());
+    }
+
+    #[test]
+    fn lost_scope_at_forget_ack_keeps_no_typed_effect() {
+        let open = Cell::new(true);
+        let seen = observation(None);
+        let mut effect = None;
+        let result = required_forget_with(
+            &call(json!({})),
+            Some(PERSON),
+            &|| open.get(),
+            || Some(seen.clone()),
+            |request, _| match request {
+                Request::State => Some(Reply::Authority { authority: auth() }),
+                Request::Forget { .. } => {
+                    open.set(false);
+                    Some(forgotten())
+                }
+                _ => panic!("only typed forget"),
+            },
+            &mut effect,
+        );
+        assert_eq!(result, (json!({"error":REQUIRED_FORGET_UNKNOWN}), false));
+        assert!(effect.is_none());
+    }
+
+    #[test]
+    fn live_scope_requires_admitted_stable_person_and_refuses_narrow_or_revocation() {
+        use crate::memory_scope::{FaceCache, RequestKey, RequestScope, ScopeSnapshot};
+        let cache = FaceCache::default();
+        assert!(cache.replace(cache.begin_refresh(), Some(observation(None))));
+        let key = RequestKey {
+            worker: BootId::new([3; 16]).unwrap(),
+            session: 1,
+            request: 2,
+        };
+        let owner = RequestScope::new(key, cache.snapshot(Instant::now()));
+        let lease = owner.lease();
+        assert!(required_forget_scope(Some(&lease), 2, Some(PERSON)));
+        assert!(!required_forget_scope(Some(&lease), 3, Some(PERSON)));
+        lease.narrow_to_room();
+        assert!(!required_forget_scope(Some(&lease), 2, Some(PERSON)));
+        owner.revoke();
+        assert!(!required_forget_scope(Some(&lease), 2, Some(PERSON)));
+        let room = RequestScope::new(key, ScopeSnapshot::room());
+        assert!(!required_forget_scope(Some(&room.lease()), 2, Some(PERSON)));
+    }
+
+    #[test]
+    fn v2_schema_allows_anonymous_forget_and_blocks_legacy_enrollment() {
+        let _on = Switch::on();
+        let tools = tools_for(FaceSwitches::default());
+        let forget = tools.iter().find(|tool| tool.name == FORGET).unwrap();
+        assert_eq!(forget.parameters.as_ref().unwrap()["required"], json!([]));
+        let remember = ToolCall {
+            name: REMEMBER.into(),
+            args: json!({"name":"Generated"}),
+            ..call(json!({}))
+        };
+        let result = run_for(
+            Path::new("/nonexistent/generated.sock"),
+            &remember,
+            FaceSwitches::default(),
+            None,
+            None,
+        );
+        assert_eq!(result, (json!({"error":REQUIRED_ENROLLMENT}), true));
+    }
+}
+
 fn note_seen(name: &str, id: Option<&str>) {
-    if stable_ids()
+    if (crate::onboarding::walk_v2::on() || stable_ids())
         && let Ok(mut seen) = SEEN_IDS.lock()
     {
         seen.note(name, id);
@@ -4088,7 +4872,7 @@ fn note_seen(name: &str, id: Option<&str>) {
 /// Whose memory the known person by this name is ([`person_of`]): every
 /// place the voice makes a memory id from a name the eyes gave comes here.
 pub fn memory_person(name: &str) -> String {
-    let on = stable_ids();
+    let on = crate::onboarding::walk_v2::on() || stable_ids();
     if !on {
         return lamp_msgs::known::person_id(name);
     }
@@ -4101,7 +4885,9 @@ pub fn memory_person(name: &str) -> String {
 /// Existing face lookup, backed by a bounded observation read. Future or
 /// expired source timestamps fail closed rather than appearing freshly seen.
 pub fn known_now(path: &Path) -> Option<String> {
-    FaceObservation::read(path).map(|observation| observation.name)
+    FaceObservation::read(path)
+        .map(|observation| observation.name)
+        .filter(|name| !name.is_empty())
 }
 
 /// The names of everyone the eyes know (`{"list":true}` on their socket),
@@ -4493,6 +5279,9 @@ impl KnownMark {
     /// Bounded like [`FaceObservation::read`]; a missing or unreadable file
     /// is `None` in its place.
     pub fn read(known: &Path) -> Self {
+        if crate::onboarding::walk_v2::on() {
+            return Self::required(FaceObservation::read_required(known).as_ref());
+        }
         use std::io::Read;
         let words = std::fs::File::open(known).ok().and_then(|file| {
             let mut bytes = Vec::new();
@@ -4505,6 +5294,27 @@ impl KnownMark {
         Self {
             known: words,
             names_written,
+        }
+    }
+
+    fn required(observation: Option<&FaceObservation>) -> Self {
+        // Capture sequence and timestamp change every frame, and must not
+        // invalidate an unchanged identity's cache. Lineage/epoch changes do.
+        let known = observation
+            .and_then(|o| o.required.as_ref())
+            .and_then(|source| {
+                serde_json::to_vec(&(
+                    source.person.as_str(),
+                    source.display_name.as_ref().map(|n| n.as_str()),
+                    source.clock_id.as_str(),
+                    source.camera_boot,
+                    source.camera_epoch,
+                ))
+                .ok()
+            });
+        Self {
+            known,
+            names_written: None,
         }
     }
 }
@@ -4914,6 +5724,9 @@ pub const KNOWN_LATELY: Duration = Duration::from_secs(8);
 /// read, then 3 s ([`FRESH`] since #7146), read a file rewritten every 2–3 s as nobody (lamp-52e6, 29 Oct
 /// 16:49, "an unknown face in view" with the file there; #4118).
 pub fn known_lately(path: &Path) -> Option<String> {
+    if crate::onboarding::walk_v2::on() {
+        return known_now(path);
+    }
     let modified = std::fs::metadata(path).ok()?.modified().ok()?;
     let age = SystemTime::now().duration_since(modified).ok()?;
     if age > KNOWN_LATELY {
@@ -4969,6 +5782,9 @@ pub fn known_held_of(known: &Path) -> PathBuf {
 /// Whether the eyes' held mark beside `known` is fresh: written within
 /// [`FRESH`], as the known file is. Read whatever the switch; callers gate.
 pub fn held_mark(known: &Path) -> bool {
+    if crate::onboarding::walk_v2::on() {
+        return false;
+    }
     std::fs::metadata(known_held_of(known))
         .and_then(|meta| meta.modified())
         .ok()

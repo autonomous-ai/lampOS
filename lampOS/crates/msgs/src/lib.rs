@@ -145,6 +145,9 @@ pub use world::*;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
 
+/// Strict local required-face IPC and verification proof; no bus topic.
+pub mod required_face;
+
 /// What a Store app or a paired computer tells Lamp's memory: a kept fact
 /// marked with its source, and a live context line never kept (#7415).
 pub mod app_fact;

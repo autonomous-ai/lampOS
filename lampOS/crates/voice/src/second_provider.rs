@@ -6301,6 +6301,44 @@ impl Engine {
         })
     }
 
+    /// Carry only the exact long make's original spoken scope into its own
+    /// whole-news turn. Presence confirms continuity; it does not identify a
+    /// new speaker or widen a room request. Unknown continuity stays Room.
+    fn long_make_scope(
+        &self,
+        request: u64,
+        session: u64,
+    ) -> Option<crate::memory_scope::RequestScope> {
+        let asker = crate::tools::walk_runtime::news_asker(request)?;
+        let now = Instant::now();
+        let seen_now = match &self.memory {
+            Some((_, cache)) if self.memory_camera_allowed => cache.snapshot(now),
+            _ => crate::memory_scope::ScopeSnapshot::room(),
+        };
+        let eyes = self.shared.speaking.as_ref().map(|(eyes, known)| {
+            let face = eyes.known_with_boot(known).map(|(_, face)| face);
+            (eyes.clone(), face)
+        });
+        let from = now
+            .checked_sub(crate::speaking_faces::IN_VIEW_BEFORE)
+            .unwrap_or(now);
+        let continuous = asker_still_alone(
+            &asker,
+            &seen_now,
+            eyes.as_ref()
+                .map(|(eyes, face)| (eyes.as_ref(), face.as_deref())),
+            from,
+            now,
+        ) || look_in_session(
+            self.shared.session_person.as_deref(),
+            &asker,
+            (self.shared.clock)(),
+        );
+        continuous
+            .then(|| self.scope_of(request, session, asker))
+            .flatten()
+    }
+
     fn memory_scope(
         &self,
         request: u64,
@@ -9413,10 +9451,40 @@ impl Engine {
             }
             // The walk under way or not (#5931): this process's own, read
             // as the model's words are said ([`crate::onboarding::model_words`]).
-            ProviderInput::WalkUnderWay { on, updating, .. } => {
+            ProviderInput::WalkUnderWay {
+                on,
+                updating,
+                state,
+                ..
+            } => {
                 crate::onboarding::set_under_way(on);
                 // The first update's waiting line (#6284): this process's own.
                 crate::onboarding::set_updating(updating);
+                // Where the walk stands (#8871): this process's own.
+                crate::onboarding::walk_v2::set_state(state.filter(|_| on).map(|lines| *lines));
+            }
+            ProviderInput::LongMakeHeard { request, key, .. } => {
+                if key.len() <= 160 {
+                    let lease = self
+                        .memory_lease()
+                        .filter(|lease| lease.key().request == request);
+                    let out = self.shared.out.clone();
+                    let sent_key = key.clone();
+                    if !crate::tools::walk_runtime::long_heard(
+                        request,
+                        key.clone(),
+                        lease,
+                        move || {
+                            let _ = out.blocking_send(ProviderOutput::LongMakeFinished {
+                                request,
+                                key: sent_key,
+                            });
+                        },
+                    ) {
+                        self.urgent
+                            .push_back(ProviderOutput::LongMakeFinished { request, key });
+                    }
+                }
             }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
@@ -9623,7 +9691,8 @@ impl Engine {
                     );
                     Some(scope)
                 } else {
-                    self.memory_scope(request, session, false)
+                    self.long_make_scope(request, session)
+                        .or_else(|| self.memory_scope(request, session, false))
                 };
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 // What was said of the look goes beside the picture, before
@@ -10239,6 +10308,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::MadeRunNow { .. }
         // The makes under way, tied to no request (#7418).
         | ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::LongMakeFinished { .. }
         | ProviderOutput::Ended { .. } => None,
         ProviderOutput::Started { request, .. }
         | ProviderOutput::Audio { request, .. }
@@ -11997,11 +12067,20 @@ async fn spoken(
     // a turn: no chat is asked, nothing is answered, and it carries to no
     // later line. On lamp-52e6 each such "Lamp" was answered, and the answer
     // cut the walk's next prompt. Any other words go on as a turn.
+    // V2 teaches the strict current product phrase. Bare names and a detector
+    // hit without words remain only the legacy route's call evidence.
+    let walk_v2_call = crate::onboarding::walk_v2::on();
+    let worded = if walk_v2_call {
+        crate::onboarding::walk_v2::hey_lamp_first(&text)
+    } else {
+        name_alone(&text)
+    };
     if marks.step_call.load(Ordering::Acquire)
         && before
             .as_ref()
             .is_none_or(|before| before.trim().is_empty())
-        && (name_alone(&text) || (text.trim().is_empty() && marks.called.load(Ordering::Acquire)))
+        && (worded
+            || (!walk_v2_call && text.trim().is_empty() && marks.called.load(Ordering::Acquire)))
     {
         drop(prepared.take());
         eprintln!(
@@ -12010,7 +12089,8 @@ async fn spoken(
         // Its words were the name (#3923): the step counts it as a call
         // when the detector missed it. A line with no words, which only the
         // detector's call made one, is not told: the detector heard it.
-        let worded = name_alone(&text);
+        // V2's helper accepts only the current strict "Hey Lamp" phrase;
+        // commands such as stop/pause keep their normal handler.
         if !worded || shared.emit(ProviderOutput::StepCallHeard { request }).await {
             shared
                 .emit(ProviderOutput::TurnComplete {
@@ -13831,6 +13911,10 @@ async fn spoken(
         // and ids, so "never mind the gold one" can drop one. None waiting
         // (always, with the switch off), nothing.
         .chain(crate::make_queue::note())
+        // The walk Lamp leads by voice not finished (#8871 phase 2): its
+        // answer to anything else brings the person back to the step, told
+        // only that, never a step list.
+        .chain(crate::onboarding::walk_v2::steer_note())
         // An app's live context lines (`LAMP_APP_MEMORY`, #7415), each a
         // quoted note with its source, by #7900's short-lived note: told
         // for this turn only, never kept; nothing while Lamp is private.
@@ -20414,6 +20498,22 @@ async fn answer(
         .or_else(|| {
             (heard && !said.trim().is_empty())
                 .then(crate::onboarding::updating_words)
+                .flatten()
+        })
+        // A person who asks where the walk Lamp leads stands (#8871: "which
+        // step are we on?") hears the walk's own line from its real state,
+        // with the step's ask in it, and no chat.
+        .or_else(|| {
+            heard
+                .then(|| crate::onboarding::walk_v2::state_words(&said))
+                .flatten()
+        })
+        // What the person says to the walk itself (#8871 phase 2): their
+        // impatience, "what do I do?", a skip, a pause, carrying on or
+        // starting over, answered with the walk's own line and its ask.
+        .or_else(|| {
+            heard
+                .then(|| crate::onboarding::walk_v2::talk_words_posted(&said))
                 .flatten()
         });
     // A chat begun on the early words was asked without the held forget's

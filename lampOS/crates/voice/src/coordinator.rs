@@ -1293,6 +1293,154 @@ struct HeardAtCut {
     whole: u64,
 }
 
+struct LongMakeFinish {
+    owner: TurnOwner,
+    privacy_generation: u64,
+    key: String,
+    deadline_us: u64,
+    sent: bool,
+    acknowledged: bool,
+    timeout_recorded: bool,
+}
+
+impl LongMakeFinish {
+    fn new(owner: TurnOwner, privacy_generation: u64, key: String, now_us: u64) -> Self {
+        Self {
+            owner,
+            privacy_generation,
+            key,
+            deadline_us: now_us.saturating_add(10_000_000),
+            sent: false,
+            acknowledged: false,
+            timeout_recorded: false,
+        }
+    }
+
+    fn acknowledge(&mut self, request: u64, key: &str, now_us: u64) {
+        if self.sent && self.owner.turn() == request && self.key == key && now_us < self.deadline_us
+        {
+            self.acknowledged = true;
+        }
+    }
+
+    fn waits(&self, now_us: u64) -> bool {
+        !self.acknowledged && now_us < self.deadline_us
+    }
+}
+
+/// One pending activation and one bounded tombstone. Revocation clears the
+/// pending work but never grants a second activation in that same turn.
+#[derive(Default)]
+struct LongMakeFinishState {
+    pending: Option<LongMakeFinish>,
+    attempted: Option<TurnOwner>,
+}
+
+impl LongMakeFinishState {
+    fn acknowledge(&mut self, request: u64, key: &str, now_us: u64) {
+        if let Some(pending) = self.pending.as_mut() {
+            pending.acknowledge(request, key, now_us);
+        }
+    }
+
+    fn clear(&mut self) {
+        self.pending = None;
+    }
+}
+
+struct LongMakeBoundary<'a> {
+    enabled: bool,
+    reply: Option<&'a Reply>,
+    speaker_pending: &'a Option<PendingSpeaker>,
+    news: Option<&'a (u64, String)>,
+    snapshot: Snapshot,
+    now_us: u64,
+}
+
+#[derive(Default, Debug, PartialEq, Eq)]
+struct LongMakeWait {
+    waiting: bool,
+    timed_out: Option<u64>,
+}
+
+/// Keep the actual owner until the worker has finished its bounded activation
+/// attempt. The acknowledgement releases this wait; it is never skill-success
+/// evidence. The provider alone may append its separately scoped evidence.
+fn long_make_finish_step(
+    state: &mut LongMakeFinishState,
+    boundary: LongMakeBoundary<'_>,
+    mut send: impl FnMut(&ProviderInput) -> io::Result<()>,
+) -> io::Result<LongMakeWait> {
+    let LongMakeBoundary {
+        enabled,
+        reply,
+        speaker_pending,
+        news,
+        snapshot,
+        now_us,
+    } = boundary;
+    let eligible = reply.zip(news).filter(|(current, (request, key))| {
+        enabled
+            && *request == current.owner.turn()
+            && !key.is_empty()
+            && key.len() <= 160
+            && !key.chars().any(char::is_control)
+            && current.whole_provider_output(speaker_pending)
+            && snapshot.owner() == Some(current.owner)
+            && snapshot.microphone_permission() == Permission::Allowed
+            && snapshot.issued_at().as_micros() <= now_us
+            && now_us < snapshot.expires_at().as_micros()
+    });
+    if state.pending.as_ref().is_some_and(|pending| {
+        eligible.is_none_or(|(current, (_, key))| {
+            current.owner != pending.owner
+                || key != &pending.key
+                || snapshot.microphone_generation() != pending.privacy_generation
+        })
+    }) {
+        state.clear();
+    }
+    if state.pending.is_none()
+        && let Some((current, (_, key))) = eligible
+        && state.attempted != Some(current.owner)
+    {
+        state.attempted = Some(current.owner);
+        state.pending = Some(LongMakeFinish::new(
+            current.owner,
+            snapshot.microphone_generation(),
+            key.clone(),
+            now_us,
+        ));
+    }
+    let Some(pending) = state.pending.as_mut() else {
+        return Ok(LongMakeWait::default());
+    };
+    if !pending.waits(now_us) {
+        let timed_out =
+            (!pending.acknowledged && !pending.timeout_recorded).then_some(pending.owner.turn());
+        pending.timeout_recorded |= timed_out.is_some();
+        return Ok(LongMakeWait {
+            waiting: false,
+            timed_out,
+        });
+    }
+    if !pending.sent {
+        match send(&ProviderInput::LongMakeHeard {
+            request: pending.owner.turn(),
+            privacy_generation: pending.privacy_generation,
+            key: pending.key.clone(),
+        }) {
+            Ok(()) => pending.sent = true,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(LongMakeWait {
+        waiting: true,
+        timed_out: None,
+    })
+}
+
 struct Reply {
     owner: TurnOwner,
     cloud: CloudRequest,
@@ -4543,6 +4691,7 @@ fn observe_provider_output(
         | ProviderOutput::Stages { .. }
         | ProviderOutput::ReminderDeferred { .. }
         | ProviderOutput::InputDiscarded { .. } => {}
+        ProviderOutput::LongMakeFinished { .. } => {}
         // About the line still heard, for the detector, taken by the loop.
         ProviderOutput::WordsEnd { .. } => {}
         // Only a provider configured to take a silent earlier response as
@@ -4881,6 +5030,7 @@ fn flush_provider_input_with(
             | ProviderInput::Onboarding { request, .. }
             | ProviderInput::TurnOpened { request, .. }
             | ProviderInput::WalkUnderWay { request, .. }
+            | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::WokenByName { request, .. }
             | ProviderInput::Reminder { request, .. }
             | ProviderInput::Written { request, .. } => *request,
@@ -6963,7 +7113,13 @@ fn conversation_with_gate_inner(
     let mut last_hand_health = 0;
     let mut choreography = if rig.ring.is_active() {
         rig.ring_channel_ceiling
-            .map(RingChoreographer::new)
+            .map(|ceiling| {
+                RingChoreographer::for_worker(
+                    ceiling,
+                    crate::onboarding::walk_v2::on(),
+                    monotonic_us(),
+                )
+            })
             .transpose()?
     } else {
         None
@@ -7341,6 +7497,11 @@ fn conversation_with_gate_inner(
     // from the first pass whether it is under way (#3747).
     if let Some(walk) = onboarding.as_mut() {
         walk.poll_storage(monotonic_us());
+        walk.attach_required_face(
+            trace.required_face.clone(),
+            owner.snapshot(now())?.boot(),
+            monotonic_us(),
+        );
     }
     leases.keep(rig, owner, &mut stalls)?;
     let onboarding_epoch = onboarding.as_ref().and_then(|_| {
@@ -7403,6 +7564,10 @@ fn conversation_with_gate_inner(
     // The turn telling a long make's news, and its key: acted on only once
     // that turn was heard through (`crate::long_make::heard`).
     let mut long_make_turn: Option<(u64, String)> = None;
+    // Preserve current authority until the worker accepts or refuses the
+    // whole-playback activation. Privacy and interruption still revoke it
+    // immediately; this is a bounded delivery wait, never a success receipt.
+    let mut long_make_finish = LongMakeFinishState::default();
     // A make still under way whose turn a stall cut: thinking with no turn
     // until its line, bounded (#7418).
     let mut make_held = MakeHeld::default();
@@ -9502,6 +9667,9 @@ fn conversation_with_gate_inner(
                 near_call_words_back(onboarding.as_mut(), began);
             }
             match event {
+                ProviderOutput::LongMakeFinished { request, key } => {
+                    long_make_finish.acknowledge(request, &key, monotonic_us());
+                }
                 ProviderOutput::ReminderDeferred {
                     request,
                     session,
@@ -12938,8 +13106,28 @@ fn conversation_with_gate_inner(
             reply.as_ref().map_or(0, |current| current.pcm.len()),
             &mut rig.provider.channels.control,
         )?;
+        let long_wait = long_make_finish_step(
+            &mut long_make_finish,
+            LongMakeBoundary {
+                enabled: crate::onboarding::walk_v2::on(),
+                reply: reply.as_ref(),
+                speaker_pending: &speaker_pending,
+                news: long_make_turn.as_ref(),
+                snapshot,
+                now_us: monotonic_us(),
+            },
+            |input| rig.provider.channels.data.send(input),
+        )?;
+        if let Some(request) = long_wait.timed_out {
+            record(
+                trace,
+                json!({"kind":"onboarding_make_activation_incomplete",
+                "why":"worker_ack_timeout","turn":request,"at_us":monotonic_us()}),
+            )?;
+        }
         if let Some(current) = reply.as_mut()
             && current.settled(&speaker_pending)
+            && !long_wait.waiting
         {
             let turn = current.owner.turn();
             if current.had_audio {
@@ -12986,13 +13174,16 @@ fn conversation_with_gate_inner(
                     told_in == turn,
                     current.heard_through(&speaker_pending, snapshot),
                 ) {
-                    crate::long_make::heard_here(key);
+                    if !crate::onboarding::walk_v2::on() {
+                        crate::long_make::heard_here(key);
+                    }
                 } else {
                     eprintln!(
                         "lamp-voice: a long make's news was not heard through: it stays untold, its skill off (#6811)"
                     );
                 }
             }
+            long_make_finish.clear();
             let told_news = current.news.clone();
             let heard = current.heard_news(&speaker_pending, snapshot);
             // Not heard whole, played through with gaps included (#4035):
@@ -13180,6 +13371,12 @@ fn conversation_with_gate_inner(
         }) && crate::ring_wire::RingPhase::from_snapshot(snapshot)
             == Some(crate::ring_wire::RingPhase::Waiting);
         if let Some(choreography) = choreography.as_mut() {
+            choreography.set_capture_hold(
+                onboarding
+                    .as_ref()
+                    .is_some_and(|walk| walk.face_light_hold()),
+                monotonic_us(),
+            );
             choreography.set_level(voice_level);
             choreography.set_attending(attending);
             tell_ring_of_turn(
@@ -14828,6 +15025,17 @@ fn conversation_with_gate_inner(
             if let Some(polls) = trace.onboarding_test_polls.as_ref() {
                 polls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
+            let light_ready = rig.ring_channel_ceiling.is_none()
+                || choreography
+                    .as_ref()
+                    .is_some_and(RingChoreographer::capture_hold_ready);
+            walk.poll_required_face(
+                monotonic_us(),
+                !paused
+                    && snapshot.microphone_permission() == Permission::Allowed
+                    && snapshot.camera_permission() == Permission::Allowed,
+                light_ready,
+            );
             if let Some(current) = reply.as_ref()
                 && onboarding_invitation_turn == Some((current.owner.boot(), current.owner.turn()))
             {
@@ -18711,7 +18919,13 @@ fn service_optional_ring(
     if rig.ring.restart_tick(trace)? {
         *choreography = rig
             .ring_channel_ceiling
-            .map(RingChoreographer::new)
+            .map(|ceiling| {
+                RingChoreographer::for_worker(
+                    ceiling,
+                    crate::onboarding::walk_v2::on(),
+                    monotonic_us(),
+                )
+            })
             .transpose()?;
         *ring_trace = RingTrace::default();
     }
@@ -18785,6 +18999,23 @@ fn service_ring_with_clock(
     let result: Result<()> = (|| {
         for _ in 0..16 {
             match worker.channels.control.receive::<WorkerEvent>()? {
+                Some(WorkerEvent::RingHeld {
+                    token,
+                    held,
+                    finished_at_us,
+                }) => {
+                    choreography.capture_hold_feedback(
+                        token,
+                        held,
+                        finished_at_us,
+                        clock().as_micros(),
+                    )?;
+                    record(
+                        trace,
+                        json!({"kind":"onboarding_face_light_hold",
+                        "held":held,"write_finished_at_us":finished_at_us,"at_us":clock().as_micros()}),
+                    )?;
+                }
                 Some(WorkerEvent::Ring { report }) => {
                     let validation = owner
                         .snapshot(clock())
@@ -18797,6 +19028,17 @@ fn service_ring_with_clock(
                 Some(WorkerEvent::Fault { code }) => return Err(io::Error::other(code).into()),
                 Some(_) => return Err(io::Error::other("unexpected ring worker event").into()),
                 None => break,
+            }
+        }
+        if let Some((token, held)) = choreography.capture_hold_command() {
+            match worker
+                .channels
+                .control
+                .send(Control::RingHold { token, held })
+            {
+                Ok(()) => choreography.capture_hold_sent(),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
+                Err(error) => return Err(error.into()),
             }
         }
         if let Some(frame) = choreography.prepare(owner, clock())? {
@@ -19055,6 +19297,10 @@ fn tell_walk(
             privacy_generation,
             on,
             updating,
+            // The walk Lamp leads by voice's state lines (#8871).
+            state: crate::onboarding::walk_v2::state()
+                .filter(|_| on)
+                .map(Box::new),
         });
     }
 }
@@ -24374,3 +24620,7 @@ mod optional_ring_tests;
 #[cfg(test)]
 #[path = "coordinator/renewal_stall_tests.rs"]
 mod renewal_stall_tests;
+
+#[cfg(test)]
+#[path = "coordinator/long_make_walk_tests.rs"]
+mod long_make_walk_tests;

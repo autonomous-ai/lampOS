@@ -746,6 +746,180 @@ at the desk.
 Not shown yet: the day's recording replayed through it, with the counts
 before and after, and whether raising the 0.6 score would do the same.
 
+## Required face setup trial (#8971)
+
+`LAMP_ONBOARDING_WALK_V2=on` selects the required-face runtime in
+`src/required_face.rs`, `src/required_face/{trial,runtime,gallery}.rs` and
+the existing `--who-socket` caller. It is off by default; this change enables
+no product unit. The trial reuses YuNet, SFace and native-frame alignment.
+It introduces no trained model and has not been qualified on a lamp.
+The older recognition and enrollment paths described under "Who is there"
+remain the behavior with this switch off.
+
+**What a trial observation means.** The authorized profile is
+`Gate::TrialCueFitAlone`: a single face with suitable geometry responded to
+the ordered cues. It is not `ConfirmedFitAlone`, a proof of a live person,
+or resistance to a screen or replay. Fourth's shared quality helper has no
+calibrated default blur threshold or confirmed-person verdict. The trial
+deliberately applies no blur gate; its narrower geometry reuse and source
+pins are in [reuse-decisions.md](reuse-decisions.md#required-face-setup-reuses-the-walk-and-native-geometry-8971-2026-11-29).
+
+The runtime sees the complete YuNet detection list before stationary-face
+suppression, and binds it to the original acquisition sequence, timestamp,
+camera boot/epoch and one passing candidate. The detector's working canvas
+is still 320 by 256, padded with black after a nearest-sampled reduction
+that never enlarges a frame. This is not the camera's native resolution.
+The trial retains that frame's decoded native RGB and checks its dimensions,
+filled canvas and exact scale before measuring native eye distance or using
+`who::align_full` for the 112 by 112 SFace input. A resized crop cannot be
+substituted for native pixels.
+
+| Trial requirement | Exact rule |
+|---|---|
+| Face count | Exactly one in the complete current detector result |
+| YuNet confidence | At least `0.85` |
+| Native eye distance | At least `48` pixels, measured before model alignment |
+| Geometry | Finite, positive box wholly inside the filled image; all five marks inside that box; matching native frame |
+| Yaw bins | Existing five-mark estimate: front `abs(yaw) <= 15` degrees; left and right `15 < abs(yaw) <= 40`, signed by the same eye-line/nose projection |
+| Closer | A front observation with eye distance at least `1.4` times the first accepted front-seat observation; that reference never changes |
+| Capture freshness | Original capture at most `1.2` seconds old, checked again after inference; strictly increasing capture sequence and time |
+
+Yaw is an uncalibrated landmark proxy, not a physical head-angle
+measurement. Turning the head cannot establish the closer distance.
+An unavailable measurement is never an accepted observation.
+
+**One bounded recipe.** Eyes reserves the exact attempt first. Voice must
+finish the entire approved notice and receive the matching cue acknowledgement
+before `Begin`. A queued `Begin` reports `admission_pending`; the first
+eligible observation records the actual admission timestamp separately.
+The current runtime asks for nine immutable 128-value unit prints, in order:
+
+1. Two front-seat anchors after the notice.
+2. The single closer cue, completed in playback, then three front-closer
+   anchors satisfying the fixed size change.
+3. The single complete turn line, "Now turn your head a little to the left…
+   and to the right. Perfect!", then two left and two right anchors. These
+   belong to the already established closer phase; side eye distance does
+   not establish another distance.
+4. A new in-view side observation and a later front observation, the
+   look-away and look-back evidence. They are observations without additional
+   spoken cue tickets. Losing the camera/candidate does not count as looking
+   away and back. Motion wholly during a cue's playback does not count and
+   can leave the trial waiting.
+5. Exactly three new front verification prints against the frozen anchors:
+   the new bank for a first enrollment, or the existing setup bank for a
+   verification-only redo.
+   Each one's maximum anchor cosine must be at least `0.50` and at least
+   `0.15` above the best print of every other known identity. The target's
+   own old prints are excluded from that competitor calculation. A complete
+   gallery with no other identity has no margin comparator; an unavailable
+   gallery does not get that exception.
+
+Print acquisitions are at least `0.5` seconds apart. Held prints, repeated
+frames and a best-three selection are refused. Each score is checked using
+the stored float32 values promoted separately to float64, without rounding
+or an epsilon at the margin. The shared proof accepts only 8–10 anchors
+covering all three yaw bins and both distances; it does not require six
+yaw-by-distance cells. A failed verification does not silently restart the
+triple. After three minutes without progress the journal records a typed
+stall reason; no timer can complete the setup.
+
+**One durable owner.** Voice supplies an attempt, never a new person's ID.
+Eyes returns the authoritative binding and allocates a stable ID for a new
+person. `display_name` is optional: declining a name does not block face
+setup and an ID is never substituted for a human name. Existing IDs survive
+re-enrollment. All v2 mutations run on one bounded writer thread with eight
+queued work slots and at most four pending socket callers.
+
+For an existing v2 identity, Eyes binds `verification_bank` to a digest of
+its stored ordered setup anchors and identity revision. All three new
+verification prints must match that bank; the newly observed coverage prints
+cannot substitute for it. Redo keeps the stable ID, identity revision,
+anchors, spares and metadata unchanged. The first explicit v2 enrollment of
+an imported v1 identity may install its first v2 setup bank, while the
+original v1 source remains untouched. This is explicit setup verification,
+not adaptive recognition refresh.
+
+The version-2 gallery is `<people path>.required-face-v2`, capped at 2 MiB,
+with at most 20 people, ten anchors and ten spares per person, and 128 retained
+attempt receipts. Each receipt keeps its own fresh coverage coefficients
+separately from the recognition bank. Both receipt count and byte capacity
+fail closed; no earlier receipt or bank is evicted to make room. On first use
+it validates/imports the v1 gallery, capped at 256 KiB, and pins its source
+bytes. It leaves that canonical v1 file unchanged. During the entire v2
+runtime, legacy enrollment, photo, visit and periodic gallery writes are
+fenced; they cannot race the sidecar owner or overwrite its stable IDs.
+
+`Release` accepts only the exact completed binding and durable receipt ID.
+Its acknowledgement frees that completion reservation for a later explicit
+`Existing` attempt; it deletes neither the identity nor its proof history.
+An exact retry is idempotent, including after an uncertain same-authority
+write. A stale binding, wrong receipt ID or old authority is refused. Local
+pause/recovery queries the same attempt instead of releasing it. A new
+verification attempt still requires the complete notice, cues and fresh
+evidence.
+
+The sidecar owns durable privacy/reset generations. Startup advances its
+privacy generation before publishing `State`; this is distinct from a
+microphone hold number and from the Voice attempt's boot. Privacy revocation
+immediately suppresses capture and stale replies. Each write checks its
+current generation and permission immediately before rename, holding that
+permit through directory sync. A write already holding the permit precedes
+revocation; a queued write is not a completed write. Counter exhaustion
+fails closed.
+
+An uncertain ordinary commit withholds readiness. `Query` can reconcile
+only the known original or attempted digest under the same authority. If
+the original reservation survived, the writer retries its retained staged
+proof and original receipt ID; if the new file survived, it returns that
+receipt. Unknown file drift is refused. An uncertain authority transition
+instead requires reopening the sidecar and a fresh durable advance; it must
+not republish an assumed old generation. Only the writer's durable receipt
+can produce `Verified`.
+
+Only the kernel-qualified typed `required_face_v1` endpoint can mutate this
+gallery. All legacy Forget requests are refused in v2, including requests
+with a stable ID. Typed Forget invalidates capture first and routes to this
+same owner. A v2-only identity's prints, retained receipts, reservation and target-scoped crash copies are
+removed before the durable acknowledgement. Imported identities still have
+a canonical v1 copy: this isolated trial reports legacy erasure unavailable
+instead of claiming them forgotten. No forensic storage-erasure claim is
+made.
+
+**Recognition after setup.** The runtime recognizes against the complete
+imported-v1 plus v2 snapshot, using the existing `SAME_PERSON = 0.363`
+maximum-print rule; the stricter `0.50`/`0.15` rules above are setup
+verification rules. A new print uses the same trial geometry/native path.
+Each retained frame carries the unchanged permission hold sampled around
+its camera dequeue; later processing cannot assign a newly granted hold.
+Recognition requires the driver's original host-monotonic capture time to
+be after the runtime's most recent observed permission/generation change,
+not in the future, and at most 1.2 seconds old. Unknown timestamp domains
+are unavailable. These checks run before and after inference. A result that
+ages out with unchanged authority cancels that capture attempt and clears
+its observation while preserving the durable gallery for later fresh looks.
+Permission/generation changes still revoke the foreground snapshot.
+Fresh `Who` exposes a stable ID with an optional display name. Legacy List
+and ListWaiting expose only actual names, never an anonymous ID inventory.
+Beside `--known-file`, `-required-face-v2` contains a strict
+`required_face_known_v2` observation with the actual kernel clock ID,
+camera lineage and original capture time. A short same-candidate hold never
+renews that timestamp. Its projection also requires the original runtime
+generation and permission hold: revoke-and-regrant, a changed camera epoch
+or unavailable storage clears the file even if the camera is permitted
+again. Main checks this after polling and before returning Who/list.
+A missing name stays absent; this observation says
+neither who is speaking nor that the person is live. See the exact
+[local wire contract](msgs.md#required-face-local-contract-8971-not-a-bus-topic).
+
+Disk sync is off the camera loop, but the inherited socket reader can wait
+up to 200 ms per accepted caller, and alignment/SFace inference still runs
+in the frame path. These are not measured feedback/readiness latencies.
+Generated fixtures cover the recipe, numerical boundaries, source continuity,
+revocation and recovery; their execution status belongs to the change's
+validation record. No first-use, repeated-use, slow-storage or ARM64 lamp
+timing is claimed by this documentation.
+
 ## Who is there
 
 Since 2026-10-15 (#759; `docs/brain-build.md` step 4). "Lamp, remember my

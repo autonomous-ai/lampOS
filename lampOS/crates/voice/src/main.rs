@@ -1038,6 +1038,7 @@ fn probe(mut channels: WorkerChannels) -> Result<()> {
                 Control::StartCapture
                 | Control::ConnectReference { .. }
                 | Control::ProviderOutputCapacity { .. }
+                | Control::RingHold { .. }
                 | Control::NameGrant { .. }
                 | Control::CheckLink
                 | Control::AirSaid { .. },

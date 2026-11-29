@@ -95,6 +95,7 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::MadeRunNow { .. }
         // The makes under way, tied to no turn (#7418).
         | ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::LongMakeFinished { .. }
         | ProviderOutput::Stages { .. } => None,
     };
     through
