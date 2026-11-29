@@ -714,6 +714,97 @@ pub fn app_engine_default_operation(
     }))
 }
 
+/// The person's default agent on a computer paired through Harness
+/// (#8697), kept in the tasks folder beside [`ENGINE_DEFAULT_FILE`] as
+/// `{"version":1,"computer":"office","agent":"hermes"}`, apart from the
+/// lamp's own default engine, which it never changes.
+pub const REMOTE_DEFAULT_FILE: &str = "remote-default.json";
+
+/// Most bytes of a computer's alias kept as a remote default (#8697).
+const MOST_REMOTE_ALIAS_BYTES: usize = 64;
+
+/// The remote default kept in `file` (#8697): None when it is missing, not
+/// valid, or names an engine Harness doesn't know. The computer is not
+/// checked against the targets here (they may not be read yet): one no
+/// longer paired is said unreachable by the voice, never moved elsewhere.
+pub fn read_remote_default(file: &Path) -> Option<crate::engine::RemoteDefault> {
+    let value: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    if value.get("version").and_then(Value::as_u64) != Some(1) {
+        return None;
+    }
+    let computer = value.get("computer")?.as_str()?.trim();
+    if computer.is_empty() || computer.len() > MOST_REMOTE_ALIAS_BYTES || computer == LAMP_TARGET {
+        return None;
+    }
+    Some(crate::engine::RemoteDefault {
+        computer: computer.to_owned(),
+        agent: engine_named(value.get("agent")?.as_str()?)?,
+    })
+}
+
+fn remote_default_unsaved() -> EngineError {
+    EngineError {
+        code: "remote_default_unsaved",
+        message: "The default agent on that computer could not be kept.",
+    }
+}
+
+/// The voice's remote-default operations (#8697), on its route only:
+/// `remote_default` keeps an agent on a paired computer as the person's
+/// default for work, `remote_default_clear` goes back to the lamp's own
+/// agent. Either answers `{"remote_default":{"computer":..,"agent":..}}`,
+/// null once cleared. The lamp's own default engine
+/// ([`ENGINE_DEFAULT_FILE`]), its gateway and its order are never touched.
+pub fn remote_default_operation<P: crate::engine::Persistence>(
+    request: &Request,
+    engine: &mut Engine<P>,
+    file: &Path,
+) -> Result<Value, EngineError> {
+    match request {
+        Request::RemoteDefault { computer, agent } => {
+            let remote = engine.remote_default_for(computer, agent)?;
+            let body = serde_json::to_vec(&json!({
+                "version": 1,
+                "computer": remote.computer,
+                "agent": remote.agent.argument(),
+            }))
+            .map_err(|_| remote_default_unsaved())?;
+            write_atomically(file, &body).map_err(|error| {
+                eprintln!(
+                    "tasks: the default agent on a computer could not be kept: {}",
+                    error.kind()
+                );
+                remote_default_unsaved()
+            })?;
+            eprintln!(
+                "tasks: the default agent is {} on a computer paired through Harness (#8697)",
+                remote.agent.argument()
+            );
+            engine.set_remote_default(Some(remote));
+        }
+        Request::RemoteDefaultClear {} => {
+            match fs::remove_file(file) {
+                Ok(()) => eprintln!("tasks: the default agent is the lamp's own again (#8697)"),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    eprintln!(
+                        "tasks: the default agent on a computer could not be cleared: {}",
+                        error.kind()
+                    );
+                    return Err(remote_default_unsaved());
+                }
+            }
+            engine.set_remote_default(None);
+        }
+        _ => {}
+    }
+    Ok(json!({
+        "remote_default": engine.remote_default().map(|remote| {
+            json!({"computer": remote.computer, "agent": remote.agent.argument()})
+        }),
+    }))
+}
+
 /// The one session's turn for the store (#7246): the spoken task holding
 /// the pane released once the store has its answer; then [`pane_turn`].
 fn one_session_holds(
@@ -2345,6 +2436,16 @@ fn owner<C: Clock>(
     // the tasks it held are never on the work records again.
     let forgotten_file = session_index.with_file_name(crate::works::FORGOTTEN_FILE);
     let mut forgotten = crate::works::Forgotten::load(&forgotten_file);
+    // The person's default agent on a computer (#8697), as kept beside the
+    // app's choice of the lamp's own default engine, which it never changes.
+    let remote_default_file = engine_default.with_file_name(REMOTE_DEFAULT_FILE);
+    if let Some(remote) = read_remote_default(&remote_default_file) {
+        eprintln!(
+            "tasks: the default agent is {} on a computer paired through Harness",
+            remote.agent.argument()
+        );
+        engine.set_remote_default(Some(remote));
+    }
     // The app's choice of the lamp's default engine (#6492), as kept.
     let lamp = set_up_later.as_ref().and_then(|later| later.lamp.clone());
     // A direct session other than OpenClaw's takes work only while its
@@ -3195,6 +3296,24 @@ fn owner<C: Clock>(
                         Err(EngineError {
                             code: "bad_request",
                             message: "The limit must be between 1 and 10.",
+                        })
+                    };
+                    requests = requests.saturating_add(1);
+                    let _ = work.response.try_send(answer);
+                } else if matches!(
+                    work.request,
+                    Request::RemoteDefault { .. } | Request::RemoteDefaultClear {}
+                ) {
+                    // On the voice's route only (#8697): the person's
+                    // default agent on a computer, apart from the lamp's
+                    // own default engine.
+                    let answer = if work.route == Route::Voice {
+                        remote_default_operation(&work.request, &mut engine, &remote_default_file)
+                            .and_then(|body| engine.identified(body))
+                    } else {
+                        Err(EngineError {
+                            code: "untrusted",
+                            message: "This operation requires the trusted Voice route.",
                         })
                     };
                     requests = requests.saturating_add(1);
