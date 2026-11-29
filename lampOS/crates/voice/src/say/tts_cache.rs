@@ -131,6 +131,13 @@ const REFUSED: &str = "not in the speech cache, and rendered empty or too long";
 const FOR_NOW: &str =
     "said in the lamp's own voice for now, the voice the person chose asked again later";
 
+/// Why Phonon on the lamp did not say a line: `lamp-phonon` took it and
+/// sent no first sound within its bound, busy making another asker's
+/// sentence (a reply's; it makes one at a time). The lamp's own voice says
+/// the line for now; it is no failure of Phonon's ([`Strikes`], Fifth's P3
+/// 1 on #8768's pull request), and the next line asks it again.
+const BUSY: &str = "Phonon on the lamp is busy with another sentence";
+
 /// Why the voice in front never says a line: Phonon's model speaks English
 /// only, and the line is in another script (the Reviewer-lead's P3 3 on
 /// #8754's pull request). The lamp's own voice says it; no failure.
@@ -159,8 +166,9 @@ enum SaidIn {
 /// of its sound (#8762's review, #8754), the failure counted as it is: the
 /// lamp's for the run once the person's was refused, or for a line it
 /// rendered empty or too long or never speaks ([`NOT_ENGLISH`]); for now,
-/// and no failure, while Phonon is not up yet ([`NOT_UP`]); else for now,
-/// and a failure of theirs ([`Strikes::failed`]).
+/// and no failure, while Phonon is not up yet ([`NOT_UP`]) or busy with
+/// another asker's sentence ([`BUSY`]); else for now, and a failure of
+/// theirs ([`Strikes::failed`]).
 fn missed(lamps: &Lamps, strikes: &Strikes, why: &str) -> SaidIn {
     if (lamps.lost)() || why == REFUSED || why.ends_with(NOT_ENGLISH) {
         return SaidIn::Lamps;
@@ -170,6 +178,11 @@ fn missed(lamps: &Lamps, strikes: &Strikes, why: &str) -> SaidIn {
     if why.ends_with(NOT_UP) {
         strikes.not_up();
         return SaidIn::NotUp;
+    }
+    // Phonon busy with another asker's sentence: no strike either, as it
+    // never answered; for now, so the warming asks it again later.
+    if why.ends_with(BUSY) {
+        return SaidIn::LampsForNow;
     }
     strikes.failed(why);
     SaidIn::LampsForNow
@@ -1396,10 +1409,7 @@ fn render_phonon(
             let mut speech = PhononTts::new(socket, voice)
                 .speak(text)
                 .await
-                .map_err(|why| match PhononTts::not_up(&why) {
-                    true => NOT_UP.to_owned(),
-                    false => why.to_string(),
-                })?;
+                .map_err(phonon_missed)?;
             let mut samples = Vec::new();
             while let Some(packet) = speech.next().await {
                 samples.extend_from_slice(&packet.map_err(|why| why.to_string())?);
@@ -1408,6 +1418,20 @@ fn render_phonon(
         };
         whole_in(phonon_render_within(text), whole).await
     })
+}
+
+/// Why Phonon gave no first sound, as the cache tells it apart: not up
+/// ([`NOT_UP`]), busy with another asker's sentence ([`BUSY`]), or the
+/// failure of a service that answered.
+fn phonon_missed(why: crate::second_provider::net::Error) -> String {
+    use crate::second_provider::net::PhononTts;
+    if PhononTts::not_up(&why) {
+        NOT_UP.to_owned()
+    } else if PhononTts::busy(&why) {
+        BUSY.to_owned()
+    } else {
+        why.to_string()
+    }
 }
 
 /// `text` streamed by Phonon on the lamp (#8754), `lamp-phonon` at
@@ -1432,10 +1456,7 @@ fn stream_phonon(
         let mut speech = PhononTts::new(socket, voice)
             .speak(text)
             .await
-            .map_err(|why| match PhononTts::not_up(&why) {
-                true => NOT_UP.to_owned(),
-                false => why.to_string(),
-            })?;
+            .map_err(phonon_missed)?;
         while let Some(packet) = speech.next().await {
             // Nobody plays the line any more: the speech is dropped, which
             // stops the sentence in the service.
@@ -3470,6 +3491,64 @@ mod tests {
             phonon_render_within(&piece) < RENDER_MOST,
             "a whole piece fits"
         );
+    }
+
+    /// Fifth's P3 1 on #8768's pull request: a say line asked while
+    /// `lamp-phonon` makes another asker's sentence (a reply's) had no first
+    /// sound within Phonon's 1.5 s bound, and that counted as a failure: two
+    /// of them gave say lines to the lamp's own voice for ten minutes. Such a
+    /// line is still said in the lamp's own voice, but counts as no failure;
+    /// only a Phonon that answered and then failed counts.
+    #[test]
+    fn a_say_line_while_phonon_is_busy_with_another_asker_is_no_failure() {
+        use std::io::{BufRead, BufReader};
+        let dir = std::env::temp_dir().join(format!("pbz{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("p.sock");
+        let (mut renderers, asked) = phonon_stand_ins(false);
+        phonon_at(&mut renderers, &socket);
+        let freya = lamp_msgs::phonon::voice("Freya");
+        let cache = Arc::new(voiced(
+            route("phonon-busy"),
+            freya,
+            &scratch("phonon_busy"),
+            renderers,
+            &|cache| cache,
+        ));
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let served = std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for n in 0..3 {
+                let (connection, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(connection);
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let mut connection = reader.into_inner();
+                if n < 2 {
+                    // Busy with another asker's sentence: no sound yet.
+                    held.push(connection);
+                    continue;
+                }
+                connection
+                    .write_all(&lamp_msgs::phonon::frame(&[2; 2_400]))
+                    .unwrap();
+                connection.write_all(&lamp_msgs::phonon::END).unwrap();
+            }
+        });
+        let Played::Pieces(played) = cache.render_played("One.", None).unwrap() else {
+            panic!("a say line plays as it comes");
+        };
+        assert!(!heard_from(&played.feed()).contains(&2), "the lamp's own");
+        assert_eq!(cache.render_once("Two.").unwrap(), vec![1; 2_400]);
+        assert_eq!(
+            cache.render_once("Three.").unwrap()[0],
+            2,
+            "Phonon asked again, no give-way"
+        );
+        assert_eq!(*asked.lock().unwrap(), ["lamp:Rachel", "lamp:Rachel"]);
+        served.join().unwrap();
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// The warming's wait: in seconds while Phonon is not up, for

@@ -128,8 +128,12 @@ comes.
   busy or failing `lamp-phonon` costs at most two lines their whole bound;
   one journal line, "Phonon on the lamp failed two lines in a row (<why>);
   the lamp's own voice for the next 600 s, then it again". Only a
-  `lamp-phonon` that answered counts here: a refusal, no first sound in
-  time, a stall or a break mid-answer. One not up yet, its socket not there
+  `lamp-phonon` that answered and then failed counts here: a refusal, a
+  stall or a break mid-answer. No first sound within 1.5 s means
+  `lamp-phonon` is busy making another asker's sentence (a reply's; it
+  makes one at a time): the line is said in the lamp's own voice, counts
+  as no failure, and the next line asks Phonon again, so replies and say
+  lines close together never give way for ten minutes. One not up yet, its socket not there
   or the connection refused, counts as no failure: `lamp-phonon` and the
   voice start together and Phonon loads its model (about 1.7 s on a lamp)
   before it serves, so the lines in those seconds are said in the lamp's
@@ -278,6 +282,7 @@ it tests the voice's path as the app would use it.
   `a_line_phonon_cannot_say_is_said_in_the_lamps_own_and_phonon_is_asked_again`,
   `a_say_line_of_7_s_is_said_by_phonon_as_its_sound_comes`,
   `a_say_line_phonon_breaks_off_is_the_lamps_to_its_end`,
+  `a_say_line_while_phonon_is_busy_with_another_asker_is_no_failure`,
   `a_line_phonon_makes_whole_is_given_time_at_its_pace`,
   `the_voice_preview_is_never_phonons`,
   `the_phonon_render_asks_lamp_phonon_in_the_chosen_voice_and_fails_without_it`,
