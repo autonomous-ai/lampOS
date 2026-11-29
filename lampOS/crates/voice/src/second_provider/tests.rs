@@ -9276,10 +9276,12 @@ async fn the_voice_makes_ready_as_the_route_starts() {
     assert_eq!(script.warmed.load(Ordering::Relaxed), 1);
 }
 
-/// #1712: a call the hold names is not run; the model is told it was not
-/// done, as the Live route tells it, and says nothing more of it.
+/// #1712: a call the hold names is not run. A schedule call held so ends
+/// its request in silence: the model, which was told "Say nothing at all"
+/// and still spoke on lamp-52e6 at 16714, is asked no round after it (the
+/// first builder's rulings on #9003, after Reviewer-three's HOLD).
 #[tokio::test]
-async fn a_held_call_is_not_run_and_the_model_is_told_so() {
+async fn a_held_call_is_not_run_and_its_request_ends_in_silence() {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("Yes, give me five minutes.".to_owned())].into()),
         chats: Mutex::new(
@@ -9317,12 +9319,13 @@ async fn a_held_call_is_not_run_and_the_model_is_told_so() {
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let labels = turn(&mut engine).await;
+    assert_eq!(labels.last().unwrap(), "complete");
     assert!(calls.lock().unwrap().is_empty(), "the timer was not set");
-    let asked = script.asked.lock().unwrap();
-    assert_eq!(
-        asked[1].last().unwrap(),
-        &Message::tool("c1".to_owned(), crate::policy_holds::held().to_string())
+    assert_eq!(script.asked.lock().unwrap().len(), 1, "no round after it");
+    assert!(
+        !labels.iter().any(|label| label.starts_with("said:")),
+        "{labels:?}"
     );
 }
 

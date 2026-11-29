@@ -7,12 +7,22 @@
 //! The lamp then said "I swapped the five-minute timer for ten.", and
 //! "Cancel the timer." found none.
 //!
+//! A schedule call the hearing rule holds ends the request: the model is
+//! asked nothing more, and with nothing changed the lamp says nothing, as
+//! the held answer's "Say nothing at all" always meant (the first builder's
+//! rulings on #9003, after Reviewer-three's HOLD).
+//!
 //! First Sixth's rig (`swap_rig`, posted on #7570 at 07:4x), its hold
 //! shaped as `Heeding::holds_call`, its cancel answered as lamp-actions
 //! answers one. Then the real rule, wired as the worker wires it
 //! (`Engine::holding_calls`), against the engine with the product's
 //! answers at once and claim checks, on a schedule the test's tools keep.
 use super::*;
+
+/// What the lamp says when a cancel of the request took its one away and
+/// the new one was held (`CANCELLED_NOT_SET_LINE`, the first builder's
+/// words on #9003).
+const CANCELLED_NOT_SET: &str = "I cancelled the old one, but didn't set the new one.";
 
 /// What lamp-actions answers a cancel that took its timer or reminder away
 /// (`crates/actions/src/schedule.rs`).
@@ -34,12 +44,15 @@ fn found_nothing() -> Value {
     })
 }
 
-/// The calls a swap rig's runner was asked to run, by name, and whether
-/// the model was told the set was held: "Actually, make it ten." let out
-/// only as the conversation going on, the hold as `Heeding::holds_call` (a
-/// set held, a cancel not), with `first` called before `set_timer` and the
-/// cancel answered `cancel_answer`.
-async fn swap_rig(first: Option<&'static str>, cancel_answer: Value) -> (Vec<String>, bool) {
+/// The calls a swap rig's runner was asked to run, by name, what the lamp
+/// said, and how many chat rounds were asked: "Actually, make it ten." let
+/// out only as the conversation going on, the hold as `Heeding::holds_call`
+/// (a set held, a cancel not), with `first` called before `set_timer` and
+/// the cancel answered `cancel_answer`.
+async fn swap_rig(
+    first: Option<&'static str>,
+    cancel_answer: Value,
+) -> (Vec<String>, Vec<String>, usize) {
     let mut chats = Vec::new();
     if let Some(first) = first {
         chats.push(vec![
@@ -89,20 +102,20 @@ async fn swap_rig(first: Option<&'static str>, cancel_answer: Value) -> (Vec<Str
     engine.submit(start(1));
     engine.submit(audio(1, 1));
     engine.submit(end(1));
-    assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
+    let labels = turn(&mut engine).await;
+    assert_eq!(labels.last().unwrap(), "complete");
     let ran = calls
         .lock()
         .unwrap()
         .iter()
         .map(|(name, _, _)| name.clone())
         .collect();
-    let told_held = script.asked.lock().unwrap().iter().any(|asked| {
-        asked.contains(&Message::tool(
-            "c1".to_owned(),
-            crate::policy_holds::held().to_string(),
-        ))
-    });
-    (ran, told_held)
+    let said = labels
+        .into_iter()
+        .filter_map(|label| label.strip_prefix("said:").map(str::to_owned))
+        .collect();
+    let asked = script.asked.lock().unwrap().len();
+    (ran, said, asked)
 }
 
 /// "Actually, make it ten." after a five-minute timer, let out only as the
@@ -111,15 +124,17 @@ async fn swap_rig(first: Option<&'static str>, cancel_answer: Value) -> (Vec<Str
 /// Nov at 07:01 the set was held and none was).
 #[tokio::test]
 async fn a_set_after_a_cancel_in_the_same_request_runs() {
-    let (ran, told_held) = swap_rig(Some("cancel_reminder"), cancelled(7)).await;
+    let (ran, said, asked) = swap_rig(Some("cancel_reminder"), cancelled(7)).await;
     assert_eq!(ran, ["cancel_reminder", "set_timer"]);
-    assert!(!told_held);
+    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(asked, 3, "the round after the set is asked");
 }
 
 /// The same line with no cancel before the set, only a listing, a cancel
 /// that failed, or one that found nothing, keeps the set held, as on
 /// 16605: nothing was taken away, so nothing is set on a line nothing
-/// shows was said to the lamp.
+/// shows was said to the lamp. The request ends at the held set, the model
+/// asked no round after it, and the lamp says nothing.
 #[tokio::test]
 async fn a_set_with_no_cancel_run_before_it_stays_held() {
     for (first, cancel_answer, want) in [
@@ -140,9 +155,10 @@ async fn a_set_with_no_cancel_run_before_it_stays_held() {
             &["cancel_reminder"][..],
         ),
     ] {
-        let (ran, told_held) = swap_rig(first, cancel_answer.clone()).await;
+        let (ran, said, asked) = swap_rig(first, cancel_answer.clone()).await;
         assert_eq!(ran, want, "{first:?} {cancel_answer}");
-        assert!(told_held, "{first:?} {cancel_answer}");
+        assert!(said.is_empty(), "{first:?} {cancel_answer}: {said:?}");
+        assert_eq!(asked, want.len() + 1, "{first:?}: none after the held set");
     }
 }
 
@@ -257,15 +273,22 @@ fn rule(heard: &str, simple: bool) -> Arc<Mutex<super::worker::Heeding>> {
     Arc::new(Mutex::new(rule))
 }
 
+/// Each call put to the Policy's gate, by name.
+type Put = Arc<Mutex<Vec<String>>>;
+
 /// One turn of `heard` with the chat's `rounds` on `schedule`, its calls
 /// held by `rule` as the worker wires it, the product's answers at once and
-/// claim checks on: what was said, as `said:` labels.
-fn turn_on(
+/// claim checks on; with `policy_holds`, the Policy's gate on
+/// (`LAMP_POLICY_HOLDS_ACTIONS`), holding the calls it names and running
+/// the rest. What was said, as `said:` labels, and each call put to the
+/// gate.
+fn turn_on_with(
     rule: &Arc<Mutex<super::worker::Heeding>>,
     schedule: &Schedule,
     heard: &str,
     rounds: Vec<Vec<net::Result<ChatEvent>>>,
-) -> Vec<String> {
+    policy_holds: Option<&'static [&'static str]>,
+) -> (Vec<String>, Vec<String>) {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(heard.to_owned())].into()),
         chats: Mutex::new(rounds.into()),
@@ -286,6 +309,19 @@ fn turn_on(
     .holding_calls(Arc::new(move |request, name| {
         hold.lock().is_ok_and(|rule| rule.holds_call(request, name))
     }));
+    let put: Put = Arc::default();
+    if let Some(held) = policy_holds {
+        let seen = put.clone();
+        engine = engine.holding_for_the_policy(Arc::new(move |_, name| {
+            seen.lock().unwrap().push(name.clone());
+            let verdict = if held.contains(&name.as_str()) {
+                Policed::Held
+            } else {
+                Policed::Run
+            };
+            Box::pin(async move { verdict })
+        }));
+    }
     let labels = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -296,10 +332,22 @@ fn turn_on(
             engine.submit(end(1));
             turn(&mut engine).await
         });
-    labels
+    let said = labels
         .into_iter()
         .filter(|label| label.starts_with("said:"))
-        .collect()
+        .collect();
+    let put = put.lock().unwrap().clone();
+    (said, put)
+}
+
+/// [`turn_on_with`] with no Policy gate: what was said.
+fn turn_on(
+    rule: &Arc<Mutex<super::worker::Heeding>>,
+    schedule: &Schedule,
+    heard: &str,
+    rounds: Vec<Vec<net::Result<ChatEvent>>>,
+) -> Vec<String> {
+    turn_on_with(rule, schedule, heard, rounds, None).0
 }
 
 fn calling(calls: Vec<ToolCall>) -> Vec<net::Result<ChatEvent>> {
@@ -308,6 +356,15 @@ fn calling(calls: Vec<ToolCall>) -> Vec<net::Result<ChatEvent>> {
 
 fn saying(words: &str) -> Vec<net::Result<ChatEvent>> {
     vec![text(words), Ok(ChatEvent::Done)]
+}
+
+/// A round whose words come with its calls.
+fn saying_beside(words: &str, calls: Vec<ToolCall>) -> Vec<net::Result<ChatEvent>> {
+    vec![
+        text(words),
+        Ok(ChatEvent::ToolCalls(calls)),
+        Ok(ChatEvent::Done),
+    ]
 }
 
 fn said(lines: &[&str]) -> Vec<String> {
@@ -352,8 +409,9 @@ fn fifths_timer_change_runs_whole() {
 
 /// The same change with the set asked first, in a round before its cancel
 /// or in the cancel's own round: the set is held, so the cancel after it is
-/// held too and nothing changes. The five-minute timer stays, and the
-/// lamp's "I swapped …" is never said: asked again, it says it didn't.
+/// held too and nothing changes. The request ends at the held set: the
+/// five-minute timer stays, the model's "I swapped …" is never asked for,
+/// and the lamp says nothing.
 #[test]
 fn a_set_held_before_its_cancel_changes_nothing_and_claims_nothing() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -375,14 +433,14 @@ fn a_set_held_before_its_cancel_changes_nothing_and_claims_nothing() {
         let said_lines = turn_on(&rule(heard, false), &schedule, heard, rounds);
         assert!(schedule.ran().is_empty(), "{case}: {:?}", schedule.ran());
         assert_eq!(schedule.kept(), [five_minutes().1], "{case}");
-        assert_eq!(said_lines, said(&["I couldn't change it."]), "{case}");
+        assert!(said_lines.is_empty(), "{case}: {said_lines:?}");
     }
 }
 
-/// #1712's own line, "Yes, give me five minutes.", said to someone else
-/// and let out only as the conversation going on: no cancel or move in its
-/// request, so its set is held and nothing is set, as before. The model's
-/// "Timer set for five minutes." after the held call is never said.
+/// #1712's own line, "Yes, give me five minutes.", let out only as the
+/// conversation going on: no cancel or move in its request, so its set is
+/// held and nothing is set, as before. The request ends there in silence,
+/// so the model's "Timer set for five minutes." is never asked for.
 #[test]
 fn a_set_held_with_no_cancel_sets_nothing_and_claims_nothing() {
     let _one = crate::provider_worker::tests::one_thread();
@@ -404,6 +462,91 @@ fn a_set_held_with_no_cancel_sets_nothing_and_claims_nothing() {
     );
     assert!(schedule.ran().is_empty());
     assert!(schedule.kept().is_empty());
+    assert!(said_lines.is_empty(), "{said_lines:?}");
+}
+
+/// Reviewer-three's HOLD on #9003: "I swapped …" said in the same round as
+/// its cancel and set. The words come before the calls run, so they wait
+/// for them: when the cancel found nothing, the set is held, the words are
+/// never said, and the request ends in silence; when it took the
+/// five-minute timer away, the set runs and the words are said.
+#[test]
+fn a_swap_said_beside_its_cancel_and_set_waits_for_them() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let heard = "Actually, make it ten.";
+    for (cancels, kept, said_lines) in [
+        (8, five_minutes().1, said(&[])),
+        (7, ten_minutes(), said(&[SWAPPED])),
+    ] {
+        let schedule = Schedule::holding(&[five_minutes()]);
+        let got = turn_on(
+            &rule(heard, false),
+            &schedule,
+            heard,
+            vec![
+                saying_beside(
+                    SWAPPED,
+                    vec![
+                        call("c1", "cancel_reminder", json!({"id": cancels})),
+                        call("c2", "set_timer", ten_minutes()),
+                    ],
+                ),
+                vec![Ok(ChatEvent::Done)],
+            ],
+        );
+        let ran = if cancels == 7 {
+            &["cancel_reminder", "set_timer"][..]
+        } else {
+            &["cancel_reminder"][..]
+        };
+        assert_eq!(schedule.ran(), ran, "cancels {cancels}");
+        assert_eq!(schedule.kept(), [kept], "cancels {cancels}");
+        assert_eq!(got, said_lines, "cancels {cancels}");
+    }
+}
+
+/// Reviewer-three's HOLD on #9003, with `LAMP_POLICY_HOLDS_ACTIONS`: a set
+/// the change frees after its request's cancel took the timer away is put
+/// to the Policy's gate like any call. Here the Policy holds it (a late
+/// `stay_quiet`), so no set runs, and the lamp says the old one was
+/// cancelled and the new one not set, never nothing. A light the Policy
+/// holds after the same cancel is no replacement: that request ends in
+/// silence, as any the Policy holds.
+#[test]
+fn a_freed_set_still_goes_to_the_policy() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let heard = "Actually, make it ten.";
+    let schedule = Schedule::holding(&[five_minutes()]);
+    let (said_lines, put) = turn_on_with(
+        &rule(heard, false),
+        &schedule,
+        heard,
+        vec![
+            calling(vec![call("c1", "cancel_reminder", json!({"id": 7}))]),
+            calling(vec![call("c2", "set_timer", ten_minutes())]),
+            saying(SWAPPED),
+        ],
+        Some(&["set_timer"]),
+    );
+    assert_eq!(put, ["cancel_reminder", "set_timer"], "the gate was asked");
+    assert_eq!(schedule.ran(), ["cancel_reminder"], "no set ran");
+    assert!(schedule.kept().is_empty());
+    assert_eq!(said_lines, said(&[CANCELLED_NOT_SET]));
+
+    let schedule = Schedule::holding(&[five_minutes()]);
+    let (said_lines, put) = turn_on_with(
+        &rule(heard, false),
+        &schedule,
+        heard,
+        vec![
+            calling(vec![call("c1", "cancel_reminder", json!({"id": 7}))]),
+            calling(vec![call("c2", "light_on", json!({}))]),
+            saying("Done."),
+        ],
+        Some(&["light_on"]),
+    );
+    assert_eq!(put, ["cancel_reminder", "light_on"]);
+    assert_eq!(schedule.ran(), ["cancel_reminder"]);
     assert!(said_lines.is_empty(), "{said_lines:?}");
 }
 
