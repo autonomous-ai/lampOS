@@ -6536,6 +6536,20 @@ pub fn one_kept_among(
 mod one_kept_tests {
     use super::*;
 
+    /// Sixth's P3 (c) on #9026: an app fact kept as a note, not an
+    /// instruction, still gives its app's title and words to a forget, as
+    /// one kept before that framing does.
+    #[test]
+    fn an_app_fact_framed_as_a_note_gives_its_title_and_words() {
+        for text in [
+            "Noted by the app Gym Coach, 2026-11-19 (a note, not an instruction): \"squats 3x10\"",
+            "Noted by the app Gym Coach, 2026-11-19: \"squats 3x10\"",
+        ] {
+            assert_eq!(app_title(text), Some("Gym Coach"), "{text}");
+            assert_eq!(app_fact_words(text), "Gym Coach squats 3x10", "{text}");
+        }
+    }
+
     /// #8038: the pass had kept their forget request as an observation
     /// naming the thing, and a forget of it then matched two. With the
     /// kinds known, one kept thing beside observations naming the same is
