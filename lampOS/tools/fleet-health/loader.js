@@ -189,11 +189,17 @@
     // an ASCII Unicode escape; other JSON escapes cannot produce these keys.
     // Most projected files need no per-value reviver. Suspect text still takes
     // the original path, including harmless matches inside string values.
-    if (!/__proto__|constructor|prototype|\\u00[0-7][0-9a-f]/i.test(input)) return JSON.parse(input);
-    return JSON.parse(input, (key, value) => {
-      if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw new Error('The JSON contains a forbidden key.');
-      return value;
-    });
+    try {
+      if (!/__proto__|constructor|prototype|\\u00[0-7][0-9a-f]/i.test(input)) return JSON.parse(input);
+      return JSON.parse(input, (key, value) => {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw new Error('The JSON contains a forbidden key.');
+        return value;
+      });
+    } catch(error) {
+      // Engine syntax diagnostics can include rejected input excerpts.
+      if(error.name==='SyntaxError')throw new Error('The file is not valid JSON.');
+      throw error;
+    }
   }
   function validateRaw(raw,healthReport) {
     if (!record(raw) || raw.schema !== SCHEMA) throw new Error(`Expected schema ${SCHEMA}.`);

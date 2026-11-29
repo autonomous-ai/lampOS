@@ -204,6 +204,23 @@ test('invalid imports fail without printing a privacy canary',async()=>{
   assert.ok(!harness.html().includes(canary));
   assert.ok(!harness.elements.get('notice').textContent.includes(canary));
   assert.equal(harness.elements.get('notice').hidden,false);
+  for(const text of ['PRIVATE_CANARY','__proto__ PRIVATE_CANARY']) {
+    const invalid=await startHarness(undefined,{bootstrapText:text});
+    assert.ok(!invalid.elements.get('notice').textContent.includes('PRIVATE_'));
+    assert.equal(invalid.elements.get('notice').hidden,false);
+  }
+});
+test('the evidence selector controls supporting evaluations and keeps headline sources fixed',async()=>{
+  const harness=await startHarness(fixture([record('hey_lamp',{passed:203})]));
+  await harness.click({'data-nav':'data'});
+  assert.ok(harness.html().includes('evidence used by supporting feature evaluations'));
+  assert.ok(!harness.html().includes('evidence appears in the scorecard'));
+  await harness.click({'data-okr-mode':'controlled'});
+  await harness.click({'data-all-evaluations':''});
+  assert.equal(harness.window.LampHealthUI.getState().view,'audit');
+  assert.equal(harness.window.LampHealthUI.getState().okrMode,'controlled');
+  await harness.click({'data-nav':'okr'});
+  assert.ok(harness.html().includes('67.7%'));
 });
 test('theme, data navigation, and legacy health evidence remain reachable',async()=>{
   const data=fixture();
