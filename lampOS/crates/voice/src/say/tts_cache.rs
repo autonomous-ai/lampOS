@@ -115,7 +115,7 @@ pub(crate) const NOT_UP_TRIES: u32 = 24;
 /// voice and loads its model first). The lamp's own voice says the line for
 /// now; it is no failure of Phonon's ([`Strikes`]), and the next line asks
 /// it again.
-const NOT_UP: &str = "Phonon on the lamp is not up yet";
+pub(crate) const NOT_UP: &str = "Phonon on the lamp is not up yet";
 
 /// Why a warm line is not done yet: said in the lamp's own voice while
 /// Phonon is not up ([`NOT_UP`]), tried again after [`NOT_UP_EVERY`].
@@ -142,6 +142,21 @@ const BUSY: &str = "Phonon on the lamp is busy with another sentence";
 /// only, and the line is in another script (the Reviewer-lead's P3 3 on
 /// #8754's pull request). The lamp's own voice says it; no failure.
 const NOT_ENGLISH: &str = "in another script, and the voice speaks English only";
+
+/// Whether a line rendered to keep ([`TtsCache::render_once_to_keep`]) may
+/// be kept under the cache's voice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keep {
+    /// Said in the cache's own voice: kept.
+    Yes,
+    /// Said in the lamp's own voice in place of the person's Gemini voice
+    /// or Phonon: not kept, and asked again after the usual backoff.
+    NotTheirs,
+    /// Said in the lamp's own voice while Phonon is not up yet
+    /// ([`NOT_UP`]): not kept, and asked again in seconds
+    /// ([`WarmAgain::not_up`]).
+    NotUpYet,
+}
 
 /// The voice a line was said in ([`TtsCache::said_in`], #8762's review).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -674,7 +689,11 @@ impl TtsCache {
     /// Gemini voice or Phonon, so a clip under that voice's key is always
     /// its own. The person's ElevenLabs voice keeps every line as before
     /// (#8367).
-    pub fn render_once_to_keep(&self, text: &str) -> Result<(Vec<i16>, bool), String> {
+    ///
+    /// [`Keep::NotUpYet`] for a line the lamp's voice said while Phonon is
+    /// not up yet, so the caller asks again in seconds, as the warming does
+    /// ([`WarmAgain`], Seventh's P3 on #8768's pull request).
+    pub fn render_once_to_keep(&self, text: &str) -> Result<(Vec<i16>, Keep), String> {
         let (samples, said_in) = self.said_in(
             |cache| in_pieces(text, |piece| (cache.render)(piece)),
             || None,
@@ -683,7 +702,13 @@ impl TtsCache {
             .lamps
             .as_ref()
             .is_some_and(|lamps| lamps.strikes.is_some());
-        Ok((samples, said_in == SaidIn::Own || !gives_way))
+        let keep = match said_in {
+            _ if !gives_way => Keep::Yes,
+            SaidIn::Own => Keep::Yes,
+            SaidIn::NotUp => Keep::NotUpYet,
+            SaidIn::Lamps | SaidIn::LampsForNow => Keep::NotTheirs,
+        };
+        Ok((samples, keep))
     }
 
     /// `text` rendered now in the lamp's voice named `voice`, never kept:
@@ -1505,8 +1530,9 @@ fn made_from_environment() -> Option<Arc<TtsCache>> {
 /// [`WARM_EVERY`], twice as long after each failure up to
 /// [`WARM_EVERY_MOST`]; while Phonon on the lamp is not up
 /// ([`WARM_NOT_UP`]), [`NOT_UP_EVERY`] for [`NOT_UP_TRIES`] tries, which
-/// leave the doubling where it was.
-struct WarmAgain {
+/// leave the doubling where it was. An offline ring's clips wait the same
+/// way (`crate::ring_clips`).
+pub(crate) struct WarmAgain {
     every: Duration,
     not_up_tries: u32,
 }
@@ -1523,10 +1549,27 @@ impl Default for WarmAgain {
 impl WarmAgain {
     /// The wait after a try that failed with `why`.
     fn after(&mut self, why: &str) -> Duration {
-        if why == WARM_NOT_UP && self.not_up_tries > 0 {
+        if why == WARM_NOT_UP {
+            self.not_up()
+        } else {
+            self.failed()
+        }
+    }
+
+    /// The wait after a try that found Phonon not up yet: [`NOT_UP_EVERY`]
+    /// while tries are left, the doubling left where it was; then as any
+    /// failure.
+    pub(crate) fn not_up(&mut self) -> Duration {
+        if self.not_up_tries > 0 {
             self.not_up_tries -= 1;
             return NOT_UP_EVERY;
         }
+        self.failed()
+    }
+
+    /// The wait after any other failed try: [`WARM_EVERY`], then twice as
+    /// long each time, at most [`WARM_EVERY_MOST`].
+    pub(crate) fn failed(&mut self) -> Duration {
         let wait = self.every;
         self.every = (self.every * 2).min(WARM_EVERY_MOST);
         wait
