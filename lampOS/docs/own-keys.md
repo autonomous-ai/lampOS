@@ -949,7 +949,8 @@ says itself (the say service's lines and the cached fixed lines, rendered
 by the speech cache in the voice's main process) are said by
 `lamp-phonon`, kept under `phonon:<voice>`; a say line plays as Phonon
 makes it, its first sound within 1.5 s, never made whole first. A line it can't say is
-the lamp's own voice: a reply's piece when `lamp-phonon` is busy or slow,
+the lamp's own voice: a reply's piece when `lamp-phonon` is busy or slow
+or the piece has a letter of another script,
 a say line in another script or asked while `lamp-phonon` is busy with
 another sentence, and, for 10 minutes after Phonon answers and then fails
 two say lines in a row, every say line not already kept in its voice. Its `offers[]` entry has `"runs": "lamp"`, its
