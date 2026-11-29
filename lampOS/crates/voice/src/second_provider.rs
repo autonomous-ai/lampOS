@@ -145,9 +145,10 @@ pub(crate) const WORDS_AFTER_CAP_NOTE: &str = "(For you to know: this request ma
 pub(crate) const UNFINISHED_LINE: &str = "Sorry, I couldn't finish that. Could you ask me again?";
 /// What the lamp says when a request ends at a set that was held, the
 /// hearing rule's or the Policy's, after a cancel of the same request took
-/// its old one away (the first builder's words on #9003): the person would
-/// otherwise be left with neither, and told nothing. A request ending at a
-/// held schedule call with nothing changed says nothing at all.
+/// its old one away and nothing replaced it (the first builder's words on
+/// #9003): the person would otherwise be left with neither, and told
+/// nothing. A request ending at a held schedule call with nothing changed,
+/// or after a move, which set its one again, says nothing at all.
 pub(crate) const CANCELLED_NOT_SET_LINE: &str =
     "I cancelled the old one, but didn't set the new one.";
 
@@ -8428,7 +8429,8 @@ impl Engine {
     /// set of the request was held. A schedule call held so ends the request
     /// once its round's calls are answered: the model is asked nothing more,
     /// and the lamp says nothing, or [`CANCELLED_NOT_SET_LINE`] when a cancel
-    /// of the request took its one away (#9003). Before any turn only.
+    /// of the request took its one away and nothing replaced it (#9003).
+    /// Before any turn only.
     pub fn holding_calls(mut self, hold: CallHold) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.hold = Some(hold);
@@ -23962,11 +23964,11 @@ async fn answer(
             };
             // A held call still ends the turn even if a forget stops the batch.
             let policy_held = policed.contains(&Policed::Held);
-            // A schedule call the hearing rule held in this round, and a set
-            // held after a cancel or a move of the request took its one away:
-            // the request ends after the round (#9003).
+            // A schedule call the hearing rule held in this round, which ends
+            // the request after the round, and a set held in it by the rule
+            // or the Policy (#9003).
             let mut hearing_held = false;
-            let mut replacement_held = false;
+            let mut set_held = false;
             // An app the model started in this round took the line
             // (`start_app`, #7415): the round's other calls still run, as
             // they were asked ("turn the volume down and start the coach",
@@ -24029,7 +24031,7 @@ async fn answer(
                     );
                     hearing_held |=
                         crate::policy_holds::SCHEDULE_HELD.contains(&call.name.as_str());
-                    replacement_held |= schedule_set && change.took_away();
+                    set_held |= schedule_set;
                     messages.push(Message::tool(
                         call.id.clone(),
                         crate::policy_holds::held().to_string(),
@@ -24037,7 +24039,7 @@ async fn answer(
                     continue;
                 }
                 if policed == Policed::Held {
-                    replacement_held |= schedule_set && change.took_away();
+                    set_held |= schedule_set;
                     messages.push(Message::tool(
                         call.id.clone(),
                         crate::policy_holds::held().to_string(),
@@ -24804,6 +24806,14 @@ async fn answer(
                     just_kept = None;
                     offer_hold = crate::remember::OfferHold::default();
                     forgot_this_round = true;
+                    // Words that waited for this round's calls were written
+                    // in the context just dropped, whatever the forget's
+                    // outcome: never said (Reviewer-three's P1 on #9003).
+                    if claim_waits.take().is_some() {
+                        eprintln!(
+                            "lamp-voice second: request {request} chat round {round}: the words that waited for its calls are dropped with the context before the forget"
+                        );
+                    }
                     // Nor do they count as done: a dropped `set_timer` never
                     // backs a "Timer set." in the clean round, and their
                     // arguments are not kept (reviewer-three on #5326).
@@ -25068,12 +25078,14 @@ async fn answer(
             // so no reply of its own can say the change was made, and with
             // nothing changed the lamp says nothing, as its held answer's
             // "Say nothing at all" always meant; the line may not have been
-            // the lamp's. A set held after a cancel of the request took its
-            // one away, by either, is said as it stands (the first builder's
-            // rulings on #9003, after Reviewer-three's HOLD).
-            if replacement_held {
+            // the lamp's. A set held, by either, after a cancel of the
+            // request took its one away and nothing replaced it is said as
+            // it stands; after a move, which set its one again, nothing is
+            // missing (the first builder's rulings and Reviewer-three's P2
+            // on #9003).
+            if set_held && change.cancelled_unreplaced() {
                 eprintln!(
-                    "lamp-voice second: request {request}: a set was held after a cancel or a move of the same request took its one away; the turn ends here with the line that says so"
+                    "lamp-voice second: request {request}: a set was held after a cancel of the same request took its one away, with nothing replacing it; the turn ends here with the line that says so"
                 );
                 return queue
                     .push(shared.fixed(CANCELLED_NOT_SET_LINE).to_owned())

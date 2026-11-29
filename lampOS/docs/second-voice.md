@@ -4367,11 +4367,13 @@ after a take-over, but now for every turn:
   nothing changed the lamp says nothing (`… words were let out before a
   schedule call the hearing rule held; the turn ends here, and nothing
   more is said`); a set held by either after a cancel of its request took
-  its one away ends it with `second_provider::CANCELLED_NOT_SET_LINE`
-  ("I cancelled the old one, but didn't set the new one.", the first
-  builder's rulings on #9003). A claim of a schedule change said in the
-  held call's own round waits for its calls (the claim check below). A
-  line whose words name the
+  its one away, with no move or set run since to replace it
+  (`policy_holds::Change::cancelled_unreplaced`), ends it with
+  `second_provider::CANCELLED_NOT_SET_LINE` ("I cancelled the old one, but
+  didn't set the new one.", the first builder's rulings on #9003); after a
+  move, which set its one again, it ends in silence (Reviewer-three's P2).
+  A claim of a schedule change said in the held call's own round waits for
+  its calls (the claim check below). A line whose words name the
   schedule runs them, as Live's busy-room rule lets it (#1522): "Remind me
   in two minutes to stretch." was held here and set on Live. A line
   answering the lamp's own question is never let out this way, so it sets
@@ -4699,7 +4701,10 @@ after a take-over, but now for every turn:
   "I swapped …" beside a cancel that cancelled nothing and the set it left
   held). Once they ran and back it, it is said; when one stays held, it
   never is (`its reply's timer or reminder claim is not said: a schedule
-  call beside it was held`). The
+  call beside it was held`). A forget among those calls drops the words
+  with the context they were written in, whatever its outcome, so they are
+  never said after it (`… the words that waited for its calls are dropped
+  with the context before the forget`, Reviewer-three's P1 on #9003). The
   journal says the kind and the turn's call count, never the words:
   `its reply claims a timer or reminder action no call made (0 call(s) in
   the turn): not said, asked again (LAMP_ACTION_CLAIM_CHECKED)`, and `…

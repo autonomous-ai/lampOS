@@ -774,7 +774,9 @@ request is held too, so a change runs whole or not at all. A freed set
 still goes to the Policy's gate (`LAMP_POLICY_HOLDS_ACTIONS`), and a held
 schedule call ends its request with no reply of the model's: in silence
 when nothing changed, or with "I cancelled the old one, but didn't set
-the new one." when a set was held after its cancel ran (#9003). `move_reminder` does both halves in lamp-actions, in
+the new one." when a set was held after its cancel ran and nothing
+replaced it (#9003). A move that moved is its own replacement, so a set
+held after one ends the request in silence. `move_reminder` does both halves in lamp-actions, in
 that order, so a move never depends on the model chaining a cancel and a
 set. With `LAMP_POLICY_HOLDS_ACTIONS=on` (off in the product), the Policy
 holds it as a set: it runs on a reply to the lamp ("4:30" to the lamp's
