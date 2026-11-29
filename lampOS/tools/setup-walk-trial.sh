@@ -253,9 +253,21 @@ if [[ $ACTION == apply ]]; then
     [[ $exec_start == "{ path=$expected ; argv[]=$expected "* && $exec_start != *'}'*'{'* ]] \
       || fail "unreviewed ExecStart layout: $unit"
     printf '%s\n' "$exec_start" >"$STATE/catalog/$unit.exec"
-    for property in RootDirectory RootImage BindPaths BindReadOnlyPaths TemporaryFileSystem ExecStartPost ExecStop ExecStopPost; do
+    for property in RootDirectory RootImage BindPaths BindReadOnlyPaths TemporaryFileSystem ExecStartPost ExecStop; do
       [[ -z $(show "$unit" "$property") ]] || fail "unreviewed $property: $unit"
     done
+    post=$(show "$unit" ExecStopPost)
+    printf '%s\n' "$post" >"$STATE/catalog/$unit.stop-post"
+    post_lines=$(sed -n '/^[[:space:]]*ExecStopPost[[:space:]]*=/p' "$STATE/catalog/$unit.cat")
+    if [[ -n $post ]]; then
+      # The legacy property omits the + privilege flag. Check the literal
+      # product directive too, and refuse resets, extra commands or stale views.
+      [[ $post_lines == 'ExecStopPost=-+/opt/lampOS/cloud/current/lamp-cloud exit-note %n' \
+        && $post == "{ path=/opt/lampOS/cloud/current/lamp-cloud ; argv[]=/opt/lampOS/cloud/current/lamp-cloud exit-note $unit ; ignore_errors=yes ;"*' }' \
+        && $post != *'}'*'{'* ]] || fail "unreviewed ExecStopPost: $unit"
+    else
+      [[ -z $post_lines ]] || fail "unreviewed ExecStopPost: $unit"
+    fi
     pre=$(show "$unit" ExecStartPre)
     if [[ -n $pre ]]; then
       [[ $unit == lamp-cloud.service \
