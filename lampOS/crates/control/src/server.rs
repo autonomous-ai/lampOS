@@ -4966,6 +4966,8 @@ mod tests {
             client: crate::app_socket::app_client("gym-coach"),
             grants: Default::default(),
             remember: true,
+            net: false,
+            doctor: Default::default(),
         };
         let (outbox, mut answers) = mpsc::unbounded_channel::<Outgoing>();
         let now = shared.remember_fact(
