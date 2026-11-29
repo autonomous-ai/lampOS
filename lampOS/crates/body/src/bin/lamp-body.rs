@@ -2222,6 +2222,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 .as_deref(),
         ),
         energy: lamp_body::energy_in::enabled_from_environment(),
+        scurve: lamp_body::body::scurve_from(
+            std::env::var(lamp_body::body::SCURVE).ok().as_deref(),
+        ),
         presence: lamp_body::presence_in::enabled_from_environment(),
         move_queue: lamp_body::moves::move_queue_from(
             std::env::var(lamp_body::moves::MOVE_QUEUE).ok().as_deref(),
