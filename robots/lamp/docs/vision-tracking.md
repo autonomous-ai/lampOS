@@ -4,6 +4,8 @@ Lamp can track and follow any object the user names. A detector finds the object
 
 The Rust lampOS caller-gaze experiment uses the existing face detector and body writer. With its default-off switch enabled and the unit calibrated, an admitted “Hey Lamp” can pitch toward a seated caller and use one visible face for yaw. For an upright lamp, the first changed head goal must arrive within 200 ms of admission at p95. For a folded lamp, compare the start of the ordinary rise with the switch on and off. The feature must add no delay. [Caller-gaze behavior and measurement](../../../lampOS/docs/face-turn.md)
 
+The voice-eval export counts messages on the caller-gaze topics and omits their payloads, including request IDs and face coordinates.
+
 All tracking code lives in the `hal/drivers/tracking/` package:
 
 | Module | Contents |

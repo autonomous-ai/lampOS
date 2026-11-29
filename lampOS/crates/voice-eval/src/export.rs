@@ -723,9 +723,11 @@ const BUS_TOPICS: &[&str] = &[
     "expression/state",
     "expression/unplug_state",
     "eyes/camera_closed",
+    "eyes/face_epoch",
     "humans/doing",
     "humans/doing_more",
     "humans/doing_seen",
+    "humans/faces/evidence",
     "humans/faces/tracked",
     "humans/familiar",
     "humans/hands/tracked",
@@ -785,6 +787,7 @@ const BUS_TOPICS: &[&str] = &[
     "update/status",
     "voice/activity",
     "voice/arrival",
+    "voice/call/admitted",
     "voice/decision",
     "voice/heard",
     "voice/line",
@@ -2104,6 +2107,35 @@ mod tests {
             let file = file.unwrap();
             assert!(!file.file_name().to_string_lossy().contains("unplug"));
         }
+    }
+
+    #[test]
+    fn caller_gaze_topics_only_count_omitted_messages() {
+        let topics = [
+            "voice/call/admitted",
+            "eyes/face_epoch",
+            "humans/faces/evidence",
+        ];
+        let payload = base64(
+            br#"{"request":17,"eyes_epoch":"private-camera-epoch","face":{"x":0.75,"y":0.5}}"#,
+        );
+        let recording = topics
+            .map(|topic| {
+                json!({
+                    "header": {"topic": topic, "at_us": 123, "at_unix_ms": BASE_MS},
+                    "payload_b64": payload,
+                })
+                .to_string()
+            })
+            .join("\n");
+        let mut left = LeftOut::default();
+        let mut ids = BTreeMap::new();
+        let kept = bus_messages(&recording, BASE_MS, BASE_MS, &mut ids, &mut left);
+        assert!(kept.is_empty() && ids.is_empty() && left.bus_fields.is_empty());
+        assert_eq!(
+            left.bus_messages,
+            BTreeMap::from(topics.map(|topic| (topic.to_owned(), 1)))
+        );
     }
 
     /// Every topic `crates/msgs` names is one a left-out message may be

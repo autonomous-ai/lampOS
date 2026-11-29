@@ -31,6 +31,8 @@ The voice requires `LAMP_SIMPLE_CALL=on` and the observers require the lamp bus.
 
 Match a request's admission to the eyes' monotonic exposure and ready timestamps, the body's `accepted` and `usable_yaw` journal entries, and its first changed successful pitch/yaw goal (`first_goal_written`). Record first physical movement separately from readback or synchronized observation. Record the independently annotated acoustic call end and first frame containing the correct caller's full face. A goal timestamp alone cannot establish either physical boundary.
 
+The [voice-eval exporter](voice-eval.md) counts messages on the three caller-gaze topics in `left-out.json`. It omits their payloads, including request IDs and face coordinates. Use the synchronized local receipts for the timing measurements.
+
 For #8971, First and Tests pair off/on trials over 3 seats, 2 distances (0.6 and 1.2 m), 2 starting poses, 2 initial face states and 10 repeats. Each arm has 240 planned calls, 120 per starting pose. Report the poses separately. The candidate needs 216/240 within the two-second framing limit. Keep misses, ambiguous faces and timeouts in the planned denominator. [Monday protocol](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7241801677)
 
 | Starting pose | How to measure first motion from admission | Start of the 2 s clock to the caller's full face |

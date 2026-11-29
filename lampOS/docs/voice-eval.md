@@ -644,7 +644,10 @@ on a copy of its sessions and journal.
   yaw and whether it faced the lamp; its passing id becomes the export's own
   (`f1`, `f2`, ...), and every other field is left out and counted. A state
   keeps one of `resting`, `listening`, `thinking`, `speaking`. Every other
-  topic is left out and counted. The eyes write no face boxes to the journal,
+  topic is left out and counted. For caller gaze, `left-out.json` counts
+  `voice/call/admitted`, `eyes/face_epoch` and `humans/faces/evidence` by
+  name. The exporter omits their payloads, including request IDs and face
+  coordinates. The eyes write no face boxes to the journal,
   so a recording is the only source of faces: start one before the minutes
   you want (`lamp-bus record /tmp/rec humans/faces/tracked voice/state
   --seconds 3600`).
