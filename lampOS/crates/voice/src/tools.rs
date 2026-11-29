@@ -2615,16 +2615,6 @@ fn run_call_with_scope(
                                     );
                                     match about.as_ref() {
                                         Some(about) => {
-                                            // One app's facts those words
-                                            // name go with it (#8228).
-                                            let told = crate::remember::agreed_forget_app_facts(
-                                                socket,
-                                                told,
-                                                about,
-                                                &person,
-                                                deadline.saturating_sub(started.elapsed()),
-                                                lease,
-                                            );
                                             let told = crate::remember::agreed_forget_exchanges(
                                                 socket,
                                                 told,
@@ -2636,7 +2626,23 @@ fn run_call_with_scope(
                                             // And the observations naming
                                             // it that the ask matched beside
                                             // it (#8038).
-                                            crate::remember::agreed_forget_observations(
+                                            let told = crate::remember::agreed_forget_observations(
+                                                socket,
+                                                told,
+                                                about,
+                                                &person,
+                                                deadline.saturating_sub(started.elapsed()),
+                                                lease,
+                                            );
+                                            // One app's facts those words
+                                            // name go with it (#8228), last:
+                                            // up to 24 pages and a forget a
+                                            // fact, so it only spends what
+                                            // the exchanges and observations
+                                            // left, and one it had no time
+                                            // for says some may be left
+                                            // (Sixth's P2 on #9026).
+                                            crate::remember::agreed_forget_app_facts(
                                                 socket,
                                                 told,
                                                 about,
@@ -8355,16 +8361,16 @@ mod tests {
                 let mut asked = vec![];
                 for answer in [
                     by_id,
-                    // #8228: their app facts after the forget agreed to, for
-                    // the app group the yes takes with it; none, and not in
-                    // `asked`.
-                    b"{\"ok\":true,\"entries\":[]}\n".as_slice(),
                     b"{\"ok\":true,\"removed\":2}\n".as_slice(),
                     // #8038: their observations, then their kept things
                     // alone, then the observation naming it forgotten.
                     b"{\"ok\":true,\"entries\":[{\"id\":5,\"at_unix_ms\":1,\"text\":\"Wants the lamp to forget the recheck party.\"},{\"id\":6,\"at_unix_ms\":1,\"text\":\"Likes green tea.\"},{\"id\":7,\"at_unix_ms\":1,\"text\":\"The recheck party is on Friday.\"}]}\n".as_slice(),
                     b"{\"ok\":true,\"entries\":[{\"id\":7,\"at_unix_ms\":1,\"text\":\"The recheck party is on Friday.\"}]}\n".as_slice(),
                     b"{\"ok\":true,\"removed\":1}\n".as_slice(),
+                    // #8228: their app facts last (Sixth's P2 on #9026), for
+                    // the app group the yes takes with it; none, and not in
+                    // `asked`.
+                    b"{\"ok\":true,\"entries\":[]}\n".as_slice(),
                 ] {
                     let until = Instant::now() + Duration::from_millis(500);
                     let mut stream = loop {
