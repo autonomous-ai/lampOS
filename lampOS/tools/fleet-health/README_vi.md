@@ -114,8 +114,12 @@ tính người.
   và cuối journal không chứng minh quan sát liên tục.
 - “Ships” là bằng chứng phát hành toàn đội dù xem một đèn; không chứng minh đèn
   đó đã cài bản phát hành. Nếu chưa biết lịch ngày làm việc, số 0 chỉ là
-  “Measured”; ngày được xác nhận không làm việc là “Not a working day”. Bản
-  kiểm tra từ ngày khác trong múi giờ nguồn không đạt dòng hôm nay.
+  “Measured”; ngày được xác nhận không làm việc và không có promotion là
+  “Not a working day”. Promotion thành công cuối tuần vẫn đạt dòng này.
+  [Lịch nguồn](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7255983035)
+  dùng thứ Hai–thứ Sáu theo GMT+7, promote trong 07:00–21:00, và ngoại lệ ngày
+  lễ do chủ sản phẩm quyết định. Bản kiểm tra từ ngày khác trong múi giờ nguồn
+  không đạt dòng hôm nay.
 
 ## Kiểm tra mã nguồn
 
