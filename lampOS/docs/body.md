@@ -2601,6 +2601,18 @@ Off unless exactly `on`; on in the product (row-6893h on lamp-52e6, 15 Nov, leve
   starts from none, and one held at `--speed` eases its pull off. The `--speed` cap itself
   still cuts sharply.
 
+### Gestures that start and stop at rest (`LAMP_BODY_SCURVE`)
+
+Off unless exactly `on`, and only with `LAMP_BODY_ENERGY=on` (it needs the stretch's ceiling above); off, a gesture is played
+as it is today. Its recorded frames were joined by a straight line, so a clip cut from a recording that ends in a big last step
+(`caring` 30 counts in 50 ms, `acknowledge` 33, `excited` 30, `sleepy` 23, `surprised` 20) arrived at nothing at speed, and the
+speed jumped at every stretched step. On, **the same frames** are joined by a monotone cubic (Fritsch-Carlson,
+`Clip::at_shaped`, `clips::Shape`): every frame is hit at its time by all five joints, so no pose, reach or anti-tip check of
+the frames changes; a joint between two frames stays between them (no overshoot); its speed is 0 at the first and last frame and
+at any frame where it holds or turns, and has no jump of speed anywhere else but at the few frames described below. A cubic that goes from rest to its cruise, or from a slow step to a fast one, peaks above the fast step's mean speed, and the quicker clips of energy levels 2 to 5 already sit at the servo's speed, so lengthening every such step cost up to 214 ms (laugh at level 5; the first release's "20 ms" held only at level 1). So a step in the middle of a clip that the cubic would push over the servo's speed is given the straight line's way instead, its two ends eased toward its own mean speed (a quarter at a time, never past it): the same frames at the same times, a jump of speed at that frame as today (3 of 2,354 steps at level 1, 4% at level 5). Only the two steps at a clip's ends, which must start and stop at rest, are ever lengthened, by the least that keeps them under the servo's speed: **no built-in clip is more than 23 ms longer at any energy level 1 to 5** (sleepy at levels 3 to 5; 18 clip, level and whole plays grow at all; the test holds it to 25 ms). `energy::longest_us`, which lamp-skills waits on, counts the longer of the two lengths. First motion comes at most 11 ms later than on the straight line. What it cannot do: the last step of a cut recording is still that
+many counts in that much time, now arriving at rest. Shifts at rest and the wholes play the same way; moves from files and
+skills too (the same `Clip`); the pose follower, the fold, stand and wake (already smoothstep) and the ease out are untouched. The anti-tip check (`cog.rs`) reads the frames, and the cubic leaves the straight segment between two frames (it stays between them in each joint), so the 75c9 ROW's journal is where any refusal would show.
+
 ### Moves from files
 
 With `--moves DIR` (#940, [skills.md](skills.md)) the body also reads the
