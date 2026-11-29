@@ -981,10 +981,12 @@ fn a_drop_fails_the_run_and_the_queued_turns_with_the_try_again_words(engine: En
             progress: progress.clone(),
         });
     }
-    until("failed", || {
-        lamp.direct.observe(&first).unwrap().state == "failed"
-    });
+    // The run's end itself, never its `failed` state: the run's phase can
+    // read failed (the gateway's last event) before the pump sets its end
+    // and its words.
+    until("ended", || lamp.direct.ended(&first));
     let seen = lamp.direct.observe(&first).unwrap();
+    assert_eq!(seen.state, "failed");
     assert_eq!(seen.answer, dropped);
     let queued = lamp.direct.observe(&second).unwrap();
     assert_eq!(
