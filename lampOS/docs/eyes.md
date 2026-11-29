@@ -887,9 +887,12 @@ instead of claiming them forgotten. No forensic storage-erasure claim is
 made.
 
 **Recognition after setup.** The runtime recognizes against the complete
-imported-v1 plus v2 snapshot, using the existing `SAME_PERSON = 0.363`
-maximum-print rule; the stricter `0.50`/`0.15` rules above are setup
-verification rules. A new print uses the same trial geometry/native path.
+imported-v1 plus v2 snapshot, using a frozen `0.395` maximum-print threshold
+for this trial. This is First's [29 November trial setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663),
+applied to the complete v2 snapshot, including imported identities. The legacy
+reader retains `SAME_PERSON = 0.363` when the switch is off. The stricter
+`0.50`/`0.15` rules above remain setup verification rules. A new print uses the
+same trial geometry/native path.
 Each retained required-face frame carries the unchanged permission hold sampled
 around its camera dequeue; later processing cannot assign a newly granted hold.
 This additional binding is exclusive to the trial runtime. Existing face readers

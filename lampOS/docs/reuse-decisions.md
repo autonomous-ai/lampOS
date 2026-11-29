@@ -20,7 +20,12 @@ declined name remains absent while face setup proceeds.
 
 Reuse the existing SFace/YuNet product models, `who::align_full`, unit-print
 normalization, `facing::yaw_deg` and `Picture`'s native-to-working scale.
-No new recognizer, model weights or trained threshold is introduced. For
+No new recognizer or model weights are introduced. First's [29 November
+public-photo comparison](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663)
+sets the v2 gallery's recognition threshold to 0.395 for the trial, including
+imported identities. The switch-off legacy reader stays at 0.363; enrollment
+verification stays at 0.50 with a 0.15 margin. No fitting to lamp trial outcomes
+is permitted. For
 native geometry, inspect Fourth's [quality helper at
 `1e3692d652a26de8a9f1d2a3aa7606ac46b294a7`](https://github.com/autonomous-ai/lampOS/blob/1e3692d652a26de8a9f1d2a3aa7606ac46b294a7/lampOS/crates/eyes/src/quality.rs)
 from `fourth/face-quality-20261128`, draft [#8981](https://github.com/autonomous-ai/lampOS/pull/8981).
