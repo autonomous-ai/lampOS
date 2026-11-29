@@ -550,6 +550,156 @@ fn a_freed_set_still_goes_to_the_policy() {
     assert!(said_lines.is_empty(), "{said_lines:?}");
 }
 
+/// Reviewer-three's P1 on #9003 (at `af654ce993`, its probe's shape): words
+/// that wait for their round's calls were written in the context before
+/// those calls, so a forget among them, which drops that context, drops
+/// them too. Here the old words name a kept secret and claim the move that
+/// ran before the forget; the set after the forget is never run. Nothing
+/// from before the forget is said, after it or ever, and the round after
+/// it is asked from a clean context.
+#[test]
+fn a_forget_drops_the_words_that_waited_for_its_round() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let heard = "Forget that, and make it ten.";
+    let old_words = "I have moved your reminder for purple platypus to 4:30 pm.";
+    let schedule = Schedule::holding(&[(
+        7,
+        json!({"text": "stretch", "time": "16:00", "repeat": "daily"}),
+    )]);
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok(heard.to_owned())].into()),
+        chats: Mutex::new(
+            vec![
+                saying_beside(
+                    old_words,
+                    vec![
+                        call(
+                            "move",
+                            lamp_actions::schedule::MOVE,
+                            json!({"id": 7, "time": "16:30"}),
+                        ),
+                        call("forget", "forget", json!({"about": "old secret"})),
+                        call("stale", "set_timer", ten_minutes()),
+                    ],
+                ),
+                saying("All right."),
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let held = rule(heard, false);
+    assert!(held.lock().unwrap().holds_call(1, "set_timer"));
+    let schedule_runner = schedule.runner();
+    let said_before_the_forget = Arc::new(Mutex::new(Vec::<String>::new()));
+    let at_the_forget = said_before_the_forget.clone();
+    let spoken = script.clone();
+    let runner: ToolRunner = Arc::new(move |request, heard, name, args| {
+        let forgets = name == "forget";
+        if forgets {
+            *at_the_forget.lock().unwrap() = spoken.spoken.lock().unwrap().clone();
+        }
+        let answer = schedule_runner(request, heard, name, args);
+        Box::pin(async move {
+            let answer = answer.await;
+            if forgets {
+                json!({"forgotten": true})
+            } else {
+                answer
+            }
+        })
+    });
+    let mut engine = Engine::with_clock(
+        script.clone(),
+        Arc::new(|| Told {
+            text: "SYSTEM".to_owned(),
+            after: None,
+            history: vec![Message::assistant("The old secret is purple platypus.")],
+        }),
+        runner,
+        Arc::new(Instant::now),
+    )
+    .announcing(false)
+    .answering_short(true)
+    .saying_at_once(true)
+    .checking_action_claims(true)
+    .checking_worded_claims(true)
+    .holding_calls(Arc::new(move |request, name| {
+        held.lock().is_ok_and(|rule| rule.holds_call(request, name))
+    }));
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            engine.submit(start(1));
+            engine.submit(audio(1, 1));
+            engine.submit(end(1));
+            turn(&mut engine).await
+        });
+    assert_eq!(schedule.ran(), [lamp_actions::schedule::MOVE, "forget"]);
+    let asked = script.asked.lock().unwrap();
+    assert!(
+        serde_json::to_string(&asked[0])
+            .unwrap()
+            .contains("purple platypus")
+    );
+    assert!(
+        !serde_json::to_string(&asked[1])
+            .unwrap()
+            .contains("purple platypus"),
+        "the round after the forget is asked from a clean context"
+    );
+    let said = script.spoken.lock().unwrap();
+    for lines in [&*said_before_the_forget.lock().unwrap(), &*said] {
+        assert!(
+            !lines.iter().any(|line| line.contains("purple platypus")),
+            "words from before the forget were said: {lines:?}"
+        );
+    }
+}
+
+/// Reviewer-three's P2 on #9003 (its probe's shape): a move that moved its
+/// reminder set it again at its new time, so a set the Policy holds after
+/// it leaves nothing missing. The request ends as any the Policy holds, in
+/// silence, never with "I cancelled the old one, but didn't set the new
+/// one."; that line is only for a cancel with no replacement run.
+#[test]
+fn a_set_held_after_a_move_leaves_nothing_missing() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let heard = "Actually, make it ten.";
+    let schedule = Schedule::holding(&[(
+        7,
+        json!({"text": "stretch", "time": "16:00", "repeat": "daily"}),
+    )]);
+    let (said_lines, put) = turn_on_with(
+        &rule(heard, false),
+        &schedule,
+        heard,
+        vec![
+            calling(vec![call(
+                "move",
+                lamp_actions::schedule::MOVE,
+                json!({"id": 7, "time": "16:30"}),
+            )]),
+            calling(vec![call("held", "set_timer", ten_minutes())]),
+            saying("Done."),
+        ],
+        Some(&["set_timer"]),
+    );
+    assert_eq!(schedule.ran(), [lamp_actions::schedule::MOVE]);
+    assert_eq!(
+        schedule.kept(),
+        [json!({"text": "stretch", "time": "16:30", "repeat": "daily"})]
+    );
+    assert_eq!(put, [lamp_actions::schedule::MOVE, "set_timer"]);
+    assert!(
+        !said_lines.contains(&format!("said:{CANCELLED_NOT_SET}")),
+        "a completed move already set its replacement: {said_lines:?}"
+    );
+    assert!(said_lines.is_empty(), "{said_lines:?}");
+}
+
 /// #8840's two wins stay: "Actually, cancel that.", said right after the
 /// lamp set a reminder, cancels it, and a move said back to the lamp moves
 /// the reminder whole, its words and repeat kept.
