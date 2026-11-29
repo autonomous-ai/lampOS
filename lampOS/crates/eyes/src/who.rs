@@ -66,6 +66,38 @@ pub fn known_face_of(known: &Path) -> PathBuf {
     PathBuf::from(beside)
 }
 
+/// Strict optional-name recognition record for the isolated required-face v2
+/// runtime. It is separate from the legacy name-first file; an anonymous stable
+/// ID must never be substituted for a human name in that legacy format.
+pub fn required_known_of(known: &Path) -> PathBuf {
+    let mut beside = known.as_os_str().to_owned();
+    beside.push("-required-face-v2");
+    PathBuf::from(beside)
+}
+
+pub fn keep_required_known(
+    path: &Path,
+    known: Option<&lamp_msgs::required_face::KnownObservation>,
+) {
+    let beside = required_known_of(path);
+    match known {
+        Some(known) => {
+            let frame = serde_json::json!({"required_face_known_v2":known});
+            replace_line(&beside, &frame.to_string());
+            keep_known(
+                path,
+                known.display_name.as_ref().map(|n| n.as_str()),
+                Some(known.person.as_str()),
+                None,
+            );
+        }
+        None => {
+            let _ = std::fs::remove_file(beside);
+            keep_known(path, None, None, None);
+        }
+    }
+}
+
 /// Beside the known file (`--known-file`): `-unsure`, the known file's
 /// words moved there (and its face to `-unsure-face`, [`known_face_of`] of
 /// it) while the one known is held with no print read as theirs since a gap
@@ -677,6 +709,20 @@ pub struct People {
 }
 
 impl People {
+    /// No read, repair, cleanup or write of v1 while its source is owned by the
+    /// v2 writer. Main fences every legacy mutation and uses the v2 snapshot.
+    /// This object is a structural placeholder, never a recognition gallery.
+    pub fn inert_for_required_face(path: PathBuf) -> Self {
+        Self {
+            path,
+            people: Vec::new(),
+            scored_at: None,
+            counted: Vec::new(),
+            unscored: Vec::new(),
+            stable_ids: lamp_msgs::known::stable_ids(),
+            repair_revision: Arc::new(AtomicU64::new(0)),
+        }
+    }
     /// What the file holds; none at all if there is no file yet. Read one
     /// release forward (#1505): what this build cannot read is set aside in
     /// [`SET_ASIDE`] beside it, never dropped, and the eyes start with the

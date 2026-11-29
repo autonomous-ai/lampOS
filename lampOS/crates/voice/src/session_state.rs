@@ -86,6 +86,8 @@ pub(crate) struct SessionState {
     pub(crate) onboarding_storage_failed_epoch: Option<u64>,
     /// The sole onboarding filesystem executor, retained across voice cycles.
     pub(crate) onboarding_storage: Option<crate::onboarding::storage::ServiceStorage>,
+    /// One face I/O executor across voice cycles; no per-turn replacement.
+    pub(crate) required_face: Option<crate::onboarding::required_face_flow::Shared>,
     /// Checked once before audio opens, retained across mute/reopen cycles.
     pub(crate) onboarding_definition: Option<std::sync::Arc<crate::onboarding::skill::Definition>>,
     events: Vec<Value>,

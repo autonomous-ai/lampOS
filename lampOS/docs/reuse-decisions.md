@@ -1,5 +1,76 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Required face setup reuses the walk and native geometry (#8971, 2026-11-29)
+
+Reuse Mobile's walk instead of a second setup engine. The inspected phase-1
+head is [`6640ffee2c2089e86e61c41f50aeab25a3092915`](https://github.com/autonomous-ai/lampOS/commit/6640ffee2c2089e86e61c41f50aeab25a3092915),
+`mobile/8871-walk-lamp`: the implementation begins at
+`90dfdf3a9c175b5cfcf5c994fbeb6704c3d72101`, with warm-line changes at
+`ba79b31a9a1f6585576be05938eede84e88deffc`. Keep its existing
+`LAMP_ONBOARDING_WALK_V2`, step order/counter, walk-owned skill evidence and
+progress reporting. The inspected phase-2 head is
+[`cf9619d84e2d74c73bd73a69da9db5926ce04c7d`](https://github.com/autonomous-ai/lampOS/commit/cf9619d84e2d74c73bd73a69da9db5926ce04c7d),
+`mobile/8871-walk-lamp-2`; its `voice/src/onboarding/{walk_v2,in_language}.rs`
+and existing onboarding owner supply coached retries, pause/resume and
+whole-walk redo handling, the three-call step and translated walk lines.
+These exact sources, not an assumed current branch tip, are the reuse
+baseline. The required-face controller is an override within that walk:
+the old optional-face/name-needed rule does not govern this trial. A
+declined name remains absent while face setup proceeds.
+
+Reuse the existing SFace/YuNet product models, `who::align_full`, unit-print
+normalization, `facing::yaw_deg` and `Picture`'s native-to-working scale.
+No new recognizer, model weights or trained threshold is introduced. For
+native geometry, inspect Fourth's [quality helper at
+`1e3692d652a26de8a9f1d2a3aa7606ac46b294a7`](https://github.com/autonomous-ai/lampOS/blob/1e3692d652a26de8a9f1d2a3aa7606ac46b294a7/lampOS/crates/eyes/src/quality.rs)
+from `fourth/face-quality-20261128`, draft [#8981](https://github.com/autonomous-ai/lampOS/pull/8981).
+The inspected `quality.rs` SHA-256 is
+`78f34a9167ba585b78fee2d4a7a323f86366efbc7adefb25529bb729f483b50b`.
+`required_face::trial` mechanically adapts its geometry/native-frame checks
+with provenance, requires an unclipped box, and uses the existing signed
+eye-line/nose yaw projection. The scale formula remains the exact
+no-upsample `Picture` formula. The trial does not import a default blur
+limit or invent the confirmed-person verdict that this helper lacks.
+
+The owner's [trial profile](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7249105989)
+supplies the explicit observation limits: one complete YuNet detection,
+confidence at least 0.85, native eye distance at least 48 pixels,
+front within 15 degrees and left/right through 40 degrees, and a front-only
+1.4-times closer cue. The [correction](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7249172153)
+calls this a trial cue response, not spoof resistance. A screen or replay
+can satisfy such observations. The shared gate keeps
+`TrialCueFitAlone` distinct from `ConfirmedFitAlone`; unavailable quality
+cannot become the latter. Blur and a qualified person decision still need
+their own measured operating points before any default-on proposal.
+
+Move the already shared required-face proof rules into `lamp-msgs`, retaining
+Voice's old proof import as a re-export. Reuse `lamp-turn-owner::BootId`,
+the existing caller identity witness and monotonic acquisition clock,
+bounded `lamp-ipc::private_store` loading/replacement and the product's
+stable-ID shape. One off-thread owner extends that storage pattern with a
+version-2 sidecar, source-v1 digest checks, exact-attempt receipts and a
+generation/permission permit held across rename and directory sync. It
+never asks a model to allocate an identity or declare durability. Legacy
+writers are fenced for the whole trial lifetime; scoped v2 erasure uses
+the same writer, while imported-v1 erasure remains explicitly unavailable.
+The same exact-receipt release operation permits a later explicit redo
+without deleting history. On redo the authoritative binding pins the
+existing bank, all fresh verification prints score against it, and the
+stable identity revision/anchor/spare bank stay unchanged. New coverage
+coefficients belong to that attempt's retained evidence. The history is
+bounded to 128 receipts within 2 MiB and refuses capacity exhaustion rather
+than evicting prior proof. Legacy ingress is read-only, and the projected
+known-face record is fenced by acquisition, runtime generation and the
+original camera permission hold.
+
+Generated fixtures exercise numerical boundaries, source/cue continuity,
+anonymous IDs, revocation and known-digest recovery. They do not qualify
+recognition accuracy, liveness or lamp latency. The code remains behind the
+existing walk switch, with no unit enabled. See the
+[Eyes runtime](eyes.md#required-face-setup-trial-8971) and
+[local protocol](msgs.md#required-face-local-contract-8971-not-a-bus-topic)
+for the bounded recipe and remaining runtime limits.
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before

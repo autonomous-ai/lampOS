@@ -9,6 +9,8 @@ and rollout limitations are recorded with each PR.
 
 > **The walk, 9 Nov (#4080, the lead's call):** `order` in `skills/onboarding/skill.toml` is `where_you_sit`, `who_you_are`, `touch`, `how_you_sound`, about 2-3 minutes. Touch and how you sound come back after who you are (no step assumes an earlier place: each is measured on its own), touch first since a pet is quick and needs no quiet. Touch is taught as petting; how you sound only teaches the call: one accepted "Hey Lamp" ends it, a miss gets one reminder and the walk moves on, with no bar and no sentence. **PARKED (#4080):** the three-call bar and the sentence part stay in `crates/voice/src/onboarding/near.rs` behind `THREE_CALLS` (false); set it to true, with the old lines, to bring them back. The other steps stay out of `order` (#5499).
 
+> **The walk Lamp leads by voice (#8871, `LAMP_ONBOARDING_WALK_V2`, off unless set):** try a skill and make a skill after how you sound, Wi-Fi counted as step one ("Step 2 of 7: ..."), short lines, the walk's own answers to "which step are we on?", and a short done line with the Store. See "The walk Lamp leads by voice" below.
+
 > **The lead's lines, 9 Nov (#4080):** the walk opens "Hi! I'm your lamp. Let's get to know each other. Four quick steps, just a few minutes.", and each step's first ask opens with its step word: "Step one:", "Step two:", "Step three:", and "Last step:" for the last step offered. The count and the words come from the skill's `order` with each step's availability (`Onboarding::step_count`), so a step that is not available (no touch pads, no ears) is left out and the rest renumbered; a redo of one step (`redo_step`) says that step alone, with no step word. They are put in by the walk (`in_language::Counter`, `with_counter`) and said in the owner's language with the line. The walk ends "All done! You can add more skills in the Autonomous app. Now, ask me anything." (`skill::PREFERENCES_DONE`), "All done, {Name}!" when it kept the owner's name (`in_language::with_name`). A skip of the last step says its skip line and then that closing line (the Reviewer-lead's P2 on #5809). Steps and lines: where you sit, "Sit where you usually sit, and look at me." (`sit_done` "There you are. I can see you.", `sit_no_face` "I can't see you yet. Look at me for a moment.", `sit_failed` "No problem. You can turn me toward you any time."); who you are, "What should I call you?" with its read-back and face question as before; touch, "Pet the top of my head." (`touch_done` "Mmm, that feels nice.", `touch_remind` "Gently, on top of my head.", `touch_failed` "That's okay. You can pet my head any time."); how you sound, "When you want me, start with 'Hey Lamp'. When I stop talking, give it a try." (`near_done` "That's me! Say 'Hey Lamp' whenever you need me.", `near_missed` "I didn't catch that. Try once more when I stop talking.", `near_failed` "No worries. Just say 'Hey Lamp' whenever you need me."). These replace the lines quoted for these steps further down where they differ.
 
 > **A step word in the model's own reply (#5890, a #5809 follow-up):** on lamp-52e6 with 11091 (9 Nov, 21:46) the face-yes reply said "I'll know you now, Walter. Step three: tell me one thing you'd like me to keep in mind for you.", a made-up ask, 12 s before the walk said its own "Step three: pet the top of my head." While the walk is under way, `onboarding::model_words` (the clause check in `onboarding/in_language.rs`) keeps a step word the turn's line says only when the clause it opens is that line's ask, meaning at least half the clause's words are the ask's words, so the model's own wording of the real ask stays. Any other clause is dropped together with its step word, so that reply says only "I'll know you now, Walter." A step word the line doesn't say is dropped as before (`without_step_words`). Replies outside the walk and the walk's own lines are unchanged.
@@ -886,6 +888,167 @@ privacy or preferences. Only the giving-way step asks the body for one move, a `
 it is done, after the hand has let go. The step itself asks the body for
 nothing: the body gives way to a hand by its own rule (`--give-way`,
 [body.md](body.md)); ordinary safety and physical controls keep their reactions.
+
+## The walk Lamp leads by voice (#8971, `LAMP_ONBOARDING_WALK_V2`)
+
+This is the one existing, default-off walk from Mobile's #8911 and #8929,
+reconciled to the owner's 29 November script and decisions. Enable only with
+`LAMP_ONBOARDING_WALK_V2=on` and `LAMP_ONBOARDING=on`. There is no second setup
+switch or walkthrough. The installed legacy skill file is unchanged; Voice
+snapshots the approved definition in memory. Switch-off behavior remains the
+legacy walk described elsewhere in this document. The trial and its unqualified
+boundaries are in [setup-required-face-trial.md](setup-required-face-trial.md).
+
+The public order always contains these six IDs, including on hardware where a
+non-face step ends `not_available`:
+
+| Public step | Approved behavior |
+|---|---|
+| `where_you_sit` | Ask the person to sit at their usual desk position and look at Lamp. Actual framing ends the step. |
+| `who_you_are` | Optional name and readback, then required face learning; these are local phases of one public step. Declining a name continues anonymously. |
+| `touch` | Ask for a pet on the head. Only Controls' actual head-touch event completes it. |
+| `how_you_sound` | Teach strict product `Hey Lamp`: the first accepted call completes it; at most three attempts, then a truthful incomplete exit. |
+| `try_skill` | The requested blue light must actually succeed in the person's current request. A tool name or a model's `done` is insufficient. |
+| `make_skill` | The skill must actually be installed and ready under its original attributed request, including any required approval, activation and dependency checks. |
+
+Update is a prelude, not a numbered step: “Just a moment, I'm getting my
+latest update.” then “All set!” The opener is “Hi! I'm your lamp. Let's get
+to know each other. It takes about five minutes. First, sit where you usually
+sit, and look at me.” Success is “There you are. I can see you.” Lamp never
+speaks step counts. There is no privacy or room-sounds lesson in this walk;
+existing permissions, calibration and physical privacy controls remain authoritative.
+
+### Required face phase
+
+“What should I call you?” is optional. A supplied name is read back as
+“{Name}, did I get that right?” A direct name decline continues with no display
+name; it does not pause setup. A plain “no” to a readback corrects the name.
+An unanswered prompt or readback continues anonymously after 30 seconds from
+its actual whole playback and three seconds of quiet. It adds no spoken
+reminder and counts neither a decline nor a failed attempt. A cut or unheard
+prompt cannot start that timer.
+Names are not identity keys. Both named and anonymous people receive opaque
+stable IDs from Eyes' authoritative gallery writer.
+
+The face phase uses these exact lines:
+
+- “I'll learn your face so I know you and keep your memories yours.”
+- “Could you scoot a little closer? I'd love a good look at you.” — at most once per attempt.
+- “Now turn your head a little to the left… and to the right. Perfect!” — one combined cue, at most once per attempt.
+- “Take your time. Just look my way, like we're chatting.” — only when progress is slow.
+- “Got it, {Name}! I'll know you from now on.”, or “Got it! I'll know you from now on.”
+- “I couldn't finish learning your face just now. Let's try again.” — only a real fault.
+
+The operator may set `LAMP_ONBOARDING_FACE_FAULT_WORDS` on Voice to replace only
+the last sentence without rebuilding, then restart Voice. It is a wording
+setting, not a second setup switch. It is read only when v2 is constructed;
+unset, invalid or empty values retain the approved default. After trimming,
+the value must fit 240 UTF-8 bytes, contain no control characters and parse as
+one literal fixed-speech line. It cannot change a fault, completion, retry or
+privacy decision. The shared installed skill schema remains unchanged.
+
+The ring writer blanks before the notice, acknowledges the completed write, and
+holds ordinary ring/light frames throughout this phase, including pauses and
+faults. Queue admission is not readiness. The hold/release acknowledgement has a
+one-second hard wait; stale tokens, a failed write and a missing acknowledgement
+cannot enable capture. Stop and privacy authority remain live.
+With v2 enabled, every ring process startup or replacement begins behind a
+blank barrier. Ordinary output waits for the explicit hold/release handshake;
+the worker's initial `Ready` event alone grants neither painting nor capture.
+
+The trial gate is explicitly `trial_cue`: **challenge response observed**, with
+no liveness or spoof-resistance claim. Native eye separation must be at least
+48 pixels; YuNet confidence at least 0.85; front yaw within 15 degrees and side
+yaw 15–40 degrees. These are trial choices, not qualified operating points.
+One raw detected face, valid unclipped native geometry, fresh original capture
+sequence/time and the same candidate lineage are required. Upsampling cannot
+meet the size bar. No calibrated blur pass or speaking-face pass is claimed.
+
+The collector keeps 8–10 immutable enrollment anchors: two seated/front, two to
+four closer/front, two left and two right. Closer anchors need at least 1.4 times
+the first seated eye separation. Each cue must finish playing wholly before
+its samples count. Away/back are observed internally, without extra spoken
+instructions, followed by three distinct fresh verification frames. Each must
+match at least 0.50 and exceed every other known person's best score by at least
+0.15; only an empty competing gallery waives the margin. Comparisons promote
+stored f32 values separately, without optimistic boundary rounding.
+
+`who_you_are` becomes done only after the gallery's durable receipt, Voice's
+durable checkpoint and whole playback of the success line. Generic tool reports,
+legacy five-print saves, name-only timeouts and old progress cannot substitute.
+Missing, ambiguous, interrupted, stale or unavailable evidence stays incomplete.
+A once-only cue that may have started is not replayed automatically after a
+crash or pause; an explicit retry gets a fresh attempt after cancellation.
+Confirmed whole-walk redo first journals `ReleasePending`, releases the exact
+old reservation, and persists `RedoReady` before the next attempt. The progress
+file's `walk_v2_face_redo` and `walk_v2_face_existing_required` bits preserve this
+handoff across a restart. An existing identity must be freshly resolved and
+verified against its original anchor bank; redo neither replaces those anchors
+nor silently allocates another person when the known-face record is unavailable.
+
+Eyes owns a bounded sidecar gallery and authority epochs, with one off-thread
+writer. Voice owns one service-lifetime I/O worker, reused across runtime cycles.
+Each local RPC has a 500 ms total deadline; at most one job and one result wait,
+with no more than two polls a second. Writes use private, no-symlink paths,
+atomic replacement and directory fsync; an uncertain acknowledgement reconciles
+the same original operation. No vectors cross IPC. See [eyes.md](eyes.md) and
+[msgs.md](msgs.md) for the storage, validation and erasure boundaries.
+
+### Calls, skills and cancellation
+
+Touch says “Now, pet the top of my head.” then “Mmm, that feels nice.” The call
+step says “Whenever you want me, start with 'Hey Lamp'. Give it a try when I
+stop talking.” A second prompt is “Almost! Say 'Hey Lamp' one more time, a little
+louder.” First accepted call: “That's me! Say 'Hey Lamp' whenever you need me.”
+After three misses: “No worries. Just say 'Hey Lamp' whenever you need me.”
+Detector-only events, echo, cut invitations and old acoustic samples cannot
+supply acceptance. This step does not retune the product's call/window decision.
+
+Try says “Want to see something fun? Say 'Hey Lamp, turn blue.'” Actual success
+says “Ta-da! That's a skill. I can learn lots of them.” Make says “Now let's make
+one together. Tell me something you'd like, like 'Hey Lamp, remind me to drink
+water every 30 minutes.'” The completed skill is read back as “I made {skill}.
+You can change it any time in the app.” The closing is “All done, {Name}! Try
+asking me anything. There are more skills in the Store, in the app.” Missing
+names use the nameless form. The five existing translations preserve these
+lines and their dynamic slots.
+
+Skill completion binds the current walk ID and cancellation generation, original
+request/person and exact installed package SHA. Pending approvals, missing links,
+refusals, background staging and unrelated light colors do not complete a step.
+A long make activates only after its own news plays wholly; Voice keeps current
+authority until the worker's acknowledgement or a ten-second timeout. The worker
+acknowledgement itself is not success; only a validated completion row is. Privacy,
+interruption, redo and changed attribution still revoke immediately. A current
+visible face cannot invent a speaker for an unattributed request.
+
+Only a whole current invitation opens the bounded 20-second answer window. Its
+original timestamp does not renew when state is republished. Control phrases
+must be bounded complete utterances; ordinary questions containing “start over”
+are chat. Restarting the walk needs a fresh, attributable confirmation for that
+walk. Pause and redo fence delayed evidence. Non-face failures are bounded,
+with one coaching reminder and at most two failed attempts; exhausted or missing
+hardware steps exit truthfully. Required face cannot be skipped as success.
+Silence and off-topic speech are not failed attempts. Skill failures carry a
+durably deduplicated call hash, so retransmitting one failure cannot spend both
+attempts.
+Pause, resume, name-decline and confirmed-redo mailbox controls carry the
+current durable walk ID and cancellation generation. Old controls cannot
+resume a later pause or reset a newer walk; changing that generation also
+invalidates an unanswered confirmation.
+
+A v2 face-forget acknowledgement retains the erased stable identity and
+authority transition outside the model's answer. Its private setup notification
+also binds the original walk, generation and receipt. The runner compares that
+identity with the receipt's saved target digest before clearing the name or
+face outcome. A delayed notification for another identity or an older walk is
+refused. Legacy unbound forget packets cannot change v2 setup state.
+
+The app receives all six IDs and actual step outcomes. `how_you_sound` reports
+attempts separately from accepted calls, `tries_ok` 0 or 1 and `tries_need` 1.
+The first spoken prompt waits for the local durable asked mark and its existing
+1.5-second app lead; a storage failure cannot claim the step is ready. No face,
+name, embedding or individual recognition score is sent in these app events.
 
 ## A step that was not ready, offered later
 

@@ -2529,6 +2529,7 @@ dependencies = [
  "nix 0.29.0",
  "rustix",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -2640,6 +2641,7 @@ name = "lamp-msgs"
 version = "0.1.0"
 dependencies = [
  "lamp-bus",
+ "lamp-turn-owner",
  "rustix",
  "serde",
  "serde_json",
