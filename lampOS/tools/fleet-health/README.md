@@ -83,6 +83,52 @@ The browser validator is an additional guard, not proof that an export producer
 established ground truth, clock trust or continuous observation. Device IDs,
 builds and fixed cohort IDs are explicit local metadata, not person identifiers.
 
+## Refresh Ships from its public source
+
+With Node and an existing GitHub CLI (`gh`) login, run from this directory:
+
+```sh
+node collect_ships.mjs
+# On an owner-declared holiday, pass its date explicitly; flags may repeat:
+node collect_ships.mjs --holiday 2026-12-25
+# Import the measurements.json path printed by the collector:
+node import_measurements.mjs data/local/ships/DATE-HASH/measurements.json
+```
+
+The date above illustrates an override, not an announced holiday. The collector
+uses the confirmed Monday–Friday GMT+7 calendar. It performs GET requests only,
+through `gh`, for today's public stable-promotion workflow. It does not run on a
+lamp, schedule itself, dispatch a workflow or replace the dashboard. Collection
+has a 120-second/100-read budget, a 15-second request timeout and 4 MiB responses.
+The browser's input-to-render path is unchanged; collection never runs in it.
+
+Two complete enumerations must agree, with fewer than 1,000 filtered dispatches.
+Every run must be settled; at most 20 runs touched today and 10 attempts each are
+supported. Each touched run's receipt/workflow source must match the pinned
+contract. Its named promotion step supplies a closed numeric/hash receipt:
+`promoted` counts once; `unchanged` and skipped promotions count zero. A later
+job failure does not erase an already successful promotion step. Missing logs,
+failed promotion steps, ambiguous receipts, unknown source changes, a stable
+asset that changes during the scan or pagination races refuse the observation. See the
+[GitHub workflow API](https://docs.github.com/en/rest/actions/workflow-runs) and
+[step-log API](https://docs.github.com/en/rest/actions/workflow-jobs).
+
+The observation is cumulative from local midnight to the earliest API response
+time, not a verdict about the remainder of the day. It describes the retained
+public workflow source, not independent coverage of deleted workflow runs,
+other release mechanisms, CDN delivery or lamp installation. The latest receipt
+must agree with the stable asset; an unexplained asset change cannot prove zero.
+The 07:00–21:00 promotion policy is documented separately from the count: an
+observed promotion is not hidden for falling outside that window.
+
+Only selected numbers, enums, timestamps and hashes are saved to a new ignored
+`data/local/ships/DATE-HASH/` directory, with `source.json` and
+`measurements.json` at mode `0600`. Raw API bodies, step logs, account names and
+credentials are neither saved nor printed. Existing observations remain intact.
+Use the existing importer for validation and atomic dashboard replacement; a
+collector refusal leaves the existing dashboard unchanged. The source hash is
+the SHA-256 of the exact `source.json` bytes, including its final newline.
+
 ## Interpretation
 
 - Older than seven days is stale, using **measurement time and the actual review
@@ -138,6 +184,7 @@ Run these from this folder:
 ```sh
 node test_experience.js
 node test_import_measurements.mjs
+node test_collect_ships.mjs
 node test_ui.js
 node test_okr.js
 node test_health_reports.js

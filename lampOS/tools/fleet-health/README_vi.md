@@ -82,6 +82,53 @@ bổ sung, không chứng minh nhãn tham chiếu đúng, đồng hồ đáng ti
 liên tục. ID đèn, build và cohort cố định là metadata cục bộ, không phải danh
 tính người.
 
+## Cập nhật Ships từ nguồn công khai
+
+Dùng Node và phiên đăng nhập GitHub CLI (`gh`) có sẵn, chạy trong thư mục này:
+
+```sh
+node collect_ships.mjs
+# Ngày nghỉ do chủ sản phẩm xác nhận: truyền ngày rõ ràng; có thể lặp cờ:
+node collect_ships.mjs --holiday 2026-12-25
+# Nhập đường dẫn measurements.json mà trình thu thập in ra:
+node import_measurements.mjs data/local/ships/DATE-HASH/measurements.json
+```
+
+Ngày trên chỉ minh họa cách ghi đè, không phải thông báo ngày nghỉ. Trình thu
+thập dùng lịch thứ Hai–thứ Sáu, GMT+7 đã xác nhận. Nó chỉ gửi GET qua `gh` tới
+workflow quảng bá stable công khai trong hôm nay. Nó không chạy trên đèn, không
+tự lên lịch, không khởi chạy workflow và không thay dashboard. Giới hạn là
+120 giây/100 lượt đọc, timeout 15 giây mỗi yêu cầu và phản hồi tối đa 4 MiB.
+Đường xử lý thao tác đến hiển thị trên trình duyệt không đổi; việc thu thập
+không chạy trong đường đó.
+
+Hai lần liệt kê đầy đủ phải khớp, với dưới 1.000 dispatch đã lọc. Mọi run phải
+kết thúc; hỗ trợ tối đa 20 run được cập nhật hôm nay, mỗi run tối đa 10 attempt.
+Nguồn receipt/workflow của từng run đó phải khớp hợp đồng đã ghim. Bước quảng bá
+có tên cố định cung cấp receipt với các trường số/hash đóng: `promoted` được đếm
+một lần; `unchanged` và quảng bá bị bỏ qua được đếm là không. Job lỗi sau đó
+không xóa một bước quảng bá đã thành công. Thiếu log, bước quảng bá lỗi, receipt
+mơ hồ, nguồn thay đổi chưa biết, stable asset đổi trong lúc quét hoặc phân trang không ổn định
+đều khiến quan sát bị từ chối. Xem
+[API workflow GitHub](https://docs.github.com/en/rest/actions/workflow-runs) và
+[API log từng bước](https://docs.github.com/en/rest/actions/workflow-jobs).
+
+Quan sát cộng dồn từ nửa đêm địa phương tới thời điểm phản hồi API sớm nhất,
+không phán đoán phần còn lại của ngày. Nó mô tả nguồn workflow công khai còn
+được giữ, không chứng minh độc lập việc bao phủ các run đã xóa, cơ chế phát hành
+khác, giao qua CDN hoặc cài lên đèn. Receipt cuối phải khớp stable asset; thay
+đổi asset không giải thích được không thể chứng minh số không. Chính sách
+quảng bá 07:00–21:00 được ghi riêng với số đếm: không che một lần quảng bá đã
+quan sát chỉ vì nó nằm ngoài khung đó.
+
+Chỉ các số, enum, mốc thời gian và hash được chọn mới được lưu vào thư mục mới
+`data/local/ships/DATE-HASH/` đã bỏ qua trong git; `source.json` và
+`measurements.json` có quyền `0600`. Không lưu hoặc in phản hồi API thô, log bước,
+tên tài khoản hay thông tin xác thực. Giữ nguyên các quan sát cũ. Dùng trình
+nhập hiện có để kiểm tra và thay dashboard nguyên tử; thu thập bị từ chối không
+đổi dashboard hiện có. Hash nguồn là SHA-256 của đúng byte `source.json`, kể cả
+ký tự xuống dòng cuối.
+
 ## Đọc kết quả
 
 - Quá bảy ngày là cũ, tính từ **thời gian đo và đồng hồ lúc xem**. Thời gian nhập
@@ -138,6 +185,7 @@ trong thư mục này:
 ```sh
 node test_experience.js
 node test_import_measurements.mjs
+node test_collect_ships.mjs
 node test_ui.js
 node test_okr.js
 node test_health_reports.js

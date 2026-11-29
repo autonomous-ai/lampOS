@@ -135,5 +135,16 @@ Example: deliberately **synthetic**, not automatically loaded by the UI:
 }
 ```
 
+The optional `collect_ships.mjs` producer emits this same measurement schema,
+with `cohort: github_stable_promotions_receipts_v1`, a null lamp ID, the approved
+GMT+7 calendar and a cumulative midnight-to-observation window. Its separate
+`lamp-ships-source/1` receipt is local audit evidence, never a dashboard payload:
+it records the bounded run inventory, selected attempt receipts, stable asset,
+API times, calendar exceptions and pinned contract hashes. `source.sha256`
+matches its exact UTF-8 bytes, including the final newline. Raw logs and API
+responses are excluded. No successful workflow status alone establishes a
+promotion, and a retained-source scan does not prove deleted-run coverage or
+lamp installation. Collection and import remain separate commands.
+
 See [README.md](README.md) for targets, privacy, import commands and verification,
 and [the Vietnamese contract](DATA_FORMAT_vi.md).

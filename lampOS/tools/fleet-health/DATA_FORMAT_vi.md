@@ -108,6 +108,17 @@ dùng được. So sánh mốc đã biết theo thời điểm thực: `Z`, `.0Z
 Xu hướng cần cùng quần thể đèn và phương pháp; không lấy trung bình trung vị.
 Không có một phần trăm chất lượng tổng hợp duy nhất.
 
+Trình nguồn tùy chọn `collect_ships.mjs` phát cùng schema số đo này, với
+`cohort: github_stable_promotions_receipts_v1`, ID đèn null, lịch GMT+7 đã duyệt
+và cửa sổ cộng dồn từ nửa đêm đến lúc quan sát. Receipt riêng
+`lamp-ships-source/1` chỉ là bằng chứng kiểm tra cục bộ, không phải payload
+dashboard: nó giữ danh sách run có giới hạn, receipt attempt được chọn, stable
+asset, giờ API, ngoại lệ lịch và hash hợp đồng đã ghim. `source.sha256` khớp
+đúng byte UTF-8, kể cả xuống dòng cuối. Không giữ log hay phản hồi API thô.
+Trạng thái workflow thành công riêng lẻ không chứng minh quảng bá; quét nguồn
+còn được giữ không chứng minh bao phủ run đã xóa hoặc cài lên đèn. Thu thập và
+nhập vẫn là hai lệnh riêng.
+
 Ví dụ **giả**, không tự được UI tải: xem JSON đầy đủ trong
 [DATA_FORMAT.md](DATA_FORMAT.md), với `lampId:synthetic-lamp`, `sample:true`,
 285/300 lượt trong cohort `synthetic-suite-v1`. Các lệnh nhập, mục tiêu, giới
