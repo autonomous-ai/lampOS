@@ -1,5 +1,13 @@
 # Reviewer work log
 
+## 2026-11-29 — Ships calendar review
+
+- [#9016 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9016#issuecomment-7256247922) at `80ccfa8e64aad8231724af927b7fd10e0052dcdb`, the six-file tools/test/EN+VI docs change. Eligible positive promotions now meet Ships on a declared nonworking day; zero remains exempt. Known-workday zero remains Below target, unknown-calendar zero Measured, and the producer still supplies the calendar.
+- Ninety-one independent parent/head comparisons changed only 14 eligible positive/nonworking verdicts; all other fields and headline definitions matched. Ten malformed inputs rejected across both versions. Six Node suites and 16 syntax checks passed, including 16 measurement, 10 UI and 29 OKR groups; source hashes and diff-check passed. Node VM scripting: 258.1 ms first render / 19.3 ms maximum repeated scope change, excluding browser I/O/layout/paint and device latency.
+- At 20:01 GMT+7, exact-head ARM64 build/release and Linux workspace Clippy passed; ARM64 test job 141352317713 was still running and is not credited as a pass. The review preserves draft/no-merge/no-train; the author's browser probe was not independently repeated.
+
+Published body read back exactly. Evidence and raw reports are retained with hashes in `/private/tmp/reviewer-9016-evidence-20261129/`. No product edit, device action or deployment; only this own review log was committed/pushed.
+
 ## 2026-11-29 — setup evaluation catalog review
 
 - [#9014 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9014#issuecomment-7256110609) at `c00ecbfb613ea04897392eb9af28398d94c2cd30`, limited to the four-file catalog/test/docs follow-up. Its complete tree `31637ca246947d35c0eb97c15dbe4388638f6c08` and patch match tested `9f6b7c1d77` after the rebase onto integrated #9011.
