@@ -1,0 +1,470 @@
+{
+  "schema": "person-gate-comparison/1",
+  "verdict": "NOT_QUALIFIED",
+  "current": "b3a58f3ab2db4d927e35d6054940d45bd18d1ccd",
+  "candidate": "22931e0f8c43d6be90d2a2e38975d6cc88e46dbd",
+  "data": "Frozen 5b public photos, authored print/display proxies, public object scenes and low-poly renders; original splits retained",
+  "previously_inspected_test": true,
+  "processed_inputs": 3636,
+  "decisions": 10908,
+  "processing_errors": 0,
+  "gate_modes": {
+    "current": "Confirmed-person unset; leave-still-faces false",
+    "candidate": "Confirmed-person on; leave-still-faces false"
+  },
+  "scenarios": {
+    "fresh": "One frame with new Person state, original detection order",
+    "static": "21 identical detections frames at 500 ms, new state per case; not an observed human sequence",
+    "translated": "21 frames, synthetic x shift 0, .03, .06 then .06 of width; every box and mark translated identically for both labels, no new inference"
+  },
+  "metric": "Any accepted frame per planned case. Final-frame counts retained separately. No observed temporal retention estimate.",
+  "counts": {
+    "cal/fresh/real_primary": {
+      "planned": 67,
+      "source_groups": 67,
+      "current_any": 49,
+      "candidate_any": 0,
+      "current_last": 49,
+      "candidate_last": 0,
+      "quality_any": 37
+    },
+    "cal/fresh/rendered_primary": {
+      "planned": 36,
+      "source_groups": 6,
+      "current_any": 36,
+      "candidate_any": 0,
+      "current_last": 36,
+      "candidate_last": 0,
+      "quality_any": 36
+    },
+    "cal/fresh/all_person_conditions": {
+      "planned": 840,
+      "source_groups": 140,
+      "current_any": 358,
+      "candidate_any": 0,
+      "current_last": 358,
+      "candidate_last": 0,
+      "quality_any": 155
+    },
+    "cal/fresh/objects": {
+      "planned": 956,
+      "source_groups": 151,
+      "current_any": 339,
+      "candidate_any": 0,
+      "current_last": 339,
+      "candidate_last": 0,
+      "quality_any": 220
+    },
+    "cal/fresh/unknown": {
+      "planned": 12,
+      "source_groups": 3,
+      "current_any": 1,
+      "candidate_any": 0,
+      "current_last": 1,
+      "candidate_last": 0,
+      "quality_any": 0
+    },
+    "cal/static/real_primary": {
+      "planned": 67,
+      "source_groups": 67,
+      "current_any": 49,
+      "candidate_any": 0,
+      "current_last": 49,
+      "candidate_last": 0,
+      "quality_any": 37
+    },
+    "cal/static/rendered_primary": {
+      "planned": 36,
+      "source_groups": 6,
+      "current_any": 36,
+      "candidate_any": 0,
+      "current_last": 36,
+      "candidate_last": 0,
+      "quality_any": 36
+    },
+    "cal/static/all_person_conditions": {
+      "planned": 840,
+      "source_groups": 140,
+      "current_any": 358,
+      "candidate_any": 0,
+      "current_last": 358,
+      "candidate_last": 0,
+      "quality_any": 155
+    },
+    "cal/static/objects": {
+      "planned": 956,
+      "source_groups": 151,
+      "current_any": 339,
+      "candidate_any": 0,
+      "current_last": 339,
+      "candidate_last": 0,
+      "quality_any": 220
+    },
+    "cal/static/unknown": {
+      "planned": 12,
+      "source_groups": 3,
+      "current_any": 1,
+      "candidate_any": 0,
+      "current_last": 1,
+      "candidate_last": 0,
+      "quality_any": 0
+    },
+    "cal/translated/real_primary": {
+      "planned": 67,
+      "source_groups": 67,
+      "current_any": 49,
+      "candidate_any": 37,
+      "current_last": 49,
+      "candidate_last": 37,
+      "quality_any": 37
+    },
+    "cal/translated/rendered_primary": {
+      "planned": 36,
+      "source_groups": 6,
+      "current_any": 36,
+      "candidate_any": 36,
+      "current_last": 36,
+      "candidate_last": 36,
+      "quality_any": 36
+    },
+    "cal/translated/all_person_conditions": {
+      "planned": 840,
+      "source_groups": 140,
+      "current_any": 358,
+      "candidate_any": 190,
+      "current_last": 358,
+      "candidate_last": 190,
+      "quality_any": 190
+    },
+    "cal/translated/objects": {
+      "planned": 956,
+      "source_groups": 151,
+      "current_any": 339,
+      "candidate_any": 220,
+      "current_last": 339,
+      "candidate_last": 220,
+      "quality_any": 220
+    },
+    "cal/translated/unknown": {
+      "planned": 12,
+      "source_groups": 3,
+      "current_any": 1,
+      "candidate_any": 0,
+      "current_last": 1,
+      "candidate_last": 0,
+      "quality_any": 0
+    },
+    "test/fresh/real_primary": {
+      "planned": 67,
+      "source_groups": 67,
+      "current_any": 45,
+      "candidate_any": 0,
+      "current_last": 45,
+      "candidate_last": 0,
+      "quality_any": 30
+    },
+    "test/fresh/rendered_primary": {
+      "planned": 36,
+      "source_groups": 6,
+      "current_any": 36,
+      "candidate_any": 0,
+      "current_last": 36,
+      "candidate_last": 0,
+      "quality_any": 36
+    },
+    "test/fresh/all_person_conditions": {
+      "planned": 852,
+      "source_groups": 143,
+      "current_any": 298,
+      "candidate_any": 0,
+      "current_last": 298,
+      "candidate_last": 0,
+      "quality_any": 141
+    },
+    "test/fresh/objects": {
+      "planned": 960,
+      "source_groups": 152,
+      "current_any": 283,
+      "candidate_any": 0,
+      "current_last": 283,
+      "candidate_last": 0,
+      "quality_any": 181
+    },
+    "test/fresh/unknown": {
+      "planned": 16,
+      "source_groups": 4,
+      "current_any": 2,
+      "candidate_any": 0,
+      "current_last": 2,
+      "candidate_last": 0,
+      "quality_any": 0
+    },
+    "test/static/real_primary": {
+      "planned": 67,
+      "source_groups": 67,
+      "current_any": 45,
+      "candidate_any": 0,
+      "current_last": 45,
+      "candidate_last": 0,
+      "quality_any": 30
+    },
+    "test/static/rendered_primary": {
+      "planned": 36,
+      "source_groups": 6,
+      "current_any": 36,
+      "candidate_any": 0,
+      "current_last": 36,
+      "candidate_last": 0,
+      "quality_any": 36
+    },
+    "test/static/all_person_conditions": {
+      "planned": 852,
+      "source_groups": 143,
+      "current_any": 298,
+      "candidate_any": 0,
+      "current_last": 298,
+      "candidate_last": 0,
+      "quality_any": 141
+    },
+    "test/static/objects": {
+      "planned": 960,
+      "source_groups": 152,
+      "current_any": 283,
+      "candidate_any": 0,
+      "current_last": 283,
+      "candidate_last": 0,
+      "quality_any": 181
+    },
+    "test/static/unknown": {
+      "planned": 16,
+      "source_groups": 4,
+      "current_any": 2,
+      "candidate_any": 0,
+      "current_last": 2,
+      "candidate_last": 0,
+      "quality_any": 0
+    },
+    "test/translated/real_primary": {
+      "planned": 67,
+      "source_groups": 67,
+      "current_any": 45,
+      "candidate_any": 30,
+      "current_last": 45,
+      "candidate_last": 30,
+      "quality_any": 30
+    },
+    "test/translated/rendered_primary": {
+      "planned": 36,
+      "source_groups": 6,
+      "current_any": 36,
+      "candidate_any": 36,
+      "current_last": 36,
+      "candidate_last": 36,
+      "quality_any": 36
+    },
+    "test/translated/all_person_conditions": {
+      "planned": 852,
+      "source_groups": 143,
+      "current_any": 298,
+      "candidate_any": 159,
+      "current_last": 298,
+      "candidate_last": 159,
+      "quality_any": 159
+    },
+    "test/translated/objects": {
+      "planned": 960,
+      "source_groups": 152,
+      "current_any": 283,
+      "candidate_any": 181,
+      "current_last": 283,
+      "candidate_last": 181,
+      "quality_any": 181
+    },
+    "test/translated/unknown": {
+      "planned": 16,
+      "source_groups": 4,
+      "current_any": 2,
+      "candidate_any": 0,
+      "current_last": 2,
+      "candidate_last": 0,
+      "quality_any": 0
+    }
+  },
+  "test_object_families": {
+    "constructed_display/fresh": {
+      "planned": 268,
+      "current": 139,
+      "candidate": 0
+    },
+    "constructed_display/static": {
+      "planned": 268,
+      "current": 139,
+      "candidate": 0
+    },
+    "constructed_display/translated": {
+      "planned": 268,
+      "current": 139,
+      "candidate": 89
+    },
+    "constructed_print/fresh": {
+      "planned": 268,
+      "current": 138,
+      "candidate": 0
+    },
+    "constructed_print/static": {
+      "planned": 268,
+      "current": 138,
+      "candidate": 0
+    },
+    "constructed_print/translated": {
+      "planned": 268,
+      "current": 138,
+      "candidate": 90
+    },
+    "public_object_scene/fresh": {
+      "planned": 308,
+      "current": 6,
+      "candidate": 0
+    },
+    "public_object_scene/static": {
+      "planned": 308,
+      "current": 6,
+      "candidate": 0
+    },
+    "public_object_scene/translated": {
+      "planned": 308,
+      "current": 6,
+      "candidate": 2
+    },
+    "framed_photo/fresh": {
+      "planned": 4,
+      "current": 0,
+      "candidate": 0
+    },
+    "framed_photo/static": {
+      "planned": 4,
+      "current": 0,
+      "candidate": 0
+    },
+    "framed_photo/translated": {
+      "planned": 4,
+      "current": 0,
+      "candidate": 0
+    },
+    "game_screen/fresh": {
+      "planned": 4,
+      "current": 0,
+      "candidate": 0
+    },
+    "game_screen/static": {
+      "planned": 4,
+      "current": 0,
+      "candidate": 0
+    },
+    "game_screen/translated": {
+      "planned": 4,
+      "current": 0,
+      "candidate": 0
+    },
+    "ceramic_bust/fresh": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    },
+    "ceramic_bust/static": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    },
+    "ceramic_bust/translated": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    },
+    "headphones/fresh": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    },
+    "headphones/static": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    },
+    "headphones/translated": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    },
+    "round_lamp/fresh": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    },
+    "round_lamp/static": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    },
+    "round_lamp/translated": {
+      "planned": 36,
+      "current": 0,
+      "candidate": 0
+    }
+  },
+  "desk": {
+    "observed_detections": {
+      "planned": 2,
+      "current_accepted": 2,
+      "candidate_accepted": 0,
+      "reason": "faint",
+      "landmarks": "unavailable"
+    },
+    "saved_frame_recovered": {
+      "planned": 1,
+      "recovered_faces": 1,
+      "recovered_score": 0.8273969888687134,
+      "reported_score": 0.7450857,
+      "landmarks": "recovered CPU YuNet; not observed bus landmarks",
+      "current_accepted": 1,
+      "candidate_fresh_accepted": 0,
+      "candidate_static_accepted": 0,
+      "candidate_authored_translation_accepted": 1,
+      "quality_accepted": 1
+    },
+    "earlier_frame": "unavailable",
+    "pool_with_5b": false
+  },
+  "trial_cue": {
+    "status": "PENDING_IMPLEMENTATION",
+    "physical_sequence_retention": null,
+    "static_and_translated_replays_are_not_cue_trials": true
+  },
+  "verification": {
+    "rust_tests_passed": 29,
+    "rust_tests_failed": 0,
+    "audit_checks": 72778,
+    "images_rehashed": 3636,
+    "independent_recount_same_builder": true,
+    "external_review": false
+  },
+  "artifacts": {
+    "protocol-v1.json": "8f9e4f3a61e41d4ef24639be4114098d00d03a4cc25d040b8c5e7d45eadae5d6",
+    "source-receipt.json": "280da6ea8e08e860816765fc2b0cc62bd55110186fcd43ae48d1d48f7b91b79d",
+    "replay.rs": "1b68b087c61cfd628f68566237749f5b8f2bd390d0c55d564a1fca2a776c5737",
+    "decisions-v1.csv": "a3ffe9e72290ee33b4a395a6545698d0781e52d94c346504f73d9d59feadb509",
+    "counts-v1.json": "df0acd605d56d00d74fbb621b08566fa600aa9a73ddacfbef7e3d45d9ec8c50e",
+    "audit-result-v1.json": "81c7bf9345d21f4692e3fee3d63d0bf13c8abd94b5a0ec50540ecbb3b03c5ac8",
+    "desk-protocol-v1.json": "bd9673a175dfa903dc5ace424b76574213e1a2efc222ff5fbdaa8a9c48edc481",
+    "desk_policy.rs": "9f8dfaf00d656676f69a97bb7f919937ea25530b339ba11e3d967df01dedad0b",
+    "desk-observed-decisions-v1.csv": "a8e78ab17395974cb922f47ebab18fe6f2d2e50b3a209a80e4961c5105a8957a",
+    "desk-decisions-v1.csv": "ee44223ece49957d4ec56eead19614eb9d00b655fd2fb2a0e0c7e8e599161a18"
+  },
+  "limits": [
+    "Detection-space gate comparison; original frozen CPU YuNet outputs, not shipped inference parity",
+    "Still images are not observed human behavior or physical spoof trials",
+    "Authored shifts are identical for positives and negatives; no model rerun or claim of measured head motion",
+    "Unknown labels retained separately; transformed variants are correlated",
+    "No threshold selection, training, new collection, lamp access, merge, default change or ARM timing measured"
+  ]
+}
