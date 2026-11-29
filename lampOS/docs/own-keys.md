@@ -947,7 +947,8 @@ voice at a time. `in_use.voice` is `"phonon"` while it is chosen and
 speaks, with `agent_why` `tts_only` when no model key is kept. While it is chosen, the answers and every other line the lamp
 says itself (the say service's lines and the cached fixed lines, rendered
 by the speech cache in the voice's main process) are said by
-`lamp-phonon`, kept under `phonon:<voice>`, and a line it can't say is
+`lamp-phonon`, kept under `phonon:<voice>`; a say line plays as Phonon
+makes it, its first sound within 1.5 s, never made whole first. A line it can't say is
 the lamp's own voice: a reply's piece when `lamp-phonon` is busy or slow,
 a say line in another script, and, for 10 minutes after Phonon fails two
 say lines in a row, every say line not already kept in its voice. Its `offers[]` entry has `"runs": "lamp"`, its
