@@ -11083,9 +11083,11 @@ enum Listed {
     /// `observations`, a field it doesn't know, with `bad_request`.
     Refused,
     /// The ids that match, of a whole listing, the subjects none matched,
-    /// by their index, and whether the matches are one app's facts its
-    /// words name ([`one_app_group`], #8228).
-    Whole(Vec<u64>, Vec<usize>, bool),
+    /// by their index, whether the matches are one app's facts its words
+    /// name ([`one_app_group`], #8228), and whether the person's app facts
+    /// were too many to list whole and so not looked through
+    /// ([`APP_FACTS_NOT_LOOKED`], Sixth's P3 on #9026).
+    Whole(Vec<u64>, Vec<usize>, bool, bool),
 }
 
 /// An older lamp-memory, updated after the voice, refuses the listing's
@@ -11094,6 +11096,10 @@ enum Listed {
 /// A forget about's note when the kept things are too many to look through.
 const ABOUT_TOO_MUCH: &str =
     "I keep too much to look through it all for that, so I forgot nothing.";
+/// A forget about's note beside its answer when the person's app facts
+/// were too many to list whole ([`Listed::Cut`] from [`app_facts_listed`]):
+/// what they keep was looked through, what apps noted for them was not.
+const APP_FACTS_NOT_LOOKED: &str = "What apps noted for them is too much to look through, so nothing an app noted was forgotten.";
 /// A forget about's note when more than [`ABOUT_MOST`] kept things match.
 const ABOUT_ASK_WHICH: &str = "More than eight things I noticed or was asked to remember are about that, so I forgot nothing. Ask which one they mean.";
 
@@ -13204,6 +13210,29 @@ impl DaysClient {
         lease: Option<&crate::memory_scope::ScopeLease>,
         named: bool,
     ) -> (Value, bool) {
+        let mut cut = false;
+        let mut told = self.forget_kept_listed(about, person, until, lease, named, &mut cut);
+        // The person's app facts not looked through (Sixth's P3 on #9026):
+        // said beside an answer, never on one held for the kept things.
+        let held = told.0 == older_memory_refused().0
+            || [ABOUT_TOO_MUCH, ABOUT_ASK_WHICH].contains(&told.0["note"].as_str().unwrap_or(""));
+        if cut && told.1 && told.0.get("error").is_none() && !held {
+            told.0["app_facts_note"] = json!(APP_FACTS_NOT_LOOKED);
+        }
+        told
+    }
+
+    /// [`Self::forget_kept_about`], `cut` set when the person's app facts
+    /// were too many to look through.
+    fn forget_kept_listed(
+        &self,
+        about: &Value,
+        person: Option<&str>,
+        until: Instant,
+        lease: Option<&crate::memory_scope::ScopeLease>,
+        named: bool,
+        cut: &mut bool,
+    ) -> (Value, bool) {
         let left = || {
             until
                 .checked_duration_since(Instant::now())
@@ -13231,7 +13260,10 @@ impl DaysClient {
                 Listed::Gone => return (gone(), false),
                 Listed::Cut => return too_much(),
                 Listed::Refused => return refused(),
-                Listed::Whole(matching, missed, group) => (matching, missed, group),
+                Listed::Whole(matching, missed, group, facts_cut) => {
+                    *cut |= facts_cut;
+                    (matching, missed, group)
+                }
             };
         // Kept before the lamp knew who was talking: the room's, which
         // recall gives them too. Never for a forget named in what was
@@ -13243,7 +13275,10 @@ impl DaysClient {
                 Listed::Gone => return (gone(), false),
                 Listed::Cut => return too_much(),
                 Listed::Refused => return refused(),
-                Listed::Whole(matching, missed, group) => (matching, missed, group),
+                Listed::Whole(matching, missed, group, facts_cut) => {
+                    *cut |= facts_cut;
+                    (matching, missed, group)
+                }
             };
         }
         // What none was found for, in their words.
@@ -13459,6 +13494,7 @@ impl DaysClient {
         // never the room's. Not past [`ABOUT_MOST`] matches of their own:
         // that forget asks which, whatever the app facts.
         let mut group = false;
+        let mut cut = false;
         if app_facts
             && matching.len() <= ABOUT_MOST
             && let Some(person) = scope.filter(|scope| lamp_msgs::known::is_person_id(scope))
@@ -13477,11 +13513,19 @@ impl DaysClient {
                             subjects,
                         );
                 }
+                // Too many to list whole: skipped, never "too much" for
+                // their own kept things (Sixth's P3 on #9026).
+                Err(Listed::Cut) => {
+                    eprintln!(
+                        "lamp-voice provider: a forget about's app facts were too many to list; it looks in the rest"
+                    );
+                    cut = true;
+                }
                 Err(listed) => return listed,
             }
         }
         let missed = (0..subjects.len()).filter(|index| !found[*index]).collect();
-        Listed::Whole(matching, missed, group)
+        Listed::Whole(matching, missed, group, cut)
     }
 
     /// `person`'s own app facts (#7415) that are about one of `subjects`,
@@ -22873,7 +22917,7 @@ mod tests {
         assert!(answered, "{told}");
         assert_eq!(told["forgotten"], true, "{told}");
         assert_eq!(told["count"], 1, "{told}");
-        assert!(told["app_facts_note"].is_string(), "{told}");
+        assert_eq!(told["app_facts_note"], APP_FACTS_NOT_LOOKED, "{told}");
         assert!(
             asked
                 .iter()
