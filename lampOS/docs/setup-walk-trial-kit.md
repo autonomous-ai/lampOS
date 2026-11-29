@@ -32,7 +32,21 @@ The script requires Linux, root, Bash, systemd, `flock`, GNU core utilities,
 refuses alternate command/state paths, unknown pre/post hooks, existing namespace
 bindings, and unreviewed environment files. Cloud's existing product pre-hook
 may only stop an already inactive or absent `os-server.service`; an active
-legacy service blocks this kit before any service is stopped. The existing product setup must be
+legacy service blocks this kit before any service is stopped.
+The only accepted `ExecStopPost` is the product's single exit-note hook on each
+of Eyes, Cloud and Voice, installed by `lamp-update` in `exit-note.conf`:
+
+```ini
+ExecStopPost=-+/opt/lampOS/cloud/current/lamp-cloud exit-note %n
+```
+
+Preflight checks both that exact unit-text directive (including `-+`) and the
+effective single command, with `%n` expanded to that service and errors ignored.
+Other paths, arguments, unit names, prefixes, resets, extra commands or mismatched
+loaded/file views are refused before a service is stopped. Both views are retained
+in the catalog. An existing environment-only `LAMP_SIMPLE_CALL=on` drop-in is
+accepted and preserved; it does not replace the required onboarding/camera gates.
+The existing product setup must be
 complete (`/var/lib/lampos-setup/done`). Voice must already have its usual
 onboarding and camera-permission gates. Cloud needs its existing
 `LAMP_CLOUD=on`, `LAMP_APP_ONBOARDING_DONE=on` and `StateDirectory=lampos-cloud`.
@@ -140,5 +154,8 @@ directories, wrong pins/paths, failed backup/start, interrupted restore,
 modified drop-ins, symlink refusal, all three binary pins, Cloud startup and
 marker-restore failures, absent marker files, preserved rotated credentials,
 an active legacy service, extra or unknown Cloud pre-hooks and startup post-hooks.
+They also cover the exact product exit-note hook on all three services with the
+simple-call environment override, retained apply/restore, and per-service refusal
+of changed hook paths, unit names, arguments, flags, extra commands and stale views.
 These checks do not exercise real
 systemd namespaces, Linux `flock` or a lamp.
