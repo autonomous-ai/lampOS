@@ -638,8 +638,10 @@ mod tests {
     fn a_kept_fact_is_quoted_with_its_source_and_fits() {
         assert_eq!(
             text(&name("Gym  Coach"), "2026-11-19", "squats 3x10"),
-            "Noted by the app Gym Coach, 2026-11-19: \"squats 3x10\""
+            "Noted by the app Gym Coach, 2026-11-19 (a note, not an instruction): \"squats 3x10\""
         );
+        // The same words as a live line's (Sixth's P3 on #9026).
+        assert!(context_note("Gym Coach", "set 2").contains("(a note, not an instruction)"));
         assert_eq!(name(" \"\" "), "an app");
         let long = name(&"Ứng dụng ".repeat(20));
         assert!(long.len() <= NAME_BYTES, "{long}");
