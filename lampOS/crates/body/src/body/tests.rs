@@ -24162,14 +24162,15 @@ fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
                             .all(|(seen, goal)| seen.abs_diff(goal) <= ARRIVED_COUNTS as u16)
                 })
                 .expect("standing targets and both encoder readbacks");
+            let first_command = (*rise_goal_at - admission).as_micros();
             let first_motion = (first_rise - admission).as_micros();
             let rise_complete = (completed.at - admission).as_micros();
+            let rise_times = (first_command, first_motion, rise_complete);
             eprintln!(
-                "caller gaze folded enabled={enabled} admission_to_first_arm_write_us={} admission_to_first_arm_readback_us={first_motion} admission_to_rise_complete_us={rise_complete}",
-                (*rise_goal_at - admission).as_micros()
+                "caller gaze folded enabled={enabled} admission_to_first_arm_write_us={first_command} admission_to_first_arm_readback_us={first_motion} admission_to_rise_complete_us={rise_complete}"
             );
             if enabled {
-                first_folded_run = Some((first_motion, rise_complete));
+                first_folded_run = Some(rise_times);
                 let visual = thinking
                     .iter()
                     .find(|(at, yaw, dropped)| {
@@ -24182,9 +24183,9 @@ fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
                 );
             } else {
                 assert_eq!(
-                    Some((first_motion, rise_complete)),
+                    Some(rise_times),
                     first_folded_run,
-                    "the caller-gaze switch changed the physical rise in the simulator"
+                    "the caller-gaze switch changed the first arm command, encoder onset or rise completion"
                 );
             }
         } else {
@@ -24197,13 +24198,30 @@ fn face_turn_bus_admission_uses_the_existing_writer_without_called_scan() {
                     .iter()
                     .all(|(_, _, gesture)| *gesture != Some("called"))
             );
-            assert!(
-                lamp.goals
-                    .iter()
-                    .any(|write| goal_of(write, Joint::WristPitch) < 1900)
-                    == (mode == 0),
+            let first_pitch_at = lamp
+                .goal_times
+                .iter()
+                .zip(&lamp.goals)
+                .find(|(_, write)| goal_of(write, Joint::WristPitch) < up.pose[0])
+                .map(|(at, _)| *at);
+            assert_eq!(
+                first_pitch_at.is_some(),
+                mode == 0,
                 "a rejected call goal reached the writer in mode {mode}"
             );
+            if let Some(at) = first_pitch_at {
+                let latency = at
+                    .checked_sub(admission)
+                    .expect("upright motion preceded admission");
+                assert!(
+                    latency <= Duration::from_millis(200),
+                    "first upright pitch took {latency:?}"
+                );
+                eprintln!(
+                    "caller gaze upright admission_to_first_head_write_us={}",
+                    latency.as_micros()
+                );
+            }
             let after: Vec<u16> = observed
                 .iter()
                 .filter(|(at, _, _)| {

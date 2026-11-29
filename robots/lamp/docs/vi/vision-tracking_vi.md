@@ -2,7 +2,7 @@
 
 Lamp có thể theo dõi và hướng theo bất kỳ vật thể nào mà người dùng gọi tên. Một detector tìm vật thể theo tên và seed một ViT tracker, sau đó một vòng lặp vision tốc độ cao bám theo nó real-time, trong khi một servo worker tách rời điều khiển đầu trượt mượt về phía target.
 
-Trong lampOS viết bằng Rust, tính năng quay về phía người gọi dùng bộ phát hiện khuôn mặt và bộ điều khiển servo hiện có. Tính năng mặc định tắt. Khi bật trên đèn đã hiệu chuẩn, một lời gọi “Hey Lamp” được chấp nhận có thể làm đèn ngẩng lên về phía người ngồi và xoay ngang một lần theo khuôn mặt đang thấy. [Cách hoạt động và đo lường](../../../../lampOS/docs/face-turn.md)
+Trong lampOS viết bằng Rust, tính năng quay về phía người gọi dùng bộ phát hiện khuôn mặt và bộ điều khiển servo hiện có. Tính năng mặc định tắt. Khi bật trên đèn đã hiệu chuẩn, một lời gọi “Hey Lamp” được chấp nhận có thể làm đèn ngẩng lên về phía người ngồi và xoay ngang một lần theo khuôn mặt đang thấy. Khi đèn đang đứng, vị trí đích của đầu đèn phải thay đổi trong vòng 200 ms kể từ lúc chấp nhận lời gọi ở ít nhất 95% số lần đo. Khi đèn đang gập, so sánh thời điểm đèn bắt đầu nâng lên khi bật và tắt tính năng. Tính năng không được làm chậm chuyển động này. [Cách hoạt động và đo lường](../../../../lampOS/docs/face-turn.md)
 
 Toàn bộ code tracking nằm trong package `hal/drivers/tracking/`:
 
