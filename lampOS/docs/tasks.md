@@ -8891,6 +8891,10 @@ unchanged: it drops that task, and the model is not called.
   work going. An id for a make brief, for work already over, or for none at
   all stops nothing, and never stops another task in its place, whatever
   `which` matches. The model is told to ask about the work that is going.
+  So is a `task` that is given but is no work id ("not-a-work-id", -7, 7.5,
+  `true`; the Reviewer's P2 4 on #8996), and a `which` that is not words
+  (`{"which":7}`): neither is read as left out, so neither stops the only
+  work going. A `task` left out, null or blank is no id.
   "That one", or no content words, means the only work going. Words single
   out the work whose ask holds every one of them. Words that match only in
   part ("the Paris trip" for "Plan the London trip") are asked about, never

@@ -394,6 +394,29 @@ pub(crate) fn going_in(record: &Value, asked_of: impl Fn(u64) -> Option<String>)
         .collect()
 }
 
+/// What the model's [`TASK`] names.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Named {
+    /// No `task`: left out, null, or blank.
+    Unnamed,
+    /// A work id.
+    Id(u64),
+    /// A `task` given that is no work id ("not-a-work-id", -7, 7.5, true):
+    /// never taken as [`Named::Unnamed`] (the Reviewer's P2 4 on #8996).
+    Malformed,
+}
+
+/// The [`TASK`] in `args`, as [`Named`].
+pub(crate) fn named_in(args: &Value) -> Named {
+    match args.get(TASK) {
+        None | Some(Value::Null) => Named::Unnamed,
+        Some(Value::String(said)) if said.trim().is_empty() => Named::Unnamed,
+        Some(Value::String(said)) => said.trim().parse().map_or(Named::Malformed, Named::Id),
+        Some(Value::Number(said)) => said.as_u64().map_or(Named::Malformed, Named::Id),
+        Some(_) => Named::Malformed,
+    }
+}
+
 /// Run [`STOP`] at `place`. Whether the tasks part answered.
 ///
 /// One foreground budget, [`STOP_WAIT`] (or `deadline`, if shorter), holds
@@ -412,11 +435,7 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
     let budget = deadline.min(STOP_WAIT);
     let left = || budget.saturating_sub(started.elapsed());
     let socket = place.directory.join("request.sock");
-    let named = match args.get(TASK) {
-        Some(Value::String(said)) => said.trim().parse::<u64>().ok(),
-        Some(Value::Number(said)) => said.as_u64(),
-        _ => None,
-    };
+    let named = named_in(args);
     let Some(record) = ask(&socket, &json!({"op":"tasks_now"}), left()) else {
         return (unreached(place), false);
     };
@@ -434,28 +453,42 @@ pub fn run(place: &Place, args: &Value, request: u64, deadline: Duration) -> (Va
         return (told("refused"), true);
     }
     let which = args.get(WHICH).and_then(Value::as_str);
+    // `which` given but not words (`{"which":7}`, an id in the wrong field):
+    // never read as no words, which would take the only work going.
+    let which_malformed = !matches!(args.get(WHICH), None | Some(Value::Null | Value::String(_)));
     let only_this =
         |id: u64| -> Vec<Going> { going.iter().filter(|work| work.id == id).cloned().collect() };
+    // Never another task stopped in place of the one named, whatever the
+    // words match: the person is asked about the work that is going.
+    let ask_instead = || match choose(&going, which) {
+        Choice::One(only) => Choice::AskWhich(only_this(only)),
+        choice => choice,
+    };
     let choice = match named {
-        Some(id) if going.iter().any(|work| work.id == id) => Choice::One(id),
-        // Not one of the work going (over, a make brief, unread, unknown):
-        // never another task stopped in its place, whatever the words
-        // match. The person is asked about the work that is going.
-        Some(id) => {
+        Named::Id(id) if going.iter().any(|work| work.id == id) => Choice::One(id),
+        // Not one of the work going (over, a make brief, unread, unknown).
+        Named::Id(id) => {
             eprintln!("lamp-voice: tasks: request {request}: {STOP}: task {id} is not work going");
-            match choose(&going, which) {
-                Choice::One(only) => Choice::AskWhich(only_this(only)),
-                choice => choice,
-            }
+            ask_instead()
         }
-        None => choose(&going, which),
+        // Given but no work id at all (the Reviewer's P2 4 on #8996): never
+        // taken as no id, so never the only work going in its place.
+        Named::Malformed => {
+            eprintln!("lamp-voice: tasks: request {request}: {STOP}: a task that is no work id");
+            ask_instead()
+        }
+        Named::Unnamed if which_malformed => {
+            eprintln!("lamp-voice: tasks: request {request}: {STOP}: a which that is no words");
+            ask_instead()
+        }
+        Named::Unnamed => choose(&going, which),
     };
     // Work going whose ask could not be read beside the one chosen by words
     // alone (the Reviewer-lead's P3 3 and the Reviewer's P2 1 on #8996):
     // the person may mean the one not seen, so they are asked whether they
     // mean the one that reads. Its id, from that question, still stops it.
     let choice = match choice {
-        Choice::One(id) if unread && named != Some(id) => {
+        Choice::One(id) if unread && named != Named::Id(id) => {
             eprintln!(
                 "lamp-voice: tasks: request {request}: {STOP}: work going whose ask could not be read, asked which"
             );
@@ -1202,6 +1235,73 @@ mod tests {
         assert_eq!(stop["guard"]["revision"], 3);
         assert!(!sent.iter().any(|line| line["op"] == "status"), "{sent:?}");
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    /// A `task` given but not a work id (the Reviewer's P2 4 on #8996) is
+    /// never taken as no id: with one task going, it stops nothing and the
+    /// person is asked about that task, as for an id of no work going. So
+    /// is a `which` that is no words. No id, or a blank or null one, still
+    /// stops the only work going.
+    #[test]
+    fn stop_a_malformed_work_id_stops_nothing_and_asks() {
+        let record = json!({"ok":true,"store_id":"s-by-op","revision":3,"tasks":[
+            {"task":7,"agent":"claude","target":"office","state":"working"}]});
+        let asks = vec![(7, "Plan the London trip")];
+        let malformed = [
+            json!({"task":"not-a-work-id"}),
+            json!({"task":"not-a-work-id","which":"that task"}),
+            json!({"task":"-7"}),
+            json!({"task":-7}),
+            json!({"task":7.5}),
+            json!({"task":true}),
+            json!({"task":["7"]}),
+            json!({"which":7}),
+            json!({"which":{"task":"7"}}),
+        ];
+        for (n, args) in malformed.iter().enumerate() {
+            let directory = fresh(&format!("task-stop-malformed-{n}"));
+            let seen = by_op(
+                &directory,
+                record.clone(),
+                asks.clone(),
+                Duration::ZERO,
+                vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+            );
+            let (answered, ok) = run(&place(&directory), args, 8, Duration::from_secs(5));
+            assert!(ok, "{args}: {answered}");
+            assert_eq!(
+                answered["which"],
+                json!(["Plan the London trip"]),
+                "{args}: {answered}"
+            );
+            assert_eq!(answered["work_ids"], json!(["7"]), "{args}: {answered}");
+            let ops: Vec<Value> = seen
+                .try_iter()
+                .map(|(line, _)| line["op"].clone())
+                .collect();
+            assert!(!ops.contains(&json!("stop")), "{args}: {ops:?}");
+            std::fs::remove_dir_all(&directory).unwrap();
+        }
+        // Control: no id, a blank one or a null one stops the only one going.
+        for (n, args) in [json!({}), json!({"task":"  "}), json!({"task":null})]
+            .iter()
+            .enumerate()
+        {
+            let directory = fresh(&format!("task-stop-unnamed-{n}"));
+            let seen = by_op(
+                &directory,
+                record.clone(),
+                asks.clone(),
+                Duration::ZERO,
+                vec![json!({"ok":true,"id":7,"stop":"stopped"})],
+            );
+            let (answered, _) = run(&place(&directory), args, 8, Duration::from_secs(5));
+            assert_eq!(answered["stop"], "stopped", "{args}: {answered}");
+            let sent: Vec<Value> = seen.try_iter().map(|(line, _)| line).collect();
+            let stop = sent.iter().find(|line| line["op"] == "stop").unwrap();
+            assert_eq!(stop["id"], 7, "{args}");
+            std::fs::remove_dir_all(&directory).unwrap();
+        }
     }
 
     /// A going task whose `get_task` fails may be a make brief: it is never

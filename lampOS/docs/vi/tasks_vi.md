@@ -4339,6 +4339,11 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   việc đang chạy đó. Id của một brief tạo kỹ năng, của việc đã xong, hay
   không của việc nào, không dừng gì cả, và không bao giờ dừng một việc khác
   thay cho nó, dù `which` khớp với gì. Model được bảo hỏi về việc đang chạy.
+  Cũng vậy với một `task` có đưa nhưng không phải work id ("not-a-work-id",
+  -7, 7.5, `true`; P2 4 của Reviewer trên #8996), và một `which` không phải
+  lời nói (`{"which":7}`): không cái nào được hiểu là bỏ trống, nên không cái
+  nào dừng việc duy nhất đang chạy. Một `task` bỏ trống, null hoặc chỉ có
+  khoảng trắng thì không phải id.
   "Cái đó", hoặc không có từ nội dung nào, nghĩa là việc duy nhất đang chạy.
   Lời nói chọn ra việc có lời nhờ chứa mọi từ của nó. Lời chỉ khớp một phần
   ("the Paris trip" với "Plan the London trip") thì được hỏi lại, không bao
