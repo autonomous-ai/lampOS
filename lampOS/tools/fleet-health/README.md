@@ -1,0 +1,137 @@
+# Lamp scorecard
+
+A static, local dashboard for the owner's eight experience outcomes. Fleet and
+individual lamp views use the same rows. No build step, external packages,
+credentials, deployment, lamp access or data upload is involved.
+
+Approved rows and targets: [#8793](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7253832078)
+and [#7570](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7254130351).
+See [Tiếng Việt](README_vi.md).
+
+| Outcome | Target | Measurement |
+|---|---|---|
+| “Hey Lamp” works | ≥95% | Caught calls / 300 labelled calls played through a lamp |
+| Quiet when not called | ≤1 false wake/hour | At least one observed hour of non-addressed talk |
+| Answers right | ≥95% | Release-test behavior matches the reference expectation |
+| Answers fast | Median ≤1.5 seconds | Speech end to first observed lamp sound |
+| Knows you | ≥90% day 1; ≥85% day 7 | Provisional expected-known desk episodes |
+| Setup works | 100% | Verified completion within five minutes, no silent failure |
+| Never sees ghosts | 0 episodes/12 observed hours | Presence during labelled empty windows |
+| Ships | Every working day | Successful stable promotion today, in the source timezone |
+
+The primary view shows latest current result, target, measurement date and
+comparable trend. Click an outcome for counts, dates, source hashes, measurement
+method, candidates and supporting feature evaluations. The existing 12-domain,
+1,745-evaluation inventory remains a **draft evaluation catalog**, not 1,745
+measured or passing features. A headline success does not certify its supporting
+features, privacy or safety. Catalog entries carry source pins and must be
+reviewed when features change; no automatic source watcher is installed here.
+
+## Open locally
+
+```sh
+cd lampOS/tools/fleet-health
+python3 -m http.server 8766 --bind 127.0.0.1
+```
+
+Open `http://127.0.0.1:8766/`. It loads `data/local/dashboard.json` if present.
+An empty checkout still shows all eight rows and their targets. You can instead
+open `index.html` using `file://`, then use **Open health JSON**, or **Data → Open
+health JSON**. The file is read locally; nothing is uploaded. Light/dark mode
+and a stacked narrow layout are included.
+
+`data/local/` and `local-review.html` are ignored. Never commit real device data,
+API responses, credentials, journals, voice records or private images. Bind only
+to loopback for local review. The source contains no backend key or live API
+adapter. Backend integration, scheduled collection and hosting remain separate
+work; this site does not make a nightly recorder exist on a lamp.
+
+## Import numeric measurements
+
+```sh
+node import_measurements.mjs /private/path/measurements.json /private/path/dashboard.json
+# Subsequent imports use the existing ignored dashboard as their base:
+node import_measurements.mjs /private/path/next-measurements.json
+```
+
+The optional dashboard supplies inventory and existing projected evidence. The
+CLI writes only `data/local/dashboard.json`, atomically with mode `0600`. Both
+inputs and the merged result are limited to 24 MiB. It performs no network or
+SSH operations. Re-importing an identical measurement is idempotent; conflicting
+facts under the same metric/lamp/ID reject the entire import. The previous file
+is left intact. See [DATA_FORMAT.md](DATA_FORMAT.md) for the closed contract.
+
+Only numeric/enum projections may enter the measurement reader. Producers must
+reduce private journal/voice inputs at their authorized source, before transport.
+The browser validator is an additional guard, not proof that an export producer
+established ground truth, clock trust or continuous observation. Device IDs,
+builds and fixed cohort IDs are explicit local metadata, not person identifiers.
+
+## Interpretation
+
+- Older than seven days is stale, using **measurement time and the actual review
+  clock**. Import time cannot refresh an old result. Unknown or future time does
+  not qualify. Never use file modification time as a measurement clock.
+- Candidates are retained only in detail; they cannot replace a current result.
+  A later incomplete current run shadows an older passing one. Undated records
+  cannot be chronologically ranked and remain unqualified in history.
+- Fleet rates pool numerators and denominators only for matching method, cohort,
+  sample status and observation window. Missing lamps are visible and prevent an
+  “At target” fleet status. Per-lamp medians are never averaged. Different suites
+  cannot yield an improvement trend; builds may change within the same frozen
+  test cohort. The source cohort must bind thresholds and scoring rules.
+- The approved wake source also supports the explicitly labelled recorded-lamp
+  replay protocols: `offline_replay_10w_bar0.9_v1` for 300 calls and
+  `simple_call_detector_lines_bar0.9_v1` for voice-segmented room talk. They stay
+  separate from live runs in trends and do not prove the full wake-and-answer
+  path. Generic offline-detector scores still cannot populate these rows.
+- Answer correctness here is **expected behavior in the release suite**, not a
+  semantic correctness score. Endpoint-decision-to-speaker-write and
+  played-clip-end-to-speaker-write remain separate unqualified boundaries for
+  the “first sound” row. No acoustic measurement is inferred from software writes.
+- The desk heuristic treats working-hours YuNet ≥0.85 episodes as expected-known
+  except labelled strangers. It needs a bound desk/time window, enrollment anchor
+  and day-1/day-7 age band. Rounded boundary values and unknown outcomes cannot
+  establish success. Other ages have no approved target in this version.
+- Empty-room episodes merge appearances at most 60 seconds apart. The current
+  **proposed** qualification is a complete labelled window of at least nine hours
+  (22:00–07:00), normalized to a 12-hour rate. Actual observed hours remain visible.
+  This minimum awaits owner/lead confirmation. Null exposure retains counts but
+  cannot become a rate or a zero-error success. A journal's first/last timestamp
+  does not establish continuous exposure.
+- “Ships” is global release evidence even inside a lamp view. It does not prove
+  that lamp installed the release. A zero on an unknown working-day calendar is
+  “Measured,” not a missed-day verdict; a known nonworking day is “Not a working
+  day.” Promotion checks from another local calendar day cannot pass today's row.
+
+## Check the source
+
+Node.js 20 or later is needed only for the importer and tests, not the website.
+Run these from this folder:
+
+```sh
+node test_experience.js
+node test_import_measurements.mjs
+node test_ui.js
+node test_okr.js
+node test_health_reports.js
+node test_crash_reports.js
+```
+
+The actual-script UI test runs the declared scripts in a small DOM double. It
+checks startup, navigation, detail, theme, privacy and the eight-row contract;
+it does not prove browser layout, accessibility, paint or console behavior.
+Its 7,000-record scripting targets are under two seconds at first load and
+under 200 ms for subsequent scope changes on the review computer, excluding
+network, layout and paint. Run this timing check without competing heavy work;
+report observed times and contention rather than silently changing the target.
+Browser review must additionally cover light, dark, narrow width, overflow and
+console errors. Large legacy health-report files can take longer to validate
+than the headline-only fixture; no device response latency is measured here.
+
+The report fixtures are frozen **synthetic** projections from the earlier local
+prototype, not backend or device records. Health: 8 valid / 45 refusal cases,
+SHA-256 `f4c85fe254b5cb016cca9ea954e13fa82b83a923a5190dccf49572db77e6377d`.
+Crash: 8 valid / 32 refusal cases,
+SHA-256 `fe92f66aa334a9bca25498b0aacd70becbd4314ec1761cd03bae12b272a68f8f`.
+No Python test dependency is required or committed.
