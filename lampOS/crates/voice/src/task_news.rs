@@ -2197,6 +2197,10 @@ const NOT_DEFAULT_CODE: &str = "agent_not_lamp_default";
 /// (`lamp_tasks::direct::SWITCHED`, held the same by a test).
 const SWITCHED_WORDS: &str =
     "This task ended because the lamp switched to another agent. Please ask again.";
+/// lamp-tasks' last words for a task whose stop it could not resolve in
+/// time, ended `failed` with its end unknown (`lamp_tasks::direct::LOST_TRACK`,
+/// the exact text: lamp-tasks gives no code for it).
+const LOST_TRACK_WORDS: &str = "I lost track of this task after you asked me to stop it, so it may still be running. Please check on it.";
 
 /// The refusal code a failed hand-over is told by: Harness not running
 /// only when it was refused within
@@ -2304,6 +2308,10 @@ pub fn someone_since(
 /// for the agent's state; none when the news fits one short line already
 /// (an answer of at most [`SHORT_FITS_CHARS`], whole).
 pub(crate) fn short_note(data: &Value) -> Option<String> {
+    // Lost track of: one short line already, never "has stopped".
+    if lost_track(data) {
+        return None;
+    }
     let answer = data["answer"].as_str().unwrap_or_default().trim();
     let line = match data["state"].as_str()? {
         "idle"
@@ -2439,6 +2447,14 @@ pub(crate) fn quoted(text: &str, most: usize) -> (String, bool) {
     (flat.chars().take(most).collect(), cut)
 }
 
+/// Whether settled look `data` is a task lamp-tasks lost track of after
+/// the person's stop: `failed` (or `stopped`) with [`LOST_TRACK_WORDS`] as
+/// its last words.
+fn lost_track(data: &Value) -> bool {
+    matches!(data["state"].as_str(), Some("failed" | "stopped"))
+        && data["answer"].as_str().map(str::trim) == Some(LOST_TRACK_WORDS)
+}
+
 /// What the model is told, for the agent's state; none when there is
 /// nothing to tell.
 fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<String> {
@@ -2485,6 +2501,14 @@ fn note(words: &NewsWords, task: &Value, data: &Value, age_ms: u64) -> Option<St
     // lines are.
     if switched {
         return crate::agent_switch_told::ended_note(crate::language::at_start());
+    }
+    // Its stop was never resolved, so its end is unknown (lamp-tasks'
+    // `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996): Task news'
+    // `lost_track` line, said whole. Never a stop told, and never the
+    // lamp's own words quoted as the agent's.
+    if lost_track(data) {
+        let line = fill(&words.lost_track, &[("asked", &asked), ("who", who)]);
+        return Some(unprompted(&crate::task_stop::say(&line)));
     }
     let say = |asked: &str, answer: &str, more: &str| {
         let said = format!("{answer}{more}");
@@ -4199,6 +4223,33 @@ mod tests {
             "OpenClaw isn't the lamp's agent right now."
         );
         assert_ne!(Some(told), note_failed(&own(), &task, false, None));
+    }
+
+    /// A task whose stop the tasks part lost track of (failed, its last words
+    /// lamp-tasks' `direct::LOST_TRACK`, the Reviewer's P2 1 on #8996) is
+    /// told Task news' `lost_track` line, said whole: never a stop told and
+    /// never those words quoted as the agent's; nor its short line "has
+    /// stopped". Another failure keeps the plain words.
+    #[test]
+    fn a_task_whose_stop_was_lost_track_of_is_told_so() {
+        let task = task("hermes", json!([]));
+        let data = json!({"state":"failed","answer":LOST_TRACK_WORDS,"truncated":false});
+        let told = super::note(&own(), &task, &data, 0).unwrap();
+        let asked = quoted(asked_text(&task).unwrap(), MOST_TASK_CHARS).0;
+        let line = own()
+            .lost_track
+            .replace("{asked}", &asked)
+            .replace("{who}", who(&task));
+        assert!(told.contains(&line), "{told}");
+        assert!(told.contains("Say only this, once"), "{told}");
+        assert!(!told.contains("stopped without finishing"), "{told}");
+        assert!(!told.contains("What it last said"), "{told}");
+        assert!(!told.contains(LOST_TRACK_WORDS), "{told}");
+        assert_eq!(short_note(&data), None);
+        let other = json!({"state":"failed","answer":"I could not reach the repository."});
+        let told = super::note(&own(), &task, &other, 0).unwrap();
+        assert!(told.contains("What it last said"), "{told}");
+        assert!(short_note(&other).is_some());
     }
 
     /// A task ended by the lamp's agent switch (its last words lamp-tasks'

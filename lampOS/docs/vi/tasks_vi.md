@@ -4471,6 +4471,16 @@ hay "Thôi" cho việc còn chờ chữ "có" vẫn như cũ: việc đó bị b
   `cannot_stop`, `remote`, `busy`, `unsent` hoặc bị từ chối); nó được giữ với
   `stopped`, `unconfirmed`, `unsure` và `not_started` (P3 2 của Reviewer-lead trên
   #8996).
+- **Lệnh dừng bị mất dấu được kể đúng như vậy.** Một việc có lệnh dừng
+  chưa giải quyết đã hết hạn kết thúc `failed` với lời cuối là
+  `direct::LOST_TRACK` của lamp-tasks (khớp theo đúng văn bản đó,
+  `task_news::LOST_TRACK_WORDS`: không có mã nào đánh dấu nó). Tin tức kể nó
+  bằng câu `lost_track` của Task news, nói nguyên văn: "I lost track of
+  '{asked}' after you asked me to stop it, so it may still be running on
+  {who}. Please check on it there." (có sẵn cho kỹ năng không có nó), không
+  bao giờ bằng lời `stopped`, không bao giờ "What it last said", và không
+  bao giờ câu ngắn "has stopped" (P2 1 của Reviewer trên #8996). Kiểm thử:
+  `task_news::tests::a_task_whose_stop_was_lost_track_of_is_told_so`.
 - **Xác nhận đến muộn được kể một lần.** Trên đèn, Hermes xác nhận một lệnh
   dừng 3,74 s sau lần gọi, quá ngân sách 3 s: đèn đã nói "I asked it to
   stop, but I couldn't confirm it yet." rồi không nói gì nữa. Giờ một lệnh

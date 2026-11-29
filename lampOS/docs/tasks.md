@@ -9019,6 +9019,15 @@ unchanged: it drops that task, and the model is not called.
   (`not_running`, `cannot_stop`, `remote`, `busy`, `unsent` or a refusal); it is kept
   for `stopped`, `unconfirmed`, `unsure` and `not_started` (the Reviewer-lead's P3 2
   on #8996).
+- **A stop lost track of is told as such.** A task whose unresolved stop
+  expired ends `failed` with lamp-tasks' `direct::LOST_TRACK` as its last
+  words (matched by that exact text, `task_news::LOST_TRACK_WORDS`: no code
+  marks it). News tells it Task news' `lost_track` line, said whole: "I
+  lost track of '{asked}' after you asked me to stop it, so it may still be
+  running on {who}. Please check on it there." (built in for a skill
+  without it), never the `stopped` words, never "What it last said", and
+  never the short "has stopped" line (the Reviewer's P2 1 on #8996). Test:
+  `task_news::tests::a_task_whose_stop_was_lost_track_of_is_told_so`.
 - **A late confirmation is told once.** On the lamp, Hermes confirmed a
   stop 3.74 s after the call, past the 3 s budget: the lamp had said "I
   asked it to stop, but I couldn't confirm it yet." and then nothing. Now a
