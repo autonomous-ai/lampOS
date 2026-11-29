@@ -1,6 +1,215 @@
 use super::*;
 use lamp_msgs::Voice;
 
+struct HarnessCgroup<'a> {
+    records: &'a Path,
+    operations: Vec<&'static str>,
+    active: bool,
+    fail_freeze: bool,
+    fail_thaw: bool,
+}
+
+impl<'a> HarnessCgroup<'a> {
+    fn new(records: &'a Path) -> Self {
+        Self {
+            records,
+            operations: Vec::new(),
+            active: true,
+            fail_freeze: false,
+            fail_thaw: false,
+        }
+    }
+}
+
+impl Systemd for HarnessCgroup<'_> {
+    fn states(&mut self, units: &[String]) -> Result<Vec<crate::judge::UnitState>, String> {
+        assert_eq!(units, [crate::harness_install::UNIT]);
+        Ok(vec![crate::judge::UnitState {
+            unit: units[0].clone(),
+            active: if self.active {
+                "activating"
+            } else {
+                "inactive"
+            }
+            .into(),
+            ..Default::default()
+        }])
+    }
+    fn freeze_harness_unit(&mut self) -> Result<(), String> {
+        self.operations.push("freeze");
+        assert_handoff_blocked(self.records);
+        if self.fail_freeze {
+            Err("cgroup.freeze unavailable".into())
+        } else {
+            Ok(())
+        }
+    }
+    fn thaw_harness_unit(&mut self) -> Result<(), String> {
+        self.operations.push("thaw");
+        assert_handoff_blocked(self.records);
+        if self.fail_thaw {
+            Err("cgroup unavailable".into())
+        } else {
+            Ok(())
+        }
+    }
+    fn stop(&mut self, unit: &str) -> Result<(), String> {
+        assert_eq!(unit, crate::harness_install::UNIT);
+        self.operations.push("stop");
+        self.active = false;
+        Ok(())
+    }
+    fn reload(&mut self) -> Result<(), String> {
+        unreachable!()
+    }
+    fn restart(&mut self, _: &str) -> Result<(), String> {
+        unreachable!()
+    }
+    fn self_recovery_ready(&mut self) -> Result<(), String> {
+        unreachable!()
+    }
+    fn last_line(&mut self, _: &str) -> Option<String> {
+        unreachable!()
+    }
+}
+
+fn assert_handoff_blocked(records: &Path) {
+    let error =
+        openclaw_handoff_lock(records, FlockOperation::NonBlockingLockExclusive).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+}
+
+#[test]
+fn a_gateway_handoff_defers_talk_and_heat_and_counts_only_time_actually_frozen() {
+    let records = tempfile::tempdir().unwrap();
+    let at = records.path();
+    for hot in [false, true] {
+        let handoff = openclaw_handoff_lock(at, FlockOperation::LockExclusive).unwrap();
+        let mut current = WatchedInstall::default();
+        let mut cgroup = HarnessCgroup::new(at);
+        let quiet = || if hot { Ok(()) } else { NOT_QUIET() };
+        for now in [0, 41 * MIN] {
+            let act = current.look(at, now, quiet(), hot, &read("a"));
+            assert_eq!(act, Act::Nothing);
+            assert!(current.carry(&act, at, &mut cgroup, now, &mut |_| {}));
+            assert!(!current.watch.frozen());
+        }
+        drop(handoff);
+        let act = current.look(at, 42 * MIN, quiet(), hot, &read("a"));
+        assert!(matches!(act, Act::Pause | Act::Freeze(_)));
+        // The installer cannot enter between this decision and the kernel write.
+        assert_handoff_blocked(at);
+        assert!(current.carry(&act, at, &mut cgroup, 42 * MIN, &mut |_| {}));
+        assert_handoff_blocked(at);
+        let act = current.look(at, 43 * MIN, Ok(()), false, &read("a"));
+        assert!(matches!(act, Act::Thaw | Act::Resume));
+        assert_handoff_blocked(at);
+        assert!(current.carry(&act, at, &mut cgroup, 43 * MIN, &mut |_| {}));
+        drop(openclaw_handoff_lock(at, FlockOperation::NonBlockingLockExclusive).unwrap());
+        assert_eq!(cgroup.operations, ["freeze", "thaw"]);
+    }
+}
+
+#[test]
+fn a_lost_or_restarted_privacy_lease_stops_even_inside_the_gateway_handoff() {
+    let records = tempfile::tempdir().unwrap();
+    let at = records.path();
+    let _handoff = openclaw_handoff_lock(at, FlockOperation::LockExclusive).unwrap();
+    for lost in [Lease::Gone, read("new")] {
+        let mut current = WatchedInstall::default();
+        let mut cgroup = HarnessCgroup::new(at);
+        assert_eq!(
+            current.look(at, 0, NOT_QUIET(), true, &read("a")),
+            Act::Nothing
+        );
+        let act = current.look(at, 100, NOT_QUIET(), true, &lost);
+        assert!(matches!(
+            act,
+            Act::Stop {
+                error: "privacy_lost",
+                ..
+            }
+        ));
+        assert!(!current.carry(&act, at, &mut cgroup, 100, &mut |_| {}));
+        assert_eq!(cgroup.operations, ["thaw", "stop"]);
+    }
+}
+
+#[test]
+fn losing_a_frozen_installs_record_keeps_the_lock_until_the_cgroup_thaws() {
+    let records = tempfile::tempdir().unwrap();
+    let at = records.path();
+    let mut current = WatchedInstall::default();
+    let mut cgroup = HarnessCgroup {
+        fail_thaw: true,
+        ..HarnessCgroup::new(at)
+    };
+    let act = current.look(at, 0, NOT_QUIET(), false, &read("a"));
+    assert!(current.carry(&act, at, &mut cgroup, 0, &mut |_| {}));
+    assert!(!current.finish(&mut cgroup, &mut |_| {}));
+    assert!(current.thaw_owed);
+    assert_handoff_blocked(at);
+    thread::scope(|scope| {
+        let mut current = current;
+        let (waiting, entered) = std::sync::mpsc::channel();
+        let (acquired, received) = std::sync::mpsc::channel();
+        scope.spawn(move || {
+            assert_handoff_blocked(at);
+            waiting.send(()).unwrap();
+            let _handoff = openclaw_handoff_lock(at, FlockOperation::LockExclusive).unwrap();
+            acquired.send(()).unwrap();
+        });
+        entered.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(received.try_recv().is_err());
+        cgroup.fail_thaw = false;
+        assert!(current.finish(&mut cgroup, &mut |_| {}));
+        received.recv_timeout(Duration::from_secs(10)).unwrap();
+    });
+    assert_eq!(cgroup.operations, ["freeze", "thaw", "thaw"]);
+}
+
+#[test]
+fn an_unavailable_cgroup_freezer_stops_the_install_and_releases_its_lock_on_exit() {
+    let records = tempfile::tempdir().unwrap();
+    let at = records.path();
+    let mut current = WatchedInstall::default();
+    let mut cgroup = HarnessCgroup {
+        fail_freeze: true,
+        fail_thaw: true,
+        ..HarnessCgroup::new(at)
+    };
+    let act = current.look(at, 0, NOT_QUIET(), false, &read("a"));
+    assert!(!current.carry(&act, at, &mut cgroup, 0, &mut |_| {}));
+    assert!(!cgroup.active);
+    assert_eq!(cgroup.operations, ["freeze", "thaw", "stop", "thaw"]);
+    drop(openclaw_handoff_lock(at, FlockOperation::NonBlockingLockExclusive).unwrap());
+}
+
+#[test]
+fn an_unusable_handoff_lock_stops_a_pause_and_never_claims_the_install_is_frozen() {
+    let records = tempfile::tempdir().unwrap();
+    let at = records.path();
+    std::os::unix::fs::symlink("somewhere-else", at.join("openclaw-handoff.lock")).unwrap();
+    let mut current = WatchedInstall::default();
+    let act = current.look(at, 0, NOT_QUIET(), false, &read("a"));
+    assert!(matches!(
+        act,
+        Act::Stop {
+            error: "interrupted",
+            ..
+        }
+    ));
+    assert!(!current.watch.frozen());
+    assert!(!at.join("somewhere-else").exists());
+    assert!(matches!(
+        current.look(at, 100, NOT_QUIET(), true, &Lease::Gone),
+        Act::Stop {
+            error: "privacy_lost",
+            ..
+        }
+    ));
+}
+
 const MIN: u64 = 60_000;
 const S: u64 = 1000;
 
