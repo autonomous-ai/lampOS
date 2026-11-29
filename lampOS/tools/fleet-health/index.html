@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Lamp objectives, key results, and recorded evidence for local review.">
+  <title>Lamp scorecard · Local review</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:,">
+  <script id="health-bootstrap" type="application/json">null</script>
+  <script src="catalog.js" defer></script>
+  <script src="feature_inventory.js" defer></script>
+  <script src="hardware_inventory.js" defer></script>
+  <script src="okr.js" defer></script>
+  <script src="experience.js" defer></script>
+  <script src="health_reports.js" defer></script>
+  <script src="crash_reports.js" defer></script>
+  <script src="loader.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to dashboard</a>
+  <header class="app-header">
+    <div class="header-inner">
+    <a class="brand" href="#okr" aria-label="Lamp OKR overview">
+      <span>Lamp</span>
+    </a>
+    <nav class="navigation top-navigation" aria-label="Main navigation">
+      <button data-nav="okr" type="button">Scorecard</button>
+      <button data-nav="fleet" type="button">Lamps</button>
+      <button data-nav="data" type="button">Data</button>
+    </nav>
+    <div class="header-actions">
+      <input id="data-file" type="file" accept="application/json,.json" hidden>
+      <button class="icon-button" id="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">◐</button>
+    </div>
+    </div>
+  </header>
+  <div class="workspace">
+    <main id="main-content" tabindex="-1">
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <div id="app"><div class="loading-state"><h1>Opening the OKRs</h1><p>Reading the local evidence.</p></div></div>
+      <footer class="page-footer"><span id="data-stamp">No data loaded</span><span>Local review</span></footer>
+    </main>
+  </div>
+  <dialog id="metric-dialog" aria-labelledby="metric-title">
+    <div id="metric-detail"></div>
+  </dialog>
+  <div id="chart-tooltip" class="chart-tooltip" role="tooltip" hidden></div>
+  <noscript><p class="noscript">This local dashboard needs JavaScript to read the health JSON. It makes no external requests.</p></noscript>
+</body>
+</html>
