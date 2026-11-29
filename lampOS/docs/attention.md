@@ -1604,6 +1604,21 @@ the battery's counters read both routes alike.
   (`Heeding::holds_call`), before the gate is asked; never a cancel or a
   move (#8840: on lamp-52e6 on 28 Nov "Actually, cancel that.", said right
   after the lamp set a reminder, was held there and the reminder stayed).
+  A request's change runs whole or not at all, across all its chat rounds
+  (`policy_holds::Change`): a set the rule holds runs once a cancel or a
+  move of the same request took its one away (the schedule answered it
+  cancelled or moved, never one that failed or found nothing), and a
+  cancel or a move after a held set of the same request is held too. On
+  lamp-52e6 at 16714 (Fifth's gate, 29 Nov 07:01) "Actually, make it ten."
+  listed the timers, cancelled the five-minute one and had its set held in
+  the round after, so no timer was left, and the lamp said "I swapped the
+  five-minute timer for ten." A line with no cancel or move that took
+  something away in its request still sets nothing. In a request with a
+  held schedule call the claim check (`action_claim`) lets no reply say a
+  timer or a reminder was set, changed or cancelled, the held call's own
+  round included: it is not said, and the model is told the call was held
+  (`action_claim::HELD_NOTE`). Under `LAMP_SIMPLE_CALL` no line is let
+  out only as the conversation going on, so the rule holds none of these.
 - **The wait is in the turn's own task.** The call looks for its decision
   every 20 ms (`policy::LOOK_EVERY`) for at most 2 s, and nothing else
   waits. A round's calls are put to the gate together, so the round waits

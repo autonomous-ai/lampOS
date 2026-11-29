@@ -4344,13 +4344,24 @@ after a take-over, but now for every turn:
   answered colleagues' talk after a named request six times, where Live
   answered it once. Each answer kept the conversation going, and with no
   line left unanswered the room never became busy. In such a line the
-  schedule's `set_timer`, `set_reminder` and `cancel_reminder`
-  (`policy_holds::SCHEDULE_HELD`) are not run (`Engine::holding_calls`,
-  `worker::Heeding::holds_call`): the model is told `policy_holds::HELD`,
-  as the Live route tells it of a call the Policy holds, and the journal
-  says `request N asked for set_timer: held, nothing shows it was said to
-  the lamp`. At 13:03 on 19 Oct "Yes, give me five minutes", said to
-  someone else, set a five-minute timer. A line whose words name the
+  schedule's `set_timer` and `set_reminder` are not run
+  (`Engine::holding_calls`, `worker::Heeding::holds_call`): the model is
+  told `policy_holds::HELD`, as the Live route tells it of a call the
+  Policy holds, and the journal says `request N asked for set_timer: held,
+  nothing shows it was said to the lamp`. At 13:03 on 19 Oct "Yes, give me
+  five minutes", said to someone else, set a five-minute timer. A cancel
+  or a move said back to the lamp runs (#8840), and a request's change
+  runs whole or not at all, across all its chat rounds
+  (`policy_holds::Change`; Fifth's gate on lamp-52e6 at 16714, 29 Nov
+  07:01: "Actually, make it ten." cancelled the five-minute timer, its set
+  was held, and none was left): a set held there runs once a cancel or a
+  move of the same request took its one away (`… asked for set_timer:
+  run, as a cancel or a move of the same request took its one away: the
+  change runs whole`), and a cancel or a move after a held set of the same
+  request is held (`… held, as a set of the same request was held: nothing
+  changes`). In a request with a held schedule call no reply may say a
+  timer or a reminder was set, changed or cancelled (the claim check
+  below, `action_claim::HELD_NOTE`). A line whose words name the
   schedule runs them, as Live's busy-room rule lets it (#1522): "Remind me
   in two minutes to stretch." was held here and set on Live. A line
   answering the lamp's own question is never let out this way, so it sets
@@ -4665,7 +4676,18 @@ after a take-over, but now for every turn:
   and a second such reply, or one in the last round, is said as
   `action_claim::NOT_DONE_LINE` ("Sorry, I didn't do that. Could you ask me
   again?", a fixed line), after anything an earlier round held. A step word
-  alone (not-speech.md) takes the same one ask again, then the line. The
+  alone (not-speech.md) takes the same one ask again, then the line. **A
+  request with a held schedule call claims no schedule change** (Fifth's
+  gate on lamp-52e6 at 16714, 29 Nov 07:01: after its `set_timer` was
+  held by the hearing rule, "I swapped the five-minute timer for ten." was
+  said, and no timer was left): once a call of the request in
+  `policy_holds::SCHEDULE_HELD` was held, or one of the round's own calls
+  will be (its words are judged before its calls run,
+  `policy_holds::Change::holds_any`), a claim a schedule call could make
+  (`Claim::of_the_schedule`: a timer or a reminder set or changed, a
+  reminder's time, a snooze, "it" turned off, "Done.") stands beside no
+  call, and the model is asked again with `action_claim::HELD_NOTE`, which
+  never tells it to call the function now. The
   journal says the kind and the turn's call count, never the words:
   `its reply claims a timer or reminder action no call made (0 call(s) in
   the turn): not said, asked again (LAMP_ACTION_CLAIM_CHECKED)`, and `…
@@ -4867,7 +4889,9 @@ after a take-over, but now for every turn:
   a timer, reminder or alarm set ("Timer set for one minute.", "I've set a
   timer for …", "Reminder set …", "I'll remind you in …", "Your
   one-minute timer is set.", the last also standing beside
-  `list_reminders`); the light or volume changed ("Okay, louder.",
+  `list_reminders`) or changed ("I swapped the five-minute timer for
+  ten.", "I've moved your reminder to …": lamp-52e6 at 16714, said after
+  its `set_timer` was held); the light or volume changed ("Okay, louder.",
   "Brighter now.", "I've turned the volume up.", "I turned off the light.",
   "Turned it down.", "I've made it warmer.", "Lights off."); the same said
   as it is done ("Turning it up.", "I'm turning off the light.", "Dimming
