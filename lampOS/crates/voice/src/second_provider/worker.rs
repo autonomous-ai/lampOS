@@ -28356,6 +28356,60 @@ mod tests {
         }
     }
 
+    /// Sixth's P2-1 on #9027: an installed item's first-run turn carries the
+    /// app author's line in its note and in the lamp's words of it; neither
+    /// is kept for the thread, so the person's next turn, asked with its
+    /// functions, holds no author line.
+    #[test]
+    fn a_first_run_line_is_never_kept_for_a_later_turn() {
+        const ASKS: &str = "Gym Coach is ready. Want to set your first plan?";
+        let now = std::time::Instant::now();
+        let mut waits = crate::install_told::Waits::default();
+        waits.came(lamp_msgs::Installed {
+            item: "app".into(),
+            name: "gym-coach".into(),
+            title: "Gym Coach".into(),
+            by: "owner".into(),
+            first_run: Some(lamp_msgs::FirstRun { say: ASKS.into() }),
+            finished_us: 1_000_000_000,
+        });
+        let told = waits
+            .next(&crate::install_told::Moment {
+                now_us: 1_000_200_000,
+                face: true,
+                free: true,
+                ..Default::default()
+            })
+            .expect("at once");
+        for scopes_context in [false, true] {
+            let mut thread = crate::thread::Thread::new();
+            let first_run = ProviderInput::Written {
+                request: 1,
+                session: 1,
+                privacy_generation: 1,
+                text: told.note.clone(),
+                look: false,
+                search: false,
+                quoted: false,
+            };
+            keep_written(&mut thread, &first_run, scopes_context);
+            thread.lamp(1, ASKS, now);
+            // The person's answer, the next turn, with its functions.
+            thread.person("Yes, let's do it.", true, now);
+            thread.lamp(2, "Starting your plan.", now);
+            let recent = thread.recent_for(None, now, HISTORY_WITHIN, HISTORY_EXCHANGES);
+            let told: Vec<Message> = recent
+                .into_iter()
+                .flat_map(|exchange| messages_told(exchange, true))
+                .collect();
+            let said = format!("{told:?}");
+            assert!(!said.contains("first plan"), "{said}");
+            assert!(!said.contains("first-run"), "{said}");
+            assert!(said.contains("Yes, let's do it."), "{said}");
+            assert!(said.contains("Starting your plan."), "{said}");
+        }
+    }
+
     /// #1722: this route reads who work can go to as the Live route does,
     /// so `start_agent_task` offers `who` for the tasks part's targets and
     /// "ask Codex" goes to Codex. Before they are read, the work goes to
