@@ -301,6 +301,7 @@ fn a_step_names_its_task_tool_and_a_short_result() {
         // 70 two-byte characters cut to 120 bytes: 60, none split.
         result: cut_whole_chars(&"\u{e9}".repeat(70), TASK_STEP_MOST_RESULT_BYTES).into(),
         ok: Some(true),
+        store_id: Some("0123456789abcdef0123456789abcdef".into()),
     };
     assert!(
         serde_json::to_string(&step)
@@ -338,6 +339,17 @@ fn a_step_names_its_task_tool_and_a_short_result() {
         s.result = "x".repeat(121);
     }));
     assert!(refused(&|s| s.engine = "Open Claw".into()));
+    assert!(refused(&|s| s.store_id = Some("0123".into())));
+    // The Reviewer's P2 on #9130: a step names its store; one from a
+    // lamp-tasks before it has none and still reads, and this one reads
+    // there (an unknown field is passed over).
+    let old: TaskStep = serde_json::from_str(
+        r#"{"task":2,"engine":"openclaw","n":1,"at_unix_ms":1,"kind":"call","tool":"t","args":"","result":""}"#,
+    )
+    .unwrap();
+    assert_eq!(old.store_id, None);
+    old.check().unwrap();
+    assert!(text.contains("\"store_id\":\"0123456789abcdef0123456789abcdef\""));
     // Each kind: a call names its tool; a reply and an error may not.
     let of = |kind, tool: &str| TaskStep {
         kind,
@@ -377,6 +389,7 @@ fn step_0_is_the_prompt_and_the_bus_copy_has_no_words() {
         args: String::new(),
         result: "Find three papers on desk lamps.".into(),
         ok: None,
+        store_id: None,
     };
     prompt.check().unwrap();
     assert!(

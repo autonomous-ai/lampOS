@@ -255,6 +255,20 @@ pub const KEPT_FILE: &str = lamp_agent_gateway::hermes::STATE_PATH;
 /// read by lamp-tasks at each check.
 pub const HERMES_KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key";
 
+/// A virtual lamp's OpenClaw gateway (lamp-sim `--tasks`): `ws://127.0.0.1:PORT` only, never another host.
+pub const DESK_GATEWAY_URL: &str = "LAMP_TASKS_DESK_GATEWAY_URL";
+/// A virtual lamp's gateway token file, in place of `/var/lib/lampos-openclaw/gateway-token`.
+pub const DESK_GATEWAY_TOKEN: &str = "LAMP_TASKS_DESK_GATEWAY_TOKEN";
+
+/// [`DESK_GATEWAY_URL`]'s value when it names a loopback gateway: `ws://127.0.0.1:` and a port.
+pub fn desk_gateway(value: Option<&str>) -> Option<String> {
+    let port = value?.strip_prefix("ws://127.0.0.1:")?;
+    port.parse::<u16>()
+        .ok()
+        .filter(|port| *port > 0)
+        .map(|port| format!("ws://127.0.0.1:{port}"))
+}
+
 /// The lamp's real session for `engine`:
 /// - OpenClaw: its gateway on loopback ([`crate::gateway::PORT`]), its
 ///   token from the product's file, the one kept session `agent:main:lamp`,
@@ -268,11 +282,19 @@ pub const HERMES_KEY_PATH: &str = "/var/lib/lampos-hermes-gateway/api-key";
 pub fn lamp_session(engine: EngineKind) -> Option<Box<dyn DirectSession>> {
     match engine {
         EngineKind::Openclaw => {
-            let cfg = lamp_agent_gateway::openclaw::Config {
+            let mut cfg = lamp_agent_gateway::openclaw::Config {
                 url: format!("ws://127.0.0.1:{}", crate::gateway::PORT),
                 fence: crate::skill_start::LAUNCHER.into(),
                 ..lamp_agent_gateway::openclaw::Config::default()
             };
+            // A virtual lamp on a developer's desk (lamp-sim's `--tasks`): its own gateway on loopback and its token
+            // file. The product's unit sets neither.
+            if let Some(url) = desk_gateway(std::env::var(DESK_GATEWAY_URL).ok().as_deref()) {
+                cfg.url = url;
+            }
+            if let Ok(path) = std::env::var(DESK_GATEWAY_TOKEN) {
+                cfg.token_path = path.into();
+            }
             Some(Box::new(lamp_agent_gateway::openclaw::Session::new(cfg)))
         }
         EngineKind::Hermes => {

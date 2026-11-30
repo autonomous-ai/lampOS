@@ -64,6 +64,8 @@ pairing keeps it for later connects.
 | `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep`, `muted_after_fault` | one of them changes |
 | `volume.changed` (volume, or speak) | `level` (0–100 of what the lamp allows), `muted` | the speaker's volume changes, whoever changed it: the person by voice or in the app, or a computer |
 | `lamp.said` (speech) | `text`, `by` (`lamp`, `computer`), `source` (`reply`, `exact`, `cached`), `cut` | a line the lamp said out loud: its fixed phrases, a computer's own say back to it, a reply only when said to the owner; never what a person says; what it sends can't be taken back |
+| `task.progress` (agent) | `task`, `n`, `kind` (`call`, `reply`, `error`), `tool`, `args`, `result`, `ok` | a task this computer started (`agent.task`) takes a step; sent to it alone; `args` and `result` are the agent's own words (untrusted text) |
+| `task.done` (agent) | `task`, `state` (`finished`, `needs_input`, `stopped`, `failed`), `result` (the agent's last reply, when seen; untrusted) | a task this computer started has settled, once; sent to it alone |
 | `air.changed` (air) | `pm1_0`, `pm2_5`, `pm4_0`, `pm10`, `co2_ppm`, `humidity`, `temperature`, `feel` (`fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown`); a value the sensor doesn't know is left out | the first reading, then a value moves by its step (particles 5, CO2 50 ppm, humidity 3, temperature 0.5 °C) or `feel` changes; at most every 5 s |
 | `time` | your schedule | accepted, not produced yet |
 | `lease` (unasked) | `lease`, `state` (`held`, `suspended`, `lost`), `why` | the lamp takes your lease back, or gives it again |
@@ -124,6 +126,7 @@ Parts: `body` (grant body), `light` (light), `voice` (speak). `for_ms` up to
 | start a turn (the lamp asks, the person answers) | `await lamp.start_turn("Shall we start?", wait=True)` | `lamp.startTurn('Shall we start?', { wait: true })` | `lamp_start_turn(prompt, wait)` | speak and hear |
 | end the turn you started | `await lamp.end_turn()` | `lamp.endTurn()` | `lamp_end_turn()` | speak |
 | your mute on, off | `await lamp.set_listening(False)`, `set_listening(True)` | `lamp.setListening(false)` | `lamp_set_listening(on)` | hear |
+| a task for the lamp's own agent (OpenClaw only; off unless the lamp has `LAMP_TASKS_COMPUTER_TASKS` on; one a minute, 20 a day) | `await lamp.agent_task("Tidy my downloads folder")` | `lamp.agentTask('Tidy my downloads folder')` | `lamp_agent_task(text)` | agent (only the owner gives it, in the app) |
 | stop everything of mine | `await lamp.stop()` | `lamp.stop()` | `lamp_stop()` | none |
 
 Ranges, from lamp-control and the body:

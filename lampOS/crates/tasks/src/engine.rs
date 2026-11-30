@@ -1446,6 +1446,9 @@ pub struct Watched {
     pub engine: String,
     /// How long ago it was handed over, if that was in this boot.
     pub accepted_ago_ms: Option<u64>,
+    /// Its store's id (empty where no store names it): a store made again
+    /// counts its tasks from 1 again (the Reviewer's P2 on #9130).
+    pub store_id: String,
 }
 
 /// A task whose agent settled ([`Engine::settled_within`]), as the watch's
@@ -1960,6 +1963,16 @@ impl<P: Persistence> Engine<P> {
     /// opened, if it was (#1505).
     pub fn set_aside(&self) -> Option<&str> {
         self.set_aside.as_deref()
+    }
+
+    /// Whether `request` is the last mutation's exact retry, answered from
+    /// its receipt and not done again: whoever asks it gets that receipt,
+    /// whoever asked first (the Reviewer's P3 on #9130).
+    pub fn replays(&self, request: &Request) -> bool {
+        self.state
+            .last_receipt
+            .as_ref()
+            .is_some_and(|receipt| receipt.request == *request)
     }
 
     pub fn store_id(&self) -> &str {
@@ -3278,6 +3291,7 @@ impl<P: Persistence> Engine<P> {
                     // As the target file names it; the same words as `new`.
                     engine: engine_of(task).bus_name(),
                     accepted_ago_ms: age,
+                    store_id: self.state.store_id.clone(),
                 })
             })
             .collect()
@@ -9043,6 +9057,7 @@ mod tests {
                 agent_id: AGENT.into(),
                 engine: "codex".into(),
                 accepted_ago_ms: Some(70_000),
+                store_id: engine.store_id().into(),
             }]
         );
         // Listing changes nothing.

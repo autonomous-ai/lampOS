@@ -43,6 +43,8 @@ FOLLOW = {"lamp_follow_hand", "lamp_follow_stop"}
 # Offered only with hear (starting a turn with speak too).
 TURN = {"lamp_start_turn", "lamp_set_listening"}
 NOTES = {"lamp_notes_set", "lamp_notes_get", "lamp_notes_delete", "lamp_notes_list"}
+# Offered only with agent, which the owner gives in the app and never by default.
+AGENT = {"lamp_agent_task"}
 
 
 def run(coroutine):
@@ -1144,7 +1146,7 @@ def test_verbose_turns_the_sdks_debug_log_on_and_stdout_stays_the_mcp_stream(mon
     server_module.main(["--verbose"])
     assert seen["log"] == "debug"
     assert capsys.readouterr().out == ""
-EVERY_GRANT = ("body", "light", "speak", "look", "hear", "sound", "notes")
+EVERY_GRANT = ("body", "light", "speak", "look", "hear", "sound", "notes", "agent")
 
 
 def test_an_argument_a_tool_does_not_take_is_refused(tmp_path):
@@ -1207,7 +1209,7 @@ def test_the_readme_gives_every_tool_its_parameters_defaults_and_every_resource(
         readme = (Path(__file__).parents[1] / "README.md").read_text()
         async with connected(tmp_path, grants=EVERY_GRANT) as (_, _, session):
             listed = (await session.list_tools()).tools
-            assert {tool.name for tool in listed} == ALL | FOLLOW | TURN | NOTES == set(rows)
+            assert {tool.name for tool in listed} == ALL | FOLLOW | TURN | NOTES | AGENT == set(rows)
             for tool in listed:
                 by_parameter = {row[1].strip("`"): row for row in rows[tool.name]}
                 properties = tool.inputSchema.get("properties", {})
@@ -1373,7 +1375,7 @@ def test_a_second_follow_is_busy_and_follow_stop_ends_the_first(tmp_path):
     run(go())
 
 
-GRANT_WORDS = {"body", "light", "speak", "look", "hear", "sound", "notes"}
+GRANT_WORDS = {"body", "light", "speak", "look", "hear", "sound", "notes", "agent"}
 
 
 def readme_grants(cell: str) -> set[str]:
@@ -1493,6 +1495,33 @@ def test_a_clip_is_uploaded_from_a_file_played_listed_and_removed(tmp_path):
             assert gone.isError and "no clip named chime" in text(gone)
             missing = await session.call_tool("lamp_upload_sound", {"name": "a", "path": str(tmp_path / "none.wav")})
             assert missing.isError and "can't be read" in text(missing)
+
+    run(go())
+
+
+def test_the_agent_task_tool_needs_agent_answers_the_task_and_its_steps_reach_lamp_events(tmp_path):
+    async def go():
+        async with connected(tmp_path / "none") as (_, _, session):
+            assert "lamp_agent_task" not in {tool.name for tool in (await session.list_tools()).tools}
+        async with connected(tmp_path / "agent", grants=("agent",)) as (fake, _, session):
+            assert "lamp_agent_task" in {tool.name for tool in (await session.list_tools()).tools}
+            # The events stream starts with its first read.
+            await session.call_tool("lamp_events", {"since": 0})
+            result = await session.call_tool("lamp_agent_task", {"text": "Tidy my downloads folder"})
+            assert not result.isError
+            assert json.loads(text(result)) == {"task": 1, "engine": "openclaw"}
+            assert fake.asked("agent.task") == [{"text": "Tidy my downloads folder"}]
+            seen: list = []
+            for _ in range(50):
+                events = json.loads(text(await session.call_tool("lamp_events", {"since": 0})))
+                seen = [event["ev"] for event in events.get("events", [])]
+                if "task.done" in seen:
+                    break
+                await asyncio.sleep(0.05)
+            assert "task.progress" in seen and "task.done" in seen, seen
+            fake.refuse_next("agent.task", "off", "Starting tasks from a computer is off on this lamp.")
+            refused = await session.call_tool("lamp_agent_task", {"text": "Anything"})
+            assert refused.isError and "off" in text(refused)
 
     run(go())
 
