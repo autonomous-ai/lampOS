@@ -652,6 +652,11 @@ impl SpeakingFaces {
         Some(format!("{}/{}", boot?, speaker?))
     }
 
+    /// Not yet (tests first).
+    pub fn enrollment_counts(&self, _from: Instant, _to: Instant) -> (usize, usize) {
+        (0, 0)
+    }
+
     /// Forget every look: the camera closed or the microphone was muted,
     /// and no passing id outlives that.
     pub fn forget(&self) {
@@ -2796,6 +2801,20 @@ mod tests {
             eyes.sight_told(None, from, to),
             "4 looks, 3 with one face; the known face in 0, read speaking in 0, still in 0, unread in 0"
         );
+    }
+
+    /// The journal's counts for the speaker proof (the memory owner's call,
+    /// 30 Nov): the line's looks, and those reading a face speaking.
+    #[test]
+    fn remember_speaker_counts_the_lines_looks_and_those_read_speaking() {
+        let (eyes, from, to) = seen(&[
+            &[("f1", Yes)],
+            &[("f1", No)],
+            &[("f1", Yes), ("f2", Yes)],
+            &[("f1", Unknown)],
+        ]);
+        assert_eq!(eyes.enrollment_counts(from, to), (4, 2));
+        assert_eq!(eyes.enrollment_counts(to, from), (0, 0));
     }
 
     #[test]

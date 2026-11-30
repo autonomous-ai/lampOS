@@ -291,6 +291,22 @@ fn take_asked() -> bool {
     })
 }
 
+/// Not yet: holds nothing (tests first).
+#[cfg(test)]
+pub(crate) fn hold(_name: &str, _face: String) -> bool {
+    false
+}
+
+/// Not yet: nothing held.
+#[cfg(test)]
+pub(crate) fn held() -> Option<(String, String)> {
+    None
+}
+
+/// Not yet.
+#[cfg(test)]
+pub(crate) fn let_go() {}
+
 /// Whether the second route declares [`DECLINED`]: the switch on, with
 /// names checked, `LAMP_FACE_NO_ASK` and `LAMP_REMEMBER_SPEAKER`.
 pub fn worker_on(names_checked: bool, remember_speaker: bool) -> bool {
@@ -763,6 +779,75 @@ mod tests {
         assert!(ANSWER_NOTE.contains(DECLINED));
         assert!(said_forget_my_face(&words_of("Lamp, forget my face.")));
         assert!(!said_forget_my_face(&words_of("I don't mind, call me Sam")));
+    }
+
+    /// The memory owner's call (30 Nov; lamp-06c1's 12:51 run, "I'm
+    /// Juniper." about a second heard, no face read speaking it): a name
+    /// the eyes could not prove is held only while the ask is open in a
+    /// conversation, through its later lines, and dies with it: 60 s of
+    /// quiet, a face kept, a decline, a new ask or "forget my face".
+    #[test]
+    fn a_name_the_eyes_could_not_prove_is_held_for_the_conversation_only() {
+        let juniper = || Some(("Juniper".to_owned(), "b/f1".to_owned()));
+        let at = Instant::now();
+        set_armed(false);
+        assert!(!hold("Juniper", "b/f1".into()), "no ask open: nothing held");
+        assert_eq!(held(), None);
+        asked_on(90, at);
+        assert_eq!(turn_at(91, true, "I'm Juniper.", at + S_D), Turn::Answer);
+        assert!(!hold(" ", "b/f1".into()), "no name");
+        assert!(hold("Juniper", "b/f1".into()));
+        remembered(None, false);
+        assert_eq!(held(), juniper());
+        // Its later lines keep it.
+        assert_eq!(turn_at(92, true, "Yes.", at + 2 * S_D), Turn::NotKept);
+        assert_eq!(held(), juniper());
+        // The conversation's 60 s of quiet ends it, and the name with it.
+        assert_eq!(
+            turn_at(93, true, "Hi.", at + 2 * S_D + Duration::from_secs(61)),
+            Turn::Other
+        );
+        assert_eq!(held(), None);
+        // A face kept lets it go.
+        set_armed(false);
+        asked_on(94, at);
+        assert_eq!(turn_at(95, true, "Juniper.", at + S_D), Turn::Answer);
+        assert!(hold("Juniper", "b/f1".into()));
+        remembered(None, true);
+        assert_eq!(held(), None);
+        // A decline lets it go.
+        set_armed(false);
+        asked_on(96, at);
+        assert_eq!(turn_at(97, true, "Juniper.", at + S_D), Turn::Answer);
+        assert!(hold("Juniper", "b/f1".into()));
+        let call = ToolCall {
+            id: "1".into(),
+            name: DECLINED.into(),
+            args: json!({}),
+        };
+        assert_eq!(declined(&call, None).0["ok"], true);
+        assert_eq!(held(), None);
+        // A new ask, or "forget my face", lets it go.
+        set_armed(false);
+        asked_on(98, at);
+        assert_eq!(turn_at(99, true, "Juniper.", at + S_D), Turn::Answer);
+        assert!(hold("Juniper", "b/f1".into()));
+        set_armed(false);
+        set_armed(true);
+        assert_eq!(
+            turn_at(100, true, "Hello.", at + Duration::from_secs(200)),
+            Turn::Ask
+        );
+        assert_eq!(held(), None);
+        sounded_at(100, None, at + Duration::from_secs(200));
+        assert_eq!(
+            turn_at(101, true, "Juniper.", at + Duration::from_secs(201)),
+            Turn::Answer
+        );
+        assert!(hold("Juniper", "b/f1".into()));
+        let_go();
+        assert_eq!(held(), None);
+        remembered(None, true);
     }
 
     #[test]

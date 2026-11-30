@@ -9098,6 +9098,191 @@ mod tests {
         sees_tracks_with(None);
     }
 
+    /// The memory owner's call (30 Nov 13:1x; lamp-06c1 12:51, "I'm
+    /// Juniper." about a second heard, no face read speaking it, then the
+    /// face never kept): with `LAMP_FACE_NO_ASK` and the speaker-bound
+    /// route, a name given to learn later's "What should I call you?" that
+    /// the eyes could not prove keeps nothing and asks nothing, but is held
+    /// for the conversation with the one near face in view. The person's
+    /// next line of it seen speaking, that same face alone near in view
+    /// (or one the eyes said follows it), keeps the face under it through
+    /// the eyes' own checks. Two near faces, another face, a face named at
+    /// the lamp, or a line refusing or forgetting keep nothing; the
+    /// conversation's end lets the name go.
+    #[test]
+    fn learn_later_a_name_the_eyes_could_not_prove_is_kept_on_their_next_line_seen_speaking() {
+        use crate::onboarding::learn_later::{self, Turn};
+        let _serial = FACE_QUESTION_SERIAL
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        TEST_HELD_MARKS.with(|marks| marks.set(false));
+        let switches = FaceSwitches {
+            checked: true,
+            remember_speaker: true,
+            face_no_ask: true,
+            ..FaceSwitches::default()
+        };
+        let save = ToolCall {
+            id: "1".into(),
+            name: REMEMBER.into(),
+            args: json!({"name": "Juniper"}),
+        };
+        let eyes_now = std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::default());
+        sees_tracks_with(Some(eyes_now.clone()));
+        let mut seq = 0;
+        let mut look = |faces: &[(&str, f32, Option<&str>)]| {
+            seq += 1;
+            look_now(&eyes_now, seq, faces);
+        };
+        let scope = |request: u64| {
+            crate::memory_scope::RequestScope::new(
+                crate::memory_scope::RequestKey {
+                    worker: lamp_turn_owner::BootId::new([76; 16]).unwrap(),
+                    session: 7,
+                    request,
+                },
+                crate::memory_scope::ScopeSnapshot::room(),
+            )
+        };
+        // Request `request`'s save, the eyes answering `answers`: `face`
+        // seen saying `words`, or no face seen saying it.
+        let run = |request: u64, face: Option<&str>, words: &str, answers: Vec<Value>| {
+            let (socket, sent) = eyes(answers);
+            let now = lamp_ipc::monotonic_us();
+            let line = crate::speaking_faces::LineSeen {
+                request,
+                enrollment: face.and_then(|face| {
+                    crate::remember_speaker::Proof::heard(
+                        face.to_owned(),
+                        now - 1_000_000,
+                        now,
+                        words,
+                        crate::remember_speaker::generation(),
+                    )
+                }),
+                ..crate::speaking_faces::LineSeen::default()
+            };
+            let scope = scope(request);
+            let (told, _) = run_scoped(
+                &socket,
+                &save,
+                switches,
+                None,
+                Some(&line),
+                request,
+                Some(&scope.lease()),
+            );
+            learn_later::remembered(None, told["remembered"].is_string());
+            let sent = sent.join().unwrap();
+            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+            (told, sent)
+        };
+        let kept = || vec![json!({"remembered": "Juniper"})];
+        let unkept = |(told, sent): (Value, Vec<Value>)| {
+            assert!(told.get("remembered").is_none(), "{told}");
+            assert!(told.get("error").is_some(), "{told}");
+            assert!(sent.is_empty(), "{sent:?}");
+        };
+        // The ask, and its answer with no face seen saying it: nothing
+        // sent, nothing asked, the name held with f1.
+        let at = std::time::Instant::now();
+        let second = std::time::Duration::from_secs(1);
+        let asked = |request: u64, at: std::time::Instant| {
+            learn_later::set_armed(false);
+            learn_later::set_armed(true);
+            assert_eq!(learn_later::turn_at(request, true, "Hello.", at), Turn::Ask);
+            learn_later::sounded_at(request, None, at);
+            assert_eq!(
+                learn_later::turn_at(request + 1, true, "I'm Juniper.", at + second),
+                Turn::Answer
+            );
+        };
+        asked(9_100, at);
+        look(&[("f1", 0.3, None), ("f2", 0.05, None)]);
+        let (told, sent) = run(9_101, None, "I'm Juniper.", vec![]);
+        assert_eq!(told["error"], NOT_KEPT_NO_ASK, "{told}");
+        assert!(sent.is_empty(), "{sent:?}");
+        assert_eq!(
+            learn_later::held(),
+            Some(("Juniper".to_owned(), "b/f1".to_owned()))
+        );
+        // Two near faces as their next line is seen speaking: nothing.
+        assert_eq!(
+            learn_later::turn_at(9_102, true, "Yes.", at + 2 * second),
+            Turn::NotKept
+        );
+        look(&[("f1", 0.3, None), ("f2", 0.3, None)]);
+        unkept(run(9_102, Some("b/f1"), "Yes.", vec![]));
+        // Another face alone, seen speaking: nothing.
+        look(&[("f2", 0.3, None)]);
+        unkept(run(9_103, Some("b/f2"), "Yes.", vec![]));
+        // Their face alone, seen speaking, but the eyes' known file names
+        // someone at the lamp: nothing.
+        look(&[("f1", 0.3, None)]);
+        {
+            let (socket, sent) = eyes(vec![]);
+            std::fs::write(known_file_of(&socket), "Walter\n").unwrap();
+            let scope = scope(9_104);
+            let now = lamp_ipc::monotonic_us();
+            let line = crate::speaking_faces::LineSeen {
+                request: 9_104,
+                enrollment: crate::remember_speaker::Proof::heard(
+                    "b/f1".to_owned(),
+                    now - 1_000_000,
+                    now,
+                    "Yes.",
+                    crate::remember_speaker::generation(),
+                ),
+                ..crate::speaking_faces::LineSeen::default()
+            };
+            let (told, _) = run_scoped(
+                &socket,
+                &save,
+                switches,
+                None,
+                Some(&line),
+                9_104,
+                Some(&scope.lease()),
+            );
+            assert!(told.get("remembered").is_none(), "{told}");
+            assert!(sent.join().unwrap().is_empty());
+            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        }
+        // Their face alone, seen saying a no or "forget my face": nothing.
+        look(&[("f1", 0.3, None)]);
+        unkept(run(9_105, Some("b/f1"), "No, don't.", vec![]));
+        unkept(run(9_106, Some("b/f1"), "Forget my face.", vec![]));
+        // Their face, one the eyes said follows f1, alone and seen saying
+        // "Yes.": kept under the held name, the eyes asked as any save.
+        look(&[("f3", 0.3, Some("f1"))]);
+        let (told, sent) = run(9_107, Some("b/f3"), "Yes.", kept());
+        assert_eq!(told["remembered"], "Juniper", "{told}");
+        assert!(
+            told["note"]
+                .as_str()
+                .is_some_and(|note| note.contains(KEPT_NO_ASK)),
+            "{told}"
+        );
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0]["remember_speaker"]["name"], "Juniper");
+        assert_eq!(sent[0]["remember_speaker"]["face"], "b/f3");
+        assert_eq!(learn_later::held(), None, "kept: let go");
+        // A held name dies with the conversation: after its 60 s of quiet,
+        // the same face seen speaking keeps nothing.
+        let at = std::time::Instant::now();
+        asked(9_200, at);
+        look(&[("f1", 0.3, None)]);
+        let _ = run(9_201, None, "I'm Juniper.", vec![]);
+        assert!(learn_later::held().is_some());
+        assert_eq!(
+            learn_later::turn_at(9_202, true, "Hi.", at + 70 * second),
+            Turn::Other
+        );
+        assert_eq!(learn_later::held(), None);
+        unkept(run(9_202, Some("b/f1"), "Yes.", vec![]));
+        sees_tracks_with(None);
+    }
+
     /// `LAMP_FACE_QUESTION_NOT_ASK`: the eyes' `already` (a face kept again
     /// under its own name, matched as theirs) is told as known already,
     /// with no visits line; off, as a first save.
