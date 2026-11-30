@@ -975,6 +975,11 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.clock {
         tools.push(the_time(settings.places));
     }
+    // Goals set by voice with the Policy (`LAMP_VOICE_GOALS`, #9152): off,
+    // nothing more.
+    if crate::policy_goals::on() {
+        tools.push(crate::policy_goals::tool());
+    }
     if settings.memory.is_some() {
         tools.extend(crate::remember::tools());
         // A record's source fetched (`LAMP_SERVICE_RECORDS_SOURCE`).
@@ -1135,6 +1140,9 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
         || crate::desk_time::is_tool(name)
+        // Only while it is offered (`LAMP_VOICE_GOALS`): off, a skill's
+        // tool of that name is the skill's.
+        || (crate::policy_goals::is_tool(name) && crate::policy_goals::on())
 }
 
 /// The skills' folder that runs `name`, when the executive does not.
@@ -1277,6 +1285,10 @@ pub enum Route {
     /// #7694): answered here, at once, from the bus's latched value, and
     /// only for a line heard at the lamp.
     DeskTime,
+    /// A goal set or cleared with the Policy ([`crate::policy_goals`],
+    /// `LAMP_VOICE_GOALS`): answered at once by its socket, within
+    /// [`crate::policy_goals::ASK_DEADLINE`].
+    Goals,
     /// Nobody here runs that.
     Nobody,
 }
@@ -1467,6 +1479,10 @@ pub fn route(settings: &Settings, name: &str) -> Route {
         } else {
             Route::Nobody
         };
+    }
+    // Only with its switch: off, the name is any skill's, routed below.
+    if crate::policy_goals::is_tool(name) && crate::policy_goals::on() {
+        return Route::Goals;
     }
     if let Some(read) = crate::devices_tools::read_of(name) {
         return if settings.devices {
@@ -1710,6 +1726,7 @@ fn answer_inner(
         Route::Decline => ToolAnswer::plain(declined()),
         // Only for a line heard at the lamp: never volunteered (#7694).
         Route::DeskTime => ToolAnswer::plain(crate::desk_time::told_now(heard)),
+        Route::Goals => ToolAnswer::plain(crate::policy_goals::answer(call)),
         Route::Sleep => {
             let onboarding = crate::sleep_asked::during_onboarding(request);
             ToolAnswer {
@@ -3132,6 +3149,7 @@ fn run_call_with_scope(
         | Route::ReportsState
         | Route::Sleep
         | Route::DeskTime
+        | Route::Goals
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
     if scope_current(lease, request) {
@@ -6126,6 +6144,49 @@ mod tests {
         crate::agent_asks::set_on_here(Some((false, false)));
         assert!(!voices_own(crate::agent_asks::TOOL));
         crate::agent_asks::set_on_here(None);
+    }
+
+    /// `lamp_goal` is the voice's own only with `LAMP_VOICE_GOALS=on`: off,
+    /// an executive's tool of that name is declared and routed as its own
+    /// (Reviewer-three's P2 on #9164).
+    #[test]
+    fn lamp_goal_is_the_voices_own_only_with_its_switch() {
+        let dir = schedule_directory("lamp-goal");
+        std::fs::write(
+            dir.join(CATALOG_FILE),
+            json!({"tools": [{"name": crate::policy_goals::NAME, "description": "A skill's own goals"}]})
+                .to_string(),
+        )
+        .unwrap();
+        let settings = Settings {
+            exec: Some(dir.clone()),
+            ..Settings::default()
+        };
+        let declared_goal = |settings: &Settings| {
+            declared(settings)
+                .into_iter()
+                .find(|tool| tool.name == crate::policy_goals::NAME)
+                .map(|tool| tool.description)
+        };
+        crate::policy_goals::set_on_here(Some(false));
+        assert!(!voices_own(crate::policy_goals::NAME));
+        assert_eq!(
+            declared_goal(&settings).as_deref(),
+            Some("A skill's own goals")
+        );
+        assert_eq!(
+            route(&settings, crate::policy_goals::NAME),
+            Route::Executive(dir.clone())
+        );
+        crate::policy_goals::set_on_here(Some(true));
+        assert!(voices_own(crate::policy_goals::NAME));
+        assert_eq!(
+            declared_goal(&settings),
+            Some(crate::policy_goals::tool().description)
+        );
+        assert_eq!(route(&settings, crate::policy_goals::NAME), Route::Goals);
+        crate::policy_goals::set_on_here(None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
