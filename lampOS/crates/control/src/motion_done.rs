@@ -160,7 +160,17 @@ impl Motions {
                 // for one that never began; with none, the playing one.
                 let ended = why.as_deref().is_none_or(|why| why.starts_with("ended"));
                 let playing_at = self.pending.iter().position(playing);
-                let waiting_at = self.pending.iter().position(waiting);
+                // A move the body refused as it read it is the newest of
+                // that name sent, never an older one queued (#8999).
+                let refused = why.as_deref().is_some_and(|why| {
+                    why.strip_prefix("dropped: ")
+                        .is_some_and(|why| why.starts_with(lamp_body::moves::REFUSED))
+                });
+                let waiting_at = if refused {
+                    self.pending.iter().rposition(waiting)
+                } else {
+                    self.pending.iter().position(waiting)
+                };
                 if let (false, Some(at)) = (ended, waiting_at) {
                     let motion = self.pending.remove(at).expect("found");
                     let why = why.unwrap_or_else(|| "the body dropped it".to_owned());
@@ -392,6 +402,58 @@ mod tests {
                     "why": "dropped: the person is using the lamp"})
             )]
         );
+    }
+
+    /// #8999 (Seventh): with two moves of a name waiting (queued), the
+    /// body's refusal at its socket is the newer one's; the older still
+    /// waits for its own word.
+    #[test]
+    fn a_refusal_at_the_socket_drops_the_newest_waiting_of_its_name() {
+        let mut motions = Motions::default();
+        motions.sent("c_4", None, 1, "control", 0);
+        assert!(
+            motions
+                .sent_as("c_4", None, 2, "control", true, S / 10)
+                .is_empty()
+        );
+        let why = "dropped: a move this body cannot play: move \"control\": too far";
+        let refused = json!({"name": "control", "state": "dropped", "why": why});
+        assert_eq!(
+            motions.said(&refused, S / 5),
+            [(
+                "c_4".to_owned(),
+                json!({"ev": "done", "re": 2, "how": "dropped", "why": why})
+            )]
+        );
+        assert_eq!(
+            motions.said(&said("control", "began"), S / 4),
+            Vec::<Told>::new()
+        );
+        assert_eq!(
+            motions.said(&said("control", "over"), S),
+            [(
+                "c_4".to_owned(),
+                json!({"ev": "done", "re": 1, "how": "finished"})
+            )]
+        );
+    }
+
+    /// #8999: a move the body refused as it read it is told dropped with
+    /// the body's own why, at once, not after the lapse's 10 s.
+    #[test]
+    fn a_move_the_body_refuses_at_its_socket_is_told_with_the_bodys_why() {
+        let mut motions = Motions::default();
+        motions.sent("c_3", None, 9, "sway", 0);
+        let why = "dropped: a move this body cannot play: move \"sway\": sent moves were changed 64 times already, none changed again until the body restarts";
+        let refused = json!({"name": "sway", "state": "dropped", "why": why});
+        assert_eq!(
+            motions.said(&refused, S / 10),
+            [(
+                "c_3".to_owned(),
+                json!({"ev": "done", "re": 9, "how": "dropped", "why": why})
+            )]
+        );
+        assert!(motions.lapse(BEGIN_WITHIN_US).is_empty());
     }
 
     /// lamp-75c9, 9 Nov: the product body ends a replaced motion on
