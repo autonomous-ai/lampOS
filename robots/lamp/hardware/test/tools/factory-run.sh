@@ -11,7 +11,10 @@
 #                                head onto its stop (head-nudge.py), step 1
 #                                (the arm stand), every input in one window
 #                                (input-check.py: head pads, button, reset,
-#                                privacy), step 3 (the key), 4d (--gaze)
+#                                privacy), step 3 (the key), 4d (--gaze),
+#                                4h the arm stress test (servo-stress.py,
+#                                SERVO_STRESS_MIN minutes, default 25;
+#                                0 records it as not run, never a pass)
 #   factory-run.sh selftest ID   lamp set up from the app: step 4 (4c4), the
 #                                ring judged within 4 s, not checked allowed
 #                                only for touch_by_hand and storage (#3530);
@@ -31,7 +34,7 @@
 # decides it.
 #
 # Needs in /home/orangepi: steps.sh, factory-voice.py, head-nudge.py,
-# input-check.py, ring-check.py, servo-calibrate.py; the prompts in /var/lib/lamp-test/prompts.
+# input-check.py, ring-check.py, servo-calibrate.py, servo-stress.py; the prompts in /var/lib/lamp-test/prompts.
 # As root.
 set -uo pipefail
 
@@ -296,6 +299,28 @@ grep -q -- --gaze "$ENV_FILE" || { cp -p "$ENV_FILE" "$ENV_FILE.before-4d" && se
 grep -q -- "--gaze $GAZE" "$ENV_FILE" || fail "4d: --gaze $GAZE is not in lamp.env"
 jq -e '(.head_pads | length) >= 2 and (.head_rest | length) == (.head_pads | length)' "$PINS" >/dev/null || fail "the pins file has no head pads"
 rec "$(grep ^BODY_POSES= "$ENV_FILE")" "FACTORY_4D=PASS $GAZE"
+
+# 4h the arm stress test (kyle-aus 30 Nov): the arm stands, swings its base and
+# folds for SERVO_STRESS_MIN minutes on the measured poses, so a servo that
+# overheats, slips or sags shows here, not at a customer (lamp-74ff's elbow
+# jumped under load on 27 Nov; lamp-a786's shoulder reached 60 C at rest after
+# 16 min on 30 Nov, while lamp-dbda passed 25 min at 46 C). lamp-body is
+# stopped: the test owns the servo port. SERVO_STRESS_MIN=0 skips it, recorded
+# as not run, never as a pass.
+SERVO_STRESS_MIN=${SERVO_STRESS_MIN:-25}
+if [[ $SERVO_STRESS_MIN == 0 ]]; then
+  rec "SERVO_STRESS=NOT RUN (SERVO_STRESS_MIN=0)"
+else
+  status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min)"
+  speak factory_servo_stress
+  [[ -f $HOME_DIR/servo-stress.py ]] || fail "no $HOME_DIR/servo-stress.py: copy the kit again (4h)"
+  systemctl stop lamp-body 2>/dev/null; systemctl reset-failed lamp-body 2>/dev/null
+  out=$(python3 "$HOME_DIR/servo-stress.py" "$SERVO_STRESS_MIN" 2>&1); rc=$?; echo "$out"
+  mapfile -t ss < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${ss[@]}"
+  [[ $rc == 0 ]] || { speak factory_servo_stress_fail; fail "servo stress: $(sed -n 's/^RECORD SERVO_STRESS=//p' <<<"$out")"; }
+  rec "FACTORY_4H=PASS"
+  speak factory_servo_stress_pass
+fi
 
 # lamp-body on the new lamp.env (gaze included): a run resumed after a failed
 # step, or a lamp that booted without lamp.env, left it stopped (ff83, 8dbe,

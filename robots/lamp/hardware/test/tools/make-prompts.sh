@@ -92,4 +92,7 @@ factory_cal_fail|Calibration failed. Please check the laptop.
 factory_head_rest|Reading my rest position. Hands off me.
 factory_key_next|Next, the update key.
 factory_gaze|Setting my gaze.
+factory_servo_stress|Servo stress test. I will stand and fold for a while. Hands off my arm.
+factory_servo_stress_pass|Servo stress test passed.
+factory_servo_stress_fail|Servo stress test failed. Please check the laptop.
 EOF
