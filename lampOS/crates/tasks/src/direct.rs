@@ -850,7 +850,7 @@ impl Direct {
                         // A run in flight waits too: never a long retry
                         // while its end is owed; nor while this is the
                         // lamp's own agent, whose gateway lamp-update runs.
-                        let most = retry_most(waiting || busy, default_is(self.engine));
+                        let most = backoff_most_for(self.engine, waiting || busy);
                         self.rest(backoff.min(most));
                         backoff = backoff.saturating_mul(2).min(most);
                         continue;
