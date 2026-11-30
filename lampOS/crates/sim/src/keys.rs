@@ -148,6 +148,12 @@ impl Drop for Filed {
 }
 
 /// Overwrites a text with zeros and empties it (a key's copy that is no longer needed).
+/// Overwrites bytes with zeros (sound a person said is as private as a key until it has been used).
+pub(crate) fn wipe_bytes(bytes: &mut [u8]) {
+    bytes.iter_mut().for_each(|byte| *byte = 0);
+    std::hint::black_box(&bytes);
+}
+
 pub(crate) fn wipe(text: &mut String) {
     let mut bytes = std::mem::take(text).into_bytes();
     bytes.iter_mut().for_each(|byte| *byte = 0);
