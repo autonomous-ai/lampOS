@@ -392,7 +392,7 @@
         "apart": {
           "type": "string",
           "pattern": "^[0-9]+(ms|s|m|h)$",
-          "description": "With group (the owner, 27 Nov): a member of the [stop] group never starts within this (1s to 1h) of another member's start, by the largest any member names (or any [apart] of the group); held back, its chance is kept and taken once it has passed. No count of its own. Nor within a minute after the person talked with the lamp (#9053)."
+          "description": "With group (the owner, 27 Nov): a member of the [stop] group never starts within this (1s to 1h) of any member's start, its own included save its retry of a line never heard (#9053), by the largest any member names (or any [apart] of the group); held back, its chance is kept and taken once it has passed. No count of its own. Nor within a minute after the person talked with the lamp (#9053)."
         },
         "per_day": {
           "type": "integer",
