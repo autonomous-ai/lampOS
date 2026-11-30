@@ -3028,8 +3028,8 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
 /// minutes of no stretch seen. Its yawn sooner is dropped (#9053, the
 /// owner, 30 Nov: "drop it", yawns seen while they talked): with lamp-seen
 /// saying nothing seen, a yawn no longer brings the stretch forward, it
-/// comes at its own 50 minutes; a stretch seen at 25 minutes holds it past
-/// the sitting's end.
+/// comes at its own 50 minutes; a stretch seen at 26 minutes holds it past
+/// the sitting's end at 55.
 #[test]
 fn a_yawn_no_longer_brings_the_stretch_forward() {
     let skill = load(&skills_root().join("stretch-break")).unwrap();
@@ -3073,9 +3073,10 @@ fn a_yawn_no_longer_brings_the_stretch_forward() {
         at
     };
     assert_eq!(runs(None), [3000], "nothing seen: its own 50 minutes");
-    // A stretch seen at 25 minutes holds it at 50 (25 minutes of no
-    // stretch), through the rest of this sitting.
-    assert!(runs(Some(1500)).is_empty(), "a stretch seen at 25 minutes");
+    // A stretch seen at 26 minutes holds it at 50 (24 minutes of no
+    // stretch), through the rest of this sitting: 29 minutes at its end at
+    // 55, short of the 30.
+    assert_eq!(runs(Some(1560)), [], "a stretch seen at 26 minutes");
 }
 
 /// #940 item 3: a light file's pattern is loaded into its call, its kind's
