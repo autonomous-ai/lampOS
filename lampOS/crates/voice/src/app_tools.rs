@@ -366,6 +366,15 @@ const HEAD: &str = "Apps running on this lamp give you tools, as functions named
 /// The section the model is told on a turn the tools are offered: the
 /// head, then each app's title and its tools' lines.
 pub fn section(offered: &[Offered]) -> Option<String> {
+    section_with(offered, |_| None)
+}
+
+/// [`section`], with each app's summary (`summary`, by the app's name)
+/// beside its title.
+pub fn section_with(
+    offered: &[Offered],
+    _summary: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     if offered.is_empty() {
         return None;
     }

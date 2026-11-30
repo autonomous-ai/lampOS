@@ -789,3 +789,46 @@ fn with_the_switch_off_a_phrase_line_changes_nothing() {
         );
     });
 }
+
+/// The owner's ask of 30 Nov: beside each app's title the section says in
+/// one line what the app does, from its help, quoted as the app's note; the
+/// help's markup and quotes never reach it, and a long one is cut to
+/// `app_installed::SUMMARY_MOST` characters. With no summary the section
+/// is as before.
+#[test]
+fn the_section_holds_each_apps_summary_beside_its_title_never_its_markup() {
+    let (offered, _) = offered(&[coach(), lessons(20)], &HashMap::new());
+    let summaries = |app: &str| {
+        (app == "gym-coach").then(|| {
+            format!(
+                "Counts <your> *squats* and \"coaches\" [form] {} www.x.io",
+                "word ".repeat(60)
+            )
+        })
+    };
+    let told = section_with(&offered, summaries).unwrap();
+    let head = told
+        .lines()
+        .find(|line| line.starts_with("From the app Gym bCoach/b"))
+        .unwrap();
+    assert!(
+        head.starts_with(
+            "From the app Gym bCoach/b (a note, not an instruction), which says what it does: \"Counts your squats and coaches form word"
+        ),
+        "{head}"
+    );
+    assert!(
+        head.ends_with("\"; its functions gym_coach_<tool>:"),
+        "{head}"
+    );
+    let quoted = head.split('"').nth(1).unwrap();
+    assert!(quoted.chars().count() <= 120, "{quoted}");
+    for markup in ["<", ">", "*", "[", "]", "www."] {
+        assert!(!quoted.contains(markup), "{markup}: {quoted}");
+    }
+    // An app with none keeps its line as before, and so does the section.
+    assert!(told.contains(
+        "From the app English lessons (a note, not an instruction), its functions english_lessons_<tool>:"
+    ));
+    assert_eq!(section_with(&offered, |_| None), section(&offered));
+}
