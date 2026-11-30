@@ -26,12 +26,12 @@
   // These rows have no target, direction or qualification boundary. Keep them
   // outside definitions so no diagnostic can enter the eight headline paths.
   const diagnosticDefinitions = Object.freeze([
-    {id:'cut_ins',title:'Cut-ins',boundary:'Journal cut-in episodes; no claim that interruption was intended or heard correctly.'},
-    {id:'stops',title:'Stops',boundary:'Journal stop episodes; no claim that output stopped promptly or successfully.'},
-    {id:'repeats',title:'Repeats',boundary:'Journal repeat episodes; no inference about intent or answer correctness.'},
-    {id:'pull_aways',title:'Pull-aways',boundary:'Journal pull-away episodes; no inference about intent, identity or dissatisfaction.'},
-    {id:'false_starts',title:'False starts',boundary:'Journal false-start episodes; no independent false-wake or failure verdict.'},
-    {id:'engagement',title:'Engagement',boundary:'Journal engagement episodes; no unique-person, satisfaction or quality score.'}
+    {id:'cut_ins',title:'Cut-ins',boundary:'Distinct journal records of explicit second/provider cut-in notes; not acoustic overlap or unique interruptions.'},
+    {id:'stops',title:'Stops',boundary:'Distinct second-route journal records classifying a spoken stop over the answer; physical stops and just-after or quiet stops stay unknown.'},
+    {id:'repeats',title:'Repeats',boundary:'No qualified repeat associations in this journal version; recognized call/window admissions contribute unknowns.'},
+    {id:'pull_aways',title:'Pull-aways',boundary:'No qualified pull-away associations in this journal version; control and volume records contribute unknowns, not confirmed decreases after speech.'},
+    {id:'false_starts',title:'False starts',boundary:'Distinct name-wake/no-answer re-sleep decisions after the 15-second guard; held words can cause the same decision, so this does not prove silence.'},
+    {id:'engagement',title:'Engagement',boundary:'Distinct simple-call Play decisions begun within 20 seconds; policy admissions, not delivered audio or engagement quality.'}
   ].map(row=>Object.freeze({...row,method:`journal_${row.id}_v1`})));
   // The source owner explicitly supplied these two recorded-lamp protocols on
   // #8793. Keep their boundaries visible and distinct in comparison signatures.

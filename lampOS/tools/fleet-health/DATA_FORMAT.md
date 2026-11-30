@@ -219,23 +219,25 @@ limits or claim cloud support.
 
 | Metric | Method | Count boundary |
 |---|---|---|
-| `cut_ins` | `journal_cut_ins_v1` | Journal-classified cut-in episodes; no claim that the interruption was intended or heard correctly |
-| `stops` | `journal_stops_v1` | Journal-classified stop episodes; no proof of prompt or successful output cancellation |
-| `repeats` | `journal_repeats_v1` | Journal-classified repeat episodes; no inference about intent or answer correctness |
-| `pull_aways` | `journal_pull_aways_v1` | Journal-classified pull-away episodes; no identity, intent or dissatisfaction inference |
-| `false_starts` | `journal_false_starts_v1` | Journal-classified false-start episodes; no independently labelled false-wake or failure verdict |
-| `engagement` | `journal_engagement_v1` | Journal-classified engagement episodes; not unique people, elapsed engagement time, a percentage or a satisfaction score |
+| `cut_ins` | `journal_cut_ins_v1` | Distinct second/provider journal records of explicit cut-in notes told to the model; not acoustic overlap or unique interruptions. The current simple-call route suppresses these legacy note paths |
+| `stops` | `journal_stops_v1` | Distinct second-route journal records classifying a spoken stop **over** the answer. Physical stops and the separate just-after/quiet-run markers stay unknown; no proof the output stopped |
+| `repeats` | `journal_repeats_v1` | Zero qualified associations in this journal version. Recognized call/window/call-carry admissions contribute unknowns; no safe request/answer-end join or semantic repeat label exists |
+| `pull_aways` | `journal_pull_aways_v1` | Zero qualified associations in this journal version. Recognized slide-close, enabled plain-mode mute and successful volume-action records contribute unknowns; they prove neither an applied decrease nor its timing after confirmed speech |
+| `false_starts` | `journal_false_starts_v1` | Distinct exact name-wake/no-answer re-sleep decisions after the 15-second guard. Held words can cause the same decision; this does not prove silence or a false wake |
+| `engagement` | `journal_engagement_v1` | Distinct simple-call **begun within 20 seconds** Play decisions. A policy-admission subset using estimated audio end, not delivered audio, unique interactions or engagement quality |
 
 Every pair has the same closed method fields:
 
-- `events`: known observed episodes of that type, a nonnegative integer at most
-  1,000,000,000. Duplicate copies of the same source episode do not count again.
-- `unknown`: observed episodes whose classification or outcome cannot be resolved
-  for that metric, with the same integer bounds. This is not an estimate of
-  missing logs. Unquantifiable gaps require `complete:false`; zero unknowns alone
-  cannot prove complete observation. Events and unknowns are separate counts,
-  without an inferred opportunity denominator. The six categories may overlap;
-  adding them does not establish a total number of interactions.
+- `events`: distinct journal-record observations of the exact subset above,
+  a nonnegative integer at most 1,000,000,000. Replaying the same journal cursor
+  does not count again; different cursors do not prove distinct interactions.
+- `unknown`: unclassifiable matching observations and evidence gaps, with the
+  same integer bounds. The current producer starts at 1 for unproved coverage
+  and exposure, even on an empty scan. That floor is a coverage marker, not one
+  measured missing opportunity. All current rows remain `complete:false` with
+  null duration. Zero unknowns alone cannot prove complete observation. Never
+  compute a success ratio from `events / (events + unknown)`, or sum these
+  overlapping observations into unique people or interactions.
 - `durationSeconds`: measured accumulated **hours of use, expressed in seconds**,
   finite 0–2,678,400, or **null** when hours of use are unknown. Producers must count
   events in the same observed use periods and freeze classification, grouping and
@@ -252,6 +254,10 @@ unknowns and a finite rate no greater than `Number.MAX_SAFE_INTEGER`. Null, zero
 incomplete, untrusted or numerically unsafe exposure keeps totals with **Rate
 unavailable**. Zero events with unknown duration never becomes a zero hourly rate.
 A measured duration is a producer claim, not independent verification by the UI.
+The current journal producer never supplies a positive duration. These v1 count
+boundaries are fixed; new live-event semantics need a new method and cohort,
+not a relabelled journal record. The validator cannot establish journal coverage
+or verify a producer's counting claims.
 `usageDiagnosticRateRules` describes these rules in `contract.json`; the existing
 `diagnosticRateRules` still describes the two activity methods with explicit
 `exposureVerified` and known-window requirements.

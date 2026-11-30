@@ -773,7 +773,7 @@
     "journal_cut_ins_v1": {
       "metric": "cut_ins",
       "title": "Cut-ins",
-      "boundary": "Journal cut-in episodes; no claim that interruption was intended or heard correctly.",
+      "boundary": "Distinct journal records of explicit second/provider cut-in notes; not acoustic overlap or unique interruptions.",
       "counts": [
         "events",
         "unknown"
@@ -786,7 +786,7 @@
     "journal_stops_v1": {
       "metric": "stops",
       "title": "Stops",
-      "boundary": "Journal stop episodes; no claim that output stopped promptly or successfully.",
+      "boundary": "Distinct second-route journal records classifying a spoken stop over the answer; physical stops and just-after or quiet stops stay unknown.",
       "counts": [
         "events",
         "unknown"
@@ -799,7 +799,7 @@
     "journal_repeats_v1": {
       "metric": "repeats",
       "title": "Repeats",
-      "boundary": "Journal repeat episodes; no inference about intent or answer correctness.",
+      "boundary": "No qualified repeat associations in this journal version; recognized call/window admissions contribute unknowns.",
       "counts": [
         "events",
         "unknown"
@@ -812,7 +812,7 @@
     "journal_pull_aways_v1": {
       "metric": "pull_aways",
       "title": "Pull-aways",
-      "boundary": "Journal pull-away episodes; no inference about intent, identity or dissatisfaction.",
+      "boundary": "No qualified pull-away associations in this journal version; control and volume records contribute unknowns, not confirmed decreases after speech.",
       "counts": [
         "events",
         "unknown"
@@ -825,7 +825,7 @@
     "journal_false_starts_v1": {
       "metric": "false_starts",
       "title": "False starts",
-      "boundary": "Journal false-start episodes; no independent false-wake or failure verdict.",
+      "boundary": "Distinct name-wake/no-answer re-sleep decisions after the 15-second guard; held words can cause the same decision, so this does not prove silence.",
       "counts": [
         "events",
         "unknown"
@@ -838,7 +838,7 @@
     "journal_engagement_v1": {
       "metric": "engagement",
       "title": "Engagement",
-      "boundary": "Journal engagement episodes; no unique-person, satisfaction or quality score.",
+      "boundary": "Distinct simple-call Play decisions begun within 20 seconds; policy admissions, not delivered audio or engagement quality.",
       "counts": [
         "events",
         "unknown"

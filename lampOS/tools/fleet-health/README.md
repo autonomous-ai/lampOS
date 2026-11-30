@@ -133,6 +133,13 @@ and request, face or account IDs are not accepted. See the
 The schema remains `/1`, prior imports remain accepted, and record/byte limits
 are unchanged. These additions provide no collector or cloud support.
 
+The six current producers count strict journal-record subsets, not unique
+episodes. Repeats and pull-aways have no qualified associations yet; matching
+call/control evidence stays unknown. False starts means only the exact
+name-wake/no-answer re-sleep decision, which does not prove no words were spoken.
+Unknowns include a coverage floor of 1, not a measured missing opportunity.
+These incomplete rows carry null use time and cannot establish a success ratio.
+
 Only numeric/enum projections may enter the measurement reader. Producers must
 reduce private journal/voice inputs at their authorized source, before transport.
 The browser validator is an additional guard, not proof that an export producer
