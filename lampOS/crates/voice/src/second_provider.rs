@@ -1148,6 +1148,20 @@ pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
+/// `on` exactly, off unless set; only with [`SIMPLE_CALL_ENVIRONMENT`] on
+/// (the first builder, 1 Dec 2026: "Hey Lamp", a pause of about 2 s, then a
+/// question, was answered 7 times in 10 on lamp-dbda at build 16977, and in
+/// 2 of the 3 misses lamp-name had heard the call). A call lamp-name heard
+/// that no line took makes the first line with words begun after it, within
+/// [`worker::CALL_CARRIES_FOR`] (15 s) of the hearing's start, that call's
+/// question, where the one rule would hold it
+/// ([`worker::Heeding::taking_the_line_after_a_heard_call`]). Such a call
+/// was heard with no line of its own (the turn detector opened none for a
+/// short "Hey Lamp."), or in the last 2.5 s of a line past that line's
+/// start. The one rule's own carry, `after_the_call`, starts only from a
+/// call some line was let out by, so neither set it.
+pub const HEARD_CALL_TAKES_NEXT_ENVIRONMENT: &str = "LAMP_HEARD_CALL_TAKES_NEXT_LINE";
+
 /// A switch's value as read from the environment, or none when
 /// [`SIMPLE_CALL_ENVIRONMENT`] is on: with the one simple rule, each switch
 /// passed through here (a sensor, a rule or a note that decides or colours

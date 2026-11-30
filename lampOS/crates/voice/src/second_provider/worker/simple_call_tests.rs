@@ -785,3 +785,175 @@ fn simple_call_a_spoken_stop_in_the_window_is_judged_as_a_line() {
         None
     );
 }
+
+/// The verdict on `heard`, said over `said` (`None`: let out).
+fn judged_over(
+    heeding: &mut Heeding,
+    request: u64,
+    said: (u64, u64),
+    heard: &str,
+    signs: Signs,
+) -> Option<&'static str> {
+    let verdict = heeding.heed_signs(request, said, heard, signs);
+    *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    verdict
+}
+
+/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: scene B of the experience eval on
+/// lamp-dbda (build 16977, 30 Nov 23:16:5x), replayed with the journal's own
+/// timing, in milliseconds after 1796055400 s on the lamp's clock.
+/// - B4: lamp-name heard "Hey Lamp." at 12 960, and no line opened for it.
+///   Its question was request 29, 16 210 to 17 580.
+/// - B5: "Hi Lamp." was not heard (request 30, 19 770 to 20 790).
+/// - B6: "Hi Lamp." was heard at 27 640, 4 380 ms into request 31 (23 260 to
+///   28 750), which began with B5's question. Its own question was request
+///   32, 30 330 to 32 360.
+///
+/// Without the switch all four are held, as the journal said: "not "Hey
+/// Lamp", and no conversation going on". With it, the two questions are let
+/// out as their calls', and the other two are still held.
+#[test]
+fn simple_call_a_call_heard_with_no_line_of_its_own_takes_the_question_after_its_pause() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    // The run's clock, moved to this process's a minute back.
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let heard_at = |ms: u64, score: f32| signs(None, Room::Quiet, vec![(at(ms), score)]);
+    let none = || signs(None, Room::Quiet, vec![]);
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    for on in [false, true] {
+        let mut heeding = heeding(true, None);
+        if on {
+            heeding.taking_the_line_after_a_heard_call();
+        }
+        let b4 = judged_over(
+            &mut heeding,
+            29,
+            (at(16_210), at(17_580)),
+            "What is eight minus two?",
+            heard_at(12_960, 0.902),
+        );
+        let b5 = judged_over(
+            &mut heeding,
+            30,
+            (at(19_770), at(20_790)),
+            "Hi Lamp.",
+            none(),
+        );
+        let b5_and_b6 = judged_over(
+            &mut heeding,
+            31,
+            (at(23_260), at(28_750)),
+            "How many months are in a year? Hi Lamp.",
+            heard_at(27_640, 0.935),
+        );
+        let b6 = judged_over(
+            &mut heeding,
+            32,
+            (at(30_330), at(32_360)),
+            "What is the opposite of up?",
+            none(),
+        );
+        let question = if on { None } else { held };
+        assert_eq!(
+            (b4, b5, b5_and_b6, b6),
+            (question, held, held, question),
+            "with the switch {on}"
+        );
+    }
+}
+
+/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`'s bounds:
+/// - A call heard with no line of its own takes the first line with words
+///   begun within 15 s of it, and none later.
+/// - A sound with no words between them doesn't spend it. A line with words
+///   does, taken or not.
+/// - A hearing in a line's last 2.5 s, past its start, carries to the next
+///   line. Not with "OK Lamp" there, and not for a name said further from the
+///   line's end.
+/// - A hearing at a line's start is that line's own call and carries nothing.
+#[test]
+fn simple_call_a_heard_call_carries_to_the_first_line_with_words_within_fifteen_seconds() {
+    let line = |began_s: u64, ended_s: u64| (began_s * S, ended_s * S);
+    let heard_at = |s: u64| [(s * S, 0.9)];
+    let question = "What is eight minus two?";
+    // No line of its own, 3 s before the question: taken, and spent.
+    let mut call = None;
+    assert_eq!(
+        heard_call_question(&mut call, line(13, 15), question, &heard_at(10)),
+        Some(10 * S)
+    );
+    assert_eq!(call, None);
+    // 16 s on: past the carry.
+    assert_eq!(
+        heard_call_question(&mut call, line(26, 28), question, &heard_at(10)),
+        None
+    );
+    // A sound between them spends nothing; the question takes it.
+    let mut call = None;
+    assert_eq!(
+        heard_call_question(&mut call, line(12, 13), "", &heard_at(10)),
+        None
+    );
+    assert_eq!(call, Some(10 * S));
+    assert_eq!(
+        heard_call_question(&mut call, line(14, 16), question, &[]),
+        Some(10 * S)
+    );
+    // A line with words is the call's; the one after it is not.
+    let mut call = Some(10 * S);
+    assert_eq!(
+        heard_call_question(&mut call, line(12, 13), "Did you see the build?", &[]),
+        Some(10 * S)
+    );
+    assert_eq!(
+        heard_call_question(&mut call, line(14, 16), question, &[]),
+        None
+    );
+    // Ending a line: the next line is its question.
+    let mut call = None;
+    assert_eq!(
+        heard_call_question(
+            &mut call,
+            line(20, 25),
+            "How many months are in a year? Hi Lamp.",
+            &heard_at(24)
+        ),
+        None
+    );
+    assert_eq!(
+        heard_call_question(&mut call, line(27, 29), question, &[]),
+        Some(24 * S)
+    );
+    // "OK Lamp" ending it, or the name inside a sentence: nothing.
+    for (words, ended_s) in [
+        ("How many months are in a year? OK Lamp.", 25),
+        (
+            "I put the lamp on my desk and then went out to get some lunch.",
+            30,
+        ),
+    ] {
+        let mut call = None;
+        heard_call_question(&mut call, line(20, ended_s), words, &heard_at(24));
+        assert_eq!(call, None, "{words}");
+    }
+    // At a line's start: that line's own call, for the one rule.
+    let mut call = None;
+    assert_eq!(
+        heard_call_question(
+            &mut call,
+            line(20, 23),
+            "Hey Lamp, what time is it?",
+            &heard_at(20)
+        ),
+        None
+    );
+    assert_eq!(call, None);
+    for ok in ["Okay, Lamp.", "ok lamp", "Fine. OK Lamp"] {
+        assert!(ok_lamp_last(ok), "{ok}");
+    }
+    for not in ["That's okay. Hi Lamp.", "Hey Lamp.", "Okay.", ""] {
+        assert!(!ok_lamp_last(not), "{not}");
+    }
+}
