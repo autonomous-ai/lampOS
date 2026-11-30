@@ -6239,6 +6239,9 @@ thread_local! {
     /// A loop test's `LAMP_VOICE_UNSTARTED_FRAME_DROP=on` (#7224), as
     /// `TEST_FULL_LOOK`.
     static TEST_UNSTARTED_FRAME_DROP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's `LAMP_VOICE_STALL_KEEPS_VOICE=on` (#9069), as
+    /// `TEST_FULL_LOOK`.
+    static TEST_STALL_KEEPS_VOICE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's stall inside a pass (#5633): at the first time, on the
     /// scenario clock, the pass after its top is held this many
     /// microseconds with nothing read, as a page fault in running code is.
