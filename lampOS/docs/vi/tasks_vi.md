@@ -2330,7 +2330,12 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   tối đa 240 s (`gateway::SERVING_WITHIN`, trong 14 phút của lần chạy)
   cho đến khi cổng trả lời và rồi lệnh đọc approvals của chính gateway
   thành công (`openclaw approvals get --gateway --json`, `#@fence-get` của
-  lamp-update, `gateway::Serving`), mỗi lần giới hạn 20 s. Toàn bộ
+  lamp-update, `gateway::Serving`), mỗi lần giới hạn 45 s
+  (`gateway::SERVING_READ_WITHIN`: CLI Node mất khoảng 18,4 s mỗi lần đọc
+  trên lamp-ee17, 30/11, và với giới hạn 20 s trước đây hai lần đọc liên
+  tiếp bị giết trước khi lần thứ ba phục vụ, tổng cộng 67 s); lần xem của
+  một lần giao việc bị giữ (#8105) giới hạn 50 s (`SERVING_LOOK_WITHIN`),
+  nên giữ trọn một lần đọc. Toàn bộ
   lamp-tasks chỉ có một lần đọc đang chạy: lần chạy nào thấy lần đọc của
   lần chạy khác đang chạy thì chờ nó và dùng kết quả của nó, và sau một
   lần đọc thất bại thì lần sau chờ 3 s, rồi 6, 12 và tối đa 15 s
@@ -2339,8 +2344,8 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   trình khởi động của gateway trên lamp (#7174); một lần đọc thành
   công đưa thời gian chờ về không. Mỗi lần đọc được thử ghi journal kèm
   kết quả và thời gian chạy ("tasks: the OpenClaw Gateway's approvals
-  read: served in 14000 ms", hoặc "not served in 20000 ms (killed at its
-  20 s bound)"); một lần xem trên lần khởi động đã được giữ, hoặc bị giữ
+  read: served in 14000 ms", hoặc "not served in 45000 ms (killed at its
+  45 s bound)"); một lần xem trên lần khởi động đã được giữ, hoặc bị giữ
   bởi khoảng cách giữa các lần đọc, không đọc và không ghi dòng nào, nên
   gateway đã ấm thì im lặng (lamp-ee17, 30/11: một lần giao việc bị giữ
   chờ 67 s mà không có dòng nào). **Được báo trong lúc chờ (#7354):** một

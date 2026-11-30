@@ -5569,7 +5569,11 @@ file:
   (`gateway::SERVING_WITHIN`, of the run's 14 minutes) until the port
   answers and then the gateway's own approvals read succeeds
   (`openclaw approvals get --gateway --json`, lamp-update's `#@fence-get`,
-  `gateway::Serving`), each bounded at 20 s. One read is in flight at a
+  `gateway::Serving`), each bounded at 45 s (`gateway::SERVING_READ_WITHIN`:
+  the Node CLI took about 18.4 s per read on lamp-ee17, 30 Nov, and at an
+  earlier 20 s bound two reads in a row were killed before the third
+  served, 67 s in all); a held launch's look (#8105) is bounded at 50 s
+  (`SERVING_LOOK_WITHIN`), so it holds one whole read. One read is in flight at a
   time for all of lamp-tasks: a run that finds another's read running
   waits for it and takes its outcome, and after a failed read the next
   waits 3 s, then 6, 12 and at most 15 s (`gateway::READ_EVERY`,
@@ -5578,7 +5582,7 @@ file:
   a read that succeeds sets the wait back to none. Each read tried is
   journaled with its outcome and how long it took ("tasks: the OpenClaw
   Gateway's approvals read: served in 14000 ms", or "not served in
-  20000 ms (killed at its 20 s bound)"); a look on a start already kept,
+  45000 ms (killed at its 45 s bound)"); a look on a start already kept,
   or one held by the spacing, makes no read and writes no line, so a
   warm gateway stays quiet (lamp-ee17, 30 Nov: a held launch waited 67 s
   with no line). **Told while it
