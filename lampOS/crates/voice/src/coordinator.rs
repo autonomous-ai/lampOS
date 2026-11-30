@@ -2464,6 +2464,28 @@ fn sleep_line_quiet_hours() -> bool {
     }
 }
 
+/// The kept sleep line a hold says now (#3748): none in the quiet hours
+/// ([`sleep_line_quiet_hours`], #6028), where the breath plays in its place,
+/// nor while it is not kept yet, each said once in the journal for `who`.
+/// The one rule for a hand's hold and the button's (#9036).
+fn sleep_line_now(
+    cache: Option<&std::sync::Arc<crate::say::tts_cache::TtsCache>>,
+    who: &str,
+) -> Option<Vec<i16>> {
+    let cache = cache?;
+    if sleep_line_quiet_hours() {
+        eprintln!("lamp-voice: {who} in the quiet hours: the breath plays, not the sleep line");
+        return None;
+    }
+    let line = cache.sleep_line();
+    if line.is_none() {
+        eprintln!(
+            "lamp-voice: the sleep line is not in the speech cache yet: {who} plays the breath"
+        );
+    }
+    line
+}
+
 /// The person's light a hand's sleep keeps on, from the bus if there is
 /// one (#1362): none means the asleep face. Read on Linux, where the ring is.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
@@ -8576,10 +8598,17 @@ fn conversation_with_gate_inner(
         if observation.as_ref().is_some_and(|seen| seen.hold_line)
             && let Some(controls) = controls.as_mut()
         {
-            let line = sleep_line_cache
-                .as_ref()
-                .and_then(|cache| cache.sleep_line());
-            let said = if let Some(line) = line {
+            // In the quiet hours, or with the line not kept yet, the breath
+            // plays in its place, as for a hand's hold (#6028), and the sleep
+            // is owed to it all the same.
+            let line = sleep_line_now(sleep_line_cache.as_ref(), "the button's hold")
+                .map(|line| (line, "button_sleep_line"))
+                .or_else(|| {
+                    sleep_breath
+                        .clone()
+                        .map(|breath| (breath, "button_sleep_breath"))
+                });
+            let said = if let Some((line, basis)) = line {
                 let (draining, _) = cut_for_last_words(
                     owner,
                     reply,
@@ -8595,8 +8624,8 @@ fn conversation_with_gate_inner(
                     owner,
                     reply,
                     NoticeDelivery::sound(SpeechOrigin::SleepBreath, line),
-                    "button_sleep_line",
-                    "the button's hold asked sleep: the cached sleep line, nothing sent to the provider",
+                    basis,
+                    "the button's hold asked sleep: the cached sleep line or the breath, nothing sent to the provider",
                     0,
                     rig.playout_start_now(),
                     trace,
@@ -14816,20 +14845,7 @@ fn conversation_with_gate_inner(
                 // The recorded line in the breath's place (#3748), but not in
                 // the quiet hours, where the breath and the asleep face alone
                 // show it (#6028).
-                let quiet = sleep_line_cache.is_some() && sleep_line_quiet_hours();
-                let sleep_line = sleep_line_cache
-                    .as_ref()
-                    .filter(|_| !quiet)
-                    .and_then(|cache| cache.sleep_line());
-                if quiet {
-                    eprintln!(
-                        "lamp-voice: a hand's hold in the quiet hours: the breath plays, not the sleep line"
-                    );
-                } else if sleep_line_cache.is_some() && sleep_line.is_none() {
-                    eprintln!(
-                        "lamp-voice: the sleep line is not in the speech cache yet: a hand's hold plays the breath"
-                    );
-                }
+                let sleep_line = sleep_line_now(sleep_line_cache.as_ref(), "a hand's hold");
                 let (cue, basis) = match &sleep_line {
                     Some(line) => {
                         eprintln!(

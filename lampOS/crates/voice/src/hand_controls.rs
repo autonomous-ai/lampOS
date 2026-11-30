@@ -845,6 +845,71 @@ impl HandControls {
         Ok(owner)
     }
 
+    /// A lamp whose primary button is let go `released_after_us` into the
+    /// run after a 3 s hold (#9036): one `controls/state` from Controls,
+    /// queued for the poll at that time, carrying the hold as its retained
+    /// `SoftwareMute`, the hold's wire name.
+    #[cfg(test)]
+    pub(crate) fn with_test_button_hold(
+        clock_id: &str,
+        now_us: u64,
+        released_after_us: u64,
+        record: &Path,
+    ) -> io::Result<Self> {
+        let (sender, input) = mpsc::sync_channel(QUEUE_CAPACITY);
+        let mut owner = Self::from_parts(
+            ControlsOptions {
+                head_touch: true,
+                mute_record: Some(record.to_path_buf()),
+                ..Default::default()
+            },
+            clock_id,
+            MuteRecord::new(clock_id)?,
+            input,
+            Arc::new(Shared::default()),
+            now_us,
+        )?;
+        let released_us = now_us + released_after_us;
+        let stamp = |sequence| lamp_msgs::ClockStamp {
+            clock_id: clock_id.into(),
+            at_us: released_us,
+            sequence,
+        };
+        let state = ControlsState {
+            stamp: stamp(1),
+            session_id: "0123456789abcdef".into(),
+            enabled: true,
+            ready: true,
+            fault: None,
+            buttons: vec![],
+            head_active: false,
+            base_ready: false,
+            base_held_us: None,
+            base_tier: lamp_msgs::HoldTier::None,
+            latest_stop: None,
+            latest_mute: Some(ControlGesture {
+                stamp: stamp(1),
+                session_id: "0123456789abcdef".into(),
+                source: lamp_msgs::ControlSource::Button,
+                name: "primary".into(),
+                gesture: lamp_msgs::Gesture::LongPress,
+                intent: ControlIntent::SoftwareMute,
+                duration_us: 3_000_000,
+                released_us,
+                enabled: true,
+            }),
+            event_sequence: 1,
+            rejected_inputs: 0,
+            privacy: None,
+            no_privacy_slide: false,
+        };
+        owner
+            .scheduled
+            .push((released_us, Input::State(Box::new(state))));
+        owner.scheduler = Some(sender);
+        Ok(owner)
+    }
+
     /// A lamp the person woke from a hand's sleep at `woken_us` (#1362),
     /// as the muted wait leaves it for the conversation the wake opens.
     #[cfg(test)]

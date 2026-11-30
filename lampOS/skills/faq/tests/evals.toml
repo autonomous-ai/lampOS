@@ -74,7 +74,7 @@ holds = ["never ask for a password"]
 [[ask]]
 said = "What does the button do?"
 topic = "controls"
-holds = ["short press stops", "mute", "turn off"]
+holds = ["short press stops", "go to sleep", "turn off"]
 
 [[ask]]
 said = "What happens if I touch your head?"
