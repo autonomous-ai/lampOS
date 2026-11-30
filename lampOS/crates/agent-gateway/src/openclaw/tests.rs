@@ -1207,7 +1207,9 @@ fn the_gateways_retry_refusals_are_a_busy_session() {
         )]
     });
     s.backoff.fails = 3;
-    let sent = s.send(&turn("t-busy-1", "write a packing list")).unwrap_err();
+    let sent = s
+        .send(&turn("t-busy-1", "write a packing list"))
+        .unwrap_err();
     let reset = s.reset().unwrap_err();
     for e in [&sent, &reset] {
         assert!(format!("{e:?}").starts_with("Busy("), "{e:?}");
