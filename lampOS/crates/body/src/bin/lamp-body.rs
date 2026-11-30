@@ -1967,10 +1967,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // What was dropped as it was read, two asks in one step, to be told on
     // `body/gesture` with the step's news.
     let intake_told: std::cell::RefCell<Vec<lamp_body::bus_out::ToldNews>> = Default::default();
-    // Moves refused as they were read (#8999): name, why and whose, told
-    // on `body/gesture` with the step's news. At most the 32 read a step.
-    let refused_told: std::cell::RefCell<Vec<(String, String, lamp_body::body::Told)>> =
-        Default::default();
+    // Moves refused as they were read (#8999): name, why, whose and the
+    // datagram's mark, told on `body/gesture` with the step's news. At most
+    // the 32 read a step.
+    type Refused = (String, String, lamp_body::body::Told, String);
+    let refused_told: std::cell::RefCell<Vec<Refused>> = Default::default();
     let arbitration = arguments.arbitration;
     // Paused by the keeper (`lamp/pause`): it rests and takes nothing new
     // until resumed. Looked at with the moods, once a step.
@@ -2187,6 +2188,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                                     name,
                                     format!("dropped: {why}"),
                                     lamp_body::body::Told { source, by: None },
+                                    lamp_body::moves::mark(sent),
                                 ));
                             }
                         }
@@ -2692,10 +2694,9 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         lamp_body::bus_out::tell_told(&gestures, glimpse.step, bus.as_mut(), arbitration, |line| {
             eprintln!("{line}");
         });
-        for (name, why, told) in refused_told.borrow_mut().drain(..) {
+        for (name, why, told, mark) in refused_told.borrow_mut().drain(..) {
             if let Some(bus) = bus.as_mut() {
-                let dropped = lamp_msgs::GestureState::Dropped;
-                bus.gesture_told(&name, dropped, Some(why.as_str()), told);
+                bus.gesture_refused(&name, &why, told, &mark);
             }
         }
         // A fold's end, and the reads not used so far every five minutes,

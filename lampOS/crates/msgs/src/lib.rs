@@ -2403,6 +2403,11 @@ pub struct BodyGesture {
     /// skill or the conversation, never a hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    /// For a move refused as it was read, its datagram's mark
+    /// (`lamp_body::moves::mark`), so its sender knows which send it was
+    /// (#8999).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
 }
 
 impl BodyGesture {
@@ -4054,6 +4059,7 @@ mod tests {
                     source: None,
                     why: None,
                     by: None,
+                    mark: None,
                 },
                 &format!("{{\"name\":\"nod\",\"state\":\"{word}\"}}"),
             );
@@ -4067,6 +4073,7 @@ mod tests {
                 source: Some("skill:dance".into()),
                 why: Some("dropped: busy, skill".into()),
                 by: Some("skill:stretch-break".into()),
+                mark: None,
             },
             "{\"name\":\"dance_groove\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
              \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\"}",

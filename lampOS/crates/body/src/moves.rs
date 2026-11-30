@@ -378,6 +378,18 @@ pub const MOST_REPLACED: usize = 64;
 /// by it, the newest of that name sent.
 pub const REFUSED: &str = "a move this body cannot play";
 
+/// A datagram's mark, told with its refusal on `body/gesture` (`mark`) so
+/// its sender knows which of its sends of that name was refused, not only
+/// the name (Reviewer-three's P2 on #9044): FNV-1a over its bytes, as hex.
+pub fn mark(datagram: &[u8]) -> String {
+    let hash = datagram
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{hash:016x}")
+}
+
 /// Moves a skill sent whole on the mood socket, one a name: the same move
 /// sent again plays what was kept, and a changed one of the same name (a
 /// skill edited and reloaded) takes its place, at most [`MOST_REPLACED`]
@@ -696,6 +708,15 @@ mod tests {
     /// Twelve's P1 on #8983: with the switch on and no map (every product lamp until its file ships) an app's far move (a yaw
     /// sway of 600) is refused at the door and as it is taken, with the reach in the words, as before the switch; with the map
     /// in place it is let through to the body, which judges it against its hardware and map as it begins.
+    /// A refusal's mark is FNV-1a 64 of the datagram's bytes (#8999): the
+    /// published vectors, so lamp-control and a kit's own hash agree.
+    #[test]
+    fn a_datagrams_mark_is_its_fnv_1a_hash() {
+        assert_eq!(mark(b""), "cbf29ce484222325");
+        assert_eq!(mark(b"a"), "af63dc4c8601ec8c");
+        assert_eq!(mark(b"foobar"), "85944171f73967e8");
+    }
+
     #[test]
     fn with_the_switch_and_no_map_a_far_move_is_refused_at_the_door_and_as_it_is_taken() {
         let mut frames = vec![[0i16; 5]];

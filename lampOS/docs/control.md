@@ -720,7 +720,12 @@ The product body runs without `--arbitration`, so `body/gesture` names no
 asker: a motion is matched by its name (as asked, `control` for a `move`,
 the scaled feeling's for an `express`), oldest first. A skill's same
 gesture begun in the same 10 s could be taken for the computer's; the body
-plays one at a time, so at most one of the two is told wrong. A computer
+plays one at a time, so at most one of the two is told wrong. A move the
+body refused as it read it is told by its datagram's `mark` instead
+([body.md](body.md)): the door keeps each motion's mark as it sends it, so of
+two `control` moves sent, the refused one is told `dropped`, whichever was
+sent first; one taken for begun gives its `began` to the oldest of its name
+still waiting. A refusal of a mark the door never sent tells nothing. A computer
 that goes is told nothing more; at most 32 motions wait across every
 computer, past which the oldest is told as never begun. Without the body's
 word (no `--bus-root`, or no `--mood-socket`), `motion_done` isn't said, no
