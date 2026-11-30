@@ -1275,6 +1275,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             );
         }
         let root = config.root.clone();
+        let records = records.clone();
         let socket = tasks_app_socket.clone();
         let one_path = openclaw
             .map(|(_, shown)| shown)
@@ -1295,6 +1296,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     if let Ok(_look) = gateway_lock.try_lock() {
                         keeper.look(
                             &root,
+                            &records,
                             &mut systemd,
                             openclaw::said_default(&socket),
                             &mut lamp_update::install::output_of,
