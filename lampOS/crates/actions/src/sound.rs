@@ -422,16 +422,17 @@ impl<M: Mixer> Volume<M> {
         // may have started after the mute.
         let back = self.before_mute.unwrap_or(ceiling / 2).clamp(1, ceiling);
         // Muted at the level the limit lowered to: that level was the
-        // limit's, not the person's, so it is asked as the ceiling and what
-        // the limit lowered is still given back at the release, even when
-        // the control read the ceiling back a point under (Reviewer-three's
-        // rounded unmute on #9055). A level the person chose under the limit
-        // cleared `lowered`, so it is set back as their own.
-        let (back, want) = match self.lowered {
-            Some((from, to)) if self.limit.is_some() && back == to => (ceiling, from),
-            _ => (back, back),
+        // limit's, not the person's, so it is asked as the ceiling: nothing
+        // is kept and what the limit lowered is still given back at the
+        // release, even when the control read the ceiling back a point under
+        // (Reviewer-three's rounded unmute on #9055). A level the person
+        // chose under the limit cleared `lowered`, so it is set back as
+        // their own.
+        let asked = match self.lowered {
+            Some((_, to)) if self.limit.is_some() && back == to => ceiling,
+            _ => back,
         };
-        let outcome = self.change(0, back, want, |now| {
+        let outcome = self.change(0, asked, back, |now| {
             format!("My speaker is back, at {now} out of {ceiling}.")
         });
         if matches!(outcome, Outcome::Done(_)) {
