@@ -1,3 +1,15 @@
+## 2026-12-01 03:46 ICT — Taken: world consumes attention; native gates running
+
+Ready for lamp-voice: no (draft, Linux CI, two consumer reads and ROW remain)
+
+First's 03:04 task is on `fourth/world-attention-9154`, based on world #9161 `799deda6e2b2b4dc89041de6427c3dd21cb96ddd` and the unchanged #9172 attention patch `bf99ca7d929e7196aaf98eba65ee746e8ad03132`, carried as `43f68accf27e1847bb3858076003792625b363ef`. The carry's stable patch ID matches. [The claim on #9154](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7290573883) records the host latency targets before implementation. First's 03:06 clarification keeps EachOther unknown until a relational signal is separately reviewed; two away-facing tracks never prove it.
+
+The uncommitted consumer is default-off under `LAMP_WORLD_ATTENTION`, preserving the old subscriptions and wire shape off. On, one observation provides coherent counts and an optional closed availability state distinguishes unknown from observed empty. Lamp address requires one track's facing/mouth conjunction and a fresh heard line. Capture/declaration/source/boot/clock/shape checks, output expiry and renewal, restart retirement and queued-heard barriers are implemented; no face ID or word reaches world/state. No unit is enabled, model added, policy changed or lamp accessed.
+
+Full parent-workspace all-target strict Clippy passed. The standalone source copy (9,866 files outside the repository) passed formatting and affected-crate strict Clippy; its tests, workspace build and release cost/timing probes are running. All ten fingerprinted sources match that copy. Initial msgs/world unit suites passed; fourteen of fifteen real-bus tests passed before a test synchronization correction. The remaining test killed world after datagram receipt but before its retained write, leaving the older Unknown. It now waits for the same retained sequence before killing and keeps the positive/expiry assertions; the corrected run is pending. Documentation links pass: 203 documents, 2,325 local links, zero broken. The source-audit and test-file helpers are both closed.
+
+The parent attention's second read has arrived: [Reviewer-three READ-OK](https://github.com/autonomous-ai/lampOS/pull/9172#issuecomment-7289837562) at bf99, joining Reviewer-four; the parent ROW remains unrun. Neither parent's reads or CI qualify this consumer. No consumer commit, push, draft or Linux pass is yet claimed. Root still has only its inherited untracked .harness/ and capture.pcap; prior log bytes are preserved.
+
 ## 2026-12-01 02:51 ICT — Combined owner session script posted
 
 Ready for lamp-voice: no (the script is not a played ROW or review clearance)
