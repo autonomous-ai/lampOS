@@ -17,7 +17,6 @@ export const COVERAGE_EXCEPTIONS = [
   { kind: 'op', name: 'app.remove', reason: `${YET} (lamp.removeApp takes off a pushed app; none without app.push)` },
   { kind: 'event', name: 'person.stood_up', reason: 'lamp-sim has no verb for a person standing up yet' },
   { kind: 'event', name: 'name.heard', reason: 'lamp-sim has no name.heard verb yet (L1 plans a canned one)' },
-  { kind: 'event', name: 'button', reason: 'lamp-sim has no button verb' },
   { kind: 'event', name: 'lamp.changed', reason: "comes with the lamp's own life (talking, paused, private, asleep, lease), not reliably with any one button: seen on 75c9 with a turn start once, not the next time" },
   { kind: 'event', name: 'body.state', reason: 'drawn by the twin itself, not logged (twelve a second)' },
   { kind: 'event', name: 'time', reason: 'noise: not logged, and nothing a button makes' },
