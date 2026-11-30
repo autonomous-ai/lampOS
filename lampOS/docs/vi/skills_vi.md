@@ -6296,9 +6296,9 @@ câu của đèn chiếm đèn ngay sau cuộc trò chuyện của một ngườ
 cuộc trò chuyện ở đó. Độ ưu tiên 8 (lời nhắc, câu của Smoky air, lời đồng ý
 của một lần chạy được hỏi bằng lời) và những gì người đã hỏi (câu trả lời
 của agent, câu trả lời của một lần chạy) vẫn được bắt đầu như trước: lần giữ
-không thêm gì cho chúng, cũng như cho lượt nói của người. Trên lamp-74ff ngày 26/11, sau 20
-lượt của một trò chơi, câu của kỹ năng Stuffy air đến vào một quãng nghỉ,
-29 s sau câu cuối của người.
+không thêm gì cho chúng, cũng như cho lượt nói của người. Trên lamp-74ff
+ngày 26/11, sau 20 lượt của một trò chơi, câu của kỹ năng Stuffy air đến vào
+một quãng nghỉ, 29 s sau câu cuối của người.
 
 Một câu bị giữ vẫn chờ và không được báo gì, như một câu đang chờ khoảng yên
 lặng: nó được `begun` khi hết phút, hoặc `expired` ở `expires` của chính nó,
@@ -6314,6 +6314,13 @@ cạnh, và qua vòng lặp của giọng nói
 `the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`. Chi
 tiết ở [skills.md](../skills.md), "A say's priority, the voice's turns, and
 sleep".
+
+Cùng công tắc này, khi `LAMP_AIR_FACTS=on` bên cạnh nó, cho câu riêng của kỹ
+năng Stuffy air được nói trọn được tính là ghi chú về không khí đã báo cho
+mô hình, trong ba giờ ([air.md](../air.md), `Control::AirSaid`); chỉ với
+`LAMP_AIR_FACTS`, như trên đèn sản phẩm hiện nay, câu đó không được tính gì,
+như trước. Vì vậy không gì của #8773 thay đổi trên đèn sản phẩm cho tới khi
+`LAMP_SKILL_SAY_WAITS` được bật.
 
 ## Khi nào màn trình diễn đèn dừng (`do.show`, #5744)
 
