@@ -2824,6 +2824,76 @@ fn a_hermes_lamp_with_leftovers_and_an_unloaded_gateway_installs_openclaw() {
     }
 }
 
+/// The first install after a switch from Hermes that fails at the gateway
+/// start (#9007, #9077): the cutover rolls back, and the restore's
+/// `reset-failed` of the never-loaded gateway gets "Unit … not loaded.",
+/// which is nothing to reset. The restore completes: the earlier tree is
+/// back, no staging tree is kept, the old gateway starts, and the error
+/// is the start failure, not the reset.
+#[test]
+fn a_rollback_whose_gateway_reset_finds_the_unit_not_loaded_still_restores_the_old_tree() {
+    let lamp = earlier_openclaw();
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    runs.running.set(false); // Hermes's lamp: OpenClaw's gateway is down.
+    let mut inner = runs.runner();
+    let mut restore_resets = 0;
+    let mut run = |argv: &[String]| {
+        let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+        if candidate && gateway_job(argv, "start") {
+            return Err("start job failed".into());
+        }
+        if gateway_job(argv, "reset-failed") {
+            restore_resets += usize::from(!candidate);
+            return Err(format!(
+                "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+            ));
+        }
+        inner(argv)
+    };
+    let mut lines = Vec::new();
+    let said = install_said(
+        lamp.root(),
+        &lamp.records(),
+        &mut run,
+        &mut || 40,
+        &mut |line: &str| lines.push(line.to_owned()),
+        &kit(),
+        &mut || said_is("openclaw"),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(restore_resets > 0, "{lines:#?}");
+    assert_eq!(said.install, "failed", "{lines:#?}");
+    assert_eq!(said.error.as_deref(), Some("gateway"), "{lines:#?}");
+    let why = lines
+        .iter()
+        .filter(|line| line.starts_with("OpenClaw is not installed: "))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        why,
+        [&format!(
+            "OpenClaw is not installed: systemctl start {UNIT}: start job failed"
+        )],
+        "{lines:#?}"
+    );
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains("reset-failed") || line.contains("recovery incomplete")),
+        "{lines:#?}"
+    );
+    check_earlier_tree(&lamp);
+    assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+    assert_eq!(
+        gateway_starts(&runs),
+        [format!("systemctl start {UNIT}")],
+        "{lines:#?}"
+    );
+}
+
 #[test]
 fn an_unknown_selection_leaves_an_already_down_previous_gateway_down() {
     for state in ["inactive", "failed"] {
