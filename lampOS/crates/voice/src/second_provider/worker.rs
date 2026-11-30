@@ -4848,7 +4848,13 @@ pub fn serve(
     }
     // The next line's speech to text kept connected (#1712), and the first
     // line's opened before it (#2135).
-    if std::env::var(crate::second_provider::STT_WARM_ENVIRONMENT)
+    let stt_after_call = crate::second_provider::stt_after_call_on(route.only_voice);
+    if stt_after_call {
+        eprintln!(
+            "lamp-voice second: microphone audio waits locally for a call or follow-up before speech to text (LAMP_SECOND_STT_AFTER_CALL)"
+        );
+        engine = engine.transcribing_after_call();
+    } else if std::env::var(crate::second_provider::STT_WARM_ENVIRONMENT)
         .ok()
         .as_deref()
         == Some("on")
@@ -5654,6 +5660,58 @@ pub fn serve(
             files.bus_root.as_deref(),
             Some((another_voice_tracked.clone(), another_voice.clone())),
         ));
+    }
+    if files.attention || stt_after_call {
+        // lamp-name's hearings, read on a subscriber of their own: a short
+        // sound heard as the name at its bar is judged as a line (#7891),
+        // and with `LAMP_NAME_WORDLESS_BAR` a wordless call is weighed.
+        let hearings = match files
+            .bus_root
+            .as_deref()
+            .map(crate::second_provider::wordless_call::Hearings::on)
+        {
+            Some(Ok(hearings)) => Ok(Arc::new(hearings)),
+            Some(Err(why)) => Err(format!("cannot be taken from the bus: {why}")),
+            None => Err("have no bus to be read from".to_owned()),
+        };
+        match &hearings {
+            Ok(hearings) => {
+                let hearings = Arc::clone(hearings);
+                engine = engine
+                    .knowing_the_name_in_a_line(Arc::new(move |window| hearings.best(window)));
+            }
+            Err(why) => eprintln!(
+                "lamp-voice second: a short sound is held as before, whatever lamp-name heard in it: lamp-name's hearings {why} (#7891)"
+            ),
+        }
+        // Under `LAMP_NAME_FACE_OR_WORDS`, a line that was only the lamp's
+        // name with no words back is judged by its own empty words (#8114).
+        if files.attention && crate::second_look::face_or_words_on() {
+            engine = engine.judging_a_wordless_call_by_its_words();
+        }
+        // A line that was only the lamp's name, with no words back, is a
+        // call only on a sure hearing (`LAMP_NAME_WORDLESS_BAR`, #5385).
+        if files.attention
+            && crate::second_provider::wordless_call::on(
+                std::env::var(crate::second_provider::wordless_call::ENVIRONMENT)
+                    .ok()
+                    .as_deref(),
+            )
+        {
+            match hearings {
+                Ok(hearings) => {
+                    eprintln!(
+                        "lamp-voice second: a line that is only the lamp's name, with no words back, is answered as a call only when lamp-name heard it at {} or more (LAMP_NAME_WORDLESS_BAR)",
+                        crate::second_provider::wordless_call::BAR
+                    );
+                    engine = engine
+                        .holding_a_wordless_call(Arc::new(move |window| hearings.best(window)));
+                }
+                Err(why) => eprintln!(
+                    "lamp-voice second: a wordless call is answered as before: lamp-name's hearings {why} (LAMP_NAME_WORDLESS_BAR)"
+                ),
+            }
+        }
     }
     // The rule's own, for `voice/remarked` below (#4175).
     let mut remarked_by: Option<Arc<Mutex<Heeding>>> = None;
@@ -6679,54 +6737,6 @@ pub fn serve(
                 eprintln!(
                     "lamp-voice second: a first word like the lamp's name is never taken as it: no bus to read lamp-name's near hearings from (LAMP_NAME_NEAR)"
                 );
-            }
-        }
-        // lamp-name's hearings, read on a subscriber of their own: a short
-        // sound heard as the name at its bar is judged as a line (#7891),
-        // and with `LAMP_NAME_WORDLESS_BAR` a wordless call is weighed.
-        let hearings = match files
-            .bus_root
-            .as_deref()
-            .map(crate::second_provider::wordless_call::Hearings::on)
-        {
-            Some(Ok(hearings)) => Ok(Arc::new(hearings)),
-            Some(Err(why)) => Err(format!("cannot be taken from the bus: {why}")),
-            None => Err("have no bus to be read from".to_owned()),
-        };
-        match &hearings {
-            Ok(hearings) => {
-                let hearings = Arc::clone(hearings);
-                engine = engine
-                    .knowing_the_name_in_a_line(Arc::new(move |window| hearings.best(window)));
-            }
-            Err(why) => eprintln!(
-                "lamp-voice second: a short sound is held as before, whatever lamp-name heard in it: lamp-name's hearings {why} (#7891)"
-            ),
-        }
-        // Under `LAMP_NAME_FACE_OR_WORDS`, a line that was only the lamp's
-        // name with no words back is judged by its own empty words (#8114).
-        if crate::second_look::face_or_words_on() {
-            engine = engine.judging_a_wordless_call_by_its_words();
-        }
-        // A line that was only the lamp's name, with no words back, is a
-        // call only on a sure hearing (`LAMP_NAME_WORDLESS_BAR`, #5385).
-        if crate::second_provider::wordless_call::on(
-            std::env::var(crate::second_provider::wordless_call::ENVIRONMENT)
-                .ok()
-                .as_deref(),
-        ) {
-            match hearings {
-                Ok(hearings) => {
-                    eprintln!(
-                        "lamp-voice second: a line that is only the lamp's name, with no words back, is answered as a call only when lamp-name heard it at {} or more (LAMP_NAME_WORDLESS_BAR)",
-                        crate::second_provider::wordless_call::BAR
-                    );
-                    engine = engine
-                        .holding_a_wordless_call(Arc::new(move |window| hearings.best(window)));
-                }
-                Err(why) => eprintln!(
-                    "lamp-voice second: a wordless call is answered as before: lamp-name's hearings {why} (LAMP_NAME_WORDLESS_BAR)"
-                ),
             }
         }
         // In a busy room, a line going on waits for the Policy (#1522), as

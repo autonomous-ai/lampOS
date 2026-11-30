@@ -3,7 +3,10 @@
 //! `hal/drivers/voice/stt/{deepgram,autonomous}.py` do with `nova-3-general`.
 use super::{CONNECT, Error, Result, openai_base, tls};
 use crate::second_config::{SecondConfig, Stt};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{
+    SinkExt, StreamExt,
+    future::{BoxFuture, Either},
+};
 use serde::Deserialize;
 use std::{
     sync::{
@@ -566,6 +569,8 @@ enum Outgoing {
 pub struct SttStream {
     /// `None` once finishing: the task then sends `CloseStream`.
     audio: Option<mpsc::Sender<Outgoing>>,
+    /// An admitted line installs its withdrawal before it queues any PCM.
+    stop_on: Option<tokio::sync::oneshot::Sender<BoxFuture<'static, ()>>>,
     /// The words, and the account of the end of the line once it came.
     task: JoinHandle<Result<(String, Option<String>)>>,
     /// When the first words came back, interim or final (#828).
@@ -729,8 +734,8 @@ impl SttStream {
             ..Replies::default()
         });
         let quiet_end = Arc::new(AtomicBool::new(false));
-        let task = if on_flux {
-            tokio::spawn(flux::run(
+        let transport = if on_flux {
+            Either::Left(flux::run(
                 socket,
                 queued,
                 Arc::clone(&words_at),
@@ -739,7 +744,7 @@ impl SttStream {
                 final_of,
             ))
         } else {
-            tokio::spawn(run(
+            Either::Right(run(
                 socket,
                 queued,
                 Arc::clone(&words_at),
@@ -749,8 +754,24 @@ impl SttStream {
                 final_of,
             ))
         };
+        let (stop_on, installed) = tokio::sync::oneshot::channel::<BoxFuture<'static, ()>>();
+        let task = tokio::spawn(async move {
+            // Withdrawal cancels the writer itself, including a pending socket
+            // write or Finalize. Dropping only the sender would drain queued PCM.
+            tokio::select! {
+                biased;
+                _ = async {
+                    match installed.await {
+                        Ok(revoked) => revoked.await,
+                        Err(_) => std::future::pending().await,
+                    }
+                } => Err(Error::Transport("speech-to-text line withdrawn")),
+                result = transport => result,
+            }
+        });
         Self {
             audio: Some(audio),
+            stop_on: Some(stop_on),
             task,
             words_at,
             words: Some(words),
@@ -803,11 +824,34 @@ impl SttStream {
         self.audio.as_ref().is_some_and(|audio| !audio.is_closed()) && !self.task.is_finished()
     }
 
+    pub(in crate::second_provider) fn stop_when(&mut self, revoked: BoxFuture<'static, ()>) {
+        if let Some(install) = self.stop_on.take() {
+            let _ = install.send(revoked);
+        }
+    }
+
     /// Queue 16 kHz mono samples. Fails when the socket has gone or the
     /// queue is full (the service stopped reading); nothing waits.
     pub fn send(&self, samples: &[i16]) -> Result<()> {
         let bytes = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
         self.queue(Outgoing::Audio(bytes))?;
+        self.queued_samples
+            .fetch_add(samples.len() as u64, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Keep each admitted block, including capture arriving during replay,
+    /// in order through a bounded wait for queue capacity.
+    pub async fn send_buffered(&mut self, samples: &[i16]) -> Result<()> {
+        let audio = self
+            .audio
+            .as_ref()
+            .ok_or(Error::Transport("speech-to-text stream"))?;
+        let bytes = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        tokio::time::timeout(FINISH, audio.send(Outgoing::Audio(bytes)))
+            .await
+            .map_err(|_| Error::Timeout("speech-to-text backlog"))?
+            .map_err(|_| Error::Transport("speech-to-text stream"))?;
         self.queued_samples
             .fetch_add(samples.len() as u64, Ordering::Relaxed);
         Ok(())
@@ -3178,6 +3222,35 @@ mod tests {
             }
             server.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn buffered_stt_prefix_crosses_a_full_socket_queue_in_capture_order() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        let (near, far) = tokio::io::duplex(2048);
+        let server = tokio::spawn(async move {
+            let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+            for index in 0..QUEUE + 32 {
+                let Message::Binary(bytes) = socket.next().await.unwrap().unwrap() else {
+                    panic!("expected microphone PCM for block {index}");
+                };
+                let sample = (4000 + index as i16).to_le_bytes();
+                assert_eq!(bytes.len(), lamp_audio::CAPTURE_SAMPLES * 2);
+                assert!(bytes.chunks_exact(2).all(|value| value == sample));
+            }
+        });
+        let mut stream =
+            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+        for index in 0..QUEUE + 32 {
+            stream
+                .send_buffered(&[4000 + index as i16; lamp_audio::CAPTURE_SAMPLES])
+                .await
+                .unwrap();
+        }
+        tokio::time::timeout(Duration::from_secs(3), server)
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     /// A local plain websocket server stands in for Deepgram.

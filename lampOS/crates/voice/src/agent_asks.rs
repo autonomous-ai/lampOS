@@ -130,6 +130,7 @@ static TASKS: OnceLock<PathBuf> = OnceLock::new();
 static ASKING: AtomicBool = AtomicBool::new(false);
 /// Bumped by [`forget`]: an answer of an older ask is never told.
 static GENERATION: OnceLock<Arc<AtomicU64>> = OnceLock::new();
+static FORGOT: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 #[cfg(test)]
 thread_local! {
@@ -168,6 +169,17 @@ impl Since {
     /// Whether a forget or a stop came since.
     pub fn forgotten(&self) -> bool {
         self.forgets.load(Ordering::Acquire) != self.at
+    }
+
+    /// Wake a pending operation even when it gets no more input.
+    pub(crate) async fn until_forgotten(&self) {
+        loop {
+            let change = FORGOT.notified();
+            if self.forgotten() {
+                return;
+            }
+            change.await;
+        }
     }
 }
 
@@ -439,6 +451,7 @@ pub(crate) static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// (`second_provider`, `LAMP_SPOKEN_STOP_ENDS`).
 pub fn forget() {
     generations().fetch_add(1, Ordering::AcqRel);
+    FORGOT.notify_waiters();
 }
 
 /// How many forgets so far: tests only.

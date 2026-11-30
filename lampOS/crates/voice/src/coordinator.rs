@@ -6960,6 +6960,7 @@ fn conversation_with_gate_inner(
     // for it to judge (a line with no words is never answered there), and no
     // busy room holds the floor.
     let simple_call = crate::second_provider::simple_call_on();
+    let stt_after_call = crate::second_provider::stt_after_call_on(rig.provider.role == "second");
     // A new sound waits while an answer is awaited unheard
     // (`LAMP_WAIT_KEEPS_ANSWER=on`, #1123), and the candidate it was last
     // recorded for, so that the record says so once. With `words`, its
@@ -8685,6 +8686,17 @@ fn conversation_with_gate_inner(
             .and_then(|seen| seen.head_tap_at_us.zip(seen.head_tap_began_us));
         if let Some((at_us, _)) = head_tap {
             tapped_us = Some(at_us);
+            if stt_after_call
+                && let Some(current) = reply.as_ref().filter(|current| current.takes_marks())
+                && let Some((request, began)) = line_began
+                && current.owner.turn() == request
+                && began <= at_us
+            {
+                provider_queue.push_back(ProviderInput::TurnOpened {
+                    request,
+                    privacy_generation: snapshot.microphone_generation(),
+                });
+            }
         }
         // A hand on the head now, and how long (#1362).
         let head_held = observation.as_ref().and_then(|seen| seen.head_held);
@@ -11808,7 +11820,15 @@ fn conversation_with_gate_inner(
                         person_line = Some((request, at_us));
                         let opened = control_turns.admitted(request, at_us);
                         quiet_line.began(request, at_us, opened);
-                        if opened {
+                        // The gated second worker needs the same explicit tap before
+                        // transcription. The coordinator owns the hardware tap receipt.
+                        let tapped = stt_after_call
+                            && tapped_us.is_some_and(|tap| {
+                                tap <= at_us
+                                    && trigger_us.saturating_sub(tap)
+                                        <= crate::attention::TAPPED_BEFORE_US
+                            });
+                        if opened || tapped {
                             provider_queue.push_back(ProviderInput::TurnOpened {
                                 request,
                                 privacy_generation: snapshot.microphone_generation(),
