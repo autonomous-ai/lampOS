@@ -1723,9 +1723,10 @@ fn a_failed_install_takes_the_entry_points_out() {
 }
 
 /// A Hermes of another commit in its folder (an older build's pin, or one
-/// on a branch): moved aside whole before the install and removed once the
-/// new one runs. A failed install keeps it aside; a later try with one
-/// aside already removes the other instead of moving it there.
+/// on a branch): the new one is staged beside it, swapped in once it runs,
+/// and the old one, moved aside by the swap, removed. A failed try leaves
+/// the old one in its folder with its entry points and takes the staging
+/// folder out; a leftover `.old` from before is removed at the next try.
 #[test]
 fn another_hermes_is_moved_aside_then_removed_once_the_new_one_runs() {
     let lamp = Lamp::new();
@@ -1734,7 +1735,7 @@ fn another_hermes_is_moved_aside_then_removed_once_the_new_one_runs() {
     fs::write(lamp.at(WRAPPER), "#!/bin/sh\nexec old\n").unwrap();
     assert!(!present(lamp.root(), OFF));
     lamp.ask();
-    // First a failed try: the old one stays aside.
+    // First a failed try: the old one stays in its folder.
     let runs = Runs {
         failing: Some("python-deps"),
         stage: Err("bash: exit status 1".into()),
@@ -1745,17 +1746,19 @@ fn another_hermes_is_moved_aside_then_removed_once_the_new_one_runs() {
         Some("installer")
     );
     assert_eq!(
-        fs::read_to_string(lamp.at(&format!("{ASIDE}/.hermes/config.yaml"))).unwrap(),
+        fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/config.yaml"))).unwrap(),
         "old: 1\n"
     );
-    assert!(lamp.entry_points().is_empty(), "the old wrapper is out");
-    // An other one again in the folder, with one aside: this one removed.
-    lamp.hermes_at(OTHER);
+    assert!(!lamp.at(STAGED).exists() && !lamp.at(ASIDE).exists());
+    assert_eq!(lamp.entry_points(), [WRAPPER], "the old wrapper stays");
+    // A leftover aside from an earlier build: removed, then the new one in.
+    put_hermes_in(lamp.root(), ASIDE, OTHER);
     lamp.ask();
     let runs = Runs::new(&lamp);
     let said = install(&lamp, &runs, 6).unwrap();
     assert_eq!(said.install, "installed", "{said:?}");
     assert!(!lamp.at(ASIDE).exists(), "removed once the new one runs");
+    assert!(!lamp.at(STAGED).exists());
     assert_eq!(head(lamp.root()).as_deref(), Some(COMMIT));
     assert!(present(lamp.root(), OFF));
     let lines = runs.lines();
@@ -1815,8 +1818,11 @@ fn a_running_gateway_is_stopped_before_a_pin_bump_and_started_after() {
     );
     let lines = runs.lines();
     let at = |what: &str| lines.iter().position(|line| line.contains(what)).unwrap();
-    assert!(at("systemctl stop") < at(&format!("install -d -o {USER}")));
-    assert!(at(&format!("systemctl start {unit}")) > at(" --version"));
+    assert!(
+        at("systemctl stop") > at(" --version"),
+        "after the staged run"
+    );
+    assert!(at(&format!("systemctl start {unit}")) > at("systemctl stop"));
 }
 
 /// A gateway that isn't running, and a pin bump: never stopped, never
@@ -1916,27 +1922,26 @@ fn a_staging_failure_stops_nothing_and_removes_the_staging_folder() {
     );
 }
 
-/// A running gateway, a pin bump, and an install that fails: the Hermes
-/// that ran is put back in its folder whole, its entry points kept with
-/// it, and the gateway started again, so the lamp's agent comes back.
+/// A running gateway, a pin bump, and an install that fails after the
+/// swap (its namespace script not written): the Hermes that ran is put back
+/// in its folder whole, its entry points kept with it, and the gateway
+/// started again, so the lamp's agent comes back.
 #[test]
 fn a_failed_pin_bump_puts_the_old_hermes_back_and_starts_the_gateway() {
     let lamp = Lamp::new();
     lamp.hermes_at(OTHER);
     fs::write(lamp.at(&format!("{HERMES_HOME}/config.yaml")), "old: 1\n").unwrap();
     fs::write(lamp.at(WRAPPER), "#!/bin/sh\nexec old\n").unwrap();
-    fs::write(lamp.at(NS), "#!/bin/sh\nexec old ns\n").unwrap();
+    fs::remove_dir(lamp.at("/usr/local/lib/lampos")).unwrap();
     gateway_enabled(&lamp);
     lamp.ask();
     let runs = Runs {
         gateway: "active",
-        failing: Some("python-deps"),
-        stage: Err("bash: exit status 1".into()),
         ..Runs::new(&lamp)
     };
     assert_eq!(
         install(&lamp, &runs, 5).unwrap().error.as_deref(),
-        Some("installer")
+        Some("entry")
     );
     assert_eq!(
         head(lamp.root()).as_deref(),
@@ -1947,12 +1952,8 @@ fn a_failed_pin_bump_puts_the_old_hermes_back_and_starts_the_gateway() {
         fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/config.yaml"))).unwrap(),
         "old: 1\n"
     );
-    assert!(!lamp.at(ASIDE).exists());
-    assert_eq!(
-        lamp.entry_points(),
-        [WRAPPER, NS],
-        "kept with the old Hermes"
-    );
+    assert!(!lamp.at(ASIDE).exists() && !lamp.at(STAGED).exists());
+    assert_eq!(lamp.entry_points(), [WRAPPER], "kept with the old Hermes");
     let unit = crate::hermes_gateway::UNIT;
     assert_eq!(
         gateway_lines(&runs),
