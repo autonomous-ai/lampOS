@@ -3940,6 +3940,20 @@ gone ([switches.md](switches.md)). What happens:
      is a real grant the person hears, never added for the model. Grants
      written inline or dotted, or `topics` over several lines, are given
      back as they came, and the check says why.
+   - **Its reminder's repeat is granted** (#9052, lamp-9adf, 30 Nov: the
+     onboarding walk's "remind me to drink water every 30 minutes"
+     refused on "repeat_reminder is not in [permissions] actions", and
+     the loosening then left the reminder step out, so the skill no
+     longer did what was asked). `made_skill::action_granted`, after
+     `topic_granted`, puts `repeat_reminder` in `[permissions] actions`
+     when a `[[do]]` step is `remind = { every = ... }` and the model left
+     it out (`made_skill::MADE_ACTIONS`, the one remind step the brief
+     teaches): last in a one-line `actions`, as a line of its own in
+     `[permissions]`, or as a `[permissions]` table before the first
+     table. The step makes that call whatever the grant says, and the
+     said-back line names it. A one-off (`in`, `at`) or any other call is
+     never added: the check refuses it, and loosened, the step is left out
+     and the said-back line says "Left out: ...".
    - **What can't apply is taken out** (lamp-74ff, 11 Nov 09:48-09:50:
      "nod when I stand up", asked from the app, failed all three repairs
      twice: `speak = true` with nothing said, a `for` on its
@@ -6916,13 +6930,31 @@ the same code for both writers.
 
 - **The order.** DeepSeek writes first. With an agent on the lamp (the
   tasks part's `lamp` target, read with `{"op":"targets"}` before DeepSeek
-  is asked, one local read each make), DeepSeek gets one try and no
-  repairs. If that one answer isn't kept (the tidies, the check, the
-  say-back, a `cannot:` of its own, or no answer at all), it goes to the
-  agent at once, with the same system prompt and request, and the agent
-  gets the repairs (up to 3, `MOST_REPAIRS`). Its answers go through the
+  is asked, one local read each make), a DeepSeek draft the check refused
+  gets 2 repairs fed the check's lines first
+  (`make_skill_local::REPAIRS_BEFORE_AGENT`, #9052: a repair takes
+  seconds, the agent's make a minute or more; before, DeepSeek got none,
+  and a draft refused on its missing trigger went to the agent at once).
+  If its answer still isn't kept (the tidies, the check, the say-back, a
+  `cannot:` of its own, or no answer at all), it goes to the agent, with
+  the same system prompt and request, and the agent gets its own repairs
+  (up to 3, `MOST_REPAIRS`). Its answers go through the
   very same checks. With no agent on the lamp, DeepSeek keeps its 3
   repairs and its failure stands, as today.
+- **A Hermes with no AI provider is never handed a make** (#9052,
+  lamp-9adf, 30 Nov, right after a factory reset: every hand-over ended
+  `run_failed`, "Hermes is not connected to any AI provider yet"). A reset
+  cuts Hermes's `config.yaml` to lamp-update's install-time lines, and
+  lamp-tasks merges the lamp's provider back in at its start only once
+  lamp-cloud's forwarder token is there. `Agent::takes` reads
+  `/var/lib/lampos-hermes/.hermes/config.yaml`
+  (`make_skill_agent::HERMES_SETTINGS`, one small local read each make):
+  with no `model:` block, or one with no `provider:` value
+  (`make_skill_agent::names_no_provider`), the journal says "the lamp's
+  agent is Hermes, with no AI provider in its settings yet: not handed
+  over, DeepSeek makes it alone", and DeepSeek makes it with its 3
+  repairs, as with no agent. A file not there or not read is not known:
+  handed over as before.
 - **A make that asks for a linked service goes straight to the agent**
   (the owner's ask, 13 Nov; #6797). With `LAMP_AGENT_SERVICES=on` and a
   made skill's code on (`LAMP_MADE_SCRIPTS=on`, so the making model is told
@@ -7687,9 +7719,8 @@ the same code for both writers.
   past 30 s got none), and its write is bounded by what is left.
   No answer from it in its time (10 minutes with the guide, 90 s
   without), an error, or its first answer not given: the
-  make is not made, and what is said is DeepSeek's one answer's failure,
-  which had no repairs (with an agent on the lamp DeepSeek gets none), so
-  this is not today's failure after 3 repairs. A make can go on up to
+  make is not made, and what is said is DeepSeek's answer's failure after
+  its 2 repairs (`REPAIRS_BEFORE_AGENT`), not today's failure after 3. A make can go on up to
   12 minutes 30 s (DeepSeek's 120 s and the agent's 10 minutes 30 s),
   which the second route's wait for a make's line follows
   (`make_skill_local::longest_make`).
@@ -7765,7 +7796,7 @@ the same code for both writers.
   send, which the agent makes with its lamp-services tools", "DeepSeek
   failed: handed to the agent (Hermes)", "made by the agent (Hermes)", "the agent's (Hermes)
   wasn't kept", "the agent (Hermes) made none (no answer within 90 s):
-  DeepSeek's one answer, given no repairs, stands as not made", "DeepSeek's
+  DeepSeek's answer, after its repairs, stands as not made", "DeepSeek's
   cannot is one the brief asks for: not handed to the agent", "no agent on
   the lamp: DeepSeek makes it alone"; an agent's repair says "by the
   agent". For the app's MAKE IT, a make the agent didn't take says "...:
@@ -7787,7 +7818,7 @@ the same code for both writers.
   unit's own process, so the unit's `LAMP_MAKE_SKILL_AGENT` (when it is
   set) and `LAMP_TASKS_DIR` reach it with no worker allow-list, and lamp-tasks
   takes its line, as it takes only `lamp-voice.service`'s run as root.
-  The same order (DeepSeek's one try, then Hermes), the same checks, the
+  The same order (DeepSeek's draft and its 2 repairs, then Hermes), the same checks, the
   same repairs, bounds and `"guide":true` with `LAMP_MAKE_AGENT_GUIDE`.
   No waiting line is said: the app shows the ask as `making`. A kept
   skill goes on at once as every MAKE IT does (one with code of its own as
@@ -7802,7 +7833,7 @@ the same code for both writers.
   (`Agent::repairs_if_untaken`, set by `for_app` alone; Heron's P2 on
   #6788): an app make DeepSeek gets right on a repair is never said as not
   made because the agent couldn't take it. A voice make keeps its order:
-  there DeepSeek's one answer stands. Live at merge: the product's
+  there DeepSeek's answer after its 2 repairs stands. Live at merge: the product's
   lamp-voice unit sets `LAMP_MAKE_SKILL_AGENT=on` again (15 Nov, after
   #7014 had it off; a code make by the agent passed 3 of 3 on lamp-9adf),
   so from this PR on every product lamp's MAKE IT hands a make DeepSeek
@@ -7812,7 +7843,7 @@ the same code for both writers.
   (`make_skill::WAIT`), and the voice answers `{"making": true}` before the
   make begins, on a thread of its own; `skills.made` then reads `making`
   for up to 30 minutes (`app_make::MAKING_LONGEST_MS`, which the app's own
-  `makingLongest` follows), far past DeepSeek's one try and the agent's
+  `makingLongest` follows), far past DeepSeek's 120 s and the agent's
   120 s. The coordinator's journal says, as the socket starts, whether its
   makes go to the agent and with the guide. Tests:
   `app_make::tests::an_app_make_goes_to_the_agent_only_with_its_switch`,
