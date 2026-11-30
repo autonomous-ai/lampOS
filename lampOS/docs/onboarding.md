@@ -642,7 +642,25 @@ was not kept and never to say it will know them
 now." with nothing kept. "I don't mind, call me Sam" is a name. On a name,
 names checked, the model calls `remember_my_face`, and the speaker-bound
 route (`known_faces::run_speaker`)
-proves the face in view said its own name, unchanged (#7787). On a lamp whose prints were lost with an owner kept, the owner mark stays
+proves the face in view said its own name, unchanged (#7787). A name it
+could not prove there keeps nothing and asks nothing, but is held for that
+conversation with the one near face then in view (`learn_later::hold`, the
+memory owner's call, 30 Nov: on lamp-06c1 "I'm Juniper." was about a second
+heard, no face was read speaking it, and the face was never kept). Only a
+refusal for want of the face seen saying it holds the name, never a name the
+face was seen giving as someone else's ("This is my son Tom"). The person's
+next line of that conversation seen speaking, by that same face alone near
+in view (or one the eyes say follows it), keeps the face under the held name
+through the eyes' own checks: the second route runs the save before the
+line's chat round (`known_faces::held_for`), and only once the eyes answer
+`remembered` is the model told (`learn_later::HELD_KEPT_NOTE`, then
+`KEPT_NO_ASK`). Two near faces, another face, or a face the eyes' known file
+names keep nothing, and nothing new is asked or said. The held name goes
+with the conversation (60 s of quiet), a new ask, a decline, a face kept or
+"forget my face". Each face refusal's key is journaled always
+(`refused: <key>` on the call's line), with the speaker proof's reason
+(`not_seen` or `not_own_name`), and every line's speaker proof journals its
+looks and those read speaking. On a lamp whose prints were lost with an owner kept, the owner mark stays
 while the eyes know nobody and, after that, while the owner's face is not
 yet seen again (`Progress::owner_face_unseen`, [second-voice.md](second-voice.md)):
 learn later's first save under another name never drops it, and the owner

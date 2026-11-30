@@ -3009,10 +3009,18 @@ fn run_speaker(
         };
         return (json!({"error": error}), true);
     }
-    if !name_heard(name, &said) {
+    // Learn later's held name (the memory owner's call, 30 Nov): this line,
+    // seen said by the face it was held with alone near in view, stands for
+    // the name's own words ([`held_for`]); the eyes' checks are as any save.
+    let held = !renaming
+        && !switches.at_setup
+        && switches.face_no_ask
+        && !refuses_or_forgets(&said.this)
+        && held_for(socket, name, &proof.face);
+    if !held && !name_heard(name, &said) {
         return (json!({"error": NOT_HEARD}), true);
     }
-    if !speaker_named_self(name, &said.this) {
+    if !held && !speaker_named_self(name, &said.this) {
         return (json!({"error": NOT_OWN_NAME}), true);
     }
     // The first save at setup keeps a face only with the speaker's own
@@ -3095,6 +3103,21 @@ fn run_speaker(
         }
         Some(answer) => {
             *replaced = replaced_of(&answer);
+            if held {
+                eprintln!(
+                    "lamp-voice second: remember_my_face: learn later's held name on a later line seen speaking: {} (LAMP_FACE_LEARN_LATER)",
+                    match answer.get("remembered").and_then(Value::as_str) {
+                        Some(_) => "kept with their face".to_owned(),
+                        None => format!(
+                            "not kept ({})",
+                            answer
+                                .get("error")
+                                .and_then(Value::as_str)
+                                .unwrap_or("other")
+                        ),
+                    }
+                );
+            }
             let mut told = told_asking(&answer, switches.visits);
             // With `LAMP_FACE_NO_ASK`, past setup: kept said in one line,
             // nothing asked (the speaker's own line already named them).
@@ -3777,7 +3800,62 @@ fn no_ask_speaker(
         .map_or(window.this.as_str(), |proof| proof.heard.as_str());
     let lamp_before = window.before.last().map(|(_, lamp)| lamp.as_str());
     let name = call.args.get("name").and_then(Value::as_str).map(str::trim);
-    (no_ask_unkept(name, this, lamp_before), told.1)
+    let unkept = no_ask_unkept(name, this, lamp_before);
+    // The memory owner's call (30 Nov): learn later's name refused for want
+    // of the face seen saying it is held for the conversation with the one
+    // near face in view, for their next line seen speaking
+    // ([`crate::onboarding::learn_later::hold`]). Never a name the face was
+    // seen saying as someone else's (`NOT_OWN_NAME`: "This is my son Tom").
+    let not_seen = error.is_some_and(|error| error == crate::remember_speaker::NOT_SEEN);
+    let held = not_seen
+        && name.is_some_and(|name| {
+            one_near_face_now()
+                .is_some_and(|(_, face)| crate::onboarding::learn_later::hold(name, face))
+        });
+    eprintln!(
+        "lamp-voice second: request {request}: remember_my_face refused here: {} (the speaker proof: {}){}",
+        unkept["error"].as_str().map_or("other", refusal_reason),
+        if not_seen { "not_seen" } else { "not_own_name" },
+        if held {
+            "; the name is held for this conversation with the one near face in view, for their next line seen speaking (LAMP_FACE_LEARN_LATER)"
+        } else {
+            ""
+        }
+    );
+    (unkept, told.1)
+}
+
+/// Whether a line says no or "forget" in any way, as
+/// [`speaker_gave_face_leave`] reads a refusal: never a line to keep a held
+/// name's face on ([`held_for`]).
+fn refuses_or_forgets(heard: &str) -> bool {
+    lower_words(heard).iter().any(|word| {
+        NOT_A_PLAIN_ASK.contains(&word.as_str()) || word.ends_with("n't") || word == "forget"
+    })
+}
+
+/// Whether `name` is learn later's held name
+/// ([`crate::onboarding::learn_later::hold`]) and `face` (`boot/f3`), seen
+/// saying this line, is the face it was held with: the one near face in
+/// view now, the same track as then (the same passing id, or one the eyes
+/// said follows it), with the eyes' known file naming nobody at the lamp. A
+/// second near face, or another face, is never it (the memory owner's
+/// call, 30 Nov).
+fn held_for(socket: &Path, name: &str, face: &str) -> bool {
+    let Some((held, then)) = crate::onboarding::learn_later::held() else {
+        return false;
+    };
+    let asked = folded_words(name);
+    if asked.is_empty() || folded_words(&held) != asked {
+        return false;
+    }
+    if known_now(&known_file_of(socket)).is_some() {
+        return false;
+    }
+    one_near_face_now().is_some_and(|(eyes, now)| {
+        let at = std::time::Instant::now();
+        eyes.same_track(&then, &now, at) && eyes.same_track(&then, face, at)
+    })
 }
 
 /// Whether the eyes' answer to a remembering is that they could not see one

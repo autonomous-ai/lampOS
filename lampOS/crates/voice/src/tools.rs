@@ -1766,8 +1766,16 @@ fn answer_inner(
             } else {
                 whom
             };
+            // A face request's refusal by its fixed name, always (the
+            // memory owner's call, 30 Nov: lamp-06c1's refusal could not be
+            // told without `LAMP_NAMES_RECORD_TOLD`); never words.
+            let refused = matches!(route, Route::Faces(..))
+                .then(|| answer.told.get("error").and_then(Value::as_str))
+                .flatten()
+                .map(|error| format!(", refused: {}", crate::known_faces::refusal_reason(error)))
+                .unwrap_or_default();
             eprintln!(
-                "lamp-voice second: request {request} asked for {}; {whom} {} in {} ms; the answer was sent",
+                "lamp-voice second: request {request} asked for {}; {whom} {} in {} ms{refused}; the answer was sent",
                 call.name,
                 if answered {
                     "answered"
@@ -2959,6 +2967,7 @@ fn run_call_with_scope(
             // anyone (`LAMP_MEMORY_FOLLOWS_FACE`), whatever its outcome.
             if call.name == crate::known_faces::FORGET {
                 crate::follows_face::forgot();
+                crate::onboarding::learn_later::let_go();
                 if switches.remember_speaker {
                     crate::remember_speaker::forget();
                 }

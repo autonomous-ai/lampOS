@@ -4780,7 +4780,11 @@ pub fn serve(
     // A name confirmed this session reused for the same near face's save
     // (`LAMP_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov): the faces read
     // above, or a reader of its own.
-    let _track_reader = if crate::known_faces::face_question_not_ask_on() {
+    // So too learn later's held name, saved for the face it was held with
+    // (`learn_later::holds_on`, the memory owner's call, 30 Nov).
+    let _track_reader = if crate::known_faces::face_question_not_ask_on()
+        || crate::onboarding::learn_later::holds_on()
+    {
         let mut reader = None;
         let eyes = enrollment_eyes
             .clone()

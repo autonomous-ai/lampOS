@@ -2665,6 +2665,14 @@ introduction. Both the heard line and raw requested name are limited to
 4 KiB. Existing spelling and letter-count checks still apply. A word name
 that collides with the refusal vocabulary needs a spelling-only response.
 Earlier exchanges and model-supplied face identifiers are not evidence.
+One exception, past setup with `LAMP_FACE_NO_ASK` and
+`LAMP_FACE_LEARN_LATER` (the memory owner's call, 30 Nov): a name given to
+learn later's ask that this route refused for want of the face seen saying
+it is held for that conversation with the one near face then in view
+([onboarding.md](onboarding.md)); a later line of it seen speaking by that
+same face, alone near in view, with nobody named at the lamp, stands for the
+name's own words, and every other check above still applies. The voice
+journals each line's speaker proof: its looks and those read speaking.
 At setup (while "who you are" is open), a name alone keeps no face
 (B3472, after #3472): the same line must also give the speaker's own leave
 for their face. Either it asks to keep their own face ("My name is Kess,
