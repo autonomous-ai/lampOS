@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# kit-heylamp7rec.sh (Sixth, 30 Nov): the First builder's heylamp-7 recording on lamp-52e6 (#8907 c7273760380, the
+#   setup answers c7274055171): lamp-dbda's 3,200 clips, the same 32 blocks in the same order, played from the Mac
+#   speaker and recorded through 52e6's `mic2/audio` (what lamp-name hears, `--microphone mic2`) for the whole session.
+#   Leo's night (V2 16:1x): 52e6 is First's from the gate's end; nothing else on it, no cargo on the Mac.
+# THE SESSION, as First's README "Playing and recording" says (lampOS/tools/heylamp-play-52e6 at 2ec92b4ca6):
+#   lamp-name stopped for the whole session, so nothing wakes and the lamp never speaks over the clips; one recorder of
+#   mic2/audio from the bus (a python subscriber, as kit-sweep52e6: 52e6 has no lamp-bus CLI) into /var/tmp/sixth-h7:
+#   rec.pcm (the samples, 16 kHz mono s16le) and rec.seq (a line a block: sequence, the bus header's at_us and
+#   at_unix_ms); blocks 000-031 played in order with `afplay -v LEVEL` (blocks.tsv: 1.0 even, 0.5 odd) at Mac output
+#   VOL; one clock line a block in plays.tsv, dbda's columns `block, level, lamp_mono_ns_before, mac_wall_ns_before,
+#   mac_wall_ns_after` and then this kit's `ssh_ms` (the lamp clock read's round trip) and `speaker` (any `piece N
+#   handed to the speaker` line in lamp-voice's journal during the block: `yes` marks the block, as First asked).
+#   The raw capture is not recorded alongside (no tool for it on the lamp without risk to the run; First: optional).
+# GUARDS (before the lamp is touched; LIVE_READ=1 prints them and stops): the shared lock sha; the 32 blocks' sha256 =
+#   blocks.tsv's and the play-list folder's SHA256SUMS; SPEAKER_NOTE set (the speaker's place and distance); on the
+#   lamp: seq, lamp-name active, lamp-voice active, a mic2/audio publisher, python3, /var/tmp free >= 1 GiB, voice/state
+#   resting, no answer played in 2 min, no other kit staged, the voice's speaker line readable in its journal format,
+#   and (LIVE_READ) a real 2 s subscribe that gets >= 80 blocks; Mac: volume, no afplay, >= 2 GiB free; HARD_END
+#   leaves NEED_MIN. `dry` checks the Mac side (blocks, clock line, plays.tsv format) and touches nothing.
+# PUT-BACK (EXIT trap and a lamp-side dead-man at HARD_END - 2 min): the recorder stopped by its recorded pid,
+#   lamp-name started and read active with its exe = current; the recording is KEPT (copied to the Mac, sha256 checked
+#   on both sides, then removed from the lamp only when they match); the dead-man keeps it on the lamp.
+# LAMP TIME: 2.80 h of blocks + ~3 s a block of clock lines and checks ≈ 2 h 52 min; NEED_MIN 180.
+set -uo pipefail
+MODE=${1:-run} LIVE_READ=${LIVE_READ:-}
+ME=$(cd "$(dirname "$0")" && pwd)/$(basename "$0"); HERE=${ME%/*}
+LOCK=$HOME/seventh-watch/lamp-lock.sh LAMPN=lamp-52e6 VOL=${VOL:-70} NEED_MIN=${NEED_MIN:-180}
+PLAY=$HERE/heylamp7-play BLOCKS=$HERE/heylamp7-play/out/blocks R=/var/tmp/sixth-h7 TOPIC=/run/lampos-bus/mic2/audio
+PY=/tmp/sixth-h7-rec.py BACK=/run/sixth-h7-putback.sh DEAD=sixth-h7-deadman
+: "${OUT:=$HERE/out-heylamp7rec-$(date +%m%d-%H%M)}"; mkdir -p "$OUT"
+log() { echo "$(date +%H:%M:%S) $*" | tee -a "$OUT/log.txt" >&2; }
+refuse() { log "REFUSED $*"; exit 1; }
+L=${L:-ssh -n -o BatchMode=yes -o ControlMaster=auto -o ControlPath=/tmp/sh7-%C -o ControlPersist=600 orangepi@$LAMPN.local}
+on() { $L "sudo -n bash -c $(printf %q "$1")"; }
+post() { /opt/homebrew/bin/gh issue comment 8309 -R autonomous-ai/lampOS --body "$1" >/dev/null; }
+macns() { python3 -c 'import time; print(time.time_ns())'; }
+# The 32 blocks against blocks.tsv (and blocks.tsv against First's SHA256SUMS): prints the count that match.
+blocks_ok() { (cd "$PLAY/src" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1) || { echo 0; return; }
+  awk -F'\t' 'NR>1 {print $3"  block-"$1".wav"}' "$PLAY/src/blocks.tsv" | (cd "$BLOCKS" 2>/dev/null && shasum -a 256 -c - 2>/dev/null) | grep -c ': OK$'; }
+level_of() { awk -F'\t' -v b="$1" '$1==b {print $2}' "$PLAY/src/blocks.tsv"; }
+
+if [[ $MODE == dry ]]; then
+  n=$(blocks_ok); log "dry: blocks matching blocks.tsv: $n/32"; [[ $n == 32 ]] || refuse "dry: blocks"
+  [[ $(level_of 000) == 1.0 && $(level_of 001) == 0.5 && $(level_of 031) == 0.5 ]] || refuse "dry: levels"
+  a=$(macns); b=$(macns); (( b > a && a > 1700000000000000000 )) || refuse "dry: the Mac's ns clock"
+  printf 'block\tlevel\tlamp_mono_ns_before\tmac_wall_ns_before\tmac_wall_ns_after\tssh_ms\tspeaker\n000\t1.0\t123\t%s\t%s\t40\tno\n' "$a" "$b" >"$OUT/dry-plays.tsv"
+  [[ $(awk -F'\t' 'NR==2 {print NF}' "$OUT/dry-plays.tsv") == 7 ]] || refuse "dry: plays.tsv"
+  ! grep -nE '\b(pkill|killall)\b' "$ME" | grep -v "grep -nE" >&2 || refuse "dry: the kit stops a process by pattern"
+  log "DRY: PASS (Mac only: 32 blocks = blocks.tsv, levels, clock line, plays.tsv, no stop by pattern)"; exit 0
+fi
+
+: "${HARD_END:?HARD_END=HH:MM}"; END_S=$(date -j -f %H:%M "$HARD_END" +%s 2>/dev/null) || refuse "HARD_END $HARD_END"
+(( END_S > $(date +%s) )) || END_S=$(( END_S + 86400 ))   # past midnight: tomorrow's
+[[ $(shasum -a 256 "$LOCK" 2>/dev/null | cut -c1-12) == a55b878c0665 ]] || refuse "shared lock $LOCK is not sha256 a55b878c0665"
+RECSRC='import json, os, signal, socket, sys
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+d = sys.argv[1] + "/subs"; name = "%s/sixthh7.%d.0" % (d, os.getpid())
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
+s.bind(name + ".new")
+os.chown(name + ".new", -1, os.stat(d).st_gid); os.chmod(name + ".new", 0o660); os.rename(name + ".new", name + ".sock")
+pcm = open(sys.argv[2] + ".pcm", "ab"); seq = open(sys.argv[2] + ".seq", "a")
+try:
+    while True:
+        head, _, payload = s.recv(70000).partition(b"\n")
+        h = json.loads(head)
+        audio, _, samples = payload.partition(b"\n")
+        pcm.write(samples); seq.write("%d %d %d\n" % (json.loads(audio)["sequence"], h.get("at_us", 0), h.get("at_unix_ms", 0)))
+finally:
+    pcm.close(); seq.close(); os.unlink(name + ".sock")'
+rec_put() { on "mkdir -p -m 0700 $R && echo $(printf %s "$RECSRC" | base64 | tr -d '\n') | base64 -d >$PY"; }
+# rec NAME [SECONDS]: the recorder into $R/NAME.{pcm,seq} (for SECONDS, or until stopped), its pid in $R/NAME.pid.
+rec() { local t=${2:+timeout $2}; on "setsid nohup $t python3 $PY $TOPIC $R/$1 >/dev/null 2>&1 </dev/null & echo \$! >$R/$1.pid; sleep 0.5; ls $TOPIC/subs | grep -c sixthh7"; }
+alive() { on "p=\$(cat $R/$1.pid 2>/dev/null) && tr '\\0' ' ' </proc/\$p/cmdline 2>/dev/null | grep -qF $PY && echo 1; true"; }
+stoprec() { on "for f in $R/*.pid; do [ -f \"\$f\" ] || continue; p=\$(cat \"\$f\"); tr '\\0' ' ' </proc/\$p/cmdline 2>/dev/null | grep -qF $PY && kill \$p; rm -f \"\$f\"; done; sleep 1; ls $TOPIC/subs | grep -c sixthh7; true"; }
+
+# ---- guards ----
+G_OK=1; guard() { if [[ -n $2 ]]; then log "guard $1: pass ($3)"; else log "guard $1: REFUSE ($3)"; G_OK=; fi; }
+n=$(blocks_ok); guard blocks "$([[ $n == 32 ]] && echo 1)" "blocks matching blocks.tsv (First's SHA256SUMS checked): $n/32"
+guard speaker-note "$([[ -n ${SPEAKER_NOTE:-} ]] && echo 1)" "speaker place and distance: ${SPEAKER_NOTE:-unset}"
+S0=$(on "echo \$(jq -r .installed.sequence /var/lib/lampos-update/state.json) \$(systemctl is-active lamp-name) \$(systemctl is-active lamp-voice)") || refuse "the lamp does not answer"
+read -r G_SEQ G_NAME G_VOICE <<<"$S0"
+guard seq "$([[ $G_SEQ =~ ^[0-9]+$ ]] && echo 1)" "installed $G_SEQ"
+guard lamp-name "$([[ $G_NAME == active ]] && echo 1)" "lamp-name $G_NAME (stopped for the session, started at its end)"
+guard voice "$([[ $G_VOICE == active ]] && echo 1)" "lamp-voice $G_VOICE"
+INST=$(on "readlink -f /opt/lampOS/name/current/lamp-name")
+guard publisher "$(on "ls $TOPIC/pubs/ 2>/dev/null | grep -q . && echo 1")" "a mic2/audio publisher"
+guard python "$(on 'command -v python3 >/dev/null && echo 1')" "python3 on the lamp"
+FREE=$(on "df -Pk /var/tmp | awk 'NR==2 {print int(\$4/1024)}'"); guard lamp-disk "$( (( ${FREE:-0} >= 1024 )) && echo 1)" "/var/tmp free ${FREE:-?} MiB (the recording ~330 MiB)"
+VS=$(on "tail -n +2 /run/lampos-bus/voice/state/latest 2>/dev/null; true")
+guard voice-resting "$([[ $VS == *'"resting"'* ]] && echo 1)" "voice/state latest: ${VS:-none}"
+JV=$(on "journalctl -u lamp-voice --since -2h --no-pager -o cat | grep -cE 'request [0-9]+ piece [0-9]+ handed to the speaker'; true")
+guard speaker-line "$([[ $JV =~ ^[0-9]+$ ]] && echo 1)" "lamp-voice's journal readable; 'piece N handed to the speaker' lines in 2 h: $JV"
+guard no-talk "$( ! on "journalctl -u lamp-voice --since -2min --no-pager -o cat" | grep -q 'its answer is played' && echo 1)" "no answer played in 2 min"
+OTHERS=$(on "ls -d /run/systemd/system/*.d/zzzz-* /run/sixth-* /run/*putback* /run/lamp-name-models-* /var/tmp/sixth-* $PY 2>/dev/null; true")
+guard no-other-kit "$([[ -z $OTHERS ]] && echo 1)" "staging: ${OTHERS:-none}"
+MV=$(osascript -e "output volume of (get volume settings)"); guard mac "$([[ $MV =~ ^[0-9]+$ && -z $(pgrep -x afplay) ]] && echo 1)" "Mac volume $MV, no afplay"
+MFREE=$(df -Pk "$HERE" | awk 'NR==2 {print int($4/1024)}'); guard mac-disk "$( (( MFREE >= 2048 )) && echo 1)" "Mac free $MFREE MiB"
+LEFT=$(( (END_S - 120 - $(date +%s)) / 60 )); guard hard-end "$( (( LEFT >= NEED_MIN )) && echo 1)" "HARD_END $HARD_END leaves $LEFT min before the dead-man (need $NEED_MIN)"
+if [[ -n $LIVE_READ ]]; then
+  rec_put >/dev/null; b=$(rec live 2); sleep 2.5; got=$(on "wc -l <$R/live.seq 2>/dev/null || echo 0"); left=$(stoprec)
+  on "rm -rf $R $PY" >/dev/null
+  guard live-record "$([[ $b == 1 ]] && (( got >= 80 )) && [[ $left == 0 ]] && echo 1)" "a 2 s mic2/audio subscribe: bound $b, $got blocks, socket left $left"
+  [[ -n $G_OK ]] && log "LIVE-READ: done (guards all pass; its socket and files removed)" || log "LIVE-READ: a guard refused (above)"; exit 0
+fi
+[[ -n $G_OK ]] || refuse "a guard refused (above)"
+KIT12=$(shasum -a 256 "$ME" | cut -c1-12) YES=${YES:-$HERE/HEYLAMP7REC-YES}
+[[ $(head -1 "$YES" 2>/dev/null) == "$KIT12" ]] || refuse "no YES for this kit: line 1 of $YES is not $KIT12"
+
+# ---- the lock ----
+[[ -z ${LOCKED:-} ]] && LOCKED=1 exec "$LOCK" "$LAMPN" run sixth "heylamp7rec-$$" "heylamp-7: 3,200 clips from the Mac recorded on mic2/audio, lamp-name stopped (#8907)" -- bash "$ME"
+QUIET_OWED= VERDICT= T0=$(date +%s)
+loan() { on "echo $(printf %q "$(date +%H:%M) sixth: kit-heylamp7rec $*") >>~orangepi/loans.txt" >/dev/null; }
+cat >"$OUT/putback.sh" <<PB
+#!/bin/bash
+# The recorder stopped by its recorded pid; lamp-name started; the recording kept in $R.
+for f in $R/*.pid; do [ -f "\$f" ] || continue; p=\$(cat "\$f"); tr '\\0' ' ' </proc/\$p/cmdline 2>/dev/null | grep -qF $PY && kill \$p; rm -f "\$f"; done
+systemctl start lamp-name
+for i in \$(seq 1 30); do systemctl is-active -q lamp-name && break; sleep 1; done
+bad=; systemctl is-active -q lamp-name || bad="\$bad name-not-active"
+p=\$(systemctl show -p MainPID --value lamp-name); [ "\$(readlink -f /proc/\$p/exe)" = "$INST" ] || bad="\$bad exe"
+[ -z "\$bad" ] || { echo "PUT-BACK FAILED:\$bad"; exit 1; }
+[ "\$1" = deadman ] && echo "\$(date +%H:%M) sixth: kit-heylamp7rec put back by the dead-man (recording kept in $R); loan ended" >>~orangepi/loans.txt
+[ "\$1" = deadman ] || systemctl stop $DEAD.timer $DEAD.service 2>/dev/null; rm -f $BACK; echo PUTBACK-OK
+PB
+bash -n "$OUT/putback.sh" || refuse "putback.sh does not parse"
+finish() { trap '' INT TERM HUP; trap - EXIT; local res got=
+  osascript -e "set volume output volume $MV"
+  res=$(on "if [ -f $BACK ]; then bash $BACK kit; else echo 'nothing staged'; fi" 2>&1 | tail -1); log "put-back: $res"
+  log "lamp-name: $(on 'systemctl is-active lamp-name') (read twice: $(on 'systemctl is-active lamp-name'))"
+  if on "[ -s $R/rec.pcm ]" >/dev/null 2>&1; then
+    on "cd $R && sha256sum rec.pcm rec.seq >REC.SHA256SUMS && chmod 0755 $R && chmod 0644 rec.pcm rec.seq REC.SHA256SUMS" >/dev/null
+    if scp -q -o ControlPath=/tmp/sh7-%C "orangepi@$LAMPN.local:$R/rec.pcm" "orangepi@$LAMPN.local:$R/rec.seq" "orangepi@$LAMPN.local:$R/REC.SHA256SUMS" "$OUT/" \
+      && (cd "$OUT" && shasum -a 256 -c REC.SHA256SUMS >/dev/null); then
+      got=1; on "rm -rf $R $PY" >/dev/null; log "the recording copied to the Mac, sha256 the same on both sides, removed from the lamp"
+    else log "THE RECORDING NOT COPIED WHOLE: kept on the lamp in $R"; fi
+  else log "no recording on the lamp"; fi
+  log "verdict: ${VERDICT:-done}; recording ${got:+on the Mac}${got:-kept on the lamp}; lamp min $(( ($(date +%s) - T0 + 30) / 60 ))"
+  loan "ended: ${VERDICT:-done}; put-back $res; loan ended"
+  [[ -n $QUIET_OWED ]] && post "Sixth: QUIET $LAMPN $(date +%H:%M) (GMT+7): the heylamp-7 recording ended (${VERDICT:-done}); lamp-name started again ($res)."
+  sed -i '' '/^nocargo sixth kit-heylamp7rec/d' "$HOME/seventh-watch/cargo-want"; }
+trap finish EXIT; trap 'VERDICT="${VERDICT:-STOPPED: TERM}"; exit 143' TERM; trap 'VERDICT="${VERDICT:-STOPPED: INT}"; exit 130' INT; trap 'VERDICT="${VERDICT:-STOPPED: HUP}"; exit 129' HUP
+grep -q '^nocargo sixth kit-heylamp7rec' "$HOME/seventh-watch/cargo-want" || { CW=$HOME/seventh-watch/cargo-want; { echo "nocargo sixth kit-heylamp7rec SOUND (Leo's night, $(date +%H:%M) to its end)"; cat "$CW"; } >"$CW.new" && mv "$CW.new" "$CW"; }
+DEADS=$(( END_S - 120 - $(date +%s) ))
+on "echo $(base64 <"$OUT/putback.sh" | tr -d '\n') | base64 -d > $BACK && chmod 700 $BACK && systemd-run -q --unit $DEAD --on-active=${DEADS}s /bin/bash $BACK deadman" >/dev/null || { VERDICT="STOPPED: the dead-man not armed"; exit 1; }
+post "Sixth: PLAYING on $LAMPN $(date +%H:%M) (GMT+7), heylamp-7's recording for the First builder (#8907, about 2 h 52 min): lamp-name stopped (the lamp answers nothing), lamp-dbda's 32 blocks of 3,200 clips played from the Mac speaker at $VOL (afplay -v 1.0 / 0.5), mic2/audio recorded for the whole session. Speaker: $SPEAKER_NOTE. Nothing else on 52e6 until it ends. Hard end $HARD_END; a lamp-side dead-man starts lamp-name again at $HARD_END - 2 min." && QUIET_OWED=1 || { VERDICT="STOPPED: PLAYING not posted"; exit 1; }
+loan "heylamp-7 recording, lamp-name stopped, recorder in $R (dead-man $DEAD), Mac clips"
+on "systemctl stop lamp-name" || { VERDICT="STOPPED: lamp-name not stopped"; exit 1; }
+[[ $(on 'systemctl is-active lamp-name') != active ]] || { VERDICT="STOPPED: lamp-name still active"; exit 1; }
+rec_put >/dev/null && [[ $(rec rec) == 1 ]] || { VERDICT="STOPPED: the recorder did not bind"; exit 1; }
+osascript -e "set volume output volume $VOL"
+printf 'block\tlevel\tlamp_mono_ns_before\tmac_wall_ns_before\tmac_wall_ns_after\tssh_ms\tspeaker\n' >"$OUT/plays.tsv"
+{ echo "Mac output volume: $VOL"; echo "speaker: $SPEAKER_NOTE"; echo "lamp: $LAMPN build $G_SEQ"; echo "kit: $(shasum -a 256 "$ME" | cut -c1-12)"; } >"$OUT/session.txt"
+for b in $(seq -f %03g 0 31); do
+  lv=$(level_of "$b"); [[ -n $lv ]] || { VERDICT="STOPPED: no level for block $b"; exit 1; }
+  [[ $(alive rec) == 1 ]] || { VERDICT="STOPPED: the recorder is gone before block $b"; exit 1; }
+  m0=$(macns); lm=$(on 'python3 -c "import time; print(time.monotonic_ns())"'); m1=$(macns); ls=$(on 'date +%s')
+  [[ $(osascript -e "output volume of (get volume settings)") == "$VOL" ]] || osascript -e "set volume output volume $VOL"
+  afplay -v "$lv" "$BLOCKS/block-$b.wav" || { VERDICT="STOPPED: afplay block $b"; exit 1; }
+  m2=$(macns)
+  sp=$(on "journalctl -u lamp-voice --since @$ls --no-pager -o cat | grep -cE 'request [0-9]+ piece [0-9]+ handed to the speaker'; true")
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$b" "$lv" "$lm" "$m1" "$m2" "$(( (m1 - m0) / 1000000 ))" "$([[ ${sp:-0} == 0 ]] && echo no || echo "yes ($sp)")" >>"$OUT/plays.tsv"
+  log "block $b at $lv: $(( (m2 - m1) / 1000000000 )) s, lamp speaker lines ${sp:-?}"
+done
+sleep 3; VERDICT="played: 32 blocks; blocks marked for the lamp's speaker: $(awk -F'\t' 'NR>1 && $7 != "no"' "$OUT/plays.tsv" | wc -l | tr -d ' ')"
+exit 0
