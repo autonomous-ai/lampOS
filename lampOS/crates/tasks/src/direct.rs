@@ -548,6 +548,9 @@ struct Inner {
     /// out): no idle look tries it again until a reset answers; the
     /// turn-start check still rotates or sends as it is.
     idle_rotation_refused: bool,
+    /// An idle rotation answered: none again until a turn is sent, so a
+    /// size that still reads full after it never resets at every idle look.
+    idle_rotated: bool,
 }
 
 impl Inner {
@@ -1028,6 +1031,10 @@ impl Direct {
             );
         }
         inner.ready = true;
+        // A switch that landed during this look: ready now, its back-off
+        // reset is moot, and a flag left set would make every `rest` return
+        // at once until the next look (#9121 read: a core pegged up to 30 s).
+        inner.backoff_reset_due = false;
         inner.not_ready_since = None;
         inner.told_getting_ready = false;
         // The agent switch's end: the new default's gateway answers. This
@@ -1293,6 +1300,7 @@ impl Direct {
                 let mut inner = self.lock();
                 inner.tokens = inner.tokens.saturating_add(tokens_in(&turn.message));
                 inner.session_turns += 1;
+                inner.idle_rotated = false;
                 inner.turns += 1;
                 inner.failed_sends = 0;
                 let turns = inner.turns;
@@ -1434,6 +1442,7 @@ impl Direct {
                 || inner.runs.iter().any(|run| run.end.is_none())
                 || inner.resetting_since.is_some()
                 || inner.idle_rotation_refused
+                || inner.idle_rotated
                 || paused
             {
                 return;
@@ -1466,6 +1475,9 @@ impl Direct {
         let mut failed = None;
         if result.is_ok() {
             inner.idle_rotation_refused = false;
+            if agent.is_empty() {
+                inner.idle_rotated = true;
+            }
             if let Some(run) = inner.find_mut(agent) {
                 run.rotated = true;
             }
