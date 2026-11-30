@@ -419,6 +419,13 @@ export const CONTROLS = [
   { id: 'air', group: 'Reads', needs: ['air'], ops: ['get'], shows: [], label: 'Air', fields: [], run: async ({ lamp }) => answered('lamp.air()', await lamp.air()) },
   { id: 'device', group: 'Reads', needs: ['device'], ops: ['get'], shows: [], label: 'Device', fields: [], run: async ({ lamp }) => answered('lamp.device()', await lamp.device()) },
   { id: 'body_info', group: 'Reads', needs: ['body'], ops: ['get'], shows: [], label: 'Body', fields: [], run: async ({ lamp }) => answered('lamp.bodyInfo()', await lamp.bodyInfo()) },
+  // A task for the lamp's own agent (OpenClaw only): the `agent` grant is the owner's yes, given in the app and never by
+  // default. Its steps and its end come back to this computer alone, as task.progress and task.done in the log.
+  { id: 'agent_task', group: 'Agent', needs: ['agent'], ops: ['agent.task'], shows: ['task.progress', 'task.done'], label: "Give the lamp's agent a task",
+    fields: [text('text', 2000, 'What time is it?')],
+    hint: "the virtual lamp runs a stand-in brain that only shows the event shape (a task number, one step, finished): no real agent runs",
+    hintReal: "starts a REAL task on the lamp's own agent (OpenClaw), off unless the lamp has LAMP_TASKS_COMPUTER_TASKS on; one a minute",
+    run: async ({ lamp }, a) => answered(`lamp.agentTask(${q(a.text)})`, await lamp.agentTask(a.text)) },
 ];
 
 // The world, not the SDK: `lamp-sim <verb> ... DIR` writes what the lamp's stand-ins read. `argv` is an array,
@@ -469,7 +476,8 @@ export function describe(mode = 'lamp-sim', { grants, flags } = {}) {
 // refusing one, how dropped why "refused: the lamp is speaking", thinned away behind another `done` read as a PASS on lamp-75c9);
 // the others are thinned to one in 200 ms per event name.
 export function logIt(event, now, quiet) {
-  if (event === 'lamp.said' || event === 'done') return true;
+  // A task's steps and its end are each one record of the agent's own, so none is thinned away either.
+  if (event === 'lamp.said' || event === 'done' || event === 'task.progress' || event === 'task.done') return true;
   if (now - (quiet.get(event) ?? 0) < 200) return false;
   quiet.set(event, now);
   return true;

@@ -6751,6 +6751,33 @@ in and signed out, and on 0.6.60, signed in (#7507's ROW).
   news, never both. The line is heard with the answer, not at the moment
   of the replacement.
 
+### A computer's task (`agent.task`, `LAMP_TASKS_COMPUTER_TASKS`, off unless set)
+
+With `LAMP_TASKS_COMPUTER_TASKS=on` in lamp-tasks' own environment (`on`
+exactly), lamp-control's door may start a task on the lamp's own agent for a
+paired computer the owner granted `agent` (control.md, "A task for the lamp's
+agent"). It asks on the app socket, where the kernel names it
+`lamp-control.service`, run as lamp-tasks' own user
+(`runtime::computer_caller_may`): that is the `Computer` route, which takes
+`status`, `targets`, `get_task`, `get_progress`, `prepare` and `confirm`
+(`runtime::computer_may`) and nothing else; `confirm` is trusted there as on
+the voice's socket, the owner's grant standing for the spoken yes, with every
+engine check of a spoken task's (the exact digest, this session, not expired),
+and only for a task that route prepared itself (`runtime::ComputerPrepared`,
+its newest 64): a spoken task waiting for the person's yes is never its to
+confirm, not even when that route asks the voice's exact `prepare` again and
+gets its receipt back (`Engine::replays`: a retry prepares nothing). Each
+`tasks/step` names its task's store (`store_id`, from the watch when the
+task's steps began to be read), so a reader can tell a store made again's
+task 7 from the old one's.
+The journal says `tasks: task N confirmed by a paired computer through
+lamp-control (the owner's agent grant, no spoken yes)`. Off, the app socket
+closes lamp-control's connection with no answer, as any caller but lamp-cloud's
+and lamp-update's. On a desk (lamp-sim), `LAMP_TASKS_COMPUTER_CALLER=same-user`
+takes any caller of lamp-tasks' own user, and `LAMP_TASKS_DESK_GATEWAY_URL` /
+`LAMP_TASKS_DESK_GATEWAY_TOKEN` point the direct OpenClaw session at a desk
+gateway (`direct::desk_gateway`, loopback only); no product unit sets them.
+
 ### The lamp's agent spoken to directly (`LAMP_TASKS_OPENCLAW_DIRECT=on` in the product's lamp-tasks unit; `LAMP_TASKS_HERMES_DIRECT=on` too)
 
 The path is the same for both engines, each behind its own switch, with its

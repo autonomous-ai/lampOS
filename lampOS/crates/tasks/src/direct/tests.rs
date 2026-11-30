@@ -450,6 +450,7 @@ fn watched(engine: Engine, task: u64, agent: &str) -> Watched {
         agent_id: agent.into(),
         engine: kind(engine).bus_name(),
         accepted_ago_ms: Some(30_000),
+        store_id: String::new(),
     }
 }
 
@@ -2293,4 +2294,25 @@ fn a_switch_during_a_look_leaves_no_flag_to_spin_on() {
         !lamp.direct.lock().backoff_reset_due,
         "a flag left set: the pump spins"
     );
+}
+
+/// A virtual lamp's own gateway (lamp-sim `--tasks`): only `ws://127.0.0.1:PORT`, never another host or a bad port.
+#[test]
+fn a_desk_gateway_is_loopback_only() {
+    assert_eq!(
+        desk_gateway(Some("ws://127.0.0.1:28789")).as_deref(),
+        Some("ws://127.0.0.1:28789")
+    );
+    for not in [
+        None,
+        Some(""),
+        Some("ws://10.0.0.2:18789"),
+        Some("ws://localhost:18789"),
+        Some("wss://127.0.0.1:18789"),
+        Some("ws://127.0.0.1:0"),
+        Some("ws://127.0.0.1:99999"),
+        Some("ws://127.0.0.1:1/x"),
+    ] {
+        assert_eq!(desk_gateway(not), None, "{not:?}");
+    }
 }

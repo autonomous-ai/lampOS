@@ -1855,6 +1855,31 @@ test('a turn starts with its prompt, ends by its computer and needs speak and he
   });
 });
 
+test('an agent task needs the agent grant, answers its number and tells its steps to its computer', async () => {
+  await withLamp({ grants: ['agent'] }, async (lamp, fake) => {
+    const progress = [];
+    let finished;
+    const done = new Promise((resolve) => { finished = resolve; });
+    await lamp.on('task.progress', (event) => progress.push(event));
+    await lamp.on('task.done', (event) => finished(event));
+    assert.deepEqual(await lamp.agentTask('Tidy my downloads folder'), { task: 1, engine: 'openclaw' });
+    const settled = await done;
+    assert.deepEqual([settled.state, settled.result], ['finished', 'done in the fake']);
+    assert.deepEqual(progress.map((e) => [e.task, e.n, e.kind, e.result]), [[1, 1, 'reply', 'done in the fake']]);
+    assert.equal((await lamp.agentTask('And the desktop')).task, 2);
+    await assert.rejects(lamp.agentTask('   '), (error) => error instanceof byCode.bad_request && /1 to 2000/.test(error.why));
+    // Too long is refused here, against the schema, before it is sent.
+    await assert.rejects(lamp.agentTask('x'.repeat(2001)), byCode.bad_request);
+    fake.refuseNext('agent.task', 'off', 'Starting tasks from a computer is off on this lamp.');
+    await assert.rejects(lamp.agentTask('Anything'), byCode.off);
+    assert.deepEqual(fake.asked('agent.task').slice(0, 2), [{ text: 'Tidy my downloads folder' }, { text: 'And the desktop' }]);
+  });
+  await withLamp({ grants: ['speak', 'hear'] }, async (lamp) => {
+    await assert.rejects(lamp.agentTask('Tidy my downloads folder'), (error) => error instanceof byCode.no_grant && /agent/.test(error.why));
+    await assert.rejects(lamp.on('task.done', () => {}), byCode.no_grant);
+  });
+});
+
 test("the computer's mute is held, lifted, and ended by a hand or its going", async () => {
   const fake = await FakeLamp.start({ grants: ['hear'] });
   try {
