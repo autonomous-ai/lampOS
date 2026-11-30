@@ -1164,7 +1164,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_NAME_GREETED_STAND_IN` | In a noisy room, "Hey Lamp" is answered even when the lamp's speech to text hears it as "Hey, Lynn". |
 | `LAMP_NAME_HEY_ONLY` | Say "Hey Lamp" to start talking; a bare "Lamp", or the word in your talk, no longer wakes it. |
 | `LAMP_SIMPLE_CALL` | Say "Hey Lamp" to start; for 20 s after each answer, just talk. |
-| `LAMP_HEARD_CALL_TAKES_NEXT_LINE` | Say "Hey Lamp", pause, then ask: your question is answered even when the lamp caught the call but not as a line of its own. |
+| `LAMP_HEARD_CALL_TAKES_NEXT_LINE` | Say "Hey Lamp", pause a moment, then ask: your question is answered, as when you say it all at once. |
 | `LAMP_ONE_REPLY_WINDOW` | After the lamp speaks on its own, you have 20 seconds to reply, as after any answer. |
 | `LAMP_SHORT_REPLIES_CARRY` | In a conversation, a reply of a word or two, like a number in a game, is answered like any other. |
 | `LAMP_MOM_NOT_THE_NAME` | A child saying "Mom, can I have a snack?" near the lamp is no longer answered as a call. |
