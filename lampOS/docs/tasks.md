@@ -829,11 +829,25 @@ the bus for each finished install, never for an update
 alone, checked, and keeps it across a sleep or a mute.
 
 - **The line** is the item's own `first_run.say` (at most 140 characters,
-  one question), or with none "*Name* is ready. Want to start it now?"
-  ("try" for a skill: "*Name* is ready. Want to try it now?",
-  `lamp_msgs::installed::ready_line`; the product owner's ask on #9027:
-  right after an install Lamp starts the item's onboarding, or asks
-  whether to start it now). It is said as the lamp's
+  one question), or with none "*Name* is ready. *What it does* Want to
+  start it now?" ("try" for a skill, `lamp_msgs::installed::ready_line`;
+  the product owner's asks on #9027: right after an install Lamp starts the
+  item's onboarding, or asks whether to start it now, and says what it
+  does). *What it does* is the item's summary (`Installed::summary`,
+  `lamp_msgs::installed::summary_of`): the first sentence of a skill's
+  `SKILL.md` `description`, or of an app's English `help` (an app manifest
+  has no other summary, and the Store's page is not sent with an install),
+  at most 90 characters through `say_ok`'s checks and with no "?"; one
+  that fails, or a line it would take past 140 characters, is left out:
+  "Focus Timer is ready. Times focus blocks with short breaks. Want to
+  start it now?", or "Gym Coach is ready. Want to start it now?" with no
+  summary. An item that **runs on its own** asks nothing: "*Name* is on.
+  *What it does*" ("Posture Check is on. Tells you when you have been
+  sitting a while."), and its turn leaves no note for a yes. The kind is
+  the manifest's: `first_run.ask` (`false`, on its own; `true`, started)
+  when it is given, else an app is started and a skill runs on its own
+  when it has a `[trigger]` (`lamp_skills::runs_on_its_own`), the field by
+  which it starts itself. It is said as the lamp's
   own written turn (basis `first_run_told`), word for word, in the
   conversation's language. The person's answer within the 20 s window is a
   follow-up like any other and gets the app's tools (`LAMP_FOLLOW_UPS`),
@@ -857,8 +871,9 @@ alone, checked, and keeps it across a sleep or a mute.
   declares no function, as a quoted line's, so the author's line can steer
   no call (Seventh's P3 on #8842). The first route's Live session declares
   its functions once, so a turn there can't go without them: on the first
-  route the author's line is never put to the model, and Lamp says only
-  "*Name* is ready. Want to start it now?" (`Waits::on_the_first_route`),
+  route the author's line is never put to the model, nor its summary, and
+  Lamp says only "*Name* is ready. Want to start it now?" ("*Name* is on."
+  for one on its own; `Waits::on_the_first_route`),
   with the item's `name` as the lamp checked it (lowercase letters, digits
   and hyphens, the hyphens said as spaces: "Gym coach is ready. Want to
   start it now?"), never the manifest's title, in the line and in the note
@@ -890,7 +905,13 @@ alone, checked, and keeps it across a sleep or a mute.
   plus `AFTER_ANSWER_SLACK_US` 4 s). If the moment is held longer (the
   quiet hours, a busy room, the lamp paused, signed out or in the care
   hold), that answer is past and the line waits for the next one. A face
-  seen later never tells it: no camera-guessed arrival.
+  seen later never tells it: no camera-guessed arrival. The journal says
+  once when a line is queued so, with the item and why (`install_told::
+  queued_line`): `lamp-voice: app gym-coach's first-run line waits for
+  Lamp's next answer: nobody near (LAMP_INSTALL_FIRST_RUN, #9027)`, or
+  `not free` (its news looked at past its "at once" with someone near), or
+  `quiet hours held it, then nobody near` (likewise `busy room`, `not
+  free`, `talk held`: what held it at once before nobody was near).
 - **Never into people's talk:** away from an answer, only after 5 s with
   no words heard (`TALK_PAUSE_US`) and 3 s after the lamp's own words. A
   turn that heard no words leaves the pause alone (the same ruling): the

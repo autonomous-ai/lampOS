@@ -440,7 +440,7 @@ app ([docs/apps.md](../../docs/apps.md), "The first-run line"):
 `"first_run": {"say": "Gym coach is ready. Want to set your first plan?"}`,
 plain text of at most 140 characters, one line, no markup or quotes, at most
 one question and no other key. `lamp app check` and `pack` hold the Store's
-checks; without it Lamp says "*title* is ready. Want to start it now?" ("try" for a skill). A Store skill's
+checks; without it Lamp says "*title* is ready. *What it does* Want to start it now?" ("try" for a skill), or "*title* is on. *What it does*" with `"ask": false`, for an app that runs on its own. A Store skill's
 `skill.toml` takes the same as `[first_run] say = "..."`, checked by
 `lamp skill check`. A lamp older than the field refuses it, so set
 `min_build` to a build that reads it.

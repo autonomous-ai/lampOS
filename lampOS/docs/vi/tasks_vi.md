@@ -5938,11 +5938,24 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
 `cloud`, đã kiểm tra, và giữ nó qua lúc ngủ hay lúc tắt tiếng.
 
 - **Câu nói** là `first_run.say` của chính món đó (tối đa 140 ký tự, một câu
-  hỏi), hoặc khi không có thì "*Tên* is ready. Want to start it now?" ("try"
-  cho một kỹ năng: "*Tên* is ready. Want to try it now?",
-  `lamp_msgs::installed::ready_line`; yêu cầu của chủ sản phẩm trên #9027:
-  ngay sau khi cài, Lamp bắt đầu phần onboarding của món đó, hoặc hỏi có
-  muốn bắt đầu ngay không). Nó được nói như một lượt viết
+  hỏi), hoặc khi không có thì "*Tên* is ready. *Nó làm gì* Want to start it
+  now?" ("try" cho một kỹ năng, `lamp_msgs::installed::ready_line`; các yêu
+  cầu của chủ sản phẩm trên #9027: ngay sau khi cài, Lamp bắt đầu phần
+  onboarding của món đó, hoặc hỏi có muốn bắt đầu ngay không, và nói nó làm
+  gì). *Nó làm gì* là tóm tắt của món đó (`Installed::summary`,
+  `lamp_msgs::installed::summary_of`): câu đầu tiên của `description` trong
+  `SKILL.md` của kỹ năng, hoặc của `help` tiếng Anh của app (manifest app
+  không có tóm tắt nào khác, và trang Store không được gửi kèm lần cài),
+  tối đa 90 ký tự qua các kiểm tra của `say_ok` và không có "?"; tóm tắt
+  không qua, hoặc làm câu dài quá 140 ký tự, thì bỏ đi: "Focus Timer is
+  ready. Times focus blocks with short breaks. Want to start it now?", hoặc
+  "Gym Coach is ready. Want to start it now?" khi không có tóm tắt. Một món
+  **tự chạy** không hỏi gì: "*Tên* is on. *Nó làm gì*" ("Posture Check is
+  on. Tells you when you have been sitting a while."), và lượt của nó không
+  để lại ghi chú nào cho một câu "yes". Loại được lấy từ manifest:
+  `first_run.ask` (`false`, tự chạy; `true`, được bắt đầu) khi có, nếu
+  không thì app được bắt đầu và kỹ năng tự chạy khi có `[trigger]`
+  (`lamp_skills::runs_on_its_own`), trường mà nó tự bắt đầu theo. Nó được nói như một lượt viết
   của chính đèn (basis `first_run_told`), đúng từng chữ, bằng ngôn ngữ của
   cuộc trò chuyện. Câu trả lời của người trong cửa sổ 20 s là một câu nối
   tiếp như mọi câu khác và có các tool của app (`LAMP_FOLLOW_UPS`), nhưng
@@ -5967,8 +5980,9 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
   một lời gọi nào (P3 của Seventh trên #8842). Phiên Live của route thứ
   nhất khai báo function một lần, nên một lượt ở đó không thể không có
   chúng: trên route thứ nhất, câu của tác giả không bao giờ được đưa cho
-  model, và Lamp chỉ nói "*Tên* is ready. Want to start it now?"
-  (`Waits::on_the_first_route`), dùng `name` của món đó như đèn đã kiểm tra
+  model, cả tóm tắt cũng không, và Lamp chỉ nói "*Tên* is ready. Want to
+  start it now?" ("*Tên* is on." cho món tự chạy;
+  `Waits::on_the_first_route`), dùng `name` của món đó như đèn đã kiểm tra
   (chữ thường, chữ số và dấu gạch nối, dấu gạch nối đọc thành khoảng trắng:
   "Gym coach is ready. Want to start it now?"), không bao giờ dùng title
   trong manifest, cả trong câu nói lẫn trong ghi chú (P3 của Sixth trên
@@ -6000,7 +6014,13 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
   đó bị giữ lâu hơn (giờ yên tĩnh, phòng bận, đèn tạm dừng, đã đăng xuất
   hay trong care hold), câu trả lời đó đã qua và câu nói chờ câu trả lời
   tiếp theo. Một khuôn mặt thấy sau đó không bao giờ khiến nó được kể:
-  không có lần "đến nơi" do camera đoán.
+  không có lần "đến nơi" do camera đoán. Journal ghi một lần khi một câu
+  được xếp chờ như vậy, kèm món đó và lý do (`install_told::queued_line`):
+  `lamp-voice: app gym-coach's first-run line waits for Lamp's next answer:
+  nobody near (LAMP_INSTALL_FIRST_RUN, #9027)`, hoặc `not free` (tin được
+  xem sau lúc "ngay" khi có người gần), hoặc `quiet hours held it, then
+  nobody near` (tương tự `busy room`, `not free`, `talk held`: điều đã giữ
+  nó lúc "ngay" trước khi không còn ai gần).
 - **Không bao giờ chen vào lời người nói:** ngoài lúc vừa trả lời, chỉ sau
   5 s không nghe thấy lời nào (`TALK_PAUSE_US`) và 3 s sau lời của chính đèn.
   Một lượt không nghe được lời nào không động đến khoảng lặng (cùng phán
