@@ -6379,6 +6379,40 @@ after a take-over, but now for every turn:
       (#8892, Reviewer-three's P2).
     - **Anything else** is held, `not "Hey Lamp", and no conversation going
       on (LAMP_SIMPLE_CALL)`, and never answered.
+    - **A call heard that no line took, with
+      `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`** (off unless set; only with
+      `LAMP_SIMPLE_CALL`): the first line with words begun within 15 s
+      (`CALL_CARRIES_FOR`) of such a call is that call's question. It is let
+      out where the rule would hold it, with
+      `lamp-name heard "Hey Lamp" just before it, with no line of its own:
+      the call's question` (`heard_call_question`). Such a call is a
+      hearing that counts for no line's start. Either it began more than
+      1.5 s (`attention::NAME_BEFORE_US`) before a line or after its end, so
+      it had no line of its own, or it began past a line's first 2.5 s and
+      within 2.5 s of that line's end (`CALL_ENDS_ITS_LINE_US`). "OK Lamp"
+      ending that line opens nothing (`ok_lamp_last`), and a name said
+      further from a line's end calls nothing. A line with words begun after
+      the call spends it, taken or not; a sound with no words does not.
+      - Why: in the experience eval on lamp-dbda (build 16977, 30 Nov
+        23:04–23:40), "Hey Lamp", a pause of about 2 s and a question was
+        answered 7 times in 10. In 2 of the 3 misses lamp-name heard the call
+        and the question was held by this rule. B4's "Hey Lamp." opened no
+        line, and its question began 3.25 s after the hearing, past the
+        1.5 s a hearing may lead a line by (`hearing_counts_for_line`).
+        B6's "Hi Lamp." ended a line that began with the scene's last
+        question, 4.4 s into it, past `HEY_AT_THE_START_US`, and its own
+        question began 2.7 s after the hearing.
+      - Why no other rule took it: the rule's carry, `after_the_call`, starts
+        only from a call some line was let out by. `LAMP_CALL_TAKES_NEXT_LINE`
+        and `LAMP_SECOND_NAME_CARRIES` need a line of the bare name. The ring
+        had shown both questions as listening: `coordinator::quiet_line` takes
+        a rising up to 15 s before a line as its sign.
+      - The journal says `request N: begun M ms after a call lamp-name heard
+        that no line took, the first line with words since: the call's
+        question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)`.
+      - Tests: `simple_call_a_call_heard_with_no_line_of_its_own_takes_the_question_after_its_pause`
+        (the eval's timing, on against off) and
+        `simple_call_a_heard_call_carries_to_the_first_line_with_words_within_fifteen_seconds`.
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A
