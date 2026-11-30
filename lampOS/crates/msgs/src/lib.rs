@@ -207,6 +207,12 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// The cache is keyed by these exact words.
 pub const MUTE_LINE: &str = "Okay, I'll stop listening. Press my button when you want me back.";
 
+/// The line a replugged lamp says once (#9036, `docs/controls.md`), only
+/// when the power cut ended a sleep or a mute, never on an ordinary boot,
+/// played from the voice's speech cache (rendered at start). The cache is
+/// keyed by these exact words.
+pub const BACK_LINE: &str = "I'm back and listening.";
+
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invalid(pub String);

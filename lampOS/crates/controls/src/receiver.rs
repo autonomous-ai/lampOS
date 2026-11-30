@@ -404,7 +404,9 @@ impl Receiver {
             // tap does (#9036), by the same rule ([`Self::wake_eligible`]),
             // judged before this Stop's own fence below. Never while the
             // privacy switch is read closed or unknown: the press then gets
-            // the switch's own cue and nothing more.
+            // the switch's own cue and nothing more. A state with no privacy
+            // evidence at all (`privacy: None`: the route off, or no slide)
+            // counts as open: this record is then the only mute.
             let switch_open = state
                 .privacy
                 .as_ref()

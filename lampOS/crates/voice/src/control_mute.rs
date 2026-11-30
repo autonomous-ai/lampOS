@@ -87,6 +87,9 @@ struct Shared {
     /// mute record.
     served: AtomicBool,
     held: Mutex<Held>,
+    /// The app's `mic.set` asked the voice's software mute cleared (#9036):
+    /// taken at the hand controls' next poll.
+    clear_asked: AtomicBool,
 }
 
 /// The computers' mutes held now, shared by the say socket's connections
@@ -168,6 +171,23 @@ impl ControlMutes {
             );
         }
         lifted.len()
+    }
+
+    /// The app's `mic.set` (#9036, `{"skill":"app","listen":true}`): the
+    /// owner's own control may end a sleep or a software mute, as a tap
+    /// does; never the privacy switch, which no software clear opens.
+    /// Whether this lamp has a software mute to clear.
+    pub fn ask_clear(&self) -> bool {
+        let served = self.0.served.load(Ordering::Acquire);
+        if served {
+            self.0.clear_asked.store(true, Ordering::Release);
+        }
+        served
+    }
+
+    /// Whether the app asked a clear since the last poll: taken once.
+    pub fn take_clear(&self) -> bool {
+        self.0.clear_asked.swap(false, Ordering::AcqRel)
     }
 
     /// How many are held now.

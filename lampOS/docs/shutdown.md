@@ -114,6 +114,14 @@ the mute), released by hold time (HAL-5.7):
 | 5 s to 15 s | software mute | **turn off**: no mute; one `lamp/shutdown_request` from `button` |
 | over 15 s | software mute | nothing (cancelled, V1's 5 to 10 s window, widened) |
 
+**Touch it, press it, or replug it, and it's back; the privacy switch is the
+only thing that stays** (#9036, controls.md). A head tap or a short press
+ends a sleep or the software mute, the app's `mic.set` may clear them, and
+pulling the plug ends them too: a replugged lamp comes back listening and
+says "I'm back and listening." once, only when the cut ended one. The
+privacy switch keeps its closed state across a replug. Use the privacy
+switch to keep me from listening, even across a power cut.
+
 Nothing happens before the release. Controls' touch path publishes the hold
 on `controls/touch` as `TouchIntent::Shutdown` (not retained in
 `controls/touch_state`'s `latest`) and, from an enabled Controls, the request.

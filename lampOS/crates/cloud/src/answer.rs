@@ -50,6 +50,9 @@ pub trait Lamp {
     /// Sets the volume to `volume` of 100 of the allowed range.
     fn set_volume(&mut self, volume: u8) -> Result<Volume, String>;
     fn mic(&mut self) -> Result<Mic, String>;
+    /// Asks the voice to clear its software mute or sleep (#9036, `mic.set`
+    /// with `muted: false`): never the privacy switch.
+    fn clear_mute(&mut self) -> Result<(), String>;
     /// `lamp/health`'s level and message.
     fn health(&mut self) -> Result<Value, String>;
     /// The person's own light as the ring shows it (`light/state`).
@@ -620,9 +623,11 @@ pub const PREVIEW_HOLDS: std::time::Duration = std::time::Duration::from_secs(10
 /// five times a second, and a reply to each would flood `fd_channel`.
 pub const QUIET_WHEN_DONE: [&str; 1] = ["led.resting.preview"];
 
-/// Why `mic.set` is refused: only the person at the lamp may unmute it.
+/// Why `mic.set` is refused for anything but `muted: false` (#9036): the
+/// app may clear the voice's software mute or sleep, never mute it, and
+/// never open the privacy switch, which only a hand moves.
 pub const MIC_SET_REFUSED: &str =
-    "on this lamp the microphones are muted and unmuted with the button or the switch";
+    "the app can only unmute this lamp; its privacy switch is moved by hand";
 
 /// The answer to `kind` with `data`: its reply's `data`, or why not.
 pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<Value>, String> {
@@ -732,7 +737,16 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
                 .map(|volume| Some(json!(volume)))
         }
         "mic.get" => lamp.mic().map(|mic| Some(json!(mic))),
-        "mic.set" => Err(MIC_SET_REFUSED.to_owned()),
+        // The app may clear a sleep or the software mute (#9036, the first
+        // builder's 09:20), never open the privacy switch: the voice's clear
+        // changes only its own record. Answered once asked, not once open.
+        "mic.set" => {
+            if data.get("muted").and_then(Value::as_bool) != Some(false) {
+                return Err(MIC_SET_REFUSED.to_owned());
+            }
+            lamp.clear_mute()?;
+            some(json!({"asked": true}))
+        }
         "lamp.health" => lamp.health().map(|mut health| {
             if let Some(account) = lamp.account() {
                 health["account"] = json!(account);
@@ -1264,6 +1278,8 @@ pub mod tests {
         /// `update/status` they read in place of the bus's.
         pub update_events: Option<std::path::PathBuf>,
         pub update_now: Option<lamp_msgs::UpdateStatus>,
+        /// The `mic.set` clears asked (#9036).
+        pub cleared: u32,
     }
 
     impl Lamp for Fake {
@@ -1296,6 +1312,10 @@ pub mod tests {
             self.set.push(volume);
             self.raw = (u16::from(volume) * u16::from(self.ceiling) / 100) as u8;
             self.volume()
+        }
+        fn clear_mute(&mut self) -> Result<(), String> {
+            self.cleared += 1;
+            Ok(())
         }
         fn mic(&mut self) -> Result<Mic, String> {
             Ok(Mic {
@@ -2366,12 +2386,21 @@ pub mod tests {
     }
 
     #[test]
-    fn unmuting_from_the_app_and_what_this_lamp_lacks_are_refused_plainly() {
+    fn muting_from_the_app_and_what_this_lamp_lacks_are_refused_plainly() {
         let mut lamp = lamp();
+        // The app may clear a sleep or the software mute (#9036), never mute.
         assert_eq!(
             answer(&mut lamp, "mic.set", &json!({"muted": false})),
-            Err(MIC_SET_REFUSED.to_owned())
+            Ok(Some(json!({"asked": true})))
         );
+        assert_eq!(lamp.cleared, 1);
+        for data in [json!({"muted": true}), json!({}), Value::Null] {
+            assert_eq!(
+                answer(&mut lamp, "mic.set", &data),
+                Err(MIC_SET_REFUSED.to_owned())
+            );
+        }
+        assert_eq!(lamp.cleared, 1);
         for kind in [
             "device.soft_reset",
             "device.rename",

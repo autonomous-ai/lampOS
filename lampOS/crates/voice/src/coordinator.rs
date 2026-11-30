@@ -7116,9 +7116,25 @@ fn conversation_with_gate_inner(
         None
     };
     let mut sighed_for: Option<u64> = None;
+    // A replug ended a sleep or a mute at this start (#9036): the first
+    // conversation says "I'm back and listening." once, from the speech
+    // cache, where a wake says its "hm?"; not kept yet, nothing.
+    let back_line = controls
+        .as_mut()
+        .is_some_and(HandControls::take_back_line)
+        .then(|| {
+            #[cfg(test)]
+            let cache = TEST_SPEECH_CACHE.with(|cache| cache.borrow_mut().take());
+            #[cfg(not(test))]
+            let cache = crate::say::tts_cache::from_environment();
+            cache
+        })
+        .flatten()
+        .and_then(|cache| cache.back_line());
     *waking = controls
         .as_mut()
         .and_then(|controls| controls.take_woken(monotonic_us()))
+        .or_else(|| back_line.as_ref().map(|_| monotonic_us()))
         // Consume the marker even with no hum configured, but keep no cue
         // whose cancellation the outer conversation would otherwise record.
         .filter(|_| head_cue.is_some())
@@ -7139,7 +7155,8 @@ fn conversation_with_gate_inner(
             let cache = crate::say::tts_cache::from_environment();
             cache
         })
-        .and_then(|cache| cache.wake_line());
+        .and_then(|cache| cache.wake_line())
+        .or(back_line);
     let mut last_hum_us: Option<u64> = None;
     let mut took_over_turn: Option<u64> = None;
     // The turn whose speech last ended as something said, not a sound, and
