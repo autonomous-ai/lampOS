@@ -69,9 +69,13 @@ for "do this"**. The product owner agreed this split on 30 Nov.
   tasks and others.
 - The device programs own capture and its privacy gates: lamp-voice for mic2,
   lamp-ears for mic1, lamp-eyes for the camera. Raw data moves only on explicit
-  local paths, and never off the lamp:
+  paths:
   - mic2's post-echo-cancelled audio is the `mic2/audio` topic (16 kHz mono, 20 ms
     blocks, `LAMP_BUS_AUDIO`, on in the product), read by the wake word;
+  - **sound leaves the lamp to the speech-to-text service** (Deepgram, or the
+    configured transcription socket) as PCM for each line the voice transcribes.
+    Today that's every line its detector opens; #9151 limits it to called lines
+    and the 20 s window;
   - camera frames go only through lamp-eyes' gated local readers, not a bus topic.
 
   Everything else other programs see is a summary.
@@ -188,12 +192,12 @@ live with?
    answer audio within about 1.5 s. A few hundred ms more is fine when the answer
    gets clearly better (more context, fewer mistakes). "Start thinking before you
    finish" should more than pay for it.
-3. **Smart, and private where it matters.** Raw sound and camera frames stay on
-   the lamp, on their explicit local paths only (`mic2/audio` for the wake word,
-   lamp-eyes' gated readers). Faces and biometrics never leave the lamp.
-   *On the lamp*, the world state may carry whatever makes the lamp smarter: who
-   is here (a known person's name), what was just being talked about. Only what
-   an answer needs goes to the cloud.
+3. **Smart, and private where it matters.** Camera frames, faces and biometrics
+   never leave the lamp. Sound leaves only to speech-to-text, and only for lines the
+   lamp needs to understand: today every line its detector opens, after #9151 only
+   called lines and the 20 s window. *On the lamp*, the world state may carry
+   whatever makes the lamp smarter: who is here (a known person's name), what was
+   just being talked about. Only what an answer needs goes to the cloud.
 4. **Ship fast, safely.** Every change has an off switch and is measured on and
    off on a real lamp. A clear win ships on its evidence (two reads and the gate).
    Only real trade-offs (a gain here for a loss there) go to the product owner.
