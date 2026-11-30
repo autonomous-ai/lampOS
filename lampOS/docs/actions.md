@@ -404,7 +404,8 @@ what the cap wrote (a volume change meanwhile stands, #5753). A change the
 cap holds at its ceiling is not the person's level (`Volume::settle`, #9048):
 a "louder" or a share above it is kept and given back as asked, and an
 unmute back to the ceiling keeps nothing and leaves what entry lowered to
-give back. That level
+give back, also when the mute came at a level the control read a point
+under the ceiling. That level
 is kept in the caps store beside the caps, so a restart under the cap still
 gives it back at release, or at start when the cap ended while Actions was
 down (#6479); a store without it gives back nothing. The reply separates durable acceptance,
