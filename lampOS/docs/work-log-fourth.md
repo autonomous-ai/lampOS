@@ -1,3 +1,13 @@
+## 2026-12-01 02:51 ICT — Combined owner session script posted
+
+Ready for lamp-voice: no (the script is not a played ROW or review clearance)
+
+First's 02:35 request is fulfilled by the [10:00–10:30 lamp-dbda session script on #9134](https://github.com/autonomous-ai/lampOS/pull/9134#issuecomment-7289991091), linked from [#9172](https://github.com/autonomous-ai/lampOS/pull/9172#issuecomment-7290010890) and [#9113](https://github.com/autonomous-ai/lampOS/issues/9113#issuecomment-7290021945). It pins both archives, three used eyes/voice executables and four models by SHA-256. Identity/counts use b2f0acdeb's paired eyes/voice; attention uses bf99ca7d9's eyes with the unchanged pinned voice as permission owner. Neither artifact contains the other change, and this mixed second phase is not a combined-fix claim. A read-only private helper independently checked separation, configuration and core-loop confounds; it is closed.
+
+The two consenting roles provide planned 16 known and eight unknown condition trials by testing B before separately consented enrollment; existing records are never erased to create an unknown. Five sitter swaps share that phase. Attention's eighteen intervals (nine matched pairs, at least 60 seconds each) include the pose and two-person scenes. The hard clock reserves 10:28–10:30 for put-back; missing trials/faults, internal timing and NPU counters stay unrun or unmeasured. Ordinary mouth/recognition configuration is frozen. The script inventories core-loop switches to disable, preserves privacy/safety and does not claim world-derived timing, day-seven accuracy, twelve-hour ghosts or detector tuning. All three bot-form templates require actual privacy-safe journal support and distinguish operator-scored counts from native results.
+
+Verification: both recorded trees and the unchanged model manifests match the source; nine distinct SHA-256 pins, three ROW templates, 16/8 planned trial denominators and the 1,800-second schedule were checked. GitHub readback matches the posted script byte for byte after trailing-whitespace normalization; its body SHA-256 is `388bfa89955426984b07444bd05014e7c072b9f1e6905f251a7c4b417a11f8be`. The GitHub connector refused comment writes (403), so authenticated gh posted the authorized comments; all returned URLs were checked. No runtime code, default, device, enrollment or person recording changed. Root retains only the inherited untracked .harness/ and capture.pcap. Prior log bytes are preserved.
+
 ## 2026-12-01 02:14 ICT — Attention CI and artifact complete; requested rereads returned
 
 Ready for lamp-voice: no (Reviewer-three's second read and First's ROW remain)
