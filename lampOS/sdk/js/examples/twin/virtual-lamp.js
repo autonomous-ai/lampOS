@@ -10,6 +10,7 @@
 // --bin-dir DIR     where lamp-body and lamp-control are (default: beside lamp-sim)
 // --dir DIR         the lamp's folder, short and private (default ~/.lampsim/virtual)
 // --port N          the lamp's door, on 127.0.0.1 (default 7731)
+// --door-host ADDR  the address the door listens on (default 127.0.0.1; the container gives 0.0.0.0 and publishes the port on the host's loopback only)
 // --twin-port N     the twin's page (default 8737)
 // --glb PATH        the rigged CAD for the twin (default: the repository's, which needs `git lfs pull`)
 // --try             the try-it app (see try.js): the page on the LAN too, with a control panel, stimuli and
@@ -145,7 +146,7 @@ export async function start(options, log = console.log) {
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
   try {
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `127.0.0.1:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
