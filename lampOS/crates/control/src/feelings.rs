@@ -170,13 +170,21 @@ impl Feeling {
             None => colour,
         };
         let low = level.saturating_sub(1).max(1);
+        // Drawn under level 1's step (an owner's step 1, `get`'s `step`):
+        // the warmth asked at level 1 would be brighter (Seventh's P3 on
+        // #8870), so it is at its dimmest, as the skill's.
+        let under_level_one = now["step"]
+            .as_u64()
+            .is_some_and(|step| step < u64::from(Light::LEGACY_STEPS[0]));
         if low == level {
-            if self.warm_at_dimmest && warmer != colour {
+            if self.warm_at_dimmest && warmer != colour && !under_level_one {
                 return Ok((
                     Light {
                         on: true,
                         colour: warmer.to_owned(),
                         level,
+                        tint: None,
+                        step: None,
                     },
                     None,
                 ));
@@ -200,6 +208,8 @@ impl Feeling {
                 on: true,
                 colour: colour.to_owned(),
                 level,
+                tint: None,
+                step: None,
             },
             pattern,
         ))
@@ -305,12 +315,19 @@ mod tests {
                 warm_at_dimmest: feeling.warm_at_dimmest,
             };
             for colour in Light::COLOURS {
-                for level in 1..=Light::BRIGHTEST {
+                // Each of the five levels, then each of the owner's ten steps
+                // (Seventh's P3 on #8870: step 1 is under level 1's step).
+                let lights = (1..=Light::BRIGHTEST)
+                    .map(|level| (level, None))
+                    .chain((1..=Light::STEPS).map(|step| (Light::level_of(step), Some(step))));
+                for (level, step) in lights {
                     for on in [true, false] {
                         let now = Light {
                             on,
                             colour: colour.to_owned(),
                             level,
+                            tint: None,
+                            step,
                         };
                         let theirs = lamp_skills::glow::relative(Some(&now), &call);
                         let ours = feeling.light(&json!(now));

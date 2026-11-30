@@ -4296,8 +4296,9 @@ after a take-over, but now for every turn:
   `light_told`): each turn's system message carries, after the other
   facts (`worker::facts`, the health line), one line with the light as the
   ring says it shows it on `light/state` now: "Your light now: on, warm,
-  level 1 of 5." (the colour by name, one of `lamp_msgs::Light::COLOURS`,
-  the level of `Light::BRIGHTEST`), or "Your light now: off." with no
+  level 2 of 10." (the colour by name, the ten and the seven soft ones, or
+  "a colour of your own, near X" for an owner's own colour, and its step of
+  `Light::STEPS`), or "Your light now: off." with no
   colour. It is read from the bus's kept latest value as the message is
   made (a small file in `/run`, never a wait): a state the ring no longer
   says (it says it each second, each good for 3 s, `ring_light::STATE_LASTS`,

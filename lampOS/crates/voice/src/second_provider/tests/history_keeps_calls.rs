@@ -344,7 +344,8 @@ fn a_schedule_call_is_handed_on_with_its_arguments() {
 
 /// A light call whose arguments pass `thread::KEPT_ARGS_BYTES` as compact
 /// JSON is never kept with them: one whose function takes none is kept
-/// bare, one whose function takes some (`light_colour`) is not kept, as
+/// bare, one whose function takes some (`light_colour`; `light_brighter`
+/// and `light_dimmer` take `a_little`) is not kept, as
 /// told bare it would teach calling it bare. At the bound, it is kept
 /// whole.
 #[test]
@@ -361,7 +362,7 @@ fn a_light_call_past_the_arguments_bound_is_kept_bare_only_if_it_takes_none() {
         vec![
             Ok(ChatEvent::ToolCalls(vec![
                 call("c0", "light_colour", past.clone()),
-                call("c1", "light_brighter", past),
+                call("c1", "light_on", past),
                 call("c2", "volume_up", at.clone()),
             ])),
             Ok(ChatEvent::Done),
@@ -369,9 +370,9 @@ fn a_light_call_past_the_arguments_bound_is_kept_bare_only_if_it_takes_none() {
         saying("Done."),
     ];
     assert_eq!(
-        handed_on_with(true, "Brighter and louder.", rounds),
+        handed_on_with(true, "On and louder.", rounds),
         [
-            (1, "light_brighter".to_owned(), json!({})),
+            (1, "light_on".to_owned(), json!({})),
             (1, "volume_up".to_owned(), at),
         ]
     );

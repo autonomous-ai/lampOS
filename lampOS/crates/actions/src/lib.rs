@@ -202,7 +202,10 @@ pub fn catalog(sound: bool, light: bool) -> Vec<Function> {
         ]);
     }
     if light {
-        let names = lamp_msgs::Light::COLOURS;
+        let names: Vec<&str> = lamp_msgs::Light::COLOURS
+            .into_iter()
+            .chain(lamp_msgs::Light::SOFT_COLOURS)
+            .collect();
         functions.extend([
             plain(
                 "light_on",
@@ -211,21 +214,23 @@ pub fn catalog(sound: bool, light: bool) -> Vec<Function> {
             plain("light_off", "Switch your own light off."),
             Function {
                 name: "light_colour",
-                description: "Your light can change colour: set your own light to one of its colours by name: white, warm (a warm white), orange, yellow, red, pink, purple (violet), blue, cyan or green. White and warm are colours here, not brightness: \"make your light white\" is white, and a bare \"make it warm\" or \"warm light\" is warm. For a step from where it is, \"warmer\", \"cooler\", or a little, a bit, a touch or slightly warm(er) or cool(er), use light_warmer or light_cooler.",
+                description: "Your light can change colour: set your own light to one of its colours by name: white, warm (a warm white), orange, yellow, red, pink, purple (violet), blue, cyan or green, or one of its soft colours: candle, amber, peach, rose, lavender, mint or sky. White and warm are colours here, not brightness: \"make your light white\" is white, and a bare \"make it warm\" or \"warm light\" is warm. For a step from where it is, \"warmer\", \"cooler\", or a little, a bit, a touch or slightly warm(er) or cool(er), use light_warmer or light_cooler.",
                 parameters: Some(json!({
                     "type": "object",
                     "properties": {"colour": {"type": "string", "enum": names}},
                     "required": ["colour"]
                 })),
             },
-            plain(
-                "light_brighter",
-                "Make your own light a step brighter, keeping its colour, when someone asks for more light or to turn the light up. Not for white or whiter: white is a colour (light_colour, or light_cooler for a step). Not for \"turn yourself up\": that is your voice (volume_up).",
-            ),
-            plain(
-                "light_dimmer",
-                "Make your own light a step dimmer, keeping its colour, when someone says it is too bright or harsh, or asks for it softer, a touch softer, gentler or lower, or to turn the light down. \"Softer\" with nothing said of your voice or sound is your light. Not for \"turn yourself down\": that is your voice (volume_down).",
-            ),
+            Function {
+                name: "light_brighter",
+                description: "Make your own light a step brighter, keeping its colour, when someone asks for more light or to turn the light up. For a bit, a little, a touch or slightly brighter, set a_little. Not for white or whiter: white is a colour (light_colour, or light_cooler for a step). Not for \"turn yourself up\": that is your voice (volume_up).",
+                parameters: Some(a_little()),
+            },
+            Function {
+                name: "light_dimmer",
+                description: "Make your own light a step dimmer, keeping its colour, when someone says it is too bright or harsh, or asks for it softer, a touch softer, gentler or lower, or to turn the light down. For a bit, a little, a touch or slightly dimmer or softer, set a_little. \"Softer\" with nothing said of your voice or sound is your light. Not for \"turn yourself down\": that is your voice (volume_down).",
+                parameters: Some(a_little()),
+            },
             plain(
                 "light_warmer",
                 "Make your own light a step warmer in tone (white, then warm, then orange), keeping its brightness, when someone asks for it warmer, cosier or more golden, or a little, a bit, a touch or slightly warm or warmer (\"make the light a little warm\" is a step). Only a bare \"make it warm\" or \"warm light\", or another colour by name, is light_colour.",
@@ -237,6 +242,34 @@ pub fn catalog(sound: bool, light: bool) -> Vec<Function> {
         ]);
     }
     functions
+}
+
+/// What `light_brighter` and `light_dimmer` take: `a_little`, true for "a
+/// bit" or "a little" (one of the ten steps), left out for a step (one of
+/// the old five levels, two of the ten), as the first builder answered Q1
+/// on #8870.
+fn a_little() -> Value {
+    json!({
+        "type": "object",
+        "properties": {"a_little": {"type": "boolean", "description": "True when they say a bit, a little, a touch or slightly; left out otherwise."}}
+    })
+}
+
+/// How many of the ten steps a `light_brighter` or `light_dimmer` call
+/// moves: [`light::STEPS_A_LITTLE`] with `{"a_little": true}`,
+/// [`light::STEPS_A_LEVEL`] with nothing or `{"a_little": false}`. Anything
+/// else is no call there is.
+fn steps_asked(args: &Value) -> Option<u8> {
+    if args.is_null() {
+        return Some(light::STEPS_A_LEVEL);
+    }
+    let object = args.as_object()?;
+    match (object.len(), object.get("a_little")) {
+        (0, _) => Some(light::STEPS_A_LEVEL),
+        (1, Some(Value::Bool(true))) => Some(light::STEPS_A_LITTLE),
+        (1, Some(Value::Bool(false))) => Some(light::STEPS_A_LEVEL),
+        _ => None,
+    }
 }
 
 /// The app's calls (#1396), never offered to the model. The voice keeps
@@ -347,10 +380,7 @@ impl<S: sound::Mixer, L: light::Light> Executive<S, L> {
                     _ => volume.unmute(),
                 }
             }
-            "light_on" | "light_off" | "light_brighter" | "light_dimmer" | "light_warmer"
-            | "light_cooler"
-                if nothing =>
-            {
+            "light_on" | "light_off" | "light_warmer" | "light_cooler" if nothing => {
                 let Some(light) = self.light.as_mut() else {
                     return unknown();
                 };
@@ -360,10 +390,24 @@ impl<S: sound::Mixer, L: light::Light> Executive<S, L> {
                 match name {
                     "light_on" => light::on(light),
                     "light_off" => light::off(light),
-                    "light_brighter" => light::brighter(light),
                     "light_warmer" => light::warmer(light),
-                    "light_cooler" => light::cooler(light),
-                    _ => light::dimmer(light),
+                    _ => light::cooler(light),
+                }
+            }
+            "light_brighter" | "light_dimmer" => {
+                let Some(by) = steps_asked(args) else {
+                    return unknown();
+                };
+                let Some(light) = self.light.as_mut() else {
+                    return unknown();
+                };
+                if !light.there() {
+                    return unknown();
+                }
+                if name == "light_brighter" {
+                    light::brighter(light, by)
+                } else {
+                    light::dimmer(light, by)
                 }
             }
             "light_colour" => {
@@ -416,23 +460,34 @@ mod tests {
                     .is_none_or(|p| p.is_object() && p.to_string().len() <= 4_096)
             );
         }
-        // The file is the shape the voice reads, and only one function
-        // takes anything: a colour out of the ten.
+        // The file is the shape the voice reads, and three functions take
+        // anything: a colour out of the ten and the seven soft ones, and
+        // brighter and dimmer an optional `a_little`.
         let file: Value = serde_json::from_str(&catalog_file(&all)).unwrap();
         let listed = file["tools"].as_array().unwrap();
         assert_eq!(listed.len(), 11);
-        let taking: Vec<&Value> = listed
+        let taking: Vec<&str> = listed
             .iter()
             .filter(|f| f.get("parameters").is_some())
+            .map(|f| f["name"].as_str().unwrap())
             .collect();
-        assert_eq!(taking.len(), 1);
+        assert_eq!(taking, ["light_colour", "light_brighter", "light_dimmer"]);
+        let colour = listed.iter().find(|f| f["name"] == "light_colour").unwrap();
         assert_eq!(
-            taking[0]["parameters"]["properties"]["colour"]["enum"]
+            colour["parameters"]["properties"]["colour"]["enum"]
                 .as_array()
                 .unwrap()
                 .len(),
-            10
+            17
         );
+        for name in ["light_brighter", "light_dimmer"] {
+            let step = listed.iter().find(|f| f["name"] == name).unwrap();
+            assert_eq!(
+                step["parameters"]["properties"]["a_little"]["type"], "boolean",
+                "{name}"
+            );
+            assert!(step["parameters"].get("required").is_none(), "{name}");
+        }
         assert!(catalog_file(&all).len() < 65_536);
     }
 
@@ -516,7 +571,10 @@ mod tests {
         // light white" and "make it whiter" each went to light_brighter.
         let all = catalog(true, true);
         let said = |name: &str| all.iter().find(|f| f.name == name).unwrap().description;
-        for colour in lamp_msgs::Light::COLOURS {
+        for colour in lamp_msgs::Light::COLOURS
+            .into_iter()
+            .chain(lamp_msgs::Light::SOFT_COLOURS)
+        {
             assert!(said("light_colour").contains(colour), "{colour}");
         }
         assert!(said("light_colour").contains("not brightness"));
