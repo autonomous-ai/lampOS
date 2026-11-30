@@ -48,6 +48,12 @@ pub const SKILL_START: &str = "/usr/local/lib/lampos/skill-start";
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
 /// The next dial after a slow handshake (a busy gateway, not a failure).
 const SLOW_RETRY: Duration = Duration::from_secs(1);
+/// The wait for `sessions.reset`'s own reply. OpenClaw archives the old
+/// transcript before it answers: 20.4 s for a large one on lamp-ee17
+/// (30 Nov 16:29), past the 10 s call bound, and a send made after the
+/// client gave up was refused behind the reset still running. About three
+/// times that measure.
+pub const RESET_WITHIN: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -64,7 +70,7 @@ pub struct Config {
     /// The agent whose exec allow-list [`Session::allowlist_add`] edits.
     pub agent_id: String,
     /// The bound on each call that takes no deadline of its own (`send`,
-    /// `abort`, `reset`).
+    /// `abort`; `reset`'s connect, its reply waited [`RESET_WITHIN`]).
     pub call_timeout: Duration,
     /// Messages read back from `chat.history` on a resync.
     pub history_limit: u32,
@@ -921,15 +927,16 @@ impl AgentSession for Session {
     }
 
     /// `sessions.reset {key, reason: "new"}`: the same key, a fresh
-    /// conversation; the old transcript is archived by the gateway.
+    /// conversation; the old transcript is archived by the gateway, which
+    /// may take tens of seconds: its reply is waited for [`RESET_WITHIN`],
+    /// not the call bound, so nothing is sent while it still runs.
     fn reset(&mut self) -> Result<(), Error> {
-        let deadline = self.call_deadline();
-        self.ensure(deadline, false)?;
+        self.ensure(self.call_deadline(), false)?;
         let key = self.session_key();
-        self.rpc(
+        self.rpc_until(
             method::SESSIONS_RESET,
             frames::sessions_reset(&key),
-            deadline,
+            Instant::now() + RESET_WITHIN,
         )?;
         {
             let mut st = self.shared.lock();
