@@ -25,6 +25,8 @@ toml = { version = "1", default-features = false, features = ["parse", "serde", 
 # The eyes' own JPEG decoder and encoder: the warped camera picture.
 zune-jpeg = "=0.4.21"
 jpeg-encoder = "=0.7.1"
+# `lamp-sim keys set`: an interrupt at the hidden prompt (SIGINT, SIGTERM, SIGHUP) sets a flag, so the terminal's echo is put back (key_store.rs).
+signal-hook = { version = "=0.4.4", default-features = false }
 rustix = { version = "=1.1.5", features = ["fs", "pty", "termios", "event", "process"] }
 # The local speech-to-text socket (listen.rs, sim-3-P4 step 2): the blocking
 # tungstenite under lamp-control's tokio-tungstenite, already in Cargo.lock.
