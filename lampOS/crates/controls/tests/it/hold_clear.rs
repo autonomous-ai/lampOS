@@ -401,16 +401,36 @@ fn rejected_state_cancels_pending_clear_without_changing_mute() {
     }
 }
 
+/// #9036: a short press on a muted lamp is a wake of its own, as a head tap
+/// is: a later press keeps a clear pending (its own), and an older retained
+/// one in the same snapshot does not cancel a hold's.
 #[test]
-fn later_stop_cancels_pending_clear_but_older_retained_stop_does_not() {
+fn a_press_on_a_muted_lamp_asks_its_own_wake() {
     let mut rig = Rig::new(true, true);
-    assert!(rig.stop().stop_requested);
+    let first = rig.stop();
+    assert!(first.stop_requested && first.wake_requested);
     assert!(rig.hold().clear_requested);
     assert!(rig.receiver.clear_pending());
-    assert!(rig.stop().stop_requested);
-    assert!(!rig.receiver.clear_pending());
-    assert!(rig.receiver.prepare_clear(rig.now).is_err());
-    assert!(rig.receiver.mute_record().muted);
+    let later = rig.stop();
+    assert!(later.stop_requested && later.wake_requested);
+    assert!(rig.receiver.clear_pending());
+    let prepared = rig.receiver.prepare_clear(rig.now).unwrap();
+    assert!(!prepared.record().muted);
+    assert!(rig.receiver.mute_record().muted, "muted until it is committed");
+}
+
+/// #9036: a press on a listening lamp is only Stop, and a press on a muted
+/// one wakes nothing without `with_hold_clear`.
+#[test]
+fn a_press_wakes_only_a_muted_lamp_whose_owner_takes_clears() {
+    let mut awake = Rig::new(false, true);
+    let effect = awake.stop();
+    assert!(effect.stop_requested && !effect.wake_requested);
+    assert!(!awake.receiver.clear_pending());
+    let mut one_way = Rig::new(true, false);
+    let effect = one_way.stop();
+    assert!(effect.stop_requested && !effect.wake_requested);
+    assert!(!one_way.receiver.clear_pending());
 }
 
 #[test]
