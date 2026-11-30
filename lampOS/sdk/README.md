@@ -12,6 +12,7 @@ missing and who is building it.
   `pip install "git+https://github.com/autonomous-ai/lampOS@lamp-voice#subdirectory=lampOS/sdk/python"`
   (installed in a clean virtual environment on 10 Nov 2026; `lamp --help` runs)
 - JavaScript: [`js/`](js/README.md), `npm i --install-links /path/to/lampOS/lampOS/sdk/js`
+- OpenClaw drives the lamp: [`docs/openclaw-quickstart.md`](../docs/openclaw-quickstart.md)
 - MCP server for agents: [`mcp/`](mcp/README.md), `lamp-mcp`
   (`pip install ./lampOS/sdk/python ./lampOS/sdk/mcp`)
 
