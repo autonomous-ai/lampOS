@@ -68,8 +68,12 @@ impl HeldBack {
 /// the blocks capture said it `held_back`, whichever is more; one for a
 /// time jump alone, so the gap is declared.
 pub fn inferred_drops(skipped: u64, held_back: u64, already_counted: u64) -> u64 {
-    let _ = already_counted;
-    skipped.max(held_back).max(1)
+    let unseen = skipped.saturating_sub(already_counted).max(held_back);
+    if unseen == 0 && already_counted == 0 {
+        1
+    } else {
+        unseen
+    }
 }
 
 /// On only for exactly `on`.
