@@ -23,6 +23,10 @@ pub struct Effects {
     pub mute_changed: bool,
     /// A separate fresh hold requested clear. The live latch remains muted.
     pub clear_requested: bool,
+    /// A fresh short press on a muted lamp asked to wake it (#9036), as a
+    /// head tap does ([`Receiver::request_wake_after_fault`]): the clear is
+    /// pending, and the live latch remains muted until it is committed.
+    pub wake_requested: bool,
     pub software_muted: bool,
 }
 
@@ -182,7 +186,8 @@ impl Receiver {
 
     /// A tap on the head wakes a lamp put to sleep (#711): an explicit local
     /// clear, as a fresh hold is, but only of a mute whose reason is `sleep`;
-    /// a person's privacy mute stays until their hold. Call only with a head
+    /// a person's privacy mute stays until their hold or a short press
+    /// ([`Effects::wake_requested`], #9036). Call only with a head
     /// tap that `TouchReceiver` accepted. As for a hold, the tap must begin
     /// after this owner's clear fence and the sleep, and have been released
     /// within the event lifetime. It only makes the clear pending: the
@@ -221,17 +226,24 @@ impl Receiver {
         clearable: bool,
     ) -> io::Result<bool> {
         self.clock(now_us)?;
-        let eligible = clearable
+        let eligible = self.wake_eligible(now_us, began_us, released_us, clearable);
+        if eligible {
+            self.pending_clear_release_us = Some(released_us);
+        }
+        Ok(eligible)
+    }
+
+    /// The one rule for a hand's wake, a head tap's and a short press's
+    /// alike: fresh, begun after this owner's clear fence and the mute, and
+    /// released within the event lifetime. Without `with_hold_clear`, never.
+    fn wake_eligible(&self, now_us: u64, began_us: u64, released_us: u64, clearable: bool) -> bool {
+        clearable
             && began_us <= released_us
             && released_us <= now_us
             && now_us - released_us < CONTROL_EVENT_TTL_US
             && self
                 .clear_after_us
-                .is_some_and(|fence| began_us > fence.max(self.record.through_us));
-        if eligible {
-            self.pending_clear_release_us = Some(released_us);
-        }
-        Ok(eligible)
+                .is_some_and(|fence| began_us > fence.max(self.record.through_us))
     }
 
     /// Must only be invoked for a separate explicit user request. This does
@@ -388,6 +400,22 @@ impl Receiver {
             && stop.stamp.sequence > self.event_sequence
             && stop.fresh_at(&self.record.clock_id, now_us)
         {
+            // A short press on a muted or sleeping lamp wakes it, as a head
+            // tap does (#9036), by the same rule ([`Self::wake_eligible`]),
+            // judged before this Stop's own fence below. Never while the
+            // privacy switch is read closed or unknown: the press then gets
+            // the switch's own cue and nothing more.
+            let switch_open = state
+                .privacy
+                .as_ref()
+                .is_none_or(|privacy| privacy.muted == Some(false));
+            let wakes = switch_open
+                && self.wake_eligible(
+                    now_us,
+                    stop.released_us.saturating_sub(stop.duration_us),
+                    stop.released_us,
+                    self.record.muted,
+                );
             effects.stop = true;
             effects.stop_requested = true;
             // A later panic tap must not be followed by a pending clear. An
@@ -400,6 +428,10 @@ impl Receiver {
             {
                 self.fence_clear(now_us)?;
                 effects.clear_requested = false;
+            }
+            if wakes {
+                self.pending_clear_release_us = Some(stop.released_us);
+                effects.wake_requested = true;
             }
         }
         // State is cumulative. Advancing across a missing event prevents a

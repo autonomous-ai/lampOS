@@ -204,7 +204,7 @@ impl MuteRecord {
                 return Ok((
                     muted,
                     Some(format!(
-                        "the mute record at {} was written by a newer build, or is one this build cannot read ({why}): read as muted, until a fresh hold of the button or the base clears it",
+                        "the mute record at {} was written by a newer build, or is one this build cannot read ({why}): read as muted, until a fresh hold of the button or the base, or a short press, clears it",
                         path.display()
                     )),
                 ));
@@ -324,7 +324,7 @@ impl MuteRecord {
         }
         directory.sync_all()?;
         let note = format!(
-            "the mute record at {} had an unfinished write: read as muted, until a fresh hold of the button or the base clears it (kept as {})",
+            "the mute record at {} had an unfinished write: read as muted, until a fresh hold of the button or the base, or a short press, clears it (kept as {})",
             path.display(),
             kept.join(", ")
         );

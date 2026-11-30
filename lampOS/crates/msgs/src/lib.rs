@@ -201,6 +201,12 @@ pub const RESET_STARTING: &str = "Factory reset starting.";
 /// function. The cache is keyed by these exact words.
 pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 
+/// The button's mute line (#9036, `docs/controls.md`): said once as a 2 to
+/// 5 s hold of the primary button mutes an awake lamp, so the person knows
+/// how to undo it, played from the voice's speech cache (rendered at start).
+/// The cache is keyed by these exact words.
+pub const MUTE_LINE: &str = "Okay, I'll stop listening. Press my button when you want me back.";
+
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invalid(pub String);
@@ -2438,7 +2444,7 @@ impl BodyGesture {
 }
 
 /// Why the voice switched its microphones off (#711). None is the mute as it
-/// always was: a person's privacy, cleared only by a fresh hold.
+/// always was: a person's privacy, cleared by a fresh hold or a short press (#9036).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MuteReason {
