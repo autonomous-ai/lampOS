@@ -12,9 +12,9 @@
 //! - kind 2, lamp to page: the voice's sound from `speaker1/play`, S16LE mono at 24 kHz, as the voice writes it (10 ms
 //!   blocks, `bus_speaker.rs`). Blocks of only zeros (the voice's clock between answers) are not sent.
 //!
-//! One page at a time: a new connection replaces the old one. When no page is connected the microphone is silent (no
-//! block is published) and the speaker's sound goes nowhere, as a lamp with its microphone off and its speaker unplugged.
+//! One page at a time: a new connection replaces the old one. When no page is connected the microphone is silent (the feed's silence, `mic_feed.rs`) and the speaker's sound goes nowhere, as a lamp with its microphone off and its speaker unplugged.
 use crate::keys::wipe_bytes;
+use crate::mic_feed::Feed;
 use lamp_bus::Bus;
 use lamp_msgs::Audio;
 use std::{
@@ -118,7 +118,7 @@ type Page = Arc<Mutex<Option<UnixStream>>>;
 
 /// Serves the socket at `path` until the process ends: the microphone's blocks go on `mic1/audio`, the voice's sound
 /// goes to the connected page. Returns an error only when the socket cannot be made.
-pub fn serve(bus: &Bus, path: &Path) -> io::Result<()> {
+pub fn serve(bus: &Bus, feed: &Feed, path: &Path) -> io::Result<()> {
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
@@ -131,8 +131,6 @@ pub fn serve(bus: &Bus, path: &Path) -> io::Result<()> {
             .name("page speaker".into())
             .spawn(move || speaker(&bus, &page))?;
     }
-    let mut publisher = bus.publisher_declared(Audio::TOPICS[0], &Audio::declaration(), "ears")?;
-    let mut sequence = 0u64;
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         // A new page replaces the old one: its socket is shut so its reader ends.
@@ -148,26 +146,14 @@ pub fn serve(bus: &Bus, path: &Path) -> io::Result<()> {
         eprintln!("lamp-sim: a page is the lamp's microphone and speaker");
         let mut reader = stream;
         let mut blocks = Blocks::default();
+        let source = feed.source(); // this connection's sound goes with it
         loop {
             match read_frame(&mut reader) {
                 Ok(Some((MIC, payload))) => {
-                    for block in blocks.push(&payload, Instant::now()) {
-                        let header = Audio {
-                            sample_rate: 16_000,
-                            channels: 1,
-                            sample_format: Audio::S16LE.to_owned(),
-                            sequence,
-                        };
-                        sequence += 1;
-                        if let Err(error) = header.block(&block).and_then(|bytes| {
-                            publisher
-                                .publish_bytes(lamp_ipc::monotonic_us(), Audio::ENCODING, &bytes)
-                                .map_err(io::Error::other)
-                        }) {
-                            eprintln!(
-                                "lamp-sim: the page's microphone could not be published: {error}"
-                            );
-                        }
+                    let now = Instant::now();
+                    for block in blocks.push(&payload, now) {
+                        // The microphone feed's clock publishes it (mic_feed.rs).
+                        feed.give_from(source, block, now);
                     }
                 }
                 Ok(Some(_)) => {} // a kind lamp-sim does not know: passed over
@@ -185,6 +171,7 @@ pub fn serve(bus: &Bus, path: &Path) -> io::Result<()> {
             );
         }
         blocks.reset();
+        feed.release(source); // what the clock has not taken is not the lamp's hearing any more
         if let Ok(mut held) = page.lock() {
             *held = None;
         }
@@ -324,11 +311,12 @@ mod tests {
         let mut ears = bus
             .subscribe_typed(Audio::TOPICS[0], "test_ears", Audio::TYPE)
             .unwrap();
+        let feed = crate::mic_feed::start(&bus).unwrap();
         let path = dir.join("page-audio.sock");
         {
             let (bus, path) = (bus.clone(), path.clone());
             thread::spawn(move || {
-                let _ = serve(&bus, &path);
+                let _ = serve(&bus, &feed, &path);
             });
         }
         let until = Instant::now() + Duration::from_secs(3);
@@ -340,21 +328,23 @@ mod tests {
             0o600
         );
         let mut page = UnixStream::connect(&path).unwrap();
-        // Two blocks of microphone in; two blocks on mic1/audio, in sequence, 16 kHz mono.
+        // Two blocks of microphone in; the feed's stream carries them (silence before, 16 kHz mono blocks).
         page.write_all(&frame(MIC, &vec![3u8; BLOCK_BYTES * 2]))
             .unwrap();
-        let mut sequences = Vec::new();
-        while sequences.len() < 2 && Instant::now() < until {
+        let mut sounds = 0;
+        while sounds < 2 && Instant::now() < until {
             if let Ok(Some(message)) = ears.recv(Duration::from_millis(100)) {
                 let (header, bytes) = Audio::split(&message.payload).unwrap();
                 assert_eq!(
                     (header.sample_rate, header.channels, bytes.len()),
                     (16_000, 1, BLOCK_BYTES)
                 );
-                sequences.push(header.sequence);
+                if bytes.iter().all(|b| *b == 3) {
+                    sounds += 1;
+                }
             }
         }
-        assert_eq!(sequences, [0, 1]);
+        assert_eq!(sounds, 2, "the page's two blocks reached mic1/audio");
         // The voice's sound out: a block of sound reaches the page, a block of zeros does not.
         let mut voice = bus
             .publisher_declared(

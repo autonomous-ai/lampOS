@@ -380,6 +380,13 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
             "bus:mic1".to_owned(),
             "--speaker-device".to_owned(),
             setup.speaker.to_owned(),
+            // The reference (what the speaker plays, for the echo canceller) follows the capture clock, as both product units
+            // pass it (`deploy/product/lamp-voice.service`): the speaker (bus:speaker1) and the microphone (bus:mic1) are
+            // two clocks here too, and on the default fixed margin their drift ends the voice with `ReferenceBacklog` or
+            // `ReferenceLate` within a minute (seen on lamp-sim: ~56 s).
+            // (`--reference-recovery bounded` needs `--turn-taking duplex` too, which is a behaviour of its own: not given here.)
+            "--reference-clock".to_owned(),
+            "capture".to_owned(),
             "--controls-stop".to_owned(),
             "--controls-mute".to_owned(),
             path("mute.json"),
@@ -1194,6 +1201,8 @@ mod tests {
                 "bus:mic1".to_owned(),
                 "--speaker-device".to_owned(),
                 "plug:test_dev".to_owned(),
+                "--reference-clock".to_owned(),
+                "capture".to_owned(),
                 "--controls-stop".to_owned(),
                 "--controls-mute".to_owned(),
                 v("mute.json"),

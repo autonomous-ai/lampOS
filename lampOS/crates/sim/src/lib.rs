@@ -68,6 +68,7 @@ pub mod keys;
 pub mod listen;
 pub mod manage;
 pub mod mic;
+pub mod mic_feed;
 pub mod mujoco;
 pub mod page_audio;
 pub mod people;
