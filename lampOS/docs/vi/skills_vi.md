@@ -6240,7 +6240,7 @@ Bảng đầy đủ các khóa trigger ở [skills.md](../skills.md).
 
 | Khóa | Bắt buộc | Ý nghĩa |
 |------|----------|---------|
-| `trigger.sooner` | không | `{ topic = T, field = F, above = N, for = D }` (#3709): trong khi F của giá trị mới nhất còn hạn của T lớn hơn N, trigger chỉ cần đã giữ D, ngắn hơn `for` của chính nó (trigger phải có `for`; D bằng 0 hoặc dài hơn bị từ chối lúc nạp). Nó cũng có thể là một danh sách các bảng như vậy (#6543), `sooner = [{ … }, { … }]`: mỗi bảng được kiểm tra lúc nạp như khi đứng một mình (danh sách rỗng bị từ chối), và trong các bảng đang giữ tại một thời điểm, `for` ngắn nhất thắng; một bảng và danh sách chỉ có bảng đó hoạt động như nhau. Chủ đề của mỗi mục chỉ được đọc nếu `[permissions] topics` liệt kê nó. Với `rearm`, mỗi lần giữ nó vẫn chỉ lấy một cơ hội: được đưa lên sớm, không bao giờ hai lần. Chỉ có hiệu lực với `LAMP_YAWN_SOONER=on` trong `lamp-skills` (bật trong unit sản phẩm, #6543); tắt thì nó được đọc, kiểm tra và bỏ qua. Stretch break có `sooner = { topic = "room/activity", field = "yawns", above = 0, for = "30m" }`: một cái ngáp mà eyes thấy trong lần ngồi này (`LAMP_EYES_YAWN=on`) đưa lời nhắc vươn vai về 30 phút, như luật ngáp của V1. Vì `LAMP_EYES_YAWN` chưa có trong unit sản phẩm nào, eyes không đếm cái ngáp nào, nên trong sản phẩm nó chưa làm gì. Test: `a_yawn_in_the_sitting_brings_the_stretch_forward_once`, `a_list_of_sooners_brings_the_trigger_to_the_shortest_holding` |
+| `trigger.sooner` | không | `{ topic = T, field = F, above = N, for = D }` (#3709): trong khi F của giá trị mới nhất còn hạn của T lớn hơn N, trigger chỉ cần đã giữ D, ngắn hơn `for` của chính nó (trigger phải có `for`; D bằng 0 hoặc dài hơn bị từ chối lúc nạp). Nó cũng có thể là một danh sách các bảng như vậy (#6543), `sooner = [{ … }, { … }]`: mỗi bảng được kiểm tra lúc nạp như khi đứng một mình (danh sách rỗng bị từ chối), và trong các bảng đang giữ tại một thời điểm, `for` ngắn nhất thắng; một bảng và danh sách chỉ có bảng đó hoạt động như nhau. Chủ đề của mỗi mục chỉ được đọc nếu `[permissions] topics` liệt kê nó. Với `rearm`, mỗi lần giữ nó vẫn chỉ lấy một cơ hội: được đưa lên sớm, không bao giờ hai lần. Chỉ có hiệu lực với `LAMP_YAWN_SOONER=on` trong `lamp-skills` (bật trong unit sản phẩm, #6543); tắt thì nó được đọc, kiểm tra và bỏ qua. Từ #9053 không kỹ năng nào được phát hành có nó (chủ sở hữu, 30/11, "drop it": cái ngáp bị thấy cả khi họ đang nói chuyện): `sooner = { topic = "room/activity", field = "yawns", above = 0, for = "30m" }` của Stretch break, một cái ngáp mà eyes thấy trong lần ngồi này đưa lời nhắc vươn vai về 30 phút như luật ngáp của V1, đã bị bỏ, nên nó đến ở mốc 50 phút của chính nó (test `a_yawn_no_longer_brings_the_stretch_forward`); tính năng của engine vẫn giữ. Test: `a_yawn_in_the_sitting_brings_the_stretch_forward_once`, `a_list_of_sooners_brings_the_trigger_to_the_shortest_holding` |
 
 `sooner` của một điều kiện `[[while]]` (#6543, cùng `LAMP_YAWN_SOONER=on`) hạ `above` của chính điều kiện đó xuống con số kỹ năng tự nêu, xem [skills.md](../skills.md).
 
@@ -7525,8 +7525,10 @@ Bốn kỹ năng đi kèm đọc chúng như vậy (#6543, phần kỹ năng), m
 kỹ năng chạy đúng như trước: Uống ngụm nước (`drank_s_ago` trên 1799, 30
 phút của các trigger, ở cả hai khối), Đứng dậy (`break_s_ago` trên 4199, 70
 phút của trigger, chủ sở hữu, 27/11; trước đó 5999), Vươn vai
-(`break_s_ago` trên 1799: 30 phút của `sooner` theo cái ngáp, không phải 50
-phút của chính nó, nên một cái ngáp vẫn đưa lần vươn vai sớm lên), Hỏi bữa ăn
+(`break_s_ago` trên 1799: 30 phút, như khi `sooner` theo cái ngáp còn đưa nó
+về 30, giữ nguyên; `sooner` đã bị bỏ từ #9053, chủ sở hữu, 30/11, "drop it",
+cái ngáp bị thấy khi họ đang nói chuyện, nên nó đến ở mốc 50 phút của chính
+nó), Hỏi bữa ăn
 (`ate_s_ago` trên 4499, 75 phút của các trigger; phiên bản 1.1.0). Một lần thấy uống, ăn hay vươn
 vai chỉ giữ một lời nhắc lại, không bao giờ thành một lời nói riêng, và không
 lưu gì về một người (quyết định của PM). Nghỉ giải lao (comfort break) không
@@ -7538,7 +7540,7 @@ uống nước càng không). Các ca: `a-sip-when-lamp-seen-saw-no-drink`,
 `quiet-after-a-stretch-was-seen` của Đứng dậy và Vươn vai,
 `lunch-when-lamp-seen-saw-no-meal` và `not-when-a-meal-was-seen` của Hỏi bữa
 ăn; kiểm thử
-`a_yawn_still_brings_the_stretch_forward_with_lamp_seen_saying_no_stretch`.
+`a_yawn_no_longer_brings_the_stretch_forward`.
 Mọi ca ghi trước đây không có `humans/doing` hay `humans/posture`, tức chủ đề
 chưa từng nói, và vẫn qua không đổi. Ngưỡng của mỗi bộ đếm bằng đúng `for`
 của trigger, không có khoảng dư: nếu lúc đến bàn của lamp-seen (bắt đầu lại
