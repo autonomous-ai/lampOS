@@ -1840,7 +1840,10 @@ fn a_failed_rotation_reset_sends_nothing_until_a_reset_answers(engine: Engine) {
     ];
     let lamp = started(fake);
     until("ready", || lamp.direct.is_ready());
-    let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), "Write a packing list")));
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
     until("sent", || lamp.fake.state().sent.len() == 1);
     assert_eq!(
         lamp.fake.state().log,
@@ -1871,9 +1874,16 @@ fn a_busy_send_is_retried_not_reset_as_broken(engine: Engine) {
     until("ready", || lamp.direct.is_ready());
     let readies = lamp.fake.state().readies;
     let began = Instant::now();
-    let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), "Write a packing list")));
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
     until("sent", || lamp.fake.state().sent.len() == 1);
-    assert!(began.elapsed() >= Duration::from_millis(500), "{:?}", began.elapsed());
+    assert!(
+        began.elapsed() >= Duration::from_millis(500),
+        "{:?}",
+        began.elapsed()
+    );
     lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
     until("answered", || {
         lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
@@ -1905,7 +1915,9 @@ fn a_slow_rotation_reset_never_holds_the_pump() {
         lamp.fake.state().log.first().map(String::as_str) == Some("reset-start")
     });
     let began = Instant::now();
-    until("getting ready told", || !lamp.told.lock().unwrap().is_empty());
+    until("getting ready told", || {
+        !lamp.told.lock().unwrap().is_empty()
+    });
     let told = began.elapsed();
     let second = joined(
         lamp.direct
@@ -1925,6 +1937,9 @@ fn a_slow_rotation_reset_never_holds_the_pump() {
     }
     lamp.fake.answer(&lamp.fake.run_of(1), "Socks.");
     until("second sent", || lamp.fake.state().sent.len() == 2);
-    assert_eq!(lamp.fake.state().log, ["reset-start", "reset", "send", "send"]);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset", "send", "send"]
+    );
     assert_eq!(lamp.told.lock().unwrap().len(), 1, "told once");
 }
