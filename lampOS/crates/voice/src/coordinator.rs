@@ -7411,8 +7411,10 @@ fn conversation_with_gate_inner(
     let skill_say_waits = crate::say::waits_on();
     let mut talk = (says.is_some() && skill_say_waits).then(crate::say::Talk::default);
     // The Stuffy air skill's own line, said whole, is the air's note told
-    // to the provider workers (`LAMP_AIR_FACTS=on`, #8773): when it was,
-    // until each has been sent it.
+    // to the provider workers (#8773): with `LAMP_AIR_FACTS=on` and, so that
+    // #8773 changes nothing on a product lamp until it is on,
+    // `LAMP_SKILL_SAY_WAITS=on` too ([`tells_air_said`]). When it was, until
+    // each has been sent it.
     #[cfg(test)]
     let air_facts = crate::air_told::on() || TEST_AIR_FACTS.with(std::cell::Cell::get);
     #[cfg(not(test))]
@@ -12921,8 +12923,9 @@ fn conversation_with_gate_inner(
             let spoken_say = current.answer_say(&speaker_pending, snapshot);
             // The Stuffy air skill's own line said whole: the air's note
             // counts as told, so the model is not told for three hours that
-            // it may suggest a window (`LAMP_AIR_FACTS`, #8773).
-            if tells_air_said(air_facts, spoken_say.as_deref()) {
+            // it may suggest a window (`LAMP_AIR_FACTS` with
+            // `LAMP_SKILL_SAY_WAITS`, #8773).
+            if tells_air_said(air_facts, skill_say_waits, spoken_say.as_deref()) {
                 air_said_owed = Some(monotonic_us());
             }
             sleep_owed.turn_ended(current, &speaker_pending, snapshot);
@@ -13050,7 +13053,7 @@ fn conversation_with_gate_inner(
             if told {
                 air_said_owed = None;
                 eprintln!(
-                    "lamp-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (LAMP_AIR_FACTS)"
+                    "lamp-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (LAMP_AIR_FACTS, LAMP_SKILL_SAY_WAITS)"
                 );
                 record(trace, json!({"kind":"air_said","at_us":at_us}))?;
             }
@@ -17787,10 +17790,12 @@ fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
 /// Whether a say answered `spoken` as the skill `spoken` tells the provider
 /// workers that the air's note is told (`Control::AirSaid`, #8773): the
 /// Stuffy air skill's own line ("maybe open a window"), with `air_facts`
-/// (`LAMP_AIR_FACTS=on`), so the model is not told for three hours that it
-/// may suggest a window. Any other skill's say tells nothing.
-fn tells_air_said(air_facts: bool, spoken: Option<&str>) -> bool {
-    air_facts && spoken == Some(crate::air_told::SKILL)
+/// (`LAMP_AIR_FACTS=on`) and `skill_say_waits` (`LAMP_SKILL_SAY_WAITS=on`)
+/// both, so the model is not told for three hours that it may suggest a
+/// window. `LAMP_AIR_FACTS` is on in the product: without the new switch
+/// the note is told as before. Any other skill's say tells nothing.
+fn tells_air_said(air_facts: bool, skill_say_waits: bool, spoken: Option<&str>) -> bool {
+    air_facts && skill_say_waits && spoken == Some(crate::air_told::SKILL)
 }
 
 /// Tells `worker` the Stuffy air skill's line was said whole at `at_us`
