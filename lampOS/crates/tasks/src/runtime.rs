@@ -4183,8 +4183,9 @@ pub fn wait_for_search_token(search_token: &Path, wait: Duration, every: Duratio
 /// none there yet, written once more if it comes within `wait` (looked at
 /// every `every`), then with web search. With `owed`, lamp-cloud's forwarder
 /// token Hermes' settings need, still not there after that: looked for every
-/// `late` for as long as it takes and written once more as it comes, its
-/// search token given `every` to follow it (#9083: after a factory reset,
+/// `late` for as long as it takes and written once more as it comes, then,
+/// its search token not there yet, once more if it comes within `wait`
+/// (#9083: after a factory reset,
 /// lamp-cloud's forwarder may start past `wait`, and Hermes would have no
 /// provider until lamp-tasks restarted). How many writes ran.
 pub fn write_settings(
@@ -4210,11 +4211,15 @@ pub fn write_settings(
         while !search_token_there(owed) {
             std::thread::sleep(late);
         }
-        if !search_token_there(search_token) {
-            std::thread::sleep(every);
-        }
         write();
         writes += 1;
+        // Its search token comes a moment after it, as at the start: the
+        // same wait, then once more with web search (the Reviewer-lead's P3
+        // on #9089).
+        if !search_token_there(search_token) && wait_for_search_token(search_token, wait, every) {
+            write();
+            writes += 1;
+        }
     }
     writes
 }
@@ -7754,25 +7759,28 @@ mod tests {
             let writes = write_settings(
                 &look,
                 Some(&owed),
-                Duration::from_millis(100),
+                Duration::from_millis(300),
                 Duration::from_millis(10),
                 Duration::from_millis(20),
                 || said.push(set_up_hermes(&home, &owed, &look)),
             );
             (writes, said)
         });
-        // lamp-cloud past the wait: its forwarder token, then its search token.
-        std::thread::sleep(Duration::from_millis(300));
+        // lamp-cloud past the wait: its forwarder token, then its search
+        // token a little later (inside the wait that follows).
+        std::thread::sleep(Duration::from_millis(500));
         fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
         fs::write(&search, "fedcba9876543210".repeat(4)).unwrap();
         let (writes, said) = tasks.join().unwrap();
-        assert_eq!(writes, 2, "{said:?}");
+        assert_eq!(writes, 3, "{said:?}");
         assert_eq!(
             said[0],
             "tasks: Hermes' settings not written: no forwarder token yet"
         );
+        assert!(said[1].contains("config written"), "{said:?}");
         assert!(
-            said[1].ends_with("web search through the lamp first"),
+            said[2].ends_with("web search through the lamp first"),
             "{said:?}"
         );
         let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
