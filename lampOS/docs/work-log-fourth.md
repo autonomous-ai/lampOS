@@ -1,3 +1,11 @@
+## 2026-12-01 04:16 ICT — World probe target collision removed
+
+Ready for lamp-voice: no (current Linux checks, reads, parents and ROWs remain)
+
+#9183 now names `f246819e70cba1a1314ab760b52999b8eef94f73`, tree `c0ac3abdb52e69e14d683132ef7044bf7930f58b`. The extra four-file commit renames the new world cost example to `world_attention_cost` (100% identical Rust bytes), avoiding the eyes parent's `attention_cost` output filename, and updates the receipts. Runtime and test bodies have no diff from `8c5ea5162b`; the production release binary SHA-256 remains `a0ead340c9dfec2c6d59a55bb820164bb99930b0ba8783e2c7069f794637edc4`. Standalone formatting, world all-target strict Clippy and the renamed release probe pass. The repeat cost run is retained alongside the original: on first 78.090 µs, median 5.140, p95 9.310, max 82.085 over 10,000. Both measured reducer runs remain below the 1 ms host aim; the unchanged production executable's earlier bus measurement remains explicitly a twelve-input rapid burst.
+
+PR body, the existing PR/Queue READ ASKs and #9154 handoff were updated in place to this head. Reviewer-three received the narrow head-change notice. Original-head Linux Clippy 46512061362 passed; ARM64 46512052526 was canceled by the newer same-branch run and is not counted as a pass. Corrected-head [ARM64 46514461302](https://github.com/autonomous-ai/lampOS/actions/runs/46514461302) and [Linux Clippy 46514469951](https://github.com/autonomous-ai/lampOS/actions/runs/46514469951) are running, with native watchers retained. No code or tests changed to hide a failure, and no lamp/default/promotion was performed. Feature worktree is clean; prior log bytes are preserved.
+
 ## 2026-12-01 04:02 ICT — World attention draft and two-read ask posted
 
 Ready for lamp-voice: no (Linux CI, both consumer reads, parent landings and ROWs pending)
