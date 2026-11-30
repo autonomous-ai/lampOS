@@ -1623,8 +1623,30 @@ fn a_switch_resets_the_new_defaults_backoff_and_caps_it_at_two_seconds() {
     set_test_default(None);
     set_test_lamp(None);
     assert_eq!(before, 0);
+    // The pump's thread sees no test default, so it reads its engine as the
+    // default here: this pins that the bound is told, not which engine gets
+    // which bound ([`the_back_off_bound_is_two_seconds_only_for_the_default`]).
     assert_eq!(most, Some(RETRY_WAITING_MOST));
     assert!(reset, "the switch never reset the session's back-off");
+}
+
+/// The bound the pump tells a session's back-off ([`backoff_most_for`]):
+/// 2 s for the lamp's
+/// default engine or a session something waits on, 30 s for the other
+/// engine, so the gateway lamp-update doesn't run is not dialled every 2 s.
+#[test]
+fn the_back_off_bound_is_two_seconds_only_for_the_default() {
+    set_test_default(Some(Some(EngineKind::Hermes)));
+    let hermes = backoff_most_for(EngineKind::Hermes, false);
+    let openclaw = backoff_most_for(EngineKind::Openclaw, false);
+    let openclaw_waited_on = backoff_most_for(EngineKind::Openclaw, true);
+    set_test_default(Some(None));
+    let none_known = backoff_most_for(EngineKind::Openclaw, false);
+    set_test_default(None);
+    assert_eq!(hermes, RETRY_WAITING_MOST);
+    assert_eq!(openclaw, RETRY_MOST);
+    assert_eq!(openclaw_waited_on, RETRY_WAITING_MOST);
+    assert_eq!(none_known, RETRY_MOST);
 }
 
 /// Owner's rule: OpenClaw's session follows the default too (lamp-update no

@@ -308,6 +308,13 @@ pub fn retry_most(waited_on: bool, default: bool) -> Duration {
         RETRY_MOST
     }
 }
+
+/// The longest back-off the pump tells `engine`'s session
+/// ([`AgentSession::set_backoff_most`]): [`retry_most`] with `waiting` and
+/// whether `engine` is the lamp's default now.
+fn backoff_most_for(engine: EngineKind, waiting: bool) -> Duration {
+    retry_most(waiting, default_is(engine))
+}
 /// While ready and idle, readiness is looked at again this often, so a
 /// gateway gone between tasks is known before the next ask.
 pub const IDLE_READY_EVERY: Duration = Duration::from_secs(30);
@@ -822,7 +829,7 @@ impl Direct {
                 // The session's own reconnect back-off is held to this
                 // look's bound too, else a refused connect while the
                 // gateway boots puts its next dial up to 30 s away.
-                let most = retry_most(waited || busy, default_is(self.engine));
+                let most = backoff_most_for(self.engine, waited || busy);
                 let result = {
                     let mut session = self.session();
                     if reset_due {
