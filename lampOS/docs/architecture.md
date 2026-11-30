@@ -1,5 +1,9 @@
 # lampOS V2: live interaction release
 
+The terms (reflexes, Policy, fast and deep thinking, world state) and the
+target architecture the lamp is moving to are in [core-loop.md](core-loop.md)
+(the product owner, 30 Nov 2026).
+
 Owner scope reaffirmed 2026-10-11: **first deliver natural, responsive live
 interaction with a physical Lamp. Long-running tasks and new memory services are
 future subsystems, not requirements or dependencies of this first release.**
