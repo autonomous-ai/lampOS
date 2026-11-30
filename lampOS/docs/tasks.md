@@ -2709,8 +2709,12 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     state, `direct::gateway_said`: `switching` from the moment the default
     changed until the new default's direct session finds its gateway ready,
     then `ready`; `ready` too when the default has no direct session).
-    lamp-update's read (`app_engine_default_state` on its route) carries
-    the same field. `update.status` is not built here: lamp-cloud answers it
+    lamp-update's read (`app_engine_default_state` on its route, open to
+    root in `lamp-update.service` and in `lamp-update-harness.service`,
+    where OpenClaw's package preparation reads the default before it
+    swaps packages under a running gateway; until 30 Nov only the first,
+    so that preparation deferred on every round and a new pinned tree,
+    #8976's SearXNG plugin, never came) carries the same field. `update.status` is not built here: lamp-cloud answers it
     from lamp-update's `update/status` (`crates/update/src/status.rs`). The file is read at start;
     missing, not valid, or naming an engine Harness starts with no task is
     no choice. A choice no longer among the lamp's engines (Harness no
