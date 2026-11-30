@@ -2729,9 +2729,11 @@ datagram of 16 KiB or more (`recv` cuts it there) is dropped as
 `a datagram longer than 16 KiB, not read`. The body keeps one sent move a
 name: the same move sent again plays what was kept, and a changed one (the
 skill edited) replaces it. Past 64 names, a move of a new name is dropped
-until the body restarts; past 64 replacements in a run (each replaced move
-stays in memory, as it may still be playing), a changed move is dropped the
-same way, and the kept ones still play.
+until the body restarts; once the moves replaced in a run would hold more
+than 4 MiB (`MOST_REPLACED_BYTES`: each replaced move stays in memory, as it
+may still be playing, its frames and its name, about 1,650 of the largest
+move), a changed move is dropped the same way (`sent moves changed already
+hold 4096 KB`), and the kept ones still play.
 
 ### A move that waits for the one playing (`LAMP_BODY_MOVE_QUEUE=on`)
 
