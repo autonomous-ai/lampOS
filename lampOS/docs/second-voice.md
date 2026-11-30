@@ -4310,6 +4310,42 @@ after a take-over, but now for every turn:
   light's setters, so the model guessed. The worker's journal says once at
   start that each turn is told the light. Off, or with no bus, the system
   message is as before, byte for byte.
+- **What the lamp knows of the room** (`LAMP_VOICE_WORLD_CONTEXT=on`, off
+  unless set; `world_told`, the core loop's step 2, #9152): each turn's
+  system message carries, after the light's line, one line made from
+  `lamp-world`'s kept `world/state` (#9154): "What you know of the room
+  now: 1 person is in view, known to you, facing you; you last spoke 8 s
+  ago, an answer; 1 task of yours is running." It says how many people
+  are in view and how many are known, whether someone faces the lamp or is
+  talking (to it, or to each other), when the lamp last spoke and what that
+  was, the tasks running, the slide when it is closed, quiet hours and a
+  busy room. At most 120 words (`MOST_WORDS`), and only counts and states,
+  each said in the voice's own words from a value it knows: no name (the
+  known person's name keeps its own line, `LAMP_SECOND_FACE_NAME`), no face
+  id, no picture, nobody's words; a value it doesn't know is not told, and
+  an unknown slide is never told open. Read from the bus's kept latest
+  value as the message is made, never a wait; a snapshot past its lifetime,
+  one kept with none (as `lamp-world` keeps it, saying it at least once a
+  second) said more than 3 s ago (`FRESH_FOR_MS`), or none at all tells
+  nothing. The line is 31 words (142
+  bytes) for one known person at the desk and 44 (211 bytes) for two
+  people talking to each other after a reminder: about 40 to 60 tokens more
+  in each turn's request. Off, or with no bus, the message is as before,
+  byte for byte.
+- **Goals set by voice** (`LAMP_VOICE_GOALS=on`, off unless set;
+  `policy_goals`, the core loop's step 6, #9152): the model gets one
+  function more, `lamp_goal`, for what the person wants of the lamp from
+  now on: quiet hours ("be quiet after 10 pm"), a focus window ("help me
+  focus from 9 to 12") or fewer nudges ("fewer reminders": one an hour and
+  three a day when no number is said). The voice sends it as a `GoalSet` on
+  `goals/set` by `person`, and the policy keeps the goals on `goals/state`
+  and holds what the lamp would start itself by them (`lamp-policy
+  --gate`, [policy.md](policy.md)); a reminder the person set still comes.
+  The model is told the goals as they will be, worked out as the policy
+  works them out (`Goals::applied`), and only when someone took the ask on
+  `goals/set`; with nobody there it is told the lamp can't keep goals yet,
+  and says so instead of promising. Times and counts only. Off, the model
+  is offered nothing more.
 - **A line let out only as the conversation going on** (with
   `LAMP_SPOKEN_TO` and `not_for_me` offered, `LAMP_TOOLS=on`): no name,
   nobody turned to the lamp, not said close to it, no answer to its own
@@ -6458,6 +6494,26 @@ after a take-over, but now for every turn:
     - **Unchanged**: endpointing, the echo strip, a spoken stop while the lamp
       speaks, privacy and mute, quiet hours, the tools, memory, the body and
       `lamp-name` itself.
+    - **Beside the policy's decision** (`LAMP_VOICE_ASK_POLICY=on`, off
+      unless set; `policy_ask`, the core loop's step 4, #9152): the rule's
+      verdict on each line is put beside `lamp-policy`'s own decision on the
+      same line, which it already makes from `voice/heard` and says on
+      `policy/decisions` (`about` `attention`: `answer`, `look_up` or
+      `stay_quiet`, with the line's request). That is the lamp's one way of
+      asking the policy and hearing its decision, so answers get no topic of
+      their own (#9160). The voice never waits for the decision: whenever it
+      comes, before the verdict or after, the journal says `request N: the
+      policy chose stay_quiet (by rule, 0.50, in 2 ms) 140 ms after the
+      voice's own verdict, answer (…): they differ; the voice's verdict
+      stands (LAMP_VOICE_ASK_POLICY)`, or after 30 s that no decision came.
+      A shadow: the verdict is the rule's, whatever the policy chose, so
+      nothing the person hears changes and no line is slower. What it gives
+      is how often the two agree, which the policy has to show before it
+      decides answers itself. Requests and choices only; at most 32 of each
+      wait for the other. Tests: `policy_ask`'s, and
+      `simple_call_the_policy_beside_it_changes_no_verdict` (a call, lines
+      in the window, a wordless line and a line past it, each with the
+      policy's opposite decision come first).
     Journal at start: `a conversation opens only with "Hey Lamp" at a line's
     start, a tap or the lamp's own turn; …(LAMP_SIMPLE_CALL)`. A line let out
     says `its answer is played: "Hey Lamp", or a tap, called it` or `begun
