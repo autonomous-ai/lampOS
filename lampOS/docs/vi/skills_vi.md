@@ -6286,8 +6286,11 @@ giọng nói báo lượt của một người đang `listening`, `thinking` ho�
 (`say::Talk`, được báo mỗi vòng trạng thái mà bộ điều phối công bố,
 `bus_out::voice_of`). Chỉ câu của một người mới mở một cuộc trò chuyện: một
 lượt người đó bắt đầu, hoặc một câu nghe được khi cuộc trò chuyện của họ đang
-mở, có được trả lời hay không; một câu như vậy trong phút đó bắt đầu lại một
-phút từ lúc nó kết thúc. Câu của chính đèn (câu của một kỹ năng, ghi chú của
+mở, có được trả lời hay không, khi `voice/state` đã báo nó: với
+`LAMP_SIMPLE_CALL` (#8875), một câu chưa có tiếng gọi được báo là nghỉ
+(`resting`) ở đó và không mở cuộc trò chuyện nào cho tới khi có tiếng gọi.
+Một câu như vậy trong phút đó bắt đầu lại một phút từ lúc nó kết thúc. Câu
+của chính đèn (câu của một kỹ năng, ghi chú của
 nó đang được diễn đạt, lời nhắc, tin tức, tiếng "hm" hay tín hiệu chạm đầu)
 không bao giờ mở một cuộc trò chuyện và không bao giờ bắt đầu lại phút đó,
 dù `voice/state` hiện một câu được diễn đạt là `thinking` (P3-1 của
