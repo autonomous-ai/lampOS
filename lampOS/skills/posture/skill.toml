@@ -28,7 +28,8 @@ needs = ["eyes", "body", "voice"]
 # Core, in the product's install (`install::PRODUCT_SKILLS`). Says nothing
 # without lamp-seen's posture (`LAMP_SEEN_POSTURE=on` beside
 # `LAMP_SEEN_ACTIVITY=on`, and the owner's desk-noticing yes): the topic is
-# never said, and no trigger holds.
+# never said, and no trigger holds. Off in the product units since 30 Nov
+# (the owner), so it is quiet there.
 kind = "core"
 version = "1.0.0"
 
