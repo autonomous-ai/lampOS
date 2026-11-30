@@ -189,6 +189,7 @@ fn put_hermes_in(root: &Path, place: &str, commit: &str) {
     let git = under(&format!("{CHECKOUT}/.git"));
     fs::create_dir_all(&git).unwrap();
     fs::write(git.join("HEAD"), format!("{commit}\n")).unwrap();
+    fs::write(under(&format!("{PLACE}/.local/built-at")), commit).unwrap();
 }
 
 /// Where a pin bump stages the new Hermes, beside [`PLACE`].
@@ -2060,6 +2061,7 @@ fn a_staging_failure_stops_nothing_and_keeps_the_staging_folder() {
 fn a_failed_pin_bump_puts_the_old_hermes_back_and_starts_the_gateway() {
     let lamp = Lamp::new();
     lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
     fs::write(lamp.at(&format!("{HERMES_HOME}/config.yaml")), "old: 1\n").unwrap();
     fs::write(lamp.at(WRAPPER), "#!/bin/sh\nexec old\n").unwrap();
     fs::remove_dir(lamp.at("/usr/local/lib/lampos")).unwrap();
@@ -2082,6 +2084,11 @@ fn a_failed_pin_bump_puts_the_old_hermes_back_and_starts_the_gateway() {
         fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/config.yaml"))).unwrap(),
         "old: 1\n"
     );
+    assert_eq!(
+        state_in_place(&lamp),
+        STATE.map(|text| Some(text.to_owned()))
+    );
+    assert!(lamp.at(&format!("{HERMES_HOME}/gateway.pid")).exists());
     assert!(!lamp.at(ASIDE).exists() && !lamp.at(STAGED).exists());
     assert_eq!(lamp.entry_points(), [WRAPPER], "kept with the old Hermes");
     let unit = crate::hermes_gateway::UNIT;
@@ -2094,6 +2101,117 @@ fn a_failed_pin_bump_puts_the_old_hermes_back_and_starts_the_gateway() {
         ]
     );
     assert_eq!(*runs.at_stop.borrow(), [Some(OTHER.to_owned())]);
+}
+
+/// Hermes's own state in `tree`'s home, as a Hermes that ran leaves it:
+/// its sessions, memories, a skill of the user's, its soul, its cron jobs,
+/// and its gateway's pid file.
+fn put_state(lamp: &Lamp, tree: &str) {
+    let home = |path: &str| lamp.at(&format!("{tree}/.hermes/{path}"));
+    for (path, text) in [
+        ("state.db", "26 turns"),
+        ("memories/x", "the user's"),
+        ("skills/mine/SKILL.md", "mine"),
+        ("SOUL.md", "the user's soul"),
+        ("cron/jobs.json", "[1]"),
+        ("gateway.pid", "4242"),
+    ] {
+        fs::create_dir_all(home(path).parent().unwrap()).unwrap();
+        fs::write(home(path), text).unwrap();
+    }
+}
+
+/// The state [`put_state`] wrote, read back from [`HERMES_HOME`].
+fn state_in_place(lamp: &Lamp) -> Vec<Option<String>> {
+    [
+        "state.db",
+        "memories/x",
+        "skills/mine/SKILL.md",
+        "SOUL.md",
+        "cron/jobs.json",
+    ]
+    .map(|path| fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/{path}"))).ok())
+    .to_vec()
+}
+
+const STATE: [&str; 5] = ["26 turns", "the user's", "mine", "the user's soul", "[1]"];
+
+/// A pin bump swaps in a new tree, but Hermes's own state is the user's:
+/// its sessions, memories, skills, soul and cron jobs are carried from the
+/// old home into the staged one (the staged fresh entry replaced), while
+/// its code (the checkout, `.local`) comes from the stage, and the stopped
+/// gateway's pid file stays behind with the old tree.
+#[test]
+fn a_pin_bump_keeps_hermess_own_state_and_takes_its_code_from_the_stage() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        ..Runs::new(&lamp)
+    };
+    // A fresh soul in the stage, as a new Hermes writes its own.
+    put_hermes_in(lamp.root(), STAGED, COMMIT);
+    fs::write(lamp.at(&format!("{STAGED}/.hermes/SOUL.md")), "fresh").unwrap();
+    let said = install(&lamp, &runs, 5).unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    assert_eq!(
+        state_in_place(&lamp),
+        STATE.map(|text| Some(text.to_owned()))
+    );
+    assert_eq!(
+        head(lamp.root()).as_deref(),
+        Some(COMMIT),
+        "the code staged"
+    );
+    assert_eq!(
+        fs::read_to_string(lamp.at(&format!("{PLACE}/.local/built-at"))).unwrap(),
+        COMMIT
+    );
+    assert!(!lamp.at(&format!("{HERMES_HOME}/gateway.pid")).exists());
+    assert!(!lamp.at(ASIDE).exists() && !lamp.at(STAGED).exists());
+}
+
+/// A carry that fails partway (a staged entry that can't be replaced): the
+/// entries carried already go back, so the Hermes that ran is whole in its
+/// folder, nothing is swapped, and its gateway is started again.
+#[test]
+fn a_failed_carry_puts_the_old_hermess_state_back_whole() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        ..Runs::new(&lamp)
+    };
+    put_hermes_in(lamp.root(), STAGED, COMMIT);
+    let locked = lamp.at(&format!("{STAGED}/.hermes/skills/locked"));
+    fs::create_dir_all(&locked).unwrap();
+    fs::write(locked.join("f"), "").unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
+    let said = install(&lamp, &runs, 5).unwrap();
+    // Writable again, so the test's folder can be removed.
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).ok();
+    assert_eq!(said.error.as_deref(), Some("serve"), "{said:?}");
+    assert_eq!(
+        state_in_place(&lamp),
+        STATE.map(|text| Some(text.to_owned()))
+    );
+    assert_eq!(head(lamp.root()).as_deref(), Some(OTHER), "nothing swapped");
+    assert!(lamp.at(&format!("{HERMES_HOME}/gateway.pid")).exists());
+    let unit = crate::hermes_gateway::UNIT;
+    assert_eq!(
+        gateway_lines(&runs),
+        [
+            gateway_state_line(),
+            format!("systemctl stop {unit}"),
+            format!("systemctl start {unit}"),
+        ]
+    );
 }
 
 /// Hermes at the pin already (its entry points an older build's): nothing
