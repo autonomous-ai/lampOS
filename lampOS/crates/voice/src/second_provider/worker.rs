@@ -5850,18 +5850,62 @@ pub fn serve(
                 heeding.attention.only_hey_lamp(true);
             }
         }
+        let verify_caller = route.only_voice
+            && crate::second_provider::simple_call_on()
+            && on(crate::second_provider::FOLLOW_UP_VOICEPRINT_ENVIRONMENT);
         // One simple rule (`LAMP_SIMPLE_CALL=on`, the product owner on 27 Nov
         // 2026: "a simple 'hey lamp' + 20s renewing").
         if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
         {
-            eprintln!(
-                "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
-            );
+            if !verify_caller {
+                eprintln!(
+                    "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
+                );
+            }
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.taking_simple_calls();
+                if verify_caller {
+                    let model = Path::new("/opt/lampOS/voice/caller-voiceprint")
+                        .join(caller_voiceprint::MODEL);
+                    let printer = crate::same_voice::Prints::caller(model)
+                        .inspect_err(|e| {
+                            eprintln!(
+                                "lamp-voice second: cannot start the caller voiceprint child: {e}"
+                            )
+                        })
+                        .ok()
+                        .map(|p| Box::new(p) as Box<dyn crate::same_voice::Printer>);
+                    heeding.caller_voiceprint =
+                        Some(caller_voiceprint::CallerVoiceprint::new(printer));
+                }
             }
             engine = engine.taking_simple_calls();
+            if verify_caller {
+                let checking = heeding.clone();
+                engine = engine.waiting_for_caller_print(Arc::new(move |request, began| {
+                    checking.lock().is_ok_and(|mut rule| {
+                        rule.caller_voiceprint
+                            .as_mut()
+                            .is_some_and(|caller| caller.pending(request, began, monotonic_us()))
+                    })
+                }));
+                let idle = Arc::downgrade(&heeding);
+                tokio::spawn(async move {
+                    loop {
+                        tokio::time::sleep(Duration::from_secs(1)).await;
+                        let Some(rule) = idle.upgrade() else { break };
+                        if let Ok(mut rule) = rule.lock()
+                            && let Some(caller) = rule.caller_voiceprint.as_mut()
+                        {
+                            caller.maintain(monotonic_us());
+                        }
+                    }
+                });
+                eprintln!(
+                    "lamp-voice second: ordinary follow-ups require the opening caller's CPU voice print (LAMP_FOLLOW_UP_VOICEPRINT)"
+                );
+            }
             // Words kept from a line never judged as the line in hand (a
             // name waiting for the line after it) are answered in a held
             // line's place only when the rule lets their own line out.
@@ -5869,7 +5913,7 @@ pub fn serve(
             engine = engine.judging_kept_lines(Arc::new(move |request, said, heard| {
                 judge
                     .lock()
-                    .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
+                    .is_ok_and(|mut rule| rule.simple_lets_out(request, said, heard))
             }));
         }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
@@ -6110,7 +6154,7 @@ pub fn serve(
         }
         if let Some(hook) = hearing_hook(
             &heeding,
-            hears,
+            hears || verify_caller,
             files.others_answer || files.spoken_stop_ends || declines,
             matches!(printing, Printing::ForServices | Printing::ForTheJoin),
         ) {
@@ -9197,6 +9241,7 @@ pub(crate) struct Heeding {
     name_or_follow_up: bool,
     /// `LAMP_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
     simple_call: bool,
+    caller_voiceprint: Option<caller_voiceprint::CallerVoiceprint>,
     /// `LAMP_TWO_FACES_HELD=on` ([`Self::holding_two_faces`]): the eyes'
     /// last looks, so two faces make the room busy only when they stay.
     faces_held: Option<Arc<Mutex<FacesHeld>>>,
@@ -10494,6 +10539,7 @@ impl Heeding {
             face_not_speaking: None,
             name_or_follow_up: false,
             simple_call: false,
+            caller_voiceprint: None,
             faces_held: None,
             name_stays: false,
             from_start: false,
@@ -11015,9 +11061,9 @@ impl Heeding {
     /// With [`Self::taking_simple_calls`], whether the one rule lets out a
     /// line kept and never judged as the line in hand (a name waiting for
     /// the line after it, `LAMP_SECOND_NAME_CARRIES`), by its request,
-    /// window and words, judged now and changing nothing.
+    /// window and words, using the same caller check as a live line.
     pub(crate) fn simple_lets_out(
-        &self,
+        &mut self,
         request: u64,
         (began_us, ended_us): (u64, u64),
         heard: &str,
@@ -11025,12 +11071,26 @@ impl Heeding {
         if !self.simple_call {
             return true;
         }
-        // As [`Self::simple_verdict`] judges a line, a call first.
-        self.attention
+        use crate::attention::Verdict;
+        let verdict = if self
+            .attention
             .simple_called_over(request, began_us, ended_us)
-            || (heard.chars().any(char::is_alphanumeric)
-                && (crate::follows_on::due(true, false, self.said_until_us, began_us)
-                    || Self::after_the_call(self.called_at, began_us)))
+        {
+            Verdict::Play(SIMPLE_CALLED)
+        } else if heard.chars().any(char::is_alphanumeric)
+            && (crate::follows_on::due(true, false, self.said_until_us, began_us)
+                || Self::after_the_call(self.called_at, began_us))
+        {
+            Verdict::Play(SIMPLE_GOING_ON)
+        } else {
+            return false;
+        };
+        matches!(
+            self.caller_voiceprint
+                .as_mut()
+                .map_or(verdict, |caller| caller.judge(request, began_us, verdict)),
+            Verdict::Play(_)
+        )
     }
 
     /// Whether a line begun at `began_us` began within [`CALL_CARRIES_FOR`]
@@ -12014,6 +12074,9 @@ impl Heeding {
     /// A line's sound to the kept same-voice check ([`Self::kept_voices`]).
     fn printing(&mut self, request: u64, heard: crate::second_provider::Heard<'_>) {
         use crate::second_provider::Heard;
+        if let Some(caller) = &mut self.caller_voiceprint {
+            caller.hear(request, &heard, monotonic_us());
+        }
         if matches!(heard, Heard::Began { .. })
             && let Some(linked) = &self.services_linked
         {
@@ -12281,6 +12344,9 @@ impl Heeding {
     /// unmuted ([`Gate::install`]): the caller's face ids and the eyes'
     /// looks go, so no passing id outlives a privacy change.
     pub(crate) fn privacy_changed(&mut self) {
+        if let Some(caller) = &mut self.caller_voiceprint {
+            caller.clear();
+        }
         self.caller_faces.clear();
         self.caller_faces_from_call = false;
         // No line's words are kept past it for a repeat
@@ -12584,8 +12650,16 @@ impl Heeding {
     pub(crate) fn lamp_did(&mut self, did: crate::second_provider::Did) {
         match did {
             crate::second_provider::Did::Worked(at_us) => self.attention.worked(at_us),
-            crate::second_provider::Did::Spoke(at_us) => self.attention.news_told(at_us),
+            crate::second_provider::Did::Spoke(at_us) => {
+                if let Some(caller) = &mut self.caller_voiceprint {
+                    caller.clear();
+                }
+                self.attention.news_told(at_us);
+            }
             crate::second_provider::Did::Said(request, until_us) => {
+                if let Some(caller) = &mut self.caller_voiceprint {
+                    caller.said(request, until_us);
+                }
                 // `LAMP_ONE_REPLY_WINDOW`: its news's reply window from its end.
                 self.attention.lamp_words_until(until_us);
                 if self.carries && self.carrying && !self.chain.contains(&request) {
@@ -12645,6 +12719,9 @@ impl Heeding {
             // (Reviewer-three's P2 on #8892). Nothing else changes: a turn
             // over is no stop.
             crate::second_provider::Did::WentQuiet(at_us) => {
+                if let Some(caller) = &mut self.caller_voiceprint {
+                    caller.went_quiet(at_us);
+                }
                 if self.simple_call {
                     self.said_until_us = self.said_until_us.map(|until_us| until_us.min(at_us));
                 }
@@ -12652,6 +12729,9 @@ impl Heeding {
             // `LAMP_SAME_SPEAKER_CARRIES`: a stop ends the conversation
             // carried.
             crate::second_provider::Did::Stopped => {
+                if let Some(caller) = &mut self.caller_voiceprint {
+                    caller.clear();
+                }
                 // `LAMP_SIMPLE_CALL`: a stop keeps the window (the product
                 // owner, 27 Nov 2026: "any conversation has a 20s window so
                 // reminder, proactive, chatting, etc."). The lamp's words end
@@ -12682,6 +12762,9 @@ impl Heeding {
     /// ([`Self::said_until_us`]), never moved on.
     fn words_cut_now(&mut self) {
         let now_us = monotonic_us();
+        if let Some(caller) = &mut self.caller_voiceprint {
+            caller.went_quiet(now_us);
+        }
         self.said_until_us = self.said_until_us.map(|until_us| until_us.min(now_us));
     }
 
@@ -14531,13 +14614,20 @@ impl Heeding {
         // renews the window.
         let simple = self.simple_call;
         if simple {
-            verdict = Some(Self::simple_verdict(
+            let simple_verdict = Self::simple_verdict(
                 attention,
                 self.said_until_us,
                 self.called_at,
                 seen.began_us,
                 &seen.heard,
-            ));
+            );
+            verdict = Some(
+                self.caller_voiceprint
+                    .as_mut()
+                    .map_or(simple_verdict, |caller| {
+                        caller.judge(request, seen.began_us, simple_verdict)
+                    }),
+            );
         }
         let alone = alone && !simple;
         let someone_else = someone_else && !simple;
@@ -38689,3 +38779,6 @@ mod cut_in_said_to_me;
 #[cfg(test)]
 #[path = "worker/simple_call_tests.rs"]
 mod simple_call;
+
+#[path = "worker/caller_voiceprint.rs"]
+pub(super) mod caller_voiceprint;

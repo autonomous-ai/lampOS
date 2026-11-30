@@ -2793,6 +2793,7 @@ version = "0.1.0"
 dependencies = [
  "hound",
  "libc",
+ "libloading 0.9.0",
  "rustfft",
  "tract-onnx",
 ]

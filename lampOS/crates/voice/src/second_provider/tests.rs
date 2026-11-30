@@ -5936,6 +5936,41 @@ async fn a_look_s_picture_goes_once_and_never_otherwise() {
 }
 
 #[tokio::test]
+async fn follow_up_voiceprint_a_held_speaker_finishes_silently_without_a_chat_or_unclear_cue() {
+    let script = Arc::new(Script {
+        heard: Mutex::new([Ok("Tell me the time.".to_owned())].into()),
+        ..Script::default()
+    });
+    let (engine, _, _) = scripted(script.clone());
+    let decisions = Arc::new(Mutex::new(Vec::new()));
+    let told = decisions.clone();
+    let mut engine = engine
+        .carrying_the_name(true)
+        .taking_simple_calls()
+        .waiting_for_caller_print(Arc::new(|_, _| false))
+        .heeding(Arc::new(|_, _, _, _, _| {
+            Some(worker::caller_voiceprint::HELD)
+        }))
+        .asking_again(Arc::new(|_| {}), Arc::new(|_| Some(("unclear", false))))
+        .telling_verdicts(Arc::new(move |id, verdict| {
+            told.lock().unwrap().push((id, verdict))
+        }));
+    assert!(!engine.shared.name_carries);
+    engine.submit(start(1));
+    engine.submit(audio(1, 1));
+    engine.submit(end(1));
+    assert_eq!(
+        turn(&mut engine).await,
+        ["started:1", "heard:Tell me the time.", "complete"]
+    );
+    assert_eq!(
+        *decisions.lock().unwrap(),
+        [(1, lamp_msgs::TurnVerdict::HeldBack)]
+    );
+    assert!(script.asked.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn nothing_heard_is_a_quiet_complete_turn() {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(String::new())].into()),

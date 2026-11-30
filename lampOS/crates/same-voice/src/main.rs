@@ -3,19 +3,24 @@
 //! every pair, one `a<TAB>b<TAB>cosine` line each, and on standard error
 //! each clip's length and how long its embedding took. Local files only.
 //!
-//! `lamp-same-voice serve MODEL.onnx`: the voice's child (#829), a print for
-//! each request on standard input, as [`lamp_same_voice::serve`] describes.
+//! `serve MODEL.onnx` runs the original voice child (#829). `serve-caller MODEL.onnx`
+//! uses the sherpa-onnx CPU speaker extractor (#9012). Both read the request
+//! protocol described by [`lamp_same_voice::serve`].
 use lamp_same_voice::{RATE, Voice, cosine, read_wav};
 use std::{path::Path, process::ExitCode, time::Instant};
 
-const USAGE: &str =
-    "usage: lamp-same-voice pairs MODEL.onnx LIST.tsv\n       lamp-same-voice serve MODEL.onnx";
+// sherpa-onnx's C ABI is confined to the optional caller child.
+#[allow(unsafe_code)]
+mod sherpa;
+
+const USAGE: &str = "usage: lamp-same-voice pairs MODEL.onnx LIST.tsv\n       lamp-same-voice serve MODEL.onnx\n       lamp-same-voice serve-caller MODEL.onnx";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let done = match args.as_slice() {
         [command, model, list] if command == "pairs" => pairs(Path::new(model), Path::new(list)),
         [command, model] if command == "serve" => serve(Path::new(model)),
+        [command, model] if command == "serve-caller" => serve_caller(Path::new(model)),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::FAILURE;
@@ -45,6 +50,22 @@ fn serve(model: &Path) -> Result<(), String> {
         &mut std::io::stdout().lock(),
         loaded_ms,
         |samples| voice.embedding(samples),
+    )
+    .map_err(|error| error.to_string())
+}
+
+fn serve_caller(model: &Path) -> Result<(), String> {
+    lamp_same_voice::ordinary_priority().map_err(|error| error.to_string())?;
+    let started = Instant::now();
+    let extractor = sherpa::Extractor::load(model)?;
+    // The capture endpoint allows 120 s of active input and 300 ms of
+    // pre-roll (activity::MAX_UTTERANCE_BLOCKS and PRE_ROLL_BLOCKS).
+    lamp_same_voice::serve_bounded(
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+        started.elapsed().as_millis(),
+        120 * lamp_same_voice::RATE as usize + 3 * lamp_same_voice::RATE as usize / 10,
+        |samples| extractor.embedding(samples),
     )
     .map_err(|error| error.to_string())
 }

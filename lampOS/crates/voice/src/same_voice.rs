@@ -413,6 +413,28 @@ impl Prints {
 
     /// [`Self::timed`], its child's lines said to `journal`.
     fn journaled(program: PathBuf, model: PathBuf, timing: Timing, journal: Journal) -> Self {
+        Self::serving(program, model, "serve", timing, journal)
+    }
+
+    /// The caller uses the same supervised transport with its own extractor.
+    pub(crate) fn caller(model: PathBuf) -> io::Result<Self> {
+        let program = crate::process::own_binary()?.with_file_name(EXECUTABLE);
+        Ok(Self::serving(
+            program,
+            model,
+            "serve-caller",
+            TIMING,
+            to_stderr(),
+        ))
+    }
+
+    fn serving(
+        program: PathBuf,
+        model: PathBuf,
+        command: &'static str,
+        timing: Timing,
+        journal: Journal,
+    ) -> Self {
         let (asked, jobs) = mpsc::sync_channel(0);
         let (told, answers) = mpsc::channel();
         #[cfg(test)]
@@ -420,7 +442,7 @@ impl Prints {
         let started = thread::Builder::new()
             .name("same-voice".into())
             .spawn(move || {
-                keep(&program, &model, &jobs, &told, timing, &journal);
+                keep(&program, &model, command, &jobs, &told, timing, &journal);
                 #[cfg(test)]
                 let _ = finished.send(());
             });
@@ -466,6 +488,7 @@ enum Ended {
 fn keep(
     program: &Path,
     model: &Path,
+    command: &str,
     jobs: &mpsc::Receiver<(u64, Vec<i16>)>,
     told: &mpsc::Sender<(u64, Result<Vec<f32>, String>)>,
     timing: Timing,
@@ -473,7 +496,7 @@ fn keep(
 ) {
     let mut unready = 0;
     loop {
-        let why = match child(program, model, jobs, told, timing, journal) {
+        let why = match child(program, model, command, jobs, told, timing, journal) {
             Ended::Closed => return,
             Ended::Failed(why, ready) => {
                 unready = if ready { 0 } else { unready + 1 };
@@ -535,13 +558,14 @@ impl Drop for Running {
 fn child(
     program: &Path,
     model: &Path,
+    command: &str,
     jobs: &mpsc::Receiver<(u64, Vec<i16>)>,
     told: &mpsc::Sender<(u64, Result<Vec<f32>, String>)>,
     timing: Timing,
     journal: &Journal,
 ) -> Ended {
     let started = Command::new(program)
-        .arg("serve")
+        .arg(command)
         .arg(model)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -604,7 +628,9 @@ fn child(
             let _ = told.send((request, Err("the child is gone".into())));
             return Ended::Failed(error.to_string(), true);
         }
-        let answer = next(timing.answer_within).and_then(|line| answer(&line, request));
+        let segments = samples.len().div_ceil(MOST_SAMPLES).max(1) as u32;
+        let answer = next(timing.answer_within.saturating_mul(segments))
+            .and_then(|line| answer(&line, request));
         // From its ask to its answer, so that a run with the check on times
         // the child on the lamp (#829: a short line's print lost to
         // Gemini's first output on the A733, which had never been timed).
@@ -791,7 +817,7 @@ pub enum Confirmed {
 
 /// The mean of `prints`, each first made of unit length; none for no print,
 /// prints of two lengths, or one not finite or all zero.
-fn mean_of_units<'a>(prints: impl Iterator<Item = &'a [f32]>) -> Option<Vec<f32>> {
+pub(crate) fn mean_of_units<'a>(prints: impl Iterator<Item = &'a [f32]>) -> Option<Vec<f32>> {
     let mut sum: Option<Vec<f64>> = None;
     for print in prints {
         let norm = print

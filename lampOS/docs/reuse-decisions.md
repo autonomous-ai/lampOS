@@ -1,5 +1,9 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Verify the caller within one conversation (#9012)
+
+V1's `hal/drivers/voice/speaker_recognizer/speaker_recognizer.py` associates recordings with persistent speaker profiles. This trial needs a temporary reference to the person who opened the current conversation. V2 reuses the supervised `lamp-same-voice` child transport, playback timestamps and privacy boundaries. A separate child mode loads the exact sherpa-onnx CPU extractor used to measure the advanced CAM++ model. The linked-service model and its calibrated thresholds continue to serve their existing callers. [Trial and working points](same-voice.md#the-simple-call-follow-up-window-9012)
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before
