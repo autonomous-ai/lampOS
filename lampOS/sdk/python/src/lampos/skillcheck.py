@@ -390,11 +390,16 @@ FIRST_RUN_MARKUP = set('<>`*[]{}"“”\\()（）')
 
 
 def first_run_errors(first_run: object) -> list[str]:
-    """`first_run: {say}`: plain text of 1 to 140 characters with no space at either end, one line (no
-    control character), no markup or quotes, at most one question, and no other key. Each line is one
-    refusal, in lamp_msgs::installed::say_ok's words."""
-    if not isinstance(first_run, dict) or set(first_run) != {"say"}:
-        return ["first_run: {say} and no other key"]
+    """`first_run: {say, ask}`, either or both and no other key. `say`: plain text of 1 to 140 characters
+    with no space at either end, one line (no control character), no markup or quotes, at most one
+    question. `ask`: true or false; false marks an item that runs on its own, which says it is on and
+    asks nothing (#9027). Each line is one refusal, in lamp_msgs::installed's words."""
+    if not isinstance(first_run, dict) or not first_run or not set(first_run) <= {"say", "ask"}:
+        return ["first_run: say, ask or both, and no other key"]
+    if "ask" in first_run and not isinstance(first_run["ask"], bool):
+        return ["first_run.ask: true or false"]
+    if "say" not in first_run:
+        return []
     say = first_run["say"]
     if not isinstance(say, str) or not 1 <= len(say) <= FIRST_RUN_MOST_CHARS or say.strip() != say:
         return [f"first_run.say: 1 to {FIRST_RUN_MOST_CHARS} characters of plain text, no space at either end"]

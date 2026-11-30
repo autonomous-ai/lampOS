@@ -24238,11 +24238,11 @@ async fn an_installed_items_first_run_line_is_said_as_written_with_no_chat() {
         title: "Gym Coach".into(),
         by: "owner".into(),
         first_run: Some(lamp_msgs::FirstRun {
-                say: Some(ASKS.into()),
-                ask: None,
-            }),
-            summary: None,
-            on_its_own: false,
+            say: Some(ASKS.into()),
+            ask: None,
+        }),
+        summary: None,
+        on_its_own: false,
         finished_us: 1_000_000_000,
     });
     let told = waits

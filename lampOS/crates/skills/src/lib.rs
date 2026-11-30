@@ -4581,7 +4581,28 @@ pub fn first_run_of(dir: &Path) -> Option<String> {
     let only: Only = toml::from_str(&text).ok()?;
     only.first_run
         .filter(|first_run| first_run.check().is_ok())
-        .map(|first_run| first_run.say)
+        .and_then(|first_run| first_run.say)
+}
+
+/// Whether the skill in `dir` runs on its own (the owner on #9027): its
+/// `[first_run] ask` when it has one (`false`, on its own), else whether it
+/// has a `[trigger]`, which starts it itself. So its install says it is on
+/// and asks nothing. False when its `skill.toml` can't be read.
+pub fn runs_on_its_own(dir: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(dir.join("skill.toml")) else {
+        return false;
+    };
+    let Ok(file) = toml::from_str::<toml::Table>(&text) else {
+        return false;
+    };
+    match file
+        .get("first_run")
+        .and_then(|first_run| first_run.get("ask"))
+        .and_then(toml::Value::as_bool)
+    {
+        Some(ask) => !ask,
+        None => file.contains_key("trigger"),
+    }
 }
 
 pub fn load(dir: &Path) -> Result<Skill, String> {

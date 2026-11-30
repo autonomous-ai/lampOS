@@ -1391,7 +1391,10 @@ pub mod tests {
                 event.item,
                 event.name,
                 event.by,
-                event.first_run.as_ref().map(|first| first.say.as_str())
+                event
+                    .first_run
+                    .as_ref()
+                    .and_then(|first| first.say.as_deref())
             ));
         }
         fn control(&self, line: &Value) -> Result<Value, String> {

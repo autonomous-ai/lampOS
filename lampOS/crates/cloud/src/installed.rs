@@ -31,21 +31,47 @@ pub fn switch(bus: Option<lamp_bus::Bus>) {
 /// An app's install from its manifest (`lamp-skill.json`), finished at
 /// `finished_us`: its name, title and first-run line as the package says
 /// them. None when they are not an app's.
+/// What it does is its English `help`'s first sentence (the manifest has
+/// no other summary, and the Store's page is not sent with an install; the
+/// owner on #9027), and it runs on its own only when its `first_run` says
+/// `ask: false`.
 pub fn of_app(manifest: &Value, finished_us: u64) -> Option<Installed> {
     let name = manifest["name"].as_str()?;
     let title = manifest["title"].as_str().unwrap_or(name);
     let first_run = manifest["first_run"]["say"].as_str().map(str::to_owned);
-    of(APP, name, title, first_run, finished_us)
+    let on_its_own = manifest["first_run"]["ask"].as_bool() == Some(false);
+    let summary = manifest["help"]["en"].as_str();
+    of(
+        APP,
+        name,
+        title,
+        first_run,
+        summary,
+        on_its_own,
+        finished_us,
+    )
 }
 
-/// A skill's install, finished at `finished_us`.
+/// A skill's install, finished at `finished_us`: what it does from its
+/// `description`, and whether it runs on its own
+/// (`lamp_skills::runs_on_its_own`).
 pub fn of_skill(
     name: &str,
     title: &str,
     first_run: Option<String>,
+    description: Option<&str>,
+    on_its_own: bool,
     finished_us: u64,
 ) -> Option<Installed> {
-    of(SKILL, name, title, first_run, finished_us)
+    of(
+        SKILL,
+        name,
+        title,
+        first_run,
+        description,
+        on_its_own,
+        finished_us,
+    )
 }
 
 fn of(
@@ -53,6 +79,8 @@ fn of(
     name: &str,
     title: &str,
     first_run: Option<String>,
+    summary: Option<&str>,
+    on_its_own: bool,
     finished_us: u64,
 ) -> Option<Installed> {
     let event = Installed {
@@ -60,11 +88,17 @@ fn of(
         name: name.to_owned(),
         title: title.trim().to_owned(),
         by: OWNER.to_owned(),
-        // A line that isn't right is left out, and the lamp says only the
-        // name ready: the package's own reader refused it already.
+        // A line that isn't right is left out, and the lamp says the
+        // default line: the package's own reader refused it already.
         first_run: first_run
-            .map(|say| FirstRun { say })
+            .map(|say| FirstRun {
+                say: Some(say),
+                ask: None,
+            })
             .filter(|first_run| first_run.check().is_ok()),
+        // One that fails the line's checks is left out: the name alone.
+        summary: summary.and_then(lamp_msgs::installed::summary_of),
+        on_its_own,
         finished_us,
     };
     event.check().is_ok().then_some(event)
@@ -237,10 +271,18 @@ pub(crate) mod tests {
 
     #[test]
     fn a_skills_install_is_the_same_event() {
-        let event = of_skill("gym-tips", "Gym tips", Some("Want a tip now?".into()), 9).unwrap();
+        let event = of_skill(
+            "gym-tips",
+            "Gym tips",
+            Some("Want a tip now?".into()),
+            None,
+            false,
+            9,
+        )
+        .unwrap();
         assert_eq!(event.item, "skill");
         assert_eq!(event.line(), "Want a tip now?");
-        assert!(of_skill("Not A Name", "x", None, 9).is_none());
+        assert!(of_skill("Not A Name", "x", None, None, false, 9).is_none());
     }
 
     /// The one bus [`switch`] sets, held by one test at a time.
@@ -257,7 +299,7 @@ pub(crate) mod tests {
             .subscribe_typed(Installed::TOPIC, "voice", Installed::TYPE)
             .unwrap();
         switch(Some(bus));
-        let event = of_skill("gym-tips", "Gym tips", None, 9).unwrap();
+        let event = of_skill("gym-tips", "Gym tips", None, None, false, 9).unwrap();
         let mut heard = None;
         for _ in 0..50 {
             tell(&event);

@@ -995,10 +995,16 @@ pub fn installed_event(
         .find(|row| row["name"] == name)
         .and_then(|row| row["title"].as_str())
         .unwrap_or(name);
+    let dir = folder.join(name);
+    let description = std::fs::read_to_string(dir.join("SKILL.md"))
+        .ok()
+        .and_then(|card| front_field(&card, "description"));
     crate::installed::of_skill(
         name,
         title,
-        lamp_skills::first_run_of(&folder.join(name)),
+        lamp_skills::first_run_of(&dir),
+        description.as_deref(),
+        lamp_skills::runs_on_its_own(&dir),
         finished_us,
     )
 }

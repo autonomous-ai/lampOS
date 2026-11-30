@@ -729,8 +729,12 @@
     "first_run": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["say"],
+      "minProperties": 1,
       "properties": {
+        "ask": {
+          "type": "boolean",
+          "description": "false: the skill runs on its own, so its install says it is on and asks nothing; true: it is asked to start. Absent: on its own when it has a [trigger] (#9027)."
+        },
         "say": {
           "type": "string",
           "minLength": 1,

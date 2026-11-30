@@ -7,8 +7,10 @@
 //!   item's own words, [`FirstRun`], checked by [`say_ok`] wherever a
 //!   package is read (the SDK's `lamp app check`/`pack` and `lamp skill
 //!   check`, `lamp_skills::app_package`, the skills loader). Without it the
-//!   lamp says "<Name> is ready. Want to start it now?" ("try" for a
-//!   skill, [`ready_line`]).
+//!   lamp says "<Name> is ready. <What it does> Want to start it now?"
+//!   ("try" for a skill), or for an item that runs on its own (`first_run`
+//!   `ask: false`, or a skill with a trigger) "<Name> is on. <What it
+//!   does>" ([`ready_line`], [`summary_of`]).
 //! - **The event.** `lamp-cloud` puts one [`Installed`] on
 //!   [`Installed::TOPIC`] when a Store install finishes: what was installed,
 //!   that the owner installed it (never a person's name), and its first-run
@@ -29,18 +31,36 @@ pub const MOST_SAY_CHARS: usize = 140;
 /// thing to answer.
 pub const MOST_QUESTIONS: usize = 1;
 
+/// The most characters of an item's summary in its default line: the
+/// first sentence of what it says it does ([`summary_of`]).
+pub const MOST_SUMMARY_CHARS: usize = 90;
+
 /// `first_run` in a manifest: the line the lamp says when the item is
-/// installed. No other key.
+/// installed, whether it asks to start it, or both. No other key.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FirstRun {
-    pub say: String,
+    /// Its own line ([`say_ok`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub say: Option<String>,
+    /// `false`: it runs on its own (a watch, a check in the background),
+    /// so the lamp says it is on and asks nothing; `true`: it is started.
+    /// Absent, an app is started and a skill runs on its own when it has a
+    /// trigger (the owner on #9027).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<bool>,
 }
 
 impl FirstRun {
-    /// [`say_ok`] of its line.
+    /// At least one key, and [`say_ok`] of its line.
     pub fn check(&self) -> Result<(), String> {
-        say_ok(&self.say)
+        if self.say.is_none() && self.ask.is_none() {
+            return Err("first_run: say, ask or both, and no other key".into());
+        }
+        match &self.say {
+            Some(say) => say_ok(say),
+            None => Ok(()),
+        }
     }
 }
 
@@ -96,13 +116,60 @@ pub fn say_ok(say: &str) -> Result<(), String> {
 }
 
 /// What the lamp says of an `item` ([`APP`] or [`SKILL`]) with no
-/// first-run line: its name, ready, and whether to start it now, so the
-/// person's yes starts it (the product owner's ask on #9027). A skill is
-/// tried, an app started. At most 64 characters of title keep it within
+/// first-run line (the product owner's asks on #9027): its name, ready,
+/// what it does (`summary`, [`summary_of`]) and whether to start it now,
+/// so the person's yes starts it, a skill tried, an app started; or, for
+/// one that runs `on_its_own`, its name on and what it does, asking
+/// nothing. A summary that would take the line past [`MOST_SAY_CHARS`] is
+/// left out; at most 64 characters of title keep the rest within
 /// [`say_ok`].
-pub fn ready_line(item: &str, title: &str) -> String {
-    let verb = if item == SKILL { "try" } else { "start" };
-    format!("{} is ready. Want to {verb} it now?", title.trim())
+pub fn ready_line(item: &str, title: &str, summary: Option<&str>, on_its_own: bool) -> String {
+    let title = title.trim();
+    let line = |summary: Option<&str>| {
+        let what = summary
+            .map(|summary| format!(" {summary}"))
+            .unwrap_or_default();
+        if on_its_own {
+            format!("{title} is on.{what}")
+        } else {
+            let verb = if item == SKILL { "try" } else { "start" };
+            format!("{title} is ready.{what} Want to {verb} it now?")
+        }
+    };
+    let with = line(summary);
+    if with.chars().count() <= MOST_SAY_CHARS {
+        with
+    } else {
+        line(None)
+    }
+}
+
+/// What an item says it does, as its default line takes it (the owner on
+/// #9027, "is there no explanation?"): the first sentence of `text` (to
+/// its first `.` or `!` before a space, or its first line), a `.` added
+/// when it has none, of at most [`MOST_SUMMARY_CHARS`] characters, through
+/// [`say_ok`]'s checks and with no question. None when it fails any.
+pub fn summary_of(text: &str) -> Option<String> {
+    let line = text.trim().lines().next()?.trim();
+    let mut end = line.len();
+    let mut letters = line.char_indices().peekable();
+    while let Some((at, c)) = letters.next() {
+        if matches!(c, '.' | '!') && letters.peek().is_none_or(|(_, next)| next.is_whitespace()) {
+            end = at + c.len_utf8();
+            break;
+        }
+    }
+    let sentence = line[..end].trim();
+    let summary = if sentence.ends_with(['.', '!']) {
+        sentence.to_owned()
+    } else {
+        format!("{sentence}.")
+    };
+    let fits = sentence.chars().any(char::is_alphanumeric)
+        && summary.chars().count() <= MOST_SUMMARY_CHARS
+        && !summary.contains(['?', '？'])
+        && say_ok(&summary).is_ok();
+    fits.then_some(summary)
 }
 
 /// What was installed.
@@ -124,9 +191,18 @@ pub struct Installed {
     pub title: String,
     /// [`OWNER`].
     pub by: String,
-    /// Its first-run line, when it declares one.
+    /// Its first-run line, when it declares one: always with `say` (an
+    /// older voice reads no other).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_run: Option<FirstRun>,
+    /// What it says it does, its summary's first sentence ([`summary_of`]),
+    /// said in the default line (the owner on #9027).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// It runs on its own ([`FirstRun::ask`]): the default line says it is
+    /// on and asks nothing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_its_own: bool,
     /// When the install finished, on this host's monotonic clock
     /// (`lamp_ipc::monotonic_us`), so the voice can say how long its line
     /// took.
@@ -152,12 +228,18 @@ impl Installed {
         self.first_run.is_some()
     }
 
-    /// The line the lamp says first: its own, or "<Title> is ready. Want to
-    /// start it now?" ([`ready_line`]).
+    /// The line the lamp says first: its own, or "<Title> is ready.
+    /// <Summary> Want to start it now?", or for one on its own "<Title> is
+    /// on. <Summary>" ([`ready_line`]).
     pub fn line(&self) -> String {
-        match &self.first_run {
-            Some(first_run) => first_run.say.clone(),
-            None => ready_line(&self.item, &self.title),
+        match self.first_run.as_ref().and_then(|first| first.say.clone()) {
+            Some(say) => say,
+            None => ready_line(
+                &self.item,
+                &self.title,
+                self.summary.as_deref(),
+                self.on_its_own,
+            ),
         }
     }
 
@@ -193,6 +275,16 @@ impl Installed {
         }
         if let Some(first_run) = &self.first_run {
             first_run.check().map_err(Invalid)?;
+            if first_run.say.is_none() {
+                return Err(Invalid("an install's first_run carries its say".into()));
+            }
+        }
+        if let Some(summary) = &self.summary
+            && summary_of(summary).as_ref() != Some(summary)
+        {
+            return Err(Invalid(
+                "an installed item's summary is one short plain sentence, no question".into(),
+            ));
         }
         if self.finished_us == 0 {
             return Err(Invalid("an install says when it finished".into()));
@@ -392,7 +484,10 @@ mod tests {
                 Some("Times focus blocks with short breaks."),
             ),
             ("Times focus blocks", Some("Times focus blocks.")),
-            ("Coaches your sets!\nSecond line.", Some("Coaches your sets!")),
+            (
+                "Coaches your sets!\nSecond line.",
+                Some("Coaches your sets!"),
+            ),
             (
                 "  Plans a workout and counts your reps.  ",
                 Some("Plans a workout and counts your reps."),
@@ -450,9 +545,15 @@ mod tests {
             summary: Some("Plans a workout.".into()),
             ..own
         };
-        assert_eq!(own.line(), "Gym Coach is ready. Want to set your first plan?");
+        assert_eq!(
+            own.line(),
+            "Gym Coach is ready. Want to set your first plan?"
+        );
         own.on_its_own = true;
-        assert_eq!(own.line(), "Gym Coach is ready. Want to set your first plan?");
+        assert_eq!(
+            own.line(),
+            "Gym Coach is ready. Want to set your first plan?"
+        );
         // A summary the checks refuse is no event's.
         for bad in ["Times *focus*.", "Want focus?", "w".repeat(91).as_str()] {
             let mut event = coach(None);
