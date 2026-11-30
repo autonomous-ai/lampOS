@@ -6,7 +6,7 @@ Rule sleep/wake cũng bao gồm yêu cầu hướng tới máy dùng cách nói 
 
 ## Khi nào lampOS gửi âm thanh để chuyển thành văn bản
 
-Công tắc `LAMP_SECOND_STT_AFTER_CALL=on` mặc định tắt. Công tắc này áp dụng khi đèn chỉ dùng tuyến thoại thứ hai và bật `LAMP_SIMPLE_CALL=on`. Ngoài cuộc trò chuyện, đèn giữ tạm âm thanh của câu đang nói trên thiết bị. Khi bộ phát hiện xác nhận “Hey Lamp” ở đầu câu, đèn gửi ngay cả phần đầu đã giữ rồi tiếp tục gửi âm thanh mới. Chạm lên đầu đèn hoặc mở lượt nói từ máy tính cũng cho phép gửi câu đó. Đèn xóa âm thanh của câu nói trong phòng nếu không có tín hiệu gọi.
+Công tắc `LAMP_SECOND_STT_AFTER_CALL=on` mặc định tắt. Công tắc này áp dụng khi đèn chỉ dùng tuyến thoại thứ hai và bật `LAMP_SIMPLE_CALL=on`. Ngoài cuộc trò chuyện, đèn giữ tạm âm thanh của câu đang nói trên thiết bị. Khi bộ phát hiện xác nhận “Hey Lamp” ở đầu câu, đèn gửi phần đầu đã giữ và cả lời nói tiếp theo theo đúng thứ tự thu âm. Khi bạn tắt micrô hoặc yêu cầu đèn quên, đèn đóng kết nối và bỏ phần âm thanh còn chờ gửi. Chạm lên đầu đèn hoặc mở lượt nói từ máy tính cũng cho phép gửi câu đó. Đèn xóa âm thanh của câu nói trong phòng nếu không có tín hiệu gọi.
 
 Sau khi nói “Hey Lamp”, bạn có thể chờ đèn sáng rồi nói yêu cầu trong vòng 15 giây. Bạn cũng có thể nói tiếp trong vòng 20 giây kể từ khi đèn nói xong, kể cả sau một lời nhắc. Mỗi lần đèn trả lời, khoảng 20 giây lại bắt đầu.
 

@@ -3,7 +3,10 @@
 //! `hal/drivers/voice/stt/{deepgram,autonomous}.py` do with `nova-3-general`.
 use super::{CONNECT, Error, Result, openai_base, tls};
 use crate::second_config::{SecondConfig, Stt};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{
+    SinkExt, StreamExt,
+    future::{BoxFuture, Either},
+};
 use serde::Deserialize;
 use std::{
     sync::{
@@ -566,6 +569,8 @@ enum Outgoing {
 pub struct SttStream {
     /// `None` once finishing: the task then sends `CloseStream`.
     audio: Option<mpsc::Sender<Outgoing>>,
+    /// An admitted line installs its withdrawal before it queues any PCM.
+    stop_on: Option<tokio::sync::oneshot::Sender<BoxFuture<'static, ()>>>,
     /// The words, and the account of the end of the line once it came.
     task: JoinHandle<Result<(String, Option<String>)>>,
     /// When the first words came back, interim or final (#828).
@@ -729,8 +734,8 @@ impl SttStream {
             ..Replies::default()
         });
         let quiet_end = Arc::new(AtomicBool::new(false));
-        let task = if on_flux {
-            tokio::spawn(flux::run(
+        let transport = if on_flux {
+            Either::Left(flux::run(
                 socket,
                 queued,
                 Arc::clone(&words_at),
@@ -739,7 +744,7 @@ impl SttStream {
                 final_of,
             ))
         } else {
-            tokio::spawn(run(
+            Either::Right(run(
                 socket,
                 queued,
                 Arc::clone(&words_at),
@@ -749,8 +754,24 @@ impl SttStream {
                 final_of,
             ))
         };
+        let (stop_on, installed) = tokio::sync::oneshot::channel::<BoxFuture<'static, ()>>();
+        let task = tokio::spawn(async move {
+            // Withdrawal cancels the writer itself, including a pending socket
+            // write or Finalize. Dropping only the sender would drain queued PCM.
+            tokio::select! {
+                biased;
+                _ = async {
+                    match installed.await {
+                        Ok(revoked) => revoked.await,
+                        Err(_) => std::future::pending().await,
+                    }
+                } => Err(Error::Transport("speech-to-text line withdrawn")),
+                result = transport => result,
+            }
+        });
         Self {
             audio: Some(audio),
+            stop_on: Some(stop_on),
             task,
             words_at,
             words: Some(words),
@@ -803,6 +824,12 @@ impl SttStream {
         self.audio.as_ref().is_some_and(|audio| !audio.is_closed()) && !self.task.is_finished()
     }
 
+    pub(in crate::second_provider) fn stop_when(&mut self, revoked: BoxFuture<'static, ()>) {
+        if let Some(install) = self.stop_on.take() {
+            let _ = install.send(revoked);
+        }
+    }
+
     /// Queue 16 kHz mono samples. Fails when the socket has gone or the
     /// queue is full (the service stopped reading); nothing waits.
     pub fn send(&self, samples: &[i16]) -> Result<()> {
@@ -813,8 +840,8 @@ impl SttStream {
         Ok(())
     }
 
-    /// Replay a locally admitted prefix faster than real time while preserving
-    /// the capture block boundaries used by silence trimming and finalization.
+    /// Keep each admitted block, including capture arriving during replay,
+    /// in order through a bounded wait for queue capacity.
     pub async fn send_buffered(&mut self, samples: &[i16]) -> Result<()> {
         let audio = self
             .audio

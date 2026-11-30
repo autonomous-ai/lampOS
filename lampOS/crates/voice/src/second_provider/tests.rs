@@ -77,6 +77,7 @@ struct Script {
     /// `LAMP_SECOND_TURN_LANGUAGE`), in order, none for the lamp's own.
     languages: Mutex<Vec<Option<crate::turn_language::TurnLanguage>>>,
     listen_error: Option<net::Error>,
+    socket_listener: Mutex<Option<Box<dyn Listener>>>,
     heard: Mutex<VecDeque<net::Result<String>>>,
     samples_heard: Arc<AtomicUsize>,
     recorded_pcm: Option<Arc<Mutex<Vec<i16>>>>,
@@ -237,6 +238,9 @@ impl Services for Script {
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.listened.fetch_add(1, Ordering::Relaxed);
+        if let Some(listener) = self.socket_listener.lock().unwrap().take() {
+            return Box::pin(std::future::ready(Ok(listener)));
+        }
         let result = match &self.listen_error {
             Some(error) => Err(error.clone()),
             // A listener kept for a line the script never plays hears none.

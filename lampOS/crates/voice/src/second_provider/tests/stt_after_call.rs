@@ -10,6 +10,211 @@ fn block(request: u64, at: u64, value: i16) -> ProviderInput {
     }
 }
 
+// One complete frame cannot fit in the duplex socket. The writer takes one
+// block, the transport queues 300, and the final saved block has to wait.
+const FIRST: i16 = 4000;
+const LAST_SAVED: i16 = FIRST + 301;
+
+#[derive(Default)]
+struct Pressure {
+    last_saved_waiting: tokio::sync::Notify,
+    first_live_attempted: tokio::sync::Notify,
+    finishing: tokio::sync::Notify,
+}
+
+struct ObservedSocket {
+    stream: net::SttStream,
+    pressure: Arc<Pressure>,
+}
+
+impl Listener for ObservedSocket {
+    fn stop_when(&mut self, revoked: BoxFuture<'static, ()>) {
+        Listener::stop_when(&mut self.stream, revoked);
+    }
+
+    fn send(&self, samples: &[i16]) -> net::Result<()> {
+        if samples[0] == LAST_SAVED + 1 {
+            self.pressure.first_live_attempted.notify_one();
+        }
+        self.stream.send(samples)
+    }
+
+    fn send_buffered<'a>(&'a mut self, samples: &'a [i16]) -> BoxFuture<'a, net::Result<()>> {
+        if samples[0] == LAST_SAVED + 1 {
+            self.pressure.first_live_attempted.notify_one();
+        }
+        let pressure = &self.pressure;
+        let send = self.stream.send_buffered(samples);
+        Box::pin(async move {
+            tokio::pin!(send);
+            std::future::poll_fn(|cx| {
+                let result = send.as_mut().poll(cx);
+                if result.is_pending() && samples[0] == LAST_SAVED {
+                    pressure.last_saved_waiting.notify_one();
+                }
+                result
+            })
+            .await
+        })
+    }
+
+    fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>> {
+        self.pressure.finishing.notify_one();
+        Box::pin(self.stream.finish(request))
+    }
+}
+
+type Peer = tokio_tungstenite::WebSocketStream<tokio::io::DuplexStream>;
+
+async fn called_at_socket_pressure() -> (Engine, Peer, Arc<Pressure>, u64) {
+    use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+    let (near, far) = tokio::io::duplex(128);
+    let pressure = Arc::new(Pressure::default());
+    let listener = ObservedSocket {
+        stream: net::SttStream::on(
+            WebSocketStream::from_raw_socket(near, Role::Client, None).await,
+        ),
+        pressure: pressure.clone(),
+    };
+    let script = Arc::new(Script {
+        socket_listener: Mutex::new(Some(Box::new(listener))),
+        ..Script::default()
+    });
+    let now = monotonic_us();
+    let name = Arc::new(AtomicBool::new(false));
+    let heard = name.clone();
+    let (engine, _, _) = scripted(script);
+    let mut engine = engine
+        .transcribing_after_call()
+        .knowing_the_name_in_a_line(Arc::new(move |(began, ends)| {
+            (heard.load(Ordering::Acquire)
+                && crate::attention::hearing_counts_for_line(now, began, ends))
+            .then_some(0.72)
+        }));
+    engine.submit(start(1));
+    for value in FIRST..=LAST_SAVED {
+        engine.submit(block(1, now + (value - FIRST) as u64 * 10_000, value));
+    }
+    let input = engine.turn.as_ref().unwrap().audio.as_ref().unwrap();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while input.capacity() != input.max_capacity() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the prefix is held locally before the name arrives");
+    name.store(true, Ordering::Release);
+    tokio::time::timeout(
+        Duration::from_secs(3),
+        pressure.last_saved_waiting.notified(),
+    )
+    .await
+    .expect("last saved block waits on the actual transport");
+    (
+        engine,
+        WebSocketStream::from_raw_socket(far, Role::Server, None).await,
+        pressure,
+        now,
+    )
+}
+
+async fn read_pcm(peer: &mut Peer, value: i16) {
+    use tokio_tungstenite::tungstenite::Message;
+    let frame = tokio::time::timeout(Duration::from_secs(3), peer.next())
+        .await
+        .expect("wire frame arrives");
+    let Some(Ok(Message::Binary(bytes))) = frame else {
+        panic!("missing PCM block {value}: {frame:?}")
+    };
+    assert_eq!(bytes.len(), lamp_audio::CAPTURE_SAMPLES * 2);
+    assert!(
+        bytes
+            .chunks_exact(2)
+            .all(|sample| sample == value.to_le_bytes()),
+        "PCM block {value}"
+    );
+}
+
+#[tokio::test]
+async fn socket_pressure_preserves_capture_arriving_while_the_prefix_is_blocked() {
+    use tokio_tungstenite::tungstenite::Message;
+    let (mut engine, mut peer, pressure, now) = called_at_socket_pressure().await;
+    for value in LAST_SAVED + 1..=LAST_SAVED + 3 {
+        engine.submit(block(1, now + (value - FIRST) as u64 * 10_000, value));
+    }
+    engine.submit(end(1));
+    // Make room for exactly the last saved block before the first live one tries.
+    read_pcm(&mut peer, FIRST).await;
+    tokio::time::timeout(
+        Duration::from_secs(3),
+        pressure.first_live_attempted.notified(),
+    )
+    .await
+    .expect("the live tail reaches the transport");
+    for value in FIRST + 1..=LAST_SAVED + 3 {
+        read_pcm(&mut peer, value).await;
+    }
+    let frame = tokio::time::timeout(Duration::from_secs(3), peer.next())
+        .await
+        .unwrap();
+    assert!(matches!(frame, Some(Ok(Message::Text(text))) if text.contains("Finalize")));
+    peer.close(None).await.unwrap();
+    let events = turn(&mut engine).await;
+    assert!(
+        !events.iter().any(|e| e.starts_with("failed:InputOpen")),
+        "{events:?}"
+    );
+}
+
+#[tokio::test]
+async fn socket_pressure_forget_after_end_discards_queued_pcm_and_the_blocked_last_send() {
+    let (mut engine, mut peer, _, _) = called_at_socket_pressure().await;
+    engine.submit(end(1));
+    crate::agent_asks::forget();
+    // No more input. Releasing the socket after forget must not let even
+    // the partially written first frame complete, or flush anything queued.
+    let frame = tokio::time::timeout(Duration::from_secs(3), peer.next())
+        .await
+        .expect("the withdrawn socket closes without another microphone packet");
+    assert!(
+        matches!(frame, None | Some(Err(_))),
+        "a revoked frame crossed the socket"
+    );
+    assert_eq!(turn(&mut engine).await, ["started:1", "complete"]);
+    engine.submit(start(2));
+    engine.submit(ProviderInput::TurnOpened {
+        request: 2,
+        privacy_generation: 1,
+    });
+    engine.submit(block(2, monotonic_us(), 41));
+    engine.submit(end(2));
+    assert!(
+        turn(&mut engine)
+            .await
+            .iter()
+            .all(|event| !event.starts_with("failed:InputOpen"))
+    );
+}
+
+#[tokio::test]
+async fn socket_pressure_privacy_withdraws_queued_pcm_even_after_finish_started() {
+    let (mut engine, mut peer, pressure, _) = called_at_socket_pressure().await;
+    engine.submit(end(1));
+    read_pcm(&mut peer, FIRST).await;
+    tokio::time::timeout(Duration::from_secs(3), pressure.finishing.notified())
+        .await
+        .expect("End closes the sender while the socket is still backed up");
+    engine.listening(false, 2);
+    let frame = tokio::time::timeout(Duration::from_secs(3), peer.next())
+        .await
+        .expect("privacy closes the socket while finishing");
+    assert!(
+        matches!(frame, None | Some(Err(_))),
+        "queued PCM crossed after privacy closed"
+    );
+    assert_eq!(turn(&mut engine).await, ["started:1", "complete"]);
+}
+
 #[tokio::test]
 async fn the_default_opens_stt_at_start_before_any_microphone_block() {
     let script = Arc::new(Script::default());

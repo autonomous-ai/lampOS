@@ -6,7 +6,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
 };
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 
 const POLL: Duration = Duration::from_millis(10);
 // A full detector decision can reach the bus after a short line's End.
@@ -107,6 +107,7 @@ pub(super) struct Line {
     called: AtomicBool,
     allowed: AtomicBool,
     withdrawn: AtomicBool,
+    withdrawal: Notify,
 }
 
 impl Line {
@@ -131,6 +132,7 @@ impl Line {
             called: AtomicBool::new(false),
             allowed: AtomicBool::new(false),
             withdrawn: AtomicBool::new(false),
+            withdrawal: Notify::new(),
         }
     }
 
@@ -162,6 +164,20 @@ impl Line {
 
     pub(super) fn withdraw(&self) {
         self.withdrawn.store(true, Ordering::Release);
+        self.withdrawal.notify_waiters();
+    }
+
+    pub(super) async fn revoked(&self) {
+        // Register before checking. Both the turn and its socket may be
+        // blocked, and neither needs a new mic packet to see withdrawal.
+        let withdrawn = self.withdrawal.notified();
+        if self.inactive() {
+            return;
+        }
+        tokio::select! {
+            _ = withdrawn => {},
+            _ = self.since.until_forgotten() => {},
+        }
     }
 
     pub(super) fn same_privacy(&self, generation: u64) -> bool {

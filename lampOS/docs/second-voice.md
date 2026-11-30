@@ -1799,8 +1799,10 @@ order is kept. A written turn is the same from the chat on.
   and a reply after the lamp’s words has 20 seconds, including after a reminder.
   While waiting for a call, each line holds up to five seconds of 16 kHz PCM.
   A short line waits up to 650 ms after its end for a delayed wake decision
-  timestamped inside its opening. An admitted line sends its original blocks
-  in order as fast as the socket accepts them and then continues live.
+  timestamped inside its opening. The saved blocks and speech captured during
+  upload share one ordered stream. If the socket queue fills, each block can
+  wait up to 15 seconds for space. Forgetting or closing microphone access
+  cancels pending writes and discards queued audio, even after the line ends.
   An uncalled or overfull line drops its audio. Idle STT prewarming is disabled.
   The desk-hour script counts streams and answers by voice runtime and request
   number so a microphone privacy cycle can safely restart request numbering.

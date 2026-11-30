@@ -6,7 +6,7 @@ The sleep/wake rule also covers addressed joint requests and corrections such as
 
 ## When lampOS sends microphone audio for transcription
 
-The optional `LAMP_SECOND_STT_AFTER_CALL=on` switch works on the sole second voice route with `LAMP_SIMPLE_CALL=on`. It is off by default. Outside a conversation, the lamp buffers the current line locally until its wake detector confirms “Hey Lamp” near the start. A head tap or a turn opened by a computer also admits the line. The lamp sends the buffered beginning immediately and then streams the rest. It discards an uncalled room line locally.
+The optional `LAMP_SECOND_STT_AFTER_CALL=on` switch works on the sole second voice route with `LAMP_SIMPLE_CALL=on`. It is off by default. Outside a conversation, the lamp buffers the current line locally until its wake detector confirms “Hey Lamp” near the start. A head tap or a turn opened by a computer also admits the line. The lamp sends the buffered beginning and any speech arriving during upload in capture order. Muting the microphone or issuing a forget request closes the stream and discards audio still waiting to be sent. It discards an uncalled room line locally.
 
 After saying “Hey Lamp”, you can pause and give the request within 15 seconds. You can reply within 20 seconds of the end of the lamp’s words, including a spoken reminder. Each spoken answer renews those 20 seconds.
 

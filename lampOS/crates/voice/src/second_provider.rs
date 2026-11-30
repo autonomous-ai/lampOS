@@ -11063,9 +11063,31 @@ async fn spoken(
     } else {
         "opened"
     };
-    let connected = match kept {
-        Some(listener) => Ok(listener),
-        None => shared.services.listen_in(marks.language).await,
+    let stt_line = marks.stt_line.clone();
+    let revoked = async move {
+        match stt_line {
+            Some(line) => line.revoked().await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::pin!(revoked);
+    let retire = || async {
+        shared
+            .emit(ProviderOutput::TurnComplete {
+                request,
+                idle: true,
+            })
+            .await;
+    };
+    let connected = tokio::select! {
+        biased;
+        _ = &mut revoked => return retire().await,
+        result = async {
+            match kept {
+                Some(listener) => Ok(listener),
+                None => shared.services.listen_in(marks.language).await,
+            }
+        } => result,
     };
     let mut listener = match connected {
         Ok(listener) => listener,
@@ -11090,12 +11112,12 @@ async fn spoken(
             * 10,
         shared.journal_runtime
     );
-    if marks
-        .stt_line
-        .as_ref()
-        .is_some_and(|line| !line.admitted() || shared.newer_line_began(request))
-    {
-        return;
+    if let Some(line) = &marks.stt_line {
+        if !line.admitted() || shared.newer_line_began(request) {
+            return;
+        }
+        let line = Arc::clone(line);
+        listener.stop_when(Box::pin(async move { line.revoked().await }));
     }
     // And the next line's, opened while this one is heard.
     if shared.keep_listener && shared.stt_after_call.is_none() {
@@ -11135,18 +11157,10 @@ async fn spoken(
     let mut line_words: Vec<String> = Vec::new();
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
-    if marks.stt_line.is_some() {
-        // Include packets that arrived while the newly authorized socket opened.
-        // Drain at the transport’s pace, keeping every original capture block.
-        for _ in 0..heard.len() {
-            if let Ok(part) = heard.try_recv() {
-                prefix.push(part);
-            }
-        }
-    }
     let mut replay = prefix.into_iter();
     loop {
         tokio::select! {
+            _ = &mut revoked => return retire().await,
             Some(words) = next_said(&mut words_said) => {
                 if !words.trim().is_empty() {
                     interim = Some(words.clone());
@@ -11160,10 +11174,10 @@ async fn spoken(
                     }
                 }
             }
-            (part, buffered) = async {
+            part = async {
                 match replay.next() {
-                    Some(part) => (Some(part), true),
-                    None => (heard.recv().await, false),
+                    Some(part) => Some(part),
+                    None => heard.recv().await,
                 }
             } => match part {
                 None => break,
@@ -11184,11 +11198,15 @@ async fn spoken(
                             _ => enrollment_audio_valid = false,
                         }
                     }
-                    if marks.stt_line.as_ref().is_some_and(|line| !line.admitted()) {
-                        return;
-                    }
-                    let sent = if buffered {
-                        listener.send_buffered(&samples).await
+                    let sent = if marks.stt_line.is_some() {
+                        // A live packet can be next while the last saved packet
+                        // still occupies the last slot. Respect the same bounded
+                        // backpressure all the way through the called line.
+                        tokio::select! {
+                            biased;
+                            _ = &mut revoked => return retire().await,
+                            sent = listener.send_buffered(&samples) => sent,
+                        }
                     } else {
                         listener.send(&samples)
                     };
@@ -11199,7 +11217,7 @@ async fn spoken(
                 }
                 // Only time is lost if it can't go: the End asks anyway.
                 Some(LinePart::Pause) => {
-                    if listener.flush().is_ok() {
+                    if marks.stt_line.as_ref().is_none_or(|line| line.admitted()) && listener.flush().is_ok() {
                         eprintln!("lamp-voice second: request {request}: a pause: its words so far are asked for");
                     }
                 }
@@ -11241,10 +11259,15 @@ async fn spoken(
                 None => ends.face_at_end(finishing),
             })
         });
+    if marks.stt_line.as_ref().is_some_and(|line| !line.admitted()) {
+        return retire().await;
+    }
     let finish = listener.finish(request);
     tokio::pin!(finish);
     let finished = loop {
         tokio::select! {
+            biased;
+            _ = &mut revoked => return retire().await,
             finished = &mut finish => break finished,
             Some(said) = next_early(&mut early) => {
                 prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
