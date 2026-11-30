@@ -1,0 +1,12 @@
+{
+  "frozen_before_first_evaluation_utc": "2026-11-30T11:05:44.682Z",
+  "model_sha256": "c7df2112883c5a79074de41c564a7933ce9da961db1957bfbf44b6ec0fa0094c",
+  "provenance": {
+    "data_sha256": "d21579200db9a57dd01c24fa6ece961b0be73aa0d5d402ae8e629761c03ebe38",
+    "data_md5": "7efbc94d653acf32eefecec3ff26d6c6",
+    "bytes": 9327935,
+    "protocol_sha256": "ae6de01e54704844d45fefa137dc90dca68bdb8f35b958afe381ac0ff40f80d1",
+    "metadata_sha256": "039fc6c58ef61e82e516aa2d441601342597b00147ee806a7883c0dfb3913097",
+    "assay_sha256": "1d1a045286e0147fedab6d4b58249cb529ce4b712307d6180c9de3ed7059df4d"
+  }
+}

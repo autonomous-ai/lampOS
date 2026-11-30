@@ -1,0 +1,23 @@
+{
+  "status": "passed",
+  "independent_verifier": "Python standard library, separate CSV parser and geometry calculations",
+  "python_version": "3.15.0",
+  "rows_verified": 4794,
+  "checks": [
+    "official input and freeze hashes",
+    "schema and finite coordinates",
+    "training-only reference",
+    "all split confusion matrices",
+    "held-out signed and unsigned calls for all five labels",
+    "development threshold selection",
+    "class and participant denominators",
+    "arbitrary-prefix labels, angle IQR and upright offset",
+    "numeric computability and eleven non-upward trunks",
+    "byte-identical repeated outputs",
+    "report <=1500 words"
+  ],
+  "report_word_count": 1097,
+  "model_sha256": "c7df2112883c5a79074de41c564a7933ce9da961db1957bfbf44b6ec0fa0094c",
+  "aggregate_sha256": "33a5b8c8abbb092764435f0e8c63372eec2de33364f165a610c1e0152c675bd6",
+  "report_sha256": "38756a50686f4f7b7e95c08c3d475638723a1bf5c6b7277fc3e9202f4f655fd0"
+}

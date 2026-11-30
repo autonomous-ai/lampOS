@@ -1,0 +1,84 @@
+{
+  "data_sha256": "d21579200db9a57dd01c24fa6ece961b0be73aa0d5d402ae8e629761c03ebe38",
+  "rows": 4794,
+  "participants": 13,
+  "coordinate_joints": 33,
+  "frozen_test_subjects": [
+    "1",
+    "5",
+    "11"
+  ],
+  "heldout_total_rows": 1254,
+  "three_class_assay": {
+    "n": 1014,
+    "errors": 14,
+    "accuracy": 0.9861932938856016,
+    "confusion": {
+      "TUP": {
+        "TUP": 448,
+        "TLF": 1,
+        "TLB": 3,
+        "unknown": 0
+      },
+      "TLF": {
+        "TUP": 10,
+        "TLF": 490,
+        "TLB": 0,
+        "unknown": 0
+      },
+      "TLB": {
+        "TUP": 0,
+        "TLF": 0,
+        "TLB": 62,
+        "unknown": 0
+      }
+    },
+    "forward_precision": 0.9979633401221996,
+    "forward_recall": 0.98
+  },
+  "five_label_forward_assay": {
+    "forward_calls": 608,
+    "TLF_matches": 490,
+    "other_label_calls": 118,
+    "precision_if_other_labels_count_as_nonforward": 0.805921052631579,
+    "lateral_label_forward_calls": 117,
+    "lateral_rows": 240,
+    "caveat": "Agreement with exclusive dataset labels; combined lateral/forward posture ground truth is not supplied"
+  },
+  "backward_challenge": {
+    "rows": 62,
+    "contributors": [
+      {
+        "subject": "1",
+        "rows": 54
+      },
+      {
+        "subject": "11",
+        "rows": 8
+      }
+    ],
+    "signed_forward_calls": 0,
+    "unsigned_forward_calls": 62
+  },
+  "arbitrary_prefix": {
+    "rows_per_subject": 20,
+    "participants": 13,
+    "participants_with_entire_prefix_non_upright": 13,
+    "elapsed_time_seconds": null
+  },
+  "recommendation": "STOP progression to product posture implementation/enabling from this evidence. CONTINUE only a separately scoped feasibility design that can independently verify upright enrollment, desk-view visibility, and support/head negatives.",
+  "unknown": [
+    "settled sitting",
+    "setup calibration",
+    "slouch/spinal curvature",
+    "forward head",
+    "neck flexion",
+    "chin-on-hand/contact",
+    "relaxed support",
+    "standing",
+    "turned away",
+    "occlusion/visibility",
+    "camera motion",
+    "five-minute persistence"
+  ]
+}

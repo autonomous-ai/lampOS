@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "frozen_utc": "2026-11-30T11:01:37Z",
+  "purpose": "Offline numeric MultiPosture signed-trunk feasibility assay; not product posture validation",
+  "input_sha256": "d21579200db9a57dd01c24fa6ece961b0be73aa0d5d402ae8e629761c03ebe38",
+  "input_md5": "7efbc94d653acf32eefecec3ff26d6c6",
+  "freeze_context": "Before feature distributions, class counts, fitting, or test metrics were inspected. Only official documentation, schema, participant counts, and the first 450 characters of the first row (subject 1 face coordinates, not trunk features) had been viewed.",
+  "split": {
+    "method": "Sort subject strings by SHA256(seed + subject), then first 7 train, next 3 development, last 3 test",
+    "seed": "multiposture-phase1-20261130:",
+    "train": ["3", "9", "8", "4", "2", "13", "12"],
+    "development": ["10", "7", "6"],
+    "test": ["1", "5", "11"],
+    "unit": "Entire participant; no row or time split",
+    "session_handling": "No session IDs exist; all rows of a participant remain together",
+    "duplicate_policy": "Report coordinate duplicates and abort fitting on an identical 99-coordinate vector crossing partitions"
+  },
+  "classes": {
+    "primary": ["TUP", "TLF", "TLB"],
+    "upper": {"TUP": "upright", "TLF": "forward trunk lean", "TLB": "backward trunk lean", "TLL": "left trunk lean", "TLR": "right trunk lean"},
+    "lower": {"LAP": "apart", "LWA": "wide apart", "LCS": "closed", "LCR": "right leg over left", "LCL": "left leg over right", "LLR": "legs to right", "LLL": "legs to left"}
+  },
+  "feature": {
+    "joints": ["left_shoulder", "right_shoulder", "left_hip", "right_hip"],
+    "definition": "S=mean shoulders; H=mean hips; v=S-H; raw theta=atan2(-v.z,-v.y)*180/pi",
+    "validity": "All four joints finite, -v.y>0, and norm(v)>1e-9. This is numeric computability, not visibility or calibrated accuracy.",
+    "orientation": "Choose sign using training-only participant-balanced median TLF theta minus TLB theta; if zero, fail. No coordinate-axis sign is claimed as independently documented.",
+    "reference": "Median of training-participant TUP theta medians, after applying the training-only sign. Population label-informed reference; no test-person calibration.",
+    "rule": "delta = signed theta - reference; TLF if delta > threshold; TLB if delta < -threshold; otherwise TUP; invalid geometry => unknown",
+    "candidate_threshold_degrees": [10, 15, 20],
+    "threshold_selection": "Lowest mean per-participant balanced error on development TUP/TLF/TLB. Ties choose larger threshold. Freeze selected model before test evaluation.",
+    "unsigned_ablation": "With the same frozen reference and threshold, predict forward when abs(delta)>threshold, otherwise upright. Deliberately tests loss of forward/backward sign; not a candidate product rule.",
+    "no_transforms": "No global standardization, fitting on test rows, per-row rotation to vertical, or test-label baseline enrollment"
+  },
+  "analysis": {
+    "primary": "Held-out confusion matrix, class denominators and errors, per-participant and participant-balanced accuracy; unknowns count as errors",
+    "supplemental": "All five upper and seven lower labels and participant coverage; lateral-class forward calls; finite-value and exact duplicate audit; per-class feature quantiles; no independent-frame confidence intervals",
+    "prefix_diagnostic": "After model freeze only: inspect the first 20 exported rows per subject, their labels, angle IQR, and offset from that subject's label-informed TUP median. This is a diagnostic of arbitrary file-prefix calibration, never time, a separate calibration session, or scoring input.",
+    "projection_demo": "Synthetic orthographic trunk vectors (0,-cos(20deg),+/-sin(20deg)) have identical x/y but opposite depth tilt. Demonstration of missing sign information only, not RGB or MoveNet performance.",
+    "excluded_claims": ["automatic settled-sitting baseline performance", "five-minute timing", "head/neck flexion accuracy", "chin/hand contact", "relaxed supported recline safety", "ordinary cropped desk-view coverage", "lamp latency or behavior", "RGB inference", "medical posture quality"]
+  },
+  "owner_corrections": {
+    "calibration": "Automatic from a settled sitting or a setup step; no opt-in prerequisite",
+    "wellbeing_budget": "At most 1/hour and 6/day group-wide, including silent straighten; later speech cannot evade the budget",
+    "scope": "Only authorized public-data phase 1; no product changes, lamp, recordings, restricted datasets, images/video downloads, credentials, uploads or commits"
+  }
+}
