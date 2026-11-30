@@ -872,3 +872,21 @@ fn a_skill_not_among_the_four_still_needs_its_own_seen_more_yes() {
         assert_eq!(said.len(), 1, "{name}: {said:?}");
     }
 }
+
+/// #9053 (the boss, 30 Nov: "the lamp speaks too much"): a seen reaction
+/// and a wellbeing nudge hold each other by the one 10-minute gap. A drink
+/// seen at 28 minutes is said then, and Rest your eyes, due at 30, waits
+/// until 38; with the eyes said at 30, a drink seen at 33 is not said in
+/// the gap, and its kept rise is dropped as one through a talk is.
+#[test]
+fn a_seen_reaction_and_a_wellbeing_nudge_share_the_ten_minute_gap() {
+    let with_eyes = || {
+        let mut skills = seen(&["seen-drink"]);
+        skills.push(load(&skills_root().join("rest-your-eyes")).unwrap());
+        skills
+    };
+    let said = play(with_eyes(), &Sitting::of(44, &[(28, "drank")]));
+    assert_eq!(named(&said), [(28, "seen-drink"), (38, "rest-your-eyes")]);
+    let said = play(with_eyes(), &Sitting::of(44, &[(33, "drank")]));
+    assert_eq!(named(&said), [(30, "rest-your-eyes")]);
+}
