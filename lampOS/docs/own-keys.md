@@ -838,8 +838,10 @@ the person's own model too, through lamp-cloud's forwarder
 - **When a change takes effect:** lamp-cloud reads them at its start. After
   a person changes their model key, the helper restarts lamp-cloud (#8741),
   so **the cloud link drops for a few seconds on purpose**, and the agent
-  uses the new route from then. An agent chat in flight is drained first,
-  for up to 10 s; one still running then is cut, said in the journal.
+  uses the new route from then. The helper waits for lamp-cloud's
+  forwarder to have no agent chat in flight first, at most 45 s (#8942);
+  one still in flight then gets the forwarder's own drain, up to 10 s, and
+  one still running after that is cut, said in the journal.
 - **An agent task across that restart:** a task is many chat rounds. The
   round in flight at the stop ends within the drain, or is cut, said. A
   round the agent sends in the few seconds before lamp-cloud listens again
@@ -906,25 +908,61 @@ start; the folder stays root's alone, 0700, each file 0600.
   same update lock (`keys::restart_after`), so the forwarder loads the
   change. The voice restarts once it has rested 1 s
   (`change::KEY_CHANGE_QUIET`, #8710), the reply already written and
-  flushed to lamp-cloud before the wait starts. lamp-cloud restarts a fixed
-  5 s (`keys::CLOUD_AFTER_REPLY`) after the voice's restart returns, under
-  the same lock, with no rest waited for: a room with sound (a TV, an
-  office's faint sound giving a 0-word line every ~40 s) never gives an
-  update's 45 s of rest, and lamp-cloud must still load the key (option (b)
-  on #8741). lamp-cloud publishes the reply on its 50 ms online tick while
-  connected, so a connected link has it out well before. With the link down
-  at the change, the reply held only in lamp-cloud's memory is lost at its
-  restart: the app says the lamp didn't answer, though the key was kept, and
-  `keys.get` then tells the truth. That harms only the person who set their
-  own key, so it doesn't block (the own-keys rule); a publish-acked restart
-  (#8742's `Changes::acked` as the signal) is the later step. Its journal
-  line: "lamp-cloud
-  restarted to load the person's model key for the agent (its
-  LoadCredential= is copied only at its start, #8742)". Never for an
+  flushed to lamp-cloud before the wait starts. lamp-cloud restarts once
+  the broker has acked the reply and its forwarder has no agent chat in
+  flight (#8942, option (a) on #8741), under the same lock, with no rest
+  waited for: a room with sound (a TV, an office's faint sound giving a
+  0-word line every ~40 s) never gives an update's 45 s of rest, and
+  lamp-cloud must still load the key. Two files in lamp-cloud's state
+  folder (`/var/lib/lampos-cloud`, `lampos`'s, 0700, read by root's helper)
+  carry this:
+  - `keys-reply-acked` (`lamp_msgs::own_model::KEYS_REPLY_ACKED_FILE`):
+    lamp-cloud writes one line, `<unix ms> <count> <pid> <kind>`, each time
+    the broker's PUBACK comes for a `keys.set` or `keys.remove` result
+    (`settings::Changes::mark_keys_acked`, called from the online loop's
+    PUBACK), only when no other such result is still queued or handed
+    and not acked. The helper reads it before it writes its reply
+    (`keys::CloudFiles::before_the_reply`) and takes a line that differs
+    from that as its reply's ack, so a mark from an earlier change is
+    never taken for this one's.
+  - `chats-in-flight` (`lamp_msgs::own_model::CHATS_IN_FLIGHT_FILE`): the
+    forwarder's count of agent chats in flight, one number, written as it
+    changes (`0` when the forwarder starts) and removed when no forwarder
+    runs. No file, or one that can't be read, is none in flight.
+  The helper looks at both every 200 ms (`keys::CLOUD_LOOK_EVERY`) from
+  the voice's restart, and restarts lamp-cloud once the reply is acked and
+  no chat is in flight. Each wait has a bound from that same start, so the
+  key change always takes effect: the ack at most 45 s
+  (`keys::CLOUD_ACK_MOST`), reached only when no ack can come (the link
+  down at the change, or an older lamp-cloud that writes no mark); the
+  chats at most 45 s (`keys::CLOUD_CHATS_MOST`), so a stuck chat can't hold
+  the change back, the forwarder's 10 s drain then taking it. With the link
+  up the ack comes within a second, so lamp-cloud restarts a moment after
+  the voice. With the link down, a link back within the 45 s still says
+  the reply first; one still down then loses the reply held in lamp-cloud's
+  memory at its restart: the app says the lamp didn't answer, though the
+  key was kept, and `keys.get` then tells the truth. Its journal line:
+  "lamp-cloud restarted to load the person's model key for the agent (its
+  LoadCredential= is copied only at its start, #8742), " and why it went
+  on: "its reply acked" or "no ack of its reply within 45 s (the link
+  down, or no mark from this lamp-cloud)", then "no agent chat in flight"
+  or "N agent chats still in flight after 45 s, left to its drain", and
+  the ms after the voice. lamp-cloud's journal says "…: acked, marked for
+  the keys helper" with the result's kind and `request_id`. Never for an
   ElevenLabs or Deepgram key. Restarting lamp-cloud drops the app's link
-  until it reconnects. Tested in `tests/update_lock.rs`
-  (`a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet`,
-  `lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding`).
+  until it reconnects. One build apart: a new helper with an older
+  lamp-cloud restarts it at the 45 s bound; an older helper with a new
+  lamp-cloud restarts it 5 s after the voice as before, the files unread.
+  Tested in `tests/update_lock.rs`
+  (`a_model_key_change_restarts_the_voice_then_lamp_cloud_once_its_reply_is_acked`,
+  `lamp_cloud_restarts_on_its_marked_reply_ack_even_while_the_room_keeps_sounding`,
+  `a_chat_in_flight_holds_lamp_clouds_restart_until_it_ends_or_45_s`,
+  `with_no_ack_lamp_cloud_restarts_at_the_45_s_bound`,
+  `the_keys_helper_reads_lamp_clouds_mark_and_chats_in_flight`),
+  `settings::tests::an_acked_keys_result_is_marked_once_none_is_left_to_say`,
+  `online::tests::a_key_changes_result_is_marked_only_once_the_broker_acks_it`,
+  `hermes_llm::tests::the_chats_in_flight_are_told_for_the_keys_helper` and
+  `with_no_forwarder_no_chats_are_told`.
 - **`lamp-cloud`** passes the helper's `done` through as it is
   (`settings::ask_keys`), under its 4096-byte read of a reply.
 - **Tests:** `src/keys.rs` (`a_model_check_asks_once_for_a_tool_call`) and
