@@ -17172,6 +17172,103 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         lamp_c0a4_here(None);
     }
 
+    /// Twelve's P3 on #8706, today's behaviour pinned so a change to it is
+    /// deliberate: on an OpenClaw lamp whose agent writes a web make as code
+    /// ([`net_code_by`]: `LAMP_TASK_NET_GATEWAY` on, as in the product), the
+    /// watch rule doesn't hold. DeepSeek's web watch, first or in a repair,
+    /// is held as its `internet:` line all the same, and #7742's arm takes
+    /// it: handed to OpenClaw to write as code granted `net`, with no more
+    /// repairs and no middle form. OpenClaw's code is kept, waiting for the
+    /// yes to its code, never said "Every 90 minutes". Whether the rule
+    /// should hold there too is asked of #8706's readers.
+    #[test]
+    fn on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today() {
+        if made_skill::a_python_here().is_none() {
+            eprintln!("skipped: no python3 here to parse a made script with");
+            return;
+        }
+        lamp_c0a4_here(Some(true));
+        made_skill::set_code_at_once_here(Some(false));
+        assert!(net_code_by("OpenClaw") && !net_code_by("Hermes"));
+        let toml = CODE_TOML
+            .replace("grants = [\"camera\"]", "grants = [\"net\"]")
+            .replace("take a photo", "fetch the Bitcoin price from the web");
+        let code = format!(
+            "```skill.toml\n{toml}```\n\n```SKILL.md\n{AGENT_CODE_CARD}```\n\n\
+             ```scripts/main.py\n{}```\n",
+            net_code_main()
+        );
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        for (at, deepseeks) in [
+            vec![watch.clone()],
+            vec![untriggered(&watch), watch.clone()],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (root, keeping, _) =
+                keeping_copied_needing_a_trigger(&format!("web-watch-openclaw-{at}"));
+            let rules_seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let tasks = {
+                let (rules_seen, code) = (rules_seen.clone(), code.clone());
+                crate::make_skill_agent::tests::stub(
+                    Some("openclaw"),
+                    std::sync::Arc::new(move |rules: &str| {
+                        rules_seen.lock().unwrap().push(rules.to_owned());
+                        Some(code.clone())
+                    }),
+                )
+            };
+            let agent = crate::make_skill_agent::Agent {
+                one_path: true,
+                ..tasks.agent()
+            };
+            let calls = deepseeks.len();
+            let (url, served) =
+                service_sent(deepseeks.into_iter().map(|answer| (200, answer)).collect());
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (calls, 1), "{at}: {told}");
+            assert_eq!(
+                sent.iter()
+                    .filter(|body| body.contains(made_skill::REPAIR_MARK))
+                    .count(),
+                calls - 1,
+                "{at}: no repair after the held answer: {sent:?}"
+            );
+            assert!(
+                sent.iter().all(|body| !body
+                    .contains("You choose, for a lamp, when a skill runs and what it needs")),
+                "{at}: never the middle form: {sent:?}"
+            );
+            let rules = rules_seen.lock().unwrap()[0].clone();
+            assert!(rules.contains(&net_code_told()), "{at}: {rules}");
+            assert_eq!(told["made"], "photo-booth", "{at}: {told}");
+            assert_eq!(told["code_waits_for_yes"], true, "{at}: {told}");
+            assert!(
+                !told.to_string().contains("Every 90 minutes"),
+                "{at}: {told}"
+            );
+            let entries = made_skill::entries(&keeping.directory);
+            let [entry] = entries.as_slice() else {
+                panic!("{at}: {entries:?}")
+            };
+            assert_eq!(entry["uses"]["grants"], json!(["net"]), "{at}: {entry}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        made_skill::set_code_at_once_here(None);
+        lamp_c0a4_here(None);
+    }
+
     /// A web skill the person's own words start ("bitcoin check"), granted
     /// `net` and `speak`, its script [`URLLIB_SAYS`]: no `[trigger]`,
     /// `[ask]` or topics (#8079).

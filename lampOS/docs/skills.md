@@ -7715,22 +7715,34 @@ the same code for both writers.
   imports `request` from `urllib` or `client` from `http`; a URL in a
   comment or a string, a line it says and `urllib.parse` alone fetch
   nothing, Twelve's P3 on #8706) is taken as its `internet:`
-  line: held as `NEEDS_NET_HELD`, never handed to the agent, and made by
-  the internet's route (`net_made`), so the middle form, taught the watch,
-  keeps one task on the lamp's clock every 90 minutes, told once while it
-  holds, granted `net`. DeepSeek's first answer and each of its repairs
+  line, held as `NEEDS_NET_HELD`. On a Hermes lamp, one with no agent, or
+  any whose agent doesn't write a web make as code, it is then made by the
+  internet's route (`net_made`), never handed to the agent to write, so
+  the middle form, taught the watch, keeps one task on the lamp's clock
+  every 90 minutes, told once while it holds, granted `net`. On an
+  OpenClaw lamp whose agent does (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
+  on, as in the product), the watch rule doesn't hold today (Twelve's P3
+  on #8706): #7742's route stands, the held answer handed to OpenClaw to
+  write as code granted `net`, with no DeepSeek repair after it (only
+  OpenClaw's own) and no middle-form watch, pinned by
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`;
+  whether the rule should hold there too is asked of #8706's readers.
+  DeepSeek's first answer and each of its repairs
   are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
   its missing trigger, repaired into a `room/presence` skill whose script
   fetched the price and said it, was refused as code that would speak on
   its own and handed to the agent, which brought back the presence
-  repeat); never the middle form's own answer, itself a clock watch
+  repeat), but for its one try on a make that went straight to the agent
+  (a linked-service ask, or `LAMP_MAKE_AGENT_FIRST`), asked only when the
+  agent gave no answer and read as before; never the middle form's own
+  answer, itself a clock watch
   granted `net` kept through the same check, which held would be taken as
   an `internet:` line again and never kept. A first answer is held before
   any repair round: `NEEDS_NET_HELD` carries no check lines, so the 2
   repairs a refused draft gets before the agent (`REPAIRS_BEFORE_AGENT`,
   #9052) never run on it and never turn it into a presence-held repeat; a
-  repair's answer held ends the repairs. Either is a hand-off to the
-  internet's route, not a fault. The agent's answers are never read so; a
+  repair's answer held ends the repairs. Either is a hand-off as its
+  `internet:` line, not a fault. The agent's answers are never read so; a
   web skill only its asks, a touch or a press starts is none; with
   `LAMP_MAKE_NO_CANNOT` or the `internet:` make off, the make is byte for
   byte as before. The journal
@@ -7811,9 +7823,14 @@ the same code for both writers.
   `with_the_switch_a_one_off_reminder_is_still_the_lamps_timer`; for
   DeepSeek's watch written as code,
   `a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web`,
+  `a_script_fetches_only_by_code_that_fetches`,
   `with_the_switch_deepseeks_web_watch_granted_net_is_made_the_middle_forms_watch`,
   `with_the_switch_deepseeks_web_watch_whose_script_fetches_is_made_the_middle_forms_watch`,
   `with_the_middle_form_or_net_off_deepseeks_web_watch_is_handed_to_the_agent_as_before`,
+  `a_web_watch_skips_the_repair_rounds_before_the_agent`,
+  `a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch`,
+  `the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again`,
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
   and `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
   With no agent on the lamp at all (#7375's `missing`), "this lamp has no

@@ -3970,16 +3970,29 @@ cả hai người viết.
   import `requests` hay gọi nó để lấy dữ liệu (`requests.get(…)`), hoặc
   import `request` từ `urllib` hay `client` từ `http`; một URL trong chú
   thích hay trong chuỗi, một câu nó nói, và chỉ `urllib.parse` thì không
-  lấy gì, P3 của Twelve trên #8706) được coi là dòng `internet:` của nó: giữ
-  lại là `NEEDS_NET_HELD`, không bao giờ giao cho agent, và được làm theo
-  tuyến internet (`net_made`), nên dạng giữa, đã được dạy việc theo dõi,
-  giữ một task trên đồng hồ của đèn mỗi 90 phút, nói một lần khi điều
-  kiện còn đúng, có `net`. Câu trả lời đầu tiên của DeepSeek và mỗi lần
+  lấy gì, P3 của Twelve trên #8706) được coi là dòng `internet:` của nó,
+  giữ lại là `NEEDS_NET_HELD`. Trên đèn Hermes, đèn không có agent, hay bất
+  kỳ đèn nào mà agent không viết make web thành code, nó sau đó được làm
+  theo tuyến internet (`net_made`), không bao giờ giao cho agent viết, nên
+  dạng giữa, đã được dạy việc theo dõi, giữ một task trên đồng hồ của đèn
+  mỗi 90 phút, nói một lần khi điều kiện còn đúng, có `net`. Trên đèn
+  OpenClaw mà agent làm vậy (`net_code_by`: `LAMP_TASK_NET_GATEWAY` bật,
+  như trong sản phẩm), quy tắc theo dõi hiện chưa áp dụng (P3 của Twelve
+  trên #8706): tuyến của #7742 vẫn giữ nguyên, câu trả lời bị giữ lại được
+  giao cho OpenClaw viết thành code có `net`, DeepSeek không sửa thêm lần
+  nào sau đó (chỉ còn các lần sửa của chính OpenClaw) và không có việc
+  theo dõi của dạng giữa, được ghim bởi
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`;
+  việc quy tắc có nên áp dụng cả ở đó không được hỏi những người đọc
+  #8706. Câu trả lời đầu tiên của DeepSeek và mỗi lần
   sửa của nó đều được đọc như vậy (`deepseeks_kept`; P2 của Twelve trên
   #8706: một bản nháp bị từ chối vì thiếu trigger, được sửa thành một
   skill trên `room/presence` có script lấy giá và nói ra, bị từ chối vì
   code sẽ tự nói và được giao cho agent, và agent mang vòng lặp theo hiện
-  diện trở lại); không bao giờ là câu trả lời của chính dạng giữa, vốn là
+  diện trở lại), trừ lần thử duy nhất của nó trong lần tạo đi thẳng tới
+  agent (yêu cầu dịch vụ đã liên kết, hoặc `LAMP_MAKE_AGENT_FIRST`), chỉ
+  được hỏi khi agent không trả lời và được đọc như trước; không bao giờ là
+  câu trả lời của chính dạng giữa, vốn là
   việc theo dõi theo đồng hồ có `net` đi qua cùng bước kiểm tra đó, mà nếu
   bị giữ lại thì sẽ lại bị coi là dòng `internet:` và không bao giờ được
   giữ. Câu trả lời đầu tiên được giữ lại trước mọi vòng sửa:
@@ -3988,7 +4001,7 @@ cả hai người viết.
   (`REPAIRS_BEFORE_AGENT`, #9052) không bao giờ chạy trên nó và không bao
   giờ biến nó thành một vòng lặp theo hiện diện; câu trả lời của một lần
   sửa bị giữ lại thì kết thúc các lần sửa. Cả hai đều là một lần chuyển
-  sang tuyến internet, không phải một lỗi. Câu trả lời của agent không bao giờ
+  giao như dòng `internet:` của nó, không phải một lỗi. Câu trả lời của agent không bao giờ
   được đọc như vậy; skill web chỉ do asks, một lần chạm hay một lần nhấn
   khởi động thì không phải; khi `LAMP_MAKE_NO_CANNOT` hoặc make `internet:` tắt, make
   giữ nguyên từng byte như trước. Nhật ký chỉ nêu hình dạng của nó: `a skill made here:
@@ -4073,9 +4086,14 @@ cả hai người viết.
   `with_the_switch_a_one_off_reminder_is_still_the_lamps_timer`; cho việc
   theo dõi DeepSeek viết thành code,
   `a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web`,
+  `a_script_fetches_only_by_code_that_fetches`,
   `with_the_switch_deepseeks_web_watch_granted_net_is_made_the_middle_forms_watch`,
   `with_the_switch_deepseeks_web_watch_whose_script_fetches_is_made_the_middle_forms_watch`,
   `with_the_middle_form_or_net_off_deepseeks_web_watch_is_handed_to_the_agent_as_before`,
+  `a_web_watch_skips_the_repair_rounds_before_the_agent`,
+  `a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch`,
+  `the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again`,
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
   và `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
   Đèn không có agent nào (`missing` của #7375): "this lamp has no agent
