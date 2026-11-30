@@ -10056,8 +10056,10 @@ fn follows_up(
 /// noises after a call the lamp never answered were carried and answered).
 pub(crate) const CALL_CARRIES_FOR: Duration = Duration::from_secs(15);
 
-/// How many judged lines, and hearings not placed yet, [`HeardCalls`] keeps:
-/// more than a 15 s carry ([`CALL_CARRIES_FOR`]) holds of short lines.
+/// How many judged lines, and hearings not placed yet, [`HeardCalls`] keeps.
+/// Nothing bounds how many lines a 15 s carry ([`CALL_CARRIES_FOR`]) can hold,
+/// so a line let go past this leaves its end as a mark: a hearing begun by
+/// then is never placed as a call (Reviewer-three on #9166).
 const HEARD_KEPT: usize = 8;
 
 /// A line [`HeardCalls`] has judged: its sound, whether it had words, and
@@ -10087,6 +10089,9 @@ pub(crate) struct HeardCalls {
     pending: Option<u64>,
     /// Hearings begun by then count for nothing: a stop or a privacy change.
     cleared_us: Option<u64>,
+    /// The end of the newest line let go from `judged`: a hearing begun by
+    /// then may have been that line's, or spent by it, so it is no call.
+    forgotten_us: Option<u64>,
 }
 
 impl HeardCalls {
@@ -10150,8 +10155,10 @@ impl HeardCalls {
         if let Some(at) = for_the_next {
             self.pending = newer(self.pending, at);
         }
-        if self.judged.len() == HEARD_KEPT {
-            self.judged.pop_front();
+        if self.judged.len() == HEARD_KEPT
+            && let Some(gone) = self.judged.pop_front()
+        {
+            self.forgotten_us = newer(self.forgotten_us, gone.ended_us);
         }
         self.judged.push_back(JudgedLine {
             began_us,
@@ -10174,8 +10181,15 @@ impl HeardCalls {
     /// - **In no judged line's sound**, it had no line of its own.
     ///
     /// Either is spent once a line with words began after it: that line was
-    /// its question, whether its event came in time or not.
+    /// its question, whether its event came in time or not. One begun by the
+    /// end of a line let go from the memory is no call either.
     fn placed_before(&self, at: u64) -> Option<u64> {
+        // Begun by the end of a line let go: whose it was, and whether a line
+        // spent it, is no longer known, and lost history is no proof that it
+        // had no line (Reviewer-three on #9166).
+        if self.forgotten_us.is_some_and(|forgotten| at <= forgotten) {
+            return None;
+        }
         let owner = self.judged.iter().rev().find(|line| {
             at.saturating_add(crate::attention::NAME_BEFORE_US) >= line.began_us
                 && at <= line.ended_us

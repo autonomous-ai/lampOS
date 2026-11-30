@@ -1113,3 +1113,76 @@ fn simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used() {
         );
     }
 }
+
+/// Reviewer-three on #9166: lines let go from the heard calls' memory leave
+/// their end as a mark, and a late hearing begun by then is no call, even
+/// with only sounds kept after it, inside the 15 s carry.
+/// - An excluded owner: "Okay Lamp." judged at 10-11 s, a line of only
+///   punctuation every 0.5 s (no words) until it is let go, then unrelated
+///   words with that hearing's event coming late, from 10.1 s.
+/// - A spent call with no line of its own: its first line with words at
+///   12-13 s, the same sounds, then unrelated words with the event of a
+///   hearing at 10 s.
+#[test]
+fn simple_call_a_line_let_go_from_memory_never_revives_its_hearing() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let with = |names: Vec<(u64, f32)>| signs(None, Room::Quiet, names);
+    let held = Some(crate::second_provider::SIMPLE_HELD);
+    let sounds = HEARD_KEPT as u64;
+    for (first, from_ms, hearing_ms) in [
+        ("Okay Lamp.", 10_000, 10_100),
+        ("Did you see the build?", 12_000, 10_000),
+    ] {
+        let mut heeding = heeding(true, None);
+        heeding.taking_the_line_after_a_heard_call();
+        heeding.keeping_the_name_in_its_line();
+        assert_eq!(
+            judged_over(
+                &mut heeding,
+                1,
+                (at(from_ms), at(from_ms + 1_000)),
+                first,
+                with(vec![])
+            ),
+            held
+        );
+        for n in 0..sounds {
+            let began = from_ms + 2_000 + n * 500;
+            assert_eq!(
+                judged_over(
+                    &mut heeding,
+                    2 + n,
+                    (at(began), at(began + 200)),
+                    "...",
+                    with(vec![])
+                ),
+                Some(crate::second_provider::SIMPLE_NO_WORDS)
+            );
+        }
+        let last = from_ms + 2_000 + sounds * 500 + 500;
+        assert!(last - hearing_ms <= 15_000, "inside the carry");
+        assert_eq!(
+            judged_over(
+                &mut heeding,
+                2 + sounds,
+                (at(last), at(last + 1_000)),
+                "Please pass the notebook.",
+                with(vec![(at(hearing_ms), 0.99)])
+            ),
+            held,
+            "after {first}"
+        );
+    }
+    // In the memory itself: the line let go leaves its end as the mark.
+    let mut calls = HeardCalls::default();
+    calls.question_of((10 * S, 11 * S), "Okay Lamp.", &[]);
+    for n in 0..sounds {
+        let began = 12 * S + n * S / 2;
+        calls.question_of((began, began + S / 5), "...", &[]);
+    }
+    assert_eq!(calls.forgotten_us, Some(11 * S));
+    assert_eq!(calls.placed_before(10 * S + S / 10), None);
+}
