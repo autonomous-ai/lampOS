@@ -178,9 +178,14 @@ no words have been heard since that ask, even with nudging off
 (`Onboarding::first_note_finished`, `onboarding_note_unsaid` with
 `"first": true`). A line with any letter or number counts; an empty or
 punctuation-only line does not. Words already heard go through the normal
-answer path, without a re-ask claiming nobody has spoken. Any of the note
-played, it is not asked again; the step gate and the 90 s give-up of a heard
-ask are as before.
+answer path, without a re-ask claiming nobody has spoken. With the walk v2
+(`LAMP_ONBOARDING_WALK_V2`) a walk step's first ask is always said whole:
+ended `Unsaid`, it is asked again with its own first line ("Step 3 of 7:
+...") even when words were heard since (run 11 on lamp-9adf, 30 Nov: a line
+that began 0.7 s after "who you are" was handed out retired its ask unsaid,
+was itself held as not said to the lamp, and the step sat asked but never
+heard). Any of the note played, it is not asked again; the step gate and
+the 90 s give-up of a heard ask are as before.
 
 ## Installed walk data
 

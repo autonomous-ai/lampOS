@@ -3144,7 +3144,14 @@ impl Onboarding {
         else {
             return;
         };
-        let again = !led.words && led.first_unsaid < MOST_UNSAID;
+        // The walk v2 (run 11 on lamp-9adf, 30 Nov): "who you are"'s first
+        // ask was retired unsaid by a line that began 0.7 s after it was
+        // handed out, that line was held as not said to the lamp, and the
+        // step sat asked but never heard. A step's first ask is always said
+        // whole: its re-ask is the step's own first line ("Step 3 of 7:
+        // ..."), never "Nobody has spoken", so words since don't stop it.
+        let v2_step = self.walk_v2 && walk_v2::WALK.contains(&led.step);
+        let again = (!led.words || v2_step) && led.first_unsaid < MOST_UNSAID;
         if again {
             led.asked_us = None;
             led.guided_us = None;
@@ -15282,6 +15289,59 @@ mod tests {
             "{records:?}"
         );
         assert_eq!(room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE)), NONE);
+    }
+
+    /// Run 11 on lamp-9adf (30 Nov): with the walk v2, "who you are"'s first
+    /// ask was retired unsaid by a line that began right after it was handed
+    /// out, and was never heard. A step's first ask is always said whole:
+    /// asked again, its own first line, though words were heard since.
+    #[test]
+    fn the_walk_v2_says_a_first_ask_left_unsaid_again_after_words() {
+        let mut room = walk_v2_room("v2-first-unsaid-words");
+        room.walk.face_kept = true;
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        let mut note = None;
+        while note.is_none() && room.at < 60 * S {
+            room.walk.drain_storage_for_test(room.at);
+            note = room.walk.tick(
+                room.at,
+                room.at - room.said,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            );
+            room.at += S / 4;
+        }
+        let first = note.expect("who you are asked");
+        let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at);
+        assert!(room.walk.bind_opener(boot, turn));
+        room.walk.heard_line("My name is John.");
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Unsaid, room.at);
+        room.said = room.at;
+        let records = room.walk.take_records();
+        assert!(
+            records
+                .iter()
+                .any(|line| line["kind"] == "onboarding_note_unsaid"
+                    && line["step"] == "who_you_are"
+                    && line["said_again"] == true),
+            "{records:?}"
+        );
+        let again = room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE));
+        assert_eq!(again, [first], "the step's own first ask, whole");
     }
 
     /// A first note any of which played (whole, or cut by someone speaking)
