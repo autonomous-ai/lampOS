@@ -44,11 +44,14 @@ if [[ $TEST_ONLY == 1 ]]; then
     && ( -z $BUNDLE || $BUNDLE == "$FS_ROOT/"* ) ]] || fail 'invalid fake root'
   SYSTEMCTL=$FS_ROOT/mock/systemctl
   [[ -x $SYSTEMCTL && ! -L $SYSTEMCTL ]] || fail 'mock systemctl required'
+  BUSCTL=$FS_ROOT/mock/busctl
+  [[ -x $BUSCTL && ! -L $BUSCTL ]] || fail 'mock busctl required'
   JOURNALCTL=$FS_ROOT/mock/journalctl
 else
   [[ $(uname -s) == Linux && $(id -u) == 0 ]] || fail 'run locally as root on Linux'
   export PATH=/usr/sbin:/usr/bin:/sbin:/bin
   SYSTEMCTL=$(command -v systemctl) || fail 'systemctl required'
+  BUSCTL=$(command -v busctl) || fail 'busctl required'
   JOURNALCTL=$(command -v journalctl) || fail 'journalctl required'
   command -v flock >/dev/null || fail 'flock required'
 fi
@@ -81,6 +84,60 @@ sys() {
   "$SYSTEMCTL" "$@"
 }
 show() { sys show "$1" --property="$2" --value; }
+exec_property() {
+  local path=${1//-/_2d} property=$2
+  path=/org/freedesktop/systemd1/unit/${path//./_2e}
+  printf '%s busctl Properties.Get %s %s (timeout 5s)\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$path" "$property" >>"$STATE/commands.log"
+  # The call form honors --timeout on systemd 252; get-property does not.
+  "$BUSCTL" --system --timeout=5s call org.freedesktop.systemd1 \
+    "$path" org.freedesktop.DBus.Properties Get ss \
+    org.freedesktop.systemd1.Service "$property"
+}
+voice_turn_taking() {
+  local value=$1 expected=$2 legacy=$3 disk=$4 count i token argv policy= seen=0
+  local -a fields args
+  # Deliberately accept only the product's plain literal argv representation.
+  # Quoting, escaping, whitespace within arguments, extra commands and flags
+  # need separate review; never infer option boundaries from systemctl's join.
+  [[ $value != *$'\n'* && $value != *$'\r'* ]] || return 1
+  read -r -a fields <<<"$value"
+  [[ ${#fields[@]} -ge 14 && $value == "${fields[*]}" \
+    && ${fields[0]} == v && ${fields[1]} == 'a(sasasttttuii)' \
+    && ${fields[2]} == 1 && ${fields[3]} == "\"$expected\"" \
+    && ${fields[4]} =~ ^[1-9][0-9]{0,2}$ ]] || return 1
+  count=${fields[4]}
+  (( count <= 128 && ${#fields[@]} == count + 13 )) || return 1
+  for ((i=0; i<count; i++)); do
+    token=${fields[i+5]}
+    [[ $token =~ ^\"[-a-zA-Z0-9_./:@{},\$+=]+\"$ ]] || return 1
+    token=${token#\"}; token=${token%\"}
+    # An arbitrary environment expansion could inject more options at launch.
+    # The product session path is the only reviewed substitution here.
+    [[ $token != *'$'* || $token == '/var/lib/lampOS/voice/sessions/${INVOCATION_ID}' ]] || return 1
+    args[i]=$token
+  done
+  [[ ${args[0]} == "$expected" && ${args[1]:-} == serve \
+    && ${fields[count+5]} == 0 ]] || return 1
+  for ((i=count+6; i<count+11; i++)); do
+    [[ ${fields[i]} =~ ^[0-9]+$ ]] || return 1
+  done
+  [[ ${fields[count+11]} =~ ^-?[0-9]+$ && ${fields[count+12]} =~ ^-?[0-9]+$ ]] || return 1
+  argv=${args[*]}
+  [[ $disk == "ExecStart=$argv" \
+    && $legacy == "{ path=$expected ; argv[]=$argv ; ignore_errors=no ;"*' }' ]] || return 1
+  for ((i=1; i<count; i++)); do
+    case ${args[i]} in
+      --turn-taking)
+        seen=$((seen + 1))
+        (( seen == 1 && i + 1 < count )) || return 1
+        policy=${args[i+1]}
+        [[ $policy == duplex || $policy == v1-baseline ]] || return 1 ;;
+      --turn-taking=*|--) return 1 ;;
+    esac
+  done
+  [[ $seen == 1 ]] || return 1
+  printf '%s\n' "$policy"
+}
 UNITS=(lamp-eyes.service lamp-cloud.service lamp-voice.service)
 ROOTS=(/var/lib/lampos-setup /var/lib/lampos-eyes /var/lib/lampOS/voice/onboarding /etc/lampOS/person /etc/lampOS/setup /var/lib/lampos-cloud/onboarding-done /var/lib/lampos-cloud/onboarding-step)
 binary_path() {
@@ -244,6 +301,9 @@ if [[ $ACTION == apply ]]; then
   date +%s >"$STATE/start-unix-s"
   for unit in "${UNITS[@]}"; do
     [[ $(show "$unit" LoadState) == loaded ]] || fail "unit not loaded: $unit"
+    reload=$(show "$unit" NeedDaemonReload) || fail "cannot read NeedDaemonReload: $unit"
+    printf '%s\n' "$reload" >"$STATE/catalog/$unit.need-daemon-reload"
+    [[ $reload == no ]] || fail "unit requires reload or reload state is unknown: $unit"
     active=$(show "$unit" ActiveState)
     [[ $active == active || $active == inactive ]] || fail "unit must be stably active or inactive: $unit"
     printf '%s\n' "$active" >"$STATE/catalog/$unit.active"
@@ -258,15 +318,28 @@ if [[ $ACTION == apply ]]; then
     done
     post=$(show "$unit" ExecStopPost)
     printf '%s\n' "$post" >"$STATE/catalog/$unit.stop-post"
+    # systemctl omits empty Exec arrays, even with --all. Read the typed
+    # property so unavailable evidence cannot look like a known empty hook.
+    exec_property "$unit" ExecStopPostEx >"$STATE/catalog/$unit.stop-post-ex" \
+      || fail "cannot read ExecStopPostEx: $unit"
+    post_ex=$(cat "$STATE/catalog/$unit.stop-post-ex")
     post_lines=$(sed -n '/^[[:space:]]*ExecStopPost[[:space:]]*=/p' "$STATE/catalog/$unit.cat")
     if [[ -n $post ]]; then
-      # The legacy property omits the + privilege flag. Check the literal
-      # product directive too, and refuse resets, extra commands or stale views.
+      # ExecStopPost omits +. Verify the full loaded flag set as well as the
+      # exact product directive; disk text alone cannot prove loaded privileges.
       [[ $post_lines == 'ExecStopPost=-+/opt/lampOS/cloud/current/lamp-cloud exit-note %n' \
         && $post == "{ path=/opt/lampOS/cloud/current/lamp-cloud ; argv[]=/opt/lampOS/cloud/current/lamp-cloud exit-note $unit ; ignore_errors=yes ;"*' }' \
         && $post != *'}'*'{'* ]] || fail "unreviewed ExecStopPost: $unit"
+      expected_ex='v a(sasasttttuii) 1 "/opt/lampOS/cloud/current/lamp-cloud" 3 "/opt/lampOS/cloud/current/lamp-cloud" "exit-note" '"\"$unit\""' 2 "ignore-failure" "privileged"'
+      [[ $post_ex == "$expected_ex "* ]] || fail "unreviewed ExecStopPost: $unit"
+      post_status=${post_ex#"$expected_ex "}
+      # Only four timestamps, PID, exit code and status may follow the one
+      # command's exact path, three arguments and complete two-flag set.
+      [[ $post_status =~ ^[0-9]+\ [0-9]+\ [0-9]+\ [0-9]+\ [0-9]+\ -?[0-9]+\ -?[0-9]+$ ]] \
+        || fail "unreviewed ExecStopPost: $unit"
     else
-      [[ -z $post_lines ]] || fail "unreviewed ExecStopPost: $unit"
+      [[ -z $post_lines && $post_ex == 'v a(sasasttttuii) 0' ]] \
+        || fail "unreviewed ExecStopPost: $unit"
     fi
     pre=$(show "$unit" ExecStartPre)
     if [[ -n $pre ]]; then
@@ -279,6 +352,14 @@ if [[ $ACTION == apply ]]; then
     [[ $env != *LAMP_ONBOARDING_WALK_V2=* || " $env " == *' LAMP_ONBOARDING_WALK_V2=off '* ]] \
       || fail 'walk gate must be absent or explicitly off before trial'
     if [[ $unit == lamp-voice.service ]]; then
+      # Proved person controls need retained playback history. VadOnly cannot
+      # supply it; a trial with absent or ambiguous policy would strand setup.
+      exec_property "$unit" ExecStartEx >"$STATE/catalog/$unit.exec-start-ex" \
+        || fail 'cannot read Voice ExecStartEx'
+      start_lines=$(sed -n '/^[[:space:]]*ExecStart[[:space:]]*=/p' "$STATE/catalog/$unit.cat")
+      policy=$(voice_turn_taking "$(cat "$STATE/catalog/$unit.exec-start-ex")" "$expected" "$exec_start" "$start_lines") \
+        || fail 'Voice requires one matching loaded and disk --turn-taking duplex or v1-baseline'
+      printf '%s\n' "$policy" >"$STATE/catalog/$unit.turn-taking"
       [[ " $env " == *' LAMP_ONBOARDING_FILE=/var/lib/lampOS/voice/onboarding/progress.json '* \
         && " $env " == *' LAMP_ONBOARDING=on '* \
         && " $env " == *' LAMP_CAMERA_FOLLOWS_EYES=on '* ]] || fail 'unreviewed Voice state/gates'
