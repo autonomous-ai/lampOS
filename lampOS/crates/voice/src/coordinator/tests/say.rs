@@ -2505,3 +2505,76 @@ fn a_sleep_asked_aloud_over_queued_audio_cuts_it_and_the_person_may_speak_over_i
                 && row["superseded_by"] == json!(newer))
     );
 }
+
+/// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): while
+/// the Policy holds a due reminder (someone talking), it waits for its
+/// skill's say past the voice's 10 s, and the say is taken when the Policy
+/// grants it at a pause. Talk that never pauses has it said by the voice at
+/// the 120 s cap, at the next quiet second the reminder's gates find. With
+/// no live Policy, the voice's own 10 s stand, as before. News never waits on
+/// the Policy's hold.
+#[test]
+fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
+    use crate::reminder_waits::POLICY_WAITS_AT_MOST_US;
+    use crate::say::{SKILL_WAITS_US, Says, Source};
+    let wait = |says: &mut Says, at: u64, holds: bool, held: &mut Option<(String, u64)>| {
+        for_skill_held(
+            Some(says),
+            Source::Schedule,
+            true,
+            "s/1/1",
+            None,
+            held,
+            (at, holds),
+        )
+    };
+    let mut idle = Says::idle_for_test();
+    // Held while someone talks: no fallback at 10 s, nor at a minute.
+    let mut held = None;
+    assert!(wait(&mut idle, 1_000, true, &mut held).is_none());
+    assert!(wait(&mut idle, 1_000 + SKILL_WAITS_US, true, &mut held).is_none());
+    assert!(wait(&mut idle, 60_000_000, true, &mut held).is_none());
+    // At the pause the Policy grants it: its skill asks, and the ask is taken.
+    let (mut says, answered) = Says::asking_for_test(Source::Schedule, "reminders", 200_000_000);
+    let ticket = wait(&mut says, 61_000_000, true, &mut held)
+        .flatten()
+        .expect("the skill's say, taken");
+    ticket.answer(Outcome::Spoken);
+    assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+    assert_eq!(held, None);
+    // Talk that never pauses: said by the voice at the cap.
+    assert!(wait(&mut idle, 1_000, true, &mut held).is_none());
+    assert!(
+        wait(&mut idle, POLICY_WAITS_AT_MOST_US, true, &mut held).is_none(),
+        "just under the cap"
+    );
+    assert!(matches!(
+        wait(&mut idle, 1_000 + POLICY_WAITS_AT_MOST_US, true, &mut held),
+        Some(None)
+    ));
+    assert_eq!(held, None);
+    // No live Policy: the voice's own 10 s, as before.
+    assert!(wait(&mut idle, 1_000, false, &mut held).is_none());
+    assert!(matches!(
+        wait(&mut idle, 1_000 + SKILL_WAITS_US, false, &mut held),
+        Some(None)
+    ));
+    // News never waits on the Policy's hold.
+    let mut held = None;
+    let mut news = |at: u64, held: &mut Option<(String, u64)>| {
+        for_skill_held(
+            Some(&mut idle),
+            Source::Tasks,
+            true,
+            "t/1",
+            None,
+            held,
+            (at, true),
+        )
+    };
+    assert!(news(1_000, &mut held).is_none());
+    assert!(matches!(
+        news(1_000 + SKILL_WAITS_US, &mut held),
+        Some(None)
+    ));
+}
