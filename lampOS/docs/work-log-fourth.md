@@ -1,3 +1,15 @@
+## 2026-12-01 01:05 ICT — Attention source checks passed; inherited gate limits recorded
+
+Ready for lamp-voice: no (workspace build, final host example, Linux CI, reads and device ROW pending)
+
+#9157 is carried onto `98697f5b7095a08e07fa9271b7763b22652de48e` on `fourth/eyes-attention-9157`. All ten attention-specific source fingerprints survived the carry; the shared msgs file alone received upstream additions. In the source-only copy outside the parent repository, workspace formatting, strict all-target Clippy for `lamp-eyes`, `lamp-msgs` and `lamp-voice-eval`, and those three crates' tests pass: 1,470 passed, zero failed, five existing ignores. Workspace build is running, followed by full parent-checkout lint and the full eyes cost example. No runtime commit or draft exists yet.
+
+Two inherited limitations are retained, not relabelled passes: the first unfiltered Mac workspace test run stopped at five unchanged apps cases requiring Linux `/proc`/peer APIs; source-only workspace all-target Clippy cannot compile the unchanged update test that includes `scripts/imager/build-orangepi-v2.sh` from the parent repository. These paths are unchanged from the original base. The isolated affected-crate checks pass without either dependency. Full Linux CI remains mandatory.
+
+The [preliminary host cost receipt](https://github.com/autonomous-ai/lampOS/issues/9157#issuecomment-7286786143) used byte-identical attention/example sources in a thin release harness and workspace-pinned dependency versions. Six 2,000-sample distributions cover 1/2/16 faces: projection plus JSON max 69.573 microseconds; adding local Bus publication p95 at most 641.876 microseconds, max 12.578385 milliseconds. Total process CPU was 0.15 user + 2.40 system seconds, including 6,000 sends/drains and 6,000 projection-only samples. This is a preliminary Mac component probe, not a device or hard-deadline claim. Its first invocation failed before samples at Darwin's Unix socket path bound; `TMPDIR=/tmp` succeeded. First's 10:00 lamp-dbda scenes, CPU/NPU and end-to-end latency remain unrun.
+
+Fourth's [#9046 reread](https://github.com/autonomous-ai/lampOS/pull/9046#issuecomment-7286323081) clears the physical-Stop HOLD at `9fef3836fe0a48db92e7c079eea5abad4af7d739`; the persistent receipt and blocked-child/socket regression were source-read and all 42 turn-owner tests passed independently from the exact archive. Builder #2's requested #9162 PCM/STT source read is now in progress with one private, read-only transport audit; it is not a second official reader. #9135's exact-head green CI is now in its body and its [current-head TWO READS ask](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7287080074) is on the current Queue #9075. #7814 rejected the attempted comment at 2,500; no post was created there. Browser QA and Backend acceptance remain open. No lamp, default or other builder's branch changed; prior log bytes are preserved.
+
 ## 2026-12-01 00:26 ICT — Contract CI green; attention gates and Stop reread continue
 
 Ready for lamp-voice: no
