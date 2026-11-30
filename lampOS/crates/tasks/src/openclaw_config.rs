@@ -703,15 +703,16 @@ pub fn write_waiting(
 
 /// The lamp's guidance for OpenClaw: the same words as Hermes'
 /// ([`crate::hermes_config::guidance_for`]), with OpenClaw's own name and
-/// state folder.
-pub fn guidance() -> String {
-    crate::hermes_config::guidance_for("OpenClaw", crate::runtime::OPENCLAW_STATE_DIR)
+/// state folder, and its web rules only with `search` (`web_search`
+/// there, [`write`]'s `search`).
+pub fn guidance(search: bool) -> String {
+    crate::hermes_config::guidance_for("OpenClaw", crate::runtime::OPENCLAW_STATE_DIR, search)
 }
 
 /// [`guidance`] in `folder`'s `AGENTS.md`, as
 /// [`crate::hermes_config::write_guidance`] writes Hermes'.
-pub fn write_guidance(folder: &Path) -> io::Result<bool> {
-    crate::hermes_config::write_guidance_text(folder, &guidance())
+pub fn write_guidance(folder: &Path, search: bool) -> io::Result<bool> {
+    crate::hermes_config::write_guidance_text(folder, &guidance(search))
 }
 
 #[cfg(test)]
@@ -1321,7 +1322,7 @@ mod tests {
 
     #[test]
     fn the_guidance_is_hermes_words_with_openclaws_name_and_state() {
-        let text = guidance();
+        let text = guidance(true);
         assert!(text.contains("You are OpenClaw, running on the lamp itself"));
         assert!(text.contains("`/var/lib/lampos-openclaw/state` or anywhere else"));
         assert_eq!(
@@ -1330,8 +1331,8 @@ mod tests {
             crate::hermes_config::guidance()
         );
         let folder = tempfile::tempdir().unwrap();
-        assert!(write_guidance(folder.path()).unwrap());
-        assert!(!write_guidance(folder.path()).unwrap());
+        assert!(write_guidance(folder.path(), true).unwrap());
+        assert!(!write_guidance(folder.path(), true).unwrap());
         assert_eq!(
             fs::read_to_string(folder.path().join("AGENTS.md")).unwrap(),
             text
