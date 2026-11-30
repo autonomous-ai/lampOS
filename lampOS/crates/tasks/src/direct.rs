@@ -95,8 +95,10 @@
 //!    default changes (the app's `app_engine_default`, or any other change
 //!    of the lamp's order, [`switch_check`]) the old agent's turns, queued
 //!    or running, are ended with [`SWITCHED`], told as a stopped task, and
-//!    the new default's session looks at its gateway at once and every
-//!    [`RETRY_WAITING_MOST`] until it answers. Until then the engines'
+//!    the new default's session forgets its reconnect back-off
+//!    ([`AgentSession::reset_backoff`]) and looks at its gateway at once and
+//!    every [`RETRY_WAITING_MOST`] until it answers, its back-off held to
+//!    the same bound ([`AgentSession::set_backoff_most`]). Until then the engines'
 //!    default read says `"gateway":"switching"`, then `"ready"`
 //!    ([`gateway_said`]).
 use crate::engine::{MAX_ANSWER_BYTES, MAX_ASK_BYTES, Watched};
@@ -501,6 +503,11 @@ struct Inner {
     /// engine ([`Direct::look_again_for_switch`]), until its gateway next
     /// answers ready: the switch is under way ([`gateway_said`]).
     switch_since: Option<Instant>,
+    /// Set by [`Direct::look_again_for_switch`]: the pump forgets the
+    /// session's reconnect back-off before its next look
+    /// ([`AgentSession::reset_backoff`]), never the caller, which must not
+    /// wait behind the session.
+    backoff_reset_due: bool,
 }
 
 impl Inner {
@@ -683,11 +690,13 @@ impl Direct {
 
     /// The lamp's default agent was switched to this session's engine: its
     /// gateway is looked at again at once (the pump woken, the last "ready"
-    /// it found no longer trusted: lamp-update is starting it now), and
-    /// the switch is under way until it answers ([`Self::became_ready`]).
+    /// it found no longer trusted: lamp-update is starting it now, and the
+    /// reconnect back-off its refused connects grew, up to 30 s, forgotten),
+    /// and the switch is under way until it answers ([`Self::became_ready`]).
     fn look_again_for_switch(&self) {
         let mut inner = self.lock();
         inner.ready = false;
+        inner.backoff_reset_due = true;
         inner.not_ready_since = Some(Instant::now());
         inner.told_getting_ready = false;
         inner.not_ready_why = format!(
@@ -800,7 +809,28 @@ impl Direct {
             let idle_look_due = ready && ready_at.elapsed() >= IDLE_READY_EVERY;
             let busy = self.lock().runs.iter().any(|run| run.end.is_none());
             if !ready || (idle_look_due && !busy) {
-                let result = self.session().ready(self.ready_look);
+                let (reset_due, waited) = {
+                    let mut inner = self.lock();
+                    (
+                        std::mem::take(&mut inner.backoff_reset_due),
+                        inner.waiting(),
+                    )
+                };
+                if reset_due {
+                    backoff = self.retry_first;
+                }
+                // The session's own reconnect back-off is held to this
+                // look's bound too, else a refused connect while the
+                // gateway boots puts its next dial up to 30 s away.
+                let most = retry_most(waited || busy, default_is(self.engine));
+                let result = {
+                    let mut session = self.session();
+                    if reset_due {
+                        session.reset_backoff();
+                    }
+                    session.set_backoff_most(most);
+                    session.ready(self.ready_look)
+                };
                 ready_at = Instant::now();
                 match result {
                     Ok(()) => {
@@ -894,6 +924,11 @@ impl Direct {
     /// counted the waiters, before it rests, whose wake-up it missed).
     fn rest(&self, pause: Duration) {
         let inner = self.lock();
+        // A switch to this engine came while the pump looked: look again
+        // at once, its wake-up was missed.
+        if inner.backoff_reset_due {
+            return;
+        }
         let pause = if inner.waiting() {
             pause.min(RETRY_WAITING_MOST)
         } else {

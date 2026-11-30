@@ -47,6 +47,10 @@ pub(crate) struct FakeState {
     size_reads: u32,
     /// Hermes's own count of its kept session: turns, tokens.
     counts: (u64, u64),
+    /// Reconnect back-offs forgotten ([`AgentSession::reset_backoff`]).
+    backoff_resets: u32,
+    /// The longest back-off last told ([`AgentSession::set_backoff_most`]).
+    backoff_most: Option<Duration>,
 }
 
 #[derive(Clone, Default)]
@@ -190,6 +194,12 @@ impl AgentSession for Fake {
     fn reset(&mut self) -> Result<(), Error> {
         self.state().resets += 1;
         Ok(())
+    }
+    fn reset_backoff(&mut self) {
+        self.state().backoff_resets += 1;
+    }
+    fn set_backoff_most(&mut self, most: Duration) {
+        self.state().backoff_most = Some(most);
     }
 }
 
@@ -1587,6 +1597,34 @@ fn the_gateway_says_switching_until_the_new_defaults_gateway_answers() {
     assert_eq!(still, ("switching", false));
     assert!(took < RETRY_WAITING_MOST, "{took:?}");
     assert!(lamp.direct.is_ready());
+}
+
+/// The agent switch: the new default's session forgets the reconnect
+/// back-off its gateway's refused connects grew (up to 30 s), and while its
+/// engine is the default it is told [`RETRY_WAITING_MOST`] as the longest,
+/// so its gateway is seen ready within about 2 s of coming up, not at the
+/// back-off's end (15:40:01 up, 15:40:12 seen on a lamp).
+#[test]
+fn a_switch_resets_the_new_defaults_backoff_and_caps_it_at_two_seconds() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    set_test_lamp(Some(lamp.direct.clone()));
+    set_test_default(Some(Some(EngineKind::Openclaw)));
+    until("ready", || lamp.direct.is_ready());
+    switch_check();
+    let before = lamp.fake.state().backoff_resets;
+    let most = lamp.fake.state().backoff_most;
+    lamp.fake.state().not_ready = u32::MAX;
+    set_test_default(Some(Some(EngineKind::Hermes)));
+    switch_check();
+    let reset = (0..400).any(|_| {
+        std::thread::sleep(Duration::from_millis(5));
+        lamp.fake.state().backoff_resets > before
+    });
+    set_test_default(None);
+    set_test_lamp(None);
+    assert_eq!(before, 0);
+    assert_eq!(most, Some(RETRY_WAITING_MOST));
+    assert!(reset, "the switch never reset the session's back-off");
 }
 
 /// Owner's rule: OpenClaw's session follows the default too (lamp-update no

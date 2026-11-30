@@ -3410,7 +3410,14 @@ Khi công tắc bật và đã có phiên:
   một lượt đang chạy) hoặc khi engine của nó là mặc định của đèn, nên agent
   của chính đèn sẵn sàng trong khoảng 2 s sau khi gateway của nó lên. Một lần
   khởi chạy bắt đầu chờ sẽ đánh thức luồng bơm đang nghỉ giữa các lần thử, và
-  nó nhìn ngay. Khi đã sẵn sàng và rảnh, nó nhìn lại mỗi 30 s. Pane của một phiên
+  nó nhìn ngay. Backoff kết nối lại của chính phiên (1, 2, 4 ... 30 s sau mỗi
+  lần kết nối bị từ chối, trong `lamp_agent_gateway`) bị giữ trong cùng giới
+  hạn: trước mỗi lần nhìn, luồng bơm báo cho nó `direct::retry_most`
+  (`AgentSession::set_backoff_most`), nên khi engine của nó là mặc định của
+  đèn, hoặc có việc đang chờ, một lần kết nối bị từ chối không bao giờ đẩy lần
+  quay số kế tiếp xa hơn 2 s; của agent kia vẫn là 30 s. "Retry after" của
+  chính gateway và lần thử lại 1 s sau một lần bắt tay chậm không bị giới hạn
+  này. Khi đã sẵn sàng và rảnh, nó nhìn lại mỗi 30 s. Pane của một phiên
   (`LAMP_TASKS_ONE_SESSION`) không được mở, vì nó chỉ nhận lượt của OpenClaw.
 - **Việc nói ra.** Một việc OpenClaw cho chính máy của đèn, không nêu tên phiên,
   được xếp hàng trong phiên trực tiếp và trả lời `joined` với agent id riêng:
@@ -3627,8 +3634,10 @@ agent. Please ask again."), mang trong câu trả lời của lần quan sát (t
 `failed`) như lời của một lần gateway rớt, nên tin việc bị dừng của voice nói
 nó; một lượt chạy kỹ năng thất bại với lời đó. Lượt đang chạy cũng được huỷ
 trên gateway của nó, cố gắng hết mức, trên một luồng riêng. Phiên của mặc định
-mới thôi tin lần "sẵn sàng" cuối, được đánh thức và nhìn gateway của nó ngay,
-rồi tối đa mỗi 2 s; lần đọc mặc định của các engine nói
+mới thôi tin lần "sẵn sàng" cuối, quên backoff kết nối lại mà các lần kết nối
+bị từ chối đã làm tăng khi gateway còn tắt (`AgentSession::reset_backoff`; tới
+30 s, nên một gateway sẵn sàng lúc 15:40:01 chỉ được thấy sẵn sàng lúc
+15:40:12), được đánh thức và nhìn gateway của nó ngay, rồi tối đa mỗi 2 s; lần đọc mặc định của các engine nói
 `"gateway":"switching"` cho tới khi nó trả lời, rồi `"ready"`. Nhật ký ghi
 `tasks: direct: agent switch started: <cũ> to <mới>; ...` và `tasks: direct:
 agent switch: <mới> is ready, <ms> ms after the switch`. Một việc không còn giữ

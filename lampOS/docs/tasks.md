@@ -6590,7 +6590,14 @@ With the switch on and a session built:
   waiting for readiness, a run in flight) or while its engine is the lamp's
   default, so the lamp's own agent is ready within about 2 s of its gateway
   coming up. A launch that starts waiting wakes a pump resting through its
-  back-off, which then looks at once. While ready and idle, it looks again
+  back-off, which then looks at once. The session's own reconnect back-off
+  (1, 2, 4 ... 30 s after each refused connect, in `lamp_agent_gateway`) is
+  held to the same bound: before each look the pump tells it
+  `direct::retry_most` (`AgentSession::set_backoff_most`), so while its
+  engine is the lamp's default, or something waits, a refused connect never
+  puts the next dial more than 2 s away; the other agent's stays at 30 s. A
+  gateway's own "retry after" and a slow handshake's 1 s retry are not
+  bounded by it. While ready and idle, it looks again
   every 30 s. The one session's
   pane (`LAMP_TASKS_ONE_SESSION`) is not opened: it only ever took OpenClaw's
   turns.
@@ -6801,7 +6808,10 @@ again."), carried as its observation's answer (state `failed`) as a gateway
 drop's words are, so the voice's news of a stopped task says it; a skill run
 fails with it. A running one is also aborted on its gateway, best effort, on a
 thread of its own. The new default's session stops trusting its last "ready",
-is woken and looks at its gateway at once, then at most every 2 s; the
+forgets the reconnect back-off its refused connects grew while the gateway
+was down (`AgentSession::reset_backoff`; up to 30 s, so a gateway ready at
+15:40:01 was seen ready only at 15:40:12), is woken and looks at its gateway
+at once, then at most every 2 s; the
 engines' default read says `"gateway":"switching"` until it answers, then
 `"ready"`. The journal says `tasks: direct: agent switch started: <old> to
 <new>; ...` and `tasks: direct: agent switch: <new> is ready, <ms> ms after
