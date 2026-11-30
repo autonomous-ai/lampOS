@@ -200,6 +200,7 @@ pub mod reference;
 pub mod remark_about_it;
 pub mod remarks;
 pub mod remember;
+pub mod reminder_waits;
 pub mod reminders;
 #[cfg(test)]
 mod replay;
