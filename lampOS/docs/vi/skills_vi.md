@@ -3983,14 +3983,48 @@ cả hai người viết.
   kỳ đèn nào mà agent không viết make web thành code, nó sau đó được làm
   theo tuyến internet (`net_made`), không bao giờ giao cho agent viết, nên
   dạng giữa, đã được dạy việc theo dõi, giữ một task trên đồng hồ của đèn
-  mỗi 90 phút, nói một lần khi điều kiện còn đúng, có `net`. Trên đèn
-  OpenClaw mà agent làm vậy (`net_code_by`: `LAMP_TASK_NET_GATEWAY` bật,
+  mỗi 90 phút, nói một lần khi điều kiện còn đúng, có `net`. **Việc theo
+  dõi bị giữ lại được làm để chạy theo đồng hồ (lần chạy lại hàng của
+  #8706 trên lamp-c0a4 tại 1ada968a25, 20:03 ngày 30/11, C3, Hermes là
+  agent):** bản nháp của DeepSeek, trên đồng hồ của đèn với một script nói
+  ra dòng `internet:` của nó và một quyền mà đèn không biết, đã bị giữ
+  lại, và dạng giữa, chỉ được đưa yêu cầu, trả lời là chỉ chạy khi được
+  hỏi (`asks:`, có `net` và `speak`), được giữ như vậy: một việc theo dõi
+  không bao giờ theo dõi. Giờ đây `kept_by` đánh dấu một lần giữ lại là
+  việc theo dõi trên web của DeepSeek (`needs_net_watch`; không bao giờ là
+  một dòng `internet:` hay web task của #7742), `net_made` chuyển nó đi,
+  và `agent_task` đưa nó cho dạng giữa (`on_its_own` của
+  `make_no_cannot::made`, chỉ giữ khi việc theo dõi được dạy): mỗi brief
+  của nó mang `make_no_cannot::ON_ITS_OWN` ngay sau yêu cầu ("This request
+  runs on its own on the lamp's clock, never only when the person asks
+  for it, …: a watch or a report every while, as told, or at a time the
+  request names"). Một câu trả lời chỉ chạy khi được hỏi (một dòng
+  `asks:`, không có block) mà các quyền của nó đều được cho phép thì bị từ
+  chối một lần và được hỏi lại kèm lý do (`ASKED_ONLY`; nhật ký `the one
+  more call answered only asked for what runs on its own: asked again for
+  its trigger (#8079)`), khi vẫn còn một vòng và thời gian của lần tạo;
+  câu trả lời khi đó đi qua cách đọc và các bước kiểm tra thường lệ của
+  dạng giữa, nên một việc theo dõi theo đồng hồ được giữ như trên (nói một
+  lần khi điều kiện còn đúng chỉ khi câu trả lời đó có dòng `tell:`). Nếu
+  lại trả lời chỉ chạy khi được hỏi, hoặc không còn vòng hay thời gian để
+  hỏi lại, nó được giữ là chỉ chạy khi được hỏi, như trước, được nói lại
+  là một task chỉ chạy khi người dùng yêu cầu, và ghi nhật ký `… kept only
+  asked for, as before: it runs only when the person asks for it
+  (#8079)`. Một dòng `internet:` thường (của DeepSeek hay của agent), web
+  task của #7742, `cannot:` của mô hình và một lần tạo được đánh giá không
+  phải phản ứng nhanh đến dạng giữa mà không được bảo thêm gì, và một câu
+  trả lời chỉ chạy khi được hỏi được giữ ngay, như trước. Trên đèn
+  OpenClaw mà agent viết make web thành code (`net_code_by`:
+  `LAMP_TASK_NET_GATEWAY` bật,
   như trong sản phẩm), quy tắc theo dõi hiện chưa áp dụng (P3 của Twelve
   trên #8706): tuyến của #7742 vẫn giữ nguyên, câu trả lời bị giữ lại được
   giao cho OpenClaw viết thành code có `net`, DeepSeek không sửa thêm lần
   nào sau đó (chỉ còn các lần sửa của chính OpenClaw) và không có việc
   theo dõi của dạng giữa, được ghim bởi
-  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`;
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
+  (khi OpenClaw không làm ra gì, câu trả lời bị giữ lại của DeepSeek vẫn
+  đứng, `agent_side`, và `net_made` đưa nó tới dạng giữa, được bảo là nó
+  tự chạy);
   việc quy tắc có nên áp dụng cả ở đó không được hỏi những người đọc
   #8706. Câu trả lời đầu tiên của DeepSeek và mỗi lần
   sửa của nó đều được đọc như vậy (`deepseeks_kept`; P2 của Twelve trên
@@ -4107,6 +4141,9 @@ cả hai người viết.
   `a_script_that_says_its_internet_line_is_held_never_kept_as_made`,
   `the_same_draft_printing_anything_else_is_still_kept_as_made`,
   `a_repair_that_says_its_internet_line_is_held_never_kept_as_made`,
+  `a_held_web_watch_answered_only_asked_for_is_asked_again_and_kept_on_the_clock`,
+  `a_held_web_watch_answered_only_asked_for_twice_is_kept_only_asked_for`,
+  `a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
   và `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
   Đèn không có agent nào (`missing` của #7375): "this lamp has no agent

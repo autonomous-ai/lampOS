@@ -7726,13 +7726,43 @@ the same code for both writers.
   any whose agent doesn't write a web make as code, it is then made by the
   internet's route (`net_made`), never handed to the agent to write, so
   the middle form, taught the watch, keeps one task on the lamp's clock
-  every 90 minutes, told once while it holds, granted `net`. On an
-  OpenClaw lamp whose agent does (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
+  every 90 minutes, told once while it holds, granted `net`. **The held
+  watch is made to run on the clock (#8706's re-row on lamp-c0a4 at
+  1ada968a25, 30 Nov 20:03, C3, Hermes the agent):** DeepSeek's draft, on
+  the lamp's clock with a script that said its `internet:` line and a
+  grant the lamp doesn't know, was held, and the middle form, given the
+  request alone, answered it only asked for (`asks:`, granted `net` and
+  `speak`), kept so: a watch that never watched. Now `kept_by` marks a
+  hold that is DeepSeek's watch on the web (`needs_net_watch`; never an
+  `internet:` line nor #7742's web task), `net_made` hands it on, and
+  `agent_task` passes it to the middle form (`make_no_cannot::made`'s
+  `on_its_own`, kept only with the watch taught): each of its briefs
+  carries `make_no_cannot::ON_ITS_OWN` after the request ("This request
+  runs on its own on the lamp's clock, never only when the person asks
+  for it, …: a watch or a report every while, as told, or at a time the
+  request names"). An answer only asked for (a line `asks:`, no block)
+  whose grants are covered is refused once and asked again with why
+  (`ASKED_ONLY`; journal `the one more call answered only asked for what
+  runs on its own: asked again for its trigger (#8079)`), while a round
+  and the make's time still fit; the answer then goes through the middle
+  form's usual reading and checks, so a clock watch is kept as above
+  (told once while it holds only when that answer has the line `tell:`).
+  Answered only asked for again, or with no round or time left to ask
+  again, it is kept only asked for, as before, said back as a task that
+  runs only when the person asks for it, and journaled `… kept only asked
+  for, as before: it runs only when the person asks for it (#8079)`. A
+  plain `internet:` line (DeepSeek's or the agent's), #7742's web task,
+  the model's `cannot:` and a make judged no quick reaction reach the
+  middle form told nothing more, and an answer only asked for is kept at
+  once, as before. On an OpenClaw lamp whose agent does write a web make
+  as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
   on, as in the product), the watch rule doesn't hold today (Twelve's P3
   on #8706): #7742's route stands, the held answer handed to OpenClaw to
   write as code granted `net`, with no DeepSeek repair after it (only
   OpenClaw's own) and no middle-form watch, pinned by
-  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`;
+  `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`
+  (when OpenClaw makes none, DeepSeek's held answer stands, `agent_side`,
+  and `net_made` takes it to the middle form, told it runs on its own);
   whether the rule should hold there too is asked of #8706's readers.
   DeepSeek's first answer and each of its repairs
   are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
@@ -7843,6 +7873,9 @@ the same code for both writers.
   `a_script_that_says_its_internet_line_is_held_never_kept_as_made`,
   `the_same_draft_printing_anything_else_is_still_kept_as_made`,
   `a_repair_that_says_its_internet_line_is_held_never_kept_as_made`,
+  `a_held_web_watch_answered_only_asked_for_is_asked_again_and_kept_on_the_clock`,
+  `a_held_web_watch_answered_only_asked_for_twice_is_kept_only_asked_for`,
+  `a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
   and `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
   With no agent on the lamp at all (#7375's `missing`), "this lamp has no

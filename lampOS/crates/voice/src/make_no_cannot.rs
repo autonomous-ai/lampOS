@@ -20,7 +20,9 @@
 //!   grants, and either one `[trigger]` of the lamp's own (a time, someone
 //!   coming or leaving, ...) or the words the person will say to ask for it
 //!   (`asks:`). Nothing else the model writes is kept: the lamp writes the
-//!   skill around it.
+//!   skill around it. A make that came from its own draft held as a watch
+//!   on the web (#8079) is told it runs on its own ([`ON_ITS_OWN`]), and an
+//!   answer only asked for is asked again once ([`ASKED_ONLY`]).
 //! - **On a trigger**: the made agent task's form ([`skill_text`]): one
 //!   `do.task` step, its `run` the lamp's own [`RUN`], which only prints
 //!   [`SCRIPT`]; through the same checks, keeping and packing as any made
@@ -540,6 +542,26 @@ and speaks only when it holds. A watch is never a reminder, so never cannot:. Ot
 only a sensor or a device the lamp doesn't have could tell it, answer only the line needs: and \
 what, as told above.";
 
+/// What the one more call is told beside the request when the make came
+/// here from its own draft held as a watch on the web: a draft a time, an
+/// event or a repeat starts, that reaches the web
+/// (`make_skill_local::web_watch`, #8079), so the request runs on its own
+/// ([`made`]'s `on_its_own`). Given the request alone, the one more call
+/// answered such a watch only asked for, a line asks: (#8706's re-row on
+/// lamp-c0a4 at 1ada968a25, 30 Nov 20:03, C3), and the watch never
+/// watched. In [`WATCH`]'s words: on the lamp's clock, a watch or a report
+/// every while, or at a time the request names; never only when asked.
+/// Told the model; the lamp reads no word of the request for it.
+pub const ON_ITS_OWN: &str = "This request runs on its own on the lamp's clock, never only when \
+the person asks for it, so the answer has no line asks: but one fenced skill.toml block with its \
+[trigger]: a watch or a report every while, as told, or at a time the request names.";
+
+/// What a repair is told when the answer to a request that runs on its own
+/// ([`ON_ITS_OWN`]) was only asked for: a line asks: and no block (#8079).
+pub const ASKED_ONLY: &str = "it runs only when the person asks for it, a line asks: and no \
+block, but this request runs on its own on the lamp's clock: answer one fenced skill.toml block \
+with its one [trigger] there, as told.";
+
 /// Whether `answer` holds, outside a fenced block, the line
 /// [`TELL_LINE`] [`TELL_ONCE`] ([`WATCH`]): the model judged the request a
 /// watch made to speak when something holds. Any other `tell:` is none.
@@ -658,8 +680,13 @@ fn reminder_rule() -> String {
 }
 
 /// The one more call's request: the person's, as the make's brief carried
-/// it.
-pub fn brief(request: &str, hint: Option<&str>) -> String {
+/// it; with `on_its_own` (#8079), [`ON_ITS_OWN`] right after it.
+pub fn brief(request: &str, hint: Option<&str>, on_its_own: bool) -> String {
+    let own = if on_its_own {
+        format!("\n\n{ON_ITS_OWN}")
+    } else {
+        String::new()
+    };
     let hint = hint
         .map(|code| {
             format!(
@@ -683,17 +710,17 @@ pub fn brief(request: &str, hint: Option<&str>) -> String {
     };
     format!(
         "{}, as one task for the lamp's agent: choose its name, grants and when it runs.\n\n\
-         Request: {}{hint}{task}",
+         Request: {}{own}{hint}{task}",
         made_skill::BRIEF_HEAD,
         request.trim()
     )
 }
 
 /// [`brief`] again, with the lamp's check's `lines` on the last answer.
-fn repair_brief(request: &str, hint: Option<&str>, lines: &str) -> String {
+fn repair_brief(request: &str, hint: Option<&str>, on_its_own: bool, lines: &str) -> String {
     format!(
         "{}\n\nThe lamp refused your last answer: {} Answer again, exactly in the form told.",
-        brief(request, hint),
+        brief(request, hint, on_its_own),
         lines.trim()
     )
 }
@@ -1473,6 +1500,14 @@ pub fn asked_files(
 /// kept through the make's own checks (`kept`), with up to
 /// `make_skill_local::MOST_REPAIRS` repairs of the form or the check. Not
 /// made: a reason no grant covers, in plain words ([`Uncovered::line`]).
+/// With `on_its_own` (the make came here from its own draft held as a
+/// watch on the web, `make_skill_local::web_watch`, #8079) and the watch
+/// taught ([`watch_taught`]), each brief carries [`ON_ITS_OWN`], and an
+/// answer only asked for whose grants are covered is refused once and
+/// asked again with why ([`ASKED_ONLY`]) while a round and the time still
+/// fit; answered so again, or with none left, it is kept only asked for,
+/// as before, and journaled so.
+#[allow(clippy::too_many_arguments)]
 pub fn made(
     request: &str,
     mut write: impl FnMut(&str) -> Result<String, String>,
@@ -1481,6 +1516,7 @@ pub fn made(
     kept_asked: impl Fn(&made_skill::Files, &str) -> Result<Made, Refused>,
     hint: Option<&str>,
     named: Option<&str>,
+    on_its_own: bool,
 ) -> Result<Made, Refused> {
     if !made_skill::scripts_on() || !crate::skill_task_yes::on() {
         return Err(Uncovered::TasksOff.refused());
@@ -1489,7 +1525,14 @@ pub fn made(
     if words.is_empty() {
         return Err(Uncovered::Other.refused());
     }
-    let mut brief = brief(request, hint);
+    let on_its_own = on_its_own && watch_taught();
+    if on_its_own {
+        eprintln!(
+            "lamp-voice: a skill made here: the one more call is told the request runs on its \
+             own on the lamp's clock: the make's draft was a watch on the web (#8079)"
+        );
+    }
+    let mut brief = brief(request, hint, on_its_own);
     let most = crate::make_skill_local::MOST_REPAIRS;
     let mut last = Err(Refused::new(made_skill::MODEL_SILENT));
     // Whether this round's task words, and an earlier round's, left out
@@ -1499,6 +1542,9 @@ pub fn made(
     // carries (a watch on outside data, [`outside_trigger`]), and whether a
     // `cannot:` reminder after one was asked again as a watch (#8079).
     let (mut outside, mut watch_asked_again) = (false, false);
+    // Whether an answer only asked for, to a request that runs on its own,
+    // was asked again for its trigger ([`ASKED_ONLY`], #8079).
+    let mut asked_again_on_its_own = false;
     for round in 0..=most {
         if !fits() {
             eprintln!(
@@ -1535,6 +1581,29 @@ pub fn made(
                 );
                 WATCH_REPAIR.to_owned()
             }
+            // A request that runs on its own ([`ON_ITS_OWN`]) answered only
+            // asked for, its grants covered: no trigger, so the watch would
+            // never watch (#8706's re-row on lamp-c0a4 at 1ada968a25, 30 Nov
+            // 20:03, C3). Refused once and asked again with why
+            // ([`ASKED_ONLY`], #8079) while one more round fits; answered so
+            // again, or no round left, kept only asked for, as before.
+            Ok(Answer::Skill {
+                ref grants,
+                when: When::Asked(_),
+                ..
+            }) if on_its_own
+                && !asked_again_on_its_own
+                && round < most
+                && fits()
+                && covered(grants, true).is_ok() =>
+            {
+                asked_again_on_its_own = true;
+                eprintln!(
+                    "lamp-voice: a skill made here: the one more call answered only asked for \
+                     what runs on its own: asked again for its trigger (#8079)"
+                );
+                ASKED_ONLY.to_owned()
+            }
             Ok(Answer::Uncovered(uncovered)) => return Err(uncovered.refused()),
             Ok(Answer::Skill {
                 name,
@@ -1570,6 +1639,21 @@ pub fn made(
                                 grants.len(),
                                 asks.len()
                             );
+                            // A request that runs on its own, kept only
+                            // asked for all the same (#8079).
+                            if on_its_own {
+                                eprintln!(
+                                    "lamp-voice: a skill made here: the one more call answered \
+                                     only asked for what runs on its own {}: kept only asked \
+                                     for, as before: it runs only when the person asks for it \
+                                     (#8079)",
+                                    if asked_again_on_its_own {
+                                        "again, after one more ask for its trigger"
+                                    } else {
+                                        "with no round or time left to ask again"
+                                    }
+                                );
+                            }
                         }
                         return made;
                     }
@@ -1641,7 +1725,7 @@ pub fn made(
                  request names: asked again"
             );
             last = Err(Uncovered::TooLong.refused());
-            brief = repair_brief(request, hint, &lines);
+            brief = repair_brief(request, hint, on_its_own, &lines);
             continue;
         }
         eprintln!(
@@ -1660,7 +1744,7 @@ pub fn made(
                 Some(lines.clone()),
             ));
         }
-        brief = repair_brief(request, hint, &lines);
+        brief = repair_brief(request, hint, on_its_own, &lines);
     }
     last
 }
@@ -1975,14 +2059,32 @@ mod tests {
             Err(Refused::new("kept here"))
         };
         assert_eq!(
-            made(&long, |_| answer(), || true, &kept, kept_asked, None, None),
+            made(
+                &long,
+                |_| answer(),
+                || true,
+                &kept,
+                kept_asked,
+                None,
+                None,
+                false
+            ),
             Err(Uncovered::TooLong.refused())
         );
         assert!(made_files.borrow().is_empty());
         let short = "when I say desk report, tell me how tidy my desk is.";
         assert!(!task_cut(short));
         assert_eq!(
-            made(short, |_| answer(), || true, &kept, kept_asked, None, None),
+            made(
+                short,
+                |_| answer(),
+                || true,
+                &kept,
+                kept_asked,
+                None,
+                None,
+                false
+            ),
             Err(Refused::new("kept here"))
         );
         let scripts = made_files.borrow();
@@ -2037,7 +2139,8 @@ mod tests {
                     &kept,
                     kept_asked,
                     None,
-                    named
+                    named,
+                    false
                 ),
                 Err(Refused::new("kept here"))
             );
@@ -2351,6 +2454,7 @@ mod tests {
             kept_asked,
             None,
             None,
+            false,
         );
         let words = texts
             .into_inner()
@@ -2410,7 +2514,8 @@ mod tests {
                 &kept,
                 kept_asked,
                 None,
-                None
+                None,
+                false
             ),
             Err(Refused::new("kept here"))
         );
@@ -2667,6 +2772,7 @@ equals = true
             kept_asked,
             None,
             None,
+            false,
         );
         (result, briefs.into_inner(), texts.into_inner())
     }

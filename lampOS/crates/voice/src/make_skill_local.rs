@@ -4516,16 +4516,28 @@ fn made_and_journaled_by(
     // [`REPAIRS_BEFORE_AGENT`] repairs (#9052), and a repair's held ends
     // them, so none turns it into a presence-held repeat.
     let web_watch_held = std::cell::Cell::new(false);
+    // Whether the last answer held as needing the internet (`needs_net`)
+    // was DeepSeek's watch on the web (`web_watch_held`), never an
+    // `internet:` line nor #7742's web task: the middle form is then told
+    // the request runs on its own ([`net_made`]; #8706's re-row on
+    // lamp-c0a4 at 1ada968a25, 30 Nov 20:03, C3: given the request alone,
+    // it answered the watch only asked for, and the watch never watched).
+    let needs_net_watch = std::cell::Cell::new(false);
     // Each answer kept as made by its engine (`asked`'s `made_with`,
     // [`made_skill::MADE_WITH`]): DeepSeek's by [`kept`], the agent's by
     // `agent_kept` below.
     let kept_by = |answer: Result<String, String>, asked: &made_skill::Asked<'_>| {
         models_cannot.set(matches!(&answer, Ok(text) if made_skill::says_cannot(text)));
-        needs_net.set(
-            net && matches!(&answer, Ok(text) if crate::make_no_cannot::says_needs_net(text)
-                || (web_task_held.get() && web_task_for_agent(text))
-                || (web_watch_held.get() && web_watch_taken(text))),
-        );
+        let (line, watch) = match &answer {
+            Ok(text) if net => {
+                let line = crate::make_no_cannot::says_needs_net(text)
+                    || (web_task_held.get() && web_task_for_agent(text));
+                (line, !line && web_watch_held.get() && web_watch_taken(text))
+            }
+            _ => (false, false),
+        };
+        needs_net.set(line || watch);
+        needs_net_watch.set(watch);
         if needs_net.get() {
             return Err(Refused(crate::make_no_cannot::NEEDS_NET_HELD.into(), None));
         }
@@ -4672,7 +4684,7 @@ fn made_and_journaled_by(
         }
         let made = net_made(
             made,
-            &needs_net,
+            (&needs_net, &needs_net_watch),
             request,
             &chat,
             began,
@@ -4796,6 +4808,7 @@ fn made_and_journaled_by(
                 began,
                 &agent_kept,
                 (from, keeping, asked.named),
+                false,
             );
             let line = kept_line(&made, false, began.elapsed().as_millis());
             return (plain_unless_cannot(made, false), line);
@@ -5002,7 +5015,7 @@ fn made_and_journaled_by(
     }
     let made = net_made(
         made,
-        &needs_net,
+        (&needs_net, &needs_net_watch),
         request,
         &chat,
         began,
@@ -5118,7 +5131,7 @@ fn no_cannot(
          ({})",
         crate::make_no_cannot::ENVIRONMENT
     );
-    let made = agent_task(request, chat, began, kept, (from, keeping, named));
+    let made = agent_task(request, chat, began, kept, (from, keeping, named), false);
     models_cannot.set(false);
     made
 }
@@ -5130,17 +5143,21 @@ fn no_cannot(
 /// `LAMP_MAKE_NO_CANNOT`: asked for by its words, an agent skill granted
 /// `net` that reads back and waits for the yes at its first ask; on a
 /// trigger, a made task for the agent on it, granted `net` (the owner's
-/// ruling, 17 Nov), said back and waiting for the spoken yes. Any other
-/// make, `made` as it is.
+/// ruling, 17 Nov), said back and waiting for the spoken yes. When that
+/// answer was DeepSeek's watch on the web held so (`watch`, #8079), the
+/// one more call is told the request runs on its own
+/// ([`crate::make_no_cannot::ON_ITS_OWN`]). Any other make, `made` as it
+/// is.
 fn net_made(
     made: Result<Made, Refused>,
-    needs_net: &std::cell::Cell<bool>,
+    (needs_net, watch): (&std::cell::Cell<bool>, &std::cell::Cell<bool>),
     request: &str,
     chat: &Arc<impl Fn() -> Result<Chat, String> + Send + Sync + 'static>,
     began: std::time::Instant,
     kept: &impl Fn(Result<String, String>) -> Result<Made, Refused>,
     (from, keeping, named): (&str, &Keeping, Option<&str>),
 ) -> Result<Made, Refused> {
+    let watch = watch.replace(false);
     if !needs_net.replace(false) || made.is_ok() {
         return made;
     }
@@ -5149,7 +5166,7 @@ fn net_made(
          lamp's agent ({})",
         crate::skill_task_yes::NET_ENVIRONMENT
     );
-    agent_task(request, chat, began, kept, (from, keeping, named))
+    agent_task(request, chat, began, kept, (from, keeping, named), watch)
 }
 
 /// The make of `request` as one task for the lamp's agent
@@ -5157,13 +5174,15 @@ fn net_made(
 /// asked of the lamp's own model in one more call (`chat`, begun only while
 /// one round still fits [`longest_make`]), kept through the make's own
 /// checks (`kept`), or only asked for, kept from `from` in `keeping` as an
-/// agent skill ([`made_skill::keep_agent_asked`]).
+/// agent skill ([`made_skill::keep_agent_asked`]); `on_its_own` when the
+/// make came from DeepSeek's draft held as a watch on the web (#8079).
 fn agent_task(
     request: &str,
     chat: &Arc<impl Fn() -> Result<Chat, String> + Send + Sync + 'static>,
     began: std::time::Instant,
     kept: &impl Fn(Result<String, String>) -> Result<Made, Refused>,
     (from, keeping, named): (&str, &Keeping, Option<&str>),
+    on_its_own: bool,
 ) -> Result<Made, Refused> {
     crate::make_no_cannot::made(
         request,
@@ -5181,6 +5200,7 @@ fn agent_task(
         // rule; the first builder on #7261).
         crate::make_skill_agent::service_hint(request),
         named,
+        on_its_own,
     )
 }
 
