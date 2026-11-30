@@ -104,6 +104,13 @@ group = "seen-remarks"
 about = "Remarks: snooze, off or on."
 when = "Its remarks only; the looking: stop_looking_at_my_desk."
 
+# Never within 10 minutes of another wellbeing line, whichever kind (#9053:
+# the boss, "the lamp speaks too much"): the wellbeing nudges' gap, joined
+# from outside their [stop].
+[apart]
+group = "wellbeing"
+for = "10m"
+
 [ask]
 policy = "nudge"
 

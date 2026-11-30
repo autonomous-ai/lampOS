@@ -17,6 +17,9 @@ minutes. It keeps still at night (22:00 to 08:00, the lamp's local time):
 if the air has been stuffy since the night, it does it once at 08:00. It
 keeps still while someone is talking to it too: if the moment comes during
 a talk, it waits, and does it once the talk ends, within ten minutes.
+It is one of the wellbeing lines: never within 10 minutes of another one,
+whichever kind (a sip of water, posture, a seen remark), nor within a
+minute after you talk with the lamp.
 
 If someone talks to the lamp or asks about the air, it may say "it's getting
 stuffy in here, maybe open a window?" That comes from the voice's own air

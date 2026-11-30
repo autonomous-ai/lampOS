@@ -336,6 +336,25 @@
         }
       }
     },
+    "apart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "for"
+      ],
+      "description": "In a skill with no [budget] and no [stop] apart (#9053): never starts itself within for (1s to 1h) of another line of a skill of group, as a [stop] apart of that group; the seen reactions and Stuffy air join the wellbeing nudges' gap.",
+      "properties": {
+        "group": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,64}$"
+        },
+        "for": {
+          "type": "string",
+          "pattern": "^[0-9]+(ms|s|m|h)$"
+        }
+      }
+    },
     "stop": {
       "type": "object",
       "additionalProperties": false,
@@ -367,7 +386,7 @@
         "apart": {
           "type": "string",
           "pattern": "^[0-9]+(ms|s|m|h)$",
-          "description": "With group (the owner, 27 Nov): a member of the [stop] group never starts within this (1s to 1h) of another member's start, by the largest any member names; held back, its chance is kept and taken once it has passed. No count of its own."
+          "description": "With group (the owner, 27 Nov): a member of the [stop] group never starts within this (1s to 1h) of another member's start, by the largest any member names (or any [apart] of the group); held back, its chance is kept and taken once it has passed. No count of its own. Nor within a minute after the person talked with the lamp (#9053)."
         },
         "done": {
           "type": "object",

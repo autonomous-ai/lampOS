@@ -4060,8 +4060,8 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
     assert!(toml["permissions"].get("look").is_none());
     // No function of its own, so a session's count is unchanged: only the
     // wellbeing nudges' one `wellbeing_nudges`, shared by its `[stop]
-    // group`; no budget, rest or daily most (the owner, 27 Nov), a minute
-    // apart from the other nudges.
+    // group`; no budget, rest or daily most (the owner, 27 Nov), 10
+    // minutes apart from the other wellbeing lines (#9053).
     assert!(skill.tool.is_none());
     assert_eq!(
         skill.stop.as_ref().map(|stop| stop.tool.as_str()),
@@ -4073,7 +4073,7 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
     );
     assert_eq!(
         skill.stop.as_ref().map(|stop| stop.apart_us),
-        Some(60_000_000)
+        Some(600_000_000)
     );
     assert_eq!(skill.budget, None);
     assert!(skill.rest.is_none());
@@ -13765,7 +13765,7 @@ fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
 /// The owner, 27 Nov (rule 8, never a machine reading out a list): two
 /// different wellbeing nudges never start within a minute of each other
 /// (`[stop] apart`), so the second due at 30 waits that minute and comes
-/// then, not dropped.
+/// then, not dropped; 10 minutes since #9053.
 #[test]
 fn two_wellbeing_nudges_within_minutes_both_speak() {
     for present in [true, false] {
@@ -13800,10 +13800,10 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
                 }
             }
         }
-        // Never two different nudges within a minute.
+        // Never two different nudges within 10 minutes (#9053).
         for pair in nudged.windows(2) {
             assert!(
-                pair[0].1 == pair[1].1 || pair[1].0 - pair[0].0 >= 60,
+                pair[0].1 == pair[1].1 || pair[1].0 - pair[0].0 >= 600,
                 "{present}: {nudged:?}"
             );
         }
@@ -13827,11 +13827,11 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
             ],
             "{present}: {nudged:?}"
         );
-        // Both due at 30: the first then, the second a minute later, held
-        // that minute and no longer.
+        // Both due at 30: the first then, the second 10 minutes later, held
+        // that gap and no longer (#9053; a minute before).
         assert!((30 * 60..30 * 60 + 5).contains(&first[0].0), "{nudged:?}");
         assert!(
-            (first[0].0 + 60..first[0].0 + 65).contains(&first[1].0),
+            (first[0].0 + 600..first[0].0 + 605).contains(&first[1].0),
             "{present}: {nudged:?}"
         );
         assert_eq!(first[2].0 / 60, 50, "{nudged:?}");
@@ -13971,8 +13971,9 @@ fn a_muted_lamps_unheard_nudge_retries_no_sooner_than_30_s() {
 /// muted at 30 minutes, with Rest your eyes and A sip of water due
 /// together there and Stretch break at 50. Each line is never heard and
 /// keeps its chance, with no cap on its tries (the owner: "No limit"), but
-/// two different nudges' tries are never within the owner's minute of each
-/// other, so they never fire in a burst; each still tries again, and one
+/// two different nudges' tries are never within the gap of each other (a
+/// minute, the owner's; 10 minutes since #9053), so they never fire in a
+/// burst; each still tries again, and one
 /// nudge's own tries are 30 s apart at the soonest.
 #[test]
 fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
@@ -13985,7 +13986,7 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
     let mut tries: Vec<(u64, String)> = Vec::new();
-    for second in 0..=70 * 60u64 {
+    for second in 0..=115 * 60u64 {
         let now = second * 1_000_000;
         let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
         let faces = format!(
@@ -14000,11 +14001,11 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
             }
         }
     }
-    // Never two different nudges' tries within a minute.
+    // Never two different nudges' tries within 10 minutes (#9053).
     for (at, (second, skill)) in tries.iter().enumerate() {
         for (other_second, other) in &tries[at + 1..] {
             if other != skill {
-                assert!(other_second - second >= 60, "{tries:?}");
+                assert!(other_second - second >= 600, "{tries:?}");
             }
         }
     }
@@ -14027,7 +14028,7 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
         "{tries:?}"
     );
     assert!(
-        (31 * 60..31 * 60 + 5).contains(&first("sip-of-water")),
+        (40 * 60..40 * 60 + 5).contains(&first("sip-of-water")),
         "{tries:?}"
     );
 }
@@ -14591,16 +14592,17 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         nudged,
         [
             (30, "rest-your-eyes"),
-            // A minute after Rest your eyes, due at 30 too (`[stop] apart`).
-            (31, "sip-of-water"),
+            // 10 minutes after Rest your eyes, due at 30 too (`[stop]
+            // apart`, #9053).
+            (40, "sip-of-water"),
             (50, "stretch-break"),
             (70, "stand-up"),
-            (75, "rest-your-eyes"),
-            (120, "rest-your-eyes"),
-            (165, "rest-your-eyes"),
-            (210, "rest-your-eyes"),
-            (255, "rest-your-eyes"),
-            (300, "rest-your-eyes")
+            // Due at 75, 10 minutes after Stand up; each 45 minutes after.
+            (80, "rest-your-eyes"),
+            (125, "rest-your-eyes"),
+            (170, "rest-your-eyes"),
+            (215, "rest-your-eyes"),
+            (260, "rest-your-eyes")
         ]
     );
     // "Not today": the one that came last of the four.
@@ -14653,7 +14655,7 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         .iter()
         .all(|skill| engine.stopped(skill, at))
     );
-    // Stretch break shares the stop since the owner's 27 Nov minute apart.
+    // Stretch break shares the stop since the owner's 27 Nov gap apart.
     for args in [
         serde_json::json!({"how": "on", "all": "yes"}),
         serde_json::json!({"how": "on", "which": "stand-up"}),

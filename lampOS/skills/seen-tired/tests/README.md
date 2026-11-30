@@ -24,7 +24,7 @@ kept rise), is
 
 | Case | What it holds | Result (`lamp-skills test`) |
 |---|---|---|
-| `a-late-rise-is-dropped` | 14:00, a yawn seen at 10 in a talk from 9 to 12, and at 36 in a talk from 35 to 40: one line at 12, once the voice rests; the one at 36 is kept 3 minutes from the sighting, dropped at 39 while they still talk, and never said after the turn. | Pass |
+| `a-late-rise-is-dropped` | 14:00, a yawn seen at 10 in a talk from 9 to 11, and at 36 in a talk from 35 to 40: one line at 12, a minute after the voice rests (#9053); the one at 36 is kept 3 minutes from the sighting, dropped at 39 while they still talk, and never said after the turn. | Pass |
 | `a-light-line-at-a-stretch` | 14:00, a stretch seen at 10 minutes: it turns to them and says the stretch line, which never names a yawn. | Pass |
 | `a-light-line-at-a-yawn` | 14:00, a yawn seen at 10 minutes: it turns to them and says one line. | Pass |
 | `a-new-sitting-is-no-sighting` | 14:00, a yawn seen at 10, away from 20 to 25, back till 60: one line, at 10; the count beginning again at 0 is nothing seen. | Pass |

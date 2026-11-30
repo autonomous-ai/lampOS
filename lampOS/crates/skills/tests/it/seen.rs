@@ -296,9 +296,10 @@ fn nothing_the_reactions_see_leaves_the_lamp_through_them() {
 
 #[test]
 fn a_kind_rests_twenty_minutes_from_its_line_and_another_kind_may_come_sooner() {
-    // A drink at 10, then each other kind a minute apart: a line each. The
-    // drink at 14 is within 15 minutes of the one at 10 and says nothing;
-    // the one at 31 is past them.
+    // A drink at 10, then each other kind a minute apart: each let go, in
+    // the wellbeing lines' 10-minute gap (#9053). The drink at 14 is within
+    // 15 minutes of the one at 10 and says nothing; the one at 31 is past
+    // them.
     let sightings = [
         (10, "drank"),
         (11, "ate"),
@@ -308,16 +309,7 @@ fn a_kind_rests_twenty_minutes_from_its_line_and_another_kind_may_come_sooner() 
         (31, "drank"),
     ];
     let said = play(seen(&SEEN), &Sitting::of(35, &sightings));
-    assert_eq!(
-        named(&said),
-        [
-            (10, "seen-drink"),
-            (11, "seen-eat"),
-            (12, "seen-celebrate"),
-            (13, "seen-tired"),
-            (31, "seen-drink")
-        ]
-    );
+    assert_eq!(named(&said), [(10, "seen-drink"), (31, "seen-drink")]);
 }
 
 /// A yawn is told as a yawn and a stretch as a stretch, never one for the
@@ -445,13 +437,13 @@ fn rearm_still_is_refused_but_alone_on_a_rise() {
 
 #[test]
 fn a_rise_while_the_lamp_talks_is_said_once_it_rests() {
-    // Seen at 10 in a talk from 9 to 12: said at 12, though lamp-seen's
-    // count stopped rising two minutes before. Two seen in one talk are
-    // one line after it.
+    // Seen at 10 in a talk from 9 to 11: said at 12, a minute after the
+    // talk (#9053), though lamp-seen's count stopped rising two minutes
+    // before. Two seen in one talk are one line after it.
     for kind in ["drank", "ate", "tired", "celebrate"] {
         let sightings = [(10, kind)];
         let sitting = Sitting {
-            talks: &[(9, 12)],
+            talks: &[(9, 11)],
             ..Sitting::of(20, &sightings)
         };
         let said = play(seen(&SEEN), &sitting);
@@ -460,7 +452,7 @@ fn a_rise_while_the_lamp_talks_is_said_once_it_rests() {
     }
     let sightings = [(10, "drank"), (11, "drank")];
     let sitting = Sitting {
-        talks: &[(9, 12)],
+        talks: &[(9, 11)],
         ..Sitting::of(20, &sightings)
     };
     assert_eq!(
@@ -475,7 +467,8 @@ fn a_rise_kept_past_three_minutes_is_dropped_never_said_after_the_turn() {
     // so a remark is never more than 3 minutes stale, and never comes
     // during a turn. Seen at 10 in a talk from 9 to 14: kept 3 minutes,
     // dropped at 13, nothing at 14 or after. In a 30-minute talk, 9 to 39:
-    // nothing at its end either. In a talk from 9 to 12: said at 12.
+    // nothing at its end either. In a talk from 9 to 11: said at 12, a
+    // minute after it (#9053).
     for kind in ["drank", "ate", "tired", "celebrate"] {
         let sightings = [(10, kind)];
         for talk in [(9, 14), (9, 39)] {
@@ -486,7 +479,7 @@ fn a_rise_kept_past_three_minutes_is_dropped_never_said_after_the_turn() {
             assert_eq!(play(seen(&SEEN), &sitting), [], "{kind}: {talk:?}");
         }
         let short = Sitting {
-            talks: &[(9, 12)],
+            talks: &[(9, 11)],
             ..Sitting::of(20, &sightings)
         };
         let said = play(seen(&SEEN), &short);

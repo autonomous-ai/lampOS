@@ -43,6 +43,13 @@ for = "5s"                # nothing heard or said for 5 s, as Welcome back waits
 from = "22:00"
 to = "08:00"
 
+# Never within 10 minutes of another wellbeing line, whichever kind (#9053:
+# the boss, "the lamp speaks too much"): the wellbeing nudges' gap, joined
+# from outside their [stop].
+[apart]
+group = "wellbeing"
+for = "10m"
+
 [ask]
 policy = "nudge"
 

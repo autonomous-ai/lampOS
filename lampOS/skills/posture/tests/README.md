@@ -31,7 +31,7 @@ from Sit back is Sit back's `a-bad-posture-alone-is-let-be`.
 | `let-be-before-the-window-is-full` | `window_s` 30 (today's lamp-seen never says it), both bad, up and gone at 9 minutes 30 | Pass: nothing: the window never full |
 | `no-word-without-lamp-seen` | `humans/posture` declared, never said | Pass: nothing |
 | `a-word-with-someone-else-in-view` | A second face in view from 9 to 12 minutes, both checks bad from 9m30 | Pass: said at 9m30 with them there (no others-in-view hold, the owner, 27 Nov) |
-| `held-while-they-talk` | Both checks bad from 9m30, a conversation from 9 to 12 minutes | Pass: held, said at 12 and a half, the voice resting 5 s and the lamp quiet 10 s |
+| `held-while-they-talk` | Both checks bad from 9m30, a conversation from 9 to 12 minutes | Pass: held, said at 13, a minute after the talk (#9053) |
 | `a-word-late-at-night` | 22:00, bad neck to 10 minutes | Pass: the neck's line at 30 s (no `[quiet]`, the owner, 27 Nov) |
 | `off-when-asked` | `wellbeing_nudges(how = "off")` at 10 s, bad neck all through | Pass: nothing (`[stop]`; its kind, `posture`, is taken only where the function is shared, as on a product lamp) |
 | `a-new-word-when-the-slump-moves` | Bad neck to 8 minutes, then bad back to 20 | Pass: the neck's line at 30 s, the back's at 8m30, at once: each region its own 15m cooldown (the owner, 27 Nov: "neck slump and back slump is two different thing") |
