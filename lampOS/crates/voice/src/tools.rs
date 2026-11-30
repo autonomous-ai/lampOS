@@ -8515,6 +8515,95 @@ mod tests {
         }
     }
 
+    /// The memory owner's call of 30 Nov on #8654 ("keep it simple, single
+    /// user experience"), with `LAMP_ONE_FACE_FORGETS_ON_YES` on: a forget
+    /// held on a line theirs by sight (the model's own call, bare or by
+    /// what) whose yes comes on a line theirs by one face is marked by the
+    /// held run (`ScopeLease::mark_held_yes`) and reaches the memory there;
+    /// unmarked, or with the switch off, it is refused as before and asked
+    /// of no memory.
+    #[test]
+    fn a_held_forget_their_yes_ran_reaches_the_memory_on_a_one_face_line() {
+        for (at, on, marked, args) in [
+            (0u64, true, true, json!({})),
+            (1, true, true, json!({"about": "locker"})),
+            (2, true, false, json!({})),
+            (3, true, false, json!({"about": "locker"})),
+            (4, false, true, json!({})),
+            (5, false, true, json!({"about": "locker"})),
+        ] {
+            crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(on));
+            let socket =
+                std::env::temp_dir().join(format!("simple-held-{at}-{}.sock", std::process::id()));
+            let _ = std::fs::remove_file(&socket);
+            let listener = UnixListener::bind(&socket).unwrap();
+            listener.set_nonblocking(true).unwrap();
+            let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let stop = done.clone();
+            let served = std::thread::spawn(move || {
+                let mut asked = vec![];
+                while !stop.load(std::sync::atomic::Ordering::Acquire) {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    };
+                    stream.set_nonblocking(false).unwrap();
+                    let mut line = String::new();
+                    if BufReader::new(stream.try_clone().unwrap())
+                        .read_line(&mut line)
+                        .is_ok()
+                    {
+                        asked.extend(serde_json::from_str::<Value>(&line).ok());
+                    }
+                    let _ = stream.write_all(b"{\"ok\":true,\"removed\":1}\n");
+                }
+                asked
+            });
+            let owner = crate::memory_scope::RequestScope::new(
+                crate::memory_scope::RequestKey {
+                    worker: lamp_turn_owner::BootId::new([0x8c; 16]).unwrap(),
+                    session: 1,
+                    request: 8_654_300 + at,
+                },
+                crate::memory_scope::ScopeSnapshot::of("Nell"),
+            );
+            let lease = owner.lease();
+            assert!(lease.read_by_one_face());
+            if marked {
+                lease.mark_held_yes(
+                    &crate::second_provider::one_face_forget_yes_for_test(),
+                    crate::remember::FORGET,
+                    &args,
+                );
+            }
+            let settings = Settings {
+                memory: Some(socket.clone()),
+                ..Default::default()
+            };
+            let call = ToolCall {
+                id: "s8654".into(),
+                name: crate::remember::FORGET.into(),
+                args,
+            };
+            let told = answer_scoped(&settings, &call, 8_654_300 + at, false, &lease);
+            done.store(true, std::sync::atomic::Ordering::Release);
+            let asked = served.join().unwrap();
+            crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
+            std::fs::remove_file(&socket).unwrap();
+            if on && marked {
+                assert_ne!(
+                    told["note"],
+                    json!(crate::second_provider::ONE_FACE_FORGET),
+                    "{at}: runs: {told}"
+                );
+                assert!(!asked.is_empty(), "{at}: asked of the memory: {told}");
+            } else {
+                assert_eq!(told["forgotten"], json!(false), "{at}: refused: {told}");
+                assert!(asked.is_empty(), "{at}: asked of no memory: {asked:?}");
+            }
+        }
+    }
+
     #[test]
     fn an_agreed_one_face_forget_runs_in_their_scope_or_not_at_all() {
         let nell = crate::remember::person_id("Nell");
