@@ -822,7 +822,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
-    "7ff80a1be2baa34845d1d642dcafd5f5e859672ed1834bc8f4f2bbd8d98c85f5", // #7771: the voice's "that was weird" copies and sent turns' ids
+    "e59e2ebe2b6ff4559a240ef071dd4edb61010ed96a87d744c80a9f6722170461", // #7771: the voice's "that was weird" copies and sent turns' ids, the person's folder emptied whole
     "708712a9ff9cdd238a5f9fb1b26c9a72778a4c2abcb3563e8dbde54def846fed", // #9211: lamp-peek's kept turns (monitor mode's words)
     "a8fe501bf0a9893b41378e47cbc8bccb76536b63a6f73237464276cfdbbf8285", // #8769: the owner's Auto update off mark
     "2b668599daeadaaf20562188b169326221e950b0e7da42e173c5866eaa5b787c", // #8708: the offline ring clips, each reminder's words as sound
