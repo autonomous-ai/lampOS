@@ -341,6 +341,22 @@ pub(crate) fn let_go() {
     }
 }
 
+/// Not yet (tests first).
+#[cfg(test)]
+pub(crate) fn forgot(_name: &str) {}
+
+/// Not yet (tests first).
+#[cfg(test)]
+pub(crate) fn held_to_try(_turn: Turn, _request: u64) -> Option<String> {
+    None
+}
+
+/// Not yet (tests first).
+#[cfg(test)]
+pub(crate) fn held_kept_note(_told: &Value) -> Option<String> {
+    None
+}
+
 /// Whether the second worker should read the faces [`hold`] is checked
 /// with: the switch on, with `LAMP_FACE_NO_ASK`.
 pub fn holds_on() -> bool {
