@@ -755,6 +755,56 @@ fn a_skill_do_task_runs_through_the_skill_start_fence(engine: Engine) {
     assert_eq!(state.sent[0].kind, TurnKind::SkillTask);
 }
 
+/// A skill's `do.task` right after a Gateway start (PR review P3): the
+/// launcher's allow-list add still in flight (`gateway::Adds`) is waited
+/// for, and the run is handed over only once it landed.
+#[test]
+fn an_openclaw_skill_turn_waits_for_the_allowlist_add_in_flight() {
+    let fake = Fake::of(Engine::Openclaw);
+    let starts = crate::skill_start::Starts::default();
+    let claims = starts.clone();
+    let landed = crate::gateway::hold_add_for_tests(Duration::from_millis(800));
+    let sent_after_landed = Arc::new(Mutex::new(None));
+    let seen = sent_after_landed.clone();
+    let at_send = landed.clone();
+    fake.state().on_send = Some(Box::new(move |turn| {
+        if turn.task_id == "run-after-add" {
+            seen.lock()
+                .unwrap()
+                .get_or_insert(at_send.load(Ordering::Acquire));
+            claims.claim("run-after-add").unwrap();
+            claims.started_for_tests("run-after-add");
+        }
+    }));
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let answerer = lamp.fake.clone();
+    std::thread::spawn(move || {
+        until("sent", || answerer.state().sent.len() == 1);
+        answerer.answer(&answerer.run_of(1), "It is 24 degrees.");
+    });
+    let run = skill_run("run-after-add", Duration::from_secs(5));
+    let live = starts.open("run-after-add", grant()).unwrap();
+    let began = Instant::now();
+    let ended = skill_turn(
+        &lamp.direct,
+        &run,
+        Some(&live),
+        Path::new("/nonexistent"),
+        "Run skill-start run-after-add",
+        false,
+        began,
+        began + run.deadline,
+        &|| false,
+    );
+    assert_eq!(ended, Ok(0));
+    assert_eq!(
+        *sent_after_landed.lock().unwrap(),
+        Some(true),
+        "handed over before the allow-list add landed"
+    );
+}
+
 /// The fence fails closed: an agent that answered without claiming the
 /// start never ran the skill's script, so no answer is kept.
 fn a_skill_do_task_whose_start_was_never_claimed_fails_closed(engine: Engine) {

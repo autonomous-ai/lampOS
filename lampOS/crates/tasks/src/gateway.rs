@@ -738,14 +738,29 @@ impl Probe for Serving {
 /// The allow-list adds ([`ALLOWLIST_ADD`], #7280) of every [`Serving`]
 /// sharing it: each on a thread of its own, at most one in flight, and
 /// once per listening socket ([`listener_inode`]): a start whose add
-/// succeeded is not added again; a failed one is begun again at a later
-/// look; a restarted Gateway (a new socket) is added again. With no socket
-/// found, every qualifying look adds.
-#[derive(Default)]
+/// succeeded is not added again; a failed one is begun again at a look
+/// [`ADD_RETRY_AFTER`] or more after it failed, never at every look (each
+/// is a Node CLI of up to [`ADD_WITHIN`]); a restarted Gateway (a new
+/// socket) is added at once, whatever the old one's add did. With no
+/// socket found, every qualifying look adds, as spaced.
 pub struct Adds {
     state: std::sync::Mutex<AddState>,
     done: std::sync::Condvar,
+    /// [`ADD_RETRY_AFTER`], shorter in tests.
+    retry_after: Duration,
 }
+
+impl Default for Adds {
+    fn default() -> Self {
+        Self::retrying_after(ADD_RETRY_AFTER)
+    }
+}
+
+/// After an add failed (both its tries), no new add for the same listening
+/// socket before this: while launches are held the Gateway is looked at
+/// every second, and an add begun at each would run Node CLIs of up to
+/// [`ADD_WITHIN`] back to back on a loaded lamp.
+pub const ADD_RETRY_AFTER: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
 struct AddState {
@@ -753,6 +768,8 @@ struct AddState {
     running: Option<Option<u64>>,
     /// The socket whose add last succeeded.
     added: Option<u64>,
+    /// The socket whose last add failed, and when: cleared by a success.
+    failed: Option<(Option<u64>, Instant)>,
 }
 
 /// Ends an add's turn however it ends, a panic too, so a skill's start is
@@ -767,8 +784,13 @@ impl Drop for Adding {
     fn drop(&mut self) {
         let mut state = self.adds.state();
         state.running = None;
-        if self.added && self.listener.is_some() {
-            state.added = self.listener;
+        if self.added {
+            state.failed = None;
+            if self.listener.is_some() {
+                state.added = self.listener;
+            }
+        } else {
+            state.failed = Some((self.listener, Instant::now()));
         }
         drop(state);
         self.adds.done.notify_all();
@@ -776,6 +798,15 @@ impl Drop for Adding {
 }
 
 impl Adds {
+    /// With a failed add begun again only `retry_after` after it failed.
+    pub fn retrying_after(retry_after: Duration) -> Self {
+        Self {
+            state: Default::default(),
+            done: Default::default(),
+            retry_after,
+        }
+    }
+
     fn state(&self) -> std::sync::MutexGuard<'_, AddState> {
         self.state
             .lock()
@@ -783,7 +814,8 @@ impl Adds {
     }
 
     /// `add` begun for `listener` on a thread of its own, unless an add is
-    /// in flight or `listener`'s succeeded; true when begun.
+    /// in flight, `listener`'s succeeded, or `listener`'s failed less than
+    /// [`Self::retry_after`] ago; true when begun.
     fn begin(
         self: &std::sync::Arc<Self>,
         listener: Option<u64>,
@@ -791,6 +823,12 @@ impl Adds {
     ) -> bool {
         let mut state = self.state();
         if state.running.is_some() || (listener.is_some() && state.added == listener) {
+            return false;
+        }
+        if state
+            .failed
+            .is_some_and(|(failed, at)| failed == listener && at.elapsed() < self.retry_after)
+        {
             return false;
         }
         state.running = Some(listener);
@@ -879,6 +917,40 @@ fn add_twice(add: &mut dyn Probe) -> bool {
         );
     }
     added
+}
+
+/// An add of the lamp's [`Adds`] held in flight for `takes`, for a
+/// listening socket no Gateway has: what a skill's start right after a
+/// Gateway start meets. The flag turns true as the add lands, before a
+/// wait on it ends. For tests only.
+#[doc(hidden)]
+pub fn hold_add_for_tests(takes: Duration) -> std::sync::Arc<AtomicBool> {
+    struct Held {
+        takes: Duration,
+        landed: std::sync::Arc<AtomicBool>,
+    }
+    impl Probe for Held {
+        fn ready(&mut self) -> bool {
+            thread::sleep(self.takes);
+            self.landed
+                .store(true, std::sync::atomic::Ordering::Release);
+            true
+        }
+    }
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX / 2);
+    let landed = std::sync::Arc::new(AtomicBool::new(false));
+    let add: Box<dyn Probe> = Box::new(Held {
+        takes,
+        landed: landed.clone(),
+    });
+    let add = std::sync::Arc::new(std::sync::Mutex::new(add));
+    let listener = Some(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let adds = lamp_adds();
+    // Another test's add in flight: begun once it ended.
+    while !adds.begin(listener, add.clone()) {
+        thread::sleep(Duration::from_millis(10));
+    }
+    landed
 }
 
 /// Before a skill's start on OpenClaw (its launcher's `exec` by agent
@@ -2854,7 +2926,8 @@ mod tests {
     fn a_failed_add_is_tried_again_by_the_next_run() {
         let dir = tempfile::tempdir().unwrap();
         let served = Arc::new(Mutex::new(None));
-        let adds = Arc::default();
+        // Unspaced here; the spacing has its own test.
+        let adds = Arc::new(Adds::retrying_after(Duration::ZERO));
         let (add, _) = add_script(dir.path(), 1);
         assert_eq!(look_with_adds(7, &served, &adds, add), (true, Some(7)));
         assert_eq!(lines(&dir.path().join("runs")), 2, "not tried twice");
@@ -3122,7 +3195,8 @@ mod tests {
     fn the_add_runs_once_per_listener_and_again_after_a_restart_or_failure() {
         let socket = Arc::new(Mutex::new(Some(7)));
         let served = Arc::new(Mutex::new(None));
-        let adds = Arc::<Adds>::default();
+        // Unspaced here; the spacing has its own test.
+        let adds = Arc::new(Adds::retrying_after(Duration::ZERO));
         let add = TimedAdd::new(Duration::from_millis(20), true);
         let settle = |adds: &Arc<Adds>| {
             adds.wait_pending(Instant::now() + Duration::from_secs(5), &|| false);
@@ -3153,6 +3227,45 @@ mod tests {
         assert!(served_with(&socket, &served, &adds, &add).ready());
         settle(&adds);
         assert_eq!(add.runs(), 5, "added again once it landed");
+    }
+
+    /// PR review P2-4: a failed add is not begun again at every look (one
+    /// a second while launches are held), only once [`Adds::retry_after`]
+    /// passed; a restarted Gateway (a new socket) is added at once; a
+    /// success clears the failure.
+    #[test]
+    fn a_failed_add_is_tried_again_only_after_its_spacing() {
+        let socket = Arc::new(Mutex::new(Some(7)));
+        let served = Arc::new(Mutex::new(None));
+        let spacing = Duration::from_millis(600);
+        let adds = Arc::new(Adds::retrying_after(spacing));
+        let add = TimedAdd::new(Duration::from_millis(10), false);
+        let settle = |adds: &Arc<Adds>| {
+            adds.wait_pending(Instant::now() + Duration::from_secs(5), &|| false);
+        };
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        let failed = Instant::now();
+        assert_eq!(add.runs(), 2, "the failed add not tried twice in itself");
+        for _ in 0..5 {
+            assert!(served_with(&socket, &served, &adds, &add).ready());
+            settle(&adds);
+        }
+        assert!(failed.elapsed() < spacing);
+        assert_eq!(add.runs(), 2, "a failed add begun again within its spacing");
+        // A restarted Gateway is not held back by the old one's failure.
+        *socket.lock().unwrap() = Some(8);
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        assert_eq!(add.runs(), 4, "a new socket held back by an old failure");
+        // Past the spacing, the same socket is begun again; a success
+        // clears the failure.
+        thread::sleep(spacing);
+        add.ok.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        assert_eq!(add.runs(), 5, "not begun again after its spacing");
+        assert!(adds.state().failed.is_none(), "a success did not clear it");
     }
 
     /// Many waits looking at once, and again while the add is in flight,
