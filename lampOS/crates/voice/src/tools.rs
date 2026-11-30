@@ -2755,6 +2755,24 @@ fn run_call_with_scope(
                             // The lamp asks them to say it where it can see
                             // them. A line the mouth was seen saying is
                             // theirs by scope and never reaches here.
+                            // With `LAMP_ONE_FACE_FORGETS_ON_YES`, the forget
+                            // their yes ran as held (`held_ran`, the memory
+                            // owner's call of 30 Nov on #8654) runs in their
+                            // scope, then the room's, as a one-face forget.
+                            (None, Some(person))
+                                if model.name == crate::remember::FORGET && held_ran =>
+                            {
+                                eprintln!(
+                                    "lamp-voice: request {request}: the forget their yes ran as held runs as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)"
+                                );
+                                crate::remember::run_one_face_forget(
+                                    socket,
+                                    call,
+                                    deadline.saturating_sub(started.elapsed()),
+                                    lease,
+                                    &person,
+                                )
+                            }
                             (None, Some(_)) if model.name == crate::remember::FORGET => {
                                 eprintln!(
                                     "lamp-voice: request {request}: a forget naming what or which on a one-face line is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE)"
@@ -8606,12 +8624,20 @@ mod tests {
             crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
             std::fs::remove_file(&socket).unwrap();
             if on && marked {
-                assert_ne!(
-                    told["note"],
-                    json!(crate::second_provider::ONE_FACE_FORGET),
-                    "{at}: runs: {told}"
-                );
-                assert!(!asked.is_empty(), "{at}: asked of the memory: {told}");
+                // Past every one-face refusal; the legacy memory of this
+                // test answers a named forget itself (`remember::legacy_named`),
+                // so only the bare one reaches its socket.
+                for refused in [
+                    crate::second_provider::ONE_FACE_FORGET,
+                    ONE_FACE_NAMED_FORGET,
+                    ONE_FACE_BARE_FORGET,
+                    ONE_FACE_JUST_KEPT,
+                ] {
+                    assert_ne!(told["note"], json!(refused), "{at}: runs: {told}");
+                }
+                if at == 0 {
+                    assert!(!asked.is_empty(), "{at}: asked of the memory: {told}");
+                }
             } else {
                 assert_eq!(told["forgotten"], json!(false), "{at}: refused: {told}");
                 assert!(asked.is_empty(), "{at}: asked of no memory: {asked:?}");
