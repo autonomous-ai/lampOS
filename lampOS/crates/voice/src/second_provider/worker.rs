@@ -28416,6 +28416,78 @@ mod tests {
         }
     }
 
+    /// The product owner's ask on #9027 (Twelve's P3-2): a first-run turn
+    /// asks whether to start the item now, so the person's "yes" next must
+    /// reach the model with that question. The thread keeps, in its place,
+    /// a fixed note the lamp wrote from the item's checked name alone, and
+    /// the lamp's question in the lamp's own words: never the author's
+    /// line, its title or the turn's note. An app is started with its
+    /// tools, a skill run.
+    #[test]
+    fn a_yes_after_a_first_run_question_reaches_the_model_with_a_fixed_note() {
+        const ASKS: &str = "Gym Coach is ready. Want to set your first plan?";
+        let now = std::time::Instant::now();
+        for (item, say, starts) in [
+            ("app", Some(ASKS), "start_app"),
+            ("app", None, "start_app"),
+            ("skill", Some(ASKS), "use_skill"),
+        ] {
+            let mut waits = crate::install_told::Waits::default();
+            waits.came(lamp_msgs::Installed {
+                item: item.into(),
+                name: "gym-coach".into(),
+                title: "Gym Coach".into(),
+                by: "owner".into(),
+                first_run: say.map(|say| lamp_msgs::FirstRun { say: say.into() }),
+                finished_us: 1_000_000_000,
+            });
+            let told = waits
+                .next(&crate::install_told::Moment {
+                    now_us: 1_000_200_000,
+                    face: true,
+                    free: true,
+                    ..Default::default()
+                })
+                .expect("at once");
+            for scopes_context in [false, true] {
+                let mut thread = crate::thread::Thread::new();
+                let first_run = ProviderInput::Written {
+                    request: 1,
+                    session: 1,
+                    privacy_generation: 1,
+                    text: told.note.clone(),
+                    look: false,
+                    search: false,
+                    quoted: false,
+                };
+                keep_written(&mut thread, &first_run, scopes_context);
+                thread.lamp(1, say.unwrap_or("Gym Coach is ready."), now);
+                thread.lamp(1, " Want to start it now?", now);
+                // The person's yes: the next turn is told the thread.
+                thread.person("Sure.", true, now);
+                let recent = thread.recent_for(None, now, HISTORY_WITHIN, HISTORY_EXCHANGES);
+                let messages: Vec<Message> = recent
+                    .into_iter()
+                    .flat_map(|exchange| messages_told(exchange, true))
+                    .collect();
+                let said = format!("{messages:?}");
+                let case = format!("{item} {say:?} {scopes_context}: {said}");
+                assert!(
+                    said.contains(
+                        "You just told the owner gym coach was installed and asked whether to start it now."
+                    ),
+                    "{case}"
+                );
+                assert!(said.contains(starts), "{case}");
+                assert!(said.contains("Gym coach is ready."), "{case}");
+                assert!(!said.contains("first plan"), "{case}");
+                assert!(!said.contains("Gym Coach"), "{case}");
+                assert!(!said.contains("first-run"), "{case}");
+                assert!(!said.contains("word for word"), "{case}");
+            }
+        }
+    }
+
     /// #1722: this route reads who work can go to as the Live route does,
     /// so `start_agent_task` offers `who` for the tasks part's targets and
     /// "ask Codex" goes to Codex. Before they are read, the work goes to
