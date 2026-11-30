@@ -4191,18 +4191,23 @@ tuyến thứ hai):
   (`agent_tasks::asked_to`, giữ cùng việc giao gần nhất; tên agent không
   phải từ nhờ, nên "ask Codex to ..." khi việc của Claude Code đang chờ là
   việc mới, có ghi journal và không đọc gì), mà là cùng một lời nhờ
-  (`agent_tasks::same_ask`) thì không chuẩn bị gì. Cùng một lời nhờ là cùng
-  các từ nội dung (`agent_tasks::ask_words`, như kiểm tra whole-ask của
-  #6527 lấy: viết thường, tách ở mọi ký tự không phải chữ hoặc số, lấy gốc
-  từ, bỏ từ đệm và từ nhờ, "lamp" và tên các agent): giữa lời người dùng
-  nghe được của request này và lời nghe được giữ lúc giao (của request đã
-  chuẩn bị việc đó), hoặc giữa task mới và `words` trong bản ghi của việc.
-  Lệch một từ là lời nhờ khác ("the best hotels in Paris" và "the best
-  restaurants in Paris"), không bao giờ nhập, nên không bao giờ bị mất; lặp
-  lại bằng lời khác thì xếp hàng lần nữa. Trên lamp-52e6, task lần hai của
-  model vẫn 81 byte nhưng đổi một từ trong mười lăm, còn lời người dùng là
-  cùng một clip: nhập theo lời nghe được. Journal ghi từng độ trùng, số từ
-  chung chia cho số từ của câu nhiều từ hơn. Câu trả lời là
+  (`agent_tasks::same_line`) thì không chuẩn bị gì. Cùng một lời nhờ là cùng
+  các từ theo đúng thứ tự, bỏ qua chữ hoa thường và dấu câu quanh từ, không
+  bỏ từ nào và giữ nguyên phần bên trong từ (`alpha.txt`, `report/txt`):
+  giữa lời người dùng nghe được của request này và lời nghe được giữ lúc
+  giao (của request đã chuẩn bị việc đó), hoặc giữa task mới và `words`
+  trong bản ghi của việc. Vì vậy đảo thứ tự tham số ("flights from Hanoi to
+  Tokyo" và "from Tokyo to Hanoi", "copy alpha.txt to beta.txt" và "beta.txt
+  to alpha.txt"), đổi đối tượng ("the history of the computer" và "of the
+  lamp"), đổi dấu phân cách, hay lệch một từ ("the best hotels in Paris" và
+  "the best restaurants in Paris") là lời nhờ khác: không bao giờ nhập, mà
+  được chuẩn bị thành việc mới. Lặp lại bằng lời khác cũng xếp hàng lần
+  nữa: lời nhờ khác không bao giờ bị mất, chỉ đúng những từ đó nói lại mới
+  nhập (P2 của Reviewer trên #8974; trước đó là cùng các từ nội dung đã lấy
+  gốc, theo thứ tự bất kỳ, nên những cặp trên bị nhập). Trên lamp-52e6, task
+  lần hai của model vẫn 81 byte nhưng đổi một từ trong mười lăm, còn lời
+  người dùng là cùng một clip: nhập theo lời nghe được. Journal ghi kênh nào
+  trùng (`heard same|other, task same|other`). Câu trả lời là
   `already_waiting` cùng `work_id`, `label` của việc và `behind` nếu có, và
   một `next` bảo model nói là việc đã đang chờ và không gọi
   `confirm_agent_task`. Journal ghi `lamp-voice: tasks: request N: the same
@@ -4222,7 +4227,7 @@ Khi tắt, cả hai câu trả lời như trước và không đọc gì thêm. 
 `agent_tasks::tests::a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice`,
 `agent_tasks::tests::a_start_that_does_not_join_says_why`,
 `agent_tasks::tests::the_same_words_for_another_agent_or_session_do_not_join`,
-`agent_tasks::tests::the_same_ask_is_by_shared_content_words`.
+`agent_tasks::tests::the_same_ask_is_the_same_words_in_order`, `agent_tasks::tests::a_different_ask_behind_waiting_work_is_prepared_through_start`.
 
 ## Harness của đèn đang thế nào (#6061 phần B, tắt trừ khi `LAMP_TASKS_HARNESS_STATUS=on`)
 
