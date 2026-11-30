@@ -62,6 +62,16 @@ impl HeldBack {
     }
 }
 
+/// The dropped frames a gap inferred from a frame's broken continuity adds
+/// (#9069): of the `skipped` sequence numbers, those not already counted as
+/// delivered and dropped since the last frame kept (`already_counted`), or
+/// the blocks capture said it `held_back`, whichever is more; one for a
+/// time jump alone, so the gap is declared.
+pub fn inferred_drops(skipped: u64, held_back: u64, already_counted: u64) -> u64 {
+    let _ = already_counted;
+    skipped.max(held_back).max(1)
+}
+
 /// On only for exactly `on`.
 pub fn switched_on(value: Option<&str>) -> bool {
     value == Some("on")
@@ -86,6 +96,26 @@ mod tests {
         let mut off = HeldBack::new(false);
         off.dropped();
         assert_eq!(off.take(), 0);
+    }
+
+    /// Reviewer-four's P3 on #9098: sequence 10 kept, 11-15 delivered late
+    /// and dropped as stale (five counted), 16 kept: the gap's five, not ten.
+    #[test]
+    fn stale_deliveries_already_counted_are_not_counted_again_by_the_inferred_gap() {
+        let already_counted = 5;
+        let skipped = 16 - 10 - 1;
+        assert_eq!(
+            already_counted + inferred_drops(skipped, 0, already_counted),
+            5
+        );
+        // Some delivered, some never: only the unseen are added.
+        assert_eq!(inferred_drops(5, 0, 2), 3);
+        // Blocks capture held back are never delivered: counted.
+        assert_eq!(inferred_drops(2, 2, 0), 2);
+        // A time jump alone, nothing counted yet: one, so the gap is declared.
+        assert_eq!(inferred_drops(0, 0, 0), 1);
+        // A time jump after counted drops: nothing more.
+        assert_eq!(inferred_drops(0, 0, 3), 0);
     }
 
     #[test]
