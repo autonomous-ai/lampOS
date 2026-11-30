@@ -536,10 +536,20 @@ fn serve(config: Config, stop: &AtomicBool) -> io::Result<()> {
     let mut holds =
         switched_on(std::env::var(hold::ENVIRONMENT).ok().as_deref()).then(hold::Hold::default);
     if holds.is_some() {
-        eprintln!(
-            "lamp-seen: {}=on: the sitting is held while a close person is seen",
-            hold::ENVIRONMENT
-        );
+        if posture_out.is_some() {
+            eprintln!(
+                "lamp-seen: {}=on: the sitting is held while a close person is seen",
+                hold::ENVIRONMENT
+            );
+        } else {
+            // Only posture's answers show a close person, so without them
+            // the hold never holds (the Reviewer-lead's HOLD on #9079).
+            eprintln!(
+                "lamp-seen: {}=on does nothing without {}=on: the sitting ends when the face is lost past the 120 s keep",
+                hold::ENVIRONMENT,
+                pose::ENVIRONMENT
+            );
+        }
     }
     // What the journal may name of what was seen: counts and outcomes only
     // unless the diagnostics switch is on.
