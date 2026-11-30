@@ -1,3 +1,15 @@
+## 2026-12-01 04:42 ICT — World attention review fixes pushed for reread
+
+Ready for lamp-voice: no (new-head CI, two rereads, parent landings and ROWs remain)
+
+Draft [#9183](https://github.com/autonomous-ai/lampOS/pull/9183) is now `9df49ddf3f253ce8f376adeedf9628fa6d465877`, tree `0a0fde4c37fdb08b371b09e8b936c8e4502a767c`, on Fourth's existing stack. Reviewer-three found that coalescing lost an intermediate unavailable/empty observation; Reviewer-four also found that refusal retired heard evidence only through the preceding capture. Both failures were reproduced: the queued real-bus cases failed 0/2, and the unit refusal subset passed 1/2 before runtime changes. Their HOLDs remain for the readers to clear.
+
+The bounded drain now applies every message's retirement before publishing only the final state. Invalid input, declaration failure, read error and exhausted drain use trusted local read time, including without an accepted cursor. A skipped-message gap retires the old line. Five regressions cover both queued boundaries, invalid envelope/time/payload recovery, a gap and rejection before the first valid declaration. All 1,000 affected standalone tests pass with zero failures or ignores; full parent-workspace all-target strict Clippy, affected standalone strict Clippy, format, standalone workspace build and documentation checks (203 documents, 2,325 links, zero broken) pass. All ten source fingerprints match the checked copy. The nine exact changed files were committed with one line; the feature worktree is clean.
+
+New release measurements retain the same boundaries: sixteen-track validation/reduction/snapshot first 37.974 µs, median 4.992, p95 5.445, max 38.863 over 10,000. Actual release executable publication-to-receipt first 53.772 ms, median 0.4525, p95/max 57.548 across twelve synthetic inputs (eleven rapid repeats, not sustained 2 Hz). Both host aims pass in these samples; no hard-bound or hardware claim. Production host binary SHA-256 is `634cca8b0d7676b24c08cc3df42c10e25930d96013c45dc3e37dea666fc6055d`. Earlier measurements and failing-before evidence remain in the committed receipt.
+
+The draft body, existing PR/Queue read asks and #9154 handoff now name the new head. [The response to both HOLDs](https://github.com/autonomous-ai/lampOS/pull/9183#issuecomment-7292755365) asks Reviewer-three and Reviewer-four to reread. Third was messaged; First was asked to route Four, absent from this roster. New-head [Linux Clippy 46519167626](https://github.com/autonomous-ai/lampOS/actions/runs/46519167626) and [ARM64 46519153377](https://github.com/autonomous-ai/lampOS/actions/runs/46519153377) are running with native watchers. Prior-head Linux Clippy 46514469951 passed; its ARM64 46514461302 was canceled by the new-head run and is not a pass. No lamp, default, product unit, core override, promotion or other builder's branch changed. Earlier log bytes are preserved.
+
 ## 2026-12-01 04:16 ICT — World probe target collision removed
 
 Ready for lamp-voice: no (current Linux checks, reads, parents and ROWs remain)
