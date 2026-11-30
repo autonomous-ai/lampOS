@@ -2348,9 +2348,18 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      verify is journaled "staged in /var/lib/lampos-hermes.new and
      verified". A staging failure takes the staging folder out and keeps
      the Hermes in place with its entry points; its gateway is never
-     stopped. A `.new` or `.old` left by a try that was cut off is removed
-     before staging. A link or a file at the folder is removed, never
-     followed, and the install made in place. A checkout at the pinned
+     stopped. A try cut off by the watch (`privacy_lost`, `interrupted`)
+     runs no failure step, so its `.new` stays: the next try keeps one
+     that is `lampos`'s with its checkout at the pin or not made yet, and
+     the installer repairs it in place, as it does a cut-off checkout in
+     the folder; one at another commit, another user's or not a folder is
+     removed first. An `.old` left over is removed. Both happen before the
+     free-space check, so a leftover is not counted against it. A swap cut
+     off between its two renames (no `/var/lib/lampos-hermes`, the Hermes
+     that ran in `.old`) is undone at the next try's start: `.old` renamed
+     back, then the kept `.new` swapped in as any other. A link or a file
+     at the folder is removed, never followed, and the install made in
+     place. A checkout at the pinned
      commit left by a try that was cut off is kept: the installer repairs
      it in place.
    - **Hermes's gateway around the swap** (`hermes_install/cutover.rs`,
@@ -2365,10 +2374,20 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      renames: `/var/lib/lampos-hermes` to `/var/lib/lampos-hermes.old` and
      `/var/lib/lampos-hermes.new` to `/var/lib/lampos-hermes` (the second
      refused, the first is undone), journaled "swapped for the Hermes
-     staged"; then the entry points are written and the gateway started
-     again at once (journaled "started after the swap"), before the old
-     Hermes is removed, so the gap is the stop, the renames, the entry
-     points and the gateway's own start. The start is made under the agent
+     staged"; then the entry points are written and, as OpenClaw's does,
+     a running lamp-tasks is started again (`systemctl try-restart
+     lamp-tasks.service`) and its merge waited for: the gateway reads its
+     `config.yaml` at its start, and the new one holds only lamp-update's
+     keys until lamp-tasks merges the forwarder as its provider and the
+     skills. The merge is seen as `provider: "custom:lamp"` in
+     `.hermes/config.yaml`, looked for every 250 ms for 20 s at most
+     (journaled "settings merged by lamp-tasks in N ms", or "not merged
+     ... starts without the lamp's provider"); with lamp-tasks not running
+     there is nothing to wait for. Then the gateway is started again
+     (journaled "started after the swap"), before the old Hermes is
+     removed, so the gap is the stop, the renames, the entry points,
+     lamp-tasks' restart and merge (20 s at most) and the gateway's own
+     start. The start is made under the agent
      gateway start lock, only while it is still enabled and OpenClaw's
      gateway is down; otherwise it is journaled "left stopped" and the
      keeper starts it at its next look if Hermes is still the lamp's
@@ -2385,11 +2404,12 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      again.
    - **Then, in this order:** the namespace script, then the wrapper (so
      `lampos` never finds a wrapper before what it runs); any not written,
-     or no `/usr/local/lib/lampos` folder, is `entry`. Then the old Hermes
-     removed, and, after an install that ran the installer,
-     `systemctl try-restart lamp-tasks.service`: lamp-tasks merges Hermes's
-     settings at its start (the forwarder as its provider, the lamp's
-     skills), and is started only if it was running. Hermes there at the
+     or no `/usr/local/lib/lampos` folder, is `entry`. Then, after an
+     install that ran the installer, `systemctl try-restart
+     lamp-tasks.service`: lamp-tasks merges Hermes's settings at its start
+     (the forwarder as its provider, the lamp's skills), and is started
+     only if it was running; then a gateway stopped for the swap started
+     again (above), and then the old Hermes removed. Hermes there at the
      pin with an older build's wrapper gets its config and both scripts
      again, with no installer and no restart.
    - **The one-shot's sandbox:** `ReadWritePaths=/usr/local/bin
@@ -2502,7 +2522,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `/var/lib/lampos-hermes` (up to about 2.4 GB) until that retry 24 h
      later, which continues it when its checkout is at the pin or not made
      yet, and stages a new one beside it otherwise; a staging failure
-     leaves no `/var/lib/lampos-hermes.new`.
+     leaves no `/var/lib/lampos-hermes.new`, a try the watch cut off may
+     (kept for the next try's repair, above).
    - **The parts' units** (`deploy/product`): unchanged; none sets
      `LAMP_HERMES_ON_LAMP` in this change, and none names
      `LAMP_HERMES_SKILLS` (on by lamp-update's own default): lamp-update installs the
