@@ -946,6 +946,19 @@ fn asks_to_keep_the_face(turn: &str) -> bool {
 pub(crate) fn face_agreed(name: &str, said: &Said) -> bool {
     let joined = letters_as_word(name);
     let name = joined.as_deref().unwrap_or(name);
+    // The walk Lamp leads by voice (the owner, 30 Nov; run 9 on lamp-9adf):
+    // the name said back and the face question are one line, so a yes to
+    // it is the yes to the face.
+    if crate::onboarding::walk_v2::on()
+        && said
+            .before
+            .last()
+            .is_some_and(|(_, lamp)| asks_for_the_face(lamp) && said_by_them(name, lamp))
+        && !said.this.trim_end().ends_with('?')
+        && agrees(&said.this)
+    {
+        return true;
+    }
     if yes_to_the_read_back(name, said) {
         return asks_to_keep_the_face(&said.this);
     }
@@ -9043,6 +9056,35 @@ mod tests {
         let (words, _) = run_at_setup(&socket, &call, &Said::now("My name is Greg."));
         assert_eq!(words, json!({"error": SAY_IT_BACK}));
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+    }
+
+    /// Run 9 on lamp-9adf, 14:39: the merged line "John, good to meet you.
+    /// Can I remember your face? …" and "Yes. Sure.": under the walk Lamp
+    /// leads by voice the yes is to the face, so the save runs on it, no
+    /// face question asked again. Off, the older two-turn flow stands.
+    #[test]
+    fn a_yes_to_the_merged_name_and_face_line_is_the_faces_yes() {
+        let said = Said {
+            this: "Yes. Sure.".into(),
+            before: vec![(
+                "My name is John.".into(),
+                "John, good to meet you. Can I remember your face? Then I'll know it's you. It stays on this lamp."
+                    .into(),
+            )],
+        };
+        crate::onboarding::walk_v2::set_on_for_test(true);
+        assert_eq!(face_agreed_name(&said).as_deref(), Some("John"));
+        assert!(face_consented(&said));
+        // Cut before the face question: only the name said back, no yes to
+        // a face.
+        let cut = Said {
+            this: "Yes. Sure.".into(),
+            before: vec![("My name is John.".into(), "John, good to meet you.".into())],
+        };
+        assert_eq!(face_agreed_name(&cut), None);
+        assert!(!face_consented(&cut));
+        crate::onboarding::walk_v2::set_on_for_test(false);
+        assert_eq!(face_agreed_name(&said), None);
     }
 
     /// #5564 (lamp-3e83): the lamp asked people to spell their name too

@@ -1444,6 +1444,13 @@ pub(super) const LINES: &[Line] = &[
         "{skill}을(를) 만들었어요. 앱에서 언제든 바꿀 수 있어요.",
         "J'ai créé {skill}. Modifiable à tout moment dans l'app.",
     ]),
+    ("Let's try another one, like: tell me to stand up every hour.", [
+        "Mình thử cái khác nhé, ví dụ: nhắc tôi đứng dậy mỗi giờ.",
+        "別のにしてみましょう。たとえば「1時間ごとに立つよう言って」。",
+        "我们换一个试试，比如：每小时提醒我站起来。",
+        "다른 걸로 해 봐요. 예를 들면: 한 시간마다 일어나라고 말해 줘.",
+        "Essayons-en une autre, par exemple : dis-moi de me lever toutes les heures.",
+    ]),
     ("Sorry, I couldn't make that one right now. Let's try again later.", [
         "Xin lỗi, giờ mình chưa tạo được cái đó. Mình thử lại sau nhé.",
         "ごめんなさい、今はそれを作れませんでした。あとでまた試しましょう。",

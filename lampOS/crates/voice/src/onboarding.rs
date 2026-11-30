@@ -3922,7 +3922,12 @@ impl Onboarding {
             self.first_asked.insert(step);
             let said = words.to_lowercase();
             let name = name.trim().to_lowercase();
-            if (!name.is_empty() && said.contains(&name)) || walk_v2::asks_face(&said) {
+            // The owner, 30 Nov: after the name comes the one line that asks
+            // the face; the name said back alone, or the line cut before its
+            // face question (run 9 on lamp-9adf: 4 of 20 words played), is
+            // no ask.
+            let _ = name;
+            if walk_v2::asks_face(&said) {
                 return None;
             }
             eprintln!(
@@ -4538,6 +4543,9 @@ impl Onboarding {
                     step.name(),
                     gap / 1_000_000
                 );
+                if step == Step::MakeSkill && led.makes_refused > 0 {
+                    return Some(walk_v2::MAKE_COACH_AFTER_REFUSED.to_owned());
+                }
                 if face_left {
                     let name = led
                         .name_said
@@ -16325,14 +16333,29 @@ mod tests {
         room.wait(2 * S, Some(NEAR_MIDDLE));
         room.walk.heard("My name is Greg.", room.at);
         lamp_speaks(&mut room, S);
-        // The read-back says the name: on the step.
+        // Run 9 on lamp-9adf: the line cut after "John, good to meet you."
+        // (4 of 20 words played), the name said back with no face question:
+        // the one merged line is said, never the name asked again.
         room.walk
-            .lamp_turn_ended("I'll know Greg, then. Is that right?", room.at);
+            .lamp_turn_ended("Greg, good to meet you.", room.at);
         let said = room.wait(2 * S, Some(NEAR_MIDDLE));
+        assert!(
+            said.iter()
+                .any(|line| line.contains("Greg, can I remember your face?")),
+            "{said:?}"
+        );
         assert!(
             !said.iter().any(|line| line.contains("what to call you")),
             "{said:?}"
         );
+        // The merged line played whole: on the step, nothing more.
+        room.walk.lamp_turn_ended(
+            "Greg, can I remember your face? Then I'll know it's you. It stays on this lamp.",
+            room.at,
+        );
+        lamp_speaks(&mut room, S);
+        let said = room.wait(2 * S, Some(NEAR_MIDDLE));
+        assert!(said.is_empty(), "{said:?}");
         // A turn off the step: the face question, not the name.
         room.walk
             .lamp_turn_ended("Paris is the capital of France.", room.at);
@@ -16489,6 +16512,12 @@ mod tests {
         assert!(room.walk.led.as_ref().is_some_and(|led| !led.words));
         let said = room.wait_timed(40 * S, Some(NEAR_MIDDLE));
         assert!(!said.is_empty(), "asked again after the refused make");
+        // Run 9: never the example that just failed, only the fallback.
+        assert!(
+            said.iter().all(|(_, line)| !line.contains("drink water")),
+            "{said:?}"
+        );
+        assert_eq!(said[0].1, walk_v2::MAKE_COACH_AFTER_REFUSED, "{said:?}");
         assert_eq!(room.outcome(Step::MakeSkill), None);
     }
 

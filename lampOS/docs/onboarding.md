@@ -1056,7 +1056,12 @@ switch off, nothing below changes anything.
   (`known_faces::face_consented`); a save before it is refused with
   `known_faces::ASK_THE_FACE_FIRST`, which tells the model to ask it (run
   8 on lamp-9adf: saved right after "My name is John"). The name read back
-  may share the face question's line, one yes covering both. On a lamp
+  and the face question are one line, and a yes to it is the face's yes
+  (`known_faces::face_agreed`, run 9 on lamp-9adf: "Yes. Sure." to the
+  merged line was taken as the read-back's only). A model turn after the
+  name whose played words ask no face (the name said back alone, or the
+  merged line cut before its question: run 9 played 4 of its 20 words)
+  gets the one merged line from the safety net. On a lamp
   that keeps faces (and not `LAMP_FACE_NO_ASK`) the face must be asked: the
   model's `setup_step` done of "who you are" is not taken while no face is
   saved (`onboarding_report_refused` with `why` `no_face_saved`; run 7: a
@@ -1130,7 +1135,10 @@ Another voice than the
   "make a skill" is led ends it `failed` (`walk_v2::MOST_MAKES_REFUSED`,
   an `onboarding_make_refused` record with `ends`), never asked again in
   this walk; Lamp says "Sorry, I couldn't make that one right now. Let's
-  try again later." (`walk_v2::MAKE_FAILED_TWICE`), then the walk's usual
+  try again later." (`walk_v2::MAKE_FAILED_TWICE`); after the first, the
+  re-asks offer only the fallback, "Let's try another one, like: tell me to
+  stand up every hour." (`walk_v2::MAKE_COACH_AFTER_REFUSED`), never the
+  example that failed; then the walk's usual
   done line, and the app gets the walk's end as ever.
 - **A misheard call is only a try (run 5 on lamp-9adf).** While how you
   sound waits for a call, a line of at most three words that the detector

@@ -181,7 +181,7 @@ pub(crate) const MAKE_SIMPLER_NEXT: &str =
 
 /// Every fixed line and note of the new steps, for the language tests.
 #[cfg(test)]
-pub(crate) const NOTES: [&str; 17] = [
+pub(crate) const NOTES: [&str; 18] = [
     SIT_FIRST,
     SIT_DONE,
     TOUCH_FIRST,
@@ -198,6 +198,7 @@ pub(crate) const NOTES: [&str; 17] = [
     MAKE_SKIPPED,
     MAKE_LATER,
     MAKE_FAILED_TWICE,
+    MAKE_COACH_AFTER_REFUSED,
     DONE_STORE,
 ];
 
@@ -302,6 +303,11 @@ const MAKE_COACH: [&str; 3] = [
     "(Say only this, nothing before or after it: \"Tell me one thing to do for you, like a reminder.\")",
     "(Say only this, nothing before or after it: \"Or: turn the light warm at 8 pm, or tell me to stand up every hour.\")",
 ];
+
+/// "Make a skill" asked again after a make was refused (run 9 on lamp-9adf:
+/// the re-ask offered the example that had just failed): only the
+/// fallback example.
+pub(crate) const MAKE_COACH_AFTER_REFUSED: &str = "(Say only this, nothing before or after it: \"Let's try another one, like: tell me to stand up every hour.\")";
 
 /// The coached line for `step` asked again the `times`th time.
 pub(crate) fn coach(step: Step, times: u8) -> Option<&'static str> {
