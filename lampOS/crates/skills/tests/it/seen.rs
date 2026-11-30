@@ -563,9 +563,11 @@ fn drops_kept_false_or_left_out_changes_nothing() {
         assert!(!engine.reads_privacy(), "{edit:?}");
         assert!(engine.topics().iter().any(|topic| topic == "voice/privacy"));
         let _yes = seen_more_yes(&mut engine, &["seen-drink"]);
+        // Seen at 10 in a talk from 9 to 11, kept through the minute after
+        // it (#9053), and the slide closed from 11 to 12: said at 12.
         let sightings = [(10, "drank")];
         let sitting = Sitting {
-            talks: &[(9, 12)],
+            talks: &[(9, 11)],
             ..Sitting::of(20, &sightings)
         };
         // The slide said as a message, as a subscribed topic is.
@@ -581,13 +583,14 @@ fn drops_kept_false_or_left_out_changes_nothing() {
 
 #[test]
 fn closing_the_privacy_slide_drops_a_kept_rise_at_once() {
-    // Seen at 10 in a talk from 9 to 12, within its 3 minutes: said at 12
-    // with the slide open. Closed from 11 to 12, while it was kept, and
-    // open again as the talk ends: nothing, then or after.
+    // Seen at 10 in a talk from 9 to 11, within its 3 minutes: said at 12,
+    // a minute after the talk (#9053), with the slide open. Closed from 11
+    // to 12, while it was kept, and open again when it would be said:
+    // nothing, then or after.
     for kind in ["drank", "ate", "tired", "celebrate"] {
         let sightings = [(10, kind)];
         let open = Sitting {
-            talks: &[(9, 12)],
+            talks: &[(9, 11)],
             ..Sitting::of(20, &sightings)
         };
         let said = play(seen(&SEEN), &open);
