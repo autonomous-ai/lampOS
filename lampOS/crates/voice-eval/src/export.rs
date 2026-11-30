@@ -725,6 +725,8 @@ const BUS_TOPICS: &[&str] = &[
     "expression/state",
     "expression/unplug_state",
     "eyes/camera_closed",
+    "goals/set",
+    "goals/state",
     "humans/doing",
     "humans/doing_more",
     "humans/doing_seen",
