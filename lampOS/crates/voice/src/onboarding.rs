@@ -4485,6 +4485,12 @@ impl Onboarding {
             // From the last words said, Lamp's or theirs (run 4 on
             // lamp-9adf): the gap is a silence that long.
             if now_us.saturating_sub(since) >= gap && quiet_us >= gap {
+                // "Who you are" with a name told: the face is what is left
+                // (run 6 and 7 on lamp-9adf), asked while a face is in view.
+                let face_left = step == Step::WhoYouAre && led.heard.name;
+                if face_left && face.is_none() {
+                    return None;
+                }
                 led.asked_us = Some(now_us);
                 led.guided_us = Some(now_us);
                 self.coached.insert(step, times);
@@ -4496,6 +4502,9 @@ impl Onboarding {
                     step.name(),
                     gap / 1_000_000
                 );
+                if face_left {
+                    return Some(walk_v2::FACE_ASK.to_owned());
+                }
                 return Some(
                     walk_v2::coach(step, times)
                         .map(str::to_owned)
@@ -6146,6 +6155,32 @@ impl Onboarding {
                 held.heard.done_while_held = true;
                 continue;
             }
+            // The walk Lamp leads by voice (#8871, run 7 on lamp-9adf: a
+            // save refused, then the model's setup_step done ended "who you
+            // are" with the name only): on a lamp that keeps faces the face
+            // is required (#9013), so only a face saved ends the step; the
+            // model's done is not taken, the step stays open and the face is
+            // asked again while one is in view.
+            if led
+                && !by_face
+                && self.walk_v2
+                && self.face_kept
+                && !self.face_no_ask
+                && step == Step::WhoYouAre
+                && outcome == Outcome::Done
+            {
+                eprintln!(
+                    "lamp-voice: onboarding: who_you_are: the model's done with no face saved: not taken, the face asked again"
+                );
+                self.records.push(
+                    json!({"kind":"onboarding_report_refused","step":step.name(),
+                    "outcome":outcome,"why":"no_face_saved","at_us":now_us}),
+                );
+                if let Some(led) = self.led.as_mut() {
+                    led.guided_us = Some(now_us);
+                }
+                continue;
+            }
             // The model's done with the name read back and no yes to it, and
             // no face saved, on a lamp that keeps faces (#5669): no name is
             // known, so it ends `later`, as the walk's own wait does.
@@ -7338,6 +7373,14 @@ fn run_in(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
     (told, answered)
 }
 
+/// Whether this lamp keeps faces with the face asked for, as the runner's
+/// `face_kept` and not `face_no_ask` read it: then "who you are" needs one.
+fn face_required_here() -> bool {
+    std::env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty())
+        && !(crate::known_faces::face_no_ask_on()
+            && std::env::var(crate::known_faces::NAMES_ENVIRONMENT).as_deref() == Ok("checked"))
+}
+
 /// One step's `redo_setup`: privacy only with `all`, and a step out of the
 /// walk's order refused (#5499), so the lamp never says it will redo and then
 /// says nothing (the Reviewer-lead's P3 on #5521). The order is the one read
@@ -7441,6 +7484,16 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
                     json!({"ok": true, "note": "I say what comes next myself. Say nothing about it, and nothing more until I do."}),
                     true,
                 );
+            }
+            // The face is required (#9013, run 7 on lamp-9adf): with the
+            // walk Lamp leads by voice, on a lamp that keeps faces, "who you
+            // are" ends only on a face saved, never the model's done.
+            if walk_v2::on()
+                && step.and_then(Step::named) == Some(Step::WhoYouAre)
+                && outcome.and_then(Outcome::named) == Some(Outcome::Done)
+                && face_required_here()
+            {
+                return (json!({"error": walk_v2::WHO_DONE_NEEDS_FACE}), true);
             }
             match (step.and_then(Step::named), outcome.and_then(Outcome::named)) {
                 (Some(step), Some(Outcome::Skipped)) if step.says_its_skip() => {
@@ -16041,6 +16094,63 @@ mod tests {
         assert_eq!(room.outcome(Step::MakeSkill), Some(Outcome::Done));
         // A model's own done, unasked, still ends nothing (its gate is
         // unchanged): pinned in the test below.
+    }
+
+    /// Run 7 on lamp-9adf, 12:28 to 12:36: "John" told and read back, the
+    /// save failed (no face in view), then the model's setup_step done.
+    /// The face is required (#9013): that done is not taken, the step
+    /// stays open, the face is asked again only while a face is in view,
+    /// and a face saved ends it done.
+    #[test]
+    fn who_you_are_never_ends_done_without_the_face_under_the_walk_v2() {
+        let mut room = v2_at_who("v2-who-face-required");
+        walk_v2::set_on_for_test(true);
+        room.walk.heard("My name is John.", room.at);
+        room.walk.lamp_words("John, did I get that right?");
+        room.walk.lamp_said(room.at);
+        lamp_speaks(&mut room, S);
+        room.walk.heard("Yes.", room.at);
+        let order = v2_order(&room);
+        let call = ToolCall {
+            id: "c".into(),
+            name: STEP.into(),
+            args: json!({"step": "who_you_are", "outcome": "done"}),
+        };
+        let _ = run_in(&room.walk.file, &call, Some(&order));
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.outcome(Step::WhoYouAre), None);
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::WhoYouAre)
+        );
+        // The walk's own face question after the name's yes comes first.
+        let said = room.wait(5 * S, Some(NEAR_MIDDLE));
+        assert!(
+            said.iter().all(|line| !line.contains("call you")),
+            "{said:?}"
+        );
+        // Nobody in view: no re-ask said to an empty room.
+        let said = room.wait(20 * S, None);
+        assert!(
+            !said.iter().any(|line| line == walk_v2::FACE_ASK),
+            "{said:?}"
+        );
+        // A face back in view: the face question, never the name.
+        let said = room.wait(70 * S, Some(NEAR_MIDDLE));
+        assert!(
+            said.iter().any(|line| line == walk_v2::FACE_ASK),
+            "{said:?}"
+        );
+        assert!(
+            !said.iter().any(|line| line.contains("call you")),
+            "{said:?}"
+        );
+        assert_eq!(room.outcome(Step::WhoYouAre), None);
+        face_saved(&room.walk.file, Some("John"));
+        room.wait(S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
+        walk_v2::set_on_for_test(false);
+        walk_v2::set_state(None);
     }
 
     /// Run 6 on lamp-9adf, 12:08:47 to 12:10:13: with "Greg" told, the

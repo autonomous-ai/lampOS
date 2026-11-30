@@ -1851,6 +1851,12 @@ pub(crate) fn asks_face(said: &str) -> bool {
         .any(|key| said.contains(key))
 }
 
+/// The model's `setup_step` done of "who you are" refused while no face is
+/// saved (#9013, run 7 on lamp-9adf).
+pub(crate) const WHO_DONE_NEEDS_FACE: &str = "Not done yet: this step needs their face kept. \
+     Ask them to look at you, then ask to remember their face, and on their yes call \
+     remember_my_face. Never call setup_step for this.";
+
 /// The most words of a call misheard while "how you sound" waits.
 const MOST_MISHEARD_CALL_WORDS: usize = 3;
 

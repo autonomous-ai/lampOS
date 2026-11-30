@@ -1774,6 +1774,23 @@ pub const MADE_RUN_WHOM: &str = "the made skill's run";
 pub const FACES_IN_PERSON: &str =
     "Faces are kept and forgotten only when the person asks at the lamp, in person.";
 
+/// What the model is told for a face call in a turn the lamp wrote itself
+/// during the walk Lamp leads by voice (#8871, run 7 on lamp-9adf: "faces
+/// can only be kept when the person asks at the lamp, in person" was said
+/// to a person who had just said yes at setup).
+pub const FACE_ON_THEIR_YES: &str = "Not kept yet: their face is kept on their own spoken yes. \
+     Ask them to look at you and say yes to remembering their face; never say it can't be done.";
+
+/// The refusal of a face call not heard at the lamp: during the walk,
+/// [`FACE_ON_THEIR_YES`]; else [`FACES_IN_PERSON`].
+pub fn faces_not_heard(walk: bool) -> &'static str {
+    if walk {
+        FACE_ON_THEIR_YES
+    } else {
+        FACES_IN_PERSON
+    }
+}
+
 /// [`answer`] for a typed conversation, a text from the Autonomous app
 /// (#1673): nobody at the lamp is the one asking, so nothing is run as
 /// theirs. The memory is the room's, never the person's in view, and a call
@@ -2891,7 +2908,13 @@ fn run_call_with_scope(
         // A face is the person's at the lamp: only words they said there
         // may keep or forget one, never a request the lamp wrote or a text
         // from the app (the reviewer on #1713), as for marks.
-        Route::Faces(..) if !heard => ("the eyes", (json!({"error": FACES_IN_PERSON}), false)),
+        Route::Faces(..) if !heard => (
+            "the eyes",
+            (
+                json!({"error": faces_not_heard(crate::onboarding::walk_v2::on() && crate::onboarding::under_way_now())}),
+                false,
+            ),
+        ),
         Route::Faces(socket, ..) if crate::photo_faces::is_tool(&call.name) => {
             ("the eyes", crate::photo_faces::run(socket, call))
         }
@@ -3518,6 +3541,15 @@ fn fault(tool: &Tool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Run 7 on lamp-9adf: during the walk a face call in a turn the lamp
+    /// wrote is told to ask for their yes, never "only in person".
+    #[test]
+    fn a_face_call_not_heard_during_the_walk_asks_for_their_yes() {
+        assert_eq!(faces_not_heard(true), FACE_ON_THEIR_YES);
+        assert!(!FACE_ON_THEIR_YES.contains("in person"));
+        assert_eq!(faces_not_heard(false), FACES_IN_PERSON);
+    }
 
     #[test]
     fn scoped_dispatch_rejects_wrong_request_and_revoked_scope_before_routing() {

@@ -1051,6 +1051,17 @@ switch off, nothing below changes anything.
   told, the safety net's fixed re-ask is the face question
   (`walk_v2::FACE_ASK`), never "tell me what to call you" again; a model
   turn that says the name back or asks the face keeps to the step.
+  On a lamp that keeps faces (and not `LAMP_FACE_NO_ASK`), the face is
+  required (#9013): "who you are" ends done only on a face saved. The
+  model's `setup_step` done of it is refused (`walk_v2::WHO_DONE_NEEDS_FACE`)
+  and, should one reach the runner, not taken (`onboarding_report_refused`
+  with `why` `no_face_saved`); the step stays open (run 7 on lamp-9adf: a
+  save failed with no face in view, then the model's done ended it with the
+  name only). With the name told, the silence re-ask is the face question
+  too, said only while a face is in view. A face call in a turn the lamp
+  wrote itself is told to ask for their spoken yes
+  (`tools::FACE_ON_THEIR_YES`), never "faces are kept only when the person
+  asks at the lamp, in person".
 Another voice than the
   conversation's is not taken as the answer. The window ends when the
   walk pauses, is left or is done.
