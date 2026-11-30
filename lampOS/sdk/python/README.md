@@ -111,6 +111,14 @@ async def main():
 asyncio.run(main())
 ```
 
+**Move the head** (a body lease first; degrees, right and up positive; the body clamps to its reach):
+
+```python
+async with lamp.lease("body"):
+    await lamp.look(yaw=20, pitch=5, wait=True)                      # turn it
+    await lamp.move_poses([{"pitch": 3}, {"yaw": -3}], wait=True)    # a move of your own, from poses
+```
+
 - **Events:** `await lamp.on(name, handler)` (a handler may be a
   coroutine) subscribes, and raises the lamp's refusal, `NoGrantError`
   without the event's grant: `person.*` needs `look`, `phrase.heard` needs
