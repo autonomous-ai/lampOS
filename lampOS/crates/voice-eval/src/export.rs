@@ -685,6 +685,7 @@ const BUS_TOPICS: &[&str] = &[
     "apps/called",
     "apps/context",
     "apps/help",
+    "apps/installed",
     "apps/remember",
     "apps/remembered",
     "apps/said",
