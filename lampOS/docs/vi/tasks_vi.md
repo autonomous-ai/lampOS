@@ -4545,7 +4545,19 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
     nói và được nghe, bằng id, tên hoặc một dạng voice nghe ra ("open claw"
     cũng được, `says_agent`), nếu không thì `DEFAULT_NOT_SAID` ("Not
     changed: I make an agent their default only when they name it
-    themselves...") và không gửi gì. Quay lại agent riêng của đèn cần câu
+    themselves...") và không gửi gì. Một ngoại lệ, cho tên bị nghe nhầm
+    (lamp-ee17: "Make clog code on my computer your default" được hỏi lại
+    "I'll set Claude Code on your Mac as the default … which one do you
+    mean?", và "Yes, please" bị từ chối): một câu đồng ý trơn (tiếng Anh
+    hoặc tiếng Việt) ngay câu kế tiếp, trả lời câu hỏi lại của chính đèn,
+    được tính là nêu agent mà câu hỏi lại đó đã nêu (`yes_to_the_ask_back`).
+    Câu hỏi lại phải là câu hỏi trong `CONFIRM_WITHIN`, không bị cắt, nêu
+    đúng agent đó và không agent nào khác, và nhiều nhất một máy; bất cứ gì
+    không phải đồng ý, hoặc agent mà nó không nêu, vẫn là
+    `DEFAULT_NOT_SAID`. "clog code" là một dạng nghe ra của Claude Code.
+    Test:
+    `a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default`.
+    Quay lại agent riêng của đèn cần câu
     chủ đèn nói và được nghe nhưng không cần nêu tên, vì đó là đường lui an
     toàn. Đặt xong, model nhận
     `{"default":"Hermes on the office computer","next":...}`; xóa xong,

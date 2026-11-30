@@ -981,7 +981,7 @@ fn vi_offers_sign_in(line: &str) -> bool {
 /// Whether `text` is a plain yes in Vietnamese and nothing else: [`VI_YES`]
 /// with only [`VI_BESIDE`] around it, at most eight words (a word is a
 /// syllable), no question. "Có không?" and "ừ, nhưng để sau" are not.
-fn vi_plain_yes(text: &str) -> bool {
+pub(crate) fn vi_plain_yes(text: &str) -> bool {
     if text.trim_end().ends_with('?') {
         return false;
     }
