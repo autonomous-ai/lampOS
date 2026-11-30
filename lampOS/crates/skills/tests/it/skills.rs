@@ -3025,11 +3025,13 @@ fn a_whiles_sooner_lowers_its_own_above_to_the_lowest_holding() {
 }
 
 /// #6543: Stretch break's `[[while]]` on `humans/doing` waits for 30
-/// minutes of no stretch seen, its yawn sooner's, not its own 50: with
-/// lamp-seen saying nothing seen, a yawn still brings the stretch to 30
-/// minutes; a stretch seen at 25 minutes holds it, and the wait lets it go.
+/// minutes of no stretch seen. Its yawn sooner is dropped (#9053, the
+/// owner, 30 Nov: "drop it", yawns seen while they talked): with lamp-seen
+/// saying nothing seen, a yawn no longer brings the stretch forward, it
+/// comes at its own 50 minutes; a stretch seen at 25 minutes holds it past
+/// the sitting's end.
 #[test]
-fn a_yawn_still_brings_the_stretch_forward_with_lamp_seen_saying_no_stretch() {
+fn a_yawn_no_longer_brings_the_stretch_forward() {
     let skill = load(&skills_root().join("stretch-break")).unwrap();
     let yawned = r#"{"state":"at_desk","for_s":60,"sitting_s":600,"baseline":true,"yawns":1}"#;
     let runs = |stretched_at: Option<u64>| {
@@ -3070,13 +3072,9 @@ fn a_yawn_still_brings_the_stretch_forward_with_lamp_seen_saying_no_stretch() {
         }
         at
     };
-    assert_eq!(
-        runs(None),
-        [1800],
-        "nothing seen: brought forward, as before"
-    );
-    // A stretch seen at 25 minutes holds the yawn's 30 through its 10
-    // minutes' wait, and the chance is let go for this sitting (`rearm`).
+    assert_eq!(runs(None), [3000], "nothing seen: its own 50 minutes");
+    // A stretch seen at 25 minutes holds it at 50 (25 minutes of no
+    // stretch), through the rest of this sitting.
     assert!(runs(Some(1500)).is_empty(), "a stretch seen at 25 minutes");
 }
 
