@@ -433,8 +433,12 @@ lamp-setup reset-now`). That unit, in this order:
    The logs step is best effort: a log, or a log folder, that can't be
    read, truncated or removed (`EACCES`, `EPERM`, `EROFS`) is said with its
    path and error (`reset: a log could not be emptied: PATH: ERROR`),
-   counted and passed over, and the reset goes on, so a stray log never
-   leaves the person's data half wiped. In the tests that run the reset
+   counted and passed over. So is a live log whose opened file is not a
+   regular file, or whose inode has another name (a hard link, which may be
+   outside the reset's root): it is refused, never truncated (`ERROR` is
+   `not a regular file, refused` or `N links to its inode, refused`,
+   Reviewer-four's P2 on #8671; the dry run still lists it as `truncate`).
+   Either way the reset goes on, so a stray log never leaves the person's data half wiped. In the tests that run the reset
    through the program, `LAMP_SETUP_RESET_ROOT` (`reset::ROOT_ENV`) is
    where these two steps find `/`, so no test reaches the host's own
    `/var/log` or `/var/lib/lampos-agents`; it is never set on a lamp;
