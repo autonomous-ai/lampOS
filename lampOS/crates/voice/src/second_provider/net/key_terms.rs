@@ -76,9 +76,10 @@ pub fn known() -> Vec<String> {
 /// (`fixed`), then the words of a skill's make with [`SKILL_ENVIRONMENT`]
 /// on ([`SKILL_TERMS`]), then the owner's place's names from the app, with
 /// `LAMP_OWNER_PLACE=on` (`crate::owner_place::terms`, #4333), then the
-/// names the lamp knows ([`known`]), each once.
+/// names the lamp knows ([`known`]), then the installed apps' titles with
+/// `LAMP_APP_KNOWN` on ([`app_terms`]), each once.
 pub fn listening(fixed: &[String]) -> Vec<String> {
-    listening_with(fixed, skill_terms_on(), &[])
+    listening_with(fixed, skill_terms_on(), &crate::app_known::titles())
 }
 
 /// [`listening`], with the words of a skill's make (`skill`) or without,
@@ -100,9 +101,43 @@ fn listening_with(fixed: &[String], skill: bool, apps: &[String]) -> Vec<String>
     )
 }
 
-/// The installed apps' titles as terms speech to text listens for.
-pub fn app_terms(_titles: &[String]) -> Vec<String> {
-    Vec::new()
+/// The installed apps' titles as terms speech to text listens for, with
+/// `LAMP_APP_KNOWN=on` (`crate::app_known`, the owner's ask of 30 Nov):
+/// each without a bracketed suffix ("Gym Coach (beta)" is "Gym Coach"),
+/// only in Latin script, which the lamp's Deepgram languages take as a
+/// term to boost, and each once ([`gather`]).
+pub fn app_terms(titles: &[String]) -> Vec<String> {
+    gather(
+        titles
+            .iter()
+            .map(|title| without_suffix(title))
+            .filter(|title| latin(title))
+            .map(str::to_owned),
+    )
+}
+
+/// `title` without the bracketed parts at its end: "Gym Coach (beta)",
+/// "Timer [Beta]".
+fn without_suffix(title: &str) -> &str {
+    let mut title = title.trim();
+    while let Some(open) = match title.chars().last() {
+        Some(')') => title.rfind('('),
+        Some(']') => title.rfind('['),
+        _ => None,
+    } {
+        title = title[..open].trim_end();
+    }
+    title
+}
+
+/// Whether every letter of `term` is a Latin one, accents and Vietnamese's
+/// marks included.
+fn latin(term: &str) -> bool {
+    term.chars().all(|c| {
+        !c.is_alphabetic()
+            || c.is_ascii_alphabetic()
+            || matches!(c, '\u{00C0}'..='\u{024F}' | '\u{1E00}'..='\u{1EFF}')
+    }) && !term.chars().any(|c| matches!(c, '\u{00D7}' | '\u{00F7}'))
 }
 
 /// `on` only; off unless set. Speech to text listens for the words a
