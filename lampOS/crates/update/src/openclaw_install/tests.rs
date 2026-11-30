@@ -2748,6 +2748,75 @@ fn a_deferred_package_prep_still_refreshes_skill_start() {
     assert_eq!(mode(&lamp.at(SKILL_START)), 0o755);
 }
 
+/// c0a4's whole case (#9007, #9041): a Hermes lamp (OpenClaw's gateway
+/// down) with an earlier OpenClaw tree, both staging names left by failed
+/// tries, systemd answering every `reset-failed` with "Unit … not
+/// loaded.", and lamp-tasks answering OpenClaw or not answering. The
+/// install ends `installed` with the candidate kept (nothing rolled back),
+/// no staging tree left, and skill-start the installed lamp-tasks.
+/// Unanswered, nothing serves, so the one generation kept at the
+/// interrupted name waits for a serving gateway before it is reclaimed.
+#[test]
+fn a_hermes_lamp_with_leftovers_and_an_unloaded_gateway_installs_openclaw() {
+    for default in [Some("openclaw"), None] {
+        let lamp = Lamp::new();
+        lamp.harness_there();
+        tasks_there(&lamp, b"\x7fELF an earlier lamp-tasks");
+        round_shown(&lamp, &mut Fake::default(), one_path());
+        assert_eq!(
+            install(&lamp, &Runs::new(&lamp), 2).unwrap().install,
+            "installed"
+        );
+        round_shown(&lamp, &mut Fake::default(), one_path());
+        let lamp = earlier(lamp);
+        tasks_there(&lamp, TASKS_BYTES);
+        let [next, interrupted] = leftover_trees(&lamp);
+        ask_with(&lamp.records(), false, one_path(), true).unwrap();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false); // Hermes's lamp: OpenClaw's gateway is down.
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            if gateway_job(argv, "reset-failed") {
+                return Err(format!(
+                    "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+                ));
+            }
+            inner(argv)
+        };
+        let mut lines = Vec::new();
+        let said = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut |line: &str| lines.push(line.to_owned()),
+            &kit(),
+            &mut || default.and_then(said_is),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(said.error, None, "{default:?}: {lines:#?}");
+        assert_eq!(said.install, "installed", "{default:?}: {lines:#?}");
+        assert!(
+            holds(lamp.root(), LOCKFILE_AT, LOCKFILE),
+            "{default:?}: rolled back"
+        );
+        assert!(
+            !lines.iter().any(|line| line.contains("previous runtime")),
+            "{default:?}: {lines:#?}"
+        );
+        assert!(!next.exists(), "{default:?}: {lines:#?}");
+        if default.is_some() {
+            assert!(!interrupted.exists(), "{lines:#?}");
+            assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        } else {
+            assert!(gateway_starts(&runs).is_empty(), "{lines:#?}");
+        }
+        assert_eq!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+        assert_eq!(mode(&lamp.at(SKILL_START)), 0o755);
+    }
+}
+
 #[test]
 fn an_unknown_selection_leaves_an_already_down_previous_gateway_down() {
     for state in ["inactive", "failed"] {
