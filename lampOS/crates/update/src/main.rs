@@ -442,6 +442,10 @@ fn region(options: &BTreeMap<String, String>) -> Result<(), String> {
     // sysstat's collection off (#7254), this unit being the one a lamp in a
     // home runs from `update/current` at every boot.
     let sysstat = install::sysstat_quiet(Path::new("/"), &mut System, &mut changed, &mut say);
+    // The first time sync's servers, retry and lease hook (#8874), the same
+    // way, so a lamp set up again after a reset syncs within a second of its
+    // lease.
+    let time = install::fast_time_sync(Path::new("/"), &mut System, &mut changed, &mut say);
     // What sysstat already kept (#7254 part 2), at every boot, as the
     // drop-ins are; a round runs the same removal too (crate::round), for a
     // lamp that updates with no reboot. Each file is said by name and size
@@ -452,7 +456,7 @@ fn region(options: &BTreeMap<String, String>) -> Result<(), String> {
     for line in &changed {
         println!("{line}");
     }
-    servers.and(sysstat).and(kept)
+    servers.and(sysstat).and(time).and(kept)
 }
 
 fn body_port(options: &BTreeMap<String, String>) -> Result<(), String> {
