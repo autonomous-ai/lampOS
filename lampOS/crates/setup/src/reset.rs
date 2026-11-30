@@ -873,6 +873,11 @@ fn walk_agents(
         act,
         steps,
     )?);
+    // OpenClaw's staged trees, whole OpenClaw homes, and the receipt
+    // beside them, each only when there (#7771).
+    for staged in [OPENCLAW_NEXT, OPENCLAW_INTERRUPTED, OPENCLAW_INTERRUPTED_ID] {
+        removed += usize::from(remove_whole(root, Path::new(staged), act, steps)?);
+    }
     let kept = Kept { root, act };
     removed += usize::from(kept.cut(
         lamp_update::hermes_install::HERMES_HOME,
@@ -917,6 +922,14 @@ pub const HERMES_SHELL_TEXT: &str = "\n# Hermes Agent command\ncase \":$PATH:\" 
 /// The `hermes` command's name in `.local/bin`, the file name of
 /// [`lamp_update::hermes_install::HERMES`] (a test checks they agree).
 pub const HERMES_COMMAND: &str = "hermes";
+
+/// OpenClaw's staged trees beside its live home, lamp-update's names
+/// (`openclaw_install/staged.rs`, private there; a test checks they agree):
+/// the next install's whole home, an interrupted switch's home and its
+/// receipt. Each is removed whole by [`forget_agents`] when there (#7771).
+pub const OPENCLAW_NEXT: &str = "/var/lib/lampos-openclaw.next";
+pub const OPENCLAW_INTERRUPTED: &str = "/var/lib/lampos-openclaw.interrupted";
+pub const OPENCLAW_INTERRUPTED_ID: &str = "/var/lib/lampos-openclaw.interrupted-id";
 
 /// OpenClaw's state folder (`lamp_update::openclaw_install::STATE`).
 const OPENCLAW_STATE: &str = "/var/lib/lampos-openclaw/state";

@@ -1492,7 +1492,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 14] = [
+const KEPT_IN_CODE: [(&str, &str); 15] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path (the plan is at its 64). The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
@@ -1528,6 +1528,11 @@ const KEPT_IN_CODE: [(&str, &str); 14] = [
         "/var/lib/lampos-hermes-gateway",
         "the gateway's own loopback key",
     ),
+    // Phonon's model and voices (the first builder, #7771).
+    (
+        "/var/lib/lampos-phonon",
+        "Phonon's model and voices only, fetched from pinned commits and checked by sha256; no person data; the chosen voice is in the keys the reset wipes",
+    ),
     // OpenClaw's Node and package an install set aside; its state stays in
     // place, forgotten with OpenClaw's folder.
     (
@@ -1548,11 +1553,22 @@ const KEPT_IN_CODE: [(&str, &str); 14] = [
 
 /// What a crate's code keeps under `/var/lib` that a code step of the reset
 /// forgets, not a plan path.
-const FORGOTTEN_IN_CODE: [(&str, &str); 5] = [
+const FORGOTTEN_IN_CODE: [(&str, &str); 8] = [
     ("/var/lib/lampos-hermes", "reset::forget_agents"),
     // The Hermes a pin change moved aside, removed whole.
     ("/var/lib/lampos-hermes.old", "reset::forget_agents"),
     ("/var/lib/lampos-openclaw", "reset::forget_agents"),
+    // OpenClaw's staged trees, whole OpenClaw homes, and an interrupted
+    // switch's receipt, each removed whole (the first builder, #7771).
+    ("/var/lib/lampos-openclaw.next", "reset::forget_agents"),
+    (
+        "/var/lib/lampos-openclaw.interrupted",
+        "reset::forget_agents",
+    ),
+    (
+        "/var/lib/lampos-openclaw.interrupted-id",
+        "reset::forget_agents",
+    ),
     ("/var/lib/lampos-agents", "reset::forget_engine_homes"),
     // The kept Hermes session's id and counts; the session itself goes
     // with Hermes's sessions in reset::forget_agents.
@@ -3582,6 +3598,81 @@ fn a_reset_removes_the_hermes_moved_aside() {
     assert!(fs::symlink_metadata(&aside).is_err());
     assert_eq!(fs::read(root.path("outside/keep")).unwrap(), b"keep");
     assert_eq!(reset::forget_agents(&root.0).unwrap(), 0);
+}
+
+/// #7771, the first builder at 17:07 on 30 Nov: OpenClaw's staged trees
+/// beside its live home (`openclaw_install::staged`: the next install's
+/// `.next`, an interrupted switch's `.interrupted` and its receipt
+/// `.interrupted-id`) are whole OpenClaw homes, so a reset removes each that
+/// is there, and its dry run names them, changing nothing.
+#[test]
+fn a_reset_removes_openclaws_staged_trees_and_the_dry_run_names_them() {
+    let root = Root::new();
+    let staged = [
+        "var/lib/lampos-openclaw.next",
+        "var/lib/lampos-openclaw.interrupted",
+    ];
+    for tree in staged {
+        let state = root.path(tree).join("state");
+        fs::create_dir_all(state.join("workspace")).unwrap();
+        fs::write(state.join("workspace/USER.md"), b"me").unwrap();
+        fs::write(state.join("openclaw.json"), br#"{"channels":{}}"#).unwrap();
+    }
+    let receipt = root.path("var/lib/lampos-openclaw.interrupted-id");
+    fs::write(&receipt, b"synthetic-switch-id").unwrap();
+    let live = root.path("var/lib/lampos-openclaw/state/workspace");
+    fs::create_dir_all(&live).unwrap();
+    fs::write(live.join("USER.md"), b"me").unwrap();
+    let var = root.path("var");
+    let mut before = Vec::new();
+    snapshot(&var, &mut before);
+    let text = reset::plan_agents(&root.0)
+        .unwrap()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut after_plan = Vec::new();
+    snapshot(&var, &mut after_plan);
+    assert_eq!(before, after_plan, "a dry run changes nothing");
+    for path in staged
+        .iter()
+        .chain(&["var/lib/lampos-openclaw.interrupted-id"])
+    {
+        let line = format!("remove {}", root.path(path).display());
+        assert!(
+            text.lines().any(|listed| listed == line),
+            "{line} in {text}"
+        );
+    }
+    assert!(reset::forget_agents(&root.0).unwrap() >= 4);
+    for path in staged {
+        assert!(fs::symlink_metadata(root.path(path)).is_err(), "{path}");
+    }
+    assert!(fs::symlink_metadata(&receipt).is_err(), "the receipt");
+    assert!(fs::symlink_metadata(&live).is_err(), "the live workspace");
+    // None there is fine, and a link there is removed, never followed.
+    assert_eq!(reset::forget_agents(&root.0).unwrap(), 0);
+    fs::create_dir_all(root.path("outside")).unwrap();
+    fs::write(root.path("outside/keep"), b"keep").unwrap();
+    symlink(root.path("outside"), root.path(staged[1])).unwrap();
+    assert_eq!(reset::forget_agents(&root.0).unwrap(), 1);
+    assert!(fs::symlink_metadata(root.path(staged[1])).is_err());
+    assert_eq!(fs::read(root.path("outside/keep")).unwrap(), b"keep");
+}
+
+/// The reset's names for OpenClaw's staged trees are lamp-update's own
+/// (`openclaw_install/staged.rs`, private there), so the two never drift.
+#[test]
+fn the_resets_openclaw_staged_names_are_the_installs() {
+    let staged = include_str!("../../../update/src/openclaw_install/staged.rs");
+    assert!(staged.contains(&format!("\"{}\"", reset::OPENCLAW_NEXT)));
+    assert!(staged.contains(&format!("\"{}\"", reset::OPENCLAW_INTERRUPTED)));
+    assert_eq!(
+        Path::new(reset::OPENCLAW_INTERRUPTED).with_extension("interrupted-id"),
+        Path::new(reset::OPENCLAW_INTERRUPTED_ID)
+    );
+    assert!(staged.contains("with_extension(\"interrupted-id\")"));
 }
 
 /// Hermes's `config.yaml` keeps only lamp-update's settings and Harness's
