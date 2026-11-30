@@ -1,3 +1,13 @@
+## 2026-11-30 18:07 ICT — Name ownership first; public posture phase alongside
+
+Ready for lamp-voice: no
+
+Taken: [#9112](https://github.com/autonomous-ai/lampOS/issues/9112#issuecomment-7276388660), branch `fourth/name-matches-9112`, from `097f4f78ce890ec3b1b69737077e0d110c3ade0a`. The owner requires each returning/new face's own full-bar match and revocation as soon as its face is lost. Synthetic swap/three-second-return regressions come before the implementation; completed-look identity revocation must not wait for the two-second recognition cadence. No lamp access is assigned to Fourth. The two-consenting-person ROW, two privacy reads and owner's yes remain merge gates.
+
+[#9080 phase 1](https://github.com/autonomous-ai/lampOS/issues/9080#issuecomment-7276465322) runs alongside, using only public MultiPosture CC BY 4.0 numeric data. The [owner's corrections](https://github.com/autonomous-ai/lampOS/issues/9080#issuecomment-7276256381) replace the proposed opt-in with automatic settled-sitting/setup calibration and replace the proposed budget with one shared wellbeing intervention/hour and six/day, including the silent straighten. An independent public-data assay and a source-only identity audit are running in separate owned Harness sessions. No private recordings, device access or restricted licences are included.
+
+[#9113](https://github.com/autonomous-ai/lampOS/issues/9113) follows #9112: measure known/mistaken recognition on consenting people before choosing detector persistence/thresholds or area downscaling, and retain lamp/owner gates. The earlier dashboard request was reassigned to First builder; Fourth did not process its private recordings or write its dashboard after automatic approval review blocked that audit. This log update contains no product change and preserves all prior entries byte-for-byte.
+
 ## 2026-11-30 14:59 ICT — Local posture recovery plan (#9080)
 
 [Assigned by First builder on #9080](https://github.com/autonomous-ai/lampOS/issues/9080), [claimed with the Jarvis contract request](https://github.com/autonomous-ai/lampOS/issues/9080#issuecomment-7271807044), and [delivered as a plan for the owner's review](https://github.com/autonomous-ai/lampOS/issues/9080#issuecomment-7272326369). The reviewed source is `40b764a5c875ae94f51e54ba830e3b72f8a5e1e2`. The published plan matches the reviewed local text byte-for-byte (SHA-256 `d7988a4b7348c7a3547798bfe6f434bc9f04ea62ecef139c1fcaf3c41f1359eb`). Both owned audit sessions completed and were closed. This task authorizes a plan only; owner approval of any build, recording or switch-on has not been received. Jarvis's confirmation remains pending and all new pacing values are proposals.
