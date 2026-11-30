@@ -12691,6 +12691,11 @@ fn conversation_with_gate_inner(
                             sound_turn = Some(current.owner.turn());
                         }
                         asked_in_busy_room = room.busy().then(|| current.owner.turn());
+                        // End carries one final microphone block too. The
+                        // worker checks the proof against every queued block.
+                        if let Some(proof) = current.setup_input.as_mut() {
+                            proof.observe(&playback_mask, &audio);
+                        }
                         queue_input(
                             &mut provider_queue,
                             current,

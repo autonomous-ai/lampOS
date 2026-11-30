@@ -3524,9 +3524,9 @@ impl Onboarding {
         // generation before publishing a quiet explicit-start control binding.
         self.fence_walk_evidence();
         if !self.storage_failed {
-            self.desired
-                .walk_id
-                .get_or_insert_with(|| (self.unix_clock)().max(1));
+            if self.desired.walk_id.is_none_or(|id| id == 0) {
+                self.desired.walk_id = Some((self.unix_clock)().max(1));
+            }
             self.save();
         }
     }
