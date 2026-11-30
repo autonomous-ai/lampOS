@@ -1042,7 +1042,12 @@ known person's yes, a late yes or a written turn runs nothing, as before.
 A held forget's run marks its exact arguments (`ScopeLease::mark_held_yes`),
 so a forget held on a line theirs by sight and agreed on a line theirs by
 one face passes the one-face refusal and the memory route's forget check
-(`tools.rs`). The hold window is unchanged. A line with two faces in view
+(`tools.rs`), and runs exactly as held: the yes line's own words never name
+it again (`remember::named_forget` is skipped for it, as for an agreed
+forget by id), so a held `{"about": "locker code"}` forgets the locker code
+on "Yes." and is never read as bare (Thirteen's HOLD on #8654, 1 Dec; on
+lamp-06c1, 30 Nov, "forget that I go to the gym" had run with "about 0
+words" and asked which). The hold window is unchanged. A line with two faces in view
 and nobody seen saying it is still the room's (the scope's own rule,
 unchanged): it holds no forget of theirs and its yes runs none. The hold's
 refusal word `face-hold: refused: not_one_face` is now `not_theirs`.
