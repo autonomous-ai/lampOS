@@ -9323,6 +9323,7 @@ body = { gesture = "nod" }
         force: None,
         heat_stop: 69,
         stands,
+        app_reach: false,
     };
     let ask = "My arm is not folded all the way down. Please fold it gently down, and I will start by myself.";
     let refused = |program: &ToolProgram| {

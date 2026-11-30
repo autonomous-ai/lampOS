@@ -95,7 +95,7 @@ SHOWN = frozenset({
     # The `volume` op, its `get` state and `volume.changed`.
     "muted", "step", "volume",
     # `get` `body`: the body's bounds and where each joint is, its numbers, never who.
-    "acceleration_deg_s2", "body", "counts", "counts_per_turn", "deg", "folded_counts", "heat_stop_c", "home_counts",
+    "app_reach", "acceleration_deg_s2", "body", "counts", "counts_per_turn", "deg", "folded_counts", "heat_stop_c", "home_counts",
     "load_limit", "max_counts", "max_deg", "min_counts", "min_deg", "speed_deg_s", "stand_counts", "stands",
     # Each joint of a `body.state` beyond `get` `body`'s.
     "goal_deg", "load", "moving", "temp_c",

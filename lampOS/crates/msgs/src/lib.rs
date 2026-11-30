@@ -455,6 +455,11 @@ pub struct BodyLimits {
     pub heat_stop: u8,
     /// Whether the lamp may stand: the shoulder and the elbow are driven.
     pub stands: bool,
+    /// Whether a computer's hold takes the app's reach (`LAMP_BODY_APP_REACH` with the reach map read and holding,
+    /// #8983): the shoulder's, the elbow's and the head's pitch's `min` and `max` are then that reach around the stand,
+    /// not the fold to the stand. Absent (false) from a body that says nothing of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub app_reach: bool,
 }
 
 impl BodyLimits {
