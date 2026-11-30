@@ -103,6 +103,87 @@ The browser validator is an additional guard, not proof that an export producer
 established ground truth, clock trust or continuous observation. Device IDs,
 builds and fixed cohort IDs are explicit local metadata, not person identifiers.
 
+## Read setup and presence journals
+
+Two local producers read retained `journalctl -o short-iso-precise` or JSON-lines
+exports, including the setup trial kit's `posttrial/journal-*` format:
+
+```sh
+node collect_setup_journal.mjs JOURNAL CONTEXT.json
+# With Tests' sealed attended-run receipt and setupReceiptSha256 in context:
+node collect_setup_journal.mjs JOURNAL CONTEXT.json RUN_RECORDS.json
+node collect_ghosts_journal.mjs JOURNAL CONTEXT.json
+# Import the generated measurements.json with the existing importer:
+node import_measurements.mjs data/local/journals/GENERATED/measurements.json
+```
+
+The closed context in [DATA_FORMAT.md](DATA_FORMAT.md#journal-context) binds one
+exact journal SHA-256, lamp/build/cohort, source clock and requested UTC window.
+Choose one complete export; do not concatenate the kit's overlapping copies.
+Run only against an authorised retained local file, or at its authorised source.
+No journal, words, hostname, PID, face height, error detail or private input path
+is copied to the output. No SSH, network, service, camera or dashboard action is
+performed by either producer.
+
+Without an evidence receipt these are **journal diagnostics, not qualified
+outcome scores**. Setup journals lack the complete started-attempt census and
+verified completion boundary; `noted`, client handoff and broker acknowledgement
+are not setup success. The setup record has zero *known* opportunities and
+remains incomplete; it does not assert that nobody attempted setup.
+
+The presence reader counts rising-marker clusters, merging consecutive markers
+at most 60 seconds apart. It includes face and voice causes and keeps unknown
+causes separate. Face-frame and welcome-back logs are not new episodes. Journal
+silence alone has null exposure and cannot pass the ghost target. An optional
+closed `evidence` object supplies operator-confirmed empty windows, each one's
+lighting and explicit camera/service/journal coverage receipts. Only whole hours
+of confirmed empty, lit, covered observation count. Hours start at each labelled
+window's start; partial hours, dark/unknown light and gaps remain diagnostics.
+A service restart, camera interruption or PID change excludes the affected hours.
+Separated eligible windows may sum to nine hours; episode clusters never bridge
+an uncovered gap. The measurement carries the exact `exposureWindows`, so lamps
+with different covered periods cannot be pooled even when outer dates match.
+
+Receipts are operator attestations bound by SHA-256, not independently verified
+by these tools. Never set coverage from silence, first/last timestamps or the
+import computer's clock. Source mismatch is refused. Unparsed or unterminated
+lines, clock reversals, boot changes, journal message-loss notices and unavailable
+exports prevent qualification. JSON boot identities are compared transiently;
+only their change count is retained.
+The existing importer remains a separate, explicit operation.
+
+For setup, an optional third argument consumes Tests' sealed attended-run receipt
+and requires its exact `setupReceiptSha256` in context. The consumer validates
+the closed receipt, recounts every started attempt, checks census and aggregate
+consistency, and keeps failures/unknowns in the denominator. It does not repeat
+the step evaluator. The five-minute boundary is 300,000,000 microseconds on the
+evaluator's elapsed clock; wall timestamps only bind the observation window.
+Missing source clock, census, completion or silent-failure evidence cannot pass.
+The measurement's source SHA-256 identifies the entire receipt. Hashed opaque
+attempt IDs prevent repeated sources or overlapping attempt receipts from being
+imported under another ID or lamp; the original IDs and observer notes are not
+exported. Exactly identical imports remain idempotent. Use independent cohort
+IDs for attended/scripted and first/warm runs.
+
+The source file records counts, limitations, input/context/code hashes and the
+requested measurement date. The actual journal timestamp bounds are diagnostics,
+not exposure. Window selection is `[start, end)`; clock reversals override a
+context's clock-trust assertion. Counts after unparseable or unavailable journal
+output remain explicitly unqualified. Metadata is an operator statement, not
+independently verified ground truth.
+
+Inputs are bounded to 128 MiB per journal, 256 KiB per line, two million lines,
+30 seconds of journal processing, 64 KiB of context and 4 MiB per setup receipt. Files must be regular, unchanged
+while read, and not symlinks; pipes cannot block the reader. The reader streams
+64 KiB chunks and keeps bounded reducer state. Outputs are projected JSON only,
+in a new ignored `data/local/journals/` bundle: directory mode `0700`, files
+`0600`, published together by rename after both files are written. Identical
+repeats reuse the bundle; changed/conflicting output refuses without replacement.
+For journal diagnostics and ghost evidence, the source SHA hashes exact
+`source.json` bytes, including the final newline. Setup receipt measurements
+use the entire sealed receipt hash, also retained in the projected bundle.
+The existing dashboard is changed only by the separate importer.
+
 ## Refresh Ships from its public source
 
 With Node and an existing GitHub CLI (`gh`) login, run from this directory:
@@ -181,13 +262,13 @@ the SHA-256 of the exact `source.json` bytes, including its final newline.
   except labelled strangers. It needs a bound desk/time window, enrollment anchor
   and day-1/day-7 age band. Rounded boundary values and unknown outcomes cannot
   establish success. Other ages have no approved target in this version.
-- Empty-room episodes merge appearances at most 60 seconds apart. The current
-  **confirmed** qualification is a complete labelled window of at least nine hours
-  (22:00–07:00), normalized to a 12-hour rate. Actual observed hours remain visible.
-  The lead confirmed this minimum in [#8793](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7254737406).
-  Null exposure retains counts but
-  cannot become a rate or a zero-error success. A journal's first/last timestamp
-  does not establish continuous exposure.
+- Empty-room episodes merge consecutive rising markers at most 60 seconds apart
+  within covered windows. The [confirmed source rules](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7259068867)
+  require at least nine hours in total across confirmed empty, lit windows,
+  normalized to a 12-hour rate. Each counted hour needs complete eyes/camera
+  coverage; dark, unknown-light and interrupted hours are excluded explicitly.
+  Null exposure retains counts but cannot become a rate or zero-error success.
+  Exact covered windows remain visible in the source bundle and measurement.
 - “Ships” is global release evidence even inside a lamp view. It does not prove
   that lamp installed the release. A zero on an unknown working-day calendar is
   “Measured,” not a missed-day verdict; a known nonworking day is “Not a working
@@ -205,6 +286,11 @@ Run these from this folder:
 node test_experience.js
 node test_import_measurements.mjs
 node test_collect_ships.mjs
+node test_journal_source.mjs
+node test_setup_journal.mjs
+node test_ghost_journal.mjs
+node --test test_ghost_evidence.mjs
+node --test test_setup_evidence.mjs
 node test_ui.js
 node test_okr.js
 node test_health_reports.js

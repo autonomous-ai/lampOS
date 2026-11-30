@@ -52,7 +52,7 @@ test('unknowns, zero denominators and wrong boundaries cannot meet targets',()=>
 });
 test('fleet rates pool counts, expose missing lamps, and never average medians',()=>{
   const first=record('setup',{passed:1,opportunities:1});
-  const other=record('setup',{lampId:'synthetic-other',passed:8,opportunities:9});
+  const other=record('setup',{lampId:'synthetic-other',passed:8,opportunities:9,source:{kind:'setup_export',sha256:'b'.repeat(64),reference:null}});
   const scope={lampIds:['synthetic-lamp','synthetic-other']};
   assert.equal(row([first,other],'setup',scope).value,90);
   assert.equal(row([first],'setup',scope).status,'partial');
@@ -118,6 +118,40 @@ test('a complete nine-hour night is normalized; gaps and short windows do not pa
   assert.equal(row([record('quiet',{durationSeconds:3601,events:1})],'quiet').status,'met');
   assert.equal(row([record('ghosts',{durationSeconds:null,events:12})],'ghosts').reason,'exposure');
   assert.equal(valid([record('ghosts',{durationSeconds:null,clockTrusted:false,complete:false,build:'unknown'})]).records[0].durationSeconds,null);
+});
+test('separate covered windows can add up to nine hours without filling the gaps',()=>{
+  const windows=[{start:iso(NOW-12*3600000),end:iso(NOW-8*3600000)},
+    {start:iso(NOW-5*3600000),end:iso(NOW)}];
+  const observed=record('ghosts',{windowStart:windows[0].start,exposureWindows:windows,durationSeconds:9*3600,events:3});
+  assert.equal(row([observed],'ghosts').value,4);
+  assert.equal(row([{...observed,events:0}],'ghosts').status,'met');
+  for(const exposureWindows of [windows.slice(1),[windows[1],windows[0]],
+    [windows[0],{start:iso(NOW-9*3600000),end:iso(NOW-4*3600000)}],
+    [{start:iso(NOW-13*3600000),end:iso(NOW-4*3600000)}]]) {
+    assert.throws(()=>valid([{...observed,exposureWindows}]));
+  }
+  assert.throws(()=>valid([record('quiet',{exposureWindows:windows})]),/not applicable/);
+  const sparse=new Array(1);assert.throws(()=>valid([{...observed,exposureWindows:sparse}]));
+  const getter=[windows[0]];let called=false;
+  Object.defineProperty(getter,'0',{enumerable:true,get(){called=true;throw new Error('unsafe');}});
+  assert.throws(()=>valid([{...observed,exposureWindows:getter}]),/exposure/);assert.equal(called,false);
+  assert.throws(()=>valid([{...observed,exposureWindows:[{...windows[0],private:'canary'}]}]));
+});
+test('fleet ghost comparisons require the same covered instants, not only outer bounds',()=>{
+  const scope={lampIds:['synthetic-lamp','synthetic-other']};
+  const first=record('ghosts',{windowStart:iso(NOW-12*3600000),durationSeconds:9*3600,
+    exposureWindows:[{start:iso(NOW-12*3600000),end:iso(NOW-8*3600000)},{start:iso(NOW-5*3600000),end:iso(NOW)}]});
+  const other={...first,lampId:'synthetic-other'};
+  assert.equal(row([first,other],'ghosts',scope).status,'met');
+  const different={...other,exposureWindows:[{start:iso(NOW-12*3600000),end:iso(NOW-7*3600000)},
+    {start:iso(NOW-4*3600000),end:iso(NOW)}]};
+  assert.equal(row([first,different],'ghosts',scope).reason,'incomparable');
+  const continuous=record('ghosts',{windowStart:iso(NOW-9*3600000),durationSeconds:9*3600});
+  const explicit={...continuous,lampId:'synthetic-other',exposureWindows:[
+    {start:iso(NOW-9*3600000),end:iso(NOW-4*3600000)},
+    {start:iso(NOW-4*3600000),end:iso(NOW)}]};
+  assert.equal(row([continuous,explicit],'ghosts',scope).status,'met');
+  assert.equal(valid([explicit]).records[0].exposureWindows.length,1);
 });
 test('promotion evidence is global, today-local, and respects a declared working day',()=>{
   assert.equal(row([record('ships')],'ships',{lampIds:['synthetic-other']}).value,1);

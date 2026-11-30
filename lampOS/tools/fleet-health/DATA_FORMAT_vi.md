@@ -47,8 +47,8 @@ Hash tệp riêng tư không cho phép công bố nội dung tệp đó.
 | `answers_right` | `release_suite_behavior` | `release_gate` | `passed`, `opportunities`, `unknown` |
 | `answers_fast` | `speech_end_to_first_sound` | `release_gate` | `medianMs`, `sampleCount`, `unknown` |
 | `knows_you` | `expected_known_desk_v1` | `nightly_export` | Trường tỷ lệ và `ageBand` |
-| `setup` | `verified_setup_5m` | `setup_export` | `passed`, `opportunities`, `unknown` |
-| `ghosts` | `labelled_empty_room_episodes_v1` | `nightly_export` | `events`, `durationSeconds`, `unknown` |
+| `setup` | `verified_setup_5m` | `setup_export` | `passed`, `opportunities`, `unknown`; `attemptHashes` tùy chọn cho receipt |
+| `ghosts` | `labelled_empty_room_episodes_v1` | `nightly_export` | `events`, `durationSeconds`, `unknown`; `exposureWindows` tùy chọn |
 | `ships` | `stable_promotion` | `promotion_workflow` | `events`, `day`, `timezone`, `workingDay` |
 
 Số đếm là số nguyên từ 0 đến 1.000.000.000. Với tỷ lệ,
@@ -60,8 +60,9 @@ hữu hạn 0–3.600.000 và cần số mẫu dương.
 `durationSeconds` là số hữu hạn 0–2.678.400, hoặc **null** khi không rõ thời
 lượng quan sát. Không được vượt quá cửa sổ đã cho. Null giữ được số đợt dương
 mà không tạo tỷ lệ. Quiet cần ít nhất 3.600 giây thực quan sát. Điều kiện phòng
-trống đã xác nhận cần ít nhất 32.400 giây và thời lượng bằng toàn bộ cửa sổ
-đã gán nhãn; có khoảng trống thì không đủ điều kiện. Đêm chín giờ được chuẩn
+trống đã xác nhận cần tổng ít nhất 32.400 giây thực quan sát qua các cửa sổ
+phòng trống, đủ sáng. Khi không có `exposureWindows`, thời lượng phải phủ toàn
+bộ cửa sổ bên ngoài; không tự coi khoảng trống là có quan sát. Chín giờ được chuẩn
 hóa bằng `events * 43200 / durationSeconds`, không ghi thành số đếm 12 giờ.
 
 `ageBand` là `day1`, `day7`, `other` hoặc `unknown`, theo mốc đăng ký đã thống
@@ -123,3 +124,127 @@ Ví dụ **giả**, không tự được UI tải: xem JSON đầy đủ trong
 [DATA_FORMAT.md](DATA_FORMAT.md), với `lampId:synthetic-lamp`, `sample:true`,
 285/300 lượt trong cohort `synthetic-suite-v1`. Các lệnh nhập, mục tiêu, giới
 hạn riêng tư và kiểm thử nằm ở [README_vi.md](README_vi.md).
+
+## Context của journal
+
+Các công cụ tạo dữ liệu từ journal cục bộ cần một context JSON đóng riêng.
+Context này không được tải lên dưới dạng telemetry của đội đèn và không thể
+chứng nhận kết quả hoặc kỳ quan sát. Mọi trường dưới đây đều bắt buộc; các
+trường không được hỗ trợ sẽ bị từ chối. Chỉ được thêm `evidence` (ghosts) hoặc
+`setupReceiptSha256` (setup), đều không bắt buộc và được mô tả bên dưới.
+
+```json
+{
+  "schema": "lamp-scorecard-journal-context/1",
+  "metric": "setup",
+  "id": "synthetic-run-1",
+  "lampId": "synthetic-lamp",
+  "build": "unknown",
+  "cohort": "synthetic-journal-v1",
+  "sample": true,
+  "channel": "candidate",
+  "windowStart": "2026-01-01T00:00:00.000Z",
+  "windowEnd": "2026-01-01T00:10:00.000Z",
+  "clockTrusted": false,
+  "sourceReference": null,
+  "journalSha256": "REPLACE_WITH_EXACT_64_LOWERCASE_HEX_DIGITS"
+}
+```
+
+Ví dụ này là dữ liệu giả và phải thay chuỗi giữ chỗ của hash. `metric` là
+`setup` hoặc `ghosts`, khớp với CLI đã chọn. ID/build/cohort và tham chiếu
+repository tuân theo quy tắc bảng điểm ở trên; dùng `unknown` khi chưa xác
+lập được build. `sample` và `channel` phải được khai báo rõ: không âm thầm
+đổi nhãn một lần thử thành bằng chứng sản phẩm hiện hành. Mốc đầu/cuối cửa
+sổ UTC phải có độ chính xác mili giây, tăng dần và cách nhau không quá 31
+ngày. Chúng dùng để chọn bản ghi; không chứng minh phạm vi camera quan sát,
+phòng trống, một lần bắt đầu thiết lập hay mẫu số cơ hội đầy đủ. Không suy
+`clockTrusted` từ ngày trên máy tính nhập dữ liệu.
+
+Tệp `lamp-scorecard-journal-source/1` được tạo chỉ chứa context đã rút gọn,
+hash nguồn, số đếm của bộ phân tích và các số đếm/enum chẩn đoán cố định.
+Không giữ journal thô. Hash của tệp là định danh nguồn cho chẩn đoán journal
+và ghosts; bản đo dùng receipt thiết lập giữ hash toàn bộ receipt đã niêm
+phong, cũng được gắn trong context đã rút gọn.
+
+| Phương pháp journal | Trường của bản ghi | Vì sao vẫn chưa đủ điều kiện |
+|---|---|---|
+| `journal_setup_diagnostics_v1` | `passed:0`, `opportunities:0`, `unknown:0`, `complete:false` | Chẩn đoán công cụ/chuyển giao trong journal không xác lập mọi lần đã bắt đầu hoặc việc hoàn tất đã được xác minh |
+| `journal_presence_markers_v1` | Các cụm dấu mốc đã quan sát trong `events`, `durationSeconds:null`, `unknown:1`, `complete:false` | Một cửa sổ quan sát chưa đủ điều kiện; không có các khoảng hiện diện đầy đủ hoặc thời lượng quan sát có nhãn |
+
+Với chẩn đoán hiện diện, các bản lặp chính xác cùng mốc thời gian/nguyên
+nhân/chiều cao đã làm tròn được loại trùng bằng trạng thái có giới hạn.
+Các dấu mốc liên tiếp cách nhau ≤60 s tạo thành một cụm theo tính bắc cầu;
+0/50/100 s là một cụm. Mốc thời gian đi lùi bắt đầu một đoạn chẩn đoán mới
+và làm mất độ tin cậy đồng hồ. Đây không phải gộp các khoảng có người:
+log chỉ ghi lúc bắt đầu không có thời điểm kết thúc. Nó không thể chứng
+minh dữ liệu đã được giao qua bus, không có hiện diện giả, phòng thực sự
+trống hoặc camera hoạt động liên tục. Không gộp các phương pháp này với
+`verified_setup_5m` hoặc `labelled_empty_room_episodes_v1`.
+
+
+### Bằng chứng hiện diện giả không bắt buộc
+
+Với `metric:ghosts`, `evidence` là null/vắng mặt khi chỉ chẩn đoán, hoặc gồm đúng:
+
+- `schema`: `lamp-scorecard-ghost-evidence/1` và `journalSha256` khớp context.
+- `windows`: các bản ghi `{start,end,operatorConfirmedEmpty,lighting,
+  emptyReceiptSha256,lightingReceiptSha256,coverage}` tăng dần, không chồng lấn.
+  `lighting` là `lit`, `dark` hoặc `unknown`; xác nhận là boolean. Mốc UTC
+  chính xác đến mili giây, nằm trong cửa sổ context. Hai hash gắn receipt của
+  người vận hành cho toàn cửa sổ, không chỉ quan sát tại một đầu mốc.
+- `coverage`: các bản ghi `{start,end,eyesActive,cameraActive,journalComplete,
+  receiptSha256}` tăng dần, không chồng lấn, nằm trong cửa sổ có nhãn.
+  Các cờ đều là boolean; khoảng bị bỏ hoặc cờ false không phải thời gian
+  quan sát đầy đủ.
+
+Hash gồm 64 chữ số hex thường. Tối đa 744 cửa sổ có nhãn và 1.488 đoạn phủ
+trong 31 ngày; giới hạn context 64 KiB vẫn áp dụng. Tệp receipt ở cục bộ và
+không được công cụ này đọc. Hash gắn lời xác nhận của người vận hành, không
+kiểm chứng độc lập lời xác nhận đó.
+
+Phương pháp đủ điều kiện vẫn là `labelled_empty_room_episodes_v1`; First đã
+làm rõ đợt là cụm dấu mốc chuyển sang có người. Chỉ giờ trọn vẹn tính từ đầu
+mỗi cửa sổ có nhãn mới đủ điều kiện, cần phòng trống được xác nhận, đủ sáng
+và camera/dịch vụ được quan sát đầy đủ. Thay đổi trạng thái trong journal
+loại giờ bị ảnh hưởng; dòng lỗi/thiếu xuống dòng, khởi động/đồng hồ không rõ,
+thông báo mất dòng hoặc bản xuất không có sẵn ngăn đủ điều kiện toàn bộ. Chẩn đoán giữ số giờ
+bị loại và số dấu mốc. `exposureWindows` là trường không bắt buộc chỉ dành
+cho bản đo ghosts: mảng `{start,end}` tăng dần, không chồng lấn, tổng đúng
+`durationSeconds`, tối đa 744 phần tử. Khoảng kề nhau được chuẩn hóa thành
+một. Có thể cộng đủ chín giờ hợp lệ qua các cửa sổ. Khi thiếu trường này,
+hợp đồng cũ vẫn yêu cầu thời lượng phủ toàn bộ cửa sổ bên ngoài. So sánh đội
+đèn yêu cầu cùng thời điểm thực quan sát, ngoài các điều kiện cohort, phương
+pháp và kỳ ngoài hiện có. Metric khác không nhận `exposureWindows`.
+
+
+### Receipt thiết lập không bắt buộc
+
+Đặt `setupReceiptSha256` trong context bằng đúng SHA-256 gồm 64 ký tự hex thường
+của đầu ra CLI riêng tư `lamp-setup-run-records/1`, rồi truyền tệp ở đối số thứ
+ba. Khai báo hash mà thiếu tệp, hoặc tệp thiếu hash đã khai báo, đều bị từ chối.
+Receipt phải là tệp JSON UTF-8 thông thường, ổn định, không symlink, tối đa
+4 MiB, khớp cửa sổ đã chọn và hợp đồng nguồn hỗ trợ, có hash manifest, ledger,
+evaluator và mã producer.
+
+Bộ nhập kiểm tra mọi trường cố định, đếm lại tối đa 1.000 lần đã bắt đầu có
+ID riêng, đối chiếu kết quả/lý do và bảo toàn tổng pass/fail/unknown. `complete`
+theo census đầy đủ; lần bắt đầu thiếu/chưa rõ không thành số mất hữu hạn tự
+đoán. Cờ đồng hồ là kết hợp kiểm tra context, receipt và journal. Lần hoàn tất
+đã xác minh trong tối đa 300.000.000 micro giây, kiểm tra lỗi âm thầm pass,
+được tính pass. Không trừ mốc lịch để thay thời lượng đó. Không được chọn
+riêng các lần pass để loại khoảng trống hoặc ca chưa được hạch toán.
+
+Bản đo giữ `attemptHashes` tăng dần: SHA-256 của từng ID lần thử ngẫu nhiên,
+đúng một hash mỗi cơ hội. Trường này tùy chọn cho tổng hợp thiết lập cũ nhưng
+bắt buộc trong đầu ra receipt của producer này. Giới hạn 1.000 mỗi bản ghi và
+100.000 trong envelope. Lặp lại bản ghi hoàn toàn giống nhau là idempotent;
+nguồn thiết lập lặp bị từ chối cả với bản ghi cũ thiếu hash lần thử;
+nguồn receipt hoặc lần thử lặp dưới định danh khác bị từ chối, kể cả xuất lại
+với hash receipt khác. Không thể khôi phục ID lần thử bị thiếu trong tổng hợp cũ.
+
+`source.sha256` là hash toàn bộ receipt đã niêm phong. `source.json` bên cạnh
+chỉ giữ số đếm rút gọn, provenance và digest receipt đã chọn, không có ID
+lần thử gốc, ghi chú, bản ghi từng ca hoặc đường dẫn. Tên gói dùng hash bản
+rút gọn này, không thay thế định danh receipt. Hash gắn bằng chứng, không
+kiểm chứng độc lập xác nhận của người quan sát.
