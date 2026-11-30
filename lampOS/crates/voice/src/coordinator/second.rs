@@ -480,6 +480,13 @@ impl Route {
         super::send_authority(&mut self.worker, snapshot)
     }
 
+    /// The standby is told the Stuffy air skill's line was said whole at
+    /// `at_us`, as the worker in use is (`Control::AirSaid`, #8773): whether
+    /// that is done ([`super::tell_air_said`]).
+    pub(super) fn tell_air_said(&mut self, at_us: u64) -> bool {
+        super::tell_air_said(&mut self.worker, at_us)
+    }
+
     /// Whether the second route is the one answering now.
     pub(super) fn second_active(&self) -> bool {
         self.second_active

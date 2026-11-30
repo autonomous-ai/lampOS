@@ -2798,6 +2798,14 @@ async fn serve_with_visual<C: Connect>(
                         looks.read(&message, now);
                     }
                 }
+                // The Stuffy air skill's own line said whole (#8773): the
+                // air's note counts as told then, not given for three hours.
+                if let Some(at_us) = intake.air_said.take() {
+                    air_told.told(at_us);
+                    eprintln!(
+                        "lamp-voice provider: the Stuffy air skill's line was said: the air's note counts as told"
+                    );
+                }
                 // The air: read every five seconds; a stuffy room is told
                 // beside what a person is saying to the lamp, not in a busy
                 // room, at most once in three hours (`crate::air_told`).
@@ -5602,7 +5610,9 @@ impl ProviderIntake {
                 }
                 // Only the second route checks its link (#8632).
                 Control::CheckLink => {}
-                Control::AirSaid { .. } => {}
+                // The Stuffy air skill's line said (#8773): for the loop's
+                // air note, which counts it as told.
+                Control::AirSaid { at_us } => self.air_said = Some(at_us),
                 Control::StartCapture
                 | Control::ConnectReference { .. }
                 | Control::NameGrant { .. } => {

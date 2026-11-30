@@ -163,6 +163,19 @@ a window once if it fits; not again for three hours. A reading older than
 and since 25 Oct one short line with them, are the Stuffy air skill
 (`skills/stuffy-air`, #1021, `docs/skills.md`), a core skill that install
 puts on every product lamp switched on (`install::PRODUCT_SKILLS`).
+That skill's own line ("maybe open a window") said whole counts as the note
+told, for the same three hours (#8773, with the same switch): the voice's
+coordinator, which knows the say came from `stuffy-air` (`air_told::SKILL`)
+and was played whole (`spoken`), tells each provider worker, the one in use
+and a standby (`Control::AirSaid`, retried while a worker's control socket
+is full), and each counts its note told from then (`AirTold::told`). Before
+it, the next question after the skill's line was still told the model may
+suggest a window, and it could say so again minutes later. A say of any
+other skill, or one cut short, tells nothing. Tests:
+`air_told::tests::the_skills_own_line_counts_as_the_note_told_for_three_hours`,
+`only_the_stuffy_air_skills_line_said_whole_tells_the_air_told`, and through
+the voice's loop
+`the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker`.
 
 The PM figures are read by two skills (#1684, `docs/skills.md`), installed
 but off until measured (`install::PRODUCT_SKILLS_OFF`): Smoky air (`skills/smoky-air`)
