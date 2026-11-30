@@ -29,6 +29,7 @@ struct Call {
     privacy: u64,
     began_us: u64,
     shown_us: u64,
+    let_out: bool,
 }
 
 impl Call {
@@ -70,6 +71,20 @@ impl Calls {
                 words_at_start,
                 if self.usual_start { soft_lead } else { 0 },
             )
+        }
+    }
+
+    // The existing simple-call rule times its carry from the call it let
+    // out. Until the verdict arrives, the local wake still carries a short
+    // "Hey Lamp" followed immediately by a pause for the ring.
+    pub(super) fn let_out(&self, request: u64, at: u64) {
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(call) = last
+            .as_mut()
+            .filter(|call| call.request == request && !call.let_out && !call.since.forgotten())
+        {
+            call.shown_us = at;
+            call.let_out = true;
         }
     }
 
@@ -203,6 +218,7 @@ impl Line {
                     privacy: self.privacy,
                     began_us: self.first.load(Ordering::Acquire),
                     shown_us: monotonic_us(),
+                    let_out: false,
                 });
             }
         }
@@ -318,6 +334,7 @@ mod tests {
             privacy: 8,
             began_us: 3_000_000,
             shown_us: 4_000_000,
+            let_out: false,
         };
         let same = Line::new(4, 5, 8, 0, 0);
         assert!(call.carries(&same, 19_000_000));
@@ -326,5 +343,14 @@ mod tests {
         for (request, session, privacy) in [(3, 5, 8), (4, 6, 8), (4, 5, 9)] {
             assert!(!call.carries(&Line::new(request, session, privacy, 0, 0), 5_000_000));
         }
+        let calls = Calls::new();
+        *calls.last.lock().unwrap() = Some(call);
+        calls.let_out(3, 22_000_000); // The original call had a slow final transcript.
+        calls.let_out(4, 35_000_000); // Its continuation never renews the 15 s carry.
+        calls.let_out(3, 40_000_000); // A repeated judgement cannot renew it either.
+        let last = calls.last.lock().unwrap();
+        let call = last.as_ref().unwrap();
+        assert!(call.carries(&same, 37_000_000));
+        assert!(!call.carries(&same, 37_000_001));
     }
 }

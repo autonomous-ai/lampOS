@@ -10865,6 +10865,9 @@ impl Shared {
         if !self.simple_call {
             return;
         }
+        if let Some(calls) = &self.stt_after_call {
+            calls.let_out(request, monotonic_us());
+        }
         if let Ok(mut let_out) = self.let_out.lock() {
             if let_out.len() == LET_OUT_KEPT {
                 let_out.pop_front();
