@@ -2979,7 +2979,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      root's, 0755, written whole beside and renamed in by Harness's
      one-shot (the round's sandbox cannot write `/usr/local/lib/lampos`):
      a round compares its bytes and mode with the installed lamp-tasks
-     and asks the one-shot when they differ; with the switch off it is
+     and asks the one-shot when they differ. The one-shot makes it first,
+     before any wait of its own install, so a package preparation
+     deferred for an unconfirmed selection, or an earlier build's unit,
+     never leaves it at an older lamp-tasks (#9041); with the switch off it is
      taken out, and with OpenClaw off it goes with the entry points. The
      launcher's safety depends on lamp-tasks choosing launcher mode first
      in `main()`, by `/proc/self/exe`, and then taking exactly one run id

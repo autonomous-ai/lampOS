@@ -2168,7 +2168,11 @@ fn installed_openclaw() -> Lamp {
 /// Model 16605/16714's installed package set: the same Node and OpenClaw
 /// versions, before the SearXNG dependency was added to the npm project.
 fn earlier_openclaw() -> Lamp {
-    let lamp = installed_openclaw();
+    earlier(installed_openclaw())
+}
+
+/// `lamp`'s installed OpenClaw made [`earlier_openclaw`]'s package set.
+fn earlier(lamp: Lamp) -> Lamp {
     let mut lock: serde_json::Value = serde_json::from_str(LOCKFILE).unwrap();
     let packages = lock["packages"].as_object_mut().unwrap();
     packages
@@ -2695,6 +2699,53 @@ fn an_unknown_selection_defers_the_running_old_gateway_until_selection_returns()
         assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
         assert!(cutover::listening(&mut runs.runner()));
     }
+}
+
+/// #9041: a package prep deferred for an unconfirmed selection still
+/// refreshes [`SKILL_START`] to the installed lamp-tasks, so the agent's
+/// launcher never stays at an earlier build while the prep waits.
+#[test]
+fn a_deferred_package_prep_still_refreshes_skill_start() {
+    let lamp = Lamp::new();
+    lamp.harness_there();
+    tasks_there(&lamp, b"\x7fELF an earlier lamp-tasks");
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    let runs = Runs::new(&lamp);
+    assert_eq!(install(&lamp, &runs, 2).unwrap().install, "installed");
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    let lamp = earlier(lamp);
+    tasks_there(&lamp, TASKS_BYTES);
+    assert_ne!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+    assert!(package_due(lamp.root(), &kit()).is_some());
+    ask_with(&lamp.records(), false, one_path(), true).unwrap();
+    let runs = Runs::new(&lamp);
+    assert!(runs.running.get());
+    let mut lines = Vec::new();
+    let result = install_said(
+        lamp.root(),
+        &lamp.records(),
+        &mut runs.runner(),
+        &mut || 40,
+        &mut |line: &str| lines.push(line.to_owned()),
+        &kit(),
+        &mut || None,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(result.error.is_none(), "{result:?}");
+    assert!(
+        lines.iter().any(|line| line
+            == "OpenClaw's package preparation deferred: the gateway is running and lamp-tasks has not confirmed the selection"),
+        "{lines:#?}"
+    );
+    check_earlier_tree(&lamp);
+    assert_eq!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+    assert!(
+        fs::symlink_metadata(lamp.at(SKILL_START))
+            .unwrap()
+            .is_file()
+    );
+    assert_eq!(mode(&lamp.at(SKILL_START)), 0o755);
 }
 
 #[test]
