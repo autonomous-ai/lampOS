@@ -2531,6 +2531,13 @@ in a room, still need a lamp trial. The switch remains off pending that trial.
 
 ## On the bus
 
+With `LAMP_EYES_ATTENTION=on`, an additional small, local
+[`humans/attention` projection](eyes-attention.md) supplies existing per-face
+facing, mouth-motion and recent known-match evidence for the shared world
+state. It defaults off, preserves unknowns and adds no inference. Its
+capture-bound expiry, passing-ID scope and evidence limits are documented
+separately; the existing topics below keep their behavior.
+
 With `LAMP_BUS=on` in its unit the eyes also publish every face the
 detector finds, not only the one the body is told to look at, on
 `humans/faces/tracked` ([bus.md](bus.md), "On the lamp";
