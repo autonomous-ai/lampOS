@@ -977,6 +977,9 @@ struct Led {
     face_only: bool,
     /// "Who you are": the latest name told, as [`told_ids`], never words.
     name_ids: Vec<String>,
+    /// "Make a skill": makes refused while it is led (the owner, 30 Nov:
+    /// the second ends it, [`walk_v2::MOST_MAKES_REFUSED`]).
+    makes_refused: u8,
     /// "Who you are": the latest name told, as [`name_told`] reads it, only
     /// to know whether the lamp said it back (#5669). Kept here only, never
     /// recorded.
@@ -1060,6 +1063,10 @@ struct Answers {
     /// The face question was said ([`Onboarding::lamp_words`]), by the
     /// model or by the walk ([`skill::FACE_ASK`]): the walk asks it at most once.
     face_asked: bool,
+    /// A no to the face question once asked (#8871, the owner: the face is
+    /// optional to the person, required to be asked): the model's done then
+    /// ends the step with the name only.
+    face_declined: bool,
     /// The latest answer after the name was a yes, not a no: only then does
     /// the walk ask for the face ([`skill::FACE_ASK`]).
     name_yes: bool,
@@ -1634,7 +1641,28 @@ pub(crate) fn under_way_now() -> bool {
 /// it; outside the walk nothing is dropped.
 pub(crate) fn model_words(text: String, line: &str, under_way: bool) -> String {
     if under_way {
-        in_language::without_step_words(&text, line)
+        let opened_upper = text.chars().next().is_some_and(char::is_uppercase);
+        let mut text = in_language::without_step_words(&text, line);
+        // A reply whose opening step word went keeps a capital start.
+        if opened_upper && text.chars().next().is_some_and(char::is_lowercase) {
+            let mut chars = text.chars();
+            text = chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect())
+                .unwrap_or_default();
+        }
+        // A step the lamp leads with its own prompts (#8871, run 8 on
+        // lamp-9adf: "Step 5 of 7" heard six times in one how_you_sound):
+        // its number only in the line that carries it, the step's first.
+        if walk_v2::on()
+            && walk_v2::state()
+                .and_then(|lines| Step::named(&lines.step))
+                .is_some_and(walk_v2::code_led)
+        {
+            walk_v2::without_step_number(&text, line)
+        } else {
+            text
+        }
     } else {
         text
     }
@@ -1664,7 +1692,8 @@ mod model_words_tests {
         // In the owner's language, and cut off at a piece's end.
         assert_eq!(
             model_words("Bước ba: chạm vào đầu mình.".into(), "Walter.", true),
-            "chạm vào đầu mình."
+            // The capital start kept (run 8 work on #8929).
+            "Chạm vào đầu mình."
         );
         assert_eq!(
             model_words("Lovely. Last step:".into(), "Walter.", true),
@@ -3305,6 +3334,10 @@ impl Onboarding {
         let Some(led) = self.led.as_mut().filter(|led| led.asked_us.is_some()) else {
             return;
         };
+        if led.step == Step::WhoYouAre && led.heard.face_asked && crate::known_faces::refuses(text)
+        {
+            led.heard.face_declined = true;
+        }
         let read = reading(language, text);
         // The name told, as ids only (#5328): English words, as the name
         // read alone is ([`Self::heard_line`]).
@@ -3845,6 +3878,7 @@ impl Onboarding {
         }
         let Some(led) = self.led.as_ref().filter(|led| {
             walk_v2::WALK.contains(&led.step)
+                && !walk_v2::code_led(led.step)
                 && (led.asked_us.is_some() || walk_v2::STEPS.contains(&led.step))
         }) else {
             return;
@@ -3884,6 +3918,7 @@ impl Onboarding {
                     .unwrap_or_default()
             });
         if let Some(name) = name {
+            let name_cased = walk_v2::name_cased(&name);
             self.first_asked.insert(step);
             let said = words.to_lowercase();
             let name = name.trim().to_lowercase();
@@ -3899,7 +3934,8 @@ impl Onboarding {
             if let Some(led) = self.led.as_mut() {
                 led.guided_us = Some(now_us);
             }
-            return Some(own_line(walk_v2::FACE_ASK.to_owned()));
+            let named = walk_v2::face_ask_named(Some(&name_cased), self.language);
+            return Some(own_line(in_language::said(named, self.language)));
         }
         let first = !self.first_asked.contains(&step);
         self.first_asked.insert(step);
@@ -4503,7 +4539,12 @@ impl Onboarding {
                     gap / 1_000_000
                 );
                 if face_left {
-                    return Some(walk_v2::FACE_ASK.to_owned());
+                    let name = led
+                        .name_said
+                        .clone()
+                        .or_else(|| led.name.clone())
+                        .map(|name| walk_v2::name_cased(&name));
+                    return Some(walk_v2::face_ask_named(name.as_deref(), self.language));
                 }
                 return Some(
                     walk_v2::coach(step, times)
@@ -5227,7 +5268,13 @@ impl Onboarding {
         // The walk Lamp leads by voice (#8871): a step tried that didn't
         // work is offered again as one nobody tried, and the app shows it
         // as later. Mapped here alone.
-        let outcome = if self.walk_v2 && outcome == Outcome::Failed && walk_v2::again_later(step) {
+        // Ended for good in this walk (two refused makes, the owner's call
+        // on 30 Nov): kept `failed`, so the walk's done line follows.
+        let outcome = if self.walk_v2
+            && outcome == Outcome::Failed
+            && !self.letting_through
+            && walk_v2::again_later(step)
+        {
             Outcome::Later
         } else {
             outcome
@@ -5856,6 +5903,28 @@ impl Onboarding {
                         if let Some(led) =
                             self.led.as_mut().filter(|led| led.step == Step::MakeSkill)
                         {
+                            led.makes_refused = led.makes_refused.saturating_add(1);
+                            // The owner, 30 Nov: at most two failed makes; the
+                            // second ends the step and the walk, warmly, with
+                            // the usual done line after the apology.
+                            if led.makes_refused >= walk_v2::MOST_MAKES_REFUSED {
+                                eprintln!(
+                                    "lamp-voice: onboarding: make_skill: refused twice: failed, the walk ends"
+                                );
+                                self.records.push(
+                                    json!({"kind":"onboarding_make_refused","times":walk_v2::MOST_MAKES_REFUSED,
+                                    "ends":true,"at_us":now_us}),
+                                );
+                                // Ended, never asked again in this walk, as a
+                                // let-through is.
+                                self.letting_through = true;
+                                self.finish(Step::MakeSkill, Outcome::Failed, None, now_us);
+                                self.letting_through = false;
+                                self.reask = None;
+                                self.owed_after =
+                                    self.owed.replace(walk_v2::MAKE_FAILED_TWICE.to_owned());
+                                continue;
+                            }
                             eprintln!(
                                 "lamp-voice: onboarding: make_skill: the make was refused: asked again after its gap"
                             );
@@ -6168,6 +6237,10 @@ impl Onboarding {
                 && !self.face_no_ask
                 && step == Step::WhoYouAre
                 && outcome == Outcome::Done
+                && !self
+                    .led
+                    .as_ref()
+                    .is_some_and(|led| led.heard.face_asked && led.heard.face_declined)
             {
                 eprintln!(
                     "lamp-voice: onboarding: who_you_are: the model's done with no face saved: not taken, the face asked again"
@@ -7373,14 +7446,6 @@ fn run_in(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
     (told, answered)
 }
 
-/// Whether this lamp keeps faces with the face asked for, as the runner's
-/// `face_kept` and not `face_no_ask` read it: then "who you are" needs one.
-fn face_required_here() -> bool {
-    std::env::var(crate::known_faces::ENVIRONMENT).is_ok_and(|socket| !socket.is_empty())
-        && !(crate::known_faces::face_no_ask_on()
-            && std::env::var(crate::known_faces::NAMES_ENVIRONMENT).as_deref() == Ok("checked"))
-}
-
 /// One step's `redo_setup`: privacy only with `all`, and a step out of the
 /// walk's order refused (#5499), so the lamp never says it will redo and then
 /// says nothing (the Reviewer-lead's P3 on #5521). The order is the one read
@@ -7484,16 +7549,6 @@ fn answer(file: &Path, call: &ToolCall, order: Option<&[Step]>) -> (Value, bool)
                     json!({"ok": true, "note": "I say what comes next myself. Say nothing about it, and nothing more until I do."}),
                     true,
                 );
-            }
-            // The face is required (#9013, run 7 on lamp-9adf): with the
-            // walk Lamp leads by voice, on a lamp that keeps faces, "who you
-            // are" ends only on a face saved, never the model's done.
-            if walk_v2::on()
-                && step.and_then(Step::named) == Some(Step::WhoYouAre)
-                && outcome.and_then(Outcome::named) == Some(Outcome::Done)
-                && face_required_here()
-            {
-                return (json!({"error": walk_v2::WHO_DONE_NEEDS_FACE}), true);
             }
             match (step.and_then(Step::named), outcome.and_then(Outcome::named)) {
                 (Some(step), Some(Outcome::Skipped)) if step.says_its_skip() => {
@@ -10738,6 +10793,82 @@ mod tests {
         );
         assert!(note.starts_with("(Setup is in progress"), "{note}");
         assert!(!note.contains("Who you are:"), "{note}");
+        walk_v2::set_on_for_test(false);
+        walk_v2::set_state(None);
+    }
+
+    /// Run 8 on lamp-9adf, 13:45:02 to 13:47:47: "Step 5 of 7" heard six
+    /// times in one how_you_sound. Over the run's lamp lines in that step,
+    /// as the person hears them, the step number is said once, in the
+    /// step's first line; the safety net never re-asks a code-led step.
+    #[test]
+    fn how_you_sound_says_its_step_number_once() {
+        walk_v2::set_on_for_test(true);
+        walk_v2::set_state(Some(walk_v2::state_lines(Step::HowYouSound, 5, 7, None)));
+        let first_note =
+            "(Nobody has spoken. Say exactly this: \"Step 5 of 7: say 'Hey Lamp' three times.\")";
+        // (model words, the line its turn answers)
+        let turns = [
+            ("Step 5 of 7: say 'Hey Lamp' three times.", first_note),
+            ("That's not quite my line, I'm Lamp.", "Hey, ma'am."),
+            (
+                "Right, say \"Hey Lamp\" when I stop talking.",
+                "Oh, hi. No.",
+            ),
+            (
+                "Step 5 of 7: when I stop talking, just say \"Hey Lamp\".",
+                "Hang on.",
+            ),
+            ("Yes? Step 5 of 7. Just say it.", "Amen."),
+            ("We're on step 5 of 7, Call Lamp: say 'Hey Lamp'.", "Amen."),
+            (
+                "Step 5 of 7: when I stop talking, just say \"Hey Lamp.\"",
+                "Amen.",
+            ),
+        ];
+        let heard: Vec<String> = turns
+            .iter()
+            .map(|(text, line)| model_words((*text).to_owned(), line, true))
+            .collect();
+        let numbered = heard
+            .iter()
+            .filter(|said| said.to_lowercase().contains("step 5 of 7"))
+            .count();
+        assert_eq!(numbered, 1, "{heard:?}");
+        assert_eq!(heard[3], "When I stop talking, just say \"Hey Lamp\".");
+        assert_eq!(heard[4], "Yes? Just say it.");
+        assert_eq!(heard[5], "Say 'Hey Lamp'.");
+        // A turn whose line carries the walk's note (which names the step
+        // number) still has the number taken out; only the step's own first
+        // line, a note to say exactly, keeps it.
+        assert_eq!(
+            model_words(
+                "Step 5 of 7: just say \"Hey Lamp\".".into(),
+                "Hang on. (Setup is in progress and must finish: step 5 of 7, Call Lamp.)",
+                true
+            ),
+            "Just say \"Hey Lamp\"."
+        );
+        walk_v2::set_state(None);
+        // The note for a code-led step: no step number, no ask of its own.
+        let note = walk_v2::walk_note(Step::HowYouSound, 5, 7, &[], &[]);
+        assert!(note.contains("never say the step number"), "{note}");
+        assert!(note.contains("never ask this step yourself"), "{note}");
+        // The safety net: a model turn in a code-led step is never checked.
+        let mut room = walk_v2_room("v2-net-code-led");
+        room.wait(6 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::WhereYouSit)
+        );
+        room.walk
+            .lamp_turn_ended("Paris is the capital of France.", room.at);
+        lamp_speaks(&mut room, S);
+        let said = room.wait(3 * S, None);
+        assert!(
+            !said.iter().any(|line| line.contains("We're on step")),
+            "{said:?}"
+        );
         walk_v2::set_on_for_test(false);
         walk_v2::set_state(None);
     }
@@ -16132,13 +16263,16 @@ mod tests {
         // Nobody in view: no re-ask said to an empty room.
         let said = room.wait(20 * S, None);
         assert!(
-            !said.iter().any(|line| line == walk_v2::FACE_ASK),
+            !said
+                .iter()
+                .any(|line| line.contains("can I remember your face?")),
             "{said:?}"
         );
         // A face back in view: the face question, never the name.
         let said = room.wait(70 * S, Some(NEAR_MIDDLE));
         assert!(
-            said.iter().any(|line| line == walk_v2::FACE_ASK),
+            said.iter()
+                .any(|line| line.contains("John, can I remember your face?")),
             "{said:?}"
         );
         assert!(
@@ -16148,6 +16282,33 @@ mod tests {
         assert_eq!(room.outcome(Step::WhoYouAre), None);
         face_saved(&room.walk.file, Some("John"));
         room.wait(S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
+        walk_v2::set_on_for_test(false);
+        walk_v2::set_state(None);
+    }
+
+    /// The owner (30 Nov): the face is optional to the person, required to
+    /// be asked. Asked, and a no: the model's done ends "who you are" with
+    /// the name only.
+    #[test]
+    fn a_no_to_the_face_question_ends_who_you_are_with_the_name_only() {
+        let mut room = v2_at_who("v2-who-face-no");
+        walk_v2::set_on_for_test(true);
+        room.walk.heard("My name is John.", room.at);
+        room.walk.lamp_words(
+            "John, can I remember your face? Then I'll know it's you. It stays on this lamp.",
+        );
+        room.walk.lamp_said(room.at);
+        lamp_speaks(&mut room, S);
+        room.walk.heard("No thanks.", room.at);
+        let order = v2_order(&room);
+        let call = ToolCall {
+            id: "c".into(),
+            name: STEP.into(),
+            args: json!({"step": "who_you_are", "outcome": "done"}),
+        };
+        let _ = run_in(&room.walk.file, &call, Some(&order));
+        room.walk.drain_storage_for_test(room.at);
         assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
         walk_v2::set_on_for_test(false);
         walk_v2::set_state(None);
@@ -16179,7 +16340,7 @@ mod tests {
         let said = room.wait(2 * S, Some(NEAR_MIDDLE));
         assert!(
             said.iter()
-                .any(|line| line.contains("Can I remember your face?")),
+                .any(|line| line.contains("Greg, can I remember your face?")),
             "{said:?}"
         );
         assert!(
@@ -16222,6 +16383,65 @@ mod tests {
             !notes.iter().any(|note| note == walk_v2::TRY_FIRST),
             "{notes:?}"
         );
+    }
+
+    /// The owner, 30 Nov (run 8 on lamp-9adf, #9052: a fresh lamp could not
+    /// make either example): the second refused make ends "make a skill"
+    /// failed and the walk with it, the apology first, then the usual done
+    /// line; the app still gets the walk's end.
+    #[test]
+    fn two_refused_makes_end_make_a_skill_and_the_walk() {
+        let mut room = walk_v2_room("v2-make-twice");
+        walked_to_try(&mut room, Outcome::Done);
+        let order = v2_order(&room);
+        room.walk.desired.steps.insert(
+            Step::TrySkill.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [walk_v2::MAKE_FIRST]);
+        let refuse = |room: &mut Room| {
+            room.walk
+                .heard_line("Remind me to drink water every 30 minutes.");
+            let mut told = json!({"error": "The lamp's agent couldn't make it just now.",
+                "next": "say: \"Try again.\""});
+            walk_v2::tool_ran(
+                &room.walk.file,
+                Some(&order),
+                crate::made_skill::MAKE,
+                true,
+                &mut told,
+            );
+            room.walk.drain_storage_for_test(room.at);
+        };
+        refuse(&mut room);
+        assert_eq!(room.outcome(Step::MakeSkill), None);
+        lamp_speaks(&mut room, 2 * S);
+        refuse(&mut room);
+        assert_eq!(room.outcome(Step::MakeSkill), Some(Outcome::Failed));
+        let notes = room.wait(20 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            notes.first().map(String::as_str),
+            Some(walk_v2::MAKE_FAILED_TWICE),
+            "{notes:?}"
+        );
+        assert!(
+            notes.iter().any(|note| note.contains("Store")),
+            "the usual done line: {notes:?}"
+        );
+        assert!(
+            !notes.iter().any(|note| note.contains("Step ")),
+            "{notes:?}"
+        );
+        assert_eq!(room.walk.under_way(), Some(false));
     }
 
     /// Run 5, step 7: a make refused while "make a skill" is led lets the

@@ -1444,6 +1444,13 @@ pub(super) const LINES: &[Line] = &[
         "{skill}을(를) 만들었어요. 앱에서 언제든 바꿀 수 있어요.",
         "J'ai créé {skill}. Modifiable à tout moment dans l'app.",
     ]),
+    ("Sorry, I couldn't make that one right now. Let's try again later.", [
+        "Xin lỗi, giờ mình chưa tạo được cái đó. Mình thử lại sau nhé.",
+        "ごめんなさい、今はそれを作れませんでした。あとでまた試しましょう。",
+        "抱歉，现在没能做出来。我们晚点再试吧。",
+        "미안해요, 지금은 그걸 만들지 못했어요. 나중에 다시 해 봐요.",
+        "Désolé, je n'ai pas pu la créer pour l'instant. On réessaiera plus tard.",
+    ]),
     ("Okay, we'll skip making a skill for now.", [
         "Được, mình bỏ qua phần tạo kỹ năng lúc này nhé.",
         "わかりました、スキルを作るのは今はやめておきましょう。",

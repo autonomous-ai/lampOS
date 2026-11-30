@@ -1060,6 +1060,23 @@ pub(crate) fn answered_here(told: &Value) -> bool {
     refused_here(told) || (told.get("already_known").is_some() && told.get("remembered").is_none())
 }
 
+/// What the model is told for a setup save under the walk Lamp leads by
+/// voice before the face question got their yes (#8871, run 8).
+pub(crate) const ASK_THE_FACE_FIRST: &str = "I have not kept their face: a face is kept only on \
+     their own yes to the face question. Ask it now, in one line, their name in it if you like: \
+     \"Can I remember your face? Then I'll know it's you. It stays on this lamp.\" Call this again \
+     only after they say yes; on a no, keep the name only.";
+
+/// Whether `said` is a yes (`this`, not a question) to the lamp's line just
+/// before it, which asked to remember their face ([`asks_for_the_face`]).
+pub(crate) fn face_consented(said: &Said) -> bool {
+    said.before
+        .last()
+        .is_some_and(|(_, lamp)| asks_for_the_face(lamp))
+        && !said.this.trim_end().ends_with('?')
+        && agrees(&said.this)
+}
+
 /// Whether a tool answer is the first setup save's refusal for want of the
 /// read-back's yes ([`SAY_IT_BACK`]): the voice holds that save.
 pub(crate) fn refused_for_the_read_back(told: &Value) -> bool {
@@ -3370,10 +3387,18 @@ fn run_switched(
         );
         return (json!({"error": SETUP_NOT_KEPT_NO_ASK}), true);
     }
-    // The walk Lamp leads by voice (#8871, run 6 on lamp-9adf: the save
-    // after the read-back held for a "plain yes" that "Yeah. That's right."
-    // was not taken as, and the name was lost): the model's call is the
-    // evidence, kept at once, no read-back gate and so no save held.
+    // The walk Lamp leads by voice (#8871): a face print is biometric, so
+    // it is kept only on their yes to the face question just asked (run 8
+    // on lamp-9adf: saved right after "My name is John", nothing asked).
+    // The name read back may share that question's line; one yes covers
+    // both.
+    if setup && crate::onboarding::walk_v2::on() && !face_consented(said) {
+        return (json!({"error": ASK_THE_FACE_FIRST}), true);
+    }
+    // With it (run 6 on lamp-9adf: the save after the read-back held for a
+    // "plain yes" that "Yeah. That's right." was not taken as, and the name
+    // was lost): that yes is the evidence, kept at once, no read-back gate
+    // and so no save held.
     if setup
         && !crate::onboarding::walk_v2::on()
         && !(spelling_asked(said) && spelled_by_them(name, &said.this)
@@ -8972,14 +8997,37 @@ mod tests {
             args: json!({ "name": "Greg" }),
         };
         let said = Said {
-            this: "Yeah.".into(),
+            this: "Yeah. That's right.".into(),
             before: vec![(
                 "My name is Greg.".into(),
-                "Nice to meet you, Greg. I'll know Greg, then, is that right?".into(),
+                "Greg, can I remember your face? Then I'll know it's you. It stays on this lamp."
+                    .into(),
             )],
         };
         let (socket, asked) = eyes(vec![json!({"remembered": "Greg"})]);
         crate::onboarding::walk_v2::set_on_for_test(true);
+        // Run 8: a save before the face question (here after a read-back
+        // with no face in it, and a yes) is refused, the model told to ask.
+        let (words, _) = run_at_setup(
+            &socket,
+            &call,
+            &Said {
+                this: "Yes.".into(),
+                before: vec![("My name is Greg.".into(), "Greg, is that right?".into())],
+            },
+        );
+        assert_eq!(words, json!({"error": ASK_THE_FACE_FIRST}));
+        // A no to the face question keeps nothing.
+        let (words, _) = run_at_setup(
+            &socket,
+            &call,
+            &Said {
+                this: "No thanks.".into(),
+                before: vec![said.before[0].clone()],
+            },
+        );
+        assert!(words.get("error").is_some(), "{words}");
+        // The face question, one line with the name, and a yes: kept.
         let (words, _) = run_at_setup(&socket, &call, &said);
         crate::onboarding::walk_v2::set_on_for_test(false);
         assert_eq!(words, json!({"ok": true, "remembered": "Greg"}));

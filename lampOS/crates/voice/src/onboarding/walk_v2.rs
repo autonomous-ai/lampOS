@@ -131,7 +131,7 @@ pub(crate) const TOUCH_DONE: &str = "(Say only this, nothing before or after it:
 /// "Who you are"'s step note to the model with the walk v2 (the owner, 30
 /// Nov): it leads the answers in the conversation, and the step ends only
 /// on its evidence (a face saved, its `setup_step`, a declined name).
-pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, read it back, then ask to remember their face, one thing per turn: first their name; once they give it, read it back once at most, and never ask for the name again unless they correct it; then ask to remember their face, never in the same turn as the read-back; on a yes to the face, call remember_my_face with that name at once. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
+pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, then one line that reads it back and asks to remember their face together, never a separate read-back turn: \"John, can I remember your face? Then I'll know it's you. It stays on this lamp.\" One yes covers both: call remember_my_face with that name at once, never before this line is asked. A correction (\"No, it's Jon\") gets the same one line with the new name. A no to the face keeps the name only and ends the step. Never ask for the name again once given. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
 /// The face question (#8871), asked in place of `skill::FACE_ASK`: a
 /// question the worker's setup save still takes a yes to
 /// (`known_faces::asks_for_the_face`). No word in it may turn the question
@@ -161,6 +161,12 @@ const MAKE_SKIPPED: &str =
     "(Say only this, nothing before or after it: \"Okay, we'll skip making a skill for now.\")";
 const MAKE_LATER: &str = "(Say only this, nothing before or after it: \"Earlier we skipped making a skill. Let's try it now.\")";
 
+/// Makes refused before "make a skill" ends failed and the walk with it
+/// (the owner, 30 Nov: a fresh lamp could not finish setup, #9052).
+pub(crate) const MOST_MAKES_REFUSED: u8 = 2;
+/// Said after the second refused make, before the walk's usual done line.
+pub(crate) const MAKE_FAILED_TWICE: &str = "(Say only this, nothing before or after it: \"Sorry, I couldn't make that one right now. Let's try again later.\")";
+
 /// What the model is told in place of a make's own `next` while the walk
 /// leads "make a skill": the walk reads it back itself.
 pub(crate) const MAKE_READ_BACK_NEXT: &str =
@@ -175,7 +181,7 @@ pub(crate) const MAKE_SIMPLER_NEXT: &str =
 
 /// Every fixed line and note of the new steps, for the language tests.
 #[cfg(test)]
-pub(crate) const NOTES: [&str; 16] = [
+pub(crate) const NOTES: [&str; 17] = [
     SIT_FIRST,
     SIT_DONE,
     TOUCH_FIRST,
@@ -191,6 +197,7 @@ pub(crate) const NOTES: [&str; 16] = [
     MAKE_IDEAS,
     MAKE_SKIPPED,
     MAKE_LATER,
+    MAKE_FAILED_TWICE,
     DONE_STORE,
 ];
 
@@ -821,6 +828,13 @@ pub(crate) fn walk_note(step: Step, at: usize, of: usize, done: &[Step], left: &
     } else {
         names(left)
     };
+    if code_led(step) {
+        return format!(
+            "(Setup is in progress and must finish: step {at} of {of}, {}: {} Done: {done}. Left after this: {left}. The lamp leads this step with its own prompts: never say the step number (only a line you are told to say exactly carries it), never ask this step yourself, and never repeat its prompt. Whatever they say, answer in at most one short sentence, then stop; the lamp asks next. This note is for you alone: never read it out. Never say setup or onboarding is done or finished, never skip a step, never end setup: only the lamp ends it, when every step is done.)",
+            step_name(step, None),
+            ask_sentence(step, None),
+        );
+    }
     format!(
         "(Setup is in progress and must finish: step {at} of {of}, {}: {} Done: {done}. Left after this: {left}. Your first ask of this step opens with \"Step {at} of {of}:\" as a prefix only, and the same sentence goes on to ask this step's question; never say only the step number. This note is for you alone: never read it out, and never say the step's ask again inside another answer. When what they say is this step's own request (for \"make a skill\", any reminder or skill they ask for), just do it, with no step number and no ask. Whatever else they say, answer it in one short sentence, then bring them back to this step. Never say setup or onboarding is done or finished, never skip a step, never end setup: only the lamp ends it, when every step is done.)",
         step_name(step, None),
@@ -1851,11 +1865,114 @@ pub(crate) fn asks_face(said: &str) -> bool {
         .any(|key| said.contains(key))
 }
 
-/// The model's `setup_step` done of "who you are" refused while no face is
-/// saved (#9013, run 7 on lamp-9adf).
-pub(crate) const WHO_DONE_NEEDS_FACE: &str = "Not done yet: this step needs their face kept. \
-     Ask them to look at you, then ask to remember their face, and on their yes call \
-     remember_my_face. Never call setup_step for this.";
+/// The face question with the name read back in it, one line (the owner,
+/// 30 Nov: "John, can I remember your face? Then I'll know it's you. It
+/// stays on this lamp."; one yes covers both). English only: in another
+/// language the walk's own translated [`FACE_ASK`].
+pub(crate) fn face_ask_named(name: Option<&str>, language: Option<Language>) -> String {
+    match name.map(str::trim).filter(|name| !name.is_empty()) {
+        Some(name) if language.is_none() => {
+            FACE_ASK.replacen("\"Can I remember", &format!("\"{name}, can I remember"), 1)
+        }
+        _ => FACE_ASK.to_owned(),
+    }
+}
+
+/// A name as said back: each word's first letter a capital ("greg" read
+/// lowercased is "Greg").
+pub(crate) fn name_cased(name: &str) -> String {
+    name.split_whitespace()
+        .map(|word| {
+            let mut chars = word.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The steps the lamp leads with its own prompts and evidence ("where you
+/// sit", "touch", "how you sound"; run 8 on lamp-9adf): the safety net
+/// never re-asks them, and the model never says their step number.
+pub(crate) fn code_led(step: Step) -> bool {
+    matches!(step, Step::WhereYouSit | Step::Touch | Step::HowYouSound)
+}
+
+/// `text` without a "Step n of N" (or "We're on step n of N, <name>:")
+/// that `line` does not carry itself: said once, in the step's first line
+/// (run 8 on lamp-9adf: the model opened "Step 5 of 7: just say 'Hey
+/// Lamp'" twice more within the step).
+pub(crate) fn without_step_number(text: &str, line: &str) -> String {
+    let lower = text.to_lowercase();
+    // Lowercasing keeps byte offsets only when lengths match; else as is.
+    if lower.len() != text.len() {
+        return text.to_owned();
+    }
+    let Some((mut start, mut end, said)) = step_number_at(&lower) else {
+        return text.to_owned();
+    };
+    // Kept only in a line the walk gave to say exactly, which carries it
+    // (a person's turn's line also holds the walk's note, which names it).
+    let exact = line.contains("Say exactly this") || line.contains("Say only this");
+    if exact && line.to_lowercase().contains(&said) {
+        return text.to_owned();
+    }
+    for opener in ["we're on ", "we are on "] {
+        if let Some(before) = lower[..start].strip_suffix(opener) {
+            start = before.len();
+        }
+    }
+    if lower[end..].starts_with(", the last one") {
+        end += ", the last one".len();
+    }
+    // A step name after a comma ("step 5 of 7, Call Lamp: ") goes too.
+    if let Some(comma) = lower[end..].strip_prefix(", ")
+        && let Some(colon) = comma.find(':')
+        && comma[..colon].split_whitespace().count() <= 4
+    {
+        end += 2 + colon;
+    }
+    let tail =
+        text[end..].trim_start_matches([':', '.', ',', ';', '-', '\u{2014}', '\u{2013}', ' ']);
+    let head = text[..start].trim_end();
+    if !head.is_empty() && !head.ends_with(['.', '?', '!']) {
+        return format!("{head} {tail}");
+    }
+    let mut chars = tail.chars();
+    let first: String = chars
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default();
+    let tail = format!("{first}{}", chars.as_str());
+    if head.is_empty() {
+        tail
+    } else {
+        format!("{head} {tail}")
+    }
+}
+
+/// Where "step <n> of <m>" is in `lower`: its start, end and words.
+fn step_number_at(lower: &str) -> Option<(usize, usize, String)> {
+    let mut from = 0;
+    while let Some(found) = lower[from..].find("step ") {
+        let start = from + found;
+        let rest = &lower[start + 5..];
+        let at: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if !at.is_empty()
+            && let Some(after) = rest[at.len()..].strip_prefix(" of ")
+        {
+            let of: String = after.chars().take_while(char::is_ascii_digit).collect();
+            if !of.is_empty() {
+                let end = start + 5 + at.len() + 4 + of.len();
+                return Some((start, end, format!("step {at} of {of}")));
+            }
+        }
+        from = start + 5;
+    }
+    None
+}
 
 /// The most words of a call misheard while "how you sound" waits.
 const MOST_MISHEARD_CALL_WORDS: usize = 3;
@@ -2254,11 +2371,17 @@ mod tests {
         ));
         assert!(!MAKE_FIRST.to_lowercase().contains("teach"));
         assert!(!MAKE_SIMPLER_NEXT.contains("drink water"));
-        assert!(WHO_STEP_NOTE.contains("one thing per turn"));
-        // Run 6: the name re-confirmed again and again, the face never asked.
-        assert!(WHO_STEP_NOTE.contains("read it back once at most"));
+        // The owner, 30 Nov: the read-back and the face question are one
+        // line, one yes covering both (run 6: the name re-confirmed again
+        // and again, the face never asked).
+        assert!(WHO_STEP_NOTE.contains("never a separate read-back turn"));
         assert!(WHO_STEP_NOTE.contains("call remember_my_face with that name at once"));
-        assert!(WHO_STEP_NOTE.contains("never in the same turn as the read-back"));
+        assert!(WHO_STEP_NOTE.contains("never before this line is asked"));
+        assert_eq!(
+            face_ask_named(Some("John"), None),
+            "(Say only this, nothing before or after it: \"John, can I remember your face? Then I'll know it's you. It stays on this lamp.\")"
+        );
+        assert_eq!(face_ask_named(None, None), FACE_ASK);
         assert!(!JUST_DONE_NOTE.contains("Step"));
         // Only the step number is no ask: the safety net catches it.
         assert_eq!(
@@ -2349,10 +2472,13 @@ mod tests {
             note.contains("Left after this: Call Lamp, Try a skill, Make a skill."),
             "{note}"
         );
+        // A step the lamp leads with its own prompts (run 8): answered in
+        // one short sentence, its number and its ask left to the lamp.
         assert!(
-            note.contains("one short sentence, then bring them back to this step"),
+            note.contains("answer in at most one short sentence, then stop"),
             "{note}"
         );
+        assert!(note.contains("never say the step number"), "{note}");
         assert!(
             note.contains("Never say setup or onboarding is done"),
             "{note}"

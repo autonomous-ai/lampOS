@@ -1051,17 +1051,22 @@ switch off, nothing below changes anything.
   told, the safety net's fixed re-ask is the face question
   (`walk_v2::FACE_ASK`), never "tell me what to call you" again; a model
   turn that says the name back or asks the face keeps to the step.
-  On a lamp that keeps faces (and not `LAMP_FACE_NO_ASK`), the face is
-  required (#9013): "who you are" ends done only on a face saved. The
-  model's `setup_step` done of it is refused (`walk_v2::WHO_DONE_NEEDS_FACE`)
-  and, should one reach the runner, not taken (`onboarding_report_refused`
-  with `why` `no_face_saved`); the step stays open (run 7 on lamp-9adf: a
-  save failed with no face in view, then the model's done ended it with the
-  name only). With the name told, the silence re-ask is the face question
-  too, said only while a face is in view. A face call in a turn the lamp
-  wrote itself is told to ask for their spoken yes
-  (`tools::FACE_ON_THEIR_YES`), never "faces are kept only when the person
-  asks at the lamp, in person".
+  A face print is biometric: with the switch on, the setup save is kept
+  only on the person's yes to the face question said just before
+  (`known_faces::face_consented`); a save before it is refused with
+  `known_faces::ASK_THE_FACE_FIRST`, which tells the model to ask it (run
+  8 on lamp-9adf: saved right after "My name is John"). The name read back
+  may share the face question's line, one yes covering both. On a lamp
+  that keeps faces (and not `LAMP_FACE_NO_ASK`) the face must be asked: the
+  model's `setup_step` done of "who you are" is not taken while no face is
+  saved (`onboarding_report_refused` with `why` `no_face_saved`; run 7: a
+  save failed with no face in view, then the model's done ended it with
+  the name only), unless the face question was asked and the person said
+  no, which ends it done with the name only. With the name told, the
+  silence re-ask is the face question too, said only while a face is in
+  view. A face call in a turn the lamp wrote itself is told to ask for
+  their spoken yes (`tools::FACE_ON_THEIR_YES`), never "faces are kept only
+  when the person asks at the lamp, in person".
 Another voice than the
   conversation's is not taken as the answer. The window ends when the
   walk pauses, is left or is done.
@@ -1111,6 +1116,22 @@ Another voice than the
   (any reminder or skill during "make a skill") just done (run 5, t43:
   "I'll keep that. teach me something you'd like..." inside a reminder's
   answer).
+- **Steps the lamp leads say their number once (run 8 on lamp-9adf).**
+  Where you sit, touch and how you sound are led by the lamp's own
+  prompts and evidence (`walk_v2::code_led`): the safety net never checks
+  the model's turns there, their walk note tells the model never to say
+  the step number nor ask the step itself, only to answer in one short
+  sentence, and a "Step n of N" (or "We're on step n of N, <name>:") in a
+  model turn is taken out (`walk_v2::without_step_number`), except in the
+  line the walk gave to say exactly, the step's first. Run 8 heard "Step 5
+  of 7" six times in one how you sound.
+- **Two refused makes end the walk (the owner, 30 Nov).** A fresh lamp
+  could not make either example (#9052). The second make refused while
+  "make a skill" is led ends it `failed` (`walk_v2::MOST_MAKES_REFUSED`,
+  an `onboarding_make_refused` record with `ends`), never asked again in
+  this walk; Lamp says "Sorry, I couldn't make that one right now. Let's
+  try again later." (`walk_v2::MAKE_FAILED_TWICE`), then the walk's usual
+  done line, and the app gets the walk's end as ever.
 - **A misheard call is only a try (run 5 on lamp-9adf).** While how you
   sound waits for a call, a line of at most three words that the detector
   heard the name in, its words misheard ("Hey, ma'am."), is left to the
