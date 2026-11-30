@@ -7,14 +7,16 @@
 //!   (`lamp_msgs::Installed`) on the bus when a Store app or skill install
 //!   finishes, never for an update; it is taken only from `cloud` and only
 //!   checked ([`taken`]). The line is the item's own `first_run.say`, or
-//!   "<Name> is ready." ([`lamp_msgs::Installed::line`]).
+//!   "<Name> is ready. Want to start it now?" ("try" for a skill,
+//!   [`lamp_msgs::Installed::line`]).
 //! - **At once** ([`Mode::AtOnce`]): when the install's news comes and
 //!   anyone was heard in the last minute ([`HEARD_WITHIN_US`]) or a face is
 //!   in view, Lamp says it as soon as the moment is free: within 2 s
 //!   ([`AT_ONCE_WITHIN_US`]) of the finish in a room not talking. A sensor
 //!   only helps it speak: a face is one way to be near, never a need.
 //! - **Otherwise** ([`Mode::AfterAnswer`]) it waits, and comes right after
-//!   Lamp's next answer to a person ("By the way, Gym Coach is ready."),
+//!   Lamp's next answer to a person ("By the way, Gym Coach is ready. Want to
+//!   start it now?"),
 //!   [`AFTER_ANSWER_US`] after the answer's words end with nobody starting,
 //!   the way #8812 tells task news. Only right after it: at most
 //!   [`AFTER_ANSWER_LATEST_US`] after those words. An answer longer ago (the
@@ -60,14 +62,18 @@
 //!   in another language the model says it in theirs, its chat declaring
 //!   no function (as a quoted line's), so the author's line steers no call.
 //!   On the first route, whose Live session declares its functions once,
-//!   the author's line is never put to the model: only "<Name> is ready."
-//!   ([`Waits::on_the_first_route`]), the name the item's checked `name`
-//!   ("Gym coach is ready."), never the manifest's title (Sixth's P3 on
+//!   the author's line is never put to the model: only "<Name> is ready.
+//!   Want to start it now?" ([`Waits::on_the_first_route`]), the name the
+//!   item's checked `name` ("Gym coach is ready. Want to start it now?"), never the manifest's title (Sixth's P3 on
 //!   #9027).
 //! - **Never kept for a later turn**: the second route's thread keeps a
 //!   first-run turn as a quoted line (`worker::keep_written`), so neither
 //!   its note nor the lamp's words of it reach a turn with functions
-//!   (Sixth's P2-1 on #9027).
+//!   (Sixth's P2-1 on #9027). In their place it keeps a fixed note the
+//!   lamp wrote from the item's checked `name` alone, and the lamp's
+//!   question in its own words ([`kept_for_thread`], `Thread::first_run`),
+//!   so a "yes" next starts the app with its tools or runs the skill, and
+//!   a "no" ends it (the product owner's ask, Twelve's P3-2 on #9027).
 //! - **Removed before it is told, never told**: `lamp-cloud`'s
 //!   `store/removed` (`lamp_msgs::Removed`), from `cloud` only and checked
 //!   ([`taken_removed`]), drops the item's waiting line
@@ -457,6 +463,45 @@ pub fn arrived(event: Installed, cache: Option<&TtsCache>, waits: &Mutex<Option<
 /// Whether `text` is a first-run turn's note.
 pub fn is_note(text: &str) -> bool {
     text.starts_with(OPENS)
+}
+
+/// What the second route's thread keeps of a first-run turn's note `text`
+/// in place of its own words (the product owner's ask on #9027, Twelve's
+/// P3-2): a fixed note the lamp wrote, and the lamp's question in its own
+/// words, both from the item's checked `name` alone, never the author's
+/// line, the manifest's title or the turn's note. So the person's "yes"
+/// next reaches the model with the question, and it starts the item with
+/// its tools. `None` for any other text, or a note whose item or name
+/// does not check.
+pub fn kept_for_thread(text: &str) -> Option<(String, String)> {
+    let (item, name) = text
+        .strip_prefix(OPENS)?
+        .split_once(']')?
+        .0
+        .split_once(' ')?;
+    let name_ok = !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !name_ok {
+        return None;
+    }
+    let how = match item {
+        lamp_msgs::installed::APP => {
+            format!("the app {name}, with its own start function or start_app")
+        }
+        lamp_msgs::installed::SKILL => {
+            format!("the skill {name}, run with its own function or use_skill")
+        }
+        _ => return None,
+    };
+    let called = spoken_name(name);
+    let note = format!(
+        "You just told the owner {called} was installed and asked whether to start it now. A yes, sure or ok starts it: {how}. A no or not now ends it; let it be."
+    );
+    let line = capitalized(&lamp_msgs::installed::ready_line(item, &called));
+    Some((note, line))
 }
 
 /// The installs waiting, oldest first.

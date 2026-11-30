@@ -17548,8 +17548,11 @@ fn probe_targets(config: &crate::second_config::SecondConfig) -> Vec<String> {
 /// its functions, never carries the partner's words (the reviewer-lead on
 /// #2675). Nor is an installed item's first-run turn (Sixth's P2-1 on
 /// #9027): its note and the lamp's words of it are the app author's line,
-/// so it is kept as a quoted line is. A fixed note in its place would still
-/// leave the lamp's words, the author's line, as the exchange's answer.
+/// so it is kept as a quoted line is, and in its place a fixed note the
+/// lamp wrote and its own question, from the item's checked name alone
+/// (`install_told::kept_for_thread`, `Thread::first_run`), so the person's
+/// "yes" next is told what it answers (the product owner's ask, Twelve's
+/// P3-2 on #9027).
 fn keep_written(thread: &mut crate::thread::Thread, command: &ProviderInput, scopes_context: bool) {
     match command {
         ProviderInput::Written {
@@ -17558,7 +17561,10 @@ fn keep_written(thread: &mut crate::thread::Thread, command: &ProviderInput, sco
             ..
         } => thread.quoted(*request),
         ProviderInput::Written { request, text, .. } if crate::install_told::is_note(text) => {
-            thread.quoted(*request)
+            match crate::install_told::kept_for_thread(text) {
+                Some((note, words)) => thread.first_run(*request, note, words),
+                None => thread.quoted(*request),
+            }
         }
         // A written request is admitted as the room's.
         ProviderInput::Written { request, text, .. } if scopes_context => {
