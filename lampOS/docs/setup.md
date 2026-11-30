@@ -440,8 +440,11 @@ lamp-setup reset-now`). That unit, in this order:
    Reviewer-four's P2 on #8671; the dry run still lists it as `truncate`).
    Either way the reset goes on, so a stray log never leaves the person's data half wiped. In the tests that run the reset
    through the program, `LAMP_SETUP_RESET_ROOT` (`reset::ROOT_ENV`) is
-   where these two steps find `/`, so no test reaches the host's own
-   `/var/log` or `/var/lib/lampos-agents`; it is never set on a lamp;
+   where every code step that removes files finds `/` (Hermes's and
+   OpenClaw's folders with OpenClaw's staged trees, the engines' homes, the
+   logs, the Store apps, the skills put on from a package and `/run`'s
+   folders; Reviewer-four's P2 on #8671), so no test reaches the host's own
+   files; it is never set on a lamp;
 5. it removes the journal, syncs, and **starts setup again in place, with no
    reboot** (#4500), on a product lamp: one whose stop is `systemctl stop
    lampos.target` and which has `lamp-setup.service`. It runs `systemctl
