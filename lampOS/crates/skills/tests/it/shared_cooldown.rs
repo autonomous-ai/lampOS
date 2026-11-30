@@ -5,7 +5,7 @@
 //! restart as a trigger's own cooldown is (`docs/skills.md`,
 //! `shared_cooldown`).
 use lamp_skills::{Engine, holds, load};
-use std::{fs, path::Path};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 const S: u64 = 1_000_000;
 const BOOT: &str = "boot-a";
@@ -207,4 +207,118 @@ fn the_shared_cooldown_is_bounded() {
     .unwrap();
     let why = load(&folder).unwrap_err();
     assert!(why.contains("shared_cooldown"), "{why}");
+}
+
+/// 08:00 UTC on 1 Jan 2026, at the engine's clock's zero.
+const MORNING_MS: u64 = 1_767_225_600_000 + 8 * 3_600_000;
+
+/// How a run's line ends: heard, or let go unheard by the voice
+/// (`Engine::unsaid`) or as an unsent write (`Engine::unwritten`).
+#[derive(Clone, Copy, PartialEq)]
+enum Ends {
+    Heard,
+    Unsaid,
+    Unwritten,
+}
+
+/// Three triggers under a 30-minute `shared_cooldown`: `morning`, the
+/// day's first neck line before noon, said in place of `neck`'s
+/// (`instead_of`), then `neck` and `trunk`. The neck at 30 s, the trunk
+/// from 60 s on, with the morning line ending as `ends`: each run's second
+/// and trigger.
+fn morning_instead_of_neck(ends: Ends) -> Vec<(u64, &'static str)> {
+    let dir = tempfile::tempdir().unwrap();
+    // The daily journal keeps to a private folder.
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let folder = dir.path().join("regions");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        "---\nname: regions\ndescription: A test.\n---\n",
+    )
+    .unwrap();
+    let trigger = |name: &str, equals: &str, more: &str| {
+        format!(
+            "[[trigger]]\nname = \"{name}\"\ntopic = \"humans/posture\"\nfield = \"region\"\n\
+             equals = \"{equals}\"\ngap = \"2m\"\ncooldown = \"1m\"\n{more}\n"
+        )
+    };
+    fs::write(
+        folder.join("skill.toml"),
+        format!(
+            "{SHARED}\n{}{}{}\
+             [permissions]\ntopics = [\"humans/posture\"]\nlight = true\nspeak = true\n\n\
+             [stop]\ntool = \"regions_stop\"\ngroup = \"regions\"\nabout = \"Stop the regions.\"\n\n\
+             [ask]\npolicy = \"nudge\"\n\n\
+             [[do]]\non = \"morning\"\nsay = {{ note = \"Say good morning and mind the neck.\", expires = \"60s\" }}\n\n\
+             [[do]]\non = \"neck\"\nlight = {{ colour = \"warm\", for = \"5s\" }}\n\n\
+             [[do]]\non = \"trunk\"\nlight = {{ colour = \"warm\", for = \"5s\" }}\n",
+            trigger(
+                "morning",
+                "neck",
+                "during = { from = \"05:00\", to = \"12:00\" }\nonce_per_day = true\ninstead_of = \"neck\"\n"
+            ),
+            trigger("neck", "neck", ""),
+            trigger("trunk", "trunk", ""),
+        ),
+    )
+    .unwrap();
+    let skill = load(&folder).unwrap();
+    let mut engine = Engine::new(vec![skill], true)
+        .with_daily_journal(crate::journal(dir.path().join("daily.json")));
+    let mut ran = Vec::new();
+    for second in (30..=1_800).step_by(30) {
+        // Told the time at each message, as a lamp's clock is kept.
+        engine.clock(0, second * S, MORNING_MS + second * 1_000);
+        let region = if second < 60 { "neck" } else { "trunk" };
+        let text = format!(r#"{{"window_s":300,"bad_share":1.0,"region":"{region}"}}"#);
+        for run in engine.observe("humans/posture", second * S, text.as_bytes(), None) {
+            if run.calls.is_empty() {
+                continue;
+            }
+            let name = match run.from {
+                Some((0, _)) => "morning",
+                Some((1, _)) => "neck",
+                Some((2, _)) => "trunk",
+                other => panic!("a run from {other:?}"),
+            };
+            ran.push((second, name));
+            if name == "morning" {
+                match ends {
+                    Ends::Heard => {}
+                    Ends::Unsaid => assert_eq!(engine.unsaid(&run.skill, second * S), None),
+                    Ends::Unwritten => assert!(engine.unwritten(&run.skill)),
+                }
+            }
+        }
+        engine.keep_holds(second * S);
+    }
+    ran
+}
+
+/// A morning line said in place of another trigger's (`instead_of`) and
+/// never heard (`Engine::unsaid`) gives the shared cooldown back: the mark
+/// it left on the trigger it replaced is no run of that trigger's, so an
+/// unrelated trigger runs 30 s later (Reviewer-four on #9061).
+#[test]
+fn an_unsaid_instead_of_run_gives_the_shared_cooldown_back() {
+    assert_eq!(
+        morning_instead_of_neck(Ends::Unsaid),
+        [(30, "morning"), (60, "trunk")]
+    );
+}
+
+/// As above, given back as an unsent write (`Engine::unwritten`).
+#[test]
+fn an_unwritten_instead_of_run_gives_the_shared_cooldown_back() {
+    assert_eq!(
+        morning_instead_of_neck(Ends::Unwritten),
+        [(30, "morning"), (60, "trunk")]
+    );
+}
+
+/// Heard, the morning line holds every trigger the 30 minutes.
+#[test]
+fn a_heard_instead_of_run_holds_the_shared_cooldown() {
+    assert_eq!(morning_instead_of_neck(Ends::Heard), [(30, "morning")]);
 }

@@ -7386,7 +7386,11 @@ khoảng đó; `cooldown` riêng của mỗi trigger vẫn áp dụng. Nó đư�
 chạy cuối của chính các trigger, nên được đếm như cooldown (từ một lần chạy
 bắt đầu, hoặc được hỏi Policy), được trả lại cùng một câu không ai nghe thấy
 ở nơi cooldown được trả lại (`Engine::unsaid` trong một `[stop] group`, không
-sớm hơn `UNHEARD_RETRY_US` sau lần thử), và được giữ qua một lần khởi động
+sớm hơn `UNHEARD_RETRY_US` sau lần thử, hoặc như một lần ghi chưa gửi,
+`Engine::unwritten`; dấu `instead_of` mà một lần chạy hằng ngày để lại trên
+trigger nó thay chỉ được tính khi lần chạy đó còn được tính, và không còn
+được tính khi lần chạy được trả lại, Reviewer-four trên #9061: cooldown
+riêng của trigger đó vẫn giữ dấu như trước), và được giữ qua một lần khởi động
 lại ở nơi cooldown của trigger được giữ: cạnh lần giữ đã lưu của nó. Bị giữ
 lại thì cơ hội bị bỏ như của cooldown (nhật ký: `in its shared cooldown, N
 left`). Chỉ trong một kỹ năng có trigger, không phải trigger `each`; được

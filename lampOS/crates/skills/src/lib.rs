@@ -7306,6 +7306,15 @@ struct Watch {
     /// said at the message its `wait` ran out: said once a wait.
     wait_dropped: Option<u64>,
     ran_us: Option<u64>,
+    /// `ran_us` was set by a daily trigger that ran in its place
+    /// (`instead_of`, #5207): when, and what `ran_us` was before.
+    instead_us: Option<(u64, Option<u64>)>,
+    /// The daily run that set [`Watch::instead_us`] was given back
+    /// ([`Engine::give_back`]): the mark still begins this trigger's own
+    /// cooldown, as before, but no longer holds the skill's
+    /// `shared_cooldown`, which reads `ran_us` as it was before the mark
+    /// (Reviewer-four on #9061).
+    instead_given_back: bool,
     /// With a rearm line: a chance was had, and the field has not stayed
     /// past the line long enough since.
     disarmed: bool,
@@ -7338,6 +7347,18 @@ struct Watch {
     /// held until the trigger ends ends once that lasts as long as a
     /// silence would end it ([`Engine::tick`]).
     unknown_us: Option<u64>,
+}
+
+impl Watch {
+    /// When the trigger last ran for the skill's `shared_cooldown`:
+    /// `ran_us`, unless that is an `instead_of` mark whose daily run was
+    /// given back ([`Watch::instead_given_back`]), then what it was before.
+    fn shared_ran_us(&self) -> Option<u64> {
+        match self.instead_us {
+            Some((at, before)) if self.instead_given_back && self.ran_us == Some(at) => before,
+            _ => self.ran_us,
+        }
+    }
 }
 
 /// Whether a trigger's hold is kept across a short restart ([`holds`]): a
@@ -9300,6 +9321,25 @@ impl Engine {
                 watch.unwritten = spend;
             }
         }
+        // The mark its `instead_of` left on the trigger it ran in place of
+        // no longer holds the skill's `shared_cooldown` (Reviewer-four on
+        // #9061); that trigger's own cooldown keeps it, as before.
+        if let Some(known) = self.skills.iter().find(|known| known.name == skill)
+            && let Some(other) = known
+                .triggers
+                .get(spent.index)
+                .and_then(|trigger| trigger.instead_of.as_ref())
+            && let Some(at) = known
+                .triggers
+                .iter()
+                .position(|named| named.name.as_ref() == Some(other))
+            && let Some(watch) = self.watches.get_mut(&(skill.to_owned(), at))
+            && watch
+                .instead_us
+                .is_some_and(|(marked, _)| marked == spent.at_us)
+        {
+            watch.instead_given_back = true;
+        }
         match spent.day {
             Some(day) => self.day_runs.insert(skill.to_owned(), day),
             None => self.day_runs.remove(skill),
@@ -10361,10 +10401,10 @@ impl Engine {
                         .iter()
                         .position(|named| named.name.as_ref() == Some(other))
                 {
-                    self.watches
-                        .entry((skill.name.clone(), at))
-                        .or_default()
-                        .ran_us = Some(now_us);
+                    let watch = self.watches.entry((skill.name.clone(), at)).or_default();
+                    watch.instead_us = Some((now_us, watch.ran_us));
+                    watch.instead_given_back = false;
+                    watch.ran_us = Some(now_us);
                 }
                 if trigger.topic != topic
                     || quiet_press
@@ -10404,14 +10444,16 @@ impl Engine {
                 // Nov): the last run of any of its triggers, read from their
                 // watches as each one's own cooldown is, so a run given back
                 // ([`Engine::give_back`]) or kept across a restart beside its
-                // hold counts as its own does.
+                // hold counts as its own does. A trigger's `instead_of` mark
+                // counts while the daily run that left it does: given back,
+                // it holds none of them (Reviewer-four on #9061).
                 let shared_ran = (skill.shared_cooldown_us > 0)
                     .then(|| {
                         (0..skill.triggers.len())
                             .filter_map(|at| {
                                 self.watches
                                     .get(&(skill.name.clone(), at))
-                                    .and_then(|watch| watch.ran_us)
+                                    .and_then(Watch::shared_ran_us)
                             })
                             .max()
                     })
