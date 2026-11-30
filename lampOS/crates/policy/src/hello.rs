@@ -212,6 +212,11 @@ pub enum Hold {
     GreetedPerson,
     /// A rule the people at the lamp kept holds it (`--rules`).
     KeptRule,
+    /// The person's nudge budget is spent (the moment question, #9152).
+    Budget,
+    /// The person's quiet hours or a focus window (the moment question,
+    /// #9152).
+    Goal,
 }
 
 impl Hold {
@@ -221,6 +226,8 @@ impl Hold {
             Self::GreetedRecently => "greeted_recently",
             Self::GreetedPerson => "greeted_person",
             Self::KeptRule => "kept_rule",
+            Self::Budget => "nudge_budget",
+            Self::Goal => "goal",
         }
     }
 }
@@ -631,6 +638,14 @@ impl Hello {
             moment.rules(rules.clone());
         }
         self.rules.set(rules);
+    }
+
+    /// The person's goals, newest (`goals/state`, #9152): the moment
+    /// question beside it obeys them.
+    pub fn goals(&mut self, goals: lamp_msgs::Goals) {
+        if let Some(moment) = self.moment.as_mut() {
+            moment.goals(goals);
+        }
     }
 
     /// Whether it answers add-ons' says ([`Options::addons`]).
@@ -1148,6 +1163,8 @@ impl Hello {
                 Hold::GreetedRecently => self.totals.held_recent += 1,
                 Hold::GreetedPerson => self.totals.held_person += 1,
                 Hold::KeptRule => self.totals.held_rule += 1,
+                // The moment question's own holds; a hello never has them.
+                Hold::Budget | Hold::Goal => {}
             }
             return Some(self.decide(
                 (context, person),
@@ -1403,7 +1420,8 @@ impl Hello {
             Some(Hold::GreetedRecently) => self.totals.held_recent += 1,
             Some(Hold::GreetedPerson) => self.totals.held_person += 1,
             Some(Hold::KeptRule) => self.totals.held_rule += 1,
-            None => {}
+            // The moment question's own holds; a hello never has them.
+            Some(Hold::Budget | Hold::Goal) | None => {}
         }
         let guard = held.or(late);
         if guard.is_some() {
