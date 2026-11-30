@@ -30,8 +30,12 @@ impl Test {
         let (transport, worker) = transport::test_pair(&directory.join("claim")).unwrap();
         let parent = Reminders {
             transport,
+            availability: availability::Mailbox::available_for_test(),
+            owed: None,
+            owed_key_told: None,
             offer: None,
             active: None,
+            closed_active: None,
             unadmitted: None,
             sent: false,
             failed: false,
@@ -86,6 +90,7 @@ impl Drop for Test {
 }
 fn offer() -> Offer {
     Offer {
+        closed_output: false,
         token: PreparedToken {
             key: DeliveryKey {
                 store_id: "0123456789abcdef0123456789abcdef".into(),
@@ -104,10 +109,52 @@ fn offer() -> Offer {
         observed_at_us: AT,
         expires_at_us: AT + LEASE_US,
         also: Vec::new(),
+        due_local: Vec::new(),
         again: false,
         timer: false,
         rung_offline: false,
     }
+}
+
+#[test]
+fn muted_one_off_observation_owes_health_but_grants_no_speech() {
+    let mut test = Test::new();
+    test.parent
+        .availability(Availability::Unknown, Some(Muted::Software), AT);
+    test.send(
+        FromWorker::Owed {
+            key: offer().token.key,
+            observed_at_us: AT,
+            expires_at_us: AT + LEASE_US,
+        },
+        AT,
+    );
+    assert!(test.parent.offer(AT).is_none());
+    assert_eq!(test.parent.owed_while_muted(AT), Some(true));
+    assert_eq!(test.parent.owed_while_muted(AT + 1), Some(false));
+    test.send(FromWorker::Idle {}, AT + 2);
+    assert_eq!(
+        test.parent.owed_while_muted(AT + 2),
+        None,
+        "the child withdrew the owed observation before its lease expired"
+    );
+    assert_eq!(test.parent.owed_while_muted(AT + LEASE_US), None);
+    assert!(!matches!(test.command(), Some(ToWorker::Complete { .. })));
+}
+
+#[test]
+fn unknown_presence_blocks_new_admission_but_does_not_revoke_an_owned_reminder() {
+    let mut test = Test::new();
+    let first = offer();
+    test.offer(first.clone(), AT);
+    let (owner, privacy) = owner(1);
+    let _receipt = test.parent.admitted(first, owner, privacy, 1);
+    test.parent
+        .availability(Availability::Unknown, None, AT + 10);
+    assert!(test.parent.active_valid(owner, AT + 10));
+    assert!(test.parent.offer(AT + 10).is_none());
+    test.parent.availability(Availability::Away, None, AT + 20);
+    assert!(!test.parent.active_valid(owner, AT + 20));
 }
 
 /// #7642: an offer from a build before `timer` is a reminder's, and a
@@ -726,11 +773,33 @@ fn disabled_switch_never_opens_the_requested_ledger_or_consumer() {
 #[ignore = "host-only parent polling measurement; run alone with --ignored --exact --nocapture"]
 fn parent_poll_cost() {
     use serde_json::json;
-    fn measure(test: &mut Test) -> u64 {
+    fn measure(test: &mut Test, mode: &str, sample: u64) -> u64 {
+        let availability = mode.starts_with("availability_");
+        let now = if availability {
+            AT + sample * 250_000
+        } else {
+            AT
+        };
         let start = Instant::now();
-        test.parent.poll(AT);
+        if availability {
+            test.parent
+                .availability(Availability::Unknown, Some(Muted::Slide), now);
+        }
+        test.parent.poll(now);
         let nanos = start.elapsed().as_nanos().try_into().unwrap();
         assert!(!test.parent.failed);
+        if mode == "availability_replies" {
+            let Some(ToWorker::Availability { observation }) = test.command() else {
+                panic!("availability command must reach the cooperative child")
+            };
+            assert!(
+                test.worker
+                    .send(&FromWorker::AvailabilityKept {
+                        sequence: observation.sequence,
+                    })
+                    .unwrap()
+            );
+        }
         nanos
     }
     fn fill_offers(test: &mut Test) {
@@ -747,6 +816,8 @@ fn parent_poll_cost() {
         "idle",
         "incoming_offers_full",
         "outgoing_full_completion_waiting",
+        "availability_replies",
+        "availability_withheld",
     ] {
         let mut test = Test::new();
         if mode == "incoming_offers_full" {
@@ -775,13 +846,13 @@ fn parent_poll_cost() {
             }
             assert!(full);
         }
-        let first_ns = measure(&mut test);
+        let first_ns = measure(&mut test, mode, 0);
         let mut warm_ns = Vec::with_capacity(100);
-        for _ in 0..100 {
+        for sample in 1..=100 {
             if mode == "incoming_offers_full" {
                 fill_offers(&mut test);
             }
-            warm_ns.push(measure(&mut test));
+            warm_ns.push(measure(&mut test, mode, sample));
         }
         if mode == "outgoing_full_completion_waiting" {
             assert!(
@@ -800,14 +871,13 @@ fn parent_poll_cost() {
         "{}",
         json!({"measurement":"schedule_parent_poll","os":std::env::consts::OS,
         "arch":std::env::consts::ARCH,"samples_per_case":101,"cooperative_target_us":POLL_TARGET_US,
-        "boundary":"Instant immediately before Reminders::poll through return, including bounded datagram receive, JSON decoding, state checks and settlement encode/send. Idle and incoming first samples include claim receive; outgoing setup has already received it. Peer filling is outside timing. No child process, file/lock opening, Schedule I/O, ledger commit, provider, coordinator iteration, audio or device in the measured interval. Debug test binary; no hard deadline assertion.",
+        "boundary":"Instant immediately before Reminders::poll through return, including bounded datagram receive, JSON decoding, state checks and settlement encode/send. The availability cases also include the preceding availability observation and mailbox update; replies supplies acknowledgements, withheld never reads or acknowledges commands. Idle, incoming and availability first samples include claim receive; outgoing setup has already received it. Peer filling/acknowledgement is outside timing. No child process, file/lock opening, Schedule I/O, ledger commit, provider, coordinator iteration, audio or device in the measured interval. Debug test binary; no hard deadline assertion.",
         "cases":report})
     );
 }
 
-/// The first builder, 2026-10-16: a reminder due an hour ago or more is
-/// said only when someone is at the lamp, never into an empty room; one due
-/// less long ago, or not late, begins as before.
+/// All reminders now need someone at the lamp (#9067), including the older
+/// overdue case and an occurrence due just now. Unknown is not presence.
 #[test]
 fn an_overdue_reminder_begins_only_with_someone_at_the_lamp() {
     let late = |late: bool, late_by_ms: Option<u64>| Offer {
@@ -829,7 +899,8 @@ fn an_overdue_reminder_begins_only_with_someone_at_the_lamp() {
     }
     for begins in [late(false, Some(0)), late(true, Some(59 * 60_000))] {
         assert!(!begins.overdue());
-        assert!(begins.may_begin(false));
+        assert!(!begins.may_begin(false));
+        assert!(begins.may_begin(true));
     }
     assert!(late(true, Some(super::OVERDUE_MS)).overdue());
 }
@@ -861,7 +932,10 @@ fn someone_is_here_for_two_minutes_after_speech_and_the_wait_is_said_once() {
         late_by_ms: Some(0),
         ..offer()
     };
-    assert!(wait.may_begin(&on_time, false), "an on-time one begins");
+    assert!(
+        !wait.may_begin(&on_time, false),
+        "an on-time one waits for a person too"
+    );
 }
 
 /// 29e7, 2 Nov: a late one waits for a pause in the talk, three minutes at
@@ -932,4 +1006,100 @@ fn the_voice_start_clears_the_clips_with_schedule_speech_off() {
     // No folder: nothing to clear, and no error.
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(clear_clips_without_speech(None, &clips), 0);
+}
+
+fn closed_parent_offer() -> (Test, Offer) {
+    let mut test = Test::new();
+    test.parent.availability = availability::Mailbox::default();
+    test.parent.availability_closed(true, AT);
+    // This first child packet actually transfers and acquires the claim fd.
+    test.send(FromWorker::Idle {}, AT);
+    assert!(test.parent.transport.claim_held());
+    let Some(ToWorker::Availability { observation }) = test.command() else {
+        panic!("closed availability")
+    };
+    assert_eq!(observation.presence, Availability::Unknown);
+    assert!(observation.closed_output);
+    test.send(
+        FromWorker::AvailabilityKept {
+            sequence: observation.sequence,
+        },
+        AT,
+    );
+    let closed = Offer {
+        closed_output: true,
+        ..offer()
+    };
+    test.offer(closed.clone(), AT);
+    assert!(test.parent.offer(AT).is_none());
+    assert_eq!(test.parent.closed_offer(AT).unwrap().token, closed.token);
+    (test, closed)
+}
+
+#[test]
+fn closed_offer_uses_real_claim_and_ipc_and_settles_only_the_whole_exact_receipt() {
+    let _clock =
+        crate::scenario_clock::Scope::enter_at(std::time::Duration::from_secs(5), AT).unwrap();
+    let (mut test, closed) = closed_parent_offer();
+    let id = ScheduledOutputId::new(BootId::new([7; 16]).unwrap(), 9).unwrap();
+    let wrong_id = ScheduledOutputId::new(BootId::new([7; 16]).unwrap(), 10).unwrap();
+    let mut mismatched = closed.clone();
+    mismatched.text = "Different words".into();
+    assert!(test.parent.admitted_closed(mismatched, id).is_err());
+    let mut receipt = test.parent.admitted_closed(closed.clone(), id).unwrap();
+    assert!(test.parent.closed_active_valid(id, AT));
+    assert!(!test.parent.closed_active_valid(wrong_id, AT));
+    assert!(test.parent.offer(AT).is_none());
+    assert!(!receipt.completed([8; 32], 24_000, 23_999, 0, 24_000));
+    assert!(!receipt.completed([8; 32], 24_000, 24_000, 0, 23_999));
+    test.parent.poll(AT);
+    assert!(test.command().is_none());
+    assert!(receipt.completed([8; 32], 24_000, 24_000, 0, 24_000));
+    test.parent.poll(AT);
+    assert!(
+        test.command().is_none(),
+        "receipt retained until the output fence"
+    );
+    drop(receipt);
+    test.parent.poll(AT);
+    let Some(ToWorker::CompleteClosed { token, proof }) = test.command() else {
+        panic!("whole output settlement")
+    };
+    assert_eq!(token, closed.token);
+    assert_eq!(proof.output_boot, id.boot().bytes());
+    assert_eq!(proof.output_sequence, id.sequence());
+    assert_eq!(proof.manifest, [8; 32]);
+    assert_eq!(proof.accepted_frames, 24_000);
+    assert_eq!(proof.final_frame, 24_000);
+    assert!(test.parent.said_at_us.is_none());
+    assert!(!test.parent.notice_owed);
+    test.send(FromWorker::Settled { token }, AT);
+    assert!(test.parent.closed_active.is_none());
+    assert!(test.parent.offer(AT).is_none());
+}
+
+#[test]
+fn incomplete_closed_receipt_sends_hold_and_never_creates_open_replay_or_followup() {
+    let _clock =
+        crate::scenario_clock::Scope::enter_at(std::time::Duration::from_secs(5), AT).unwrap();
+    let (mut test, closed) = closed_parent_offer();
+    let id = ScheduledOutputId::new(BootId::new([7; 16]).unwrap(), 9).unwrap();
+    let mut receipt = test.parent.admitted_closed(closed.clone(), id).unwrap();
+    assert!(!receipt.completed([8; 32], 24_000, 1_000, 0, 1_000));
+    receipt.invalidate();
+    drop(receipt);
+    test.parent.poll(AT);
+    let Some(ToWorker::HoldClosed { token }) = test.command() else {
+        panic!("hold exact occurrence")
+    };
+    assert_eq!(token, closed.token);
+    test.send(FromWorker::Settled { token }, AT);
+    test.parent.availability_closed(false, AT + 1);
+    test.parent
+        .availability(Availability::Available, None, AT + 1);
+    test.parent.poll(AT + 1);
+    assert!(test.parent.closed_offer(AT + 1).is_none());
+    assert!(test.parent.offer(AT + 1).is_none());
+    assert!(test.parent.said_at_us.is_none());
+    assert!(!test.parent.notice_owed);
 }

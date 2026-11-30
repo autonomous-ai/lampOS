@@ -49,10 +49,55 @@ const UPCOMING_WALK_EVERY_US: u64 = 1_000_000;
 /// What of a tick's budget joining late ones leaves the offer (29e7).
 const JOIN_SPARE: Duration = Duration::from_millis(100);
 
+mod missed;
+
+/// A timestamp already validated by Schedule's deadline parser in this child.
+/// Parent validation is deliberately only bounded text/shape validation.
+pub(super) fn valid_due_local(local: &str) -> bool {
+    let bytes = local.as_bytes();
+    (20..=40).contains(&bytes.len())
+        && bytes.is_ascii()
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && bytes.get(10) == Some(&b'T')
+        && bytes.get(13) == Some(&b':')
+        && bytes.get(16) == Some(&b':')
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || b"-+:TZ.".contains(byte))
+        && (bytes.last() == Some(&b'Z')
+            || bytes[19..].contains(&b'+')
+            || bytes[19..].contains(&b'-'))
+}
+
+fn due_local(item: &Value) -> Option<String> {
+    if !item.get("repeat")?.is_null() || item["late_by_ms"].as_u64()? <= 2 * 3_600_000 {
+        return None;
+    }
+    let local = item["local"].as_str()?;
+    let deadline = lamp_schedule::time::Deadline {
+        unix_ms: item["due_unix_ms"].as_i64()?,
+        local: local.to_owned(),
+        elapsed: None,
+        repeat: None,
+    };
+    deadline.check().ok()?;
+    let (stamp, _) = local.strip_suffix(']')?.rsplit_once('[')?;
+    valid_due_local(stamp).then(|| stamp.to_owned())
+}
+
+fn compact_due_local(times: Vec<Option<String>>) -> Vec<Option<String>> {
+    if times.iter().any(Option::is_some) {
+        times
+    } else {
+        Vec::new()
+    }
+}
+
 fn invalid(message: impl std::fmt::Display) -> io::Error {
     io::Error::other(message.to_string())
 }
-/// One tick's socket budget. It also spans the ledger's durable writes
+/// One phase's socket budget. It also spans the ledger's durable writes
 /// between exchanges, so a slow disk spends it (lampOS#935). A stepped test
 /// scenario spends no logical time inside one tick, so there the budget cannot
 /// run out, and the scope's host watchdog bounds the real waits instead.
@@ -265,9 +310,65 @@ impl Journal {
     }
 }
 
+fn closed_claim(token: &PreparedToken) -> lamp_schedule::protocol::ClosedClaim {
+    lamp_schedule::protocol::ClosedClaim {
+        consumer_session: token.correlation.consumer_session.clone(),
+        sequence: token.correlation.sequence,
+        attempt: token.attempt,
+    }
+}
+
+fn ensure_closed_claim(
+    socket: &Path,
+    pending: &PendingEvidence,
+    token: &PreparedToken,
+    deadline: Instant,
+) -> io::Result<()> {
+    let claim = closed_claim(token);
+    if !pending.explicit() || pending.key() != &token.key {
+        return Err(invalid("closed reservation has no exact explicit request"));
+    }
+    if let Some(kept) = pending.closed_claim() {
+        return if kept == &claim {
+            Ok(())
+        } else {
+            Err(invalid("closed reservation belongs to another attempt"))
+        };
+    }
+    let request = Request::ClaimClosed {
+        guard: lamp_schedule::protocol::Guard {
+            store_id: token.key.store_id.clone(),
+            revision: pending.revision(),
+            request_id: format!("closed-{}-{}", token.correlation.sequence, token.attempt),
+        },
+        id: token.key.id,
+        delivery: token.key.delivery,
+        set_request: pending.request_id().to_owned(),
+        claim: claim.clone(),
+    };
+    let reply = exchange(socket, &request, deadline)?;
+    if reply["ok"] != true
+        || reply["reserved"] != true
+        || reply["id"].as_u64() != Some(token.key.id)
+        || reply["delivery"].as_u64() != Some(token.key.delivery)
+        || reply["store_id"].as_str() != Some(token.key.store_id.as_str())
+        || reply["revision"].as_u64() != pending.revision().checked_add(1)
+        || serde_json::from_value::<lamp_schedule::protocol::ClosedClaim>(reply["claim"].clone())
+            .ok()
+            .as_ref()
+            != Some(&claim)
+    {
+        return Err(invalid(
+            "closed reservation was not confirmed; no output may begin",
+        ));
+    }
+    Ok(())
+}
+
 struct Consumer<P: Persistence> {
     journal: Journal,
     ledger: DeliveryLedger<P>,
+    missed: missed::Missed,
     session: String,
     sequence: u64,
     current: Option<Offer>,
@@ -334,10 +435,15 @@ struct UpcomingWalk {
     wanted: Option<crate::ring_clips::Wanted>,
 }
 impl<P: Persistence> Consumer<P> {
+    #[cfg(test)]
     fn new(ledger: DeliveryLedger<P>, session: String) -> Self {
+        Self::with_missed(ledger, session, missed::Missed::for_test())
+    }
+    fn with_missed(ledger: DeliveryLedger<P>, session: String, missed: missed::Missed) -> Self {
         Self {
             journal: Journal::default(),
             ledger,
+            missed,
             session,
             sequence: 0,
             current: None,
@@ -515,6 +621,13 @@ impl<P: Persistence> Consumer<P> {
         })
     }
     fn push(&mut self, message: FromWorker) -> io::Result<()> {
+        if matches!(message, FromWorker::Owed { .. }) {
+            self.outgoing
+                .retain(|old| !matches!(old, FromWorker::Owed { .. }));
+            if self.outgoing.len() >= QUEUE {
+                return Ok(());
+            }
+        }
         // A newer lease may replace a queued older lease, never a settlement.
         if matches!(message, FromWorker::Offer { .. }) {
             self.outgoing
@@ -548,7 +661,13 @@ impl<P: Persistence> Consumer<P> {
     }
     fn command(&mut self, command: ToWorker, now: u64) -> io::Result<()> {
         let token = match &command {
-            ToWorker::Complete { token, .. }
+            ToWorker::Availability { observation } => {
+                self.missed.observe(observation.clone())?;
+                return self.push(super::availability::kept(observation.sequence));
+            }
+            ToWorker::CompleteClosed { token, .. }
+            | ToWorker::HoldClosed { token }
+            | ToWorker::Complete { token, .. }
             | ToWorker::Retire { token, .. }
             | ToWorker::Abandon { token, .. }
             | ToWorker::RungOffline { token } => token,
@@ -581,8 +700,36 @@ impl<P: Persistence> Consumer<P> {
         self.last_cut = std::iter::once(token.clone())
             .chain(joined.iter().map(|joined| joined.token.clone()))
             .collect();
+        let closed = self
+            .current
+            .as_ref()
+            .is_some_and(|offer| offer.closed_output);
         match command {
-            ToWorker::Complete { proof, .. } => {
+            ToWorker::CompleteClosed { proof, .. } if closed && joined.is_empty() => {
+                self.ledger
+                    .complete_closed(&token, &proof)
+                    .map_err(invalid)?;
+                self.journal.item(
+                    &token.key,
+                    "requested tone and line completed; durable Ack owed",
+                );
+            }
+            ToWorker::HoldClosed { .. } if closed => {
+                self.journal.item(
+                    &token.key,
+                    "closed output held; no completion and no replay",
+                );
+            }
+            ToWorker::Retire { .. } | ToWorker::Abandon { .. } if closed => {
+                self.journal.item(
+                    &token.key,
+                    "closed output interrupted; occurrence stays reserved",
+                );
+            }
+            ToWorker::CompleteClosed { .. } | ToWorker::HoldClosed { .. } => {
+                return Err(invalid("closed settlement has no closed output attempt"));
+            }
+            ToWorker::Complete { proof, .. } if !closed => {
                 self.ledger.complete(&token, &proof).map_err(invalid)?;
                 self.journal.item(
                     &token.key,
@@ -640,20 +787,30 @@ impl<P: Persistence> Consumer<P> {
                 }
                 self.abandoned(token.clone(), no_audio, stopped);
             }
-            ToWorker::RungOffline { .. } => {
+            ToWorker::RungOffline { .. } if !closed => {
                 for joined in joined {
                     self.rung_offline(joined.token);
                 }
                 self.rung_offline(token.clone());
             }
-            ToWorker::Noticed {} | ToWorker::RingStopped { .. } | ToWorker::LinkBack {} => {
+            ToWorker::Complete { .. } | ToWorker::RungOffline { .. } => {
+                return Err(invalid("closed output requires its own whole-line proof"));
+            }
+            ToWorker::Noticed {}
+            | ToWorker::RingStopped { .. }
+            | ToWorker::LinkBack {}
+            | ToWorker::Availability { .. } => {
                 unreachable!("answered above")
             }
         }
         self.current = None;
         self.outgoing
             .retain(|old| !matches!(old, FromWorker::Offer { .. } | FromWorker::Withdraw { .. }));
-        self.next_offer_us = now.saturating_add(PACE_US);
+        self.next_offer_us = if self.missed.available(now) {
+            now.saturating_add(PACE_US)
+        } else {
+            now
+        };
         self.push(FromWorker::Settled { token })
     }
     /// The voice gave `token`'s attempt up with nothing proven: its reply
@@ -804,9 +961,12 @@ impl<P: Persistence> Consumer<P> {
     /// again is worse.
     fn retire_earlier_voices(&mut self) -> io::Result<()> {
         for view in self.ledger.entries().map_err(invalid)? {
+            let completed = view.has_completion();
             let token = view.prepared;
-            if view.completion.is_some()
+            if completed
+                || view.closed_reserved
                 || view.resolution.is_some()
+                || self.missed.contains(&token.key)
                 || token.correlation.consumer_session == self.session
             {
                 continue;
@@ -858,6 +1018,34 @@ impl<P: Persistence> Consumer<P> {
             return Err(invalid("Schedule store/revision changed before offer"));
         }
         let item = &value["item"];
+        let closed_output = self.current.as_ref().map_or_else(
+            || !self.missed.available(now) && self.missed.closed_available(now),
+            |current| current.closed_output,
+        );
+        if closed_output && (!pending.explicit() || !self.missed.closed_available(now)) {
+            return Err(invalid(
+                "no verified closed-slide requested output eligibility",
+            ));
+        }
+        if !closed_output && pending.closed_claim().is_some() {
+            return Err(invalid(
+                "this occurrence is reserved and cannot replay with the slide open",
+            ));
+        }
+        if self.current.is_none() && pending.closed_claim().is_some() {
+            return Err(invalid(
+                "reserved closed occurrence cannot be offered again",
+            ));
+        }
+        if let Some(current) = &self.current
+            && current.closed_output
+            && pending.closed_claim() != Some(&closed_claim(&current.token))
+        {
+            return Err(invalid("closed reservation identity changed"));
+        }
+        if self.missed.plan(&pending, item, &self.session)? {
+            return Err(invalid("missed repeat has a durable skip intent"));
+        }
         let text = item["text"]
             .as_str()
             .ok_or_else(|| invalid("Schedule item has no text"))?
@@ -876,26 +1064,42 @@ impl<P: Persistence> Consumer<P> {
                     .ok_or_else(|| invalid("Schedule lateness is invalid"))?,
             ),
         };
-        let (token, also) = if let Some(current) = &self.current {
+        let (token, also, due_local) = if let Some(current) = &self.current {
             if &current.token.key != pending.key() || current.text != text {
                 return Err(invalid("Schedule occurrence changed during speech"));
             }
-            (current.token.clone(), current.also.clone())
+            let mut times = current.due_local.clone();
+            times.resize(current.also.len() + 1, None);
+            times[0] = due_local(item);
+            (
+                current.token.clone(),
+                current.also.clone(),
+                compact_due_local(times),
+            )
         } else {
             let token = self.prepare(&pending)?;
+            if closed_output {
+                self.ledger.reserve_closed(&token).map_err(invalid)?;
+                ensure_closed_claim(socket, &pending, &token, deadline)?;
+            }
             // Said late: the others as late are said with it, in one line
             // (29e7, 2 Nov). Never into one rung offline and not told: it
             // may wait for the link (#8708).
             let room = JOINED_TEXT_BYTES.saturating_sub(json_bytes(&text));
-            let also = if late_line(late, late_by_ms)
+            let one_off = item["repeat"].is_null();
+            let join_now = one_off && !timer;
+            let (also, mut times) = if !closed_output
+                && one_off
+                && (join_now || late_line(late, late_by_ms))
                 && room > 0
                 && !self.ledger.rung_untold(&token.key)
             {
-                self.join_late(socket, &token.key, room, deadline)
+                self.join_late(socket, &token.key, room, join_now, deadline)
             } else {
-                Vec::new()
+                (Vec::new(), Vec::new())
             };
-            (token, also)
+            times.insert(0, due_local(item));
+            (token, also, compact_due_local(times))
         };
         let expires_at_us = now
             .saturating_add(LEASE_US)
@@ -908,6 +1112,7 @@ impl<P: Persistence> Consumer<P> {
         // words once the link is back, never rung offline again.
         let rung_offline = self.ledger.rung_untold(&token.key);
         let offer = Offer {
+            closed_output,
             token,
             text,
             late,
@@ -915,6 +1120,7 @@ impl<P: Persistence> Consumer<P> {
             observed_at_us: now,
             expires_at_us,
             also,
+            due_local,
             again,
             timer,
             rung_offline,
@@ -970,8 +1176,8 @@ impl<P: Persistence> Consumer<P> {
         }
     }
 
-    /// The other pending reminders as late as a late line ([`late_line`]),
-    /// oldest first, at most [`MAX_JOINED`] and `room` bytes of text
+    /// Other pending one-offs, oldest first: clock reminders also join on a
+    /// short return, without needing [`late_line`]. At most [`MAX_JOINED`] and `room` bytes of text
     /// ([`JOINED_TEXT_BYTES`]), each with its own attempt prepared, to be
     /// said in one line with `main` (29e7, 2 Nov). One the
     /// ledger holds, or that can't be read or prepared now, is left to be
@@ -981,20 +1187,22 @@ impl<P: Persistence> Consumer<P> {
         socket: &Path,
         main: &DeliveryKey,
         mut room: usize,
+        join_now: bool,
         deadline: Instant,
-    ) -> Vec<Joined> {
+    ) -> (Vec<Joined>, Vec<Option<String>>) {
         let request = Request::List {
             after_id: 0,
             limit: 8,
             pending_only: true,
         };
         let Ok(page) = exchange(socket, &request, deadline) else {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         };
         if page["ok"] != true || page["store_id"].as_str() != Some(main.store_id.as_str()) {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
         let mut joined = Vec::new();
+        let mut times = Vec::new();
         // Said in the order they were due.
         let mut items: Vec<&Value> = page["items"].as_array().into_iter().flatten().collect();
         items.sort_by_key(|item| item["due_unix_ms"].as_i64());
@@ -1013,7 +1221,9 @@ impl<P: Persistence> Consumer<P> {
             let late_by_ms = item["late_by_ms"].as_u64();
             if id == main.id
                 || item["state"] != "pending"
-                || !late_line(item["late"] == true, late_by_ms)
+                || !item["repeat"].is_null()
+                || !(join_now && item["kind"] == "reminder"
+                    || late_line(item["late"] == true, late_by_ms))
                 || (late_by_ms.is_none() && !item["late_by_ms"].is_null())
             {
                 continue;
@@ -1039,20 +1249,24 @@ impl<P: Persistence> Consumer<P> {
             let Some(text) = value["item"]["text"].as_str().map(str::to_owned) else {
                 continue;
             };
-            if pending.key() != &key || json_bytes(&text) > room {
+            if pending.key() != &key
+                || !value["item"]["repeat"].is_null()
+                || json_bytes(&text) > room
+            {
                 continue;
             }
             match self.prepare(&pending) {
                 Ok(token) => {
                     room -= json_bytes(&text);
                     joined.push(Joined { token, text });
+                    times.push(due_local(&value["item"]));
                 }
                 Err(error) => self
                     .journal
                     .item(&key, format!("not joined to a late line: {error}")),
             }
         }
-        joined
+        (joined, times)
     }
 
     /// Schedule told a line was heard after a reminder ([`Request::Noticed`]),
@@ -1066,7 +1280,7 @@ impl<P: Persistence> Consumer<P> {
             .entries()
             .map_err(invalid)?
             .iter()
-            .any(|view| view.completion.is_some() && view.resolution.is_none());
+            .any(|view| view.has_completion() && view.resolution.is_none());
         if unacknowledged {
             return Ok(());
         }
@@ -1084,14 +1298,30 @@ impl<P: Persistence> Consumer<P> {
     }
 
     fn tick(&mut self, socket: &Path, due: Option<&ScheduleDue>, now: u64) -> io::Result<()> {
+        if self.current.is_none() {
+            let deadline = request_deadline();
+            self.tell_noticed(socket, deadline)?;
+            self.missed_tick(socket, now, deadline)?;
+        }
+        // Background recovery cannot spend the offer's entire socket budget,
+        // nor delay renewal of an already-owned line. Its Get and durable
+        // preparation still share one bounded budget of their own.
         let deadline = request_deadline();
-        self.tell_noticed(socket, deadline)?;
+        // Maintenance can age availability and pacing. Sample delivery time
+        // before its Get and durable prepare; neither may refresh this lease.
+        // The original due stamp still caps the offer's lifetime.
+        let now = now.max(monotonic_us());
         let Some(due) = due else {
             return self.withdraw();
         };
         self.judge_cannot_ring(due, now)?;
         self.upcoming(socket, due, now, deadline);
         if let Some(current) = &self.current {
+            if (current.closed_output && !self.missed.closed_available(now))
+                || (!current.closed_output && self.missed.confirmed_unavailable())
+            {
+                return self.withdraw();
+            }
             let key = current.token.key.clone();
             if let Err(error) = self.offer(socket, due, &key, now, deadline) {
                 self.journal.item(&key, format!("withdrawn: {error}"));
@@ -1103,6 +1333,9 @@ impl<P: Persistence> Consumer<P> {
         self.recover_one(socket, deadline)?;
         if self.ledger.failed() {
             return Err(invalid("consumer ledger is unavailable"));
+        }
+        if !self.missed.available(now) && !self.missed.closed_available(now) {
+            return Ok(());
         }
         if now < self.next_offer_us {
             return Ok(());
@@ -1153,7 +1386,7 @@ impl<P: Persistence> Consumer<P> {
             else {
                 return Ok(());
             };
-            if id <= last || item["state"] != "pending" {
+            if id <= last || !matches!(item["state"].as_str(), Some("pending" | "closed_output")) {
                 return Ok(());
             }
             last = id;
@@ -1248,6 +1481,13 @@ impl<P: Persistence> Consumer<P> {
         if let Ok(item) = ItemEvidence::from_get(&request, &value) {
             match self.ledger.reconcile(key, &Evidence::Item(item.clone())) {
                 Ok(Reconciled::Unresolved) => {
+                    if entry.closed_reserved && !entry.has_completion() {
+                        // A crash after ledger prepare but before Schedule's
+                        // reservation never authorizes another playback try.
+                        let pending = item.pending().map_err(invalid)?;
+                        let _ = ensure_closed_claim(socket, &pending, &entry.prepared, deadline);
+                        return Ok(());
+                    }
                     if let Some(completed) = entry.completed_token() {
                         let pending = item.pending().map_err(invalid)?;
                         // Current exact still-pending evidence proves a prior
@@ -1355,7 +1595,11 @@ pub(super) fn run(ledger_dir: &Path, socket: &Path, root: &Path) -> io::Result<(
     }
     // One left by an earlier consumer is never this one's judgement.
     let _ = std::fs::remove_file(ledger_dir.join(super::CANNOT_RING_FILE));
-    let mut consumer = Consumer::new(ledger, session);
+    let missed = missed::Missed::open(
+        Box::new(Store::open(&ledger_dir.join("missed-rounds"))?),
+        clock.clone(),
+    )?;
+    let mut consumer = Consumer::with_missed(ledger, session, missed);
     let clips = clips_at_start(
         &mut consumer,
         crate::offline_rings::on(),

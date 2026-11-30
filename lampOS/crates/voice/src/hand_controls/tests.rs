@@ -4093,6 +4093,9 @@ fn the_slide_puts_the_lamp_to_sleep_and_wakes_it() {
     assert!(owner.muted() && owner.asleep_by_choice());
     let saved = MuteRecord::load(&directory.file(), CLOCK, START + 3_000).unwrap();
     assert!(saved.asleep());
+    assert!(saved.slide_sleep);
+    assert!(owner.scheduled_output_allowed());
+    assert!(!owner.scheduled_inhibit_chosen());
 
     owner.slide_said(PrivacyState::Allowed);
     let opened = START + 1_000_000;
@@ -4111,6 +4114,53 @@ fn the_slide_puts_the_lamp_to_sleep_and_wakes_it() {
     );
     let saved = MuteRecord::load(&directory.file(), CLOCK, woke + 3).unwrap();
     assert!(!saved.muted);
+}
+
+#[test]
+fn scheduled_output_keeps_independent_sleep_mute_and_unknown_state_closed() {
+    let directory = Directory::new();
+    let (mut owner, _sender) = fixture(head_options(Some(&directory)));
+    owner = owner.with_test_slide_wakes();
+    owner.quiescent_at(START).unwrap();
+    owner.slide_said(PrivacyState::Muted);
+    owner.slide_look(START + 1);
+    owner.quiescent_at(START + 2).unwrap();
+    assert!(owner.scheduled_output_allowed());
+    owner.ask_sleep();
+    assert!(
+        !owner.scheduled_output_allowed(),
+        "pending user sleep already inhibits"
+    );
+    owner.quiescent_at(START + 3).unwrap();
+    assert!(!owner.scheduled_output_allowed());
+    assert!(!owner.receiver.mute_record().slide_sleep);
+    assert!(owner.scheduled_inhibit_chosen());
+    owner.slide_wait_ended();
+    owner.slide_said(PrivacyState::Muted);
+    owner.slide_look(START + 4);
+    owner.quiescent_at(START + 5).unwrap();
+    assert!(
+        !owner.scheduled_output_allowed(),
+        "another close cannot promote hand sleep"
+    );
+
+    let mut slide_record = MuteRecord::new(CLOCK).unwrap();
+    assert!(slide_record.request_slide_sleep(START / 2));
+    let (mut restored, _sender) = from_record(head_options(Some(&directory)), slide_record, START);
+    restored.quiescent_at(START + 10).unwrap();
+    assert!(restored.scheduled_output_allowed());
+    let mutes = restored.control_mutes();
+    let _hold = mutes.hold().unwrap();
+    restored.quiescent_at(START + 11).unwrap();
+    assert!(!restored.scheduled_output_allowed());
+    assert!(restored.scheduled_inhibit_chosen());
+    restored.persistence_failed = true;
+    assert!(!restored.scheduled_output_allowed());
+    assert!(!restored.scheduled_inhibit_chosen());
+    restored.persistence_failed = false;
+    restored.restored_unreadable = true;
+    assert!(!restored.scheduled_output_allowed());
+    assert!(!restored.scheduled_inhibit_chosen());
 }
 
 /// A sleep by a hold opens with the slide too: the slide is the wake,
@@ -4152,6 +4202,8 @@ fn the_slide_clears_the_restart_guards_mute() {
     restored.quiescent_at(START + 3).unwrap();
     assert!(restored.muted() && restored.asleep_by_choice());
     assert!(!restored.restored_after_fault());
+    assert!(restored.scheduled_output_allowed());
+    assert!(!restored.scheduled_inhibit_chosen());
     assert!(
         !directory
             .0

@@ -112,10 +112,12 @@ pub enum WorkerRole {
     /// microphone read for the name listener alone while a hand's sleep
     /// waits, under its own name-only grant.
     Sleep,
+    /// A requested Schedule line under a speaker-only closed-slide grant.
+    ScheduledSpeaker,
 }
 
 impl WorkerRole {
-    pub const ALL: [WorkerRole; 9] = [
+    pub const ALL: [WorkerRole; 10] = [
         WorkerRole::Capture,
         WorkerRole::Speaker,
         WorkerRole::Provider,
@@ -125,6 +127,7 @@ impl WorkerRole {
         WorkerRole::Privacy,
         WorkerRole::Probe,
         WorkerRole::Sleep,
+        WorkerRole::ScheduledSpeaker,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -138,6 +141,7 @@ impl WorkerRole {
             WorkerRole::Privacy => "privacy",
             WorkerRole::Probe => "probe",
             WorkerRole::Sleep => "sleep",
+            WorkerRole::ScheduledSpeaker => "scheduled-speaker",
         }
     }
 
@@ -152,7 +156,7 @@ impl WorkerRole {
     pub const fn scheduling(self) -> Scheduling {
         match self {
             // The sound in and out: the audio path the RR 20 is for.
-            WorkerRole::Capture | WorkerRole::Speaker => Scheduling::KeepsVoices,
+            WorkerRole::Capture | WorkerRole::Speaker | WorkerRole::ScheduledSpeaker => Scheduling::KeepsVoices,
             // Light work whose timing is seen, so above the lamp's ordinary
             // parts but below the voice's own threads.
             WorkerRole::Ring => Scheduling::Realtime(RING_REALTIME_PRIORITY),
@@ -204,7 +208,7 @@ mod tests {
     fn only_the_audio_keeps_the_voices_real_time_priority() {
         for role in WorkerRole::ALL {
             let expected = match role.as_str() {
-                "capture" | "speaker" => Scheduling::KeepsVoices,
+                "capture" | "speaker" | "scheduled-speaker" => Scheduling::KeepsVoices,
                 "ring" => Scheduling::Realtime(10),
                 _ => Scheduling::Ordinary,
             };

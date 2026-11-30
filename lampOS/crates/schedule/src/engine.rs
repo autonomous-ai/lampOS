@@ -14,6 +14,8 @@ use std::{
     fmt, io,
 };
 
+mod repeat_dedup;
+mod requested;
 mod stored;
 
 /// Optional stored metadata may be added without a bump. New enum values,
@@ -22,11 +24,33 @@ mod stored;
 /// 2: a reminder every so many minutes or hours (`Repeat::Every`). A store is
 /// written as 2 only while it holds one ([`written_schema`]); otherwise as 1,
 /// which a build from before reads as it always did.
-const SCHEMA: u32 = 2;
+/// 3: explicit direct-user origin or a closed-output reservation. Older
+/// writers must preserve this store aside rather than drop that authority.
+const SCHEMA: u32 = 3;
 
-/// The oldest schema whose builds read every item in `state`: 2 with an
-/// `every` among its deadlines or snoozes, else 1.
+/// The oldest schema that preserves all permission and scheduling semantics:
+/// 3 with requested authority, else 2 with an interval repeat, else 1.
 fn written_schema(state: &State) -> u32 {
+    // Permission and held-output state must never be silently dropped by an
+    // older writer. That writer sets this newer store aside, without speech.
+    if state
+        .items
+        .iter()
+        .any(|item| item.origin.is_some() || item.closed.is_some())
+        || state.said.iter().any(|said| {
+            said.again
+                .as_ref()
+                .is_some_and(|item| item.origin.is_some())
+        })
+        || state.last_receipt.as_ref().is_some_and(|receipt| {
+            matches!(
+                receipt.request,
+                Request::SetRequested { .. } | Request::ClaimClosed { .. }
+            )
+        })
+    {
+        return 3;
+    }
     let every = |deadline: &crate::time::Deadline| {
         matches!(deadline.repeat, Some(crate::time::Repeat::Every { .. }))
     };
@@ -58,10 +82,10 @@ pub const NOTICE_GRACE_MS: i64 = 2 * 3_600_000;
 /// dropped, never rung (#5258, #5219: on lamp-e82d a one-minute timer due
 /// 21:49:37 came back 18.4 hours later, as the lamp woke from its sleep
 /// mute). A timer set for longer than [`ROOM_TIMER_MS`] is kept as a
-/// reminder is, with [`REMINDER_TOO_LATE_MS`].
+/// reminder is; a one-time reminder stays due until said or cancelled.
 pub const TIMER_TOO_LATE_MS: u64 = 10 * 60_000;
-/// A reminder more than this past due, or due on an earlier day in the
-/// lamp's zone, is too late to mean anything: dropped, never said
+/// A repeating occurrence more than this past due, or due on an earlier day
+/// in the lamp's zone, is too late to mean anything: dropped, never said
 /// (#5258, #5219). One missed in a short nap is still said late.
 pub const REMINDER_TOO_LATE_MS: u64 = 2 * 3_600_000;
 /// An occurrence read for an offer before it was too late is not dropped
@@ -156,7 +180,17 @@ struct Item {
     id: u64,
     text: String,
     created_unix_ms: i64,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "repeat_dedup::read_created"
+    )]
+    created_boot: Option<repeat_dedup::Created>,
     request_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<crate::protocol::ExplicitRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    closed: Option<requested::Reserved>,
     #[serde(deserialize_with = "stored::deadline")]
     deadline: Deadline,
     #[serde(default, deserialize_with = "stored::snooze")]
@@ -485,6 +519,7 @@ impl State {
                 || item.delivery == 0
                 || !valid_text(&item.text)
                 || !valid_request_id(&item.request_id)
+                || !requested::valid_item(item)
                 || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&item.created_unix_ms)
                 || item.person.as_deref().is_some_and(|p| !valid_person(p))
             {
@@ -520,11 +555,31 @@ impl State {
             }
             let receipt_revision = guard.revision.checked_add(1).ok_or_else(invalid)?;
             let body = match &receipt.request {
-                Request::Set { text, person, .. } => {
+                Request::Set {
+                    text, person, when, ..
+                }
+                | Request::SetRequested {
+                    text, person, when, ..
+                } if receipt.response["already_set"] == true => {
+                    let item = self
+                        .items
+                        .iter()
+                        .find(|item| receipt.response["id"].as_u64() == Some(item.id))
+                        .ok_or_else(invalid)?;
+                    if !valid_text(text)
+                        || !repeat_dedup::matches_request(item, text, person, when)
+                        || item.origin.is_some() != receipt.request.explicit_origin().is_some()
+                    {
+                        return Err(invalid());
+                    }
+                    repeat_dedup::response(item)
+                }
+                Request::Set { text, person, .. } | Request::SetRequested { text, person, .. } => {
                     let item = self.items.last().ok_or_else(invalid)?;
                     if item.id != self.next_id - 1
                         || item.request_id != guard.request_id
                         || item.person != *person
+                        || item.origin.as_ref() != receipt.request.explicit_origin()
                         || item.text != text.trim()
                         || item.delivery != 1
                         || item.snooze.is_some()
@@ -534,6 +589,13 @@ impl State {
                     }
                     json!({"id":item.id,"delivery":1,"due_unix_ms":item.deadline.unix_ms,"local":item.deadline.local})
                 }
+                Request::ClaimClosed {
+                    id,
+                    delivery,
+                    set_request,
+                    claim,
+                    ..
+                } => requested::receipt(self, *id, *delivery, set_request, claim)?,
                 Request::Cancel { id, .. } => {
                     if *id == 0 || self.items.iter().any(|i| i.id == *id) {
                         return Err(invalid());
@@ -582,6 +644,31 @@ impl State {
                         return Err(invalid());
                     }
                     json!({"acknowledged":true,"id":id,"delivery":delivery})
+                }
+                Request::SkipRepeat {
+                    id,
+                    delivery,
+                    through_unix_ms,
+                    ..
+                } => {
+                    let item = self
+                        .items
+                        .iter()
+                        .find(|item| item.id == *id)
+                        .ok_or_else(invalid)?;
+                    let through = i64::try_from(*through_unix_ms).map_err(|_| invalid())?;
+                    if !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&through)
+                        || *delivery == 0
+                        || delivery.checked_add(1) != Some(item.delivery)
+                        || item.deadline.repeat.is_none()
+                        || item.snooze.is_some()
+                        || item.deadline.unix_ms <= through
+                    {
+                        return Err(invalid());
+                    }
+                    json!({"skipped":true,"id":id,"delivery":item.delivery,
+                        "through_unix_ms":through_unix_ms,
+                        "due_unix_ms":item.deadline.unix_ms,"local":item.deadline.local})
                 }
                 _ => return Err(invalid()),
             };
@@ -940,6 +1027,7 @@ impl<P: Persistence> Engine<P> {
         let mut next = self.state.clone();
         let mut changed = false;
         for item in &mut next.items {
+            changed |= requested::advance_held(item, now)?;
             if item.pending.is_some() {
                 continue;
             }
@@ -998,6 +1086,9 @@ impl<P: Persistence> Engine<P> {
                 .any(|item| item.id == *id && item.delivery == *delivery && item.pending.is_some())
         });
         if changed {
+            if next.check().is_err() {
+                next.last_receipt = None;
+            }
             next.revision = next
                 .revision
                 .checked_add(1)
@@ -1050,11 +1141,16 @@ impl<P: Persistence> Engine<P> {
 
     /// How late `item` is when it is too late to mean anything (#5258,
     /// #5219): a timer of a kitchen's length ([`Item::short_timer`]) more
-    /// than [`TIMER_TOO_LATE_MS`] past due; any other reminder more than
+    /// than [`TIMER_TOO_LATE_MS`] past due; a repeating occurrence more than
     /// [`REMINDER_TOO_LATE_MS`] past due, or due on an earlier day in the
     /// lamp's zone. Only a pending one, and only when its lateness is known:
     /// none is dropped on a clock not yet trusted.
     fn too_late(&self, item: &Item, now: &ClockSample) -> Option<u64> {
+        // A one-time reminder is a promise, even after a long absence. Long
+        // relative reminders belong here too; only short timers expire.
+        if !item.short_timer() && item.deadline.repeat.is_none() {
+            return None;
+        }
         let (_, late_by_ms) = self.late(item, now);
         let late_by_ms = late_by_ms?;
         let too_late = if item.short_timer() {
@@ -1114,7 +1210,7 @@ impl<P: Persistence> Engine<P> {
             said_unix_ms: now.unix_ms,
             late_by_ms,
             person: item.person.clone(),
-            waiting: late_by_ms.is_none_or(|ms| ms > SAID_LATE_MS),
+            waiting: item.closed.is_none() && late_by_ms.is_none_or(|ms| ms > SAID_LATE_MS),
             again: None,
         };
         match time::next_ahead(&item.deadline, now).map_err(bad_time)? {
@@ -1127,6 +1223,7 @@ impl<P: Persistence> Engine<P> {
                 item.deadline = deadline;
                 item.pending = None;
                 item.snooze = None;
+                item.closed = None;
                 Ok((said, false))
             }
             None => {
@@ -1134,6 +1231,7 @@ impl<P: Persistence> Engine<P> {
                 said.again = Some(Box::new(Item {
                     pending: None,
                     snooze: None,
+                    closed: None,
                     ..item
                 }));
                 Ok((said, true))
@@ -1144,16 +1242,23 @@ impl<P: Persistence> Engine<P> {
     fn item_view(&self, item: &Item, now: &ClockSample) -> Value {
         let remaining = time::remaining_ms(item.effective(), now).ok().flatten();
         let (late, late_by_ms) = self.late(item, now);
-        json!({
+        let mut view = json!({
             "id": item.id, "delivery": item.delivery, "text": item.text,
             "kind": if item.timer() { "timer" } else { "reminder" },
             "request_id": item.request_id,
-            "state": if item.pending.is_some() { "pending" } else if remaining.is_none() { "waiting_for_clock" } else { "scheduled" },
+            "state": if item.closed.is_some() { "closed_output" } else if item.pending.is_some() { "pending" } else if remaining.is_none() { "waiting_for_clock" } else { "scheduled" },
             "due_unix_ms": Self::shown(item, now).unix_ms, "local": Self::shown(item, now).local,
             "original_due_unix_ms": item.deadline.unix_ms,
             "repeat": item.deadline.repeat, "snoozed": item.snooze.is_some(),
             "remaining_ms": remaining.map(|r| r.max(0)), "late": late, "late_by_ms": late_by_ms
-        })
+        });
+        if let Some(origin) = &item.origin {
+            view["explicit_request"] = json!(origin);
+        }
+        if let Some(closed) = &item.closed {
+            view["closed_claim"] = json!(closed.claim);
+        }
+        view
     }
 
     /// [`Self::item_view`] with when it was set ([`Request::ListSet`]), in
@@ -1340,6 +1445,7 @@ impl<P: Persistence> Engine<P> {
                     // The time it was read at, beside each item's
                     // `set_unix_ms`, on the same clock.
                     body["now_unix_ms"] = json!(now.unix_ms);
+                    body["wall_trusted"] = json!(now.wall_trusted);
                 }
                 if with_set && *after_id == 0 && !pending_only {
                     body["said"] = self.said_views(asker.as_ref(), &body, now)?;
@@ -1385,7 +1491,14 @@ impl<P: Persistence> Engine<P> {
         let body = match &request {
             Request::Set {
                 text, when, person, ..
+            }
+            | Request::SetRequested {
+                text, when, person, ..
             } => {
+                let origin = request.explicit_origin();
+                if origin.is_some_and(|origin| !origin.valid()) {
+                    return Err(err("bad_request", "Invalid explicit request provenance."));
+                }
                 if person.as_deref().is_some_and(|p| !valid_person(p)) {
                     return Err(err("bad_request", "The setter is not a person id."));
                 }
@@ -1393,13 +1506,6 @@ impl<P: Persistence> Engine<P> {
                     return Err(err(
                         "bad_text",
                         "Reminder text must contain 1 to 300 UTF-8 bytes and no control characters.",
-                    ));
-                }
-                // Items this build can't read count too: they stay.
-                if next.items.len() + next.unread.len() >= MAX_ITEMS {
-                    return Err(err(
-                        "full",
-                        "There are already 128 active reminders and timers; cancel or acknowledge one.",
                     ));
                 }
                 if matches!(when, When::Every { .. }) && !self.every {
@@ -1423,23 +1529,51 @@ impl<P: Persistence> Engine<P> {
                     ));
                 }
                 let deadline = time::resolve(when, now, &self.zone).map_err(bad_time)?;
-                let id = next.next_id;
-                next.next_id = id
-                    .checked_add(1)
-                    .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
-                next.items.push(Item {
-                    id,
-                    text: text.trim().into(),
-                    created_unix_ms: now.unix_ms,
-                    request_id: guard.request_id.clone(),
-                    deadline: deadline.clone(),
-                    snooze: None,
-                    delivery: 1,
-                    pending: None,
-                    person: person.clone(),
-                });
-                json!({"id":id,"delivery":1,"due_unix_ms":deadline.unix_ms,"local":deadline.local})
+                if let Some(item) =
+                    repeat_dedup::find(&next.items, text, person, &deadline, now, origin)
+                {
+                    // The item remains untouched. The common commit below
+                    // consumes this guard and saves the reuse receipt too.
+                    repeat_dedup::response(item)
+                } else {
+                    // Items this build can't read count too: they stay.
+                    if next.items.len() + next.unread.len() >= MAX_ITEMS {
+                        return Err(err(
+                            "full",
+                            "There are already 128 active reminders and timers; cancel or acknowledge one.",
+                        ));
+                    }
+                    let id = next.next_id;
+                    next.next_id = id
+                        .checked_add(1)
+                        .ok_or_else(|| err("full", "Schedule identifiers are exhausted."))?;
+                    next.items.push(Item {
+                        id,
+                        text: text.trim().into(),
+                        created_unix_ms: now.unix_ms,
+                        created_boot: deadline
+                            .repeat
+                            .as_ref()
+                            .map(|_| repeat_dedup::Created::at(now)),
+                        request_id: guard.request_id.clone(),
+                        origin: origin.cloned(),
+                        closed: None,
+                        deadline: deadline.clone(),
+                        snooze: None,
+                        delivery: 1,
+                        pending: None,
+                        person: person.clone(),
+                    });
+                    json!({"id":id,"delivery":1,"due_unix_ms":deadline.unix_ms,"local":deadline.local})
+                }
             }
+            Request::ClaimClosed {
+                id,
+                delivery,
+                set_request,
+                claim,
+                ..
+            } => requested::reserve(&mut next, *id, *delivery, set_request, claim, now)?,
             Request::Cancel { id, asker, .. } => {
                 // Just said: ended for good, never said again (C68).
                 if let Some(again) = take_said(&mut next, *id, asker.as_ref(), now) {
@@ -1491,6 +1625,7 @@ impl<P: Persistence> Engine<P> {
                     .ok_or_else(|| err("full", "Delivery identifiers are exhausted."))?;
                 item.snooze = Some(until.clone());
                 item.pending = None;
+                item.closed = None;
                 json!({"snoozed":true,"id":id,"delivery":item.delivery,"due_unix_ms":until.unix_ms,"local":until.local})
             }
             Request::Forget { person, .. } => {
@@ -1515,6 +1650,48 @@ impl<P: Persistence> Engine<P> {
                     remember_said(&mut next.said, said, now);
                 }
                 json!({"acknowledged":true,"id":id,"delivery":delivery})
+            }
+            Request::SkipRepeat {
+                id,
+                delivery,
+                through_unix_ms,
+                ..
+            } => {
+                let index = find_pending(&next, *id, *delivery)?;
+                let item = &next.items[index];
+                if item.deadline.repeat.is_none() {
+                    return Err(err(
+                        "bad_request",
+                        "Only a repeating reminder can skip an occurrence.",
+                    ));
+                }
+                let through = i64::try_from(*through_unix_ms).map_err(bad_time)?;
+                if !now.wall_trusted
+                    || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&through)
+                    || through > now.unix_ms
+                    || through < item.effective().unix_ms
+                {
+                    return Err(bad_time("invalid missed occurrence boundary"));
+                }
+                let boundary = ClockSample {
+                    unix_ms: through,
+                    ..now.clone()
+                };
+                let deadline = time::next_ahead(&item.deadline, &boundary)
+                    .map_err(bad_time)?
+                    .filter(|deadline| deadline.unix_ms > through)
+                    .ok_or_else(|| bad_time("no occurrence beyond the missed boundary"))?;
+                let item = &mut next.items[index];
+                item.delivery = item
+                    .delivery
+                    .checked_add(1)
+                    .ok_or_else(|| err("full", "Delivery identifiers are exhausted."))?;
+                item.deadline = deadline;
+                item.snooze = None;
+                item.pending = None;
+                json!({"skipped":true,"id":id,"delivery":item.delivery,
+                    "through_unix_ms":through_unix_ms,
+                    "due_unix_ms":item.deadline.unix_ms,"local":item.deadline.local})
             }
             _ => unreachable!("read-only requests returned above"),
         };

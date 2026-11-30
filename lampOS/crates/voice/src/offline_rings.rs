@@ -348,10 +348,12 @@ mod tests {
             },
         };
         crate::reminders::Offer {
+            closed_output: false,
             token: token(id),
             text: text.into(),
             late: false,
             late_by_ms: Some(0),
+            due_local: Vec::new(),
             observed_at_us: 1,
             expires_at_us: 2,
             also: Vec::new(),

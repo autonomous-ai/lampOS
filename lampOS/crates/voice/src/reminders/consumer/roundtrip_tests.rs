@@ -85,9 +85,9 @@ struct Schedule {
     thread: Option<JoinHandle<()>>,
 }
 /// When the fixture's items fall due: a second after they are set, a timer,
-/// or for [`RoundtripFixture::of_reminders`], at 08:00, a reminder, which
-/// stays said late for up to two hours (#5258): a timer is dropped once it
-/// is ten minutes late.
+/// or for [`RoundtripFixture::of_reminders`], at 08:00, a one-time reminder
+/// that waits until it can be said. After two hours its line includes when
+/// it was due; a short timer is dropped once it is ten minutes late.
 fn due_when(reminders: bool) -> When {
     if reminders {
         When::At {
@@ -102,7 +102,7 @@ fn due_when(reminders: bool) -> When {
 }
 
 impl Schedule {
-    fn new(root: &Directory, reminders: bool) -> Self {
+    fn new(root: &Directory, reminders: bool, requested: bool) -> Self {
         let mut created = clock();
         // A second before 08:00:01, its due time; a reminder's set at 07:59:59
         // for 08:00.
@@ -115,21 +115,34 @@ impl Schedule {
             STORE_ID,
         )
         .unwrap();
-        engine
-            .answer(
-                Request::Set {
-                    person: None,
-                    guard: Guard {
-                        store_id: STORE_ID.into(),
-                        revision: 0,
-                        request_id: "roundtrip-create".into(),
-                    },
-                    text: TEXT.into(),
-                    when: due_when(reminders),
+        let guard = Guard {
+            store_id: STORE_ID.into(),
+            revision: 0,
+            request_id: "roundtrip-create".into(),
+        };
+        let request = if requested {
+            Request::SetRequested {
+                guard,
+                text: TEXT.into(),
+                when: due_when(reminders),
+                person: None,
+                origin: lamp_schedule::protocol::ExplicitRequest {
+                    worker_boot: "07".repeat(16),
+                    provider_session: 2,
+                    request: 3,
+                    call_id: "roundtrip-direct".into(),
+                    issued_us: 1,
                 },
-                &created,
-            )
-            .unwrap();
+            }
+        } else {
+            Request::Set {
+                person: None,
+                guard,
+                text: TEXT.into(),
+                when: due_when(reminders),
+            }
+        };
+        engine.answer(request, &created).unwrap();
         engine.tick(&clock()).unwrap();
         let engine = Arc::new(Mutex::new(engine));
         let socket = root.0.join("schedule.sock");
@@ -224,17 +237,30 @@ pub(crate) struct RoundtripFixture {
 }
 impl RoundtripFixture {
     pub(crate) fn new() -> Self {
-        Self::with_items(false)
+        Self::with_items(false, false)
     }
     /// The same with reminders due at 08:00, not one-second timers, for a
     /// test of one said more than ten minutes late (#5258).
     pub(crate) fn of_reminders() -> Self {
-        Self::with_items(true)
+        Self::with_items(true, false)
     }
-    fn with_items(reminders: bool) -> Self {
+    /// A real explicit request, offered only after the parent and durable
+    /// consumer have exchanged the closed-output availability acknowledgement.
+    pub(crate) fn requested_closed() -> (Self, Offer) {
+        let mut fixture = Self::with_items(false, true);
+        let now = monotonic_us();
+        fixture.parent().availability_closed(true, now);
+        fixture.parent().poll(now);
+        fixture.receive_commands();
+        fixture.tick();
+        let offer = fixture.parent().closed_offer(monotonic_us()).unwrap();
+        (fixture, offer)
+    }
+
+    fn with_items(reminders: bool, requested: bool) -> Self {
         let directory = Directory::new();
         let ledger_directory = directory.child("ledger");
-        let schedule = Schedule::new(&directory, reminders);
+        let schedule = Schedule::new(&directory, reminders, requested);
         let bus = Bus::new(directory.0.join("bus")).unwrap();
         let publisher = bus
             .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
@@ -273,8 +299,12 @@ impl RoundtripFixture {
             transport::when_free(|| transport::test_pair(&self.directory.0.join("claim"))).unwrap();
         self.parent = Some(Reminders {
             transport,
+            availability: crate::reminders::availability::Mailbox::available_for_test(),
+            owed: None,
+            owed_key_told: None,
             offer: None,
             active: None,
+            closed_active: None,
             unadmitted: None,
             sent: false,
             failed: false,
@@ -324,11 +354,14 @@ impl RoundtripFixture {
             .read(&self.bus, CLOCK, monotonic_us())
             .unwrap();
         let path = self.schedule.as_ref().unwrap().socket.clone();
-        self.consumer
-            .as_mut()
-            .unwrap()
-            .tick(&path, Some(&due), now)
-            .unwrap();
+        let consumer = self.consumer.as_mut().unwrap();
+        consumer.tick(&path, Some(&due), now).unwrap();
+        // Mirror run's idle slot so a tick with no owed observation clears
+        // the parent's prior one, including while it is lent to muted_wait.
+        if consumer.outgoing.is_empty() {
+            let message = consumer.upcoming_owed().unwrap_or(FromWorker::Idle {});
+            consumer.push(message).unwrap();
+        }
         self.send_outgoing();
     }
 
@@ -447,6 +480,13 @@ impl RoundtripFixture {
     /// returned Settled message is allowed to clear the parent's active slot.
     pub(crate) fn settle_parent(&mut self) -> usize {
         self.parent().poll(monotonic_us());
+        self.receive_commands()
+    }
+
+    /// Drain explicitly after polling a parent lent to the coordinator too.
+    /// This applies real packets and returns their replies without making a
+    /// consumer tick implicitly consume completion or retirement evidence.
+    pub(crate) fn receive_commands(&mut self) -> usize {
         let mut count = 0;
         for _ in 0..QUEUE {
             let Some(command) = self.worker.as_mut().unwrap().receive::<ToWorker>().unwrap() else {
@@ -537,8 +577,11 @@ impl Drop for RoundtripFixture {
 #[test]
 fn a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_link() {
     let mut fixture = RoundtripFixture::of_reminders();
-    fixture.set_more(&["Call the plumber."]);
     let first = fixture.offer();
+    assert!(first.also.is_empty());
+    // Due clock reminders now join even before ten minutes. Add this one
+    // after the first offer so it is a later arrival, outside that batch.
+    fixture.set_more(&["Call the plumber."]);
     // Rung from the generic line, played whole: marked "rung, not told".
     fixture
         .consumer
@@ -555,6 +598,8 @@ fn a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_l
     fixture.send_outgoing();
     let next = fixture.offer();
     assert_ne!(next.token.key, first.token.key, "the next one goes on");
+    assert!(!next.rung_offline);
+    assert!(next.also.is_empty());
     // A restart: the marked one is offered again with no link, and the
     // voice sends it back to wait.
     fixture.restart_consumer();
@@ -590,4 +635,8 @@ fn a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_l
     fixture.parent().link_ready();
     fixture.settle_parent();
     assert_eq!(fixture.received().len(), told, "once");
+    assert!(
+        fixture.ack_requests().is_empty(),
+        "rung offline is not said"
+    );
 }

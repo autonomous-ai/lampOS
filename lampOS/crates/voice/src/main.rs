@@ -728,6 +728,14 @@ fn run() -> Result<()> {
                 lamp_voice::audio_workers::speaker(channels,parent,worker,Path::new(dir),device,options.diagnostic_directory.as_deref())?;
             }
         }
+        #[cfg(target_os = "linux")]
+        [command, role, dir, parent, worker, device] if command == "worker" && role == "scheduled-speaker" => {
+            let parent = parse_boot(parent)?;
+            let worker = parse_boot(worker)?;
+            let mut channels = WorkerChannels::bind(Path::new(dir), role, parent, worker, true)?;
+            channels.connect(Path::new(dir), role, true)?;
+            lamp_voice::timed_output::run_alsa(channels, parent, worker, device)?;
+        }
         // worker sleep DIR PARENT WORKER DEVICE: the sleep capture
         // (migrate-P2, `LAMP_SLEEP_HEARS_NAME`), under its name grant alone.
         #[cfg(target_os = "linux")]

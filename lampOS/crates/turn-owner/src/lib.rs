@@ -17,12 +17,17 @@ mod controller;
 mod guard;
 mod name_grant;
 mod observation;
+mod scheduled_output;
 mod types;
 
 pub use controller::Controller;
 pub use guard::{BoundaryGuard, ZeroAuthority};
 pub use name_grant::{NameGrant, NameGrantGuard, NameGrantIssuer};
 pub use observation::{Confidence, Freshness, Observation, ObservationTracker};
+pub use scheduled_output::{
+    MAX_SCHEDULED_FRAMES, SCHEDULED_SOURCE_FRESHNESS_US, ScheduledManifest, ScheduledOutputGrant,
+    ScheduledOutputGuard, ScheduledOutputId, ScheduledOutputIssuer,
+};
 pub use types::{
     AdmissionState, AdmittedInput, BootId, CameraGrant, CaptureState, Error,
     MAX_AUTHORITY_LEASE_US, MAX_INPUT_LEASE_US, MAX_OUTPUT_LEASE_US, MonoTime, OutputKind,

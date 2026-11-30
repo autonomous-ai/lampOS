@@ -136,28 +136,61 @@ pub(crate) fn wait(
 /// GPIO worker exists, poll the gate on every loop, including an unchanged
 /// closed slide. A false gate never substitutes for a physical observation.
 /// The callback runs only while audio workers are absent.
+#[cfg(test)]
 pub(crate) fn wait_with_gate(
     executable: &Path,
     termination: &Termination,
     on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
     mut additional_gate: impl FnMut() -> Result<bool>,
 ) -> Result<WaitOutcome> {
-    loop {
+    while !additional_gate()? {
         if termination.signal_name().is_some() {
             return Ok(WaitOutcome::Stopped);
         }
-        if additional_gate()? {
-            break;
-        }
         std::thread::sleep(Duration::from_millis(2));
+    }
+    wait_with_gate_observing(
+        executable,
+        termination,
+        on_state,
+        additional_gate,
+        &mut |_| Ok(()),
+    )
+}
+
+pub(crate) fn wait_with_gate_observing(
+    executable: &Path,
+    termination: &Termination,
+    on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
+    mut additional_gate: impl FnMut() -> Result<bool>,
+    observed: crate::privacy::ObserveClosed<'_>,
+) -> Result<WaitOutcome> {
+    // GPIO metadata is safe under a software mute. Read it independently so
+    // a persisted slide sleep can still supply fresh closed-output evidence.
+    if termination.signal_name().is_some() {
+        return Ok(WaitOutcome::Stopped);
+    }
+    additional_gate()?;
+    if termination.signal_name().is_some() {
+        return Ok(WaitOutcome::Stopped);
     }
     let directory = SessionDirectory::create()?;
     let boot = new_boot()?;
     let worker =
         Worker::spawn_with_tick(executable, &directory.path, "privacy", boot, &[], || {
-            termination.check()
+            termination.check()?;
+            additional_gate()
+                .map(|_| ())
+                .map_err(|error| io::Error::other(error.to_string()))
         })?;
-    let result = wait_worker_with_gate(worker, boot, termination, on_state, additional_gate);
+    let result = wait_worker_observing(
+        worker,
+        boot,
+        termination,
+        on_state,
+        additional_gate,
+        observed,
+    );
     // Worker endpoints and the GPIO owner have gone before removing this empty
     // directory. Refuse another cycle if anything unexpected remains.
     finish(result, fs::remove_dir(&directory.path))
@@ -173,14 +206,40 @@ pub(crate) fn wait_worker(
     wait_worker_with_gate(worker, boot, termination, on_state, || Ok(true))
 }
 
+#[cfg(test)]
 pub(crate) fn wait_worker_with_gate(
-    mut worker: Worker,
+    worker: Worker,
     boot: BootId,
     termination: &Termination,
     on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
     additional_gate: impl FnMut() -> Result<bool>,
 ) -> Result<WaitOutcome> {
-    let result = wait_loop_with_gate(&mut worker, boot, termination, on_state, additional_gate);
+    wait_worker_observing(
+        worker,
+        boot,
+        termination,
+        on_state,
+        additional_gate,
+        &mut |_| Ok(()),
+    )
+}
+
+fn wait_worker_observing(
+    mut worker: Worker,
+    boot: BootId,
+    termination: &Termination,
+    on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
+    additional_gate: impl FnMut() -> Result<bool>,
+    observed: crate::privacy::ObserveClosed<'_>,
+) -> Result<WaitOutcome> {
+    let result = wait_loop_observing(
+        &mut worker,
+        boot,
+        termination,
+        on_state,
+        additional_gate,
+        observed,
+    );
     // Bounded cooperative cleanup is outside every active audio loop. A forced
     // kill or abnormal exit stays a failure even when unmute was observed.
     let shutdown = worker.shutdown();
@@ -216,12 +275,31 @@ fn unavailable_wait() -> Duration {
     UNAVAILABLE_WAIT
 }
 
+#[cfg(test)]
 fn wait_loop_with_gate(
+    worker: &mut Worker,
+    boot: BootId,
+    termination: &Termination,
+    on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
+    additional_gate: impl FnMut() -> Result<bool>,
+) -> Result<WaitOutcome> {
+    wait_loop_observing(
+        worker,
+        boot,
+        termination,
+        on_state,
+        additional_gate,
+        &mut |_| Ok(()),
+    )
+}
+
+fn wait_loop_observing(
     worker: &mut Worker,
     boot: BootId,
     termination: &Termination,
     mut on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
     mut additional_gate: impl FnMut() -> Result<bool>,
+    observed: crate::privacy::ObserveClosed<'_>,
 ) -> Result<WaitOutcome> {
     let mut controller = Controller::new(boot, MonoTime::from_micros(monotonic_us()));
     controller
@@ -293,6 +371,7 @@ fn wait_loop_with_gate(
             on_state(state, boot, at)?;
             previous_state = Some(state);
         }
+        observed(gate.closed_evidence(MonoTime::from_micros(at), empty))?;
         if additionally_allowed && empty && state == PrivacyState::Allowed {
             return Ok(WaitOutcome::Allowed);
         }
@@ -314,6 +393,52 @@ pub(crate) mod tests {
         },
         thread,
     };
+
+    #[test]
+    fn unchanged_closed_slide_supplies_fresh_evidence_without_granting_capture() {
+        let directory = SessionDirectory::create().unwrap();
+        let (worker, peer) = mock(
+            &directory.path,
+            Script::Muted,
+            Arc::new(AtomicBool::new(false)),
+        );
+        let termination = Termination::inactive();
+        let stop = termination.later();
+        let mut closed_transitions = 0;
+        let mut acquisitions = Vec::new();
+        let result = wait_worker_observing(
+            worker,
+            new_boot().unwrap(),
+            &termination,
+            |state, _, _| {
+                closed_transitions += usize::from(state == PrivacyState::Muted);
+                Ok(())
+            },
+            || Ok(false),
+            &mut |observed| {
+                if let Some(observed) = observed {
+                    assert_eq!(
+                        observed.expires_at_us - observed.acquired_at_us,
+                        PRIVACY_FRESH_US
+                    );
+                    if acquisitions.last() != Some(&observed.acquired_at_us) {
+                        acquisitions.push(observed.acquired_at_us);
+                    }
+                    if acquisitions.len() >= 3 {
+                        stop();
+                    }
+                }
+                Ok(())
+            },
+        );
+        let peer = peer.join().unwrap();
+        assert_eq!(result.unwrap(), WaitOutcome::Stopped);
+        assert_eq!(closed_transitions, 1);
+        assert!(acquisitions.len() >= 3);
+        assert!(peer.denied_heartbeats > 0 && peer.received_stop);
+        drop(peer);
+        fs::remove_dir(&directory.path).unwrap();
+    }
 
     #[derive(Clone, Copy)]
     pub(crate) enum Script {

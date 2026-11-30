@@ -518,6 +518,8 @@ pub struct HandControls {
     late_sleep: Option<LateSleep>,
     /// A sleep asked aloud, for the next poll ([`Self::ask_sleep`]).
     sleep_asked: bool,
+    /// A slide's sleep is not an independently chosen speaker inhibit.
+    slide_sleep_asked: bool,
     /// `LAMP_SLEEP_LINE=on` ([`SLEEP_LINE_ENVIRONMENT`], #3748).
     sleep_line: bool,
     /// A hold's sleep owed until its cue has played: when the Hold was
@@ -1107,6 +1109,7 @@ impl HandControls {
             closed_unreadable: false,
             late_sleep: None,
             sleep_asked: false,
+            slide_sleep_asked: false,
             sleep_line: false,
             hold_owed: None,
             cue_sounding: false,
@@ -1312,6 +1315,33 @@ impl HandControls {
             && !self.control_held()
     }
 
+    /// Only the physical slide may be bypassed for a requested scheduled line.
+    /// Corrupt/unpersisted state, independent mute/sleep and paired holds deny.
+    pub(crate) fn scheduled_output_allowed(&self) -> bool {
+        !self.persistence_failed
+            && !self.dirty
+            && !self.restored_after_fault()
+            && !self.unreadable()
+            && !self.control_held()
+            && !self.sleep_asked
+            && self.hold_owed.is_none()
+            && (!self.muted() || self.receiver.mute_record().slide_sleep)
+    }
+
+    /// Positive evidence of an independent user inhibit, for the repeat-round
+    /// journal. Denied output alone is insufficient: faults, unreadable state
+    /// and pending persistence must never authorize skipping an unplayed round.
+    pub(crate) fn scheduled_inhibit_chosen(&self) -> bool {
+        !self.persistence_failed
+            && !self.dirty
+            && !self.restored_after_fault()
+            && !self.unreadable()
+            && (self.control_held()
+                || self.sleep_asked
+                || self.hold_owed.is_some()
+                || (self.muted() && !self.receiver.mute_record().slide_sleep))
+    }
+
     /// The muted wait says whether its sleep capture runs (migrate-P2):
     /// `voice/mute` then says `hears_name`, only while asleep.
     pub fn set_hears_name(&mut self, on: bool) {
@@ -1381,7 +1411,7 @@ impl HandControls {
                 if self.restored_after_fault() {
                     self.sleep_over_guard(now_us);
                 } else {
-                    self.ask_sleep();
+                    self.slide_sleep_asked = true;
                 }
                 false
             }
@@ -1700,6 +1730,21 @@ impl HandControls {
         }
         if std::mem::take(&mut self.sleep_asked) && self.options.head_sleep() && !self.onboarding {
             match self.receiver.request_sleep(now_us, now_us, now_us) {
+                Ok(true) => {
+                    self.dirty = true;
+                    observation.mute_changed = true;
+                    earlier(&mut observation.acquired_at_us, now_us);
+                }
+                Ok(false) => {}
+                Err(_) => add(&self.shared.rejected, 1),
+            }
+        }
+        // Independent requests above win when both arrive in the same poll.
+        if std::mem::take(&mut self.slide_sleep_asked)
+            && self.options.head_sleep()
+            && !self.onboarding
+        {
+            match self.receiver.request_slide_sleep(now_us) {
                 Ok(true) => {
                     self.dirty = true;
                     observation.mute_changed = true;

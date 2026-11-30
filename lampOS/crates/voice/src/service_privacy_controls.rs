@@ -73,11 +73,16 @@ pub(crate) fn wait_selected(
     termination: &Termination,
     on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
     mut additional_gate: impl FnMut(Keep<'_>) -> Result<bool>,
+    observed: crate::privacy::ObserveClosed<'_>,
 ) -> Result<WaitOutcome> {
     let Some((root, route)) = privacy_bus::from_environment()? else {
-        return service_privacy::wait_with_gate(executable, termination, on_state, move || {
-            additional_gate(&mut |_| Ok(()))
-        });
+        return service_privacy::wait_with_gate_observing(
+            executable,
+            termination,
+            on_state,
+            move || additional_gate(&mut |_| Ok(())),
+            observed,
+        );
     };
     // Each retry says the switch reads unavailable, as a running worker's
     // wait does, so the health says the microphones are off until it can be
@@ -96,6 +101,7 @@ pub(crate) fn wait_selected(
                 termination,
                 |state, boot, at_us| (*on_state.borrow_mut())(state, boot, at_us),
                 &mut additional_gate,
+                observed,
             )
         },
         |at_us| (*on_state.borrow_mut())(PrivacyState::Unavailable, retry_session, at_us),
@@ -144,6 +150,7 @@ fn wait(
     termination: &Termination,
     on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
     mut additional_gate: impl FnMut(Keep<'_>) -> Result<bool>,
+    observed: crate::privacy::ObserveClosed<'_>,
 ) -> Result<WaitOutcome> {
     // The durable software latch was restored by the caller before this point.
     // Unlike the legacy path, the selected slide is observed even during a
@@ -165,7 +172,12 @@ fn wait(
         "privacy",
         boot,
         &args,
-        || termination.check(),
+        || {
+            termination.check()?;
+            additional_gate(&mut |_| Ok(()))
+                .map(|_| ())
+                .map_err(|error| io::Error::other(error.to_string()))
+        },
     ))?;
     // The worker's 250 ms lease runs from its start. Its first authority
     // goes at once, not at the first look: on lamp-06c1's cold boot with
@@ -191,7 +203,7 @@ fn wait(
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         Worker::spawn_optional_ring_with_tick(executable, &path, boot, &args, tick)
     };
-    run(
+    run_observing(
         worker,
         directory,
         waiting,
@@ -200,6 +212,7 @@ fn wait(
         additional_gate,
         indicator_started(route),
         start_ring,
+        observed,
     )
 }
 
@@ -240,8 +253,33 @@ pub(crate) fn started(worker: io::Result<Worker>) -> Result<Worker> {
 const STOP_WINDOW_US: u64 = 1_000_000;
 
 /// The muted wait itself, with the optional ring's start injected.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn run(
+    worker: Worker,
+    directory: SessionDirectory,
+    waiting: Waiting,
+    termination: &Termination,
+    on_state: impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
+    additional_gate: impl FnMut(Keep<'_>) -> Result<bool>,
+    indicator_allowed: bool,
+    start_ring: impl FnMut(&mut dyn FnMut() -> io::Result<()>) -> io::Result<RingStartup>,
+) -> Result<WaitOutcome> {
+    run_observing(
+        worker,
+        directory,
+        waiting,
+        termination,
+        on_state,
+        additional_gate,
+        indicator_allowed,
+        start_ring,
+        &mut |_| Ok(()),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_observing(
     mut worker: Worker,
     directory: SessionDirectory,
     mut waiting: Waiting,
@@ -250,6 +288,7 @@ fn run(
     mut additional_gate: impl FnMut(Keep<'_>) -> Result<bool>,
     indicator_allowed: bool,
     mut start_ring: impl FnMut(&mut dyn FnMut() -> io::Result<()>) -> io::Result<RingStartup>,
+    observed: crate::privacy::ObserveClosed<'_>,
 ) -> Result<WaitOutcome> {
     let mut indicator: Option<Box<Worker>> = None;
     let mut attempted = false;
@@ -275,7 +314,7 @@ fn run(
                 return Ok(WaitOutcome::Stopped);
             }
             let pass = stalls.begin();
-            let state = waiting.step(
+            let state = waiting.step_observing(
                 &mut worker,
                 if indicator_failure.is_none() {
                     indicator.as_deref_mut()
@@ -284,6 +323,7 @@ fn run(
                 },
                 &mut on_state,
                 &mut additional_gate,
+                observed,
             )?;
             if state.allowed {
                 return Ok(WaitOutcome::Allowed);
@@ -297,7 +337,13 @@ fn run(
                 let started = start_ring(&mut || {
                     termination.check()?;
                     waiting
-                        .step(&mut worker, None, &mut on_state, &mut additional_gate)
+                        .step_observing(
+                            &mut worker,
+                            None,
+                            &mut on_state,
+                            &mut additional_gate,
+                            observed,
+                        )
                         .map(|_| ())
                         .map_err(|error| {
                             if is_unavailable(&*error) {
@@ -589,12 +635,30 @@ impl Waiting {
         self.renew(worker, None, 0, Renewal::AfterReady)
     }
 
+    #[cfg(test)]
     fn step(
+        &mut self,
+        worker: &mut Worker,
+        indicator: Option<&mut Worker>,
+        on_state: &mut impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
+        additional_gate: &mut impl FnMut(Keep<'_>) -> Result<bool>,
+    ) -> Result<Step> {
+        self.step_observing(
+            worker,
+            indicator,
+            on_state,
+            additional_gate,
+            &mut |_| Ok(()),
+        )
+    }
+
+    fn step_observing(
         &mut self,
         worker: &mut Worker,
         mut indicator: Option<&mut Worker>,
         on_state: &mut impl FnMut(PrivacyState, BootId, u64) -> Result<()>,
         additional_gate: &mut impl FnMut(Keep<'_>) -> Result<bool>,
+        observed: crate::privacy::ObserveClosed<'_>,
     ) -> Result<Step> {
         // The worker's lease is renewed before the gate and between its
         // pieces of work too, not only after it (#4332): on lamp-06c1's cold
@@ -679,6 +743,7 @@ impl Waiting {
             on_state(physical, self.boot, at)?;
             self.previous = Some(physical);
         }
+        observed(self.gate.closed_evidence(MonoTime::from_micros(at), empty))?;
         Ok(Step {
             physical,
             allowed: software_allowed && empty && physical == PrivacyState::Allowed,
@@ -1053,6 +1118,58 @@ pub(crate) mod tests {
     use super::*;
     use crate::service_privacy::tests::{Script, mock};
     use std::sync::{Arc, atomic::AtomicBool};
+
+    #[test]
+    fn selected_closed_source_renews_output_evidence_without_capture_authority() {
+        // The mock retains its endpoints until joined, outside the session
+        // directory production cleanup must remove before returning.
+        let fixtures = SessionDirectory::create().unwrap();
+        let directory = SessionDirectory::create().unwrap();
+        let (worker, peer) = mock(
+            &fixtures.path,
+            Script::Muted,
+            Arc::new(AtomicBool::new(false)),
+        );
+        let termination = Termination::inactive();
+        let stop = termination.later();
+        let mut acquisitions = Vec::new();
+        let mut transitions = 0;
+        let result = run_observing(
+            worker,
+            directory,
+            Waiting::new(new_boot().unwrap()).unwrap(),
+            &termination,
+            |state, _, _| {
+                transitions += usize::from(state == PrivacyState::Muted);
+                Ok(())
+            },
+            |_| Ok(false),
+            false,
+            |_| unreachable!("no indicator in this fixture"),
+            &mut |evidence| {
+                if let Some(evidence) = evidence {
+                    assert_eq!(
+                        evidence.expires_at_us - evidence.acquired_at_us,
+                        crate::privacy::PRIVACY_FRESH_US
+                    );
+                    if acquisitions.last() != Some(&evidence.acquired_at_us) {
+                        acquisitions.push(evidence.acquired_at_us);
+                    }
+                    if acquisitions.len() == 3 {
+                        stop();
+                    }
+                }
+                Ok(())
+            },
+        );
+        let peer = peer.join().unwrap();
+        assert_eq!(result.unwrap(), WaitOutcome::Stopped);
+        assert_eq!(transitions, 1);
+        assert!(acquisitions.len() >= 3);
+        assert!(peer.denied_heartbeats > 0 && peer.received_stop);
+        drop(peer);
+        fs::remove_dir(&fixtures.path).unwrap();
+    }
 
     /// [`unreadable_retried`] with no report of the switch between reads.
     fn retried(

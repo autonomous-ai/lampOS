@@ -422,6 +422,35 @@ fn write_line(stream: &mut UnixStream, value: &Value, deadline: Instant) -> io::
     Ok(())
 }
 
+/// The provenance-bearing operation cannot be minted by skills or a local
+/// caller claiming a voice identity in JSON. Other legacy ops are unchanged.
+fn requested_peer(stream: &UnixStream, request: &Request) -> bool {
+    if !matches!(
+        request,
+        Request::SetRequested { .. } | Request::ClaimClosed { .. }
+    ) {
+        return true;
+    }
+    requested_caller(
+        request,
+        lamp_ipc::caller::of_stream(stream).as_ref(),
+        lamp_ipc::caller::uid_named("lampos"),
+    )
+}
+
+fn requested_caller(
+    request: &Request,
+    peer: Option<&lamp_ipc::caller::Caller>,
+    actions_uid: Option<u32>,
+) -> bool {
+    let (uid, unit) = match request {
+        Request::SetRequested { .. } => (actions_uid, "lamp-actions.service"),
+        Request::ClaimClosed { .. } => (Some(0), "lamp-voice.service"),
+        _ => return true,
+    };
+    lamp_ipc::caller::is_unit_as(peer, uid, unit)
+}
+
 fn serve_client(
     mut stream: UnixStream,
     accepted: Instant,
@@ -435,6 +464,10 @@ fn serve_client(
     }
     let answer = match read_line(&mut stream, accepted + READ_DEADLINE) {
         Ok(line) => match Request::parse(&line) {
+            Ok(request) if !requested_peer(&stream, &request) => refusal(
+                "forbidden",
+                "This peer cannot authorize requested closed-slide output.",
+            ),
             Ok(request) => {
                 let (tx, rx) = mpsc::sync_channel(1);
                 let deadline = accepted + request_deadline;
@@ -833,5 +866,71 @@ mod tests {
         );
         let error = result.expect_err("a failed worker is a failure");
         assert!(error.to_string().contains("test clock failed"), "{error}");
+    }
+}
+
+#[cfg(test)]
+mod requested_authority_tests {
+    use super::*;
+    use crate::{
+        protocol::{ClosedClaim, ExplicitRequest, Guard},
+        time::When,
+    };
+    #[test]
+    fn new_ops_require_separate_authenticated_service_peers() {
+        let guard = Guard {
+            store_id: "07".repeat(16),
+            revision: 1,
+            request_id: "request".into(),
+        };
+        let set = Request::SetRequested {
+            guard: guard.clone(),
+            text: "Tea".into(),
+            when: When::After { seconds: 1 },
+            person: None,
+            origin: ExplicitRequest {
+                worker_boot: "08".repeat(16),
+                provider_session: 1,
+                request: 1,
+                call_id: "direct".into(),
+                issued_us: 1,
+            },
+        };
+        let claim = Request::ClaimClosed {
+            guard,
+            id: 1,
+            delivery: 1,
+            set_request: "set".into(),
+            claim: ClosedClaim {
+                consumer_session: "voice".into(),
+                sequence: 1,
+                attempt: 1,
+            },
+        };
+        let actions = lamp_ipc::caller::Caller {
+            pid: 10,
+            uid: 123,
+            unit: Some("lamp-actions.service".into()),
+        };
+        let voice = lamp_ipc::caller::Caller {
+            pid: 11,
+            uid: 0,
+            unit: Some("lamp-voice.service".into()),
+        };
+        let skill = lamp_ipc::caller::Caller {
+            pid: 12,
+            uid: 123,
+            unit: Some("lamp-skills.service".into()),
+        };
+        assert!(requested_caller(&set, Some(&actions), Some(123)));
+        assert!(requested_caller(&claim, Some(&voice), Some(123)));
+        assert!(!requested_caller(&set, Some(&actions), None));
+        for peer in [None, Some(&voice), Some(&skill)] {
+            assert!(!requested_caller(&set, peer, Some(123)));
+        }
+        for peer in [None, Some(&actions), Some(&skill)] {
+            assert!(!requested_caller(&claim, peer, Some(123)));
+        }
+        assert!(requested_caller(&Request::Status {}, None, None));
     }
 }

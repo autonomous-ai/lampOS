@@ -30,6 +30,8 @@ pub mod qualification;
 #[cfg(unix)]
 pub mod replay;
 #[cfg(unix)]
+pub mod scheduled;
+#[cfg(unix)]
 pub mod soft_pcm;
 pub mod steady;
 #[cfg(unix)]

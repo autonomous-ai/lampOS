@@ -1,5 +1,19 @@
 # Controls: a hand can ask the lamp to stop
 
+For requested timers and reminders with the privacy slide closed (#9111),
+the durable mute record distinguishes a sleep caused only by the slide
+(`slide_sleep`) from a hand sleep or software mute. A successful saved recovery
+of the known restart guard into sleep keeps the physical slide origin too.
+Only the first may coexist
+with the narrow scheduled speaker permission; it never authorizes input.
+An independent sleep or mute clears that origin, including one requested
+after the slide closed. Paired-computer holds, unreadable state, restart-guard
+mutes and failed persistence still inhibit output. A stop or head touch fences
+the scheduled occurrence. The existing sleep reason published on the bus and
+the normal wake rules are unchanged. Older readers of the new saved field
+fail closed as an unrecognized mute; they cannot infer speaker permission.
+See [the output and cleanup contract](service-privacy.md#requested-timers-and-reminders-with-the-slide-closed-9111).
+
 Task 33 adds an opt-in touch path, described below. The later sections retain
 the installed Task 7 path and its evidence. Without `--touch` or the separately
 selected Task 755 privacy source, that path's schema, topics, recognition and

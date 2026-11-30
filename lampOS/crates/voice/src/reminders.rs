@@ -3,11 +3,15 @@
 //! A prepared delivery is not permission to speak; a final Voice owner decides.
 use crate::going_on_asks::{names_a_schedule_item, names_the_schedule};
 use lamp_schedule::delivery::{PreparedToken, QualifiedCompletion, QualifiedRetirement};
-use lamp_turn_owner::TurnOwner;
+use lamp_turn_owner::{ScheduledOutputId, TurnOwner};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, io, path::PathBuf, rc::Rc, time::Instant};
 
+mod availability;
+mod closed;
 mod consumer;
+pub(crate) use availability::{Availability, Muted};
+pub(crate) use closed::ClosedReceipt;
 
 /// `on` only: a reminder the person stopped over its ring (a spoken stop,
 /// the head or the button), once some of it played, is held, not rung once
@@ -315,10 +319,8 @@ pub(crate) fn is_cannot_ring(told: &serde_json::Value) -> bool {
     told["error"] == CANNOT_RING
 }
 pub const LEASE_US: u64 = 750_000;
-/// Due this long ago or more, a reminder is said only when someone is at the
-/// lamp, once and gently, as something asked for earlier, and is then
-/// acknowledged (the first builder, 2026-10-16: lamp-4ace's "stretch",
-/// twelve hours late, was never said and stayed pending).
+/// Lateness named as overdue in the waiting diagnostic. All reminders now
+/// need someone at the lamp, including an occurrence due just now.
 pub const OVERDUE_MS: u64 = 60 * 60_000;
 
 /// Without eyes that say someone is there, something said this recently
@@ -348,9 +350,8 @@ impl OverdueWait {
             return true;
         }
         if self.told.as_ref() != Some(&offer.token) {
-            eprintln!(
-                "lamp-voice: a reminder due over an hour ago, or by an unknown amount, waits for someone at the lamp"
-            );
+            let due = if offer.overdue() { "overdue" } else { "due" };
+            eprintln!("lamp-voice: a {due} reminder waits for someone at the lamp");
             self.told = Some(offer.token.clone());
         }
         false
@@ -363,7 +364,7 @@ impl OverdueWait {
 const POLL_TARGET_US: u64 = 2_000;
 const POLL_PACKETS: usize = 4;
 
-/// At most this many other late reminders are joined to the one offered, in
+/// At most this many other pending one-offs are joined to the one offered, in
 /// one line (29e7, 2 Nov: four said back to back in 34 s).
 pub const MAX_JOINED: usize = 4;
 /// The reminders said in one line have at most this many bytes of text in
@@ -420,7 +421,7 @@ impl TalkPause {
     }
 }
 
-/// Another late reminder said in the same line as the one offered
+/// Another pending one-off said in the same line as the one offered
 /// ([`Offer::also`]): its own prepared attempt, completed with it.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -432,16 +433,22 @@ pub(crate) struct Joined {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Offer {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed_output: bool,
     pub token: PreparedToken,
     pub text: String,
     pub late: bool,
     pub late_by_ms: Option<u64>,
     pub observed_at_us: u64,
     pub expires_at_us: u64,
-    /// Other reminders as late, said with it in one line (29e7, 2 Nov):
+    /// Other pending one-offs, said with it in one line (29e7, 2 Nov):
     /// at most [`MAX_JOINED`], each completed when it is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<Joined>,
+    /// Validated local due times for old clock reminders, primary then joined.
+    /// Empty when none is known; dates and explicit offsets are never guessed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub due_local: Vec<Option<String>>,
     /// Offered once more after a line cut an attempt of it, or of one
     /// joined to it, with some of its audio played: the person may have
     /// heard part of it, so it is said as a repeat ("Again: …"), once.
@@ -480,10 +487,10 @@ impl Offer {
         self.late_by_ms
             .is_none_or(|ms| self.late && ms >= OVERDUE_MS)
     }
-    /// Whether it may begin now: an overdue one only with someone at the
-    /// lamp, never into an empty room.
+    /// Whether it may begin now: only with someone at the lamp, including
+    /// when it is on time. Unknown presence does not authorize speech.
     pub fn may_begin(&self, someone_here: bool) -> bool {
-        !self.overdue() || someone_here
+        someone_here
     }
 
     fn fresh(&self, now_us: u64) -> bool {
@@ -494,6 +501,14 @@ impl Offer {
             && self.token.attempt > 0
             && text_ok(&self.text)
             && self.also.len() <= MAX_JOINED
+            && (self.due_local.is_empty()
+                || (self.due_local.len() == self.also.len() + 1
+                    && self.due_local.iter().any(Option::is_some)
+                    && self
+                        .due_local
+                        .iter()
+                        .flatten()
+                        .all(|local| consumer::valid_due_local(local))))
             && self.also.iter().all(|joined| {
                 joined.token.key.validate().is_ok()
                     && joined.token.attempt > 0
@@ -514,6 +529,16 @@ impl Offer {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ToWorker {
+    Availability {
+        observation: availability::Observation,
+    },
+    CompleteClosed {
+        token: PreparedToken,
+        proof: lamp_schedule::delivery::QualifiedClosedCompletion,
+    },
+    HoldClosed {
+        token: PreparedToken,
+    },
     Complete {
         token: PreparedToken,
         proof: QualifiedCompletion,
@@ -565,12 +590,16 @@ pub(crate) enum ToWorker {
     /// route answered it "Okay, I'll stop there"): it is held, not rung once
     /// more (the Reviewer-lead's P2 on #5351). Only with
     /// [`RING_STOP_SWITCH`] on.
-    RingStopped { token: PreparedToken },
+    RingStopped {
+        token: PreparedToken,
+    },
     /// The ring `token` was rung with no link from the generic line, "You
     /// have a reminder.", played whole, and its own words were never told
     /// (`LAMP_OFFLINE_RINGS`, #8708): it is kept "rung, not told" and
     /// offered again, said in its words once the link is back.
-    RungOffline { token: PreparedToken },
+    RungOffline {
+        token: PreparedToken,
+    },
     /// The link is back after a ring was sent as [`Self::RungOffline`]: the
     /// rings waiting for it are offered again, said in their words (the
     /// Reviewer-lead's P2 on #8800).
@@ -590,6 +619,15 @@ pub(crate) struct Upcoming {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum FromWorker {
+    AvailabilityKept {
+        sequence: u64,
+    },
+    /// Observation only: an unsaid one-off still waits while unavailable.
+    Owed {
+        key: lamp_schedule::delivery::DeliveryKey,
+        observed_at_us: u64,
+        expires_at_us: u64,
+    },
     Offer {
         offer: Offer,
     },
@@ -885,8 +923,12 @@ pub(crate) fn receipt_for_test(owner: TurnOwner, privacy: u64, session: u64) -> 
 /// One instance belongs to run_source, outside every mute/unmute audio cycle.
 pub(crate) struct Reminders {
     transport: transport::Transport,
+    availability: availability::Mailbox,
+    owed: Option<(lamp_schedule::delivery::DeliveryKey, u64)>,
+    owed_key_told: Option<lamp_schedule::delivery::DeliveryKey>,
     offer: Option<Offer>,
     active: Option<Rc<RefCell<Progress>>>,
+    closed_active: Option<Rc<RefCell<closed::Progress>>>,
     unadmitted: Option<ToWorker>,
     sent: bool,
     failed: bool,
@@ -927,8 +969,12 @@ impl Reminders {
         let transport = transport::Transport::spawn(&crate::process::own_binary()?)?;
         Ok(Some(Self {
             transport,
+            availability: availability::Mailbox::default(),
+            owed: None,
+            owed_key_told: None,
             offer: None,
             active: None,
+            closed_active: None,
             unadmitted: None,
             sent: false,
             failed: false,
@@ -985,6 +1031,42 @@ impl Reminders {
         self.by_skill
     }
 
+    /// Called before polling/admission, including during the muted wait.
+    /// The child persists unavailable intervals; this parent only keeps a
+    /// bounded mailbox. Unknown blocks admission but never authorizes a skip.
+    pub fn availability(&mut self, presence: Availability, muted: Option<Muted>, now_us: u64) {
+        if self.failed {
+            return;
+        }
+        if let Err(error) = self.availability.observe(presence, muted, now_us) {
+            eprintln!(
+                "lamp-voice: reminder availability unavailable ({error}); reminders wait for restart"
+            );
+            self.failed = true;
+            self.transport.stop();
+            return;
+        }
+        if !self.availability.available()
+            && self.active.is_none()
+            && self.closed_active.is_none()
+            && !self.availability.closed_available(now_us)
+            && self.unadmitted.is_none()
+            && let Some(offer) = self.offer.take()
+        {
+            self.unadmitted = Some(ToWorker::Retire {
+                proof: QualifiedRetirement {
+                    correlation: offer.token.correlation.clone(),
+                    retired_by_session: offer.token.correlation.consumer_session.clone(),
+                    basis: lamp_schedule::delivery::RetirementBasis::NeverAdmitted {},
+                },
+                token: offer.token,
+                heard_some: false,
+                light_cut: false,
+            });
+            self.sent = false;
+        }
+    }
+
     pub fn poll(&mut self, now_us: u64) {
         if self.failed {
             // Retain and reap the one failed child; never manufacture a new
@@ -1016,11 +1098,29 @@ impl Reminders {
                 break;
             };
             match message {
+                FromWorker::AvailabilityKept { sequence } => self.availability.kept(sequence),
+                FromWorker::Owed {
+                    key,
+                    observed_at_us,
+                    expires_at_us,
+                } => {
+                    if key.validate().is_ok()
+                        && observed_at_us <= now_us
+                        && now_us < expires_at_us
+                        && expires_at_us <= observed_at_us.saturating_add(LEASE_US)
+                    {
+                        self.owed = Some((key, expires_at_us));
+                    }
+                }
                 FromWorker::Offer { offer }
                     if self.transport.claim_held() && offer.fresh(now_us) =>
                 {
                     if self.unadmitted.is_some() {
                         continue;
+                    } else if let Some(active) = &self.closed_active {
+                        if active.borrow().token == offer.token && offer.closed_output {
+                            self.offer = Some(offer);
+                        }
                     } else if let Some(active) = &self.active {
                         if active.borrow().token == offer.token {
                             self.offer = Some(offer);
@@ -1038,7 +1138,10 @@ impl Reminders {
                     {
                         self.offer = None;
                     }
-                    if self.active.is_none() && self.unadmitted.is_none() {
+                    if self.active.is_none()
+                        && self.closed_active.is_none()
+                        && self.unadmitted.is_none()
+                    {
                         self.unadmitted = Some(ToWorker::Retire {
                             proof: QualifiedRetirement {
                                 correlation: token.correlation.clone(),
@@ -1053,11 +1156,20 @@ impl Reminders {
                     }
                 }
                 FromWorker::Settled { token } => {
+                    if self.closed_active.as_ref().is_some_and(|state| {
+                        let state = state.borrow();
+                        state.token == token && !state.live
+                    }) {
+                        self.closed_active = None;
+                        self.offer = None;
+                        self.sent = false;
+                    }
                     if self
                         .unadmitted
                         .as_ref()
                         .is_some_and(|command| match command {
                             ToWorker::Retire { token: pending, .. }
+                            | ToWorker::HoldClosed { token: pending }
                             | ToWorker::RungOffline { token: pending } => pending == &token,
                             _ => false,
                         })
@@ -1077,8 +1189,15 @@ impl Reminders {
                     }
                 }
                 FromWorker::Upcoming { soonest } => self.upcoming = soonest,
-                FromWorker::Idle {} => {}
+                // No owed observation survived this worker tick. Do not keep
+                // a cancelled one-off in muted health until its old lease ends.
+                FromWorker::Idle {} => self.owed = None,
             }
+        }
+        if let Some(command) = self.availability.command()
+            && self.transport.send(&command)?
+        {
+            self.availability.sent();
         }
         if !self.sent
             && let Some(active) = &self.active
@@ -1099,6 +1218,16 @@ impl Reminders {
                 {
                     self.cut_last = Some((token.clone(), now_us, state.cut_by));
                 }
+            }
+        }
+        if !self.sent
+            && let Some(active) = &self.closed_active
+        {
+            let state = active.borrow();
+            if !state.live
+                && let Some(settlement) = &state.settlement
+            {
+                self.sent = self.transport.send(settlement)?;
             }
         }
         if self.notice_owed && self.transport.send(&ToWorker::Noticed {})? {
@@ -1155,7 +1284,9 @@ impl Reminders {
     }
     pub fn offer(&self, now_us: u64) -> Option<Offer> {
         if self.failed
+            || !self.availability.available()
             || self.active.is_some()
+            || self.closed_active.is_some()
             || self.unadmitted.is_some()
             || !self.transport.claim_held()
         {
@@ -1163,19 +1294,21 @@ impl Reminders {
         }
         self.offer
             .as_ref()
-            .filter(|offer| offer.fresh(now_us))
+            .filter(|offer| !offer.closed_output && offer.fresh(now_us))
             .cloned()
     }
-    /// Whether a due reminder is owed while the microphones are off, as the
-    /// muted wait asks at each look (#1545): `Some(true)` the first time for
-    /// its attempt, which the journal says once, `Some(false)` after, and
-    /// `None` when nothing is offered. A muted lamp opens no session, so the
-    /// reminder waits, still offered, and is said once they open, by the
-    /// rules of any due reminder (an hour late or more, only with someone
-    /// at the lamp). On lamp-cb94 on 17 October one came due 21 minutes
-    /// into a mute and nothing anywhere said it was owed (the first builder,
-    /// #1545).
+    /// Fresh worker observation of an owed one-off while muted (#1545),
+    /// independent of admission: true on its first observation, false after.
+    /// A skipped repeat never supplies this observation. The old offer path
+    /// remains useful while a caller has not yet entered its muted state.
     pub fn owed_while_muted(&mut self, now_us: u64) -> Option<bool> {
+        if let Some((key, until)) = &self.owed
+            && now_us < *until
+        {
+            let first = self.owed_key_told.as_ref() != Some(key);
+            self.owed_key_told = Some(key.clone());
+            return Some(first);
+        }
         let offer = self.offer(now_us)?;
         if self.owed_told.as_ref() == Some(&offer.token) {
             return Some(false);
@@ -1193,6 +1326,7 @@ impl Reminders {
         let state = active.borrow();
         state.owner != owner
             || (!self.failed
+                && !self.availability.confirmed_unavailable()
                 && self
                     .offer
                     .as_ref()

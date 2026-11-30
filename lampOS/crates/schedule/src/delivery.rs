@@ -18,6 +18,8 @@ use std::{collections::BTreeSet, fmt, io, io::Write};
 mod saved;
 
 pub const MAX_ENTRIES: usize = 128;
+/// Shared contract: finite tone plus line, at 24 kHz, at most 21 seconds.
+pub const MAX_CLOSED_OUTPUT_FRAMES: u64 = 24_000 * 21;
 pub const MAX_SESSION_BYTES: usize = 80;
 const KIND: &str = "lamp_schedule_delivery_ledger";
 // Harmless additive metadata may keep this version. New enum values, required
@@ -31,12 +33,21 @@ const KIND: &str = "lamp_schedule_delivery_ledger";
 // 3: an item rung offline from the generic line, its words not told
 // (`Entry::rung_untold`, #8708). Written as 3 only while one is marked, so a
 // build from before sets it aside as a newer build's, as for every bump.
-const SCHEMA: u32 = 3;
+const SCHEMA: u32 = 4;
 
+/// 4 keeps explicit-request eligibility, preplay reservations and independent
+/// output-only completion. Older readers set it aside instead of replaying.
 /// The oldest schema whose builds read every record in `state`: 3 with an
 /// item marked "rung, not told", 2 with an abandoned attempt's retirement
 /// kept, else 1.
 fn written_schema(state: &State) -> u32 {
+    if state
+        .entries
+        .iter()
+        .any(|entry| entry.explicit_request || entry.view.closed_reserved)
+    {
+        return 4;
+    }
     if state.entries.iter().any(|entry| entry.rung_untold) {
         return 3;
     }
@@ -149,6 +160,32 @@ impl QualifiedCompletion {
     }
 }
 
+/// Whole finite tone-plus-line retirement, qualified by the speaker's final
+/// owner. This grants no capture permission and invents no provider session.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct QualifiedClosedCompletion {
+    pub correlation: Correlation,
+    pub output_boot: [u8; 16],
+    pub output_sequence: u64,
+    pub manifest: [u8; 32],
+    pub expected_frames: u64,
+    pub accepted_frames: u64,
+    pub final_epoch: u64,
+    pub final_frame: u64,
+}
+impl QualifiedClosedCompletion {
+    pub fn check(&self) -> bool {
+        self.correlation.check()
+            && self.output_boot != [0; 16]
+            && self.output_sequence > 0
+            && self.manifest != [0; 32]
+            && (1..=MAX_CLOSED_OUTPUT_FRAMES).contains(&self.expected_frames)
+            && self.accepted_frames == self.expected_frames
+            && self.final_frame >= self.accepted_frames
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RetirementBasis {
@@ -219,14 +256,21 @@ pub struct DeliveryView {
     pub prepared: PreparedToken,
     #[serde(deserialize_with = "required_option")]
     pub completion: Option<QualifiedCompletion>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed_reserved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_completion: Option<QualifiedClosedCompletion>,
     #[serde(deserialize_with = "required_option")]
     pub ack: Option<AckAttempt>,
     #[serde(deserialize_with = "required_option")]
     pub resolution: Option<Resolution>,
 }
 impl DeliveryView {
+    pub fn has_completion(&self) -> bool {
+        self.completion.is_some() || self.closed_completion.is_some()
+    }
     pub fn completed_token(&self) -> Option<CompletedToken> {
-        (self.completion.is_some() && self.resolution.is_none()).then(|| CompletedToken {
+        (self.has_completion() && self.resolution.is_none()).then(|| CompletedToken {
             key: self.prepared.key.clone(),
             attempt: self.prepared.attempt,
         })
@@ -244,6 +288,8 @@ pub struct ItemEvidence {
     /// The set's own request id: random per set, so a store put back can
     /// reuse an item's key but never this (#5560).
     request_id: String,
+    explicit: bool,
+    closed_claim: Option<crate::protocol::ClosedClaim>,
 }
 impl ItemEvidence {
     pub fn from_get(request: &Request, reply: &Value) -> Result<Self, Error> {
@@ -263,7 +309,12 @@ impl ItemEvidence {
                 delivery: reply.item.delivery,
             },
             revision: reply.revision,
-            pending: reply.item.state == ItemState::Pending,
+            pending: matches!(
+                reply.item.state,
+                ItemState::Pending | ItemState::ClosedOutput
+            ),
+            explicit: reply.item.explicit_request.is_some(),
+            closed_claim: reply.item.closed_claim,
             request_id: reply.item.request_id,
         })
     }
@@ -286,6 +337,12 @@ impl ItemEvidence {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingEvidence(ItemEvidence);
 impl PendingEvidence {
+    pub fn explicit(&self) -> bool {
+        self.0.explicit
+    }
+    pub fn closed_claim(&self) -> Option<&crate::protocol::ClosedClaim> {
+        self.0.closed_claim.as_ref()
+    }
     pub fn from_get(request: &Request, reply: &Value) -> Result<Self, Error> {
         ItemEvidence::from_get(request, reply)?.pending()
     }
@@ -426,6 +483,8 @@ struct RetirementRecord {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Entry {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    explicit_request: bool,
     #[serde(deserialize_with = "saved::View::deserialize")]
     view: DeliveryView,
     first_attempt: u64,
@@ -547,7 +606,7 @@ impl State {
                     .request_id
                     .as_deref()
                     .is_some_and(|id| !request_id(id))
-                || (entry.rung_untold && view.completion.is_some())
+                || (entry.rung_untold && view.has_completion())
             {
                 return Err(invalid());
             }
@@ -568,9 +627,18 @@ impl State {
             {
                 return Err(invalid());
             }
+            if view.closed_reserved && (!entry.explicit_request || view.completion.is_some())
+                || view.closed_completion.as_ref().is_some_and(|proof| {
+                    !view.closed_reserved
+                        || !proof.check()
+                        || proof.correlation != prepared.correlation
+                })
+            {
+                return Err(invalid());
+            }
             if let Some(ack) = &view.ack {
                 let (guard, id, delivery) = ack_parts(&ack.request).map_err(|_| invalid())?;
-                if view.completion.is_none()
+                if !view.has_completion()
                     || ack.key != *key
                     || ack.attempt != prepared.attempt
                     || id != key.id
@@ -648,7 +716,7 @@ impl State {
             .partition(|entry| fits(entry, revision));
         self.entries = kept;
         for entry in &gone {
-            if entry.view.completion.is_some() {
+            if entry.view.has_completion() || entry.view.closed_reserved {
                 self.acknowledge(entry);
             }
         }
@@ -872,9 +940,12 @@ impl<P: Persistence> DeliveryLedger<P> {
         }
         let prepared = allocate(&mut next, key, correlation)?;
         next.entries.push(Entry {
+            explicit_request: pending.explicit(),
             view: DeliveryView {
                 prepared: prepared.clone(),
                 completion: None,
+                closed_reserved: false,
+                closed_completion: None,
                 ack: None,
                 resolution: None,
             },
@@ -901,7 +972,10 @@ impl<P: Persistence> DeliveryLedger<P> {
         self.check_correlation(&correlation)?;
         let index = self.prepared_index(prepared)?;
         let entry = &self.state.entries[index];
-        if entry.view.completion.is_some() || entry.view.resolution.is_some() {
+        if entry.view.closed_reserved
+            || entry.view.has_completion()
+            || entry.view.resolution.is_some()
+        {
             return Err(error("not_prepared"));
         }
         if !retirement.check() || retirement.correlation != prepared.correlation {
@@ -922,6 +996,59 @@ impl<P: Persistence> DeliveryLedger<P> {
         self.save(next)?;
         Ok(replacement)
     }
+    /// Saved before the Schedule reservation and before exposing an offer.
+    /// A crash here may hold an unheard occurrence, never replay a heard one.
+    pub fn reserve_closed(&mut self, prepared: &PreparedToken) -> Result<(), Error> {
+        self.healthy()?;
+        let index = self.prepared_index(prepared)?;
+        let view = &self.state.entries[index].view;
+        if !self.state.entries[index].explicit_request
+            || view.has_completion()
+            || view.resolution.is_some()
+        {
+            return Err(error("not_prepared_requested"));
+        }
+        if view.closed_reserved {
+            return Ok(());
+        }
+        let mut next = self.state.clone();
+        next.entries[index].view.closed_reserved = true;
+        self.save(next)
+    }
+
+    pub fn complete_closed(
+        &mut self,
+        prepared: &PreparedToken,
+        proof: &QualifiedClosedCompletion,
+    ) -> Result<CompletedToken, Error> {
+        self.healthy()?;
+        let index = self.prepared_index(prepared)?;
+        let view = &self.state.entries[index].view;
+        if !proof.check()
+            || proof.correlation != prepared.correlation
+            || !view.closed_reserved
+            || view.completion.is_some()
+            || view.resolution.is_some()
+        {
+            return Err(error("invalid_closed_completion"));
+        }
+        let completed = CompletedToken {
+            key: prepared.key.clone(),
+            attempt: prepared.attempt,
+        };
+        if let Some(previous) = &view.closed_completion {
+            return if previous == proof {
+                Ok(completed)
+            } else {
+                Err(error("completion_conflict"))
+            };
+        }
+        let mut next = self.state.clone();
+        next.entries[index].view.closed_completion = Some(proof.clone());
+        self.save(next)?;
+        Ok(completed)
+    }
+
     pub fn complete(
         &mut self,
         prepared: &PreparedToken,
@@ -933,6 +1060,9 @@ impl<P: Persistence> DeliveryLedger<P> {
             return Err(error("invalid_completion"));
         }
         let view = &self.state.entries[index].view;
+        if view.closed_reserved {
+            return Err(error("wrong_completion_kind"));
+        }
         if view.resolution.is_some() {
             return Err(error("resolved"));
         }
@@ -963,7 +1093,10 @@ impl<P: Persistence> DeliveryLedger<P> {
         self.healthy()?;
         let index = self.prepared_index(prepared)?;
         let entry = &self.state.entries[index];
-        if entry.view.completion.is_some() || entry.view.resolution.is_some() {
+        if entry.view.closed_reserved
+            || entry.view.has_completion()
+            || entry.view.resolution.is_some()
+        {
             return Err(error("not_prepared"));
         }
         if entry.rung_untold {
@@ -990,7 +1123,7 @@ impl<P: Persistence> DeliveryLedger<P> {
         self.healthy()?;
         let index = self.state.index(&completed.key)?;
         let view = &self.state.entries[index].view;
-        if completed.attempt != view.prepared.attempt || view.completion.is_none() {
+        if completed.attempt != view.prepared.attempt || !view.has_completion() {
             return Err(error("not_completed"));
         }
         if view.resolution.is_some() {
@@ -1320,6 +1453,7 @@ fn bounded_json(value: &impl Serialize, limit: usize) -> Result<Vec<u8>, Error> 
 #[serde(rename_all = "snake_case")]
 enum ItemState {
     Pending,
+    ClosedOutput,
     Scheduled,
     WaitingForClock,
 }
@@ -1332,6 +1466,10 @@ enum ItemKind {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ItemReply {
+    #[serde(default)]
+    explicit_request: Option<crate::protocol::ExplicitRequest>,
+    #[serde(default)]
+    closed_claim: Option<crate::protocol::ClosedClaim>,
     id: u64,
     delivery: u64,
     text: String,
@@ -1363,7 +1501,18 @@ impl ItemReply {
             || self.local.is_empty()
             || self.local.len() > 256
             || self.local.chars().any(char::is_control)
-            || (self.state != ItemState::Pending && (self.late || self.late_by_ms.is_some()))
+            || self
+                .explicit_request
+                .as_ref()
+                .is_some_and(|origin| !origin.valid())
+            || self
+                .closed_claim
+                .as_ref()
+                .is_some_and(|claim| !claim.valid())
+            || ((self.state == ItemState::ClosedOutput) != self.closed_claim.is_some())
+            || (self.closed_claim.is_some() && self.explicit_request.is_none())
+            || (!matches!(self.state, ItemState::Pending | ItemState::ClosedOutput)
+                && (self.late || self.late_by_ms.is_some()))
             || (self.state == ItemState::WaitingForClock && self.remaining_ms.is_some())
         {
             return Err(error("invalid_evidence"));

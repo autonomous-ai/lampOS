@@ -2019,6 +2019,185 @@ fn head_controls() -> HandControls {
     HandControls::with_test_touch("test-hand-clock", touched - 600_000, state, events).unwrap()
 }
 
+/// A real reserved offer reaches the parent before the same muted-wait pass
+/// accepts Stop/touch. It must be held without preparing even the first PCM.
+#[test]
+fn closed_reminder_offered_before_stop_or_touch_is_held_before_admission() {
+    use crate::reminders::{RoundtripFixture, ToWorker};
+    use lamp_msgs::{
+        ClockStamp, ControlGesture, ControlIntent, ControlSource, ControlsState, Gesture, HoldTier,
+    };
+    for touch in [false, true] {
+        // Keep the ordering clock fixed while real durable Schedule writes
+        // run. This case tests Stop ordering, not host fsync latency against
+        // the separate 50 ms physical-source evidence boundary.
+        let _clock = crate::scenario_clock::Scope::enter(Duration::from_secs(10)).unwrap();
+        let (output, peer) = crate::timed_output::WaitOutput::recording_fixture();
+        let (mut fixture, offer) = RoundtripFixture::requested_closed();
+        let at = monotonic_us();
+        let controls = if touch {
+            head_controls()
+        } else {
+            let stamp = ClockStamp {
+                clock_id: "test-hand-clock".into(),
+                at_us: at,
+                sequence: 1,
+            };
+            HandControls::with_test_state(
+                "test-hand-clock",
+                at,
+                ControlsState {
+                    stamp: stamp.clone(),
+                    session_id: "test-controls".into(),
+                    enabled: true,
+                    ready: true,
+                    fault: None,
+                    buttons: vec![],
+                    head_active: false,
+                    base_ready: false,
+                    base_held_us: None,
+                    base_tier: HoldTier::None,
+                    latest_stop: Some(ControlGesture {
+                        stamp,
+                        session_id: "test-controls".into(),
+                        source: ControlSource::Button,
+                        name: "primary".into(),
+                        gesture: Gesture::Tap,
+                        intent: ControlIntent::Stop,
+                        duration_us: 100_000,
+                        released_us: at,
+                        enabled: true,
+                    }),
+                    latest_mute: None,
+                    event_sequence: 1,
+                    rejected_inputs: 0,
+                    privacy: None,
+                    no_privacy_slide: false,
+                },
+            )
+            .unwrap()
+        };
+        let controls = RefCell::new(Some(controls));
+        let reminders = RefCell::new(Some(fixture.lend_parent()));
+        muted_wait_with_output(
+            &mut SessionState::default(),
+            &mut None,
+            &controls,
+            &reminders,
+            None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
+            None::<crate::ring_asleep::SleepFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(output),
+            |on_state, gate, observed| {
+                on_state(
+                    crate::privacy::PrivacyState::Muted,
+                    new_boot().unwrap(),
+                    monotonic_us(),
+                )?;
+                for _ in 0..3 {
+                    gate(&mut |_| Ok(()))?;
+                    let now = monotonic_us();
+                    observed(Some(crate::privacy::ClosedSlide {
+                        acquired_at_us: now,
+                        expires_at_us: now + 50_000,
+                    }))?;
+                    reminders
+                        .borrow_mut()
+                        .as_mut()
+                        .unwrap()
+                        .poll(monotonic_us());
+                    fixture.receive_commands();
+                    fixture.tick();
+                }
+                Ok(crate::service_privacy::WaitOutcome::Stopped)
+            },
+        )
+        .unwrap();
+        let (prepared, fixtures) = peer.join().unwrap();
+        assert_eq!(prepared, 0, "touch={touch}: no Prepare after stop");
+        std::fs::remove_dir(&fixtures.path).unwrap();
+        fixture.return_parent(reminders.into_inner().unwrap());
+        assert!(fixture.received().iter().any(
+            |message| matches!(message, ToWorker::HoldClosed { token } if token == &offer.token)
+        ));
+        assert!(fixture.ack_requests().is_empty());
+        fixture.parent().availability_closed(true, monotonic_us());
+        fixture.settle_parent();
+        fixture.tick();
+        assert!(fixture.parent().closed_offer(monotonic_us()).is_none());
+        assert!(fixture.view(&offer.token).closed_reserved);
+    }
+}
+
+#[test]
+fn closed_reminder_classification_does_not_turn_a_guard_or_dirty_state_into_user_mute() {
+    use crate::reminders::{Muted, RoundtripFixture, ToWorker};
+    for (guard, dirty, expected) in [
+        (false, false, Muted::Software),
+        (true, false, Muted::Slide),
+        (false, true, Muted::Slide),
+    ] {
+        let directory = SessionDirectory::create().unwrap();
+        let path = directory.path.join("mute.json");
+        let at = monotonic_us();
+        let mut controls = if guard {
+            HandControls::with_test_restored("test-hand-clock", at, &path).unwrap()
+        } else {
+            HandControls::with_test_muted("test-hand-clock", at, &path).unwrap()
+        };
+        if dirty {
+            controls.set_dirty_for_test();
+        }
+        assert_eq!(reminder_slide_mute(Some(&controls)), expected);
+        let controls = RefCell::new(Some(controls));
+        let mut fixture = RoundtripFixture::new();
+        let reminders = RefCell::new(Some(fixture.lend_parent()));
+        muted_wait(
+            &mut SessionState::default(),
+            &mut None,
+            &controls,
+            &reminders,
+            None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
+            None,
+            |on_state, gate| {
+                on_state(crate::privacy::PrivacyState::Muted, new_boot().unwrap(), at)?;
+                gate(&mut |_| Ok(()))?;
+                reminders
+                    .borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .poll(monotonic_us());
+                fixture.receive_commands();
+                Ok(crate::service_privacy::WaitOutcome::Stopped)
+            },
+        )
+        .unwrap();
+        fixture.return_parent(reminders.into_inner().unwrap());
+        let reason = fixture
+            .received()
+            .iter()
+            .rev()
+            .find_map(|message| match message {
+                ToWorker::Availability { observation } => Some(observation.muted),
+                _ => None,
+            });
+        // Quiescence may have successfully persisted dirty state. In that case
+        // the current known user mute is now valid evidence; faults stay Slide.
+        let current = reminder_slide_mute(controls.borrow().as_ref());
+        assert_eq!(reason, Some(Some(current)));
+        if guard {
+            assert_eq!(current, Muted::Slide);
+        }
+        drop(controls);
+        let _ = std::fs::remove_file(&path);
+        std::fs::remove_dir(&directory.path).unwrap();
+    }
+}
+
 #[test]
 fn a_head_touch_stops_the_lamp_while_it_says_its_answer() {
     // #711: a hand on its head while it talks means "stop", as the button.
