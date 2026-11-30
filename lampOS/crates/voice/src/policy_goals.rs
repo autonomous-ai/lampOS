@@ -11,12 +11,16 @@
 //! `docs/policy.md`). A reminder the person set still comes. One function
 //! sets and clears, so it costs one of the model's functions.
 //!
-//! A goal is kept only when `goals/state` says so. One already there is
-//! said so and asked for again of nobody. Otherwise the voice asks, then
-//! waits at most [`CONFIRM_WITHIN`] for a `goals/state` said after the ask
-//! that holds it: then the model is told it is kept, with the goals as they
-//! are. With no policy, a refusal or no word in time, it is told it asked
-//! but can't confirm it ([`UNCONFIRMED`]), and promises nothing. Times and
+//! A goal is kept only when `goals/state` says so, and only a `goals/state`
+//! a live policy is saying counts ([`live_goals`]): there, readable, not
+//! expired, and said by a publisher still alive on the bus, the same
+//! instance (a policy restarted and not yet saying its goals again is
+//! not). A goal those goals hold already is said so and asked of nobody.
+//! Otherwise the voice asks, then waits at most [`CONFIRM_WITHIN`] for live
+//! goals said after the ask that hold it: then the model is told it is
+//! kept, with the goals as they are. With no live policy, a refusal or no
+//! word in time, it is told it asked but can't confirm it
+//! ([`UNCONFIRMED`]), and promises nothing: never "already". Times and
 //! counts only leave the turn, never the person's words.
 use lamp_gemini::{Tool, ToolCall};
 use lamp_msgs::{GOAL_KINDS, GoalSet, GoalWindow, Goals, NUDGES_PER_DAY, NUDGES_PER_HOUR};
@@ -254,17 +258,27 @@ pub fn answer(call: &ToolCall) -> Value {
     answer_on(bus.as_ref(), &call.args, CONFIRM_WITHIN)
 }
 
-/// The goals on `goals/state` now, and when they were said (Unix ms); the
-/// defaults, said at 0, when there are none.
-fn goals_now(bus: &lamp_bus::Bus) -> (Goals, u64) {
-    bus.latest(Goals::TOPIC)
-        .ok()
-        .flatten()
-        .and_then(|message| {
-            let said = message.header.at_unix_ms;
-            message.parse::<Goals>().ok().map(|goals| (goals, said))
-        })
-        .unwrap_or_default()
+/// The goals a live policy is saying on `goals/state` now, and when it said
+/// them (Unix ms). None unless they are there, readable and whole, not
+/// expired, and said by a publisher still alive on the bus, the very
+/// instance that said them: a kept value whose publisher has gone, or one
+/// from before the policy restarted, is no policy's word now. Never the
+/// defaults in place of goals nobody is saying.
+fn live_goals(bus: &lamp_bus::Bus) -> Option<(Goals, u64)> {
+    let message = bus.latest(Goals::TOPIC).ok().flatten()?;
+    if message.expired {
+        return None;
+    }
+    let alive =
+        bus.publishers(Goals::TOPIC).ok()?.iter().any(|source| {
+            source.name == message.header.source && source.boot == message.header.boot
+        });
+    if !alive {
+        return None;
+    }
+    let goals = message.parse::<Goals>().ok()?;
+    goals.check().ok()?;
+    Some((goals, message.header.at_unix_ms))
 }
 
 fn unix_ms_now() -> u64 {
@@ -284,8 +298,11 @@ fn answer_on(bus: Option<&lamp_bus::Bus>, args: &Value, confirm_within: Duration
     let Some(bus) = bus else {
         return unconfirmed(&set, "there is no bus");
     };
-    let (now, _) = goals_now(bus);
-    if holds(&now, &set) {
+    // "Already" only from goals a live policy is saying now: with none, the
+    // ask goes out and only the policy's word can keep it.
+    if let Some((now, _)) = live_goals(bus)
+        && holds(&now, &set)
+    {
         eprintln!(
             "lamp-voice: the person's goal {} {} is so already; nothing asked ({ENVIRONMENT})",
             set.op, set.kind
@@ -308,8 +325,14 @@ fn answer_on(bus: Option<&lamp_bus::Bus>, args: &Value, confirm_within: Duration
     }
     let began = Instant::now();
     loop {
-        let (goals, said) = goals_now(bus);
-        if said >= asked_at && holds(&goals, &set) {
+        // The wait's end first: goals read after it never confirm.
+        if began.elapsed() >= confirm_within {
+            return unconfirmed(&set, "no live goals/state held it in time");
+        }
+        if let Some((goals, said)) = live_goals(bus)
+            && said >= asked_at
+            && holds(&goals, &set)
+        {
             eprintln!(
                 "lamp-voice: the person's goal {} {} is kept on goals/state, {} ms after it was asked ({ENVIRONMENT})",
                 set.op,
@@ -317,9 +340,6 @@ fn answer_on(bus: Option<&lamp_bus::Bus>, args: &Value, confirm_within: Duration
                 began.elapsed().as_millis()
             );
             return json!({"kept": true, "status": "kept", "goals": told(&goals)});
-        }
-        if began.elapsed() >= confirm_within {
-            return unconfirmed(&set, "goals/state did not hold it in time");
         }
         std::thread::sleep(LOOK_EVERY.min(confirm_within.saturating_sub(began.elapsed())));
     }
@@ -364,12 +384,37 @@ mod tests {
         }
     }
 
-    /// The policy's goals put on `goals/state` on `bus`.
+    /// The policy's goals put on `goals/state` on `bus`, by a publisher that
+    /// is gone at once: the value stays, its source does not.
     fn state(bus: &lamp_bus::Bus, goals: &Goals) {
-        bus.publisher_declared(Goals::TOPIC, &Goals::declaration(), "policy")
-            .unwrap()
-            .publish_json(1, goals)
+        drop(saying(bus, goals));
+    }
+
+    /// A live policy saying `goals` on `goals/state` on `bus`, alive while
+    /// the publisher it gives back is kept.
+    fn saying(bus: &lamp_bus::Bus, goals: &Goals) -> lamp_bus::Publisher {
+        let mut policy = bus
+            .publisher_declared(Goals::TOPIC, &Goals::declaration(), "policy")
             .unwrap();
+        policy.publish_json(1, goals).unwrap();
+        policy
+    }
+
+    /// The goals kept on `goals/state`, whoever said them.
+    fn kept_on(bus: &lamp_bus::Bus) -> Goals {
+        bus.latest(Goals::TOPIC).unwrap().unwrap().parse().unwrap()
+    }
+
+    /// The goals that look like the defaults: each would be "already" if
+    /// a missing or dead `goals/state` were taken for the defaults
+    /// (Reviewer-three's P2 at 7a3f29d6de).
+    fn default_shaped() -> [Value; 4] {
+        [
+            json!({"action": "clear", "goal": "quiet_hours"}),
+            json!({"action": "clear", "goal": "focus"}),
+            json!({"action": "clear", "goal": "nudge_budget"}),
+            json!({"action": "set", "goal": "nudge_budget", "per_hour": 1, "per_day": 6}),
+        ]
     }
 
     #[test]
@@ -586,12 +631,109 @@ mod tests {
         let told = answer_on(Some(&bus), &malformed, CONFIRM_WITHIN);
         assert!(told["error"].is_string(), "{told}");
         assert!(ear.recv(Duration::from_millis(100)).unwrap().is_none());
-        assert_eq!(goals_now(&bus).0, two);
+        assert_eq!(kept_on(&bus), two);
         let all = goal_set(&json!({"action": "clear", "goal": "focus"})).unwrap();
         assert_eq!(all.window, None);
     }
 
-    /// A goal `goals/state` holds already is said so, and nothing is asked.
+    /// No `goals/state` at all: a goal that looks like the defaults is
+    /// never "already". It is asked, and with no word back it is
+    /// unconfirmed.
+    #[test]
+    fn with_no_goals_state_nothing_is_already() {
+        let root = Root::new("missing");
+        let bus = root.bus();
+        let mut ear = bus
+            .subscribe_typed(GoalSet::TOPIC, "listener", GoalSet::TYPE)
+            .unwrap();
+        assert!(bus.latest(Goals::TOPIC).unwrap().is_none());
+        for args in default_shaped() {
+            let told = answer_on(Some(&bus), &args, Duration::ZERO);
+            assert_eq!(told["status"], "unconfirmed", "{args}: {told}");
+            assert!(
+                ear.recv(Duration::from_secs(2)).unwrap().is_some(),
+                "{args}: asked"
+            );
+        }
+    }
+
+    /// A `goals/state` that can't be read as whole goals, from a live
+    /// publisher: never "already", never kept.
+    #[test]
+    fn an_unreadable_goals_state_is_never_already() {
+        let root = Root::new("unreadable");
+        let bus = root.bus();
+        let mut policy = bus
+            .publisher_declared(Goals::TOPIC, &Goals::declaration(), "policy")
+            .unwrap();
+        let not_goals = json!({"quiet_hours": "after ten", "nudges_per_hour": "one"});
+        let not_whole = Goals {
+            nudges_per_hour: 3,
+            nudges_per_day: 1,
+            ..Goals::default()
+        };
+        for kept in [not_goals, serde_json::to_value(&not_whole).unwrap()] {
+            policy.publish_json(1, &kept).unwrap();
+            for args in default_shaped() {
+                let told = answer_on(Some(&bus), &args, Duration::ZERO);
+                assert_eq!(told["status"], "unconfirmed", "{kept} {args}: {told}");
+            }
+        }
+    }
+
+    /// Goals kept on `goals/state` whose publisher has gone: no policy is
+    /// saying them, so a goal they hold is not "already".
+    #[test]
+    fn goals_whose_publisher_has_gone_are_never_already() {
+        let root = Root::new("gone");
+        let bus = root.bus();
+        state(
+            &bus,
+            &Goals {
+                quiet_hours: window(1320, 420),
+                ..Goals::default()
+            },
+        );
+        assert!(bus.publishers(Goals::TOPIC).unwrap().is_empty());
+        assert!(bus.latest(Goals::TOPIC).unwrap().is_some());
+        let told = answer_on(Some(&bus), &quiet(), Duration::ZERO);
+        assert_eq!(told["status"], "unconfirmed", "{told}");
+        for args in default_shaped() {
+            state(&bus, &Goals::default());
+            let told = answer_on(Some(&bus), &args, Duration::ZERO);
+            assert_eq!(told["status"], "unconfirmed", "{args}: {told}");
+        }
+    }
+
+    /// The policy restarted: a new publisher of the same name is alive but
+    /// has not said its goals again, and the kept value is the old one's.
+    /// Not "already" until the new one says them.
+    #[test]
+    fn goals_from_before_the_policy_restarted_are_never_already() {
+        let root = Root::new("restarted");
+        let bus = root.bus();
+        let with_quiet = Goals {
+            quiet_hours: window(1320, 420),
+            ..Goals::default()
+        };
+        state(&bus, &with_quiet);
+        let mut again = bus
+            .publisher_declared(Goals::TOPIC, &Goals::declaration(), "policy")
+            .unwrap();
+        again.alive().unwrap();
+        let old = bus.latest(Goals::TOPIC).unwrap().unwrap().header;
+        let live = bus.publishers(Goals::TOPIC).unwrap();
+        assert!(live.iter().any(|source| source.name == old.source));
+        assert!(!live.iter().any(|source| source.boot == old.boot));
+        let told = answer_on(Some(&bus), &quiet(), Duration::ZERO);
+        assert_eq!(told["status"], "unconfirmed", "{told}");
+        again.publish_json(1, &with_quiet).unwrap();
+        let told = answer_on(Some(&bus), &quiet(), Duration::ZERO);
+        assert_eq!(told["status"], "already", "{told}");
+    }
+
+    /// A goal the goals a live policy is saying hold already is said so,
+    /// and nothing is asked.
     #[test]
     fn a_goal_already_set_is_said_so_and_not_asked_again() {
         let root = Root::new("already");
@@ -599,7 +741,7 @@ mod tests {
         let mut ear = bus
             .subscribe_typed(GoalSet::TOPIC, "policy", GoalSet::TYPE)
             .unwrap();
-        state(
+        let _policy = saying(
             &bus,
             &Goals {
                 quiet_hours: window(1320, 420),
@@ -610,9 +752,14 @@ mod tests {
         assert_eq!(told["kept"], true, "{told}");
         assert_eq!(told["status"], "already", "{told}");
         assert!(ear.recv(Duration::from_millis(100)).unwrap().is_none());
+        let _defaults = saying(&bus, &Goals::default());
+        for args in default_shaped() {
+            let told = answer_on(Some(&bus), &args, Duration::ZERO);
+            assert_eq!(told["status"], "already", "{args}: {told}");
+        }
     }
 
-    /// The policy takes the ask, writes it and puts it on `goals/state`:
+    /// A live policy takes the ask, writes it and says it on `goals/state`:
     /// kept, and told as the goals now are.
     #[test]
     fn a_goal_the_policy_commits_is_kept() {
@@ -628,8 +775,8 @@ mod tests {
             }],
             ..Goals::default()
         };
-        state(&bus, &kept);
-        let at = root.0.clone();
+        let mut policy_out = saying(&bus, &kept);
+        let (done, finished) = std::sync::mpsc::channel::<()>();
         let policy = std::thread::spawn(move || {
             let set: GoalSet = ear
                 .recv(Duration::from_secs(2))
@@ -638,9 +785,12 @@ mod tests {
                 .parse()
                 .unwrap();
             let next = kept.applied(&set, 5).unwrap();
-            state(&lamp_bus::Bus::new(at).unwrap(), &next);
+            policy_out.publish_json(2, &next).unwrap();
+            // Alive until the voice has its answer.
+            let _ = finished.recv_timeout(Duration::from_secs(5));
         });
         let told = answer_on(Some(&bus), &quiet(), CONFIRM_WITHIN);
+        let _ = done.send(());
         policy.join().unwrap();
         assert_eq!(told["kept"], true, "{told}");
         assert_eq!(told["status"], "kept", "{told}");
