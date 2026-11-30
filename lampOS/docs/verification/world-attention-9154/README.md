@@ -59,7 +59,7 @@ cargo fmt --all --check
 cargo clippy --offline --locked -p lamp-world -p lamp-msgs -p lamp-voice-eval --all-targets -- -D warnings
 cargo test --offline --locked -p lamp-world -p lamp-msgs -p lamp-voice-eval
 cargo build --offline --locked --workspace
-cargo run --release --offline --locked -p lamp-world --example attention_cost
+cargo run --release --offline --locked -p lamp-world --example world_attention_cost
 cargo test --release --offline --locked -p lamp-world --test attention the_enabled_program_subscribes_and_reports_first_and_warm_arrival_latency -- --nocapture
 ```
 
@@ -67,6 +67,13 @@ The parent checkout also runs full-workspace, all-target strict Clippy:
 an existing updater test includes an imager script outside standalone
 `lampOS`, so that broader lint belongs in the parent checkout. Standalone
 builds and the three affected crates' tests do not gain that dependency.
+The cost example has a unique `world_attention_cost` target so a workspace
+`--examples` build cannot overwrite the eyes parent's `attention_cost`. The
+rename changes no runtime or test body. After renaming, standalone
+formatting, all-target strict Clippy for world and the release probe pass.
+The original measurement remains in the JSON receipt; the production
+`lamp-world` executable's SHA-256 is unchanged.
+
 Exact source hashes accompany this record in `source-sha256.json`.
 
 ## Native check receipt
@@ -110,12 +117,14 @@ outside that boundary. This short burst is not a sustained 2 Hz cadence
 measurement and makes no acoustic or camera-latency claim.
 
 Release results are retained in [`host-timing.json`](host-timing.json),
-including all 12 bus timings and the two host executable SHA-256s:
+including all 12 bus timings and the host executable SHA-256s:
 
 | Reducer, 10,000 samples per mode, 16 synthetic tracks | First (µs) | Median (µs) | p95 (µs) | Maximum (µs) |
 |---|---:|---:|---:|---:|
-| Off/library baseline | 5.040 | 0.048 | 0.049 | 5.040 |
-| Attention on | 27.821 | 4.952 | 5.355 | 41.033 |
+| Off/library baseline, original probe name | 5.040 | 0.048 | 0.049 | 5.040 |
+| Attention on, original probe name | 27.821 | 4.952 | 5.355 | 41.033 |
+| Off/library baseline, unique probe name | 9.047 | 0.054 | 0.070 | 10.512 |
+| Attention on, unique probe name | 78.090 | 5.140 | 9.310 | 82.085 |
 
 The running release program's input-publication-to-output-receipt samples
 measured **56.094 ms first**, **0.499 ms median across all 12**, and

@@ -58,5 +58,33 @@
     "camera or acoustic latency",
     "sustained 2 Hz input cadence",
     "hard scheduling bound"
-  ]
+  ],
+  "renamed_probe": {
+    "name": "world_attention_cost",
+    "source_body_unchanged": true,
+    "samples": [
+      {
+        "attention": false,
+        "faces": 16,
+        "n": 10000,
+        "first_ns": 9047,
+        "median_ns": 54,
+        "p95_ns": 70,
+        "max_ns": 10512,
+        "accepted": 0
+      },
+      {
+        "attention": true,
+        "faces": 16,
+        "n": 10000,
+        "first_ns": 78090,
+        "median_ns": 5140,
+        "p95_ns": 9310,
+        "max_ns": 82085,
+        "accepted": 10000
+      }
+    ],
+    "sha256": "3cd169623a45273e2370196992339974018c8a081a653643968f0bc60b889ff0",
+    "lamp_world_sha256_unchanged": "a0ead340c9dfec2c6d59a55bb820164bb99930b0ba8783e2c7069f794637edc4"
+  }
 }

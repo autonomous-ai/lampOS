@@ -40,7 +40,7 @@
       "sha256": "1517c685cbb7a21f57fd49f4715c374542160e0d9aea15ecde1caeed78c4e79e"
     },
     {
-      "path": "crates/world/examples/attention_cost.rs",
+      "path": "crates/world/examples/world_attention_cost.rs",
       "sha256": "16fedef6e774a3064d53dd1891975b270c40b10ad812f564db74cdc5ef80abec"
     }
   ],
