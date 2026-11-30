@@ -71,6 +71,12 @@ impl Activation {
         Ok(())
     }
 
+    /// Whether no exchange is left to reverse: the stage then holds only
+    /// the candidate's trees, never the prior runtime.
+    pub(super) fn restored(&self) -> bool {
+        self.changed.is_empty()
+    }
+
     /// Reverse successful renames in reverse order. A failed rollback
     /// keeps its entry here so the caller can retry it.
     pub(super) fn rollback(&mut self) -> Result<(), String> {
