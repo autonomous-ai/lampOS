@@ -414,8 +414,13 @@ and its gate needs a ready session.
   folder with a plain `remove_dir`, and the journal says once
   `lamp-voice: the old offline ring clips folder was removed (N files)`. Any
   other entry (a folder) is left with the folder, and the journal says
-  `... was left: not empty (N files removed)`. With no old folder nothing is
-  done or said, and this step never touches the new folder. A factory reset
+  `... was left: not empty (N files removed)`. The old folder itself is never
+  followed (Reviewer-four's P2 on #8671): a link there is removed as a link,
+  nothing in its target read or removed, and the journal says
+  `lamp-voice: the old offline ring clips folder was a link: the link was
+  removed, its target kept`; a folder is opened without following a link and
+  its entries are removed relative to that held folder. With no old folder
+  nothing is done or said, and this step never touches the new folder. A factory reset
   run before the new voice's first start leaves the old folder; the next
   voice start removes it. The code is PARKED (#8906, #8671): dropped once no lamp
   can be on a build between them.
