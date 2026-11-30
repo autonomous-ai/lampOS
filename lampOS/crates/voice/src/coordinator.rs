@@ -9916,6 +9916,9 @@ fn conversation_with_gate_inner(
                             onboarding_said.push_str(&text);
                         }
                         walk.lamp_words(&onboarding_said);
+                        if let Some(turn) = request {
+                            walk.turn_words(turn, &onboarding_said);
+                        }
                         if finished {
                             walk.lamp_turn_ended(&onboarding_said, monotonic_us());
                             onboarding_said.clear();
@@ -14443,6 +14446,13 @@ fn conversation_with_gate_inner(
             // a restart (#3754).
             if onboarding_invitation_audio && let Some((boot, turn)) = onboarding_invitation_turn {
                 walk.invitation_sounded(boot, turn);
+            }
+            // Any lamp turn playing: a step's ask in it tells the app the
+            // step asked as it starts (#8871, the owner, 30 Nov).
+            if let Some(current) = reply.as_ref()
+                && current.invitation_reached_speaker()
+            {
+                walk.turn_sounded(current.owner.boot(), current.owner.turn());
             }
             if let Some((boot, turn)) = walk.invitation_binding()
                 && reply

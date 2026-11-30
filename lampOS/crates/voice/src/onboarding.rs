@@ -28,9 +28,10 @@ pub mod skill;
 pub(crate) mod storage;
 pub(crate) mod walk_v2;
 
-/// How long the walk's first line waits after its step is on the heartbeat
-/// (#8871): lamp-cloud looks once a second (`onboarding_done::EVERY`), so
-/// the app hears the step asked before Lamp speaks.
+/// How long the walk's first line waits once the walk begins (#8871), so
+/// what was posted to its mailbox before (a step's evidence) is read
+/// before the first ask; the app is told a step asked only as its ask
+/// plays ([`Onboarding::ask_playing`]).
 const ASKED_LEAD_US: u64 = 1_500_000;
 /// How long after the model's turn ends its check waits, for a step it
 /// ended to come through the mailbox first.
@@ -1255,6 +1256,13 @@ pub struct Onboarding {
     /// ms ([`lamp_msgs::OnboardingPending::asking`]), and since when the
     /// walk's first line is held for it ([`ASKED_LEAD_US`]).
     asked_told: Option<(Step, u64)>,
+    /// The lamp's turn whose first audio last reached the speaker
+    /// ([`Self::turn_sounded`]), and the turn whose words are kept, with
+    /// them ([`Self::turn_words`]): a step is told asked when its ask
+    /// starts playing (the owner, 30 Nov).
+    playing: Option<(BootId, u64)>,
+    words_turn: Option<u64>,
+    playing_words: String,
     /// The person paused the walk by voice (#8871 phase 2, `{"walk":
     /// "pause"}` from the worker after its one confirm): nothing is asked
     /// until they carry on. Since when nobody has been in view while
@@ -1905,6 +1913,9 @@ impl Onboarding {
             make_on: false,
             state_key: None,
             asked_told: None,
+            playing: None,
+            words_turn: None,
+            playing_words: String::new(),
             voice_paused: false,
             letting_through: false,
             closing_said_again: false,
@@ -3168,6 +3179,87 @@ impl Onboarding {
     /// counted for good (#3754). Called on every poll while it is latched.
     pub(crate) fn invitation_sounded(&mut self, voice_boot: BootId, turn: u64) {
         self.near_invitation_sounded(voice_boot, turn);
+        self.turn_sounded(voice_boot, turn);
+    }
+
+    /// A lamp turn's first audio reached the speaker (the coordinator, on
+    /// every poll while it plays): if it asks the step led, the app is told
+    /// that step asked now ([`Self::ask_playing`]).
+    pub(crate) fn turn_sounded(&mut self, voice_boot: BootId, turn: u64) {
+        self.playing = Some((voice_boot, turn));
+        self.ask_playing(voice_boot, turn);
+    }
+
+    /// The lamp's words so far in its turn `turn`, cumulative (the
+    /// coordinator, as they come): a step's ask in them tells the app once
+    /// that turn is playing ([`Self::ask_playing`]).
+    pub(crate) fn turn_words(&mut self, turn: u64, text: &str) {
+        if self.words_turn != Some(turn) {
+            self.words_turn = Some(turn);
+            self.playing_words.clear();
+        }
+        if text.len() <= 4_096 {
+            self.playing_words = text.to_owned();
+        }
+        if let Some((boot, playing)) = self.playing.filter(|(_, playing)| *playing == turn) {
+            self.ask_playing(boot, playing);
+        }
+    }
+
+    /// The walk v2 (the owner, 30 Nov: the phone moves to a step's page
+    /// when Lamp starts saying its ask, not when the step before ends): the
+    /// step led is told to the app as asked ([`lamp_msgs::OnboardingPending
+    /// ::asking`], `at` the Unix ms its ask began playing) once a turn that
+    /// asks it is playing: the walk's own first line of it (its first note,
+    /// "how you sound"'s call prompt), or any turn whose words say its ask
+    /// with its own "step n of N" (a model turn, a fixed re-ask). Never
+    /// while the ask is only queued (run 12 on lamp-9adf: told 15:57:18.74,
+    /// before Lamp's line), never for another step's words (run 11:
+    /// make a skill told on "Step 6 of 7", its own ask never said).
+    fn ask_playing(&mut self, voice_boot: BootId, turn: u64) {
+        if !self.walk_v2 || self.under_way() != Some(true) {
+            return;
+        }
+        let Some(step) = self
+            .led
+            .as_ref()
+            .map(|led| led.step)
+            .filter(|step| walk_v2::WALK.contains(step))
+        else {
+            return;
+        };
+        if self.asked_told.is_some_and(|(told, _)| told == step) {
+            return;
+        }
+        let bound = Some((voice_boot, turn));
+        let own = (self.opener_turn == bound
+            && self.opener_asking.is_some_and(|(asked, _)| asked == step))
+            || (step == Step::HowYouSound && self.near_binding() == bound);
+        let place = self
+            .state_key
+            .filter(|(keyed, ..)| *keyed == step)
+            .map(|(_, at, of, ..)| (at, of));
+        let said = self.words_turn == Some(turn)
+            && place.is_some()
+            && !self.playing_words.trim().is_empty()
+            && walk_v2::model_turn_misses(step, &self.playing_words, place).is_none();
+        if !own && !said {
+            return;
+        }
+        let at = unix_ms();
+        self.asked_told = Some((step, at));
+        eprintln!(
+            "lamp-voice: onboarding: {}: its ask began playing: told to the app as asked ({})",
+            step.name(),
+            if own {
+                "the walk's own line"
+            } else {
+                "a turn that says its ask"
+            }
+        );
+        self.records
+            .push(json!({"kind":"onboarding_step_told","step":step.name(),
+            "state":"asked","playing_at_unix_ms":at,"at_us":lamp_ipc::monotonic_us()}));
     }
 
     pub(crate) fn invitation_refused(&mut self, token: u64, now_us: u64) {
@@ -4306,36 +4398,30 @@ impl Onboarding {
             }
             return None;
         }
-        // The walk Lamp leads by voice (#8871): the app is told the step
-        // asked, and the walk's first line waits until it can have been
-        // (lamp-9adf, 16492: the phone sat on "updating" 16 s while Lamp
-        // spoke): the step on the heartbeat, which publishes a change at
-        // once, the walk's id committed with it, then lamp-cloud's look.
-        if self.walk_v2 && walk_v2::WALK.contains(&step) {
-            if self.asked_told.is_none_or(|(told, _)| told != step) {
-                self.asked_told = Some((step, unix_ms()));
+        // The walk Lamp leads by voice (#8871): its first line waits
+        // [`ASKED_LEAD_US`] and for the walk's id to be committed, which the
+        // app's step events carry; the step asked is told as its ask starts
+        // playing
+        // ([`Self::ask_playing`], the owner, 30 Nov).
+        if self.walk_v2 && walk_v2::WALK.contains(&step) && !self.asked_lead_done {
+            let since = *self.asked_held_us.get_or_insert(now_us);
+            let held = now_us.saturating_sub(since);
+            // The walk's id is waited for only so long, and not at all
+            // once storage has failed (Seventh's P2 on #8911): a save
+            // that can't commit never keeps Lamp from speaking.
+            let id_waits =
+                self.committed.walk_id.is_none() && !self.storage_failed && held < ASKED_ID_MOST_US;
+            if held < ASKED_LEAD_US || id_waits {
+                self.save();
+                return None;
             }
-            if !self.asked_lead_done {
-                let since = *self.asked_held_us.get_or_insert(now_us);
-                let held = now_us.saturating_sub(since);
-                // The walk's id is waited for only so long, and not at all
-                // once storage has failed (Seventh's P2 on #8911): a save
-                // that can't commit never keeps Lamp from speaking.
-                let id_waits = self.committed.walk_id.is_none()
-                    && !self.storage_failed
-                    && held < ASKED_ID_MOST_US;
-                if held < ASKED_LEAD_US || id_waits {
-                    self.save();
-                    return None;
-                }
-                if self.committed.walk_id.is_none() {
-                    eprintln!(
-                        "lamp-voice: onboarding: the walk's id not committed after {} ms: the first line said all the same",
-                        held / 1_000
-                    );
-                }
-                self.asked_lead_done = true;
+            if self.committed.walk_id.is_none() {
+                eprintln!(
+                    "lamp-voice: onboarding: the walk's id not committed after {} ms: the first line said all the same",
+                    held / 1_000
+                );
             }
+            self.asked_lead_done = true;
         }
         // A face saved before "who you are" was asked (#3640): done by it,
         // not asked for a name the lamp has just kept.
@@ -16774,44 +16860,78 @@ mod tests {
         walk_v2::set_state(None);
     }
 
-    /// lamp-9adf, 16492: the app is told the step asked before the walk's
-    /// first line, which waits for it ([`ASKED_LEAD_US`]); later steps are
-    /// told as they are asked, with no wait.
+    /// The owner, 30 Nov: the phone moves to a step's page when Lamp starts
+    /// saying its ask. The app is told the step asked only once a turn that
+    /// asks it is playing: never while the step is only led or its ask
+    /// queued (run 12 on lamp-9adf), never on another step's words (run 11:
+    /// "Step 6 of 7" taken for make a skill).
     #[test]
-    fn the_app_is_told_the_first_step_before_lamp_says_it() {
+    fn the_app_is_told_a_step_asked_when_its_ask_starts_playing() {
         let mut room = walk_v2_room("v2-asked");
-        let mut told_at = None;
-        let mut said_at = None;
-        while room.at < 4 * S && said_at.is_none() {
-            let notes = room.wait(S / 4, Some(NEAR_MIDDLE));
-            let pending = room.walk.pending();
-            if told_at.is_none()
-                && pending.walk_id.is_some()
-                && pending
-                    .asking
-                    .as_ref()
-                    .is_some_and(|asked| asked.step == "where_you_sit")
-            {
-                told_at = Some(room.at);
-            }
-            if !notes.is_empty() {
-                said_at = Some(room.at);
-            }
+        let mut note = None;
+        while note.is_none() && room.at < 10 * S {
+            room.walk.drain_storage_for_test(room.at);
+            note = room.walk.tick(
+                room.at,
+                room.at - room.said,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            );
+            room.at += S / 4;
         }
-        let (told_at, said_at) = (told_at.unwrap(), said_at.unwrap());
-        assert!(
-            said_at >= told_at + ASKED_LEAD_US - S / 4,
-            "told {told_at}, said {said_at}"
-        );
-        // The heartbeat a lamp-cloud reads says it, beside the walk's steps.
-        let pending = room.walk.pending();
-        let wire = serde_json::to_value(&pending).unwrap();
+        assert!(note.is_some(), "where you sit asked");
+        // Handed out, not playing: not told.
+        assert!(room.walk.pending().asking.is_none());
+        let boot = BootId::new([3; 16]).unwrap();
+        assert!(room.walk.bind_opener(boot, 1));
+        assert!(room.walk.pending().asking.is_none(), "bound, not playing");
+        // Another turn playing tells nothing.
+        room.walk.turn_sounded(boot, 7);
+        assert!(room.walk.pending().asking.is_none());
+        // Its first audio at the speaker: told, now.
+        room.walk.invitation_sounded(boot, 1);
+        let asked = room.walk.pending().asking.expect("told");
+        assert_eq!(asked.step, "where_you_sit");
+        let wire = serde_json::to_value(room.walk.pending()).unwrap();
         assert_eq!(wire["asking"]["step"], "where_you_sit");
         assert!(wire["walk_steps"].is_array());
         // Switch off: no `asking`.
         let mut off = Room::new("v2-asked-off");
         off.wait(4 * S, Some(NEAR_MIDDLE));
         assert!(off.walk.pending().asking.is_none());
+    }
+
+    /// A model turn asks a step: told when that turn plays with the step's
+    /// own "step n of N", not on another step's number.
+    #[test]
+    fn a_model_turn_that_asks_the_step_tells_the_app_as_it_plays() {
+        let mut room = walk_v2_room("v2-asked-model");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(3 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::TrySkill)
+        );
+        let place = room.walk.state_key.map(|(_, at, of, ..)| (at, of)).unwrap();
+        // Drop what the walk's own first line may have told.
+        room.walk.asked_told = None;
+        let boot = BootId::new([4; 16]).unwrap();
+        // Another step's number, playing: not this step's ask.
+        room.walk
+            .turn_words(20, "Step 5 of 7: say 'Hey Lamp' three times.");
+        room.walk.turn_sounded(boot, 20);
+        assert!(room.walk.pending().asking.is_none());
+        // Its own ask, words before the audio: told when it plays.
+        let ask = format!(
+            "Step {} of {}: say 'Hey Lamp, turn blue.' See how easy asking is.",
+            place.0, place.1
+        );
+        room.walk.turn_words(21, &ask);
+        assert!(room.walk.pending().asking.is_none(), "not playing yet");
+        room.walk.turn_sounded(boot, 21);
+        assert_eq!(room.walk.pending().asking.unwrap().step, "try_skill");
     }
 
     /// #8871 phase 2: with the switch on, the model can't skip a walk

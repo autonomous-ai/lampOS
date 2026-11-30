@@ -2491,6 +2491,8 @@ fn play_v2(walk: &mut Onboarding, now: u64, unix_ms: u64, turn: u64) -> Prompt {
     let words = walk.take_invitation(token, now).unwrap();
     let boot = BootId::new([3; 16]).unwrap();
     assert!(walk.bind_invitation(token, boot, turn));
+    // Its first audio at the speaker, as the coordinator reports it.
+    walk.invitation_sounded(boot, turn);
     walk.near_seen(Seen::Speaking {
         at_ms: unix_ms - 2_000,
         speaking: true,
@@ -2517,7 +2519,7 @@ fn with_the_walk_v2_call_lamp_keeps_asking_after_misses_and_is_done_on_three() {
     let store = Store::new(None);
     let mut walk = store.cycle(S);
     walk.set_walk_v2();
-    // The walk's first ask waits for the app to be told (ASKED_LEAD_US).
+    // The walk's first ask waits for its id to be committed.
     for at in [S, 3 * S, 5 * S] {
         walk.tick(at, START_QUIET_US, true, false, face(), true);
         walk.drain_storage_for_test(at);

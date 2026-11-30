@@ -1253,12 +1253,23 @@ Another voice than the
   `onboarding_walk_steps` in `system.info` and adds `steps` (each step's
   outcome, no names, no words) to `onboarding.done` ([cloud.md](cloud.md)).
   The `onboarding.step` ids are unchanged; the app counts Wi-Fi itself.
-- **The phone moves first.** The step Lamp asks is on the heartbeat
-  (`asking`) as soon as it is chosen, and lamp-cloud tells the app
-  (`onboarding.step`, outcome `asked`). The walk's first line waits 1.5 s
-  after it (`ASKED_LEAD_US`) and until the walk's id is committed, so the
-  phone leaves its update screen before Lamp speaks; later steps are told
-  as they are asked, with no wait.
+- **The phone moves as Lamp asks.** The owner, 30 Nov: the phone moves
+  to a step's page when Lamp starts saying that step's ask, not when the
+  step before ends. The step is put on the heartbeat (`asking`, `at` the
+  Unix ms its ask began playing) only once a turn that asks it has its
+  first audio at the speaker (`Onboarding::turn_sounded`, `ask_playing`):
+  the walk's own first line of it (its first note, "how you sound"'s call
+  prompt), or any turn whose words say its ask with its own "step n of N"
+  (a model turn, a fixed re-ask; `Onboarding::turn_words`). Never while
+  it is only chosen or its ask queued, and never on another step's number
+  (run 11 on lamp-9adf: make a skill was told on "Step 6 of 7" while
+  "Step 7 of 7" was never said). lamp-cloud tells the app
+  (`onboarding.step`, outcome `asked`) on its next look, within 1 s
+  (`onboarding_done::EVERY`). The record `onboarding_step_told` has the
+  playback start (`playing_at_unix_ms`). The walk's first line still
+  waits 1.5 s once the walk begins (`ASKED_LEAD_US`, so a step's evidence
+  posted before is read first) and for the walk's id to be committed (3 s
+  at most).
 - **Older builds.** Progress files keep the new steps under their ids; an
   older voice reads past a step it doesn't know (#2110), and lamp-update
   still waits for the nine it knows. The heartbeat's and `onboarding.done`'s

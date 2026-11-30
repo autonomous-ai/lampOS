@@ -22,8 +22,8 @@
 //! With the voice's `LAMP_ONBOARDING_WALK_V2` on (#8871), the step Lamp
 //! asks is told too, once, as soon as it is on the heartbeat, with
 //! `outcome` `asked` and `at` when it was asked ([`with_asked`]): the voice
-//! holds the walk's first line until lamp-cloud can have looked, so the
-//! phone moves on before Lamp speaks.
+//! puts it there when the step's ask starts playing (the owner, 30 Nov:
+//! the phone moves as Lamp starts saying it).
 use lamp_msgs::OnboardingStepEnded;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
