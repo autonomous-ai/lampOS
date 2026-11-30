@@ -1,5 +1,14 @@
 # Reviewer work log
 
+## 2026-11-30 - default-off blink source and privacy read
+
+- [#9058 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9058#issuecomment-7269122454) at `fca92d063076f6f41ab4e770b95e893c9e7f02e5`, one of the two requested reads. Read all 17 changed files and the frozen method. No P1/P2 found in the reducer, explicit-consent numeric trace, camera/permit lifecycle, bounded replay or default-off integration.
+- Exact consent-file generation and live camera hold/epoch are checked before inference, afterward and before append; pre-grant captures are rejected. Camera loss and reopen paths invalidate before stop and clear pending work without waiting for inference/I/O. The documented exception remains: one already-authorized historical append may finish after concurrent revocation, and an in-flight result may finish beyond the 30-second collection window. No live blink consumer or immediate active-computation erasure is claimed.
+- Exact-head native Rust 1.96.0 gates pass: workspace fmt, locked/offline lamp-eyes strict all-target Clippy and all-target tests, 577 passed / zero failed / six ignored. The separate numeric audit helper passed five generated boundary probes and checked all 3,440 published setting rows; its sources, probes and 36 artifact hashes were inspected/verified, and the helper was closed. It supports this read and does not count as the second reader.
+- All 40 settings remain unselected. The nine implementation pins and both aggregate hashes match; public capture-time qualification stays unknown. No models, private corpora, feature inference, physical identity, composed stalled-model revocation or device latency were exercised. Trace readiness excludes file-write completion and consumer delivery. At the 11:48 GMT+7 cutoff, Linux Clippy, docs and ARM64 release were green, with ARM64's test archive still building. Keep draft/default-off/no merge/train.
+
+Published body independently read back exactly and the PR remained at the reviewed head; one FYI Harness doorbell sent to Team Lead. Sources, gates, generated probes, manifests and receipts are retained with README/hashes in `/private/tmp/reviewer-9058-evidence-20261130/`; the helper's original artifacts remain in its project. No product edits, participant data, device or merge/train actions. Only this own reviewer log is committed/pushed; prior archives are unchanged.
+
 ## 2026-11-30 - setup entry-phrase re-read
 
 - [#9013 scoped READ-OK](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7268789883) at `222e3e0715d3add33fa6a48f1906197c34986c63`, for First's 11:15 routing. Lifted the documented-entry-phrase P2. Exact `redo the setup` now reaches the existing StartOver path; idle request arms without posting, current yes posts once, and negated/embedded mentions cannot arm confirmation. The initial-input proof route covers this exact phrase with valid, missing and privacy-revoked proof.
