@@ -975,6 +975,11 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
     if settings.clock {
         tools.push(the_time(settings.places));
     }
+    // Goals set by voice with the Policy (`LAMP_VOICE_GOALS`, #9152): off,
+    // nothing more.
+    if crate::policy_goals::on() {
+        tools.push(crate::policy_goals::tool());
+    }
     if settings.memory.is_some() {
         tools.extend(crate::remember::tools());
         // A record's source fetched (`LAMP_SERVICE_RECORDS_SOURCE`).
@@ -1135,6 +1140,7 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || crate::seen_yes::is_tool(name)
         || crate::services::is_tool(name)
         || crate::desk_time::is_tool(name)
+        || crate::policy_goals::is_tool(name)
 }
 
 /// The skills' folder that runs `name`, when the executive does not.
@@ -1277,6 +1283,10 @@ pub enum Route {
     /// #7694): answered here, at once, from the bus's latched value, and
     /// only for a line heard at the lamp.
     DeskTime,
+    /// A goal set or cleared with the Policy ([`crate::policy_goals`],
+    /// `LAMP_VOICE_GOALS`): answered at once by its socket, within
+    /// [`crate::policy_goals::ASK_DEADLINE`].
+    Goals,
     /// Nobody here runs that.
     Nobody,
 }
@@ -1464,6 +1474,13 @@ pub fn route(settings: &Settings, name: &str) -> Route {
     if crate::desk_time::is_tool(name) {
         return if settings.desk_time {
             Route::DeskTime
+        } else {
+            Route::Nobody
+        };
+    }
+    if crate::policy_goals::is_tool(name) {
+        return if crate::policy_goals::on() {
+            Route::Goals
         } else {
             Route::Nobody
         };
@@ -1710,6 +1727,7 @@ fn answer_inner(
         Route::Decline => ToolAnswer::plain(declined()),
         // Only for a line heard at the lamp: never volunteered (#7694).
         Route::DeskTime => ToolAnswer::plain(crate::desk_time::told_now(heard)),
+        Route::Goals => ToolAnswer::plain(crate::policy_goals::answer(call)),
         Route::Sleep => {
             let onboarding = crate::sleep_asked::during_onboarding(request);
             ToolAnswer {
@@ -3132,6 +3150,7 @@ fn run_call_with_scope(
         | Route::ReportsState
         | Route::Sleep
         | Route::DeskTime
+        | Route::Goals
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
     if scope_current(lease, request) {

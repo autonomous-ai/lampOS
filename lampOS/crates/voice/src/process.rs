@@ -3628,6 +3628,12 @@ fn second_route_worker_environment(
         crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
+        // The core loop (#9152): each line's verdict beside the policy's
+        // decision on it, each turn told the room from `world/state`, and
+        // goals set by voice on `goals/set`.
+        crate::policy_ask::ENVIRONMENT,
+        crate::world_told::ENVIRONMENT,
+        crate::policy_goals::ENVIRONMENT,
     ]
     .into_iter()
     .filter(|_| role == "second")
@@ -4010,6 +4016,9 @@ mod tests {
             crate::light_told::ENVIRONMENT,
             crate::history_forget::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
+            crate::policy_ask::ENVIRONMENT,
+            crate::world_told::ENVIRONMENT,
+            crate::policy_goals::ENVIRONMENT,
         ] {
             let var = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
             assert_eq!(
