@@ -30,6 +30,12 @@ const SESSION: &str = "consumer-one";
 const WALL: i64 = 1_791_964_800_000;
 const TEXT: &str = "A private reminder that must not enter bus metadata";
 
+#[path = "tests/missed.rs"]
+mod missed_rounds;
+
+#[path = "tests/fairness.rs"]
+mod delivery_fairness;
+
 struct Temp(PathBuf);
 impl Temp {
     fn new() -> Self {
@@ -490,7 +496,18 @@ fn an_offer_is_committed_before_handoff_and_fresh_renewals_keep_the_same_token()
     assert_eq!(writes, disk.0.lock().unwrap().writes);
     assert_eq!(
         socket.requests(),
-        [Request::Get { id: 1 }, Request::Get { id: 1 }]
+        [
+            // The initial baseline samples missed-round coverage; an owned
+            // offer renews with only its Get, without another scan.
+            Request::ListSet {
+                after_id: 0,
+                limit: 8,
+                pending_only: true,
+                asker: None,
+            },
+            Request::Get { id: 1 },
+            Request::Get { id: 1 },
+        ]
     );
     assert!(
         !String::from_utf8(disk.load().unwrap().unwrap())
@@ -2040,6 +2057,9 @@ fn a_ledger_that_cannot_ring_refuses_a_new_timer_and_says_it_is_not_set() {
 /// is offered.
 #[test]
 fn a_ledger_refusing_for_a_minute_is_rearmed_and_rings_again() {
+    // Advance the same clock the consumer samples after maintenance: host
+    // I/O time must not shift this exact one-minute boundary.
+    let _clock = crate::scenario_clock::Scope::enter(Duration::from_secs(10)).unwrap();
     let dir = std::env::temp_dir().join(format!("lamp-rearm-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join(crate::reminders::CANNOT_RING_FILE);
@@ -2048,29 +2068,32 @@ fn a_ledger_refusing_for_a_minute_is_rearmed_and_rings_again() {
     let store = engine.lock().unwrap().revision();
     let mut consumer = ahead_of(&engine.lock().unwrap(), None);
     consumer.cannot_ring = Some((file.clone(), None));
-    let now = lamp_ipc::monotonic_us();
+    let now = monotonic_us();
     let report = due(&engine.lock().unwrap(), now);
     consumer.tick(&socket.path(), Some(&report), now).unwrap();
     no_offer(&consumer);
     assert!(file.exists());
-    let later = now + super::REARM_US - 1;
+    crate::scenario_clock::elapse_in_pass(Duration::from_micros(REARM_US - 1)).unwrap();
+    let later = monotonic_us();
     let report = due(&engine.lock().unwrap(), later);
     consumer.tick(&socket.path(), Some(&report), later).unwrap();
     no_offer(&consumer);
     assert!(file.exists(), "re-armed too soon");
-    let minute = now + super::REARM_US;
+    crate::scenario_clock::elapse_in_pass(Duration::from_micros(1)).unwrap();
+    let minute = monotonic_us();
     let report = due(&engine.lock().unwrap(), minute);
     consumer
         .tick(&socket.path(), Some(&report), minute)
         .unwrap();
-    let after = minute + 1;
+    crate::scenario_clock::elapse_in_pass(Duration::from_micros(1)).unwrap();
+    let after = monotonic_us();
     let report = due(&engine.lock().unwrap(), after);
     consumer.tick(&socket.path(), Some(&report), after).unwrap();
     assert!(!file.exists(), "{:?}", consumer.journal.lines);
     assert_eq!(consumer.ledger.schedule_revision(), Some(store));
-    // The item is offered again (its notice, stamped a minute ahead here,
-    // is then withdrawn as aged: a fresh one is said, as in
-    // `a_voice_started_on_a_ledger_ahead_of_the_store_says_a_due_timer`).
+    let offered = take_offer(&mut consumer);
+    assert_eq!(offered.token.key, key(&report));
+    assert!(offered.fresh(monotonic_us()), "the due timer rings again");
     assert!(
         consumer
             .journal
@@ -2172,12 +2195,35 @@ fn slow_get_withdraws_current_authority_without_refreshing_its_observation() {
     assert!(
         matches!(consumer.outgoing.pop_front(), Some(FromWorker::Withdraw { token }) if token == first.token)
     );
-    assert_eq!(socket.requests().len(), 2);
+    assert_eq!(
+        socket.requests(),
+        [
+            Request::ListSet {
+                after_id: 0,
+                limit: 8,
+                pending_only: true,
+                asker: None,
+            },
+            Request::Get { id: 1 },
+            Request::Get { id: 1 },
+        ],
+        "renewal attempts only its Get, without running maintenance"
+    );
 }
 
 #[test]
 fn delayed_durable_prepare_cannot_publish_an_already_expired_offer() {
-    let (engine, socket) = served(1);
+    let engine = Arc::new(Mutex::new(prepared_engine(Disk::default(), 1)));
+    let shared = Arc::clone(&engine);
+    let get_at = Arc::new(AtomicU64::new(0));
+    let observed = Arc::clone(&get_at);
+    let socket = Socket::new(move |request| {
+        let reply = answer(&mut shared.lock().unwrap(), request);
+        if matches!(request, Request::Get { .. }) {
+            observed.store(lamp_ipc::monotonic_us(), Ordering::Release);
+        }
+        Some(reply)
+    });
     let disk = Disk::default();
     let mut consumer = consumer(disk.clone());
     disk.0.lock().unwrap().delay = Duration::from_micros(LEASE_US + 50_000);
@@ -2188,7 +2234,14 @@ fn delayed_durable_prepare_cannot_publish_an_already_expired_offer() {
     assert_eq!(consumer.ledger.entries().unwrap().len(), 1);
     let current = consumer.current.as_ref().unwrap();
     assert!(!current.fresh(lamp_ipc::monotonic_us()));
-    assert_eq!(current.observed_at_us, now);
+    // Maintenance precedes admission, so its observation may be newer than
+    // the tick's entry time. It must still precede the Get reply and slow
+    // durable prepare; the completed write cannot extend the lease.
+    assert!((now..=get_at.load(Ordering::Acquire)).contains(&current.observed_at_us));
+    assert_eq!(
+        current.expires_at_us,
+        (current.observed_at_us + LEASE_US).min(report.stamp.at_us + DUE_AGE_US)
+    );
     assert!(matches!(
         consumer.outgoing.front(),
         Some(FromWorker::Withdraw { .. })
@@ -2449,8 +2502,11 @@ fn upcoming_told<P: Persistence>(
 /// alone, and again only when it changes. A due one is not it.
 #[test]
 fn with_offline_rings_the_soonest_ring_not_yet_due_is_told_once_and_never_its_words() {
+    // Walk cadence and offer freshness share one authored monotonic clock.
+    let _clock =
+        crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), 50_000_000).unwrap();
     let (engine, socket) = served(1);
-    let now = 50_000_000;
+    let now = monotonic_us();
     // Off: nothing is told.
     let mut off = consumer(Disk::default());
     let report = due(&engine.lock().unwrap(), now);
@@ -2479,13 +2535,16 @@ fn with_offline_rings_the_soonest_ring_not_yet_due_is_told_once_and_never_its_wo
     }
     let report = due(&engine.lock().unwrap(), now);
     // The walk begins at most once a second: not yet 200 ms on.
-    on.tick(&socket.path(), Some(&report), now + 200_000)
+    crate::scenario_clock::elapse_in_pass(Duration::from_millis(200)).unwrap();
+    on.tick(&socket.path(), Some(&report), monotonic_us())
         .unwrap();
     assert!(
         upcoming_told(&mut on).is_empty(),
         "not a second since the last walk"
     );
-    let walked = now + UPCOMING_WALK_EVERY_US;
+    crate::scenario_clock::elapse_in_pass(Duration::from_micros(UPCOMING_WALK_EVERY_US - 200_000))
+        .unwrap();
+    let walked = monotonic_us();
     on.tick(&socket.path(), Some(&report), walked).unwrap();
     let told = upcoming_told(&mut on);
     assert_eq!(told.len(), 1);
@@ -2497,12 +2556,9 @@ fn with_offline_rings_the_soonest_ring_not_yet_due_is_told_once_and_never_its_wo
     })
     .unwrap();
     assert!(!packet.contains("private"), "{packet}");
-    on.tick(
-        &socket.path(),
-        Some(&report),
-        walked + UPCOMING_WALK_EVERY_US,
-    )
-    .unwrap();
+    crate::scenario_clock::elapse_in_pass(Duration::from_micros(UPCOMING_WALK_EVERY_US)).unwrap();
+    on.tick(&socket.path(), Some(&report), monotonic_us())
+        .unwrap();
     assert!(
         upcoming_told(&mut on).is_empty(),
         "unchanged: not told again"
@@ -2581,6 +2637,9 @@ fn clip_service(voice: &str) -> crate::say::tts_cache::TtsCache {
 /// one goes for a store that is no longer the lamp's.
 #[test]
 fn a_clip_goes_when_its_id_leaves_schedule_or_the_store_changes() {
+    // The consumer's post-maintenance sample uses the walk's clock too.
+    let _clock =
+        crate::scenario_clock::Scope::enter_at(Duration::from_secs(10), 50_000_000).unwrap();
     let (engine, socket) = served(0);
     let pills = set_reminder(&engine, "pills", "Take your pills.", None);
     let mum = set_reminder(&engine, "mum", "Call mum.", Some("p-0123456789abcdef"));
@@ -2593,7 +2652,7 @@ fn a_clip_goes_when_its_id_leaves_schedule_or_the_store_changes() {
         clips: true,
         ..UpcomingWalk::default()
     });
-    let now = 50_000_000;
+    let now = monotonic_us();
     let wanted = clips_walk(&mut on, &engine, &socket, now);
     assert_eq!(wanted.store_id, STORE_ID);
     assert_eq!(wanted.live, BTreeSet::from([pills, mum, gone]));
@@ -2616,7 +2675,8 @@ fn a_clip_goes_when_its_id_leaves_schedule_or_the_store_changes() {
         };
         assert_eq!(answer(&mut engine, &request)["ok"], true);
     }
-    let later = now + UPCOMING_WALK_EVERY_US;
+    crate::scenario_clock::elapse_in_pass(Duration::from_micros(UPCOMING_WALK_EVERY_US)).unwrap();
+    let later = monotonic_us();
     let wanted = clips_walk(&mut on, &engine, &socket, later);
     assert_eq!(wanted.live, BTreeSet::from([pills]));
     renderer.pass(&wanted, Instant::now());

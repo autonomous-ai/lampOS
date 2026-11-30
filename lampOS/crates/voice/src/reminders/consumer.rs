@@ -49,10 +49,55 @@ const UPCOMING_WALK_EVERY_US: u64 = 1_000_000;
 /// What of a tick's budget joining late ones leaves the offer (29e7).
 const JOIN_SPARE: Duration = Duration::from_millis(100);
 
+mod missed;
+
+/// A timestamp already validated by Schedule's deadline parser in this child.
+/// Parent validation is deliberately only bounded text/shape validation.
+pub(super) fn valid_due_local(local: &str) -> bool {
+    let bytes = local.as_bytes();
+    (20..=40).contains(&bytes.len())
+        && bytes.is_ascii()
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && bytes.get(10) == Some(&b'T')
+        && bytes.get(13) == Some(&b':')
+        && bytes.get(16) == Some(&b':')
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || b"-+:TZ.".contains(byte))
+        && (bytes.last() == Some(&b'Z')
+            || bytes[19..].contains(&b'+')
+            || bytes[19..].contains(&b'-'))
+}
+
+fn due_local(item: &Value) -> Option<String> {
+    if !item.get("repeat")?.is_null() || item["late_by_ms"].as_u64()? <= 2 * 3_600_000 {
+        return None;
+    }
+    let local = item["local"].as_str()?;
+    let deadline = lamp_schedule::time::Deadline {
+        unix_ms: item["due_unix_ms"].as_i64()?,
+        local: local.to_owned(),
+        elapsed: None,
+        repeat: None,
+    };
+    deadline.check().ok()?;
+    let (stamp, _) = local.strip_suffix(']')?.rsplit_once('[')?;
+    valid_due_local(stamp).then(|| stamp.to_owned())
+}
+
+fn compact_due_local(times: Vec<Option<String>>) -> Vec<Option<String>> {
+    if times.iter().any(Option::is_some) {
+        times
+    } else {
+        Vec::new()
+    }
+}
+
 fn invalid(message: impl std::fmt::Display) -> io::Error {
     io::Error::other(message.to_string())
 }
-/// One tick's socket budget. It also spans the ledger's durable writes
+/// One phase's socket budget. It also spans the ledger's durable writes
 /// between exchanges, so a slow disk spends it (lampOS#935). A stepped test
 /// scenario spends no logical time inside one tick, so there the budget cannot
 /// run out, and the scope's host watchdog bounds the real waits instead.
@@ -268,6 +313,7 @@ impl Journal {
 struct Consumer<P: Persistence> {
     journal: Journal,
     ledger: DeliveryLedger<P>,
+    missed: missed::Missed,
     session: String,
     sequence: u64,
     current: Option<Offer>,
@@ -334,10 +380,15 @@ struct UpcomingWalk {
     wanted: Option<crate::ring_clips::Wanted>,
 }
 impl<P: Persistence> Consumer<P> {
+    #[cfg(test)]
     fn new(ledger: DeliveryLedger<P>, session: String) -> Self {
+        Self::with_missed(ledger, session, missed::Missed::for_test())
+    }
+    fn with_missed(ledger: DeliveryLedger<P>, session: String, missed: missed::Missed) -> Self {
         Self {
             journal: Journal::default(),
             ledger,
+            missed,
             session,
             sequence: 0,
             current: None,
@@ -515,6 +566,13 @@ impl<P: Persistence> Consumer<P> {
         })
     }
     fn push(&mut self, message: FromWorker) -> io::Result<()> {
+        if matches!(message, FromWorker::Owed { .. }) {
+            self.outgoing
+                .retain(|old| !matches!(old, FromWorker::Owed { .. }));
+            if self.outgoing.len() >= QUEUE {
+                return Ok(());
+            }
+        }
         // A newer lease may replace a queued older lease, never a settlement.
         if matches!(message, FromWorker::Offer { .. }) {
             self.outgoing
@@ -548,6 +606,10 @@ impl<P: Persistence> Consumer<P> {
     }
     fn command(&mut self, command: ToWorker, now: u64) -> io::Result<()> {
         let token = match &command {
+            ToWorker::Availability { observation } => {
+                self.missed.observe(observation.clone())?;
+                return self.push(super::availability::kept(observation.sequence));
+            }
             ToWorker::Complete { token, .. }
             | ToWorker::Retire { token, .. }
             | ToWorker::Abandon { token, .. }
@@ -646,14 +708,21 @@ impl<P: Persistence> Consumer<P> {
                 }
                 self.rung_offline(token.clone());
             }
-            ToWorker::Noticed {} | ToWorker::RingStopped { .. } | ToWorker::LinkBack {} => {
+            ToWorker::Noticed {}
+            | ToWorker::RingStopped { .. }
+            | ToWorker::LinkBack {}
+            | ToWorker::Availability { .. } => {
                 unreachable!("answered above")
             }
         }
         self.current = None;
         self.outgoing
             .retain(|old| !matches!(old, FromWorker::Offer { .. } | FromWorker::Withdraw { .. }));
-        self.next_offer_us = now.saturating_add(PACE_US);
+        self.next_offer_us = if self.missed.available(now) {
+            now.saturating_add(PACE_US)
+        } else {
+            now
+        };
         self.push(FromWorker::Settled { token })
     }
     /// The voice gave `token`'s attempt up with nothing proven: its reply
@@ -807,6 +876,7 @@ impl<P: Persistence> Consumer<P> {
             let token = view.prepared;
             if view.completion.is_some()
                 || view.resolution.is_some()
+                || self.missed.contains(&token.key)
                 || token.correlation.consumer_session == self.session
             {
                 continue;
@@ -858,6 +928,9 @@ impl<P: Persistence> Consumer<P> {
             return Err(invalid("Schedule store/revision changed before offer"));
         }
         let item = &value["item"];
+        if self.missed.plan(&pending, item, &self.session)? {
+            return Err(invalid("missed repeat has a durable skip intent"));
+        }
         let text = item["text"]
             .as_str()
             .ok_or_else(|| invalid("Schedule item has no text"))?
@@ -876,26 +949,37 @@ impl<P: Persistence> Consumer<P> {
                     .ok_or_else(|| invalid("Schedule lateness is invalid"))?,
             ),
         };
-        let (token, also) = if let Some(current) = &self.current {
+        let (token, also, due_local) = if let Some(current) = &self.current {
             if &current.token.key != pending.key() || current.text != text {
                 return Err(invalid("Schedule occurrence changed during speech"));
             }
-            (current.token.clone(), current.also.clone())
+            let mut times = current.due_local.clone();
+            times.resize(current.also.len() + 1, None);
+            times[0] = due_local(item);
+            (
+                current.token.clone(),
+                current.also.clone(),
+                compact_due_local(times),
+            )
         } else {
             let token = self.prepare(&pending)?;
             // Said late: the others as late are said with it, in one line
             // (29e7, 2 Nov). Never into one rung offline and not told: it
             // may wait for the link (#8708).
             let room = JOINED_TEXT_BYTES.saturating_sub(json_bytes(&text));
-            let also = if late_line(late, late_by_ms)
+            let one_off = item["repeat"].is_null();
+            let join_now = one_off && !timer;
+            let (also, mut times) = if one_off
+                && (join_now || late_line(late, late_by_ms))
                 && room > 0
                 && !self.ledger.rung_untold(&token.key)
             {
-                self.join_late(socket, &token.key, room, deadline)
+                self.join_late(socket, &token.key, room, join_now, deadline)
             } else {
-                Vec::new()
+                (Vec::new(), Vec::new())
             };
-            (token, also)
+            times.insert(0, due_local(item));
+            (token, also, compact_due_local(times))
         };
         let expires_at_us = now
             .saturating_add(LEASE_US)
@@ -915,6 +999,7 @@ impl<P: Persistence> Consumer<P> {
             observed_at_us: now,
             expires_at_us,
             also,
+            due_local,
             again,
             timer,
             rung_offline,
@@ -970,8 +1055,8 @@ impl<P: Persistence> Consumer<P> {
         }
     }
 
-    /// The other pending reminders as late as a late line ([`late_line`]),
-    /// oldest first, at most [`MAX_JOINED`] and `room` bytes of text
+    /// Other pending one-offs, oldest first: clock reminders also join on a
+    /// short return, without needing [`late_line`]. At most [`MAX_JOINED`] and `room` bytes of text
     /// ([`JOINED_TEXT_BYTES`]), each with its own attempt prepared, to be
     /// said in one line with `main` (29e7, 2 Nov). One the
     /// ledger holds, or that can't be read or prepared now, is left to be
@@ -981,20 +1066,22 @@ impl<P: Persistence> Consumer<P> {
         socket: &Path,
         main: &DeliveryKey,
         mut room: usize,
+        join_now: bool,
         deadline: Instant,
-    ) -> Vec<Joined> {
+    ) -> (Vec<Joined>, Vec<Option<String>>) {
         let request = Request::List {
             after_id: 0,
             limit: 8,
             pending_only: true,
         };
         let Ok(page) = exchange(socket, &request, deadline) else {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         };
         if page["ok"] != true || page["store_id"].as_str() != Some(main.store_id.as_str()) {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         }
         let mut joined = Vec::new();
+        let mut times = Vec::new();
         // Said in the order they were due.
         let mut items: Vec<&Value> = page["items"].as_array().into_iter().flatten().collect();
         items.sort_by_key(|item| item["due_unix_ms"].as_i64());
@@ -1013,7 +1100,9 @@ impl<P: Persistence> Consumer<P> {
             let late_by_ms = item["late_by_ms"].as_u64();
             if id == main.id
                 || item["state"] != "pending"
-                || !late_line(item["late"] == true, late_by_ms)
+                || !item["repeat"].is_null()
+                || !(join_now && item["kind"] == "reminder"
+                    || late_line(item["late"] == true, late_by_ms))
                 || (late_by_ms.is_none() && !item["late_by_ms"].is_null())
             {
                 continue;
@@ -1039,20 +1128,24 @@ impl<P: Persistence> Consumer<P> {
             let Some(text) = value["item"]["text"].as_str().map(str::to_owned) else {
                 continue;
             };
-            if pending.key() != &key || json_bytes(&text) > room {
+            if pending.key() != &key
+                || !value["item"]["repeat"].is_null()
+                || json_bytes(&text) > room
+            {
                 continue;
             }
             match self.prepare(&pending) {
                 Ok(token) => {
                     room -= json_bytes(&text);
                     joined.push(Joined { token, text });
+                    times.push(due_local(&value["item"]));
                 }
                 Err(error) => self
                     .journal
                     .item(&key, format!("not joined to a late line: {error}")),
             }
         }
-        joined
+        (joined, times)
     }
 
     /// Schedule told a line was heard after a reminder ([`Request::Noticed`]),
@@ -1084,14 +1177,28 @@ impl<P: Persistence> Consumer<P> {
     }
 
     fn tick(&mut self, socket: &Path, due: Option<&ScheduleDue>, now: u64) -> io::Result<()> {
+        if self.current.is_none() {
+            let deadline = request_deadline();
+            self.tell_noticed(socket, deadline)?;
+            self.missed_tick(socket, now, deadline)?;
+        }
+        // Background recovery cannot spend the offer's entire socket budget,
+        // nor delay renewal of an already-owned line. Its Get and durable
+        // preparation still share one bounded budget of their own.
         let deadline = request_deadline();
-        self.tell_noticed(socket, deadline)?;
+        // Maintenance can age availability and pacing. Sample delivery time
+        // before its Get and durable prepare; neither may refresh this lease.
+        // The original due stamp still caps the offer's lifetime.
+        let now = now.max(monotonic_us());
         let Some(due) = due else {
             return self.withdraw();
         };
         self.judge_cannot_ring(due, now)?;
         self.upcoming(socket, due, now, deadline);
         if let Some(current) = &self.current {
+            if self.missed.confirmed_unavailable() {
+                return self.withdraw();
+            }
             let key = current.token.key.clone();
             if let Err(error) = self.offer(socket, due, &key, now, deadline) {
                 self.journal.item(&key, format!("withdrawn: {error}"));
@@ -1103,6 +1210,9 @@ impl<P: Persistence> Consumer<P> {
         self.recover_one(socket, deadline)?;
         if self.ledger.failed() {
             return Err(invalid("consumer ledger is unavailable"));
+        }
+        if !self.missed.available(now) {
+            return Ok(());
         }
         if now < self.next_offer_us {
             return Ok(());
@@ -1355,7 +1465,11 @@ pub(super) fn run(ledger_dir: &Path, socket: &Path, root: &Path) -> io::Result<(
     }
     // One left by an earlier consumer is never this one's judgement.
     let _ = std::fs::remove_file(ledger_dir.join(super::CANNOT_RING_FILE));
-    let mut consumer = Consumer::new(ledger, session);
+    let missed = missed::Missed::open(
+        Box::new(Store::open(&ledger_dir.join("missed-rounds"))?),
+        clock.clone(),
+    )?;
+    let mut consumer = Consumer::with_missed(ledger, session, missed);
     let clips = clips_at_start(
         &mut consumer,
         crate::offline_rings::on(),

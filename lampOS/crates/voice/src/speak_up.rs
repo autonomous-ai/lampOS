@@ -98,6 +98,10 @@ pub struct Presence {
     near: Option<bool>,
     /// Since when someone has been there without a break.
     there_since: Option<u64>,
+    /// Fresh absence has its own settling interval. Unknown eyes never
+    /// inherit the last absence for destructive reminder decisions.
+    away_since: Option<u64>,
+    observed_at_us: Option<u64>,
     /// The face that was there and left, seen leaving by fresh eyes: since
     /// when it had been there, and since when it has been gone without a
     /// break.
@@ -140,6 +144,8 @@ impl Presence {
             read_us: 0,
             near: None,
             there_since: None,
+            away_since: None,
+            observed_at_us: None,
             gone: None,
             mood: None,
             familiar: None,
@@ -191,18 +197,23 @@ impl Presence {
     /// didn't see it go (a stale file is the eyes stopped, not a person
     /// turning away).
     fn note(&mut self, near: Option<bool>, now_us: u64) {
+        self.near = near;
+        self.observed_at_us = Some(now_us);
         match near {
             Some(true) => {
                 self.there_since.get_or_insert(now_us);
+                self.away_since = None;
                 self.gone = None;
             }
             Some(false) => {
+                self.away_since.get_or_insert(now_us);
                 if let Some(there) = self.there_since.take() {
                     self.gone = Some((there, now_us));
                 }
             }
             None => {
                 self.there_since = None;
+                self.away_since = None;
                 self.gone = None;
             }
         }
@@ -223,6 +234,29 @@ impl Presence {
     pub fn present(&self, now_us: u64) -> bool {
         self.there_since
             .is_some_and(|since| now_us.saturating_sub(since) >= THERE_FOR_US)
+    }
+
+    /// Settled presence or absence from fresh eyes; no file, a stale file,
+    /// or a transition still settling is unknown. This reads no device or
+    /// file and must follow `watch` on the coordinator's ordinary tick.
+    pub fn at_desk(&self, now_us: u64) -> Option<bool> {
+        let age = now_us.checked_sub(self.observed_at_us?)?;
+        if age >= FRESH.as_micros() as u64 {
+            return None;
+        }
+        match self.near {
+            Some(true) if self.present(now_us) => Some(true),
+            Some(false)
+                if self.away_since.is_some_and(|since| {
+                    now_us
+                        .checked_sub(since)
+                        .is_some_and(|age| age >= LEFT_FOR_US)
+                }) =>
+            {
+                Some(false)
+            }
+            _ => None,
+        }
     }
 }
 
@@ -293,6 +327,31 @@ mod tests {
         assert!(presence.present(4 * S), "still the same sitting");
         presence.note(Some(false), 5 * S);
         assert!(!presence.present(5 * S));
+    }
+
+    #[test]
+    fn reminder_absence_requires_fresh_sustained_evidence() {
+        let mut presence = Presence::new(None);
+        assert_eq!(presence.at_desk(S), None);
+        presence.note(Some(false), S);
+        assert_eq!(presence.at_desk(S + S / 2), None);
+        presence.note(Some(false), 2 * S);
+        assert_eq!(presence.at_desk(2 * S), Some(false));
+        assert_eq!(
+            presence.at_desk(4 * S),
+            None,
+            "unobserved absence grows stale"
+        );
+        presence.note(None, 4 * S);
+        assert_eq!(presence.at_desk(4 * S), None);
+        presence.note(Some(false), 5 * S);
+        assert_eq!(presence.at_desk(5 * S), None, "unknown resets absence");
+        presence.note(Some(true), 6 * S);
+        presence.note(Some(true), 9 * S);
+        assert_eq!(presence.at_desk(9 * S), Some(true));
+        assert_eq!(presence.at_desk(8 * S), None, "clock reversal is unknown");
+        presence.note(Some(false), 10 * S);
+        assert_eq!(presence.at_desk(10 * S), None);
     }
 
     /// #6543: a face that was there and left after a note was asked, and

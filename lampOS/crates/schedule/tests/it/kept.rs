@@ -168,10 +168,16 @@ fn write_a_store_fixture() {
 /// as they were, the snooze still due at its wall time.
 #[test]
 fn each_kept_state_reads_with_its_items() {
-    let kept: [(&str, &[u8]); 1] = [(
-        "2026-10-21",
-        include_bytes!("../fixtures/stores/state-2026-10-21.json"),
-    )];
+    let kept: [(&str, &[u8]); 2] = [
+        (
+            "2026-10-21",
+            include_bytes!("../fixtures/stores/state-2026-10-21.json"),
+        ),
+        (
+            "2026-11-30",
+            include_bytes!("../fixtures/stores/state-2026-11-30.json"),
+        ),
+    ];
     let rebooted = ClockSample {
         unix_ms: WALL + 120_000,
         boot_ms: 5_000,
