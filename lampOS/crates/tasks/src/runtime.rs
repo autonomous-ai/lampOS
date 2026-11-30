@@ -4182,8 +4182,10 @@ pub fn wait_for_search_token(search_token: &Path, wait: Duration, every: Duratio
 /// lamp-cloud's search token, so nothing else in them waits for it; with
 /// none there yet, written once more if it comes within `wait` (looked at
 /// every `every`), then with web search. With `owed`, lamp-cloud's forwarder
-/// token Hermes' settings need, still not there after that: looked for every
-/// `late` for as long as it takes and written once more as it comes, then,
+/// token Hermes' settings need, not there at the last write (still missing,
+/// or come during the wait with no search token after it: Seventh's P2 on
+/// #9089): looked for every `late` for as long as it takes and written once
+/// more as it comes, then,
 /// its search token not there yet, once more if it comes within `wait`
 /// (#9083: after a factory reset,
 /// lamp-cloud's forwarder may start past `wait`, and Hermes would have no
@@ -4196,17 +4198,21 @@ pub fn write_settings(
     late: Duration,
     mut write: impl FnMut(),
 ) -> usize {
+    // Whether the last write had the forwarder token: looked at before it,
+    // so one that comes during a write is written again, never missed.
+    let mut owed_in = owed.is_none_or(search_token_there);
     let had = search_token_there(search_token);
     write();
     let mut writes = 1;
     if !had && wait_for_search_token(search_token, wait, every) {
+        owed_in = owed.is_none_or(search_token_there);
         write();
         writes += 1;
     }
     // ponytail: one file looked at every `late` until it comes, forever on a
     // lamp whose lamp-cloud never makes it; a stat a look.
     if let Some(owed) = owed
-        && !search_token_there(owed)
+        && !owed_in
     {
         while !search_token_there(owed) {
             std::thread::sleep(late);
@@ -7802,6 +7808,42 @@ mod tests {
             ),
             1
         );
+    }
+
+    /// Seventh's P2 on #9089: the forwarder token comes inside the search
+    /// token's wait and the search token never does. The wait ends with no
+    /// write, and the late look still writes the provider in, with no restart.
+    #[test]
+    fn hermes_gets_its_provider_from_a_forwarder_token_made_inside_the_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let hermes = dir.path().join(".hermes");
+        let token = dir.path().join("hermes-token");
+        let search = dir.path().join("search-token");
+        fs::create_dir_all(&hermes).unwrap();
+        let (home, owed, look) = (hermes.clone(), token.clone(), search.clone());
+        let tasks = std::thread::spawn(move || {
+            let mut said = Vec::new();
+            let writes = write_settings(
+                &look,
+                Some(&owed),
+                Duration::from_millis(300),
+                Duration::from_millis(10),
+                Duration::from_millis(20),
+                || said.push(set_up_hermes(&home, &owed, &look)),
+            );
+            (writes, said)
+        });
+        std::thread::sleep(Duration::from_millis(150));
+        fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        let (writes, said) = tasks.join().unwrap();
+        assert_eq!(writes, 2, "{said:?}");
+        assert_eq!(
+            said[0],
+            "tasks: Hermes' settings not written: no forwarder token yet"
+        );
+        assert!(said[1].contains("config written"), "{said:?}");
+        let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
+        assert!(config.contains("provider: \"custom:lamp\""), "{config}");
     }
 
     /// lamp-cloud's search token made a moment after lamp-tasks' start: the
