@@ -68,6 +68,15 @@
 //!    with no event for [`STUCK_AFTER`] (V1's busyTTL) is stuck: aborted and
 //!    ended failed, and the next turn goes on. A refused send, or [`BROKEN_SENDS`] failed in a row, is a
 //!    broken session: [`AgentSession::reset`] and the turn tried once more.
+//!    A reset (that one, or the context rotation's) runs off the pump on
+//!    its own thread ([`Direct::rotate`]) and may take OpenClaw tens of
+//!    seconds on a large transcript: no turn is sent until its reply, the
+//!    pump keeps answering (the getting-ready hook after
+//!    [`GETTING_READY_AFTER`], launches, progress reads), and a reset that
+//!    fails sends nothing in that pass: the turn is tried after
+//!    [`BUSY_RETRY`]. A send or reset the gateway answers busy
+//!    ([`Error::Busy`]) is tried again after [`BUSY_RETRY`], never a broken
+//!    session nor a readiness look.
 //!    The context rotation is `reset()` too, at the engine's bounds
 //!    ([`near_limit`]: 85% of the engine's context ([`context_tokens`]) or
 //!    150 messages for a task, 60% or 100 for a make; for Hermes also V1's
@@ -382,8 +391,16 @@ pub const NOT_DEFAULT: &str = "agent_not_lamp_default";
 /// Sends failed in a row that make the session broken: reset, then the
 /// waiting turn tried once more.
 pub const BROKEN_SENDS: u32 = 2;
-/// Sends of one turn before it ends failed.
+/// Sends of one turn before it ends failed (a failed rotation reset
+/// counts as one).
 pub const SEND_TRIES_MOST: u32 = 4;
+/// The pause before a turn is tried again after the gateway answered busy
+/// ([`Error::Busy`]: a reset still running) or the rotation's reset
+/// failed. Its own pause: the session's reconnect back-off and the pump's
+/// readiness back-off are left as they are.
+pub const BUSY_RETRY: Duration = Duration::from_secs(1);
+/// The getting-ready hook's words while a reset of the kept session runs.
+pub const RESETTING_WHY: &str = "the agent is starting a fresh conversation";
 
 /// The context of the lamp's Hermes model (`hermes_config::MODEL`, the
 /// voice's DeepSeek through lamp-cloud's forwarder), in tokens. Not read
@@ -473,6 +490,9 @@ struct Run {
     /// Sends tried, and whether a reset was spent on it.
     tries: u32,
     reset_spent: bool,
+    /// A rotation's reset answered for it: not rotated again, so a session
+    /// whose count is still high after its reset never loops on resets.
+    rotated: bool,
     run: Option<RunId>,
     progress: Option<Progress>,
     end: Option<End>,
@@ -515,6 +535,12 @@ struct Inner {
     /// ([`AgentSession::reset_backoff`]), never the caller, which must not
     /// wait behind the session.
     backoff_reset_due: bool,
+    /// Set while a reset of the kept session runs on its own thread
+    /// ([`Direct::rotate`]): the pump sends nothing and never takes the
+    /// session until it ends.
+    resetting_since: Option<Instant>,
+    /// No turn is handed over before this ([`BUSY_RETRY`]).
+    retry_at: Option<Instant>,
 }
 
 impl Inner {
@@ -802,16 +828,36 @@ impl Direct {
             queued_since: Instant::now(),
             tries: 0,
             reset_spent: false,
+            rotated: false,
             run: Some(RunId("run-test".into())),
             progress: None,
             end: Some(end),
         });
     }
 
-    fn pump(&self) {
+    fn pump(self: &Arc<Self>) {
         let mut backoff = self.retry_first;
         let mut ready_at = Instant::now();
         while !self.stop.load(Ordering::Acquire) {
+            // A reset runs on its own thread with the session: nothing is
+            // sent into it, and the session is not taken (a readiness look
+            // or a wait would hold the pump behind it). The getting-ready
+            // hook is told past its bound; the reset's end wakes the pump.
+            let mut inner = self.lock();
+            if inner.resetting_since.is_some() {
+                let tell = self.tell_due(&mut inner);
+                if tell.is_none() {
+                    let _ = self
+                        .changed
+                        .wait_timeout(inner, Duration::from_millis(100))
+                        .unwrap_or_else(PoisonError::into_inner);
+                } else {
+                    drop(inner);
+                }
+                self.tell(tell);
+                continue;
+            }
+            drop(inner);
             let ready = self.lock().ready;
             let idle_look_due = ready && ready_at.elapsed() >= IDLE_READY_EVERY;
             let busy = self.lock().runs.iter().any(|run| run.end.is_none());
@@ -918,7 +964,14 @@ impl Direct {
                     .map(|run| run.agent.clone())
             };
             if let Some(agent) = next {
-                self.hand_over(&agent);
+                let pause = self
+                    .lock()
+                    .retry_at
+                    .and_then(|at| at.checked_duration_since(Instant::now()));
+                match pause {
+                    Some(pause) => self.rest(pause),
+                    None => self.hand_over(&agent),
+                }
                 continue;
             }
             self.rest(Duration::from_secs(1));
@@ -991,16 +1044,20 @@ impl Direct {
 
     /// Whether the getting-ready hook is due: once a not-ready stretch,
     /// past its bound while waited on. Told by [`Self::tell`], unlocked.
+    /// A reset of the kept session running counts as not ready here
+    /// ([`RESETTING_WHY`]), though the gateway is up.
     fn tell_due(&self, inner: &mut Inner) -> Option<String> {
-        if !inner.ready
-            && !inner.told_getting_ready
+        let (since, why) = if inner.ready {
+            (inner.resetting_since, RESETTING_WHY.to_owned())
+        } else {
+            (inner.not_ready_since, inner.not_ready_why.clone())
+        };
+        if !inner.told_getting_ready
             && inner.waiting()
-            && inner
-                .not_ready_since
-                .is_some_and(|since| since.elapsed() >= self.getting_ready_after)
+            && since.is_some_and(|since| since.elapsed() >= self.getting_ready_after)
         {
             inner.told_getting_ready = true;
-            return Some(inner.not_ready_why.clone());
+            return Some(why);
         }
         None
     }
@@ -1094,6 +1151,7 @@ impl Direct {
             queued_since: Instant::now(),
             tries: 0,
             reset_spent: false,
+            rotated: false,
             run: None,
             progress: None,
             end: None,
@@ -1115,8 +1173,8 @@ impl Direct {
         self.changed.notify_all();
     }
 
-    fn hand_over(&self, agent: &str) {
-        let Some((turn, make)) = self.lock().find(agent).map(|run| {
+    fn hand_over(self: &Arc<Self>, agent: &str) {
+        let Some((turn, make, rotated)) = self.lock().find(agent).map(|run| {
             (
                 Turn {
                     task_id: run.name.clone(),
@@ -1124,6 +1182,7 @@ impl Direct {
                     kind: run.kind,
                 },
                 run.kind == TurnKind::Make,
+                run.rotated,
             )
         }) else {
             return;
@@ -1172,12 +1231,18 @@ impl Direct {
         };
         let size = session.session_size();
         let counts = session.rotation_counts().unwrap_or((turns, estimate));
-        let full = near_limit(self.engine, size, estimate, counts, make);
+        let full = !rotated && near_limit(self.engine, size, estimate, counts, make);
         if full {
-            self.reset_session(
-                &mut **session,
-                &format!("{} (a full conversation)", turn.task_id),
+            // Off the pump; the turn stays queued and goes once the reset
+            // answered (ee17, 30 Nov: a send into a reset still running is
+            // refused, and the task was never answered).
+            drop(session);
+            self.rotate(
+                agent,
+                true,
+                format!("{} (a full conversation)", turn.task_id),
             );
+            return;
         }
         // Tried before and maybe taken (a send that timed out or broke):
         // the run the gateway already has for this turn, never a second.
@@ -1244,8 +1309,24 @@ impl Direct {
     /// session broken (refused, or [`BROKEN_SENDS`] failed in a row): a
     /// fresh session, and the turn tried once more. Past
     /// [`SEND_TRIES_MOST`], or broken again after its reset: failed.
-    fn send_failed(&self, agent: &str, task: &str, error: Error) {
+    fn send_failed(self: &Arc<Self>, agent: &str, task: &str, error: Error) {
         eprintln!("tasks: direct: {task}: not handed over: {error}");
+        // The gateway busy with a reset of the session: tried again after
+        // its own short pause, never a broken session nor a readiness look.
+        if matches!(error, Error::Busy(_)) {
+            let mut inner = self.lock();
+            let Some(run) = inner.find_mut(agent) else {
+                return;
+            };
+            run.tries += 1;
+            if run.tries < SEND_TRIES_MOST {
+                inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+                return;
+            }
+            drop(inner);
+            self.end(agent, End::Failed(error.to_string()));
+            return;
+        }
         let (broken, reset_spent, tries) = {
             let mut inner = self.lock();
             // A gateway not up is not a broken session.
@@ -1263,14 +1344,14 @@ impl Direct {
         };
         if broken && !reset_spent {
             {
-                let mut session = self.session();
-                self.reset_session(&mut **session, &format!("{task} (a broken session)"));
+                let mut inner = self.lock();
+                inner.failed_sends = 0;
+                if let Some(run) = inner.find_mut(agent) {
+                    run.reset_spent = true;
+                }
             }
-            let mut inner = self.lock();
-            inner.failed_sends = 0;
-            if let Some(run) = inner.find_mut(agent) {
-                run.reset_spent = true;
-            }
+            // The turn is tried again once the reset answered (or failed).
+            self.rotate(agent, false, format!("{task} (a broken session)"));
             return;
         }
         let again = matches!(error, Error::NotReady(_) | Error::Lost(_) | Error::TimedOut)
@@ -1285,8 +1366,80 @@ impl Direct {
         self.end(agent, End::Failed(error.to_string()));
     }
 
+    /// A fresh conversation in place of the kept one (`why`), on its own
+    /// thread so a slow reset never holds the pump: until it ends the pump
+    /// sends nothing and the getting-ready hook is told past its bound.
+    /// Failed, the turn (`agent`) waits [`BUSY_RETRY`] and is tried again;
+    /// for a rotation (`charge`) the failure counts as one of its
+    /// [`SEND_TRIES_MOST`], and the gateway not up waits as a send would.
+    fn rotate(self: &Arc<Self>, agent: &str, charge: bool, why: String) {
+        {
+            let mut inner = self.lock();
+            if inner.resetting_since.is_some() {
+                return;
+            }
+            inner.resetting_since = Some(Instant::now());
+        }
+        let me = self.clone();
+        let owner = agent.to_owned();
+        let spawned = std::thread::Builder::new()
+            .name(format!("{}-reset", self.engine.argument()))
+            .spawn(move || {
+                let result = {
+                    let mut session = me.session();
+                    me.reset_session(&mut **session, &why)
+                };
+                me.reset_ended(&owner, charge, result);
+            });
+        if let Err(error) = spawned {
+            // Nothing reset: the turn is tried again after the pause.
+            eprintln!("tasks: direct: the reset's thread not started: {error}");
+            let mut inner = self.lock();
+            inner.resetting_since = None;
+            inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+        }
+    }
+
+    /// A reset from [`Self::rotate`] ended with `result`.
+    fn reset_ended(&self, agent: &str, charge: bool, result: Result<(), Error>) {
+        let mut inner = self.lock();
+        let told = inner.resetting_since.take().is_some() && inner.ready;
+        if told {
+            // Its getting-ready stretch is over; a not-ready one keeps its own.
+            inner.told_getting_ready = false;
+        }
+        let mut failed = None;
+        if result.is_ok()
+            && let Some(run) = inner.find_mut(agent)
+        {
+            run.rotated = true;
+        }
+        if let Err(error) = result {
+            inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+            if matches!(error, Error::NotReady(_) | Error::Lost(_)) {
+                // The gateway not up: the turn waits for it as a send's
+                // would (its expiry, [`QUEUED_MOST`]).
+                drop(inner);
+                self.not_ready(&error);
+                self.changed.notify_all();
+                return;
+            }
+            if charge && let Some(run) = inner.find_mut(agent) {
+                run.tries += 1;
+                if run.tries >= SEND_TRIES_MOST {
+                    failed = Some(error);
+                }
+            }
+        }
+        drop(inner);
+        if let Some(error) = failed {
+            self.end(agent, End::Failed(error.to_string()));
+        }
+        self.changed.notify_all();
+    }
+
     /// A fresh conversation in place of the kept one, said why.
-    fn reset_session(&self, session: &mut dyn DirectSession, why: &str) {
+    fn reset_session(&self, session: &mut dyn DirectSession, why: &str) -> Result<(), Error> {
         match session.reset() {
             Ok(()) => {
                 let mut inner = self.lock();
@@ -1297,8 +1450,14 @@ impl Direct {
                 inner.tokens = 0;
                 inner.session_turns = 0;
                 inner.resets += 1;
+                Ok(())
             }
-            Err(error) => eprintln!("tasks: direct: the kept session not reset: {error}"),
+            Err(error) => {
+                eprintln!(
+                    "tasks: direct: the kept session not reset for {why}: {error}; nothing sent until a reset answers"
+                );
+                Err(error)
+            }
         }
     }
 
@@ -2199,6 +2358,7 @@ pub fn listed_of(
         queued_since: Instant::now(),
         tries: 0,
         reset_spent: false,
+        rotated: false,
         run: progress.map(|p| p.run.clone()),
         progress: progress.cloned(),
         end: end.cloned(),
@@ -2244,6 +2404,7 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         queued_since: Instant::now(),
         tries: 0,
         reset_spent: false,
+        rotated: false,
         run: progress.map(|p| p.run.clone()),
         progress: progress.cloned(),
         end: end.cloned(),

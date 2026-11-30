@@ -3580,6 +3580,26 @@ Khi công tắc bật và đã có phiên:
   nhắn và 127k token mà không xoay vòng với ngưỡng cũ 150k token). Không có
   đồng bộ lại hay nhận lại nào sau một lần đặt lại hoặc lamp-tasks khởi động
   lại.
+- **Đặt lại chậm.** OpenClaw lưu trữ bản ghi cũ trước khi trả lời
+  `sessions.reset`: 20,4 s cho một bản ghi lớn trên lamp-ee17 (30/11 16:29).
+  Client chờ câu trả lời đó 60 s (`openclaw::RESET_WITHIN`), không phải giới
+  hạn lời gọi 10 s. Lần đặt lại (của xoay vòng hay của phiên hỏng) chạy trên
+  luồng riêng, không phải luồng bơm, và không gửi gì cho đến khi nó trả lời:
+  một lần gửi khi nó còn chạy đã bị từ chối, và việc không bao giờ được trả
+  lời. Trong lúc nó chạy, việc mới vẫn được nhận ngay, tiến độ vẫn đọc được
+  ngay, và quá 5 s mà có lượt đang chờ thì hook getting-ready được báo một lần
+  ("the agent is starting a fresh conversation"). Lần đặt lại thất bại hoặc
+  hết giờ thì không gửi gì trong lượt bơm đó: lượt chờ 1 s (`BUSY_RETRY`) rồi
+  xoay vòng được thử lại; với xoay vòng, mỗi lần thất bại tính là một trong 4
+  lần gửi của lượt. Gateway chưa lên thì chờ như một lần gửi.
+- **Gateway bận.** Hai câu trả lời của gateway khi một lần đặt lại đang chạy
+  nghĩa là "thử lại", không phải phiên hỏng: `UNAVAILABLE ... another
+  lifecycle mutation in progress; try again`, và `INVALID_REQUEST
+  SessionMutationAuthorizationChangedError: session changed before chat.send;
+  retry`. Client trả chúng về là `Error::Busy`, chỉ khớp theo đúng các chữ đó.
+  Lần gửi hay đặt lại bị bận được thử lại sau 1 s (`BUSY_RETRY`), tối đa 4 lần
+  gửi cho lượt. Nó không đặt lại phiên, không tính vào phiên hỏng, và không
+  bao giờ bắt đầu một lần nhìn sẵn sàng, nên backoff kết nối lại giữ nguyên.
 - **Đóng.** Khi kho đóng một lượt trực tiếp còn đang chạy, lượt đó được hủy trên
   gateway (`chat.abort`); lượt đã kết thúc thì không còn gì.
 - **`ps` của Harness thất bại.** Các dòng trực tiếp vẫn được đưa ra, nên tracker
@@ -3590,7 +3610,8 @@ Journal: `tasks: direct: OpenClaw's gateway is ready, the kept session open`
 `tasks: direct: <why>` khi chưa sẵn sàng, `tasks: direct: run <run> had no
 event in <s> s and is stuck; ended, the next turn goes on`, và `tasks: direct:
 a fresh conversation for <id> (a full conversation | a broken session), about
-<n> tokens and <m> turns in the last`.
+<n> tokens and <m> turns in the last`, hoặc `tasks: direct: the kept session
+not reset for <id> (...): <error>; nothing sent until a reset answers`.
 
 #### Nói thẳng với Hermes (`LAMP_TASKS_HERMES_DIRECT=on`, bật trong sản phẩm)
 
