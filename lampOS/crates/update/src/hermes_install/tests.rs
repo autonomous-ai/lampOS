@@ -1955,6 +1955,27 @@ fn a_cut_off_staging_at_the_pin_is_repaired_in_place_and_another_cleared() {
     }
 }
 
+/// A swap cut off between its two renames (no folder, the Hermes that ran
+/// in `.old`, the staged one at the pin in `.new`): the next try puts the
+/// old one back, then swaps the staged one in, and leaves neither behind.
+#[test]
+fn a_swap_cut_off_between_its_renames_is_recovered_at_the_next_try() {
+    let lamp = Lamp::new();
+    put_hermes_in(lamp.root(), ASIDE, OTHER);
+    put_hermes_in(lamp.root(), STAGED, COMMIT);
+    lamp.ask();
+    let runs = Runs::new(&lamp);
+    let said = install(&lamp, &runs, 5).unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    assert_eq!(head(lamp.root()).as_deref(), Some(COMMIT));
+    assert!(!lamp.at(ASIDE).exists() && !lamp.at(STAGED).exists());
+    assert!(
+        runs.stages()
+            .iter()
+            .all(|line| line.contains("mount --bind"))
+    );
+}
+
 /// A staging failure: the gateway is never stopped (its state not even
 /// read), so it keeps serving from the Hermes in place, which stays with
 /// its entry points; the staging folder is removed.

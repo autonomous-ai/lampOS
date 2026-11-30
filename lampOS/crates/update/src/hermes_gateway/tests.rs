@@ -636,6 +636,33 @@ fn between_rounds_an_install_under_way_holds_a_wanted_gateways_start() {
         "{:?}",
         systemd.asked
     );
+    // Asked, not recorded yet (the round's ask, before the one-shot runs):
+    // held the same.
+    fs::remove_file(lamp.records().join(hermes_install::RECORD)).unwrap();
+    fs::write(lamp.records().join(hermes_install::ASK), "{\"version\":1}").unwrap();
+    systemd.asked.clear();
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
+    assert!(
+        !systemd.asked.iter().any(|asked| asked.starts_with("start")),
+        "{:?}",
+        systemd.asked
+    );
+    // Neither: the hold is gone, and the look starts it.
+    fs::remove_file(lamp.records().join(hermes_install::ASK)).unwrap();
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
+    assert!(systemd.asked.iter().any(|asked| asked.starts_with("start")));
 }
 
 /// Between rounds, nothing is touched before the unit and the script are
