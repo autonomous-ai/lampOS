@@ -4,8 +4,10 @@
 //! [`STAGE`] beside it, under a private bind mount of [`STAGE`] on
 //! [`PLACE`] (so every absolute path uv and the installer write, shebangs
 //! and `pyvenv.cfg` included, names [`PLACE`]), and verifies it there while
-//! the gateway still serves. Only then is a running gateway stopped, the
-//! two folders swapped by rename ([`swap_in`]) and the gateway started
+//! the gateway still serves. Only then is a running gateway stopped,
+//! Hermes's own state (its sessions, memories, skills: everything in its
+//! home but the checkout) carried into the staged tree, the two folders
+//! swapped by rename ([`swap_in`]) and the gateway started
 //! again, before the old Hermes is removed. A staging failure stops
 //! nothing. A gateway that was not running is never started here: the
 //! keeper (`hermes_gateway::gateway_on`, driven by `gateway_wanted` in
@@ -166,25 +168,170 @@ pub(super) fn await_merge(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dy
     }
 }
 
-/// The staged Hermes swapped in, the gateway down: [`PLACE`] renamed to
-/// [`ASIDE`] and [`STAGE`] to [`PLACE`], two renames in `/var/lib` (one
-/// file system). The second refused, the first is undone, so [`PLACE`]
-/// holds the Hermes that ran. Whether the swap was made is said.
+/// The entry of Hermes's home that is its code, the installer's checkout
+/// ([`CHECKOUT`]): taken from the staged tree, never carried.
+const CODE: &str = "hermes-agent";
+/// Endings of a stopped gateway's runtime markers (`gateway.lock`,
+/// `gateway.pid`, `gateway.sock` and other locks): never carried. They name
+/// a process that is gone; a pid carried could match another process and
+/// read as a gateway still running. They stay with the old tree, removed
+/// with it.
+const RUNTIME: [&str; 3] = [".lock", ".pid", ".sock"];
+
+/// Whether a top-level entry of Hermes's home is the user's state, carried
+/// across a swap: everything but [`CODE`] and [`RUNTIME`] markers (its
+/// sessions in `state.db`, `memories/`, `skills/`, `SOUL.md`, `cron/`,
+/// `kanban.db`, `.env`, `config.yaml`, the tools and runtimes it installed).
+fn carried(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name != CODE && !RUNTIME.iter().any(|end| name.ends_with(end))
+}
+
+/// Hermes's home in `tree` (`.hermes` under it).
+fn home_in(root: &Path, tree: &str) -> PathBuf {
+    on(root, &format!("{tree}/.hermes"))
+}
+
+/// Hermes's own state carried from `from`'s home to `to`'s by rename (one
+/// file system), each [`carried`] entry replacing the one there (`to`'s is
+/// a fresh one). Partway refused, the entries carried go back, so `from`
+/// is whole again. The names carried are returned.
+fn carry(root: &Path, from: &str, to: &str) -> Result<Vec<std::ffi::OsString>, String> {
+    let (old, new) = (home_in(root, from), home_in(root, to));
+    let Ok(entries) = fs::read_dir(&old) else {
+        return Ok(Vec::new());
+    };
+    let mut names: Vec<_> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .filter(|name| carried(name))
+        .collect();
+    names.sort();
+    let mut moved = Vec::new();
+    for name in names {
+        let target = new.join(&name);
+        let cleared = match fs::symlink_metadata(&target) {
+            Ok(meta) if meta.is_dir() => fs::remove_dir_all(&target),
+            Ok(_) => fs::remove_file(&target),
+            Err(_) => Ok(()),
+        };
+        if let Err(error) = cleared.and_then(|()| fs::rename(old.join(&name), &target)) {
+            let back = carry_back(root, to, from, &moved);
+            return Err(format!(
+                "Hermes's {} not carried from {from} to {to}: {error}; {}",
+                name.to_string_lossy(),
+                match back {
+                    Ok(()) => format!("the {} carried before it put back", moved.len()),
+                    Err(why) => why,
+                }
+            ));
+        }
+        moved.push(name);
+    }
+    Ok(moved)
+}
+
+/// The `names` [`carry`] moved, renamed back from `from`'s home to `to`'s,
+/// where they are missing (none replaced there).
+fn carry_back(
+    root: &Path,
+    from: &str,
+    to: &str,
+    names: &[std::ffi::OsString],
+) -> Result<(), String> {
+    let (here, there) = (home_in(root, from), home_in(root, to));
+    let mut refused = Vec::new();
+    for name in names {
+        if fs::symlink_metadata(there.join(name)).is_ok() {
+            continue;
+        }
+        if let Err(error) = fs::rename(here.join(name), there.join(name)) {
+            refused.push(format!("{}: {error}", name.to_string_lossy()));
+        }
+    }
+    match refused.is_empty() {
+        true => Ok(()),
+        false => Err(format!(
+            "Hermes's state not all put back in {to}, still in {from}: {}",
+            refused.join(", ")
+        )),
+    }
+}
+
+/// Written at the top of the tree that ran (outside its home, so never
+/// carried) before its state is carried, and taken out once the carry is
+/// undone: a tree that has it may lack state its staged tree holds.
+const CARRYING: &str = ".lampos-carrying";
+
+/// What a carry from `to` into `from` moved, taken back after the swap
+/// failed later or was cut off, when `to` says a carry began ([`CARRYING`]):
+/// every [`carried`] entry of `from`'s home that `to`'s lacks (a fresh entry
+/// of the new Hermes the old one lacks goes with them). No carry begun,
+/// nothing is moved; no `from` (the tree gone), the mark alone is taken out.
+pub(super) fn take_back(root: &Path, from: Option<&str>, to: &str) -> Result<(), String> {
+    let marker = on(root, &format!("{to}/{CARRYING}"));
+    if fs::symlink_metadata(&marker).is_err() {
+        return Ok(());
+    }
+    if let Some(from) = from.filter(|from| home_in(root, from).is_dir()) {
+        if !home_in(root, to).is_dir() {
+            return Err(format!("Hermes's state not put back: no {to}/.hermes"));
+        }
+        let mut names: Vec<_> = fs::read_dir(home_in(root, from))
+            .map_err(|error| format!("Hermes's state in {from} not read: {error}"))?
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name())
+            .filter(|name| carried(name))
+            .collect();
+        names.sort();
+        carry_back(root, from, to, &names)?;
+    }
+    fs::remove_file(&marker).map_err(|error| format!("{to}/{CARRYING} not removed: {error}"))
+}
+
+/// The staged Hermes swapped in, the gateway down: Hermes's own state
+/// ([`carried`]: its sessions, memories, skills, soul, cron jobs, config)
+/// carried from [`PLACE`]'s home into [`STAGE`]'s, then [`PLACE`] renamed
+/// to [`ASIDE`] and [`STAGE`] to [`PLACE`], renames in `/var/lib` (one file
+/// system). Anything refused is undone, the state included, so [`PLACE`]
+/// holds the Hermes that ran, whole. Whether the swap was made is said.
 pub(super) fn swap_in(root: &Path, say: &mut dyn FnMut(&str)) -> Result<(), String> {
     let (place, aside, stage) = (on(root, PLACE), on(root, ASIDE), on(root, STAGE));
-    fs::rename(&place, &aside).map_err(|error| format!("{PLACE} not moved aside: {error}"))?;
+    if !home_in(root, STAGE).is_dir() {
+        return Err(format!("no Hermes home in {STAGE} to carry its state into"));
+    }
+    let marker = on(root, &format!("{PLACE}/{CARRYING}"));
+    fs::write(&marker, "").map_err(|error| format!("{PLACE}/{CARRYING} not written: {error}"))?;
+    let moved = carry(root, PLACE, STAGE).inspect_err(|_| {
+        let _ = fs::remove_file(&marker);
+    })?;
+    let undo = |why: String| match carry_back(root, STAGE, PLACE, &moved) {
+        Ok(()) => {
+            let _ = fs::remove_file(&marker);
+            format!("{why}; Hermes's state put back")
+        }
+        Err(not) => format!("{why}; {not}"),
+    };
+    if let Err(error) = fs::rename(&place, &aside) {
+        return Err(undo(format!("{PLACE} not moved aside: {error}")));
+    }
     if let Err(error) = fs::rename(&stage, &place) {
-        let undone = fs::rename(&aside, &place);
-        return Err(format!(
-            "{STAGE} not moved to {PLACE}: {error}; the Hermes that ran {}",
-            match undone {
-                Ok(()) => "put back".to_owned(),
-                Err(error) => format!("not put back: {error}"),
-            }
-        ));
+        return Err(match fs::rename(&aside, &place) {
+            Ok(()) => undo(format!(
+                "{STAGE} not moved to {PLACE}: {error}; the Hermes that ran put back"
+            )),
+            Err(back) => format!(
+                "{STAGE} not moved to {PLACE}: {error}; the Hermes that ran not put back: {back}"
+            ),
+        });
     }
     say(&format!(
-        "{PLACE} swapped for the Hermes staged in {STAGE}: the one before moved aside to {ASIDE}"
+        "{PLACE} swapped for the Hermes staged in {STAGE}, with Hermes's own state carried ({}): the one before moved aside to {ASIDE}",
+        moved
+            .iter()
+            .map(|name| name.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(", ")
     ));
     Ok(())
 }
@@ -211,12 +358,20 @@ fn running(run: &mut Runner) -> Result<bool, String> {
     ))
 }
 
-/// [`ASIDE`] renamed back to [`PLACE`], what the failed install left there
-/// removed first (a link as a link).
+/// [`ASIDE`] renamed back to [`PLACE`], Hermes's state carried into the
+/// failed tree taken back first, then that tree removed (a link as a link).
 fn put_back(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
     let place = on(root, PLACE);
     let aside = on(root, ASIDE);
     if fs::symlink_metadata(&aside).is_err() {
+        return false;
+    }
+    // Hermes's state, carried into the tree that failed, goes back first:
+    // that tree is removed.
+    if let Err(why) = take_back(root, Some(PLACE), ASIDE) {
+        say(&format!(
+            "the install failed, and the Hermes moved aside to {ASIDE} not put back in {PLACE}: {why}"
+        ));
         return false;
     }
     let cleared = match fs::symlink_metadata(&place) {
