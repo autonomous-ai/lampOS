@@ -7,7 +7,8 @@
 //!   item's own words, [`FirstRun`], checked by [`say_ok`] wherever a
 //!   package is read (the SDK's `lamp app check`/`pack` and `lamp skill
 //!   check`, `lamp_skills::app_package`, the skills loader). Without it the
-//!   lamp says only "<Name> is ready." ([`ready_line`]).
+//!   lamp says "<Name> is ready. Want to start it now?" ("try" for a
+//!   skill, [`ready_line`]).
 //! - **The event.** `lamp-cloud` puts one [`Installed`] on
 //!   [`Installed::TOPIC`] when a Store install finishes: what was installed,
 //!   that the owner installed it (never a person's name), and its first-run
@@ -94,9 +95,14 @@ pub fn say_ok(say: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// What the lamp says of an item with no first-run line: its name, ready.
-pub fn ready_line(title: &str) -> String {
-    format!("{} is ready.", title.trim())
+/// What the lamp says of an `item` ([`APP`] or [`SKILL`]) with no
+/// first-run line: its name, ready, and whether to start it now, so the
+/// person's yes starts it (the product owner's ask on #9027). A skill is
+/// tried, an app started. At most 64 characters of title keep it within
+/// [`say_ok`].
+pub fn ready_line(item: &str, title: &str) -> String {
+    let verb = if item == SKILL { "try" } else { "start" };
+    format!("{} is ready. Want to {verb} it now?", title.trim())
 }
 
 /// What was installed.
@@ -146,11 +152,12 @@ impl Installed {
         self.first_run.is_some()
     }
 
-    /// The line the lamp says first: its own, or "<Title> is ready.".
+    /// The line the lamp says first: its own, or "<Title> is ready. Want to
+    /// start it now?" ([`ready_line`]).
     pub fn line(&self) -> String {
         match &self.first_run {
             Some(first_run) => first_run.say.clone(),
-            None => ready_line(&self.title),
+            None => ready_line(&self.item, &self.title),
         }
     }
 

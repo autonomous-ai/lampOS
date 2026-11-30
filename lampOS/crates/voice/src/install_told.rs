@@ -495,7 +495,10 @@ impl Waits {
     /// The line `event` is told with on this route.
     fn line_of(&self, event: &Installed) -> String {
         if self.first_route {
-            capitalized(&lamp_msgs::installed::ready_line(&self.called(event)))
+            capitalized(&lamp_msgs::installed::ready_line(
+                &event.item,
+                &self.called(event),
+            ))
         } else {
             event.line()
         }
@@ -1445,7 +1448,10 @@ mod tests {
             };
             let told = waits.next(&fresh).expect("right after the fresh answer");
             assert!(told.after_answer);
-            assert_eq!(says(&told), "By the way, Gym Coach is ready. Want to start it now?");
+            assert_eq!(
+                says(&told),
+                "By the way, Gym Coach is ready. Want to start it now?"
+            );
             assert!(waits.next(&fresh).is_none(), "once");
             assert!(waits.is_empty());
         }
@@ -1515,7 +1521,10 @@ mod tests {
         after.answered_at_us = Some(answered);
         after.lamp_words_ended_us = Some(answered);
         let told = waits.next(&after).expect("after the answer");
-        assert_eq!(says(&told), "By the way, gym coach is ready. Want to start it now?");
+        assert_eq!(
+            says(&told),
+            "By the way, gym coach is ready. Want to start it now?"
+        );
         assert!(!told.note.contains("Gym Coach"), "{}", told.note);
     }
 }
