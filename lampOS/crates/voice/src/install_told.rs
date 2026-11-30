@@ -165,6 +165,9 @@ struct Waiting {
     /// Its words in the speech cache: `None` while they render
     /// ([`arrived`]), then whether they are kept.
     kept: Option<bool>,
+    /// What last held it at once ([`Moment::hold`]), for the journal's
+    /// line when it is queued for the next answer.
+    held: Option<&'static str>,
 }
 
 /// What the coordinator knows of the moment, each tick.
@@ -200,6 +203,22 @@ pub struct Moment {
 }
 
 impl Moment {
+    /// What holds an at-once line now, if anything: the quiet hours, a busy
+    /// room, a moment not free, or people's talk.
+    fn hold(&self) -> Option<&'static str> {
+        if self.night {
+            Some("quiet hours")
+        } else if self.busy {
+            Some("busy room")
+        } else if !self.free {
+            Some("not free")
+        } else if !self.talk_paused() {
+            Some("talk held")
+        } else {
+            None
+        }
+    }
+
     fn heard_within(&self, within_us: u64) -> bool {
         self.last_speech_us != 0 && self.now_us.saturating_sub(self.last_speech_us) < within_us
     }
@@ -504,6 +523,15 @@ pub fn kept_for_thread(text: &str) -> Option<(String, String)> {
     Some((note, line))
 }
 
+/// The journal's line for `event` queued for Lamp's next answer, and why
+/// (the coordinator's ask on #9027: the device check could not see it).
+fn queued_line(event: &Installed, why: &str) -> String {
+    format!(
+        "lamp-voice: {} {}'s first-run line waits for Lamp's next answer: {why} ({ENVIRONMENT}, #9027)",
+        event.item, event.name
+    )
+}
+
 /// The installs waiting, oldest first.
 #[derive(Debug, Default)]
 pub struct Waits {
@@ -514,12 +542,22 @@ pub struct Waits {
     /// Sixth's on #9027).
     first_route: bool,
     waiting: VecDeque<Waiting>,
+    /// The journal's lines, as written ([`Self::journal`]).
+    #[cfg(test)]
+    journaled: Vec<String>,
     /// The installs taken, by item, name and finish, so one is told once.
     taken: VecDeque<(String, String, u64)>,
 }
 
 impl Waits {
     /// Waits for a lamp on the first route ([`Waits::first_route`]).
+    /// `line` in the journal.
+    fn journal(&mut self, line: String) {
+        eprintln!("{line}");
+        #[cfg(test)]
+        self.journaled.push(line);
+    }
+
     pub fn on_the_first_route() -> Self {
         Self {
             first_route: true,
@@ -601,6 +639,7 @@ impl Waits {
             event,
             mode: None,
             kept,
+            held: None,
         });
         true
     }
@@ -638,12 +677,21 @@ impl Waits {
             }
             keep
         });
+        let hold = moment.hold();
+        let mut queued = Vec::new();
         for waiting in &mut self.waiting {
             if waiting.mode.is_none() {
                 let fresh = now.saturating_sub(waiting.event.finished_us) <= AT_ONCE_LATEST_US;
-                waiting.mode = Some(if fresh && moment.someone_near() {
+                let near = moment.someone_near();
+                waiting.mode = Some(if fresh && near {
                     Mode::AtOnce
                 } else {
+                    // Past its "at once" with someone near: the
+                    // conversation was not running (asleep, private).
+                    queued.push(queued_line(
+                        &waiting.event,
+                        if near { "not free" } else { "nobody near" },
+                    ));
                     Mode::AfterAnswer
                 });
             }
@@ -651,7 +699,18 @@ impl Waits {
             // waits for an answer, never for a face to come back.
             if waiting.mode == Some(Mode::AtOnce) && !moment.someone_near() {
                 waiting.mode = Some(Mode::AfterAnswer);
+                let why = match waiting.held {
+                    Some(held) => format!("{held} held it, then nobody near"),
+                    None => "nobody near".to_owned(),
+                };
+                queued.push(queued_line(&waiting.event, &why));
             }
+            if waiting.mode == Some(Mode::AtOnce) && hold.is_some() {
+                waiting.held = hold;
+            }
+        }
+        for line in queued {
+            self.journal(line);
         }
         if !moment.free || moment.night || moment.busy {
             return None;
