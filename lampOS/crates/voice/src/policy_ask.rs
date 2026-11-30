@@ -78,9 +78,13 @@ pub struct Book {
 
 impl Book {
     /// The voice's verdict on `request`, made `at`: the journal's line when
-    /// the policy's decision on it came already.
+    /// the policy's decision on it came already, within [`FORGET_AFTER`].
     pub fn voice(&mut self, request: u64, verdict: Verdict, at: Instant) -> Option<String> {
-        if let Some(index) = self.policy.iter().position(|(of, ..)| *of == request) {
+        if let Some(index) = self
+            .policy
+            .iter()
+            .position(|(of, _, came)| *of == request && within(at, *came))
+        {
             let (_, decision, came) = self.policy.remove(index)?;
             return Some(self.side_by_side(request, verdict, &decision, after_ms(at, came)));
         }
@@ -89,11 +93,16 @@ impl Book {
     }
 
     /// The policy's `decision`, come `at`: the journal's line when the
-    /// voice's verdict on its line is here already. A decision about
-    /// anything but a line heard, or on no request, is none of the voice's.
+    /// voice's verdict on its line is here already, within
+    /// [`FORGET_AFTER`]. A decision about anything but a line heard, or on
+    /// no request, is none of the voice's.
     pub fn policy(&mut self, decision: Decision, at: Instant) -> Option<String> {
         let request = decision.request.filter(|_| decision.about == ATTENTION)?;
-        if let Some(index) = self.voice.iter().position(|(of, ..)| *of == request) {
+        if let Some(index) = self
+            .voice
+            .iter()
+            .position(|(of, _, judged)| *of == request && within(*judged, at))
+        {
             let (_, verdict, judged) = self.voice.remove(index)?;
             return Some(self.side_by_side(request, verdict, &decision, after_ms(judged, at)));
         }
@@ -165,6 +174,15 @@ fn keep<T>(waiting: &mut VecDeque<T>, entry: T) {
     waiting.push_back(entry);
 }
 
+/// Whether a verdict at `judged` and a decision at `came` are near enough
+/// to be put side by side: less than [`FORGET_AFTER`] apart, either way.
+fn within(judged: Instant, came: Instant) -> bool {
+    judged
+        .saturating_duration_since(came)
+        .max(came.saturating_duration_since(judged))
+        < FORGET_AFTER
+}
+
 /// How long after the voice's verdict, at `judged`, the policy's decision
 /// came, at `came`: below 0 when it came first.
 fn after_ms(judged: Instant, came: Instant) -> i64 {
@@ -225,12 +243,13 @@ impl PolicyAsk {
                     let Ok(mut book) = reading.lock() else {
                         break;
                     };
-                    let mut told = Vec::new();
+                    // What waited too long goes first, so it is said as
+                    // such and never put beside a decision that came late.
+                    let mut told = book.expire(now);
                     while let Ok((request, verdict, judged)) = handed.try_recv() {
                         told.extend(book.voice(request, verdict, judged));
                     }
                     told.extend(decision.and_then(|decision| book.policy(decision, now)));
-                    told.extend(book.expire(now));
                     drop(book);
                     let dropped = dropping.load(Ordering::Relaxed);
                     if dropped > dropped_told {
@@ -401,6 +420,37 @@ mod tests {
         assert!(book.expire(then + FORGET_AFTER * 2).is_empty());
     }
 
+    /// A verdict and a decision on the same line more than FORGET_AFTER
+    /// apart are never put side by side, whichever came first and however
+    /// late the observer looks: the verdict is said to have had none
+    /// (Reviewer-three's P3 at 7a3f29d6de).
+    #[test]
+    fn a_pair_more_than_the_wait_apart_is_never_compared() {
+        let mut book = Book::default();
+        let judged = Instant::now();
+        assert_eq!(book.voice(9, Verdict::Play("called"), judged), None);
+        let late = judged + FORGET_AFTER + Duration::from_millis(1);
+        assert_eq!(
+            book.policy(decision(Some(9), ATTENTION, "answer"), late),
+            None
+        );
+        assert_eq!(book.counts(), (0, 0));
+        let told = book.expire(late);
+        assert_eq!(told.len(), 1);
+        assert!(
+            told[0].contains("request 9: no attention decision"),
+            "{}",
+            told[0]
+        );
+        let mut book = Book::default();
+        assert_eq!(
+            book.policy(decision(Some(4), ATTENTION, "answer"), judged),
+            None
+        );
+        assert_eq!(book.voice(4, Verdict::Play("called"), late), None);
+        assert_eq!(book.counts(), (0, 0));
+    }
+
     /// However many lines come with no decision, the waits stay bounded.
     #[test]
     fn each_wait_is_bounded() {
@@ -455,28 +505,30 @@ mod tests {
         let root = PathBuf::from(format!("/tmp/pa-stuck-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let ask = PolicyAsk::on(&root).unwrap();
+        let ask = Arc::new(PolicyAsk::on(&root).unwrap());
         let held = ask.book.lock().unwrap();
         let more = 10;
-        // A wait on the held book would never end: any bound shows there is
-        // none, and these leave room for a loaded test machine.
-        let began = Instant::now();
-        for request in 0..(HANDOFF + more) as u64 {
-            let one = Instant::now();
-            ask.voice(request, Verdict::Hold("held"));
-            assert!(
-                one.elapsed() < Duration::from_millis(50),
-                "{:?}",
-                one.elapsed()
-            );
-        }
-        assert!(
-            began.elapsed() < Duration::from_millis(500),
-            "{:?}",
-            began.elapsed()
-        );
-        assert_eq!(ask.dropped(), more as u64);
+        // The verdicts are handed over on a thread of their own while this
+        // one holds the book. A handoff that waited on the book would never
+        // be done: the book is let go before anything is asserted, so such
+        // a wait fails here instead of hanging (Reviewer-three).
+        let (all, all_handed) = std::sync::mpsc::channel();
+        let voice = {
+            let ask = Arc::clone(&ask);
+            std::thread::spawn(move || {
+                for request in 0..(HANDOFF + more) as u64 {
+                    ask.voice(request, Verdict::Hold("held"));
+                }
+                let _ = all.send(());
+            })
+        };
+        let at_once = all_handed.recv_timeout(Duration::from_secs(2)).is_ok();
         drop(held);
+        let ended = at_once || all_handed.recv_timeout(Duration::from_secs(5)).is_ok();
+        assert!(ended, "the handoff never ended");
+        voice.join().unwrap();
+        assert!(at_once, "a verdict waited on the observer's book");
+        assert_eq!(ask.dropped(), more as u64);
         let began = Instant::now();
         while ask.book.lock().unwrap().voice.len() < HANDOFF
             && began.elapsed() < Duration::from_secs(5)
