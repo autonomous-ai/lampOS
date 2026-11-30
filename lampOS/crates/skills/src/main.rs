@@ -1922,8 +1922,9 @@ struct Asking {
 #[derive(Default)]
 struct Holding {
     on: bool,
-    /// A reminder ask's question, and when the reminder was first asked.
-    questions: HashMap<u64, (serde_json::Value, Instant)>,
+    /// A reminder ask's question, when the reminder was first asked, and how
+    /// many times it was asked again.
+    questions: HashMap<u64, (serde_json::Value, Instant, u32)>,
     held: Vec<Held>,
 }
 
@@ -1934,6 +1935,8 @@ struct Held {
     run: lamp_skills::Run,
     first: Instant,
     again: Instant,
+    /// How many times it was asked again: only the first `wait` is said.
+    asked: u32,
 }
 
 impl Holding {
@@ -2072,7 +2075,7 @@ fn dispatch(
                 asking
                     .holding
                     .questions
-                    .insert(asking.last, (question, clock::now()));
+                    .insert(asking.last, (question, clock::now(), 0));
             }
         } else {
             handle(run, runs, out, runner);
@@ -3333,28 +3336,33 @@ fn answer_asks(
         // kept and asked again, within `HELD_AT_MOST` of its first ask.
         let kept = holding.questions.remove(&number);
         if choice == "wait"
-            && let Some((question, first)) = kept
+            && let Some((question, first, asked)) = kept
             && clock::now().saturating_duration_since(first) < HELD_AT_MOST
         {
-            publish(
-                out,
-                SkillEvent {
-                    skill: run.skill.clone(),
-                    stage: SkillStage::Answered,
-                    why: format!(
-                        "the Policy answered wait ({}, by {}): a reminder the person set, asked again in {} s ({REMINDER_WAITS_ENVIRONMENT})",
-                        decision["about"].as_str().unwrap_or("?"),
-                        decision["by"].as_str().unwrap_or("?"),
-                        ASK_AGAIN.as_secs()
-                    ),
-                    allowed: Some(false),
-                },
-            );
+            // Said once, at its first `wait`; the asks again are quiet until
+            // the Policy lets it go or it is let go (Seventh's P3 on #9186).
+            if asked == 0 {
+                publish(
+                    out,
+                    SkillEvent {
+                        skill: run.skill.clone(),
+                        stage: SkillStage::Answered,
+                        why: format!(
+                            "the Policy answered wait ({}, by {}): a reminder the person set, asked again every {} s while it holds it ({REMINDER_WAITS_ENVIRONMENT})",
+                            decision["about"].as_str().unwrap_or("?"),
+                            decision["by"].as_str().unwrap_or("?"),
+                            ASK_AGAIN.as_secs()
+                        ),
+                        allowed: Some(false),
+                    },
+                );
+            }
             holding.held.push(Held {
                 question,
                 run,
                 first,
                 again: clock::now() + ASK_AGAIN,
+                asked,
             });
             continue;
         }
@@ -3424,8 +3432,9 @@ fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Pu
                     skill: held.run.skill,
                     stage: SkillStage::Answered,
                     why: format!(
-                        "the Policy held the reminder {} s: let go, the voice says it ({REMINDER_WAITS_ENVIRONMENT})",
-                        HELD_AT_MOST.as_secs()
+                        "the Policy held the reminder {} s, asked {} times: let go, the voice says it ({REMINDER_WAITS_ENVIRONMENT})",
+                        HELD_AT_MOST.as_secs(),
+                        held.asked + 1
                     ),
                     allowed: Some(false),
                 },
@@ -3447,7 +3456,9 @@ fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Pu
             out,
         );
         if waiting.contains_key(last) {
-            holding.questions.insert(*last, (held.question, held.first));
+            holding
+                .questions
+                .insert(*last, (held.question, held.first, held.asked + 1));
         }
     }
 }
