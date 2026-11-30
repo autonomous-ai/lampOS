@@ -551,3 +551,74 @@ fn cleared_lines_cannot_return_from_queued_events() {
         assert_eq!(world.snapshot(START + 5, false).talking_to, TalkingTo::Lamp);
     }
 }
+
+#[test]
+fn refused_attention_retires_queued_heard_through_the_trusted_read_time() {
+    let mut refused = Vec::new();
+    let base = positive(START + 3, 2);
+    let mut foreign = base.clone();
+    foreign.header.source = "foreign".into();
+    refused.push(foreign);
+    let mut unstamped = base.clone();
+    unstamped.header.clock = None;
+    refused.push(unstamped);
+    let mut future = base.clone();
+    future.header.at_us = START + LASTS_US;
+    refused.push(future);
+    let mut repeated = base.clone();
+    repeated.header.at_us = START;
+    refused.push(repeated);
+    let mut malformed = base.clone();
+    malformed.payload = b"{not json".to_vec();
+    refused.push(malformed);
+    let mut oversized = base;
+    oversized.payload.resize(MOST_BYTES + 1, b' ');
+    refused.push(oversized);
+    for bad in refused {
+        let mut world = World::with_attention(true);
+        take(&mut world, Input::Attention, &positive(START, 1), START);
+        take(&mut world, Input::Heard, &heard(START + 1, 1), START + 1);
+        assert_eq!(world.snapshot(START + 1, false).talking_to, TalkingTo::Lamp);
+        let counts = take(&mut world, Input::Attention, &bad, START + 10);
+        assert_eq!(counts.refused + counts.late + counts.unreadable, 1);
+        take(
+            &mut world,
+            Input::Attention,
+            &positive(START + 12, 3),
+            START + 12,
+        );
+        // It arrived after the refusal, but was captured before that read.
+        let queued = take(&mut world, Input::Heard, &heard(START + 8, 2), START + 12);
+        assert_eq!(queued.late, 1, "refused envelope: {:?}", bad.header);
+        assert_eq!(
+            world.snapshot(START + 12, false).talking_to,
+            TalkingTo::Unknown
+        );
+        // A bogus future timestamp must not poison the next real line.
+        take(&mut world, Input::Heard, &heard(START + 13, 3), START + 13);
+        assert_eq!(
+            world.snapshot(START + 13, false).talking_to,
+            TalkingTo::Lamp
+        );
+    }
+}
+
+#[test]
+fn a_gap_may_supply_counts_but_cannot_assume_no_retirement_was_skipped() {
+    let mut world = World::with_attention(true);
+    take(&mut world, Input::Attention, &positive(START, 1), START);
+    take(&mut world, Input::Heard, &heard(START + 1, 1), START + 1);
+    let mut after_gap = positive(START + 4, 4);
+    after_gap.gap = 2;
+    take(&mut world, Input::Attention, &after_gap, START + 4);
+    let state = world.snapshot(START + 4, false);
+    assert_eq!(state.attention, Some(AttentionState::Observed));
+    assert_eq!((state.people_in_view, state.facing_lamp), (1, 1));
+    assert_eq!(state.talking_to, TalkingTo::Unknown);
+    assert_eq!(
+        take(&mut world, Input::Heard, &heard(START + 3, 2), START + 4).late,
+        1
+    );
+    take(&mut world, Input::Heard, &heard(START + 5, 3), START + 5);
+    assert_eq!(world.snapshot(START + 5, false).talking_to, TalkingTo::Lamp);
+}

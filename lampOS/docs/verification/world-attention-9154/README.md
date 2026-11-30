@@ -36,6 +36,13 @@ This stack does not include #9134's separate identity repair.
   publisher keeping the topic alive. SourceGone and quick restart with
   reused `f1` retire the old heard context. Queued pre-boundary heard
   events cannot restore it.
+- Every attention message in the bounded drain applies retirement before
+  the final state is published. A queued unavailable/empty observation
+  followed by a positive cannot carry the earlier sitter's heard line.
+  Rejected envelopes, declarations and read/bound failures retire through
+  trusted local read time, even without an accepted cursor. Invalid
+  claimed timestamps cannot poison recovery. A message gap also retires
+  the old line while allowing the complete new capture to supply counts.
 - The actual program has 17 subscriptions with attention off, 18 on,
   and creates no bus when `LAMP_WORLD` is off. Only exact `on` enables
   attention. Off omits the new optional field and retains the old schema.
@@ -49,6 +56,19 @@ the retained file: bus publication sends its datagram before writing that
 file. The initial test killed world in that interval and found the older
 Unknown. Fixing that test synchronization did not change product code or
 weaken the post-stop positive/expiry assertions.
+
+Reviewer-three and Reviewer-four subsequently held #9183 for two runtime
+bugs: coalescing discarded a queued retirement boundary, and rejection
+retired heard evidence only through the preceding accepted capture. Before
+the fixes, the author's refusal regression failed (one pass, one failure
+in that unit subset), and both real-bus queued-boundary regressions failed
+(zero passes, two failures). The fixes apply each message's retirement
+effects and use trusted read time for rejection. The 64-message bound and
+the final-state-only publication remain. Diagnostics now count every
+accepted attention message, not only the coalesced tail. The declaration
+regression begins without any accepted capture; the refusal cases cover
+foreign source, missing clock, future/repeated time, malformed JSON and
+oversized payload, followed by recovery on a new line.
 
 ## Reproduce
 
@@ -69,26 +89,26 @@ an existing updater test includes an imager script outside standalone
 builds and the three affected crates' tests do not gain that dependency.
 The cost example has a unique `world_attention_cost` target so a workspace
 `--examples` build cannot overwrite the eyes parent's `attention_cost`. The
-rename changes no runtime or test body. After renaming, standalone
-formatting, all-target strict Clippy for world and the release probe pass.
-The original measurement remains in the JSON receipt; the production
-`lamp-world` executable's SHA-256 is unchanged.
+rename changed no runtime or test body. The original and renamed-probe
+measurements remain in the JSON receipt as history. The later retirement
+fixes change runtime code and require new measurements and binary hashes.
 
 Exact source hashes accompany this record in `source-sha256.json`.
 
 ## Native check receipt
 
 Mac 2, Darwin x86_64, Rust `1.96.0 (ac68faa20 2026-05-25)`, two Cargo
-jobs, existing SSD target cache. The standalone tree contains 9,866
-source/fixture files and no `.git`, outside the parent repository. All ten
+jobs, existing SSD target cache. The standalone tree contains source and
+fixtures with no `.git`, outside the parent repository. All ten
 fingerprinted files match the checked copy byte for byte.
 
 - `cargo fmt --all --check`: pass in the standalone tree.
 - Full parent-workspace all-target strict Clippy: pass.
 - Standalone all-target strict Clippy for `lamp-world`, `lamp-msgs` and
   `lamp-voice-eval`: pass.
-- Those three crates' standalone tests: **995 passed, zero failed, zero
-  ignored**, including all 15 real-bus/executable attention tests, the
+- Those three crates' standalone tests after the retirement fixes:
+  **1,000 passed, zero failed, zero ignored**, including all 18
+  real-bus/executable attention tests, the
   existing program tests, schema checks, exporter and switch inventories.
 - Standalone `cargo build --offline --locked --workspace`: pass.
 - Documentation link checker: **203 documents, 2,325 local links, zero
@@ -97,9 +117,14 @@ fingerprinted files match the checked copy byte for byte.
 
 The initial two real-bus runs each passed 14/15 before the retained-write
 synchronization fix described above; they are not relabelled passes.
-The final 995-test run includes that fixed test and passed without a
-runtime change for that failure. Linux CI and hardware results are separate
-from these native checks and are recorded on the draft PR.
+The earlier 995-test run included that synchronization fix and passed
+without a runtime change for that failure. The later review regressions
+described above required runtime fixes; the current 1,000-test run includes
+five additional cases and passes with those fixes. Formatting, both strict
+Clippy gates, the standalone workspace build and both release measurements
+were rerun successfully for the changed runtime. Linux CI and hardware
+results are separate from these native checks and are recorded on the
+draft PR.
 
 ## Measurement boundaries and release limits
 
@@ -121,18 +146,22 @@ including all 12 bus timings and the host executable SHA-256s:
 
 | Reducer, 10,000 samples per mode, 16 synthetic tracks | First (µs) | Median (µs) | p95 (µs) | Maximum (µs) |
 |---|---:|---:|---:|---:|
-| Off/library baseline, original probe name | 5.040 | 0.048 | 0.049 | 5.040 |
-| Attention on, original probe name | 27.821 | 4.952 | 5.355 | 41.033 |
-| Off/library baseline, unique probe name | 9.047 | 0.054 | 0.070 | 10.512 |
-| Attention on, unique probe name | 78.090 | 5.140 | 9.310 | 82.085 |
+| Before fixes, off, original probe name | 5.040 | 0.048 | 0.049 | 5.040 |
+| Before fixes, on, original probe name | 27.821 | 4.952 | 5.355 | 41.033 |
+| Before fixes, off, unique probe name | 9.047 | 0.054 | 0.070 | 10.512 |
+| Before fixes, on, unique probe name | 78.090 | 5.140 | 9.310 | 82.085 |
+| After retirement fixes, off | 7.341 | 0.048 | 0.065 | 7.341 |
+| After retirement fixes, on | 37.974 | 4.992 | 5.445 | 38.863 |
 
-The running release program's input-publication-to-output-receipt samples
-measured **56.094 ms first**, **0.499 ms median across all 12**, and
-**56.094 ms p95/maximum** (nearest-rank p95). The 11 rapid repeated samples
-ranged from 0.346 to 50.595 ms. These samples meet the stated host aims;
-they establish neither a hard bound nor real-lamp responsiveness. The
-complete path includes synchronous bus I/O and the 50 ms idle poll, so
-the reducer's small time is not presented as end-to-end latency.
+After the retirement fixes, the running release program measured
+**53.772 ms first**, **0.4525 ms median across all 12**, and **57.548 ms
+p95/maximum** from input publication to output receipt (nearest-rank
+p95). The 11 rapid repeats ranged from 0.346 to 57.548 ms. The earlier
+pre-fix run remains recorded: first/p95/max 56.094 ms, median 0.499 ms,
+repeats 0.346–50.595 ms. Both use the same boundary and pass the stated
+host aims in these samples. They establish neither a hard bound nor
+real-lamp responsiveness. The complete path includes synchronous bus I/O
+and the 50 ms idle poll, so reducer time is not end-to-end latency.
 
 The current unstamped `voice/heard` path uses fresh wall and monotonic
 timestamps from provider text arrival. It does not establish who spoke.

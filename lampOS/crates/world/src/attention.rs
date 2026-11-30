@@ -79,15 +79,14 @@ impl Attention {
         self.enabled
     }
 
-    pub fn unknown(&mut self) {
+    pub fn unknown(&mut self, at_us: u64) {
         self.seen = None;
-        self.heard_gone(self.cursor.as_ref().map_or(0, |cursor| cursor.at_us));
+        self.heard_gone(at_us.max(self.cursor.as_ref().map_or(0, |cursor| cursor.at_us)));
     }
 
     pub fn gone(&mut self, now_us: u64) {
-        self.unknown();
+        self.unknown(now_us);
         self.cut_at_us = self.cut_at_us.max(now_us);
-        self.heard_gone(now_us);
     }
 
     pub fn heard_gone(&mut self, at_us: u64) {
@@ -100,8 +99,10 @@ impl Attention {
         self.heard = None;
     }
 
-    fn refuse(&mut self, result: Read) -> Read {
-        self.unknown();
+    fn refuse(&mut self, result: Read, now_us: u64) -> Read {
+        // An invalid envelope has no trustworthy capture boundary. Retire
+        // through the local read time, never through its claimed timestamp.
+        self.unknown(now_us);
         result
     }
 
@@ -126,21 +127,25 @@ impl Attention {
             || h.at_us == 0
             || h.at_us > clock.now_us
         {
-            return self.refuse(Read::Refused);
+            return self.refuse(Read::Refused, clock.now_us);
         }
         if message.expired || clock.now_us - h.at_us >= LASTS_US || h.at_us <= self.cut_at_us {
-            return self.refuse(Read::Late);
+            return self.refuse(Read::Late, clock.now_us);
         }
         if let Some(old) = &self.cursor {
             if h.at_us <= old.at_us || (h.boot == old.boot && h.seq <= old.seq) {
-                return self.refuse(Read::Late);
+                return self.refuse(Read::Late, clock.now_us);
             }
             if h.boot != old.boot {
                 // No heard line from the old eyes' sitting can supply a
                 // new publisher's first facing/mouth observation.
-                self.unknown();
-                self.heard_gone(h.at_us);
+                self.unknown(h.at_us);
             }
+        }
+        if message.gap > 0 {
+            // A skipped observation could have retired the sitting. The
+            // complete new capture may supply counts, but not an old line.
+            self.heard_gone(h.at_us);
         }
         self.cursor = Some(Cursor {
             boot: h.boot.clone(),
@@ -148,16 +153,16 @@ impl Attention {
             at_us: h.at_us,
         });
         if message.payload.len() > MOST_BYTES {
-            return self.refuse(Read::Refused);
+            return self.refuse(Read::Refused, clock.now_us);
         }
         let Ok(value) = message.parse::<HumanAttention>() else {
-            return self.refuse(Read::Unreadable);
+            return self.refuse(Read::Unreadable, clock.now_us);
         };
         if value.check().is_err() {
-            return self.refuse(Read::Refused);
+            return self.refuse(Read::Refused, clock.now_us);
         }
         if !value.observed {
-            self.unknown();
+            self.unknown(h.at_us);
             return Read::Accepted;
         }
         let mut seen = Seen {

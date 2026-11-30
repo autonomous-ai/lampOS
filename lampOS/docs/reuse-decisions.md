@@ -2476,3 +2476,13 @@ face IDs are exported. Proof uses synthetic events over the real bus and
 the actual executable, including stopped publishers and stopped world;
 host timing is separate from the still-required lamp ROWs.
 
+Keep the bounded drain but apply retirement effects from every attention
+message before publishing its final state. Coalescing to only the last
+positive loses an intervening empty/unavailable observation. Retire heard
+evidence through valid capture boundaries, and through trusted local read
+time when input is rejected or the drain cannot finish. A sequence gap
+cannot prove that no retirement was missed, so its next complete capture
+supplies counts but requires a new heard line. These checks retain time
+barriers rather than face IDs or words; rejected timestamps cannot poison
+recovery.
+

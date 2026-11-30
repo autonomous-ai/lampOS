@@ -80,12 +80,19 @@ The reader checks the full declaration (type/version, latest, 500 ms,
 2 s), the `eyes` source, JSON/type/kind, canonical publisher boot and
 sequence, current kernel clock, nonfuture capture, exact 2 s expiry, and
 the closed payload shape (at most 4,096 bytes, 16 unique passing IDs).
-Capture time must advance. Only the newest complete value per look is
-reduced; exhausting the 64-message drain bound stays unknown until a
-later bounded look. It retains counts and one same-track conjunction,
-never a face ID. An empty/unavailable look, eyes restart or source loss
-retires the heard context too; queued speech from before that boundary
-cannot restore it.
+Capture time must advance. Every message in a look applies its retirement
+effects before the final coherent state is published. An empty or
+unavailable observation followed by a positive one in the same look
+therefore cannot borrow the previous sitter's heard line. Exhausting the
+64-message drain bound stays unknown until a later bounded look. The
+reader retains counts and one same-track conjunction, never a face ID.
+An empty/unavailable observation, eyes restart or source loss retires the
+heard context too; a skipped-message gap also retires it because a missed
+observation could have ended that sitting. Valid boundaries use capture
+time. Rejected input, a wrong declaration, a read error or an exhausted
+drain retires through the trusted local read time, including when no
+capture has yet been accepted. Queued speech at or before that boundary
+cannot restore it; an invalid claimed timestamp cannot set the boundary.
 
 The heard line must be `voice`'s JSON `Speech` event with an advancing,
 nonfuture timestamp and an alphanumeric character. Its text is discarded.
@@ -158,9 +165,12 @@ received, ones it could not read, reads that failed, slide or attention
 evidence refused (`refused`), and expired or non-advancing evidence
 (`late`), all since it started. It is at `warn` when a message
 could not be read, a read failed or evidence was refused since the
-report before. Of the slide's readings waiting at one look, only the newest
-is taken: each is whole. On SIGTERM or SIGINT (systemd's stop) it says that
-it stops on purpose (`state` = `stopping`), so that lamp-health forgets it
+report before. Each accepted attention message contributes to `received`,
+including intermediate messages whose retirement effects are applied
+before publishing the final state. Of the slide's readings waiting at one
+look, only the newest is taken: each is whole. On SIGTERM or SIGINT
+(systemd's stop) it says that it stops on purpose (`state` = `stopping`),
+so that lamp-health forgets it
 rather than counting it as failed, and exits with success.
 
 Check it on a lamp with `lamp-bus tap world/state`.

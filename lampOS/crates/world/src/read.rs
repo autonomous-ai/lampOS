@@ -273,7 +273,6 @@ pub fn look(
         // Of the slide's readings waiting, the newest is the truth: each
         // is whole, as the voice's own reader takes them.
         let mut newest_slide = None;
-        let mut newest_attention = None;
         let mut attention_taken = 0;
         for _ in 0..MOST_AT_ONCE {
             match subscriber.recv(Duration::ZERO) {
@@ -282,8 +281,18 @@ pub fn look(
                     if input == Input::Privacy {
                         newest_slide = Some(message);
                     } else if input == Input::Attention {
-                        newest_attention = Some(message);
                         attention_taken += 1;
+                        // Every value may retire heard context, even if a
+                        // later positive is waiting in this same drain.
+                        // Nothing is published until look returns, so only
+                        // the final coherent state can reach world/state.
+                        let clock = Clock::now(boot);
+                        if subscriber.declaration() != Some(&HumanAttention::declaration()) {
+                            world.attention.unknown(clock.now_us);
+                            counts.refused += 1;
+                        } else {
+                            feed(world, input, &message, clock, counts);
+                        }
                     } else {
                         feed(world, input, &message, Clock::now(boot), counts);
                     }
@@ -292,8 +301,7 @@ pub fn look(
                 Err(_) => {
                     counts.failing += 1;
                     if input == Input::Attention {
-                        world.attention.unknown();
-                        newest_attention = None;
+                        world.attention.unknown(monotonic_us());
                     }
                     break;
                 }
@@ -302,17 +310,11 @@ pub fn look(
         if let Some(message) = newest_slide {
             feed(world, input, &message, Clock::now(boot), counts);
         }
-        if let Some(message) = newest_attention {
-            if attention_taken == MOST_AT_ONCE
-                || subscriber.declaration() != Some(&HumanAttention::declaration())
-            {
-                // A bounded drain that cannot establish the latest whole
-                // observation must not publish an intermediate positive.
-                world.attention.unknown();
-                counts.refused += 1;
-            } else {
-                feed(world, input, &message, Clock::now(boot), counts);
-            }
+        if attention_taken == MOST_AT_ONCE {
+            // An exhausted drain cannot establish the final observation.
+            // It retires through local time, including queued older speech.
+            world.attention.unknown(monotonic_us());
+            counts.refused += 1;
         }
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new

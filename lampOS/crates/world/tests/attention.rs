@@ -689,7 +689,7 @@ fn a_burst_never_exposes_an_intermediate_positive_and_each_look_is_bounded() {
     }
     eyes.publish_json(monotonic_us(), &HumanAttention::default())
         .unwrap();
-    let accepted_before = reader.counts.received;
+    let received_before = reader.ears[0].1.statistics().received;
     let mut drained = false;
     for _ in 0..6 {
         let before = reader.ears[0].1.statistics().received;
@@ -708,10 +708,7 @@ fn a_burst_never_exposes_an_intermediate_positive_and_each_look_is_bounded() {
         drained,
         "the finite burst did not finish in six bounded looks"
     );
-    assert!(
-        reader.counts.received <= accepted_before + 1,
-        "only the whole unavailable tail may be accepted"
-    );
+    assert!(reader.ears[0].1.statistics().received > received_before);
     // Exactly 64 messages in the final drain is also conservatively
     // unknown: the reader need not accept that tail to discard evidence.
     eyes.publish_json(monotonic_us(), &positive()).unwrap();
@@ -1044,4 +1041,79 @@ fn a_stopped_programs_retained_positive_expires_with_its_capture() {
         .unwrap();
     assert!(newcomer.recv(Duration::ZERO).unwrap().is_none());
     assert!(newcomer.latest().unwrap().unwrap().expired);
+}
+
+// The two queued-boundary regressions from Reviewer-three (#9183).
+fn queued_boundary(boundary: HumanAttention) {
+    let (_root, bus) = fixture();
+    let mut reader = Reader::new(&bus, &[Input::Attention, Input::Heard]);
+    let mut eyes = eyes(&bus);
+    let mut voice = voice(&bus);
+    eyes.publish_json(monotonic_us(), &positive()).unwrap();
+    voice
+        .publish_json(monotonic_us(), &speech("synthetic prior line"))
+        .unwrap();
+    assert_eq!(reader.poll().talking_to, TalkingTo::Lamp);
+    let before = reader.counts.received;
+
+    // Both captures wait in the subscriber before a single production look.
+    // The new track has no new heard line following the retirement boundary.
+    eyes.publish_json(monotonic_us(), &boundary).unwrap();
+    eyes.publish_json(
+        monotonic_us(),
+        &observed(vec![face("f2", Some(true), Some(true), false)]),
+    )
+    .unwrap();
+    let recovered = reader.poll();
+    assert_eq!(recovered.attention, Some(AttentionState::Observed));
+    assert_eq!((recovered.people_in_view, recovered.facing_lamp), (1, 1));
+    assert_eq!(
+        recovered.talking_to,
+        TalkingTo::Unknown,
+        "queued retirement boundary must clear the prior heard line; boundary={boundary:?}, received_delta={}",
+        reader.counts.received - before
+    );
+}
+
+#[test]
+fn queued_unavailable_then_positive_retires_prior_heard() {
+    queued_boundary(HumanAttention::default());
+}
+
+#[test]
+fn queued_empty_then_positive_retires_prior_heard() {
+    queued_boundary(observed(vec![]));
+}
+
+#[test]
+fn a_refused_declaration_retires_words_captured_before_the_read() {
+    let (_root, bus) = fixture();
+    let mut declaration = HumanAttention::declaration();
+    declaration.version += 1;
+    let mut bad = bus
+        .publisher_declared(HumanAttention::TOPIC, &declaration, "eyes")
+        .unwrap();
+    assert!(bad.stamp_monotonic_clock());
+    let mut reader = Reader::new(&bus, &[Input::Attention, Input::Heard]);
+    let queued_heard = monotonic_us();
+    bad.publish_json(monotonic_us(), &positive()).unwrap();
+    unknown(&reader.poll());
+    assert_eq!(reader.counts.refused, 1);
+    drop(bad);
+
+    let mut good = eyes(&bus);
+    good.publish_json(monotonic_us(), &positive()).unwrap();
+    assert_eq!(reader.poll().attention, Some(AttentionState::Observed));
+    let mut voice = voice(&bus);
+    voice
+        .publish_json(queued_heard, &speech("synthetic queued words"))
+        .unwrap();
+    let state = reader.poll();
+    assert_eq!(state.attention, Some(AttentionState::Observed));
+    assert_eq!(state.talking_to, TalkingTo::Unknown);
+    assert_eq!(reader.counts.late, 1);
+    voice
+        .publish_json(monotonic_us(), &speech("synthetic new words"))
+        .unwrap();
+    assert_eq!(reader.poll().talking_to, TalkingTo::Lamp);
 }

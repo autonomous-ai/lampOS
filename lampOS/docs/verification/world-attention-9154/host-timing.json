@@ -86,5 +86,60 @@
     ],
     "sha256": "3cd169623a45273e2370196992339974018c8a081a653643968f0bc60b889ff0",
     "lamp_world_sha256_unchanged": "a0ead340c9dfec2c6d59a55bb820164bb99930b0ba8783e2c7069f794637edc4"
+  },
+  "retirement_fix": {
+    "source_fingerprints": "source-sha256.json",
+    "reducer": {
+      "boundary": "validate envelope and payload, reduce 16 synthetic tracks, construct World snapshot; preparation and bus excluded",
+      "unit": "nanoseconds",
+      "samples": [
+        {
+          "attention": false,
+          "faces": 16,
+          "n": 10000,
+          "first_ns": 7341,
+          "median_ns": 48,
+          "p95_ns": 65,
+          "max_ns": 7341,
+          "accepted": 0
+        },
+        {
+          "attention": true,
+          "faces": 16,
+          "n": 10000,
+          "first_ns": 37974,
+          "median_ns": 4992,
+          "p95_ns": 5445,
+          "max_ns": 38863,
+          "accepted": 10000
+        }
+      ]
+    },
+    "bus": {
+      "boundary": "timestamp immediately before synthetic attention publication, through receipt of matching world/state, with synthetic voice/heard; first after startup then rapid repeated inputs",
+      "unit": "microseconds",
+      "first": 53772,
+      "repeated": [
+        544,
+        420,
+        385,
+        492,
+        56720,
+        485,
+        386,
+        384,
+        346,
+        355,
+        57548
+      ],
+      "median_all": 452.5,
+      "p95_nearest_rank_all": 57548,
+      "max_all": 57548
+    },
+    "host_binaries": {
+      "world_attention_cost_sha256": "8413cd9e678246ea0e918728bd4ff580a2a7d8ac30f62ecb42cc9911ec7adb6a",
+      "lamp_world_sha256": "634cca8b0d7676b24c08cc3df42c10e25930d96013c45dc3e37dea666fc6055d"
+    },
+    "prior_measurements": "The top-level reducer, bus, host_binaries and renamed_probe entries precede the retirement fixes and remain historical."
   }
 }

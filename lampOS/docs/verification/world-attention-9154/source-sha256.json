@@ -17,11 +17,11 @@
     },
     {
       "path": "crates/world/src/attention.rs",
-      "sha256": "485c975834cb1af9e556a877ac7e741c3bb0bb3d455e7e1a20675ba5cd168517"
+      "sha256": "63c8a263113b739cf8047784ddc0504936f7041c08ce2a2be67cd07c3bc67605"
     },
     {
       "path": "crates/world/src/attention/tests.rs",
-      "sha256": "e1d3e78524c499eb17098604068e1e099285887c15f12933a3c30c25f7707f35"
+      "sha256": "6f0922b4a7895b39d535953f7b6e0737a43c4e3ac5fbdcd485a89568198b9a93"
     },
     {
       "path": "crates/world/src/lib.rs",
@@ -33,11 +33,11 @@
     },
     {
       "path": "crates/world/src/read.rs",
-      "sha256": "7d581246b786fa0dd124b47248024f9ba36b7f3d6779b052aea16f4e09e44e87"
+      "sha256": "6b78be9c7e18d822a06cf005f5894d7f1bde58021c0aad0a35d1fe54bdb70617"
     },
     {
       "path": "crates/world/tests/attention.rs",
-      "sha256": "1517c685cbb7a21f57fd49f4715c374542160e0d9aea15ecde1caeed78c4e79e"
+      "sha256": "99a86b41989bc530b323bc6d71aaccc96d86fef149453d569fa9b531cc9fbe14"
     },
     {
       "path": "crates/world/examples/world_attention_cost.rs",
