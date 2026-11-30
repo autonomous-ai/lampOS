@@ -3361,7 +3361,8 @@ file, no yes.
   voice's), null when off; with `LAMP_NOTICING_BY_DEFAULT=on` in
   `lamp-cloud`'s unit and the old nos kept, a missing file is `on: true`,
   `by: "default"` (#7767, slice 6), a kept no still off; `posture`, whether `lamp-cloud`'s unit has
-  `LAMP_SEEN_POSTURE=on` exactly, set beside lamp-seen's and the voice's,
+  `LAMP_SEEN_POSTURE=on` exactly, set beside lamp-seen's and the voice's
+  (in no product unit since 30 Nov, so `false` in the product),
   so the app picks the disclosure below.
 - **What the lamp says.** Nothing new: lamp-seen says its own on line once
   when the yes appears, whoever gave it, and its off line when it goes

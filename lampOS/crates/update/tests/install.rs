@@ -10323,13 +10323,14 @@ fn an_install_removes_sysstats_kept_files_and_a_second_changes_nothing() {
 }
 
 /// Cloud perception is on in the product (#6543's switch-on): lamp-seen
-/// with activity, posture, the held sitting and the stand-up break; the
-/// voice's yes and offer, and the app's consent key, read the same
-/// `LAMP_SEEN_ACTIVITY`; lamp-skills' `sooner`. The more doings
-/// (`LAMP_SEEN_MORE_DOINGS`, #7529) are off in every unit (the owner, 30 Nov:
-/// the four seen reactions made the lamp chatty). The journal's labels stay
-/// a diagnostics switch, in no unit, and the voice's own offer
-/// (`LAMP_SEEN_VOICE_OFFER`) is in none either.
+/// with activity, the held sitting and the stand-up break; the voice's yes
+/// and offer, and the app's consent key, read the same
+/// `LAMP_SEEN_ACTIVITY`; lamp-skills' `sooner`. Posture
+/// (`LAMP_SEEN_POSTURE`) and the more doings (`LAMP_SEEN_MORE_DOINGS`,
+/// #7529) are off in every unit (the owner, 30 Nov: the posture readings
+/// were not correct, and the four seen reactions made the lamp chatty).
+/// The journal's labels stay a diagnostics switch, in no unit, and the
+/// voice's own offer (`LAMP_SEEN_VOICE_OFFER`) is in none either.
 #[test]
 fn the_product_sees_with_cloud_perception() {
     let unit = |name: &str| {
@@ -10344,24 +10345,17 @@ fn the_product_sees_with_cloud_perception() {
             "lamp-seen.service",
             &[
                 "Environment=LAMP_SEEN_ACTIVITY=on",
-                "Environment=LAMP_SEEN_POSTURE=on",
                 "Environment=LAMP_SEEN_HOLDS_SITTING=on",
                 "Environment=LAMP_SEEN_BREAK_IS_STANDING=on",
             ][..],
         ),
         (
             "lamp-voice.service",
-            &[
-                "Environment=LAMP_SEEN_ACTIVITY=on",
-                "Environment=LAMP_SEEN_POSTURE=on",
-            ][..],
+            &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
         ),
         (
             "lamp-cloud.service",
-            &[
-                "Environment=LAMP_SEEN_ACTIVITY=on",
-                "Environment=LAMP_SEEN_POSTURE=on",
-            ][..],
+            &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
         ),
         (
             "lamp-skills.service",
@@ -10382,8 +10376,13 @@ fn the_product_sees_with_cloud_perception() {
             !unit(name).contains("LAMP_SEEN_JOURNAL_LABELS=on"),
             "{name} sets the journal's labels"
         );
-        // The more doings stay off: the four seen reactions made the lamp
-        // chatty (the owner, 30 Nov).
+        // Posture and the more doings stay off: the posture readings were
+        // not correct, and the four seen reactions made the lamp chatty
+        // (the owner, 30 Nov).
+        assert!(
+            !unit(name).contains("LAMP_SEEN_POSTURE"),
+            "{name} sets posture"
+        );
         assert!(
             !unit(name).contains("LAMP_SEEN_MORE_DOINGS"),
             "{name} sets the more doings"
