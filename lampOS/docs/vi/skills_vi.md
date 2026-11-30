@@ -6270,6 +6270,40 @@ Kiểm thử (`crates/skills/tests/it/group_day.rs`): `a_groups_day_caps_its_run
 
 Bảng đầy đủ các khóa `do.say` ở [skills.md](../skills.md).
 
+## Câu của kỹ năng chờ một phút sau cuộc trò chuyện (`LAMP_SKILL_SAY_WAITS=on`, #8773, tắt)
+
+Theo quyết định của chủ sản phẩm trên #9053 (30/11/2026: "want 1min after I
+finish only"). Khi bật công tắc, một câu nói dưới độ ưu tiên 8 mà không ai hỏi
+(ghi chú hay lời của một kỹ năng, hoặc câu cố định của nó được hỏi `quiet`)
+không được bắt đầu cho tới một phút (`say::HOLD_AFTER_LINE_US`, 60 s, con số
+duy nhất của lần giữ) sau khi câu cuối của một cuộc trò chuyện với đèn kết
+thúc; khoảng yên lặng riêng của nó kể từ lượt cuối (15 s) vẫn giữ như trước.
+Một câu của cuộc trò chuyện là câu của người mà đèn đã trả lời, hoặc bất kỳ
+câu nào bắt đầu trong cửa sổ trả lời 20 s sau một câu trả lời của đèn
+(`say::TALK_OPEN_US`, đúng 20 s của `LAMP_ONE_REPLY_WINDOW`), có được trả lời
+hay không; câu đó giữ cửa sổ mở thêm 20 s từ lúc nó kết thúc. Một câu của
+phòng khi không có cửa sổ nào mở thì không giữ gì. Một phút được đếm từ câu
+của người, không bao giờ từ câu trả lời của đèn, theo những gì chính bộ điều
+phối của giọng nói nghe và phát (`say::Talk`; bản thread riêng thuộc tiến
+trình provider). Độ ưu tiên 8 (lời nhắc, câu của Smoky air, lời đồng ý của
+một lần chạy được hỏi bằng lời) và những gì người đã hỏi (câu trả lời của
+agent, câu trả lời của một lần chạy) vẫn được bắt đầu như trước: lần giữ
+không thêm gì cho chúng, cũng như cho lượt nói của người. Trên lamp-74ff ngày
+26/11, sau 20 lượt của một trò chơi, câu của kỹ năng Stuffy air đến vào một
+quãng nghỉ, 29 s sau câu cuối của người.
+
+Một câu bị giữ vẫn chờ và không được báo gì, như một câu đang chờ khoảng yên
+lặng: nó được `begun` khi hết phút, hoặc `expired` ở `expires` của chính nó,
+câu trả lời duy nhất mà lamp-skills đọc là chưa nói. Nhật ký ghi `the skill
+NAME's say waits out a conversation` một lần khi nó bị giữ lần đầu, và một lần
+nữa khi nó được bắt đầu hay hết hạn (bản ghi `skill_say_held` và
+`skill_say_held_ended`). Tắt công tắc thì đúng như trước. Kiểm thử:
+`say::tests::a_skills_say_is_not_begun_within_a_minute_of_the_persons_last_line`
+và các kiểm thử bên cạnh, và qua vòng lặp của giọng nói
+`a_skills_say_waits_a_minute_after_the_persons_line_through_the_loop`. Chi
+tiết ở [skills.md](../skills.md), "A say's priority, the voice's turns, and
+sleep".
+
 ## Khi nào màn trình diễn đèn dừng (`do.show`, #5744)
 
 Một màn trình diễn đèn (Light show, #1679) dừng trước khung kế tiếp, được

@@ -7399,6 +7399,22 @@ fn conversation_with_gate_inner(
     } else {
         None
     };
+    // A skill's say nobody asked for waits a minute after the last line of
+    // a conversation with the lamp, as this loop hears and answers it
+    // itself (`LAMP_SKILL_SAY_WAITS=on`, #8773); none without the switch,
+    // and nothing changes.
+    #[cfg(test)]
+    let skill_say_waits = crate::say::waits_on() || TEST_SKILL_SAY_WAITS.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let skill_say_waits = crate::say::waits_on();
+    let mut talk = (says.is_some() && skill_say_waits).then(crate::say::Talk::default);
+    if talk.is_some() {
+        eprintln!(
+            "lamp-voice: a skill's say nobody asked for, under priority {}, waits {} s after a conversation's last line (LAMP_SKILL_SAY_WAITS)",
+            crate::say::URGENT_FROM,
+            crate::say::HOLD_AFTER_LINE_US / 1_000_000
+        );
+    }
     // A turn a computer opened through lamp-control (`crate::control_turn`),
     // and the person's newest line: its turn and when it was admitted, so
     // that a computer's turn is refused while they talk with the lamp.
@@ -12882,6 +12898,17 @@ fn conversation_with_gate_inner(
                     && own_turn().load(std::sync::atomic::Ordering::Acquire) != turn
                 {
                     answered_at_us = lamp_words_ended_us;
+                    // The person's line, answered, was said to the lamp:
+                    // its end starts the minute a skill's say waits, and
+                    // the answer's end the reply window (#8773).
+                    if let Some(talk) = talk.as_mut() {
+                        talk.answered(
+                            speech_ended
+                                .filter(|(ended, _)| *ended == turn)
+                                .map(|(_, at)| at),
+                            monotonic_us(),
+                        );
+                    }
                 }
             }
             owner.complete_turn(now(), current.owner)?;
@@ -14261,6 +14288,30 @@ fn conversation_with_gate_inner(
             }) {
                 eprintln!("lamp-voice: the skill {skill}'s note ends unsaid: {why}");
             }
+            // A conversation with the lamp holds a skill's say nobody asked
+            // for until a minute after its last line (`LAMP_SKILL_SAY_WAITS`,
+            // #8773). The line last said is one of it if begun in the reply
+            // window after an answer; one the lamp answers is told there.
+            if let Some(talk) = talk.as_mut() {
+                if let (Some(turn), Some(ended_us)) = (said_turn, said_at_us) {
+                    let began_us = line_began
+                        .filter(|(of, _)| *of == turn)
+                        .map_or(ended_us, |(_, at)| at);
+                    talk.line(began_us, ended_us);
+                }
+                says.hold_for_talk(talk.holds(say_now_us), say_now_us);
+                for skill in says.newly_held() {
+                    let until_us = talk.held_until_us();
+                    eprintln!(
+                        "lamp-voice: the skill {skill}'s say waits out a conversation, {} s more (LAMP_SKILL_SAY_WAITS)",
+                        until_us.unwrap_or(say_now_us).saturating_sub(say_now_us) / 1_000_000
+                    );
+                    record(
+                        trace,
+                        json!({"kind":"skill_say_held","skill":skill,"at_us":say_now_us,"until_us":until_us}),
+                    )?;
+                }
+            }
         }
         // The shutdown's last words (#3697) wait for none of it: the lamp's
         // own speech is cut for them. A muted lamp stays silent.
@@ -14392,6 +14443,36 @@ fn conversation_with_gate_inner(
                 if let Some(current) = reply.as_mut() {
                     current.say = Some(ticket);
                 }
+            }
+        }
+        // A say a conversation held, begun at last or expired waiting
+        // (`LAMP_SKILL_SAY_WAITS`, #8773): one line each for the journal.
+        if let Some(says) = says.as_mut().filter(|_| talk.is_some()) {
+            for ended in says.held_ended() {
+                let (skill, held_since_us, begun) = match ended {
+                    crate::say::HeldEnd::Begun {
+                        skill,
+                        held_since_us,
+                    } => (skill, held_since_us, true),
+                    crate::say::HeldEnd::Expired {
+                        skill,
+                        held_since_us,
+                    } => (skill, held_since_us, false),
+                };
+                eprintln!(
+                    "lamp-voice: the skill {skill}'s say, held {} s for a conversation, {} (LAMP_SKILL_SAY_WAITS)",
+                    say_now_us.saturating_sub(held_since_us) / 1_000_000,
+                    if begun {
+                        "is begun now"
+                    } else {
+                        "expired unsaid: its own expiry came first"
+                    }
+                );
+                record(
+                    trace,
+                    json!({"kind":"skill_say_held_ended","skill":skill,"held_since_us":held_since_us,
+                        "begun":begun,"at_us":say_now_us}),
+                )?;
             }
         }
         // A turn a computer opens through lamp-control (`turn: "start"`,
