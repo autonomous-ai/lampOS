@@ -87,6 +87,51 @@ impl Drop for Private {
 }
 
 #[test]
+fn sole_second_worker_reaches_ready_and_stops_with_caller_voiceprint_enabled() {
+    use lamp_voice::process::{SessionDirectory, Worker, new_boot};
+    use lamp_voice::second_provider::{FOLLOW_UP_VOICEPRINT_ENVIRONMENT, SIMPLE_CALL_ENVIRONMENT};
+
+    let _spawning = crate::spawns::spawning();
+    let fixture = Private::new();
+    fixture.write(&fixture.value());
+    let second = fixture.root.join("second.json");
+    fixture.create(
+        &second,
+        &serde_json::to_vec(&json!({
+            "llm_base_url": "https://127.0.0.1:1/v1",
+            "gemini_base_url": "https://127.0.0.1:1/v1beta",
+            "llm_model": "test",
+            "llm_credential_file": fixture.credential,
+        }))
+        .unwrap(),
+    );
+    let dir = SessionDirectory::create().unwrap();
+    // spawn_given goes through the synchronous worker command and waits for Ready.
+    let mut worker = Worker::spawn_given(
+        std::path::Path::new(env!("CARGO_BIN_EXE_lamp-voice")),
+        &dir.path,
+        "second",
+        (new_boot().unwrap(), new_boot().unwrap()),
+        &[
+            fixture.config.to_str().unwrap(),
+            second.to_str().unwrap(),
+            "--only-voice",
+            "--attention",
+        ],
+        || Ok(()),
+        |name| {
+            matches!(
+                name,
+                SIMPLE_CALL_ENVIRONMENT | FOLLOW_UP_VOICEPRINT_ENVIRONMENT
+            )
+            .then(|| "on".into())
+        },
+    )
+    .expect("opted-in second worker reaches Ready");
+    worker.shutdown().expect("clean worker shutdown");
+}
+
+#[test]
 fn private_file_to_setup_preserves_explicit_model_thinking_and_language() {
     let fixture = Private::new();
     let mut value = fixture.value();

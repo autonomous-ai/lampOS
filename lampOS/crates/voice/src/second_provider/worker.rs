@@ -5674,6 +5674,7 @@ pub fn serve(
     }
     // The rule's own, for `voice/remarked` below (#4175).
     let mut remarked_by: Option<Arc<Mutex<Heeding>>> = None;
+    let mut caller_maintenance = None;
     if files.attention {
         let heeding = Arc::new(Mutex::new(Heeding::new(
             files.attention_busy,
@@ -5906,7 +5907,7 @@ pub fn serve(
                     })
                 }));
                 let idle = Arc::downgrade(&heeding);
-                tokio::spawn(async move {
+                caller_maintenance = Some(async move {
                     loop {
                         tokio::time::sleep(Duration::from_secs(1)).await;
                         let Some(rule) = idle.upgrade() else { break };
@@ -6970,6 +6971,9 @@ pub fn serve(
         .enable_all()
         .build()?;
     if let Some(task) = routes_task {
+        runtime.spawn(task);
+    }
+    if let Some(task) = caller_maintenance {
         runtime.spawn(task);
     }
     if let Some(task) = history_forget_task {
