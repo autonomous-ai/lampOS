@@ -150,7 +150,10 @@ pub fn write_units(root: &Path, wanted: &Wanted) -> Result<bool, String> {
 
 /// `run` for an image being built: a `systemctl` command (a gateway's
 /// start, lamp-tasks' restart) is said and skipped as done, as there is no
-/// systemd to run it; any other runs through `run`.
+/// systemd to run it; any other runs through `run`. A read of a unit's
+/// `ActiveState` answers `inactive`, which is true of every unit on an image:
+/// OpenClaw's staged switch reads it before its stop and refuses an empty
+/// answer, so the image's OpenClaw was never put there (stable 16813).
 pub fn on_image<'a>(
     run: &'a mut crate::install::Runner<'a>,
     said: &'a mut Vec<String>,
@@ -158,7 +161,10 @@ pub fn on_image<'a>(
     move |args: &[String]| {
         if args.first().map(String::as_str) == Some("systemctl") {
             said.push(args.join(" "));
-            return Ok(String::new());
+            let state = args
+                .windows(2)
+                .any(|pair| pair[0] == "-p" && pair[1] == "ActiveState");
+            return Ok(if state { "inactive\n" } else { "" }.to_owned());
         }
         run(args)
     }
