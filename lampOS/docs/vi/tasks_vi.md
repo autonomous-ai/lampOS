@@ -4261,7 +4261,12 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   `direct::gateway_said`: `switching` từ lúc mặc định đổi cho tới khi phiên
   nói thẳng của mặc định mới thấy gateway của nó sẵn sàng, rồi `ready`; cũng
   là `ready` khi mặc định không có phiên nói thẳng). Lần đọc của lamp-update
-  (`app_engine_default_state` trên route của nó) có cùng trường này.
+  (`app_engine_default_state` trên route của nó, mở cho root trong
+  `lamp-update.service` và trong `lamp-update-harness.service`, nơi bước
+  chuẩn bị gói của OpenClaw đọc mặc định trước khi thay gói dưới một gateway
+  đang chạy; trước 30/11 chỉ unit đầu, nên bước đó hoãn ở mọi vòng và cây gói
+  ghim mới, plugin SearXNG của #8976, không bao giờ được cài) có cùng trường
+  này.
   `update.status` không được dựng ở đây: lamp-cloud trả lời nó từ
   `update/status` của lamp-update (`crates/update/src/status.rs`). File được đọc khi khởi động; thiếu, không hợp lệ, hoặc
   nêu một engine Harness khởi động không kèm việc thì là chưa chọn. Một lựa

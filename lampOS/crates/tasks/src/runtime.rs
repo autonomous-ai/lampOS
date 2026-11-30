@@ -1857,18 +1857,25 @@ pub fn app_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
     })
 }
 
-/// The one unit that may read the lamp's default engine on the app's
-/// socket besides lamp-cloud (#8105): lamp-update, which keeps OpenClaw's
-/// gateway to the lamp's agent.
-pub const UPDATE_CALLER_UNIT: &str = "lamp-update.service";
+/// The units that may read the lamp's default engine on the app's socket
+/// besides lamp-cloud (#8105): lamp-update, which keeps OpenClaw's gateway
+/// to the lamp's agent, and its install one-shot (lamp-update-harness),
+/// whose OpenClaw cutover asks the same before it swaps the package tree
+/// under a running gateway.
+pub const UPDATE_CALLER_UNITS: [&str; 2] = ["lamp-update.service", "lamp-update-harness.service"];
 
-/// Whether a caller the kernel named is lamp-update (#8105): root, and
-/// [`UPDATE_CALLER_UNIT`]. Such a caller gets only the read of the lamp's
-/// default engine (`app_engine_default_state`), never the app's sign-in or
-/// its choice; any other caller stays refused.
+/// Whether a caller the kernel named is lamp-update (#8105): root, and one
+/// of [`UPDATE_CALLER_UNITS`]. Such a caller gets only the read of the
+/// lamp's default engine (`app_engine_default_state`), never the app's
+/// sign-in or its choice; any other caller stays refused.
 pub fn update_caller_may(caller: Option<&Caller>) -> bool {
-    caller
-        .is_some_and(|caller| caller.uid == 0 && caller.unit.as_deref() == Some(UPDATE_CALLER_UNIT))
+    caller.is_some_and(|caller| {
+        caller.uid == 0
+            && caller
+                .unit
+                .as_deref()
+                .is_some_and(|unit| UPDATE_CALLER_UNITS.contains(&unit))
+    })
 }
 
 /// What a request on the read-only route may be (#8105): the lamp's
@@ -6811,6 +6818,33 @@ mod tests {
         ] {
             assert!(!update_read_may(&Request::parse(refused).unwrap()));
         }
+    }
+
+    /// lamp-update's install one-shot (lamp-update-harness.service) runs
+    /// OpenClaw's package cutover, which asks the lamp's default engine
+    /// before it swaps the tree under a running gateway. Refused here, its
+    /// selection stayed unknown and a running OpenClaw lamp never took a new
+    /// pinned tree (the searxng plugin, #8976). Root in that unit gets the
+    /// same read and nothing more; the unit as another user does not.
+    #[test]
+    fn lamp_update_harness_may_read_the_lamps_default_engine_too() {
+        let caller = |unit: Option<&str>, uid| Caller {
+            pid: 7,
+            uid,
+            unit: unit.map(str::to_owned),
+        };
+        assert!(update_caller_may(Some(&caller(
+            Some("lamp-update-harness.service"),
+            0
+        ))));
+        assert!(!update_caller_may(Some(&caller(
+            Some("lamp-update-harness.service"),
+            990
+        ))));
+        assert!(!update_caller_may(Some(&caller(
+            Some("lamp-update-harness-1.service"),
+            0
+        ))));
     }
 
     /// #5379: only lamp-cloud's unit, run as the part's own user, may use
