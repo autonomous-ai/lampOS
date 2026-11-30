@@ -3023,7 +3023,16 @@ holds:
   is going down the pose's bound shrinks with the stand and the head trails it,
   so a wait there would stutter the fold, and none is made. A
   run that is ending and a slump are as before. A stop adds no motion: a pose a
-  computer holds stays held, and nothing folds under it;
+  computer holds stays held, and nothing folds under it. With
+  `LAMP_BODY_TURN_REACH=on` (off unless set, in no unit) and a version 2 map
+  (its `turn` tables, #8997) a holder's roll and a holder's look's yaw at full
+  height go as far as the map's turn run that holds where each was last
+  written, at the pose last written, 48 counts in, in place of today's roll and
+  yaw reach and `POSE_REACH`'s 220 counts of roll, never past each servo's own
+  window, and the roll never past 90 degrees (1,024 counts) from the lamp's
+  roll home either way (`TURN_ROLL_CAP_COUNTS`, our person's call after #9299's
+  ROW on lamp-75c9) (a window that would end up empty is none: today's reach);
+  off, or a version 1 map, leaves them as today;
 - the roll stays inside the body's own roll reach (`--reach`, the stand's
   roll, as far as the lamp has stood), cut there as a glance is, whatever
   `POSE_REACH` allows: the product's 1 count keeps it level, and the answer

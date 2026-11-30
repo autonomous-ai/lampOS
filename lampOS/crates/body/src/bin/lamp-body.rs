@@ -2325,6 +2325,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let limits = Limits {
         reach_map,
         reach_refuse,
+        turn_reach: reach_refuse
+            && lamp_body::body::turn_reach_from(
+                std::env::var(lamp_body::body::TURN_REACH).ok().as_deref(),
+            ),
         yaw_unset: arguments.reach.is_none(),
         stand_roll: arguments.stand_roll.map_or(folded.stand_roll, f32::from),
         head_stall_load: arguments.head_stall_load.unwrap_or(limits.head_stall_load),
@@ -2389,13 +2393,27 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     if lamp_body::body::app_reach_from(std::env::var(lamp_body::body::APP_REACH).ok().as_deref()) {
         if limits.app_reach {
             eprintln!(
-                "lamp-body: LAMP_BODY_APP_REACH=on under the reach map: a computer's move may take the shoulder, the elbow and the head's pitch 90% of the hardware's range; the roll and the yaw keep today's reach until the map covers them"
+                "lamp-body: LAMP_BODY_APP_REACH=on under the reach map: a computer's move and hold may take the shoulder, the elbow and the head's pitch 90% of the hardware's range; {}",
+                if limits.turn_reach && limits.reach_map.is_some_and(|map| map.has_turn()) {
+                    "LAMP_BODY_TURN_REACH=on: a computer's hold also takes the roll and the yaw to the map's turn runs (version 2), inside each servo's own range; a move keeps today's"
+                } else {
+                    "the roll and the yaw keep today's reach until the map covers them"
+                }
             );
         } else {
             eprintln!(
                 "lamp-body: LAMP_BODY_APP_REACH=on but the reach map is not read and holding (LAMP_BODY_REACH_MAP=on): every joint keeps today's reach"
             );
         }
+    }
+    if lamp_body::body::turn_reach_from(std::env::var(lamp_body::body::TURN_REACH).ok().as_deref())
+        && !(limits.turn_reach
+            && limits.app_reach
+            && limits.reach_map.is_some_and(|map| map.has_turn()))
+    {
+        eprintln!(
+            "lamp-body: LAMP_BODY_TURN_REACH=on but it needs LAMP_BODY_APP_REACH=on and a version 2 reach map read and holding (LAMP_BODY_REACH_MAP=on): the roll and the yaw keep today's reach"
+        );
     }
     if limits.move_queue {
         eprintln!(

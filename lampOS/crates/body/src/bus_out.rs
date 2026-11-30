@@ -163,6 +163,7 @@ pub fn body_limits(
     standing: Option<&Standing>,
     home: [u16; 3],
     app: Option<crate::moves::Reach>,
+    turn: [Option<(u16, u16)>; 2],
 ) -> BodyLimits {
     let [pitch, roll, yaw] = home;
     let around = |at: u16, less: f32, more: f32| {
@@ -180,6 +181,10 @@ pub fn body_limits(
     let roll_reach = standing.map_or(limits.roll, |_| limits.roll.max(limits.stand_roll));
     let (roll_least, roll_most) = around(roll, roll_reach, roll_reach);
     let (yaw_least, yaw_most) = around(yaw, limits.yaw, limits.yaw);
+    // On the app's reach with a version 2 map (#8997), the head's roll and the base's yaw a holder may take: the map's turn runs
+    // at the pose (`Glimpse::turn_reach`), in place of today's reach.
+    let (roll_least, roll_most) = turn[0].unwrap_or((roll_least, roll_most));
+    let (yaw_least, yaw_most) = turn[1].unwrap_or((yaw_least, yaw_most));
     let mut arm = crate::body::arm_windows(standing.copied());
     let (mut pitch_least, mut pitch_most) = (pitch_least, pitch_most);
     let app = app.zip(standing);
@@ -931,7 +936,13 @@ impl Publishing {
                 .limits_said
                 .is_none_or(|said| now.duration_since(said) >= LIMITS_EVERY)
         {
-            let said = body_limits(limits, standing.as_ref(), home, glimpse.app_reach);
+            let said = body_limits(
+                limits,
+                standing.as_ref(),
+                home,
+                glimpse.app_reach,
+                glimpse.turn_reach,
+            );
             let at_us = self.at_us();
             if self.limits.publish_json(at_us, &said).is_ok() {
                 self.limits_said = Some(now);
@@ -1163,7 +1174,7 @@ mod tests {
     fn the_body_says_each_joints_bounds_and_poses_from_its_own_limits() {
         // A folded lamp found at pitch 2000, roll 2044, yaw 2015.
         let limits = Limits::FOLDED;
-        let said = body_limits(&limits, None, [2_000, 2_044, 2_015], None);
+        let said = body_limits(&limits, None, [2_000, 2_044, 2_015], None, [None, None]);
         said.check().unwrap();
         let names: Vec<&str> = said
             .joints
@@ -1194,7 +1205,7 @@ mod tests {
             (69, 69)
         );
         // A pitch home near the window's edge is cut to the window.
-        let edge = body_limits(&limits, None, [1_750, 2_044, 2_015], None);
+        let edge = body_limits(&limits, None, [1_750, 2_044, 2_015], None, [None, None]);
         assert_eq!((edge.joints[4].min, edge.joints[4].max), (1_740, 1_765));
     }
 
@@ -1214,6 +1225,7 @@ mod tests {
             Some(&standing),
             [2_000, 2_044, 2_015],
             None,
+            [None, None],
         );
         said.check().unwrap();
         assert!(said.stands);
@@ -1249,6 +1261,7 @@ mod tests {
             Some(&standing),
             [2_000, 2_044, 2_015],
             Some(reach),
+            [Some((1_448, 2_652)), Some((1_048, 2_952))],
         );
         said.check().unwrap();
         assert!(said.app_reach);
@@ -1265,6 +1278,9 @@ mod tests {
             "{:?}",
             said.joints[4]
         );
+        // The roll and the yaw a holder may take, from the version 2 map's turn runs (#8997), in place of today's reach.
+        assert_eq!((said.joints[3].min, said.joints[3].max), (1_448, 2_652));
+        assert_eq!((said.joints[0].min, said.joints[0].max), (1_048, 2_952));
         let json = serde_json::to_value(&said).unwrap();
         assert_eq!(json["app_reach"], true);
         let before = body_limits(
@@ -1272,6 +1288,7 @@ mod tests {
             Some(&standing),
             [2_000, 2_044, 2_015],
             None,
+            [None, None],
         );
         assert!(!before.app_reach);
         assert!(
@@ -1337,6 +1354,7 @@ mod tests {
             rest_waits: None,
             home: None,
             app_reach: None,
+            turn_reach: [None, None],
             waiting: None,
             stand_ask: None,
         }
