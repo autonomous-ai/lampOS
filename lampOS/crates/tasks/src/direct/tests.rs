@@ -51,6 +51,13 @@ pub(crate) struct FakeState {
     backoff_resets: u32,
     /// The longest back-off last told ([`AgentSession::set_backoff_most`]).
     backoff_most: Option<Duration>,
+    /// Each reset takes this long (OpenClaw's of a large transcript).
+    reset_for: Duration,
+    /// The next resets fail with this, one each.
+    fail_resets: Vec<Error>,
+    /// Resets and sends in the order they happened: `reset-start`,
+    /// `reset`, `reset-failed`, `send`.
+    log: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -123,6 +130,7 @@ impl AgentSession for Fake {
         }
         let mut state = self.state();
         state.on_send = hook;
+        state.log.push("send".into());
         state.next += 1;
         let run = RunId(format!("run-{}", state.next));
         state.sent.push(turn.clone());
@@ -192,7 +200,21 @@ impl AgentSession for Fake {
         Ok(())
     }
     fn reset(&mut self) -> Result<(), Error> {
-        self.state().resets += 1;
+        let reset_for = {
+            let mut state = self.state();
+            state.log.push("reset-start".into());
+            state.reset_for
+        };
+        std::thread::sleep(reset_for);
+        let mut state = self.state();
+        if !state.fail_resets.is_empty() {
+            state.log.push("reset-failed".into());
+            return Err(state.fail_resets.remove(0));
+        }
+        state.log.push("reset".into());
+        state.resets += 1;
+        // A fresh conversation: the gateway's count starts again.
+        state.gateway_size = None;
         Ok(())
     }
     fn reset_backoff(&mut self) {
@@ -277,6 +299,8 @@ both_engines!(
     a_handed_over_run_reads_working_before_its_first_event,
     a_make_with_no_run_id_still_has_a_task_id,
     the_bus_status_follows_a_direct_run_without_ps,
+    a_failed_rotation_reset_sends_nothing_until_a_reset_answers,
+    a_busy_send_is_retried_not_reset_as_broken,
 );
 
 struct Started {
@@ -1793,4 +1817,114 @@ fn a_launch_waiting_for_readiness_wakes_a_resting_pump() {
     stop.store(true, Ordering::Release);
     assert_eq!(ready, Ok(()));
     assert!(took < Duration::from_millis(300), "{took:?}");
+}
+
+/// The kept session's size past the one session's bound (85% of 128k): a
+/// rotation before the next turn.
+const FULL: (u64, u64) = (110_000, 10);
+
+/// The gateway's words for a send held behind a reset (ee17, 30 Nov 16:29).
+const SESSION_CHANGED: &str = "INVALID_REQUEST: SessionMutationAuthorizationChangedError: session changed before chat.send; retry";
+
+/// ee17, 30 Nov 16:29: the rotation's reset timed out on the client while
+/// OpenClaw still ran it, and the turn was sent at once into it. A reset
+/// that fails (timed out, or the gateway busy with another) sends nothing
+/// in that pass: the turn stays queued and goes only after a reset that
+/// answered.
+fn a_failed_rotation_reset_sends_nothing_until_a_reset_answers(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![
+        Error::TimedOut,
+        Error::Busy("UNAVAILABLE: another lifecycle mutation in progress; try again".into()),
+    ];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), "Write a packing list")));
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        [
+            "reset-start",
+            "reset-failed",
+            "reset-start",
+            "reset-failed",
+            "reset-start",
+            "reset",
+            "send"
+        ]
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+}
+
+/// A send answered "session changed before chat.send; retry" while a reset
+/// ran is tried again after a short pause: never reset as a broken
+/// session, never failed, never a readiness look (the reconnect back-off
+/// neither grown nor forgotten).
+fn a_busy_send_is_retried_not_reset_as_broken(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().fail_sends = vec![Error::Busy(SESSION_CHANGED.into())];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let readies = lamp.fake.state().readies;
+    let began = Instant::now();
+    let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), "Write a packing list")));
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert!(began.elapsed() >= Duration::from_millis(500), "{:?}", began.elapsed());
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+    let state = lamp.fake.state();
+    assert_eq!(state.resets, 0, "not a broken session");
+    assert_eq!(state.readies, readies, "no readiness look");
+    assert_eq!(state.backoff_resets, 0);
+    assert!(lamp.told.lock().unwrap().is_empty());
+}
+
+/// A 12 s rotation (OpenClaw's reset of a large transcript took 20.4 s on
+/// ee17) never holds the pump: while it runs, the getting-ready hook is
+/// told within a second, another task is taken at once and followed, and
+/// "how far along" is read at once. The first turn goes when the reset
+/// answers, the second after it, each once.
+#[test]
+fn a_slow_rotation_reset_never_holds_the_pump() {
+    let fake = Fake::of(Engine::Openclaw);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().reset_for = Duration::from_secs(12);
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let first = joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Openclaw, "Write a packing list")),
+    );
+    until("resetting", || {
+        lamp.fake.state().log.first().map(String::as_str) == Some("reset-start")
+    });
+    let began = Instant::now();
+    until("getting ready told", || !lamp.told.lock().unwrap().is_empty());
+    let told = began.elapsed();
+    let second = joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Openclaw, "What time is it")),
+    );
+    assert_ne!(lamp.direct.observe(&first).unwrap().state, "failed");
+    assert_ne!(lamp.direct.observe(&second).unwrap().state, "failed");
+    assert!(lamp.direct.is_ready());
+    let held = began.elapsed();
+    assert!(told < Duration::from_secs(1), "told after {told:?}");
+    assert!(held < Duration::from_secs(2), "the pump held {held:?}");
+    assert!(lamp.fake.state().sent.is_empty(), "nothing under the reset");
+    let by = Instant::now() + Duration::from_secs(20);
+    while lamp.fake.state().sent.is_empty() {
+        assert!(Instant::now() < by, "never sent after the reset");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks.");
+    until("second sent", || lamp.fake.state().sent.len() == 2);
+    assert_eq!(lamp.fake.state().log, ["reset-start", "reset", "send", "send"]);
+    assert_eq!(lamp.told.lock().unwrap().len(), 1, "told once");
 }
