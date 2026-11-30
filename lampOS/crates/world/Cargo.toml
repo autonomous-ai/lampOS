@@ -1,0 +1,17 @@
+[package]
+name = "lamp-world"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lamp-bus = { path = "../bus" }
+lamp-msgs = { path = "../msgs" }
+lamp-local-time = { path = "../local-time" }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
