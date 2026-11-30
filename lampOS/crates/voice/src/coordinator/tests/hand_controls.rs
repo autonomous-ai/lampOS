@@ -1217,6 +1217,7 @@ struct SteppedCapture {
 
 fn silent_capture_frame(at: u64, privacy_generation: u64, frame_sequence: u64) -> MicrophoneFrame {
     MicrophoneFrame {
+        held_back: 0,
         raw: None,
         linear: None,
         epoch: 1,

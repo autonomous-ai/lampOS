@@ -387,6 +387,20 @@ the second worker on its heartbeat, the coordinator on the freshness lost,
 the cleanup as failed, and the voice exits for the restart guard to count.
 Not yet run on a lamp.
 
+A ridden gap's reopen followed by a capture stall or a re-prime is not this
+switch's to keep (#9069): on lamp-c0a4 at 11:50:52 on 30 Nov a 65 ms stall
+with the privacy readings lapsed in it was ridden and the switch read open
+again after 89 ms, then the microphone stalled 158 ms and, inside the
+reopened epoch, the reopen hold dropped a block for the sleep cue's
+re-prime, with no gap told; the voice ended on `capture discontinuity`, and
+the restart guard muted the next start. With `LAMP_VOICE_STALL_KEEPS_VOICE=on`
+(off unless set, only exactly `on`, in no product unit;
+[pilot-faults.md](pilot-faults.md)) that hole is a capture gap, and so is a
+speaker whose re-prime capture could not answer in a stall. The ride above,
+its 1.5 s bound and its fail-closed are unchanged: a lapse still stops
+listening and grants nothing until a fresh, steady open reading, and a fault
+that does end the voice still leaves the restart guard's mute, as before.
+
 ### A reading only late (`LAMP_PRIVACY_LATE_TOLD`)
 
 With `LAMP_PRIVACY_LATE_TOLD=on` (#9142; off unless set, only exactly `on`,

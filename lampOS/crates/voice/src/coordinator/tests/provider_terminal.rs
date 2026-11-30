@@ -525,6 +525,7 @@ fn run_with_notice_policy(
                         peer.channels
                             .data
                             .send(MicrophoneFrame {
+                                held_back: 0,
                                 raw: None,
                                 linear: None,
                                 epoch: capture_epoch,

@@ -437,6 +437,12 @@ impl From<InteractionError> for PlaybackDiscardReason {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MicrophoneFrame {
+    /// Blocks of this microphone epoch the capture worker's reopen hold
+    /// dropped since the frame before this one, with
+    /// `LAMP_VOICE_STALL_KEEPS_VOICE=on` (#9069): the coordinator counts them
+    /// as a gap's. Zero, and absent on the wire, otherwise.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub held_back: u64,
     pub epoch: u64,
     /// Changes on AEC reset; planned playback cancellation preserves frame sequence.
     pub dsp_epoch: u64,
@@ -1035,4 +1041,9 @@ mod privacy_receipt_tests {
                 .is_err()
         );
     }
+}
+
+/// Serde's skip for a count that is zero.
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
