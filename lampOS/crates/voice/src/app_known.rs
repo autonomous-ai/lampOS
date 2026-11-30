@@ -36,11 +36,18 @@ pub fn on() -> bool {
 static KNOWN: OnceLock<Mutex<Vec<InstalledApp>>> = OnceLock::new();
 
 /// The installed apps as last read: none until [`start`] has read them,
-/// without the switch, or with `apps/installed` old. Never waits.
+/// without the switch, or with `apps/installed` old. Waits only for the
+/// reader's swap of the list, never for a read of the bus, so a turn never
+/// loses the apps' names to that swap (Reviewer-lead's P3 on #9054).
 pub fn installed() -> Vec<InstalledApp> {
     KNOWN
         .get()
-        .and_then(|known| known.try_lock().ok().map(|known| known.clone()))
+        .map(|known| {
+            known
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone()
+        })
         .unwrap_or_default()
 }
 
