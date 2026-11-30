@@ -74,8 +74,19 @@ const SKILLS_DIR: &str = "/var/lib/lampOS/skills";
 /// How often the folder is looked at for a change.
 const RELOAD_EVERY: Duration = Duration::from_secs(2);
 const ACTIONS_TIMEOUT: Duration = Duration::from_secs(2);
-/// The longest the voice may take between two lines of an answer.
+/// The longest the voice may take between two lines of an answer, once it
+/// has begun the say; before, [`SAY_BEGUN_WITHIN`].
 const SAY_TIMEOUT: Duration = Duration::from_secs(180);
+/// The longest a say waits for the voice's first line, its `begun` or its
+/// outcome. The voice answers an ask it has not begun by itself, at the
+/// ask's own expiry; a skill's say held while a person talks with the lamp
+/// (`LAMP_SKILL_SAY_WAITS`, #8773) has its life paused meanwhile, so up to
+/// an hour after it was asked (`lamp_skills::MOST_SAY_EXPIRES_MS`, the
+/// voice's `LONGEST_EXPIRY_MS`); [`SAY_TIMEOUT`] more for its line. Given
+/// up sooner, its run would count it unsaid while the voice, which a closed
+/// connection does not stop, still says it.
+const SAY_BEGUN_WITHIN: Duration =
+    Duration::from_millis(lamp_skills::MOST_SAY_EXPIRES_MS).saturating_add(SAY_TIMEOUT);
 /// The longest a tool call waits for the main loop, and for the voice's
 /// line: the voice gives up on a call after 1.5 s.
 const TOOL_TIMEOUT: Duration = Duration::from_secs(1);
@@ -3023,9 +3034,10 @@ fn start(
         });
         return made_rx;
     }
-    // A run waits on the voice for as long as the say takes (at most
-    // SAY_TIMEOUT a line) or a light's for (at most 10 min): its own
-    // thread, one a skill, so the skills go on listening.
+    // A run waits on the voice for as long as the say takes (until the
+    // voice begins it, at most SAY_BEGUN_WITHIN, then at most SAY_TIMEOUT
+    // a line) or a light's for (at most 10 min): its own thread, one a
+    // skill, so the skills go on listening.
     // ponytail: a skill removed meanwhile still finishes its run.
     let (sockets, finished, bus, glows, asks_body, rest_client) = (
         runner.sockets_for(&skill),
@@ -5924,7 +5936,7 @@ fn say_with(
         } else {
             UnixStream::connect(path)?
         };
-        stream.set_read_timeout(Some(SAY_TIMEOUT))?;
+        stream.set_read_timeout(Some(say_reads_within(false)))?;
         stream.set_write_timeout(Some(ACTIONS_TIMEOUT))?;
         let mut ask = asking.clone();
         ask["skill"] = json!(skill);
@@ -5957,6 +5969,14 @@ fn say_with(
             let answer: serde_json::Value = serde_json::from_str(&line)
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
             if answer["event"] == "begun" {
+                // Begun: the rest of its answer comes a line at a time. A
+                // voice that has written it all and closed already makes
+                // macOS refuse the change (EINVAL): what is left is read at
+                // once then, so the refusal is no failure.
+                let _ = lines
+                    .get_ref()
+                    .get_ref()
+                    .set_read_timeout(Some(say_reads_within(true)));
                 if let Some(handle) = handle {
                     handle.begun();
                 }
@@ -5973,6 +5993,26 @@ fn say_with(
         Ok(outcome) => format!("{what}: {outcome}"),
         Err(error) => format!("{what}: the voice's say service was not reached ({error})"),
     }
+}
+
+/// How long a say's answer is read for before its next line: until the
+/// voice has begun it, as long as the voice may keep it waiting
+/// ([`SAY_BEGUN_WITHIN`]), so the run waits for the voice's own answer,
+/// which always comes; then [`SAY_TIMEOUT`] a line.
+fn say_reads_within(begun: bool) -> Duration {
+    #[cfg(test)]
+    if let Some((before, after)) = SAY_READS_FOR_TEST.with(std::cell::Cell::get) {
+        return if begun { after } else { before };
+    }
+    if begun { SAY_TIMEOUT } else { SAY_BEGUN_WITHIN }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A test's reads in place of [`say_reads_within`]'s, on its own
+    /// thread: before the voice began the say, and after.
+    static SAY_READS_FOR_TEST: std::cell::Cell<Option<(Duration, Duration)>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// `lamp-services`' tools socket, which takes `lamp-skills.service` for a
@@ -10343,6 +10383,73 @@ mod tests {
         );
         assert!(outcome.starts_with("say: dropped (taken back"), "{outcome}");
         assert_eq!(heard.join().unwrap(), "", "nothing was written");
+    }
+
+    /// #8773, the P1 on #9078: the voice tells a skill's say nothing while
+    /// a person's talk with the lamp holds it, a minute after the talk at
+    /// least, its life paused, up to an hour from the ask. The run waits
+    /// for the voice's own answer that long ([`SAY_BEGUN_WITHIN`]), and
+    /// never gives up at the gap allowed between two lines of an answer
+    /// ([`SAY_TIMEOUT`]): it would count the say unsaid, and its run be
+    /// tried again, while the voice, which a closed connection does not
+    /// stop, still says it. Begun, each line comes within that gap, as
+    /// before. Here both are shortened: 2 s before `begun`, 300 ms after.
+    #[test]
+    fn a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines() {
+        assert!(
+            SAY_BEGUN_WITHIN
+                >= Duration::from_millis(lamp_skills::MOST_SAY_EXPIRES_MS) + SAY_TIMEOUT
+        );
+        let dir = tempfile::Builder::new()
+            .prefix("held")
+            .tempdir_in("/tmp")
+            .unwrap();
+        // The voice: `begun` after `held`, its outcome `then` after that.
+        let voice = |name: &str, held: Duration, then: Duration| {
+            let socket = dir.path().join(name);
+            let listener = UnixListener::bind(&socket).unwrap();
+            let voice = std::thread::spawn(move || {
+                let (stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                std::thread::sleep(held);
+                // Its asker may have gone: nothing to tell then.
+                let _ = writeln!(&stream, "{}", json!({"event": "begun", "at_us": 1}));
+                std::thread::sleep(then);
+                let _ = writeln!(&stream, "{}", json!({"outcome": "spoken"}));
+            });
+            (socket, voice)
+        };
+        let ask = || json!({"note": "Suggest letting some fresh air in.", "priority": 5});
+        SAY_READS_FOR_TEST.with(|reads| {
+            reads.set(Some((Duration::from_secs(2), Duration::from_millis(300))));
+        });
+        // Held a second, past a line's gap: begun, then spoken.
+        let (socket, held) = voice(
+            "held.sock",
+            Duration::from_secs(1),
+            Duration::from_millis(50),
+        );
+        let mut was_begun = false;
+        let outcome = say(&socket, "say", "stuffy-air", ask(), &[], || {
+            was_begun = true
+        });
+        assert_eq!(outcome, "say: spoken");
+        assert!(was_begun);
+        held.join().unwrap();
+        // Begun, a line later than the gap is given up, as before.
+        let (socket, slow) = voice(
+            "slow.sock",
+            Duration::from_millis(50),
+            Duration::from_secs(1),
+        );
+        let outcome = say(&socket, "say", "stuffy-air", ask(), &[], || {});
+        SAY_READS_FOR_TEST.with(|reads| reads.set(None));
+        assert!(
+            outcome.starts_with("say: the voice's say service was not reached"),
+            "{outcome}"
+        );
+        slow.join().unwrap();
     }
 
     /// A fake lamp-tasks hand-over socket at `path` answering one line with

@@ -864,8 +864,9 @@ news), or 1 s from priority 8 up (as a reminder). With
 asked for also waits out a person's talk with the lamp and a minute after
 it ends (`say::HOLD_AFTER_TALK_US`; open while `voice/state` says a
 person's turn is under way, ended as it rests; the lamp's own line opens
-none), told nothing meanwhile ([skills.md](skills.md), "A say's
-priority"). It is a written turn like
+none), told nothing meanwhile, its life paused while held and never past an
+hour from its ask ([skills.md](skills.md), "A say's priority"). It is a
+written turn like
 the others (`skill_says` in the record, with the skill, the priority, `told_who`
 and `familiar` (above); never the words), the lamp's own turn to the attention rule and the
 Policy's hold. The Policy is not asked here: whoever asks the voice to
