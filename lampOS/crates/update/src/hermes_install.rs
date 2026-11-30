@@ -167,6 +167,10 @@ pub const PLACE: &str = "/var/lib/lampos-hermes";
 /// Where a Hermes of another commit found in [`PLACE`] is moved before an
 /// install, and removed from once the new one runs.
 pub const ASIDE: &str = "/var/lib/lampos-hermes.old";
+/// Where a pin bump over a Hermes folder installs the new Hermes, beside
+/// [`PLACE`] on the same file system, under a private bind mount on
+/// [`PLACE`] ([`in_stage`]); renamed to [`PLACE`] once verified.
+pub const STAGE: &str = "/var/lib/lampos-hermes.new";
 /// Hermes's own home (`HERMES_HOME`): its config, its sessions, its
 /// checkout ([`CHECKOUT`]). lamp-tasks' `runtime::HERMES_HOME` and
 /// Harness's hold file name the same folder.
@@ -1135,7 +1139,13 @@ fn entry_points(root: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 /// installer leaves it detached, so the file holds the commit itself); none
 /// when it is not there, on a branch, or not 40 hex digits.
 fn head(root: &Path) -> Option<String> {
-    let text = fs::read_to_string(on(root, &format!("{CHECKOUT}/.git/HEAD"))).ok()?;
+    head_in(root, PLACE)
+}
+
+/// [`head`] of a Hermes in `place` instead of [`PLACE`] ([`STAGE`]).
+fn head_in(root: &Path, place: &str) -> Option<String> {
+    let text =
+        fs::read_to_string(on(root, &under(place, &format!("{CHECKOUT}/.git/HEAD")))).ok()?;
     let commit = text.trim();
     (commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()))
         .then(|| commit.to_ascii_lowercase())
@@ -1793,6 +1803,11 @@ fn steps(
     let pinned_there = fs::metadata(on(root, HERMES)).is_ok()
         && head(root).as_deref() == Some(kit.commit)
         && owner(root, PLACE).as_deref() == Some(uid.as_str());
+    // Another Hermes in its folder, the one a gateway may serve from: the
+    // new one staged beside it ([`cutover`]).
+    let staging = !pinned_there
+        && fs::symlink_metadata(on(root, PLACE)).is_ok_and(|meta| meta.is_dir())
+        && aside_needed(root, &uid, kit.commit);
     if !pinned_there {
         match available_kb(root) {
             Some(available) if available >= NEEDS_AVAILABLE_KB => {}
@@ -1820,20 +1835,43 @@ fn steps(
                 return fail("no_space", why, say);
             }
         }
-        if aside_needed(root, &uid, kit.commit) {
-            if let Err(why) = cut.stop(run, say) {
-                return fail("serve", why, say);
+        if staging {
+            // Leftovers of a try that was cut off; never the Hermes serving.
+            clear(root, STAGE, say);
+            clear(root, ASIDE, say);
+        } else {
+            if aside_needed(root, &uid, kit.commit) {
+                if let Err(why) = cut.stop(run, say) {
+                    return fail("serve", why, say);
+                }
+                cut.swapping = true;
             }
-            cut.swapping = true;
+            match set_aside(root, &uid, kit.commit, say) {
+                Ok(moved) => cut.moved = moved,
+                Err(why) => return fail("serve", why, say),
+            }
         }
-        match set_aside(root, &uid, kit.commit, say) {
-            Ok(moved) => cut.moved = moved,
-            Err(why) => return fail("serve", why, say),
-        }
+        // A staging failure takes the staging folder out and keeps the
+        // Hermes in place, its gateway never stopped.
+        cut.kept = staging;
+        let mut fail = |error: &str, why: String, say: &mut dyn FnMut(&str)| {
+            if staging {
+                clear(root, STAGE, say);
+            }
+            fail(error, why, say)
+        };
+        let into = if staging { STAGE } else { PLACE };
+        let lampos = |args: &[&str]| {
+            if staging {
+                in_stage(as_lampos(args))
+            } else {
+                as_lampos(args)
+            }
+        };
         if let Err(why) =
-            run(&["install", "-d", "-o", USER, "-g", USER, "-m", "0700", PLACE].map(str::to_owned))
+            run(&["install", "-d", "-o", USER, "-g", USER, "-m", "0700", into].map(str::to_owned))
         {
-            return fail("serve", format!("{PLACE} not made {USER}'s: {why}"), say);
+            return fail("serve", format!("{into} not made {USER}'s: {why}"), say);
         }
         let file = match InstallerFile::write(kit.installer, kit.installer_sha256, say) {
             Ok(file) => file,
@@ -1855,7 +1893,7 @@ fn steps(
                 kit.commit,
             ];
             let started = std::time::Instant::now();
-            if let Err(why) = run(&as_lampos(&argv)) {
+            if let Err(why) = run(&lampos(&argv)) {
                 drop(file);
                 let error = if install::timed_out(&why) {
                     "timeout"
@@ -1870,14 +1908,14 @@ fn steps(
             ));
         }
         drop(file);
-        if fs::metadata(on(root, HERMES)).is_err() {
+        if fs::metadata(on(root, &under(into, HERMES))).is_err() {
             return fail(
                 "installer",
                 format!("no hermes at {HERMES} after its installer"),
                 say,
             );
         }
-        let have = head(root);
+        let have = head_in(root, into);
         if have.as_deref() != Some(kit.commit) {
             let why = format!(
                 "its checkout is at {}, not the pinned {}",
@@ -1886,8 +1924,45 @@ fn steps(
             );
             return fail("version", why, say);
         }
+        if staging {
+            // Verified where it was built, while the gateway still serves:
+            // its config set and its first run, under the same bind mount.
+            for (key, value) in CONFIG {
+                if let Err(why) = run(&lampos(&[HERMES, "config", "set", key, value])) {
+                    return fail(
+                        "config",
+                        format!("Hermes's {key} not set to {value}: {why}"),
+                        say,
+                    );
+                }
+            }
+            match run(&lampos(&[HERMES, "--version"])) {
+                Ok(said) => say(&format!(
+                    "Hermes {VERSION} staged in {STAGE} and verified: {}",
+                    said.lines().next().unwrap_or("").trim()
+                )),
+                Err(why) => {
+                    return fail(
+                        "installer",
+                        format!("the staged Hermes does not run: {why}"),
+                        say,
+                    );
+                }
+            }
+            // Only now the gateway's stop, and the swap: the gap.
+            if let Err(why) = cut.stop(run, say) {
+                return fail("serve", why, say);
+            }
+            if let Err(why) = cutover::swap_in(root, say) {
+                return fail("serve", why, say);
+            }
+            cut.kept = false;
+            cut.swapping = true;
+            cut.moved = true;
+        }
     }
-    for (key, value) in CONFIG {
+    let configured = staging;
+    for (key, value) in CONFIG.iter().filter(|_| !configured) {
         if let Err(why) = run(&as_lampos(&[HERMES, "config", "set", key, value])) {
             return fail(
                 "config",
@@ -1896,12 +1971,13 @@ fn steps(
             );
         }
     }
-    match run(&as_lampos(&[HERMES, "--version"])) {
-        Ok(said) => say(&format!(
+    match (!staging).then(|| run(&as_lampos(&[HERMES, "--version"]))) {
+        None => {}
+        Some(Ok(said)) => say(&format!(
             "Hermes runs: {}",
             said.lines().next().unwrap_or("").trim()
         )),
-        Err(why) => {
+        Some(Err(why)) => {
             return fail(
                 "installer",
                 format!("the new Hermes does not run: {why}"),
@@ -1912,6 +1988,8 @@ fn steps(
     if let Err(why) = write_entry_points(root, shown) {
         return fail("entry", why, say);
     }
+    // The gateway back before the old Hermes is removed, which takes long.
+    cut.resume(root, records, run, say);
     remove_aside(root, say);
     if !pinned_there {
         // lamp-tasks merges Hermes's settings (its forwarder, its skills) at
@@ -1946,6 +2024,53 @@ pub(crate) fn gid_of(run: &mut Runner, user: &str) -> Result<String, String> {
         return Err(format!("id -g {user} gave no group id"));
     }
     Ok(gid)
+}
+
+/// `path`, one of [`PLACE`]'s, as it is in `place` instead.
+fn under(place: &str, path: &str) -> String {
+    path.replacen(PLACE, place, 1)
+}
+
+/// `argv` run with [`STAGE`] bind-mounted on [`PLACE`] in a mount
+/// namespace of its own (as root, before `runuser`): what it writes under
+/// [`PLACE`] lands in [`STAGE`], every absolute path in it naming
+/// [`PLACE`], where it runs once renamed there. Nothing outside sees the
+/// mount.
+fn in_stage(argv: Vec<String>) -> Vec<String> {
+    let mut staged: Vec<String> = [
+        "unshare",
+        "--mount",
+        "--propagation",
+        "private",
+        "--",
+        "sh",
+        "-c",
+        "mount --bind \"$1\" \"$2\" && shift 2 && exec \"$@\"",
+        "stage",
+        STAGE,
+        PLACE,
+    ]
+    .map(str::to_owned)
+    .into();
+    staged.extend(argv);
+    staged
+}
+
+/// [`STAGE`] (or a leftover [`ASIDE`]) taken out, a link as a link.
+fn clear(root: &Path, path: &str, say: &mut dyn FnMut(&str)) {
+    let at = on(root, path);
+    let Ok(meta) = fs::symlink_metadata(&at) else {
+        return;
+    };
+    let removed = if meta.is_dir() {
+        fs::remove_dir_all(&at)
+    } else {
+        fs::remove_file(&at)
+    };
+    match removed {
+        Ok(()) => say(&format!("{path} removed")),
+        Err(error) => say(&format!("{path} not removed: {error}")),
+    }
 }
 
 /// The owner's uid of `path` under `root`, not followed through a link.

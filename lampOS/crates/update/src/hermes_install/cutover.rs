@@ -1,13 +1,18 @@
 //! Hermes's gateway around a swap of [`PLACE`] (#9007's class; OpenClaw's
 //! is `openclaw_install/cutover.rs`, #9008): the gateway runs Hermes from
-//! [`PLACE`], so a pin bump that moves or removes that folder
-//! ([`set_aside`]) stops a running gateway first, and starts it again once
-//! the install is over, whether it succeeded or not. A gateway that was not
-//! running is never started here: the keeper (`hermes_gateway::gateway_on`,
-//! driven by `gateway_wanted` in lamp-update.service) stays the only one
-//! that starts an idle Hermes's gateway. A running gateway is the selected
-//! one, so no selection is read here. Nothing to move (Hermes at the pin
-//! already, or nothing there) runs nothing on the gateway.
+//! [`PLACE`]. A pin bump over a Hermes folder installs the new Hermes into
+//! [`STAGE`] beside it, under a private bind mount of [`STAGE`] on
+//! [`PLACE`] (so every absolute path uv and the installer write, shebangs
+//! and `pyvenv.cfg` included, names [`PLACE`]), and verifies it there while
+//! the gateway still serves. Only then is a running gateway stopped, the
+//! two folders swapped by rename ([`swap_in`]) and the gateway started
+//! again, before the old Hermes is removed. A staging failure stops
+//! nothing. A gateway that was not running is never started here: the
+//! keeper (`hermes_gateway::gateway_on`, driven by `gateway_wanted` in
+//! lamp-update.service) stays the only one that starts an idle Hermes's
+//! gateway. A running gateway is the selected one, so no selection is read
+//! here. Nothing to move (Hermes at the pin already, or nothing there)
+//! runs nothing on the gateway.
 
 use super::*;
 use crate::hermes_gateway::{self, UNIT};
@@ -19,8 +24,13 @@ pub(super) struct Cut {
     stopped: bool,
     /// [`set_aside`] was called: [`PLACE`] may not be the Hermes that ran.
     pub(super) swapping: bool,
-    /// [`set_aside`] moved [`PLACE`] whole to [`ASIDE`].
+    /// [`set_aside`] or [`swap_in`] moved [`PLACE`] whole to [`ASIDE`].
     pub(super) moved: bool,
+    /// The Hermes that was in [`PLACE`] is there still, untouched (a
+    /// staging failure, or a swap undone): its entry points stay.
+    pub(super) kept: bool,
+    /// The gateway was started again already ([`Cut::resume`]).
+    resumed: bool,
 }
 
 impl Cut {
@@ -44,12 +54,29 @@ impl Cut {
         Ok(())
     }
 
+    /// Right after the new Hermes's entry points are written: a gateway
+    /// stopped for the swap started again now, before the old Hermes is
+    /// removed (which can take a while), so the gap is the swap's alone.
+    pub(super) fn resume(
+        &mut self,
+        root: &Path,
+        records: &Path,
+        run: &mut Runner,
+        say: &mut dyn FnMut(&str),
+    ) {
+        if self.stopped && !self.resumed {
+            self.resumed = true;
+            start(root, records, run, say);
+        }
+    }
+
     /// Once the install is over: after a failure that moved the Hermes the
     /// stopped gateway ran aside, it is put back in [`PLACE`] (with no
     /// gateway stopped, a failure keeps it aside, as before); then a
     /// gateway stopped for the swap is started again when a Hermes is there
     /// to run (the new one, the one put back, or the one never touched),
-    /// else said left stopped. Whether the old Hermes was put back is
+    /// else said left stopped, unless [`Cut::resume`] started it already.
+    /// Whether the old Hermes is in [`PLACE`] (put back, or never moved) is
     /// returned: its entry points stay with it.
     pub(super) fn finish(
         &self,
@@ -60,8 +87,9 @@ impl Cut {
         say: &mut dyn FnMut(&str),
     ) -> bool {
         let back = failed && self.stopped && self.moved && put_back(root, say);
-        if !self.stopped {
-            return back;
+        let kept = back || (failed && self.kept);
+        if !self.stopped || self.resumed {
+            return kept;
         }
         if failed && self.swapping && !back {
             say(&format!(
@@ -70,8 +98,31 @@ impl Cut {
         } else {
             start(root, records, run, say);
         }
-        back
+        kept
     }
+}
+
+/// The staged Hermes swapped in, the gateway down: [`PLACE`] renamed to
+/// [`ASIDE`] and [`STAGE`] to [`PLACE`], two renames in `/var/lib` (one
+/// file system). The second refused, the first is undone, so [`PLACE`]
+/// holds the Hermes that ran. Whether the swap was made is said.
+pub(super) fn swap_in(root: &Path, say: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let (place, aside, stage) = (on(root, PLACE), on(root, ASIDE), on(root, STAGE));
+    fs::rename(&place, &aside).map_err(|error| format!("{PLACE} not moved aside: {error}"))?;
+    if let Err(error) = fs::rename(&stage, &place) {
+        let undone = fs::rename(&aside, &place);
+        return Err(format!(
+            "{STAGE} not moved to {PLACE}: {error}; the Hermes that ran {}",
+            match undone {
+                Ok(()) => "put back".to_owned(),
+                Err(error) => format!("not put back: {error}"),
+            }
+        ));
+    }
+    say(&format!(
+        "{PLACE} swapped for the Hermes staged in {STAGE}: the one before moved aside to {ASIDE}"
+    ));
+    Ok(())
 }
 
 /// Whether the gateway runs as systemd says it: `active`, `activating`,
