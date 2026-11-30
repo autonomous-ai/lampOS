@@ -1,0 +1,2 @@
+quiet: blocks 3096, lost 0; RMS -46.122281 dB, peak -13.310522 dB, LUFS -31.0
+sweep-pink: blocks 3186, lost 0; RMS -62.363286 dB, peak -30.230910 dB, LUFS -58.5
