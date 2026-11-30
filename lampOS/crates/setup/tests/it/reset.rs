@@ -4566,6 +4566,37 @@ fn a_log_that_cannot_be_emptied_is_said_and_the_rest_are_emptied() {
     assert!(!copy.join("syslog.1").exists());
 }
 
+/// Reviewer-four's P2 on #8671: a live log hard-linked to a file outside
+/// the reset's root is never truncated, since its inode is that file's too:
+/// it is refused, said with its path and counted as failed, best effort, and
+/// the other logs are still emptied.
+#[test]
+fn a_hard_linked_live_log_is_refused_and_its_other_name_kept() {
+    let fixture = Root::new();
+    let root = fixture.path("lamp");
+    let canary = fixture.path("canary.log");
+    fs::write(&canary, b"someone else's lines").unwrap();
+    let live = root.join("var/log");
+    fs::create_dir_all(&live).unwrap();
+    fs::hard_link(&canary, live.join("syslog")).unwrap();
+    fs::write(live.join("user.log"), b"synthetic words").unwrap();
+    let mut said = Vec::new();
+    let done = reset::forget_logs_saying(&root, &mut |line| said.push(line.to_owned())).unwrap();
+    assert_eq!(fs::read(&canary).unwrap(), b"someone else's lines");
+    assert_eq!(done.failed, 1, "{said:?}");
+    assert_eq!(done.emptied, 1, "{said:?}");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with(&format!(
+            "reset: a log could not be emptied: {}: ",
+            live.join("syslog").display()
+        )),
+        "{said:?}"
+    );
+    assert!(!said[0].contains("someone"), "{said:?}");
+    assert_eq!(fs::read(live.join("user.log")).unwrap(), b"");
+}
+
 /// #8671's ARM64 run: the program's reset finds the logs and the engines'
 /// homes under [`reset::ROOT_ENV`], the test's root, never the host's own.
 #[test]
