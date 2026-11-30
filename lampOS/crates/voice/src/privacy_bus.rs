@@ -3211,6 +3211,15 @@ pub(crate) mod tests {
             // Controls' own pace, not a wait for the worker.
             thread::sleep(Duration::from_millis(5));
         }
+        // A worker sends its fault before it returns: a ride stopped on one
+        // waits for the return before reading its end, polling every 1 ms
+        // and giving up at 2 s, a bound of this test alone (#8466).
+        if ridden.fault().is_some() {
+            let until = std::time::Instant::now() + Duration::from_secs(2);
+            while !worker.is_finished() && std::time::Instant::now() < until {
+                thread::sleep(Duration::from_millis(1));
+            }
+        }
         ridden.running_at_end = ridden.refused_send.is_none() && !worker.is_finished();
         let _ = voice.control.send(Control::Stop);
         let (ended, worker_held_us) = worker.join().unwrap();
