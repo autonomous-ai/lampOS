@@ -131,7 +131,7 @@ pub(crate) const TOUCH_DONE: &str = "(Say only this, nothing before or after it:
 /// "Who you are"'s step note to the model with the walk v2 (the owner, 30
 /// Nov): it leads the answers in the conversation, and the step ends only
 /// on its evidence (a face saved, its `setup_step`, a declined name).
-pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, then one line that reads it back and asks to remember their face together, never a separate read-back turn: \"John, can I remember your face? Then I'll know it's you. It stays on this lamp.\" One yes covers both: call remember_my_face with that name at once, never before this line is asked. A correction (\"No, it's Jon\") gets the same one line with the new name. A no to the face keeps the name only and ends the step. Never ask for the name again once given. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
+pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, then one line that reads it back and asks to remember their face together, never a separate read-back turn: \"John, can I remember your face? Then I'll know it's you. It stays on this lamp.\" Ask, never announce: say nothing about remembering, saving or learning their face before their yes (never \"Let me remember your face\"), and no second way of asking it in the same line. One yes covers both: call remember_my_face with that name at once, never before this line is asked. A correction (\"No, it's Jon\") gets the same one line with the new name. A no to the face keeps the name only and ends the step. Never ask for the name again once given. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
 /// The face question (#8871), asked in place of `skill::FACE_ASK`: a
 /// question the worker's setup save still takes a yes to
 /// (`known_faces::asks_for_the_face`). No word in it may turn the question
@@ -549,9 +549,14 @@ pub(crate) fn read_back(name: &str, _does: &str, _language: Option<Language>) ->
 const MOST_NAME_WORDS: usize = 3;
 
 const DONE_OPENING: &str = "(Say only this, nothing before or after it: \"All set! ";
-const STORE: &str = "Thanks for your patience. Find more skills in the Store, in the app.";
+/// The owner (30 Nov, run 10): the closing said too little. It says what
+/// the person can do now: call Lamp, pet Lamp's head, the skill just made,
+/// and the Store; about forty words with "All set, <name>!".
+const STORE: &str = "Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your new skill is on, and there are lots more in the Store, in the app.";
+/// The same closing when no skill was made (two refused makes, #8871).
+const STORE_NOT_MADE: &str = "Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Find lots more skills in the Store, in the app.";
 #[cfg(test)]
-const DONE_STORE: &str = "(Say only this, nothing before or after it: \"All set! Thanks for your patience. Find more skills in the Store, in the app.\")";
+const DONE_STORE: &str = "(Say only this, nothing before or after it: \"All set! Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your new skill is on, and there are lots more in the Store, in the app.\")";
 
 /// The most characters of a name the done line says (#8871: the name only
 /// if it is short to say), one word.
@@ -565,35 +570,58 @@ pub(super) fn short_name(name: &str) -> bool {
         && !name.contains(char::is_whitespace)
 }
 
-/// The Store sentence in `language`.
-fn store_sentence(language: Option<Language>) -> &'static str {
-    match language {
-        None => STORE,
-        Some(Language::Vietnamese) => {
-            "Cảm ơn bạn đã kiên nhẫn. Mở app để tìm thêm kỹ năng trong Store nhé."
+/// The closing's rest in `language`, with the made skill or without.
+fn store_sentence(language: Option<Language>, made: bool) -> &'static str {
+    match (language, made) {
+        (None, true) => STORE,
+        (None, false) => STORE_NOT_MADE,
+        (Some(Language::Vietnamese), true) => {
+            "Cảm ơn bạn đã kiên nhẫn. Giờ chỉ cần nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì, hoặc xoa đầu mình để chào. Kỹ năng mới đã bật, và còn nhiều nữa trong Store, trong app."
         }
-        Some(Language::Japanese) => {
-            "お付き合いありがとうございました。アプリのStoreで、もっとスキルを見つけてください。"
+        (Some(Language::Vietnamese), false) => {
+            "Cảm ơn bạn đã kiên nhẫn. Giờ chỉ cần nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì, hoặc xoa đầu mình để chào. Mở app để tìm thêm nhiều kỹ năng trong Store nhé."
         }
-        Some(Language::Chinese) => "谢谢你的耐心。在 App 的 Store 里找更多技能吧。",
-        Some(Language::Korean) => "기다려 줘서 고마워요. 앱의 Store에서 스킬을 더 찾아보세요.",
-        Some(Language::French) => {
-            "Merci de votre patience. Trouvez d'autres compétences dans le Store, dans l'app."
+        (Some(Language::Japanese), true) => {
+            "お付き合いありがとうございました。「Hey Lamp」と呼んで何でも聞いてね。頭をなでればあいさつになります。新しいスキルはもう動いています。アプリのStoreにもっとあります。"
+        }
+        (Some(Language::Japanese), false) => {
+            "お付き合いありがとうございました。「Hey Lamp」と呼んで何でも聞いてね。頭をなでればあいさつになります。アプリのStoreで、もっとスキルを見つけてください。"
+        }
+        (Some(Language::Chinese), true) => {
+            "谢谢你的耐心。现在说 'Hey Lamp' 就能问我任何事，摸摸我的头就是打招呼。新技能已经开启，App 的 Store 里还有更多。"
+        }
+        (Some(Language::Chinese), false) => {
+            "谢谢你的耐心。现在说 'Hey Lamp' 就能问我任何事，摸摸我的头就是打招呼。在 App 的 Store 里找更多技能吧。"
+        }
+        (Some(Language::Korean), true) => {
+            "기다려 줘서 고마워요. 이제 'Hey Lamp'라고 부르고 뭐든 물어보세요. 머리를 쓰다듬으면 인사예요. 새 스킬은 켜져 있고, 앱의 Store에 더 많아요."
+        }
+        (Some(Language::Korean), false) => {
+            "기다려 줘서 고마워요. 이제 'Hey Lamp'라고 부르고 뭐든 물어보세요. 머리를 쓰다듬으면 인사예요. 앱의 Store에서 스킬을 더 찾아보세요."
+        }
+        (Some(Language::French), true) => {
+            "Merci de votre patience. Dites juste 'Hey Lamp' et demandez-moi ce que vous voulez, ou caressez ma tête pour dire bonjour. Votre nouvelle compétence est active, et il y en a plein d'autres dans le Store, dans l'app."
+        }
+        (Some(Language::French), false) => {
+            "Merci de votre patience. Dites juste 'Hey Lamp' et demandez-moi ce que vous voulez, ou caressez ma tête pour dire bonjour. Trouvez plein d'autres compétences dans le Store, dans l'app."
         }
     }
 }
 
-/// The walk's done line (#8871): "All set! Thanks for your patience. Find
-/// more skills in the Store, in the app.", kept in English, the name put
-/// in when it is said and short (`in_language::with_name`).
-pub(crate) fn done_line() -> String {
-    format!("{DONE_OPENING}{STORE}\")")
+/// The walk's done line (#8871): "All set! " and the closing above, kept
+/// in English, the name put in when it is said and short
+/// (`in_language::with_name`); `made` when step 7 made a skill.
+pub(crate) fn done_line(made: bool) -> String {
+    format!("{DONE_OPENING}{}\")", store_sentence(None, made))
 }
 
 /// The English done line's rest (`rest`, after "All set! "), said in
 /// `language`: none for words no done line says.
 pub(super) fn done_rest_in(rest: &str, language: Language) -> Option<String> {
-    (rest == STORE).then(|| store_sentence(Some(language)).to_owned())
+    [true, false]
+        .into_iter()
+        .find(|made| rest == store_sentence(None, *made))
+        .map(|made| store_sentence(Some(language), made).to_owned())
 }
 
 /// "All set!" in `language`, with the name when the walk knows it.
@@ -808,6 +836,12 @@ pub struct StateLines {
     /// the turn going on only confirms ([`JUST_DONE_NOTE`]).
     #[serde(default)]
     pub just_done: bool,
+    /// The face save's short ack in the walk's language (run 10 on
+    /// lamp-9adf, [`after_its_step`]): said once in place of a reply that
+    /// asks a closed step again, or before the first words after a save
+    /// whose own answer was cut.
+    #[serde(default)]
+    pub saved_ack: String,
 }
 
 /// The model's note on every chat turn while the walk is under way (the
@@ -1114,7 +1148,140 @@ pub(crate) fn state_lines(
         waits: false,
         paused: false,
         talk: talk_lines(step, left, language),
+        saved_ack: saved_ack(language).to_owned(),
     }
+}
+
+/// The face save's ack (run 10 on lamp-9adf: the save's answer was cut by
+/// a stray sound, and the next reply asked for the face again).
+const SAVED_ACK: &str = "Got it, I'll know you now.";
+
+fn saved_ack(language: Option<Language>) -> &'static str {
+    match language {
+        None => SAVED_ACK,
+        Some(Language::Vietnamese) => "Rồi, giờ mình nhận ra bạn rồi.",
+        Some(Language::Japanese) => "わかりました、もう覚えましたよ。",
+        Some(Language::Chinese) => "好的，我记住你了。",
+        Some(Language::Korean) => "알겠어요, 이제 기억할게요.",
+        Some(Language::French) => "C'est noté, je vous reconnaîtrai maintenant.",
+    }
+}
+
+/// A face `remember_my_face` saved while the walk is under way, its ack
+/// not said yet: owed until a piece is said after it (the save's own
+/// answer, else the next reply's).
+#[cfg(not(test))]
+static ACK_OWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+thread_local! {
+    static ACK_OWED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn set_ack_owed(owed: bool) {
+    #[cfg(not(test))]
+    ACK_OWED.store(owed, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    ACK_OWED.set(owed);
+}
+
+fn ack_owed() -> bool {
+    #[cfg(not(test))]
+    return ACK_OWED.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    ACK_OWED.get()
+}
+
+/// A face was saved by `remember_my_face` with the switch on: its ack is
+/// owed until some words are said after it.
+pub(crate) fn face_saved_now() {
+    if on() {
+        set_ack_owed(true);
+    }
+}
+
+/// What is said for a model reply's piece `text` while the walk is under
+/// way (run 10 on lamp-9adf, 30 Nov: a stray "Three, three." cut the
+/// face save's answer, and the reply to it said "Step 3 of 7: John, good
+/// to meet you. Should I remember your face?" after step 3 had closed):
+/// - a piece that names an earlier step's number than the walk's, or asks
+///   for the face once "who you are" is behind: `Some(None)`, dropped
+///   with the rest of its reply, or `Some(Some(ack))`, the save's ack in
+///   its place when it is owed;
+/// - else, with the ack owed just after a step closed, `None` but the ack
+///   said first is the caller's ([`ack_first`]).
+pub(crate) fn after_its_step(text: &str) -> Option<Option<String>> {
+    if !on() {
+        return None;
+    }
+    let lines = state()?;
+    if lines.paused {
+        return None;
+    }
+    let lower = text.to_lowercase();
+    let place = |words: &str| -> Option<usize> {
+        let lower = words.to_lowercase();
+        let (_, _, said) = step_number_at(&lower)?;
+        said.split_whitespace().nth(1)?.parse().ok()
+    };
+    let now = super::own_words(&lines.which).and_then(place);
+    let said = (lower.len() == text.len()).then(|| place(text)).flatten();
+    let earlier = matches!((said, now), (Some(said), Some(now)) if said < now);
+    let face_again = asks_face(&lower)
+        && ['?', '？'].iter().any(|mark| text.contains(*mark))
+        && lines.step != Step::WhoYouAre.name();
+    if !earlier && !face_again {
+        return None;
+    }
+    let ack = (ack_owed() && !lines.saved_ack.is_empty()).then(|| lines.saved_ack.clone());
+    if ack.is_some() {
+        set_ack_owed(false);
+    }
+    Some(ack)
+}
+
+/// Whether `text`, a model reply's piece, announces a face save before the
+/// person's yes, while the walk asks "who you are" (run 10 on lamp-9adf:
+/// "Good to meet you, John. Let me remember your face. Can I remember your
+/// face, John?"): such a piece is not said, the question is.
+pub(crate) fn face_announced(text: &str) -> bool {
+    if !on() || text.contains('?') {
+        return false;
+    }
+    let Some(lines) = state() else {
+        return false;
+    };
+    if lines.paused || lines.step != Step::WhoYouAre.name() {
+        return false;
+    }
+    let lower = text.to_lowercase();
+    [
+        "let me remember your face",
+        "i'll remember your face",
+        "i will remember your face",
+        "let me save your face",
+        "let me learn your face",
+    ]
+    .iter()
+    .any(|announce| lower.contains(announce))
+}
+
+/// The save's ack said before `text` when it is owed and the step just
+/// closed ([`StateLines::just_done`]); any piece said clears it.
+pub(crate) fn ack_first(text: &str) -> String {
+    if !ack_owed() {
+        return text.to_owned();
+    }
+    set_ack_owed(false);
+    let Some(lines) = state().filter(|lines| lines.just_done && !lines.saved_ack.is_empty()) else {
+        return text.to_owned();
+    };
+    let ack = &lines.saved_ack;
+    let lower = text.to_lowercase();
+    // The save's own answer acks it itself.
+    if lower.contains("know you") || lower.contains("remember you") || lower.contains("got it") {
+        return text.to_owned();
+    }
+    format!("{ack} {text}")
 }
 
 impl StateLines {
@@ -2191,27 +2358,36 @@ mod tests {
 
     #[test]
     fn the_done_line_is_short_with_a_short_name_only() {
-        assert_eq!(done_line(), DONE_STORE);
+        assert_eq!(done_line(true), DONE_STORE);
         assert_eq!(
-            super::super::in_language::with_name(&done_line(), Some("Mia")),
-            "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Find more skills in the Store, in the app.\")"
+            super::super::in_language::with_name(&done_line(true), Some("Mia")),
+            "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your new skill is on, and there are lots more in the Store, in the app.\")"
         );
         for long in ["Maximiliana", "Anna Maria"] {
             assert_eq!(
-                super::super::in_language::with_name(&done_line(), Some(long)),
+                super::super::in_language::with_name(&done_line(true), Some(long)),
                 DONE_STORE
             );
         }
-        for language in [
-            Language::Vietnamese,
-            Language::Japanese,
-            Language::Chinese,
-            Language::Korean,
-            Language::French,
-        ] {
-            let said = done_rest_in(STORE, language).unwrap();
-            assert_ne!(said, STORE);
-            assert!(!said.contains('"'), "{said}");
+        // No skill made: the closing never says one is on.
+        assert!(!done_line(false).contains("new skill"));
+        assert!(done_line(false).contains("Store"));
+        for made in [true, false] {
+            // About forty words with "All set, <name>!" (the owner, 30 Nov).
+            let words = store_sentence(None, made).split_whitespace().count();
+            assert!((25..=38).contains(&words), "{words}");
+            for language in [
+                Language::Vietnamese,
+                Language::Japanese,
+                Language::Chinese,
+                Language::Korean,
+                Language::French,
+            ] {
+                let said = done_rest_in(store_sentence(None, made), language).unwrap();
+                assert_ne!(said, store_sentence(None, made));
+                assert!(!said.contains('"'), "{said}");
+                assert_eq!(said, store_sentence(Some(language), made));
+            }
         }
     }
 
@@ -2512,6 +2688,92 @@ mod tests {
         set_state(Some(lines));
         set_on_for_test(false);
         assert_eq!(steer_note(), None, "switch off");
+        set_state(None);
+    }
+
+    /// Run 10 on lamp-9adf (30 Nov): the face was saved and "who you are"
+    /// closed; a stray sound's reply then said "Step 3 of 7: John, good to
+    /// meet you. Should I remember your face?" under step 4. A reply that
+    /// asks a closed step is not said: the save's ack once in its place.
+    #[test]
+    fn a_reply_asking_a_closed_step_is_dropped_with_the_saves_ack_once() {
+        set_on_for_test(true);
+        set_ack_owed(false);
+        let mut touch = state_lines(Step::Touch, 4, 7, None);
+        touch.just_done = true;
+        set_state(Some(touch.clone()));
+        face_saved_now();
+        assert_eq!(
+            after_its_step("Step 3 of 7: John \u{2014} good to meet you."),
+            Some(Some(SAVED_ACK.to_owned()))
+        );
+        // Owed once only: a second stale reply is dropped with nothing.
+        assert_eq!(
+            after_its_step("Should I remember your face, so I know it's you from now on?"),
+            Some(None)
+        );
+        // The walk's own step, and words of no step, are said.
+        assert_eq!(after_its_step("Step 4 of 7: pet my head."), None);
+        assert_eq!(after_its_step("Nice, that's a lovely name."), None);
+        // In "who you are" the face question is the step's own.
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        assert_eq!(
+            after_its_step("John, can I remember your face? It stays on this lamp."),
+            None
+        );
+        set_on_for_test(false);
+        set_state(Some(touch));
+        assert_eq!(after_its_step("Step 3 of 7: John."), None, "switch off");
+        set_state(None);
+    }
+
+    /// Run 10: the save's own answer was cut with no words played; the
+    /// first words after it carry the ack, once, while the step just closed.
+    #[test]
+    fn a_save_whose_answer_was_cut_is_acked_before_the_next_words() {
+        set_on_for_test(true);
+        set_ack_owed(false);
+        let mut touch = state_lines(Step::Touch, 4, 7, None);
+        touch.just_done = true;
+        set_state(Some(touch.clone()));
+        face_saved_now();
+        assert_eq!(
+            ack_first("It's sunny today."),
+            format!("{SAVED_ACK} It's sunny today.")
+        );
+        assert_eq!(ack_first("Anything else?"), "Anything else?");
+        // The save's own answer acks it itself.
+        face_saved_now();
+        assert_eq!(ack_first("Got it, John!"), "Got it, John!");
+        assert_eq!(ack_first("Then more."), "Then more.");
+        // Not after the next step is asked.
+        touch.just_done = false;
+        set_state(Some(touch));
+        face_saved_now();
+        assert_eq!(ack_first("Hello."), "Hello.");
+        set_on_for_test(false);
+        set_state(None);
+    }
+
+    /// Run 10: "Good to meet you, John. Let me remember your face. Can I
+    /// remember your face, John?" The face is asked, never announced
+    /// before the yes; the note says so too.
+    #[test]
+    fn the_face_is_asked_never_announced_before_the_yes() {
+        assert!(WHO_STEP_NOTE.contains("Ask, never announce"));
+        assert!(WHO_STEP_NOTE.contains("Let me remember your face"));
+        set_on_for_test(true);
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        assert!(face_announced("Let me remember your face."));
+        assert!(face_announced(
+            "Good to meet you, John. I'll remember your face."
+        ));
+        assert!(!face_announced("Can I remember your face, John?"));
+        assert!(!face_announced("Good to meet you, John."));
+        // Once the step is closed, "I'll remember your face" is the save's.
+        set_state(Some(state_lines(Step::Touch, 4, 7, None)));
+        assert!(!face_announced("Got it, I'll remember your face."));
+        set_on_for_test(false);
         set_state(None);
     }
 

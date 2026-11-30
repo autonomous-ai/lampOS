@@ -19706,6 +19706,7 @@ async fn answer(
         choice_held: None,
         heard_line: heard.then(|| said.clone()),
         claimed_stop: crate::seen_yes::ClaimWatch::default(),
+        after_its_step: false,
     };
     let began = Instant::now();
     // The bounds below are on the runtime's clock, which a test can step.
@@ -25454,6 +25455,10 @@ struct Queue<'a> {
     /// runs: nothing is watched (the Reviewer-lead's must-fix 2 on #8674).
     heard_line: Option<String>,
     claimed_stop: crate::seen_yes::ClaimWatch,
+    /// The reply asked a setup step the walk had closed while it was asked
+    /// (run 10 on lamp-9adf, [`crate::onboarding::walk_v2::after_its_step`]):
+    /// the rest of its pieces are not said.
+    after_its_step: bool,
 }
 impl Drop for Queue<'_> {
     /// The reply's end: its last piece judged for a claimed stop, and its
@@ -25509,6 +25514,38 @@ impl Queue<'_> {
         }
         let text =
             crate::onboarding::model_words(text, &self.line, crate::onboarding::under_way_now());
+        if self.after_its_step {
+            return Ok(());
+        }
+        // A step closed while this reply was asked: never its ask again,
+        // the face save's ack in its place when owed (run 10 on lamp-9adf).
+        let text = match crate::onboarding::walk_v2::after_its_step(&text) {
+            Some(instead) => {
+                self.after_its_step = true;
+                eprintln!(
+                    "lamp-voice second: request {}: its answer asks a setup step already closed: {}",
+                    self.request,
+                    if instead.is_some() {
+                        "the face save's ack said instead"
+                    } else {
+                        "not said"
+                    }
+                );
+                match instead {
+                    Some(ack) => ack,
+                    None => return Ok(()),
+                }
+            }
+            None => crate::onboarding::walk_v2::ack_first(&text),
+        };
+        // The face is asked, never announced before the yes (run 10).
+        if crate::onboarding::walk_v2::face_announced(&text) {
+            eprintln!(
+                "lamp-voice second: request {}: a face save announced before the yes: not said",
+                self.request
+            );
+            return Ok(());
+        }
         // With tags (`LAMP_SECOND_SPEECH_TAGS`), the voice is given `spoken`
         // and everything else the lamp's words, which carry none.
         let (spoken, text) = match &mut self.tags {

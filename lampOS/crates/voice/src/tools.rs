@@ -3029,6 +3029,7 @@ fn run_call_with_scope(
                 && told.0["ok"] == true
                 && let Some(file) = onboarding
             {
+                crate::onboarding::walk_v2::face_saved_now();
                 // The name the eyes kept (Fourth on #4290), else the one asked.
                 crate::onboarding::face_saved(
                     file,

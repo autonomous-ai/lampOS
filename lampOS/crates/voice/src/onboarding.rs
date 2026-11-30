@@ -5370,7 +5370,13 @@ impl Onboarding {
             // Kept without a name: the name is the one known when it is said.
             // The walk Lamp leads by voice says what it learned (#8871).
             self.closing = Some(if self.walk_v2 {
-                walk_v2::done_line()
+                let made = (step == Step::MakeSkill && outcome == Outcome::Done)
+                    || self
+                        .desired
+                        .steps
+                        .get(Step::MakeSkill.name())
+                        .is_some_and(|kept| kept.outcome == Outcome::Done);
+                walk_v2::done_line(made)
             } else {
                 self.preferences_done().to_owned()
             });
@@ -16136,7 +16142,7 @@ mod tests {
             notes,
             [
                 "(Say only this, nothing before or after it: \"I made stand up hourly. Change it any time in the app.\")",
-                "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Find more skills in the Store, in the app.\")",
+                "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your new skill is on, and there are lots more in the Store, in the app.\")",
             ],
             "{notes:?}"
         );

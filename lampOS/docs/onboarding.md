@@ -1061,7 +1061,21 @@ switch off, nothing below changes anything.
   merged line was taken as the read-back's only). A model turn after the
   name whose played words ask no face (the name said back alone, or the
   merged line cut before its question: run 9 played 4 of its 20 words)
-  gets the one merged line from the safety net. On a lamp
+  gets the one merged line from the safety net. The face is asked, never
+  announced before the yes: a piece of a model reply such as "Let me
+  remember your face." while "who you are" waits is not said
+  (`walk_v2::face_announced`, run 10 on lamp-9adf: "Good to meet you,
+  John. Let me remember your face. Can I remember your face, John?").
+  Once a step has closed, nothing asks it again: a model reply asked
+  before the close (run 10: a stray "Three, three." cut the save's answer,
+  and its reply said "Step 3 of 7: John, good to meet you. Should I
+  remember your face?" under step 4) is dropped at its first piece that
+  names an earlier step's number or asks the face after "who you are"
+  (`walk_v2::after_its_step`). A face saved by `remember_my_face` owes one
+  short ack, "Got it, I'll know you now." (`StateLines::saved_ack`, in the
+  walk's language): said in place of such a dropped reply, or before the
+  first words after the save while the next step is not yet asked, when
+  the save's own answer was cut with nothing said. On a lamp
   that keeps faces (and not `LAMP_FACE_NO_ASK`) the face must be asked: the
   model's `setup_step` done of "who you are" is not taken while no face is
   saved (`onboarding_report_refused` with `why` `no_face_saved`; run 7: a
@@ -1203,8 +1217,13 @@ Another voice than the
   Vietnamese ones) is answered with that line as it is, no chat asked, the
   step's ask inside it. The model is never told the steps (#5499). Not on
   the Live route.
-- **The done line.** "All set, <Name>! Thanks for your patience. Find
-  more skills in the Store, in the app." (`walk_v2::done_line`); the name only when it is short to say
+- **The done line.** "All set, <Name>! Thanks for your patience. Now
+  just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your
+  new skill is on, and there are lots more in the Store, in the app."
+  (`walk_v2::done_line`, the owner on 30 Nov: the closing said too little;
+  about forty words, in all five walk languages). With no skill made (two
+  refused makes) its last sentence is "Find lots more skills in the Store,
+  in the app." The name only when it is short to say
   (one word, at most 10 letters, `walk_v2::short_name`), otherwise "All
   set! ...".
 - **For the app.** The heartbeat's `walk_steps` names the walk's steps after
