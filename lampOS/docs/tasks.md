@@ -6782,7 +6782,9 @@ With the switch on and a session built:
   starting a fresh conversation"). A reset that fails or times out sends
   nothing in that pass: the turn waits 1 s (`BUSY_RETRY`) and the rotation is
   tried again; for a rotation each failure counts as one of the turn's 4 sends.
-  The gateway not up waits as a send does.
+  So a reset that gives up at 60 s, then three busy answers, ends the turn
+  `failed` about 63 s after the rotation began. The gateway not up waits as a
+  send does.
 - **The gateway busy.** Two of the gateway's answers while a reset runs mean
   "try again", not a broken session: `UNAVAILABLE ... another lifecycle
   mutation in progress; try again`, and `INVALID_REQUEST
