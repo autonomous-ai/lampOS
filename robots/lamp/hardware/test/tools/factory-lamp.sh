@@ -31,6 +31,8 @@
 # runs. Environment: LAMP_PASS (required), STEPS (steps.sh from lamp-voice),
 # STEPS_SHA (its sha256, insisted on), PROMPTS (from make-prompts.sh),
 # STATE (default ~/.factory-lamp), RESET=yes (selftest), GAZE, NUDGE_TARGET.
+# $STATE/device-tests.key (0600, from the team, never committed): each run
+# sends its record to the Device Tests API (device-tests.sh).
 #
 # JUMP=IP: the Mac's Wi-Fi stays on its internet and a bench OrangePi wired to
 # the Mac (at IP, same LAMP_PASS) joins each lamp's hotspot with its own
@@ -110,14 +112,18 @@ EOF
 }
 # The kit: steps.sh (as steps.sh, checked by hash there), the tools, the prompts.
 kit() {
-  local stage want; stage=$(mktemp -d); cp "$STEPS" "$stage/steps.sh"
+  local stage want key=(); stage=$(mktemp -d); cp "$STEPS" "$stage/steps.sh"
+  # The Device Tests API key, from the Mac only, to the lamp's /run (gone at boot).
+  [[ -s $STATE/device-tests.key ]] && { cp "$STATE/device-tests.key" "$stage/device-tests.key"; chmod 0600 "$stage/device-tests.key"; key=("$stage/device-tests.key"); }
   want=$(shasum -a 256 "$STEPS" | cut -c1-64)
   put "$stage/steps.sh" "$HERE/factory-run.sh" "$HERE/factory-voice.py" "$HERE/head-nudge.py" \
-      "$HERE/input-check.py" "$HERE/ring-check.py" "$HERE/servo-calibrate.py" "$HERE/servo-stress.py" "$PROMPTS"/factory_*.wav >/dev/null || { rm -rf "$stage"; return 1; }
+      "$HERE/input-check.py" "$HERE/ring-check.py" "$HERE/servo-calibrate.py" "$HERE/servo-stress.py" "$HERE/device-tests.sh" "$PROMPTS"/factory_*.wav \
+      ${key[@]+"${key[@]}"} >/dev/null || { rm -rf "$stage"; return 1; }
   rm -rf "$stage"
   lamp "mkdir -p /var/lib/lamp-test/prompts && mv /tmp/factory_*.wav /var/lib/lamp-test/prompts/ &&
-        mv /tmp/steps.sh /tmp/factory-run.sh /tmp/factory-voice.py /tmp/head-nudge.py /tmp/input-check.py /tmp/ring-check.py /tmp/servo-calibrate.py /tmp/servo-stress.py /home/orangepi/ &&
-        chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh &&
+        mv /tmp/steps.sh /tmp/factory-run.sh /tmp/factory-voice.py /tmp/head-nudge.py /tmp/input-check.py /tmp/ring-check.py /tmp/servo-calibrate.py /tmp/servo-stress.py /tmp/device-tests.sh /home/orangepi/ &&
+        chmod 0755 /home/orangepi/steps.sh /home/orangepi/factory-run.sh /home/orangepi/device-tests.sh &&
+        { [ ! -e /tmp/device-tests.key ] || { mkdir -p -m 0700 /run/lamp-test && mv /tmp/device-tests.key /run/lamp-test/ && chown root:root /run/lamp-test/device-tests.key && chmod 0600 /run/lamp-test/device-tests.key; }; } &&
         sha256sum /home/orangepi/steps.sh | grep -q ^$want" >/dev/null
 }
 hotspot() {  # join lamp-ID's hotspot; HOST and KH for it
