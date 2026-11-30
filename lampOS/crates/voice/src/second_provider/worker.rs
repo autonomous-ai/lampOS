@@ -1920,6 +1920,18 @@ pub(crate) const SIMPLE_GOING_ON: &str =
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
     "begun within 15 s of \"Hey Lamp\" (LAMP_SIMPLE_CALL)";
 
+/// Why a line is let out with `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: the first
+/// line with words begun within 15 s of a call lamp-name heard that no line
+/// took ([`heard_call_question`]).
+pub(crate) const SIMPLE_HEARD_CALL: &str = "lamp-name heard \"Hey Lamp\" just before it, with no line of its own: the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)";
+
+/// How far from its line's end a hearing past that line's start may begin
+/// and still be a call that ends the line (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
+/// [`heard_call_question`]): as long as "Hey Lamp" may take at a line's
+/// start ([`crate::attention::HEY_AT_THE_START_US`]). A name further from
+/// the end is said inside a sentence and calls nothing.
+const CALL_ENDS_ITS_LINE_US: u64 = crate::attention::HEY_AT_THE_START_US;
+
 /// The note for a spoken line: [`BY_NAME_NOTE`] when it called the lamp by
 /// name, else [`DECLINE_NOTE`].
 pub(crate) fn call_note(by_name: bool) -> &'static str {
@@ -5911,6 +5923,18 @@ pub fn serve(
                     .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
             }));
         }
+        // A call heard that no line took: the line after it is its question
+        // (`LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`, only with `LAMP_SIMPLE_CALL`).
+        if std::env::var(crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT)
+            .is_ok_and(|value| value == "on")
+        {
+            eprintln!(
+                "lamp-voice second: a call lamp-name heard that no line took (no line of its own, or the last words of a line) makes the first line with words begun within 15 s after it its question; only with LAMP_SIMPLE_CALL (LAMP_HEARD_CALL_TAKES_NEXT_LINE)"
+            );
+            if let Ok(mut heeding) = heeding.lock() {
+                heeding.taking_the_line_after_a_heard_call();
+            }
+        }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
         // product owner's rule of 26 Nov 2026).
         if std::env::var(crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT)
@@ -9240,6 +9264,17 @@ pub(crate) struct Heeding {
     /// line's verdict put beside the policy's decision on it, with the
     /// simple call only.
     policy_ask: Option<crate::policy_ask::PolicyAsk>,
+    /// `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`
+    /// ([`Self::taking_the_line_after_a_heard_call`]), only with
+    /// `simple_call`.
+    heard_call_takes_next: bool,
+    /// With it, where lamp-name's newest hearing that no line took began,
+    /// by this process's clock, kept for the line after it
+    /// ([`heard_call_question`]).
+    call_heard_us: Option<u64>,
+    /// With it, the line being judged and where the call it is the question
+    /// of began, for the one rule's verdict.
+    heard_call_for: Option<(u64, u64)>,
     /// `LAMP_TWO_FACES_HELD=on` ([`Self::holding_two_faces`]): the eyes'
     /// last looks, so two faces make the room busy only when they stay.
     faces_held: Option<Arc<Mutex<FacesHeld>>>,
@@ -10051,6 +10086,78 @@ fn follows_up(
 /// noises after a call the lamp never answered were carried and answered).
 pub(crate) const CALL_CARRIES_FOR: Duration = Duration::from_secs(15);
 
+/// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`
+/// ([`Heeding::taking_the_line_after_a_heard_call`]): for a line over
+/// `began_us..=ended_us` with the words `heard`, and the hearings of the
+/// name read for it (`names`: when each began, by this process's clock, and
+/// its score), where the call it is the question of began, if any.
+/// `call_heard` keeps, from line to line, where the newest call no line took
+/// began.
+///
+/// Such a call is a hearing that counts for no line's start: begun more than
+/// [`crate::attention::NAME_BEFORE_US`] before this line or after its end
+/// (heard with no line of its own: on lamp-dbda the turn detector opened
+/// none for a short "Hey Lamp."), or past this line's start
+/// ([`crate::attention::HEY_AT_THE_START_US`]) and within
+/// [`CALL_ENDS_ITS_LINE_US`] of its end ("How many months are in a year? Hi
+/// Lamp."), unless the words have "OK Lamp" there ([`ok_lamp_last`]). A name
+/// said further from a line's end is inside a sentence and calls nothing,
+/// and a hearing at a line's start is that line's own call, the one rule's.
+///
+/// The line is the question of the newest such call begun before it, within
+/// [`CALL_CARRIES_FOR`], when it is the first line with words since: no line
+/// came between the call and it. A line with words begun after the call
+/// spends it, taken or not; a sound with no words does not.
+fn heard_call_question(
+    call_heard: &mut Option<u64>,
+    (began_us, ended_us): (u64, u64),
+    heard: &str,
+    names: &[(u64, f32)],
+) -> Option<u64> {
+    let newer = |kept: Option<u64>, at: u64| Some(kept.map_or(at, |before| before.max(at)));
+    let mut for_the_next = None;
+    for &(at, _) in names {
+        if at.saturating_add(crate::attention::NAME_BEFORE_US) < began_us {
+            *call_heard = newer(*call_heard, at);
+        } else if at > ended_us
+            || (at > began_us.saturating_add(crate::attention::HEY_AT_THE_START_US)
+                && at.saturating_add(CALL_ENDS_ITS_LINE_US) >= ended_us
+                && !ok_lamp_last(heard))
+        {
+            for_the_next = newer(for_the_next, at);
+        }
+    }
+    let words = heard.chars().any(char::is_alphanumeric);
+    let carries_us = u64::try_from(CALL_CARRIES_FOR.as_micros()).unwrap_or(u64::MAX);
+    let question = call_heard.filter(|at| words && *at < began_us && began_us - *at <= carries_us);
+    if words && call_heard.is_some_and(|at| at < began_us) {
+        *call_heard = None;
+    }
+    if let Some(at) = for_the_next {
+        *call_heard = newer(*call_heard, at);
+    }
+    question
+}
+
+/// Whether the last word of `heard` written for the lamp's name has "ok" or
+/// "okay" before it: "OK Lamp" there is no call (the product owner, 30 Nov
+/// 2026), so a hearing ending such a line makes no question of the next.
+fn ok_lamp_last(heard: &str) -> bool {
+    let words: Vec<&str> = heard
+        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .filter(|word| !word.is_empty())
+        .collect();
+    words
+        .iter()
+        .rposition(|word| crate::attention::written_for_the_name(word))
+        .and_then(|name| name.checked_sub(1))
+        .is_some_and(|before| {
+            ["ok", "okay"]
+                .iter()
+                .any(|ok| words[before].eq_ignore_ascii_case(ok))
+        })
+}
+
 /// With `LAMP_REMARK_ABOUT_IT`, the longest after the end of the lamp's own
 /// last words that lines held in its conversation keep it going on
 /// (`Heeding::held_in_conversation_us`), however many are held: twice the
@@ -10538,6 +10645,9 @@ impl Heeding {
             name_or_follow_up: false,
             simple_call: false,
             policy_ask: None,
+            heard_call_takes_next: false,
+            call_heard_us: None,
+            heard_call_for: None,
             faces_held: None,
             name_stays: false,
             from_start: false,
@@ -11023,6 +11133,17 @@ impl Heeding {
     pub(crate) fn beside_the_policy(&mut self, root: &Path) -> bool {
         self.policy_ask = crate::policy_ask::PolicyAsk::on(root).ok();
         self.policy_ask.is_some()
+    }
+
+    /// `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`, with [`Self::taking_simple_calls`]:
+    /// a call lamp-name heard that no line took makes the first line with
+    /// words begun within [`CALL_CARRIES_FOR`] after it that call's question,
+    /// where the one rule would hold it ([`heard_call_question`]). A short
+    /// "Hey Lamp." may open no turn of its own, or end a line that began with
+    /// someone else's words; the one rule's own carry (`after_the_call`)
+    /// starts only from a call a line was let out by.
+    pub(crate) fn taking_the_line_after_a_heard_call(&mut self) {
+        self.heard_call_takes_next = true;
     }
 
     /// With [`Self::taking_simple_calls`], the verdict on a line begun at
@@ -13763,6 +13884,19 @@ impl Heeding {
         let near_at_the_name = signs.near
             && near_at_a_hearing(self.levels.as_ref(), &signs.names, (began_us, ended_us));
         attention.set_near_at_the_name(near_at_the_name);
+        // `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: whether this line is the
+        // question of a call lamp-name heard that no line took, and the call
+        // its own last words make for the line after it.
+        self.heard_call_for = None;
+        if self.simple_call && self.heard_call_takes_next {
+            self.heard_call_for = heard_call_question(
+                &mut self.call_heard_us,
+                (began_us, ended_us),
+                heard,
+                &signs.names,
+            )
+            .map(|call_us| (request, call_us));
+        }
         for (at_us, score) in signs.names {
             attention.name_heard_scored(at_us, score);
         }
@@ -14592,6 +14726,19 @@ impl Heeding {
                 seen.began_us,
                 &seen.heard,
             );
+            // `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: a line the one rule holds,
+            // the first with words begun within 15 s of a call lamp-name
+            // heard that no line took, is that call's question.
+            let mut own = own;
+            if let Some((_, call_us)) = self.heard_call_for.take().filter(|(of, _)| *of == request)
+                && own == crate::attention::Verdict::Hold(crate::second_provider::SIMPLE_HELD)
+            {
+                eprintln!(
+                    "lamp-voice second: request {request}: begun {} ms after a call lamp-name heard that no line took, the first line with words since: the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)",
+                    seen.began_us.saturating_sub(call_us) / 1_000
+                );
+                own = crate::attention::Verdict::Play(SIMPLE_HEARD_CALL);
+            }
             // `LAMP_VOICE_ASK_POLICY` (#9152 step 4): the verdict is put
             // beside the policy's own decision on the same line, in the
             // journal, whenever that comes. Never waited for, never changed.
