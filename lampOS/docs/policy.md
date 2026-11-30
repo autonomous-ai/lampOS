@@ -64,7 +64,7 @@ owner's rules for this part:
 | `--act attention` | "Is this said to the lamp?" is published with `shadow: false`, for the voice to hold the lamp's actions by ([below](#acting-on-the-lamps-actions---act-attention-800)) | shadow |
 | `--rules` | The progress and hello questions, and with `--gate` the moment question, obey what the people at the lamp asked about it speaking first (`memory/rules`, [above](#a-persons-rules-about-speaking-first-813)). Needs `--progress` or `--hello` | not listened to |
 | `--gate` | Also answer a skill that asks (`skills/ask`) whether the lamp may say hello, tell news or start something itself ([below](#hello-on-arrival-say-hello-now-752)). Needs `--hello` and `--act hello` | not listened to |
-| `--gate-by-rule` | Every skill's ask (and add-on say) is decided by the rules alone, with no model asked (the core loop, #9152, [below](#the-core-loops-goals-and-nudge-budget-9152)): never while anyone talks to the lamp; with the lamp's local time known, nothing the lamp would start itself inside the person's quiet hours or a focus window (`goals/state`), a reminder they set aside; a nudge (`unprompted`, every skill and add-on counted) past the budget, 1 an hour and 6 a day unless `goals/set` changes it; the kept rules with `--rules`; then the rule. Needs `--gate` | the model is asked, and no goals or budget hold |
+| `--gate-by-rule` | Every skill's ask (and add-on say) is decided by the rules alone, with no model asked (the core loop, #9152, [below](#the-core-loops-goals-and-nudge-budget-9152)): never while anyone talks to the lamp; with the lamp's local time known, nothing the lamp would start itself inside the person's quiet hours or a focus window (`goals/state`), a greeting included and a reminder they set aside; a nudge (`unprompted`, every skill and add-on counted) past the budget, 1 an hour and 6 a day unless `goals/set` changes it; the kept rules with `--rules`; then the rule. Needs `--gate` | the model is asked; no goals are read, kept, published or obeyed, and no nudge is counted |
 | `--addons` | Also answer an add-on's say past its judge (`addon/ask`, [addons.md](addons.md), #2530 part 2) by the moment question ([below](#hello-on-arrival-say-hello-now-752)), `about` `addon`. Needs `--gate` | not listened to |
 | `--act addon` | An add-on's say decisions act (`shadow` false). Needs `--addons` | shadow |
 
@@ -1255,7 +1255,8 @@ policy the one chooser for everything the lamp starts itself. The skills already
 propose on `skills/ask` and wait for the decision that names their ask
 (`LAMP_SKILLS_ASK=policy`, [skills.md](skills.md)). With `--gate-by-rule` the
 moment question decides those asks by rules, in milliseconds, with no model asked.
-It reads the person's goals and keeps a budget of nudges.
+It reads the person's goals and keeps a budget of nudges, and the hello question
+holds a greeting by the same goals.
 
 - **Goals** (`lamp_msgs::Goals` on `goals/state`, latest) are the quiet hours, the
   focus windows and the nudge budget. They are kept in `goals.json` in `--log-dir`,
@@ -1265,10 +1266,14 @@ It reads the person's goals and keeps a budget of nudges.
   asked on `goals/set` (`lamp_msgs::GoalSet`: `set` or `clear` of `quiet_hours`,
   `focus` or `nudge_budget`, by `person`, `app` or `agent`); one that fails its
   check, or cannot be written, is refused (`a goals/set was refused`) and the goals
-  stay. Each change is a journal line with counts only: `goals kept by=person
-  focus=1 quiet_hours=false nudges=1/h 6/day`. Subscribed and published with
-  `--gate` only.
-- **The holds**, in this order, each a `wait` with its guard on the decision's line:
+  stay. Who set them last is one of those or `default`, never free text: a saved
+  file with anything else is not used. Each change is a journal line with counts
+  only: `goals kept by=person focus=1 quiet_hours=false nudges=1/h 6/day`. Between
+  changes the `goals/state` source is kept alive on the bus, so it is never taken
+  for gone while the policy runs. Subscribed, published, read and written with
+  `--gate-by-rule` only.
+- **The holds** of a skill's ask (`news`, `unprompted`, `reminder`) or an add-on's
+  say, in this order, each a `wait` with its guard on the decision's line:
   1. `talking`: someone is talking to the lamp, as before;
   2. none for a `reminder` the person set: the reminder is said, whatever the goals
      (the person asked for it at that time);
@@ -1280,13 +1285,25 @@ It reads the person's goals and keeps a budget of nudges.
   5. `kept_rule`: with `--rules`, as before.
 
   Then the rule ([`fallback`](../crates/policy/src/moment.rs)) decides. A nudge
-  spends the budget only when it is said (`say_now`), so one held while someone
-  talked and said after the pause counts once.
-- **The counts:** `held_goal` and `held_budget` beside `held_talking` and
-  `held_rule` in the moment question's totals.
+  spends the budget only when it is said for real (`say_now`, not shadow), so one
+  held while someone talked and said after the pause counts once, and an add-on's
+  say decided in shadow (without `--act addon`) spends nothing. Only the nudges
+  said in the last day are remembered, at most 255 (the largest budget a day).
+- **A greeting** (a skill's `hello`, such as welcome-back) is the lamp's own
+  initiative too: after the hello question's own holds (`talking`,
+  `greeted_recently`, `greeted_person`), the quiet hours and focus windows hold it,
+  `goal`, before `kept_rule`. A greeting is not a nudge: it spends no budget.
+- **The counts:** `moment_held_goal`, `moment_held_budget` and `hello_held_goal` in
+  the diagnostics, with `--gate-by-rule` only.
 
-Without `--gate-by-rule` nothing here changes how a skill's ask is decided: the goals
-are still kept and published with `--gate`, and nothing holds by them.
+Without `--gate-by-rule` nothing here starts: no goals file is read or written, nothing listens on `goals/set` or publishes on `goals/state`, nothing holds
+by a goal or the budget, and no nudge is counted. Tests:
+`crates/policy/tests/it/hello.rs`, `the_goals_start_only_with_gate_by_rule`;
+`crates/policy/src/moment.rs`, `a_shadow_add_on_never_spends_the_live_nudge_budget`
+and `the_budgets_history_is_kept_only_by_rule_and_bounded_by_count`;
+`crates/policy/src/hello.rs`, `a_focus_window_holds_a_real_welcome_back_as_it_holds_a_nudge`;
+`crates/policy/src/goals.rs`, `between_changes_the_goals_source_stays_alive_on_the_bus`
+and `a_saved_file_with_words_in_set_by_is_not_used`.
 
 ## Another model, asked the same questions again (#871)
 
