@@ -1,8 +1,8 @@
 tick	rec	ask	gw	oc	oneshot	head	old	health
 1	installed	no	active	inactive	inactive	keep	no	200
 2	installing	yes	active	inactive	activating	keep	no	200
-3	installing	yes	inactive	inactive	activating	none	yes	000
-4	installing	yes	inactive	active	activating	none	yes	000
-5	installed	yes	inactive	inactive	activating	pin	no	000
+3	installing	yes	active	active	activating	keep	no	200
+4	installing	yes	active	inactive	activating	pin	yes	200
+5	installed	yes	active	inactive	activating	pin	no	200
 6	installed	no	active	inactive	inactive	pin	no	200
 7	installed	no	active	inactive	inactive	pin	no	200
