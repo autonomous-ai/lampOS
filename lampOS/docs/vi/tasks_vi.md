@@ -416,6 +416,20 @@ Test: `a_sign_in_starts_only_on_the_persons_ask_or_yes_to_the_offer`,
 "đừng đăng nhập" bị từ chối như mọi dòng khác),
 `a_vietnamese_owners_ask_code_again_and_yes_are_never_refused`.
 
+**Câu hỏi đăng nhập được kể.** Voice gửi `sign_in_asked` với `id` của lần
+đăng nhập và số request của lượt đã nói câu hỏi, khi lượt đó được nghe
+trọn. Chỉ riêng khoảng trống khi phát không chặn điều đó (#8700): một lượt
+được nghe hết (mọi từ đã phát, không ai giành lượt, mic được cho phép) và
+phần lớn đã phát (lời của nó ít nhất `MOSTLY_PLAYED_PERCENT` của những gì
+loa đã ghi, như bằng chứng của lời nhắc, #5258) thì câu hỏi tính là đã nghe,
+vì một lần thiếu dữ liệu 10-50 ms ở đầu luồng ElevenLabs đã khiến cả ba lần
+kể là "not heard whole (audio_written_with_playback_gaps_unscored)" trên
+lamp-ee17 và lần đăng nhập không bao giờ trả lời được. Chỉ câu hỏi đăng nhập
+(`sign-in-<id>-asking`) được tính như vậy; tin khác trong lượt đó vẫn là
+chưa nghe trọn, và journal ghi `the sign-in's question played through N
+gap(s), its words H of W frames written: heard (#8700)`. Test:
+`coordinator::tests::a_sign_in_question_heard_through_a_short_gap_is_heard`.
+
 ### Giữ trong bộ nhớ của người dùng (bản ghi liên kết, lát 3, `LAMP_SERVICE_RECORDS_TASKS`, bật trong sản phẩm)
 
 Bật trong sản phẩm từ 20/11 (`lamp-voice.service`), theo quy tắc của chủ

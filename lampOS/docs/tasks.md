@@ -3245,8 +3245,19 @@ credential of its own.
   answer, so a stranger who heard the code gains nothing.
 - **The question told.** The voice sends `sign_in_asked` with the
   sign-in's `id` and the number of the request whose turn said the question,
-  once that turn was heard whole. A question cut off, refused or never said
-  opens nothing; the first telling counts, except that one in a lower
+  once that turn was heard whole. Gaps in its playback alone don't stop it
+  (#8700): a turn heard through (every word played, nobody's turn over it,
+  the mic allowed) and mostly played (its words at least
+  `MOSTLY_PLAYED_PERCENT` of what the speaker wrote, as a reminder's proof,
+  #5258) counts the question heard, since a 10-50 ms underrun at the start
+  of an ElevenLabs stream left all three tellings "not heard whole
+  (audio_written_with_playback_gaps_unscored)" on lamp-ee17 and the sign-in
+  could never be answered. Only the sign-in's question
+  (`sign-in-<id>-asking`) is taken so; other news on that turn still goes
+  as not heard whole, and the journal says `the sign-in's question played
+  through N gap(s), its words H of W frames written: heard (#8700)`
+  (`coordinator::tests::a_sign_in_question_heard_through_a_short_gap_is_heard`).
+  A question cut off, refused or never said opens nothing; the first telling counts, except that one in a lower
   request is a restarted voice's, whose numbers began again, and replaces
   it. The voice's news runs in its
   coordinator and its tools in a worker, two processes: this state is kept
