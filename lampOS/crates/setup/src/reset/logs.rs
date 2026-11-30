@@ -294,9 +294,25 @@ impl Walk<'_> {
     }
 }
 
+/// `name` in `dir` emptied in place. The file opened is checked before it is
+/// cut (Reviewer-four's P2 on #8671): one that is not a regular file, or
+/// whose inode has another name (a hard link, which may be outside the
+/// reset's root), is refused, never truncated. Opened without blocking, so a
+/// FIFO put there after the folder was read never holds the reset.
 fn truncate(dir: &OwnedFd, name: &CString) -> io::Result<()> {
-    let flags = OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NOCTTY;
+    let flags =
+        OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK;
     let file = rustix::fs::openat(dir, name.as_c_str(), flags, Mode::empty())?;
+    let stat = rustix::fs::fstat(&file)?;
+    if rustix::fs::FileType::from_raw_mode(stat.st_mode) != rustix::fs::FileType::RegularFile {
+        return Err(io::Error::other("not a regular file, refused"));
+    }
+    if stat.st_nlink > 1 {
+        return Err(io::Error::other(format!(
+            "{} links to its inode, refused",
+            stat.st_nlink
+        )));
+    }
     rustix::fs::ftruncate(&file, 0)?;
     rustix::fs::fsync(&file)?;
     Ok(())
