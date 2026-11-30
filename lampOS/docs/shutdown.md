@@ -103,12 +103,13 @@ root) is the only privileged part that runs, so it is the one that listens.
 
 ## The button held
 
-The primary button (the one whose short press is Stop and whose 2 s hold is
+The primary button (the one whose short press is Stop, or wakes a muted or
+sleeping lamp as a head tap does (#9036, controls.md), and whose 2 s hold is
 the mute), released by hold time (HAL-5.7):
 
 | Held, then released | `LAMP_SHUTDOWN` off | `LAMP_SHUTDOWN=on` |
 |---|---|---|
-| under 2 s | Stop | Stop |
+| under 2 s | Stop; on a muted or sleeping lamp, a wake | Stop; on a muted or sleeping lamp, a wake |
 | 2 s to under 5 s | software mute | software mute |
 | 5 s to 15 s | software mute | **turn off**: no mute; one `lamp/shutdown_request` from `button` |
 | over 15 s | software mute | nothing (cancelled, V1's 5 to 10 s window, widened) |

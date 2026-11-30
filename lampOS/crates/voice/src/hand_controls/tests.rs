@@ -4314,3 +4314,224 @@ fn a_close_after_the_wait_ended_still_asks_sleep() {
     owner.quiescent_at(START + 1_004_000).unwrap();
     assert!(owner.muted() && owner.asleep_by_choice());
 }
+
+/// Controls' states every 100 ms from `from_us` through `to_us`, from
+/// `sequence`, each carrying `event` as retained, so no gap fences a later
+/// press (#9036). The next sequence.
+fn heartbeats(
+    owner: &mut HandControls,
+    sender: &SyncSender<Queued>,
+    mut sequence: u64,
+    from_us: u64,
+    to_us: u64,
+    event: Option<ControlGesture>,
+) -> u64 {
+    let mut at = from_us;
+    while at <= to_us {
+        observe(owner, sender, state(sequence, at, event.clone()), at);
+        sequence += 1;
+        at += 100_000;
+    }
+    sequence
+}
+
+/// The privacy switch as Controls reads it at `at_us`, closed or open.
+fn switch(at_us: u64, closed: bool) -> lamp_msgs::PrivacySwitch {
+    lamp_msgs::PrivacySwitch {
+        stamp: ClockStamp {
+            clock_id: CLOCK.into(),
+            at_us,
+            sequence: 1,
+        },
+        reader_session_id: SESSION.into(),
+        muted: Some(closed),
+        fault: None,
+    }
+}
+
+/// A fixture muted by the button's 2 to 5 s hold at 4 s, saved, with
+/// Controls' states through 5 s: the next sequence.
+fn muted_by_a_hold(directory: &Directory) -> (HandControls, SyncSender<Queued>, u64) {
+    let (mut owner, sender) = fixture(options(true, Some(&directory.file())));
+    let mute = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+    let seen = observe(
+        &mut owner,
+        &sender,
+        state(1, 4_000_000, Some(mute.clone())),
+        4_000_000,
+    );
+    assert!(seen.muted && !seen.asleep);
+    owner.persist_muted().unwrap();
+    let next = heartbeats(&mut owner, &sender, 2, 4_100_000, 5_000_000, Some(mute));
+    (owner, sender, next)
+}
+
+/// #9036 (the first builder's 08:50): a short press on a lamp the button's
+/// hold muted wakes it as a head tap wakes a sleep: the clear is saved
+/// before the latch opens, and the next conversation says its "hm?".
+#[test]
+fn a_short_press_wakes_a_lamp_a_hold_muted() {
+    let directory = Directory::new();
+    let (mut owner, sender, next) = muted_by_a_hold(&directory);
+    let press = gesture(ControlIntent::Stop, 2, 5_050_000);
+    send(
+        &owner,
+        &sender,
+        Input::State(Box::new(state(next, 5_050_000, Some(press)))),
+    );
+    let (allowed, seen) = owner
+        .quiescent_observation_with_clock(|| 5_050_000)
+        .unwrap();
+    assert!(allowed && !seen.muted);
+    let saved = MuteRecord::load(&directory.file(), CLOCK, 5_050_000).unwrap();
+    assert!(!saved.muted);
+    assert_eq!(owner.take_woken(5_050_001), Some(5_050_000), "its hm?");
+}
+
+/// #9036: a short press wakes a sleep asked aloud ("go to sleep"), as a
+/// head tap does.
+#[test]
+fn a_short_press_wakes_a_sleep_asked_aloud() {
+    let directory = Directory::new();
+    let (mut owner, sender) = fixture(head_options(Some(&directory)));
+    owner.ask_sleep();
+    let slept = owner.poll_at(2_000_000).unwrap();
+    assert!(slept.muted && slept.asleep);
+    owner.persist_muted().unwrap();
+    let next = heartbeats(&mut owner, &sender, 1, 2_100_000, 3_000_000, None);
+    let press = gesture(ControlIntent::Stop, 1, 3_050_000);
+    send(
+        &owner,
+        &sender,
+        Input::State(Box::new(state(next, 3_050_000, Some(press)))),
+    );
+    let (allowed, seen) = owner
+        .quiescent_observation_with_clock(|| 3_050_000)
+        .unwrap();
+    assert!(allowed && !seen.muted && !seen.asleep);
+    assert!(
+        !MuteRecord::load(&directory.file(), CLOCK, 3_050_000)
+            .unwrap()
+            .muted
+    );
+    assert_eq!(owner.take_woken(3_050_001), Some(3_050_000));
+}
+
+/// #9036: on a listening lamp a short press stays Stop and asks no wake.
+#[test]
+fn a_short_press_on_a_listening_lamp_is_stop() {
+    let directory = Directory::new();
+    let (mut owner, sender) = fixture(options(true, Some(&directory.file())));
+    let next = heartbeats(&mut owner, &sender, 1, START, START + 500_000, None);
+    let press = gesture(ControlIntent::Stop, 1, START + 550_000);
+    let seen = observe(
+        &mut owner,
+        &sender,
+        state(next, START + 550_000, Some(press)),
+        START + 550_000,
+    );
+    assert!(seen.stop && !seen.muted);
+    assert!(!owner.receiver.clear_pending());
+}
+
+/// #9036: with the privacy switch read closed a press opens nothing: the
+/// software mute stays, nothing is pending, and nothing is saved. With the
+/// switch open the next press wakes it.
+#[test]
+fn a_short_press_with_the_privacy_switch_closed_opens_nothing() {
+    let directory = Directory::new();
+    let (mut owner, sender, next) = muted_by_a_hold(&directory);
+    let press = gesture(ControlIntent::Stop, 2, 5_050_000);
+    let mut closed = state(next, 5_050_000, Some(press.clone()));
+    closed.privacy = Some(switch(5_050_000, true));
+    closed.check().unwrap();
+    send(&owner, &sender, Input::State(Box::new(closed)));
+    let (allowed, seen) = owner
+        .quiescent_observation_with_clock(|| 5_050_000)
+        .unwrap();
+    assert!(!allowed && seen.muted);
+    assert!(!owner.receiver.clear_pending());
+    assert!(
+        MuteRecord::load(&directory.file(), CLOCK, 5_050_000)
+            .unwrap()
+            .muted
+    );
+    let next = heartbeats(&mut owner, &sender, next + 1, 5_150_000, 5_500_000, Some(press));
+    let again = gesture(ControlIntent::Stop, 3, 5_550_000);
+    let mut open = state(next, 5_550_000, Some(again));
+    open.privacy = Some(switch(5_550_000, false));
+    open.check().unwrap();
+    send(&owner, &sender, Input::State(Box::new(open)));
+    let (allowed, seen) = owner
+        .quiescent_observation_with_clock(|| 5_550_000)
+        .unwrap();
+    assert!(allowed && !seen.muted);
+}
+
+/// #9036: a hold that mutes a listening lamp in a conversation asks the
+/// mute's line once: the record is muted at once, the conversation's end
+/// waits for the line, and the mute is said once it has played. A hold on a
+/// lamp already muted asks none, and neither does a poll the conversation
+/// did not say it may speak in, or a line nobody answers.
+#[test]
+fn a_holds_mute_says_its_line_once_and_mutes_when_it_has_played() {
+    let directory = Directory::new();
+    let (mut owner, sender) = fixture(options(false, Some(&directory.file())));
+    owner.set_sleep_line(true);
+    let mute = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+    owner.may_say_mute_line();
+    let asked = observe(
+        &mut owner,
+        &sender,
+        state(1, 4_000_000, Some(mute)),
+        4_000_000,
+    );
+    assert!(asked.mute_line && !asked.muted);
+    assert!(owner.receiver.mute_record().muted, "the record at once");
+    owner.mute_line_said(true, 4_000_000);
+    owner.sleep_cue_sounding(4_100_000);
+    owner.may_say_mute_line();
+    let sounding = owner.poll_at(4_100_000).unwrap();
+    assert!(!sounding.muted && !sounding.mute_line);
+    owner.may_say_mute_line();
+    let landed = owner.poll_at(6_600_000).unwrap();
+    assert!(landed.muted && landed.mute_changed && !landed.mute_line);
+    owner.persist_muted().unwrap();
+    let again = gesture(ControlIntent::SoftwareMute, 2, 7_000_000);
+    owner.may_say_mute_line();
+    let seen = observe(
+        &mut owner,
+        &sender,
+        state(2, 7_000_000, Some(again)),
+        7_000_000,
+    );
+    assert!(seen.muted && !seen.mute_line, "once per mute");
+
+    // A poll the conversation did not open (a start, the muted wait).
+    let other = Directory::new();
+    let (mut quiet, sender) = fixture(options(false, Some(&other.file())));
+    quiet.set_sleep_line(true);
+    let mute = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+    let seen = observe(
+        &mut quiet,
+        &sender,
+        state(1, 4_000_000, Some(mute)),
+        4_000_000,
+    );
+    assert!(seen.muted && !seen.mute_line);
+
+    // Asked and never answered: given up at the next poll, muted.
+    let third = Directory::new();
+    let (mut unanswered, sender) = fixture(options(false, Some(&third.file())));
+    unanswered.set_sleep_line(true);
+    unanswered.may_say_mute_line();
+    let mute = gesture(ControlIntent::SoftwareMute, 1, 4_000_000);
+    let seen = observe(
+        &mut unanswered,
+        &sender,
+        state(1, 4_000_000, Some(mute)),
+        4_000_000,
+    );
+    assert!(seen.mute_line && !seen.muted);
+    assert!(unanswered.poll_at(4_010_000).unwrap().muted);
+}
