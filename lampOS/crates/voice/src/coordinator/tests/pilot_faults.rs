@@ -2510,6 +2510,56 @@ fn a_block_skipped_inside_one_epoch_under_the_lamps_own_sound_is_a_gap_with_the_
     assert!(gaps[0]["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
 }
 
+/// Reviewer-four's P2 on #9098 (#9069): a block skipped while a question
+/// is being asked, admitted and streaming. Speech on blocks 40-90, the skip
+/// at 60, a mute planned at 250, duplex. Off, the broken continuity ends the
+/// voice as before. With `LAMP_VOICE_STALL_KEEPS_VOICE=on` the inferred gap
+/// cuts the question as a gap does, withdrawn before any frame after the
+/// hole reaches the detector or admission, and the voice runs on to the
+/// planned mute (it used to end on "activity contradicts admission state").
+fn a_block_skipped_while_a_question_streams() -> Script {
+    Script {
+        speech: 40..90,
+        actions: vec![
+            (When::Block(60), Act::CaptureSkip(1)),
+            (When::Block(250), Act::Mute),
+        ],
+        turn_taking: TurnTaking::Duplex,
+        ..Script::question(Answer::Complete(12))
+    }
+}
+
+#[test]
+fn a_block_skipped_while_a_question_streams_ends_the_voice_with_the_switch_off() {
+    let _one = one_session();
+    let off = run_stall_keeps_voice(false, a_block_skipped_while_a_question_streams());
+    assert!(off_broke_continuity(&off), "off: {:?}", off.result);
+}
+
+#[test]
+fn a_block_skipped_while_a_question_streams_withdraws_it_and_keeps_the_voice_with_the_switch() {
+    let _one = one_session();
+    let run = run_stall_keeps_voice(true, a_block_skipped_while_a_question_streams());
+    run.assert_invariants();
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    let skipped_at = run.fired_at(Act::CaptureSkip(1));
+    // The question was a candidate before the hole: it was being asked.
+    let candidates = run.events("input_candidate");
+    assert!(
+        candidates
+            .first()
+            .is_some_and(|candidate| candidate["at_us"].as_u64().unwrap() < skipped_at),
+        "{candidates:?}"
+    );
+    assert_eq!(run.seen.starts.len(), 1, "exactly one question admitted");
+    let gaps = run.events("capture_gap");
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert!(gaps[0]["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
+    // Withdrawn or resolved, never left open.
+    let turn = run.seen.starts[0];
+    assert!(run.outcomes().contains_key(&turn), "{:?}", run.outcomes());
+}
+
 /// R3 (#9069), lamp-c0a4's frames at 11:50:52-53 on 30 Nov, as the voice saw
 /// them: a held turn (the hand's hold) whose capture closed and reopened
 /// under a new epoch counting from 1, its first frames before the clock
