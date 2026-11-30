@@ -3444,9 +3444,10 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   `plugins.allow` and `plugins.load.paths` only while web search is on
   (`openclaw_config::WEB_POLICY`, `openclaw_web_policy.js`). Its
   `before_tool_call` hook blocks an `exec` whose command reaches a URL of a
-  search, news or price host (or a search page or feed), with a reason that
-  sends the agent to `web_search`, then `web_fetch`, so it answers current
-  facts with `web_search` (on lamp-ee17, 29 Nov, OpenClaw answered a news
+  listed search, news or price host (or a search page or feed), with a
+  reason that sends the agent to `web_search`, then `web_fetch`. It steers,
+  not refuses: an unlisted host, or a script with the URL inside it, still
+  runs; it moves the agent to answer current facts with `web_search` (on lamp-ee17, 29 Nov, OpenClaw answered a news
   question with about 30 `exec` steps and no `web_search` call). OpenClaw
   has no `exec` deny list or tool description override, so a plugin hook is
   the one way to block it. With search off, it is taken out of both lists
@@ -6810,7 +6811,9 @@ With the switch on and a session built:
   a turn's start stays as the backstop. A busy, timed-out or not-ready one
   waits out the 1 s pause (`BUSY_RETRY`) and is looked at again at a later
   idle look, never in a loop; one the gateway refused is not tried again
-  while idle until a reset answers. Journal: `tasks: direct: <engine>: the kept session is full while
+  while idle until a reset answers. One that answered is not run again
+  until a turn has been sent, so a size that still reads full after it
+  never rotates at every idle look. Journal: `tasks: direct: <engine>: the kept session is full while
   the lamp is idle: rotated now, not at the next task`, then `tasks: direct:
   a fresh conversation for an idle rotation (a full conversation), about N
   tokens and M turns in the last`, or on failure `tasks: direct: the kept
@@ -6823,8 +6826,10 @@ With the switch on and a session built:
   thread, not the pump's, and nothing is sent until it answers: a send made
   while it still ran was refused, and the task was never answered. While it
   runs, launches are still taken at once, progress is read at once, and past
-  5 s with a turn waiting the getting-ready hook is told once ("the agent is
-  starting a fresh conversation"). A reset the gateway refused (not busy,
+  5 s with a turn waiting the getting-ready hook is told once per reset
+  attempt ("the agent is starting a fresh conversation"); in the product
+  that hook writes a journal line only (#8237), so the person hears nothing
+  during a reset. A reset the gateway refused (not busy,
   not timed out, the gateway up) never fails the turn: it is sent into the
   kept session as it is, as before the reset ran off the pump. A reset that
   is busy or times out sends nothing in that pass: the turn waits 1 s (`BUSY_RETRY`) and the rotation is
