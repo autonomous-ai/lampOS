@@ -23,7 +23,8 @@ account (`--account`, `--key`); without them, **no frame leaves the
 lamp**.
 Phase 3, posture, sends a frame every 30 s only with its own sub-switch
 `LAMP_SEEN_POSTURE` on too, also off unless set, and off in the product
-units since 30 Nov (the owner: "the posture is not correct too")
+units since 30 Nov (the product owner's call, 30 Nov: "take it off until we
+solve it")
 ([Phase 3: posture](#phase-3-posture)).
 
 ## Phase 0: the rules
@@ -1177,8 +1178,7 @@ other parts with a unit). It sets `LAMP_SEEN_ACTIVITY`,
 `LAMP_SEEN_HOLDS_SITTING` and `LAMP_SEEN_BREAK_IS_STANDING` on (#6543's
 switch-on; the voice's unit and lamp-cloud's set the first, for the
 owner's yes); `LAMP_SEEN_POSTURE` is in no product unit since 30 Nov (the
-owner: "the posture is not correct too. find a switch for it and turn
-that off too."), so no frame goes to the pose model, `humans/posture`
+product owner's call, 30 Nov: "take it off until we solve it"), so no frame goes to the pose model, `humans/posture`
 is not said, and the held sitting does nothing (no pose answer shows a
 close person; it comes back with posture, #9080); `LAMP_SEEN_MORE_DOINGS` is in no product unit since 30 Nov (the owner and
 the boss: the four seen reactions made the lamp chatty, with false
