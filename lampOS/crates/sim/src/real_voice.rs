@@ -237,7 +237,7 @@ fn write_private(folder: &Path, name: &str, text: &str) -> io::Result<PathBuf> {
 }
 
 /// What to run: the program, its arguments and the variables set (the rest of its environment is [`PASSED_NAMES`]).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launch {
     pub program: PathBuf,
     pub args: Vec<String>,
@@ -853,6 +853,180 @@ pub fn watched_command(
         .env("CLEAN", &launch.key_home)
         .process_group(0);
     command
+}
+
+/// Ends a voice this process started and does not keep: the watcher shell AND everything in its process group (the real voice is its
+/// background child, `watched_command`), then reaps the shell. A child that is not the leader of its own group (a test's) is only
+/// killed itself: a group is never signalled by a pid that is not its own.
+pub(crate) fn end_owned(child: &mut std::process::Child) {
+    use rustix::process::{Pid, Signal, getpgid, kill_process_group};
+    let group =
+        Pid::from_raw(child.id() as i32).filter(|pid| getpgid(Some(*pid)).ok() == Some(*pid));
+    if let Some(group) = group {
+        let _ = kill_process_group(group, Signal::TERM);
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    if let Some(group) = group {
+        // What ignored the TERM and outlived the shell.
+        let _ = kill_process_group(group, Signal::KILL);
+    }
+}
+
+/// How many times the real voice is started in all when it ends right after its start.
+pub const TRIES: u32 = 3;
+/// An end this soon after the start is a failed start (the voice's own start race on a desktop, see below).
+pub const EARLY: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The real voice with a few tries at starting it. On a desktop the voice's start can fail by luck: its capture worker must deliver
+/// a block within about 80 ms of its speaker's clock starting, and lamp-controls must keep its 50 ms privacy reading, which the
+/// product guarantees with real-time scheduling a desktop does not have (measured: about 4 starts in 10 on an idle laptop). So a
+/// voice that ends within [`EARLY`] of its start is started again, at most [`TRIES`] times in all, with a line each; then it
+/// stops, loudly. It hides nothing: every try says its last fault line, and a voice that ran past [`EARLY`] and ended is not retried.
+pub struct Voice<'a> {
+    spawn: Box<dyn FnMut() -> io::Result<std::process::Child> + 'a>,
+    child: Option<std::process::Child>,
+    started: std::time::Instant,
+    tries: u32,
+    /// This attempt's last fault line (a fresh one per launch: an earlier attempt's fault is never read as this one's).
+    last: std::sync::Arc<std::sync::Mutex<String>>,
+    /// This attempt's stderr reader.
+    reader: Option<std::thread::JoinHandle<()>>,
+}
+
+/// What a look at the voice found.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Poll {
+    /// Still running (or not asked for).
+    Running,
+    /// Ended early and started again: the line to say.
+    Again(String),
+    /// Gave up, or ended late: the line to say; the voice is gone.
+    Gone(String),
+}
+
+/// The last line of `text` that is a fault of the voice: it starts with `lamp-voice` (not a JSON report) and is not empty.
+pub fn fault_line(text: &str) -> Option<String> {
+    text.lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| line.starts_with("lamp-voice") && !line.starts_with('{'))
+        .map(|line| line.chars().take(300).collect())
+}
+
+impl<'a> Voice<'a> {
+    /// Starts it. `spawn` makes a fresh one each time (the key's copy is written again: the watcher removes it when the voice ends);
+    /// the child's standard error must be piped, which `Voice` reads, says and keeps the last fault line of.
+    pub fn start(spawn: impl FnMut() -> io::Result<std::process::Child> + 'a) -> io::Result<Self> {
+        let mut voice = Voice {
+            child: None,
+            started: std::time::Instant::now(),
+            tries: 1,
+            last: Default::default(),
+            reader: None,
+            spawn: Box::new(spawn),
+        };
+        voice.launch()?;
+        Ok(voice)
+    }
+
+    fn launch(&mut self) -> io::Result<()> {
+        let mut child = (self.spawn)()?;
+        // A new attempt has its own fault state and its own reader: nothing of the one before can be read as this one's.
+        let last: std::sync::Arc<std::sync::Mutex<String>> = Default::default();
+        let mut reader = None;
+        if let Some(stderr) = child.stderr.take() {
+            let mine = std::sync::Arc::clone(&last);
+            let spawned = std::thread::Builder::new()
+                .name("voice stderr".into())
+                .spawn(move || {
+                    use io::BufRead;
+                    for line in io::BufReader::new(stderr).lines().map_while(Result::ok) {
+                        eprintln!("{line}");
+                        if let Some(fault) = fault_line(&line)
+                            && let Ok(mut held) = mine.lock()
+                        {
+                            *held = fault;
+                        }
+                    }
+                });
+            match spawned {
+                Ok(handle) => reader = Some(handle),
+                Err(error) => {
+                    // The child is ours until setup has succeeded: a failed setup ends it, it is never left untracked.
+                    end_owned(&mut child);
+                    return Err(error);
+                }
+            }
+        }
+        self.last = last;
+        self.reader = reader;
+        self.started = std::time::Instant::now();
+        self.child = Some(child);
+        Ok(())
+    }
+
+    /// The child, for a caller that ends the lamp (to end its process group).
+    pub fn take_child(&mut self) -> Option<std::process::Child> {
+        self.child.take()
+    }
+
+    fn fault(&mut self) -> String {
+        // The stderr reader ends at the pipe's end once the child is gone: wait for it (at most 200 ms, in case something else holds
+        // the pipe open) so the voice's last lines are in `last`.
+        if let Some(reader) = self.reader.take() {
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(200);
+            while !reader.is_finished() && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            if reader.is_finished() {
+                let _ = reader.join();
+            }
+        }
+        self.last
+            .lock()
+            .map(|held| held.clone())
+            .unwrap_or_default()
+    }
+
+    /// Looks at it: still running, started again after an early end, or gone.
+    pub fn poll(&mut self) -> Poll {
+        let Some(child) = self.child.as_mut() else {
+            return Poll::Running;
+        };
+        let Ok(Some(status)) = child.try_wait() else {
+            return Poll::Running;
+        };
+        self.child = None;
+        let fault = self.fault();
+        let said = if fault.is_empty() {
+            "no fault line".to_owned()
+        } else {
+            fault
+        };
+        if self.started.elapsed() >= EARLY {
+            return Poll::Gone(format!(
+                "the real voice ended ({status}) after running {} s; the lamp stays up, its say and volume stand-ins still serve",
+                self.started.elapsed().as_secs()
+            ));
+        }
+        if self.tries >= TRIES {
+            return Poll::Gone(format!(
+                "the real voice did not start after {TRIES} tries (last: {said}). This lamp stays up WITHOUT the real voice: its stand-ins say words but do not listen or answer. A desktop is not real-time, so the voice's start can fail by luck; try again, or on a quieter or faster machine"
+            ));
+        }
+        self.tries += 1;
+        let line = format!(
+            "the real voice did not start (try {} of {TRIES}): {said}",
+            self.tries - 1
+        );
+        match self.launch() {
+            Ok(()) => Poll::Again(line),
+            Err(error) => Poll::Gone(format!(
+                "{line}; and it could not be started again: {error}"
+            )),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -2186,5 +2360,161 @@ mod tests {
             second_route(&keys_with(&incomplete)),
             Ok(SecondRoute::Relay(_))
         ));
+    }
+
+    fn fake(script: &str) -> io::Result<std::process::Child> {
+        std::process::Command::new("sh")
+            .args(["-c", script])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+    }
+
+    fn until_poll(voice: &mut Voice<'_>) -> Poll {
+        for _ in 0..200 {
+            match voice.poll() {
+                Poll::Running => std::thread::sleep(std::time::Duration::from_millis(25)),
+                other => return other,
+            }
+        }
+        Poll::Running
+    }
+
+    #[test]
+    fn the_fault_line_is_the_last_voice_line_that_is_not_a_json_report() {
+        let text = "lamp-voice: first\nlamp-voice: reference ReferenceBacklog: x\n{\"kind\":\"report\"}\nlamp-sim: other\n";
+        assert_eq!(
+            fault_line(text).as_deref(),
+            Some("lamp-voice: reference ReferenceBacklog: x")
+        );
+        assert_eq!(fault_line("nothing\n{\"a\":1}\n"), None);
+    }
+
+    #[test]
+    fn a_voice_that_ends_at_once_is_started_again_three_tries_in_all_then_gone_with_its_last_fault()
+    {
+        let starts = std::cell::Cell::new(0);
+        let mut voice = Voice::start(|| {
+            starts.set(starts.get() + 1);
+            fake("echo 'lamp-voice: reference ReferenceBacklog: test' >&2; exit 1")
+        })
+        .unwrap();
+        let first = until_poll(&mut voice);
+        assert_eq!(
+            first,
+            Poll::Again("the real voice did not start (try 1 of 3): lamp-voice: reference ReferenceBacklog: test".to_owned())
+        );
+        let second = until_poll(&mut voice);
+        assert!(
+            matches!(&second, Poll::Again(line) if line.contains("(try 2 of 3)")),
+            "{second:?}"
+        );
+        let third = until_poll(&mut voice);
+        let Poll::Gone(line) = third else {
+            panic!("gone expected, got {third:?}")
+        };
+        assert!(
+            line.contains("did not start after 3 tries") && line.contains("ReferenceBacklog: test"),
+            "{line}"
+        );
+        assert!(line.contains("WITHOUT the real voice"), "{line}");
+        assert_eq!(starts.get(), 3);
+        assert_eq!(voice.poll(), Poll::Running, "nothing more after it is gone");
+    }
+
+    #[test]
+    fn a_voice_that_starts_on_a_later_try_is_kept_and_one_that_runs_is_not_started_again() {
+        let starts = std::cell::Cell::new(0);
+        let mut voice = Voice::start(|| {
+            starts.set(starts.get() + 1);
+            if starts.get() < 2 {
+                fake("echo 'lamp-voice: privacy freshness lost' >&2; exit 1")
+            } else {
+                fake("sleep 30")
+            }
+        })
+        .unwrap();
+        let again = until_poll(&mut voice);
+        assert!(
+            matches!(&again, Poll::Again(line) if line.contains("privacy freshness lost")),
+            "{again:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(voice.poll(), Poll::Running);
+        assert_eq!(starts.get(), 2);
+        let mut child = voice.take_child().unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    #[test]
+    fn a_spawn_that_fails_is_said_not_hidden() {
+        assert!(Voice::start(|| Err(io::Error::other("no such voice"))).is_err());
+    }
+
+    #[test]
+    fn each_attempt_has_its_own_fault_and_the_second_does_not_report_the_first() {
+        let tries = std::cell::Cell::new(0);
+        let mut voice = Voice::start(|| {
+            tries.set(tries.get() + 1);
+            if tries.get() == 1 {
+                fake("echo 'lamp-voice: capture fault ReferenceBacklog' >&2; exit 1")
+            } else {
+                fake("exit 1")
+            }
+        })
+        .unwrap();
+        let mut said = Vec::new();
+        for _ in 0..200 {
+            match voice.poll() {
+                Poll::Again(line) => said.push(line),
+                Poll::Gone(line) => {
+                    said.push(line);
+                    break;
+                }
+                Poll::Running => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
+        }
+        assert!(said[0].contains("ReferenceBacklog"), "{said:?}");
+        assert!(said[1].contains("no fault line"), "{said:?}");
+        assert!(!said[1].contains("ReferenceBacklog"), "{said:?}");
+    }
+
+    #[test]
+    fn ending_an_owned_voice_ends_the_background_process_in_the_watchers_group_too() {
+        // As `watched_command`: a shell in its own group with the real voice as its background child.
+        let dir = folder("endowned");
+        let pidfile = dir.join("pid");
+        let mut shell = std::process::Command::new("sh");
+        shell
+            .args(["-c", "sleep 60 & echo $! > \"$1\"; wait", "lamp-part"])
+            .arg(&pidfile)
+            .stdin(std::process::Stdio::null())
+            .process_group(0);
+        let mut child = shell.spawn().unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !pidfile.exists() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let background: i32 = fs::read_to_string(&pidfile)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let alive = |pid: i32| {
+            rustix::process::Pid::from_raw(pid)
+                .is_some_and(|pid| rustix::process::test_kill_process(pid).is_ok())
+        };
+        assert!(alive(background), "the background process runs before");
+        end_owned(&mut child);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while alive(background) && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(
+            !alive(background),
+            "the background process was left running"
+        );
     }
 }
