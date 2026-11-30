@@ -547,19 +547,25 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         ));
     }
     let microphone_on = host_microphone || page_audio;
-    if page_audio {
+    // The lamp's microphone streams from here on, one block every 20 ms (silence until a source has sound): a real lamp's
+    // microphone does, and the real voice (started last) needs its first block within ~80 ms (mic_feed.rs).
+    let mic_feed = if microphone_on {
+        Some(lamp_sim::mic_feed::start(&lamp_bus::Bus::new(&bus_root)?)?)
+    } else {
+        None
+    };
+    if let (true, Some(feed)) = (page_audio, mic_feed.clone()) {
         let bus = lamp_bus::Bus::new(&bus_root)?;
         let socket = dir.join("page-audio.sock");
         threads.push(spawn_named("page audio", move || {
-            if let Err(error) = lamp_sim::page_audio::serve(&bus, &socket) {
+            if let Err(error) = lamp_sim::page_audio::serve(&bus, &feed, &socket) {
                 eprintln!("lamp-sim: the page's audio ended: {error}");
             }
         }));
     }
-    if host_microphone {
-        let bus = lamp_bus::Bus::new(&bus_root)?;
+    if let (true, Some(feed)) = (host_microphone, mic_feed) {
         threads.push(spawn_named("microphone", move || {
-            if let Err(error) = mic::run(&bus) {
+            if let Err(error) = mic::run(&feed) {
                 eprintln!("lamp-sim: the microphone ended: {error}");
             }
         }));
