@@ -109,7 +109,7 @@ Parts: `body` (grant body), `light` (light), `voice` (speak). `for_ms` up to
 | one colour of your own | `await lamp.light_rgb("#ff8000", for_ms=10_000, brightness=40)` | `lamp.lightRgb('#ff8000', { forMs: 10000, brightness: 40 })` | | light |
 | the light out (a black ring for a while; no level 0) | `await lamp.light_off(for_ms=30_000)` | `lamp.lightOff({ forMs: 30000 })` | | light |
 | keep a light on past 30 s | `holding = await lamp.hold_light("warm", 3)`; `holding.stop()` | `const holding = await lamp.holdLight('warm', 3)`; `holding.stop()` | asked again at half the hold limit; a refusal goes to `on_error` / `onError` | light |
-| say | `await lamp.say("Build passed.")` | `lamp.say('Build passed.')` | `lamp_say(text)` | speak |
+| say (`lamp.speak` is the same call) | `await lamp.say("Build passed.")` | `lamp.say('Build passed.')` (or `lamp.speak(...)`) | `lamp_say(text)` | speak |
 | a sound (`hum`, or a clip of yours) | `await lamp.sound(name)` | `lamp.sound(name)` | `lamp_sound(name)` | speak |
 | keep a clip on the lamp | `await lamp.upload_sound(name, "chime.wav")` | `lamp.uploadSound(name, bytes)` | `lamp_upload_sound(name, path)` | speak |
 | your clips | `await lamp.sounds()` | `lamp.sounds()` | `lamp_sounds()` | speak |
