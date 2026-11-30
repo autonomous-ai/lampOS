@@ -7349,6 +7349,7 @@ fn conversation_with_gate_inner(
     // `voice/state` only once a call may make it the lamp's.
     let mut quiet_line = quiet_line::QuietLine::default();
     let mut tapped_us: Option<u64> = None;
+    let mut listen_first_until: Option<(u64, u64)> = None;
     // A run the voice asked, its name line owed about 1 s after lamp-skills
     // answered `ran`, unless the lamp spoke first or it was stopped (#8475).
     let mut run_name_line: Option<crate::made_run::NameLine> = None;
@@ -12919,6 +12920,21 @@ fn conversation_with_gate_inner(
             },
             clock,
         );
+        // A call shown after its turn passed listening (a late rising, the
+        // first builder on #9042) says listening first, for
+        // `quiet_line::LATE_LISTEN_US`, on the ring and `voice/state` alike.
+        if quiet_line.shown_late()
+            && crate::ring_wire::RingPhase::from_snapshot(snapshot)
+                == Some(crate::ring_wire::RingPhase::Waiting)
+        {
+            listen_first_until = reply
+                .as_ref()
+                .map(|current| (current.owner.turn(), clock + quiet_line::LATE_LISTEN_US));
+        }
+        let listen_first = listen_first_until.is_some_and(|(turn, until)| {
+            clock < until && reply.as_ref().map(|current| current.owner.turn()) == Some(turn)
+        }) && crate::ring_wire::RingPhase::from_snapshot(snapshot)
+            == Some(crate::ring_wire::RingPhase::Waiting);
         if let Some(choreography) = choreography.as_mut() {
             choreography.set_level(voice_level);
             choreography.set_attending(attending);
@@ -12926,6 +12942,7 @@ fn conversation_with_gate_inner(
                 choreography,
                 reply.as_ref().map(|current| current.notice.origin()),
                 held,
+                listen_first,
             );
             choreography.set_offline(
                 offline || service_down || model_refusing.refusing() || signed_out.holds(),
@@ -12989,6 +13006,7 @@ fn conversation_with_gate_inner(
                 snapshot,
                 reply.as_ref().map(|current| current.notice.origin()),
                 held,
+                listen_first,
                 clock,
             );
             bus.set_could_not_start(controls.as_ref().map_or(0, HandControls::could_not_start));
@@ -16262,12 +16280,13 @@ fn tell_ring_of_turn(
     choreography: &mut RingChoreographer,
     origin: Option<SpeechOrigin>,
     held: bool,
+    listen_first: bool,
 ) {
     let cue = matches!(
         origin,
         Some(SpeechOrigin::HeadCue | SpeechOrigin::UnclearHum | SpeechOrigin::WakeHum)
     );
-    choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio));
+    choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio) || listen_first);
     choreography.set_unshown(held || origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
 }
 
@@ -16279,11 +16298,19 @@ fn tell_voice_of_turn(
     snapshot: Snapshot,
     origin: Option<SpeechOrigin>,
     held: bool,
+    listen_first: bool,
     at_us: u64,
 ) {
     bus.state(
         crate::ring_wire::RingPhase::from_snapshot(snapshot)
-            .filter(|_| !held && !origin.is_some_and(SpeechOrigin::unshown)),
+            .filter(|_| !held && !origin.is_some_and(SpeechOrigin::unshown))
+            .map(|phase| {
+                if listen_first {
+                    crate::ring_wire::RingPhase::Listening
+                } else {
+                    phase
+                }
+            }),
         at_us,
     );
 }

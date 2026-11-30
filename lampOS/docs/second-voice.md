@@ -6418,6 +6418,11 @@ after a take-over, but now for every turn:
       `voice/state` reading only warns "legacy voice state differs" while a
       line is held. A call's listening on `voice/state` now begins at the
       rising, not at the detector's start: its delay is the ROW's measure.
+      A call whose rising comes after its turn has passed listening (the
+      line already ended) says listening first for 300 ms
+      (`quiet_line::LATE_LISTEN_US`), on the ring's face and on
+      `voice/state` alike, then its phase, so no call is answered unshown
+      (the first builder on #9042, 30 Nov).
       Readers that take resting as a moment to cut in (`lamp-keeper`'s
       restart, `lamp-cloud`'s reports, an add-on's `resting_since`) see a
       real call as resting for that delay only: a line with no rising is no

@@ -47,7 +47,16 @@ pub(super) struct QuietLine {
     /// line begun within [`CALL_CARRIES_US`] of it is the call's, as the
     /// one rule's `after_the_call` lets it out.
     called_us: Option<u64>,
+    /// A held line was just shown ([`Self::shown_late`]).
+    shown_late: bool,
 }
+
+/// How long a call shown after its line has passed listening says listening
+/// first (the first builder on #9042, 30 Nov 11:50: "a call whose rising
+/// comes after its turn passed listening says listening once, at the call,
+/// so no call is answered unshown"): long enough for the ring's face and
+/// `voice/state`'s readers to see it.
+pub(super) const LATE_LISTEN_US: u64 = 300_000;
 
 struct Line {
     turn: u64,
@@ -69,6 +78,12 @@ impl QuietLine {
             shown: opened,
             held_said: false,
         });
+    }
+
+    /// Whether the line held so far was shown at the last [`Self::holds`]:
+    /// true once.
+    pub(super) fn shown_late(&mut self) -> bool {
+        std::mem::take(&mut self.shown_late)
     }
 
     /// Whether `turn`'s phase is held off `voice/state` now: only with
@@ -96,6 +111,7 @@ impl QuietLine {
         }
         if !line.shown && (called || after_the_call || followed_on(line.began_us, signs)) {
             line.shown = true;
+            self.shown_late = line.held_said;
             if line.held_said {
                 eprintln!(
                     "lamp-voice: request {}: a call came {} ms into the line: said on voice/state (LAMP_SIMPLE_CALL, #8875)",
@@ -238,6 +254,29 @@ mod tests {
         opened.began(7, BEGAN, true);
         opened.began(8, BEGAN + 14 * S, false);
         assert!(!opened.holds(true, Some(8), Signs::default(), BEGAN + 14 * S));
+    }
+
+    /// #9042's ROW (request 1): a held line shown late says so once, and a
+    /// line shown at its start, or never held, says nothing.
+    #[test]
+    fn a_held_line_shown_late_is_told_once() {
+        let mut quiet = line(false);
+        assert!(quiet.holds(true, Some(7), Signs::default(), BEGAN));
+        assert!(!quiet.shown_late());
+        let named = Signs {
+            name_began_us: Some(BEGAN + S / 2),
+            ..Signs::default()
+        };
+        assert!(!quiet.holds(true, Some(7), named, BEGAN + 2 * S));
+        assert!(quiet.shown_late());
+        assert!(!quiet.shown_late(), "once");
+        let tapped = Signs {
+            tapped_us: Some(BEGAN),
+            ..Signs::default()
+        };
+        let mut at_once = line(false);
+        assert!(!at_once.holds(true, Some(7), tapped, BEGAN));
+        assert!(!at_once.shown_late());
     }
 
     /// Off, or any turn but the person's line in hand (a written turn, the

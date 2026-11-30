@@ -743,7 +743,8 @@ fn publish_state(publisher: &mut Publisher, generation: u64, muted: bool) {
 }
 
 /// `LAMP_SIMPLE_CALL` (#8875): a turn held by the quiet line is said
-/// resting on `voice/state`, whatever its phase; not held, its phase.
+/// resting on `voice/state`, whatever its phase; not held, its phase; a call
+/// shown late says listening first (the first builder on #9042).
 #[test]
 fn a_held_line_is_said_resting_on_voice_state() {
     let _clock = fixture_clock();
@@ -753,13 +754,17 @@ fn a_held_line_is_said_resting_on_voice_state() {
     test.load(1);
     test.confirmed();
     assert!(test.prepare());
-    for (held, expected) in [(true, Voice::Resting), (false, Voice::Thinking)] {
-        tell_voice_of_turn(&mut out, test.snapshot, None, held, monotonic_us());
+    for (held, late, expected) in [
+        (true, false, Voice::Resting),
+        (false, false, Voice::Thinking),
+        (false, true, Voice::Listening),
+    ] {
+        tell_voice_of_turn(&mut out, test.snapshot, None, held, late, monotonic_us());
         let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();
         assert_eq!(
             message.parse::<VoiceState>().unwrap().state,
             expected,
-            "{held}"
+            "{held} {late}"
         );
     }
 }
@@ -775,6 +780,7 @@ fn requested_audio_keeps_voice_state_non_resting_until_final_retirement() {
             &mut out,
             test.snapshot,
             test.reply.as_ref().map(|current| current.notice.origin()),
+            false,
             false,
             monotonic_us(),
         );
