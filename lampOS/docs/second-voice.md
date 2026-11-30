@@ -1802,6 +1802,8 @@ order is kept. A written turn is the same from the chat on.
   timestamped inside its opening. An admitted line sends its original blocks
   in order as fast as the socket accepts them and then continues live.
   An uncalled or overfull line drops its audio. Idle STT prewarming is disabled.
+  The desk-hour script counts streams and answers by voice runtime and request
+  number so a microphone privacy cycle can safely restart request numbering.
 - **With `LAMP_SECOND_STT_WARM=on`, the next line's socket is kept open**
   (off unless set; `Engine::keeping_a_listener_ready`). As a line takes its
   socket, the next is opened in the background and kept with `KeepAlive`

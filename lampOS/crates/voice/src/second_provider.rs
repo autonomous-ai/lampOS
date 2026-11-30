@@ -2189,6 +2189,8 @@ pub struct NoteAhead {
 
 /// What every turn task shares.
 struct Shared {
+    // Request IDs restart with the voice runtime. Keep the worker identity in field counts.
+    journal_runtime: String,
     services: Arc<dyn Services>,
     tools: ToolRunner,
     scoped_tools: Option<ScopedToolRunner>,
@@ -4787,23 +4789,24 @@ async fn play_words(
     shared.said_piece(request, kept_words.then_some(line));
     let ahead = kept.is_some();
     let mut first = true;
-    let mut play = |samples: Vec<i16>| {
+    let mut first_played = || {
         if std::mem::replace(&mut first, false) {
             eprintln!(
-                "lamp-voice second: request {request} first answer audio {} ms after the words were heard: its fixed line, {} ({why})",
+                "lamp-voice second: request {request} first answer audio {} ms after the words were heard: its fixed line, {} ({why}) runtime={}",
                 heard_at.elapsed().as_millis(),
-                if ahead { "rendered ahead" } else { "said now" }
+                if ahead { "rendered ahead" } else { "said now" },
+                shared.journal_runtime
             );
         }
-        ProviderOutput::Audio {
-            spoken: true,
-            request,
-            sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
-            provider_event_at_us: monotonic_us(),
-            source_frames: samples.len(),
-            source_offset: 0,
-            samples,
-        }
+    };
+    let play = |samples: Vec<i16>| ProviderOutput::Audio {
+        spoken: true,
+        request,
+        sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
+        provider_event_at_us: monotonic_us(),
+        source_frames: samples.len(),
+        source_offset: 0,
+        samples,
     };
     let mut played = 0;
     let mut whole = None;
@@ -4813,6 +4816,7 @@ async fn play_words(
             if !shared.emit(audio).await {
                 return None;
             }
+            first_played();
             shared.said_samples(request, part.len());
             shared.fixed_words_sent(request, part.len());
             played += part.len();
@@ -4834,6 +4838,7 @@ async fn play_words(
                     if !shared.emit(audio).await {
                         return None;
                     }
+                    first_played();
                     shared.said_samples(request, part.len());
                     shared.fixed_words_sent(request, part.len());
                     played += part.len();
@@ -5726,6 +5731,7 @@ impl Engine {
         let (out, output) = mpsc::channel(OUTPUT_QUEUE);
         Self {
             shared: Arc::new(Shared {
+                journal_runtime: format!("{}-{}", std::process::id(), monotonic_us()),
                 // Every chat the engine asks, by any of the services' ways,
                 // goes through [`LettingGo`].
                 services: Arc::new(LettingGo(services)),
@@ -10967,7 +10973,8 @@ async fn spoken(
                 room.unanswered(request, monotonic_us());
             });
             eprintln!(
-                "lamp-voice second: request {request}: kept on the lamp, no speech-to-text stream (LAMP_SECOND_STT_AFTER_CALL)"
+                "lamp-voice second: request {request}: kept on the lamp, no speech-to-text stream (LAMP_SECOND_STT_AFTER_CALL) runtime={}",
+                shared.journal_runtime
             );
             if let Some(carried) = line.interrupted(&shared) {
                 let against = carried
@@ -11063,21 +11070,25 @@ async fn spoken(
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
-            eprintln!("lamp-voice second: request {request}: speech to text failed to open");
+            eprintln!(
+                "lamp-voice second: request {request}: speech to text failed to open runtime={}",
+                shared.journal_runtime
+            );
             shared.stages(request, &Times::new(begun)).await;
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
     };
     // How long the line's sound waited for it, in its 10 ms blocks.
     eprintln!(
-        "lamp-voice second: request {request}: speech to text {from} in {} ms, {} ms of the line's sound waiting",
+        "lamp-voice second: request {request}: speech to text {from} in {} ms, {} ms of the line's sound waiting runtime={}",
         begun.elapsed().as_millis(),
         (heard.len()
             + prefix
                 .iter()
                 .filter(|part| matches!(part, LinePart::Sound(..)))
                 .count())
-            * 10
+            * 10,
+        shared.journal_runtime
     );
     if marks
         .stt_line
@@ -25716,7 +25727,8 @@ async fn answer(
                         reached(&times, |times| &mut times.audio);
                         let first_ms = began.elapsed().as_millis();
                         eprintln!(
-                            "lamp-voice second: request {request} first answer audio {first_ms} ms after the words were heard"
+                            "lamp-voice second: request {request} first answer audio {first_ms} ms after the words were heard runtime={}",
+                            shared.journal_runtime
                         );
                         if let Ok(mut first) = first_reply_ms.lock() {
                             *first = Some(u32::try_from(first_ms).unwrap_or(u32::MAX));

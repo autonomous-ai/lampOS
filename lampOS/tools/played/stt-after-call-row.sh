@@ -57,15 +57,20 @@ counts() {
     # Join the first answer to an opened personal request. A reminder or a cue
     # cannot inflate the number of transcribed lines that were answered.
     awk '
-    function request(line) {
-        if (!match(line, /request [0-9]+/)) return ""
-        return substr(line, RSTART + 8, RLENGTH - 8)
+    function key(line,   id,runtime) {
+        if (!match(line, /lamp-voice second: request [1-9][0-9]*/)) {bad=1; return ""}
+        id=substr(line,RSTART,RLENGTH)
+        sub(/^lamp-voice second: request /,"",id)
+        runtime=$NF
+        if (runtime !~ /^runtime=[1-9][0-9]*-[0-9]+$/) {bad=1; return ""}
+        return runtime "/" id
     }
-    /request [0-9]+: speech to text (opened|kept ready) in [0-9]+ ms/ {stream[request($0)] = 1}
-    /request [0-9]+ first answer audio [0-9]+ ms/ {answer[request($0)] = 1}
-    /kept on the lamp, no speech-to-text stream/ {held[request($0)] = 1}
-    /request [0-9]+: speech to text failed to open/ {failed[request($0)] = 1}
+    /lamp-voice second: request [0-9]+: speech to text (opened|kept ready) in [0-9]+ ms/ {stream[key($0)] = 1}
+    /lamp-voice second: request [0-9]+ first answer audio [0-9]+ ms/ {answer[key($0)] = 1}
+    /lamp-voice second: request [0-9]+: kept on the lamp, no speech-to-text stream/ {held[key($0)] = 1}
+    /lamp-voice second: request [0-9]+: speech to text failed to open/ {failed[key($0)] = 1}
     END {
+        if (bad) {print "Missing or invalid voice runtime/request identity. No desk-hour counts." > "/dev/stderr"; exit 2}
         for (id in failed) failures++
         for (id in stream) {streams++; if (id in answer) answered++}
         for (id in held) local_lines++
@@ -98,6 +103,11 @@ score() {
     # with result "miss" or "wrong" when appropriate. No speech text is read.
     awk -F '\t' '
     function issue(msg) {print "invalid field data at line " NR ": " msg > "/dev/stderr"; bad=1}
+    # Two accepted microsecond marks can be added exactly in IEEE binary64.
+    function mark(s) {return s~/^[0-9]+$/ && length(s)<=16 && s+0<=4503599627370495}
+    function turn_id(s) {
+        return s~/^[1-9][0-9]*$/ && (length(s)<20 || (length(s)==20 && ("x" s)<="x18446744073709551615"))
+    }
     function sorted(arm, count,   i,j,v) {
         for (i=2; i<=count; i++) {
             v=times[arm,i]; j=i-1
@@ -113,9 +123,9 @@ score() {
             n!~/^[1-9][0-9]*$/ || (kind=="call" ? n+0>20 : n!=1) ||
             ($7!="ok" && $7!="miss" && $7!="wrong")) {issue("arm, kind, trial or result"); next}
         if (listed[arm,kind,n]++) {issue("duplicate attempt"); next}
-        if (req!="-" && (req!~/^[0-9]+$/ || turn[arm,req]++)) {issue("turn"); next}
+        if (req!="-" && (!turn_id(req) || turn[arm,"turn-" req]++)) {issue("turn"); next}
         if ($7=="ok") {
-            if (req=="-" || $5!~/^[0-9]+$/ || $6!~/^[0-9]+$/ || $6+0<$5+0) {issue("acoustic marks"); next}
+            if (req=="-" || !mark($5) || !mark($6) || $6+0<$5+0) {issue("acoustic marks"); next}
             ok[arm,kind]++
             if (kind=="call") times[arm,ok[arm,kind]]=$6-$5
         }
