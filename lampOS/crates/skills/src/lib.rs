@@ -14421,6 +14421,45 @@ mod tests {
         }
     }
 
+    /// The owner on #9027: `[first_run] ask = false` alone loads, and a
+    /// skill runs on its own when it has a trigger, unless its `ask` says
+    /// it is asked ([`runs_on_its_own`]).
+    #[test]
+    fn a_skill_runs_on_its_own_with_a_trigger_or_its_ask() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = "version = \"1.0.0\"\ntool = \"tip\"\n[permissions]\nlight = true\nspeak = true\n[[do]]\nlight = { colour = \"warm\" }\n[[do]]\nsay = \"Here is a tip.\"\n";
+        let plain = write_skill(dir.path(), "gym-tips", base);
+        assert!(!runs_on_its_own(&plain));
+        let on = write_skill(
+            dir.path(),
+            "gym-tips-on",
+            &format!("{base}[first_run]\nask = false\n"),
+        );
+        assert!(load(&on).is_ok(), "{:?}", load(&on).err());
+        assert!(runs_on_its_own(&on));
+        assert_eq!(first_run_of(&on), None, "no line of its own");
+        let bad = write_skill(
+            dir.path(),
+            "gym-tips-bad",
+            &format!("{base}[first_run]\nask = \"no\"\n"),
+        );
+        assert!(load(&bad).is_err());
+        let folder = dir.path().join("watcher");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            "version = \"1.0.0\"\n[trigger]\ntopic = \"humans/sitting\"\n",
+        )
+        .unwrap();
+        assert!(runs_on_its_own(&folder));
+        std::fs::write(
+            folder.join("skill.toml"),
+            "version = \"1.0.0\"\n[[trigger]]\ntopic = \"humans/sitting\"\n[first_run]\nask = true\n",
+        )
+        .unwrap();
+        assert!(!runs_on_its_own(&folder));
+    }
+
     /// A skill folder `name` in `dir` with `toml` as its skill.toml.
     fn write_skill(dir: &std::path::Path, name: &str, toml: &str) -> std::path::PathBuf {
         let folder = dir.join(name);

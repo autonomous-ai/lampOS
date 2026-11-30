@@ -1531,6 +1531,60 @@ pub mod tests {
         assert_eq!(plain.line(), "other is ready. Want to try it now?");
     }
 
+    /// The owner on #9027: a skill's install carries the first sentence of
+    /// its `SKILL.md` description as what it does; one with a trigger runs
+    /// on its own, says it is on and asks nothing, unless `[first_run] ask`
+    /// says otherwise.
+    #[test]
+    fn a_skills_install_says_what_it_does_and_whether_it_runs_on_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, toml: &str, description: &str| {
+            let folder = dir.path().join(name);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("skill.toml"), toml).unwrap();
+            std::fs::write(
+                folder.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: {description}\n---\n# {name}\n"),
+            )
+            .unwrap();
+        };
+        let page = json!({"skills": [
+            {"name": "posture-check", "title": "Posture Check"},
+            {"name": "focus-tips", "title": "Focus tips"},
+            {"name": "asked-posture", "title": "Posture Check"},
+        ]});
+        write(
+            "posture-check",
+            "version = \"1.0.0\"\n[trigger]\ntopic = \"humans/sitting\"\n",
+            "Tells you when you have been sitting a while. Uses the camera.",
+        );
+        let posture = installed_event("installed posture-check", &page, dir.path(), 5).unwrap();
+        assert!(posture.on_its_own);
+        assert_eq!(
+            posture.line(),
+            "Posture Check is on. Tells you when you have been sitting a while."
+        );
+        write(
+            "focus-tips",
+            "version = \"1.0.0\"\n",
+            "Gives a short tip for staying focused",
+        );
+        let tips = installed_event("installed focus-tips", &page, dir.path(), 5).unwrap();
+        assert!(!tips.on_its_own);
+        assert_eq!(
+            tips.line(),
+            "Focus tips is ready. Gives a short tip for staying focused. Want to try it now?"
+        );
+        write(
+            "asked-posture",
+            "version = \"1.0.0\"\n[trigger]\ntopic = \"humans/sitting\"\n[first_run]\nask = true\n",
+            "Tells you when you have been sitting a while.",
+        );
+        let asked = installed_event("installed asked-posture", &page, dir.path(), 5).unwrap();
+        assert!(!asked.on_its_own, "its ask says so");
+        assert!(asked.first_run.is_none(), "no line of its own");
+    }
+
     #[test]
     fn a_core_skill_can_never_be_removed_and_an_installed_one_can() {
         let places = places("remove");

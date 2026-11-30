@@ -266,7 +266,12 @@ mod tests {
             name: "gym-coach".into(),
             title: "Gym Coach".into(),
             by: OWNER.into(),
-            first_run: first_run.map(|say| FirstRun { say: say.into() }),
+            first_run: first_run.map(|say| FirstRun {
+                say: Some(say.into()),
+                ask: None,
+            }),
+            summary: None,
+            on_its_own: false,
             finished_us: 1_000,
         }
     }
@@ -326,16 +331,22 @@ mod tests {
     #[test]
     fn the_default_line_asks_whether_to_start_now() {
         assert_eq!(
-            ready_line(APP, "Gym Coach"),
+            ready_line(APP, "Gym Coach", None, false),
             "Gym Coach is ready. Want to start it now?"
         );
         assert_eq!(
-            ready_line(SKILL, "Gym tips"),
+            ready_line(SKILL, "Gym tips", None, false),
             "Gym tips is ready. Want to try it now?"
         );
         let longest = "T".repeat(Installed::MOST_TITLE_CHARS);
+        let summary = format!("{}.", "w".repeat(MOST_SUMMARY_CHARS - 1));
         for item in [APP, SKILL] {
-            assert_eq!(say_ok(&ready_line(item, &longest)), Ok(()), "{item}");
+            for on_its_own in [false, true] {
+                for summary in [None, Some(summary.as_str())] {
+                    let line = ready_line(item, &longest, summary, on_its_own);
+                    assert_eq!(say_ok(&line), Ok(()), "{line}");
+                }
+            }
         }
         let mut skill = coach(None);
         skill.item = SKILL.into();
@@ -345,9 +356,117 @@ mod tests {
     #[test]
     fn first_run_takes_say_and_no_other_key() {
         let first: FirstRun = serde_json::from_str(r#"{"say":"Ready."}"#).unwrap();
-        assert_eq!(first.say, "Ready.");
+        assert_eq!(first.say.as_deref(), Some("Ready."));
+        assert_eq!(first.check(), Ok(()));
         assert!(serde_json::from_str::<FirstRun>(r#"{"say":"Ready.","then":"x"}"#).is_err());
-        assert!(serde_json::from_str::<FirstRun>(r#"{}"#).is_err());
+        let none: FirstRun = serde_json::from_str(r#"{}"#).unwrap();
+        assert_eq!(
+            none.check(),
+            Err("first_run: say, ask or both, and no other key".to_owned())
+        );
+        assert!(serde_json::from_str::<FirstRun>(r#"{"ask":"no"}"#).is_err());
+    }
+
+    /// The owner's ask on #9027: an item that runs on its own says so with
+    /// `first_run.ask` false, alone or beside its own line.
+    #[test]
+    fn first_run_may_say_it_runs_on_its_own() {
+        let on: FirstRun = serde_json::from_str(r#"{"ask":false}"#).unwrap();
+        assert_eq!((on.say.as_deref(), on.ask), (None, Some(false)));
+        assert_eq!(on.check(), Ok(()));
+        let both: FirstRun = serde_json::from_str(r#"{"say":"On.","ask":true}"#).unwrap();
+        assert_eq!(both.check(), Ok(()));
+        let bad: FirstRun = serde_json::from_str(r#"{"say":"A? B?","ask":false}"#).unwrap();
+        assert!(bad.check().is_err());
+    }
+
+    /// The owner on #9027 ("is there no explanation?"): an item with no line
+    /// of its own says what it does, in its summary's first sentence, at
+    /// most 90 characters through the line's own checks and no question;
+    /// else nothing of it.
+    #[test]
+    fn a_summary_is_its_first_short_plain_sentence() {
+        for (text, summary) in [
+            (
+                "Times focus blocks with short breaks. Pick a length to begin.",
+                Some("Times focus blocks with short breaks."),
+            ),
+            ("Times focus blocks", Some("Times focus blocks.")),
+            ("Coaches your sets!\nSecond line.", Some("Coaches your sets!")),
+            (
+                "  Plans a workout and counts your reps.  ",
+                Some("Plans a workout and counts your reps."),
+            ),
+            ("Short. Then a much longer second sentence.", Some("Short.")),
+            ("w".repeat(91).as_str(), None),
+            (format!("{} more.", "w ".repeat(50)).as_str(), None),
+            ("Times *focus* blocks.", None),
+            ("Times focus blocks (with breaks).", None),
+            ("Times \"focus\" blocks.", None),
+            ("Want a focus block?", None),
+            ("", None),
+            ("   ", None),
+        ] {
+            assert_eq!(summary_of(text).as_deref(), summary, "{text:?}");
+        }
+    }
+
+    /// The owner on #9027: the default line says what the item does, then
+    /// asks to start it, or for an item that runs on its own says it is on
+    /// and asks nothing.
+    #[test]
+    fn the_default_line_says_what_it_does_then_asks_or_says_it_is_on() {
+        let mut focus = coach(None);
+        focus.name = "focus-timer".into();
+        focus.title = "Focus Timer".into();
+        focus.summary = Some("Times focus blocks with short breaks.".into());
+        assert_eq!(focus.check(), Ok(()));
+        assert_eq!(
+            focus.line(),
+            "Focus Timer is ready. Times focus blocks with short breaks. Want to start it now?"
+        );
+        let mut coach_with = coach(None);
+        coach_with.summary = Some("Plans a workout and counts your reps.".into());
+        assert_eq!(
+            coach_with.line(),
+            "Gym Coach is ready. Plans a workout and counts your reps. Want to start it now?"
+        );
+        let mut posture = coach(None);
+        posture.item = SKILL.into();
+        posture.name = "posture-check".into();
+        posture.title = "Posture Check".into();
+        posture.on_its_own = true;
+        assert_eq!(posture.line(), "Posture Check is on.");
+        posture.summary = Some("Tells you when you have been sitting a while.".into());
+        assert_eq!(posture.check(), Ok(()));
+        assert_eq!(
+            posture.line(),
+            "Posture Check is on. Tells you when you have been sitting a while."
+        );
+        assert!(!posture.line().contains('?'));
+        // Its own line is said as it is, whatever it does.
+        let own = coach(Some("Gym Coach is ready. Want to set your first plan?"));
+        let mut own = Installed {
+            summary: Some("Plans a workout.".into()),
+            ..own
+        };
+        assert_eq!(own.line(), "Gym Coach is ready. Want to set your first plan?");
+        own.on_its_own = true;
+        assert_eq!(own.line(), "Gym Coach is ready. Want to set your first plan?");
+        // A summary the checks refuse is no event's.
+        for bad in ["Times *focus*.", "Want focus?", "w".repeat(91).as_str()] {
+            let mut event = coach(None);
+            event.summary = Some(bad.to_owned());
+            assert!(event.check().is_err(), "{bad:?}");
+        }
+        // Too long beside a long title: the line drops it, never cut.
+        let mut long = coach(None);
+        long.title = "T".repeat(Installed::MOST_TITLE_CHARS);
+        long.summary = Some(format!("{}.", "w".repeat(MOST_SUMMARY_CHARS - 1)));
+        assert_eq!(
+            long.line(),
+            format!("{} is ready. Want to start it now?", long.title)
+        );
     }
 
     #[test]

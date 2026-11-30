@@ -535,3 +535,8 @@ def test_a_first_run_line_is_taken_and_held_as_the_lamp_holds_it(tmp_path):
         assert any(line.startswith(said) for line in report.errors), (name, report.errors)
     other = check(skill(tmp_path / "other", rules='version = "1.0.0"\n[first_run]\nsay = "Ready."\nthen = "go"\n'))
     assert other.errors, "no other key in [first_run]"
+    # The owner on #9027: `ask = false` alone marks one that runs on its own.
+    on = check(skill(tmp_path / "on", rules='version = "1.0.0"\n[first_run]\nask = false\n'))
+    assert on.errors == [], on.errors
+    bad = check(skill(tmp_path / "bad-ask", rules='version = "1.0.0"\n[first_run]\nask = "no"\n'))
+    assert "skill.toml: [first_run] first_run.ask: true or false" in bad.errors, bad.errors

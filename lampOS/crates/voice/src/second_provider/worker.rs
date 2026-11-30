@@ -28382,7 +28382,12 @@ mod tests {
             name: "gym-coach".into(),
             title: "Gym Coach".into(),
             by: "owner".into(),
-            first_run: Some(lamp_msgs::FirstRun { say: ASKS.into() }),
+            first_run: Some(lamp_msgs::FirstRun {
+                say: Some(ASKS.into()),
+                ask: None,
+            }),
+            summary: None,
+            on_its_own: false,
             finished_us: 1_000_000_000,
         });
         let told = waits
@@ -28444,7 +28449,12 @@ mod tests {
                 name: "gym-coach".into(),
                 title: "Gym Coach".into(),
                 by: "owner".into(),
-                first_run: say.map(|say| lamp_msgs::FirstRun { say: say.into() }),
+                first_run: say.map(|say| lamp_msgs::FirstRun {
+                    say: Some(say.into()),
+                    ask: None,
+                }),
+                summary: None,
+                on_its_own: false,
                 finished_us: 1_000_000_000,
             });
             let told = waits

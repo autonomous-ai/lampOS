@@ -24237,7 +24237,12 @@ async fn an_installed_items_first_run_line_is_said_as_written_with_no_chat() {
         name: "gym-coach".into(),
         title: "Gym Coach".into(),
         by: "owner".into(),
-        first_run: Some(lamp_msgs::FirstRun { say: ASKS.into() }),
+        first_run: Some(lamp_msgs::FirstRun {
+                say: Some(ASKS.into()),
+                ask: None,
+            }),
+            summary: None,
+            on_its_own: false,
         finished_us: 1_000_000_000,
     });
     let told = waits
@@ -24287,8 +24292,11 @@ async fn a_first_run_turn_in_another_language_is_asked_with_no_function() {
         title: "Gym Coach".into(),
         by: "owner".into(),
         first_run: Some(lamp_msgs::FirstRun {
-            say: "Gym Coach is ready. Want to set your first plan?".into(),
+            say: Some("Gym Coach is ready. Want to set your first plan?".into()),
+            ask: None,
         }),
+        summary: None,
+        on_its_own: false,
         finished_us: 1_000_000_000,
     });
     let told = waits

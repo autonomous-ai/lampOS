@@ -157,6 +157,50 @@ pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
+    /// The owner on #9027: an app's install carries the first sentence of
+    /// its English help as what it does, and `first_run.ask` false marks
+    /// one that runs on its own, which says it is on and asks nothing.
+    #[test]
+    fn an_apps_install_carries_what_it_does_and_whether_it_runs_on_its_own() {
+        let focus = of_app(
+            &json!({"name": "focus-timer", "title": "Focus Timer",
+                "help": {"en": "Times focus blocks with short breaks. Say stop to end one."}}),
+            7,
+        )
+        .unwrap();
+        assert_eq!(
+            focus.summary.as_deref(),
+            Some("Times focus blocks with short breaks.")
+        );
+        assert!(!focus.on_its_own);
+        assert_eq!(
+            focus.line(),
+            "Focus Timer is ready. Times focus blocks with short breaks. Want to start it now?"
+        );
+        let posture = of_app(
+            &json!({"name": "posture-check", "title": "Posture Check",
+                "help": {"en": "Tells you when you have been sitting a while."},
+                "first_run": {"ask": false}}),
+            7,
+        )
+        .unwrap();
+        assert!(posture.on_its_own);
+        assert!(posture.first_run.is_none(), "no line of its own");
+        assert_eq!(
+            posture.line(),
+            "Posture Check is on. Tells you when you have been sitting a while."
+        );
+        // Help the line's checks refuse says nothing of it.
+        let marked = of_app(
+            &json!({"name": "focus-timer", "title": "Focus Timer",
+                "help": {"en": "Times *focus* blocks."}}),
+            7,
+        )
+        .unwrap();
+        assert_eq!(marked.summary, None);
+        assert_eq!(marked.line(), "Focus Timer is ready. Want to start it now?");
+    }
+
     #[test]
     fn an_apps_install_names_it_says_the_owner_and_carries_its_line() {
         let event = of_app(

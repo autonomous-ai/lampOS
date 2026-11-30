@@ -233,6 +233,10 @@ def test_a_first_run_line_is_checked_and_packed_as_the_reader_takes_it(tmp_path)
     assert apps.pack(folder).manifest["first_run"] == {"say": say}
     assert "first_run" not in apps.pack(make_app(tmp_path / "plain")).manifest
     assert apps.check(make_app(tmp_path / "long-ok", first_run={"say": "a" * 140})).ok
+    # The owner on #9027: `ask` false marks an app that runs on its own.
+    on = make_app(tmp_path / "on", first_run={"ask": False})
+    assert apps.check(on).ok, apps.check(on).errors
+    assert apps.pack(on).manifest["first_run"] == {"ask": False}
 
 
 @pytest.mark.parametrize(
@@ -247,8 +251,10 @@ def test_a_first_run_line_is_checked_and_packed_as_the_reader_takes_it(tmp_path)
         ({"say": "Ready (now)."}, "first_run.say: no markup or quotes (found '(')"),
         ({"say": "Ready) Go."}, "first_run.say: no markup or quotes (found ')')"),
         ({"say": "Ready? Want a plan?"}, "first_run.say: at most one question"),
-        ({"say": "Ready.", "then": "go"}, "first_run: {say} and no other key"),
-        ("Ready.", "first_run: {say} and no other key"),
+        ({"say": "Ready.", "then": "go"}, "first_run: say, ask or both, and no other key"),
+        ("Ready.", "first_run: say, ask or both, and no other key"),
+        ({}, "first_run: say, ask or both, and no other key"),
+        ({"ask": "no"}, "first_run.ask: true or false"),
         ({"say": 3}, "first_run.say: 1 to 140 characters of plain text, no space at either end"),
     ],
 )

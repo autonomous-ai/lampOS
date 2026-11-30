@@ -948,7 +948,12 @@ mod tests {
             name: "gym-coach".into(),
             title: "Gym Coach".into(),
             by: "owner".into(),
-            first_run: say.map(|say| FirstRun { say: say.into() }),
+            first_run: say.map(|say| FirstRun {
+                say: Some(say.into()),
+                ask: None,
+            }),
+            summary: None,
+            on_its_own: false,
             finished_us,
         }
     }
@@ -1601,6 +1606,60 @@ mod tests {
         assert!(told.after_answer);
         assert_eq!(says(&told), format!("By the way, {ASKS}"));
         assert!(waits.next(&free).is_none(), "once");
+    }
+
+    /// The owner on #9027: an item with a summary says what it does; one
+    /// that runs on its own says it is on and asks nothing, and its turn
+    /// leaves no note for a yes. On the first route neither summary nor
+    /// title is said, only the checked name.
+    #[test]
+    fn it_says_what_it_does_and_one_on_its_own_asks_nothing() {
+        let finished = 1_000 * S;
+        let mut focus = coach(finished, None);
+        focus.name = "focus-timer".into();
+        focus.title = "Focus Timer".into();
+        focus.summary = Some("Times focus blocks with short breaks.".into());
+        let mut posture = coach(finished + S, None);
+        posture.item = "skill".into();
+        posture.name = "posture-check".into();
+        posture.title = "Posture Check".into();
+        posture.summary = Some("Tells you when you have been sitting a while.".into());
+        posture.on_its_own = true;
+        for (event, said, first_route) in [
+            (
+                focus.clone(),
+                "Focus Timer is ready. Times focus blocks with short breaks. Want to start it now?",
+                "Focus timer is ready. Want to start it now?",
+            ),
+            (
+                posture.clone(),
+                "Posture Check is on. Tells you when you have been sitting a while.",
+                "Posture check is on.",
+            ),
+        ] {
+            let mut moment = quiet(event.finished_us + 100_000);
+            moment.face = true;
+            let mut waits = Waits::default();
+            waits.came(event.clone());
+            let told = waits.next(&moment).expect("at once");
+            assert_eq!(says(&told), said);
+            let mut waits = Waits::on_the_first_route();
+            waits.came(event.clone());
+            let told_first = waits.next(&moment).expect("at once");
+            assert_eq!(says(&told_first), first_route);
+            assert!(!told_first.note.contains("Times focus"), "{}", told_first.note);
+            assert!(!told_first.note.contains("sitting"), "{}", told_first.note);
+            // The thread's note: a question to answer, or none on its own.
+            match kept_for_thread(&told.note) {
+                Some((note, words)) => {
+                    assert!(!event.on_its_own);
+                    assert!(note.contains("asked whether to start it now"), "{note}");
+                    assert!(!note.contains("Times focus"), "{note}");
+                    assert_eq!(words, "Focus timer is ready. Want to start it now?");
+                }
+                None => assert!(event.on_its_own, "{}", told.note),
+            }
+        }
     }
 
     /// The coordinator's ask on #9027: a line queued for Lamp's next answer

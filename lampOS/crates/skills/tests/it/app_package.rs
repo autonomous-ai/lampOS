@@ -474,7 +474,7 @@ fn first_run_holds_the_stores_rules_and_is_optional() {
         read.manifest
             .first_run
             .as_ref()
-            .map(|first| first.say.as_str()),
+            .and_then(|first| first.say.as_deref()),
         Some("English lessons is ready. Want to start with a short one?")
     );
     assert!(
@@ -505,6 +505,16 @@ fn first_run_holds_the_stores_rules_and_is_optional() {
     refused(
         changed(|m, _| m["first_run"] = json!("Ready.")),
         "expected struct FirstRun",
+    );
+    // The owner on #9027: `ask` false marks an app that runs on its own.
+    assert!(changed(|m, _| m["first_run"] = json!({"ask": false})).is_ok());
+    refused(
+        changed(|m, _| m["first_run"] = json!({})),
+        "lamp-skill.json: first_run: say, ask or both, and no other key",
+    );
+    refused(
+        changed(|m, _| m["first_run"] = json!({"ask": "no"})),
+        "invalid type",
     );
 }
 
