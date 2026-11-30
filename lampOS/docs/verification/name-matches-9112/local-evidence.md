@@ -67,6 +67,13 @@ Documentation checks use `.github/scripts/docs-links`: `npm ci --ignore-scripts`
 `npm test`, `npm run check`; nine checker tests passed. The final check covered
 201 documents and 2,314 local links, with no broken links.
 
+Initial PR CI rejected one plain-language switch summary because it exceeded
+the release notes' 110-character limit. The shortened sentence passes the
+repository-root gate `cargo test --offline --locked --manifest-path
+.github/tools/lampos-promote/Cargo.toml`: 58 tests passed, including all sixteen
+notes tests. This correction changes documentation only; the Rust hashes above
+remain unchanged.
+
 ## Limits
 
 No lamp, model inference on real people, enrollment trial or hardware latency

@@ -942,7 +942,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_CARE_LINE` | If you say you might hurt yourself, the lamp answers gently and tells you where to get help. |
 | `LAMP_CARRIED_LINES_KEEP_TALK` | A long talk is remembered as one talk, even while the lamp can't see who is speaking for a while. |
 | `LAMP_SKILL_YES_CARRY` | After the lamp reads back a skill it made, your "Yes." counts even if it took a while. |
-| `LAMP_CONVERSATION_CARRIES_OWN_TRACK` | A visible face track can help continue a conversation only while the lamp still has a person/face match; it cannot restore a name that recognition removed. |
+| `LAMP_CONVERSATION_CARRIES_OWN_TRACK` | A face staying in place cannot restore a name the lamp has stopped recognizing. |
 | `LAMP_CONVERSATION_CARRIED_MEMORY` | Mid-talk, while only your face is in view, the lamp recalls and saves for you, but never forgets anything. |
 | `LAMP_HELD_WORDS_SEEN` | When a cough or knock cuts you off just after you spoke to the lamp, it still answers what you said as yours. |
 | `LAMP_BACKCHANNEL_DEBUG` | Nothing you'd notice: for debugging, it logs short replies like "yeah" said while the lamp talks. |
