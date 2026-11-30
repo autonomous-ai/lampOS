@@ -102,6 +102,89 @@ bổ sung, không chứng minh nhãn tham chiếu đúng, đồng hồ đáng ti
 liên tục. ID đèn, build và cohort cố định là metadata cục bộ, không phải danh
 tính người.
 
+## Đọc journal thiết lập và hiện diện
+
+Hai công cụ tạo dữ liệu cục bộ đọc các bản xuất `journalctl -o short-iso-precise`
+hoặc JSON-lines đã được lưu, gồm cả định dạng `posttrial/journal-*` của bộ thử
+thiết lập:
+
+```sh
+node collect_setup_journal.mjs JOURNAL CONTEXT.json
+# Với receipt đã niêm phong của Tests và setupReceiptSha256 trong context:
+node collect_setup_journal.mjs JOURNAL CONTEXT.json RUN_RECORDS.json
+node collect_ghosts_journal.mjs JOURNAL CONTEXT.json
+# Import the generated measurements.json with the existing importer:
+node import_measurements.mjs data/local/journals/GENERATED/measurements.json
+```
+
+Context đóng trong [DATA_FORMAT_vi.md](DATA_FORMAT_vi.md) gắn với đúng một
+SHA-256 của journal, đèn/build/cohort, đồng hồ nguồn và cửa sổ UTC được yêu cầu.
+Chọn một bản xuất đầy đủ; không nối các bản sao chồng lấn của bộ thử.
+Chỉ chạy trên tệp cục bộ đã lưu mà bạn được phép đọc, hoặc tại nguồn được phép.
+Không sao chép journal, lời nói, hostname, PID, chiều cao khuôn mặt, chi tiết
+lỗi hay đường dẫn đầu vào riêng tư vào đầu ra. Cả hai công cụ đều không thực
+hiện thao tác SSH, mạng, dịch vụ, camera hay dashboard.
+
+Khi không có bằng chứng bổ sung, đây là **dữ liệu chẩn đoán journal, không
+phải điểm kết quả đủ điều kiện**. Journal thiết lập thiếu danh sách đầy đủ
+mọi lần đã bắt đầu và ranh giới hoàn tất đã xác minh; `noted`, chuyển cho
+client và broker xác nhận không phải là thành công. Số cơ hội *đã biết*
+bằng không và bản ghi vẫn chưa hoàn tất; không khẳng định chưa ai thử.
+
+Bộ đọc hiện diện gộp các dấu mốc chuyển sang có người liên tiếp cách nhau
+không quá 60 giây, tính cả nguyên nhân mặt và giọng nói, đếm riêng nguyên
+nhân chưa rõ. Log từng khung hình có mặt và welcome-back không phải đợt mới.
+Journal im lặng đơn thuần có thời lượng null và không thể đạt mục tiêu.
+Đối tượng `evidence` đóng, không bắt buộc, bổ sung cửa sổ phòng trống được
+người vận hành xác nhận, ánh sáng và bằng chứng phạm vi camera/dịch vụ/journal.
+Chỉ tính giờ trọn vẹn có phòng trống, đủ sáng và được quan sát đầy đủ. Mỗi
+giờ bắt đầu từ đầu cửa sổ có nhãn; phần giờ lẻ, tối, ánh sáng chưa rõ và
+khoảng trống vẫn là chẩn đoán. Khởi động lại dịch vụ, gián đoạn camera hoặc
+đổi PID loại các giờ bị ảnh hưởng. Các cửa sổ hợp lệ riêng biệt có thể cộng
+đủ chín giờ; không gộp đợt qua khoảng không quan sát. Bản đo giữ chính xác
+`exposureWindows`, nên các đèn có thời gian thực quan sát khác nhau không
+được gộp dù cùng ngày bắt đầu/kết thúc bên ngoài.
+
+Receipt là xác nhận của người vận hành được gắn bằng SHA-256; công cụ không
+kiểm chứng độc lập nội dung receipt. Không suy phạm vi quan sát từ im lặng,
+mốc đầu/cuối journal hoặc đồng hồ máy nhập. Hash nguồn không khớp bị từ chối.
+Dòng không phân tích được hoặc thiếu xuống dòng cuối, đồng hồ đi lùi, đổi
+boot, thông báo mất dòng journal và bản xuất không có sẵn đều ngăn đủ điều kiện.
+ID boot JSON chỉ được so sánh tạm thời; chỉ giữ số lần thay đổi. Nhập vào
+dashboard vẫn là thao tác riêng, có chủ ý.
+
+Với thiết lập, đối số thứ ba không bắt buộc nhận receipt thử có người quan sát
+đã niêm phong của Tests; context phải có đúng `setupReceiptSha256` của tệp.
+Bộ nhập kiểm tra schema đóng, đếm lại mọi lần đã bắt đầu, kiểm tra census và
+tổng số, giữ lỗi/unknown trong mẫu số. Không đánh giá lại từng bước. Ranh giới
+năm phút là 300.000.000 micro giây trên đồng hồ đo thời lượng của evaluator;
+mốc lịch chỉ gắn cửa sổ quan sát. Thiếu bằng chứng đồng hồ nguồn, census,
+hoàn tất hoặc kiểm tra lỗi âm thầm không thể đạt. SHA-256 nguồn bản đo là hash
+toàn bộ receipt. Hash của ID lần thử ngẫu nhiên ngăn nhập lặp nguồn hoặc các
+receipt trùng lần thử dưới ID/đèn khác; không xuất ID gốc hoặc ghi chú người
+quan sát. Nhập lại hoàn toàn giống nhau vẫn idempotent. Dùng cohort riêng cho
+lần có người quan sát/theo kịch bản và lần đầu/lặp lại.
+
+Tệp nguồn ghi số đếm, giới hạn, hash đầu vào/context/mã nguồn và ngày đo được
+yêu cầu. Mốc thời gian thực tế đầu/cuối journal là thông tin chẩn đoán, không
+phải thời lượng quan sát. Chọn cửa sổ theo `[start, end)`; thời gian đi lùi
+làm mất độ tin cậy đồng hồ dù context đã khai báo là đáng tin. Nếu đầu ra
+journal không phân tích được hoặc không có sẵn, các số đếm còn lại vẫn được
+ghi rõ là chưa đủ điều kiện. Metadata là thông tin do người vận hành khai
+báo, không phải dữ kiện thực tế đã được kiểm chứng độc lập.
+
+Đầu vào được giới hạn ở 128 MiB mỗi journal, 256 KiB mỗi dòng, hai triệu dòng,
+30 giây xử lý journal, 64 KiB context và 4 MiB mỗi receipt thiết lập. Tệp phải là tệp thông thường, không thay đổi
+trong lúc đọc và không phải liên kết tượng trưng; pipe không thể chặn bộ đọc.
+Bộ đọc xử lý luồng theo khối 64 KiB và giữ trạng thái bộ rút gọn có giới hạn.
+Đầu ra chỉ là JSON đã rút gọn, trong một gói mới tại `data/local/journals/`
+được git bỏ qua: thư mục có quyền `0700`, tệp có quyền `0600`; cả hai tệp được
+công bố cùng lúc bằng đổi tên sau khi ghi xong. Lặp lại cùng dữ liệu sẽ dùng
+lại gói đó; đầu ra thay đổi/xung đột bị từ chối, không thay thế. SHA nguồn của chẩn đoán journal/bằng chứng ghosts
+được tính trên đúng byte `source.json`, kể cả xuống dòng cuối. Với receipt
+thiết lập, giữ hash toàn bộ receipt gốc; gói rút gọn giữ liên kết đó.
+Dashboard hiện có chỉ thay đổi qua công cụ nhập riêng.
+
 ## Cập nhật Ships từ nguồn công khai
 
 Dùng Node và phiên đăng nhập GitHub CLI (`gh`) có sẵn, chạy trong thư mục này:
@@ -181,13 +264,13 @@ ký tự xuống dòng cuối.
   trừ người lạ đã gán nhãn. Cần chốt bàn đèn, giờ/múi giờ, ngoại lệ và mốc đăng
   ký ngày 1/ngày 7. Giá trị làm tròn ngay ngưỡng và kết quả không rõ phải để
   unknown. Tuổi hồ sơ khác chưa có mục tiêu được duyệt.
-- Các lần hiện diện cách nhau không quá 60 giây gộp thành một đợt. Quy tắc đủ
-  điều kiện **đã xác nhận** yêu cầu cửa sổ phòng trống có nhãn, quan sát đầy đủ
-  ít nhất chín giờ (22:00–07:00), rồi chuẩn hóa thành tỷ lệ 12 giờ. Số giờ thực
-  vẫn hiển thị. Lead đã xác nhận ngưỡng này tại
-  [#8793](https://github.com/autonomous-ai/lampOS/issues/8793#issuecomment-7254737406). Thời lượng
-  null vẫn giữ số đợt nhưng không thành tỷ lệ hoặc kết quả không lỗi. Mốc đầu
-  và cuối journal không chứng minh quan sát liên tục.
+- Gộp dấu mốc chuyển sang có người liên tiếp cách nhau không quá 60 giây
+  trong phạm vi đã quan sát. [Quy tắc nguồn đã xác nhận](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7259068867)
+  yêu cầu tổng ít nhất chín giờ qua các cửa sổ phòng trống, đủ sáng đã xác
+  nhận, rồi chuẩn hóa thành tỷ lệ 12 giờ. Mỗi giờ cần eyes/camera hoạt động
+  đầy đủ; giờ tối, ánh sáng chưa rõ và giờ gián đoạn bị loại rõ ràng.
+  Thời lượng null giữ số đợt nhưng không thành tỷ lệ hoặc kết quả không lỗi.
+  Các cửa sổ thực quan sát nằm trong gói nguồn và bản đo.
 - “Ships” là bằng chứng phát hành toàn đội dù xem một đèn; không chứng minh đèn
   đó đã cài bản phát hành. Nếu chưa biết lịch ngày làm việc, số 0 chỉ là
   “Measured”; ngày được xác nhận không làm việc và không có promotion là
@@ -206,6 +289,11 @@ trong thư mục này:
 node test_experience.js
 node test_import_measurements.mjs
 node test_collect_ships.mjs
+node test_journal_source.mjs
+node test_setup_journal.mjs
+node test_ghost_journal.mjs
+node --test test_ghost_evidence.mjs
+node --test test_setup_evidence.mjs
 node test_ui.js
 node test_okr.js
 node test_health_reports.js

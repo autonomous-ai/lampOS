@@ -12,7 +12,7 @@
     {id:'answers_fast',title:'Answers fast',unit:'milliseconds',direction:'lower',method:'speech_end_to_first_sound',cadence:'Every release',definition:'Median time from the person’s speech ending to the first observed lamp sound in the release test.',target:1500},
     {id:'knows_you',title:'Knows you',unit:'percent',direction:'higher',method:'expected_known_desk_v1',cadence:'Nightly',definition:'Recognition under the provisional desk rule: working-hours face-check episodes with YuNet at least 0.85 are expected-known, except labelled strangers. This is not independent identity ground truth.',target:null,targetLabel:'≥ 90% day 1 · ≥ 85% day 7'},
     {id:'setup',title:'Setup works',unit:'percent',direction:'higher',method:'verified_setup_5m',cadence:'Nightly scripted run and every real setup',definition:'Setups verified complete within five minutes, with no silent failure, out of all started setups.',target:100},
-    {id:'ghosts',title:'Never sees ghosts',unit:'per_12h',direction:'lower',method:'labelled_empty_room_episodes_v1',cadence:'Nightly',definition:'False presence episodes during labelled empty windows, merging appearances at most 60 seconds apart. Rate per twelve observed hours; actual exposure stays visible.',target:0},
+    {id:'ghosts',title:'Never sees ghosts',unit:'per_12h',direction:'lower',method:'labelled_empty_room_episodes_v1',cadence:'Nightly',definition:'Rising presence markers during confirmed empty, lit windows, merging consecutive markers at most 60 seconds apart. Rate per twelve covered hours; eligible windows may add up.',target:0},
     {id:'ships',title:'Ships',unit:'promotions',direction:'higher',method:'stable_promotion',cadence:'Every working day',definition:'A successful stable-release promotion today. This is fleet release evidence, not proof of installation on a lamp.',target:1,targetLabel:'Every working day'}
   ].map(Object.freeze));
   const byId = Object.freeze(Object.fromEntries(definitions.map(row=>[row.id,row])));
@@ -21,7 +21,8 @@
   const replayMethods=Object.freeze({hey_lamp:'offline_replay_10w_bar0.9_v1',quiet:'simple_call_detector_lines_bar0.9_v1'});
   const methods = new Set(definitions.map(row=>row.method).concat([
     'endpoint_decision_to_speaker_write','played_clip_end_to_speaker_write',
-    'offline_detector','offline_person_gate','recognition_prediction_only'
+    'offline_detector','offline_person_gate','recognition_prediction_only',
+    'journal_setup_diagnostics_v1','journal_presence_markers_v1'
   ],Object.values(replayMethods)));
   const reasons = Object.freeze({
     no_data:'No measurement has been imported.',
@@ -31,7 +32,7 @@
     method:'This evidence measures a different boundary from this row.',
     calls:'This row requires a complete 300-call test through a lamp.',
     talk:'This row requires one complete observed hour of non-addressed talk.',
-    night:'A complete labelled empty window of at least nine hours is needed; the rate is normalized to twelve observed hours.',
+    night:'Confirmed empty, lit windows need at least nine covered hours in total; the rate is normalized to twelve covered hours.',
     empty:'The measurement has no eligible opportunities.',
     exposure:'The observed duration is unknown; an event count alone cannot establish a rate.',
     day:'No promotion check has been recorded for today in the source timezone.',
@@ -67,6 +68,26 @@
     if(value.reference!==null && (typeof value.reference!=='string' || !/^https:\/\/github\.com\/autonomous-ai\/lampOS\/(?:issues\/\d+(?:#issuecomment-\d+)?|pull\/\d+(?:#issuecomment-\d+)?|actions\/runs\/\d+|commit\/[a-f0-9]{40})$/.test(value.reference)))fail('source reference must be a supported repository URL or null.');
     return {kind:value.kind,sha256:value.sha256,reference:value.reference};
   }
+  function exposureWindows(value, start, end, seconds) {
+    if(!start || !end || seconds===null || !Array.isArray(value) || value.length>744 ||
+      Reflect.ownKeys(value).length!==value.length+1)fail('invalid exposure windows.');
+    const result=[];let previous=Date.parse(start),durationMs=0;
+    for(let index=0;index<value.length;index++) {
+      const descriptor=Object.getOwnPropertyDescriptor(value,String(index));
+      if(!descriptor || !descriptor.enumerable || !('value'in descriptor))fail('invalid exposure windows.');
+      const window=descriptor.value;keys(window,['start','end']);
+      const a=time(window.start),b=time(window.end),from=Date.parse(a),to=Date.parse(b);
+      if(!a || !b || from<previous || from>=to || to>Date.parse(end))fail('invalid exposure windows.');
+      durationMs+=to-from;previous=to;
+      // Canonicalize adjacent segments so equivalent covered instants compare
+      // equally across producers, without hiding any gap between them.
+      const last=result[result.length-1];
+      if(last && Date.parse(last.end)===from)last.end=new Date(to).toISOString();
+      else result.push({start:new Date(from).toISOString(),end:new Date(to).toISOString()});
+    }
+    if(durationMs!==seconds*1000)fail('exposure windows do not match duration.');
+    return Object.freeze(result.map(Object.freeze));
+  }
   function calendarDay(at, timezone) {
     const parts=new Intl.DateTimeFormat('en-US',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(at));
     const part=kind=>parts.find(x=>x.type===kind).value;
@@ -81,10 +102,10 @@
       const descriptor=Object.getOwnPropertyDescriptor(raw.records,String(index));
       if(!descriptor || !descriptor.enumerable || !('value'in descriptor))fail('records must contain plain entries.');
     }
-    const known=lampIds?new Set(lampIds):null, seen=new Map(), records=[];
+    const known=lampIds?new Set(lampIds):null, seen=new Map(), setupSources=new Set(), setupAttempts=new Set(), records=[];
     for(let index=0;index<raw.records.length;index++) {
       const value=raw.records[index];
-      keys(value,['id','metric','lampId','sample','channel','measuredAt','windowStart','windowEnd','clockTrusted','complete','build','cohort','method','source','passed','opportunities','unknown','events','durationSeconds','medianMs','sampleCount','day','timezone','ageBand','workingDay']);
+      keys(value,['id','metric','lampId','sample','channel','measuredAt','windowStart','windowEnd','clockTrusted','complete','build','cohort','method','source','passed','opportunities','unknown','events','durationSeconds','exposureWindows','medianMs','sampleCount','day','timezone','ageBand','workingDay','attemptHashes']);
       if(!token(value.id) || typeof value.metric!=='string' || !Object.hasOwn(byId,value.metric) || !token(value.build) || !token(value.cohort) || !methods.has(value.method))fail('invalid identity, build, cohort or method.');
       if(typeof value.sample!=='boolean' || typeof value.complete!=='boolean' || typeof value.clockTrusted!=='boolean')fail('explicit sample, completion and clock flags required.');
       if(!['current','candidate'].includes(value.channel))fail('current or candidate channel required.');
@@ -99,6 +120,18 @@
         for(const key of ['passed','opportunities','unknown'])if(!count(value[key]))fail('ratio counts must be nonnegative safe integers.');
         if(value.passed+value.unknown>value.opportunities)fail('ratio counts do not conserve opportunities.');
         Object.assign(row,{passed:value.passed,opportunities:value.opportunities,unknown:value.unknown});
+        if(row.metric==='setup' && Object.hasOwn(value,'attemptHashes')) {
+          const hashes=value.attemptHashes;
+          if(row.method!=='verified_setup_5m'||row.source.kind!=='setup_export'||!Array.isArray(hashes)||
+            hashes.length!==value.opportunities||hashes.length>1000||Reflect.ownKeys(hashes).length!==hashes.length+1)fail('invalid setup attempt identities.');
+          for(let index=0;index<hashes.length;index++) {
+            const d=Object.getOwnPropertyDescriptor(hashes,String(index));
+            if(!d||!d.enumerable||!('value'in d)||typeof d.value!=='string'||!/^[a-f0-9]{64}$/.test(d.value))fail('invalid setup attempt identities.');
+          }
+          if(new Set(hashes).size!==hashes.length)fail('duplicate setup attempt.');
+          row.attemptHashes=Object.freeze([...hashes].sort());
+        }
+
         if(row.metric==='knows_you') {
           if(!['day1','day7','other','unknown'].includes(value.ageBand))fail('recognition profile age band required.');
           row.ageBand=value.ageBand;
@@ -107,6 +140,7 @@
         if(!count(value.events) || (value.durationSeconds!==null && (!finite(value.durationSeconds) || value.durationSeconds<0 || value.durationSeconds>31*86400)) || !count(value.unknown))fail('invalid event/exposure counts.');
         Object.assign(row,{events:value.events,durationSeconds:value.durationSeconds,unknown:value.unknown});
         if(windowStart && value.durationSeconds!==null && value.durationSeconds>(Date.parse(windowEnd)-Date.parse(windowStart))/1000)fail('observed exposure exceeds its window.');
+        if(row.metric==='ghosts' && Object.hasOwn(value,'exposureWindows'))row.exposureWindows=exposureWindows(value.exposureWindows,windowStart,windowEnd,value.durationSeconds);
       } else if(row.metric==='answers_fast') {
         if(!finite(value.medianMs) || value.medianMs<0 || value.medianMs>3600000 || !count(value.sampleCount) || !count(value.unknown))fail('invalid latency aggregate.');
         Object.assign(row,{medianMs:value.medianMs,sampleCount:value.sampleCount,unknown:value.unknown});
@@ -123,6 +157,17 @@
       for(const key of Object.keys(value))if(!applicable.has(key))fail('field is not applicable to this metric.');
       const identity=`${row.metric}|${row.lampId}|${row.id}`, encoded=JSON.stringify(row);
       if(seen.has(identity)) { if(seen.get(identity)!==encoded)fail('conflicting repeated measurement.'); continue; }
+      if(row.metric==='setup') {
+        // Source identity applies to legacy aggregates too; dropping optional
+        // attempt hashes must not make a duplicate receipt count for a lamp.
+        if(setupSources.has(row.source.sha256))fail('repeated setup source or attempt.');
+        setupSources.add(row.source.sha256);
+      }
+      if(row.attemptHashes) {
+        if(row.attemptHashes.some(hash=>setupAttempts.has(hash)))fail('repeated setup source or attempt.');
+        if(setupAttempts.size+row.attemptHashes.length>100000)fail('setup attempt budget exceeded.');
+        for(const hash of row.attemptHashes)setupAttempts.add(hash);
+      }
       seen.set(identity,encoded);records.push(Object.freeze(row));
     }
     return {schema:SCHEMA,records:Object.freeze(records)};
@@ -137,19 +182,25 @@
     if(!record.complete || record.unknown>0)return 'incomplete';
     if(record.metric==='hey_lamp' && record.opportunities!==300)return 'calls';
     if(record.metric==='quiet' && record.durationSeconds<3600)return 'talk';
-    if(record.metric==='ghosts' && (!record.windowStart || record.durationSeconds<9*3600 || record.durationSeconds!==(Date.parse(record.windowEnd)-Date.parse(record.windowStart))/1000))return 'night';
+    if(record.metric==='ghosts' && (!record.windowStart || record.durationSeconds<9*3600 ||
+      (!record.exposureWindows && record.durationSeconds!==(Date.parse(record.windowEnd)-Date.parse(record.windowStart))/1000)))return 'night';
     if('opportunities'in record && record.opportunities===0)return 'empty';
     if(record.metric==='answers_fast' && record.sampleCount===0)return 'empty';
     if(record.metric==='ships' && calendarDay(now,record.timezone)!==record.day)return 'day';
     return null;
   }
   function signature(row) { return `${row.method}|${row.cohort}|${row.sample}|${row.source.kind}|${row.ageBand||''}`; }
+  function exposureSignature(row) {
+    if(row.metric!=='ghosts')return '';
+    const windows=row.exposureWindows||[{start:row.windowStart,end:row.windowEnd}];
+    return JSON.stringify(windows.map(window=>[Date.parse(window.start),Date.parse(window.end)]));
+  }
   function comparable(rows) {
     // Missing endpoints cannot establish a shared period. Known endpoints use
     // instants so supported UTC spellings with zero fractions compare equally.
     return rows.every(row=>row.windowStart!==null && row.windowEnd!==null) &&
       new Set(rows.map(signature)).size===1 &&
-      new Set(rows.map(row=>`${Date.parse(row.windowStart)}|${Date.parse(row.windowEnd)}`)).size===1;
+      new Set(rows.map(row=>`${Date.parse(row.windowStart)}|${Date.parse(row.windowEnd)}|${exposureSignature(row)}`)).size===1;
   }
   function combined(rows, definition, now) {
     if(!rows.length)return {value:null,reason:'no_data'};

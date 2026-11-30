@@ -213,6 +213,16 @@ test('source details retain candidates, private-data exclusions and all supporti
   await harness.click({'data-nav':'okr'});
   assert.equal((harness.html().match(/data-experience-row=/g)||[]).length,8);
 });
+test('ghost detail distinguishes covered periods from its outer observation span',async()=>{
+  const windows=[{start:'2026-11-29T00:00:00.000Z',end:'2026-11-29T04:00:00.000Z'},
+    {start:'2026-11-29T07:00:00.000Z',end:'2026-11-29T12:00:00.000Z'}];
+  const harness=await startHarness(fixture([record('ghosts',{windowStart:windows[0].start,
+    windowEnd:windows[1].end,durationSeconds:9*3600,exposureWindows:windows})]));
+  await harness.click({'data-experience-detail':'ghosts'});
+  const detail=harness.elements.get('metric-detail').innerHTML;
+  for(const text of ['Covered periods: 2','9 observed h','at least nine covered hours','Dark, unknown-light and interrupted hours do not count'])assert.ok(detail.includes(text),text);
+  assert.ok(!detail.includes('A complete labelled window must cover'));
+});
 test('invalid imports fail without printing a privacy canary',async()=>{
   const canary='private spoken words';
   const harness=await startHarness(fixture([record('hey_lamp',{transcript:canary})]));
