@@ -1,3 +1,15 @@
+## 2026-11-30 21:39 ICT — Second privacy read of the nightly collector
+
+Ready for lamp-voice: no (this is a privacy READ-OK; rollout gates remain)
+
+Fourth's [second privacy READ-OK on #9131](https://github.com/autonomous-ai/lampOS/pull/9131#issuecomment-7281704806) pins Tests' head `88fde7147bba6cd96628adeb3a113cca65bb9efb`, beside Reviewer-three's read. No blocking privacy finding within the collector's scope. Read the bounded in-memory journal reducer, fixed two-record projection, typed quiet/privacy/report gates, child cancellation, durable reservation and consent cleanup, immutable private store, retention, reset stop ordering, service sandbox and exporter census. Only Backend's hardware lamp identity and deterministic record IDs remain; no raw messages, person/face/boot/account IDs or free-text source reference. Backend reads only measurements, rechecks consent at send time and must enforce the latest-on floor while collector cleanup may still be pending.
+
+Independently checked Rust output against #9135's `373e2799194366e199d6320ca4c109580fba9671`, contract SHA-256 `04b21ed615a62484396ae1039368fccb8a7f5172b77e08d01a24acac0f5651a1`. The review harness outside the checkout projected 12 valid synthetic journal fixtures into full-day bundles, including nonzero presence and private-input canaries; each passed the pinned consumer, exact source-byte digest and deterministic-ID checks, integer counts, absent raw canaries, and no qualified headline. The invalid-UTF-8 fixture produced no bundle. The two existing journal diagnostic methods remain incomplete, with unknown build/historical clock and no inferred denominator or latency. None of the three proposed methods is emitted.
+
+Native validation passed: `cargo test -q -p lamp-scorecard --locked --offline` (33 tests); `cargo clippy -q -p lamp-scorecard --all-targets --locked --offline -- -D warnings`; `cargo fmt -p lamp-scorecard --check`; `node crates/scorecard/scripts/check-journal-parity.mjs` (13 cases and the line bound). The independent cross-contract probe passed all 12 outputs. Exact-head ARM64, strict Clippy, documentation and both published-reader workflows are green. Full workspace validation and lamp latency were not repeated for this source review. The PR comment was verified against the local reviewed text and both source checkouts remain clean.
+
+Still held: #9128 shipped in an earlier promoted build, Backend uploader and send-time consent proof, the separate #9135 consumer contract, two authorized nights with delivery and voice/touch latency evidence, and First's designated default-on approval. No product edits, lamp access, installation or deployment. Only this log is committed; all prior bytes are preserved.
+
 ## 2026-11-30 21:10 ICT — Identity isolation and scorecard contract handed to readers
 
 Ready for lamp-voice: no (required reads, identity ROW/owner yes and scorecard browser check remain)
