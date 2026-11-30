@@ -2331,27 +2331,44 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      nothing runs `hermes gateway`. One not set is `config`. Then
      `hermes --version` is run as `lampos`, and its first line journaled;
      failing, `installer`.
-   - **Another Hermes moved aside:** a Hermes in `/var/lib/lampos-hermes`
-     that is not this build's (its checkout at another commit or on a
-     branch, a `hermes` with no checkout at a commit, or the folder
-     another user's) is moved whole to `/var/lib/lampos-hermes.old` before
-     the install, after the free-space check, and removed once the new
-     Hermes has run. A failed install keeps it there; a later try that
-     finds another one in the folder with one aside already removes that
-     one instead. A link at the folder is removed, never followed. A
-     checkout at the pinned commit left by a try that was cut off is kept:
-     the installer repairs it in place.
+   - **Another Hermes staged beside, then swapped in:** a Hermes in
+     `/var/lib/lampos-hermes` that is not this build's (its checkout at
+     another commit or on a branch, a `hermes` with no checkout at a
+     commit, or the folder another user's) stays in place, serving, while
+     the new one is installed into `/var/lib/lampos-hermes.new`, after the
+     free-space check. Hermes's tree is not relocatable (its checkout, its
+     uv, its Python and the venv uv builds all live under the folder, with
+     absolute paths in shebangs, `pyvenv.cfg` and entry points), so every
+     installer stage, the config and the first `hermes --version` run with
+     `/var/lib/lampos-hermes.new` bind-mounted on `/var/lib/lampos-hermes`
+     in a mount namespace of their own (`unshare --mount --propagation
+     private`, as root, then `runuser` to `lampos`): every path the tree
+     holds names `/var/lib/lampos-hermes`, where it runs once renamed there.
+     Its checkout and `hermes` are checked in the staging folder, and the
+     verify is journaled "staged in /var/lib/lampos-hermes.new and
+     verified". A staging failure takes the staging folder out and keeps
+     the Hermes in place with its entry points; its gateway is never
+     stopped. A `.new` or `.old` left by a try that was cut off is removed
+     before staging. A link or a file at the folder is removed, never
+     followed, and the install made in place. A checkout at the pinned
+     commit left by a try that was cut off is kept: the installer repairs
+     it in place.
    - **Hermes's gateway around the swap** (`hermes_install/cutover.rs`,
      #9007's class; OpenClaw's #9008 cutover is the model): the gateway
      (`lamp-hermes-gateway.service`) runs Hermes from
-     `/var/lib/lampos-hermes`, so only when that folder is about to be
-     moved aside or removed (a pin bump, another owner, or a link there;
-     never Hermes already at the pin) its `ActiveState` is read with
-     `systemctl show`. A running one (`active`, `activating`, `reloading`
-     or `deactivating`) is stopped before the swap, journaled "stopped for
-     the swap"; a state not read is `serve`, with nothing moved. Once the
-     install is over, succeeded or failed, a gateway stopped for it is
-     started again (journaled "started after the swap"), under the agent
+     `/var/lib/lampos-hermes`. Only once the staged Hermes is verified (or,
+     for a link there, before it is removed; never for Hermes already at
+     the pin) its `ActiveState` is read with `systemctl show`; a running
+     one (`active`, `activating`, `reloading` or `deactivating`) is
+     stopped, journaled "stopped for the swap", and a state not read is
+     `serve`, the staging folder removed and nothing swapped. Then two
+     renames: `/var/lib/lampos-hermes` to `/var/lib/lampos-hermes.old` and
+     `/var/lib/lampos-hermes.new` to `/var/lib/lampos-hermes` (the second
+     refused, the first is undone), journaled "swapped for the Hermes
+     staged"; then the entry points are written and the gateway started
+     again at once (journaled "started after the swap"), before the old
+     Hermes is removed, so the gap is the stop, the renames, the entry
+     points and the gateway's own start. The start is made under the agent
      gateway start lock, only while it is still enabled and OpenClaw's
      gateway is down; otherwise it is journaled "left stopped" and the
      keeper starts it at its next look if Hermes is still the lamp's
@@ -2361,13 +2378,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      reads no selection. While a Hermes install is asked (its ask file in
      the records folder) or recorded `installing`, the keeper's look
      between rounds starts no wanted Hermes gateway, so none is started in
-     the middle of the swap; a not-wanted one is still stopped. When the install that stopped the gateway fails
-     after the Hermes that ran was moved to `/var/lib/lampos-hermes.old`,
-     that Hermes is put back in `/var/lib/lampos-hermes` (what the failed
-     install left there removed first) and its entry points are kept, so
-     the gateway starts on it again; one removed instead of moved (an
-     older one already aside) can't be put back, and the gateway is left
-     stopped.
+     the middle of the swap; a not-wanted one is still stopped. When the
+     entry points are not written after the swap (`entry`), the Hermes
+     that ran is put back from `/var/lib/lampos-hermes.old` (the new one
+     removed first), its entry points kept, and the gateway started on it
+     again.
    - **Then, in this order:** the namespace script, then the wrapper (so
      `lampos` never finds a wrapper before what it runs); any not written,
      or no `/usr/local/lib/lampos` folder, is `entry`. Then the old Hermes
@@ -2481,13 +2496,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `not_started`, `privacy_lost` and `interrupted` at the next round
      whose window is open (`RETRY_IN_NEXT_WINDOW`), that is the next
      round reached outside the setup walk. Every retry waits for its
-     window. A failed install (except one that put back the Hermes its
-     gateway ran, above) takes out the
+     window. A failed install (except a staging failure, or one that put
+     back the Hermes its gateway ran, above) takes out the
      wrapper and the namespace script, but keeps its partial
      `/var/lib/lampos-hermes` (up to about 2.4 GB) until that retry 24 h
      later, which continues it when its checkout is at the pin or not made
-     yet, and moves it aside (or removes it) otherwise; a `/var/lib/lampos-hermes.old` set aside
-     before the failure stays until a later install's new Hermes runs.
+     yet, and stages a new one beside it otherwise; a staging failure
+     leaves no `/var/lib/lampos-hermes.new`.
    - **The parts' units** (`deploy/product`): unchanged; none sets
      `LAMP_HERMES_ON_LAMP` in this change, and none names
      `LAMP_HERMES_SKILLS` (on by lamp-update's own default): lamp-update installs the
