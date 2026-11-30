@@ -3591,7 +3591,9 @@ Khi công tắc bật và đã có phiên:
   ("the agent is starting a fresh conversation"). Lần đặt lại thất bại hoặc
   hết giờ thì không gửi gì trong lượt bơm đó: lượt chờ 1 s (`BUSY_RETRY`) rồi
   xoay vòng được thử lại; với xoay vòng, mỗi lần thất bại tính là một trong 4
-  lần gửi của lượt. Gateway chưa lên thì chờ như một lần gửi.
+  lần gửi của lượt. Vì vậy một lần đặt lại bỏ cuộc ở 60 s, rồi ba câu trả lời
+  bận, làm lượt kết thúc `failed` khoảng 63 s sau khi xoay vòng bắt đầu.
+  Gateway chưa lên thì chờ như một lần gửi.
 - **Gateway bận.** Hai câu trả lời của gateway khi một lần đặt lại đang chạy
   nghĩa là "thử lại", không phải phiên hỏng: `UNAVAILABLE ... another
   lifecycle mutation in progress; try again`, và `INVALID_REQUEST
