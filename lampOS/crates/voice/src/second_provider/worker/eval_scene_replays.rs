@@ -207,6 +207,12 @@ fn scene_c_five_follow_ups_use_each_answers_renewed_twenty_second_window() {
             "no answer, no follow-up window: {line:?}",
         );
         heeding.lamp_did(Did::Said(line.request, at(answer_end)));
+        assert_eq!(
+            heeding.said_until_us,
+            Some(at(answer_end)),
+            "request {} renews the window to its own answer end",
+            line.request,
+        );
         previous_end = answer_end;
     }
     // Holding only the first answer cannot admit the fifth follow-up.
@@ -216,20 +222,22 @@ fn scene_c_five_follow_ups_use_each_answers_renewed_twenty_second_window() {
         replay(&mut not_renewed, base, FOLLOW_UPS[4].0),
         Some(SIMPLE_HELD),
     );
-    // Separate synthetic boundary controls, not recorded scene timings.
-    for (gap, expected) in [(20_000, None), (20_001, Some(SIMPLE_HELD))] {
-        let mut boundary = self::heeding(true, None);
-        boundary.lamp_did(Did::Said(49, at(previous_end)));
+    // Synthetic boundary probes on the completed sequence, not recorded
+    // scene timings. The first probe has no answer to renew the window;
+    // distinct requests prevent a cached verdict from masking the edge.
+    for (request, gap, expected) in [(50, 20_000, None), (51, 20_001, Some(SIMPLE_HELD))] {
+        assert!(heeding.called_at.is_none());
         let after = previous_end + gap;
         assert_eq!(
             replay(
-                &mut boundary,
+                &mut heeding,
                 base,
-                Line::new(50, (after, after + 1_000), 2, None)
+                Line::new(request, (after, after + 1_000), 2, None)
             ),
             expected,
             "{gap} ms after the final answer",
         );
+        assert_eq!(heeding.said_until_us, Some(at(previous_end)));
     }
 }
 
@@ -274,7 +282,13 @@ fn scene_d_a_due_reminder_is_own_speech_and_its_cut_end_opens_the_reply_window()
         heeding.said_until_us.is_none(),
         "a due item is not spoken feedback"
     );
+    let prior_own = crate::attention::own_request().load(Ordering::Acquire);
     assert_eq!(own_line(&mut heeding, 109, at(dispatched)), None);
+    assert_eq!(
+        crate::attention::own_request().load(Ordering::Acquire),
+        prior_own,
+        "the own marker returns to its exact prior value",
+    );
     assert!(heeding.attention.judged_own());
     assert!(
         heeding.said_until_us.is_none(),
@@ -289,7 +303,7 @@ fn scene_d_a_due_reminder_is_own_speech_and_its_cut_end_opens_the_reply_window()
     assert_eq!(replay(&mut heeding, base, after), None);
     assert!(
         !heeding.attention.judged_own(),
-        "the own marker was restored"
+        "the following room line is not the lamp's own turn"
     );
     assert!(!heeding.attention.simple_called());
     // No further answer is modeled here. A recorded later room line is held.

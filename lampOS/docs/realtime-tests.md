@@ -1989,13 +1989,17 @@ to milliseconds; no exact native monotonic timestamp is claimed.
   1281, 1304/1307/1309, 1336, 1363 and 1393. The five recognized counts are
   **3/2/3/2/2**. The incidental detection at 1368 is omitted to isolate the
   recorded window-based decisions. Separate synthetic controls check 20,000
-  ms and 20,001 ms after the final modeled answer.
+  ms and 20,001 ms on the completed sequence, with distinct requests and no
+  intervening answer. Each answer's exact window endpoint is asserted, so
+  even a renewal whose omission would still admit the next line is checked.
 - D uses held verdicts 2138/2243/2394 and counts 2135/2238/2390. The due
   receipt is 2234; dispatch follows the held room line at 2245. The reminder
   has no microphone transcript. Its first queue receipt is 2264 and its cut
   receipt is 2271 (45,360 of 51,840 samples). That cut supersedes the uncut
   projected end. Line 110's receipt/count/end age at 2274/2281 and window
-  verdict at 2283 supply the reply control. No later answer is modeled.
+  verdict at 2283 supply the reply control. The own-request marker's exact
+  prior value is checked after the reminder admission. No later answer is
+  modeled.
 
 JSON labels are joined by scene and row, not row number alone. Some labels
 associate later speech with a held request: notably D59 is labeled answered
