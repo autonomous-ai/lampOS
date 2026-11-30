@@ -44,6 +44,9 @@ tar = { version = "0.4", default-features = false }
 # `needs_link`), from lamp-services' own catalogue (`lamp_services::spoken`).
 lamp-services = { path = "../services" }
 lamp-local-time = { path = "../local-time" }
+# The nightly scorecard's dates in the lamp's zone (#9115, `src/scorecard.rs`):
+# the jiff lamp-local-time already builds.
+jiff = "0.2"
 # A photo from the app, base64 in its JSON (`faces.add_photo`, #1968), as the
 # voice decodes a look's picture.
 base64 = "=0.22.1"
