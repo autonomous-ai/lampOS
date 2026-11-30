@@ -7577,6 +7577,11 @@ fn conversation_with_gate_inner(
     // a skill's ask, and since when.
     let news_by_skill = crate::task_news::by_skill();
     let mut reminder_held: Option<(String, u64)> = None;
+    // `LAMP_REMINDER_WAITS_FOR_POLICY`: the Policy's answers to the reminder
+    // skill's asks, read each pass, so a reminder it holds waits for its say.
+    let mut policy_watch = crate::reminder_waits::on()
+        .then(crate::reminder_waits::Watch::from_environment)
+        .flatten();
     let mut news_held: Option<(String, u64)> = None;
     let mut gesture_cue = crate::body_link::Cue::seeded(monotonic_us());
     // The character's energy level, read as the body reads it, under its
@@ -14114,6 +14119,12 @@ fn conversation_with_gate_inner(
             snapshot = owner.snapshot(now())?;
             last_publish = monotonic_us();
         }
+        if let Some(watch) = policy_watch.as_mut() {
+            watch.read(reminder_now_us);
+        }
+        let policy_holds = policy_watch
+            .as_ref()
+            .is_some_and(|watch| watch.holds(reminder_now_us));
         if let Some(reminders) = reminders.as_mut()
             && reply.is_none()
             && provider_queue.is_empty()
@@ -14137,14 +14148,14 @@ fn conversation_with_gate_inner(
                 reminder_now_us,
             )
             && overdue_may_begin
-            && let Some(ticket) = for_skill(
+            && let Some(ticket) = for_skill_held(
                 says.as_mut(),
                 crate::say::Source::Schedule,
                 reminders.by_skill(),
                 &reminder_key(&offer),
                 None,
                 &mut reminder_held,
-                reminder_now_us,
+                (reminder_now_us, policy_holds),
             )
         {
             snapshot = commit_reminder_turn(
@@ -17088,6 +17099,25 @@ fn for_skill(
     held: &mut Option<(String, u64)>,
     now_us: u64,
 ) -> Option<Option<crate::say::Ticket>> {
+    for_skill_held(says, source, by_skill, key, task, held, (now_us, false))
+}
+
+/// [`for_skill`], with whether the Policy holds the reminder
+/// (`policy_holds`, `LAMP_REMINDER_WAITS_FOR_POLICY`,
+/// [`crate::reminder_waits::Watch::holds`]). While it does, a reminder
+/// waits for its skill's say past [`crate::say::SKILL_WAITS_US`], at most
+/// [`crate::reminder_waits::POLICY_WAITS_AT_MOST_US`] from when it was
+/// first held, and is then said by the voice at the next quiet second, as
+/// after its own wait. News and onboarding never wait on it.
+fn for_skill_held(
+    says: Option<&mut crate::say::Says>,
+    source: crate::say::Source,
+    by_skill: bool,
+    key: &str,
+    task: Option<u64>,
+    held: &mut Option<(String, u64)>,
+    (now_us, policy_holds): (u64, bool),
+) -> Option<Option<crate::say::Ticket>> {
     // Onboarding has an exact invitation ticket and no autonomous fallback.
     if source == crate::say::Source::Onboarding {
         return None;
@@ -17114,7 +17144,20 @@ fn for_skill(
             now_us
         }
     };
-    if now_us.saturating_sub(since) >= crate::say::SKILL_WAITS_US {
+    let waited = now_us.saturating_sub(since);
+    let held_by_policy = policy_holds && source == crate::say::Source::Schedule;
+    if held_by_policy && waited < crate::reminder_waits::POLICY_WAITS_AT_MOST_US {
+        return None;
+    }
+    if held_by_policy {
+        eprintln!(
+            "lamp-voice: the Policy held the reminder due {} s while someone talked: said by the voice at the next quiet second ({})",
+            crate::reminder_waits::POLICY_WAITS_AT_MOST_US / 1_000_000,
+            crate::reminder_waits::ENVIRONMENT
+        );
+        *held = None;
+        Some(None)
+    } else if waited >= crate::say::SKILL_WAITS_US {
         eprintln!(
             "lamp-voice: no skill asked for the {} due within {} s: said by the voice",
             match source {
