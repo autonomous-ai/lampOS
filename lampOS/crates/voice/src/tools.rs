@@ -1298,16 +1298,15 @@ pub fn is_light_or_volume(name: &str) -> bool {
 /// The light's and the volume's functions that take no arguments, as the
 /// executive's catalog declares them (`lamp_actions::catalog`, a test
 /// holds the two equal): a call of one whose arguments are too long to
-/// keep is kept bare (`second_provider::kept_args`).
-pub const LIGHT_OR_VOLUME_BARE: [&str; 10] = [
+/// keep is kept bare (`second_provider::kept_args`). Brighter and dimmer
+/// take an optional `a_little` (Q1 on #8870), so they are not here.
+pub const LIGHT_OR_VOLUME_BARE: [&str; 8] = [
     "volume_up",
     "volume_down",
     "volume_mute",
     "volume_unmute",
     "light_on",
     "light_off",
-    "light_brighter",
-    "light_dimmer",
     "light_warmer",
     "light_cooler",
 ];

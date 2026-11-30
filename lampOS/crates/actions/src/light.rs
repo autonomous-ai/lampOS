@@ -10,9 +10,10 @@
 //!
 //! The rules: on and off keep the colour and the brightness; a colour
 //! switches the light on and keeps the brightness, and gives up a colour of
-//! the person's own; brighter and dimmer are one of the ten steps, and stop
-//! at the ends; warmer and cooler are one step along white, warm and
-//! orange, keep the brightness, and stop at the ends.
+//! the person's own; brighter and dimmer are one of the old five levels
+//! (two of the ten steps), "a bit" or "a little" one step, and stop at the
+//! ends; warmer and cooler are one step along white, warm and orange, keep
+//! the brightness, and stop at the ends.
 //! A light that is off is not dark: the ring's owner keeps a faint glow,
 //! which is the sign that the lamp can hear, and the answer says so.
 //!
@@ -118,9 +119,28 @@ pub fn colour<L: Light>(light: &mut L, name: &str) -> Outcome {
     }
 }
 
-/// One step up of the ten, keeping the colour. A light that is off comes on
-/// as it was: asked for more light, the first thing is to have any.
-pub fn brighter<L: Light>(light: &mut L) -> Outcome {
+/// How far "brighter" and "dimmer" move the light: one of the five old
+/// levels, two of the ten steps, so a person who says "brighter" sees a
+/// change as big as before (the first builder's answer to Q1 on #8870).
+pub const STEPS_A_LEVEL: u8 = 2;
+/// How far "a bit" or "a little" brighter or dimmer moves it: one step.
+pub const STEPS_A_LITTLE: u8 = 1;
+
+/// The words a step is told in: "a step" for one of the old levels, as it
+/// always was, and "a little" for one of the ten steps.
+fn how_far(by: u8) -> &'static str {
+    if by < STEPS_A_LEVEL {
+        "a little"
+    } else {
+        "a step"
+    }
+}
+
+/// Brighter by `by` of the ten steps ([`STEPS_A_LEVEL`] or
+/// [`STEPS_A_LITTLE`]), keeping the colour, up to the brightest. A light
+/// that is off comes on as it was: asked for more light, the first thing is
+/// to have any.
+pub fn brighter<L: Light>(light: &mut L, by: u8) -> Outcome {
     let Some(now) = light.shown() else {
         return Outcome::Failed(UNREAD.into());
     };
@@ -135,20 +155,21 @@ pub fn brighter<L: Light>(light: &mut L) -> Outcome {
         }
         return Outcome::Already("My light is already at its brightest.".into());
     }
-    let step = step + 1;
+    let step = step.saturating_add(by.max(1)).min(Wanted::STEPS);
     set(
         light,
         now.at_step(step),
         format!(
-            "My light is a step brighter, at level {step} of {}.",
+            "My light is {} brighter, at level {step} of {}.",
+            how_far(by),
             Wanted::STEPS
         ),
     )
 }
 
-/// One step down of the ten, keeping the colour. The lowest step is not off:
-/// darkness is asked for by name.
-pub fn dimmer<L: Light>(light: &mut L) -> Outcome {
+/// Dimmer by `by` of the ten steps, keeping the colour, down to the
+/// lowest. The lowest step is not off: darkness is asked for by name.
+pub fn dimmer<L: Light>(light: &mut L, by: u8) -> Outcome {
     let Some(now) = light.shown() else {
         return Outcome::Failed(UNREAD.into());
     };
@@ -167,12 +188,13 @@ pub fn dimmer<L: Light>(light: &mut L) -> Outcome {
             "My light is already at its dimmest. I can switch it off if you like.".into(),
         );
     }
-    let step = step - 1;
+    let step = step.saturating_sub(by.max(1)).max(1);
     set(
         light,
         now.at_step(step),
         format!(
-            "My light is a step dimmer, at level {step} of {}.",
+            "My light is {} dimmer, at level {step} of {}.",
+            how_far(by),
             Wanted::STEPS
         ),
     )
@@ -491,13 +513,19 @@ pub(crate) mod tests {
         );
         assert_eq!(dark.asked, [light(false, "warm", 1)]);
         assert_eq!(
-            said(dimmer(&mut dark)),
+            said(dimmer(&mut dark, STEPS_A_LEVEL)),
             "My light is off. The faint glow that is left shows I am still listening."
         );
         let mut top = covered(light(true, "pink", 5));
-        assert_eq!(said(brighter(&mut top)), "My light is at its brightest.");
+        assert_eq!(
+            said(brighter(&mut top, STEPS_A_LEVEL)),
+            "My light is at its brightest."
+        );
         let mut bottom = covered(stepped(true, "pink", 1));
-        assert_eq!(said(dimmer(&mut bottom)), "My light is at its dimmest.");
+        assert_eq!(
+            said(dimmer(&mut bottom, STEPS_A_LITTLE)),
+            "My light is at its dimmest."
+        );
         assert_eq!((top.asked.len(), bottom.asked.len()), (1, 1));
         // At either end of the warmth too (the reviewer on #1316).
         let mut warmest = covered(light(true, "orange", 3));
@@ -646,47 +674,76 @@ pub(crate) mod tests {
         assert!(lamp.asked.is_empty());
     }
 
+    /// The first builder's answer to Q1 on #8870: "brighter" and "dimmer"
+    /// still move one of the old five levels, two of the ten steps, so the
+    /// change a person sees is as big as before; "a bit" or "a little" moves
+    /// one step. Each keeps the colour, says the step it left of ten, and
+    /// stops at the ends.
     #[test]
-    fn brighter_and_dimmer_are_one_step_of_ten_keep_the_colour_and_stop_at_the_ends() {
-        // A light asked for at level 3 is step 7; one step up is step 8,
-        // which no level is.
+    fn brighter_and_dimmer_are_two_steps_a_little_one_keep_the_colour_and_stop_at_the_ends() {
+        // A light asked for at level 3 is step 7; brighter is step 9, which
+        // is level 4, as it always was.
         let mut lamp = Fake::showing(light(true, "pink", 3));
         assert_eq!(
-            said(brighter(&mut lamp)),
-            "My light is a step brighter, at level 8 of 10."
+            said(brighter(&mut lamp, STEPS_A_LEVEL)),
+            "My light is a step brighter, at level 9 of 10."
         );
-        for step in [9, 10] {
-            assert_eq!(
-                said(brighter(&mut lamp)),
-                format!("My light is a step brighter, at level {step} of 10.")
-            );
-        }
+        assert_eq!(lamp.shown.as_ref().map(|shown| shown.level), Some(4));
+        // Two steps over the top is the top.
+        assert_eq!(
+            said(brighter(&mut lamp, STEPS_A_LEVEL)),
+            "My light is a step brighter, at level 10 of 10."
+        );
         assert_eq!(lamp.shown, Some(stepped(true, "pink", 10)));
         assert_eq!(lamp.shown.as_ref().map(|shown| shown.level), Some(5));
-        assert_eq!(
-            already(brighter(&mut lamp)),
-            "My light is already at its brightest."
-        );
-        for step in (1..=9).rev() {
+        for by in [STEPS_A_LEVEL, STEPS_A_LITTLE] {
             assert_eq!(
-                said(dimmer(&mut lamp)),
+                already(brighter(&mut lamp, by)),
+                "My light is already at its brightest."
+            );
+        }
+        for step in [8, 6, 4, 2] {
+            assert_eq!(
+                said(dimmer(&mut lamp, STEPS_A_LEVEL)),
                 format!("My light is a step dimmer, at level {step} of 10.")
             );
         }
+        // A little is one step: under level 1's step to the lowest.
+        assert_eq!(
+            said(dimmer(&mut lamp, STEPS_A_LITTLE)),
+            "My light is a little dimmer, at level 1 of 10."
+        );
         // The lowest step is not off, and dimmer does not switch it off; it
         // is under the lowest level, and the level that goes with it is 1.
-        assert_eq!(
-            already(dimmer(&mut lamp)),
-            "My light is already at its dimmest. I can switch it off if you like."
-        );
+        for by in [STEPS_A_LEVEL, STEPS_A_LITTLE] {
+            assert_eq!(
+                already(dimmer(&mut lamp, by)),
+                "My light is already at its dimmest. I can switch it off if you like."
+            );
+        }
         assert_eq!(lamp.shown, Some(stepped(true, "pink", 1)));
         assert_eq!(lamp.shown.as_ref().map(|shown| shown.level), Some(1));
-        assert_eq!(lamp.asked.len(), 12);
+        for step in 2..=4 {
+            assert_eq!(
+                said(brighter(&mut lamp, STEPS_A_LITTLE)),
+                format!("My light is a little brighter, at level {step} of 10.")
+            );
+        }
+        assert_eq!(lamp.asked.len(), 10);
+        // Two steps under the lowest but one is the lowest.
+        let mut low = Fake::showing(stepped(true, "pink", 2));
+        assert_eq!(
+            said(dimmer(&mut low, STEPS_A_LEVEL)),
+            "My light is a step dimmer, at level 1 of 10."
+        );
         // Off: brighter brings it on as it was, and dimmer has nothing to do.
         let mut dark = Fake::showing(light(false, "green", 2));
-        assert_eq!(already(dimmer(&mut dark)), "My light is already off.");
         assert_eq!(
-            said(brighter(&mut dark)),
+            already(dimmer(&mut dark, STEPS_A_LEVEL)),
+            "My light is already off."
+        );
+        assert_eq!(
+            said(brighter(&mut dark, STEPS_A_LITTLE)),
             "My light is on, at level 5 of 10."
         );
         assert_eq!(dark.shown, Some(light(true, "green", 2)));
@@ -697,8 +754,8 @@ pub(crate) mod tests {
         };
         let mut chosen = Fake::showing(own.clone());
         assert_eq!(
-            said(dimmer(&mut chosen)),
-            "My light is a step dimmer, at level 3 of 10."
+            said(dimmer(&mut chosen, STEPS_A_LEVEL)),
+            "My light is a step dimmer, at level 2 of 10."
         );
         assert_eq!(chosen.shown.as_ref().unwrap().tint, own.tint);
     }
@@ -762,8 +819,8 @@ pub(crate) mod tests {
         assert_eq!(failed(on(&mut gone)), UNREAD);
         assert_eq!(failed(off(&mut gone)), UNREAD);
         assert_eq!(failed(colour(&mut gone, "red")), UNREAD);
-        assert_eq!(failed(brighter(&mut gone)), UNREAD);
-        assert_eq!(failed(dimmer(&mut gone)), UNREAD);
+        assert_eq!(failed(brighter(&mut gone, STEPS_A_LEVEL)), UNREAD);
+        assert_eq!(failed(dimmer(&mut gone, STEPS_A_LITTLE)), UNREAD);
         assert!(gone.asked.is_empty());
         let mut deaf = Fake {
             shown: Some(light(false, "warm", 1)),

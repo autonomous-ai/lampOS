@@ -2193,7 +2193,10 @@ pub mod tests {
         assert_eq!(off["mode"], "off");
         assert_eq!(off["light"]["on"], false);
         assert_eq!(off["light"]["colour"], "blue");
-        assert_eq!(off["light"]["step"], 8);
+        // V1's colour is read at its level of five, as 16605 read it: 200 of
+        // 255 is level 4, drawn at its old step (Q1 on #8870).
+        assert_eq!(off["light"]["level"], 4);
+        assert_eq!(off["light"]["step"], Value::Null);
         // Bad input is refused before anything is asked; a ring that is not
         // running is said.
         let asked = lamp.lights.len();

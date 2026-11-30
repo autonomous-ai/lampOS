@@ -1222,9 +1222,15 @@ sáng hơn, sẽ nói điều đó trong reply của `led.resting.get`, `led.res
 
 `"colours": "any"` nghĩa là màu `custom` được giữ như khi gửi (giữ sắc màu, kênh
 sáng nhất được scale lên 255), không bị làm tròn về một trong mười màu có tên;
-`"levels": N` là số bậc độ sáng. `color` mà app đọc lại là sắc màu ở tỉ lệ của
-bậc đó trên 255, và gửi lại đúng màu đó thì vẫn là cùng một đèn. Reply không có
-hai field này là đèn của các đoạn trên: mười màu có tên, năm mức. Object `light`
+`"levels": N` là số bậc độ sáng. Các field `color` (`color`, `default.color`,
+`effective.color`) vẫn báo như trước: màu ở mức trong năm mức (mức bằng hoặc
+dưới bậc đó), và màu `custom` không kèm `level` vẫn được đọc như trước, ở mức
+mà kênh sáng nhất đạt tới, làm tròn lên, mỗi mức vẽ đúng như cũ: app làm cho năm
+mức hiện và đặt đúng như nó luôn làm. Gửi lại đúng màu đã đọc thì vẫn là cùng một
+đèn, kể cả một bậc nằm giữa hai mức. App có mười bậc có thể thêm `"level": N`
+(1 đến `levels`) vào `led.resting.set` (`custom`) và `led.resting.preview`: khi
+đó màu chỉ là sắc màu, ở đúng bậc đó. Reply không có hai field này là đèn của
+các đoạn trên: mười màu có tên, năm mức. Object `light`
 trong snapshot của Lamp 2 gọi tên đèn (`on`, `colour`, `level`) và, khi có,
 `tint` (màu riêng của chủ máy) và `step` (1 đến `levels`); `name` là tên màu khi
 đó là một màu có tên của đèn, và `null` khi đó là màu riêng của chủ máy. Các màu

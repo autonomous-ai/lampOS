@@ -1254,10 +1254,17 @@ has finer brightness steps, says so in the replies of `led.resting.get`,
 
 `"colours": "any"` means a `custom` colour is kept as sent (its hue, with its
 brightest channel scaled to 255) and not snapped to one of ten named colours;
-`"levels": N` is how many brightness steps there are. The `color` the app
-reads back is the hue at the step's share of 255, and sending it back is the
-same light. A reply with neither field is the lamp of the paragraphs above:
-ten named colours at five levels. The `light` object of a Lamp 2 snapshot
+`"levels": N` is how many brightness steps there are. The `color` fields
+(`color`, `default.color`, `effective.color`) are told as before, the colour
+at its level of five (the level at or under the step), and a `custom`
+colour with no `level` is read as before, at the level its brightest channel
+reaches, rounded up, each level drawn exactly as it was: an app made for five
+levels shows and sets what it always did. Sending back the colour read is the
+same light, a step between two levels included. An app with ten steps may add
+`"level": N` (1 to `levels`) to `led.resting.set` (`custom`) and
+`led.resting.preview`: the colour is then its hue alone, at that step. A
+reply with neither field is the lamp of the paragraphs above: ten named
+colours at five levels. The `light` object of a Lamp 2 snapshot
 names the light (`on`, `colour`, `level`) and, when it has them, `tint` (its
 own colour) and `step` (1 to `levels`); `name` is the colour's name when it
 is one of the lamp's named colours and `null` when it is the owner's own.
