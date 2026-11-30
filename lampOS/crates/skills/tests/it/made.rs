@@ -1942,11 +1942,15 @@ fn the_manage_helper_deletes_what_an_unfinished_remove_left_as_it_starts() {
 /// hold is never granted.
 #[test]
 fn a_made_water_reminder_is_granted_its_repeat_and_packed() {
-    lamp_voice::made_skill::set_asks_here(Some(true));
     lamp_voice::made_skill::set_loose_here(Some(true));
     let dir = tempfile::tempdir().unwrap();
     let keeping = keeping(dir.path());
-    let toml = "asks = [\"start my water breaks\"]\nkind = \"installable\"\nversion = \"1.0.0\"\n\n\
+    // Started by someone at the desk, as the brief's held trigger is: the
+    // `pack` child reads no switch of this thread, so not by its words.
+    let toml = "kind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                [permissions]\ntopics = [\"room/presence\"]\n\n\
+                [trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\nequals = true\n\
+                for = \"5s\"\ncooldown = \"30m\"\n\n\
                 [ask]\npolicy = \"nudge\"\n\n[[do]]\n\
                 remind = { every = \"30m\", words = \"Time for a glass of water.\" }\n";
     let made = keep_asked(
@@ -1968,5 +1972,4 @@ fn a_made_water_reminder_is_granted_its_repeat_and_packed() {
     );
     assert_eq!(tars(&keeping.directory).len(), 1);
     lamp_voice::made_skill::set_loose_here(None);
-    lamp_voice::made_skill::set_asks_here(None);
 }

@@ -1974,7 +1974,8 @@ mod tests {
     /// agent (no make socket, an older lamp-tasks; `no_namespace`; or no
     /// answer from its run), the app's MAKE IT keeps DeepSeek's repairs, as
     /// without the agent: DeepSeek's refused answer is repaired and goes
-    /// on. A voice make's agent keeps today's order: its one answer stands.
+    /// on. A voice make's agent keeps today's order: DeepSeek's answer after
+    /// its repairs before the agent (#9052) stands.
     #[test]
     fn an_app_make_the_agent_does_not_take_keeps_deepseeks_repairs() {
         use crate::make_skill_agent::{Agent, tests::stub};
@@ -1994,7 +1995,12 @@ mod tests {
             };
             let at = now_unix_ms();
             let brief = begin(&keeping.directory, words, "r1", at).unwrap();
-            let (url, served) = service(vec![(200, faces()), (200, good())]);
+            // Refused past DeepSeek's repairs before the agent (#9052), so
+            // the make is handed over; its next repair is kept.
+            let before = 1 + crate::make_skill_local::REPAIRS_BEFORE_AGENT;
+            let mut replies = vec![(200, faces()); before];
+            replies.push((200, good()));
+            let (url, served) = service(replies);
             let asked = manage_helper(&keeping.manage);
             let mut said = Vec::new();
             make_here_with(
@@ -2007,8 +2013,9 @@ mod tests {
                 || None,
                 Some(&agent),
             );
-            // DeepSeek's answer and its own repair, after the hand-over.
-            assert_eq!(served.join().unwrap(), 2, "{engine}");
+            // DeepSeek's answer and its repairs, then one more after the
+            // hand-over.
+            assert_eq!(served.join().unwrap(), before + 1, "{engine}");
             assert_eq!(tasks.hand_overs(), handed, "{engine}");
             let told = status(&keeping.directory, Some("r1"), at);
             assert_eq!(told["state"], "on", "{engine}: {told}");
@@ -2020,14 +2027,16 @@ mod tests {
             );
             let _ = fs::remove_dir_all(&root);
         }
-        // The voice's agent, not taken: DeepSeek's one answer stands.
+        // The voice's agent, not taken: DeepSeek's answer after its repairs
+        // before the agent stands.
         let (root, keeping) = keeping("app-untaken-voice-order");
         let tasks = stub(Some("old"), std::sync::Arc::new(|_: &str| Some(good())));
         let agent = tasks.agent();
         assert!(!agent.repairs_if_untaken);
         let at = now_unix_ms();
         let brief = begin(&keeping.directory, words, "r1", at).unwrap();
-        let (url, served) = service(vec![(200, faces())]);
+        let before = 1 + crate::make_skill_local::REPAIRS_BEFORE_AGENT;
+        let (url, served) = service(vec![(200, faces()); before]);
         make_here_with(
             &keeping,
             &brief,
@@ -2038,7 +2047,7 @@ mod tests {
             || None,
             Some(&agent),
         );
-        assert_eq!(served.join().unwrap(), 1);
+        assert_eq!(served.join().unwrap(), before);
         let told = status(&keeping.directory, Some("r1"), at);
         assert_eq!(told["state"], "not_kept", "{told}");
         let _ = fs::remove_dir_all(&root);
