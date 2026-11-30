@@ -1,5 +1,13 @@
 # Reviewer work log
 
+## 2026-11-30 - waiting-task repeat source HOLD
+
+- [#8974 HOLD](https://github.com/autonomous-ai/lampOS/pull/8974#issuecomment-7267666989) at `9a1b2e0fb1932570b8831e203bbdd57cc92cd138`, for First's 10:06 read ask. P2: unordered, deduplicated content-word equality still suppresses different work. Reversing Hanoi/Tokyo flight direction or alpha/beta copy direction, changing computer/lamp as the research object, and changing report.txt to report/txt each score 1.0. With the same agent/session and queued work, START returns already_waiting before preparing the new task. Requested a conservative repeat key preserving argument order, objects and meaningful separators, negative START-path tests and matching EN/VI claims.
+- Read all eight changed files, task and late comments. Compiled 12 unchanged production declarations/functions with Rust 1.96.0: five control tests pass, four distinct-request regressions fail (exit 101). This is an offline comparison probe; no task, copy or device was executed. Changed-file Rust formatting and diff-check pass. Exact-head Linux Clippy and ARM64 release/build/test are green, with the ARM64 test step independently verified. Full local voice package gates were not rerun for this blocking source review.
+- Work-list deadline, off-path I/O guard and agent/session mismatch handling read correctly. The repeated-clip ROW does not cover the negative cases. Product-unit switch-on still requires the owner's approval per First; this source HOLD is separate.
+
+Published HOLD independently read back exactly; one Harness doorbell sent to Team Lead. Pinned source, comparison extraction, generated cases, logs and receipts retained with README/hashes in `/private/tmp/reviewer-8974-evidence-20261130/`. No product edit, device, merge or train action. Only this own reviewer log is committed/pushed; prior archives remain unchanged.
+
 ## 2026-11-30 — S-curve pose follower second read
 
 - [#9024 READ-OK / no additional ROW for default-off landing](https://github.com/autonomous-ai/lampOS/pull/9024#issuecomment-7266616355) at `41d4a3e533e961db781e4aeccd2b042a65f4cb7a`, for First's 08:50 request. No P1/P2 found. Read the four-file delta, full follower/caller, real energy/roll limits and switch/default handling. Both energy and S-curve are required; braking and final speed/position bounds remain. Rebase range-diff is equal and all four head/base file pairs match byte for byte. No product switch setting was added.
