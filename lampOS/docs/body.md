@@ -2707,6 +2707,17 @@ another playing), the same journal line of why it was taken or dropped, the
 same smoothing and speed limits, and V1's anti-tip rule below as it begins.
 One it cannot play is dropped, and the journal says
 `dropped from the mood socket, a move this body cannot play: move "NAME": WHY`.
+A refused move that names itself (any of the refusals below) is also told on
+`body/gesture` with the step's news, `state` `dropped` and `why`
+`dropped: a move this body cannot play: …` (with its `source` under
+`--arbitration on`), so lamp-control answers its asker `done dropped` with
+that why at once, not after its 10 s lapse (#8999); of two of that name
+waiting, the newer, which is the one refused. A datagram of 16 KiB or more,
+or one that is not a move with a name, still has no name to tell, and
+waits for that lapse. Each refused datagram is told once (the journal line is
+said at most once in 5 s), so an app sending past a limit gets one `dropped`
+for each of its moves. lamp-control matches the refusal by name alone, as it
+does every gesture's news: two apps both sending `control` share it.
 One with the name of a `--moves` file's move is dropped, and the journal says
 `a --moves file's move has the name`, so one name never means two moves. A
 datagram of 16 KiB or more (`recv` cuts it there) is dropped as
