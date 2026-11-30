@@ -240,6 +240,31 @@ fn on_an_image_systemctl_is_skipped_and_the_rest_runs() {
     assert_eq!(ran, ["runuser -u lampos -- true"]);
 }
 
+/// On an image, nothing runs: a unit's `ActiveState` reads `inactive`, so
+/// OpenClaw's staged switch, which refuses an empty state before its stop,
+/// goes on (stable 16813's image stopped there). Other reads stay empty.
+#[test]
+fn on_an_image_a_units_state_reads_inactive() {
+    let mut run = |_: &[String]| Err::<String, String>("not run".to_owned());
+    let mut skipped = Vec::new();
+    let mut image = on_image(&mut run, &mut skipped);
+    let args = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(
+        image(&args(
+            "systemctl show -p ActiveState --value -- lamp-openclaw-gateway.service"
+        )),
+        Ok("inactive\n".to_owned())
+    );
+    assert_eq!(
+        image(&args(
+            "systemctl show -p NeedDaemonReload --value -- lamp-openclaw-gateway.service"
+        )),
+        Ok(String::new())
+    );
+    drop(image);
+    assert_eq!(skipped.len(), 2);
+}
+
 /// On an image, lamp-update's own unit's `Environment=` lines are what a
 /// round there runs with, its drop-ins after it in name order: the
 /// product's `LAMP_SKILL_TASKS=on` and `LAMP_SKILL_DEFAULT_AGENT=on` give
