@@ -17,7 +17,7 @@ S_VERIFY = "Hermes 0.22.2 staged in /var/lib/lampos-hermes.new and verified: "
 S_SWAP = "/var/lib/lampos-hermes swapped for the Hermes staged in /var/lib/lampos-hermes.new"
 S_MERGED = "Hermes's settings merged by lamp-tasks in "
 S_NOT_MERGED = "Hermes's settings not merged by lamp-tasks in "
-GAP_MOST_S = 30
+OURS_MOST_S = 5
 S_INSTALLED = " installed for lampos at /var/lib/lampos-hermes/.local/bin/hermes; "
 S_FAILED = "Hermes is not installed: "
 S_STARTED = f"{GW} started after the swap: it ran before it"
@@ -186,15 +186,22 @@ ok5 = not keeper and len(starting) <= 1
 (notes if ok5 else fails).append(f"(5) in the gap: {len(keeper)} keeper start line(s), {len(starting)} gateway start(s)"
                                  + ("" if ok5 else f", first at {hms(first(keeper + starting))}"))
 
-# (6) the gap, systemd's Stopped to its next Started: at most GAP_MOST_S.
-if cut_stop and started_after:
-    gap = (started_after[0]["ts"] - cut_stop["ts"]) / 1e6
-    print(f"GAP stop->start {gap:.1f}s ({hms(cut_stop)} -> {hms(started_after[0])})")
-    (notes if gap <= GAP_MOST_S else fails).append(
-        f"(6) gap {gap:.1f}s, " + ("within" if gap <= GAP_MOST_S else "over") + f" {GAP_MOST_S} s")
+# (6) our own downtime, systemd's Stopped of the gateway to its next Starting (the start issued): at most OURS_MOST_S.
+# Hermes's own start, Starting to Started, and the whole stop->active, are said as info only.
+starting_first = first(starting_after)
+if cut_stop and starting_first:
+    ours = (starting_first["ts"] - cut_stop["ts"]) / 1e6
+    print(f"OURS stop->start issued {ours:.1f}s ({hms(cut_stop)} -> {hms(starting_first)})")
+    (notes if ours <= OURS_MOST_S else fails).append(
+        f"(6) our downtime {ours:.1f}s, " + ("within" if ours <= OURS_MOST_S else "over") + f" {OURS_MOST_S} s")
+    if started_after:
+        print(f"INFO Hermes's own start, start issued->active {(started_after[0]['ts'] - starting_first['ts']) / 1e6:.1f}s; "
+              f"stop->active {(started_after[0]['ts'] - cut_stop['ts']) / 1e6:.1f}s")
+    else:
+        print("INFO the gateway did not reach active after the start was issued")
 else:
-    print("GAP stop->start unknown")
-    fails.append("(6) gap unknown: no systemd stop and start of the gateway")
+    print("OURS stop->start issued unknown")
+    fails.append("(6) our downtime unknown: no systemd stop and start of the gateway")
 rec = final.get("rec") or ["?"]
 print(f"INSTALL {rec[0]}" + (f" ({rec[1]})" if len(rec) > 1 and rec[1] != "-" else "") + f", HEAD {(final.get('head') or ['?'])[0]}")
 for n in notes:

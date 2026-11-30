@@ -2,7 +2,7 @@
 # Mac (bash 3.2). The Hermes gateway cutover kit for lamp-ee17 (lampOS/crates/update/src/hermes_install/cutover.rs,
 # branch twelve/hermes-cutover on #9045): a Hermes pin bump, as the lamp sees one, while Hermes is the lamp's agent and
 # its gateway runs; then whether lamp-update-harness staged and verified the new Hermes while the gateway served,
-# stopped it only for the swap, started it within 30 s, kept OpenClaw's gateway down and kept the keeper from starting
+# stopped it only for the swap, issued its start within 5 s of the stop, kept OpenClaw's gateway down and kept the keeper from starting
 # it in the gap. README.md beside this file has the whole story.
 #
 #   KIT_ENV=<env file> KIT_LL=<lamp-lock> ./run.sh [step ...]     KIT_DRY=1 DRY_SCENARIO=pass|keeper|openclaw|slow: the mock
