@@ -6754,6 +6754,26 @@ With the switch on and a session built:
   224 messages and 127k tokens with no rotation under the old 150k-token
   bound). Nothing is resynced or re-adopted after a reset or a lamp-tasks
   restart.
+- **A slow reset.** OpenClaw archives the old transcript before it answers
+  `sessions.reset`: 20.4 s for a large one on lamp-ee17 (30 Nov 16:29). The
+  client waits 60 s for that reply (`openclaw::RESET_WITHIN`), not the 10 s
+  call bound. The reset (a rotation's or a broken session's) runs on its own
+  thread, not the pump's, and nothing is sent until it answers: a send made
+  while it still ran was refused, and the task was never answered. While it
+  runs, launches are still taken at once, progress is read at once, and past
+  5 s with a turn waiting the getting-ready hook is told once ("the agent is
+  starting a fresh conversation"). A reset that fails or times out sends
+  nothing in that pass: the turn waits 1 s (`BUSY_RETRY`) and the rotation is
+  tried again; for a rotation each failure counts as one of the turn's 4 sends.
+  The gateway not up waits as a send does.
+- **The gateway busy.** Two of the gateway's answers while a reset runs mean
+  "try again", not a broken session: `UNAVAILABLE ... another lifecycle
+  mutation in progress; try again`, and `INVALID_REQUEST
+  SessionMutationAuthorizationChangedError: session changed before chat.send;
+  retry`. The client gives them as `Error::Busy`, matched on those words only.
+  A busy send or reset is tried again after 1 s (`BUSY_RETRY`), at most 4
+  sends for the turn. It is not reset, not counted toward a broken session, and
+  never starts a readiness look, so the reconnect back-off is left as it is.
 - **Closing.** The store's close of a direct turn cancels it on the gateway if
   it still runs (`chat.abort`); an ended one is gone.
 - **Harness's `ps` failing.** The direct rows are still given, so the tracker
@@ -6764,7 +6784,8 @@ Journal: `tasks: direct: OpenClaw's gateway is ready, the kept session open`
 `tasks: direct: <why>` when not ready, `tasks: direct: run <run> had no event
 in <s> s and is stuck; ended, the next turn goes on`, and `tasks: direct: a
 fresh conversation for <id> (a full conversation | a broken session), about
-<n> tokens and <m> turns in the last`.
+<n> tokens and <m> turns in the last`, or `tasks: direct: the kept session not
+reset for <id> (...): <error>; nothing sent until a reset answers`.
 
 #### Hermes spoken to directly (`LAMP_TASKS_HERMES_DIRECT=on`, on in the product)
 
