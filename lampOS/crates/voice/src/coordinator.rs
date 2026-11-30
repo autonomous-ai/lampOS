@@ -14494,7 +14494,7 @@ fn conversation_with_gate_inner(
                     if begun {
                         "is begun now"
                     } else {
-                        "expired unsaid: its own expiry came first"
+                        "expired unsaid: its life, paused while held, ran out"
                     }
                 );
                 record(
