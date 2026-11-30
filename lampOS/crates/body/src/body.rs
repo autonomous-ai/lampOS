@@ -534,6 +534,17 @@ pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
+/// `LAMP_BODY_TURN_REACH=on` (#9299), with the app's reach and a version 2 reach map holding: a computer's hold takes the
+/// head's roll and a holder's look takes the base's yaw to the map's turn runs, inside each servo's own range, said in
+/// `body/limits` (`turn_reach`). Off: the roll and the yaw keep today's reach, whatever the map. Set in no unit: it goes on
+/// only after its own ROW on a lamp with a version 2 map (the Reviewer-lead's HOLD on #9299).
+pub const TURN_REACH: &str = "LAMP_BODY_TURN_REACH";
+
+/// Whether a value of [`TURN_REACH`] turns it on.
+pub fn turn_reach_from(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
 /// One step of the pose follower: the joint's new velocity, critically
 /// damped toward a goal `gap` counts away, its acceleration at most
 /// `limits.acceleration` and its speed at most `limits.speed`. Under
@@ -1493,6 +1504,10 @@ pub struct Limits {
     /// also what lets the app's wide reach in ([`crate::moves::app_reach_enabled`]). Off: the map only says ([`Limits::reach_map`], shadow).
     #[serde(skip)]
     pub reach_refuse: bool,
+    /// [`TURN_REACH`]: with `app_reach` and a version 2 map holding, a holder's roll and look's yaw go to the map's turn runs.
+    /// Off: today's reach.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub turn_reach: bool,
     /// `LAMP_BODY_STRAIN_GUARD=on` (#4390, #4501), with its bounds; `None`
     /// is the body as before.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1712,6 +1727,7 @@ impl Limits {
         app_reach: false,
         reach_map: None,
         reach_refuse: false,
+        turn_reach: false,
         strain_guard: None,
         energy: false,
         scurve: false,
@@ -1886,6 +1902,10 @@ pub struct Glimpse {
     /// The app's reach a computer's move and hold take (`app_reach_mapped`, #8983), for `body/limits`; `None` with it off.
     #[serde(skip)]
     pub app_reach: Option<crate::moves::Reach>,
+    /// What a holder may take the head's roll and the base's yaw to now, in counts: the version 2 map's turn runs at the pose, on
+    /// the app's reach (#8997's turn tables), for `body/limits`; `None` each where today's reach holds.
+    #[serde(skip)]
+    pub turn_reach: [Option<(u16, u16)>; 2],
 }
 
 /// The gestures asked from outside that were taken or dropped on one step,
@@ -8924,6 +8944,54 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // as it has: a pose's roll and a glance keep inside it.
         let roll_reach =
             limits.roll + (limits.stand_roll - limits.roll).max(0.0) * head_share(stand).powi(2);
+        // Under `LAMP_BODY_TURN_REACH=on`, on the app's reach with a version 2 map holding (#8997's turn tables; the person, 30 Nov:
+        // "unblock it too"), at full height:
+        // the counts a holder may take the head's roll and the base's yaw to, the run of the map's turn tables that holds where each
+        // was last written, at the pose last written, `SHADOW_MARGIN` in. `None` otherwise: today's reach.
+        let turn_window = |joint: &str| -> Option<(f32, f32)> {
+            let map = limits.reach_map.filter(|map| {
+                limits.turn_reach
+                    && app.is_some()
+                    && limits.reach_refuse
+                    && map.has_turn()
+                    && stand >= 1.0
+            })?;
+            let pose = map.to_map_counts(crate::reach_map::Pose {
+                shoulder: f64::from(arm_written[0]),
+                elbow: f64::from(arm_written[1]),
+                pitch: f64::from(written[0]),
+            });
+            // In lamp counts: right while the map's frame offset has no roll or yaw part, as every map's has today
+            // (`ReachMap::to_map_counts`; the Reviewer-lead's P3 on #9299).
+            let turn = crate::reach_map::Turn {
+                yaw: f64::from(written[2]),
+                roll: f64::from(written[1]),
+            };
+            // Never past the servo's own window either (its stored limits less the margin, which the own-range guard ends a run
+            // at): on lamp-75c9 the map's roll run went 180 counts under the roll servo's own limit (30 Nov).
+            let own = report.own_ranges.map_or((0, 4_095), |ranges| {
+                own_window(
+                    ranges[if joint == "yaw" {
+                        Joint::BaseYaw
+                    } else {
+                        Joint::WristRoll
+                    }
+                    .index()],
+                )
+            });
+            // A window the servo's own cut leaves empty (the joint already outside its own window: unreachable while the
+            // own-range guard ends a run first) is no window, never a `clamp` with its ends crossed (the Reviewer-lead's P3 on
+            // #9299): today's reach, as off.
+            map.turn_limits(pose, turn, joint, crate::reach_map::SHADOW_MARGIN)
+                .map(|(low, high)| {
+                    (
+                        (low as f32).max(f32::from(own.0)),
+                        (high as f32).min(f32::from(own.1)),
+                    )
+                })
+                .filter(|(low, high)| low <= high)
+        };
+        let (roll_window, yaw_window) = (turn_window("roll"), turn_window("yaw"));
         let posing = playing.is_none()
             && easing_out.is_none()
             && asked_now.held
@@ -8933,9 +9001,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // Inside the body's own roll reach, as a glance is (the
             // Reviewer-lead's P2 on #4959): `POSE_REACH`'s 220 counts alone
             // would tilt a lamp whose stand roll is a count over its reach.
-            gesture_wanted[1] = (f32::from(home[1]) + pose[0] * lease::COUNTS_PER_DEGREE
-                - home_now[1])
-                .clamp(-roll_reach, roll_reach);
+            let roll = f32::from(home[1]) + pose[0] * lease::COUNTS_PER_DEGREE;
+            gesture_wanted[1] = match roll_window {
+                // The map's turn run for the roll (above), in place of today's roll reach.
+                Some((low, high)) => roll.clamp(low, high) - home_now[1],
+                None => (roll - home_now[1]).clamp(-roll_reach, roll_reach),
+            };
             for index in 0..2 {
                 let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
                 // On the app's reach (#8983) a holder's pose takes the arm as far as a computer's move may: the
@@ -8962,8 +9033,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             None => {
                 easing_out = None;
+                // The map's turn run holds a holder's roll (above): `POSE_REACH`'s 220 counts do not cut it again.
+                let pose_reach = if roll_window.is_some() {
+                    [
+                        POSE_REACH[0],
+                        4_095.0,
+                        POSE_REACH[2],
+                        POSE_REACH[3],
+                        POSE_REACH[4],
+                    ]
+                } else {
+                    POSE_REACH
+                };
                 let (reach_low, reach_high) = if posing {
-                    (POSE_REACH, POSE_REACH)
+                    (pose_reach, pose_reach)
                 } else {
                     (gesture_low, gesture_high)
                 };
@@ -9336,6 +9419,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // computer's move may (`app_reach_mapped`'s pitch, from the pose; never under the floor), the lamp's reach
             // map still holding the goal below. Otherwise the pose's own bounds.
             let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
+                // A holder's look turns the base as far as the map's turn run for the yaw (above), not today's reach.
+                (2, Some(_), true) if let Some(window) = yaw_window => window,
                 (0, Some(reach), true) if stand >= 1.0 => (
                     low[0].min(
                         (home_now[0] - f32::from(reach.low[0])).max(f32::from(limits.pitch_floor)),
@@ -10133,6 +10218,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             waiting: None,
             home: Some(home),
             app_reach: app,
+            turn_reach: [roll_window, yaw_window].map(|window| {
+                window.map(|(low, high)| (low.max(0.0) as u16, high.min(4_095.0) as u16))
+            }),
         };
         if !unplug_latched {
             watch(&glimpse);
