@@ -59,8 +59,8 @@ say = { from = "schedule" }
 [reminder.words]
 tell = "Tell the person, in one short natural sentence, what they asked to be told, using the JSON data below."
 on_time = "It is due now: say it as on time, with no mention of lateness."
-late = "It is late: say so once, plainly, with a short apology, for example \"Sorry, I'm a bit late: ...\", naming the delay only as late_by gives it."
-earlier = "It was due a while ago and is only now being said, to someone at the lamp: say it once, gently, as something they had asked you to tell them earlier, for example \"You'd asked me to remind you to stretch, earlier.\" Do not say how late it is."
+late = "Say what the person asked to be reminded about once, in one short natural sentence. Do not apologize or say how late it is."
+earlier = "Say what the person asked to be reminded about once, in one short natural sentence. Do not apologize or say how late it is."
 never = "Never count seconds, and do not call it a reminder or a timer unless the text does."
 minute = "about {count} minute"
 minutes = "about {count} minutes"

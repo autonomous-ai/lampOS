@@ -416,7 +416,7 @@ impl Adapter {
 
     /// [`Self::call`] with `list_reminders` asked as a plain `list`, its
     /// items without when they were set: the app's `schedule.list`, whose
-    /// contract is unchanged. Only Voice's tool asks `list_set`.
+    /// contract is unchanged. Voice's tool and missed-round worker use `list_set`.
     pub fn call_plain(&self, name: &str, args: &Value) -> Value {
         self.call_with(name, args, false, None)
     }
@@ -889,7 +889,9 @@ impl Adapter {
         )?;
         let new = set["id"].as_u64().ok_or(Failure::Uncertain)?;
         let mut moved = json!({"moved": true, "status": "committed", "id": new, "old_id": old, "text": text, "repeat": repeat, "weekday": one["repeat"]["weekday"], "local": set["local"], "clock": set["clock"], "message": "Moved. Say it once: its words, the new time as `clock`, and how it repeats."});
-        if let Err(why) = self.perform(Call::Cancel { id: old }, set_times, caller, deadline) {
+        if new != old
+            && let Err(why) = self.perform(Call::Cancel { id: old }, set_times, caller, deadline)
+        {
             // The new one is set and the old one may still be: never told
             // as moved.
             moved["moved"] = json!(false);
@@ -1475,7 +1477,19 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
         .filter(|n| *n > 0)
         .ok_or(Failure::Uncertain)?;
     match request {
-        Request::Set { .. } if delivery == 1 => {
+        Request::Set { when, .. }
+            if reply["already_set"] == true
+                && matches!(
+                    when,
+                    When::Daily { .. } | When::Weekly { .. } | When::Every { .. }
+                ) =>
+        {
+            let (due, local) = resolved(reply)?;
+            Ok(json!({"status":"already_set","id":id,"delivery":delivery,
+                "due_unix_ms":due,"local":local,"clock":clock_of(local),
+                "message":"This repeating reminder is already set. Nothing new was set; its schedule is unchanged."}))
+        }
+        Request::Set { .. } if delivery == 1 && reply.get("already_set").is_none() => {
             let (due, local) = resolved(reply)?;
             Ok(
                 json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved. Say its time as `clock`, the local HH:MM it is due, never read from `local`."}),
