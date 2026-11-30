@@ -1370,6 +1370,40 @@ pub(crate) fn face_saved_now() {
     }
 }
 
+/// The walk's own line `text` said by this process, the second route's
+/// worker. The walk's runner lives in another process, so what it knows
+/// (a later step asked, the name told) reaches this one only through the
+/// lines it has said here (run 21 on lamp-9adf: the ack window was closed
+/// in the runner's process only, and step 5's first ask was replaced
+/// again by "Got it, I'll know you now."):
+/// - an own line while a step after "who you are" is the step (its ask)
+///   ends the face save's ack window;
+/// - the walk's fixed "Tom, can I remember your face? …" keeps the name
+///   it asks under, for the name checks ([`who_name_is`]).
+pub(crate) fn own_line_said(text: &str) {
+    if !on() {
+        return;
+    }
+    let Some(lines) = state() else {
+        return;
+    };
+    if lines.step != Step::WhoYouAre.name() {
+        set_face_just_saved(0);
+        set_who_name(None);
+        return;
+    }
+    if let Some((name, _)) = text.split_once(", can I remember your face?") {
+        let name = name
+            .rsplit(['"', '.', '!', '?'])
+            .next()
+            .unwrap_or(name)
+            .trim();
+        if !name.is_empty() && name.split_whitespace().count() <= 3 {
+            set_who_name(Some(name.to_owned()));
+        }
+    }
+}
+
 /// The most fixed face questions "who you are" says before it ends done
 /// with the name only (run 18 on lamp-9adf: ten in a loop).
 pub(crate) const MOST_FACE_REASKS: u8 = 2;
@@ -3034,6 +3068,41 @@ mod tests {
         assert!(!steer_note().unwrap().contains(TRY_STEP_NOTE));
         set_on_for_test(false);
         assert!(!try_words("Hang on. Turn blue."));
+        set_state(None);
+    }
+
+    /// Run 21 on lamp-9adf (30 Nov), in the second route's worker, where
+    /// the runner's `later_step_asked` never reaches: the save, the ack,
+    /// step 4's own line said, touch done, then step 5's first ask is said
+    /// with its number, not replaced by a second ack. The walk's fixed
+    /// face question keeps its name for the name checks.
+    #[test]
+    fn run_21s_own_step_line_ends_the_ack_window_in_the_worker() {
+        set_on_for_test(true);
+        set_face_just_saved(0);
+        set_who_name(None);
+        let never = |_: &str| false;
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        own_line_said(
+            "John, can I remember your face? Then I'll know it's you. It stays on this lamp.",
+        );
+        assert!(who_name_is("John"));
+        face_saved_now();
+        assert_eq!(
+            after_its_step_in("I'll know you now,", never),
+            Some(Some(SAVED_ACK.to_owned()))
+        );
+        set_state(Some(state_lines(Step::Touch, 4, 7, None)));
+        own_line_said(
+            "Step 4 of 7: pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.",
+        );
+        assert!(!who_name_is("John"));
+        let mut sound = state_lines(Step::HowYouSound, 5, 7, None);
+        sound.just_done = true;
+        set_state(Some(sound));
+        let ask = "Step 5 of 7: say 'Hey Lamp' three times, so I learn your voice from your seat and never miss you.";
+        assert_eq!(after_its_step_in(ask, never), None);
+        set_on_for_test(false);
         set_state(None);
     }
 

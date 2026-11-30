@@ -1128,7 +1128,12 @@ switch off, nothing below changes anything.
   ends as soon as a later step's ask begins playing
   (`walk_v2::later_step_asked`; runs 15 and 16: it outlived step 4's
   ask, and step 5's first ask was replaced by a second ack, so "Step 5 of
-  7" was never said). While the
+  7" was never said). The guard runs in the second route's worker, a
+  process of its own, so the worker closes it too when it says the walk's
+  own line while a later step is the step (`walk_v2::own_line_said`; run
+  21: closed only in the runner's process, the ack came back). The same
+  call keeps the name the walk's fixed face question asks under, for
+  `walk_v2::who_name_is` in the worker. While the
   walk is on, a model piece that says setup is done ("all set", "you're
   done", "setup is complete", ...) is not said, nor the rest of its reply:
   only the walk's own done line says it. The walk's own lines are said as

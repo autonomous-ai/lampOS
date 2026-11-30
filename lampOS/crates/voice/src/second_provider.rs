@@ -20178,6 +20178,9 @@ async fn answer(
             );
             shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
             queue.own_words = true;
+            if !quoted {
+                crate::onboarding::walk_v2::own_line_said(&words);
+            }
             queue.push(words).await?;
             return Ok(());
         }
