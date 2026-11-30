@@ -44,7 +44,7 @@ struct Fake {
 /// The unit loaded as written, the gateway stopped.
 const LOADED_AS_WRITTEN: &str = "DropInPaths=\n\
     NeedDaemonReload=no\n\
-    CPUQuotaPerSecUSec=1s\n\
+    CPUQuotaPerSecUSec=infinity\n\
     ActiveState=inactive\n";
 
 impl Systemd for Fake {
@@ -254,6 +254,9 @@ fn the_namespace_runs_only_the_gateway_with_its_key_and_the_launcher() {
 fn the_unit_runs_the_gateway_in_its_namespace_and_is_ready_on_health() {
     let text = unit_text(OFF);
     assert_eq!(text, UNIT_TEXT);
+    // Low priority, as OpenClaw's, and no CPU cap (lamp-ee17, 30 Nov).
+    assert!(text.contains("\nNice=10\nCPUWeight=20\n"));
+    assert!(!text.lines().any(|line| line.starts_with("CPUQuota")));
     for line in [
         "User=lampos\n",
         "Group=lampos\n",
@@ -648,13 +651,13 @@ fn a_unit_not_loaded_as_written_is_reloaded_and_restarted() {
     let (asked, lines) = round(LOADED_AS_WRITTEN);
     assert_eq!(asked, ["reload"]);
     assert!(lines.is_empty(), "{lines:?}");
-    let (asked, lines) =
-        round("DropInPaths=\nNeedDaemonReload=yes\nCPUQuotaPerSecUSec=1s\nActiveState=active\n");
+    let (asked, lines) = round(
+        "DropInPaths=\nNeedDaemonReload=yes\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n",
+    );
     assert_eq!(asked, ["reload", "try-restart"]);
     assert!(lines[0].contains("NeedDaemonReload"), "{lines:?}");
-    let (asked, _) = round(
-        "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=inactive\n",
-    );
+    let (asked, _) =
+        round("DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=inactive\n");
     assert_eq!(asked, ["reload"]);
     let (asked, lines) = round(
         "DropInPaths=/etc/systemd/system/lamp-hermes-gateway.service.d/x.conf\nNeedDaemonReload=yes\n",

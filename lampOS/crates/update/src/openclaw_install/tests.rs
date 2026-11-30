@@ -35,7 +35,7 @@ struct Fake {
 /// The gateway's unit loaded as written, the gateway stopped.
 const LOADED_AS_WRITTEN: &str = "DropInPaths=\n\
     NeedDaemonReload=no\n\
-    CPUQuotaPerSecUSec=1s\n\
+    CPUQuotaPerSecUSec=infinity\n\
     ActiveState=inactive\n";
 
 impl Systemd for Fake {
@@ -1293,8 +1293,9 @@ fn the_switch_off_stops_the_gateway_and_takes_everything_out() {
 }
 
 /// The gateway's unit: through the wrapper as `lampos`, from OpenClaw's
-/// state, started again whenever it exits, below the lamp's services with
-/// caps.
+/// state, started again whenever it exits, below the lamp's services
+/// (`Nice`, `CPUWeight`) with no CPU cap (lamp-ee17, 30 Nov: capped at one
+/// core its boot to ready took about twice as long).
 #[test]
 fn the_gateway_unit_runs_through_the_wrapper_as_lampos_with_caps() {
     let lines: Vec<&str> = UNIT_TEXT.lines().collect();
@@ -1308,7 +1309,7 @@ fn the_gateway_unit_runs_through_the_wrapper_as_lampos_with_caps() {
         // (#8320) room for a first-start drain (~80 s) before a SIGKILL
         "TimeoutStopSec=150",
         "Nice=10",
-        "CPUQuota=100%",
+        "CPUWeight=20",
         "Environment=HOME=/var/lib/lampos-openclaw OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state LAMP_OPENCLAW_GATEWAY=on",
         "MemoryMax=2500M",
         "[Install]",
@@ -1321,6 +1322,8 @@ fn the_gateway_unit_runs_through_the_wrapper_as_lampos_with_caps() {
     assert!(!UNIT_TEXT.contains("NODE_OPTIONS") && UNIT_TEXT.contains("(#6226: RAM floor)"));
     // (the owner on #6226) always on: no memory throttle, only the guard.
     assert!(!UNIT_TEXT.contains("MemoryHigh"));
+    // (lamp-ee17, 30 Nov) low priority, but no CPU cap: idle cores are its.
+    assert!(!lines.iter().any(|line| line.starts_with("CPUQuota")));
     assert_eq!(
         WANTS,
         format!("/etc/systemd/system/multi-user.target.wants/{UNIT}")
@@ -5420,8 +5423,7 @@ fn not_loaded(said: &[String]) -> Vec<&String> {
 #[test]
 fn a_failed_reload_after_the_write_is_tried_again_next_round() {
     let lamp = Lamp::new();
-    let owed =
-        "DropInPaths=\nNeedDaemonReload=yes\nCPUQuotaPerSecUSec=infinity\nActiveState=inactive\n";
+    let owed = "DropInPaths=\nNeedDaemonReload=yes\nCPUQuotaPerSecUSec=1s\nActiveState=inactive\n";
     let mut systemd = Fake {
         loaded: Some(owed),
         reloads_fail: 2,
@@ -5461,7 +5463,7 @@ fn a_drop_in_at_the_gateway_is_said_and_left_as_it_is() {
     let mut systemd = Fake {
         loaded: Some(
             "DropInPaths=/etc/systemd/system/lamp-openclaw-gateway.service.d/cap.conf\n\
-             NeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n",
+             NeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=active\n",
         ),
         ..Fake::default()
     };
@@ -5477,15 +5479,16 @@ fn a_drop_in_at_the_gateway_is_said_and_left_as_it_is() {
     assert!(folder.join("cap.conf").exists(), "never deleted");
 }
 
-/// #7879: the CPU cap read back as `infinity` with the gateway running:
-/// systemd reloaded and the gateway try-restarted, so the cap applies.
+/// #7879: a CPU cap read back (`1s`, an older unit's `CPUQuota=100%`) with
+/// the gateway running: systemd reloaded and the gateway try-restarted, so
+/// the cap is gone.
 #[test]
-fn a_cap_read_back_as_infinity_reloads_and_restarts_a_running_gateway() {
+fn a_cap_read_back_as_one_second_reloads_and_restarts_a_running_gateway() {
     let lamp = Lamp::new();
     fs::write(lamp.unit(), UNIT_TEXT).unwrap();
     let mut systemd = Fake {
         loaded: Some(
-            "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n",
+            "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=active\n",
         ),
         ..Fake::default()
     };
@@ -5494,7 +5497,7 @@ fn a_cap_read_back_as_infinity_reloads_and_restarts_a_running_gateway() {
     let lines = not_loaded(&said);
     assert_eq!(lines.len(), 1, "{said:?}");
     assert!(
-        lines[0].contains("CPU cap") && lines[0].contains("infinity"),
+        lines[0].contains("CPU cap") && lines[0].contains("\"1s\""),
         "{}",
         lines[0]
     );
@@ -5507,7 +5510,7 @@ fn a_gateway_unit_loaded_as_written_is_left_alone() {
     fs::write(lamp.unit(), UNIT_TEXT).unwrap();
     let mut systemd = Fake {
         loaded: Some(
-            "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=active\n",
+            "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n",
         ),
         ..Fake::default()
     };
@@ -5622,7 +5625,8 @@ fn a_gateway_unit_written_anew_with_the_control_socket_restarts_it_once() {
     assert!(shown.tasks && shown.one_path);
     let before = unit_text_for(shown).replacen("PartOf=lamp-control.service\n", "", 1);
     fs::write(lamp.unit(), before).unwrap();
-    let running = "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=1s\nActiveState=active\n";
+    let running =
+        "DropInPaths=\nNeedDaemonReload=no\nCPUQuotaPerSecUSec=infinity\nActiveState=active\n";
     let round = |systemd: &mut Fake| {
         let runs = Runs::new(&lamp);
         let mut said = Vec::new();

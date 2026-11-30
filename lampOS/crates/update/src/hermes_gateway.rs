@@ -254,7 +254,9 @@ pub fn ns_text(shown: Shown) -> String {
 /// The unit's text. As OpenClaw's gateway's: `lampos`, always started again
 /// when it exits (Hermes's in-chat restart exits back to its supervisor,
 /// `--external-supervisor`), given up on after five starts in ten minutes,
-/// below the lamp's services in CPU. Its memory guard is a sane value, not
+/// below the lamp's services in CPU (`Nice`, `CPUWeight`) and, as
+/// OpenClaw's, with no `CPUQuota` (lamp-ee17, 30 Nov: a capped OpenClaw
+/// gateway took about twice as long to ready). Its memory guard is a sane value, not
 /// measured on a lamp yet. `ExecStartPre` makes the key once;
 /// `ExecStartPost` holds the unit `activating` until `/health` answers
 /// (150 s at most, else the start fails and is tried again).
@@ -300,7 +302,6 @@ StandardInput=null
 SyslogIdentifier=lamp-hermes-gateway
 Nice=10
 CPUWeight=20
-CPUQuota=100%
 # Not measured on a lamp yet: a hard guard only, no throttle (#6226 on OpenClaw: a throttle stalled its gateway).
 MemoryMax=1500M
 TasksMax=256

@@ -2854,9 +2854,18 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      DropInPaths,NeedDaemonReload,CPUQuotaPerSecUSec,ActiveState`. A
      reload still owed (`NeedDaemonReload=yes`, as after a `daemon-reload`
      that failed, which the next round's same bytes never tried again) or
-     a CPU cap not read back as `1s` (`CPUQuota=100%`) reloads systemd
-     again and, with the gateway running, `systemctl try-restart`s it so
-     the cap applies, with one journal line naming the check. A drop-in
+     a CPU cap not read back as `infinity` (the unit sets no `CPUQuota`;
+     an older unit's `CPUQuota=100%` reads `1s`) reloads systemd again
+     and, with the gateway running, `systemctl try-restart`s it so the
+     unit's CPU settings apply, with one journal line naming the check.
+     The gateway's unit (OpenClaw's and Hermes's alike) keeps `Nice=10`
+     and `CPUWeight=20`, so the voice wins the CPU when both want it, but
+     has no `CPUQuota`: on lamp-ee17 (30 Nov, gateway restarts, OpenClaw
+     the default) a restart took 184.8 s and 160.7 s to ready with 9 and 8
+     stalls (the longest 14.7 s) at `CPUQuota=100%`, and 87.1 s with 4
+     (the longest 5.2 s) without it; the voice's first audio was 1.28 s
+     uncapped against 1.68 s capped. A round that writes the new unit
+     reloads systemd, which drops the cap. A drop-in
      is not lamp-update's: one journal line names it, and it is left as it
      is, with no reload or restart, as neither would take it out. Any
      check still failing is found again by the next round. There is no
