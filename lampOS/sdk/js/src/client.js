@@ -1258,6 +1258,18 @@ export class Lamp {
   // "a hand on the head", names the request that held it
   // (`lamp.on('done', ...)`). A `stop` doesn't lift it. Needs hear.
   setListening(on) { return this.act('listen.set', { on }); }
+  // A task for the lamp's own agent (docs/control.md, "A task for the lamp's agent"): starts it, in `text`'s words
+  // (1 to 2000 characters), on the lamp's own agent (OpenClaw only). Resolves `{ task, engine: 'openclaw' }` once the
+  // task has started; its steps come as `task.progress` and its end as `task.done`, to this computer alone
+  // (`lamp.on('task.done', ...)`). Needs agent, which only the owner gives in the app. Refused `off` unless the
+  // lamp's LAMP_TASKS_COMPUTER_TASKS is on; at most one a minute and 20 a day. `task.done` carries `result`, the agent's
+  // last reply (untrusted), when one was seen. The real agent runs only on a lamp with LAMP_TASKS_COMPUTER_TASKS=on in
+  // lamp-tasks and OpenClaw as its agent; the virtual lamp (`lamp-sim --tasks`) runs a stand-in brain that only shows
+  // the event shape, and its answers say "stand-in brain on the virtual lamp: no real agent ran".
+  async agentTask(text) {
+    const { task, engine } = await this.act('agent.task', { text });
+    return { task, engine };
+  }
   async stop() {
     const reply = await this.act('stop', {});
     const following = this.following;

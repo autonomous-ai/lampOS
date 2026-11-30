@@ -256,6 +256,7 @@ mod tests {
                 // Handed over before the agent's last activity: a row last
                 // active before the hand-over is an earlier task's (#7930).
                 accepted_ago_ms: Some(5_000),
+                store_id: String::new(),
             })
             .collect();
         let listed = tasks

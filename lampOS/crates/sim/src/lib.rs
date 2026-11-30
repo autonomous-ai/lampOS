@@ -79,6 +79,7 @@ pub mod ring;
 pub mod servo;
 pub mod speech;
 pub mod stimuli;
+pub mod tasks;
 pub mod voice;
 pub mod warp;
 

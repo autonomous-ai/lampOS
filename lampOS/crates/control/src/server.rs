@@ -1074,6 +1074,26 @@ impl Shared {
         )
     }
 
+    /// Whether `event` may still go out on connection `id`: anything but a
+    /// task's news, or a task's news to a connection still open that holds
+    /// `agent` now and subscribed to it.
+    fn task_news_may_go(&self, id: u64, event: &Value) -> bool {
+        let Some(kind) = serde_json::from_value::<EventKind>(event["ev"].clone())
+            .ok()
+            .filter(|kind| matches!(kind, EventKind::TaskProgress | EventKind::TaskDone))
+        else {
+            return true;
+        };
+        self.open
+            .lock()
+            .expect("open")
+            .get(&id)
+            .is_some_and(|open| {
+                kind.needs().is_none_or(|grant| grant.held_in(&open.grants))
+                    && open.events.contains(&kind)
+            })
+    }
+
     fn send_to(&self, client: &str, mut event: Value) {
         // An action's end for one connection (`motion_done`'s
         // [`crate::motion_done::CONNECTION`]): to that connection alone,
@@ -1083,8 +1103,21 @@ impl Shared {
             .as_object_mut()
             .and_then(|fields| fields.remove(crate::motion_done::CONNECTION))
             .and_then(|connection| connection.as_u64());
+        // A task's news (`task.progress`, `task.done`) is its owner's alone
+        // and, as every event from the bus, only to a connection that holds
+        // its grant now and subscribed to it (the Reviewer's P2 on #9130):
+        // a computer whose `agent` went, or that never asked, hears nothing.
+        let owned = serde_json::from_value::<EventKind>(event["ev"].clone())
+            .ok()
+            .filter(|kind| matches!(kind, EventKind::TaskProgress | EventKind::TaskDone));
         for (id, open) in self.open.lock().expect("open").iter() {
-            if open.client.as_deref() == Some(client) && only.is_none_or(|only| only == *id) {
+            if open.client.as_deref() == Some(client)
+                && only.is_none_or(|only| only == *id)
+                && owned.is_none_or(|kind| {
+                    kind.needs().is_none_or(|grant| grant.held_in(&open.grants))
+                        && open.events.contains(&kind)
+                })
+            {
                 let _ = open.outbox.send(event.clone().into());
             }
         }
@@ -2670,6 +2703,21 @@ async fn connection<S>(
                             crate::app_socket::phrases_reply(reply, count);
                         }
                     }
+                    // A key paired again with other grants: each of its other
+                    // connections reads them now too, so one without `agent`
+                    // any more is told no task's news (the Reviewer's P2 on
+                    // #9130); this one is refreshed just below as before.
+                    let regranted = shared.door.lock().expect("door").take_regranted();
+                    if !regranted.is_empty() {
+                        let mut open = shared.open.lock().expect("open");
+                        for (client, grants) in regranted {
+                            for entry in open.values_mut() {
+                                if entry.client.as_deref() == Some(client.as_str()) {
+                                    entry.grants = grants.clone();
+                                }
+                            }
+                        }
+                    }
                     if let Some(client) = session.client() {
                         let grants = shared
                             .door
@@ -2809,6 +2857,12 @@ async fn connection<S>(
                         if !streaming {
                             continue;
                         }
+                    }
+                    // A task's news queued before a revoke, a grant taken away
+                    // or an unsubscribe never goes after it: checked again
+                    // here, as it leaves (the Reviewer's P2 on #9130).
+                    if !shared.task_news_may_go(id, &event) {
+                        continue;
                     }
                     if (Outgoing { value: event, receipt }).send(&mut socket).await.is_err() {
                         break;
@@ -3186,6 +3240,10 @@ fn admin_answer(
                             .lock()
                             .expect("parts")
                             .media_end(client, *media);
+                    }
+                    // A task it asked that has not started never starts.
+                    if set.removed.contains(&Grant::Agent) {
+                        shared.parts.lock().expect("parts").agent_taken(client);
                     }
                     shared.tell_helper();
                     shared.close_client(client, CLOSED_GRANTS);
@@ -4998,6 +5056,79 @@ mod tests {
             newest.borrow().clone().expect("held")["joints"]["yaw"]["deg"],
             2.0
         );
+    }
+
+    /// The Reviewer's P2 on #9130: a task's news (`task.progress`,
+    /// `task.done`) goes to its owner only while the connection holds
+    /// `agent` and subscribed to it: one without the grant now, or never
+    /// subscribed, is told nothing; a `look`'s answer on the same path is
+    /// as before.
+    #[test]
+    fn a_tasks_news_goes_only_to_its_owners_connection_with_agent_and_subscribed() {
+        let (shared, _, mut inbox, _newest) = stalled();
+        let news =
+            || json!({"ev": "task.progress", "at": "2026-12-01T12:00:00Z", "task": 7, "n": 1});
+        let set = |grants: &[Grant], events: &[EventKind]| {
+            let mut open = shared.open.lock().unwrap();
+            let open = open.get_mut(&1).unwrap();
+            open.grants = grants.iter().copied().collect();
+            open.events = events.iter().copied().collect();
+        };
+        let subscribed = [EventKind::TaskProgress, EventKind::TaskDone];
+        // Its agent grant gone (a reconnect with what is left), subscribed.
+        set(&[Grant::Body], &subscribed);
+        shared.send_to("c_1", news());
+        assert!(inbox.try_recv().is_err(), "told without the agent grant");
+        // The grant held, never subscribed.
+        set(&[Grant::Agent], &[]);
+        shared.send_to("c_1", news());
+        assert!(inbox.try_recv().is_err(), "told without subscribing");
+        // Both: told, and only its owner.
+        set(&[Grant::Agent], &subscribed);
+        shared.send_to("c_2", news());
+        assert!(inbox.try_recv().is_err(), "another computer's task told");
+        shared.send_to("c_1", news());
+        assert_eq!(inbox.try_recv().unwrap().value["ev"], "task.progress");
+        // A look's answer, owner-only as before, needs no subscription.
+        set(&[Grant::Body], &[]);
+        shared.send_to("c_1", json!({"look": "there"}));
+        assert_eq!(inbox.try_recv().unwrap().value["look"], "there");
+    }
+
+    /// The Reviewer's P2 on #9130: a task's news queued while allowed is
+    /// checked again as it leaves the connection's queue: after an
+    /// unsubscribe, a grant taken away, or the connection's entry gone (a
+    /// revoke closes it), it does not go; other answers still do.
+    #[test]
+    fn a_tasks_news_queued_while_allowed_is_checked_again_as_it_leaves() {
+        let (shared, _, mut inbox, _newest) = stalled();
+        let news = json!({"ev": "task.done", "at": "2026-12-01T12:00:00Z", "task": 7, "state": "finished"});
+        let set = |grants: &[Grant], events: &[EventKind]| {
+            let mut open = shared.open.lock().unwrap();
+            let open = open.get_mut(&1).unwrap();
+            open.grants = grants.iter().copied().collect();
+            open.events = events.iter().copied().collect();
+        };
+        let subscribed = [EventKind::TaskProgress, EventKind::TaskDone];
+        set(&[Grant::Agent], &subscribed);
+        shared.send_to("c_1", news.clone());
+        let queued = inbox.try_recv().expect("queued while allowed").value;
+        assert!(shared.task_news_may_go(1, &queued));
+        set(&[Grant::Agent], &[]);
+        assert!(!shared.task_news_may_go(1, &queued), "after an unsubscribe");
+        set(&[Grant::Body], &subscribed);
+        assert!(
+            !shared.task_news_may_go(1, &queued),
+            "after agent was taken away"
+        );
+        set(&[Grant::Agent], &subscribed);
+        shared.close_client("c_1", CLOSED_REVOKED);
+        assert!(
+            !shared.task_news_may_go(1, &queued),
+            "after a revoke closed it"
+        );
+        // Not a task's news: as before.
+        assert!(shared.task_news_may_go(1, &json!({"ev": "lease.lost", "part": "body"})));
     }
 
     /// #8610, El's P2.1 on #8688: `volume.changed` needs the `volume`

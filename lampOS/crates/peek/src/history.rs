@@ -705,6 +705,7 @@ mod tests {
                 args: "a guest's words".into(),
                 result: "more words".into(),
                 ok: None,
+                store_id: None,
             }],
             ..Agent::default()
         });
