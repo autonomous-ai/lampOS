@@ -10323,7 +10323,9 @@ fn an_install_removes_sysstats_kept_files_and_a_second_changes_nothing() {
 }
 
 /// Cloud perception is on in the product (#6543's switch-on): lamp-seen
-/// with activity, the held sitting and the stand-up break; the voice's yes
+/// with activity and the stand-up break, and the held sitting's switch
+/// (inert while posture is off: no pose answer shows a close person, so
+/// a sitting ends when the face is lost past the 120 s keep); the voice's yes
 /// and offer, and the app's consent key, read the same
 /// `LAMP_SEEN_ACTIVITY`; lamp-skills' `sooner`. Posture
 /// (`LAMP_SEEN_POSTURE`) and the more doings (`LAMP_SEEN_MORE_DOINGS`,
