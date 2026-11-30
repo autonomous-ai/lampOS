@@ -7737,9 +7737,10 @@ fn a_late_yes_by_their_face_is_still_too_late() {
     );
 }
 
-/// With the switch on: another person's yes, a no, a written turn and a yes
-/// another face is seen saying all run nothing, as before; the same yes by
-/// their face alone runs.
+/// With the switch on: another person's yes, a no and a written turn run
+/// nothing, as before; the same yes by their face alone runs, and so does
+/// one another face is seen saying on a line theirs (the memory owner's
+/// call of 30 Nov on #8654: no mouth check).
 #[test]
 fn another_persons_no_late_or_written_yes_still_runs_nothing_with_the_switch() {
     let a = (7, crate::remember::person_id("A"));
@@ -7786,7 +7787,10 @@ fn another_persons_no_late_or_written_yes_still_runs_nothing_with_the_switch() {
         (&a, IN_VIEW, &["f9"]),
         five,
     );
-    assert!(!runs(&spoken_by), "another face seen saying it");
+    assert!(
+        runs(&spoken_by),
+        "another face seen saying it: no mouth check"
+    );
 }
 
 /// A sticky, gap-held, carried or narrowed yes line is no line by their
@@ -9102,4 +9106,200 @@ fn a_face_yes_hold_dropped_unasked_says_unfinished() {
         );
     }
     crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
+}
+
+// The memory owner's call, 30 Nov 15:2x on #8654 ("keep it simple, single
+// user experience"): with `LAMP_ONE_FACE_FORGETS_ON_YES` on, a forget or a
+// correction runs on the person's yes, with no face count and no mouth
+// check: every one on a line that is theirs is held for their yes, and
+// their plain yes runs it, however many faces are in view and whether or
+// not their mouth is seen. A no lets it go. Each runs as in the product,
+// the voice's copy of the eyes' speaking off (#8791).
+
+/// Two faces in view, A's mouth seen saying the line.
+fn two_faces_a_speaking() -> Vec<(&'static str, bool)> {
+    vec![("f1", true), ("f2", false)]
+}
+
+/// D1 (30 Nov): two faces in view and A's mouth seen saying "Forget
+/// that.": the forget is held and asked about once, nothing forgotten on
+/// that line; their "Yes." runs exactly it, once, in A's scope.
+#[tokio::test]
+async fn simple_a_forget_with_two_faces_and_the_mouth_seen_waits_for_the_yes() {
+    let a = crate::remember::person_id("A");
+    let got = face_yes_unsighted(
+        "simple-d1",
+        vec![
+            line("Forget that.", two_faces_a_speaking(), 0),
+            line("Yes.", two_faces_a_speaking(), 5),
+        ],
+        asks_then(
+            crate::remember::FORGET,
+            json!({}),
+            "Shall I forget that?",
+            1,
+        ),
+    )
+    .await;
+    assert!(held_told(&got, HELD), "held and asked: {:?}", got.rounds);
+    assert_eq!(
+        ran_named(&got, crate::remember::FORGET),
+        [json!({})],
+        "run once, on the yes: {:?}",
+        got.ran
+    );
+    assert_eq!(got.calls, [Some(a)], "in A's scope");
+}
+
+/// D1 with a no: the held forget is let go, nothing forgotten.
+#[tokio::test]
+async fn simple_a_no_lets_the_held_forget_go() {
+    let got = face_yes_unsighted(
+        "simple-d1-no",
+        vec![
+            line("Forget that.", two_faces_a_speaking(), 0),
+            line("No.", two_faces_a_speaking(), 5),
+        ],
+        asks_then(
+            crate::remember::FORGET,
+            json!({}),
+            "Shall I forget that?",
+            1,
+        ),
+    )
+    .await;
+    assert!(held_told(&got, HELD), "held and asked: {:?}", got.rounds);
+    assert!(
+        ran_named(&got, crate::remember::FORGET).is_empty(),
+        "nothing forgotten: {:?}",
+        got.ran
+    );
+}
+
+/// D4y (30 Nov): a named forget on their one-face line, asked about once;
+/// their "Yes." with their mouth seen saying it runs that forget by id.
+#[tokio::test]
+async fn simple_a_named_forget_runs_on_a_yes_the_mouth_was_seen_saying() {
+    let a = crate::remember::person_id("A");
+    let got = face_yes_unsighted(
+        "simple-d4y",
+        vec![
+            line(FORGET_UMBRELLA, vec![("f1", false)], 0),
+            line("Yes.", vec![("f1", true)], 5),
+        ],
+        forget_umbrella_agreed(),
+    )
+    .await;
+    assert!(asked_about_umbrella(&got), "asked once: {:?}", got.rounds);
+    assert_eq!(
+        forgets_ran(&got),
+        [json!({"source_id": UMBRELLA.0, "about": UMBRELLA.1})]
+    );
+    assert_eq!(got.calls, [Some(a)], "in A's scope");
+}
+
+/// A correction, asked on their one-face line or with two faces and their
+/// mouth seen: held, never run on the asking line; their "Yes." with their
+/// mouth seen runs exactly it.
+#[tokio::test]
+async fn simple_a_correction_runs_on_a_yes_the_mouth_was_seen_saying() {
+    let a = crate::remember::person_id("A");
+    let args = json!({"text": "Gym is on Ninth Street.", "replaces": 7});
+    for (at, asked) in [
+        ("one-face", vec![("f1", false)]),
+        ("two-faces", two_faces_a_speaking()),
+    ] {
+        let got = face_yes_unsighted(
+            &format!("simple-correction-{at}"),
+            vec![
+                line(CORRECTS, asked, 0),
+                line("Yes.", vec![("f1", true)], 5),
+            ],
+            asks_then(
+                crate::remember::REMEMBER,
+                args.clone(),
+                "Shall I remember that instead?",
+                1,
+            ),
+        )
+        .await;
+        assert!(
+            held_told(&got, "Not changed yet: this waits for their yes"),
+            "{at}: held and asked: {:?}",
+            got.rounds
+        );
+        assert_eq!(
+            ran_named(&got, crate::remember::REMEMBER),
+            std::slice::from_ref(&args),
+            "{at}: run once, on the yes: {:?}",
+            got.ran
+        );
+        assert_eq!(got.calls, [Some(a.clone())], "{at}: in A's scope");
+    }
+}
+
+/// Each held call (a named forget, `forget_everything`, `forget_my_face`, a
+/// correction) asked on their one-face line: their "Yes." with a second
+/// face in view, their mouth seen saying it, still runs it, once.
+#[tokio::test]
+async fn simple_two_faces_at_the_yes_still_run_the_held_call() {
+    let a = crate::remember::person_id("A");
+    for (case, words, args, asks) in held_cases() {
+        let got = face_yes_unsighted(
+            &format!("simple-two-at-yes-{case}"),
+            vec![
+                line(words, vec![("f1", false)], 0),
+                line("Yes.", two_faces_a_speaking(), 5),
+            ],
+            if case == "named" {
+                forget_umbrella_agreed()
+            } else {
+                asks_then(held_call(case), args.clone(), asks, 1)
+            },
+        )
+        .await;
+        let ran = ran_named(&got, held_call(case));
+        assert_eq!(ran.len(), 1, "{case}: runs once on the yes: {:?}", got.ran);
+        assert_eq!(got.calls, [Some(a.clone())], "{case}: in A's scope only");
+    }
+}
+
+/// "Forget that." with two faces and their mouth seen, then "Yes." by
+/// their face alone in view, the mouth not seen: the held forget runs.
+#[tokio::test]
+async fn simple_a_forget_held_with_the_mouth_seen_runs_on_an_unseen_yes() {
+    let a = crate::remember::person_id("A");
+    let got = face_yes_unsighted(
+        "simple-seen-then-unseen",
+        vec![
+            line("Forget that.", two_faces_a_speaking(), 0),
+            line("Yes.", vec![("f1", false)], 5),
+        ],
+        asks_then(
+            crate::remember::FORGET,
+            json!({}),
+            "Shall I forget that?",
+            1,
+        ),
+    )
+    .await;
+    assert!(held_told(&got, HELD), "held and asked: {:?}", got.rounds);
+    assert_eq!(ran_named(&got, crate::remember::FORGET), [json!({})]);
+    assert_eq!(got.calls, [Some(a)], "in A's scope");
+}
+
+/// The switch off: today's behaviour. "Forget that." with two faces and
+/// their mouth seen runs at once, held for nothing.
+#[tokio::test]
+async fn simple_with_the_switch_off_a_seen_forget_runs_at_once() {
+    NO_SIGHT.with(|off| off.set(true));
+    let got = face_yes_chats(
+        "simple-off-d1",
+        vec![line("Forget that.", two_faces_a_speaking(), 0)],
+        asks_then(crate::remember::FORGET, json!({}), "Done.", 0),
+        false,
+    )
+    .await;
+    assert!(!held_told(&got, HELD), "off: not held: {:?}", got.rounds);
+    assert_eq!(ran_named(&got, crate::remember::FORGET), [json!({})]);
 }
