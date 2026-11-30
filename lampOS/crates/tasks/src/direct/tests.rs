@@ -63,6 +63,8 @@ pub(crate) struct FakeState {
     /// The gateway's count stays as it was after a reset (a size read
     /// that lags the reset).
     size_stays: bool,
+    /// Each readiness look takes this long.
+    ready_for: Duration,
 }
 
 #[derive(Clone, Default)]
@@ -111,6 +113,8 @@ impl AgentSession for Fake {
         self.state().engine.unwrap_or(Engine::Openclaw)
     }
     fn ready(&mut self, _within: Duration) -> Result<(), Error> {
+        let ready_for = self.state().ready_for;
+        std::thread::sleep(ready_for);
         let mut state = self.state();
         state.readies += 1;
         if state.not_ready > 0 {
@@ -317,6 +321,7 @@ both_engines!(
     a_failed_idle_rotation_is_tried_again_at_a_later_idle_look,
     a_refused_rotation_reset_sends_the_turn_as_before,
     a_refused_idle_rotation_is_not_tried_again,
+    an_idle_rotation_is_once_until_a_turn_is_sent,
     a_turn_is_rotated_once_though_the_size_still_reads_full,
 );
 
@@ -2242,4 +2247,50 @@ fn a_refused_idle_rotation_is_not_tried_again(engine: Engine) {
     });
     std::thread::sleep(Duration::from_millis(1_500));
     assert_eq!(lamp.fake.state().reset_starts.len(), 1, "tried again");
+}
+
+/// #9121 second read: the size still reads full after an idle rotation that
+/// answered (`size_stays`): one rotation, never one at every idle look,
+/// until a turn has been sent.
+fn an_idle_rotation_is_once_until_a_turn_is_sent(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().size_stays = true;
+    let lamp = started_idle(fake, Duration::from_millis(100));
+    until("rotated while idle", || lamp.fake.state().resets == 1);
+    std::thread::sleep(Duration::from_millis(1_000));
+    assert_eq!(lamp.fake.state().resets, 1, "rotated again while idle");
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || !lamp.fake.state().sent.is_empty());
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks."
+    });
+    // A turn sent: the next idle look may rotate again.
+    until("rotated after the turn", || lamp.fake.state().resets >= 2);
+}
+
+/// #9121 second read: a switch that lands while a readiness look is in
+/// flight, the look then answering: ready, and the switch's back-off flag
+/// cleared, so the pump rests rather than spins until the next look.
+#[test]
+fn a_switch_during_a_look_leaves_no_flag_to_spin_on() {
+    let lamp = started(Fake::of(Engine::Openclaw));
+    until("ready", || lamp.direct.is_ready());
+    lamp.fake.state().ready_for = Duration::from_millis(400);
+    let before = lamp.fake.state().readies;
+    lamp.direct.look_again_for_switch();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(lamp.fake.state().readies, before, "the look not yet ended");
+    lamp.direct.look_again_for_switch();
+    until("ready again", || lamp.direct.is_ready());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(lamp.direct.is_ready());
+    assert!(
+        !lamp.direct.lock().backoff_reset_due,
+        "a flag left set: the pump spins"
+    );
 }
