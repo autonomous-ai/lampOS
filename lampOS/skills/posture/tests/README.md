@@ -34,5 +34,5 @@ from Sit back is Sit back's `a-bad-posture-alone-is-let-be`.
 | `held-while-they-talk` | Both checks bad from 9m30, a conversation from 9 to 12 minutes | Pass: held, said at 13, a minute after the talk (#9053) |
 | `a-word-late-at-night` | 22:00, bad neck to 10 minutes | Pass: the neck's line at 30 s (no `[quiet]`, the owner, 27 Nov) |
 | `off-when-asked` | `wellbeing_nudges(how = "off")` at 10 s, bad neck all through | Pass: nothing (`[stop]`; its kind, `posture`, is taken only where the function is shared, as on a product lamp) |
-| `a-new-word-when-the-slump-moves` | Bad neck to 8 minutes, then bad back to 20 | Pass: the neck's line at 30 s, the back's at 8m30, at once: each region its own 15m cooldown (the owner, 27 Nov: "neck slump and back slump is two different thing") |
-| `a-second-word-a-quarter-hour-on` | Bad neck for 25 minutes | Pass: the neck's line at 30 s and again at 15m30, not before: the 15m cooldown (the owner, 27 Nov: "only 15m cooldown, not 60m") |
+| `a-moved-slump-waits-the-hour` | Bad neck to 8 minutes, then bad back to 20 | Pass: the neck's line at 30 s; the back's, a region of its own (the owner, 27 Nov), waits the wellbeing lines' hour, which holds the same kind too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062), past the slump's end |
+| `no-second-word-within-the-hour` | Bad neck for 25 minutes | Pass: the neck's line at 30 s, and not again: its 15m cooldown (the owner, 27 Nov) held by the wellbeing lines' hour, which holds the same kind too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062) |

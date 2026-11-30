@@ -1,0 +1,17 @@
+# 11:00, bad neck to 8 minutes, then bad back to 20: the neck's word at 30 s;
+# the back's, a region of its own (the owner, 27 Nov: "neck slump and back
+# slump is two different thing"), waits the wellbeing lines' hour, which holds the same kind too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062), and the
+# slump is over by then.
+clock = "11:00"
+
+[[expect]]
+at = "30s"
+within = "30s"
+call = "body.gaze"
+args = { look_at = "face" }
+
+[[expect]]
+at = "30s"
+within = "30s"
+call = "say"
+args = { note = "Their head has been bent down for a while, as when looking down at a phone or the desk. In one short, kind line, the way a friend would, say that's hard on the neck, and suggest lifting what they're looking at up toward eye level, or lifting the head. Say only 'a while', never a number; name no condition or illness, and never mention a camera." }

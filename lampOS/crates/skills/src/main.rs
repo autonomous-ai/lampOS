@@ -7663,7 +7663,9 @@ mod tests {
     /// the privacy slide". Rest your eyes is due at 30 minutes and its first
     /// line goes unheard. Behind the slide, a mute or no lease within 3 s,
     /// it is let pass: not tried again once the slide opens, and its own
-    /// 45-minute cooldown stays spent, so it comes next at 75 minutes. With
+    /// 45-minute cooldown stays spent, held to the wellbeing lines' hour
+    /// from that try, its own included (#9053, Seventh's P2 on #9062), so it
+    /// comes next at 90 minutes. With
     /// the slide open (the voice busy), it still tries again at 30 s.
     #[test]
     fn a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s() {
@@ -7688,7 +7690,7 @@ mod tests {
             let mut engine = Engine::new(vec![skill], true);
             engine.clock(0, 0, 36_000_000);
             let mut tries: Vec<u64> = Vec::new();
-            for second in 0..=80 * 60u64 {
+            for second in 0..=95 * 60u64 {
                 let now = second * 1_000_000;
                 engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
                 for run in engine.observe("humans/faces/tracked", now, face, None) {
@@ -7706,7 +7708,7 @@ mod tests {
                 }
             }
             if closed {
-                assert_eq!(tries, [30 * 60, 75 * 60], "{lease:?}: let pass");
+                assert_eq!(tries, [30 * 60, 90 * 60], "{lease:?}: let pass");
             } else {
                 assert_eq!(tries.first(), Some(&(30 * 60)), "{tries:?}");
                 assert!(

@@ -25,8 +25,8 @@ kept rise), is
 | `a-late-rise-is-dropped` | 15:00, celebrating seen at 10 in a talk from 9 to 11, and at 36 in a talk from 35 to 40: one line at 12, a minute after the voice rests (#9053); the one at 36 is kept 3 minutes from the sighting, dropped at 39 while they still talk, and never said after the turn. | Pass |
 | `a-new-sitting-is-no-sighting` | 15:00, celebrating seen at 10, away from 20 to 25, back till 60: one line, at 10; the count beginning again at 0 is nothing seen. | Pass |
 | `a-warm-line-at-celebrating` | 15:00, celebrating seen at 10 minutes: it turns to them and says one line. | Pass |
-| `again-past-twenty-minutes` | 15:00, celebrating seen at 10, 12, 40 and 75 minutes: a line at 10, 40 and 75; the one at 12 falls within 20 minutes of the line at 10 (the per-kind rest), the face never moving. | Pass |
-| `at-night-too` | 21:30, celebrating seen at 5 minutes (21:35) and at 35 (22:05): a line at each (no quiet hours; its 20 minutes have passed). | Pass |
+| `again-past-the-hour` | 15:00, celebrating seen at 10, 12, 40 and 75 minutes: a line at 10 and 75; the one at 12 falls within 20 minutes of the line at 10 (the per-kind rest), and the one at 40 within the hour; the face never moving. The hour is the wellbeing lines' hour, which holds the same kind too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062). | Pass |
+| `at-night-too` | 22:00, celebrating seen at 5 minutes (22:05) and at 35 (22:35): a line at 22:05, at night (no quiet hours); the one at 35, though its 20 minutes have passed, falls within the wellbeing lines' hour, which holds the same kind too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062). | Pass |
 | `fires-twenty-seconds-after-its-reply` | 15:00, the lamp spoke from 8:40 to 9:40, celebrating seen at 10, the voice resting: one line (no wait after its reply). | Pass |
 | `not-while-asleep` | 15:00, celebrating seen at 10 minutes while the lamp sleeps (5 to 30): nothing. | Pass |
 | `off-when-asked` | 15:00, seen_remarks(how = "off") at a minute, celebrating seen at 10: nothing ([stop]). | Pass |
