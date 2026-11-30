@@ -13,10 +13,12 @@
 //! from what the lamp senses instead of guessed.
 //!
 //! Read from the bus's kept latest value as the turn's message is made: one
-//! small file read, never a wait. A snapshot past its lifetime, one kept
-//! with none (as `lamp-world` keeps it) said more than [`FRESH_FOR_MS`]
-//! ago, or none at all says nothing, so the message is byte for byte as
-//! before. The line is bounded ([`MOST_WORDS`]) and carries counts and
+//! small file read, never a wait. `lamp-world` declares the snapshot good
+//! for 3 s and says it once a second (`WorldState::declaration`, #9161). One
+//! the bus calls expired (past its lifetime, or stamped in another boot or
+//! ahead of now), one kept with no lifetime by another producer and said
+//! more than [`FRESH_FOR_MS`] ago, or none at all says nothing, so the
+//! message is byte for byte as before. The line is bounded ([`MOST_WORDS`]) and carries counts and
 //! states only: never a name (the known person's name keeps its own gated
 //! line, `LAMP_SECOND_FACE_NAME`), a face id, a picture or anyone's words.
 //!
@@ -42,8 +44,8 @@ fn on(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// How long a snapshot kept with no lifetime is told after it was said:
-/// `lamp-world` says it on each change and at least once a second (#9154).
+/// How long a snapshot kept with no lifetime is told after it was said: the
+/// 3 s `lamp-world` declares for its own (#9161).
 pub const FRESH_FOR_MS: u64 = 3_000;
 
 /// The fields of `world/state` this line reads, each optional: counts,
@@ -210,16 +212,15 @@ pub fn line(view: &WorldView) -> Option<String> {
 }
 
 /// The line for the snapshot `world/state` keeps on `bus` now; nothing
-/// when there is none or it is old: past its lifetime when it was kept
-/// with one, else said more than [`FRESH_FOR_MS`] ago by the wall clock
-/// (`lamp-world` keeps it with none).
+/// when there is none, the bus calls it expired (whether or not it was
+/// kept with a lifetime), or it was kept with none and said more than
+/// [`FRESH_FOR_MS`] ago by the wall clock.
 pub fn now(bus: &lamp_bus::Bus) -> Option<String> {
     let message = bus.latest(TOPIC).ok().flatten()?;
-    let fresh = match message.header.expires_ms {
-        Some(_) => !message.expired,
-        None => fresh_at(message.header.at_unix_ms, unix_ms_now()),
-    };
-    if !fresh {
+    if message.expired {
+        return None;
+    }
+    if message.header.expires_ms.is_none() && !fresh_at(message.header.at_unix_ms, unix_ms_now()) {
         return None;
     }
     line(&WorldView::from_json(&message.parse::<Value>().ok()?))
@@ -429,9 +430,37 @@ mod tests {
         assert!(!fresh_at(5_001, 4_000));
     }
 
+    /// A snapshot the bus calls expired is never told, however fresh the
+    /// wall clock says it is: here one kept with no lifetime but stamped in
+    /// another boot (Reviewer-four's P3 on #9164). Read in its own boot,
+    /// the same snapshot is told.
+    #[test]
+    fn an_expired_snapshot_is_never_told() {
+        let root = Root::new("expired");
+        let boot_a = lamp_bus::Bus::new(&root.0).unwrap().boot_id(Some("boot-a"));
+        let mut world = boot_a
+            .publisher(TOPIC, lamp_bus::Kind::Latest, "world")
+            .unwrap();
+        assert!(world.stamp_monotonic_clock());
+        world
+            .publish_json(
+                lamp_ipc::monotonic_us(),
+                &serde_json::json!({"people_in_view": 1}),
+            )
+            .unwrap();
+        assert_eq!(
+            now(&boot_a).as_deref(),
+            Some("What you know of the room now: 1 person is in view.")
+        );
+        let boot_b = lamp_bus::Bus::new(&root.0).unwrap().boot_id(Some("boot-b"));
+        let kept = boot_b.latest(TOPIC).unwrap().unwrap();
+        assert!(kept.expired && kept.header.expires_ms.is_none());
+        assert!(fresh_at(kept.header.at_unix_ms, unix_ms_now()));
+        assert_eq!(now(&boot_b), None);
+    }
+
     /// Read from the bus's kept value: told while it lasts, nothing once it
-    /// has expired; kept with no lifetime, as `lamp-world` keeps it, told
-    /// while fresh.
+    /// has expired; kept with no lifetime, told while fresh.
     #[test]
     fn read_from_the_bus_while_it_lasts() {
         let root = Root::new("bus");
