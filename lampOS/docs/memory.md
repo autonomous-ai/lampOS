@@ -5680,25 +5680,39 @@ The memory owner's calls (asked in this session, posted on #8639):
   **alongside** a known one, so the owner is there with them. An unknown
   face alone stays the owner's." It narrows the memory owner's "unknown
   face only" call, which the owner can widen later.
+- **30 Nov 2026, 15:1x, the memory owner's call on #8903, "Mine, unless
+  stranger is seen":** with a fresh known face and an unknown face both in
+  view, a line is the known person's unless the unknown face is seen
+  speaking it; a line the unknown face is seen speaking is the guest's, kept
+  in the room's memory marked `said_by:"guest"`, so the owner can later ask
+  "what did my guest say?". It replaces option b's mark at admission (two
+  faces in view): on the 30 Nov Mac-played row 9 of 10 guest lines were
+  marked so and then taken as the known person's, while the one line the
+  unknown face was seen speaking went to the room unmarked.
 
-**Who is a guest.** A heard line admitted with the camera allowed while
-the face cache names a known face, freshly matched (not held by a gap, not
-the eyes' held name), and its last refresh saw at least two faces in view:
-an unknown face beside a known one, so the owner is there with them
-(`FaceCache::guest`, the cache's current view, no window, no lock waited
-for; `remember::guest::mark_line` holds the newest 16 guest lines by
-request id). An unknown face alone (an owner the eyes miss: backlight, a
-profile, back at the desk in the evening, even after an earlier match and
-over 120 s unmatched), no face enrolled, two unknown faces, nobody in view,
-the owner alone, and a one-turn misread are never guests: those lines stay
-the owner's, kept and unmarked, as today. Only a guest line written as the
-room's is marked: the known person's own line, seen speaking, stays theirs,
-and a line the session person (`LAMP_SESSION_PERSON`) takes as theirs has
-its mark cleared (`session_judged`). The journal says `request N: an unknown
-face beside a known one, a guest: marked for the room's memory
+**Who is a guest** (the memory owner's 30 Nov call, "Mine, unless stranger
+is seen"). A heard line admitted with the camera allowed for a known person
+(the face cache names them), their own face (or the face the eyes follow as
+them) in the eyes' looks through the line, and a face not theirs seen
+speaking it (`speaking_faces::someone_elses`, the same reading that sends
+the line to the room under `LAMP_SESSION_PERSON`): judged at the line's end
+(`second_provider::guest_seen`; `remember::guest::mark_line` holds the
+newest 16 guest lines by request id). Such a line goes to the room, marked,
+inside the known person's session or not. A line no face not theirs was
+seen speaking stays the known person's (the session person's rule may keep
+it as theirs) or the room's as today, and is never marked: two faces in
+view at admission alone mark nothing. An unknown face alone, seen speaking
+or not (an owner the eyes miss: backlight, a profile, back at the desk in
+the evening), the known person named but their face not in the looks, no
+face enrolled, nobody in view, the owner alone, and a one-turn misread are
+never guests: those lines stay as today, unmarked. The eyes' known file
+names one person, so another enrolled person seen speaking beside them
+reads as a face not theirs, as the session person's rule reads it. The
+journal says `request N: a face not the known person's seen speaking it
+beside theirs, a guest: marked for the room's memory
 (LAMP_MEMORY_GUEST_MARKED)`. The marks are kept by request id alone: every
-admitted line sets its own mark or clears it, so a request id used again
-finds its own.
+admitted line clears its mark at admission and sets it only when judged a
+guest's, so a request id used again finds its own.
 
 **What is kept.** A guest's words are kept in the room's memory as before
 (the 30-day raw exchange, and a room kept fact), now marked: the room's

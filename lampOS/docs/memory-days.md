@@ -1581,10 +1581,21 @@ The memory owner's calls (asked in this session, posted on #8639):
   **alongside** a known one, so the owner is there with them. An unknown
   face alone stays the owner's." It narrows the memory owner's "unknown
   face only" call, which the owner can widen later.
+- **30 Nov 2026, 15:1x, the memory owner's call on #8903, "Mine, unless
+  stranger is seen":** with a fresh known face and an unknown face both in
+  view, a line is the known person's unless the unknown face is seen
+  speaking it; a line the unknown face is seen speaking is the guest's, kept
+  in the room's memory marked `said_by:"guest"`, so the owner can later ask
+  "what did my guest say?". It replaces option b's mark at admission (two
+  faces in view): on the 30 Nov Mac-played row 9 of 10 guest lines were
+  marked so and then taken as the known person's, while the one line the
+  unknown face was seen speaking went to the room unmarked.
 
-A guest's line is one the voice admits with an unknown face in view beside
-a known one (the voice's `FaceCache::guest`); an unknown face alone is never
-one.
+A guest's line is one the voice admits for a known person, their face in
+view, that a face not theirs is seen speaking (the voice's
+`second_provider::guest_seen`, the memory owner's 30 Nov call); a line no
+such face was seen speaking stays the known person's, unmarked, and an
+unknown face alone is never one.
 
 A guest's room line and kept fact carry a `speakers` row `guest`: no new
 column, table or migration, `user_version` unchanged, and never a person's
