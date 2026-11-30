@@ -1,3 +1,11 @@
+## 2026-11-30 23:32 ICT — Local attention projection and nightly diagnostic contract
+
+Ready for lamp-voice: no (implementation and gates in progress; both stay off)
+
+Taken: [#9157](https://github.com/autonomous-ai/lampOS/issues/9157#issuecomment-7284143780), branch `fourth/eyes-attention-9157`, from `78ba94d5ab11361ad1b5541d878a2d26e687c526`. The new `humans/attention` latest value projects existing per-face facing/mouth verdicts and only a same-track full-bar known match. `LAMP_EYES_ATTENTION` defaults off; no new inference or product-unit change. Capture-bound two-second expiry, camera-opening grant checks, unknown versus observed-empty distinction, immediate evidence loss and no names/prints/pixels are explicit. Eight projection tests, three message-contract tests and three bus/recorded-observation integration tests pass; full native/Linux gates and host cost measurement are running. The available real-lamp files contain 277 numeric mouth observations but no pose/recognition labels or two-person tracks. Synthetic coverage cannot replace those missing physical scenes. No lamp is assigned to Fourth, and no device accuracy/CPU/NPU/latency claim is made. Draft and TWO READS remain to come.
+
+Also taken, as #9158 names Fourth beside Tests: six diagnostic-only metric/method pairs in the #9135 consumer, isolated on `fourth/implicit-contract-9158` from `373e2799194366e199d6320ca4c109580fba9671`. The [producer pin](https://github.com/autonomous-ai/lampOS/issues/9158#issuecomment-7284190944) requires integer event/unknown counts, nullable measured use duration, no wall-day denominator and no headline qualification. A delegated file-scoped implementation is back; parent inspection and the full 13-program JS suite pass, with contract equality and prior vocabulary preserved. Browser paint/layout remains unverified. No collector/cloud activation is authorized by this local contract; Backend must accept its tested head explicitly. Neither task has a product commit yet. Owned helper harnesses are closed, and all earlier log bytes are preserved.
+
 ## 2026-11-30 21:39 ICT — Second privacy read of the nightly collector
 
 Ready for lamp-voice: no (this is a privacy READ-OK; rollout gates remain)
