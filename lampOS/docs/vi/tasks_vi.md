@@ -5938,25 +5938,41 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
 `cloud`, đã kiểm tra, và giữ nó qua lúc ngủ hay lúc tắt tiếng.
 
 - **Câu nói** là `first_run.say` của chính món đó (tối đa 140 ký tự, một câu
-  hỏi), hoặc "*Tên* is ready." khi không có. Nó được nói như một lượt viết
+  hỏi), hoặc khi không có thì "*Tên* is ready. Want to start it now?" ("try"
+  cho một kỹ năng: "*Tên* is ready. Want to try it now?",
+  `lamp_msgs::installed::ready_line`; yêu cầu của chủ sản phẩm trên #9027:
+  ngay sau khi cài, Lamp bắt đầu phần onboarding của món đó, hoặc hỏi có
+  muốn bắt đầu ngay không). Nó được nói như một lượt viết
   của chính đèn (basis `first_run_told`), đúng từng chữ, bằng ngôn ngữ của
   cuộc trò chuyện. Câu trả lời của người trong cửa sổ 20 s là một câu nối
   tiếp như mọi câu khác và có các tool của app (`LAMP_FOLLOW_UPS`), nhưng
-  thread không bao giờ giữ lượt first-run (P2-1 của Sixth trên #9027): nó
-  được giữ như một câu quoted của add-on (`Thread::quoted`), nên cả ghi chú
-  của nó lẫn lời đèn nói về nó, vốn là câu của tác giả, đều không tới một
-  lượt sau được hỏi có function. Trên route thứ hai, đèn tiếng Anh nói lời của nó
+  thread không bao giờ giữ lời của chính lượt first-run (P2-1 của Sixth
+  trên #9027): cả ghi chú của nó lẫn lời đèn nói về nó, vốn là câu của tác
+  giả, đều không tới một lượt sau được hỏi có function. Thay vào đó, thread
+  giữ một ghi chú cố định do đèn viết chỉ từ `name` đã kiểm tra của món đó
+  (`install_told::kept_for_thread`, `Thread::first_run`), được kể như một
+  ghi chú đưa bằng chữ: "You just told the owner gym coach was installed and
+  asked whether to start it now. A yes, sure or ok starts it: the app
+  gym-coach, with its own start function or start_app." (với kỹ năng: "the
+  skill gym-coach, run with its own function or use_skill") "A no or not now
+  ends it; let it be.", và làm lời của đèn "Gym coach is ready. Want to
+  start it now?" ("try" cho kỹ năng), không bao giờ là câu của tác giả hay
+  title trong manifest (P3-2 của Twelve trên #9027). Nhờ vậy câu "yes",
+  "sure" hay "ok" tiếp theo của người tới model kèm câu hỏi, và model bắt
+  đầu app bằng tool của nó hoặc chạy kỹ năng; "no" hay "not now" thì kết
+  thúc. Trên route thứ hai, đèn tiếng Anh nói lời của nó
   mà không hỏi chat (`install_told::said_with_no_chat`); ở ngôn ngữ khác,
   model nói nó bằng ngôn ngữ của họ, và chat của lượt đó không khai báo
   function nào, như một câu quoted, nên câu của tác giả app không thể lái
   một lời gọi nào (P3 của Seventh trên #8842). Phiên Live của route thứ
   nhất khai báo function một lần, nên một lượt ở đó không thể không có
   chúng: trên route thứ nhất, câu của tác giả không bao giờ được đưa cho
-  model, và Lamp chỉ nói "*Tên* is ready." (`Waits::on_the_first_route`),
-  dùng `name` của món đó như đèn đã kiểm tra (chữ thường, chữ số và dấu
-  gạch nối, dấu gạch nối đọc thành khoảng trắng: "Gym coach is ready."),
-  không bao giờ dùng title trong manifest, cả trong câu nói lẫn trong ghi
-  chú (P3 của Sixth trên #9027).
+  model, và Lamp chỉ nói "*Tên* is ready. Want to start it now?"
+  (`Waits::on_the_first_route`), dùng `name` của món đó như đèn đã kiểm tra
+  (chữ thường, chữ số và dấu gạch nối, dấu gạch nối đọc thành khoảng trắng:
+  "Gym coach is ready. Want to start it now?"), không bao giờ dùng title
+  trong manifest, cả trong câu nói lẫn trong ghi chú (P3 của Sixth trên
+  #9027).
 - **Từ speech cache** (phán quyết của first builder trên #8842, comment
   7212623876: mục tiêu 2 s là âm thanh đầu tiên, tính từ lúc cài xong): ngay
   khi `store/installed` đến, trước khoảng lặng hay lượt nói, cả hai cách nói
@@ -5977,8 +5993,8 @@ cho mỗi lần cài xong, không bao giờ cho một lần cập nhật
 - **Nếu không**, và khi không còn ai gần (không có mặt, không ai được nghe
   thấy trong một phút), nó chờ câu trả lời tiếp theo của Lamp cho một người
   và đến 1 s sau khi lời của câu trả lời kết thúc mà không ai bắt đầu nói:
-  "By the way, Gym Coach is ready." (`install_told::by_the_way`), như #8812
-  kể tin công việc. Chỉ ngay sau câu trả lời, không bao giờ vài giờ sau (P2
+  "By the way, Gym Coach is ready. Want to start it now?"
+  (`install_told::by_the_way`), như #8812 kể tin công việc. Chỉ ngay sau câu trả lời, không bao giờ vài giờ sau (P2
   của Seventh trên #8842): tối đa 5 s sau khi lời của câu trả lời kết thúc
   (`AFTER_ANSWER_LATEST_US`, 1 s cộng `AFTER_ANSWER_SLACK_US` 4 s). Nếu lúc
   đó bị giữ lâu hơn (giờ yên tĩnh, phòng bận, đèn tạm dừng, đã đăng xuất

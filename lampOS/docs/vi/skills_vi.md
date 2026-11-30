@@ -3285,7 +3285,10 @@ như `first_run` của một app, [apps.md](../apps.md)). Được kiểm tra kh
 cách viết) và bởi `lamp skill check`; `lamp-cloud` đọc nó từ `skill.toml` đã
 cài khi một lần cài từ Store (không phải thay thế) xong
 (`lamp_skills::first_run_of`) và đặt nó lên `store/installed`. Không có nó,
-Lamp chỉ nói "*title* is ready.". Một lamp-skills cũ hơn từ chối kỹ năng có
+Lamp nói "*title* is ready. Want to try it now?"
+(`lamp_msgs::installed::ready_line`), và một câu "yes" tiếp theo chạy kỹ năng
+(thread giữ một ghi chú cố định về câu hỏi, không bao giờ giữ câu nói;
+[tasks_vi.md](tasks_vi.md)). Một lamp-skills cũ hơn từ chối kỹ năng có
 khóa này, như mọi khóa nó không biết.
 
 ### Dịch vụ đã liên kết thành task cho agent của đèn (`LAMP_AGENT_SERVICES=on`, bật trong sản phẩm)

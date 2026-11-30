@@ -829,24 +829,40 @@ the bus for each finished install, never for an update
 alone, checked, and keeps it across a sleep or a mute.
 
 - **The line** is the item's own `first_run.say` (at most 140 characters,
-  one question), or "*Name* is ready." with none. It is said as the lamp's
+  one question), or with none "*Name* is ready. Want to start it now?"
+  ("try" for a skill: "*Name* is ready. Want to try it now?",
+  `lamp_msgs::installed::ready_line`; the product owner's ask on #9027:
+  right after an install Lamp starts the item's onboarding, or asks
+  whether to start it now). It is said as the lamp's
   own written turn (basis `first_run_told`), word for word, in the
   conversation's language. The person's answer within the 20 s window is a
   follow-up like any other and gets the app's tools (`LAMP_FOLLOW_UPS`),
-  but the thread never keeps the first-run turn (Sixth's P2-1 on #9027):
-  it is kept as an add-on's quoted line is (`Thread::quoted`), so neither
-  its note nor the lamp's words of it, which are the author's line, reach
-  a later turn asked with functions. On the second route an English lamp says
+  but the thread never keeps the first-run turn's own words (Sixth's P2-1
+  on #9027): neither its note nor the lamp's words of it, which are the
+  author's line, reach a later turn asked with functions. In their place
+  it keeps a fixed note the lamp wrote from the item's checked `name`
+  alone (`install_told::kept_for_thread`, `Thread::first_run`), told as a
+  note given in writing: "You just told the owner gym coach was installed
+  and asked whether to start it now. A yes, sure or ok starts it: the app
+  gym-coach, with its own start function or start_app." (for a skill: "the
+  skill gym-coach, run with its own function or use_skill") "A no or not
+  now ends it; let it be.", and as the lamp's words "Gym coach is ready.
+  Want to start it now?" ("try" for a skill), never the author's line or
+  the manifest's title (Twelve's P3-2 on #9027). So the person's "yes",
+  "sure" or "ok" next reaches the model with the question, and it starts
+  the app with its tools or runs the skill; a "no" or "not now" ends it.
+  On the second route an English lamp says
   its words with no chat asked (`install_told::said_with_no_chat`); in
   another language the model says it in theirs, and that turn's chat
   declares no function, as a quoted line's, so the author's line can steer
   no call (Seventh's P3 on #8842). The first route's Live session declares
   its functions once, so a turn there can't go without them: on the first
   route the author's line is never put to the model, and Lamp says only
-  "*Name* is ready." (`Waits::on_the_first_route`), with the item's `name`
-  as the lamp checked it (lowercase letters, digits and hyphens, the
-  hyphens said as spaces: "Gym coach is ready."), never the manifest's
-  title, in the line and in the note (Sixth's P3 on #9027).
+  "*Name* is ready. Want to start it now?" (`Waits::on_the_first_route`),
+  with the item's `name` as the lamp checked it (lowercase letters, digits
+  and hyphens, the hyphens said as spaces: "Gym coach is ready. Want to
+  start it now?"), never the manifest's title, in the line and in the note
+  (Sixth's P3 on #9027).
 - **From the speech cache** (the first builder's ruling on #8842, comment
   7212623876: the 2 s target is the first sound, from the install's
   finish): the moment `store/installed` comes, before the pause or the
@@ -868,8 +884,8 @@ alone, checked, and keeps it across a sleep or a mute.
 - **Otherwise**, and once nobody is near (no face, nobody heard for a
   minute), it waits for Lamp's next answer to a person and comes 1 s after
   the answer's words end with nobody starting: "By the way, Gym Coach is
-  ready." (`install_told::by_the_way`), as #8812 tells task news. Only
-  right after the answer, never hours later (Seventh's P2 on #8842): at
+  ready. Want to start it now?" (`install_told::by_the_way`), as #8812
+  tells task news. Only right after the answer, never hours later (Seventh's P2 on #8842): at
   most 5 s after the answer's words end (`AFTER_ANSWER_LATEST_US`, 1 s
   plus `AFTER_ANSWER_SLACK_US` 4 s). If the moment is held longer (the
   quiet hours, a busy room, the lamp paused, signed out or in the care
