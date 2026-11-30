@@ -1841,6 +1841,9 @@ pub fn answer_typed(settings: &Settings, call: &ToolCall, request: u64) -> Value
             if crate::remember::is_forget(&call.name) {
                 crate::remember_speaker::forget();
             }
+            // A texted "forget everything" lets learn later's held name go
+            // too (El's P3 on #8471).
+            crate::onboarding::learn_later::forgot(&call.name);
             let began = std::time::Instant::now();
             // A text names no day the lamp heard: a `remember`'s `on` goes (#1693).
             let call = crate::remember::on::call_as_heard(call, None);
@@ -2368,6 +2371,9 @@ fn run_call_with_scope(
             if crate::remember::is_forget(&call.name) {
                 crate::remember_speaker::forget();
             }
+            // Learn later's held name goes with any "forget everything"
+            // asked (El's P2 on #8471), whatever its outcome.
+            crate::onboarding::learn_later::forgot(&call.name);
             // Whether the face save is speaker-bound, from this route's
             // switches, never the worker's environment (#7876).
             let remember_speaker = faces
@@ -2737,9 +2743,6 @@ fn run_call_with_scope(
                 as_heard.as_ref(),
                 crate::remember::replaces_on(),
             );
-            // Learn later's held name goes with any "forget everything"
-            // asked (El's P2 on #8471), whatever its outcome.
-            crate::onboarding::learn_later::forgot(&model.name);
             // "Forget everything about me" said at the lamp by the known
             // person whose line it is: their face, and the name it keeps,
             // go too, as "forget my face" empties their memory (#2850). Only

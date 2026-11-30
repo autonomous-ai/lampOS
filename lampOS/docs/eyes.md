@@ -2669,7 +2669,7 @@ One exception, past setup with `LAMP_FACE_NO_ASK` and
 `LAMP_FACE_LEARN_LATER` (the memory owner's call, 30 Nov): a name given to
 learn later's ask that this route refused for want of the face seen saying
 it, on a line the eyes could not judge (fewer than 3 looks, or the near face
-read speaking in some), is held for that conversation with the one near face
+read speaking in some, and no look reading only a far face speaking), is held for that conversation with the one near face
 then in view; a near face read silent through the line, as when a TV or
 someone off camera says the name, holds nothing
 ([onboarding.md](onboarding.md)); a later line of it seen speaking by that

@@ -651,10 +651,15 @@ refusal for want of the face seen saying it holds the name, never a name the
 face was seen giving as someone else's ("This is my son Tom"), and only when
 the eyes could not judge the line (`known_faces::under_sampled`, El's P1 on
 #8471): fewer than 3 looks over its sound (`speaking_faces::FEWEST_LOOKS`),
-or the near face read speaking in some, too few for the proof. A near face
-read silent through as many looks, while a TV or someone off camera or far
-away said the name, holds nothing, nor a line whose looks were not counted
-(`speaking_faces::line_looks`). The one near face is
+or the near face read speaking in some, too few for the proof, and in no
+look a far face read speaking with the near one not. A near face read
+silent through as many looks, while a TV or someone off camera or far away
+said the name, holds nothing, nor a line with any look reading only a far
+face speaking (a far speaker in 5 of 6 looks, the quiet near face's mouth
+moving in one), nor a line whose looks were not counted
+(`speaking_faces::line_looks`). Left, the memory owner's to take: a near
+face read speaking in one look among many while a TV talks, no far face
+read speaking, is still held. The one near face is
 `SpeakingFaces::one_near_face`: one face at least 0.10 of the frame tall in
 the eyes' last look within 1.2 s. The person's
 next line of that conversation seen speaking, by that same face alone near
