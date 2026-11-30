@@ -2374,7 +2374,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the pin) its `ActiveState` is read with `systemctl show`; a running
      one (`active`, `activating`, `reloading` or `deactivating`) is
      stopped, journaled "stopped for the swap", and a state not read is
-     `serve`, the staging folder removed and nothing swapped. Then
+     `serve` with nothing swapped: a `.new` at the pin (`lampos`'s) is kept
+     for the next try, as after a staging failure, and only one the
+     installer can't repair is removed. Then
      Hermes's own state is carried into the staged tree, since the swap
      replaces the whole folder: every top-level entry of
      `/var/lib/lampos-hermes/.hermes` but `hermes-agent` (the checkout, the
@@ -2395,7 +2397,33 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      marked (`.lampos-carrying`, outside `.hermes`) before the carry and
      unmarked once it is undone, so a try cut off between the carry and
      the swap gets the state back at the next try's start, from `.new`
-     into the folder, before `.new` is cleared or repaired. Then two
+     into the folder, before `.new` is cleared or repaired. **The gateway
+     never runs on a marked tree:** its unit has
+     `ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying`, so any
+     start (at boot, by the keeper, by hand) is skipped, not failed, while
+     the mark is there; a start on the stripped tree would write a fresh
+     `state.db` that the take-back then keeps over the user's (it puts back
+     only names the folder lacks, so a name the cut never reached stays
+     the user's own). A round writes the unit anew when its text differs,
+     so a lamp already installed gets the line at its next round. The
+     keeper does not wait for the next install try: at its look between
+     rounds, with Hermes's gateway wanted and down, no Hermes install
+     asked or under way, Harness's one-shot idle, and the mark there (one
+     `symlink_metadata` when it is not), it asks Harness's one-shot to put
+     the state back (an ask with `recover`, which installs nothing and
+     leaves the install's record as it is) and starts it; lamp-update's own
+     sandbox cannot write Hermes's folder. The one-shot takes the state
+     back as an install's start does and journals "Hermes's state a
+     cut-off carry had moved put back in /var/lib/lampos-hermes before the
+     gateway's start"; the ask holds the keeper's next look while it runs,
+     and the look after starts the gateway. A recovery that fails leaves
+     the mark and the gateway stopped, and is asked again at every look
+     (`KEEP_EVERY`, 10 s), journaled "Hermes's gateway stays stopped: ..."
+     once per distinct error (the last kept in the records folder's
+     `hermes-recover-error`); the next install try takes it back too. So
+     after a cut-off carry the gateway is down for the one-shot's
+     recovery and the keeper's next look (10 s at most) plus its own
+     start, never until someone logs in. Then two
      renames: `/var/lib/lampos-hermes` to `/var/lib/lampos-hermes.old` and
      `/var/lib/lampos-hermes.new` to `/var/lib/lampos-hermes` (the second
      refused, the first is undone, and the state carried back), journaled
@@ -2411,9 +2439,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      ... starts without the lamp's provider"); with lamp-tasks not running
      there is nothing to wait for. Then the gateway is started again
      (journaled "started after the swap"), before the old Hermes is
-     removed, so the gap is the stop, the renames, the entry points,
-     lamp-tasks' restart and merge (20 s at most) and the gateway's own
-     start. The start is made under the agent
+     removed, so the gap is the stop, the carry (its renames, and the
+     deletes of the staged fresh entries it replaces), the two swap
+     renames, the entry points, lamp-tasks' restart and merge (20 s at
+     most) and the gateway's own start. The carry's deletes dominate: on
+     lamp-ee17 they took 16.4 s of a 17.7 s stop-to-start. The start is made under the agent
      gateway start lock, only while it is still enabled and OpenClaw's
      gateway is down; otherwise it is journaled "left stopped" and the
      keeper starts it at its next look if Hermes is still the lamp's
