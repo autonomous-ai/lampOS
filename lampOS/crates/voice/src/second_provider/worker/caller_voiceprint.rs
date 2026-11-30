@@ -9,6 +9,8 @@ use std::collections::VecDeque;
 pub(in crate::second_provider) const HELD: &str =
     "the follow-up could not be verified as the caller's voice";
 pub(super) const MODEL: &str = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
+// Below half a second there is too little voiced audio to score for this rule.
+const MIN_CALLER_SAMPLES: usize = crate::same_voice::RATE / 2;
 const WINDOW: u64 = crate::follows_on::WITHIN_US;
 const CAPTURE: usize = crate::activity::MAX_UTTERANCE_BLOCKS as usize * lamp_audio::CAPTURE_SAMPLES;
 const MAX_CAPTURE_US: u64 = crate::activity::MAX_UTTERANCE_BLOCKS as u64 * 10_000;
@@ -45,6 +47,30 @@ impl Line {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VoiceMatch {
+    Same,
+    Different,
+    Uncertain,
+}
+
+fn speaker_match(score: f32, shorter: usize) -> VoiceMatch {
+    let same_from = if shorter < LEAST_SAMPLES {
+        0.50
+    } else if shorter < MOST_SAMPLES {
+        0.45
+    } else {
+        0.55
+    };
+    if score >= same_from {
+        VoiceMatch::Same
+    } else if shorter < LEAST_SAMPLES && score >= 0.30 {
+        VoiceMatch::Uncertain
+    } else {
+        VoiceMatch::Different
+    }
+}
+
 struct Conversation {
     opening: u64,
     admitted: u64,
@@ -65,13 +91,12 @@ impl Conversation {
         line.request > self.opening && line.began <= self.until
     }
 
-    fn matches(&self, unit: &[f32], samples: usize) -> bool {
-        let bar = if samples.min(self.longest) >= MOST_SAMPLES {
-            0.55
-        } else {
-            0.45
-        };
-        cosine(&self.reference, unit).is_some_and(|score| score >= bar)
+    fn compare(&self, unit: &[f32], samples: usize) -> VoiceMatch {
+        match cosine(&self.reference, unit) {
+            Some(score) => speaker_match(score, samples.min(self.longest)),
+            None if self.short_opening && samples < LEAST_SAMPLES => VoiceMatch::Uncertain,
+            None => VoiceMatch::Different,
+        }
     }
 
     // A different voice can have no transcript. Its acoustic evidence still
@@ -83,7 +108,9 @@ impl Conversation {
                 .is_some_and(|answered| line.request > answered)
         {
             self.other_since_answer |= match &line.evidence {
-                Evidence::Printed(unit) => !self.matches(unit, line.samples),
+                Evidence::Printed(unit) => {
+                    self.compare(unit, line.samples) == VoiceMatch::Different
+                }
                 Evidence::Missing => true,
                 _ => false,
             };
@@ -225,7 +252,7 @@ impl CallerVoiceprint {
                     line.samples = speech.len();
                     line.evidence = if speech.is_empty() {
                         Evidence::Silent
-                    } else if speech.len() < LEAST_SAMPLES {
+                    } else if speech.len() < MIN_CALLER_SAMPLES {
                         Evidence::Short
                     } else {
                         Evidence::Captured(speech.to_vec())
@@ -371,20 +398,24 @@ impl CallerVoiceprint {
                 Verdict::Hold(HELD)
             };
         }
+        let short_reply = line.samples < LEAST_SAMPLES
+            && call.answered.is_some()
+            && !call.other_since_answer
+            && !unresolved
+            && (call.short_opening || !call.reference.is_empty());
         let allowed = match &line.evidence {
-            Evidence::Short => {
-                call.answered.is_some()
-                    && !call.other_since_answer
-                    && !unresolved
-                    && (call.short_opening || !call.reference.is_empty())
-            }
-            Evidence::Printed(unit) if call.matches(unit, line.samples) => {
-                for (total, value) in call.reference.iter_mut().zip(unit) {
-                    *total += value;
+            Evidence::Short => short_reply,
+            Evidence::Printed(unit) => match call.compare(unit, line.samples) {
+                VoiceMatch::Same => {
+                    for (total, value) in call.reference.iter_mut().zip(unit) {
+                        *total += value;
+                    }
+                    call.longest = call.longest.max(line.samples);
+                    true
                 }
-                call.longest = call.longest.max(line.samples);
-                true
-            }
+                VoiceMatch::Uncertain => short_reply,
+                VoiceMatch::Different => false,
+            },
             _ => false,
         };
         line.verdict = Some(allowed);
@@ -447,6 +478,19 @@ fn speech_span(pcm: &[i16]) -> &[i16] {
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn follow_up_voiceprint_short_score_edges() {
+        let short = LEAST_SAMPLES - 1;
+        assert_eq!(speaker_match(0.299, short), VoiceMatch::Different);
+        assert_eq!(speaker_match(0.30, short), VoiceMatch::Uncertain);
+        assert_eq!(speaker_match(0.499, short), VoiceMatch::Uncertain);
+        assert_eq!(speaker_match(0.50, short), VoiceMatch::Same);
+        assert_eq!(speaker_match(0.449, LEAST_SAMPLES), VoiceMatch::Different);
+        assert_eq!(speaker_match(0.45, LEAST_SAMPLES), VoiceMatch::Same);
+        assert_eq!(speaker_match(0.549, MOST_SAMPLES), VoiceMatch::Different);
+        assert_eq!(speaker_match(0.55, MOST_SAMPLES), VoiceMatch::Same);
+    }
 
     #[derive(Default)]
     struct Work {

@@ -131,8 +131,8 @@ impl Extractor {
     /// Only the new samples weight each segment in the line's unit-vector mean.
     pub(super) fn embedding(&self, samples: &[f32]) -> Result<Vec<f32>, String> {
         let max = lamp_same_voice::MOST_SAMPLES;
-        if samples.len() < max / 2 {
-            return Err("caller speech shorter than 1.5 s".into());
+        if samples.len() < lamp_same_voice::RATE as usize / 2 {
+            return Err("caller speech shorter than 0.5 s".into());
         }
         if samples.len() <= max {
             return self.segment(samples);

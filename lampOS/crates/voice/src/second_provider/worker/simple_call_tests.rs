@@ -798,6 +798,7 @@ impl crate::same_voice::Printer for CallerPrinter {
             2000 => vec![0.0, 4.0],
             3000 => vec![0.5, 0.75_f32.sqrt()],
             4000 => vec![0.25, 0.9375_f32.sqrt()],
+            5000 => vec![0.4, 0.84_f32.sqrt()],
             _ => return false,
         };
         self.0 = Some((request, direction));
@@ -1013,4 +1014,46 @@ fn follow_up_voiceprint_counts_untranscribed_other_speech_and_holds_unusable_aud
     rule.lamp_did(Did::Stopped);
     rule.lamp_did(Did::Spoke(now + 8 * S));
     assert!(!rule.simple_lets_out(6, (now + 8 * S, now + 9 * S), "Yes"));
+}
+
+#[test]
+fn follow_up_voiceprint_scores_short_speech_and_keeps_uncertain_replies_only_after_an_answer() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::same_voice::{MOST_SAMPLES, RATE};
+    use crate::second_provider::Did;
+    let room = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    let mut rule = heeding(true, None);
+    rule.caller_voiceprint = Some(caller_voiceprint::CallerVoiceprint::new(Some(Box::new(
+        CallerPrinter::default(),
+    ))));
+    let now = monotonic_us();
+    caller_line(&mut rule, 1, 1000, MOST_SAMPLES);
+    assert_eq!(
+        judged(
+            &mut rule,
+            1,
+            now,
+            "Hey Lamp, tell me a story.",
+            call_at(now)
+        ),
+        None
+    );
+    rule.lamp_did(Did::Said(1, now + S));
+    let held = Some(caller_voiceprint::HELD);
+    // 0.25 is a different voice even as the first reply. The resulting
+    // evidence prevents a later ambiguous short reply from going through.
+    caller_line(&mut rule, 2, 4000, RATE);
+    assert_eq!(judged(&mut rule, 2, now + 2 * S, "Yes.", room()), held);
+    caller_line(&mut rule, 3, 5000, RATE);
+    assert_eq!(judged(&mut rule, 3, now + 3 * S, "Yes.", room()), held);
+    caller_line(&mut rule, 4, 1000, RATE);
+    assert_eq!(judged(&mut rule, 4, now + 4 * S, "Yes.", room()), None);
+    rule.lamp_did(Did::Said(4, now + 5 * S));
+    caller_line(&mut rule, 5, 5000, RATE);
+    assert_eq!(judged(&mut rule, 5, now + 6 * S, "Yes.", room()), None);
+    // Using that uncertain line to update the caller would bring this
+    // different voice above the short-line threshold on the next turn.
+    rule.lamp_did(Did::Said(5, now + 7 * S));
+    caller_line(&mut rule, 6, 4000, RATE);
+    assert_eq!(judged(&mut rule, 6, now + 8 * S, "Yes.", room()), held);
 }
