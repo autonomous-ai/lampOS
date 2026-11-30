@@ -1,6 +1,6 @@
 # The virtual lamp: a lamp that runs on a desktop
 
-Design for the first builder's yes, by sim-1 and sim-2. Nothing in it is built yet.
+Design for the first builder's yes, by sim-1 and sim-2. Built since: `lamp-sim`, the twin and the SDK path run (`crates/sim/README.md` says what is there and what is not); this page keeps the design and its open questions.
 
 Goal: a lamp that runs on a desktop, looks and moves like the real one, and is
 indistinguishable to the SDK (Python, JS) and lamp-mcp.
