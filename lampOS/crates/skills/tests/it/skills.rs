@@ -13932,12 +13932,13 @@ fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while
 }
 
 /// The Reviewer-lead's HOLD on #8868, the owner's call (27 Nov, ~17:15:
-/// "Retry no sooner than 30 s"): a lamp muted at 30 minutes refuses each
-/// say, so each line is never heard and keeps its chance, but Rest your
+/// "Retry no sooner than 30 s"): a lamp whose voice refuses each say from 30
+/// minutes for another reason than the slide or a mute (#9053: those let it
+/// pass), so each line is never heard and keeps its chance, but Rest your
 /// eyes turns to them again no sooner than 30 s after each try, never at
 /// every face message.
 #[test]
-fn a_muted_lamps_unheard_nudge_retries_no_sooner_than_30_s() {
+fn an_unheard_nudge_retries_no_sooner_than_30_s() {
     let skill = lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
     let mut engine = Engine::new(vec![skill], true);
     engine.clock(0, 0, 36_000_000);
@@ -13953,7 +13954,8 @@ fn a_muted_lamps_unheard_nudge_retries_no_sooner_than_30_s() {
         ) {
             if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
                 tries.push(second);
-                // Muted: the say refused, never heard.
+                // The say refused for another reason (the voice busy, not
+                // the slide or a mute, #9053): never heard.
                 engine.unsaid(&run.skill, now);
             }
         }
@@ -13996,7 +13998,8 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
         for run in engine.observe("humans/faces/tracked", now, faces.as_bytes(), None) {
             if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
                 tries.push((second, run.skill.clone()));
-                // Muted: the say refused, never heard.
+                // The say refused for another reason (the voice busy, not
+                // the slide or a mute, #9053): never heard.
                 engine.unsaid(&run.skill, now);
             }
         }
@@ -14328,7 +14331,7 @@ fn a_wellbeing_line_waits_a_minute_after_talk() {
 /// tried again in the talk's pauses (10 and 20 s, longer than the voice's
 /// own 5 s of rest), only a minute after the talk ends at 33:00. Outside
 /// a talk, an unheard line still tries again after 30 s
-/// (`a_muted_lamps_unheard_nudge_retries_no_sooner_than_30_s`).
+/// (`an_unheard_nudge_retries_no_sooner_than_30_s`).
 #[test]
 fn an_unheard_wellbeing_line_is_not_tried_again_in_the_talk() {
     let tries = eyes_through_a_talk(
