@@ -4,6 +4,12 @@ Yêu cầu sleep/wake hướng tới thiết bị (kể cả “Can you sleep?�
 
 Rule sleep/wake cũng bao gồm yêu cầu hướng tới máy dùng cách nói chung hoặc đính chính như “Can we sleep now?”, “I mean, can you sleep now?”, và “Ngủ đi”. Rule ưu tiên hơn mặc định trả lời trực tiếp/persona và ưu tiên tránh latency delegate. Realtime phải handoff trước khi nói, không thay thực thi bằng giải thích về giấc ngủ sinh học, chúc ngủ ngon, hứa hạ đèn/im lặng hoặc `complete_response`. Đây vẫn là rule prompt theo ngữ cảnh, không phải router bắt từ khóa sleep; test nội dung prompt không chứng minh model thực tế tuân thủ.
 
+## Khoảng thời gian nói tiếp trên lampOS
+
+| Công tắc | Hoạt động trên tuyến thoại thứ hai |
+| --- | --- |
+| `LAMP_SIMPLE_CALL=on` | Cuộc trò chuyện bắt đầu khi đèn nghe “Hey Lamp”, khi người dùng chạm vào đầu đèn hoặc khi máy tính mở một lượt nói. Sau mỗi câu trả lời trong cuộc trò chuyện đó, người dùng có 20 giây để nói tiếp. Lời nhắc, chuông hẹn giờ và thông báo tự phát của kỹ năng không mở hoặc kéo dài khoảng thời gian này. Để trả lời một lời nhắc, hãy nói “Hey Lamp”. |
+
 ## Tiếng Nhật và giọng ElevenLabs
 
 Dùng `stt_language: "ja"` cho tiếng Nhật. HAL có phrase tiếng Nhật cho thông báo

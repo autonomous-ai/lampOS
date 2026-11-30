@@ -6334,6 +6334,78 @@ async fn every_turn_begun_settles_the_routes_once() {
     assert_eq!(quiet.turns_begun.load(Ordering::Relaxed), 0);
 }
 
+/// #9133: exercise reminder, timer and written playback before a room line.
+#[tokio::test]
+async fn simple_call_9133_unasked_playback_never_answers_the_next_room_line() {
+    let _thread = thread_held();
+    let mut timer = reminder(257, "timer");
+    if let ProviderInput::Reminder { timer, .. } = &mut timer {
+        *timer = true;
+    }
+    for input in [
+        reminder(257, "stretch"),
+        timer,
+        written(257, "Announce the time."),
+    ] {
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok("It is raining over there.".into())].into()),
+            chats: Mutex::new([vec![text("It is time."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        });
+        let (engine, _, _) = scripted(script.clone());
+        let rule = Arc::new(Mutex::new(super::worker::Heeding::new(
+            true, false, None, None,
+        )));
+        {
+            let mut heeding = rule.lock().unwrap();
+            heeding.as_the_only_voice(false, true, false);
+            heeding.hearing_only_said_to_me();
+            heeding.taking_simple_calls();
+        }
+        let last = Arc::new(AtomicU64::new(0));
+        let capture = last.clone();
+        let playback = rule.clone();
+        let mut engine = engine
+            .announcing(false)
+            .saying_reminders(true)
+            .taking_simple_calls()
+            .telling_what_it_did(Arc::new(move |did| {
+                if let Did::Said(257, end) = did {
+                    capture.store(end, Ordering::Relaxed);
+                }
+                playback.lock().unwrap().lamp_did(did);
+            }))
+            .heeding(Arc::new(move |id, span, words, from, lead| {
+                rule.lock().unwrap().heed_led(id, span, words, from, lead)
+            }));
+        engine.submit(input);
+        let unasked = turn(&mut engine).await;
+        assert!(
+            unasked.iter().any(|line| line.starts_with("audio:")),
+            "{unasked:?}"
+        );
+        let playback_end = last.load(Ordering::Relaxed);
+        assert_ne!(playback_end, 0);
+        let calls = script.asked.lock().unwrap().len();
+        engine.submit(start(258));
+        engine.submit(ProviderInput::Audio {
+            request: 258,
+            privacy_generation: 1,
+            sequence: 1,
+            read_completed_at_us: playback_end + 7_000_000,
+            samples: vec![100; lamp_audio::CAPTURE_SAMPLES],
+        });
+        engine.submit(end(258));
+        let room = turn(&mut engine).await;
+        assert_eq!(script.asked.lock().unwrap().len(), calls, "{room:?}");
+        assert!(
+            !room.iter().any(|line| line.starts_with("audio:")),
+            "{room:?}"
+        );
+        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    }
+}
+
 fn reminder(request: u64, text: &str) -> ProviderInput {
     ProviderInput::Reminder {
         request,
@@ -6704,7 +6776,7 @@ async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_t
             .shared
             .said_until_us
             .store(until_us, Ordering::Relaxed);
-        heeding.lock().unwrap().lamp_did(Did::Said(1, until_us));
+        heeding.lock().unwrap().prior_called_answer(1, until_us);
         let request = 2;
         engine.submit(start(request));
         engine.submit(ProviderInput::Audio {
@@ -9083,7 +9155,11 @@ async fn the_lamps_work_and_its_own_turns_are_told_to_the_rule() {
             Did::Worked(_) => "worked",
             Did::Spoke(_) => "spoke",
             // The words' end, told with each packet: tested on its own.
-            Did::Said(..) | Did::Declined(_) | Did::Stopped | Did::WentQuiet(_) => return,
+            Did::Said(..)
+            | Did::AnsweringInPlace { .. }
+            | Did::Declined(_)
+            | Did::Stopped
+            | Did::WentQuiet(_) => return,
         })
     }));
     for request in 1..=2 {
@@ -16846,8 +16922,13 @@ async fn told_at_a_spoken_stop(
         .shared
         .said_until_us
         .store(sent_until, Ordering::Relaxed);
-    if let Some(rule) = &rule {
-        rule.lock().unwrap().lamp_did(Did::Said(1, sent_until));
+    if let Some(rule) = rule {
+        rule.lock().unwrap().prior_called_answer(1, sent_until);
+        engine = engine.heeding(Arc::new(move |request, said, heard, from, lead| {
+            rule.lock()
+                .unwrap()
+                .heed_led(request, said, heard, from, lead)
+        }));
     }
     engine.submit(start_marked(2, true, false, false));
     engine.submit(audio(2, 1));
@@ -17080,7 +17161,7 @@ async fn room_line_after_a_hand_stop(
         .shared
         .said_until_us
         .store(sent_until, Ordering::Relaxed);
-    rule.lock().unwrap().lamp_did(Did::Said(1, sent_until));
+    rule.lock().unwrap().prior_called_answer(1, sent_until);
     // The stop, as the authority with no owner delivers it.
     engine.stop_through(1);
     let delivered = lamp_ipc::monotonic_us();

@@ -33,8 +33,6 @@ const CALL_CARRIES_US: u64 = crate::second_provider::worker::CALL_CARRIES_FOR.as
 pub(super) struct Signs {
     /// When the lamp's name was last heard beginning (`name/rising`).
     pub(super) name_began_us: Option<u64>,
-    /// When the lamp last spoke words of an answer.
-    pub(super) last_spoke_us: Option<u64>,
     /// When the head was last tapped.
     pub(super) tapped_us: Option<u64>,
 }
@@ -43,6 +41,8 @@ pub(super) struct Signs {
 #[derive(Default)]
 pub(super) struct QuietLine {
     line: Option<Line>,
+    /// Most recent actual playback belonging to a person's shown turn.
+    last_answer_us: Option<u64>,
     /// When the last call was shown (a name, a tap, a computer's turn): a
     /// line begun within [`CALL_CARRIES_US`] of it is the call's, as the
     /// one rule's `after_the_call` lets it out.
@@ -80,6 +80,16 @@ impl QuietLine {
         });
     }
 
+    pub(super) fn played(&mut self, turn: u64, at_us: u64) {
+        if self
+            .line
+            .as_ref()
+            .is_some_and(|line| line.turn == turn && line.shown)
+        {
+            self.last_answer_us = Some(at_us);
+        }
+    }
+
     /// Whether the line held so far was shown at the last [`Self::holds`]:
     /// true once.
     pub(super) fn shown_late(&mut self) -> bool {
@@ -109,7 +119,9 @@ impl QuietLine {
         if called {
             self.called_us = Some(now_us);
         }
-        if !line.shown && (called || after_the_call || followed_on(line.began_us, signs)) {
+        let follows_answer =
+            crate::follows_on::due(true, false, self.last_answer_us, line.began_us);
+        if !line.shown && (called || after_the_call || follows_answer) {
             line.shown = true;
             self.shown_late = line.held_said;
             if line.held_said {
@@ -143,13 +155,6 @@ fn called(began_us: u64, signs: Signs) -> bool {
         .is_some_and(|at| at.saturating_add(crate::attention::TAPPED_BEFORE_US) >= began_us)
 }
 
-/// Whether the line follows on from the lamp's words.
-fn followed_on(began_us: u64, signs: Signs) -> bool {
-    signs
-        .last_spoke_us
-        .is_some_and(|at| at.saturating_add(crate::follows_on::WITHIN_US) >= began_us)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,14 +168,27 @@ mod tests {
         quiet
     }
 
+    #[test]
+    fn simple_call_9133_unasked_audio_never_shows_the_next_room_line() {
+        let mut quiet = QuietLine::default();
+        quiet.played(257, BEGAN);
+        assert!(quiet.last_answer_us.is_none());
+        quiet.began(258, BEGAN + 7 * S, false);
+        assert!(quiet.holds(true, Some(258), Signs::default(), BEGAN + 7 * S));
+        quiet.began(259, BEGAN + 30 * S, true);
+        quiet.played(259, BEGAN + 32 * S);
+        quiet.played(260, BEGAN + 47 * S);
+        assert_eq!(quiet.last_answer_us, Some(BEGAN + 32 * S));
+    }
+
     /// Room noise, or talk, with no call and no answer near it: held off
     /// `voice/state` for as long as it lasts (#8875).
     #[test]
     fn a_line_with_no_call_is_not_said() {
         let mut quiet = line(false);
+        quiet.last_answer_us = Some(BEGAN - crate::follows_on::WITHIN_US - 1);
         let long_ago = Signs {
             name_began_us: Some(BEGAN - CALL_CARRIES_US - 1),
-            last_spoke_us: Some(BEGAN - crate::follows_on::WITHIN_US - 1),
             tapped_us: Some(BEGAN - crate::attention::TAPPED_BEFORE_US - 1),
         };
         for signs in [Signs::default(), long_ago] {
@@ -196,11 +214,10 @@ mod tests {
     /// lamp's words, 15 s after a call, a head tap, a computer's turn.
     #[test]
     fn the_rules_other_signs_say_the_line_at_once() {
+        let mut answered = line(false);
+        answered.last_answer_us = Some(BEGAN - crate::follows_on::WITHIN_US);
+        assert!(!answered.holds(true, Some(7), Signs::default(), BEGAN));
         let signs = [
-            Signs {
-                last_spoke_us: Some(BEGAN - crate::follows_on::WITHIN_US),
-                ..Signs::default()
-            },
             Signs {
                 name_began_us: Some(BEGAN - CALL_CARRIES_US),
                 ..Signs::default()

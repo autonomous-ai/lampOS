@@ -255,7 +255,7 @@ fn rule(heard: &str, simple: bool) -> Arc<Mutex<super::worker::Heeding>> {
     if simple {
         rule.hearing_only_said_to_me();
         rule.taking_simple_calls();
-        rule.lamp_did(Did::Said(0, began.saturating_sub(5_000_000)));
+        rule.prior_called_answer(0, began.saturating_sub(5_000_000));
     }
     let signs = super::worker::Signs {
         room: crate::room_told::Room::Quiet,

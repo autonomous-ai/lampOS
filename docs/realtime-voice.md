@@ -4,6 +4,12 @@ Sleep/wake requests addressed to the device (including “Can you sleep?”) del
 
 The sleep/wake rule also covers addressed joint requests and corrections such as “Can we sleep now?”, “I mean, can you sleep now?”, and “Ngủ đi”. It takes precedence over the direct-answer/persona default and delegation-latency preference. Realtime must hand off before speaking and must not substitute biological-sleep explanations, goodnight, promises to dim lights/stay quiet, or `complete_response` for execution. This remains a contextual prompt rule, not a sleep-keyword router; prompt-contract tests do not prove live-model compliance.
 
+## lampOS follow-up window
+
+| Switch | Behavior on the second voice route |
+| --- | --- |
+| `LAMP_SIMPLE_CALL=on` | A wake heard as “Hey Lamp”, a head tap, or a computer-opened turn starts the conversation. Each spoken answer to that call or its follow-ups opens a 20-second window. A reminder, timer, or unasked skill announcement cannot open or extend it. Say “Hey Lamp” to answer a reminder. |
+
 ## Japanese language and ElevenLabs voices
 
 Use `stt_language: "ja"` for Japanese. HAL includes Japanese spoken status,

@@ -12905,21 +12905,19 @@ fn conversation_with_gate_inner(
         };
         // `LAMP_SIMPLE_CALL` (#8875): a person's line with no call yet is
         // shown neither on the ring nor on `voice/state`; the lamp's own
-        // answer playing is the window's sign at once.
+        // answer to a called turn keeps its window open.
         let held = quiet_line.holds(
             simple_call,
             reply.as_ref().map(|current| current.owner.turn()),
             quiet_line::Signs {
                 name_began_us,
-                last_spoke_us: reply
-                    .as_ref()
-                    .filter(|current| current.playback.is_some())
-                    .map(|_| clock)
-                    .or(last_spoke_us),
                 tapped_us,
             },
             clock,
         );
+        if simple_call && let Some(current) = reply.as_ref().filter(|r| r.playback.is_some()) {
+            quiet_line.played(current.owner.turn(), clock);
+        }
         // A call shown after its turn passed listening (a late rising, the
         // first builder on #9042) says listening first, for
         // `quiet_line::LATE_LISTEN_US`, on the ring and `voice/state` alike.
