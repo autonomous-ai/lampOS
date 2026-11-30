@@ -855,6 +855,8 @@ inspection evidence, not a playback grant.
 | `prepare` | `guard`, `text`, `target` alias | Immutable proposal; no CLI call |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` it may reopen a closed session named as it is (`LAMP_TASKS_RESUME_CLOSED`), never one found near. The voice asks only for the lamp's owner, heard |
 | `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything"; answers `forgotten` |
+| `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
+| `remote_default_clear` | none | Trusted (#8697): back to the lamp's own agent, the file removed; answers `remote_default: null` |
 | `confirm` | `guard`, `id`, `prepared_digest`, `session_id` | Trusted person's spoken confirmation |
 | `cancel` | `guard`, `id` | Only before dispatch attempt |
 | `observe` | `guard`, `id` | Explicit `show` of the bound accepted agent |
@@ -2317,6 +2319,105 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `agent_tasks::tests::the_lamp_engines_are_read_from_the_targets_answer`,
     `agent_tasks::tests::an_engine_is_said_by_its_name_or_its_id_with_a_capital`,
     `agent_tasks::tests::new_work_goes_to_the_lamp_unless_a_computer_is_named`.
+  - **A default agent on a paired computer (#8697, always on).** The
+    person can make an agent on one of their computers paired through
+    Harness (Hermes on "my Mac", say) the lamp's default for their work,
+    and go back to the lamp's own agent, each in one spoken step. Through
+    Harness only: no new connection per agent.
+    - **The setting.** Kept by lamp-tasks in `remote-default.json` in the
+      tasks folder (`--dir`), beside `engine-default.json`, as
+      `{"version":1,"computer":"office","agent":"hermes"}`
+      (`runtime::REMOTE_DEFAULT_FILE`, written beside and renamed over),
+      read at start. It is a separate setting: the lamp's own default
+      engine (the app's `app_engine_default`, `engine-default.json`), its
+      order, its `lamp` target and its gateway are never touched by it. On
+      the voice's route only (`voice.sock`, trusted): `{"op":"remote_default","computer":"office","agent":"hermes"}`
+      sets it while that computer is one of the targets other than `lamp`
+      and is known to have that agent now (its own target engine, or one
+      of its `agents`; a computer known offline can still be chosen),
+      else `computer_unknown` or `agent_not_there`, nothing kept;
+      `remote_default_unsaved` when the file can't be written.
+      `{"op":"remote_default_clear"}` removes it (nothing to remove is
+      fine). Both answer `{"ok":true,"remote_default":{"computer":"office","agent":"hermes"}}`
+      (`null` once cleared); on the public socket, `untrusted`. The
+      `targets` answer says it as `remote_default` while it is set. The
+      computer is not checked again at start (the targets may not be read
+      yet): one no longer paired is said unreachable at the next ask, never
+      moved elsewhere. The lamp's reset wipes it with the tasks folder.
+    - **Set and cleared by voice** with `default_agent` (`agent_tasks::DEFAULT_AGENT`),
+      declared only while the lamp has its own target and a computer is
+      known (or a default is set, so it can always be cleared): `agent`
+      (every agent name, as `who`), `computer` (the computers' aliases as
+      last read; left out, the one known to have that agent, an online one
+      first, the most recently used of several), and `own` (true: back to
+      the lamp's own). Only on the lamp's owner's own heard words, like a
+      named session: a line nobody said, or someone the lamp can't tell is
+      its owner, changes nothing and sends nothing. A set is decided by the
+      words, not the model alone: the agent must be named in the owner's
+      own heard line, by its id, its name or a form the voice hears for it
+      ("open claw" too, `says_agent`), else `DEFAULT_NOT_SAID` ("Not
+      changed: I make an agent their default only when they name it
+      themselves...") and nothing is sent. Going back to the lamp's own
+      needs the owner's heard line but no name, since it is the safe way
+      back. Set, the model is told
+      `{"default":"Hermes on the office computer","next":...}`; cleared,
+      `{"default":"the lamp",...}`. The voice keeps the new setting at once
+      (as the tasks part's answer says it) and reads it again from each
+      `targets` answer; a `targets` read that began before the owner's
+      change never undoes it (`Kept`: the voice counts its own changes,
+      and a read taken at an older count is dropped; the next read 30 s
+      later carries the change). While it is set, the
+      session note adds "Their default agent for work: Hermes on office.
+      Work they ask for naming no agent or place goes there, said back
+      first as always." With a computer paired the product's functions are
+      one more (57, within the bound of 64).
+    - **The route** (`START`, decided in code after the named routes above):
+      a hand-over that names nothing, no `who`, no `where` and no session
+      (`names_nothing`), that would go to the lamp's own agent goes to the
+      remote default instead: prepared on that computer with that
+      `"engine"`, through Harness, exactly as rule 2a's agent named; its
+      read-back ("Hermes on the office computer"), its yes and its news are
+      unchanged. A named agent or place keeps its own route: the lamp's
+      default named, "on the lamp" or "do it yourself" (`where` `"lamp"`,
+      also set by the heard words) and `who` the lamp are the lamp's own;
+      another agent named goes to a computer that has it or is said not
+      available (rules 2a, 2b); "my computer" and a named session as before.
+    - **Unreachable** (`remote_reachable`): the lamp signed out of Harness
+      (`harness_signed_out`), the computer no longer among the targets
+      (`computer_gone`), known offline (`computer_offline`), or no longer
+      known to have that agent (`agent_gone`): `{"error":"Nothing was handed
+      over: Hermes on the office computer can't be reached now (<why>). Say
+      so plainly in one short line, and do not give the work to anyone else
+      unless the person asks you to.","code":"default_unreachable","reason":<reason>}`
+      (`default_unreachable`), the why "the computer is off or asleep",
+      "the lamp is signed out of Harness", "that computer is no longer
+      paired" or "it isn't on that computer now". Nothing is prepared, and
+      the task is never moved to the lamp's own agent unasked (#8665 route
+      3's rule); the person can say "do it yourself" for that one task, or
+      clear the default. An offline state the voice hasn't read yet is
+      refused by lamp-tasks at the prepare (`computer_offline`, said
+      plainly as before, `refused_early`).
+    - **The lamp's own gateway while the default is remote.** Unchanged:
+      one agent per lamp (#8665 route 5, #8660) still holds, since the
+      remote default is not the lamp's agent. lamp-update keeps running the
+      lamp's own default's gateway; the lamp's own agent still serves
+      skills, "on the lamp" asks, the kept session and everything that is
+      not a plain hand-over, and is there at once when the default is
+      cleared, with no switch and no `switching` state.
+    - **One build apart.** An older lamp-tasks refuses the new ops as
+      `bad_request`: the voice changes nothing and says it couldn't keep
+      that just now (`DEFAULT_NOT_CHANGED`), and with no `remote_default`
+      in its targets answer every plain ask stays the lamp's own. An older
+      voice ignores `remote_default` and never declares `default_agent`.
+    - Tests: `engine::tests::a_remote_default_is_kept_apart_from_the_lamps_own_default_and_cleared_in_one_step`,
+      `engine::tests::a_remote_default_is_refused_for_the_lamp_an_unknown_computer_or_an_agent_not_there`,
+      `a_remote_default_is_set_on_the_voices_route_kept_across_a_restart_and_cleared`
+      (`tests/runtime.rs`, the stand-in Harness),
+      `agent_tasks::tests::a_plain_ask_goes_to_the_default_agent_on_a_computer_said_back_as_if_named`,
+      `agent_tasks::tests::with_a_default_agent_on_a_computer_named_agents_and_places_keep_their_routes`,
+      `agent_tasks::tests::a_default_agent_unreachable_says_one_line_and_starts_nothing`,
+      `agent_tasks::tests::the_default_agent_is_set_and_cleared_by_voice_on_the_owners_words_only`,
+      `agent_tasks::tests::a_targets_read_from_before_the_owners_change_never_undoes_it`.
   - **Named in the heard words, by code (#6492, the lead's V2).** While
     the lamp has its own target, the voice reads the person's own heard
     line for the request (a line the lamp wrote is not read) and sets
