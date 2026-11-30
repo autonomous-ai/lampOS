@@ -1707,7 +1707,8 @@ mod tests {
         assert!(waits.next(&late).is_none());
         assert_eq!(waits.journaled, [queued("not free")]);
         // Near and held at once, then nobody near.
-        let holds: [(&str, fn(&mut Moment)); 4] = [
+        type Hold = (&'static str, fn(&mut Moment));
+        let holds: [Hold; 4] = [
             ("quiet hours", |moment| moment.night = true),
             ("busy room", |moment| moment.busy = true),
             ("not free", |moment| moment.free = false),
