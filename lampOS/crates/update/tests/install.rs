@@ -9907,8 +9907,9 @@ fn a_lamp_placed_in_china_lists_chinas_name_and_time_servers_after_the_routers()
         ]
     );
     assert_eq!(asked(&lamp, "resolvconf -u"), 1, "{:?}", lamp.host.calls);
+    // The region's restart and the first time sync's (#8874).
     let restart = "systemctl try-restart systemd-timesyncd";
-    assert_eq!(asked(&lamp, restart), 1);
+    assert_eq!(asked(&lamp, restart), 2);
     let again = lamp.install().unwrap();
     assert_eq!(again.changed, Vec::<String>::new());
     assert_eq!(
@@ -9916,7 +9917,7 @@ fn a_lamp_placed_in_china_lists_chinas_name_and_time_servers_after_the_routers()
         1,
         "already so: nothing asked"
     );
-    assert_eq!(asked(&lamp, restart), 1);
+    assert_eq!(asked(&lamp, restart), 2);
 }
 
 #[test]
@@ -9941,13 +9942,26 @@ fn any_other_lamp_keeps_its_fallback_and_gets_no_time_drop_in() {
             "{region:?}"
         );
         assert!(!lamp.on(install::TIMESYNCD_PATH).exists(), "{region:?}");
-        // Only sysstat's reload (#7254), never the region's own.
+        // Only sysstat's reload (#7254) and the first time sync's one
+        // restart (#8874), never the region's own.
+        let first_sync = "refresh systemctl try-restart systemd-timesyncd";
         assert!(
             !lamp.host.calls.iter().any(|call| {
-                call.starts_with("refresh") && call != "refresh systemctl daemon-reload"
+                call.starts_with("refresh")
+                    && call != "refresh systemctl daemon-reload"
+                    && call != first_sync
             }),
             "{region:?}: {:?}",
             lamp.host.calls
+        );
+        assert_eq!(
+            lamp.host
+                .calls
+                .iter()
+                .filter(|call| *call == first_sync)
+                .count(),
+            1,
+            "{region:?}"
         );
     }
 }
@@ -9984,7 +9998,9 @@ fn a_lamp_no_longer_placed_in_china_gets_the_images_fallback_back() {
     );
     assert!(!lamp.on(install::TIMESYNCD_PATH).exists());
     assert_eq!(asked(&lamp, "resolvconf -u"), 2);
-    assert_eq!(asked(&lamp, "systemctl try-restart systemd-timesyncd"), 2);
+    // Install's two (the region's and the first time sync's, #8874), then
+    // the region's removal.
+    assert_eq!(asked(&lamp, "systemctl try-restart systemd-timesyncd"), 3);
     assert_eq!(said, Vec::<String>::new());
 }
 
@@ -10084,6 +10100,95 @@ fn a_lamp_without_sysstat_gets_the_same_harmless_drop_ins() {
     install::sysstat_quiet(&lamp.root, &mut lamp.host, &mut changed, &mut |_| {}).unwrap();
     assert_eq!(changed, [format!("wrote {}", install::SYSSTAT_DROPINS[0])]);
     assert_eq!(asked(&lamp, "systemctl daemon-reload"), 2);
+}
+
+/// #8874: install writes the first time sync's drop-in and the lease hook,
+/// 0644, and asks timesyncd to restart once; a run with both unchanged
+/// writes and asks nothing.
+#[test]
+fn the_first_time_syncs_files_are_written_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    for (path, text) in [
+        (install::FAST_TIME_PATH, install::FAST_TIME),
+        (install::LEASE_HOOK_PATH, install::LEASE_HOOK),
+    ] {
+        assert_eq!(fs::read_to_string(lamp.on(path)).unwrap(), text, "{path}");
+        let mode = fs::metadata(lamp.on(path)).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o644, "{path}");
+    }
+    let restarts = asked(&lamp, "systemctl try-restart systemd-timesyncd");
+    assert!(restarts >= 1);
+    let mut changed = Vec::new();
+    let mut said = Vec::new();
+    install::fast_time_sync(
+        &lamp.root,
+        &mut lamp.host,
+        &mut changed,
+        &mut |line: &str| said.push(line.to_owned()),
+    )
+    .unwrap();
+    assert!(changed.is_empty(), "{changed:?}");
+    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(
+        asked(&lamp, "systemctl try-restart systemd-timesyncd"),
+        restarts
+    );
+}
+
+/// #8874: the files' bytes, pinned: anycast servers first, Debian's pool
+/// after them, as fallbacks only; a 5 s retry; the hook restarts timesyncd
+/// only on a lease and only while the clock is not synchronized.
+#[test]
+fn the_first_time_syncs_bytes_are_pinned() {
+    assert_eq!(
+        install::FAST_TIME,
+        "# lamp-update (#8874): a fast first time sync: anycast servers first, Debian's pool after, and a short retry.\n[Time]\nFallbackNTP=time.cloudflare.com time.windows.com time.google.com 0.debian.pool.ntp.org 1.debian.pool.ntp.org\nConnectionRetrySec=5\n"
+    );
+    assert!(!install::FAST_TIME.contains("\nNTP="));
+    assert_eq!(
+        install::LEASE_HOOK,
+        "# lamp-update (#8874): a lease before the first time sync asks for the time at once.\ncase \"$reason\" in\nBOUND|REBOOT|RENEW|REBIND|BOUND6|REBOOT6)\n\t[ -e /run/systemd/timesync/synchronized ] || systemctl try-restart --no-block systemd-timesyncd.service || :\n\t;;\nesac\n"
+    );
+    assert_eq!(install::LEASE_HOOK_PATH, "/etc/dhcpcd.exit-hook");
+}
+
+/// #8874: a lamp placed in China keeps the region's servers: the first
+/// sync's drop-in sorts before the region's in the same folder, and
+/// timesyncd takes the last `FallbackNTP` it reads.
+#[test]
+fn the_regions_time_servers_win_over_the_first_syncs() {
+    let first = Path::new(install::FAST_TIME_PATH);
+    let region = Path::new(install::TIMESYNCD_PATH);
+    assert_eq!(first.parent(), region.parent());
+    assert!(first.file_name() < region.file_name());
+    assert!(install::TIMESYNCD.contains("FallbackNTP="));
+}
+
+/// #8874: an exit hook that is not lamp-update's is never replaced, and it
+/// is said; the drop-in is written all the same.
+#[test]
+fn an_exit_hook_of_someone_elses_is_left() {
+    let mut lamp = Lamp::new(188, &[]);
+    fs::create_dir_all(lamp.on("/etc")).unwrap();
+    fs::write(lamp.on(install::LEASE_HOOK_PATH), "# the owner's own\n").unwrap();
+    let mut changed = Vec::new();
+    let mut said = Vec::new();
+    install::fast_time_sync(
+        &lamp.root,
+        &mut lamp.host,
+        &mut changed,
+        &mut |line: &str| said.push(line.to_owned()),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(lamp.on(install::LEASE_HOOK_PATH)).unwrap(),
+        "# the owner's own\n"
+    );
+    assert_eq!(changed, [format!("wrote {}", install::FAST_TIME_PATH)]);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("not lamp-update's"), "{said:?}");
 }
 
 /// #7254: `lamp-region.service`, the boot one-shot a lamp in a home runs

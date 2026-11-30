@@ -1150,6 +1150,27 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `/etc/resolv.conf`), `ProtectHome`, `PrivateTmp` and `NoNewPrivileges`.
    A round that brings the two units enables them; they run from the next
    boot.
+   **A fast first time sync** (#8874; `install::fast_time_sync`, also
+   `lamp-update region`). Before it, a lamp's first sync came about a
+   minute after it joined Wi-Fi (lamp-dbda, 27 Nov), and the setup walk
+   waited for it: timesyncd had tried before the link was up and waited out
+   its 30 s retry (dhcpcd, not systemd-networkd, so timesyncd is not told
+   of a lease), then a Debian pool server that did not answer cost 10 s
+   more. Install writes two files, 0644:
+   `/etc/systemd/timesyncd.conf.d/00-lampos-time.conf`, `[Time]` with
+   `FallbackNTP=time.cloudflare.com time.windows.com time.google.com
+   0.debian.pool.ntp.org 1.debian.pool.ntp.org` and `ConnectionRetrySec=5`
+   (fallbacks only, so a server the network gives still comes first; it
+   sorts before the region's `lampos.conf`, whose `FallbackNTP` a lamp in
+   China then takes), followed by `systemctl try-restart
+   systemd-timesyncd` after a change; and `/etc/dhcpcd.exit-hook`, which on
+   a lease (`BOUND`, `REBOOT`, `RENEW`, `REBIND` and their v6 kinds), while
+   `/run/systemd/timesync/synchronized` is absent, runs `systemctl
+   try-restart --no-block systemd-timesyncd.service`. An exit hook that is
+   not lamp-update's (its first line) is left and said. On lamp-e82d
+   (30 Nov, five reboots): the lease to the first sync was 27 s before,
+   8.8 and 7.5 s with the drop-in alone, 0.29 and 0.44 s with the hook
+   too. They reach a lamp in a home as the sysstat drop-ins below do.
    **sysstat's collection off** (#7254; `install::sysstat_quiet`, also
    `lamp-update region`). Debian's `sysstat` timers start
    `sysstat-collect.service` every 10 minutes and `sysstat-summary.service`
