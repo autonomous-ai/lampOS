@@ -412,6 +412,7 @@ impl Gate {
                 }
                 Some(Control::ProviderOutputCapacity { through }) => self.flow.grant(through)?,
                 Some(Control::CheckLink) => self.link_asked = true,
+                Some(Control::AirSaid { .. }) => {}
                 Some(
                     Control::StartCapture
                     | Control::ConnectReference { .. }
@@ -25695,6 +25696,45 @@ mod tests {
         let mut gate = Gate::new(boot, ready_us);
         let drained = gate.drain(&mut worker.control, &mut engine);
         (drained, gate.guard.state(), sent)
+    }
+
+    /// #8773 (`LAMP_AIR_FACTS`): the Stuffy air skill's line said whole
+    /// (`Control::AirSaid`) reaches the air's note through the drain, with
+    /// its time, so the model is not told again that it may suggest a window.
+    #[tokio::test]
+    async fn the_stuffy_air_skills_line_said_reaches_the_airs_note() {
+        let directory = crate::process::SessionDirectory::create().unwrap();
+        let boot = BootId::new([7; 16]).unwrap();
+        let worker_boot = BootId::new([8; 16]).unwrap();
+        let mut parent =
+            WorkerChannels::bind(&directory.path, "second", boot, worker_boot, false).unwrap();
+        let mut worker =
+            WorkerChannels::bind(&directory.path, "second", boot, worker_boot, true).unwrap();
+        parent.connect(&directory.path, "second", false).unwrap();
+        worker.connect(&directory.path, "second", true).unwrap();
+        let now_us = monotonic_us();
+        worker
+            .control
+            .send_with(WorkerEvent::Ready, || now_us)
+            .unwrap();
+        parent
+            .control
+            .send_with(Control::AirSaid { at_us: now_us - 9 }, || now_us)
+            .unwrap();
+        let said = Arc::new(Mutex::new(Vec::new()));
+        let marks = said.clone();
+        let mut engine = Engine::new(
+            Arc::new(Silent),
+            Told::default,
+            Arc::new(|_, _, _, _| Box::pin(async { serde_json::Value::Null })),
+        )
+        .marking_the_air_said(Arc::new(move |at_us| marks.lock().unwrap().push(at_us)));
+        let mut gate = Gate::new(boot, now_us);
+        assert!(matches!(
+            gate.drain(&mut worker.control, &mut engine),
+            Ok(Drain::Empty)
+        ));
+        assert_eq!(*said.lock().unwrap(), [now_us - 9]);
     }
 
     /// The error a drain ended on.

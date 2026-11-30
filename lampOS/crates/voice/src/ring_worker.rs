@@ -631,7 +631,8 @@ fn controls(
             | Control::ConnectReference { .. }
             | Control::ProviderOutputCapacity { .. }
             | Control::NameGrant { .. }
-            | Control::CheckLink => {
+            | Control::CheckLink
+            | Control::AirSaid { .. } => {
                 return Err(io::Error::other("invalid ring control command"));
             }
         }

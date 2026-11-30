@@ -1576,11 +1576,15 @@ impl Reply {
 
     /// A say this turn was ([`crate::say`]) is answered as it ends:
     /// `spoken` on the proof a reminder's acknowledgement takes, otherwise
-    /// `dropped` with what became of the turn.
-    fn answer_say(&mut self, speaker_pending: &Option<PendingSpeaker>, snapshot: Snapshot) {
-        let Some(say) = self.say.take() else {
-            return;
-        };
+    /// `dropped` with what became of the turn. The skill of a say answered
+    /// `spoken`, if this turn was one, for what follows from it
+    /// ([`tells_air_said`], #8773).
+    fn answer_say(
+        &mut self,
+        speaker_pending: &Option<PendingSpeaker>,
+        snapshot: Snapshot,
+    ) -> Option<String> {
+        let say = self.say.take()?;
         // A skill's sound or a computer's exact line is `spoken` when it was
         // played whole, with no gap in its playback.
         // A computer's stream is `spoken` when its last chunk played out;
@@ -1639,6 +1643,7 @@ impl Reply {
             };
             crate::say::Outcome::Dropped(why.to_owned())
         });
+        None
     }
 
     /// Called after the current request and packet bounds have been checked.
@@ -6274,6 +6279,11 @@ thread_local! {
     /// A loop test's say service (`LAMP_SAY=on`, #939), as `TEST_TASK_NEWS`.
     static TEST_SAYS: std::cell::RefCell<Option<crate::say::Says>> =
         const { std::cell::RefCell::new(None) };
+    /// A loop test's `LAMP_SKILL_SAY_WAITS=on` (#8773), as `TEST_NEWS_AT_PAUSE`.
+    static TEST_SKILL_SAY_WAITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A loop test's `LAMP_AIR_FACTS=on`, for the Stuffy air skill's line
+    /// told to the provider workers (#8773), as `TEST_NEWS_AT_PAUSE`.
+    static TEST_AIR_FACTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes link, as `TEST_TASK_NEWS`, with its
     /// `LAMP_CAMERA_FOLLOWS_EYES=on` (#2233).
     static TEST_EYES: std::cell::RefCell<Option<crate::body_link::EyesLink>> =
@@ -17644,6 +17654,15 @@ fn start_timed_fixture(
 /// functions declared, so only it takes one. Any other say is taken.
 fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
     (quoted && role != "second").then_some("add-on says need the second route")
+}
+
+/// Whether a say answered `spoken` as the skill `spoken` tells the provider
+/// workers that the air's note is told (`Control::AirSaid`, #8773): the
+/// Stuffy air skill's own line ("maybe open a window"), with `air_facts`
+/// (`LAMP_AIR_FACTS=on`), so the model is not told for three hours that it
+/// may suggest a window. Any other skill's say tells nothing.
+fn tells_air_said(_air_facts: bool, _spoken: Option<&str>) -> bool {
+    false
 }
 
 #[allow(clippy::too_many_arguments)]
