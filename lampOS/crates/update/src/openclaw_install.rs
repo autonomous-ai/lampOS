@@ -617,9 +617,13 @@ pub fn wrapper_text_for(shown: Shown) -> String {
 /// with the switch off. Its memory (#6226: RAM floor): no `MemoryHigh`
 /// (at 700M on lamp-c0a4 it throttled the gateway into 18 s stalls and no
 /// turn finished), only `MemoryMax=2500M` as a guard, and Node's own heap
-/// limit left as it is. Its CPU caps are sane values, not measured yet:
-/// below the lamp's services (`Nice`, `CPUWeight`, `CPUQuota`), started
-/// again whenever it exits, given up on after five starts in ten minutes.
+/// limit left as it is. Its CPU: below the lamp's services (`Nice`,
+/// `CPUWeight`), so the voice wins the CPU when both want it, but no
+/// `CPUQuota`: on lamp-ee17 (30 Nov, gateway restarts) a restart took
+/// 161 to 185 s to ready with 8 or 9 stalls (up to 14.7 s) at
+/// `CPUQuota=100%`, and 87 s with 4 (up to 5.2 s) without it, the voice's
+/// first audio no slower (1.28 s against 1.68 s). Started again whenever
+/// it exits, given up on after five starts in ten minutes.
 /// `Restart=always`, not `on-failure` (#8238): OpenClaw answers a change of
 /// its `gateway` keys with a "full process restart (supervisor restart)"
 /// that exits 0, and leaves the start to its supervisor; `on-failure` took
@@ -659,7 +663,6 @@ StandardInput=null
 SyslogIdentifier=lamp-openclaw-gateway
 Nice=10
 CPUWeight=20
-CPUQuota=100%
 # (#6226: RAM floor) on lamp-c0a4 a memory throttle stalled the gateway (about 780k throttles, 18 s stalls, no turn
 # finished), so none is set: only a hard guard, and Node's own heap limit left as it is.
 MemoryMax=2500M
@@ -1592,8 +1595,10 @@ fn gateway_state(systemd: &mut dyn Systemd) -> Option<String> {
 /// show`'s form.
 pub const LOADED: &str = "DropInPaths,NeedDaemonReload,CPUQuotaPerSecUSec,ActiveState";
 
-/// What [`UNIT_TEXT`]'s `CPUQuota=100%` reads back as in `systemctl show`.
-pub const QUOTA_READ_BACK: &str = "1s";
+/// What [`UNIT_TEXT`]'s CPU cap reads back as in `systemctl show`: none
+/// (no `CPUQuota`), so `infinity`; an older unit's `CPUQuota=100%` read
+/// `1s`.
+pub const QUOTA_READ_BACK: &str = "infinity";
 
 /// After the gateway's unit is written or found as written, each round
 /// (#7879): the unit systemd loaded is checked against its text. A failed
@@ -1601,7 +1606,8 @@ pub const QUOTA_READ_BACK: &str = "1s";
 /// round found the same bytes; so a reload still owed
 /// (`NeedDaemonReload=yes`) or a CPU cap not read back as
 /// [`QUOTA_READ_BACK`] reloads systemd again and, with the gateway running,
-/// `try-restart`s it so the cap applies, one line naming the check. A
+/// `try-restart`s it so the unit's CPU settings apply, one line naming the
+/// check. A
 /// drop-in is not lamp-update's: it is said and left as it is, with no
 /// reload or restart, as neither would take it out. Any check still failing
 /// is found again by the next round. No switch of its own: it only makes

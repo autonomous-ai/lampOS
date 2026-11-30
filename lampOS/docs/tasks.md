@@ -4340,8 +4340,9 @@ runs its script itself: no agent, no Harness, no prompt
   `CPUQuota` on lamp-tasks.service): no core file (`ulimit -c 0`), 768 MiB
   of address space (`ulimit -v`, `SCRIPT_MEMORY_KB`, the per-script cap
   #7520 gives a gateway agent's script), 30 s of CPU time (`ulimit -t`,
-  `SCRIPT_CPU_SECS`: at most one core on average over its run, as a gateway
-  agent's `CPUQuota=100%`) and niceness 10 (`nice -n`, `SCRIPT_NICE`, as a
+  `SCRIPT_CPU_SECS`: at most one core on average over its run, the
+  `CPUQuota=100%` a gateway agent's unit had until 30 Nov; the gateways now
+  keep only their low priority) and niceness 10 (`nice -n`, `SCRIPT_NICE`, as a
   gateway agent's `Nice=10`), each process's. The run as a whole holds at
   most 64 processes and threads (`SCRIPT_PROCESSES`, #8180), its relay's
   among them: `prlimit --nproc=64:64 --pid $$`, set in the fence's own user
