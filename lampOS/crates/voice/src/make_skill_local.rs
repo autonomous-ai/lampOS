@@ -9580,14 +9580,15 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // Silent past its time: DeepSeek's failure stands, said as the
         // agent's (the audit's A3, 16 Nov), never the tip to ask for one
         // thing.
+        // DeepSeek's repairs before the agent (#9052) come first.
         let silent = agent_answering(vec![None]);
-        let (url, served) = service(vec![(200, faces())]);
+        let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
         let told = made_by(&keeping, url, Some(&silent.agent()), NOW + 1);
         assert_eq!(
             told["error"],
             format!("the skill couldn't be made: {}", made_skill::AGENT_LATE_TRY)
         );
-        assert_eq!(served.join().unwrap(), 1);
+        assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
         assert_eq!(silent.hand_overs(), 1);
         assert!(made_skill::entries(&keeping.directory).is_empty());
         let _ = std::fs::remove_dir_all(&root);
@@ -9607,7 +9608,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 Some(engine),
                 std::sync::Arc::new(|_: &str| Some(good())),
             );
-            let (url, served) = service(vec![(200, faces())]);
+            // DeepSeek's repairs before the agent (#9052) come first.
+            let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
             let told = made_by(&keeping, url, Some(&tasks.agent()), NOW + n);
             assert!(told.get("made").is_none(), "{told}");
             assert_eq!(
@@ -9616,7 +9618,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 "{engine}"
             );
             assert_eq!(told["next"], made_skill::not_made_in_their_language(said));
-            assert_eq!(served.join().unwrap(), 1);
+            assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
             assert_eq!(tasks.hand_overs(), 1);
         }
         assert!(made_skill::entries(&keeping.directory).is_empty());
