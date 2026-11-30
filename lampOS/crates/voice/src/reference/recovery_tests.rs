@@ -1011,3 +1011,235 @@ fn audit_future_queue_observation_is_not_just_a_late_packet() {
         "future queue time accepted and counted as merely late"
     );
 }
+
+// ---------------------------------------------------------------------------
+// #9142: a capture block late at the voice's start
+// ---------------------------------------------------------------------------
+
+/// When the speaker's clock started in the #9142 tests: its start request.
+const CLOCK_AT: u64 = START + 10;
+
+/// When the speaker accepted its `n`th packet after its clock started: one
+/// a block, from the clock's start.
+fn packet_at(n: u64) -> u64 {
+    CLOCK_AT + n * 10_000
+}
+
+/// The speaker's `n`th packet of epoch 1, silent, accepted at `at`.
+fn silent_packet(n: u64, at: u64) -> RenderReference {
+    RenderReference {
+        playback_epoch: 1,
+        privacy_generation: 2,
+        sequence: n,
+        first_sample: PRIME_FRAMES as u64 + (n - 1) * RENDER_SAMPLES as u64,
+        accepted_at_us: at,
+        queue_observed_at_us: at,
+        queued_frames: 456,
+        payload: RenderPayload::Silence {
+            frames: RENDER_SAMPLES as u16,
+        },
+    }
+}
+
+/// The same packet with the lamp speaking in it.
+fn speech_packet(n: u64, at: u64) -> RenderReference {
+    let mut packet = silent_packet(n, at);
+    let first = packet.first_sample;
+    packet.payload = RenderPayload::Speech {
+        owner: owner(),
+        samples: (0..RENDER_SAMPLES as u64)
+            .map(|i| (((first + i) % 97) as i16 - 48) * 120)
+            .collect(),
+    };
+    packet
+}
+
+/// Primed at [`START`] and the clock started at [`CLOCK_AT`], with no
+/// capture block yet: the order the capture worker takes them in today
+/// (`audio_workers.rs`: the microphone starts on `ClockStarted`).
+fn clock_started_before_any_capture(state: &mut ReferenceAssembly, echo: &mut EchoProcessor) {
+    let prime = ClockPrimed {
+        playback_epoch: 1,
+        privacy_generation: 2,
+        accepted_zero_frames: PRIME_FRAMES,
+        accepted_at_us: START,
+        queue_observed_at_us: START + 1,
+        queued_frames: PRIME_FRAMES,
+        discarded: None,
+    };
+    state.prime(prime, START + 2, 2, echo).unwrap();
+    state.started(1, CLOCK_AT, CLOCK_AT + 10, CLOCK_AT + 20).unwrap();
+}
+
+fn reason(error: Box<dyn std::error::Error + Send + Sync>) -> Kind {
+    error
+        .downcast_ref::<ReferenceFault>()
+        .unwrap_or_else(|| panic!("not a reference fault: {error}"))
+        .reason
+}
+
+/// Render blocks the fixed margin is ahead of the capture blocks it counts.
+fn lead(state: &ReferenceAssembly) -> i64 {
+    (state.timing().analysed_through / RENDER_SAMPLES as u64) as i64
+        - state.running_capture_blocks() as i64
+}
+
+/// #9142 R1 (h3's sim on #9075, the fixed margin, a 20-core laptop at load
+/// 3.5-5.8): the speaker's clock starts and its silence flows before the
+/// capture worker's first block. Today the seventh packet is past the
+/// margin's eight blocks and the voice ends on `ReferenceBacklog` with
+/// `capture_blocks=0`. With `LAMP_VOICE_START_WAITS_CAPTURE=on` that silence
+/// is counted, not faulted; at the first capture block the reference leads
+/// by two, as after a prime, and the margin runs from there. Speech before
+/// the first block keeps every rule, a first block a second after the
+/// clock's start (`FIRST_PRIME_US`) is still `ReferenceLate`, and with the
+/// switch off nothing changes.
+#[test]
+fn silence_before_the_first_capture_block_waits_for_it_with_the_switch() {
+    // On: ten packets of silence, then the first block 105 ms after the
+    // clock's start, and a second of the margin after it.
+    let mut state = ReferenceAssembly::default().start_waits_capture(true);
+    let mut echo = EchoProcessor::new(false);
+    clock_started_before_any_capture(&mut state, &mut echo);
+    for n in 1..=10 {
+        let at = packet_at(n);
+        state
+            .accept(silent_packet(n, at), at + 100, 2, &mut echo)
+            .unwrap_or_else(|error| panic!("silent packet {n} before the first block: {error}"));
+    }
+    let first = CLOCK_AT + 105_000;
+    state
+        .capture_step(16, first, first + 100, &mut echo)
+        .unwrap_or_else(|error| panic!("the first capture block: {error}"));
+    assert_eq!(state.timing().capture_blocks_processed, 1);
+    assert_eq!(lead(&state), 1, "it led by two when it was read");
+    for k in 1..=100 {
+        let n = 10 + k;
+        let at = packet_at(n);
+        state
+            .accept(silent_packet(n, at), at + 100, 2, &mut echo)
+            .unwrap_or_else(|error| panic!("packet {n}: {error}"));
+        assert_eq!(lead(&state), 2, "after packet {n}");
+        let read = first + k * 10_000;
+        state
+            .capture_step(16, read, read + 100, &mut echo)
+            .unwrap_or_else(|error| panic!("capture block {k}: {error}"));
+    }
+    assert_eq!(state.timing().capture_blocks_processed, 101);
+
+    // On: speech before the first block keeps the eight blocks' bound.
+    let mut state = ReferenceAssembly::default().start_waits_capture(true);
+    clock_started_before_any_capture(&mut state, &mut echo);
+    for n in 1..=8 {
+        let at = packet_at(n);
+        state
+            .accept(silent_packet(n, at), at + 100, 2, &mut echo)
+            .unwrap_or_else(|error| panic!("silent packet {n}: {error}"));
+    }
+    let at = packet_at(9);
+    let error = state
+        .accept(speech_packet(9, at), at + 100, 2, &mut echo)
+        .unwrap_err();
+    assert_eq!(reason(error), Kind::ReferenceBacklog);
+
+    // On: a first block a second after the clock's start is late, as today.
+    let mut state = ReferenceAssembly::default().start_waits_capture(true);
+    clock_started_before_any_capture(&mut state, &mut echo);
+    for n in 1..=99 {
+        let at = packet_at(n);
+        state
+            .accept(silent_packet(n, at), at + 100, 2, &mut echo)
+            .unwrap_or_else(|error| panic!("silent packet {n}: {error}"));
+    }
+    let late = CLOCK_AT + 1_000_000 + 5_000;
+    let error = state
+        .capture_step(16, late, late + 100, &mut echo)
+        .unwrap_err();
+    assert_eq!(reason(error), Kind::ReferenceLate);
+
+    // Off: the seventh packet is past the bound, as today.
+    for mut state in [
+        ReferenceAssembly::default(),
+        ReferenceAssembly::default().start_waits_capture(false),
+    ] {
+        clock_started_before_any_capture(&mut state, &mut echo);
+        for n in 1..=6 {
+            let at = packet_at(n);
+            state
+                .accept(silent_packet(n, at), at + 100, 2, &mut echo)
+                .unwrap();
+        }
+        let at = packet_at(7);
+        let error = state
+            .accept(silent_packet(7, at), at + 100, 2, &mut echo)
+            .unwrap_err();
+        assert_eq!(reason(error), Kind::ReferenceBacklog);
+    }
+}
+
+/// #9142 R2, the product's own reference (`--reference-clock capture
+/// --reference-recovery bounded`, `deploy/product/lamp-voice.service`): the
+/// same start, the speaker's silence flowing from its clock's start and the
+/// first capture block 40 ms and 150 ms after it. The first builder asked
+/// whether a product lamp already survives it. Read from the code, it does:
+/// the ring the prime filled takes five more blocks, the sixth overflows it
+/// and the reference is untrusted, not ended; the fresh run after it
+/// reseeds at the first capture block, within the second the reference may
+/// stay untrusted. The voice runs on, and once the lamp has spoken three
+/// seconds its evidence is trusted again.
+#[test]
+fn a_late_first_capture_block_is_recovered_from_on_the_products_reference() {
+    for late_us in [40_000, 150_000] {
+        let mut state = recovering();
+        let mut echo = EchoProcessor::new(false);
+        clock_started_before_any_capture(&mut state, &mut echo);
+        let (mut sent, mut reseeds, mut trusted) = (0_u64, 0_u32, 0_u64);
+        let mut statuses = Vec::new();
+        for block in 0..3_000_u64 {
+            let read = CLOCK_AT + late_us + 5_000 + block * 10_000;
+            // The worker takes each packet as it comes, before and after
+            // the microphone's first block (`audio_workers.rs` drains the
+            // reference link on every pass).
+            while packet_at(sent + 1) <= read {
+                sent += 1;
+                let at = packet_at(sent);
+                // Silent for the start's first two seconds, then speaking.
+                let packet = if at < CLOCK_AT + 2_000_000 {
+                    silent_packet(sent, at)
+                } else {
+                    speech_packet(sent, at)
+                };
+                state
+                    .accept(packet, at + 100, 2, &mut echo)
+                    .unwrap_or_else(|error| {
+                        panic!("late {late_us} us: packet {sent}: {error}; {statuses:?}")
+                    });
+            }
+            match state.capture_step(16, read, read + 100, &mut echo) {
+                Ok(Some(_)) => trusted += u64::from(state.evidence_trusted()),
+                Ok(None) => {}
+                Err(error) => {
+                    panic!("late {late_us} us: capture block {block}: {error}; {statuses:?}")
+                }
+            }
+            reseeds += u32::from(state.take_reseed());
+            while let Some(status) = state.take_status() {
+                statuses.push((block, status));
+            }
+        }
+        assert_eq!(state.timing().capture_blocks_processed, 3_000);
+        assert!(
+            reseeds <= 2,
+            "late {late_us} us: {reseeds} reseeds: {statuses:?}"
+        );
+        assert_eq!(
+            state.trust(),
+            Trust::Trusted,
+            "late {late_us} us: {statuses:?}"
+        );
+        assert!(
+            trusted > 2_000,
+            "late {late_us} us: {trusted} trusted blocks"
+        );
+    }
+}

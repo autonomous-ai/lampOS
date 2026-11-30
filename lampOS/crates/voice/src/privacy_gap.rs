@@ -44,6 +44,10 @@ pub const RIDE_US: u64 = 1_000_000;
 /// The switch for riding the voice's own stall (#5611): only `on`. It also
 /// reaches the privacy worker and the second worker (`worker_command`).
 pub const STALL_SWITCH: &str = "LAMP_PRIVACY_RIDES_STALL";
+/// The switch for telling a privacy reading that is only late, not
+/// unreadable, as `privacy_late` (#9142, dark): only `on`. Named here for
+/// #9142's tests first; the fix gives it its effect.
+pub const LATE_TOLD_SWITCH: &str = "LAMP_PRIVACY_LATE_TOLD";
 /// The longest stall ridden, from the pass before it: the bound the privacy
 /// worker already rides a Denied lapse for, and the speaker's and the
 /// second worker's (`DENIED_LAPSE_MOST_US`, `STALLED_CONTROL_US`). Past it
