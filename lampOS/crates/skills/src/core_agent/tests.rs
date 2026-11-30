@@ -609,11 +609,11 @@ fn the_first_fire_asks_nothing() {
 #[test]
 fn the_posture_brief_names_the_window_lamp_seen_says() {
     // Fourth's audit on #8377: the brief said ten minutes after the window
-    // became a minute. It names the said window's length, so a change to
+    // became a minute (five minutes since the owner's call of 30 Nov). It names the said window's length, so a change to
     // one without the other fails here.
     let posture = pilot("posture").unwrap();
     let words = match lamp_msgs::HumanPosture::SAID_WINDOW_S {
-        60 => "the last minute",
+        300 => "the last five minutes",
         other => panic!("the said window is {other} s: word the posture brief for it"),
     };
     assert!(posture.fire.contains(words), "{}", posture.fire);

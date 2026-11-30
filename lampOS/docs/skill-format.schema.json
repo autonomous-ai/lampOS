@@ -182,6 +182,9 @@
       "minimum": 1,
       "maximum": 24
     },
+    "shared_cooldown": {
+      "$ref": "#/$defs/duration"
+    },
     "quiet": {
       "$ref": "#/$defs/window"
     },

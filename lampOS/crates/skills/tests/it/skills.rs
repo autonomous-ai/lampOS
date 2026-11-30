@@ -3893,13 +3893,14 @@ fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
 /// Posture (#6543, the owner's call of 23 Nov: split from Sit back): V1's
 /// posture reminder from the cloud's posture reading alone, one trigger a
 /// region `humans/posture` names, each its own line with one concrete fix,
-/// and lamp-seen's minute full (`window_s` past 59, two checks) and at
-/// least 0.6 bad (`above` 0.5999, as `above` is strict: both checks). It
-/// reads no picture and no leaning in; its lines give no number and name no
-/// condition. The owner's calls of 27 Nov (#8377): a 15m cooldown for
-/// each region alone ("neck slump and back slump is two different thing"),
-/// no `[budget]` and so never the wellbeing group's hour, said with others
-/// in view and at night; still stopped as a wellbeing nudge by its own
+/// and lamp-seen's five minutes full (`window_s` past 299, ten checks) and
+/// at least seven of the ten bad (`above` 0.6999, as `above` is strict).
+/// It reads no picture and no leaning in; its lines give no number and name
+/// no condition. The owner's call of 30 Nov: "cooldown is now 30m and
+/// shared across 5 region", a 30m cooldown for each region and one
+/// `shared_cooldown` of 30m for all five. The owner's calls of 27 Nov
+/// (#8377): no `[budget]` and so never the wellbeing group's hour, said
+/// with others in view and at night; still stopped as a wellbeing nudge by its own
 /// kind, through its `[stop] group`. The faces topic only for its turn
 /// to the face (`look_at = "face"` reads it).
 #[test]
@@ -3920,7 +3921,7 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
             assert_eq!(trigger["topic"].as_str(), Some("humans/posture"));
             assert_eq!(trigger["field"].as_str(), Some("region"));
             assert!(trigger.get("rearm").is_none(), "{trigger:?}");
-            assert_eq!(trigger["cooldown"].as_str(), Some("15m"));
+            assert_eq!(trigger["cooldown"].as_str(), Some("30m"));
             trigger["equals"].as_str().unwrap()
         })
         .collect();
@@ -3942,8 +3943,13 @@ fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
                     .or(cond["above"].as_integer().map(|n| n as f64))
             })
     };
-    assert_eq!(on_posture("bad_share"), Some(0.5999));
-    assert_eq!(on_posture("window_s"), Some(59.0));
+    assert_eq!(on_posture("bad_share"), Some(0.6999));
+    assert_eq!(on_posture("window_s"), Some(299.0));
+    assert_eq!(
+        skill.shared_cooldown_us,
+        30 * 60_000_000,
+        "shared by the five"
+    );
     assert!(
         whiles
             .iter()
@@ -18020,9 +18026,10 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
 
 /// The Reviewer-lead's HOLD on #8377 (06c1, 27 Nov 15:49: a posture line
 /// let go unsaid, `no_audio_answer`): Posture's line never heard gives its
-/// cooldown back and keeps its chance, so it comes at the next
-/// `humans/posture` (every 30 s) while the window stays bad, not only once
-/// it has come good. Heard, the next waits its 15 minutes.
+/// cooldown back, the shared one too, and keeps its chance, so it comes at
+/// the next `humans/posture` (every 30 s) while the window stays bad, not
+/// only once it has come good. Heard, the next waits its 30 minutes (the
+/// owner, 30 Nov).
 #[test]
 fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
     for unheard in [true, false] {
@@ -18031,7 +18038,7 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
         // 10:00 local at 0 s.
         engine.clock(0, 0, 36_000_000);
         let mut runs: Vec<u64> = Vec::new();
-        for second in 0..=20 * 60u64 {
+        for second in 0..=40 * 60u64 {
             let now = second * 1_000_000;
             engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
             if second == 0 || second % 30 != 0 {
@@ -18040,7 +18047,7 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
             for run in engine.observe(
                 "humans/posture",
                 now,
-                br#"{"window_s":60,"bad_share":1.0,"region":"neck"}"#,
+                br#"{"window_s":300,"bad_share":1.0,"region":"neck"}"#,
                 None,
             ) {
                 if run
@@ -18056,9 +18063,9 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
             }
         }
         if unheard {
-            assert_eq!(runs, [30, 60, 960], "let go at 30 s, said at 60 s");
+            assert_eq!(runs, [30, 60, 1_860], "let go at 30 s, said at 60 s");
         } else {
-            assert_eq!(runs, [30, 930], "heard, it waits its 15 minutes");
+            assert_eq!(runs, [30, 1_830], "heard, it waits its 30 minutes");
         }
     }
 }

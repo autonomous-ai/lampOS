@@ -1,4 +1,4 @@
-# 11:00, both checks bad but a window under a minute (window_s 30, which today's lamp-seen
-# never says: it says 60 from its second check), then up and gone at 9m30: nothing.
+# 11:00, nine checks bad (0 s to 4 minutes), then up and gone at 4m30: the window never
+# full (window_s 270 at most), nothing.
 clock = "11:00"
 none = true

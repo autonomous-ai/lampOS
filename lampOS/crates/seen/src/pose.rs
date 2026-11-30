@@ -32,8 +32,8 @@
 //!   row or any failure pause 60 s doubling to 10 min with jitter, and
 //!   `diagnostics` says `warn` until an answer.
 //! - **The window** ([`window`]): the share of bad samples and the region
-//!   most often bad over the last two checks, a minute (the owner, #8377),
-//!   by V1's thresholds. It is
+//!   most often bad over the last ten checks, five minutes (the owner, 30
+//!   Nov; a minute of two checks from #8377), by V1's thresholds. It is
 //!   forgotten at once on `room/stood_up` and when the gate closes for the
 //!   privacy slide, sleep, the opt-in off or a forget
 //!   ([`crate::keep::Hard`]); a stranger, a second face or a misread
@@ -51,7 +51,8 @@
 //!   journal ([`said_line`]).
 //! - **Said** on `humans/posture` ([`HumanPosture`]) every 30 s while the
 //!   gate is open and the window holds at least [`window::MIN_SAMPLES`]
-//!   samples: from the second sample of a sitting. The gate closed, nothing
+//!   samples: from the second sample of a sitting, the window not yet
+//!   full, with its real `window_s`. The gate closed, nothing
 //!   is said, so no old sample is said under the privacy. Under two
 //!   samples (frames not going out, the server busy, no body found, a
 //!   wipe, or the sitting just begun), nothing is said either: the topic
@@ -539,7 +540,8 @@ impl Pose {
 
     /// One step at `now_us` while the gate is closed for a while `serve` keeps
     /// ([`crate::keep`]): the window kept, in memory only (its samples
-    /// still age out past [`window::KEPT_US`] when it is next read); the running
+    /// still age out past [`window::KEPT_US`], and are not said past
+    /// [`window::FRESH_US`], when it is next read); the running
     /// request stopped and its answer dropped; no frame taken and nothing
     /// said.
     pub fn hold(&mut self, now_us: u64) {
