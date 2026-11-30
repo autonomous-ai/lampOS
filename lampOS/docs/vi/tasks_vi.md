@@ -1206,8 +1206,9 @@ lamp-tasks tự chạy script: không agent, không Harness, không prompt
   trên lamp-tasks.service): không file core (`ulimit -c 0`), 768 MiB không
   gian địa chỉ (`ulimit -v`, `SCRIPT_MEMORY_KB`, giới hạn mỗi script mà #7520
   cho script của agent gateway), 30 s thời gian CPU (`ulimit -t`,
-  `SCRIPT_CPU_SECS`: trung bình tối đa một nhân trong lần chạy, như
-  `CPUQuota=100%` của agent gateway) và độ nice 10 (`nice -n`,
+  `SCRIPT_CPU_SECS`: trung bình tối đa một nhân trong lần chạy, bằng
+  `CPUQuota=100%` mà unit của agent gateway có đến 30/11; nay gateway chỉ
+  giữ độ ưu tiên thấp) và độ nice 10 (`nice -n`,
   `SCRIPT_NICE`, như `Nice=10` của agent gateway), cho mỗi tiến trình. Cả
   lần chạy giữ tối đa 64 tiến trình và luồng (`SCRIPT_PROCESSES`, #8180),
   tính cả relay: `prlimit --nproc=64:64 --pid $$`, đặt trong user namespace
