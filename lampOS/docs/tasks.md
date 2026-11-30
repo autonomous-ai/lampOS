@@ -3311,13 +3311,15 @@ forwarded on the lamp").
   waits for it; with none yet, lamp-tasks looks for it up to 120 s
   (`runtime::SEARCH_TOKEN_WAIT`, a look every 2 s, `runtime::write_settings`)
   and writes both once more, with web search, if it comes. With Hermes on
-  and its forwarder token still missing after that (after a factory reset
+  and its forwarder token not in the last write (still missing, or come
+  during that wait with no search token after it; after a factory reset
   lamp-cloud may start later: its unit waits on setup's files, #9083),
   lamp-tasks goes on looking for that token every 30 s
   (`runtime::FORWARDER_TOKEN_LOOK`) for as long as it takes and writes
   both once more as it comes, so Hermes gets its provider without a
   lamp-tasks restart (test
-  `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`);
+  `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`,
+  and `…_made_inside_the_wait`);
   a search token not there yet then gets the same 120 s wait. Hermes's API
   gateway needs no restart for that: it builds a new agent for every run
   and reads `config.yaml` (its provider) and `.env` again each time
