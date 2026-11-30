@@ -352,6 +352,22 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
   first, while at most 20 s old (`CHAIN_MOST_FOR`) (Seventh's P3).
 - **No speech in the grace.** The answer plays as before, no sooner than
   the grace's end. Speech after the grace is a new turn.
+- **A line said in three pieces (#9070).** On lamp-c0a4 on 30 Nov "Hey
+  Lamp, make a skill: / when I say desk check / say all good here" came
+  with two pauses of about 1 s, each closed by a confident verdict (p 0.95
+  and 0.91). Off, the 0.56 s tail, set off about 1 s after the second
+  piece's speech ended, waited its 1 s for the unheard answer
+  (`LAMP_WAIT_KEEPS_ANSWER`), went quiet and was let go as `policy`; the
+  lamp asked what desk check should do. With the switch the tail is still
+  talking at the grace's decision point, takes the turn and cuts the
+  second piece, and the chain asks the three as one line carrying "make a
+  skill" with `make_skill` offered. That line has three sentences, so
+  `LAMP_MAKE_SKILL_ASKED`'s one-sentence rule does not force the call:
+  the model decides with all the words. A pause past the grace still
+  splits and its short tail is let go either way; the recovery is the
+  lamp's own follow-up question, whose answer is let in (the answer has
+  sounded, so the wait rule no longer holds a sound). Tests:
+  `coordinator::tests::turn_taking` and `second_provider::tests::pause_join`.
 - **A line begun with the name** set off at its start ("Lamp, can you
   tell me", "Hey Lamp, …") is never held as a short sound, however many
   words follow (`second_provider::name_at_start`). Since #7834 this holds
