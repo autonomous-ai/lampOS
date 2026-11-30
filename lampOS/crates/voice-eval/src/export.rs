@@ -176,6 +176,7 @@ const PARTS: &[&str] = &[
     "lamp-update-back",
     "lamp-voice",
     "lamp-waking",
+    "lamp-world",
 ];
 
 /// How far a session's last event may be from its files' modification time
@@ -804,6 +805,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/turn_record",
     "voice/turn_accounting",
     "voice/turn_time",
+    "world/state",
 ];
 
 /// Standard base64, as `lamp-bus record` writes payloads.
