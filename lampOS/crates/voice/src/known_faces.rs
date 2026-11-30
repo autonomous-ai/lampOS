@@ -3012,10 +3012,13 @@ fn run_speaker(
     // Learn later's held name (the memory owner's call, 30 Nov): this line,
     // seen said by the face it was held with alone near in view, stands for
     // the name's own words ([`held_for`]); the eyes' checks are as any save.
+    // Never on a line giving a name ("Actually, call me June."): the model
+    // acts on that one (El's P2 on #8471).
     let held = !renaming
         && !switches.at_setup
         && switches.face_no_ask
         && !refuses_or_forgets(&said.this)
+        && !gives_a_name(&said.this)
         && held_for(socket, name, &proof.face);
     if !held && !name_heard(name, &said) {
         return (json!({"error": NOT_HEARD}), true);
@@ -3806,16 +3809,25 @@ fn no_ask_speaker(
     // near face in view, for their next line seen speaking
     // ([`crate::onboarding::learn_later::hold`]). Never a name the face was
     // seen saying as someone else's (`NOT_OWN_NAME`: "This is my son Tom").
+    // Only when the eyes could not judge the line ([`under_sampled`]): a
+    // near face read silent through it, while a TV or someone off camera
+    // said the name, holds nothing (El's P1 on #8471).
     let not_seen = error.is_some_and(|error| error == crate::remember_speaker::NOT_SEEN);
+    let looks = crate::speaking_faces::line_looks(request);
     let held = not_seen
+        && under_sampled(looks)
         && name.is_some_and(|name| {
             one_near_face_now()
                 .is_some_and(|(_, face)| crate::onboarding::learn_later::hold(name, face))
         });
     eprintln!(
-        "lamp-voice second: request {request}: remember_my_face refused here: {} (the speaker proof: {}){}",
+        "lamp-voice second: request {request}: remember_my_face refused here: {} (the speaker proof: {}; {}){}",
         unkept["error"].as_str().map_or("other", refusal_reason),
         if not_seen { "not_seen" } else { "not_own_name" },
+        looks.map_or("its looks not counted".to_owned(), |looks| format!(
+            "{} looks, {} reading a near face speaking",
+            looks.looks, looks.near_speaking
+        )),
         if held {
             "; the name is held for this conversation with the one near face in view, for their next line seen speaking (LAMP_FACE_LEARN_LATER)"
         } else {
@@ -3823,6 +3835,19 @@ fn no_ask_speaker(
         }
     );
     (unkept, told.1)
+}
+
+/// Whether the eyes could not judge who said a line, from its looks
+/// ([`crate::speaking_faces::line_looks`]): fewer than
+/// [`crate::speaking_faces::FEWEST_LOOKS`] of them over its sound, or a
+/// near face read speaking in some, too few for the speaker proof
+/// (lamp-06c1's "I'm Juniper.", about a second heard). A near face read
+/// silent through as many looks, a TV's or an off-camera voice's line,
+/// never is (El's P1 on #8471); nor a line whose looks were not counted.
+fn under_sampled(looks: Option<crate::speaking_faces::LineLooks>) -> bool {
+    looks.is_some_and(|looks| {
+        looks.looks < crate::speaking_faces::FEWEST_LOOKS || looks.near_speaking > 0
+    })
 }
 
 /// Whether a line says no or "forget" in any way, as

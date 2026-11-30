@@ -648,19 +648,30 @@ conversation with the one near face then in view (`learn_later::hold`, the
 memory owner's call, 30 Nov: on lamp-06c1 "I'm Juniper." was about a second
 heard, no face was read speaking it, and the face was never kept). Only a
 refusal for want of the face seen saying it holds the name, never a name the
-face was seen giving as someone else's ("This is my son Tom"). The person's
+face was seen giving as someone else's ("This is my son Tom"), and only when
+the eyes could not judge the line (`known_faces::under_sampled`, El's P1 on
+#8471): fewer than 3 looks over its sound (`speaking_faces::FEWEST_LOOKS`),
+or the near face read speaking in some, too few for the proof. A near face
+read silent through as many looks, while a TV or someone off camera or far
+away said the name, holds nothing, nor a line whose looks were not counted
+(`speaking_faces::line_looks`). The one near face is
+`SpeakingFaces::one_near_face`: one face at least 0.10 of the frame tall in
+the eyes' last look within 1.2 s. The person's
 next line of that conversation seen speaking, by that same face alone near
 in view (or one the eyes say follows it), keeps the face under the held name
 through the eyes' own checks: the second route runs the save before the
 line's chat round (`known_faces::held_for`), and only once the eyes answer
 `remembered` is the model told (`learn_later::HELD_KEPT_NOTE`, then
-`KEPT_NO_ASK`). Two near faces, another face, or a face the eyes' known file
-names keep nothing, and nothing new is asked or said. The held name goes
-with the conversation (60 s of quiet), a new ask, a decline, a face kept or
-"forget my face". Each face refusal's key is journaled always
+`KEPT_NO_ASK`). Two near faces, another face, a face the eyes' known file
+names, a line with a no or "forget" in it, or a line giving a name
+("Actually, call me June.", left to the model) keep nothing, and nothing new
+is asked or said. The held name goes with the conversation (60 s of quiet),
+a new ask, a decline, a face kept, "forget my face" or "forget everything
+about me" (`learn_later::forgot`). Each face refusal's key is journaled always
 (`refused: <key>` on the call's line), with the speaker proof's reason
 (`not_seen` or `not_own_name`), and every line's speaker proof journals its
-looks and those read speaking. On a lamp whose prints were lost with an owner kept, the owner mark stays
+looks, those read speaking and those reading a near face speaking, whenever
+the eyes are read for it. On a lamp whose prints were lost with an owner kept, the owner mark stays
 while the eyes know nobody and, after that, while the owner's face is not
 yet seen again (`Progress::owner_face_unseen`, [second-voice.md](second-voice.md)):
 learn later's first save under another name never drops it, and the owner

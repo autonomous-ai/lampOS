@@ -11443,43 +11443,55 @@ async fn spoken(
         && scope.as_ref().is_some_and(|lease| lease.is_current());
     // Its looks and those read speaking always journaled (the memory
     // owner's call, 30 Nov: lamp-06c1's "I'm Juniper." kept nothing and
-    // nothing said why), counts only.
-    if enrollment_allowed && !enrollment_audio_valid {
-        eprintln!(
-            "lamp-voice second: request {request}: the speaker proof: none, its sound not read whole"
-        );
-    }
-    let enrollment = if enrollment_allowed && enrollment_audio_valid {
-        shared.enrollment_sight.as_ref().and_then(|eyes| {
-            let (began_us, ended_us) = enrollment_audio?;
-            let now_us = monotonic_us();
-            let now = Instant::now();
-            let from = now.checked_sub(Duration::from_micros(now_us.checked_sub(began_us)?))?;
-            let to = now.checked_sub(Duration::from_micros(now_us.checked_sub(ended_us)?))?;
-            let face = eyes.enrollment_speaker(from, to);
-            let counts = eyes.enrollment_counts(from, to);
-            let (looks, speaking) = (counts.looks, counts.speaking);
+    // nothing said why), counts only, and kept for learn later's hold
+    // (`speaking_faces::saw_line_looks`), which never holds a name when
+    // no looks were read.
+    let span = enrollment_audio.and_then(|(began_us, ended_us)| {
+        let now_us = monotonic_us();
+        let now = Instant::now();
+        let from = now.checked_sub(Duration::from_micros(now_us.checked_sub(began_us)?))?;
+        let to = now.checked_sub(Duration::from_micros(now_us.checked_sub(ended_us)?))?;
+        Some((from, to, ended_us.saturating_sub(began_us) / 1_000))
+    });
+    let enrollment = match (enrollment_allowed, shared.enrollment_sight.as_ref()) {
+        (true, Some(eyes)) => {
+            let read = span.filter(|_| enrollment_audio_valid);
+            let face = read.and_then(|(from, to, _)| eyes.enrollment_speaker(from, to));
+            let counts = read.map(|(from, to, _)| eyes.enrollment_counts(from, to));
+            if let Some(counts) = counts {
+                crate::speaking_faces::saw_line_looks(request, counts);
+            }
             eprintln!(
-                "lamp-voice second: request {request}: the speaker proof: {looks} looks over its {} ms of sound, {speaking} reading a face speaking: {} (one face, at least {} looks and half)",
-                ended_us.saturating_sub(began_us) / 1_000,
-                if face.is_some() {
-                    "one face seen saying it"
-                } else {
-                    "none"
+                "lamp-voice second: request {request}: the speaker proof: {} (one face, at least {} looks and half)",
+                match (read, counts) {
+                    (Some((_, _, ms)), Some(counts)) => format!(
+                        "{} looks over its {ms} ms of sound, {} reading a face speaking, {} a near face: {}",
+                        counts.looks,
+                        counts.speaking,
+                        counts.near_speaking,
+                        if face.is_some() {
+                            "one face seen saying it"
+                        } else {
+                            "none"
+                        }
+                    ),
+                    _ if !enrollment_audio_valid => "none, its sound not read whole".to_owned(),
+                    _ => "none, its sound's span not read".to_owned(),
                 },
                 crate::speaking_faces::FEWEST_LOOKS
             );
-            let face = face?;
-            crate::remember_speaker::Proof::heard(
-                face,
-                began_us,
-                ended_us,
-                &text,
-                turn.enrollment_generation,
-            )
-        })
-    } else {
-        None
+            face.zip(enrollment_audio)
+                .and_then(|(face, (began_us, ended_us))| {
+                    crate::remember_speaker::Proof::heard(
+                        face,
+                        began_us,
+                        ended_us,
+                        &text,
+                        turn.enrollment_generation,
+                    )
+                })
+        }
+        _ => None,
     };
     if enrollment_allowed && let Some(lease) = scope.as_ref() {
         crate::speaking_faces::saw_line_scoped(
@@ -20368,10 +20380,7 @@ async fn answer(
     // that face under it when it is the face held, alone near in view
     // (`known_faces::held_for`), the eyes' own checks as any save. Nothing
     // is asked; the model is told only once the face is kept.
-    if learn_turn == crate::onboarding::learn_later::Turn::NotKept
-        && let Some((name, _)) = crate::onboarding::learn_later::held()
-        && crate::speaking_faces::line_seen(request).is_some_and(|line| line.enrollment.is_some())
-    {
+    if let Some(name) = crate::onboarding::learn_later::held_to_try(learn_turn, request) {
         let call = net::ToolCall {
             id: format!("learn-later-held-{request}"),
             name: crate::known_faces::REMEMBER.to_owned(),
@@ -20379,10 +20388,10 @@ async fn answer(
             extra: None,
         };
         let told = run_tool(shared, request, heard, &call, scope.as_ref()).await;
-        let kept = told.get("remembered").and_then(Value::as_str).is_some();
+        let kept = crate::onboarding::learn_later::held_kept_note(&told);
         eprintln!(
             "lamp-voice second: request {request}: learn later's held name tried on this line seen speaking: {} (LAMP_FACE_LEARN_LATER)",
-            if kept {
+            if kept.is_some() {
                 "their face kept".to_owned()
             } else {
                 format!(
@@ -20393,12 +20402,8 @@ async fn answer(
                 )
             }
         );
-        if kept {
-            learn_note = Some(format!(
-                "{} {}",
-                crate::onboarding::learn_later::HELD_KEPT_NOTE,
-                told.get("note").and_then(Value::as_str).unwrap_or_default()
-            ));
+        if kept.is_some() {
+            learn_note = kept;
         }
     }
     // A line the person said with words, answered: they went on from any

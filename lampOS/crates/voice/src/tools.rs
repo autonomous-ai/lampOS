@@ -2737,6 +2737,9 @@ fn run_call_with_scope(
                 as_heard.as_ref(),
                 crate::remember::replaces_on(),
             );
+            // Learn later's held name goes with any "forget everything"
+            // asked (El's P2 on #8471), whatever its outcome.
+            crate::onboarding::learn_later::forgot(&model.name);
             // "Forget everything about me" said at the lamp by the known
             // person whose line it is: their face, and the name it keeps,
             // go too, as "forget my face" empties their memory (#2850). Only
@@ -2967,7 +2970,7 @@ fn run_call_with_scope(
             // anyone (`LAMP_MEMORY_FOLLOWS_FACE`), whatever its outcome.
             if call.name == crate::known_faces::FORGET {
                 crate::follows_face::forgot();
-                crate::onboarding::learn_later::let_go();
+                crate::onboarding::learn_later::forgot(&call.name);
                 if switches.remember_speaker {
                     crate::remember_speaker::forget();
                 }

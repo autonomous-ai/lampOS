@@ -341,20 +341,38 @@ pub(crate) fn let_go() {
     }
 }
 
-/// Not yet (tests first).
-#[cfg(test)]
-pub(crate) fn forgot(_name: &str) {}
-
-/// Not yet (tests first).
-#[cfg(test)]
-pub(crate) fn held_to_try(_turn: Turn, _request: u64) -> Option<String> {
-    None
+/// A call `name` asking to forget: "forget my face" or "forget everything
+/// about me" lets the held name go ([`let_go`], El's P2 on #8471), so a
+/// line after it never keeps their face; any other call, nothing.
+pub(crate) fn forgot(name: &str) {
+    if name == crate::known_faces::FORGET || name == crate::remember::FORGET_EVERYTHING {
+        let_go();
+    }
 }
 
-/// Not yet (tests first).
-#[cfg(test)]
-pub(crate) fn held_kept_note(_told: &Value) -> Option<String> {
-    None
+/// The held name to try on request `request` ([`hold`]), a later line of
+/// the conversation (`turn` [`Turn::NotKept`]) with a face seen saying it
+/// (an enrollment proof): the second route then asks `remember_my_face`
+/// itself, before its chat round. Else `None`.
+pub(crate) fn held_to_try(turn: Turn, request: u64) -> Option<String> {
+    if turn != Turn::NotKept {
+        return None;
+    }
+    let (name, _) = held()?;
+    crate::speaking_faces::line_seen(request)
+        .is_some_and(|line| line.enrollment.is_some())
+        .then_some(name)
+}
+
+/// The note the model is told when the held name's save kept the face:
+/// [`HELD_KEPT_NOTE`], then the result's own note (`KEPT_NO_ASK`'s line to
+/// say). `None` when nothing was kept.
+pub(crate) fn held_kept_note(told: &Value) -> Option<String> {
+    told.get("remembered").and_then(Value::as_str)?;
+    Some(format!(
+        "{HELD_KEPT_NOTE} {}",
+        told.get("note").and_then(Value::as_str).unwrap_or_default()
+    ))
 }
 
 /// Whether the second worker should read the faces [`hold`] is checked

@@ -2668,10 +2668,14 @@ Earlier exchanges and model-supplied face identifiers are not evidence.
 One exception, past setup with `LAMP_FACE_NO_ASK` and
 `LAMP_FACE_LEARN_LATER` (the memory owner's call, 30 Nov): a name given to
 learn later's ask that this route refused for want of the face seen saying
-it is held for that conversation with the one near face then in view
+it, on a line the eyes could not judge (fewer than 3 looks, or the near face
+read speaking in some), is held for that conversation with the one near face
+then in view; a near face read silent through the line, as when a TV or
+someone off camera says the name, holds nothing
 ([onboarding.md](onboarding.md)); a later line of it seen speaking by that
-same face, alone near in view, with nobody named at the lamp, stands for the
-name's own words, and every other check above still applies. The voice
+same face, alone near in view, with nobody named at the lamp, and no other
+name, no or "forget" in it, stands for the name's own words, and every other
+check above still applies. The voice
 journals each line's speaker proof: its looks and those read speaking.
 At setup (while "who you are" is open), a name alone keeps no face
 (B3472, after #3472): the same line must also give the speaker's own leave
