@@ -2358,7 +2358,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      agent. A gateway that was not running is never started here: the
      keeper (`gateway_on`, by `gateway_wanted` in `lamp-update.service`)
      is the only one that starts an idle Hermes's gateway, so the one-shot
-     reads no selection. When the install that stopped the gateway fails
+     reads no selection. While a Hermes install is asked (its ask file in
+     the records folder) or recorded `installing`, the keeper's look
+     between rounds starts no wanted Hermes gateway, so none is started in
+     the middle of the swap; a not-wanted one is still stopped. When the install that stopped the gateway fails
      after the Hermes that ran was moved to `/var/lib/lampos-hermes.old`,
      that Hermes is put back in `/var/lib/lampos-hermes` (what the failed
      install left there removed first) and its entry points are kept, so

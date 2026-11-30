@@ -511,16 +511,34 @@ fn another_default_stops_the_gateway_and_hermes_again_starts_it() {
     // Between rounds, stopped and disabled already: nothing run.
     systemd.gateway = Some("inactive");
     systemd.asked.clear();
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::NotWanted, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::NotWanted,
+        &mut said(),
+    );
     assert_eq!(systemd.asked, ["gateway-state"]);
     // Unknown: left as it is.
     systemd.asked.clear();
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::Unknown, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Unknown,
+        &mut said(),
+    );
     assert_eq!(systemd.asked, ["gateway-state"]);
     assert!(!lamp.enabled());
     // Hermes chosen again: enabled and started within one look.
     systemd.asked.clear();
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::Wanted, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
     assert!(lamp.enabled());
     assert_eq!(
         systemd.asked,
@@ -534,17 +552,35 @@ fn another_default_stops_the_gateway_and_hermes_again_starts_it() {
     // A failed gateway, already wanted, is left to the next round.
     systemd.gateway = Some("failed");
     systemd.asked.clear();
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::Wanted, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
     assert_eq!(systemd.asked, ["gateway-state"]);
     // Not wanted again, then Hermes chosen once more with the gateway left
     // failed by the stop before (lamp-ee17, 24 Nov): reset and started at
     // once, not left for a round hours away.
     systemd.gateway = Some("inactive");
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::NotWanted, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::NotWanted,
+        &mut said(),
+    );
     assert!(!lamp.enabled());
     systemd.gateway = Some("failed");
     systemd.asked.clear();
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::Wanted, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
     assert!(lamp.enabled());
     assert_eq!(
         systemd.asked,
@@ -588,7 +624,13 @@ fn between_rounds_an_install_under_way_holds_a_wanted_gateways_start() {
     assert!(hermes_install::installing(&lamp.records()));
     systemd.gateway = Some("inactive");
     systemd.asked.clear();
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::Wanted, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
     assert!(
         !systemd.asked.iter().any(|asked| asked.starts_with("start")),
         "{:?}",
@@ -602,9 +644,21 @@ fn between_rounds_an_install_under_way_holds_a_wanted_gateways_start() {
 fn between_rounds_nothing_runs_without_the_unit_and_the_script() {
     let lamp = Lamp::new();
     let mut systemd = Fake::default();
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::Wanted, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
     write_ns(lamp.root(), OFF).unwrap();
-    keep_between_rounds(lamp.root(), &mut systemd, Gateway::Wanted, &mut said());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
     assert!(systemd.asked.is_empty(), "{:?}", systemd.asked);
     assert!(!lamp.enabled());
 }
@@ -853,7 +907,14 @@ mod one_gateway {
     /// One keeper look, every command answered, nothing said.
     fn look(keeper: &mut Keeper, lamp: &Lamp, systemd: &mut Two, s: Option<Said>) {
         let mut run = |_: &[String]| Ok::<String, String>(String::new());
-        keeper.look(lamp.root(), systemd, s, &mut run, &mut |_| {});
+        keeper.look(
+            lamp.root(),
+            &lamp.records(),
+            systemd,
+            s,
+            &mut run,
+            &mut |_| {},
+        );
     }
 
     fn lamp_with_both(openclaw_up: bool, hermes_up: bool) -> (Lamp, Two) {
@@ -963,8 +1024,10 @@ mod one_gateway {
             &mut |_| {},
         );
         assert!(asked);
-        // The one-shot wrote the script; the next look starts Hermes's.
+        // The one-shot wrote the script and took its ask out, as it does
+        // once it has answered; the next look starts Hermes's.
         write_ns(lamp.root(), PRODUCT).unwrap();
+        fs::remove_file(lamp.records().join(hermes_install::ASK)).unwrap();
         look(&mut keeper, &lamp, &mut systemd, s);
         assert_eq!(systemd.is(UNIT), "active");
         assert!(!systemd.ever_both, "{:?}", systemd.log);
@@ -1118,6 +1181,7 @@ mod one_gateway {
             let began = std::time::Instant::now();
             keeper.look(
                 lamp.root(),
+                &lamp.records(),
                 systemd,
                 said(Some(default)),
                 run,
@@ -1206,6 +1270,7 @@ mod one_gateway {
         let mut run = |_: &[String]| Ok::<String, String>(String::new());
         keeper.look(
             lamp.root(),
+            &lamp.records(),
             &mut systemd,
             said(Some("hermes")),
             &mut run,

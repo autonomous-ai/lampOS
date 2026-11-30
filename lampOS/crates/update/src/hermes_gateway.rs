@@ -469,9 +469,15 @@ pub fn after_round(
 /// disabled and stopped whether they are there or not, so a gateway left
 /// running never holds OpenClaw's start. Already as wanted, nothing is run
 /// or said. A `failed` gateway (past its start limit) is left to the next
-/// round, which resets it, as OpenClaw's.
+/// round, which resets it, as OpenClaw's. While a Hermes install is asked
+/// or under way (its [`hermes_install::ASK`] in `records`, or recorded
+/// `installing`), a wanted gateway is left as it is, nothing run or said:
+/// the install stops a running one before it swaps Hermes's folder and
+/// starts it again after (`hermes_install/cutover.rs`), so a look never
+/// starts it in the middle of the swap.
 pub fn keep_between_rounds(
     root: &Path,
+    records: &Path,
     systemd: &mut dyn Systemd,
     gateway: Gateway,
     say: &mut dyn FnMut(&str),
@@ -479,6 +485,11 @@ pub fn keep_between_rounds(
     let there =
         fs::symlink_metadata(on(root, NS)).is_ok() && fs::symlink_metadata(unit_path(root)).is_ok();
     if !there && gateway != Gateway::NotWanted {
+        return;
+    }
+    let installing =
+        records.join(hermes_install::ASK).exists() || hermes_install::installing(records);
+    if installing && gateway == Gateway::Wanted {
         return;
     }
     let enabled = fs::symlink_metadata(on(root, WANTS)).is_ok();
