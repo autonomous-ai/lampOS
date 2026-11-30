@@ -1040,6 +1040,17 @@ switch off, nothing below changes anything.
   the model said in between; the 90 s give-up is not used (except "make
   a skill", where a make the person asked for may be running). The done
   line, cut by someone speaking, is said again whole once.
+  The note asks one thing per turn: the name; once given, read back once
+  at most and never asked again unless corrected; then the face; on a yes
+  to it `remember_my_face` at once (run 6 on lamp-9adf: the name was
+  re-confirmed again and again). The model's `remember_my_face` is the
+  evidence: with the switch on, the setup save has no read-back gate
+  (`known_faces::run_switched` gives no `SAY_IT_BACK`), so no save is held
+  for a "plain yes" and none is dropped (run 6: "Yeah. That's right." was
+  read as no plain yes, the held save let go, the name lost). With a name
+  told, the safety net's fixed re-ask is the face question
+  (`walk_v2::FACE_ASK`), never "tell me what to call you" again; a model
+  turn that says the name back or asks the face keeps to the step.
 Another voice than the
   conversation's is not taken as the answer. The window ends when the
   walk pauses, is left or is done.

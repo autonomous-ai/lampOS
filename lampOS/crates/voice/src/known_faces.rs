@@ -3370,7 +3370,12 @@ fn run_switched(
         );
         return (json!({"error": SETUP_NOT_KEPT_NO_ASK}), true);
     }
+    // The walk Lamp leads by voice (#8871, run 6 on lamp-9adf: the save
+    // after the read-back held for a "plain yes" that "Yeah. That's right."
+    // was not taken as, and the name was lost): the model's call is the
+    // evidence, kept at once, no read-back gate and so no save held.
     if setup
+        && !crate::onboarding::walk_v2::on()
         && !(spelling_asked(said) && spelled_by_them(name, &said.this)
             || said_back_and_agreed(name, said)
             || corrected)
@@ -8950,6 +8955,45 @@ mod tests {
                 json!({"remember": "J-A-N-E"}),
             ]
         );
+        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+    }
+
+    /// Run 6 on lamp-9adf, 12:08:47 to 12:09:13: "My name is Greg.", the
+    /// read-back "I'll know Greg, then, is that right?", "Yeah." and the
+    /// model's remember_my_face. Under the walk Lamp leads by voice the call
+    /// is the evidence: kept at once, never SAY_IT_BACK, so no save is held
+    /// for a "plain yes" that "Yeah. That's right." later failed. Off, the
+    /// read-back gate stands.
+    #[test]
+    fn under_the_walk_v2_the_setup_face_save_is_kept_on_the_models_call() {
+        let call = ToolCall {
+            id: "1".into(),
+            name: REMEMBER.into(),
+            args: json!({ "name": "Greg" }),
+        };
+        let said = Said {
+            this: "Yeah.".into(),
+            before: vec![(
+                "My name is Greg.".into(),
+                "Nice to meet you, Greg. I'll know Greg, then, is that right?".into(),
+            )],
+        };
+        let (socket, asked) = eyes(vec![json!({"remembered": "Greg"})]);
+        crate::onboarding::walk_v2::set_on_for_test(true);
+        let (words, _) = run_at_setup(&socket, &call, &said);
+        crate::onboarding::walk_v2::set_on_for_test(false);
+        assert_eq!(words, json!({"ok": true, "remembered": "Greg"}));
+        assert!(!refused_for_the_read_back(&words));
+        assert_eq!(
+            asked.join().unwrap(),
+            [json!({"remember": "Greg", "one_face": true, "replace": false})]
+        );
+        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        // Off: a name only told, not yet read back, still waits for the
+        // read-back's yes.
+        let (socket, _asked) = eyes(vec![]);
+        let (words, _) = run_at_setup(&socket, &call, &Said::now("My name is Greg."));
+        assert_eq!(words, json!({"error": SAY_IT_BACK}));
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
     }
 

@@ -3868,6 +3868,39 @@ impl Onboarding {
             return None;
         }
         let lines = walk_v2::state().filter(|lines| lines.step == step.name())?;
+        // "Who you are" with a name told (run 6 on lamp-9adf: the fixed
+        // re-ask asked the name three times after "Greg" was heard): the
+        // model's turn keeps to the step if it says the name back or asks
+        // the face; one that does neither gets the face question, never
+        // the name again.
+        let name = self
+            .led
+            .as_ref()
+            .filter(|led| step == Step::WhoYouAre && led.heard.name)
+            .map(|led| {
+                led.name_said
+                    .clone()
+                    .or_else(|| led.name.clone())
+                    .unwrap_or_default()
+            });
+        if let Some(name) = name {
+            self.first_asked.insert(step);
+            let said = words.to_lowercase();
+            let name = name.trim().to_lowercase();
+            if (!name.is_empty() && said.contains(&name)) || walk_v2::asks_face(&said) {
+                return None;
+            }
+            eprintln!(
+                "lamp-voice: onboarding: walk: model turn missed the face ask in who_you_are, the name known: fixed face question"
+            );
+            self.records
+                .push(json!({"kind":"onboarding_model_missed","step":step.name(),
+                "why":"missed the face ask","at_us":now_us}));
+            if let Some(led) = self.led.as_mut() {
+                led.guided_us = Some(now_us);
+            }
+            return Some(own_line(walk_v2::FACE_ASK.to_owned()));
+        }
         let first = !self.first_asked.contains(&step);
         self.first_asked.insert(step);
         let place = self.state_key.map(|(_, at, of, _, _, _)| (at, of));
@@ -16008,6 +16041,43 @@ mod tests {
         assert_eq!(room.outcome(Step::MakeSkill), Some(Outcome::Done));
         // A model's own done, unasked, still ends nothing (its gate is
         // unchanged): pinned in the test below.
+    }
+
+    /// Run 6 on lamp-9adf, 12:08:47 to 12:10:13: with "Greg" told, the
+    /// safety net's fixed re-ask is the face question, never "tell me what
+    /// to call you" again; a model turn that says the name back, or asks
+    /// the face, keeps to the step.
+    #[test]
+    fn with_a_name_told_the_fixed_reask_is_the_face_question() {
+        let mut room = v2_at_who("v2-who-face-reask");
+        walk_v2::set_on_for_test(true);
+        room.wait(2 * S, Some(NEAR_MIDDLE));
+        room.walk.heard("My name is Greg.", room.at);
+        lamp_speaks(&mut room, S);
+        // The read-back says the name: on the step.
+        room.walk
+            .lamp_turn_ended("I'll know Greg, then. Is that right?", room.at);
+        let said = room.wait(2 * S, Some(NEAR_MIDDLE));
+        assert!(
+            !said.iter().any(|line| line.contains("what to call you")),
+            "{said:?}"
+        );
+        // A turn off the step: the face question, not the name.
+        room.walk
+            .lamp_turn_ended("Paris is the capital of France.", room.at);
+        lamp_speaks(&mut room, S);
+        let said = room.wait(2 * S, Some(NEAR_MIDDLE));
+        assert!(
+            said.iter()
+                .any(|line| line.contains("Can I remember your face?")),
+            "{said:?}"
+        );
+        assert!(
+            !said.iter().any(|line| line.contains("what to call you")),
+            "{said:?}"
+        );
+        walk_v2::set_on_for_test(false);
+        walk_v2::set_state(None);
     }
 
     /// Run 5, t29: the model's turn asked "try a skill" before the walk's

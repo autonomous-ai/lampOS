@@ -131,7 +131,7 @@ pub(crate) const TOUCH_DONE: &str = "(Say only this, nothing before or after it:
 /// "Who you are"'s step note to the model with the walk v2 (the owner, 30
 /// Nov): it leads the answers in the conversation, and the step ends only
 /// on its evidence (a face saved, its `setup_step`, a declined name).
-pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, read it back, then ask to remember their face, one thing per turn: first their name; then read the name back and wait for their yes; only after that yes, ask to remember their face, never in the same turn as the read-back. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
+pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, read it back, then ask to remember their face, one thing per turn: first their name; once they give it, read it back once at most, and never ask for the name again unless they correct it; then ask to remember their face, never in the same turn as the read-back; on a yes to the face, call remember_my_face with that name at once. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
 /// The face question (#8871), asked in place of `skill::FACE_ASK`: a
 /// question the worker's setup save still takes a yes to
 /// (`known_faces::asks_for_the_face`). No word in it may turn the question
@@ -1843,6 +1843,14 @@ pub(crate) fn led_now(file: &Path, order: Option<&[Step]>) -> Option<Step> {
     })
 }
 
+/// Whether a lamp's line (lowercased) asks about the person's face, in any
+/// language the walk speaks.
+pub(crate) fn asks_face(said: &str) -> bool {
+    ["face", "khuôn mặt", "顔", "脸", "얼굴", "visage"]
+        .iter()
+        .any(|key| said.contains(key))
+}
+
 /// The most words of a call misheard while "how you sound" waits.
 const MOST_MISHEARD_CALL_WORDS: usize = 3;
 
@@ -2241,6 +2249,9 @@ mod tests {
         assert!(!MAKE_FIRST.to_lowercase().contains("teach"));
         assert!(!MAKE_SIMPLER_NEXT.contains("drink water"));
         assert!(WHO_STEP_NOTE.contains("one thing per turn"));
+        // Run 6: the name re-confirmed again and again, the face never asked.
+        assert!(WHO_STEP_NOTE.contains("read it back once at most"));
+        assert!(WHO_STEP_NOTE.contains("call remember_my_face with that name at once"));
         assert!(WHO_STEP_NOTE.contains("never in the same turn as the read-back"));
         assert!(!JUST_DONE_NOTE.contains("Step"));
         // Only the step number is no ask: the safety net catches it.
