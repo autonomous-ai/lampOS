@@ -1108,6 +1108,19 @@ impl ScopeLease {
             }
         })
     }
+    /// The original, directly admitted person while that grant is still in force.
+    /// A later carry, one-face read, gap or sticky name cannot authorize early chat.
+    pub(crate) fn directly_admitted_person(&self) -> Option<&str> {
+        let scope = self.scope()?;
+        if !std::ptr::eq(scope, &self.context.scope)
+            || scope.held()
+            || scope.sticky()
+            || self.by_one_face()
+        {
+            return None;
+        }
+        scope.person()
+    }
     /// The line turned out to be someone else's (a face seen speaking
     /// through it that is not the known person's, `crate::speaking_faces`):
     /// every later boundary reads the room. One way only; nothing widens a

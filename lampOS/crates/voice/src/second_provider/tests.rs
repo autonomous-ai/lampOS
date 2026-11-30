@@ -44,6 +44,7 @@ mod nudge_claim;
 mod opens_further;
 mod pause_join;
 mod person_scope_seen;
+mod prepared_speaker;
 mod read_back_words;
 mod remember_speaker;
 mod remove_words;
@@ -80,6 +81,7 @@ struct Script {
     samples_heard: Arc<AtomicUsize>,
     chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
     asked: Mutex<Vec<Vec<Message>>>,
+    offer: Mutex<(Value, Value)>,
     /// The functions each chat was told without (`Services::chat_without`),
     /// none for a plain chat.
     withheld: Mutex<Vec<&'static [&'static str]>>,
@@ -265,6 +267,27 @@ impl Services for Script {
         // `chat` records an empty withheld list for itself: drop it.
         self.withheld.lock().unwrap().pop();
         stream
+    }
+
+    fn offered_tools(&self, _messages: &[Message], _told: ChatTold) -> Option<(Value, Value)> {
+        Some(self.offer.lock().unwrap().clone())
+    }
+
+    fn chat_watched(
+        &self,
+        messages: Vec<Message>,
+        told: ChatTold,
+        watch: net::Watch,
+    ) -> BoxStream<'static, net::Result<ChatEvent>> {
+        let offer = self.offer.lock().unwrap().clone();
+        if !watch.allows_send(&json!({"tools":offer.0,"tool_choice":offer.1})) {
+            return stream::empty().boxed();
+        }
+        match told {
+            ChatTold::Every => self.chat(messages),
+            ChatTold::Only(only) => self.chat_only(messages, only),
+            ChatTold::Without(without) => self.chat_without(messages, without),
+        }
     }
 
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
@@ -4828,6 +4851,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
     let (early, done) = mpsc::unbounded_channel();
     drop(early);
     let prepared = Prepared {
+        speaker: None,
         words: "lamp what time is it".to_owned(),
         notes: Vec::new(),
         remembered: None,

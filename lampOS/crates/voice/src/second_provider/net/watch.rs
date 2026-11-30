@@ -182,21 +182,34 @@ impl Reach {
     }
 }
 
+type SendGuard = Arc<dyn Fn(&serde_json::Value) -> bool + Send + Sync>;
+
 /// What a chat request is watched with: where it says how far it got, and
 /// with `opening_told` it goes on a new connection of its own, on a client
 /// that keeps none.
 #[derive(Clone, Default)]
 pub struct Watch {
     reach: Arc<Reach>,
+    guard: Option<SendGuard>,
     opening_told: Option<OpeningTold>,
 }
 
 impl Watch {
+    pub(crate) fn guard_send(mut self, guard: SendGuard) -> Self {
+        self.guard = Some(guard);
+        self
+    }
+
+    pub(crate) fn allows_send(&self, body: &serde_json::Value) -> bool {
+        self.guard.as_ref().is_none_or(|allow| allow(body))
+    }
+
     /// A try on a new connection of its own, `told` how its opening ended.
     pub fn on_a_new_connection(told: OpeningTold) -> Self {
         Self {
             reach: Arc::default(),
             opening_told: Some(told),
+            guard: None,
         }
     }
 
