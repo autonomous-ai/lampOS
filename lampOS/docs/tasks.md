@@ -3317,8 +3317,14 @@ forwarded on the lamp").
   (`runtime::FORWARDER_TOKEN_LOOK`) for as long as it takes and writes
   both once more as it comes, so Hermes gets its provider without a
   lamp-tasks restart (test
-  `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`).
-  Each gateway reads its settings at its own start.
+  `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`);
+  a search token not there yet then gets the same 120 s wait. Hermes's API
+  gateway needs no restart for that: it builds a new agent for every run
+  and reads `config.yaml` (its provider) and `.env` again each time
+  (hermes-agent v0.22.2, the pinned commit: `api_server.py`'s
+  `_create_agent` calls `run.py`'s `_resolve_runtime_agent_kwargs`, which
+  reads `_load_gateway_config()`, and `_current_max_iterations`, which
+  reloads `.env`). OpenClaw's gateway reads its settings at its own start.
   Hermes's "Could not reach SearXNG at <url>" error names the URL, so the
   model may see the token when lamp-cloud is down: it is search-only and
   the route answers on loopback only.

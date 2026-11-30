@@ -4811,8 +4811,14 @@ tiếp (sau khi khôi phục cài đặt gốc, lamp-cloud có thể khởi đ�
 unit của nó chờ các file của setup, #9083), lamp-tasks tiếp tục tìm token đó
 mỗi 30 s (`runtime::FORWARDER_TOKEN_LOOK`) cho tới khi có, rồi ghi lại cả hai
 một lần, nên Hermes có provider mà không cần khởi động lại lamp-tasks (test
-`hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`).
-Mỗi gateway đọc thiết lập của nó khi chính nó khởi động.
+`hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`);
+nếu token tìm kiếm chưa có thì cũng được chờ 120 s như lúc khởi động. API
+gateway của Hermes không cần khởi động lại: nó tạo agent mới cho mỗi lần
+chạy và đọc lại `config.yaml` (provider) và `.env` mỗi lần (hermes-agent
+v0.22.2, commit được ghim: `_create_agent` trong `api_server.py` gọi
+`_resolve_runtime_agent_kwargs` trong `run.py`, hàm này đọc
+`_load_gateway_config()`, và `_current_max_iterations`, hàm này nạp lại
+`.env`). Gateway của OpenClaw đọc thiết lập của nó khi chính nó khởi động.
 Lỗi "Could not reach SearXNG at <url>"
 của Hermes có ghi URL, nên model có thể thấy token khi lamp-cloud không
 chạy: token chỉ dùng để tìm kiếm và đường đó chỉ trả lời trên loopback.
