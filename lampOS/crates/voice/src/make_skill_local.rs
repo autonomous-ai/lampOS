@@ -329,11 +329,10 @@ fn web_task_for_agent(answer: &str) -> bool {
         .flatten()
         .filter_map(|grant| grant.as_str().map(str::to_owned))
         .any(|grant| grant.ends_with("-read") || grant.ends_with("-write"));
-    let says_net = files.scripts.iter().any(|(_, text)| {
-        text.lines()
-            .filter_map(quoted)
-            .any(crate::make_no_cannot::says_needs_net)
-    });
+    let says_net = files
+        .scripts
+        .iter()
+        .any(|(_, text)| says_internet_line(text));
     let hands_over = match files.scripts.as_slice() {
         [(_, text)] => {
             printed_only(text).is_some_and(|said| said.to_ascii_lowercase().contains("agent"))
@@ -341,6 +340,19 @@ fn web_task_for_agent(answer: &str) -> bool {
         _ => false,
     };
     !service && (says_net || hands_over)
+}
+
+/// Whether a made script's `text` says the `internet:` line: the first
+/// string of one of its lines ([`quoted`]) is it
+/// ([`crate::make_no_cannot::says_needs_net`]). DeepSeek's word that what
+/// was asked needs the internet, written into its code instead of answered
+/// (lamp-c0a4, 18 Nov 20:18: `print("internet: the current gold price")`;
+/// 30 Nov 18:37: `print("internet: the current Bitcoin price")`). Read by
+/// [`web_task_for_agent`] and [`web_watch`] alike.
+fn says_internet_line(text: &str) -> bool {
+    text.lines()
+        .filter_map(quoted)
+        .any(crate::make_no_cannot::says_needs_net)
 }
 
 /// The first string `line` holds, within its quotes.
@@ -366,10 +378,16 @@ fn printed_only(text: &str) -> Option<&str> {
 /// lamp.say): a skill a time, an event or a repeat starts (any `[trigger]`
 /// but a touch or a press, [`made_skill::trigger_starts`], as
 /// [`made_skill::SPEAKS_ON_ITS_OWN`] reads it) that reaches the web, with
-/// `net` among its grants or a script that fetches ([`fetches_web`]). A
-/// skill only its asks or a hand start is none. Its shape for the journal
-/// when it is one, never the person's words: its trigger's topics (one the
-/// lamp lacks unnamed), a script that fetches, and its grants (one the lamp
+/// `net` among its grants, a script that fetches ([`fetches_web`]), or a
+/// script that says its `internet:` line ([`says_internet_line`], as
+/// [`web_task_for_agent`] reads one; #8706's re-row on lamp-c0a4, 30 Nov
+/// 18:37: "Check the Bitcoin price this morning and turn blue if under
+/// 90000" was answered on the clock at 08:00 with `grants = []` and a
+/// script only `print("internet: the current Bitcoin price")`, and kept as
+/// made, never able to fetch it). A skill only its asks or a hand start is
+/// none. Its shape for the journal when it is one, never the person's
+/// words: its trigger's topics (one the lamp lacks unnamed), a script that
+/// fetches or says its `internet:` line, and its grants (one the lamp
 /// doesn't know unnamed).
 fn web_watch(answer: &str) -> Option<String> {
     let files = made_skill::files(answer).ok()?;
@@ -389,7 +407,11 @@ fn web_watch(answer: &str) -> Option<String> {
         .scripts
         .iter()
         .any(|(path, text)| path.ends_with(".py") && fetches_web(text));
-    if !net && !fetches {
+    let says_net = files
+        .scripts
+        .iter()
+        .any(|(_, text)| says_internet_line(text));
+    if !net && !fetches && !says_net {
         return None;
     }
     let triggers: Vec<&toml::Value> = match table.get("trigger") {
@@ -418,6 +440,9 @@ fn web_watch(answer: &str) -> Option<String> {
     let mut shape = vec![format!("a trigger on {}", topics.join(" and "))];
     if fetches {
         shape.push("a script that fetches".to_owned());
+    }
+    if says_net {
+        shape.push("a script that says its internet: line".to_owned());
     }
     shape.push(match named.as_slice() {
         [] => "no grants".to_owned(),
@@ -17011,13 +17036,13 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         (root, keeping, copy)
     }
 
-    /// [`presence_web_answer`]'s `answer` with no `[trigger]`: a draft
-    /// lamp-skills' check refuses for its missing trigger (#9052's case).
+    /// `answer` with its `[trigger]` table taken out, to the blank line
+    /// after it: a draft lamp-skills' check refuses for its missing trigger
+    /// (#9052's case).
     fn untriggered(answer: &str) -> String {
-        const TRIGGER: &str = "[trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\n\
-                               equals = true\ncooldown = \"10m\"\nrearm = \"ends\"\n\n";
-        assert!(answer.contains(TRIGGER), "{answer}");
-        answer.replacen(TRIGGER, "", 1)
+        let at = answer.find("[trigger]\n").expect(answer);
+        let end = at + answer[at..].find("\n\n").expect(answer) + 2;
+        format!("{}{}", &answer[..at], &answer[end..])
     }
 
     /// The task kept at `copy` is [`the_watch_answer`]'s clock watch for
@@ -17267,6 +17292,215 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         }
         made_skill::set_code_at_once_here(None);
         lamp_c0a4_here(None);
+    }
+
+    /// The ask on lamp-c0a4's re-row, 30 Nov 18:37 (#8706, Hermes the
+    /// agent), made with "make a skill for it".
+    const BTC_BLUE: &str = "Check the Bitcoin price this morning and turn blue if under 90000";
+
+    /// The one line of DeepSeek's script for [`BTC_BLUE`] on lamp-c0a4.
+    const SAYS_ITS_INTERNET_LINE: &str = "print(\"internet: the current Bitcoin price\")";
+
+    /// DeepSeek's first answer to [`BTC_BLUE`] on lamp-c0a4, 30 Nov 18:37,
+    /// its script `script`: on the lamp's clock at 08:00 (`during`
+    /// 08:00-08:01, `rearm = "ends"`), `grants = []`, a light, and one task
+    /// step running `scripts/main.py`, there only
+    /// [`SAYS_ITS_INTERNET_LINE`]. Kept as made, it could never fetch the
+    /// price.
+    fn morning_blue_answer(script: &str) -> String {
+        format!(
+            "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\ngrants = []\n\n\
+             [permissions]\nlight = true\ntopics = [\"clock/local\"]\n\n[trigger]\n\
+             topic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
+             during = {{ from = \"08:00\", to = \"08:01\" }}\nrearm = \"ends\"\n\n\
+             [ask]\npolicy = \"nudge\"\n\n[[do]]\ntask = {{ task = \"Check the Bitcoin price\", \
+             run = \"scripts/main.py\" }}\n\n[[do]]\nlight = {{ colour = \"blue\", level = 3, \
+             for = \"30s\" }}\n```\n\n```SKILL.md\n---\nname: bitcoin-blue\ndescription: Turns \
+             blue in the morning when Bitcoin is under 90000.\n---\n\n# Bitcoin blue\n\nAt eight \
+             it checks the Bitcoin price and turns blue.\n```\n\n```scripts/main.py\n{script}\n```\n"
+        )
+    }
+
+    /// The middle form's answer for [`BTC_BLUE`]: `net` alone, at 08:00 on
+    /// the lamp's clock.
+    fn the_morning_answer() -> String {
+        trigger_answer(
+            "bitcoin-morning",
+            "net",
+            "clock/local",
+            "field = \"known\"\nequals = true\nrearm = \"ends\"\n\
+             during = { from = \"08:00\", to = \"08:01\" }\n",
+        )
+    }
+
+    /// The task kept at `copy` is [`the_morning_answer`]'s: one task for the
+    /// lamp's agent of [`BTC_BLUE`] at 08:00 on the lamp's clock, granted
+    /// `net` alone.
+    fn the_morning_task_kept_at(copy: &Path) {
+        let words = crate::make_no_cannot::task_words(BTC_BLUE);
+        let table = one_task_of(copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert_eq!(grants, ["net"], "{table:?}");
+    }
+
+    /// #8706's re-row on lamp-c0a4, 30 Nov 18:37: DeepSeek wrote its
+    /// `internet:` line into its script instead of answering it
+    /// ([`morning_blue_answer`]), on the lamp's clock with no grant, and it
+    /// was kept as made, a skill that could never fetch the price. A script
+    /// that says its `internet:` line ([`says_internet_line`], the test
+    /// [`web_task_for_agent`] uses) reaches the web as `net` does: the
+    /// draft is a watch on the web, held as its `internet:` line and made
+    /// by the internet's route, as the same trigger granted `net` is: the
+    /// middle form's call, kept as one task for the lamp's agent granted
+    /// `net`, nothing handed to the agent, never DeepSeek's draft.
+    #[test]
+    fn a_script_that_says_its_internet_line_is_held_never_kept_as_made() {
+        lamp_c0a4_here(Some(true));
+        let draft = morning_blue_answer(SAYS_ITS_INTERNET_LINE);
+        let (root, keeping, copy) = keeping_copied("internet-line-held");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![(200, draft.clone()), (200, the_morning_answer())]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        // Before the fix it was kept as DeepSeek's own, its one call.
+        assert_eq!(
+            told["made"], "bitcoin-morning",
+            "never bitcoin-blue: {told}"
+        );
+        assert_eq!(made_with_of(&keeping, "bitcoin-blue"), None, "{told}");
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[1].contains("You choose, for a lamp, when a skill runs and what it needs")
+                && sent[1].contains("Something only the internet tells"),
+            "the middle form's call: {}",
+            sent[1]
+        );
+        the_morning_task_kept_at(&copy);
+        // Its shape for the journal.
+        assert_eq!(
+            web_watch(&draft).as_deref(),
+            Some("a trigger on clock/local, a script that says its internet: line, no grants")
+        );
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The guard beside it: the same draft whose script prints anything
+    /// else is no watch on the web, and is kept as made, DeepSeek's, as
+    /// before: one call, nothing held, nothing handed to the agent.
+    #[test]
+    fn the_same_draft_printing_anything_else_is_still_kept_as_made() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping) = keeping("internet-line-not-said");
+        for (at, script) in [
+            "print(\"The Bitcoin price was checked.\")",
+            "print(\"Look it up: internet: the current Bitcoin price\")",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let draft = morning_blue_answer(script);
+            assert_eq!(web_watch(&draft), None, "{at}: {script}");
+            let tasks = hermes_answering(None);
+            let agent = crate::make_skill_agent::Agent {
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let (url, served) = service_sent(vec![(200, draft)]);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_BLUE,
+                &keeping,
+                chat_at(url),
+                NOW + at as u64,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (1, 0), "{at}: {told}");
+            assert_eq!(told["made"], "bitcoin-blue", "{at}: {told}");
+            assert_eq!(
+                made_with_of(&keeping, "bitcoin-blue").as_deref(),
+                Some("deepseek"),
+                "{at}"
+            );
+        }
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The same shape first written in a repair (Twelve's P2 on #8706, which
+    /// shares [`web_watch`]): DeepSeek's first draft is refused for its
+    /// missing trigger, its repair is [`morning_blue_answer`] saying its
+    /// `internet:` line: held, no more repairs, the middle form's call, kept
+    /// as the agent's task granted `net`, nothing handed to the agent.
+    #[test]
+    fn a_repair_that_says_its_internet_line_is_held_never_kept_as_made() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied_needing_a_trigger("internet-line-repair");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let draft = morning_blue_answer(SAYS_ITS_INTERNET_LINE);
+        let (url, served) = service_sent(vec![
+            (200, untriggered(&draft)),
+            (200, draft),
+            (200, the_morning_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_BLUE,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        // Before the fix the repair was kept as DeepSeek's own.
+        assert_eq!(
+            told["made"], "bitcoin-morning",
+            "never bitcoin-blue: {told}"
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        assert!(
+            sent[1].contains(made_skill::REPAIR_MARK)
+                && sent[1].contains("needs a trigger or a tool"),
+            "its repair, fed the check's missing trigger: {}",
+            sent[1]
+        );
+        assert!(
+            !sent[2].contains(made_skill::REPAIR_MARK)
+                && sent[2].contains("You choose, for a lamp, when a skill runs and what it needs"),
+            "then the middle form's call, no second repair: {}",
+            sent[2]
+        );
+        the_morning_task_kept_at(&copy);
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A web skill the person's own words start ("bitcoin check"), granted

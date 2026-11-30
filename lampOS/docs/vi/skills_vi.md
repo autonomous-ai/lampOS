@@ -3964,13 +3964,21 @@ cả hai người viết.
   (`make_no_cannot::net_by_agent`), câu trả lời của DeepSeek là việc theo
   dõi trên web (`make_skill_local::web_watch`: một `[trigger]` không phải
   chạm hay nhấn, `made_skill::trigger_starts`, như `SPEAKS_ON_ITS_OWN` đọc
-  một thời điểm, một sự kiện hay một lần lặp; và có `net` trong grants
-  hoặc một script `.py` lấy dữ liệu, `fetches_web`: riêng phần code của
-  nó, ngoài chú thích và chuỗi, dùng `urllib.request` hay `http.client`,
-  import `requests` hay gọi nó để lấy dữ liệu (`requests.get(…)`), hoặc
+  một thời điểm, một sự kiện hay một lần lặp; và có `net` trong grants,
+  một script `.py` lấy dữ liệu (`fetches_web`: riêng phần code của nó,
+  ngoài chú thích và chuỗi, dùng `urllib.request` hay `http.client`,
+  import `requests` hay gọi nó để lấy dữ liệu, `requests.get(…)`, hoặc
   import `request` từ `urllib` hay `client` từ `http`; một URL trong chú
   thích hay trong chuỗi, một câu nó nói, và chỉ `urllib.parse` thì không
-  lấy gì, P3 của Twelve trên #8706) được coi là dòng `internet:` của nó,
+  lấy gì; P3 của Twelve trên #8706), hoặc một script nói ra dòng
+  `internet:` của nó (`says_internet_line`: chuỗi đầu tiên của một dòng
+  nào đó trong script chính là dòng đó, cùng phép thử mà
+  `web_task_for_agent` của #7742 dùng; lần chạy lại hàng của #8706 trên
+  lamp-c0a4, 18:37 ngày 30/11, Hermes là agent: "Check the Bitcoin price
+  this morning and turn blue if under 90000" được trả lời trên đồng hồ lúc
+  08:00 với `grants = []`, một đèn và một script chỉ có `print("internet:
+  the current Bitcoin price")`, và được giữ như đã làm, không bao giờ lấy
+  được giá)) được coi là dòng `internet:` của nó,
   giữ lại là `NEEDS_NET_HELD`. Trên đèn Hermes, đèn không có agent, hay bất
   kỳ đèn nào mà agent không viết make web thành code, nó sau đó được làm
   theo tuyến internet (`net_made`), không bao giờ giao cho agent viết, nên
@@ -4007,7 +4015,9 @@ cả hai người viết.
   giữ nguyên từng byte như trước. Nhật ký chỉ nêu hình dạng của nó: `a skill made here:
   DeepSeek's answer is a watch on the web (a trigger on room/presence, a
   script that fetches, grants net, speak): made as its internet: line
-  (#8079)`. Việc theo dõi theo đồng hồ được nói
+  (#8079)`; bản nháp của lần chạy lại hàng là `(a trigger on clock/local,
+  a script that says its internet: line, no grants)`. Việc theo dõi theo
+  đồng hồ được nói
   "Every 90 minutes, …"; chỉ được nói (và giữ) với cùng công tắc
   `LAMP_MAKE_NO_CANNOT` (`made_skill::watch_here` chính là
   `make_no_cannot::watch_taught`; trên đường chỉ có `LAMP_TASK_NET`, trigger
@@ -4094,6 +4104,9 @@ cả hai người viết.
   `a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch`,
   `the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again`,
   `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`,
+  `a_script_that_says_its_internet_line_is_held_never_kept_as_made`,
+  `the_same_draft_printing_anything_else_is_still_kept_as_made`,
+  `a_repair_that_says_its_internet_line_is_held_never_kept_as_made`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
   và `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
   Đèn không có agent nào (`missing` của #7375): "this lamp has no agent

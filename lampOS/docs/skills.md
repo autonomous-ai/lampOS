@@ -7709,12 +7709,19 @@ the same code for both writers.
   that is a watch on the web (`make_skill_local::web_watch`: a `[trigger]`
   but a touch or a press, `made_skill::trigger_starts`, as
   `SPEAKS_ON_ITS_OWN` reads a time, an event or a repeat; and `net` among
-  its grants or a `.py` script that fetches, `fetches_web`: its code alone,
+  its grants, a `.py` script that fetches (`fetches_web`: its code alone,
   outside comments and strings, uses `urllib.request` or `http.client`,
-  imports `requests` or calls it for a fetch (`requests.get(…)`), or
+  imports `requests` or calls it for a fetch, `requests.get(…)`, or
   imports `request` from `urllib` or `client` from `http`; a URL in a
   comment or a string, a line it says and `urllib.parse` alone fetch
-  nothing, Twelve's P3 on #8706) is taken as its `internet:`
+  nothing; Twelve's P3 on #8706), or a script that says its `internet:`
+  line (`says_internet_line`: the first string of one of its lines is it,
+  the test #7742's `web_task_for_agent` uses; #8706's re-row on lamp-c0a4,
+  30 Nov 18:37, Hermes the agent: "Check the Bitcoin price this morning
+  and turn blue if under 90000" was answered on the clock at 08:00 with
+  `grants = []`, a light and a script only `print("internet: the current
+  Bitcoin price")`, and kept as made, never able to fetch it)) is taken as
+  its `internet:`
   line, held as `NEEDS_NET_HELD`. On a Hermes lamp, one with no agent, or
   any whose agent doesn't write a web make as code, it is then made by the
   internet's route (`net_made`), never handed to the agent to write, so
@@ -7748,7 +7755,9 @@ the same code for both writers.
   byte as before. The journal
   names its shape alone: `a skill made here: DeepSeek's answer is a watch
   on the web (a trigger on room/presence, a script that fetches, grants
-  net, speak): made as its internet: line (#8079)`. Such a clock watch is
+  net, speak): made as its internet: line (#8079)`; the re-row's draft is
+  `(a trigger on clock/local, a script that says its internet: line, no
+  grants)`. Such a clock watch is
   said "Every 90 minutes, …"; it is said
   (and kept) only with the same switch, `LAMP_MAKE_NO_CANNOT`
   (`made_skill::watch_here` is `make_no_cannot::watch_taught`; on the
@@ -7831,6 +7840,9 @@ the same code for both writers.
   `a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch`,
   `the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again`,
   `on_openclaw_writing_net_code_deepseeks_web_watch_goes_to_it_as_code_today`,
+  `a_script_that_says_its_internet_line_is_held_never_kept_as_made`,
+  `the_same_draft_printing_anything_else_is_still_kept_as_made`,
+  `a_repair_that_says_its_internet_line_is_held_never_kept_as_made`,
   `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
   and `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
   With no agent on the lamp at all (#7375's `missing`), "this lamp has no
