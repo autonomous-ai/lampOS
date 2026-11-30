@@ -534,7 +534,7 @@ fn a_voice_publisher_that_stops_and_restarts_on_the_bus() {
     let mut world = World::new();
     let declaration = VoiceState::declaration();
     let mut voice = bus
-        .publisher_declared(VoiceState::TOPIC, &declaration, "lamp-voice")
+        .publisher_declared(VoiceState::TOPIC, &declaration, "voice")
         .unwrap();
     voice
         .publish_json(monotonic_us(), &state(Voice::Speaking))
@@ -557,7 +557,7 @@ fn a_voice_publisher_that_stops_and_restarts_on_the_bus() {
     );
 
     let mut again = bus
-        .publisher_declared(VoiceState::TOPIC, &declaration, "lamp-voice")
+        .publisher_declared(VoiceState::TOPIC, &declaration, "voice")
         .unwrap();
     again
         .publish_json(monotonic_us(), &state(Voice::Speaking))
@@ -589,7 +589,7 @@ fn a_room_publisher_that_goes_leaves_the_room_unknown() {
         another_voice: None,
     };
     let mut room = bus
-        .publisher_declared(RoomState::TOPIC, &declaration, "lamp-room")
+        .publisher_declared(RoomState::TOPIC, &declaration, "voice")
         .unwrap();
     room.publish_json(monotonic_us(), &quiet).unwrap();
     until(
@@ -621,7 +621,7 @@ fn a_room_publisher_that_goes_leaves_the_room_unknown() {
     );
 
     let mut again = bus
-        .publisher_declared(RoomState::TOPIC, &declaration, "lamp-room")
+        .publisher_declared(RoomState::TOPIC, &declaration, "voice")
         .unwrap();
     let busy = RoomState {
         state: Room::Busy,

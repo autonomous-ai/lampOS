@@ -9,6 +9,7 @@ publish.workspace = true
 lamp-bus = { path = "../bus" }
 lamp-msgs = { path = "../msgs" }
 lamp-local-time = { path = "../local-time" }
+signal-hook = "0.4"
 
 [dev-dependencies]
 serde_json.workspace = true
