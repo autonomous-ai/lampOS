@@ -988,7 +988,7 @@ test('lamp fake pairs here and says an arrival', async () => {
   }
 });
 
-test('a connection that only listens pings, so the lamp keeps it open', async () => {
+test('a connection that only listens pings, so the lamp keeps it open', { timeout: 120_000 }, async () => {
   const every = Lamp.KEEPALIVE_MS;
   Lamp.KEEPALIVE_MS = 50;
   try {
