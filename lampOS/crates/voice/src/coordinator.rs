@@ -8556,28 +8556,28 @@ fn conversation_with_gate_inner(
         // end (migrate-P2, the guard in `HandControls::poll`).
         if let Some(controls) = controls.as_mut() {
             controls.set_line_open(admission.owns_stream() || reply.is_some());
-            // A button's hold that mutes in this poll may say how to undo it
-            // (#9036): only a conversation can.
-            controls.may_say_mute_line();
+            // A button's hold that asks sleep in this poll may say the sleep
+            // line first (#9036): only a conversation can.
+            controls.may_say_hold_line();
         }
         let observation = match controls.as_mut() {
             Some(controls) => Some(controls.poll()?),
             None => None,
         };
-        // The button's mute line (#9036, `lamp_msgs::MUTE_LINE`): "Okay,
-        // I'll stop listening. Press my button when you want me back.",
-        // once per mute, from the speech cache, read as the hold's sleep line
-        // is (one file read, never rendered). What the lamp was saying is
-        // cut for it, as for a sleep asked aloud, and the mute waits for the
-        // line as a hold's sleep waits for its cue (the same `SleepBreath`
-        // turn, so `sleep_cue_sounding` follows it). Not kept yet, it mutes
-        // at once, saying nothing.
-        if observation.as_ref().is_some_and(|seen| seen.mute_line)
+        // A 2 to 5 s hold of the button asks sleep (#9036): the same sleep
+        // line a hand's hold and a sleep asked aloud say ("Going to sleep.
+        // Tap my head to wake me."), from the speech cache (one file read,
+        // never rendered). What the lamp was saying is cut for it, as for a
+        // sleep asked aloud, and the sleep waits for the line as a hold's
+        // waits for its cue (the same `SleepBreath` turn, so
+        // `sleep_cue_sounding` follows it). Not kept yet, it sleeps at the
+        // next poll, saying nothing.
+        if observation.as_ref().is_some_and(|seen| seen.hold_line)
             && let Some(controls) = controls.as_mut()
         {
             let line = sleep_line_cache
                 .as_ref()
-                .and_then(crate::say::tts_cache::TtsCache::mute_line);
+                .and_then(|cache| cache.sleep_line());
             let said = if let Some(line) = line {
                 let (draining, _) = cut_for_last_words(
                     owner,
@@ -8594,8 +8594,8 @@ fn conversation_with_gate_inner(
                     owner,
                     reply,
                     NoticeDelivery::sound(SpeechOrigin::SleepBreath, line),
-                    "hold_mute_line",
-                    "the button's hold muted the lamp: the cached line on how to undo it, nothing sent to the provider",
+                    "button_sleep_line",
+                    "the button's hold asked sleep: the cached sleep line, nothing sent to the provider",
                     0,
                     rig.playout_start_now(),
                     trace,
@@ -8607,7 +8607,7 @@ fn conversation_with_gate_inner(
             } else {
                 false
             };
-            controls.mute_line_said(said, monotonic_us());
+            controls.hold_line_said(said, monotonic_us());
         }
         // A stall that has lapsed the capture lease inside someone's
         // utterance (#784) abandons it here, as a hand Stop does, before

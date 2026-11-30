@@ -103,7 +103,7 @@ of the lamp's current state or of an action applied.
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
 | Optional primary button, short release | Stop | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
-| Optional primary button, release after two seconds | One-way SoftwareMute | One-way SoftwareMute |
+| Optional primary button, release after two seconds | Sleep, the same sleep a hand's 3 s hold asks (#9036; `ControlIntent::SoftwareMute` on the wire, its name kept for older readers) | No request (already asleep) |
 | Optional primary button, release after 5 to 15 s, only with `LAMP_SHUTDOWN=on` | Shutdown (no mute), and a `lamp/shutdown_request` for setup ([shutdown.md](shutdown.md#the-button-held)); released after 15 s, nothing | the same |
 | Optional reset button, release after five seconds | FactoryReset only | FactoryReset only |
 
@@ -892,48 +892,54 @@ means neither a stopped speaker nor a closed microphone.
 |---|---|---|
 | Mechanical button | Short release, under 2 s | Stop speech/playback/following through their owners |
 | Mechanical button | Double or further short releases | Another Stop; no reboot. On a muted or sleeping lamp each is a wake, as below |
-| Mechanical button | Release after at least 2 s, including 5 s and longer | One-way software mute |
-| Mechanical button, with `LAMP_SHUTDOWN=on` | Release after 2 s to under 5 s | One-way software mute; from 5 s none here: 5 to 15 s is the touch path's shutdown, later nothing ([shutdown.md](shutdown.md#the-button-held)) |
+| Mechanical button | Release after at least 2 s, including 5 s and longer | Sleep (#9036) |
+| Mechanical button, with `LAMP_SHUTDOWN=on` | Release after 2 s to under 5 s | Sleep (#9036); from 5 s none here: 5 to 15 s is the touch path's shutdown, later nothing ([shutdown.md](shutdown.md#the-button-held)) |
 | MPR121 base | Qualified stationary short release | Stop |
 | MPR121 base | Second short contact | Stop, with double-tap classification |
-| MPR121 base | Qualified stationary hold, released after at least 2 s | One-way software mute |
+| MPR121 base | Qualified stationary hold, released after at least 2 s | Sleep (#9036) |
 | TTP223 known head pads | Completed grouped touch/pet | Advisory Pet, never Stop or mute |
 
-Stop and software mute are separate from physical privacy. No gesture opens
-capture through a closed privacy switch. **A short press wakes a muted or
-sleeping lamp, as in V1** (#9036, the first builder's 08:50): Voice's receiver
+Stop and sleep are separate from physical privacy, **the only mute left**:
+no gesture opens capture through a closed privacy switch. **The button's
+hold puts the lamp to sleep, as in V1** (#9036, the first builder's 09:36):
+a release after 2 s (2 to 5 s with `LAMP_SHUTDOWN=on`) is the sleep a hand's
+3 s hold on the head and a spoken "go to sleep" ask, through the same path
+(`Effects::sleep_asked`, `Receiver::request_sleep`, the owed sleep of
+`HandControls::land_owed_sleep`): in a conversation with `LAMP_SLEEP_LINE=on`
+(on in the product unit) the lamp says the sleep line, "Going to sleep. Tap
+my head to wake me.", and sleeps once it has played (the record stays open
+while it sounds, as for a hand's hold), shows the asleep face, and wakes by a
+short press, a head tap or a replug. A hold seen outside a conversation, or
+with the line not kept, sleeps at once (at the next poll). A hold on a
+sleeping lamp asks nothing; a second hold is never an unmute, and a short
+press while the line sounds cancels that sleep. Journal: "the button's hold
+puts the lamp to sleep" (at once), or "the button's hold: its owed sleep lands
+N ms after its cue ended (M ms after its release)". Tests:
+`a_buttons_hold_sleeps_after_the_sleep_line_and_never_mutes`, and end to end
+through Controls' own button and head recognizers (`TestButton`, `TestHead`):
+`the_buttons_hold_sleeps_and_a_short_press_wakes_it_end_to_end`,
+`the_buttons_sleep_wakes_by_a_head_tap_end_to_end`,
+`a_press_with_the_slide_closed_opens_nothing_end_to_end`.
+
+**A short press wakes a sleeping lamp, as in V1** (#9036, the first builder's 08:50): Voice's receiver
 takes a fresh Stop on a muted record as the same wake a head tap asks
 (`Receiver::wake_eligible`: fresh, begun after the clear fence and the mute),
 its clear saved before the latch opens and the next conversation saying its
-"hm?", whether the mute came from a 2 to 5 s hold or a spoken "go to sleep".
+"hm?", whether the sleep came from a hold or a spoken "go to sleep"; it clears
+the restart guard's mute and an older build's mute too. Journal: "a short
+press on a muted lamp: it wakes, as a head tap wakes it".
 On a listening lamp the press stays Stop. With the privacy switch read closed
 (or unknown) on that same `controls/state`, the press wakes nothing: the
 switch keeps its own cue. There is no voice-mode toggle, Harness entry, shutdown
-or reset from a press. Tests: `a_short_press_wakes_a_lamp_a_hold_muted`,
+or reset from a press. Tests: `a_short_press_wakes_a_lamp_the_buttons_hold_put_to_sleep`,
 `a_short_press_wakes_a_sleep_asked_aloud`, `a_short_press_on_a_listening_lamp_is_stop`,
 `a_short_press_with_the_privacy_switch_closed_opens_nothing`, and Controls'
-`a_press_on_a_muted_lamp_asks_its_own_wake`. The 2 s and 5 s feedback tiers both mean mute on release; the 5 s
+`a_press_on_a_muted_lamp_asks_its_own_wake_saved_before_it_opens`. The 2 s and 5 s feedback tiers both mean sleep on release; the 5 s
 tier does not arm shutdown, unless `LAMP_SHUTDOWN=on`, when a release from
 5 to 15 s asks to turn the lamp off instead (#3697,
 [shutdown.md](shutdown.md#the-button-held)). Feedback carries duration and intent, not an old
-red shutdown cue. First must provide a separate explicit owner-side clear
-action before enabling software mute; the tested transaction is described
-below. A press while muted is a wake, never a way through the privacy switch.
-
-**The hold's mute says how to undo it** (#9036, with `LAMP_SLEEP_LINE=on`,
-on in the product unit). When a 2 to 5 s hold mutes a listening lamp in a
-conversation, the voice plays one kept line from the speech cache,
-`lamp_msgs::MUTE_LINE`: "Okay, I'll stop listening. Press my button when you
-want me back." (`tts_cache::WARM`, rendered at start; `TtsCache::mute_line`,
-the owner's words when kept). It is said once per mute: a hold on a lamp
-already muted, a hold seen at a start or in the muted wait, and a line not
-kept yet say nothing. The record is muted and the mute is saved at once; only
-the conversation's end waits for the line, as a hand's hold's sleep waits for
-its cue (`HandControls::may_say_mute_line`, `mute_line_said`, the same
-`SleepBreath` sound turn, at most `SLEEP_OWED_CAP_US`), so the microphones
-stay open for the line's 3 s or so. The journal says "the button's mute lands
-N ms after its line began". Test:
-`a_holds_mute_says_its_line_once_and_mutes_when_it_has_played`.
+red shutdown cue. A press while asleep is a wake, never a way through the
+privacy switch.
 
 Mechanical double-tap classification uses release-to-release **≤400 ms**.
 Base double-tap classification uses previous release to next press **<400 ms**.
@@ -1171,22 +1177,22 @@ state, session and freshness, and deduplicates requests. It fences 32 retired
 publisher sessions, then refuses further input until recreated with the saved
 mute. This exhaustion is counted as unavailable hand input: unmuted Voice may
 continue, while a muted Voice remains inhibited until restart and a fresh local
-hold. Stop requires both original release and publication age below 500 ms;
-state must be younger than 300 ms. A heartbeat cannot renew an old Stop. An
-older retained mute can still close input. `Effects::stop_requested` identifies
-only Stop, keeping Voice's Stop and mute switches independent; the legacy
-combined `stop` field still includes a newly accepted mute.
+wake. Stop and a hold's sleep require both original release and publication
+age below 500 ms; state must be younger than 300 ms. A heartbeat cannot renew
+an old Stop or hold. `Effects::stop_requested` identifies only Stop; the legacy
+combined `stop` field is the same Stop.
 
-`Receiver::new` remains one-way. Voice explicitly uses `with_hold_clear` when
-software mute is enabled. A short press on a muted lamp asks the same pending
+`Receiver::new` remains one-way. Voice explicitly uses `with_wake_clear` when
+its mute record is enabled. A short press on a muted lamp asks the same pending
 clear a head tap's wake does (`Effects::wake_requested`, #9036), judged before
 that Stop's own fence and never while the state reads the privacy switch closed
-or unknown. A second hold can request clear only after the current
-start/session/fault/gap fence and the previous mute watermark: its press must
-have begun after both, its release and publication must be fresh, and the
-current Controls owner must be ready. The first state after start or publisher
-change cannot clear. Retained holds, duplicate delivery and a Controls restart
-never clear; a fresh short press on a muted lamp does (above). `prepare_clear` leaves the live latch muted; its proposed
+or unknown (a state with no privacy evidence, the route off or no slide, counts
+as open). The press must have begun after the current start/session/fault/gap
+fence and the mute watermark, its release and publication must be fresh. A
+hold never clears (#9036: it asks sleep, `Effects::sleep_asked`); retained
+presses, duplicate delivery and a Controls restart never clear either. A later
+press in the same snapshot as a hold cancels its sleep. Tests:
+`press_wake.rs`. `prepare_clear` leaves the live latch muted; its proposed
 record must be saved before `commit_clear`, synchronously with no other writer.
 Voice only performs that transaction with audio workers absent.
 
@@ -1445,7 +1451,7 @@ Voice's switches are independent and absent by default:
 | Option | Effect |
 |---|---|
 | `--controls-stop` | Consume fresh, deduplicated Stop in the coordinator. |
-| `--controls-mute ABS_PRIVATE_RECORD` | Restore software mute and enable released-hold mute/fresh-second-hold clear. The parent directory must already exist, be trusted and private (0700). |
+| `--controls-mute ABS_PRIVATE_RECORD` | Restore the sleep record, take a released hold as sleep and a short press, a tap or the app's `mic.set` as its clear (#9036). The parent directory must already exist, be trusted and private (0700). |
 | `--controls-bus-root ABS_PATH` | Override `LAMP_BUS_ROOT` or `/run/lampos-bus`; this option alone enables nothing. |
 | `LAMP_CONTROLS_WAIT=on` (environment) | The voice's one controls pump waits on its sockets instead of looking every 2 ms (#705): a gesture or touch is read as it arrives, and it wakes for each message on its topics (and about five times a second besides), not every 2 ms. Off unless set. |
 | `LAMP_HEAD_TOUCH=on` (environment) | Consume the head pads' requests from `--touch` Controls (#711). A qualified head touch stops the lamp while it says its answer (its reply has audio or playback), through the same cancellation as Stop (the speaker's discard of the rest of the answer is then expected, as for the button's Stop, the mute, sleep and a capture gap; before 16 Oct it ended the voice, which came back muted); while it is quiet or still thinking, it is only noted (`head_touch_noticed`). With `--controls-mute` too, a hand held 3 s on the head puts the lamp to sleep: the software mute with the reason `sleep`, traced as `head_sleep` (`hand_control_cancel` and `service_cycle_muted`); a later tap on the head wakes it through the saved clear, as the usual unmute does. A tap on a quiet lamp plays a soft "hm?" of its own, at most once in 30 s ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). With `--controls-mute`, a hand kept on the head 2 s gets a falling breath in the hold's last second, before the sleep, which it never moves; and the conversation a person's wake opens says the "hm?" first (#1362, [attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). The voice then says `voice/mute` (muted, and `reason: sleep` while asleep) when it changes and every second, in a conversation and in the wait, from its one controls pump. Without `--controls-mute` a hold is not a sleep and `voice/mute` is not said. A head tap counts as a call for 2 s in the attention rule, the window Expression shows (and the ring, when the hum plays), with `LAMP_BUS=on` ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711)). A hand kept on the head dims the ring's face from 1 to 3 s, a countdown to sleep ([ring-choreography.md](ring-choreography.md#a-hand-kept-on-the-head-the-countdown-711)). A tap while the lamp waits out a mute or a closed privacy slide shows the asleep face for about a second, where that face is the muted look (not with `LAMP_PRIVACY_CONTROLS=on` or `LAMP_RING_ASLEEP=on`), traced as `head_tap_muted_face` ([ring-choreography.md](ring-choreography.md#the-asleep-face-712)). While a hand's sleep keeps it muted, the wait shows the asleep face, on the privacy route too while the slide is open, giving the ring to the slide's indication when it closes, traced as `head_sleep_face` (#1362, [ring-choreography.md](ring-choreography.md#the-asleep-face-712)). |
@@ -1487,12 +1493,11 @@ refuses instead of blocking (Jarvis on #1548). Corrupt, future-watermarked, expo
 startup. **A record from a newer build reads as muted** (#1505, harm 1): one
 with a `version` above 1, a field this build does not know, or a `reason` it
 does not know. It never stops the voice starting, and never reads as
-unmuted: it is the privacy mute (no reason), which a fresh hold of the
-button or the base, or a short press (#9036), clears, whatever it said (a hold on the head asks for
-sleep, which a muted lamp ignores), and the voice says so once: `the mute
-record at … was written by a newer build, or is one this build cannot read
-(…): read as muted, until a fresh hold of the button or the base, or a short
-press, clears it`. Saved back, it is this build's own record from then on. What counts:
+unmuted: it is a mute with no reason, which a short press or a head tap
+(#9036) clears, whatever it said (a hold asks for sleep, which a muted lamp
+ignores), and the voice says so once: `the mute record at … was written by a
+newer build, or is one this build cannot read (…): read as muted, until a
+short press or a head tap clears it`. Saved back, it is this build's own record from then on. What counts:
 **any** JSON object with a whole-number `version` of 1 or more whose strict
 read fails reads as muted, so a v1 record with a wrong type, a missing field
 or a duplicate key does too, not only one from a newer build. A record that
@@ -1518,7 +1523,7 @@ reads as before, and an unmuted record with one is refused.
   the lamp cannot send it back. A lamp already muted keeps its mute and
   reason: sleep never takes over a person's privacy mute.
 - `Receiver::request_wake` takes a head Tap that `TouchReceiver` accepted,
-  only while the reason is `sleep`, only with `with_hold_clear`, only for a
+  only while the reason is `sleep`, only with `with_wake_clear`, only for a
   tap that began after the owner's clear fence and the sleep, and released
   within 500 ms. It marks the clear pending; the quiescent owner prepares,
   saves and commits it exactly as for a clearing hold.
@@ -1858,31 +1863,36 @@ counts as this boot's there, and is released after the next power cut. Tests:
 `a_guard_of_this_boot_still_restores_its_mute` and
 `without_the_marker_switch_a_power_cut_keeps_the_mute`.
 
-**A power cut ends a sleep and a person's mute too** (#9036, the first
-builder's 09:20, reversing #4332's keeping of the person's mute). One rule:
+**A power cut ends a sleep** (#9036, the first builder's 09:20, reversing
+#4332's keeping of the person's mute). One rule:
 **touch it, press it, or replug it, and it's back; the privacy switch is the
 only thing that stays.** At a start, after the guard's release, a record still
-muted from an earlier boot (a sleep, or the button's mute) is saved listening
+muted from an earlier boot (a sleep, or an older build's mute) is saved listening
 (`ended_by_power_cut`), so a replugged lamp comes back listening with no tap.
 A restart of the same boot keeps it, and a record this build could not trust
-keeps reading as muted. Only then, never on an ordinary boot, the first
+keeps reading as muted. Only when the cut ended a sleep, never on an ordinary
+boot (nor for an older build's mute, which ends unsaid), the first
 conversation says one kept line, once: `lamp_msgs::BACK_LINE`, "I'm back and
 listening." (`tts_cache::WARM`, `TtsCache::back_line`, played where a wake's
 "hm?" is, `HandControls::take_back_line`); not kept yet, nothing. The privacy
 switch is read from its line at every start, so its closed state is kept
-across a replug. **Use the privacy switch to keep me from listening, even
-across a power cut.** Tests: `a_power_cut_ends_the_buttons_mute_and_says_it_once`,
+across a replug. Journal: "a sleep of an earlier boot (a power cut) ends with
+it: listening, and the lamp says it is back". **Use the privacy switch to keep
+me from listening, even across a power cut.** Tests: `a_power_cut_ends_the_buttons_sleep_and_says_it_once`,
 `a_power_cut_ends_a_sleep_and_says_it_once`,
-`a_power_cut_keeps_an_unreadable_record_muted`.
+`a_power_cut_keeps_an_unreadable_record_muted`,
+`the_buttons_sleep_ends_at_a_power_cut_and_says_so_once_end_to_end`.
 
 **The app's `mic.set` clears a sleep or the software mute** (#9036, the
 first builder's 09:20): `{"muted": false}` from the app, through lamp-cloud,
 asks the voice's say socket `{"skill":"app","listen":true}`, answered
-`lifted` once asked (`say::APP_SKILL`, `ControlMutes::ask_clear`); the hand
+`lifted` once asked (`say::APP_SKILL`, `ControlMutes::ask_clear`), only from
+a peer in `lamp-cloud.service`'s cgroup (`say::Caller::Cloud`; any other caller
+is refused "skill app is asked by lamp-cloud only"); the hand
 controls' next poll asks the wake a tap asks, of any software mute, saved
 before the latch opens. It never opens the privacy switch, which no software
-clear touches, and the app still can't mute. Test:
-`the_apps_mic_set_clears_a_mute_and_a_sleep`.
+clear touches, and the app still can't mute. Journal: "the app's mic.set clears the software mute". Tests:
+`the_apps_mic_set_clears_a_mute_and_a_sleep`, `the_apps_mic_set_wakes_the_buttons_sleep_end_to_end`.
 
 **A clean stop ends the guard's mute** (#4332). On lamp-0c89 on 29 Oct at
 15:22 the app's Restart stopped a voice muted by the guard cleanly, and the
@@ -1980,7 +1990,7 @@ Correct polarity from those traces first. Then use the five operator sequences:
 | 1. During an audible answer, press/release the primary button once; repeat rapidly. | First release cuts the old answer locally; repeated delivery never restores it. No tap unmutes or starts an answer. |
 | 2. Tap while waiting for an answer, then while listening/idle. | Pending/late output is abandoned. Idle Stop produces no spoken acknowledgement or new turn. |
 | 3. Hold at least 2 seconds, release, then restart Voice after the mute save succeeds. | No action before release; capture closes and remains closed after restart using the same record. |
-| 4. While software-muted, close/open the slide, then make a fresh second hold; also check a fresh clear with the slide closed. | Slide opening alone never clears mute. Explicit clear cannot open capture through a closed slide; reopening requires the normal fresh privacy/startup path. |
+| 4. While asleep, close/open the slide, then press the button; also press with the slide closed. | The press with the slide closed wakes nothing; reopening capture requires the normal fresh privacy/startup path. With the slide open, the press wakes it. |
 | 5. Pat each head pad, and repeat while muted. | Advisory `hand_pat_observed` only: no Stop, speech, mic opening or clear. |
 
 These are First's future physical checks, not Fourth's results. The leading

@@ -33,8 +33,9 @@ pub const DIR: &str = "/var/lib/lampOS/voice/tts-cache";
 /// owner's current lines (#4883, [`TtsCache::make_room`]). Only the lamp's
 /// own fixed lines come here: [`WARM`] and the fixed lines in the owner's
 /// language (#4473 (c), 45 since #5999's skill lines), with room for a change
-/// of voice or language and the lines asked since.
-pub const MOST_FILES: usize = 64;
+/// of voice or language and the lines asked since (72 since #9036 warms the
+/// replug's line too).
+pub const MOST_FILES: usize = 72;
 /// The longest line kept: 20 s at the speaker's rate.
 pub const MOST_FRAMES: u32 = SOUND_RATE * 20;
 /// The longest one rendering of a short line may take: a line of up to
@@ -66,13 +67,11 @@ pub const MOST_PIECE_CHARS: usize = (MOST_FRAMES / SOUND_RATE) as usize * RENDER
 /// kept: the safe shutdown's line, one source with the shutdown, then the
 /// hold's sleep line (#3748), read by the coordinator with [`TtsCache::kept`],
 /// then the factory reset's line (#5929), said as the reset button is let go,
-/// then the button's mute line (#9036), said as a 2 to 5 s hold mutes, then
-/// the line a replug that ended a sleep or a mute says (#9036).
+/// then the line a replug that ended a sleep says (#9036).
 pub const WARM: &[&str] = &[
     lamp_msgs::GOING_TO_SLEEP,
     lamp_msgs::SLEEP_LINE,
     lamp_msgs::RESET_STARTING,
-    lamp_msgs::MUTE_LINE,
     lamp_msgs::BACK_LINE,
 ];
 /// How soon an unrendered warm line is first tried again (offline at
@@ -781,13 +780,6 @@ impl TtsCache {
     pub fn sleep_line(&self) -> Option<Vec<i16>> {
         self.owners_kept(lamp_msgs::SLEEP_LINE)
             .or_else(|| self.kept(lamp_msgs::SLEEP_LINE))
-    }
-
-    /// The button's mute line (`lamp_msgs::MUTE_LINE`, #9036) if kept: the
-    /// owner's words when kept, else the English. Never rendered here.
-    pub fn mute_line(&self) -> Option<Vec<i16>> {
-        self.owners_kept(lamp_msgs::MUTE_LINE)
-            .or_else(|| self.kept(lamp_msgs::MUTE_LINE))
     }
 
     /// The replug's line (`lamp_msgs::BACK_LINE`, #9036) if kept: the
@@ -1566,29 +1558,22 @@ mod tests {
                 lamp_msgs::GOING_TO_SLEEP,
                 lamp_msgs::SLEEP_LINE,
                 lamp_msgs::RESET_STARTING,
-                lamp_msgs::MUTE_LINE,
                 lamp_msgs::BACK_LINE
             ]
         );
         let dir = scratch("warm");
         let (cache, calls) = counted(&dir, "Rachel");
         assert_eq!(cache.kept(lamp_msgs::SLEEP_LINE), None);
-        assert_eq!(cache.mute_line(), None);
         cache.warm(WARM).unwrap();
         cache.warm(WARM).unwrap();
-        assert_eq!(calls.load(Ordering::SeqCst), 5);
-        // The button's mute line (#9036) is kept as the sleep line is.
-        assert_eq!(
-            cache.mute_line(),
-            Some(vec![lamp_msgs::MUTE_LINE.len() as i16; 2_400])
-        );
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
         assert!(cache.path(lamp_msgs::GOING_TO_SLEEP).is_file());
         assert_eq!(
             cache.kept(lamp_msgs::SLEEP_LINE),
             Some(vec![lamp_msgs::SLEEP_LINE.len() as i16; 2_400])
         );
         assert_eq!(cache.back_line(), Some(vec![lamp_msgs::BACK_LINE.len() as i16; 2_400]));
-        assert_eq!(calls.load(Ordering::SeqCst), 5, "kept never renders");
+        assert_eq!(calls.load(Ordering::SeqCst), 4, "kept never renders");
     }
 
     /// #4473 (c): English warms exactly [`WARM`] and has no line of the
