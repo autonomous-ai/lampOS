@@ -511,6 +511,12 @@ one (the night cap's lift at 06:00, by removal or expiry) gives the Speaker
 back the level the cap lowered at entry, but only while the mixer still
 reads what the cap wrote: any volume change in the night, the app slider,
 up, down, mute or unmute, stands, and a muted Speaker stays muted (#5753).
+A change the cap holds at its ceiling is not the person's level (#9048): a
+"louder" or the slider at the top is kept, and given back at the lift, as
+what the person asked (one step up, or the slider's share of the whole
+range), and an unmute back to the ceiling keeps nothing and still gives back
+the level from before. Before this, such a change kept 35 as the person's
+volume, so the lamp stayed at 35 by day.
 That level is kept in Actions' caps store, so an Actions restart or a
 reboot during the night still gives it back at the lift (#6479).
 
