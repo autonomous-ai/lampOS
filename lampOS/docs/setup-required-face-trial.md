@@ -26,7 +26,10 @@ operator consent record, not an additional product script. A name is optional.
 Real faces, templates, person IDs, raw traces and individual scores stay local.
 Only aggregate results and redacted failure descriptions go on GitHub.
 
-The same authorized build must run Eyes, Cloud and Voice. Eyes and Voice need the exact existing
+Use the explicitly reviewed, pinned set of Eyes, Cloud and Voice binaries. The
+30 November P1-b trial correction changes Voice only; First's approved Eyes and
+Cloud pins stay fixed. Record each binary's source and SHA256 separately rather
+than attributing a mixed bundle to one build. Eyes and Voice need the exact existing
 `LAMP_ONBOARDING_WALK_V2=on`; Voice also needs `LAMP_ONBOARDING=on`, its installed
 onboarding skill and its normal private progress path. Eyes uses its existing
 `--recogniser`, `--people`, `--who-socket` and `--known-file` arguments. Voice's
@@ -65,6 +68,10 @@ playback timestamps where available, and these checkpoints:
 3. Notice, closer and the one combined turn sentence finish wholly before their
    respective anchors count. Closer is at most once per attempt. Slow progress
    may get the approved patience line; it cannot become success by timeout.
+   Fully delivered playback with a gap counts as whole. A cut cue stays
+   incomplete and offers the approved fault line once after current permission
+   and the three-second quiet gate allow speech. "Hey Lamp, try again" starts
+   a fresh attempt after cancellation; it does not replay the old cue.
 4. Face learning keeps 8–10 anchors and three fresh verification observations.
    The success line follows a durable gallery receipt; `who_you_are` ends only
    when that line finishes wholly. Two faces, native faces below 48 eye pixels,
@@ -113,6 +120,11 @@ fresh frame; last required verification capture to durable receipt; durable
 receipt to success playback; and success playback to committed public step.
 Keep the per-stage durations alongside total elapsed time. A queued command,
 host replay duration or generated trace cannot be reported as physical readiness.
+For an interrupted face cue, record cut receipt, renewed speech eligibility,
+fault-line offer and actual audible onset separately. The generated test's
+four-second cut-to-offer target includes three seconds of quiet on the host clock;
+speech, privacy closure and unavailable output can defer eligibility. Measure
+audible recovery on the lamp; do not report the host test as acoustic latency.
 
 The interaction loop submits bounded local work. Face RPC timeout is 500 ms;
 ring hold acknowledgement has a one-second hard wait; long-make activation

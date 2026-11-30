@@ -216,6 +216,13 @@ impl Flow {
         self.fault_words.as_deref().unwrap_or(FAULT)
     }
 
+    fn require_retry(&mut self) {
+        if !self.retryable {
+            self.fault_said = false;
+        }
+        self.retryable = true;
+    }
+
     pub(super) fn forget_target(&self) -> Option<([u8; 32], Option<BootId>)> {
         self.shared.as_ref()?.try_lock().ok()?.forget_target()
     }
@@ -314,7 +321,9 @@ impl Onboarding {
             self.face_flow.restart_pending = false;
         }
         if self.face_flow.fence_pending {
-            self.face_flow.retryable |= driver.requires_explicit_retry();
+            if driver.requires_explicit_retry() {
+                self.face_flow.require_retry();
+            }
             driver.fence(now_us);
             self.face_flow.fence_pending = false;
         }
@@ -322,7 +331,7 @@ impl Onboarding {
             match output.intent {
                 Intent::Stall(reason) => {
                     if reason == required_face::driver::Stall::IncompletePlayback {
-                        self.face_flow.retryable = true;
+                        self.face_flow.require_retry();
                     }
                     self.records
                         .push(json!({"kind":"onboarding_face_incomplete",
@@ -484,7 +493,7 @@ impl Onboarding {
             return None;
         }
         let Some(output) = self.face_flow.pending.as_ref() else {
-            if self.face_flow.failed && !self.face_flow.fault_said {
+            if (self.face_flow.failed || self.face_flow.retryable) && !self.face_flow.fault_said {
                 self.face_flow.fault_said = true;
                 return super::said_as_is(self.face_flow.fault_words());
             }
@@ -583,16 +592,17 @@ impl Onboarding {
         self.face_flow.finished = None;
         self.face_flow.playing = None;
         let playback = match delivery {
-            Delivery::Whole => required_face::Playback::Whole,
+            // Gapped playback resumed and delivered every word.
+            Delivery::Whole | Delivery::Gapped => required_face::Playback::Whole,
             Delivery::Unsaid => required_face::Playback::Unsaid,
-            Delivery::Cut | Delivery::Gapped => required_face::Playback::Cut,
+            Delivery::Cut => required_face::Playback::Cut,
         };
         if !self.face_flow.eligible || driver.playback_finished(token, playback, now_us).is_err() {
             return;
         }
         self.face_flow.pending = None;
         if let Intent::Success { receipt } = intent {
-            if delivery == Delivery::Whole {
+            if playback == required_face::Playback::Whole {
                 let Some((target, Some(kept))) = driver.forget_target() else {
                     return;
                 };
@@ -621,10 +631,9 @@ impl Onboarding {
         {
             return false;
         }
-        let words = words
-            .trim()
-            .trim_end_matches(['.', '!'])
-            .to_ascii_lowercase();
+        let Some(words) = super::walk_v2::command_words(words) else {
+            return false;
+        };
         if !matches!(words.as_str(), "try again" | "let's try again" | "retry") {
             return false;
         }
@@ -649,10 +658,12 @@ impl Onboarding {
     pub(super) fn fence_required_face(&mut self, now_us: u64) {
         self.face_flow.clear_presentation();
         self.face_flow.fence_pending = true;
-        if let Some(shared) = self.face_flow.shared.as_ref()
+        if let Some(shared) = self.face_flow.shared.clone()
             && let Ok(mut driver) = shared.try_lock()
         {
-            self.face_flow.retryable |= driver.requires_explicit_retry();
+            if driver.requires_explicit_retry() {
+                self.face_flow.require_retry();
+            }
             driver.fence(now_us);
             self.face_flow.residual_light_hold |= driver.needs_light_hold();
             self.face_flow.fence_pending = false;
@@ -1150,21 +1161,174 @@ pub(super) mod tests {
         }
         assert_eq!(f.reserves(), 1);
         assert!(f.walk.as_ref().unwrap().face_flow.retryable);
-        assert!(
-            f.walk
-                .as_mut()
-                .unwrap()
-                .required_face_line(true, f.now)
-                .is_none()
+        assert_eq!(
+            f.walk.as_mut().unwrap().required_face_line(true, f.now),
+            super::super::said_as_is(FAULT)
         );
         assert!(
             f.walk
                 .as_mut()
                 .unwrap()
-                .required_face_retry_heard("try again", f.now)
+                .required_face_retry_heard("Hey Lamp, try again.", f.now)
         );
         f.wait(Intent::Notice);
         assert_eq!(f.reserves(), 2);
+    }
+
+    #[test]
+    fn cut_cues_offer_one_recovery_line_within_four_seconds_and_retry_fresh() {
+        for cut in [Intent::Closer, Intent::Turn] {
+            let mut f = Fixture::new();
+            for attempt in 1..=2 {
+                f.wait(Intent::Notice);
+                f.speak(Delivery::Whole);
+                f.wait(Intent::Closer);
+                if cut == Intent::Turn {
+                    f.speak(Delivery::Whole);
+                    f.wait(Intent::Turn);
+                }
+                let cut_at = f.now + 1;
+                let host_start = Instant::now();
+                f.speak(Delivery::Cut);
+                let line = loop {
+                    // The worker does real I/O. Advancing 100 simulated ms per
+                    // 1 ms yield can expire its deadlines before it can run.
+                    f.now = cut_at + u64::try_from(host_start.elapsed().as_micros()).unwrap();
+                    let walk = f.walk.as_mut().unwrap();
+                    walk.drain_storage_for_test(f.now);
+                    walk.poll_required_face(f.now, true, true);
+                    walk.drain_storage_for_test(f.now);
+                    let quiet_us = f.now.saturating_sub(cut_at);
+                    let line = walk.tick(f.now, quiet_us, true, false, None, true);
+                    if quiet_us < super::super::START_QUIET_US {
+                        assert!(line.is_none(), "recovery must wait for the quiet gate");
+                    }
+                    if let Some(line) = line {
+                        assert!(
+                            host_start.elapsed() <= Duration::from_secs(4),
+                            "late recovery after cut {cut:?}"
+                        );
+                        break line;
+                    }
+                    assert!(
+                        host_start.elapsed() < Duration::from_secs(4),
+                        "silent after cut {cut:?}: retryable={} said={} eligible={} pending={:?} storage_idle={}",
+                        walk.face_flow.retryable,
+                        walk.face_flow.fault_said,
+                        walk.face_flow.eligible,
+                        walk.face_flow.pending.as_ref().map(|o| o.intent),
+                        walk.storage_idle()
+                    );
+                    std::thread::park_timeout(Duration::from_millis(1));
+                };
+                assert_eq!(Some(line), super::super::said_as_is(FAULT));
+                eprintln!(
+                    "cut-recovery {cut:?} attempt={attempt} clock_us={} host_us={}",
+                    f.now - cut_at,
+                    host_start.elapsed().as_micros()
+                );
+                assert_eq!(f.reserves(), attempt);
+                assert!(f.walk.as_ref().unwrap().face_light_hold());
+                assert!(!f.walk.as_ref().unwrap().required_face_complete);
+                assert!(
+                    f.walk
+                        .as_mut()
+                        .unwrap()
+                        .required_face_line(true, f.now)
+                        .is_none()
+                );
+                f.walk
+                    .as_mut()
+                    .unwrap()
+                    .heard("Hey Lamp, try again.", f.now);
+                f.wait(Intent::Notice);
+                assert_eq!(f.reserves(), attempt + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn complete_gapped_face_cues_and_success_finish_the_same_attempt() {
+        let mut f = Fixture::new();
+        for intent in [Intent::Notice, Intent::Closer, Intent::Turn] {
+            f.wait(intent);
+            f.speak(Delivery::Gapped);
+        }
+        f.wait(Intent::Success { receipt: boot(9) });
+        f.speak(Delivery::Gapped);
+        f.walk.as_mut().unwrap().drain_storage_for_test(f.now);
+        assert_eq!(
+            f.walk.as_ref().unwrap().committed.steps[Step::WhoYouAre.name()].outcome,
+            Outcome::Done
+        );
+        assert_eq!(f.reserves(), 1);
+    }
+
+    #[test]
+    fn fenced_cue_recovery_waits_for_permission_ring_and_speech_eligibility() {
+        for contended in [false, true] {
+            let mut f = Fixture::new();
+            f.wait(Intent::Notice);
+            f.speak(Delivery::Whole);
+            f.wait(Intent::Closer);
+            let shared = f.shared.as_ref().unwrap().clone();
+            let guard = contended.then(|| shared.lock().unwrap());
+            f.walk.as_mut().unwrap().fence_required_face(f.now);
+            drop(guard);
+            for (permitted, light) in [(false, true), (true, false)] {
+                f.tick(permitted, light);
+                assert!(
+                    f.walk
+                        .as_mut()
+                        .unwrap()
+                        .required_face_line(true, f.now)
+                        .is_none()
+                );
+                assert!(f.walk.as_ref().unwrap().face_light_hold());
+            }
+            f.tick(true, true);
+            let walk = f.walk.as_mut().unwrap();
+            assert!(walk.required_face_line(false, f.now).is_none());
+            assert_eq!(
+                walk.required_face_line(true, f.now),
+                super::super::said_as_is(FAULT)
+            );
+            assert!(walk.required_face_line(true, f.now).is_none());
+            assert!(!walk.required_face_complete);
+            assert_eq!(f.reserves(), 1);
+        }
+    }
+
+    #[test]
+    fn face_retry_accepts_only_bounded_complete_commands_while_v2_is_incomplete() {
+        for words in [
+            "try again",
+            "Hey Lamp, try again.",
+            "please retry",
+            "Hey Lamp, let's try again!",
+            "Hey Lamp, let’s try again please.",
+        ] {
+            let mut f = Fixture::new();
+            let walk = f.walk.as_mut().unwrap();
+            assert!(!walk.required_face_retry_heard(words, f.now));
+            walk.face_flow.failed = true;
+            assert!(walk.required_face_retry_heard(words, f.now), "{words}");
+        }
+        let mut f = Fixture::new();
+        let walk = f.walk.as_mut().unwrap();
+        walk.face_flow.failed = true;
+        for words in [
+            "why should I try again",
+            "do not retry",
+            "retry later",
+            "Hey Lamp, try again and skip this",
+            "try\0 again",
+            &" ".repeat(257),
+        ] {
+            assert!(!walk.required_face_retry_heard(words, f.now), "{words:?}");
+        }
+        walk.walk_v2 = false;
+        assert!(!walk.required_face_retry_heard("Hey Lamp, retry", f.now));
     }
 
     #[test]
@@ -1320,12 +1484,9 @@ pub(super) mod tests {
             std::thread::park_timeout(Duration::from_millis(1));
         }
         assert_eq!(f.reserves(), 1);
-        assert!(
-            f.walk
-                .as_mut()
-                .unwrap()
-                .required_face_line(true, f.now)
-                .is_none()
+        assert_eq!(
+            f.walk.as_mut().unwrap().required_face_line(true, f.now),
+            super::super::said_as_is(FAULT)
         );
     }
 
