@@ -315,6 +315,8 @@ both_engines!(
     a_session_not_full_is_never_rotated_while_idle,
     a_full_session_is_never_rotated_under_a_run_in_flight,
     a_failed_idle_rotation_is_tried_again_at_a_later_idle_look,
+    a_refused_rotation_reset_sends_the_turn_as_before,
+    a_refused_idle_rotation_is_not_tried_again,
     a_turn_is_rotated_once_though_the_size_still_reads_full,
 );
 
@@ -2151,4 +2153,43 @@ fn a_turn_is_rotated_once_though_the_size_still_reads_full(engine: Engine) {
     let state = lamp.fake.state();
     assert_eq!(state.resets, 1, "rotated once, not again for the same turn");
     assert_eq!(state.log, ["reset-start", "reset", "send"]);
+}
+
+/// #9121 read: a gateway that refuses the rotation's reset (not busy, not
+/// timed out; e.g. a build that doesn't take `sessions.reset`) never fails
+/// the turn: it is sent into the kept session as it is, as before the
+/// reset ran off the pump.
+fn a_refused_rotation_reset_sends_the_turn_as_before(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::Refused("INVALID_REQUEST: unknown method".into()); 10];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset-failed", "send"]
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+}
+
+/// An idle rotation the gateway refused is not tried again at every idle
+/// look: no reset loop against a gateway that won't do it.
+fn a_refused_idle_rotation_is_not_tried_again(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::Refused("INVALID_REQUEST: unknown method".into()); 10];
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("tried while idle", || {
+        lamp.fake.state().reset_starts.len() == 1
+    });
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert_eq!(lamp.fake.state().reset_starts.len(), 1, "tried again");
 }

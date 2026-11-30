@@ -544,6 +544,10 @@ struct Inner {
     resetting_since: Option<Instant>,
     /// No turn is handed over before this ([`BUSY_RETRY`]).
     retry_at: Option<Instant>,
+    /// The gateway refused an idle rotation's reset (not busy, not timed
+    /// out): no idle look tries it again until a reset answers; the
+    /// turn-start check still rotates or sends as it is.
+    idle_rotation_refused: bool,
 }
 
 impl Inner {
@@ -1429,6 +1433,7 @@ impl Direct {
             if inner.waiting()
                 || inner.runs.iter().any(|run| run.end.is_none())
                 || inner.resetting_since.is_some()
+                || inner.idle_rotation_refused
                 || paused
             {
                 return;
@@ -1459,12 +1464,31 @@ impl Direct {
             inner.told_getting_ready = false;
         }
         let mut failed = None;
-        if result.is_ok()
-            && let Some(run) = inner.find_mut(agent)
-        {
-            run.rotated = true;
+        if result.is_ok() {
+            inner.idle_rotation_refused = false;
+            if let Some(run) = inner.find_mut(agent) {
+                run.rotated = true;
+            }
         }
         if let Err(error) = result {
+            if !matches!(
+                error,
+                Error::NotReady(_) | Error::Lost(_) | Error::Busy(_) | Error::TimedOut
+            ) {
+                // Refused (a gateway that won't take the reset): as before
+                // the reset ran off the pump, the turn goes into the kept
+                // session as it is, never failed for a rotation the
+                // gateway won't do; an idle one is not tried again.
+                if let Some(run) = inner.find_mut(agent) {
+                    run.rotated = true;
+                }
+                if agent.is_empty() {
+                    inner.idle_rotation_refused = true;
+                }
+                drop(inner);
+                self.changed.notify_all();
+                return;
+            }
             inner.retry_at = Some(Instant::now() + BUSY_RETRY);
             if matches!(error, Error::NotReady(_) | Error::Lost(_)) {
                 // The gateway not up: the turn waits for it as a send's
