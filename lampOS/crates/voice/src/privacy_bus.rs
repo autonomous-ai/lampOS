@@ -2796,7 +2796,10 @@ pub(crate) mod tests {
         started_us: u64,
         events: Vec<(u64, WorkerEvent)>,
         receive_errors: Vec<String>,
+        /// Whether `run` had not returned before the fixture sent its Stop.
         running_at_end: bool,
+        /// Separate from the real worker: its enclosing test thread may be held.
+        thread_running_at_end: bool,
         ended: Option<Result<(), String>>,
         /// Each `voice/privacy` lease the worker published: its stamp's
         /// time, whether it permitted capture, and its physical level.
@@ -2865,7 +2868,9 @@ pub(crate) mod tests {
 
         fn said(&self) -> String {
             format!(
-                "ended {:?}, receive errors {:?}, refused send {:?}, queue full {}, held up {} us (Controls) and {} us (worker), events {:?}",
+                "worker running {}, thread running {}, ended {:?}, receive errors {:?}, refused send {:?}, queue full {}, held up {} us (Controls) and {} us (worker), events {:?}",
+                self.running_at_end,
+                self.thread_running_at_end,
                 self.ended,
                 self.receive_errors,
                 self.refused_send,
@@ -2899,6 +2904,8 @@ pub(crate) mod tests {
     struct WorkerTakes {
         setup: Duration,
         after_ready: Duration,
+        /// Keep the enclosing thread alive after `run` returns, until sampled.
+        hold_after_return: bool,
     }
 
     /// The real privacy worker, [`run`], on a real Bus, with `ride`, the
@@ -3050,25 +3057,48 @@ pub(crate) mod tests {
         let started = lamp_ipc::monotonic_us();
         let (mut controller, boot) = controller(started, Permission::Allowed, Permission::Denied);
         let bus_root = root.0.clone();
+        let (worker_returned, returned) = std::sync::mpsc::sync_channel(1);
+        let (release_exit, exit_released) = std::sync::mpsc::sync_channel(1);
         let worker = thread::spawn(move || {
             SETUP_TAKES.with(|setup| setup.set(takes.setup));
             STALL_AFTER_READY.with(|stall| stall.set(takes.after_ready));
             let ended =
                 run(child, boot, &bus_root, Route::Slide, ride).map_err(|error| error.to_string());
-            (ended, worker_held_us())
+            let held_us = worker_held_us();
+            let _ = worker_returned.send(());
+            if takes.hold_after_return {
+                // The fixture releases this after observing completion. Dropping
+                // its sender also releases an enclosing thread during unwinding.
+                let _ = exit_released.recv();
+            }
+            (ended, held_us)
         });
         let mut ridden = Ridden {
             started_us: started,
             ..Ridden::default()
         };
+        let closed_control = |error: &io::Error| {
+            matches!(
+                error.kind(),
+                io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionRefused
+                    | io::ErrorKind::NotConnected
+                    | io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::NotFound
+            )
+        };
         let take = |voice: &mut WorkerChannels, lease: &mut Subscriber, ridden: &mut Ridden| {
+            let mut closed = false;
             // A refused datagram is consumed: read on past it (a bounded
             // number of times), so an event behind it is still seen.
             for _ in 0..256 {
                 match voice.control.receive::<WorkerEvent>() {
                     Ok(Some(event)) => ridden.events.push((lamp_ipc::monotonic_us(), event)),
                     Ok(None) => break,
-                    Err(error) => ridden.receive_errors.push(error.to_string()),
+                    Err(error) => {
+                        closed |= closed_control(&error);
+                        ridden.receive_errors.push(error.to_string());
+                    }
                 }
             }
             while let Ok(Some(message)) = lease.recv(Duration::ZERO) {
@@ -3077,6 +3107,7 @@ pub(crate) mod tests {
                     .leases
                     .push((value.stamp.at_us, value.permitted, value.physical_muted));
             }
+            closed
         };
         let (mut sequence, mut read) = (0, (started, 0));
         let mut phase = (1, started);
@@ -3087,32 +3118,54 @@ pub(crate) mod tests {
         // [`crate::coordinator::AUTHORITY_RENEW_US`], not every 5 ms pass,
         // so the ride drives the worker as the coordinator does (#8466).
         let mut authorised: Option<u64> = None;
+        let mut worker_ended = false;
         loop {
-            take(&mut voice, &mut lease, &mut ridden);
+            let closed = take(&mut voice, &mut lease, &mut ridden);
             let now = lamp_ipc::monotonic_us();
             // Held up since the last state stamped, at Controls' 5 ms pace.
             ridden.controls_held_us = ridden.controls_held_us.max(now.saturating_sub(paced));
+            if returned.try_recv().is_ok() {
+                worker_ended = true;
+                break;
+            }
+            if closed {
+                // On macOS a receive can consume the peer's one reset; a
+                // later send then has no destination. Observe that close at
+                // either operation, still requiring the real return signal.
+                worker_ended = returned
+                    .recv_timeout(Duration::from_micros(PHASE_MOST_US))
+                    .is_ok();
+                break;
+            }
             if worker.is_finished() || now.saturating_sub(phase.1) >= PHASE_MOST_US {
                 break;
             }
-            let muted = match phase.0 {
-                1 if ridden.granted_before_lapse() => {
-                    phase = (2, now);
-                    ridden.lapsed_us = Some(now);
-                    None
-                }
-                1 => Some(false),
-                2 if lapse_done(&ridden, now) => match after {
-                    Some(muted) => {
-                        phase = (3, now);
-                        ridden.back_us = Some(now);
-                        Some(muted)
+            let muted = if ridden.fault().is_some() {
+                // A terminal fault is not yet the return. Keep renewing the
+                // controller and publishing the lapse until the completion
+                // signal, so a lost authority cannot end a still-running worker
+                // and make the expiry assertion pass for the wrong reason.
+                lapse_level
+            } else {
+                match phase.0 {
+                    1 if ridden.granted_before_lapse() => {
+                        phase = (2, now);
+                        ridden.lapsed_us = Some(now);
+                        None
                     }
-                    None => break,
-                },
-                2 => lapse_level,
-                _ if done(&ridden, now) => break,
-                _ => after,
+                    1 => Some(false),
+                    2 if lapse_done(&ridden, now) => match after {
+                        Some(muted) => {
+                            phase = (3, now);
+                            ridden.back_us = Some(now);
+                            Some(muted)
+                        }
+                        None => break,
+                    },
+                    2 => lapse_level,
+                    _ if done(&ridden, now) => break,
+                    _ => after,
+                }
             };
             sequence += 1;
             // No authority before the worker's Ready, as the voice sends none
@@ -3132,17 +3185,13 @@ pub(crate) mod tests {
                     Ok(()) => {}
                     // The worker closed its end as it ended, its thread not
                     // yet seen finished: as the voice reads such a refusal.
-                    Err(error)
-                        if matches!(
-                            error.kind(),
-                            io::ErrorKind::ConnectionReset
-                                | io::ErrorKind::ConnectionRefused
-                                | io::ErrorKind::NotConnected
-                                | io::ErrorKind::BrokenPipe
-                                | io::ErrorKind::NotFound
-                        ) =>
-                    {
+                    Err(error) if closed_control(&error) => {
                         ridden.refused_send = Some(error.to_string());
+                        // Its control socket is already closed, so no authority
+                        // can be renewed. Still require `run` itself to return.
+                        worker_ended = returned
+                            .recv_timeout(Duration::from_micros(PHASE_MOST_US))
+                            .is_ok();
                         break;
                     }
                     // The worker held up past its control queue (about 118
@@ -3189,7 +3238,11 @@ pub(crate) mod tests {
             // Controls' own pace, not a wait for the worker.
             thread::sleep(Duration::from_millis(5));
         }
-        ridden.running_at_end = ridden.refused_send.is_none() && !worker.is_finished();
+        // Only the real return before cleanup proves it ended. In particular,
+        // the Stop below must not make a missing completion count as success.
+        ridden.running_at_end = !(worker_ended || returned.try_recv().is_ok());
+        ridden.thread_running_at_end = !worker.is_finished();
+        let _ = release_exit.send(());
         let _ = voice.control.send(Control::Stop);
         let (ended, worker_held_us) = worker.join().unwrap();
         ridden.ended = Some(ended);
@@ -3307,6 +3360,30 @@ pub(crate) mod tests {
             None,
             |_, _| true,
         );
+        assert_stale_readings_ended_the_real_worker(&ridden);
+    }
+
+    /// #9167: delay the enclosing thread's exit until after the observation,
+    /// rather than relying on the host to expose the gap after `run` returns.
+    #[test]
+    fn a_returned_privacy_worker_is_ended_while_its_test_thread_is_held() {
+        let ridden = ride_attempts(
+            WorkerTakes {
+                hold_after_return: true,
+                ..WorkerTakes::default()
+            },
+            true,
+            false,
+            None,
+            |ridden, _| ridden.fault().is_some(),
+            None,
+            |_, _| true,
+        );
+        assert_stale_readings_ended_the_real_worker(&ridden);
+        assert!(ridden.thread_running_at_end, "{}", ridden.said());
+    }
+
+    fn assert_stale_readings_ended_the_real_worker(ridden: &Ridden) {
         let unavailable = ridden.unavailable();
         assert_eq!(unavailable.len(), 1, "{}", ridden.said());
         let (at, code) = ridden
@@ -3319,7 +3396,7 @@ pub(crate) mod tests {
             "ended {} ms into the ride",
             at.saturating_sub(since) / 1_000
         );
-        assert!(!ridden.running_at_end);
+        assert!(!ridden.running_at_end, "{}", ridden.said());
         assert_eq!(ridden.ended, Some(Ok(())));
     }
 
