@@ -7116,9 +7116,10 @@ fn conversation_with_gate_inner(
         None
     };
     let mut sighed_for: Option<u64> = None;
-    // A replug ended a sleep or a mute at this start (#9036): the first
-    // conversation says "I'm back and listening." once, from the speech
-    // cache, where a wake says its "hm?"; not kept yet, nothing.
+    // A replug ended a sleep at this start (#9036): the first conversation
+    // says "I'm back and listening." once, from the speech cache, through the
+    // wake's cue path (its face on the ring with it), with or without the
+    // head's hum; not kept yet, nothing.
     let back_line = controls
         .as_mut()
         .is_some_and(HandControls::take_back_line)
@@ -7137,7 +7138,7 @@ fn conversation_with_gate_inner(
         .or_else(|| back_line.as_ref().map(|_| monotonic_us()))
         // Consume the marker even with no hum configured, but keep no cue
         // whose cancellation the outer conversation would otherwise record.
-        .filter(|_| head_cue.is_some())
+        .filter(|_| head_cue.is_some() || back_line.is_some())
         .map(|woken_us| (woken_us, monotonic_us()));
     // Woken by its name: a line begun in the wait after it needs no name
     // (migrate-P2). Kept here, so it ends with this conversation.
@@ -14858,7 +14859,9 @@ fn conversation_with_gate_inner(
         // the first thing this conversation says, once it is quiet and
         // listening is ready, within a second and a half of its start or not
         // at all. Not held to the tap's 30 s: the person asked for it.
-        if let (Some(sound), Some((woken_us, began_us))) = (head_cue.as_ref(), *waking) {
+        if let (Some(sound), Some((woken_us, began_us))) =
+            (wake_line.as_ref().or(head_cue.as_ref()), *waking)
+        {
             let at_us = monotonic_us();
             let decided = crate::head_cue::may_wake_hum(
                 &crate::head_cue::Now {
@@ -14907,10 +14910,7 @@ fn conversation_with_gate_inner(
                 let (now_state, _) = speaker_tone::commit_sound_turn(
                     owner,
                     reply,
-                    NoticeDelivery::sound(
-                        SpeechOrigin::WakeHum,
-                        wake_line.clone().unwrap_or_else(|| sound.clone()),
-                    ),
+                    NoticeDelivery::sound(SpeechOrigin::WakeHum, sound.clone()),
                     "head_wake_cue",
                     "the person woke the lamp: nothing heard, nothing sent to the provider",
                     0,

@@ -1326,7 +1326,9 @@ impl HandControls {
             return;
         };
         if !said {
-            eprintln!("lamp-voice: the button's hold: its sleep line is not kept yet, so it sleeps at once");
+            eprintln!(
+                "lamp-voice: the button's hold: its sleep line is not kept yet, so it sleeps at once"
+            );
         }
         self.owe_hold(now_us, began_us);
     }
@@ -1423,8 +1425,20 @@ impl HandControls {
         asked
     }
 
+    /// The replug's line goes unsaid: the switch was read closed first.
+    fn drop_back_line(&mut self) {
+        if std::mem::take(&mut self.back_after_cut) {
+            eprintln!(
+                "lamp-voice: the privacy switch is closed: the replug's \"I'm back and listening.\" is not said"
+            );
+        }
+    }
+
     /// The wait read the slide (migrate-P4, `LAMP_SLIDE_WAKES`).
     pub fn slide_said(&mut self, state: crate::privacy::PrivacyState) {
+        if state == crate::privacy::PrivacyState::Muted {
+            self.drop_back_line();
+        }
         if let Some(slide) = &mut self.slide_wake {
             slide.said(state);
         }
@@ -1704,6 +1718,16 @@ impl HandControls {
             match queued.input {
                 Input::State(state) => match self.receiver.observe(now_us, &state) {
                     Ok(effects) => {
+                        // A replug with the privacy switch closed did not
+                        // open listening: its line is not said later, at the
+                        // switch's opening (#9036).
+                        if state
+                            .privacy
+                            .as_ref()
+                            .is_some_and(|privacy| privacy.muted == Some(true))
+                        {
+                            self.drop_back_line();
+                        }
                         // The late sleep only once Controls' own state is
                         // in, so a button's hold released in the same gap
                         // is taken first and never refused behind the
@@ -1737,7 +1761,9 @@ impl HandControls {
                                     .take_if(|owed| owed.who == BY_BUTTON.0)
                                     .is_some())
                         {
-                            eprintln!("lamp-voice: a short press cancels the button's hold's sleep");
+                            eprintln!(
+                                "lamp-voice: a short press cancels the button's hold's sleep"
+                            );
                         }
                         if self.options.stop && effects.stop_requested {
                             observation.stop = true;
@@ -1770,7 +1796,9 @@ impl HandControls {
                                         self.dirty = true;
                                         observation.mute_changed = true;
                                         earlier(&mut observation.acquired_at_us, released_us);
-                                        eprintln!("lamp-voice: the button's hold puts the lamp to sleep");
+                                        eprintln!(
+                                            "lamp-voice: the button's hold puts the lamp to sleep"
+                                        );
                                     }
                                     Ok(false) => {}
                                     Err(_) => add(&self.shared.rejected, 1),

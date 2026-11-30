@@ -195,7 +195,10 @@ fn a_stale_hold_asks_no_sleep() {
     let release = pressed + HOLD;
     let publish = release + 500_000;
     rig.through(publish - STEP);
-    assert_eq!(rig.publish_hold(pressed, release, publish).sleep_asked, None);
+    assert_eq!(
+        rig.publish_hold(pressed, release, publish).sleep_asked,
+        None
+    );
 }
 
 /// #9036 (the reviewer's P3 on 5d7fc02d1c): a later press on a listening
@@ -253,7 +256,10 @@ fn a_press_on_a_muted_lamp_asks_its_own_wake_saved_before_it_opens() {
     assert!(first.stop_requested && first.wake_requested);
     let prepared = rig.receiver.prepare_clear(rig.now).unwrap();
     assert!(!prepared.record().muted);
-    assert!(rig.receiver.mute_record().muted, "muted until it is committed");
+    assert!(
+        rig.receiver.mute_record().muted,
+        "muted until it is committed"
+    );
     assert!(rig.receiver.prepare_clear(rig.now).is_err());
     prepared.record().save(&root.file()).unwrap();
     rig.receiver.commit_clear(prepared).unwrap();

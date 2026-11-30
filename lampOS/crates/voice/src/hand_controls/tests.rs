@@ -984,7 +984,10 @@ fn a_power_cut_ends_the_buttons_sleep_and_says_it_once() {
     assert!(muted.request_mute(START / 2));
     muted.save(&older.file()).unwrap();
     let (mut rebooted, _sender, _) = restart_as_restore(&older, "after-power-cut", 1_000);
-    assert!(!rebooted.muted() && !rebooted.take_back_line(), "ended, unsaid");
+    assert!(
+        !rebooted.muted() && !rebooted.take_back_line(),
+        "ended, unsaid"
+    );
 }
 
 /// #9036: a power cut ends a sleep too, and the lamp says it is back; a
@@ -2248,7 +2251,10 @@ fn a_tap_opens_the_buttons_mute_and_the_head_sleeps_only_with_the_durable_mute()
             .all(|(_, seen, allowed)| seen.muted && !seen.asleep && !allowed),
         "the head's hold asks no sleep of a muted lamp"
     );
-    assert!(seen.iter().any(|(_, seen, allowed)| !seen.muted && *allowed));
+    assert!(
+        seen.iter()
+            .any(|(_, seen, allowed)| !seen.muted && *allowed)
+    );
     assert_eq!(owner.shared.latch.load(Ordering::Acquire), LATCH_OPEN);
 
     // Head touch without `--controls-mute`: a hold is not a sleep, and
@@ -4317,7 +4323,7 @@ fn the_slide_leaves_a_mute_with_no_reason() {
     let mut record = MuteRecord::new(CLOCK).unwrap();
     assert!(record.request_mute(3_000_000));
     record.save(&directory.file()).unwrap();
-    let (mut owner, _sender) = from_record(head_options(Some(&directory)), record, 4_000_100);
+    let (owner, _sender) = from_record(head_options(Some(&directory)), record, 4_000_100);
     assert!(owner.muted() && !owner.asleep_by_choice());
     let mut owner = owner.with_test_slide_wakes();
     let at = 5_000_000;
@@ -4583,7 +4589,14 @@ fn a_short_press_with_the_privacy_switch_closed_opens_nothing() {
             .unwrap()
             .muted
     );
-    let next = heartbeats(&mut owner, &sender, next + 1, 5_150_000, 5_500_000, Some(press));
+    let next = heartbeats(
+        &mut owner,
+        &sender,
+        next + 1,
+        5_150_000,
+        5_500_000,
+        Some(press),
+    );
     let again = gesture(ControlIntent::Stop, 3, 5_550_000);
     let mut open = state(next, 5_550_000, Some(again));
     open.privacy = Some(switch(5_550_000, false));
@@ -4806,7 +4819,13 @@ fn asleep_by_the_button(
     let (mut owner, sender) = fixture(head_options(Some(directory)));
     owner.set_sleep_line(true);
     let mut button = TestButton::new(START);
-    press_through(&mut owner, &sender, button.run(START + 500_000, false), false, |_, _| {});
+    press_through(
+        &mut owner,
+        &sender,
+        button.run(START + 500_000, false),
+        false,
+        |_, _| {},
+    );
     let held = press_through(
         &mut owner,
         &sender,
@@ -4814,7 +4833,11 @@ fn asleep_by_the_button(
         false,
         |owner, _| owner.may_say_hold_line(),
     );
-    assert!(held.iter().all(|(_, seen, _)| !seen.muted && !seen.hold_line), "nothing while held");
+    assert!(
+        held.iter()
+            .all(|(_, seen, _)| !seen.muted && !seen.hold_line),
+        "nothing while held"
+    );
     // The coordinator, at each pass: says the line the last poll asked,
     // owing the sleep to it, and says it sounds for its 2.5 s.
     let line_at = std::cell::Cell::new(None::<u64>);
@@ -4834,7 +4857,10 @@ fn asleep_by_the_button(
             owner.may_say_hold_line();
         },
     );
-    assert!(released.iter().any(|(_, seen, _)| seen.hold_line), "the release asks the sleep line");
+    assert!(
+        released.iter().any(|(_, seen, _)| seen.hold_line),
+        "the release asks the sleep line"
+    );
     let asked_at = line_at.get().expect("said");
     let (slept_at, seen, _) = released
         .into_iter()
@@ -4861,8 +4887,18 @@ fn asleep_by_the_button(
 fn the_buttons_hold_sleeps_and_a_short_press_wakes_it_end_to_end() {
     let directory = Directory::new();
     let (mut owner, sender, mut button, from) = asleep_by_the_button(&directory);
-    let quiet = press_through(&mut owner, &sender, button.run(from + 500_000, false), true, |_, _| {});
-    assert!(quiet.iter().all(|(_, seen, allowed)| seen.asleep && !allowed));
+    let quiet = press_through(
+        &mut owner,
+        &sender,
+        button.run(from + 500_000, false),
+        true,
+        |_, _| {},
+    );
+    assert!(
+        quiet
+            .iter()
+            .all(|(_, seen, allowed)| seen.asleep && !allowed)
+    );
     let mut states = button.run(from + 650_000, true);
     states.extend(button.run(from + 1_200_000, false));
     let seen = press_through(&mut owner, &sender, states, true, |_, _| {});
@@ -4885,12 +4921,19 @@ fn the_buttons_hold_sleeps_and_a_short_press_wakes_it_end_to_end() {
 fn the_buttons_sleep_wakes_by_a_head_tap_end_to_end() {
     let directory = Directory::new();
     let (mut owner, sender, _button, from) = asleep_by_the_button(&directory);
-    let mut head = TestHead::new(CLOCK, from + 10_000);
+    // Controls' head recognizer from the lamp's start, as on the lamp: its
+    // states before the sleep are not the test's, only its time.
+    let mut head = TestHead::new(CLOCK, START);
+    let _ = head.run(from, false);
     feed(&mut owner, &sender, head.run(from + 500_000, false), true);
     let mut ticks = head.run(from + 700_000, true);
     ticks.extend(head.run(from + 1_200_000, false));
     let tapped = feed(&mut owner, &sender, ticks, true);
-    assert!(tapped.iter().any(|(_, seen, allowed)| *allowed && !seen.muted));
+    assert!(
+        tapped
+            .iter()
+            .any(|(_, seen, allowed)| *allowed && !seen.muted)
+    );
 }
 
 /// #9036 end to end: the button's sleep ends at a power cut, and the
@@ -4928,7 +4971,10 @@ fn a_press_with_the_slide_closed_opens_nothing_end_to_end() {
         })
         .collect();
     let seen = press_through(&mut owner, &sender, closed, true, |_, _| {});
-    assert!(seen.iter().all(|(_, seen, allowed)| seen.asleep && !allowed));
+    assert!(
+        seen.iter()
+            .all(|(_, seen, allowed)| seen.asleep && !allowed)
+    );
     assert!(
         MuteRecord::load(&directory.file(), CLOCK, from + 700_000)
             .unwrap()
@@ -4958,4 +5004,33 @@ fn the_apps_mic_set_wakes_the_buttons_sleep_end_to_end() {
             .unwrap()
             .muted
     );
+}
+
+/// #9036 (the reviewer-lead's P3): a replug with the privacy switch closed
+/// did not open listening, so its "I'm back and listening." is not said
+/// later, when the switch opens: dropped at the first closed reading, on
+/// Controls' state or in the muted wait.
+#[test]
+fn a_replug_with_the_switch_closed_never_says_it_is_back() {
+    for by_the_wait in [false, true] {
+        let directory = Directory::new();
+        let mut asleep = MuteRecord::new(CLOCK).unwrap();
+        assert!(asleep.request_sleep(START / 2));
+        asleep.save(&directory.file()).unwrap();
+        let (mut rebooted, sender, _) = restart_as_restore(&directory, "after-power-cut", 1_000);
+        assert!(!rebooted.muted());
+        if by_the_wait {
+            rebooted.slide_said(PrivacyState::Muted);
+        } else {
+            let mut closed = state(1, 1_000, None);
+            closed.stamp.clock_id = "after-power-cut".into();
+            let mut reading = switch(1_000, true);
+            reading.stamp.clock_id = "after-power-cut".into();
+            closed.privacy = Some(reading);
+            closed.check().unwrap();
+            send(&rebooted, &sender, Input::State(Box::new(closed)));
+            rebooted.poll_at(1_000).unwrap();
+        }
+        assert!(!rebooted.take_back_line(), "by the wait: {by_the_wait}");
+    }
 }

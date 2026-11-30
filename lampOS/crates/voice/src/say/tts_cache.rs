@@ -1572,7 +1572,10 @@ mod tests {
             cache.kept(lamp_msgs::SLEEP_LINE),
             Some(vec![lamp_msgs::SLEEP_LINE.len() as i16; 2_400])
         );
-        assert_eq!(cache.back_line(), Some(vec![lamp_msgs::BACK_LINE.len() as i16; 2_400]));
+        assert_eq!(
+            cache.back_line(),
+            Some(vec![lamp_msgs::BACK_LINE.len() as i16; 2_400])
+        );
         assert_eq!(calls.load(Ordering::SeqCst), 4, "kept never renders");
     }
 
