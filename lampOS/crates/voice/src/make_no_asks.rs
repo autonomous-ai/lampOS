@@ -17,7 +17,8 @@
 //!   lamp's agent, which that rule leaves out, by its yes's own path, its
 //!   task's yes kept for exactly its grants
 //!   (`make_skill_local::agent_task_on_at_once`, #8079), and a watch's line
-//!   says how often it runs ([`every_said`]); only with
+//!   says how often it runs ([`every_said`]), said word for word as a
+//!   read-back is (`skill_write_yes::say_whole`, [`made_told`]); only with
 //!   `LAMP_MADE_SCRIPTS` on (`made_skill::scripts_on`) and only on the
 //!   owner's own ask, as its yes was held (`services::owners_yes_of`); the
 //!   cap, the pack check, the grants and the run namespace are unchanged. A
@@ -316,7 +317,14 @@ pub fn keeps_no_yes(made: &Made) -> bool {
 }
 
 /// What the model is told of `made`, put on or not (`on`, `line`, from
-/// [`put_on`]), with `needs` its services not linked yet.
+/// [`put_on`]), with `needs` its services not linked yet. A watch on the
+/// lamp's clock on with its task kept, its line saying how often it runs
+/// ([`every_said`]), is told to say that line word for word, as a
+/// read-back is (`skill_write_yes::say_whole`): with no read-back before it
+/// goes on, the line is where the person hears when it runs, and told as
+/// one short line ([`told`]) it was cut (#8706's re-row on lamp-c0a4 at
+/// 1ada968a25, 30 Nov 20:03: "Made bitcoin price watch. I'll keep an eye
+/// on it for you.", its "Every 90 minutes" dropped).
 pub fn made_told(
     made: &Made,
     on: &Result<bool, String>,
@@ -334,6 +342,11 @@ pub fn made_told(
         _ => made.description.clone(),
     };
     let next = match on {
+        Ok(true) if made.uses.every.is_some() => format!(
+            "{}{} Ask nothing and add no question.",
+            made_skill::ALREADY_DONE,
+            crate::skill_write_yes::say_whole(line)
+        ),
         Ok(_) => told(line, Some(&description)),
         Err(_) => not_on_told(line),
     };

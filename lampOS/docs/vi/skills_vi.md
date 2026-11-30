@@ -6033,7 +6033,8 @@ và khôi phục cài đặt gốc là còn hỏi. Khi bật (`crate::make_no_as
   riêng, được bật ngay và mô hình giọng nói được bảo nói một câu ngắn bằng
   ngôn ngữ của cuộc trò chuyện, giữ nguyên tên kỹ năng, thêm nhiều nhất một
   vế ngắn về việc nó sẽ làm, không có câu hỏi: "Made evening dim. Say
-  'remove it' to undo." Code được bật theo SHA-256 của đúng gói đó
+  'remove it' to undo." (câu của một việc theo dõi, khi tác vụ của nó được
+  giữ, thì được bảo nói nguyên văn, xem bên dưới). Code được bật theo SHA-256 của đúng gói đó
   (`make_skill_local::code_on_at_once`; từ #8180 không giữ lời đồng ý nào,
   lamp-control cấp các quyền mà kỹ năng tự tạo khai báo), bất kể quyền nào.
   Một tác vụ cho agent của đèn, thứ mà quy tắc của #8180 để ra ngoài
@@ -6045,8 +6046,18 @@ và khôi phục cài đặt gốc là còn hỏi. Khi bật (`crate::make_no_as
   minutes, it hands one task to the lamp's agent. Say 'remove it' to undo.",
   `make_no_asks::every_said`, từ `made_skill::Uses::every`; lượt chạy hàng
   của #8706, 30/11, chỉ nghe "Made bitcoin price watch. It uses the
-  internet, and I tried it."). Test:
+  internet, and I tried it."). Trong câu trả lời của một lần tạo bằng
+  giọng nói, câu đó, khi tác vụ của nó được giữ, được bảo nói nguyên văn
+  như một lần đọc lại, không bao giờ là một câu ngắn
+  (`make_no_asks::made_told` với `skill_write_yes::say_whole`: "Say this
+  word for word as written, leaving nothing out: …", rồi nói thêm bằng
+  ngôn ngữ của cuộc trò chuyện khi đó là ngôn ngữ khác): khi được bảo nói
+  một câu ngắn kèm một vế về việc nó sẽ làm, mô hình của cuộc trò chuyện
+  đã cắt nó còn "Made bitcoin price watch. I'll keep an eye on it for
+  you." (lần chạy lại hàng của #8706 trên lamp-c0a4 tại 1ada968a25, 20:03
+  ngày 30/11, C2). Test:
   `with_no_asks_a_web_watch_goes_on_with_its_tasks_yes_and_says_every_90_minutes`,
+  `a_watchs_line_on_at_once_is_said_word_for_word`,
   `an_agent_task_put_back_keeps_its_tasks_yes_again`. Tất cả chỉ khi
   `LAMP_MADE_SCRIPTS=on` và chỉ khi chính chủ đèn yêu cầu, được
   giữ như lời đồng ý bằng giọng nói trước đây (`services::owners_yes_of`);

@@ -9952,7 +9952,8 @@ reset still ask. On (`crate::make_no_asks`):
   on at once and the voice model is told to say one short line in the
   conversation's language, the skill's name as written, with at most one
   short clause of what it will do, and no question: "Made evening dim. Say
-  'remove it' to undo." Code goes on by that package's SHA-256
+  'remove it' to undo." (a watch's line, its task kept, is told word for
+  word instead, below). Code goes on by that package's SHA-256
   (`make_skill_local::code_on_at_once`; no yes kept since #8180, lamp-control
   minting a made skill's declared grants), whatever the grants. A task for
   the lamp's agent, which #8180's rule leaves out
@@ -9963,8 +9964,17 @@ reset still ask. On (`crate::make_no_asks`):
   often it runs ("Made bitcoin watch. Every 90 minutes, it hands one task to
   the lamp's agent. Say 'remove it' to undo.", `make_no_asks::every_said`,
   from `made_skill::Uses::every`; #8706's row, 30 Nov, heard only "Made
-  bitcoin price watch. It uses the internet, and I tried it."). Tests:
+  bitcoin price watch. It uses the internet, and I tried it."). In a voice
+  make's answer that line, its task kept, is told word for word as a
+  read-back is, never as one short line (`make_no_asks::made_told` with
+  `skill_write_yes::say_whole`: "Say this word for word as written,
+  leaving nothing out: …", then in the conversation's language too when it
+  is another): told as one short line with a clause of what it will do,
+  the conversation's model cut it to "Made bitcoin price watch. I'll keep
+  an eye on it for you." (#8706's re-row on lamp-c0a4 at 1ada968a25, 30
+  Nov 20:03, C2). Tests:
   `with_no_asks_a_web_watch_goes_on_with_its_tasks_yes_and_says_every_90_minutes`,
+  `a_watchs_line_on_at_once_is_said_word_for_word`,
   `an_agent_task_put_back_keeps_its_tasks_yes_again`. All of it only with
   `LAMP_MADE_SCRIPTS=on` and only on the owner's own
   ask, held as its spoken yes was (`services::owners_yes_of`); anyone
