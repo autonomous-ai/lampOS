@@ -67,13 +67,22 @@ for "do this"**. The product owner agreed this split on 30 Nov.
 - 32 direct-call sockets: actions, body (mood, gaze, lease), control, eyes
   (camera, frames, permit, who), memory, say, schedule, services, setup, skills,
   tasks and others.
-- Raw sound and camera frames never go on a topic. They stay inside the program
-  that owns the device (lamp-voice for mic2, lamp-ears for mic1, lamp-eyes for
-  the camera), and only summaries are published.
+- The device programs own capture and its privacy gates: lamp-voice for mic2,
+  lamp-ears for mic1, lamp-eyes for the camera. Raw data moves only on explicit
+  local paths, and never off the lamp:
+  - mic2's post-echo-cancelled audio is the `mic2/audio` topic (16 kHz mono, 20 ms
+    blocks, `LAMP_BUS_AUDIO`, on in the product), read by the wake word;
+  - camera frames go only through lamp-eyes' gated local readers, not a bus topic.
+
+  Everything else other programs see is a summary.
 - The gap: direct calls and their results are invisible to other programs. #9145
   publishes each one as an `actions/done` event (no content).
 
 ## The voice, in detail
+
+Subscribers and rates as measured live on lamp-dbda at 21:03 on 30 Nov. Some
+programs subscribe only while they run a step: setup also reads `voice/heard` and
+`voice/said` during setup.
 
 | Publisher | Topic | Subscribers | How often |
 |---|---|---|---|
@@ -82,7 +91,7 @@ for "do this"**. The product owner agreed this split on 30 Nov.
 | lamp-name | `name/heard` | lamp-voice, lamp-body, lamp-expression, lamp-policy, lamp-control, setup | per call |
 | lamp-voice | `voice/line` | lamp-control | per line |
 | lamp-voice | `voice/heard` | lamp-control, lamp-expression, lamp-policy, lamp-skills, lamp-update | per line |
-| lamp-voice | `voice/state` | lamp-control, lamp-expression, lamp-policy, lamp-skills, lamp-update, setup | on change, plus every 2.5 s |
+| lamp-voice | `voice/state` | lamp-control, lamp-expression, lamp-policy, lamp-skills, lamp-update, setup | on change, plus a 1 s heartbeat in the source (0.4/s measured) |
 | lamp-voice | `voice/said` | lamp-expression, lamp-policy, lamp-update | per answer |
 | lamp-voice | `voice/sound`, `voice/progress`, `voice/activity` | lamp-expression | per answer, 12.5/s, on change |
 | lamp-voice | `voice/mute` | lamp-control, lamp-expression, lamp-update | 1/s |
@@ -99,8 +108,8 @@ computer's turn. The transcribed words decide nothing. For 20 s after the lamp's
 own words, after an answer *and after its own reminders*, the person just talks
 (the product owner's ruling, #9133).
 
-**Body language.** lamp-expression listens to 18 topics (the voice's state, sound
-and activity, faces, touch, sudden sounds, the room) and sends the pose on
+**Body language.** lamp-expression listens to 16 topics, plus optional ones (18 on lamp-dbda): the voice's state, sound
+and activity, faces, touch, sudden sounds, the room. It sends the pose on
 `expression/body` to lamp-body, which moves the servos and reports
 `body/joint_states` at 12.5/s. A move the reply chose (a nod, a look) is a direct
 call to lamp-body. The light ring is drawn by lamp-voice's ring worker from the
@@ -179,8 +188,9 @@ live with?
    answer audio within about 1.5 s. A few hundred ms more is fine when the answer
    gets clearly better (more context, fewer mistakes). "Start thinking before you
    finish" should more than pay for it.
-3. **Smart, and private where it matters.** Raw sound and camera frames stay in
-   the program that captures them, and faces and biometrics never leave the lamp.
+3. **Smart, and private where it matters.** Raw sound and camera frames stay on
+   the lamp, on their explicit local paths only (`mic2/audio` for the wake word,
+   lamp-eyes' gated readers). Faces and biometrics never leave the lamp.
    *On the lamp*, the world state may carry whatever makes the lamp smarter: who
    is here (a known person's name), what was just being talked about. Only what
    an answer needs goes to the cloud.
