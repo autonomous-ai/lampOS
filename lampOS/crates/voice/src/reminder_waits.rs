@@ -53,6 +53,13 @@ pub const POLICY_WAITS_AT_MOST_US: u64 = 120_000_000;
 /// the Policy or the skill is gone. Then the voice's own 10 s stand.
 pub const HOLD_LIVES_US: u64 = 6_000_000;
 
+/// How long after the Policy lets a held reminder go (`say_now`) the voice
+/// still waits for its skill's say: the skill is told, looks at the face and
+/// asks within a moment, and the reminder's first hold is long past the
+/// voice's own 10 s by then (Seventh on #9186). Without it the voice said
+/// such a reminder itself, and the skill's ask was left waiting.
+pub const GRANT_GRACE_US: u64 = 5_000_000;
+
 /// The reminder asks remembered, newest last.
 const ASKS_KEPT: usize = 16;
 
@@ -70,6 +77,10 @@ pub struct Holds {
     /// When the Policy last answered `wait` to one of them, by the voice's
     /// clock; none once it said anything else.
     held_us: Option<u64>,
+    /// When the hold began: the skill's ask for this reminder comes after it.
+    since_us: Option<u64>,
+    /// When the Policy let a held reminder go ([`GRANT_GRACE_US`]).
+    granted_us: Option<u64>,
 }
 
 impl Holds {
@@ -92,14 +103,48 @@ impl Holds {
         if !ask.is_some_and(|ask| self.asks.contains(&ask)) {
             return;
         }
-        self.held_us = (choice == "wait").then_some(now_us);
+        if choice == "wait" {
+            if !self.live(now_us) {
+                self.since_us = Some(now_us);
+            }
+            self.held_us = Some(now_us);
+            self.granted_us = None;
+        } else {
+            // Let go: after a hold, its skill's say is waited for a moment.
+            if self.held_us.is_some() {
+                self.granted_us = Some(now_us);
+            }
+            self.held_us = None;
+        }
     }
 
-    /// Whether the Policy holds the reminder at `now_us`: its last answer to
-    /// a reminder ask was `wait`, within [`HOLD_LIVES_US`].
+    /// Whether the Policy holds the reminder at `now_us`, or let it go a
+    /// moment ago: its last answer to a reminder ask was `wait`, within
+    /// [`HOLD_LIVES_US`], or `say_now` after one, within [`GRANT_GRACE_US`].
     pub fn holds(&self, now_us: u64) -> bool {
+        self.live(now_us)
+    }
+
+    /// While [`Self::holds`]: when the hold began, which the skill's ask for
+    /// this reminder comes after.
+    pub fn held_since(&self, now_us: u64) -> Option<u64> {
+        self.since_us.filter(|_| self.live(now_us))
+    }
+
+    /// The reminder was said, with its skill's ask or by the voice: nothing
+    /// is held any more.
+    pub fn done(&mut self) {
+        self.held_us = None;
+        self.since_us = None;
+        self.granted_us = None;
+    }
+
+    fn live(&self, now_us: u64) -> bool {
         self.held_us
             .is_some_and(|at| now_us.saturating_sub(at) <= HOLD_LIVES_US)
+            || self
+                .granted_us
+                .is_some_and(|at| now_us.saturating_sub(at) <= GRANT_GRACE_US)
     }
 }
 
@@ -158,6 +203,16 @@ impl Watch {
     pub fn holds(&self, now_us: u64) -> bool {
         self.holds.holds(now_us)
     }
+
+    /// [`Holds::held_since`].
+    pub fn held_since(&self, now_us: u64) -> Option<u64> {
+        self.holds.held_since(now_us)
+    }
+
+    /// [`Holds::done`].
+    pub fn done(&mut self) {
+        self.holds.done();
+    }
 }
 
 #[cfg(test)]
@@ -185,7 +240,42 @@ mod tests {
         holds.decided(Some(10), "wait", 5 * S);
         assert!(holds.holds(5 * S + HOLD_LIVES_US), "renewed");
         holds.decided(Some(10), "say_now", 6 * S);
-        assert!(!holds.holds(6 * S), "granted: its skill says it");
+        assert!(holds.holds(6 * S), "granted: its skill's say waited for");
+        assert!(holds.holds(6 * S + GRANT_GRACE_US));
+        assert!(!holds.holds(6 * S + GRANT_GRACE_US + 1), "past the grace");
+    }
+
+    /// Seventh on #9186: a grant after a long hold keeps the hold's start for
+    /// [`GRANT_GRACE_US`], so the skill's ask, sent after it, is taken; once
+    /// the reminder is said nothing is held. A `say_now` with no hold before
+    /// it gives no grace: the voice's own 10 s cover its skill.
+    #[test]
+    fn a_grant_after_a_hold_keeps_its_start_for_a_moment() {
+        let mut holds = Holds::default();
+        holds.asked(1, "reminder");
+        holds.decided(Some(1), "say_now", S);
+        assert_eq!(holds.held_since(S), None, "no hold before it");
+        holds.asked(2, "reminder");
+        holds.decided(Some(2), "wait", 2 * S);
+        for (number, at) in [(3, 4 * S), (4, 6 * S)] {
+            holds.asked(number, "reminder");
+            holds.decided(Some(number), "wait", at);
+        }
+        assert_eq!(holds.held_since(6 * S), Some(2 * S), "from its first wait");
+        holds.asked(5, "reminder");
+        holds.decided(Some(5), "say_now", 61 * S);
+        assert_eq!(
+            holds.held_since(61 * S),
+            Some(2 * S),
+            "granted, in the grace"
+        );
+        assert_eq!(holds.held_since(61 * S + GRANT_GRACE_US + 1), None);
+        holds.done();
+        assert_eq!(holds.held_since(61 * S), None, "said: nothing held");
+        // A new hold long after one lapsed starts afresh.
+        holds.asked(6, "reminder");
+        holds.decided(Some(6), "wait", 100 * S);
+        assert_eq!(holds.held_since(100 * S), Some(100 * S));
     }
 
     /// The asks kept are bounded: an old number's answer no longer counts.
