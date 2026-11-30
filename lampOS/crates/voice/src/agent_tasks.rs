@@ -7058,7 +7058,8 @@ fn joins(
 // repeat in other words is queued again, never lost.
 /// Whether two lines are the same ask said again (#8966): the same words in
 /// the same order, letter case and the punctuation around words aside. The
-/// words keep what is inside them (`alpha.txt`, `report/txt`), and no word
+/// words keep what is inside them (`alpha.txt`, `report/txt`) and a
+/// leading dot (`.env` is not `env`, Reviewer-three on #8974), and no word
 /// is dropped, so a swapped argument ("Hanoi to Tokyo", "Tokyo to Hanoi"),
 /// another object ("the computer", "the lamp") or another separator is
 /// another ask (the Reviewer's P2 on #8974). An empty line is no repeat.
@@ -7066,7 +7067,10 @@ fn same_line(one: &str, other: &str) -> bool {
     let words = |text: &str| -> Vec<String> {
         text.split_whitespace()
             .map(|word| {
-                word.trim_matches(|c: char| ",.!?;:\"'()[]".contains(c))
+                // A leading dot names a file (`.env`), so only quotes and
+                // brackets go from a word's start (Reviewer-three on #8974).
+                word.trim_start_matches(|c: char| "\"'([".contains(c))
+                    .trim_end_matches(|c: char| ",.!?;:\"')]".contains(c))
                     .to_lowercase()
             })
             .filter(|word| !word.is_empty())
@@ -15400,6 +15404,39 @@ pub(crate) mod tests {
             assert_eq!(told["already_waiting"], true, "{waiting}: {told}");
             assert_eq!(ops, ["work_list"], "{waiting}");
         }
+    }
+
+    /// Reviewer-three on #8974: a leading dot names another file, so
+    /// "Read file env" behind waiting "Read file .env" is prepared as a new
+    /// task; the exact repeat still joins.
+    #[test]
+    fn reviewer_three_dot_env_is_a_different_start() {
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let prepared = json!({"ok":true,"id":87,"prepared_digest":"x","revision":1});
+        let (waiting, other) = ("Read file .env", "Read file env");
+        let works = json!({"ok":true,"works":[work_listed("86", "queued", 2_000, waiting)]});
+        let (told, ops) = started_after(
+            "same-dot",
+            true,
+            (waiting, waiting),
+            waiting,
+            Some(waiting),
+            vec![works.clone()],
+        );
+        assert_eq!(told["already_waiting"], true, "{told}");
+        assert_eq!(ops, ["work_list"]);
+        let (told, ops) = started_after(
+            "dot",
+            true,
+            (waiting, waiting),
+            other,
+            Some(other),
+            vec![works, status, prepared],
+        );
+        assert!(told["prepared"] == json!(true), "{told}");
+        assert_eq!(ops, ["work_list", "status", "prepare"]);
+        assert!(!same_line(".env", "env") && same_line("\".env\".", ".env"));
     }
 
     /// #8556 (lamp-06c1, 25 Nov, build 15903): the rain ask's read-back
