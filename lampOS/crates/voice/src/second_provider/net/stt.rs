@@ -813,6 +813,23 @@ impl SttStream {
         Ok(())
     }
 
+    /// Replay a locally admitted prefix faster than real time while preserving
+    /// the capture block boundaries used by silence trimming and finalization.
+    pub async fn send_buffered(&mut self, samples: &[i16]) -> Result<()> {
+        let audio = self
+            .audio
+            .as_ref()
+            .ok_or(Error::Transport("speech-to-text stream"))?;
+        let bytes = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+        tokio::time::timeout(FINISH, audio.send(Outgoing::Audio(bytes)))
+            .await
+            .map_err(|_| Error::Timeout("speech-to-text backlog"))?
+            .map_err(|_| Error::Transport("speech-to-text stream"))?;
+        self.queued_samples
+            .fetch_add(samples.len() as u64, Ordering::Relaxed);
+        Ok(())
+    }
+
     /// Ask for the words of everything sent so far, and keep the stream
     /// open for more (#1047, the first builder at 16:59: through the
     /// relay, a short "Stop." gets no interim result at all, and its words
@@ -3178,6 +3195,35 @@ mod tests {
             }
             server.abort();
         }
+    }
+
+    #[tokio::test]
+    async fn buffered_stt_prefix_crosses_a_full_socket_queue_in_capture_order() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        let (near, far) = tokio::io::duplex(2048);
+        let server = tokio::spawn(async move {
+            let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+            for index in 0..QUEUE + 32 {
+                let Message::Binary(bytes) = socket.next().await.unwrap().unwrap() else {
+                    panic!("expected microphone PCM for block {index}");
+                };
+                let sample = (4000 + index as i16).to_le_bytes();
+                assert_eq!(bytes.len(), lamp_audio::CAPTURE_SAMPLES * 2);
+                assert!(bytes.chunks_exact(2).all(|value| value == sample));
+            }
+        });
+        let mut stream =
+            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+        for index in 0..QUEUE + 32 {
+            stream
+                .send_buffered(&[4000 + index as i16; lamp_audio::CAPTURE_SAMPLES])
+                .await
+                .unwrap();
+        }
+        tokio::time::timeout(Duration::from_secs(3), server)
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     /// A local plain websocket server stands in for Deepgram.

@@ -1792,6 +1792,16 @@ order is kept. A written turn is the same from the chat on.
     after an answer with no offer and no question. A person who repeats
     such an answer word for word within 1.5 s is held as its echo.
   Counts only, never words. Without the switch nothing of this runs.
+- **With `LAMP_SECOND_STT_AFTER_CALL=on`, microphone audio waits on the lamp.**
+  This switch is off by default and applies to the sole second voice with
+  `LAMP_SIMPLE_CALL=on`. A confirmed local wake, a tap or a computer turn
+  opens speech-to-text. The question after a call has the usual 15 seconds,
+  and a reply after the lamp’s words has 20 seconds, including after a reminder.
+  While waiting for a call, each line holds up to five seconds of 16 kHz PCM.
+  A short line waits up to 650 ms after its end for a delayed wake decision
+  timestamped inside its opening. An admitted line sends its original blocks
+  in order as fast as the socket accepts them and then continues live.
+  An uncalled or overfull line drops its audio. Idle STT prewarming is disabled.
 - **With `LAMP_SECOND_STT_WARM=on`, the next line's socket is kept open**
   (off unless set; `Engine::keeping_a_listener_ready`). As a line takes its
   socket, the next is opened in the background and kept with `KeepAlive`

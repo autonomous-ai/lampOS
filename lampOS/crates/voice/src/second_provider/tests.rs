@@ -56,6 +56,7 @@ mod skill_claim;
 mod skill_named_words;
 mod skill_yes_carry;
 mod split_make;
+mod stt_after_call;
 mod task_yes_in_code;
 mod task_yes_words;
 mod unplayed_join;
@@ -78,6 +79,7 @@ struct Script {
     listen_error: Option<net::Error>,
     heard: Mutex<VecDeque<net::Result<String>>>,
     samples_heard: Arc<AtomicUsize>,
+    recorded_pcm: Option<Arc<Mutex<Vec<i16>>>>,
     chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
     asked: Mutex<Vec<Vec<Message>>>,
     /// The functions each chat was told without (`Services::chat_without`),
@@ -163,6 +165,7 @@ struct FinishGate {
 struct ScriptListener {
     heard: net::Result<String>,
     samples: Arc<AtomicUsize>,
+    recorded_pcm: Option<Arc<Mutex<Vec<i16>>>>,
     early: Vec<net::Early>,
     finish_after: Option<Duration>,
     finish_gate: Option<Arc<FinishGate>>,
@@ -193,6 +196,9 @@ impl Listener for ScriptListener {
             return Err(net::Error::Transport("speech-to-text stream"));
         }
         self.samples.fetch_add(samples.len(), Ordering::Relaxed);
+        if let Some(recorded) = &self.recorded_pcm {
+            recorded.lock().unwrap().extend_from_slice(samples);
+        }
         Ok(())
     }
     fn finish(self: Box<Self>, _request: u64) -> BoxFuture<'static, net::Result<String>> {
@@ -242,6 +248,7 @@ impl Services for Script {
                     .pop_front()
                     .unwrap_or_else(|| Ok(String::new())),
                 samples: self.samples_heard.clone(),
+                recorded_pcm: self.recorded_pcm.clone(),
                 early: self.early.lock().unwrap().pop_front().unwrap_or_default(),
                 finish_after: self.finish_after,
                 finish_gate: self.finish_gate.clone(),

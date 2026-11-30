@@ -156,6 +156,10 @@ pub trait Services: Send + Sync + 'static {
 pub trait Listener: Send {
     /// Queue 16 kHz mono samples; nothing waits.
     fn send(&self, samples: &[i16]) -> net::Result<()>;
+    /// A previously buffered block can wait for transport capacity during a burst.
+    fn send_buffered<'a>(&'a mut self, samples: &'a [i16]) -> BoxFuture<'a, net::Result<()>> {
+        Box::pin(std::future::ready(self.send(samples)))
+    }
     /// The final words; empty when nothing was heard.
     /// `request` names the turn in the journal.
     fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>>;
@@ -188,6 +192,9 @@ impl Listener for SttStream {
     }
     fn send(&self, samples: &[i16]) -> net::Result<()> {
         SttStream::send(self, samples)
+    }
+    fn send_buffered<'a>(&'a mut self, samples: &'a [i16]) -> BoxFuture<'a, net::Result<()>> {
+        Box::pin(SttStream::send_buffered(self, samples))
     }
     fn early(&mut self) -> Option<mpsc::UnboundedReceiver<net::Early>> {
         self.take_early()

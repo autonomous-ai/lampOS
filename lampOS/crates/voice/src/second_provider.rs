@@ -83,6 +83,7 @@ pub mod probe;
 mod second_try;
 mod services;
 pub mod speech_tags;
+mod stt_after_call;
 mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
@@ -1133,6 +1134,8 @@ pub const NAME_HEY_ONLY_ENVIRONMENT: &str = "LAMP_NAME_HEY_ONLY";
 /// ([`worker::Heeding::taking_simple_calls`]). The model is offered no
 /// decline.
 pub const SIMPLE_CALL_ENVIRONMENT: &str = "LAMP_SIMPLE_CALL";
+/// Keep microphone audio on the lamp until a simple call or its reply window.
+pub const STT_AFTER_CALL_ENVIRONMENT: &str = "LAMP_SECOND_STT_AFTER_CALL";
 
 /// Why a line is held with [`SIMPLE_CALL_ENVIRONMENT`] on: no call and no
 /// conversation going on.
@@ -1146,6 +1149,12 @@ pub(crate) const SIMPLE_NO_WORDS: &str = "no words heard in it (LAMP_SIMPLE_CALL
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
+pub(crate) fn stt_after_call_on(only_voice: bool) -> bool {
+    only_voice
+        && simple_call_on()
+        && std::env::var(STT_AFTER_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// A switch's value as read from the environment, or none when
@@ -2589,6 +2598,7 @@ struct Shared {
     /// ([`Engine::keeping_a_listener_ready`]): the one kept, and how many
     /// have been opened, so an expiry takes only its own.
     keep_listener: bool,
+    stt_after_call: Option<stt_after_call::Calls>,
     /// A line whose words end before a name waits for it
     /// ([`Engine::waiting_for_a_name`]).
     open_name: bool,
@@ -4128,6 +4138,7 @@ pub type LineKept = Arc<dyn Fn(u64, (u64, u64)) + Send + Sync>;
 /// it, or one begun within [`CARRY_AFTER_END`] of its end when it was not
 /// answered. Let go [`KEEP_AFTER_END`] after its end, at the next start.
 struct KeptSound {
+    stt_line: Option<Arc<stt_after_call::Line>>,
     request: u64,
     session: u64,
     samples: VecDeque<i16>,
@@ -5441,6 +5452,7 @@ const POLICY_POLL: Duration = Duration::from_millis(50);
 /// these). A written or reminded turn has none.
 #[derive(Default)]
 struct Marks {
+    stt_line: Option<Arc<stt_after_call::Line>>,
     /// The privacy generation the line began under: a listener kept for it
     /// must be of the same one ([`Kept`]).
     privacy: u64,
@@ -5870,6 +5882,7 @@ impl Engine {
                 #[cfg(test)]
                 tools_journal: None,
                 keep_listener: false,
+                stt_after_call: None,
                 open_name: false,
                 pause_join: false,
                 pause_kept: Mutex::new(None),
@@ -6949,6 +6962,14 @@ impl Engine {
         self
     }
 
+    /// Wait for a local call before sending this line to speech-to-text.
+    pub fn transcribing_after_call(mut self) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.stt_after_call = Some(stt_after_call::Calls::new());
+        }
+        self
+    }
+
     /// A checked sound with a word in it is answered when `asked` says the
     /// lamp has just asked something (17 October). Before any turn only.
     pub fn answering_the_lamp(mut self, asked: Asked) -> Self {
@@ -6974,6 +6995,19 @@ impl Engine {
     /// kept [`KEPT_FOR`], as the next line's is. Outside a runtime, nothing
     /// is opened.
     pub fn listening(&self, allowed: bool, generation: u64) {
+        if let Some(calls) = &self.shared.stt_after_call {
+            if let Some(line) = self
+                .turn
+                .as_ref()
+                .and_then(|turn| turn.marks.stt_line.as_ref())
+                && (!allowed || !line.same_privacy(generation))
+            {
+                line.withdraw();
+                calls.clear();
+            } else if !allowed {
+                calls.clear();
+            }
+        }
         if let Ok(mut spare) = self.shared.spare.lock()
             && spare
                 .as_ref()
@@ -6982,7 +7016,7 @@ impl Engine {
         {
             kept.opening.abort();
         }
-        if !self.shared.keep_listener {
+        if !self.shared.keep_listener || self.shared.stt_after_call.is_some() {
             return;
         }
         let Ok(mut warmed) = self.shared.warmed.lock() else {
@@ -8869,9 +8903,17 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
+                self.kept.take_if(|kept| {
+                    kept.stt_line
+                        .as_ref()
+                        .is_some_and(|line| !line.may_carry(privacy_generation))
+                });
                 // The first line after a stop: what was stopped is never
                 // asked again, in its place or joined to it.
                 if after_stop {
+                    if let Some(calls) = &self.shared.stt_after_call {
+                        calls.clear();
+                    }
                     self.let_go_cut(&format!("request {request} is the first line after a stop"));
                     // `LAMP_SIMPLE_CALL`: the lamp's words ended at the stop,
                     // by now at the latest; what it says next counts from here.
@@ -9119,6 +9161,16 @@ impl Engine {
                 let sound = Arc::new(AtomicBool::new(false));
                 let checked = self.sounds_checked.then(|| sound.clone());
                 let marks = Arc::new(Marks {
+                    stt_line: self.shared.stt_after_call.as_ref().map(|calls| {
+                        Arc::new(calls.line(
+                            request,
+                            session,
+                            privacy_generation,
+                            self.shared.said_until_us.load(Ordering::Acquire),
+                            soft_lead_us,
+                            before_link.map(|(previous, _, _)| previous),
+                        ))
+                    }),
                     cut_in: self.cut_in_told && over_the_lamps_voice && !after_stop,
                     follows_on,
                     sound: sound.clone(),
@@ -9201,6 +9253,7 @@ impl Engine {
                             marks.soft_lead_us.store(0, Ordering::Release);
                         }
                         KeptSound {
+                            stt_line: marks.stt_line.clone(),
                             request,
                             ended: None,
                             link,
@@ -9209,6 +9262,7 @@ impl Engine {
                         }
                     }
                     None => KeptSound {
+                        stt_line: marks.stt_line.clone(),
                         request,
                         session,
                         samples: VecDeque::new(),
@@ -9278,6 +9332,12 @@ impl Engine {
                 if let Some(hearing) = &self.shared.hearing {
                     hearing(request, Heard::Samples(&samples));
                 }
+                if let Some(line) = &turn.marks.stt_line
+                    && !samples.is_empty()
+                    && !line.audio(&self.shared, read_completed_at_us, samples.len())
+                {
+                    return;
+                }
                 if let Ok(mut said) = turn.said.lock() {
                     if said.0 == 0 {
                         said.0 = read_completed_at_us;
@@ -9288,7 +9348,14 @@ impl Engine {
                     if kept.said_from == 0 {
                         kept.said_from = read_completed_at_us;
                     }
-                    keep_sound(&mut kept.samples, &samples, kept_most());
+                    if turn
+                        .marks
+                        .stt_line
+                        .as_ref()
+                        .is_none_or(|line| line.admitted())
+                    {
+                        keep_sound(&mut kept.samples, &samples, kept_most());
+                    }
                 }
                 match audio.try_send(LinePart::Sound(samples, true, read_completed_at_us)) {
                     Ok(()) => {}
@@ -9383,9 +9450,18 @@ impl Engine {
             }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
-            ProviderInput::TurnOpened { request, .. } => {
+            ProviderInput::TurnOpened {
+                request,
+                privacy_generation,
+            } => {
                 if let Some(opened) = self.shared.opened.as_ref() {
                     opened(request);
+                }
+                if let Some(turn) = self.turn.as_ref().filter(|turn| turn.request == request)
+                    && let Some(line) = &turn.marks.stt_line
+                    && line.same_privacy(privacy_generation)
+                {
+                    line.call(&self.shared);
                 }
             }
             // Woken by its name, this line inside the wait for one
@@ -9989,6 +10065,14 @@ impl Engine {
         let Some(turn) = self.turn.as_ref() else {
             return false;
         };
+        if turn
+            .marks
+            .stt_line
+            .as_ref()
+            .is_some_and(|line| !line.admitted())
+        {
+            return false;
+        }
         let Some((request, session)) = self.begun_last.filter(|(begun, _)| *begun == turn.request)
         else {
             return false;
@@ -10762,6 +10846,9 @@ impl Shared {
     /// Stop when the next line begins. Without the switch, as before: the
     /// rule hears of no stop said aloud.
     fn stop_said(&self) {
+        if let Some(calls) = &self.stt_after_call {
+            calls.clear();
+        }
         if !self.simple_call {
             return;
         }
@@ -10867,6 +10954,70 @@ async fn spoken(
         .into_iter()
         .collect();
     let begun = Instant::now();
+    let mut prefix = Vec::new();
+    if let Some(line) = &marks.stt_line {
+        let Some(saved) = line.wait(&shared, &mut heard).await else {
+            if let Some(told) = &shared.verdicts {
+                told(request, lamp_msgs::TurnVerdict::HeldBack);
+            }
+            room(|room| {
+                room.unanswered(request, monotonic_us());
+            });
+            eprintln!(
+                "lamp-voice second: request {request}: kept on the lamp, no speech-to-text stream (LAMP_SECOND_STT_AFTER_CALL)"
+            );
+            if let Some(carried) = line.interrupted(&shared) {
+                let against = carried
+                    .parts
+                    .last()
+                    .map_or(carried.request, |part| part.request);
+                let holding = holding_while_joining(
+                    &shared,
+                    Carried {
+                        request,
+                        ..carried.clone()
+                    },
+                );
+                let carried = settled(
+                    shared.same_speaker.as_ref(),
+                    request,
+                    carried,
+                    (false, against, tokio::time::Instant::now() + JOIN_WAIT),
+                    None,
+                )
+                .await;
+                if line.inactive()
+                    || shared.newer_line_began(request)
+                    || (holding && !still_holding(&shared, request))
+                {
+                    return;
+                }
+                if let Some(lease) = &scope {
+                    let person = said_saying(&carried.parts);
+                    if person.is_none()
+                        || lease.carried_for() != person.as_deref()
+                        || lease.scope().and_then(|scope| scope.person()) != person.as_deref()
+                    {
+                        lease.narrow_to_room();
+                    }
+                }
+                answer_interrupted_words(&shared, (request, scope), carried, Times::new(begun))
+                    .await;
+                return;
+            }
+            shared
+                .emit(ProviderOutput::TurnComplete {
+                    request,
+                    idle: true,
+                })
+                .await;
+            return;
+        };
+        prefix = saved;
+        if !line.admitted() || shared.newer_line_began(request) {
+            return;
+        }
+    }
     // The listener kept ready for this line, if one is, of this privacy
     // generation, and still open; otherwise its own, opened now. One found
     // closed is dropped without a word.
@@ -10909,6 +11060,7 @@ async fn spoken(
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
+            eprintln!("lamp-voice second: request {request}: speech to text failed to open");
             shared.stages(request, &Times::new(begun)).await;
             return shared.fail(request, FailedStage::InputOpen, &error).await;
         }
@@ -10917,10 +11069,22 @@ async fn spoken(
     eprintln!(
         "lamp-voice second: request {request}: speech to text {from} in {} ms, {} ms of the line's sound waiting",
         begun.elapsed().as_millis(),
-        heard.len() * 10
+        (heard.len()
+            + prefix
+                .iter()
+                .filter(|part| matches!(part, LinePart::Sound(..)))
+                .count())
+            * 10
     );
+    if marks
+        .stt_line
+        .as_ref()
+        .is_some_and(|line| !line.admitted() || shared.newer_line_began(request))
+    {
+        return;
+    }
     // And the next line's, opened while this one is heard.
-    if shared.keep_listener {
+    if shared.keep_listener && shared.stt_after_call.is_none() {
         keep_a_listener(&shared, marks.privacy, marks.language);
     }
     // The words before they are final, for a chat begun on them.
@@ -10957,6 +11121,16 @@ async fn spoken(
     let mut line_words: Vec<String> = Vec::new();
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
+    if marks.stt_line.is_some() {
+        // Include packets that arrived while the newly authorized socket opened.
+        // Drain at the transport’s pace, keeping every original capture block.
+        for _ in 0..heard.len() {
+            if let Ok(part) = heard.try_recv() {
+                prefix.push(part);
+            }
+        }
+    }
+    let mut replay = prefix.into_iter();
     loop {
         tokio::select! {
             Some(words) = next_said(&mut words_said) => {
@@ -10972,7 +11146,12 @@ async fn spoken(
                     }
                 }
             }
-            part = heard.recv() => match part {
+            (part, buffered) = async {
+                match replay.next() {
+                    Some(part) => (Some(part), true),
+                    None => (heard.recv().await, false),
+                }
+            } => match part {
                 None => break,
                 Some(LinePart::Sound(samples, fresh, read_completed_at_us)) => {
                     turn.captured |= fresh && !samples.is_empty();
@@ -10991,7 +11170,15 @@ async fn spoken(
                             _ => enrollment_audio_valid = false,
                         }
                     }
-                    if let Err(error) = listener.send(&samples) {
+                    if marks.stt_line.as_ref().is_some_and(|line| !line.admitted()) {
+                        return;
+                    }
+                    let sent = if buffered {
+                        listener.send_buffered(&samples).await
+                    } else {
+                        listener.send(&samples)
+                    };
+                    if let Err(error) = sent {
                         shared.stages(request, &Times::new(begun)).await;
                         return shared.fail(request, FailedStage::InputOpen, &error).await;
                     }
@@ -14009,6 +14196,16 @@ async fn answered_if_declined(
         "lamp-voice second: request {request} only declined, so request {}'s words, cut short by it, are answered in its place (LAMP_CUT_ASK_ANSWERED)",
         carried.request
     );
+    answer_interrupted_words(shared, (request, lease), carried, times).await;
+}
+
+/// Replay only the question already admitted before its answer was interrupted.
+async fn answer_interrupted_words(
+    shared: &Shared,
+    (request, lease): (u64, Option<crate::memory_scope::ScopeLease>),
+    carried: Carried,
+    times: Arc<Mutex<Times>>,
+) {
     crate::services::answered_in_place(request);
     crate::seen_yes::answered_in_place(carried.request, request);
     unsay_carried(shared, request, &carried);
@@ -25533,7 +25730,11 @@ async fn answer(
                 // before it or from now.
                 // Also kept for the echo's tail (`LAMP_SECOND_OWN_ECHO`).
                 // And for a stop said just after it (`LAMP_SPOKEN_STOP_ENDS`).
-                if answering && (shared.did.is_some() || shared.own_echo || shared.spoken_stop_ends)
+                if answering
+                    && (shared.did.is_some()
+                        || shared.own_echo
+                        || shared.spoken_stop_ends
+                        || shared.stt_after_call.is_some())
                 {
                     let until = shared.said_through(samples.len(), monotonic_us());
                     if let Some(did) = &shared.did {
