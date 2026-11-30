@@ -5328,6 +5328,17 @@ fn asking_with(
     hello: &str,
     ask: &str,
 ) -> (Running, Bus, mpsc::Receiver<(String, Instant)>) {
+    asking_with_env(root, clock, hello, ask, &[])
+}
+
+/// [`asking_with`], with these variables set for the program too.
+fn asking_with_env(
+    root: &Path,
+    clock: &Clock,
+    hello: &str,
+    ask: &str,
+    envs: &[(&str, &str)],
+) -> (Running, Bus, mpsc::Receiver<(String, Instant)>) {
     fs::create_dir(root.join("skills")).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let voice = UnixListener::bind(root.join("say.sock")).unwrap();
@@ -5365,7 +5376,8 @@ fn asking_with(
         ])
         .args(clock.args())
         .env("LAMP_SKILLS_ASK", ask)
-        .env("LAMP_SKILLS_KNOWN_FILE", root.join("known"));
+        .env("LAMP_SKILLS_KNOWN_FILE", root.join("known"))
+        .envs(envs.iter().copied());
     let running = Running(command.spawn().unwrap());
     clock.started();
     if !on_the_host {
@@ -18431,5 +18443,89 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
         } else {
             assert_eq!(runs, [30], "heard, it waits the hour");
         }
+    }
+}
+
+/// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a
+/// reminder the person set (`[ask] policy = "reminder"`) that the Policy
+/// answers `wait` (someone talking) is kept and asked again 2 s on the
+/// program's clock later, and said on the Policy's `say_now` then. Without
+/// the switch a `wait` leaves it undone, and it is not asked again.
+#[test]
+fn with_the_switch_a_reminder_the_policy_holds_is_asked_again_and_said_on_its_say_now() {
+    for on in [true, false] {
+        // Short: a socket's whole path has to fit in 103 bytes.
+        let dir = tempfile::Builder::new()
+            .prefix("rw")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let root = dir.path();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
+        let clock = Clock::at(root);
+        let (questions, put) = mpsc::channel::<serde_json::Value>();
+        let policy = bus.clone();
+        let mut asks = policy.subscribe("skills/ask", "policy").unwrap();
+        // The Policy stood in for: `wait` to the first ask, `say_now` to any
+        // after it.
+        std::thread::spawn(move || {
+            let mut decisions = policy
+                .publisher_declared(
+                    "policy/decisions",
+                    &lamp_msgs::Decision::declaration(),
+                    "policy",
+                )
+                .unwrap();
+            for cycle in 0.. {
+                let Ok(Some(message)) = asks.recv(Duration::from_millis(100)) else {
+                    continue;
+                };
+                let ask: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
+                let _ = questions.send(ask.clone());
+                let choice = if cycle == 0 { "wait" } else { "say_now" };
+                let decision = serde_json::json!({"about": "moment", "choice": choice,
+                    "probability": 0.9, "answers": {}, "by": "rule", "took_ms": 3,
+                    "shadow": false, "ask": ask["ask"]});
+                if decisions.publish_json(1, &decision).is_err() {
+                    break;
+                }
+            }
+        });
+        let reminder =
+            hello_after_a_second().replace("policy = \"hello\"", "policy = \"reminder\"");
+        let envs: &[(&str, &str)] = if on {
+            &[("LAMP_REMINDER_WAITS_FOR_POLICY", "on")]
+        } else {
+            &[]
+        };
+        let (_running, bus, said) = asking_with_env(root, &clock, &reminder, "policy", envs);
+        let mut eyes = bus
+            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        a_face_appears(&mut eyes, &clock, false);
+        let held = next_answer(&mut events, deadline);
+        assert_eq!(held.allowed, Some(false), "{on}: {held:?}");
+        assert_eq!(held.why.contains("asked again"), on, "{on}: {held:?}");
+        // The program's clock past the 2 s, the face still there.
+        clock.skip(Duration::from_millis(2_100));
+        eyes.publish_json(1, &serde_json::from_str::<serde_json::Value>(FACE).unwrap())
+            .unwrap();
+        if on {
+            let granted = next_answer(&mut events, deadline);
+            assert_eq!(granted.allowed, Some(true), "{granted:?}");
+            said.recv_timeout(Duration::from_secs(5))
+                .expect("the reminder said on the Policy's say_now");
+        } else {
+            std::thread::sleep(Duration::from_millis(500));
+            assert_eq!(
+                said.try_iter().count(),
+                0,
+                "nothing said without the switch"
+            );
+        }
+        let put: Vec<serde_json::Value> = put.try_iter().collect();
+        assert!(put.iter().all(|ask| ask["act"] == "reminder"), "{put:?}");
+        assert_eq!(put.len(), if on { 2 } else { 1 }, "{on}: {put:?}");
     }
 }

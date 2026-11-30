@@ -130,6 +130,18 @@ fn end_hold(skill: &str) {
 /// How long an ask waits for the Policy: its own 2 s from the receipt
 /// (#958), and a little for the bus each way.
 const ASK_WAIT: Duration = Duration::from_millis(2_500);
+/// `LAMP_REMINDER_WAITS_FOR_POLICY=on` (the first builder, 1 Dec 2026): a
+/// reminder the person set that the Policy holds (`wait`, someone talking)
+/// is kept and asked again, never let go. Off unless set: a `wait` leaves it
+/// undone, and the voice says it itself after its 10 s.
+const REMINDER_WAITS_ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
+/// How often a reminder the Policy holds is asked again: well inside the
+/// voice's `reminder_waits::HOLD_LIVES_US` (6 s), so its wait stays.
+const ASK_AGAIN: Duration = Duration::from_secs(2);
+/// The longest a held reminder is asked again, from its first ask: the
+/// voice's own cap (`reminder_waits::POLICY_WAITS_AT_MOST_US`), after which
+/// it says the reminder itself.
+const HELD_AT_MOST: Duration = Duration::from_secs(120);
 /// The longest a tool's run waits for the voice to begin the model's line,
 /// for steps after the say.
 const SPEAK_BEGIN: Duration = Duration::from_secs(5);
@@ -995,15 +1007,11 @@ fn take_skips(
                 observe(&message, engine, runs, out, runner, asking);
             }
         }
-        if let Some((_, answers)) = &mut asking.gate {
-            answer_asks(answers, &mut asking.waiting, engine, runs, out, runner);
-        }
+        answer_asks(asking, engine, runs, out, runner);
         let skipped = clock::skip(by);
         // The asks now late are given up before any answer that came since.
         give_up_late(&mut asking.waiting, out);
-        if let Some((_, answers)) = &mut asking.gate {
-            answer_asks(answers, &mut asking.waiting, engine, runs, out, runner);
-        }
+        answer_asks(asking, engine, runs, out, runner);
         let _ = done.send(skipped);
     }
 }
@@ -1310,7 +1318,18 @@ fn serve(
         gate,
         waiting: HashMap::new(),
         last: 0,
+        holding: Holding {
+            on: std::env::var(REMINDER_WAITS_ENVIRONMENT).is_ok_and(|value| value == "on"),
+            ..Holding::default()
+        },
     };
+    if asking.holding.on && asking.gate.is_some() {
+        eprintln!(
+            "lamp-skills: a reminder the Policy holds is asked again every {} s, for at most {} s ({REMINDER_WAITS_ENVIRONMENT})",
+            ASK_AGAIN.as_secs(),
+            HELD_AT_MOST.as_secs()
+        );
+    }
     // A told answer a restart dropped while it waited to be said:
     // said once, at this start (#7180).
     if let Some(state) = &options.state {
@@ -1503,16 +1522,8 @@ fn serve(
             &runner,
             &mut asking,
         );
-        if let Some((_, answers)) = &mut asking.gate {
-            answer_asks(
-                answers,
-                &mut asking.waiting,
-                &mut engine,
-                &mut runs,
-                &mut out,
-                &runner,
-            );
-        }
+        answer_asks(&mut asking, &mut engine, &mut runs, &mut out, &runner);
+        ask_again(&mut asking, &engine, &runner, &mut out);
         if looked.is_none_or(|at| clock::now().saturating_duration_since(at) >= RELOAD_EVERY) {
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
@@ -1823,7 +1834,10 @@ fn serve(
         // (#1806). While the Policy is asked, its answers are looked for
         // every 5 ms, so a late one is given up on time.
         let wait = if asking.waiting.is_empty() {
-            WAIT_AT_MOST
+            asking.holding.next().map_or(WAIT_AT_MOST, |next| {
+                next.saturating_duration_since(clock::now())
+                    .clamp(Duration::from_millis(5), WAIT_AT_MOST)
+            })
         } else {
             Duration::from_millis(5)
         };
@@ -1866,16 +1880,8 @@ fn serve(
                 tool_call(call, &mut engine, &mut runs.busy, &mut out, &runner, &audio);
             }
         }
-        if let Some((_, answers)) = &mut asking.gate {
-            answer_asks(
-                answers,
-                &mut asking.waiting,
-                &mut engine,
-                &mut runs,
-                &mut out,
-                &runner,
-            );
-        }
+        answer_asks(&mut asking, &mut engine, &mut runs, &mut out, &runner);
+        ask_again(&mut asking, &engine, &runner, &mut out);
         // A message a topic, as its turn did; one waiting still makes the
         // next wait end at once.
         for subscriber in &mut subscribers {
@@ -1907,6 +1913,39 @@ struct Asking {
     gate: Option<(Publisher, Subscriber)>,
     waiting: HashMap<u64, (lamp_skills::Run, Instant)>,
     last: u64,
+    /// `LAMP_REMINDER_WAITS_FOR_POLICY`: the reminders the Policy holds.
+    holding: Holding,
+}
+
+/// With `LAMP_REMINDER_WAITS_FOR_POLICY`, a reminder's questions to the
+/// Policy, by ask number, and the runs it holds, to be asked again.
+#[derive(Default)]
+struct Holding {
+    on: bool,
+    /// A reminder ask's question, and when the reminder was first asked.
+    questions: HashMap<u64, (serde_json::Value, Instant)>,
+    held: Vec<Held>,
+}
+
+/// A reminder the Policy answered `wait`: its question, its run, when it was
+/// first asked, and when it is asked again.
+struct Held {
+    question: serde_json::Value,
+    run: lamp_skills::Run,
+    first: Instant,
+    again: Instant,
+}
+
+impl Holding {
+    /// Whether `question` is a reminder's, kept to be asked again.
+    fn keeps(&self, question: &serde_json::Value) -> bool {
+        self.on && question["act"] == "reminder"
+    }
+
+    /// When the next held reminder is asked again, if any.
+    fn next(&self) -> Option<Instant> {
+        self.held.iter().map(|held| held.again).min()
+    }
 }
 
 /// The next message of one subscriber, within `wait`.
@@ -2009,6 +2048,15 @@ fn dispatch(
             {
                 question["person"] = json!(person);
             }
+            let kept = asking.holding.keeps(&question).then(|| question.clone());
+            if kept.is_some() {
+                // A new ask for the skill's reminder takes the place of one
+                // held: the newest due is the one asked about.
+                asking
+                    .holding
+                    .held
+                    .retain(|held| held.run.skill != run.skill);
+            }
             ask_policy_for(
                 question,
                 run,
@@ -2018,6 +2066,14 @@ fn dispatch(
                 &mut asking.waiting,
                 out,
             );
+            if let Some(question) = kept
+                && asking.waiting.contains_key(&asking.last)
+            {
+                asking
+                    .holding
+                    .questions
+                    .insert(asking.last, (question, clock::now()));
+            }
         } else {
             handle(run, runs, out, runner);
         }
@@ -3247,24 +3303,61 @@ fn ask_policy_for(
 /// starts the run, made again now, if its trigger still holds. Anything
 /// else, or nothing within `ASK_WAIT`, leaves it undone.
 fn answer_asks(
-    answers: &mut Subscriber,
-    waiting: &mut HashMap<u64, (lamp_skills::Run, Instant)>,
+    asking: &mut Asking,
     engine: &mut Engine,
     runs: &mut Runs,
     out: &mut Publisher,
     runner: &Runner,
 ) {
+    let Asking {
+        gate,
+        waiting,
+        holding,
+        ..
+    } = asking;
+    let Some((_, answers)) = gate.as_mut() else {
+        return;
+    };
     while let Ok(Some(message)) = answers.recv(Duration::ZERO) {
         let Ok(decision) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
             continue;
         };
-        let Some((run, _)) = decision["ask"]
+        let Some((number, (run, _))) = decision["ask"]
             .as_u64()
-            .and_then(|number| waiting.remove(&number))
+            .and_then(|number| waiting.remove(&number).map(|waiting| (number, waiting)))
         else {
             continue;
         };
         let choice = decision["choice"].as_str().unwrap_or("");
+        // `LAMP_REMINDER_WAITS_FOR_POLICY`: a reminder the Policy holds is
+        // kept and asked again, within `HELD_AT_MOST` of its first ask.
+        let kept = holding.questions.remove(&number);
+        if choice == "wait"
+            && let Some((question, first)) = kept
+            && clock::now().saturating_duration_since(first) < HELD_AT_MOST
+        {
+            publish(
+                out,
+                SkillEvent {
+                    skill: run.skill.clone(),
+                    stage: SkillStage::Answered,
+                    why: format!(
+                        "the Policy answered wait ({}, by {}): a reminder the person set, asked again in {} s ({REMINDER_WAITS_ENVIRONMENT})",
+                        decision["about"].as_str().unwrap_or("?"),
+                        decision["by"].as_str().unwrap_or("?"),
+                        ASK_AGAIN.as_secs()
+                    ),
+                    allowed: Some(false),
+                },
+            );
+            holding.held.push(Held {
+                question,
+                run,
+                first,
+                again: clock::now() + ASK_AGAIN,
+            });
+            continue;
+        }
         // A decision without `shadow` counts as one in shadow: "would say".
         let shadow = decision["shadow"].as_bool() != Some(false);
         let mut why = format!(
@@ -3297,6 +3390,66 @@ fn answer_asks(
         }
     }
     give_up_late(waiting, out);
+    // An ask given up on drops its kept question too.
+    holding
+        .questions
+        .retain(|number, _| waiting.contains_key(number));
+}
+
+/// `LAMP_REMINDER_WAITS_FOR_POLICY`: each reminder the Policy holds whose
+/// time has come is asked again, while its trigger still holds; one whose
+/// trigger does not hold now waits for the next time. Past `HELD_AT_MOST`
+/// from its first ask it is let go: the voice says it itself then.
+fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Publisher) {
+    let Asking {
+        gate,
+        waiting,
+        last,
+        holding,
+    } = asking;
+    let Some((asks, _)) = gate.as_mut() else {
+        holding.held.clear();
+        return;
+    };
+    let now = clock::now();
+    let (due, rest): (Vec<Held>, Vec<Held>) = std::mem::take(&mut holding.held)
+        .into_iter()
+        .partition(|held| held.again <= now);
+    holding.held = rest;
+    for mut held in due {
+        if now.saturating_duration_since(held.first) >= HELD_AT_MOST {
+            publish(
+                out,
+                SkillEvent {
+                    skill: held.run.skill,
+                    stage: SkillStage::Answered,
+                    why: format!(
+                        "the Policy held the reminder {} s: let go, the voice says it ({REMINDER_WAITS_ENVIRONMENT})",
+                        HELD_AT_MOST.as_secs()
+                    ),
+                    allowed: Some(false),
+                },
+            );
+            continue;
+        }
+        if engine.still(&held.run, clock::now_us()).is_none() {
+            held.again = now + ASK_AGAIN;
+            holding.held.push(held);
+            continue;
+        }
+        ask_policy_for(
+            held.question.clone(),
+            held.run,
+            asks,
+            &runner.bus,
+            last,
+            waiting,
+            out,
+        );
+        if waiting.contains_key(last) {
+            holding.questions.insert(*last, (held.question, held.first));
+        }
+    }
 }
 
 /// The asks waiting past their `ASK_WAIT`, given up: nothing is done.
@@ -10192,6 +10345,7 @@ mod tests {
             gate: None,
             waiting: HashMap::new(),
             last: 0,
+            holding: Holding::default(),
         };
         dispatch(
             vec![fired("room/activity has held for 2820 s")],
