@@ -411,12 +411,17 @@ lamp-setup reset-now`). That unit, in this order:
    stays. Then the logs (`reset::forget_logs`, the first builder's four
    conditions on #7771): orangepi-ramlog keeps `/var/log` in a RAM disk and
    its copy on the eMMC in `/var/log.hdd`, and writes each into the other
-   (install.md), so in both, the RAM disk first so that a sync between
-   the two brings no old line back, `syslog`, `user.log`, `kern.log` and `auth.log`
+   (install.md), so in both, the RAM disk first, `syslog`, `user.log`, `kern.log` and `auth.log`
    are truncated in place, never removed, so rsyslog, which holds them open,
    goes on writing to them, and their rotated copies (`syslog.1`,
    `syslog.2.gz`, …) are removed; each folder of `/var/log.hdd/journal` (the
-   archived journals, one folder a machine id) is emptied and kept. Files
+   archived journals, one folder a machine id) is emptied and kept. The
+   RAM disk first covers one direction only: a sync of the RAM disk into
+   the copy between the two brings no old RAM line into the copy. The other
+   is not covered (Reviewer-four's P3 on #8671): `lamp-ramlog-postrotate`,
+   run after logrotate, writes each copy file back over its RAM twin, so a
+   run that falls after the RAM disk is emptied and before the copy is can
+   put the copy's old lines back in the RAM disk; nothing holds it off. Files
    only: neither journald nor rsyslog is restarted (a journald restart
    broke every service's log pipe on a lamp on 15 Oct), and the live
    journal is left to the start in place's `journalctl --rotate` and
