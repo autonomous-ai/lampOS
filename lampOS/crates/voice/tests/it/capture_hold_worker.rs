@@ -1501,6 +1501,53 @@ fn a_speaker_held_up_ends_the_capture_worker_unless_recovery_is_bounded() {
     assert_eq!(frames.len(), 30 + 10 + 50);
 }
 
+/// #9142 R3, the product's start under load, through the real loop: the
+/// speaker's clock starts and it accepts a block every tick for 150 ms
+/// before the microphone holds its first block (the worker's start held up,
+/// or the microphone's first period late: h3's `capture_blocks=0` on
+/// #9075). With the product's bounded recovery the ring the prime filled
+/// overflows and the reference is untrusted, not ended; the first block
+/// reseeds it, and the worker hands on every block after. Expected to pass
+/// before any fix: it settles that a product lamp survives this.
+#[test]
+fn a_first_microphone_block_150_ms_after_the_clock_started_keeps_the_bounded_worker() {
+    warm_up();
+    let signal = Signal::new(200);
+    let mut rig = Rig::start_with(
+        "scripted late first block, bounded",
+        0,
+        ReferenceRecovery::Bounded,
+    );
+    // The clock has started (`handshake`); the speaker's silence flows, the
+    // microphone holding nothing, the worker given authority all along.
+    let clock_started = Instant::now();
+    for tick in 1..=15_u32 {
+        let due = clock_started + TICK * tick;
+        while Instant::now() < due {
+            rig.service();
+            sleep(Duration::from_micros(300));
+        }
+        rig.accept(vec![0; RENDER_SAMPLES]);
+        rig.service();
+    }
+    assert!(
+        rig.worker_running(),
+        "ended before its first block: {:?} {:?}",
+        rig.fault,
+        rig.worker_fault
+    );
+    assert_eq!(rig.blocks_read(), 0);
+    // Then the microphone's blocks and the speaker's, a tick apart, from now.
+    rig.origin = Instant::now();
+    rig.stream(&signal, 150);
+    rig.settle(0);
+    assert!(rig.worker_running());
+    assert_eq!(rig.frames.len(), rig.pushed_at.len());
+    rig.end_with(Control::Stop);
+    let frames = rig.finish();
+    assert_eq!(frames.len(), 150);
+}
+
 /// #1359: the worker ends on `Stop` and is gone before the controller looks
 /// again, with a renewal of its authority due. Its `CaptureStopped` is still
 /// read, because nothing is sent after what ends the worker. A renewal sent
