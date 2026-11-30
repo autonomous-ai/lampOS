@@ -2525,6 +2525,8 @@ dependencies = [
 name = "lamp-ipc"
 version = "0.1.0"
 dependencies = [
+ "lamp-bus",
+ "lamp-msgs",
  "libc",
  "nix 0.29.0",
  "rustix",

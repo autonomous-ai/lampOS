@@ -48,7 +48,8 @@ lamp's name (`name/rising`), and `presence_topics()` whether anyone is at
 the lamp (`room/presence`), and `heat_topics()` how hot the board is
 (`board/heat`). Touch, Schedule, Ears and privacy have separate
 additive catalogues. `logging_topics()` adds the optional operational log
-stream, and `output_caps_topics()` the Actions-owned output restrictions.
+stream, `action_done_topics()` the content-free direct-call receipts
+([actions-done.md](actions-done.md)), and `output_caps_topics()` the Actions-owned output restrictions.
 `declaration_of()` recognizes the catalogues it chains without changing
 `first_topics()`; `mood_topics()` (`mood/state`) is not among them. Some
 types are in no catalogue, so `declaration_of()` does not know their topics:

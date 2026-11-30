@@ -13,6 +13,7 @@
 //! ([`rate`]). Nothing listens yet: the server, pairing and the routing to
 //! the parts come in the pieces after it, off unless `LAMP_CONTROL=on`.
 
+mod action_reports;
 pub mod agent;
 pub mod app_calls;
 pub mod app_context;

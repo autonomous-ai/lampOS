@@ -81,7 +81,9 @@ fn answer<S: Mixer, L: Light>(
     mut caps: Option<&mut crate::caps_service::Service>,
     mut speaker: Option<&mut crate::speaker_state::Service>,
     now: &dyn Fn() -> Instant,
+    reports: &lamp_ipc::actions_done::Reporter,
 ) {
+    let mut receipt = reports.begin_stream(&stream, "unknown");
     let started = Instant::now();
     let served = (|| -> io::Result<(String, Value, Option<Outcome>)> {
         stream.set_nonblocking(false)?;
@@ -211,11 +213,29 @@ fn answer<S: Mixer, L: Light>(
             now,
             false,
         );
+        receipt.operation(operation_code(&name));
         let mut reply = response.to_string();
         reply.push('\n');
         stream.write_all(reply.as_bytes())?;
         Ok((name, response, outcome))
     })();
+    use lamp_msgs::{ActionOutcome as State, ActionReason as Reason};
+    let (state, reason) = match &served {
+        Ok((_, response, _)) if response["ok"] == true => (State::Done, None),
+        Ok((name, _, _)) if name == "(not a call)" => (State::Refused, Some(Reason::BadRequest)),
+        Ok((name, _, _)) if operation_code(name) == "unknown" => {
+            (State::Refused, Some(Reason::UnknownOperation))
+        }
+        Ok((_, response, _)) => match response["code"].as_str() {
+            Some("bad_arguments" | "bad_request") => (State::Refused, Some(Reason::BadRequest)),
+            Some("conflict" | "not_found") => (State::Refused, Some(Reason::Conflict)),
+            Some("unavailable") => (State::Failed, Some(Reason::Unavailable)),
+            Some("busy") => (State::Refused, Some(Reason::Busy)),
+            _ => (State::Failed, Some(Reason::Uncertain)),
+        },
+        Err(_) => (State::Failed, Some(Reason::Io)),
+    };
+    receipt.finish(state, reason);
     let took = started.elapsed().as_millis();
     match served {
         Ok((name, _, Some(Outcome::Done(_) | Outcome::Already(_)))) => {
@@ -245,6 +265,13 @@ fn answer<S: Mixer, L: Light>(
         }
         Err(error) => eprintln!("lamp-actions: a caller was dropped after {took} ms: {error}"),
     }
+}
+
+/// Only names implemented here, never an arbitrary tool or caller's words.
+fn operation_code(name: &str) -> &'static str {
+    lamp_msgs::ActionServer::Actions
+        .operation(name)
+        .unwrap_or("unknown")
 }
 
 fn refresh_speaker<S: Mixer, L: Light>(
@@ -499,6 +526,8 @@ fn serve_configured<S: Mixer, L: Light>(
     mut speaker: Option<crate::speaker_state::Service>,
     mut volume_out: Option<crate::volume_out::VolumeOut>,
 ) -> io::Result<()> {
+    let reports =
+        lamp_ipc::actions_done::Reporter::from_environment(lamp_msgs::ActionServer::Actions);
     std::fs::create_dir_all(directory)?;
     let listener = listen(directory)?;
     let _files = ServingFiles(directory);
@@ -607,6 +636,7 @@ fn serve_configured<S: Mixer, L: Light>(
                         caps.as_mut(),
                         speaker.as_mut(),
                         now,
+                        &reports,
                     );
                     if let Some(out) = volume_out.as_mut() {
                         out.after(
@@ -657,3 +687,7 @@ fn serve_configured<S: Mixer, L: Light>(
     }
     result.and(cap_result)
 }
+
+#[cfg(test)]
+#[path = "server_action_reports_tests.rs"]
+mod action_report_tests;
