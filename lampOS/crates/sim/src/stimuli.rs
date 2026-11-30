@@ -57,6 +57,7 @@ pub struct Stimuli {
     sound_said: Option<Instant>,
     touch: Publisher,
     pet: Publisher,
+    button: Publisher,
     touches: u64,
     air: Publisher,
     air_set: Option<AirState>,
@@ -79,6 +80,7 @@ impl Stimuli {
             sound_said: None,
             touch: bus.publisher("controls/touch", Kind::Event, "controls")?,
             pet: bus.publisher("controls/pet", Kind::Event, "controls")?,
+            button: bus.publisher("controls/gesture", Kind::Event, "controls")?,
             touches: 0,
             air: bus.publisher_declared(AirState::TOPIC, &AirState::declaration(), "air")?,
             air_set: None,
@@ -114,6 +116,21 @@ impl Stimuli {
                     &json!({"enabled": true, "source": "head", "gesture": "tap", "contact_id": self.touches, "released_us": now_us}),
                 )?;
             }
+        }
+        if let Some(kind) = take(&self.dir.join("button")) {
+            // The base's button, as controls says it: a short press is a tap
+            // (intent stop, under 2 s), a long press is held 2 s or more
+            // (intent software_mute); `long_press` is what a program is told.
+            let (gesture, intent, held_us) = if kind.trim() == "long_press" {
+                ("long_press", "software_mute", 2_100_000_u64)
+            } else {
+                ("tap", "stop", 120_000_u64)
+            };
+            self.button.publish_json(
+                now_us,
+                &json!({"enabled": true, "session_id": "lamp-sim", "source": "button", "name": "base",
+                        "gesture": gesture, "intent": intent, "duration_us": held_us, "released_us": now_us}),
+            )?;
         }
         if let Some(class) = take(&self.dir.join("sound")) {
             let class = class.trim().to_owned();
