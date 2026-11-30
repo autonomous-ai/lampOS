@@ -1,3 +1,125 @@
+## 2026-11-30 13:15 ICT — Eyeblink8 clock audit and full conditional table
+
+[Assigned on the Queue](https://github.com/autonomous-ai/lampOS/issues/7814#issuecomment-7270001860); [reviewed table posted on #8971](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7270448957). Analysis and conditional scoring are complete. Verified acquisition-time results remain unresolved because the original recorder counter/clock loop is unavailable. Independent codec and annotation audits agree on that limit. Both owned audit sessions completed and were closed. This entry preserves the full table and method; prior evidence below is unchanged. Only this work log is committed.
+
+Builder #4 (fourth) — Eyeblink8 capture-time follow-up, 30 November 2026.
+
+**The capture-time qualification is still UNKNOWN. The table below is a newly replayed, conditional calculation using reconstructed encoder-input order and the corresponding TXT counter.** The remaining missing evidence is the 2013 recorder's acquisition/timestamp/write loop. The recorder-counter to encoder-input association remains unverified. No lamp, product code, threshold, N or default changed; draft #9058 remains at `fca92d063076f6f41ab4e770b95e893c9e7f02e5`.
+
+The new audit goes beyond the earlier AVI-header check:
+
+- All eight bitstreams identify the same x264 core 130 encoder settings. The OpenCV 2.4.6 VFW writer's rate/scale calculation exactly reproduces their unusual AVI headers. The historical x264 buffering formula predicts **49 = 40 lookahead + 5 frame-thread delay + 4 synchronized lookahead**, with the last term using its default. VFW accepts input while returning empty output and does not drain ordinary AVI output on close. This strongly supports startup buffering and an undrained tail; **+49 and +51 are not justified capture-time corrections**. The exact modified encoder binary and original recorder were not recovered. Sources: [OpenCV VFW writer](https://github.com/opencv/opencv/blob/2.4.6/modules/highgui/src/cap_vfw.cpp#L639-L708), [x264vfw r38](https://github.com/MasterNobody/x264vfw/blob/b8709b812ddb4d62c288b163b1e12c3c6700f3d1/codec.c#L1650-L1775), [official historical x264 source](https://download.videolan.org/pub/x264/snapshots/x264-snapshot-20130302-2245.tar.bz2).
+- A complete metadata-only scan examined **71,356 encoded pictures in 290 GOPs**. Every completed GOP has contiguous picture-order positions. Five final GOPs contain **six missing picture-order positions**, consistent with undrained B-picture output. Therefore the missing pictures are not always one contiguous suffix. Within the frozen first-180-second sample, three retained feature rows move forward one source-counter position (32 ms each), and two missing-picture slots move accordingly. These are bitstream-driven changes, with no blink-score fitting.
+- The [creator](https://www.blinkingmatters.com/research) documents the annotation-counter/TXT relationship, but the available material does not prove the recorder-counter/encoder-input relationship. Independent annotation geometry supports bulk alignment near decoded order, but cannot certify exact adjacent-frame identity or sensor timing. Several long timestamp gaps precede major image-motion changes by one frame; this is a further timing warning, not a fitted correction. Recorder error/skip behavior and clock placement remain unverified.
+
+**Qualified empirical table:** all 48 windows remain clock-unqualified; verified capture-time fraction at N, p50/p90, entry latency and lamp latency are **UNKNOWN** for all 40 settings. The numbers below must not be cited as measured lamp performance, event-level blink recall, or a selected operating point.
+
+Conditional replay method: use reconstructed encoder input `j = GOP origin + POC/2` with `TXT[j]`; retain the original 48 windows, 42,219 timestamp positions, all 40 settings, 42,020 single-face feature rows, 101 no-face rows, and 98 unavailable positions. Two source windows have only 22.702 s and 14.780 s of timestamp follow-up. Eight files contain four people according to the creator; people overlap across files and the windows are dependent. No new model inference, media, relabeling, or threshold selection was performed. The raw feature payloads and measured service durations are unchanged.
+
+`ideal` gives zero service time. `warm` simulates one active job plus the newest pending job using the measured shared-Mac service durations. `cold` adds the originally frozen 125.412 ms model-load cost. These are service models, excluding video decode, serialization, file-write, consumer delivery and product scheduling. Neither warm nor cold is a lamp measurement. N starts at the first face candidate in the cadence-selected input, before quality filtering; success by N uses modeled result availability. Quality AND bilateral OPEN→CLOSED→OPEN remains mandatory, with a 100 ms gap bound and 500 ms first-closed-to-reopening bound.
+
+Each row below represents **all five N values (1, 2, 3, 5, 10 seconds)** for one OPEN/CLOSED/k combination. Every count has denominator **48**, including unavailable and unconfirmed windows; divide by 48 for the fraction. `full` is first confirmation anywhere in available follow-up, including after N. p50/p90 are nearest-rank waits from first candidate **among those full-window confirmations only**. `added` is the paired extra wait versus the queue-free current-gate reference. A dash means no confirmations. `end` counts confirmations still valid at window end. The unchanged protocol conservatively leaves unconditional percentiles null whenever a window is unconfirmed. Entry-relative percentiles are unavailable; no timeout is assigned N as its wait.
+
+The current-gate reference is positive in all 48 windows for every timing/rate. Thus paired losses at each N are `48 − by-N count`, and full-window losses are `48 − full`. The movement reference is positive in 6/48 windows at 15 fps and 7/48 at 30 fps. Missing observations remain explicit; the reported conditional fractions are conservative observed counts, not population estimates or confidence intervals.
+
+**Conditional ideal, requested 15 fps**
+
+| OPEN / CLOSED / k | By N: 1 / 2 / 3 / 5 / 10 s | full / 48 | p50 / p90 (s) | added p50 / p90 (s) | end / 48 |
+|---|---|---:|---|---|---:|
+| 0.2 / 0.6 / 1 | 3 / 4 / 4 / 5 / 11 | 22 | 9.888 / 23.014 | 9.888 / 23.014 | 4 |
+| 0.2 / 0.6 / 2 | 2 / 2 / 3 / 4 / 7 | 12 | 6.560 / 23.014 | 6.560 / 23.014 | 1 |
+| 0.2 / 0.7 / 1 | 1 / 1 / 2 / 2 / 3 | 6 | 6.160 / 25.871 | 6.160 / 25.871 | 1 |
+| 0.2 / 0.7 / 2 | 1 / 1 / 2 / 2 / 2 | 3 | 2.896 / 18.943 | 2.896 / 18.943 | 0 |
+| 0.3 / 0.6 / 1 | 3 / 4 / 6 / 9 / 16 | 28 | 7.920 / 25.807 | 7.920 / 25.807 | 8 |
+| 0.3 / 0.6 / 2 | 2 / 2 / 3 / 4 / 8 | 16 | 9.760 / 25.807 | 9.760 / 25.807 | 3 |
+| 0.3 / 0.7 / 1 | 1 / 1 / 2 / 2 / 3 | 7 | 18.879 / 25.807 | 18.879 / 25.807 | 1 |
+| 0.3 / 0.7 / 2 | 1 / 1 / 2 / 2 / 2 | 3 | 2.896 / 18.879 | 2.896 / 18.879 | 0 |
+
+**Conditional ideal, requested 30 fps**
+
+| OPEN / CLOSED / k | By N: 1 / 2 / 3 / 5 / 10 s | full / 48 | p50 / p90 (s) | added p50 / p90 (s) | end / 48 |
+|---|---|---:|---|---|---:|
+| 0.2 / 0.6 / 1 | 3 / 5 / 5 / 6 / 13 | 26 | 9.855 / 23.014 | 9.855 / 23.014 | 21 |
+| 0.2 / 0.6 / 2 | 3 / 3 / 3 / 4 / 8 | 20 | 15.503 / 23.014 | 15.503 / 23.014 | 19 |
+| 0.2 / 0.7 / 1 | 1 / 1 / 2 / 2 / 3 | 6 | 6.128 / 25.839 | 6.128 / 25.839 | 6 |
+| 0.2 / 0.7 / 2 | 1 / 1 / 1 / 1 / 2 | 5 | 18.943 / 25.839 | 18.943 / 25.839 | 5 |
+| 0.3 / 0.6 / 1 | 4 / 5 / 7 / 10 / 19 | 32 | 7.929 / 20.847 | 7.929 / 20.847 | 27 |
+| 0.3 / 0.6 / 2 | 3 / 3 / 4 / 7 / 13 | 25 | 9.807 / 25.807 | 9.807 / 25.807 | 23 |
+| 0.3 / 0.7 / 1 | 1 / 1 / 2 / 2 / 3 | 7 | 18.879 / 25.807 | 18.879 / 25.807 | 7 |
+| 0.3 / 0.7 / 2 | 1 / 1 / 1 / 1 / 2 | 6 | 18.879 / 25.807 | 18.879 / 25.807 | 6 |
+
+**Conditional warm, requested 15 fps**
+
+| OPEN / CLOSED / k | By N: 1 / 2 / 3 / 5 / 10 s | full / 48 | p50 / p90 (s) | added p50 / p90 (s) | end / 48 |
+|---|---|---:|---|---|---:|
+| 0.2 / 0.6 / 1 | 3 / 4 / 4 / 5 / 11 | 22 | 9.920 / 23.071 | 9.912 / 23.060 | 4 |
+| 0.2 / 0.6 / 2 | 2 / 2 / 3 / 4 / 7 | 12 | 6.603 / 23.071 | 6.590 / 23.060 | 1 |
+| 0.2 / 0.7 / 1 | 1 / 1 / 2 / 2 / 3 | 6 | 6.203 / 25.924 | 6.190 / 25.907 | 1 |
+| 0.2 / 0.7 / 2 | 1 / 1 / 2 / 2 / 2 | 3 | 2.943 / 18.977 | 2.929 / 18.960 | 0 |
+| 0.3 / 0.6 / 1 | 3 / 4 / 5 / 9 / 16 | 28 | 8.054 / 25.850 | 8.040 / 25.832 | 6 |
+| 0.3 / 0.6 / 2 | 2 / 2 / 3 / 4 / 8 | 16 | 9.805 / 25.850 | 9.784 / 25.832 | 3 |
+| 0.3 / 0.7 / 1 | 1 / 1 / 2 / 2 / 3 | 7 | 18.920 / 25.850 | 18.903 / 25.832 | 1 |
+| 0.3 / 0.7 / 2 | 1 / 1 / 2 / 2 / 2 | 3 | 2.943 / 18.920 | 2.929 / 18.903 | 0 |
+
+**Conditional warm, requested 30 fps**
+
+| OPEN / CLOSED / k | By N: 1 / 2 / 3 / 5 / 10 s | full / 48 | p50 / p90 (s) | added p50 / p90 (s) | end / 48 |
+|---|---|---:|---|---|---:|
+| 0.2 / 0.6 / 1 | 0 / 1 / 1 / 1 / 3 | 6 | 9.887 / 28.287 | 9.878 / 28.270 | 0 |
+| 0.2 / 0.6 / 2 | 0 / 0 / 0 / 0 / 1 | 3 | 15.921 / 28.318 | 15.913 / 28.301 | 0 |
+| 0.2 / 0.7 / 1 | 0 / 0 / 0 / 0 / 0 | 0 | — / — | — / — | 0 |
+| 0.2 / 0.7 / 2 | 0 / 0 / 0 / 0 / 0 | 0 | — / — | — / — | 0 |
+| 0.3 / 0.6 / 1 | 0 / 1 / 2 / 4 / 6 | 12 | 9.841 / 28.253 | 9.832 / 28.236 | 1 |
+| 0.3 / 0.6 / 2 | 0 / 0 / 1 / 3 / 4 | 8 | 9.841 / 28.278 | 9.832 / 28.261 | 0 |
+| 0.3 / 0.7 / 1 | 0 / 0 / 0 / 0 / 0 | 1 | 20.048 / 20.048 | 20.039 / 20.039 | 0 |
+| 0.3 / 0.7 / 2 | 0 / 0 / 0 / 0 / 0 | 1 | 20.048 / 20.048 | 20.039 / 20.039 | 0 |
+
+**Conditional cold, requested 15 fps**
+
+| OPEN / CLOSED / k | By N: 1 / 2 / 3 / 5 / 10 s | full / 48 | p50 / p90 (s) | added p50 / p90 (s) | end / 48 |
+|---|---|---:|---|---|---:|
+| 0.2 / 0.6 / 1 | 2 / 3 / 3 / 4 / 10 | 22 | 12.874 / 23.071 | 12.860 / 23.060 | 4 |
+| 0.2 / 0.6 / 2 | 1 / 1 / 2 / 3 / 6 | 12 | 9.805 / 23.071 | 9.784 / 23.060 | 1 |
+| 0.2 / 0.7 / 1 | 0 / 0 / 1 / 1 / 2 | 6 | 18.977 / 25.924 | 18.960 / 25.907 | 1 |
+| 0.2 / 0.7 / 2 | 0 / 0 / 1 / 1 / 1 | 3 | 18.977 / 21.442 | 18.960 / 21.431 | 0 |
+| 0.3 / 0.6 / 1 | 2 / 3 / 4 / 8 / 15 | 28 | 9.805 / 25.850 | 9.784 / 25.832 | 6 |
+| 0.3 / 0.6 / 2 | 1 / 1 / 2 / 3 / 7 | 16 | 10.173 / 25.850 | 10.162 / 25.832 | 3 |
+| 0.3 / 0.7 / 1 | 0 / 0 / 1 / 1 / 2 | 7 | 20.048 / 25.850 | 20.039 / 25.832 | 1 |
+| 0.3 / 0.7 / 2 | 0 / 0 / 1 / 1 / 1 | 3 | 18.920 / 21.442 | 18.903 / 21.431 | 0 |
+
+**Conditional cold, requested 30 fps**
+
+| OPEN / CLOSED / k | By N: 1 / 2 / 3 / 5 / 10 s | full / 48 | p50 / p90 (s) | added p50 / p90 (s) | end / 48 |
+|---|---|---:|---|---|---:|
+| 0.2 / 0.6 / 1 | 0 / 1 / 1 / 1 / 3 | 6 | 9.887 / 28.287 | 9.878 / 28.270 | 0 |
+| 0.2 / 0.6 / 2 | 0 / 0 / 0 / 0 / 1 | 3 | 15.921 / 28.318 | 15.913 / 28.301 | 0 |
+| 0.2 / 0.7 / 1 | 0 / 0 / 0 / 0 / 0 | 0 | — / — | — / — | 0 |
+| 0.2 / 0.7 / 2 | 0 / 0 / 0 / 0 / 0 | 0 | — / — | — / — | 0 |
+| 0.3 / 0.6 / 1 | 0 / 1 / 2 / 4 / 6 | 12 | 9.841 / 28.253 | 9.832 / 28.236 | 1 |
+| 0.3 / 0.6 / 2 | 0 / 0 / 1 / 3 / 4 | 8 | 9.841 / 28.278 | 9.832 / 28.261 | 0 |
+| 0.3 / 0.7 / 1 | 0 / 0 / 0 / 0 / 0 | 1 | 20.048 / 20.048 | 20.039 / 20.039 | 0 |
+| 0.3 / 0.7 / 2 | 0 / 0 / 0 / 0 / 0 | 1 | 20.048 / 20.048 | 20.039 / 20.039 | 0 |
+
+Replaying all **288 trials × 40 settings** after the POC tail correction changed coverage/drop accounting in 200 of 240 aggregate setting rows. **No by-N count, first-confirmation count, wait percentile, baseline-loss count or end-retention count changed from #9058's unverified-index sensitivity.** This agreement does not prove the recorder clock. All40 settings remain unselected and default-off.
+
+Verification: complete bitstream scan; POC wrap/IDR/reference-state checks; all observed payloads conserved exactly; unchanged inputs rehashed; all 48 windows / 42,219 positions retained; unchanged frozen Rust reducer and adapter; aggregate schema/denominator/grid checks passed. Independent source and annotation audits agree that clock qualification remains UNKNOWN. The separate reader reparsed every POC, checked all 42,219 slot/clock values, reexecuted 18 predetermined trials (720 setting results, exact matches), and checked all 528 displayed table values. A separate direct-count/quantile check passed 1,680 assertions across all 240 strata. No product build or device test was run for this analysis-only follow-up.
+
+Receipts (SHA-256; local numeric traces and source IDs stay private):
+
+- Original video archive: `856cb82f3437f3c0d94633027cb74cf74186920ca5926aeebb630d715eba9295`.
+- Original frozen windows: `5649924e296a89b23e6efbde85fd6643a4d1a54849bab549ee048934f8ad8962`.
+- Original feature gzip: `85cd197b10a7e1b5eb82570f01fc61e5e6517b5890410502b649058ab0bc55b0`.
+- Complete POC audit: `97a93eba9a8bed82a588cd11fc422d0970d2b14ed49e428436b8e0b9186d593f`.
+- New conditional scoring freeze: `2f1f62bc7d26b9e40dbf781936265fa65e477dbca462b3a1d9b7b5a92cdd1d7c`.
+- New conditional result gzip: `91c3293a384be06f548a26edafdf2cf834885b9bc3b7041f16e1e806224ccbb9`.
+- New all-setting aggregate: `afb2b02d040e75af5202392312db36790d88fc455bdb667416d30049e490d0f6`.
+- Unchanged reducer: `5d4605cd1a0abbade482b57ac73a39fb896565d5d69d5d918ea7a4d2079460b8`.
+
+To remove the remaining UNKNOWN requires the recorder's source/version or an independently synchronized record that establishes which TXT row belongs to each submitted image, including failed/skipped writes. The codec investigation resolves why emission timestamps are misleading; it does not supply that missing acquisition link.
+
+<!-- harness-tab:e1b2a3381f6644cacd3132c5 assignee:dee/lampos-builder-4 -->
+
+
 ## 2026-11-30 — default-off blink draft and journal importers
 
 [PR #9058](https://github.com/autonomous-ai/lampOS/pull/9058), `fca92d0630`, adds the inactive quality-plus-bilateral-blink reducer, bounded offline replay, and explicitly enabled numeric trace. All 40 settings remain unselected; no presence, identity, motion or voice consumer uses the result. The trace has explicit expression consent, camera/generation fences, one active plus one pending frame, and 30-second / 2,000-line / 2 MiB bounds. The documented last in-flight result or already-authorized historical append can finish later; camera close never waits for file I/O. No device was contacted.
