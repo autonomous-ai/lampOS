@@ -373,6 +373,11 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
 /// same name; past it, a changed move is refused until the body restarts.
 pub const MOST_REPLACED: usize = 64;
 
+/// How lamp-body begins the journal line and the `body/gesture` why of a
+/// move it refused as it read it (#8999): lamp-control knows the refusal
+/// by it, the newest of that name sent.
+pub const REFUSED: &str = "a move this body cannot play";
+
 /// Moves a skill sent whole on the mood socket, one a name: the same move
 /// sent again plays what was kept, and a changed one of the same name (a
 /// skill edited and reloaded) takes its place, at most [`MOST_REPLACED`]
