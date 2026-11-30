@@ -5759,9 +5759,11 @@ file:
   asks the Gateway's own RPC first (`exec.approvals.get` on a loopback
   session kept for the next look), bounded at 3 s
   (`gateway::RPC_READ_WITHIN`); it answers in milliseconds once the Gateway
-  serves. Only when it fails is the Node CLI read above run, with one line
-  "tasks: the OpenClaw Gateway's approvals read over RPC: <why>; the CLI
-  read". **Told while it
+  serves. A read it serves writes one line "tasks: the OpenClaw Gateway's
+  approvals read over RPC: served in 206 ms" (lamp-ee17, 30 Nov; 2505 ms
+  with the gateway's CPU cap of 1 s). Only when it fails is the Node CLI
+  read above run, with one line "tasks: the OpenClaw Gateway's approvals
+  read over RPC: <why>; the CLI read". **Told while it
   waits (#7354):** a run the person just asked for by voice is handed
   over with `"tell_getting_ready": true` (lamp-skills,
   `task::asking_getting_ready`; lamp-tasks takes it off the line before

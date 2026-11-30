@@ -2407,9 +2407,11 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   mỗi lần đọc hỏi RPC của chính Gateway trước (`exec.approvals.get` trên một
   phiên loopback được giữ cho lần xem sau), giới hạn 3 s
   (`gateway::RPC_READ_WITHIN`); khi Gateway đã phục vụ thì nó trả lời trong
-  vài mili giây. Chỉ khi nó thất bại mới chạy lần đọc qua Node CLI ở trên,
-  kèm một dòng "tasks: the OpenClaw Gateway's approvals read over RPC:
-  <why>; the CLI read". **Được báo trong lúc chờ (#7354):** một
+  vài mili giây. Một lần đọc nó phục vụ được ghi một dòng "tasks: the
+  OpenClaw Gateway's approvals read over RPC: served in 206 ms" (lamp-ee17,
+  30/11; 2505 ms khi gateway bị giới hạn CPU 1 s). Chỉ khi nó thất bại mới
+  chạy lần đọc qua Node CLI ở trên, kèm một dòng "tasks: the OpenClaw
+  Gateway's approvals read over RPC: <why>; the CLI read". **Được báo trong lúc chờ (#7354):** một
   lần chạy người dùng vừa hỏi bằng giọng nói được giao kèm
   `"tell_getting_ready": true` (lamp-skills, `task::asking_getting_ready`;
   lamp-tasks bỏ trường này khỏi dòng trước khi đọc,
