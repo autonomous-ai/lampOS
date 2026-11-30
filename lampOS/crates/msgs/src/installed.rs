@@ -313,6 +313,28 @@ mod tests {
         assert!(say_ok(&"a".repeat(141)).is_err());
     }
 
+    /// The product owner's ask on #9027: with no line of its own, an
+    /// installed item asks whether to start now, an app "start" and a skill
+    /// "try", within the line's own checks, and once after an answer.
+    #[test]
+    fn the_default_line_asks_whether_to_start_now() {
+        assert_eq!(
+            ready_line(APP, "Gym Coach"),
+            "Gym Coach is ready. Want to start it now?"
+        );
+        assert_eq!(
+            ready_line(SKILL, "Gym tips"),
+            "Gym tips is ready. Want to try it now?"
+        );
+        let longest = "T".repeat(Installed::MOST_TITLE_CHARS);
+        for item in [APP, SKILL] {
+            assert_eq!(say_ok(&ready_line(item, &longest)), Ok(()), "{item}");
+        }
+        let mut skill = coach(None);
+        skill.item = SKILL.into();
+        assert_eq!(skill.line(), "Gym Coach is ready. Want to try it now?");
+    }
+
     #[test]
     fn first_run_takes_say_and_no_other_key() {
         let first: FirstRun = serde_json::from_str(r#"{"say":"Ready."}"#).unwrap();
@@ -326,7 +348,7 @@ mod tests {
         let plain = coach(None);
         assert_eq!(plain.check(), Ok(()));
         assert!(!plain.declares_first_run());
-        assert_eq!(plain.line(), "Gym Coach is ready.");
+        assert_eq!(plain.line(), "Gym Coach is ready. Want to start it now?");
         let text = serde_json::to_string(&plain).unwrap();
         assert!(!text.contains("first_run"), "{text}");
         assert!(text.contains(r#""by":"owner""#), "{text}");

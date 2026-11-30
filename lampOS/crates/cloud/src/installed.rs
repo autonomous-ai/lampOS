@@ -180,14 +180,14 @@ pub(crate) mod tests {
         );
         let plain = of_app(&json!({"name": "gym-coach", "title": "Gym Coach"}), 7).unwrap();
         assert!(!plain.declares_first_run());
-        assert_eq!(plain.line(), "Gym Coach is ready.");
+        assert_eq!(plain.line(), "Gym Coach is ready. Want to start it now?");
         // A line the reader would refuse is left out, never said.
         let bad = of_app(
             &json!({"name": "gym-coach", "title": "Gym Coach", "first_run": {"say": "A? B?"}}),
             7,
         )
         .unwrap();
-        assert_eq!(bad.line(), "Gym Coach is ready.");
+        assert_eq!(bad.line(), "Gym Coach is ready. Want to start it now?");
         assert!(of_app(&json!({"title": "No name"}), 7).is_none());
     }
 

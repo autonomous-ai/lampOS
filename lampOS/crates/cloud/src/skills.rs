@@ -1528,7 +1528,7 @@ pub mod tests {
         assert_eq!(event.line(), "Gym tips are ready. Want one now?");
         assert!(installed_event("replaced gym-tips", &page, dir.path(), 5).is_none());
         let plain = installed_event("installed other", &json!({}), dir.path(), 5).unwrap();
-        assert_eq!(plain.line(), "other is ready.");
+        assert_eq!(plain.line(), "other is ready. Want to try it now?");
     }
 
     #[test]

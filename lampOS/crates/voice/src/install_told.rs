@@ -906,7 +906,7 @@ mod tests {
         let mut moment = quiet(finished + 100_000);
         moment.face = true;
         let told = waits.next(&moment).unwrap();
-        assert_eq!(says(&told), "Gym Coach is ready.");
+        assert_eq!(says(&told), "Gym Coach is ready. Want to start it now?");
     }
 
     #[test]
@@ -958,7 +958,7 @@ mod tests {
         moment.now_us = again + AFTER_ANSWER_US;
         assert_eq!(
             says(&waits.next(&moment).unwrap()),
-            "By the way, Gym Coach is ready."
+            "By the way, Gym Coach is ready. Want to start it now?"
         );
         // An answer before the install never counts for it.
         waits.came(coach(again + 100 * S, None));
@@ -1281,8 +1281,8 @@ mod tests {
         assert_eq!(
             asked.lock().unwrap()[2..],
             [
-                "Gym Coach is ready.".to_owned(),
-                "By the way, Gym Coach is ready.".to_owned()
+                "Gym Coach is ready. Want to start it now?".to_owned(),
+                "By the way, Gym Coach is ready. Want to start it now?".to_owned()
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -1445,7 +1445,7 @@ mod tests {
             };
             let told = waits.next(&fresh).expect("right after the fresh answer");
             assert!(told.after_answer);
-            assert_eq!(says(&told), "By the way, Gym Coach is ready.");
+            assert_eq!(says(&told), "By the way, Gym Coach is ready. Want to start it now?");
             assert!(waits.next(&fresh).is_none(), "once");
             assert!(waits.is_empty());
         }
@@ -1506,7 +1506,7 @@ mod tests {
         let mut moment = quiet(finished + 100_000);
         moment.face = true;
         let told = waits.next(&moment).expect("at once");
-        assert_eq!(says(&told), "Gym coach is ready.");
+        assert_eq!(says(&told), "Gym coach is ready. Want to start it now?");
         assert!(!told.note.contains(ASKS), "{}", told.note);
         assert!(!told.note.contains("Gym Coach"), "{}", told.note);
         waits.came(coach(finished + 100 * S, Some(ASKS)));
@@ -1515,7 +1515,7 @@ mod tests {
         after.answered_at_us = Some(answered);
         after.lamp_words_ended_us = Some(answered);
         let told = waits.next(&after).expect("after the answer");
-        assert_eq!(says(&told), "By the way, gym coach is ready.");
+        assert_eq!(says(&told), "By the way, gym coach is ready. Want to start it now?");
         assert!(!told.note.contains("Gym Coach"), "{}", told.note);
     }
 }
