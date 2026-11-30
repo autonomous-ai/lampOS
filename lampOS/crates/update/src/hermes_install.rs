@@ -1089,6 +1089,11 @@ struct Ask {
     /// gateway's is written or taken out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     gateway: bool,
+    /// Only Hermes's state a cut-off carry moved put back
+    /// ([`recover_asked`]): the keeper's, before Hermes's gateway starts.
+    /// Absent (any other ask) is off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    recover: bool,
 }
 
 impl Ask {
@@ -1222,6 +1227,7 @@ fn write_ask(records: &Path, remove: bool, shown: Shown, gateway: bool) -> io::R
         tasks: shown.tasks,
         one_path: shown.one_path,
         gateway,
+        recover: false,
     })
     .map_err(io::Error::other)?;
     write_whole(&records.join(ASK), &text, 0o600)
@@ -1378,7 +1384,7 @@ pub fn withhold(records: &Path) -> bool {
         return false;
     };
     let asked = serde_json::from_slice::<Ask>(&bytes).unwrap_or_default();
-    !asked.remove && fs::remove_file(records.join(ASK)).is_ok()
+    !asked.remove && !asked.recover && fs::remove_file(records.join(ASK)).is_ok()
 }
 
 /// Whether a Hermes install is under way as the record says: what the
@@ -1675,6 +1681,9 @@ fn install_with(
         remove_entry_points(root, say);
         let _ = fs::remove_file(records.join(RECORD));
         None
+    } else if asked.recover {
+        recover_asked(root, records, run, say);
+        None
     } else {
         let mut cut = cutover::Cut::default();
         let said = steps(
@@ -1705,6 +1714,100 @@ fn install_with(
     // Answered: a round asks again when it wants another try.
     let _ = fs::remove_file(records.join(ASK));
     Ok(said)
+}
+
+/// What a swap cut off (the watch's stop of the one-shot, a power cut) left,
+/// put back, by the install before it stages and by Harness's one-shot when
+/// the keeper asks ([`Ask::recover`], before it starts Hermes's gateway):
+/// with no [`PLACE`] and the Hermes that ran in [`ASIDE`] (cut between the
+/// swap's two renames), that Hermes renamed back; then, with [`PLACE`]
+/// marked as carrying, Hermes's own state the carry had moved into
+/// [`STAGE`] (`uid`'s, as the install makes it) taken back into it
+/// ([`cutover::take_back`]), so only one tree has it. Whether a carry was
+/// undone is returned; an error leaves the mark, and the gateway's unit
+/// does not start on a marked tree.
+pub(crate) fn recover_cut_off(
+    root: &Path,
+    uid: &str,
+    say: &mut dyn FnMut(&str),
+) -> Result<bool, String> {
+    // A swap cut off between its two renames: no folder, the Hermes that ran
+    // aside. Put back, so the gateway's Hermes is there again and the
+    // staged one (kept, at the pin) is swapped in as any other.
+    if fs::symlink_metadata(on(root, PLACE)).is_err()
+        && fs::symlink_metadata(on(root, ASIDE)).is_ok_and(|meta| meta.is_dir())
+    {
+        match fs::rename(on(root, ASIDE), on(root, PLACE)) {
+            Ok(()) => say(&format!(
+                "no {PLACE}, the Hermes before it in {ASIDE} (a swap cut off): put back"
+            )),
+            Err(error) => say(&format!("{ASIDE} not put back in {PLACE}: {error}")),
+        }
+    }
+    // Hermes's own state a cut-off swap had carried into the staging folder
+    // goes back into the Hermes that ran: the carry moves it, so only one
+    // tree has it.
+    if !fs::symlink_metadata(on(root, PLACE)).is_ok_and(|meta| meta.is_dir()) {
+        return Ok(false);
+    }
+    let marked = cutover::carrying(root, PLACE);
+    let staged = fs::symlink_metadata(on(root, STAGE)).is_ok_and(|meta| meta.is_dir())
+        && owner(root, STAGE).as_deref() == Some(uid);
+    cutover::take_back(root, staged.then_some(STAGE), PLACE)?;
+    Ok(marked)
+}
+
+/// Whether [`PLACE`] is marked as carrying its state into [`STAGE`]: a
+/// swap cut off, Hermes's state maybe partly in [`STAGE`]. One
+/// `symlink_metadata`.
+pub(crate) fn cut_off_carry(root: &Path) -> bool {
+    cutover::carrying(root, PLACE)
+}
+
+/// Where Harness's one-shot keeps the last error of a recovery the keeper
+/// asked for ([`recover_asked`]), so an error tried again at each look is
+/// said once, until it changes.
+pub const RECOVER_SAID: &str = "hermes-recover-error";
+
+/// The keeper's ask ([`ask_recover`]), answered by Harness's one-shot as
+/// root (lamp-update's own sandbox cannot write [`PLACE`]):
+/// [`recover_cut_off`] for `lampos`'s ids, nothing installed and the
+/// record left as it is. A carry undone is said once; a failure is said
+/// once per distinct error ([`RECOVER_SAID`]), and the keeper asks again at
+/// its next look.
+fn recover_asked(root: &Path, records: &Path, run: &mut Runner, say: &mut dyn FnMut(&str)) {
+    let done = install::uid_of(run, USER).and_then(|uid| recover_cut_off(root, &uid, say));
+    let said = records.join(RECOVER_SAID);
+    match done {
+        Ok(undone) => {
+            let _ = fs::remove_file(&said);
+            if undone {
+                say(&format!(
+                    "Hermes's state a cut-off carry had moved put back in {PLACE} before the gateway's start"
+                ));
+            }
+        }
+        Err(why) => {
+            if fs::read_to_string(&said).ok().as_deref() != Some(why.as_str()) {
+                say(&format!(
+                    "Hermes's gateway stays stopped: the state a cut-off carry had moved is not put back in {PLACE}: {why}; tried again at the keeper's next look"
+                ));
+                let _ = write_whole(&said, why.as_bytes(), 0o600);
+            }
+        }
+    }
+}
+
+/// The keeper's ask for [`recover_asked`]: only Hermes's state a cut-off
+/// carry moved put back, before Hermes's gateway is started.
+pub fn ask_recover(records: &Path) -> io::Result<()> {
+    let text = serde_json::to_vec(&Ask {
+        version: 1,
+        recover: true,
+        ..Ask::default()
+    })
+    .map_err(io::Error::other)?;
+    write_whole(&records.join(ASK), &text, 0o600)
 }
 
 /// The wrapper and the namespace script taken out, the wrapper first, so
@@ -1800,28 +1903,10 @@ fn steps(
         );
         return fail("no_userns", why, say);
     }
-    // A swap cut off between its two renames: no folder, the Hermes that ran
-    // aside. Put back, so the gateway's Hermes is there again and the
-    // staged one (kept, at the pin) is swapped in as any other.
-    if fs::symlink_metadata(on(root, PLACE)).is_err()
-        && fs::symlink_metadata(on(root, ASIDE)).is_ok_and(|meta| meta.is_dir())
-    {
-        match fs::rename(on(root, ASIDE), on(root, PLACE)) {
-            Ok(()) => say(&format!(
-                "no {PLACE}, the Hermes before it in {ASIDE} (a swap cut off): put back"
-            )),
-            Err(error) => say(&format!("{ASIDE} not put back in {PLACE}: {error}")),
-        }
-    }
-    // Hermes's own state a cut-off swap had carried into the staging folder
-    // goes back into the Hermes that ran before that folder is cleared or
-    // repaired: the carry moves it, so only one tree has it.
-    if fs::symlink_metadata(on(root, PLACE)).is_ok_and(|meta| meta.is_dir()) {
-        let staged = fs::symlink_metadata(on(root, STAGE)).is_ok_and(|meta| meta.is_dir())
-            && owner(root, STAGE).as_deref() == Some(uid.as_str());
-        if let Err(why) = cutover::take_back(root, staged.then_some(STAGE), PLACE) {
-            return fail("serve", why, say);
-        }
+    // What a cut-off swap left, put back before the staging folder is
+    // cleared or repaired.
+    if let Err(why) = recover_cut_off(root, &uid, say) {
+        return fail("serve", why, say);
     }
     let pinned_there = fs::metadata(on(root, HERMES)).is_ok()
         && head(root).as_deref() == Some(kit.commit)
