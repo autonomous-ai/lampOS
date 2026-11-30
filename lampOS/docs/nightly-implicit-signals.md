@@ -134,8 +134,10 @@ process behavior, old two-row files, explicit null exposure and immutable days.
 They establish no acoustic result, real-device counts, or cloud delivery.
 
 Actual Rust output passed the #9135 consumer at
-`62e7a6370337d92fc9badd65b9e95c5e794a292e`, contract SHA-256
-`077c3fa758dd90772d4e5c433f5a9b99bff77633930c3c394b0c6a11d22f0604`.
+`1cd40630cd235964a540a65e3ea7f1529db8748d`, contract SHA-256
+`cd7d05e664deac6a9b2a65c74aec74082bcd584cf88ef16f790fae871b046a5e`.
+Its six boundary descriptions match the observed subsets above; no unique
+episodes, actual playout, repeated intent, or post-speech decreases are claimed.
 `scripts/check-implicit-measurements.cjs` under the scorecard crate takes the
 consumer directory and its pinned contract SHA as arguments, with the
 `implicit-scorecard` example's JSON on stdin. It checks all six rows, unknown
