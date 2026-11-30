@@ -1,3 +1,15 @@
+## 2026-12-01 04:02 ICT — World attention draft and two-read ask posted
+
+Ready for lamp-voice: no (Linux CI, both consumer reads, parent landings and ROWs pending)
+
+Draft [#9183](https://github.com/autonomous-ai/lampOS/pull/9183) is `fourth/world-attention-9154` at `8c5ea5162bd767de1b6de9400b89419920adf37d`, targeting `first/world-state-9154`. It contains the unchanged attention carry plus the final 16-file consumer commit; the consumer-only diff starts at `43f68accf27e1847bb3858076003792625b363ef`. Both parent heads were read back unchanged. All consumer files were staged exactly, committed with one line and pushed only to Fourth's branch; the feature worktree is clean.
+
+The standalone native gate completed: formatting, affected strict Clippy, 995 tests (zero failed/ignored), whole-workspace build and both release probes. Full parent-workspace all-target strict Clippy also passed. The corrected retained-write synchronization case passes within all fifteen real-bus/executable tests; its two earlier 14/15 runs remain recorded. Reducer validation/parse/count/snapshot for sixteen synthetic tracks: first 27.821 µs, median 4.952, p95 5.355, max 41.033 over 10,000. Actual release program publication-to-receipt: first/max 56.094 ms, all-sample median 0.499 ms over twelve inputs; eleven rapid repeats range 0.346–50.595 ms. The measured host aims pass, not a hard bound or sustained 2 Hz/lamp/acoustic result. All measurements and host binary hashes are in the committed receipt.
+
+[READ ASK](https://github.com/autonomous-ai/lampOS/pull/9183#issuecomment-7291790578) names Reviewer-three and Reviewer-four, also posted on [Queue #9075](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7291791334) and linked from [#9154](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7291792036). Reviewer-three was pinged, and First was asked to route Reviewer-four, absent from this roster. The new optional `attention` availability field and unknown zero placeholders were named for First's downstream readers. Both parents' reviews remain separate from these consumer reads.
+
+Exact-head [ARM64 run 46512052526](https://github.com/autonomous-ai/lampOS/actions/runs/46512052526) and [Linux Clippy run 46512061362](https://github.com/autonomous-ai/lampOS/actions/runs/46512061362) are running by explicit workflow dispatch: a draft targeting the world branch does not trigger those checks automatically. Their native watchers are active; no Linux success is inferred. No device, publication/promotion, default or other builder's branch changed. Both parents must land and the 10:00 ROWs pass before activation. Prior log bytes are preserved.
+
 ## 2026-12-01 03:46 ICT — Taken: world consumes attention; native gates running
 
 Ready for lamp-voice: no (draft, Linux CI, two consumer reads and ROW remain)
