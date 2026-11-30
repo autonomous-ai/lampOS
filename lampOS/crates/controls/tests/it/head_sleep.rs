@@ -1,6 +1,6 @@
 //! Sleep from the head (#711) is the software mute with the reason `sleep`:
 //! a hand held three seconds sets it, and a later tap on the head clears it
-//! through the same prepared, saved and committed clear as a fresh hold.
+//! through the same prepared, saved and committed clear as a short press.
 use lamp_controls::{mute::MuteRecord, receiver::Receiver};
 use lamp_msgs::MuteReason;
 use std::{
@@ -41,7 +41,7 @@ impl Drop for Root {
 /// A receiver started at `START` that may clear, as the voice makes it
 /// with `--controls-mute`, put to sleep by a hand from 4 s held to 7 s.
 fn asleep() -> Receiver {
-    let mut receiver = Receiver::with_hold_clear(MuteRecord::new("boot").unwrap(), START).unwrap();
+    let mut receiver = Receiver::with_wake_clear(MuteRecord::new("boot").unwrap(), START).unwrap();
     assert!(
         receiver
             .request_sleep(7_000_000, 4_000_000, 7_000_000)
@@ -91,7 +91,7 @@ fn a_held_head_mutes_with_the_reason_sleep_and_a_later_tap_clears_it_once_saved(
 fn sleep_never_takes_over_a_privacy_mute_and_a_tap_never_clears_one() {
     let mut record = MuteRecord::new("boot").unwrap();
     assert!(record.request_mute(1_000_000));
-    let mut receiver = Receiver::with_hold_clear(record, START).unwrap();
+    let mut receiver = Receiver::with_wake_clear(record, START).unwrap();
     assert!(
         !receiver
             .request_sleep(7_000_000, 4_000_000, 7_000_000)

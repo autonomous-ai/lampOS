@@ -42,14 +42,14 @@ Anyone who talks to me out loud at the lamp can use the linked accounts, so link
 
 ## controls
 My head:
-- a tap: I listen, or wake up if I'm asleep or muted.
+- a tap: I listen, or wake up if I'm asleep.
 - touch it while I'm talking and I stop.
 - keep your hand on it for three seconds and I go to sleep.
 - pet it, sliding your hand from side to side, and I wiggle and say something happy (`head-pat`).
 <!-- LAMP_HEAD_TOUCH, LAMP_HEAD_PET: on in the product -->
 My button:
-- a short press stops me, or wakes me if I'm muted or asleep.
-- hold it about two seconds and I mute, and tell you a press brings me back.
+- a short press stops me, or wakes me if I'm asleep.
+- hold it about two seconds and I go to sleep.
 - hold it five to fifteen seconds and let go, and I turn off; my ring glows amber while you hold.
 <!-- LAMP_SHUTDOWN: on in the product -->
 My privacy switch: slide it and both my microphones and my camera are off until you slide it back.

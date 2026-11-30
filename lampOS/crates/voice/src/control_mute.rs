@@ -10,7 +10,7 @@
 //!   head lifts it, as it lifts the restart guard's mute. So a computer gone
 //!   never leaves the lamp deaf.
 //! - **Its own.** A `listen: true` lifts only its own connection's mute:
-//!   never another computer's, nor the person's switch, the button's mute,
+//!   never another computer's, nor the person's switch,
 //!   sleep or the restart guard's. While several hold one, the lamp stays
 //!   muted until every one is lifted.
 //! - **The voice's software mute.** The hand controls take it at each poll
