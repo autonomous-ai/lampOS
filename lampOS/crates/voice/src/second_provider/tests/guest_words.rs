@@ -1,11 +1,13 @@
 //! #8639, the memory owner's call of 27 Nov 2026 (17:42), "a guest is an
 //! unknown face only", as the first builder narrowed it (21:06 on #8903,
-//! option b): a line is a guest's only while an unknown face is in view
-//! beside a known one, freshly matched, in the same look. An unknown face
-//! alone (the owner the eyes miss), nobody in view, the owner alone or a
-//! one-turn misread stays the owner's, unmarked and kept as today. A
-//! guest line is marked at admission (`remember::guest::mark_line`) for the
-//! room's memory, with `LAMP_MEMORY_GUEST_MARKED`.
+//! option b), and the memory owner's call of 30 Nov (15:1x on #8903), "Mine,
+//! unless stranger is seen": a line is a guest's only when, with a known
+//! face in view, an unknown face is seen speaking it. Admission alone, two
+//! faces in view, marks nothing: a line no face not the known person's was
+//! seen saying stays theirs or the room's as today, unmarked. An unknown
+//! face alone (the owner the eyes miss), nobody in view, the owner alone or
+//! a one-turn misread is never a guest's. The lines seen spoken are pinned
+//! in `person_scope_seen.rs`.
 //!
 //! The private room's service records stay as they are today (call 3): the
 //! pins below hold that a guest line is still the owner's for the services,
@@ -97,8 +99,8 @@ fn admitted_after(matched: Option<Duration>, refreshes: Refreshes) -> (Engine, S
     (engine, lease)
 }
 
-/// A guest: an unknown face in view beside the owner's, fresh, in the same
-/// look (the first builder's option b, 21:06 on #8903).
+/// An unknown face in view beside the owner's, fresh, in the same look (the
+/// first builder's option b, 21:06 on #8903), no face seen speaking yet.
 fn guest() -> (Engine, ScopeLease) {
     admitted(vec![(Some(owner_seen("beside")), 2)])
 }
@@ -109,17 +111,20 @@ fn reminder_setter(lease: &ScopeLease) -> Value {
         .clone()
 }
 
-/// The first builder's option b (21:06 on #8903): an unknown face in view
-/// beside a known one, the owner there with them, makes the line a guest's,
-/// marked for the room's memory (a write of it is marked only when it is
-/// the room's: the owner's own line, seen speaking, stays theirs).
+/// The memory owner's call of 30 Nov (15:1x on #8903), "Mine, unless
+/// stranger is seen": an unknown face in view beside a known one at
+/// admission, no face yet seen speaking the line, is no guest line. The
+/// mark waits for the unknown face seen saying it (option b's admission
+/// mark, cleared by the session person's rule on the 30 Nov Mac-played row,
+/// G2 to G10, is gone).
 #[tokio::test]
-async fn an_unknown_face_beside_a_known_one_is_a_guest_line_marked_for_the_room() {
+async fn an_unknown_face_beside_a_known_one_at_admission_alone_is_no_guest_line() {
     let _room = OwnersRoom::on();
+    crate::remember::guest::mark_line(1, true);
     let (_engine, lease) = guest();
     assert!(
-        crate::remember::guest::line(lease.key().request),
-        "marked a guest's"
+        !crate::remember::guest::line(lease.key().request),
+        "no face seen saying it yet: no guest's mark, none left from before"
     );
 }
 
