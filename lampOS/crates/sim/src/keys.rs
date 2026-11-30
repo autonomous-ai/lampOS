@@ -12,6 +12,9 @@
 //! deepgram = "..."
 //! elevenlabs = "..."         # what speaks on the second route: an ElevenLabs key, or
 //! openai = "..."             # an OpenAI one (ElevenLabs when both are set)
+//! [relay]                    # a team's key for the company's relay: one key for a product lamp's whole voice
+//! key = "..."
+//! url = "https://..."        # optional: the relay's address when it is not the product's
 //! ```
 //!
 //! The rules (the first builder, 12 Nov): the file is the user's own and mode
@@ -57,13 +60,15 @@ pub(crate) const MOST_FILE_BYTES: u64 = 16 * 1024;
 pub(crate) const MOST_KEY_BYTES: usize = 4096;
 
 /// Every key: its table and name in the file, and the variable that overrides it.
-pub const KEYS: [(&str, &str, &str); 6] = [
+pub const KEYS: [(&str, &str, &str); 8] = [
     ("main", "gemini", "LAMPOS_VOICE_GEMINI_KEY"),
     ("own", "deepseek", "LAMPOS_VOICE_DEEPSEEK_KEY"),
     ("own", "deepseek_url", "LAMPOS_VOICE_DEEPSEEK_URL"),
     ("own", "deepgram", "LAMPOS_VOICE_DEEPGRAM_KEY"),
     ("own", "elevenlabs", "LAMPOS_VOICE_ELEVENLABS_KEY"),
     ("own", "openai", "LAMPOS_VOICE_OPENAI_KEY"),
+    ("relay", "key", "LAMPOS_VOICE_RELAY_KEY"),
+    ("relay", "url", "LAMPOS_VOICE_RELAY_URL"),
 ];
 
 /// Where a key came from.
@@ -164,11 +169,15 @@ pub struct Keys {
     pub deepgram: Option<Key>,
     pub elevenlabs: Option<Key>,
     pub openai: Option<Key>,
+    /// A team's key for the company's relay, the one key a product lamp's voice runs on (`[relay] key`), and the relay's
+    /// address when it is not the product's (`[relay] url`, https only).
+    pub relay: Option<Key>,
+    pub relay_url: Option<Key>,
 }
 
 impl Keys {
     /// Each key in [`KEYS`]' order, with its name.
-    pub fn each(&self) -> [(&'static str, &'static str, Option<&Key>); 6] {
+    pub fn each(&self) -> [(&'static str, &'static str, Option<&Key>); 8] {
         [
             (KEYS[0].0, KEYS[0].1, self.gemini.as_ref()),
             (KEYS[1].0, KEYS[1].1, self.deepseek.as_ref()),
@@ -176,6 +185,8 @@ impl Keys {
             (KEYS[3].0, KEYS[3].1, self.deepgram.as_ref()),
             (KEYS[4].0, KEYS[4].1, self.elevenlabs.as_ref()),
             (KEYS[5].0, KEYS[5].1, self.openai.as_ref()),
+            (KEYS[6].0, KEYS[6].1, self.relay.as_ref()),
+            (KEYS[7].0, KEYS[7].1, self.relay_url.as_ref()),
         ]
     }
 }
@@ -326,7 +337,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<Option<String>>, Refusal> {
         let known_group = KEYS.iter().any(|(g, _, _)| g == group);
         let Some(content) = content.as_table().filter(|_| known_group) else {
             return Err(Refusal(format!(
-                "{shown}: an unknown table{}: lamp-sim knows only [main] and [own]",
+                "{shown}: an unknown table{}: lamp-sim knows only [main], [own] and [relay]",
                 line_with(group)
             )));
         };
@@ -431,6 +442,8 @@ pub fn load(
         deepgram: next(),
         elevenlabs: next(),
         openai: next(),
+        relay: next(),
+        relay_url: next(),
     })
 }
 
@@ -471,7 +484,7 @@ mod tests {
     const DEEPSEEK: &str = "test-key-not-real-deepseek";
     const URL: &str = "https://test-not-real.invalid/v1";
     const DEEPGRAM: &str = "test-key-not-real-deepgram";
-    const FILE: &str = "[main]\ngemini = \"test-key-not-real-gemini\"\n[own]\ndeepseek = \"test-key-not-real-deepseek\"\ndeepseek_url = \"https://test-not-real.invalid/v1\"\ndeepgram = \"test-key-not-real-deepgram\"\nelevenlabs = \"test-key-not-real-eleven\"\nopenai = \"test-key-not-real-openai\"\n";
+    const FILE: &str = "[main]\ngemini = \"test-key-not-real-gemini\"\n[own]\ndeepseek = \"test-key-not-real-deepseek\"\ndeepseek_url = \"https://test-not-real.invalid/v1\"\ndeepgram = \"test-key-not-real-deepgram\"\nelevenlabs = \"test-key-not-real-eleven\"\nopenai = \"test-key-not-real-openai\"\n[relay]\nkey = \"test-key-not-real-relay\"\nurl = \"https://test-not-real.invalid/relay\"\n";
 
     fn folder(name: &str) -> PathBuf {
         let dir = crate::test_root().join(format!("lsm-keys-{name}-{}", std::process::id()));
@@ -777,7 +790,7 @@ mod tests {
             dir.join("nothing").to_str().unwrap(),
         )]));
         assert_eq!(code, 0);
-        assert_eq!(none.matches("not set").count(), 6, "{none}");
+        assert_eq!(none.matches("not set").count(), 8, "{none}");
         let _ = fs::remove_dir_all(&dir);
     }
 
