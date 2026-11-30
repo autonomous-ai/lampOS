@@ -2509,3 +2509,15 @@ paths. Do not port the optional face/name-only exit: the owner's required-face
 rule remains. Do not copy per-reply-piece filesystem reads or the optional
 face-save acknowledgement cache; bounded owner snapshots and required-face
 playback already supply stronger boundaries. See the [item-by-item record](setup-benchmark-carryover.md).
+
+## Observe direct calls without changing them (#9145, 2026-11-30)
+
+Keep the current Actions, Body, Tasks, Say and Control parsers, authorization,
+execution and replies as the behavior baseline. Reuse `lamp-bus` event
+publication and the bounded worker pattern in `bus::logging`; share the new
+content-free schema in Msgs and the queue/clock/caller handling in IPC. The
+existing stream/SCM credential boundaries identify only fixed caller classes.
+No V1 command routing, telemetry transport or separate daemon is introduced.
+The new observation is a server receipt, not a physical success claim.
+[The contract](actions-done.md) names the initial six boundaries and the
+qualification still owed on the lamp.

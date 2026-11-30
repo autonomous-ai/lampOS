@@ -892,3 +892,12 @@ Version 2 (#8830) is for the lamp's recorder, and lamp-control tells an app vers
 | `voice/turn_accounting` | latest, no period promised, no lifespan | `lamp-voice` (serve mode, with `LAMP_DOCTOR_TURNS=on`, off in every unit), every ten minutes on the monotonic clock from the ledger's start, idle or not, and once on an in-order stop | the lamp's recorder (#8830); never an app |
 
 [`TurnAccounting`](msgs.md): cumulative counts since the epoch (admitted, finalized, finalized with no admission, evicted, finished after eviction, told, refused, failed on the bus, lost at the queue, cases and proofs left out) and two gauges (open turns, records pending), with the last record's sequence, its own sequence and the one it follows (a gap is a lost snapshot), the clock's trust and a jump flag (the wall clock moved over two minutes against the monotonic one, or back, so its deltas belong to no one bucket), and `saturated` (a count stopped at its most; every count is then a lower bound). The publishing thread makes it after the records queued before it, so a record still queued is pending, never told. On an in-order stop the caller waits one second at most for the thread to reach the stop, which is queued behind the records already queued: the thread tells those first (each write as slow as the bus makes it), then the last snapshot with `clean_stop`. If the thread is behind a slow write, or the queue is full, past that second there is no final snapshot, and that is an unknown stop, not proof of a crash. Records not yet told stay `pending`; turns still open stay open. The ten-minute snapshot is due on the thread's own deadline, so a queue that never empties does not put it off. A missing `clean_stop` is an unknown stop, not proof of a crash. Best effort: it never waits on the voice.
+
+## Direct-call receipts (#9145)
+
+`actions/done` is an optional `lamp_msgs/ActionDone` v1 event, without a
+retained value or promised period. Six direct socket boundaries submit through
+a 64-entry queue after their existing reply/intake decision; the queue worker
+uses this bus, with no command-path publication I/O. A full queue loses a
+receipt, never a command. [The contract and read-only audit](actions-done.md)
+name the fixed metadata, drop limits and the holder’s one-hour check.

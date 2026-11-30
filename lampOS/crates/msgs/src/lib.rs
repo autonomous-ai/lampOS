@@ -135,6 +135,8 @@ pub use devices::*;
 
 mod activity;
 pub use activity::*;
+mod action_done;
+pub use action_done::*;
 mod requested_audio;
 pub use requested_audio::*;
 mod speaker_state;
@@ -2842,6 +2844,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(mute_topics())
         .chain(tasks_topics())
         .chain(logging_topics())
+        .chain(action_done_topics())
         .chain(memory_topics())
         .chain(skills_topics())
         .chain(onboarding_topics())

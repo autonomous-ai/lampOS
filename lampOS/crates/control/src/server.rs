@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -33,6 +33,10 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+
+use crate::action_reports::{self, Outgoing};
+use lamp_ipc::actions_done::{Call, Reporter};
+use lamp_msgs::{ActionCaller, ActionServer};
 
 use crate::cert::Identity;
 use crate::parts::Media;
@@ -205,7 +209,7 @@ pub const LEASE_TICK: Duration = Duration::from_millis(250);
 /// An open connection: its client, once hello'd, and its outbox.
 struct Open {
     client: Option<String>,
-    outbox: mpsc::UnboundedSender<Value>,
+    outbox: mpsc::UnboundedSender<Outgoing>,
     /// Its binary frames, camera pictures and microphone blocks, each with
     /// its kind, [`FRAMES_QUEUED`] at most: past that a frame is dropped,
     /// never queued, so a slow link never grows memory.
@@ -223,6 +227,8 @@ struct Open {
 
 /// What every connection shares.
 pub struct Shared {
+    /// One optional reporter for control.sock; other doors do not emit receipts.
+    action_reporter: OnceLock<Reporter>,
     door: Mutex<Door>,
     parts: Mutex<Box<dyn Parts + Send>>,
     /// Each open connection's client (once hello'd) and its outbox.
@@ -322,7 +328,7 @@ pub struct Shared {
 struct RememberWaiting {
     app: String,
     re: u64,
-    outbox: mpsc::WeakUnboundedSender<Value>,
+    outbox: mpsc::WeakUnboundedSender<Outgoing>,
 }
 
 /// What is told when an app takes a turn the voice offered it: the app and
@@ -344,6 +350,17 @@ pub struct Features {
 }
 
 impl Shared {
+    /// Inject the run door's reporter before serving it. False means its
+    /// reporter was already chosen; no existing worker is replaced.
+    pub fn set_action_reporter(&self, reporter: Reporter) -> bool {
+        self.action_reporter.set(reporter).is_ok()
+    }
+
+    fn action_reporter(&self) -> &Reporter {
+        self.action_reporter
+            .get_or_init(|| Reporter::from_environment(ActionServer::Control))
+    }
+
     /// The owner's yes for skills is read through `yes`: from now a one-run
     /// token can be minted (docs/control.md, "The run socket").
     pub fn set_skill_yes(&self, yes: Arc<dyn crate::runs::SkillYes>) {
@@ -556,6 +573,7 @@ impl Shared {
 
     pub fn new(door: Door, parts: Box<dyn Parts + Send>, pin: String) -> Arc<Self> {
         Arc::new(Self {
+            action_reporter: OnceLock::new(),
             door: Mutex::new(door),
             parts: Mutex::new(parts),
             open: Mutex::new(HashMap::new()),
@@ -661,12 +679,13 @@ impl Shared {
     fn ask_helper(
         self: &Arc<Self>,
         ask: crate::push::Ask,
-        outbox: mpsc::WeakUnboundedSender<Value>,
+        outbox: mpsc::WeakUnboundedSender<Outgoing>,
+        receipt: Option<Call>,
     ) {
         let shared = self.clone();
         tokio::task::spawn_blocking(move || {
             if ask.kind.of_apps() {
-                shared.ask_apps_helper(ask, outbox);
+                shared.ask_apps_helper(ask, outbox, receipt);
                 return;
             }
             let socket = shared.manage.lock().expect("manage").clone();
@@ -741,7 +760,10 @@ impl Shared {
                 {
                     reply["moves"] = found.told();
                 }
-                let _ = outbox.send(reply);
+                let _ = outbox.send(Outgoing {
+                    value: reply,
+                    receipt,
+                });
             }
         });
     }
@@ -750,7 +772,12 @@ impl Shared {
     /// staged file is removed once answered (the helper read it once), and
     /// another push may begin; a pushed app that went on is said aloud in one
     /// line, with its undo (the first builder on #7570).
-    fn ask_apps_helper(&self, ask: crate::push::Ask, outbox: mpsc::WeakUnboundedSender<Value>) {
+    fn ask_apps_helper(
+        &self,
+        ask: crate::push::Ask,
+        outbox: mpsc::WeakUnboundedSender<Outgoing>,
+        receipt: Option<Call>,
+    ) {
         let socket = self.apps_manage.lock().expect("apps_manage").clone();
         let answer = match socket {
             Some(socket) => crate::push::ask_helper(&socket, &ask.request, ask.wait()),
@@ -800,7 +827,10 @@ impl Shared {
             }
         }
         if let Some(outbox) = outbox.upgrade() {
-            let _ = outbox.send(reply);
+            let _ = outbox.send(Outgoing {
+                value: reply,
+                receipt,
+            });
         }
     }
 
@@ -811,7 +841,8 @@ impl Shared {
     fn answer_later(
         self: &Arc<Self>,
         later: crate::session::Later,
-        outbox: mpsc::WeakUnboundedSender<Value>,
+        outbox: mpsc::WeakUnboundedSender<Outgoing>,
+        receipt: Option<Call>,
     ) {
         let shared = self.clone();
         tokio::task::spawn_blocking(move || {
@@ -824,7 +855,10 @@ impl Shared {
                 .expect("door")
                 .journal_answer(&client, op, &reply, now);
             if let Some(outbox) = outbox.upgrade() {
-                let _ = outbox.send(reply);
+                let _ = outbox.send(Outgoing {
+                    value: reply,
+                    receipt,
+                });
             }
         });
     }
@@ -955,6 +989,7 @@ impl Shared {
                 }
             });
             Self {
+                action_reporter: OnceLock::new(),
                 door: Mutex::new(door),
                 parts: Mutex::new(parts(events)),
                 open: Mutex::new(HashMap::new()),
@@ -1050,7 +1085,7 @@ impl Shared {
             .and_then(|connection| connection.as_u64());
         for (id, open) in self.open.lock().expect("open").iter() {
             if open.client.as_deref() == Some(client) && only.is_none_or(|only| only == *id) {
-                let _ = open.outbox.send(event.clone());
+                let _ = open.outbox.send(event.clone().into());
             }
         }
         // A stream's end is in the journal with its why, as its start was
@@ -1127,7 +1162,7 @@ impl Shared {
                         }
                         if kind == EventKind::BodyState {
                             open.body_state.send_replace(Some(event.clone()));
-                        } else if open.outbox.send(event.clone()).is_ok()
+                        } else if open.outbox.send(event.clone().into()).is_ok()
                             && let Some(client) = &open.client
                         {
                             sent.push(client.clone());
@@ -1157,7 +1192,7 @@ impl Shared {
                         listening += 1;
                         phrases += open.phrases.len();
                         for phrase in phrases_in(&text, &open.phrases) {
-                            if open.outbox.send(serde_json::json!({"ev": "phrase.heard", "at": at, "phrase": phrase})).is_ok()
+                            if open.outbox.send(serde_json::json!({"ev": "phrase.heard", "at": at, "phrase": phrase}).into()).is_ok()
                                 && let Some(client) = &open.client
                             {
                                 heard.push(client.clone());
@@ -1191,7 +1226,7 @@ impl Shared {
                         {
                             continue;
                         }
-                        if open.outbox.send(event.clone()).is_ok() {
+                        if open.outbox.send(event.clone().into()).is_ok() {
                             sent.push(client.clone());
                         }
                     }
@@ -1253,7 +1288,7 @@ impl Shared {
         for change in changes {
             for each in open.values() {
                 if each.client.as_deref() == Some(change.client.as_str()) {
-                    let _ = each.outbox.send(event_of(&change));
+                    let _ = each.outbox.send(event_of(&change).into());
                 }
             }
         }
@@ -1635,7 +1670,7 @@ impl Shared {
         app: &crate::app_socket::AppPeer,
         re: u64,
         text: String,
-        outbox: mpsc::WeakUnboundedSender<Value>,
+        outbox: mpsc::WeakUnboundedSender<Outgoing>,
         within: Duration,
     ) -> Option<Value> {
         let unanswered = || crate::app_remember::answer_of(re, lamp_msgs::app_fact::UNAVAILABLE);
@@ -1715,14 +1750,14 @@ impl Shared {
             went.app, went.outcome
         );
         if let Some(outbox) = waiting.outbox.upgrade() {
-            let _ = outbox.send(crate::app_remember::answer_of(waiting.re, &went.outcome));
+            let _ = outbox.send(crate::app_remember::answer_of(waiting.re, &went.outcome).into());
         }
     }
 
     fn tell_client(&self, client: &str, event: &Value) {
         for each in self.open.lock().expect("open").values() {
             if each.client.as_deref() == Some(client) {
-                let _ = each.outbox.send(event.clone());
+                let _ = each.outbox.send(event.clone().into());
             }
         }
     }
@@ -2131,6 +2166,7 @@ pub async fn serve_run(
     user: String,
     shared: Arc<Shared>,
 ) {
+    shared.action_reporter();
     let sweeper = shared.clone();
     tokio::spawn(async move {
         loop {
@@ -2329,8 +2365,9 @@ async fn connection<S>(
 ) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
+    let reporter = run.then(|| shared.action_reporter());
     let id = shared.next.fetch_add(1, Ordering::Relaxed);
-    let (outbox, mut inbox) = mpsc::unbounded_channel::<Value>();
+    let (outbox, mut inbox) = mpsc::unbounded_channel::<Outgoing>();
     let (frames, mut framed) = mpsc::channel::<(Media, Option<u64>, Vec<u8>)>(FRAMES_QUEUED);
     // The writer's own way back into its queue: an end drains only its own
     // kind and puts the others back.
@@ -2414,6 +2451,9 @@ async fn connection<S>(
                         }
                         _ => break,
                     };
+                    let mut receipt = action_reports::begin(
+                        reporter, session.client().is_some(), text.as_str(),
+                    );
                     // Over 64 KiB: a pose alone, said after hello, on a door
                     // that takes one; anything else is told and closed, as
                     // the WebSocket's own cap would close it.
@@ -2425,7 +2465,7 @@ async fn connection<S>(
                                 FRAME_TOO_BIG,
                             ),
                         );
-                        let _ = socket.send(Message::text(refused.to_string())).await;
+                        let _ = Outgoing { value: refused, receipt }.send(&mut socket).await;
                         break;
                     }
                     // An app's fact for Lamp's memory (`apps.remember`): judged
@@ -2651,18 +2691,25 @@ async fn connection<S>(
                             entry.grants = grants;
                         }
                     }
+                    if session.client().is_some()
+                        && let Some(receipt) = receipt.as_mut()
+                    {
+                        receipt.caller(ActionCaller::Skill);
+                    }
                     if let Some(ask) = outcome.ask.take() {
-                        shared.ask_helper(ask, answers.clone());
+                        shared.ask_helper(ask, answers.clone(), receipt.take());
                     }
                     if let Some(later) = outcome.later.take() {
-                        shared.answer_later(later, answers.clone());
+                        shared.answer_later(later, answers.clone(), receipt.take());
                     }
                     // A pairing that changed a computer's grants.
                     shared.tell_helper();
                     let mut gone = false;
                     let cue = outcome.cue;
-                    for reply in outcome.send {
-                        gone |= socket.send(Message::text(reply.to_string())).await.is_err();
+                    let terminal = outcome.send.iter().rposition(|reply| reply.get("ok").is_some());
+                    for (index, reply) in outcome.send.into_iter().enumerate() {
+                        let receipt = if Some(index) == terminal { receipt.take() } else { None };
+                        gone |= Outgoing { value: reply, receipt }.send(&mut socket).await.is_err();
                     }
                     // After the reply has gone, never before it.
                     if cue {
@@ -2698,7 +2745,7 @@ async fn connection<S>(
                     }
                 }
                 event = inbox.recv() => {
-                    let Some(event) = event else { break };
+                    let Some(Outgoing { value: event, receipt }) = event else { break };
                     // A picture or a sound started from the lamp's own
                     // network never goes to the same computer's connection
                     // from beyond it.
@@ -2763,7 +2810,7 @@ async fn connection<S>(
                             continue;
                         }
                     }
-                    if socket.send(Message::text(event.to_string())).await.is_err() {
+                    if (Outgoing { value: event, receipt }).send(&mut socket).await.is_err() {
                         break;
                     }
                 }
@@ -3500,7 +3547,7 @@ mod tests {
     fn stalled() -> (
         Arc<Shared>,
         Arc<Mutex<Vec<String>>>,
-        mpsc::UnboundedReceiver<Value>,
+        mpsc::UnboundedReceiver<Outgoing>,
         watch::Receiver<Option<Value>>,
     ) {
         stalled_keeping(None)
@@ -3513,7 +3560,7 @@ mod tests {
     ) -> (
         Arc<Shared>,
         Arc<Mutex<Vec<String>>>,
-        mpsc::UnboundedReceiver<Value>,
+        mpsc::UnboundedReceiver<Outgoing>,
         watch::Receiver<Option<Value>>,
     ) {
         let lines = Arc::new(Mutex::new(Vec::new()));
@@ -3603,7 +3650,7 @@ mod tests {
         // Sent, then a second while it is in flight is busy.
         assert_eq!(shared.send_call(&call(3), true, t0), Ok(()));
         assert_eq!(
-            app_inbox.try_recv().unwrap(),
+            app_inbox.try_recv().unwrap().value,
             json!({"ev": "app.call", "call": "app-1-2-3", "name": "set_plan", "args": {"sets": 3}})
         );
         assert!(taken().is_empty());
@@ -3624,7 +3671,7 @@ mod tests {
         shared.sweep_calls(t0 + crate::app_yes::CALL_FOR);
         assert_eq!(word(taken()).as_deref(), Some("timeout"));
         assert_eq!(
-            app_inbox.try_recv().unwrap(),
+            app_inbox.try_recv().unwrap().value,
             json!({"ev": "app.call.stopped", "call": "app-1-2-3", "why": "timeout"})
         );
         // Answered: the result told once, by the next drain.
@@ -3701,7 +3748,7 @@ mod tests {
             let at = t0 + std::time::Duration::from_secs(10 * n);
             let past = late + std::time::Duration::from_secs(10 * n);
             assert_eq!(shared.send_call(&call(n), true, at), Ok(()));
-            assert_eq!(app_inbox.try_recv().unwrap()["ev"], "app.call");
+            assert_eq!(app_inbox.try_recv().unwrap().value["ev"], "app.call");
             if by_answer {
                 // The answer comes just past the wait, with no sweep first.
                 let frame = json!({"id": 7, "op": "app.answer", "call": format!("app-1-2-{n}"), "result": {}});
@@ -3720,14 +3767,14 @@ mod tests {
                 // the new one is sent.
                 assert_eq!(shared.send_call(&call(n + 10), true, past), Ok(()));
                 assert_eq!(
-                    app_inbox.try_recv().unwrap()["call"],
+                    app_inbox.try_recv().unwrap().value["call"],
                     format!("app-1-2-{}", n + 10)
                 );
             }
             assert!(app_inbox.try_recv().is_err(), "not told before the sweep");
             shared.sweep_calls(past);
             assert_eq!(
-                app_inbox.try_recv().unwrap(),
+                app_inbox.try_recv().unwrap().value,
                 json!({"ev": "app.call.stopped", "call": format!("app-1-2-{n}"), "why": "timeout"})
             );
             let ended = std::mem::take(&mut *told.lock().unwrap());
@@ -3803,7 +3850,7 @@ mod tests {
             shared.apps.lock().unwrap().1.connection(name, true);
         }
         assert_eq!(shared.offer_turn(&record), 1);
-        let event = inboxes[0].try_recv().expect("the doctor is told");
+        let event = inboxes[0].try_recv().expect("the doctor is told").value;
         assert_eq!(event["ev"], "turns.finished");
         assert_eq!(event["turn"], 3);
         assert_eq!(event["outcome"], "answered");
@@ -3895,7 +3942,7 @@ mod tests {
         assert!(!shared.offer_trigger(&said("other", "start english practice", 7)));
         assert!(app_inbox.try_recv().is_err(), "nothing was offered yet");
         assert!(shared.offer_trigger(&said("demo", "start english practice", 7)));
-        let event = app_inbox.try_recv().expect("the app is told");
+        let event = app_inbox.try_recv().expect("the app is told").value;
         assert_eq!(event["ev"], "app.trigger");
         assert_eq!(event["turn"], "7");
         assert_eq!(event["trigger"], "start english practice");
@@ -4134,7 +4181,8 @@ mod tests {
                 .unwrap();
             let waited = std::time::Instant::now();
             while waited.elapsed() < Duration::from_millis(300) {
-                if let Ok(seen) = app_inbox.try_recv() {
+                if let Ok(outgoing) = app_inbox.try_recv() {
+                    let seen = outgoing.value;
                     event = Some((seen, sent.elapsed()));
                     break;
                 }
@@ -4386,7 +4434,7 @@ mod tests {
             net: false,
             doctor: Default::default(),
         };
-        let (outbox, mut answers) = mpsc::unbounded_channel::<Value>();
+        let (outbox, mut answers) = mpsc::unbounded_channel::<Outgoing>();
         let long = Duration::from_secs(60);
         // No way to the voice: answered now, unavailable.
         let now = shared
@@ -4425,7 +4473,7 @@ mod tests {
         assert!(answers.try_recv().is_err());
         shared.remembered(&went("gym-coach", fact.ask, KEPT));
         assert_eq!(
-            answers.try_recv().unwrap(),
+            answers.try_recv().unwrap().value,
             json!({"re": 7, "ok": true, "kept": true})
         );
         // Once only.
@@ -4441,7 +4489,7 @@ mod tests {
             panic!()
         };
         shared.remembered(&went("gym-coach", second.ask, "not_known"));
-        let refused = answers.try_recv().unwrap();
+        let refused = answers.try_recv().unwrap().value;
         assert_eq!(
             (refused["re"].clone(), refused["error"]["code"].clone()),
             (json!(8), json!("refused"))
@@ -4463,7 +4511,8 @@ mod tests {
         };
         let start = std::time::Instant::now();
         let late = loop {
-            if let Ok(answer) = answers.try_recv() {
+            if let Ok(outgoing) = answers.try_recv() {
+                let answer = outgoing.value;
                 break answer;
             }
             assert!(start.elapsed() < Duration::from_secs(5), "no answer");
@@ -4780,7 +4829,7 @@ mod tests {
             net: false,
             doctor: Default::default(),
         };
-        let (outbox, mut answers) = mpsc::unbounded_channel::<Value>();
+        let (outbox, mut answers) = mpsc::unbounded_channel::<Outgoing>();
         assert!(
             shared
                 .remember_fact(
@@ -4819,7 +4868,8 @@ mod tests {
                 )
                 .unwrap();
             std::thread::sleep(Duration::from_millis(50));
-            if let Ok(answer) = answers.try_recv() {
+            if let Ok(outgoing) = answers.try_recv() {
+                let answer = outgoing.value;
                 break answer;
             }
             assert!(start.elapsed() < Duration::from_secs(5), "not answered");
@@ -4923,7 +4973,7 @@ mod tests {
         assert_eq!(held["joints"]["yaw"]["deg"], 199.0);
         // Other events still queue as they did.
         shared.deliver(vec![Out::Event(EventKind::Touch, json!({"kind": "tap"}))]);
-        assert_eq!(inbox.try_recv().unwrap()["ev"], "touch");
+        assert_eq!(inbox.try_recv().unwrap().value["ev"], "touch");
     }
 
     /// El's P3 on #4564: `body.state` needs the `body` grant, and a
@@ -4975,7 +5025,8 @@ mod tests {
             }
             shared.deliver(vec![volume()]);
             match inbox.try_recv() {
-                Ok(event) => {
+                Ok(outgoing) => {
+                    let event = outgoing.value;
                     assert!(receives, "{grants:?}: {event:?}");
                     assert_eq!(event["ev"], "volume.changed");
                     assert_eq!(event["level"], 30);
@@ -5235,3 +5286,7 @@ mod tests {
         assert_eq!(shown.load(Ordering::SeqCst), 2, "and the next is shown");
     }
 }
+
+#[cfg(test)]
+#[path = "server_action_reports_tests.rs"]
+mod action_reports_tests;
