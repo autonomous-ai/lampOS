@@ -9451,12 +9451,12 @@ mod tests {
         // next line seen speaking keeps nothing.
         learn_later::forgot("remember");
         assert_eq!(learn_later::held(), juniper(), "another call: still held");
-        // Through the tool route the model's call takes (no memory answers
-        // here): red if the route stops letting it go.
+        // Through the memory route the model's call takes (no memory
+        // answers here), whether `forget_everything` is offered or not: red
+        // if the route stops letting it go.
+        let socket = std::path::PathBuf::from("/nonexistent/learn-later-memory.sock");
         let memory = crate::tools::Settings {
-            memory: Some(std::path::PathBuf::from(
-                "/nonexistent/learn-later-memory.sock",
-            )),
+            memory: Some(socket.clone()),
             ..Default::default()
         };
         let forget_everything = ToolCall {
@@ -9464,7 +9464,12 @@ mod tests {
             name: crate::remember::FORGET_EVERYTHING.into(),
             args: json!({}),
         };
-        crate::tools::answer(&memory, &forget_everything, 9_333, true);
+        crate::tools::run_call(
+            &crate::tools::Route::Memory(socket, None, None, None),
+            &forget_everything,
+            9_333,
+            true,
+        );
         assert_eq!(learn_later::held(), None, "forget everything at the lamp");
         assert_eq!(learn_later::held_to_try(Turn::NotKept, 9_333), None);
         unkept(save(9_333, Some("b/f1"), "Thanks.", vec![]));

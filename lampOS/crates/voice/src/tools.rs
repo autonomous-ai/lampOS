@@ -1810,6 +1810,9 @@ pub const FACES_IN_PERSON: &str =
 /// about faces is refused, as for every request not heard at the lamp (the
 /// reviewer on #1713).
 pub fn answer_typed(settings: &Settings, call: &ToolCall, request: u64) -> Value {
+    // A texted "forget everything" or "forget my face" lets learn later's
+    // held name go too, whatever its route and outcome (El's P3 on #8471).
+    crate::onboarding::learn_later::forgot(&call.name);
     let route = route(settings, &call.name);
     // A skill that moves the body is never run for a text: a lamp that
     // moves for a text nobody in the room sent looks wrong (#1673, the first
@@ -1841,9 +1844,6 @@ pub fn answer_typed(settings: &Settings, call: &ToolCall, request: u64) -> Value
             if crate::remember::is_forget(&call.name) {
                 crate::remember_speaker::forget();
             }
-            // A texted "forget everything" lets learn later's held name go
-            // too (El's P3 on #8471).
-            crate::onboarding::learn_later::forgot(&call.name);
             let began = std::time::Instant::now();
             // A text names no day the lamp heard: a `remember`'s `on` goes (#1693).
             let call = crate::remember::on::call_as_heard(call, None);
