@@ -1020,7 +1020,11 @@ switch off, nothing below changes anything.
   'Hey Lamp'.", "Two to go! Just 'Hey Lamp'.", "Just one more 'Hey
   Lamp'!"); then the plain miss, "Nearly there. Say 'Hey Lamp' once
   more.", "Just say 'Hey Lamp'." and the cause once more (never "Just say
-  'Lamp'"). Before the let-through no line is said more than twice. The step is never
+  'Lamp'"). No line is said more than twice in the step, nor twice in a
+  row (`walk_v2::near_coach_fresh`, with the lines said this step): a cut
+  prompt offered again keeps its miss count, and run 16 said "Let's try
+  again. Just 'Hey Lamp'." five times; a line used up gives way to the
+  next fresh one. The step is never
   ended by its prompts: the kept count starts again from the calls
   accepted when it reaches the progress file's bound (5), and the misses
   are counted in memory. Plead, then let through (the owner's call, 29
@@ -1096,7 +1100,11 @@ switch off, nothing below changes anything.
   After a face saved by `remember_my_face`, until the walk asks its next
   step, every model reply is the code's fixed ack, "Got it, I'll know you
   now." (`StateLines::saved_ack`, in the walk's language), twice at most,
-  never the model's own words (run 12: "Got it — all set."). While the
+  never the model's own words (run 12: "Got it — all set."). The window
+  ends as soon as a later step's ask begins playing
+  (`walk_v2::later_step_asked`; runs 15 and 16: it outlived step 4's
+  ask, and step 5's first ask was replaced by a second ack, so "Step 5 of
+  7" was never said). While the
   walk is on, a model piece that says setup is done ("all set", "you're
   done", "setup is complete", ...) is not said, nor the rest of its reply:
   only the walk's own done line says it. The walk's own lines are said as

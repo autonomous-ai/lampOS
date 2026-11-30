@@ -406,6 +406,55 @@ const NEAR_LAST_ONE: &str =
 const NEAR_NEARLY: &str =
     "(Say only this, nothing before or after it: \"Nearly there. Say 'Hey Lamp' once more.\")";
 
+/// The most times one coach line is said in a step (the owner's rule W).
+pub(crate) const NEAR_MOST_SAID: usize = 2;
+
+/// [`near_coach`] with the coach lines `said` so far this step, oldest
+/// first: a line said [`NEAR_MOST_SAID`] times, or the one said last, is
+/// passed over for the next fresh one. A cut prompt offered again keeps
+/// its miss count, so without this it said the same line each time (run
+/// 16 on lamp-9adf, 30 Nov: "Let's try again. Just 'Hey Lamp'." five
+/// times in a minute).
+pub(crate) fn near_coach_fresh(
+    miss: Miss,
+    missed: u8,
+    accepted: usize,
+    said: &[&'static str],
+) -> &'static str {
+    let count = |line: &str| said.iter().filter(|old| **old == line).count();
+    let last = said.last().copied();
+    let first = near_coach(miss, missed, accepted);
+    let left = match 3usize.saturating_sub(accepted) {
+        0 | 1 => NEAR_LAST_ONE,
+        2 => NEAR_TWO_TO_GO,
+        _ => NEAR_TRY_AGAIN,
+    };
+    let lines = [
+        first,
+        near_coach(miss, 1, accepted),
+        near_coach(miss, 2, accepted),
+        left,
+        NEAR_NEARLY,
+        NEAR_JUST,
+        NEAR_AGAIN_TIME,
+        NEAR_MISSED,
+        NEAR_TRY_AGAIN,
+        NEAR_RIGHT_AFTER,
+    ];
+    lines
+        .iter()
+        .copied()
+        .find(|line| Some(*line) != last && count(line) < NEAR_MOST_SAID)
+        .or_else(|| {
+            lines
+                .iter()
+                .copied()
+                .filter(|line| Some(*line) != last)
+                .min_by_key(|line| count(line))
+        })
+        .unwrap_or(first)
+}
+
 /// The line after a missed call, the `missed`th in the step (from 1), with
 /// `accepted` calls in: first its cause's line, then the cause said
 /// another way, then the count left, the plain miss, a nudge, "Just say
@@ -1252,6 +1301,17 @@ const MOST_ACKS: u8 = 2;
 pub(crate) fn face_saved_now() {
     if on() {
         set_face_just_saved(1);
+    }
+}
+
+/// A step after "who you are" began to be asked: the face save's ack
+/// window is over. Runs 15 and 16 on lamp-9adf (30 Nov): the window
+/// outlived step 4's own ask, and step 5's first ask, said just after
+/// touch closed, was replaced by "Got it, I'll know you now.", so "Step 5
+/// of 7" was never said.
+pub(crate) fn later_step_asked(step: Step) {
+    if step != Step::WhoYouAre {
+        set_face_just_saved(0);
     }
 }
 
@@ -2788,6 +2848,89 @@ mod tests {
         set_on_for_test(false);
         assert_eq!(steer_note(), None, "switch off");
         set_state(None);
+    }
+
+    /// Runs 15 and 16 on lamp-9adf (30 Nov): one ack after the save, step 4
+    /// asked by its own line, touch done; step 5's first ask, said while
+    /// the state still reads "just done", is said with its number, not
+    /// replaced by a second "Got it, I'll know you now.".
+    #[test]
+    fn the_next_steps_ask_ends_the_face_saves_ack_window() {
+        set_on_for_test(true);
+        set_face_just_saved(0);
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        face_saved_now();
+        let never = |_: &str| false;
+        let mut touch = state_lines(Step::Touch, 4, 7, None);
+        touch.just_done = true;
+        set_state(Some(touch));
+        assert_eq!(
+            after_its_step_in("I know you now,", never),
+            Some(Some(SAVED_ACK.to_owned()))
+        );
+        // Step 4's own line begins playing.
+        later_step_asked(Step::Touch);
+        // Touch done: step 5's state, still "just done".
+        let mut sound = state_lines(Step::HowYouSound, 5, 7, None);
+        sound.just_done = true;
+        set_state(Some(sound));
+        let ask = "Step 5 of 7: say 'Hey Lamp' three times, so I learn your voice from your seat and never miss you.";
+        assert_eq!(after_its_step_in(ask, never), None);
+        // "Who you are" asked again does not end it.
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        face_saved_now();
+        later_step_asked(Step::WhoYouAre);
+        assert_eq!(
+            after_its_step_in("Got it — all set.", never),
+            Some(Some(SAVED_ACK.to_owned()))
+        );
+        set_face_just_saved(0);
+        set_on_for_test(false);
+        set_state(None);
+    }
+
+    /// Run 16 on lamp-9adf (30 Nov), step 5's tries in order: quiet, far,
+    /// then prompt 4 cut and offered again five times with the miss count
+    /// unchanged, then four more misses. Each line said is coached by the
+    /// count, yet no line is said more than twice nor twice in a row.
+    #[test]
+    fn run_16s_call_tries_say_no_coach_line_more_than_twice() {
+        let tries: [(Miss, u8); 13] = [
+            (Miss::Quiet, 1),
+            (Miss::Far, 2),
+            (Miss::Other, 3),
+            (Miss::Other, 3),
+            (Miss::Other, 3),
+            (Miss::Other, 3),
+            (Miss::Other, 3),
+            (Miss::Other, 4),
+            (Miss::Other, 5),
+            (Miss::Other, 5),
+            (Miss::Other, 6),
+            (Miss::Other, 7),
+            (Miss::Other, 7),
+        ];
+        let mut said: Vec<&'static str> = Vec::new();
+        for (miss, missed) in tries {
+            let line = near_coach_fresh(miss, missed, 0, &said);
+            assert_ne!(said.last(), Some(&line), "{said:?} then {line}");
+            said.push(line);
+        }
+        for line in &said {
+            let times = said.iter().filter(|old| *old == line).count();
+            assert!(
+                times <= NEAR_MOST_SAID,
+                "{line} said {times} times: {said:?}"
+            );
+        }
+        assert_eq!(said[0], NEAR_LOUDER);
+        // With nothing said before, the count's own line.
+        for missed in 1..=9 {
+            assert_eq!(
+                near_coach_fresh(Miss::Other, missed, 1, &[]),
+                near_coach(Miss::Other, missed, 1)
+            );
+        }
     }
 
     /// Runs 10 and 12 on lamp-9adf (30 Nov): after the face save, until the

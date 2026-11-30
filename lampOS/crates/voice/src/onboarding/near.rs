@@ -327,6 +327,9 @@ pub(crate) struct NearFlow {
     pub(super) missed: u8,
     /// Why the last call try was missed.
     pub(super) miss: Option<super::walk_v2::Miss>,
+    /// The coach lines said this step, oldest first
+    /// ([`walk_v2::near_coach_fresh`]).
+    pub(super) coached: Vec<&'static str>,
     /// When the step's first prompt was offered (#8929 item 2), for its
     /// let-through.
     pub(super) since_us: Option<u64>,
@@ -841,11 +844,16 @@ impl Onboarding {
             return Some(super::own_line(
                 match self.near.last {
                     Some(true) => super::walk_v2::near_countdown(accepted),
-                    _ => super::walk_v2::near_coach(
-                        self.near.miss.unwrap_or(super::walk_v2::Miss::Other),
-                        self.near.missed,
-                        accepted,
-                    ),
+                    _ => {
+                        let line = super::walk_v2::near_coach_fresh(
+                            self.near.miss.unwrap_or(super::walk_v2::Miss::Other),
+                            self.near.missed,
+                            accepted,
+                            &self.near.coached,
+                        );
+                        self.near.coached.push(line);
+                        line
+                    }
                 }
                 .to_owned(),
             ));

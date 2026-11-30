@@ -3246,6 +3246,7 @@ impl Onboarding {
         if !own && !said {
             return;
         }
+        walk_v2::later_step_asked(step);
         let at = unix_ms();
         self.asked_told = Some((step, at));
         eprintln!(
@@ -5542,6 +5543,7 @@ impl Onboarding {
             self.forget_near();
             self.near.missed = 0;
             self.near.miss = None;
+            self.near.coached.clear();
             self.near.since_us = None;
             self.near.retry_after_us = after;
             self.save();
