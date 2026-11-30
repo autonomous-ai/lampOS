@@ -2266,7 +2266,7 @@ pub(super) enum Counter {
 
 const EN_INTRO: &str = "Hi! I'm your lamp. Let's get to know each other. ";
 const EN_WIFI_INTRO: &str = "Hi! Let's get to know each other. It takes a few minutes, but it helps me work well for you. We have ";
-const EN_WIFI_DONE: &str = " steps. Wi-Fi is done. Now step ";
+const EN_WIFI_DONE: &str = " steps, and you've already finished step one, Wi-Fi. Nice! Now step ";
 const EN_NUMBERS: [&str; 9] = [
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
 ];
@@ -2428,7 +2428,7 @@ impl Counter {
 impl Counter {
     /// [`Self::find`] for the walk Lamp leads by voice's words: the
     /// opening ("Hi! Let's get to know each other. We have seven steps.
-    /// Wi-Fi is done. Now step two: "), or "Step 3 of 7: " or "Step 7 of 7, the last one: ".
+    /// and you've already finished step one, Wi-Fi. Nice! Now step two: "), or "Step 3 of 7: " or "Step 7 of 7, the last one: ".
     fn find_wifi(quoted: &str) -> Option<(Self, String)> {
         if let Some(rest) = quoted.strip_prefix(EN_WIFI_INTRO) {
             let (of, rest) = rest.split_once(EN_WIFI_DONE)?;
@@ -2484,7 +2484,8 @@ fn wifi_step(at: usize, of: usize, language: Option<Language>) -> String {
 
 /// The walk's opening with Wi-Fi counted (#8871, the owner's words), `of`
 /// steps in all, the first ask step `at`: "Hi! Let's get to know each
-/// other. We have seven steps. Wi-Fi is done. Now step two: ", in
+/// other. We have seven steps, and you've already finished step one,
+/// Wi-Fi. Nice! Now step two: ", in
 /// `language`.
 fn wifi_opening(at: usize, of: usize, language: Option<Language>) -> String {
     match language {
@@ -2494,23 +2495,23 @@ fn wifi_opening(at: usize, of: usize, language: Option<Language>) -> String {
             number(&EN_NUMBERS, at)
         ),
         Some(Language::Vietnamese) => format!(
-            "Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có {} bước. Wi-Fi xong rồi. Giờ là bước {}: ",
+            "Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có {} bước, và bạn đã xong bước một, Wi-Fi. Tuyệt! Giờ là bước {}: ",
             number(&VI_NUMBERS, of),
             number(&VI_NUMBERS, at)
         ),
         Some(Language::Japanese) => format!(
-            "こんにちは！仲良くなりましょう。数分かかりますが、あなたのお役に立つためです。全部で{of}ステップです。Wi-Fiは完了です。では、ステップ{at}："
+            "こんにちは！仲良くなりましょう。数分かかりますが、あなたのお役に立つためです。全部で{of}ステップで、ステップ1のWi-Fiはもう完了です。いいですね！では、ステップ{at}："
         ),
         Some(Language::Chinese) => format!(
-            "你好！我们来认识一下吧。要花几分钟，但能让我更好地帮你。一共{}步。Wi-Fi 已经好了。现在第{}步：",
+            "你好！我们来认识一下吧。要花几分钟，但能让我更好地帮你。一共{}步，你已经完成了第一步，Wi-Fi。真棒！现在第{}步：",
             number(&ZH_NUMBERS, of),
             number(&ZH_NUMBERS, at)
         ),
         Some(Language::Korean) => format!(
-            "안녕하세요! 서로 알아가 봐요. 몇 분 걸리지만, 제가 더 잘 도와드릴 수 있어요. 모두 {of}단계예요. Wi-Fi는 끝났어요. 이제 {at}단계: "
+            "안녕하세요! 서로 알아가 봐요. 몇 분 걸리지만, 제가 더 잘 도와드릴 수 있어요. 모두 {of}단계인데, 1단계 Wi-Fi는 벌써 끝내셨어요. 좋아요! 이제 {at}단계: "
         ),
         Some(Language::French) => format!(
-            "Bonjour ! Faisons connaissance. Ça prend quelques minutes, mais ça m'aide à bien vous servir. Il y a {} étapes. Le Wi-Fi est fait. Maintenant, étape {} : ",
+            "Bonjour ! Faisons connaissance. Ça prend quelques minutes, mais ça m'aide à bien vous servir. Il y a {} étapes, et vous avez déjà terminé l'étape un, le Wi-Fi. Bravo ! Maintenant, étape {} : ",
             number(&FR_NUMBERS, of),
             number(&FR_NUMBERS, at)
         ),

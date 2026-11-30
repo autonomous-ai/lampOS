@@ -1036,6 +1036,9 @@ switch off, nothing below changes anything.
   call is told to the app: the heartbeat's `asking` gets `tries`,
   `{ok, need}`, and a new `at`, and lamp-cloud adds `tries_ok` and
   `tries_need` to its `onboarding.step` `asked` event.
+  Every `onboarding.step` event under the walk V2 also carries
+  `onboarding_walk_version` and `onboarding_walk_steps`, as `system.info`
+  does, so the app counts the steps from the first event.
 - **Answers go by the conversation (the owner, 30 Nov).** The walk's
   asks are Lamp's own words, said through the second route and kept in
   the chat history as the lamp's turns, so the model sees what Lamp asked
@@ -1213,8 +1216,8 @@ Another voice than the
 - **Wi-Fi is step one, and every opener says its step.** The counter
   counts Wi-Fi, done by the time Lamp speaks (`in_language::Counter::Wifi`):
   the walk opens "Hi! Let's get to know each other. It takes a few
-  minutes, but it helps me work well for you. We have seven steps. Wi-Fi
-  is done. Now step two: sit where you usually do and look at me.", each
+  minutes, but it helps me work well for you. We have seven steps, and
+  you've already finished step one, Wi-Fi. Nice! Now step two: sit where you usually do and look at me.", each
   step after opens "Step 3 of 7: ...", and the last "Step 7 of 7, the last
   one: ...".
   The count follows the steps this lamp offers: with no touch pads, "We

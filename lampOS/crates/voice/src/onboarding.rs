@@ -16804,7 +16804,7 @@ mod tests {
         room.walk.set_near_available(true);
         // No Controls on this walk's bus: touch is not offered.
         assert_eq!(room.walk.step_count(Step::MakeSkill), Some((5, 5)));
-        let opener = "(Say only this, nothing before or after it: \"Hi! Let's get to know each other. It takes a few minutes, but it helps me work well for you. We have six steps. Wi-Fi is done. Now step two: sit where you usually do and look at me, so I always know where to find you.\")";
+        let opener = "(Say only this, nothing before or after it: \"Hi! Let's get to know each other. It takes a few minutes, but it helps me work well for you. We have six steps, and you've already finished step one, Wi-Fi. Nice! Now step two: sit where you usually do and look at me, so I always know where to find you.\")";
         assert_eq!(room.wait(4 * S, Some(SIDE)), [opener]);
         let said = in_language::said(
             opener.to_owned(),
@@ -16812,7 +16812,7 @@ mod tests {
         );
         assert_eq!(
             said,
-            "(Say only this, nothing before or after it: \"Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có sáu bước. Wi-Fi xong rồi. Giờ là bước hai: bạn ngồi chỗ quen thuộc và nhìn mình nhé, để mình luôn biết tìm bạn ở đâu.\")"
+            "(Say only this, nothing before or after it: \"Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có sáu bước, và bạn đã xong bước một, Wi-Fi. Tuyệt! Giờ là bước hai: bạn ngồi chỗ quen thuộc và nhìn mình nhé, để mình luôn biết tìm bạn ở đâu.\")"
         );
         // The last step says it is the last.
         let last = in_language::with_counter(

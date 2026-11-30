@@ -2977,6 +2977,12 @@ As each step of the setup walk ends, the app is told, once. Behind
   (phase 2) the event also has `tries_ok` and `tries_need` (calls accepted
   and needed, 3), told again on each accepted call (a new `at`), so the
   app shows how many are left; added fields only.
+- **The walk in every event** (#8871, the same switch). Every
+  `onboarding.step` event, asked or ended, also carries
+  `onboarding_walk_version` (2) and `onboarding_walk_steps` (the walk's
+  steps after Wi-Fi, from the heartbeat), the same values `system.info`
+  carries, so the app knows "of N" from the first event. Added fields
+  only; without the switch the event is the four keys as before.
 - **Will it come.** `system.info`'s `onboarding_step_supported: true` beside
   `onboarding_done_supported`, with the switch on.
 
