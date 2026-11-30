@@ -2364,11 +2364,18 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       (English or Vietnamese) on the very next line to the lamp's own
       ask-back counts as naming the agent that ask-back named
       (`yes_to_the_ask_back`). The ask-back must be a question within
-      `CONFIRM_WITHIN`, not cut, naming that agent and no other, and at
-      most one of the computers; anything but a yes, or an agent it did not
-      name, is still `DEFAULT_NOT_SAID`. "clog code" is a heard form of
-      Claude Code. Test:
-      `a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default`.
+      `CONFIRM_WITHIN`, not cut, about the default (it says "default", or
+      "mặc định" with or without its marks, `about_the_default`), naming
+      that agent and no other, and at most one of the computers; a yes to
+      any other question naming one agent (a task read-back: "Codex on your
+      Mac will tidy the desktop. Shall I start it?") sets nothing. When the
+      ask-back names a computer, that computer is the one set (the model's
+      `computer` is taken as it when left out); a different one is
+      `DEFAULT_NOT_SAID`. Anything but a yes, or an agent it did not name,
+      is still `DEFAULT_NOT_SAID`. "clog code" is a heard form of Claude
+      Code. Tests:
+      `a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default`,
+      `a_yes_sets_the_default_only_to_an_ask_back_about_it_on_the_computer_it_named`.
       Going back to the lamp's own
       needs the owner's heard line but no name, since it is the safe way
       back. Set, the model is told
@@ -2381,7 +2388,11 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       later carries the change). While it is set, the
       session note adds "Their default agent for work: Hermes on office.
       Work they ask for naming no agent or place goes there, said back
-      first as always." With a computer paired the product's functions are
+      first as always." and `where`'s description drops its "Leave it out
+      and it goes … done by the lamp's own agent" sentence (`where_description`,
+      the reviewer's P3; test
+      `the_where_description_leaves_the_lamps_own_agent_out_while_a_default_is_set`).
+      With a computer paired the product's functions are
       one more (57, within the bound of 64).
     - **The route** (`START`, decided in code after the named routes above):
       a hand-over that names nothing, no `who`, no `where` and no session

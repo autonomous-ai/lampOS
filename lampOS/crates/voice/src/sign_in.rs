@@ -856,13 +856,13 @@ const VI_BESIDE: [&str; 13] = [
 ];
 
 /// The words of `text`, composed (NFC), lower case ([`crate::agent_tasks::plain_words`]).
-fn vi_words(text: &str) -> Vec<String> {
+pub(crate) fn vi_words(text: &str) -> Vec<String> {
     use unicode_normalization::UnicodeNormalization;
     crate::agent_tasks::plain_words(&text.nfc().collect::<String>())
 }
 
 /// `word` with its marks taken off: "đăng" is "dang", "được" "duoc".
-fn bare(word: &str) -> String {
+pub(crate) fn bare(word: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     word.nfd()
         .filter(|c| !('\u{300}'..='\u{36f}').contains(c))

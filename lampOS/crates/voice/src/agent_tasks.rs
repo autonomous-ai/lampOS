@@ -1793,15 +1793,23 @@ impl AskedAgain {
 
 /// `start_agent_task`'s `where` while the lamp has its own target (#5978),
 /// never naming the lamp's own engine (#7930); the computer only when
-/// one is paired (`computer`, #6547).
+/// one is paired (`computer`, #6547). While a remote default is set
+/// ([`remote_default_now`], #8697), a plain ask goes there, so the
+/// description never says it is left to the lamp's own agent (the
+/// reviewer's P3 on #8697).
 fn where_description(computer: bool) -> String {
     let computer = if computer {
         " \"computer\" only when they name their computer (\"on my computer\", \"on the Mac\"): then it goes there, as when they name an agent on it."
     } else {
         ""
     };
+    let left_out = if remote_default_now().is_some() {
+        ""
+    } else {
+        " Leave it out and it goes into an earlier session of theirs that fits by its name or its work, the lamp's own first, else to a new one here on the lamp, done by the lamp's own agent."
+    };
     format!(
-        "Where the work is done. Hand over what takes you over 10 s: research, code or files, several steps, or what you have no function for. Leave it out and it goes into an earlier session of theirs that fits by its name or its work, the lamp's own first, else to a new one here on the lamp, done by the lamp's own agent.{computer} \"lamp\" when they say \"on the lamp\" or \"do it yourself\". The task is said back and starts on their yes, as always."
+        "Where the work is done. Hand over what takes you over 10 s: research, code or files, several steps, or what you have no function for.{left_out}{computer} \"lamp\" when they say \"on the lamp\" or \"do it yourself\". The task is said back and starts on their yes, as always."
     )
 }
 
@@ -2509,7 +2517,8 @@ fn says_any(words: &str, forms: &[String]) -> bool {
 /// Whether the owner's heard `words` are a plain yes (English or
 /// Vietnamese) to the lamp's `last` line, which asked within
 /// [`CONFIRM_WITHIN`], was not cut, named `agent` and no other agent, and
-/// at most one of their computers (#8697, lamp-ee17: "Make clog code on my
+/// at most one of their computers, and is about the default
+/// ([`about_the_default`]) (#8697, lamp-ee17: "Make clog code on my
 /// computer your default" was asked back as "I'll set Claude Code on your
 /// Mac as the default … which one do you mean?", and the owner's "Yes,
 /// please" named no agent). Only the lamp's own line just before, only a
@@ -2518,7 +2527,12 @@ fn yes_to_the_ask_back(words: &str, last: Option<(&str, Duration, bool)>, agent:
     let Some((line, ago, cut)) = last else {
         return false;
     };
-    if ago > CONFIRM_WITHIN || cut || !asks(line) || !says_agent(line, agent) {
+    if ago > CONFIRM_WITHIN
+        || cut
+        || !asks(line)
+        || !about_the_default(line)
+        || !says_agent(line, agent)
+    {
         return false;
     }
     let name = display_name(agent);
@@ -2528,9 +2542,14 @@ fn yes_to_the_ask_back(words: &str, last: Option<(&str, Duration, bool)>, agent:
     {
         return false;
     }
+    computers_said(line).len() <= 1 && (plain_yes(words) || crate::sign_in::vi_plain_yes(words))
+}
+
+/// The aliases of their computers `line` names, by alias or its name.
+fn computers_said(line: &str) -> Vec<String> {
     let (computers, _) = computers_now();
-    let computers_named = computers
-        .iter()
+    computers
+        .into_iter()
         .filter(|computer| {
             let forms: Vec<String> = std::iter::once(plain(&computer.alias))
                 .chain(machine_name(&computer.alias).map(|name| plain(&name)))
@@ -2538,8 +2557,20 @@ fn yes_to_the_ask_back(words: &str, last: Option<(&str, Duration, bool)>, agent:
                 .collect();
             says_any(line, &forms)
         })
-        .count();
-    computers_named <= 1 && (plain_yes(words) || crate::sign_in::vi_plain_yes(words))
+        .map(|computer| computer.alias)
+        .collect()
+}
+
+/// Whether the lamp's `line` is about the default (#8697, the second read
+/// on #9072): it says "default", or "mặc định" with or without its marks.
+/// A task read-back naming one agent ("Codex on your Mac will tidy the
+/// desktop. Shall I start it?") is not.
+fn about_the_default(line: &str) -> bool {
+    let words = crate::sign_in::vi_words(line);
+    words.iter().any(|word| word == "default")
+        || words.windows(2).any(|pair| {
+            crate::sign_in::bare(&pair[0]) == "mac" && crate::sign_in::bare(&pair[1]) == "dinh"
+        })
 }
 
 /// The lamp's line just before `request`'s, how long ago, and whether it
@@ -2643,7 +2674,8 @@ fn default_agent(
     // or one the lamp named in its ask-back just before and the owner said
     // a plain yes to ([`yes_to_the_ask_back`]).
     let last = lamp_line_before(request);
-    if !says_agent(&words, &agent)
+    let by_words = says_agent(&words, &agent);
+    if !by_words
         && !yes_to_the_ask_back(
             &words,
             last.as_ref()
@@ -2656,8 +2688,16 @@ fn default_agent(
         );
         return (json!({"error": DEFAULT_NOT_SAID}), true);
     }
+    // Set by a yes to the ask-back: the computer it named, if it named
+    // one, and no other (the second read on #9072).
+    let asked = if by_words {
+        None
+    } else {
+        last.as_ref()
+            .and_then(|(line, _, _)| computers_said(line).pop())
+    };
     let said = call.args.get("computer").and_then(Value::as_str);
-    let Some(computer) = default_computer(said, &agent) else {
+    let Some(computer) = default_computer(said.or(asked.as_deref()), &agent) else {
         return (
             json!({
                 "error": format!("Not changed: none of their computers is known to have {name}. Say so plainly in a few words."),
@@ -2666,6 +2706,12 @@ fn default_agent(
             true,
         );
     };
+    if asked.as_ref().is_some_and(|asked| *asked != computer) {
+        eprintln!(
+            "lamp-voice provider: request {request}: default_agent for a computer the ask-back didn't name: not changed"
+        );
+        return (json!({"error": DEFAULT_NOT_SAID}), true);
+    }
     let set = json!({"op":"remote_default","computer":computer,"agent":agent});
     let Some(answer) = ask(&socket, &set, deadline) else {
         return (unreached(place), false);
@@ -16908,6 +16954,34 @@ pub(crate) mod tests {
         assert!(engine_id("devin-cloud"));
     }
 
+    /// The reviewer's P3 on #8697: while a remote default is set, the
+    /// `where` description never says a plain ask is done by the lamp's
+    /// own agent; without one it says so as before.
+    #[test]
+    fn the_where_description_leaves_the_lamps_own_agent_out_while_a_default_is_set() {
+        let own = "done by the lamp's own agent";
+        REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
+        for computer in [false, true] {
+            assert!(where_description(computer).contains(own), "{computer}");
+        }
+        REMOTE_DEFAULT_HERE.with(|here| {
+            *here.borrow_mut() = Some(RemoteDefault {
+                computer: "office".into(),
+                agent: "claude".into(),
+            })
+        });
+        for computer in [false, true] {
+            let said = where_description(computer);
+            assert!(!said.contains(own), "{said}");
+            assert!(!said.contains("Leave it out"), "{said}");
+            assert!(
+                said.contains("\"on the lamp\" or \"do it yourself\""),
+                "{said}"
+            );
+        }
+        REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
+    }
+
     /// #5978: the lamp's own target (`lamp`, Hermes) is never one of the
     /// staff, and `start_agent_task` offers `where` only while the tasks
     /// part has it, saying long work is handed over, an earlier session
@@ -17978,6 +18052,117 @@ pub(crate) mod tests {
             "claude"
         ));
         assert!(!says_agent("my sink is clogged", "claude"));
+        LAST_IN_TEST.with(|here| *here.borrow_mut() = None);
+        HEARD_IN_TEST.with(|said| *said.borrow_mut() = None);
+        REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
+        *PENDING.lock().unwrap() = None;
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #8697, the second read on #9072: a yes counts only to the lamp's
+    /// ask-back about the default ("default", "mặc định", marks or not),
+    /// never to a task read-back that names one agent ("Codex on the office
+    /// computer will tidy the desktop. Shall I start it?"), nor to a line
+    /// that asks nothing or names two computers; and it sets the computer
+    /// that ask-back named, no other the model gives.
+    #[test]
+    fn a_yes_sets_the_default_only_to_an_ask_back_about_it_on_the_computer_it_named() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-remote-ask-back-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let seen = tasks_part(
+            &directory,
+            vec![(
+                "voice.sock",
+                json!({"ok":true,"remote_default":{"computer":"office","agent":"codex"}}),
+            )],
+        );
+        let at = place(&directory, false);
+        let home = Computer {
+            alias: "home".to_owned(),
+            engine: "codex".to_owned(),
+            agents: vec!["codex".to_owned()],
+            online: Some(true),
+            used: 2,
+        };
+        let both = || (vec![office_with(&["codex"]), home.clone()], false);
+        let fresh = |line: &str| Some((line.to_owned(), Duration::from_secs(3), false));
+        let run = |line: &str, heard: &str, args: Value, request: u64| {
+            LAST_IN_TEST.with(|here| *here.borrow_mut() = fresh(line));
+            HEARD_IN_TEST.with(|said| *said.borrow_mut() = Some(heard.into()));
+            LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+            lamp_engines_here(Some(&["openclaw"]));
+            COMPUTERS_HERE.with(|here| *here.borrow_mut() = both());
+            let call = ToolCall {
+                id: "c".into(),
+                name: DEFAULT_AGENT.into(),
+                args,
+            };
+            let told = run_asked(&at, &call, request, &OWNER, PEER_WAIT).0;
+            COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+            lamp_engines_here(None);
+            LAMP_THERE_HERE.with(|here| here.set(None));
+            told
+        };
+        REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
+        // P2: a yes to a task read-back, and a mistaken default_agent call.
+        let told = run(
+            "Codex on the office computer will tidy the desktop. Shall I start it?",
+            "Yes.",
+            json!({"agent":"Codex"}),
+            110,
+        );
+        assert_eq!(told, json!({"error": DEFAULT_NOT_SAID}), "{told}");
+        // P3.1: the ask-back named the office computer; the model gives home.
+        let told = run(
+            "I'll set Codex on the office computer as the default. Is that the one you mean?",
+            "Yes",
+            json!({"agent":"Codex","computer":"home"}),
+            111,
+        );
+        assert_eq!(told, json!({"error": DEFAULT_NOT_SAID}), "{told}");
+        assert!(seen.recv_timeout(Duration::from_millis(200)).is_err());
+        assert_eq!(remote_default_now(), None);
+        // A Vietnamese ask-back about the default sets it.
+        let told = run(
+            "Đặt Codex trên máy office làm mặc định nhé?",
+            "Vâng",
+            json!({"agent":"Codex","computer":"office"}),
+            112,
+        );
+        assert_eq!(told["default"], "Codex on the office computer", "{told}");
+        assert_eq!(
+            seen.recv_timeout(PEER_WAIT).unwrap(),
+            json!({"op":"remote_default","computer":"office","agent":"codex"})
+        );
+        // P3.3, and "mac dinh" without marks: the guard alone.
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = both());
+        let line = |said: &'static str| Some((said, Duration::from_secs(3), false));
+        assert!(yes_to_the_ask_back(
+            "vang",
+            line("Dat Codex lam mac dinh nhe?"),
+            "codex"
+        ));
+        assert!(!yes_to_the_ask_back(
+            "Yes",
+            line("I've set Codex on the office computer as the default."),
+            "codex"
+        ));
+        assert!(!yes_to_the_ask_back(
+            "Yes",
+            line("Codex on the office or the home computer as the default?"),
+            "codex"
+        ));
+        assert!(!yes_to_the_ask_back(
+            "Yes",
+            line("Codex on your Mac will tidy the desktop. Shall I start it?"),
+            "codex"
+        ));
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
         LAST_IN_TEST.with(|here| *here.borrow_mut() = None);
         HEARD_IN_TEST.with(|said| *said.borrow_mut() = None);
         REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
