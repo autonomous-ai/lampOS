@@ -777,15 +777,20 @@ impl Face {
         self.drew_own = false;
         let frame = self.render_face(mood, level, now_us, ceiling);
         // Every resting frame goes through the flash bound. A turn's face
-        // the person gave a colour of their own goes through it only while
-        // it is a saturated red, or comes out of one: the flash the bound
-        // limits at any brightness. Any other own colour moves with the
-        // voice as the lamp's own faces do, never held (the Reviewer-lead's
-        // P2 on #8870: speech swings a face ten times a second, and a held
-        // speaking face froze).
+        // the person gave a colour of their own goes through it while it is
+        // a saturated red, and any face of a turn, the lamp's own too, goes
+        // through it as it comes out of one: the flash the bound limits at
+        // any brightness, so a red face set back to the lamp's own is
+        // counted too (the Reviewer's P2 on #8870). Any other frame of a
+        // turn moves with the voice as the lamp's own faces do, never held
+        // (the Reviewer-lead's P2 on #8870: speech swings a face ten times a
+        // second, and a held speaking face froze).
         if mood != Mood::Resting {
             let was_red = self.rest_shown.is_some_and(|shown| shown.red);
-            if self.looks.of(mood).is_none() || !(was_red || saturated_red(&frame, ceiling)) {
+            let red = saturated_red(&frame, ceiling);
+            let own_red = red && self.looks.of(mood).is_some();
+            let out_of_red = was_red && !red;
+            if !(own_red || out_of_red) {
                 return frame;
             }
         }
@@ -3324,5 +3329,152 @@ mod tests {
                 "{period}: {swings} swings in {seconds} s"
             );
         }
+    }
+
+    /// The most saturated-red changes in any second of `frames`, drawn
+    /// `frame_us` apart.
+    fn most_red_changes_a_second(
+        frames: &[[Rgb; PIXEL_COUNT]],
+        frame_us: u64,
+        ceiling: u8,
+    ) -> usize {
+        let changes: Vec<usize> = frames
+            .windows(2)
+            .enumerate()
+            .filter(|(_, pair)| {
+                saturated_red(&pair[0], ceiling) != saturated_red(&pair[1], ceiling)
+            })
+            .map(|(at, _)| at)
+            .collect();
+        let window = (FLASH_WINDOW_US / frame_us) as usize;
+        changes
+            .iter()
+            .map(|&from| {
+                changes
+                    .iter()
+                    .filter(|&&at| at >= from && at < from + window)
+                    .count()
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The Reviewer's P2 on #8870: a red face the person set, set back to
+    /// the lamp's own every 100 ms, went out of red uncounted, so the ring
+    /// changed in and out of a saturated red ten times a second. Coming out
+    /// of red is a swing whatever face it comes out into, so the ring
+    /// changes no more than the bound's six times in any second.
+    #[test]
+    fn a_red_face_set_back_to_the_lamps_own_stays_within_the_flash_bound() {
+        const FRAME_US: u64 = 10_000;
+        let red = faces_of(Some((10, [255, 0, 0])));
+        // Speaking at its loudest: the face that reaches a saturated red
+        // within the 100 ms each is set.
+        for ceiling in [60, 120, 255] {
+            let mut face = Face::new();
+            let frames: Vec<_> = (0..800u64)
+                .map(|frame| {
+                    let at_us = 1_000_000 + frame * FRAME_US;
+                    face.faces(if (frame / 10) % 2 == 0 {
+                        red
+                    } else {
+                        Looks::default()
+                    });
+                    face.render(Mood::Speaking, 255, at_us, ceiling)
+                })
+                .skip(100)
+                .collect();
+            let most = most_red_changes_a_second(&frames, FRAME_US, ceiling);
+            assert!(most > 0, "{ceiling}: the red face is shown");
+            assert!(
+                most <= 2 * usize::from(FLASHES_A_SECOND),
+                "{ceiling}: {most} red changes in a second"
+            );
+        }
+    }
+
+    /// A red speaking face the person set, going into a thinking face they
+    /// left the lamp's own, is a swing out of red the bound counts, and the
+    /// ring going back and forth between them every 100 ms stays within it.
+    #[test]
+    fn a_red_face_going_into_the_lamps_own_face_of_a_turn_is_counted() {
+        const FRAME_US: u64 = 10_000;
+        let red_speaking = Looks::from_faces(&LightFaces {
+            listening: None,
+            thinking: None,
+            speaking: Some(FaceLook {
+                tint: [255, 0, 0],
+                level: 10,
+            }),
+        });
+        let mut face = Face::new();
+        face.faces(red_speaking);
+        for frame in 0..50 {
+            face.render(Mood::Speaking, 255, 1_000_000 + frame * FRAME_US, 120);
+        }
+        assert!(face.rest_shown.is_some_and(|shown| shown.red));
+        // The thinking face eases in from the red; the frame it stops being
+        // a saturated red is the one counted.
+        let swings = face.swings.len();
+        let out = (50..100).find(|&frame| {
+            let thinking = face.render(Mood::Thinking, 255, 1_000_000 + frame * FRAME_US, 120);
+            !saturated_red(&thinking, 120)
+        });
+        assert!(out.is_some(), "the thinking face comes out of red");
+        assert_eq!(face.swings.len(), swings + 1, "going out of red is counted");
+        assert!(face.rest_shown.is_some_and(|shown| !shown.red));
+        // Back and forth, every 100 ms.
+        let mut face = Face::new();
+        face.faces(red_speaking);
+        let frames: Vec<_> = (0..800u64)
+            .map(|frame| {
+                let mood = if (frame / 10) % 2 == 0 {
+                    Mood::Speaking
+                } else {
+                    Mood::Thinking
+                };
+                face.render(mood, 255, 1_000_000 + frame * FRAME_US, 120)
+            })
+            .skip(100)
+            .collect();
+        let most = most_red_changes_a_second(&frames, FRAME_US, 120);
+        assert!(
+            most <= 2 * usize::from(FLASHES_A_SECOND),
+            "{most} red changes in a second"
+        );
+    }
+
+    /// The lamp's own speaking face still moves with the voice when a red
+    /// light at rest goes before it and a held red skill light tints it
+    /// (`LAMP_SKILL_LIGHT_SPEAKING=on`), red at its loudest: its way out of
+    /// the red is counted, and no frame of it is held.
+    #[test]
+    fn the_lamps_own_red_speaking_face_after_a_red_rest_moves_with_speech() {
+        const FRAME_US: u64 = 10_000;
+        let voice = |at_us: u64| {
+            if (at_us / 1_000) % 200 < 80 { 255 } else { 0 }
+        };
+        let red = Lit::of(true, "red", 5);
+        let mut bounded = Face::new();
+        bounded.tints_speaking(true);
+        bounded.skill_light(red);
+        bounded.light(red.unwrap());
+        for frame in 0..100 {
+            bounded.render(Mood::Resting, 0, 1_000_000 + frame * FRAME_US, 120);
+        }
+        assert!(
+            bounded.rest_shown.is_some_and(|shown| shown.red),
+            "a red rest"
+        );
+        let mut free = bounded.clone();
+        let mut reds = 0;
+        for frame in 100..500 {
+            let at_us = 1_000_000 + frame * FRAME_US;
+            let made = free.render_face(Mood::Speaking, voice(at_us), at_us, 120);
+            let shown = bounded.render(Mood::Speaking, voice(at_us), at_us, 120);
+            assert_eq!(shown, made, "frame {frame} held");
+            reds += usize::from(saturated_red(&shown, 120));
+        }
+        assert!(reds > 0, "the tinted face is a saturated red");
     }
 }
