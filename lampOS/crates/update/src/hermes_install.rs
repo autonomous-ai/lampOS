@@ -1876,11 +1876,14 @@ fn steps(
                 Err(why) => return fail("serve", why, say),
             }
         }
-        // A staging failure takes the staging folder out and keeps the
-        // Hermes in place, its gateway never stopped.
+        // A staging failure keeps the Hermes in place, its gateway never
+        // stopped, and the staging folder for the next try to repair (a
+        // stage past its bound, a network or uv failure) unless the
+        // installer can't: at another commit, or not `lampos`'s folder.
+        // A staged Hermes that fails its verify is removed below.
         cut.kept = staging;
         let mut fail = |error: &str, why: String, say: &mut dyn FnMut(&str)| {
-            if staging {
+            if staging && !stage_repairable(root, &uid, kit.commit) {
                 clear(root, STAGE, say);
             }
             fail(error, why, say)
@@ -1956,6 +1959,8 @@ fn steps(
             // its config set and its first run, under the same bind mount.
             for (key, value) in CONFIG {
                 if let Err(why) = run(&lampos(&[HERMES, "config", "set", key, value])) {
+                    // A broken tree: never repaired in place.
+                    clear(root, STAGE, say);
                     return fail(
                         "config",
                         format!("Hermes's {key} not set to {value}: {why}"),
@@ -1969,6 +1974,7 @@ fn steps(
                     said.lines().next().unwrap_or("").trim()
                 )),
                 Err(why) => {
+                    clear(root, STAGE, say);
                     return fail(
                         "installer",
                         format!("the staged Hermes does not run: {why}"),
