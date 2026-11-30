@@ -118,12 +118,23 @@ impl Conversation {
     }
 }
 
+// The lamp opened this exchange itself. There is no caller to print.
+// Only a playback receipt for this announcement or one of its admitted
+// replies may extend its ordinary simple-call window.
+struct Announcement {
+    request: u64,
+    began: u64,
+    admitted: u64,
+    played_until: Option<u64>,
+}
+
 pub(super) struct CallerVoiceprint {
     printer: Option<Box<dyn Printer>>,
     next_job: u64,
     // The line currently heard and the preceding one that can still be judged.
     lines: VecDeque<Line>,
     conversation: Option<Conversation>,
+    announcement: Option<Announcement>,
     since: Since,
 }
 
@@ -134,6 +145,7 @@ impl CallerVoiceprint {
             next_job: 0,
             lines: VecDeque::new(),
             conversation: None,
+            announcement: None,
             since: Since::now(),
         }
     }
@@ -148,7 +160,29 @@ impl CallerVoiceprint {
         self.cancel_print();
         self.lines.clear();
         self.conversation = None;
+        self.announcement = None;
         self.since = Since::now();
+    }
+
+    pub(super) fn lamp_spoke(&mut self, request: u64, began: u64) {
+        if self
+            .conversation
+            .as_ref()
+            .is_some_and(|call| call.admitted >= request)
+            || self
+                .announcement
+                .as_ref()
+                .is_some_and(|own| own.admitted >= request)
+        {
+            return;
+        }
+        self.clear();
+        self.announcement = Some(Announcement {
+            request,
+            began,
+            admitted: request,
+            played_until: None,
+        });
     }
 
     pub(super) fn maintain(&mut self, now: u64) {
@@ -291,6 +325,13 @@ impl CallerVoiceprint {
     }
 
     pub(super) fn said(&mut self, request: u64, until: u64) {
+        if let Some(own) = self
+            .announcement
+            .as_mut()
+            .filter(|own| own.admitted == request && until >= own.began)
+        {
+            own.played_until = own.played_until.max(Some(until));
+        }
         if let Some(call) = self
             .conversation
             .as_mut()
@@ -309,6 +350,9 @@ impl CallerVoiceprint {
     }
 
     pub(super) fn went_quiet(&mut self, now: u64) {
+        if let Some(own) = &mut self.announcement {
+            own.played_until = own.played_until.map(|until| until.min(now));
+        }
         if let Some(call) = self.conversation.as_mut()
             && call.answered.is_some()
         {
@@ -321,6 +365,14 @@ impl CallerVoiceprint {
         self.maintain(now);
         let waiting = now.max(began).saturating_add(MAX_CAPTURE_US);
         if matches!(verdict, Verdict::Play(super::SIMPLE_CALLED)) {
+            if self
+                .announcement
+                .as_ref()
+                .is_some_and(|own| request <= own.request || request < own.admitted)
+            {
+                return Verdict::Hold(HELD);
+            }
+            self.announcement = None;
             if let Some(old) = &self.conversation {
                 if old.opening > request {
                     return Verdict::Hold(HELD);
@@ -372,6 +424,20 @@ impl CallerVoiceprint {
                 && matches!(line.evidence, Evidence::Captured(_))
             {
                 line.evidence = Evidence::Missing;
+            }
+            return verdict;
+        }
+        if let Some(own) = &mut self.announcement
+            && matches!(verdict, Verdict::Play(super::SIMPLE_GOING_ON))
+            && request > own.request
+            && request >= own.admitted
+            && began >= own.began
+            && crate::follows_on::due(true, false, own.played_until, began)
+        {
+            own.admitted = request;
+            if let Some(line) = self.lines.iter_mut().find(|line| line.request == request) {
+                line.evidence = Evidence::Missing;
+                line.verdict = Some(true);
             }
             return verdict;
         }

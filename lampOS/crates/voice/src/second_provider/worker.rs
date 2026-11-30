@@ -12650,9 +12650,9 @@ impl Heeding {
     pub(crate) fn lamp_did(&mut self, did: crate::second_provider::Did) {
         match did {
             crate::second_provider::Did::Worked(at_us) => self.attention.worked(at_us),
-            crate::second_provider::Did::Spoke(at_us) => {
+            crate::second_provider::Did::Spoke { request, at_us } => {
                 if let Some(caller) = &mut self.caller_voiceprint {
-                    caller.clear();
+                    caller.lamp_spoke(request, at_us);
                 }
                 self.attention.news_told(at_us);
             }
@@ -35438,7 +35438,16 @@ mod tests {
             judged(None, "What time is it?"),
             Some(crate::attention::NOT_SPOKEN_TO)
         );
-        assert_eq!(judged(Some(Did::Spoke(at(0))), "What time is it?"), None);
+        assert_eq!(
+            judged(
+                Some(Did::Spoke {
+                    request: 1,
+                    at_us: at(0)
+                }),
+                "What time is it?"
+            ),
+            None
+        );
     }
 
     /// #7448 (the first builder at 20:55 on 17 Nov): a made skill's said
@@ -35685,7 +35694,13 @@ mod tests {
         let asked = judged(Did::Worked(at(0)), "How is that task going?");
         assert!(asked.attention.played_on_no_call());
         assert!(asked.holds_said_start(9), "a question about its work");
-        let answered = judged(Did::Spoke(at(0)), "I'm busy.");
+        let answered = judged(
+            Did::Spoke {
+                request: 1,
+                at_us: at(0),
+            },
+            "I'm busy.",
+        );
         assert!(!answered.attention.played_on_no_call());
         assert!(!answered.holds_said_start(9), "after its own news");
     }
@@ -35713,7 +35728,10 @@ mod tests {
         for first in [ask, "Thanks, that's great."] {
             let mut heeding = Heeding::new(false, false, None, None);
             heeding.as_the_only_voice(false, true, false);
-            heeding.lamp_did(Did::Spoke(at(0)));
+            heeding.lamp_did(Did::Spoke {
+                request: 1,
+                at_us: at(0),
+            });
             let line = (at(13), at(13) + 1_500_000);
             assert_eq!(heeding.judge(9, line, first, signs(false)), None, "{first}");
             assert_eq!(
@@ -35740,7 +35758,10 @@ mod tests {
         let mut heeding = Heeding::new(false, false, None, None);
         heeding.as_the_only_voice(false, true, false);
         heeding.attention.heed_held_in_news_reply(true);
-        heeding.lamp_did(Did::Spoke(at(0)));
+        heeding.lamp_did(Did::Spoke {
+            request: 1,
+            at_us: at(0),
+        });
         heeding.attention.said_held(9);
         heeding.judge(9, line, "Thanks, that's great.", signs(false));
         assert_eq!(heeding.after_news_note_for(9), None);
@@ -35768,7 +35789,10 @@ mod tests {
         let ask = "Compare three robot vacuums under 300 dollars and tell me which to buy.";
         let mut heeding = Heeding::new(false, false, None, None);
         heeding.as_the_only_voice(false, true, false);
-        heeding.lamp_did(Did::Spoke(at(0)));
+        heeding.lamp_did(Did::Spoke {
+            request: 1,
+            at_us: at(0),
+        });
         // As the route tells it: right after the Start, before its words.
         heeding.attention.turn_opened(9);
         let line = (at(5), at(5) + 1_500_000);
@@ -35829,7 +35853,10 @@ mod tests {
         let mut heeding = super::Heeding::new(false, false, None, None);
         heeding.as_the_only_voice(false, true, false);
         assert_eq!(heeding.judge(9, line, talk, signs(true, false)), None);
-        heeding.lamp_did(crate::second_provider::Did::Spoke(1_002_000_000));
+        heeding.lamp_did(crate::second_provider::Did::Spoke {
+            request: 1,
+            at_us: 1_002_000_000,
+        });
         let next = (1_003_000_000, 1_004_000_000);
         assert_eq!(heeding.judge(10, next, talk, signs(true, false)), None);
         assert_eq!(heeding.conversation_note_for(10), None);

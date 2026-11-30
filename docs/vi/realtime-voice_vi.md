@@ -3710,3 +3710,7 @@ cho partial cuối chưa có final. Xác nhận wake từ partial trước đó 
 Quy tắc theo [ngữ nghĩa interim/final của Deepgram](https://developers.deepgram.com/docs/understand-endpointing-interim-results),
 không thêm khoảng chờ hoặc request provider. Bản sửa ngăn giả thuyết cũ/lặp đi
 vào agent, nhưng không sửa được một bản STT final vốn đã nhận sai.
+
+## Trả lời sau khi đèn chủ động lên tiếng
+
+Trên tuyến thoại thứ hai, tùy chọn `LAMP_FOLLOW_UP_VOICEPRINT` đối chiếu giọng nói của câu tiếp theo với giọng của người đã gọi đèn. Khi đèn chủ động nhắc việc hoặc báo tin, bất kỳ ai ở bàn cũng có thể trả lời trong vòng 20 giây. Lần gọi “Hey Lamp” tiếp theo sẽ bắt đầu đối chiếu với giọng người gọi mới.

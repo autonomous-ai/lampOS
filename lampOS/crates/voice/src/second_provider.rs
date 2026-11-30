@@ -2083,9 +2083,9 @@ pub enum Did {
     /// A task, a timer or a reminder asked of its parts, at this time: a
     /// question about its work later is for it (`attention::worked`).
     Worked(u64),
-    /// Its own turn (news, a reminder) began to be heard at this time: a
-    /// reply to it is for it (`attention::news_told`).
-    Spoke(u64),
+    /// The lamp's own request (news or a reminder) first played speech at
+    /// this time. A reply to it is for the lamp (`attention::news_told`).
+    Spoke { request: u64, at_us: u64 },
     /// Its words sent so far will have been played by this time, as if the
     /// audio plays as it is sent, each packet after the one before: a
     /// conversation goes on from the end of what it said, not from when its
@@ -25587,7 +25587,10 @@ async fn answer(
                         if asked != Asker::Spoken
                             && let Some(did) = &shared.did
                         {
-                            did(Did::Spoke(monotonic_us()));
+                            did(Did::Spoke {
+                                request,
+                                at_us: monotonic_us(),
+                            });
                         }
                         reached(&times, |times| &mut times.audio);
                         let first_ms = began.elapsed().as_millis();

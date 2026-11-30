@@ -9116,7 +9116,7 @@ async fn the_lamps_work_and_its_own_turns_are_told_to_the_rule() {
     let mut engine = engine.telling_what_it_did(Arc::new(move |did| {
         seen.lock().unwrap().push(match did {
             Did::Worked(_) => "worked",
-            Did::Spoke(_) => "spoke",
+            Did::Spoke { .. } => "spoke",
             // The words' end, told with each packet: tested on its own.
             Did::Said(..) | Did::Declined(_) | Did::Stopped | Did::WentQuiet(_) => return,
         })

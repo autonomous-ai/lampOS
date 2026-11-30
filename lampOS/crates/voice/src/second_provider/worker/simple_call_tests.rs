@@ -266,7 +266,10 @@ fn simple_call_answers_a_reply_to_the_lamps_news() {
     use crate::room_told::Room;
     let mut heeding = heeding(true, None);
     let now = monotonic_us();
-    heeding.lamp_did(crate::second_provider::Did::Spoke(now));
+    heeding.lamp_did(crate::second_provider::Did::Spoke {
+        request: 7,
+        at_us: now,
+    });
     heeding.lamp_did(crate::second_provider::Did::Said(7, now + 3 * S));
     assert_eq!(
         judged(
@@ -827,6 +830,88 @@ fn caller_line(rule: &mut Heeding, request: u64, sample: i16, length: usize) {
 }
 
 #[test]
+fn follow_up_voiceprint_keeps_the_reply_window_after_a_spoken_reminder() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::same_voice::MOST_SAMPLES;
+    use crate::second_provider::Did;
+    let room = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    for enabled in [false, true] {
+        let mut rule = heeding(true, None);
+        if enabled {
+            rule.caller_voiceprint = Some(caller_voiceprint::CallerVoiceprint::new(Some(
+                Box::new(CallerPrinter::default()),
+            )));
+        }
+        let now = monotonic_us();
+        rule.lamp_did(Did::Spoke {
+            request: 257,
+            at_us: now,
+        });
+        rule.lamp_did(Did::Said(257, now + S));
+        caller_line(&mut rule, 258, 1000, MOST_SAMPLES);
+        let first = now + 21 * S;
+        assert_eq!(
+            judged(&mut rule, 258, first, "Give me five more minutes.", room()),
+            None,
+            "desk reply at the 20-second boundary, voiceprint enabled = {enabled}"
+        );
+        assert!(rule.simple_lets_out(258, (first, first + S), "Give me five more minutes."));
+        rule.lamp_did(Did::Said(258, now + 24 * S));
+        caller_line(&mut rule, 259, 1000, MOST_SAMPLES);
+        assert_eq!(
+            judged(&mut rule, 259, now + 43 * S, "Thank you.", room()),
+            None
+        );
+        assert!(judged(&mut rule, 260, now + 45 * S, "And again?", room()).is_some());
+        let called = now + 48 * S;
+        caller_line(&mut rule, 261, 1000, MOST_SAMPLES);
+        assert_eq!(
+            judged(
+                &mut rule,
+                261,
+                called,
+                "Hey Lamp, what time is it?",
+                call_at(called)
+            ),
+            None
+        );
+        rule.lamp_did(Did::Said(261, called + S));
+        caller_line(&mut rule, 262, 2000, MOST_SAMPLES);
+        assert_eq!(
+            judged(&mut rule, 262, called + 3 * S, "When is lunch?", room()).is_some(),
+            enabled
+        );
+    }
+}
+
+#[test]
+fn reminder_reply_requires_its_own_playback_and_is_cleared_on_privacy() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use super::caller_voiceprint::{CallerVoiceprint, HELD};
+    use crate::attention::Verdict;
+    let now = monotonic_us();
+    let mut caller = CallerVoiceprint::new(None);
+    let follow = Verdict::Play(super::SIMPLE_GOING_ON);
+    let after_call = Verdict::Play(super::SIMPLE_AFTER_THE_CALL);
+    caller.lamp_spoke(30, now);
+    caller.said(29, now + 10 * S);
+    assert_eq!(caller.judge(31, now + S, follow), Verdict::Hold(HELD));
+    caller.said(30, now + 5 * S);
+    assert_eq!(caller.judge(29, now + S, follow), Verdict::Hold(HELD));
+    assert_eq!(caller.judge(31, now - 1, follow), Verdict::Hold(HELD));
+    assert_eq!(caller.judge(31, now + S, after_call), Verdict::Hold(HELD));
+    caller.went_quiet(now + 2 * S);
+    assert_eq!(
+        caller.judge(31, now + 22 * S + 1, follow),
+        Verdict::Hold(HELD)
+    );
+    assert_eq!(caller.judge(31, now + 22 * S, follow), follow);
+    caller.clear();
+    caller.said(31, now + 23 * S);
+    assert_eq!(caller.judge(32, now + 24 * S, follow), Verdict::Hold(HELD));
+}
+
+#[test]
 fn follow_up_voiceprint_checks_the_window_and_starts_afresh_on_a_call() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::same_voice::{LEAST_SAMPLES, MOST_SAMPLES};
@@ -1012,7 +1097,10 @@ fn follow_up_voiceprint_counts_untranscribed_other_speech_and_holds_unusable_aud
         Some(caller_voiceprint::HELD)
     );
     rule.lamp_did(Did::Stopped);
-    rule.lamp_did(Did::Spoke(now + 8 * S));
+    rule.lamp_did(Did::Spoke {
+        request: 7,
+        at_us: now + 8 * S,
+    });
     assert!(!rule.simple_lets_out(6, (now + 8 * S, now + 9 * S), "Yes"));
 }
 
