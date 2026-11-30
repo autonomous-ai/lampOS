@@ -7709,8 +7709,12 @@ the same code for both writers.
   that is a watch on the web (`make_skill_local::web_watch`: a `[trigger]`
   but a touch or a press, `made_skill::trigger_starts`, as
   `SPEAKS_ON_ITS_OWN` reads a time, an event or a repeat; and `net` among
-  its grants or a `.py` script that fetches, with urllib, an import of
-  requests, or an `http://` or `https://` URL) is taken as its `internet:`
+  its grants or a `.py` script that fetches, `fetches_web`: its code alone,
+  outside comments and strings, uses `urllib.request` or `http.client`,
+  imports `requests` or calls it for a fetch (`requests.get(…)`), or
+  imports `request` from `urllib` or `client` from `http`; a URL in a
+  comment or a string, a line it says and `urllib.parse` alone fetch
+  nothing, Twelve's P3 on #8706) is taken as its `internet:`
   line: held as `NEEDS_NET_HELD`, never handed to the agent, and made by
   the internet's route (`net_made`), so the middle form, taught the watch,
   keeps one task on the lamp's clock every 90 minutes, told once while it

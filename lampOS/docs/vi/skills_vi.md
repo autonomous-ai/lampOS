@@ -3965,8 +3965,12 @@ cả hai người viết.
   dõi trên web (`make_skill_local::web_watch`: một `[trigger]` không phải
   chạm hay nhấn, `made_skill::trigger_starts`, như `SPEAKS_ON_ITS_OWN` đọc
   một thời điểm, một sự kiện hay một lần lặp; và có `net` trong grants
-  hoặc một script `.py` lấy dữ liệu, bằng urllib, import requests, hay một
-  URL `http://` hoặc `https://`) được coi là dòng `internet:` của nó: giữ
+  hoặc một script `.py` lấy dữ liệu, `fetches_web`: riêng phần code của
+  nó, ngoài chú thích và chuỗi, dùng `urllib.request` hay `http.client`,
+  import `requests` hay gọi nó để lấy dữ liệu (`requests.get(…)`), hoặc
+  import `request` từ `urllib` hay `client` từ `http`; một URL trong chú
+  thích hay trong chuỗi, một câu nó nói, và chỉ `urllib.parse` thì không
+  lấy gì, P3 của Twelve trên #8706) được coi là dòng `internet:` của nó: giữ
   lại là `NEEDS_NET_HELD`, không bao giờ giao cho agent, và được làm theo
   tuyến internet (`net_made`), nên dạng giữa, đã được dạy việc theo dõi,
   giữ một task trên đồng hồ của đèn mỗi 90 phút, nói một lần khi điều

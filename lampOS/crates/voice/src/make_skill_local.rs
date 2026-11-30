@@ -426,19 +426,130 @@ fn web_watch(answer: &str) -> Option<String> {
     Some(shape.join(", "))
 }
 
-/// Whether a made script's `text` fetches over http(s) (#8079): Python's
-/// urllib, an import of requests, or an http:// or https:// URL in it.
+/// Whether a made script's `text` fetches over http(s) (#8079): its code
+/// alone ([`code_alone`]: no comment, nothing a string holds) uses Python's
+/// `urllib.request` (`urlopen`, `Request`) or `http.client`, imports
+/// `requests` or calls it for a fetch ([`REQUESTS_FETCHES`]), or imports
+/// `request` from `urllib` or `client` from `http`. A URL in a comment or a
+/// string, a fetcher only named in a string, and `urllib.parse` alone fetch
+/// nothing (Twelve's P3 on #8706: before, any script holding `urllib`,
+/// `http://` or `https://` was read as one).
 fn fetches_web(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    ["urllib", "http://", "https://"]
-        .iter()
-        .any(|mark| lower.contains(mark))
-        || text.lines().any(|line| {
-            let line = line.trim_start();
-            line.strip_prefix("import ")
-                .or_else(|| line.strip_prefix("from "))
-                .is_some_and(|names| names.split([',', ' ', '.']).any(|name| name == "requests"))
-        })
+    let code = code_alone(text);
+    names_whole(&code, "urllib.request")
+        || names_whole(&code, "http.client")
+        || REQUESTS_FETCHES
+            .iter()
+            .any(|call| names_whole(&code, &format!("requests.{call}")))
+        || code
+            .lines()
+            .flat_map(|line| line.split(';'))
+            .any(|statement| imports_a_fetcher(statement.trim()))
+}
+
+/// What `requests` fetches with: its calls for one request and its session.
+const REQUESTS_FETCHES: [&str; 10] = [
+    "get", "post", "put", "patch", "delete", "head", "options", "request", "Session", "session",
+];
+
+/// A Python script's `text` with its comments taken out and what each of
+/// its strings holds left out, its quotes kept as `""`, line for line: the
+/// code alone, for [`fetches_web`]. A string with one quote ends with its
+/// line, closed or not; a backslash in one takes the next character with it.
+fn code_alone(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut code = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(&c) = chars.get(at) {
+        match c {
+            // A comment, to its line's end.
+            '#' => {
+                while chars.get(at).is_some_and(|&c| c != '\n') {
+                    at += 1;
+                }
+            }
+            '"' | '\'' => {
+                let three = chars.get(at + 1) == Some(&c) && chars.get(at + 2) == Some(&c);
+                let quotes = if three { 3 } else { 1 };
+                let closes = |at: usize| (0..quotes).all(|n| chars.get(at + n) == Some(&c));
+                at += quotes;
+                loop {
+                    match chars.get(at).copied() {
+                        None => break,
+                        Some('\\') => at += 2,
+                        Some('\n') if !three => break,
+                        Some('\n') => {
+                            code.push('\n');
+                            at += 1;
+                        }
+                        Some(_) if closes(at) => {
+                            at += quotes;
+                            break;
+                        }
+                        Some(_) => at += 1,
+                    }
+                }
+                code.push_str("\"\"");
+            }
+            c => {
+                code.push(c);
+                at += 1;
+            }
+        }
+    }
+    code
+}
+
+/// Whether `code` names `name` (`urllib.request`, `requests.get`) whole: no
+/// letter, digit, `_` or `.` just before it, and no letter, digit or `_`
+/// just after.
+fn names_whole(code: &str, name: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(name).any(|(at, _)| {
+        !code[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|c| part(c) || c == '.')
+            && !code[at + name.len()..].chars().next().is_some_and(part)
+    })
+}
+
+/// Whether one Python `statement` imports what fetches: `requests`
+/// (`import json, requests as web`, `from requests import get`), `request`
+/// from `urllib` or `client` from `http`. `urllib.request` and
+/// `http.client` imported by their dotted names are read by
+/// [`fetches_web`] itself.
+fn imports_a_fetcher(statement: &str) -> bool {
+    let first_word = |named: &str| {
+        named
+            .split_whitespace()
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let requests = |module: &str| module == "requests" || module.starts_with("requests.");
+    if let Some(modules) = statement.strip_prefix("import ") {
+        return modules
+            .split(',')
+            .any(|module| requests(&first_word(module)));
+    }
+    let Some((from, named)) = statement
+        .strip_prefix("from ")
+        .and_then(|rest| rest.split_once(" import "))
+    else {
+        return false;
+    };
+    let from = from.trim();
+    let imports = |wanted: &str| {
+        named
+            .trim()
+            .trim_start_matches('(')
+            .split(',')
+            .any(|name| first_word(name.trim_end_matches(')')) == wanted)
+    };
+    requests(from)
+        || (from == "urllib" && imports("request"))
+        || (from == "http" && imports("client"))
 }
 
 /// Whether DeepSeek's first `answer` is a watch on the web ([`web_watch`]),
@@ -16878,9 +16989,9 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
     /// #8079: what DeepSeek's answer is read as a watch on the web by
     /// ([`web_watch`]): a trigger but a touch or a press, as
     /// [`made_skill::SPEAKS_ON_ITS_OWN`] reads one, and the web reached by
-    /// `net` among its grants or a `.py` script that fetches (urllib, an
-    /// import of requests, an http(s) URL). Its journal shape names only the
-    /// lamp's own topics and grants.
+    /// `net` among its grants or a `.py` script that fetches
+    /// ([`fetches_web`]: `urllib.request`, `requests` or `http.client` in its
+    /// code). Its journal shape names only the lamp's own topics and grants.
     #[test]
     fn a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web() {
         made_skill::set_scripts_here(Some(true));
@@ -16901,7 +17012,6 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             URLLIB_SAYS.to_owned(),
             REQUESTS_SAYS.replace("\"https://api.coinbase.com/v2/prices/BTC-USD/spot\"", "URL"),
             "import json, requests\n".to_owned(),
-            "URL = \"HTTP://example.com/price\"\n".to_owned(),
         ] {
             assert_eq!(
                 web_watch(&at_desk("\"speak\"", &script)).as_deref(),
@@ -16910,8 +17020,11 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             );
         }
         // Neither `net` nor a script that fetches: "requests" in the line it
-        // prints is no import, and a URL in a note is no fetch.
+        // prints is no import, a URL in a note is no fetch, and neither is a
+        // URL only kept in a string (Twelve's P3 on #8706).
         assert_eq!(web_watch(&at_desk("\"speak\"", PRINTS)), None);
+        let kept_only = at_desk("\"speak\"", "URL = \"HTTP://example.com/price\"\n");
+        assert_eq!(web_watch(&kept_only), None, "{kept_only}");
         let noted = format!(
             "{}\n```scripts/notes.md\nSee https://example.com\n```\n",
             at_desk("\"speak\"", PRINTS)
@@ -16956,6 +17069,54 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
             assert_eq!(web_watch(line), None, "{line}");
         }
         made_skill::set_scripts_here(None);
+    }
+
+    /// Twelve's P3 on #8706: a made script fetches ([`fetches_web`]) only by
+    /// code that fetches: Python's `urllib.request` (`urlopen`, `Request`),
+    /// `requests` imported or called for a fetch, or `http.client`, however
+    /// imported. A URL in a comment, in a line it says or kept in a string,
+    /// a fetcher only named in a string, `urllib.parse` alone and a list
+    /// named `requests` fetch nothing: before, any `.py` holding `https://`
+    /// or `urllib` was read as one, so a clock skill that only spoke a URL
+    /// would have been made the middle form's watch, granted `net`.
+    #[test]
+    fn a_script_fetches_only_by_code_that_fetches() {
+        for script in [
+            "# The price is at https://api.coinbase.com/v2/prices/BTC-USD/spot\nprint(\"-\")\n",
+            "    # see http://example.com, or urllib.request\n",
+            "price = 0  # from https://api.coinbase.com\n",
+            "await lamp.say(\"Look it up at https://www.coinbase.com/price/bitcoin\")\n",
+            "URL = \"HTTP://example.com/price\"\n",
+            "print('#1 is https://example.com')\n",
+            "print(\"import requests\")\n",
+            "\"\"\"Only named here: urllib.request.urlopen, requests.get.\"\"\"\nprint(1)\n",
+            "import urllib.parse\n\nprint(urllib.parse.quote(\"bitcoin price\"))\n",
+            "from urllib.parse import quote\n",
+            "from http import HTTPStatus\n",
+            "requests = []\nrequests.append(1)\n",
+        ] {
+            assert!(!fetches_web(script), "{script}");
+        }
+        for script in [
+            "import urllib.request\n",
+            "with urllib.request.urlopen(URL, timeout=15) as reply:\n",
+            "reply = urllib.request.urlopen(urllib.request.Request(URL))\n",
+            "from urllib.request import urlopen, Request\n",
+            "from urllib import parse, request\n",
+            "import requests\n",
+            "import json, requests as web\n",
+            "from requests import get\n",
+            "reply = requests.get(URL, timeout=15)\n",
+            "requests.post(URL, json={})\n",
+            "import http.client\n",
+            "connection = http.client.HTTPSConnection(\"api.coinbase.com\")\n",
+            "from http.client import HTTPSConnection\n",
+            "from http import client\n",
+            URLLIB_SAYS,
+            REQUESTS_SAYS,
+        ] {
+            assert!(fetches_web(script), "{script}");
+        }
     }
 
     /// #8079: a web skill started by the person's own words (asks), with no
