@@ -5,6 +5,18 @@
 //! picture reaches the snapshot ([`lamp_msgs::WorldState`] has no text).
 pub mod read;
 
+/// The bus name lamp-world publishes `world/state` and its diagnostics
+/// under. The bus takes `[a-z][a-z0-9_]{0,31}` and refuses a `-`:
+/// `lamp-world` stopped it at its start (#9161).
+pub const PUBLISHER: &str = "lamp_world";
+/// The bus name it reads every sense's topic under.
+pub const SUBSCRIBER: &str = "world";
+/// Every name lamp-world publishes under. A new one is added here, and a
+/// test holds each to the bus's own rule (`tests/program.rs`).
+pub const PUBLISHERS: [&str; 1] = [PUBLISHER];
+/// Every name lamp-world subscribes under, held to the same rule.
+pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
+
 use lamp_msgs::{
     AgentState, Faces, HumanFamiliar, LineBy, LineSource, MicrophonePrivacy, Room, RoomPresence,
     RoomState, SaidLine, ScheduleDue, SlideState, SoundClasses, Speech, SpokeKind, TalkingTo,
