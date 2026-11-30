@@ -723,6 +723,41 @@ fn a_code_skill_put_back_with_scripts_off_stays_off() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// #8079: a task for the lamp's agent put back ("put it back", its remove
+/// having taken its task's yes back) goes on as it was made: by its yes's
+/// own path, its task's yes kept again for exactly its grants
+/// (`make_skill_local::agent_task_on_at_once`), never left with none.
+#[test]
+fn an_agent_task_put_back_keeps_its_tasks_yes_again() {
+    made_skill::set_scripts_here(Some(true));
+    crate::skill_task_yes::set_on_here(Some(true));
+    let folder = "ef".repeat(32);
+    set_tasks_here(Some(task_asks("bitcoin-watch", &folder, "", &["net"])));
+    let (root, keeping) = keeping("no-asks-put-back-agent");
+    let mut record = removed_at(&keeping, "bitcoin-watch", 'f', NOW);
+    record["entry"]["uses"] =
+        json!({ "code": true, "grants": ["net"], "agent_task": true, "every": "90 minutes" });
+    records_are(&keeping, &[record]);
+    let asked = helper(&keeping.manage, 1);
+    let back = undo(&keeping, LAST, NOW);
+    assert_eq!(
+        (&back["made"], &back["on"]),
+        (&json!("bitcoin-watch"), &json!(true)),
+        "{back}"
+    );
+    assert!(asked.join().unwrap()[0]["install_made"].is_string());
+    let recorded = crate::make_skill_local::tasks_recorded_here();
+    let [yes] = recorded.as_slice() else {
+        panic!("no yes kept for its task: {recorded:?}")
+    };
+    assert_eq!(yes.skill, "bitcoin-watch", "{yes:?}");
+    assert_eq!(yes.grants, Some(vec!["net".to_owned()]), "{yes:?}");
+    set_tasks_here(None);
+    crate::skill_task_yes::set_on_here(None);
+    made_skill::set_scripts_here(None);
+    let _ = fs::remove_dir_all(&root);
+}
+
 /// Fix 1 of #7828's DEFAULT-ON (lamp-9adf, 19 Nov, on the second route:
 /// "Do you want me to make it again?", "Did you mean the flip-a-coin
 /// skill? Say the word and I'll remove it.", "Which one…?" to "remove

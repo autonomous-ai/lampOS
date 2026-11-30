@@ -3950,7 +3950,40 @@ cả hai người viết.
   topic for: asked again as a watch on the clock`), chỉ bị từ chối là bộ
   hẹn giờ của đèn khi lại trả lời như vậy. `cannot:` nhắc việc không có
   trigger như thế trước nó ("remind me at 5 pm to call the bakery") vẫn là
-  bộ hẹn giờ của đèn y như trước. Việc theo dõi theo đồng hồ được nói
+  bộ hẹn giờ của đèn y như trước. **Việc theo dõi DeepSeek viết thành code
+  là dòng `internet:` của nó (lamp-c0a4, 30/11).** Trên sản phẩm, mọi công
+  tắc bật và Hermes là agent của đèn, câu trả lời đầu tiên của DeepSeek
+  cho cùng yêu cầu, dù được bảo trả lời `internet:`, là một skill đầy đủ cả
+  3/3 lần: một `[trigger]` trên `room/presence`, script của nó lấy giá và
+  nói ra bằng `lamp.say`. Bị từ chối vì code sẽ tự nói
+  (`made_skill::SPEAKS_ON_ITS_OWN`), nó được giao cho Hermes, và Hermes giữ
+  một vòng lặp theo hiện diện mỗi 10 đến 15 phút, không nói một lần (mỗi
+  lần chạy là một task Hermes khoảng 150k token prompt, lời báo được nói
+  lại mỗi lần), nên việc theo dõi ở trên không bao giờ chạy. Giờ đây, khi
+  việc theo dõi được dạy và make `internet:` bật
+  (`make_no_cannot::net_by_agent`), câu trả lời của DeepSeek là việc theo
+  dõi trên web (`make_skill_local::web_watch`: một `[trigger]` không phải
+  chạm hay nhấn, `made_skill::trigger_starts`, như `SPEAKS_ON_ITS_OWN` đọc
+  một thời điểm, một sự kiện hay một lần lặp; và có `net` trong grants
+  hoặc một script `.py` lấy dữ liệu, bằng urllib, import requests, hay một
+  URL `http://` hoặc `https://`) được coi là dòng `internet:` của nó: giữ
+  lại là `NEEDS_NET_HELD`, không bao giờ giao cho agent, và được làm theo
+  tuyến internet (`net_made`), nên dạng giữa, đã được dạy việc theo dõi,
+  giữ một task trên đồng hồ của đèn mỗi 90 phút, nói một lần khi điều
+  kiện còn đúng, có `net`. Chỉ câu trả lời đầu tiên, như `web_task_held`
+  của #7742: cùng bước giữ đó nhận câu trả lời của chính dạng giữa, vốn là
+  việc theo dõi theo đồng hồ có `net`. Nó được giữ lại trước mọi vòng sửa:
+  `NEEDS_NET_HELD` không mang dòng nào của bước kiểm tra, nên 2 lần sửa mà
+  bản nháp bị từ chối được nhận trước khi giao cho agent
+  (`REPAIRS_BEFORE_AGENT`, #9052) không bao giờ chạy trên nó và không bao
+  giờ biến nó thành một vòng lặp theo hiện diện; đó là một lần chuyển sang
+  tuyến internet, không phải một lỗi. Câu trả lời của agent không bao giờ
+  được đọc như vậy; skill web chỉ do asks, một lần chạm hay một lần nhấn
+  khởi động thì không phải; khi `LAMP_MAKE_NO_CANNOT` hoặc make `internet:` tắt, make
+  giữ nguyên từng byte như trước. Nhật ký chỉ nêu hình dạng của nó: `a skill made here:
+  DeepSeek's answer is a watch on the web (a trigger on room/presence, a
+  script that fetches, grants net, speak): made as its internet: line
+  (#8079)`. Việc theo dõi theo đồng hồ được nói
   "Every 90 minutes, …"; chỉ được nói (và giữ) với cùng công tắc
   `LAMP_MAKE_NO_CANNOT` (`made_skill::watch_here` chính là
   `make_no_cannot::watch_taught`; trên đường chỉ có `LAMP_TASK_NET`, trigger
@@ -3982,7 +4015,11 @@ cả hai người viết.
   task, run, tell = "once_while_holding" }` (`make_no_cannot::TELL_ONCE`;
   trên trigger khác thì bỏ đi và ghi nhật ký), nói lại là ", telling you
   once each time it holds", và lamp-skills không nhận `tell` nào khác
-  (`task::TELL_ONCE_WHILE_HOLDING`, `TaskStep::tell_once`). Báo cáo không
+  (`task::TELL_ONCE_WHILE_HOLDING`, `TaskStep::tell_once`). lamp-control
+  tải thư mục bằng cùng bộ tải đó để cấp token cho các lần chạy, nên nó phải
+  đến từ một bản dựng biết `tell` (lượt chạy hàng của #8706, 30/11: khi
+  lamp-control vẫn là bản ổn định 16102, bản từ chối khóa này, mọi lần chạy
+  của việc theo dõi đã tạo đều bị từ chối `no_token`). Báo cáo không
   có `tell` và nói lời của mọi lần chạy, nói lại là "Every 2 hours, …".
   Với lần chạy của việc theo dõi có đánh dấu mà không ai hỏi bằng giọng
   nói lúc đó, lamp-skills giữ một dấu đã nói theo skill và sha256 của thư
@@ -4021,8 +4058,15 @@ cả hai người viết.
   `with_reactions_on_a_watch_on_outside_data_is_told_on_the_clock`,
   `a_reminder_after_a_trigger_on_what_no_topic_carries_is_asked_again_as_a_watch`,
   `a_reminder_with_no_watch_before_it_is_still_the_lamps_timer`,
-  `with_the_switch_a_price_watch_runs_on_the_clock_as_one_task_never_a_reminder`
-  và `with_the_switch_a_one_off_reminder_is_still_the_lamps_timer`.
+  `with_the_switch_a_price_watch_runs_on_the_clock_as_one_task_never_a_reminder`,
+  `with_the_switch_a_one_off_reminder_is_still_the_lamps_timer`; cho việc
+  theo dõi DeepSeek viết thành code,
+  `a_watch_on_the_web_is_a_trigger_but_a_hand_that_reaches_the_web`,
+  `with_the_switch_deepseeks_web_watch_granted_net_is_made_the_middle_forms_watch`,
+  `with_the_switch_deepseeks_web_watch_whose_script_fetches_is_made_the_middle_forms_watch`,
+  `with_the_middle_form_or_net_off_deepseeks_web_watch_is_handed_to_the_agent_as_before`,
+  `with_the_switch_a_web_skill_its_asks_start_is_no_watch_and_kept_as_before`
+  và `with_the_switch_the_agents_own_web_watch_is_never_taken_as_an_internet_line`.
   Đèn không có agent nào (`missing` của #7375): "this lamp has no agent
   set up to make it"; chưa biết agent (chưa đọc được targets của
   lamp-tasks, hoặc engine không có lần chạy make): không đánh giá, của
@@ -5910,10 +5954,22 @@ và khôi phục cài đặt gốc là còn hỏi. Khi bật (`crate::make_no_as
   riêng, được bật ngay và mô hình giọng nói được bảo nói một câu ngắn bằng
   ngôn ngữ của cuộc trò chuyện, giữ nguyên tên kỹ năng, thêm nhiều nhất một
   vế ngắn về việc nó sẽ làm, không có câu hỏi: "Made evening dim. Say
-  'remove it' to undo." Code được bật bằng chính đường của lời đồng ý
-  (`make_skill_local::code_on_at_once`: đúng gói đó theo SHA-256, lời đồng ý
-  cho tác vụ được ghi cho đúng các quyền mà code giữ), bất kể quyền nào,
-  nhưng chỉ khi `LAMP_MADE_SCRIPTS=on` và chỉ khi chính chủ đèn yêu cầu, được
+  'remove it' to undo." Code được bật theo SHA-256 của đúng gói đó
+  (`make_skill_local::code_on_at_once`; từ #8180 không giữ lời đồng ý nào,
+  lamp-control cấp các quyền mà kỹ năng tự tạo khai báo), bất kể quyền nào.
+  Một tác vụ cho agent của đèn, thứ mà quy tắc của #8180 để ra ngoài
+  (`made_skill::code_goes_on_at_once`), được bật bằng chính đường của lời
+  đồng ý, lời đồng ý cho tác vụ được giữ cho đúng các quyền của nó, có `net`
+  (`make_skill_local::agent_task_on_at_once`, #8079; đặt lại cũng vậy), phần
+  báo lại không bao giờ nói nó chỉ chạy khi người dùng đồng ý; câu của một
+  việc theo dõi nói nó chạy bao lâu một lần ("Made bitcoin watch. Every 90
+  minutes, it hands one task to the lamp's agent. Say 'remove it' to undo.",
+  `make_no_asks::every_said`, từ `made_skill::Uses::every`; lượt chạy hàng
+  của #8706, 30/11, chỉ nghe "Made bitcoin price watch. It uses the
+  internet, and I tried it."). Test:
+  `with_no_asks_a_web_watch_goes_on_with_its_tasks_yes_and_says_every_90_minutes`,
+  `an_agent_task_put_back_keeps_its_tasks_yes_again`. Tất cả chỉ khi
+  `LAMP_MADE_SCRIPTS=on` và chỉ khi chính chủ đèn yêu cầu, được
   giữ như lời đồng ý bằng giọng nói trước đây (`services::owners_yes_of`);
   lần tạo code của người khác được giữ nhưng không bật, và nói rõ lý do. Giới
   hạn, bước kiểm tra gói, các quyền, `LAMP_TASK_NET` và namespace chạy không

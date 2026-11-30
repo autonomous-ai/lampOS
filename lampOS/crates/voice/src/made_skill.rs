@@ -3180,8 +3180,17 @@ pub struct Uses {
     /// Its one task is the lamp's agent's to do itself, its `run` the
     /// lamp's own ([`crate::make_no_cannot::RUN`], with
     /// `LAMP_MAKE_NO_CANNOT` on): said back as a task for the agent
-    /// ([`agent_said`]), and never on at once.
+    /// ([`agent_said`]), and never on at once with no yes kept: with
+    /// `LAMP_MAKE_NO_ASKS` on at once by its yes's own path
+    /// (`crate::make_skill_local::agent_task_on_at_once`, #8079).
     pub agent_task: bool,
+    /// How often a watch on outside data runs on the lamp's clock, said
+    /// after "Every" ("90 minutes", [`clock_watch`]), for one said as a
+    /// watch ([`watch_said`], #8079); none for any other skill. Said in the
+    /// one line of a make put on with no read-back
+    /// (`crate::make_no_asks::put_on`; #8706's row on lamp-c0a4, 30 Nov:
+    /// "Made bitcoin price watch. It uses the internet, and I tried it.").
+    pub every: Option<String>,
 }
 
 /// The topics that are what the microphone hears: words, its name, the
@@ -3312,6 +3321,10 @@ impl Uses {
         if self.agent_task {
             uses["agent_task"] = json!(true);
         }
+        // A watch's while (#8079), only for one.
+        if let Some(every) = &self.every {
+            uses["every"] = json!(every);
+        }
         uses
     }
 
@@ -3345,6 +3358,7 @@ impl Uses {
             code: uses["code"] == true,
             grants: strings("grants"),
             agent_task: uses["agent_task"] == true,
+            every: uses["every"].as_str().map(str::to_owned),
         }
     }
 }
@@ -6220,6 +6234,7 @@ fn held(table: &toml::Table, added: bool, reads: bool) -> Result<(String, Uses),
             uses.grants = code_held(table, &tasks, &uses)?;
             uses.code = true;
             uses.agent_task = agent_task(table);
+            uses.every = watch_every(table);
         }
         // A step the lamp can't do yet in a made skill, said so before the
         // check refuses it (#6066): a send or a write, a move of its own, a
@@ -8485,6 +8500,19 @@ fn agent_task_alone(table: &toml::Table) -> bool {
 /// before (the review's P2 on #8079).
 fn watch_said(table: &toml::Table) -> bool {
     watch_here() && agent_task_alone(table) && net_granted(table)
+}
+
+/// How often `table`'s watch runs, as its read-back says it after "Every"
+/// ([`clock_watch`]), when it is said as one ([`watch_said`]): what
+/// [`Uses::every`] keeps. None for any other skill.
+fn watch_every(table: &toml::Table) -> Option<String> {
+    if !watch_said(table) {
+        return None;
+    }
+    table
+        .get("trigger")
+        .and_then(toml::Value::as_table)
+        .and_then(clock_watch)
 }
 
 /// Whether `topic` is one no part of the lamp carries (#7357, [`unread`]):
@@ -12083,6 +12111,17 @@ fn started_by_a_hand_alone(trigger: &toml::Value) -> bool {
     }
 }
 
+/// Whether a made skill's `table` is started by a time, an event or a
+/// repeat: a `[trigger]` (or `[[trigger]]`s) that is not only ever a hand
+/// on the lamp ([`started_by_a_hand_alone`]), as [`told_only`] reads it. A
+/// skill only its asks or a hand start is not. The voice's make reads a
+/// watch on the web by it too (`make_skill_local`, #8079).
+pub(crate) fn trigger_starts(table: &toml::Table) -> bool {
+    table
+        .get("trigger")
+        .is_some_and(|trigger| !started_by_a_hand_alone(trigger))
+}
+
 /// The grants that let a skill's code speak through lamp-control: `say`,
 /// `sound` and `turn.start` need `speak`, a speaker stream `speaker`.
 const SPEAKING_GRANTS: [&str; 2] = ["speak", "speaker"];
@@ -12403,8 +12442,7 @@ fn speaks_on_its_own(toml: &str) -> Option<&'static str> {
     let Ok(table) = toml::from_str::<toml::Table>(toml) else {
         return None;
     };
-    let trigger = table.get("trigger")?;
-    if started_by_a_hand_alone(trigger) {
+    if !trigger_starts(&table) {
         return None;
     }
     let steps: Vec<&toml::Value> = table
