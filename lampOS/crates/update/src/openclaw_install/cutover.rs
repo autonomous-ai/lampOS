@@ -310,7 +310,7 @@ impl<'a> Cutover<'a> {
             return Ok(());
         };
         if self.selection() != Gateway::NotWanted {
-            run(&["systemctl", "reset-failed", UNIT].map(str::to_owned))?;
+            reset_failed(run)?;
             let at_start = self.selection();
             if self.may_start(at_start) && hermes_down(run) && !hermes_gateway::enabled(self.root) {
                 run(&["systemctl", "start", UNIT].map(str::to_owned))?;

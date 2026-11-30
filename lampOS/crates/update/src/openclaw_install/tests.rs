@@ -5846,6 +5846,64 @@ fn an_install_starts_the_gateway_only_while_openclaw_is_wanted() {
     }
 }
 
+/// The first install after a switch from Hermes (c0a4, #9007): OpenClaw's
+/// gateway was never loaded, so systemd answers its `reset-failed` with
+/// "Unit … not loaded.". That is nothing to reset: the install goes on and
+/// starts the gateway, with no rollback. Also with lamp-tasks not answering
+/// yet (unknown). Any other `reset-failed` refusal still fails it.
+#[test]
+fn a_not_loaded_gateway_has_nothing_to_reset_on_a_first_install() {
+    for default in [Some("openclaw"), None] {
+        let lamp = Lamp::new();
+        lamp.harness_there();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false); // First install: there was no gateway.
+        let mut systemd = Fake::default();
+        after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            sk(true),
+            gateway_wanted(true, default.and_then(said_is)),
+            true,
+            &mut systemd,
+            &mut runs.runner(),
+            1,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut quiet(),
+        );
+        let mut inner = runs.runner();
+        let mut asked_reset = false;
+        let mut run = |argv: &[String]| {
+            if gateway_job(argv, "reset-failed") {
+                asked_reset = true;
+                // What output_of says for systemd's refusal (its stderr).
+                return Err(format!(
+                    "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+                ));
+            }
+            inner(argv)
+        };
+        let said = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 2,
+            &mut quiet(),
+            &kit(),
+            &mut || default.and_then(said_is),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(asked_reset, "{default:?}");
+        assert_eq!(said.error, None, "{default:?}: {:#?}", runs.lines());
+        assert_eq!(said.install, "installed", "{default:?}");
+        assert!(present(lamp.root(), sk(true)));
+        if default.is_some() {
+            assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        }
+    }
+}
+
 /// One agent gateway at a time (#8693's P2-1): a one-shot asked while a
 /// round held OpenClaw's start behind Hermes's gateway (not down yet: a
 /// stop that failed or lags) never restarts OpenClaw's beside it, though
