@@ -3622,7 +3622,9 @@ Khi công tắc bật và đã có phiên:
   lại làm chốt chặn. Một lần bận, hết giờ hay gateway chưa lên chờ hết khoảng
   dừng 1 s (`BUSY_RETRY`) rồi được xem lại ở một lần nhìn khi rảnh sau đó,
   không bao giờ lặp liên tục; lần bị gateway từ chối thì không thử lại khi
-  rảnh cho đến khi một lần đặt lại trả lời. Journal: `tasks: direct: <engine>: the kept session is full while the
+  rảnh cho đến khi một lần đặt lại trả lời. Một lần đã trả lời thì không
+  chạy lại cho đến khi một lượt được gửi, nên kích thước vẫn đọc là đầy sau
+  đó không bao giờ làm xoay vòng ở mỗi lần nhìn khi rảnh. Journal: `tasks: direct: <engine>: the kept session is full while the
   lamp is idle: rotated now, not at the next task`, rồi `tasks: direct: a
   fresh conversation for an idle rotation (a full conversation), about N
   tokens and M turns in the last`, hoặc khi thất bại `tasks: direct: the kept
@@ -3636,7 +3638,9 @@ Khi công tắc bật và đã có phiên:
   một lần gửi khi nó còn chạy đã bị từ chối, và việc không bao giờ được trả
   lời. Trong lúc nó chạy, việc mới vẫn được nhận ngay, tiến độ vẫn đọc được
   ngay, và quá 5 s mà có lượt đang chờ thì hook getting-ready được báo một lần
-  ("the agent is starting a fresh conversation"). Lần đặt lại bị gateway từ
+  cho mỗi lần thử đặt lại ("the agent is starting a fresh conversation");
+  trong sản phẩm hook đó chỉ ghi một dòng journal (#8237), nên người dùng
+  không nghe thấy gì trong lúc đặt lại. Lần đặt lại bị gateway từ
   chối (không bận, không hết giờ, gateway đang lên) không bao giờ làm lượt
   thất bại: lượt được gửi vào phiên được giữ như hiện có, như trước khi lần
   đặt lại chạy ngoài luồng bơm. Lần đặt lại bận hoặc hết giờ thì không gửi gì
@@ -5023,9 +5027,11 @@ là phần của một coder khác trong #6226; thiết kế:
   và thêm vào `plugins.allow` cùng `plugins.load.paths` chỉ khi bật tìm kiếm
   web (`openclaw_config::WEB_POLICY`, `openclaw_web_policy.js`). Hook
   `before_tool_call` của nó chặn một `exec` có lệnh tới URL của một host tìm
-  kiếm, tin tức hay giá cả (hoặc một trang tìm kiếm hay một feed), với lý do
-  đưa agent sang `web_search`, rồi `web_fetch`, nên nó trả lời thông tin
-  hiện tại bằng `web_search` (trên lamp-ee17, 29/11, OpenClaw trả lời một
+  kiếm, tin tức hay giá cả có trong danh sách (hoặc một trang tìm kiếm hay
+  một feed), với lý do đưa agent sang `web_search`, rồi `web_fetch`. Nó lái
+  hướng chứ không cấm: một host không có trong danh sách, hay một script có
+  URL bên trong, vẫn chạy; nó đưa agent tới trả lời thông tin hiện tại bằng
+  `web_search` (trên lamp-ee17, 29/11, OpenClaw trả lời một
   câu hỏi tin tức bằng khoảng 30 bước `exec` và không gọi `web_search` lần
   nào). OpenClaw không có danh sách cấm lệnh `exec` hay cách ghi đè mô tả
   công cụ, nên hook của plugin là cách duy nhất để chặn. Khi tắt tìm kiếm,
