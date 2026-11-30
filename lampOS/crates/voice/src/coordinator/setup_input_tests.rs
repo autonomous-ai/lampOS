@@ -75,6 +75,40 @@ fn setup_proof_cannot_be_manufactured_from_a_disabled_playback_mask() {
 }
 
 #[test]
+#[ignore = "host microbenchmark; run alone, not an acoustic latency measurement"]
+fn setup_endpoint_proof_cost() {
+    let mut mask = PlaybackMask::new(crate::options::TurnTaking::V1Baseline);
+    for sequence in 1..=80 {
+        let at = 1_000_000 + sequence * 1_000;
+        mask.remember_read(sequence, at - 1_000, at, at).unwrap();
+    }
+    let prefix = [frame(79, 1_079_000)];
+    let proof = SetupInputProof::from_audio(&mask, &prefix, (7, 9)).unwrap();
+    let final_block = frame(80, 1_080_000);
+    let mut costs = Vec::with_capacity(10_000);
+    for _ in 0..10_000 {
+        let mut current = std::hint::black_box(proof);
+        let start = std::time::Instant::now();
+        current.observe(
+            std::hint::black_box(&mask),
+            std::hint::black_box(&final_block),
+        );
+        costs.push(start.elapsed().as_nanos());
+        assert!(std::hint::black_box(current.clear));
+    }
+    let first = costs[0];
+    costs.sort_unstable();
+    eprintln!(
+        "setup endpoint proof, host debug, 10000 samples: first_ns={first} p50_ns={} p95_ns={} max_ns={}",
+        costs[5_000], costs[9_500], costs[9_999]
+    );
+    assert!(
+        costs[9_500] < 1_000_000,
+        "endpoint check p95 budget is 1 ms"
+    );
+}
+
+#[test]
 fn setup_proof_marker_precedes_end_once_and_cannot_grow_a_full_terminal_queue() {
     let (_, mut reply, _) = super::tests::active_reply();
     let (mask, audio) = clear_audio();

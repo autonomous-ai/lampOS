@@ -51,9 +51,18 @@ fn new_walk(name: &str, progress: &Progress, product: ProductSetup, v2: bool) ->
 }
 
 fn wait(walk: &mut Onboarding, seconds: u64, face: Option<Framing>) -> Vec<String> {
+    wait_from(walk, 0, seconds, face)
+}
+
+fn wait_from(
+    walk: &mut Onboarding,
+    from_us: u64,
+    seconds: u64,
+    face: Option<Framing>,
+) -> Vec<String> {
     let mut notes = Vec::new();
     for tick in 0..seconds * 4 {
-        let now = tick * SECOND / 4;
+        let now = from_us + tick * SECOND / 4;
         walk.drain_storage_for_test(now);
         if let Some(note) = walk.tick(now, now, true, false, face, true) {
             notes.push(note);
@@ -341,6 +350,71 @@ fn only_fresh_confirmed_setup_starts_and_a_restart_disarms_it_again() {
     assert!(!restarted.walk_start_allowed());
     restarted.apply_mailbox(&previous_confirmation.to_string(), 101 * SECOND);
     assert!(!restarted.walk_start_allowed());
+}
+
+#[test]
+fn completed_legacy_setup_needs_the_exact_redo_phrase_and_a_fresh_yes() {
+    for walk_id in [None, Some(0), Some(41)] {
+        let completed = Progress {
+            steps: Step::IDS
+                .into_iter()
+                .map(|step| {
+                    (
+                        step.to_owned(),
+                        Kept {
+                            outcome: Outcome::Done,
+                            at_unix_s: 1,
+                            framing: None,
+                            offered_at_unix_s: None,
+                            later_offers: 0,
+                            ended_at_unix_ms: None,
+                        },
+                    )
+                })
+                .collect(),
+            walk_id,
+            sentence_prompts: 1,
+            ..Progress::default()
+        };
+        completed.check().unwrap();
+        assert_eq!(completed.walk_id, walk_id);
+        let mut walk = new_walk("completed-redo", &completed, ProductSetup::Present, true);
+        assert!(wait(&mut walk, 600, None).is_empty());
+        assert_eq!(walk.under_way(), Some(false));
+        let state = walk_v2::state().unwrap();
+        assert!(state.explicit_start_required);
+        assert!(state.walk_id.is_some_and(|id| id != 0));
+        assert_ne!(state.evidence_generation, 0);
+        for words in [
+            "Yes.",
+            "Hey Lamp, how do I redo the setup?",
+            "try again",
+            "turn blue",
+        ] {
+            assert!(walk_v2::talk_words(words, |_| panic!("unasked start")).is_none());
+            assert!(!walk.walk_start_allowed());
+        }
+        let mut posted = Vec::new();
+        let phrase = "Hey Lamp, redo the setup.";
+        assert!(walk_v2::talk_words(phrase, |row| posted.push(row.clone())).is_some());
+        assert!(posted.is_empty(), "the phrase alone is only a question");
+        assert!(wait_from(&mut walk, 600 * SECOND, 2, None).is_empty());
+        assert!(!walk.walk_start_allowed());
+        assert!(walk_v2::talk_words("what time is it", |_| panic!("unrelated line")).is_none());
+        assert!(walk_v2::talk_words("Yes.", |_| panic!("stale confirmation")).is_none());
+        assert!(!walk.walk_start_allowed());
+        assert!(walk_v2::talk_words(phrase, |row| posted.push(row.clone())).is_some());
+        assert!(walk_v2::talk_words("Yes.", |row| posted.push(row.clone())).is_some());
+        assert_eq!(posted.len(), 1);
+        walk.apply_mailbox(&posted[0].to_string(), 602 * SECOND);
+        walk.drain_storage_for_test(602 * SECOND);
+        assert!(walk.walk_start_allowed());
+        assert_eq!(walk.under_way(), Some(true));
+        assert_eq!(walk.desired.walk_v2_face_attempts, 0);
+        assert!(wait_from(&mut walk, 602 * SECOND, 600, None).len() <= 2);
+        assert_eq!(walk.desired.walk_v2_face_attempts, 0);
+        assert!(walk.desired.walk_v2_face_fault_lines <= 2);
+    }
 }
 
 #[test]
