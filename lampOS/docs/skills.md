@@ -1082,8 +1082,10 @@ person's turn is `listening`, `thinking` or `speaking`, the talk is open,
 and it ends as the voice rests (`say::Talk`, told each pass the state the
 coordinator publishes, `bus_out::voice_of`). Only a person's line opens a
 talk: a turn the person began, or a line heard while their talk is open,
-answered or not; one inside the minute starts the minute again from its own
-end. The lamp's own line (a skill's say, its note being worded, a reminder,
+answered or not, once `voice/state` says it: under `LAMP_SIMPLE_CALL`
+(#8875) a line with no call yet is said resting there and opens none until
+its call. One inside the minute starts the minute again from its own end.
+The lamp's own line (a skill's say, its note being worded, a reminder,
 its news, a hum or a head cue) never opens a talk and never starts the
 minute again, though `voice/state` shows a worded one `thinking` (the
 Reviewer-lead's P3-1 on #9062): otherwise one held line would hold the next.

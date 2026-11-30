@@ -2093,6 +2093,42 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
     assert!(frame.listening);
 }
 
+/// #8773 beside #8875: the talk a skill's say waits out
+/// (`LAMP_SKILL_SAY_WAITS`) reads the phase the loop tells `voice/state`,
+/// the same pass (`voice_phase`). A line the detector opened, held by
+/// `LAMP_SIMPLE_CALL` until a call, is said resting there, so it opens no
+/// talk though the microphone takes it in; its call shows it, and the talk
+/// opens.
+#[test]
+fn a_held_line_opens_no_talk_until_its_call() {
+    let mut owner = resting_owner();
+    let turn = owner.admit(now(), AdmittedInput::NewTurn).unwrap().turn();
+    let began = monotonic_us();
+    let mut quiet = quiet_line::QuietLine::default();
+    quiet.began(turn, began, false);
+    let listening = owner.snapshot(now()).unwrap();
+    assert!(persons_turn(listening, None));
+    let mut talk = crate::say::Talk::default();
+    let mut open = |quiet: &mut quiet_line::QuietLine, signs: quiet_line::Signs| {
+        let held = quiet.holds(true, Some(turn), signs, monotonic_us());
+        talk.voice(
+            crate::bus_out::voice_of(voice_phase(listening, None, held, false)),
+            persons_turn(listening, None),
+            monotonic_us(),
+        );
+        talk.open()
+    };
+    let none = quiet_line::Signs::default();
+    assert!(!open(&mut quiet, none));
+    assert!(!open(&mut quiet, none));
+    let named = quiet_line::Signs {
+        name_began_us: Some(began + 300_000),
+        ..none
+    };
+    assert!(open(&mut quiet, named));
+    assert!(open(&mut quiet, none));
+}
+
 /// #2530 part 2, the first builder's 22:25: an add-on's quoted say is the
 /// second route's alone. The Live provider refuses it with why, and every
 /// other say is taken on either route as before.
