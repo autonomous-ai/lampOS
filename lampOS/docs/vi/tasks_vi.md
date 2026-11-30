@@ -4551,12 +4551,18 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
     mean?", và "Yes, please" bị từ chối): một câu đồng ý trơn (tiếng Anh
     hoặc tiếng Việt) ngay câu kế tiếp, trả lời câu hỏi lại của chính đèn,
     được tính là nêu agent mà câu hỏi lại đó đã nêu (`yes_to_the_ask_back`).
-    Câu hỏi lại phải là câu hỏi trong `CONFIRM_WITHIN`, không bị cắt, nêu
-    đúng agent đó và không agent nào khác, và nhiều nhất một máy; bất cứ gì
-    không phải đồng ý, hoặc agent mà nó không nêu, vẫn là
-    `DEFAULT_NOT_SAID`. "clog code" là một dạng nghe ra của Claude Code.
-    Test:
-    `a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default`.
+    Câu hỏi lại phải là câu hỏi trong `CONFIRM_WITHIN`, không bị cắt, nói
+    về agent mặc định (có chữ "default", hoặc "mặc định" có dấu hay không
+    dấu, `about_the_default`), nêu đúng agent đó và không agent nào khác,
+    và nhiều nhất một máy; đồng ý với một câu hỏi khác có nêu một agent
+    (câu đọc lại việc: "Codex on your Mac will tidy the desktop. Shall I
+    start it?") không đặt gì. Khi câu hỏi lại nêu một máy, máy được đặt là
+    chính máy đó (`computer` của model bỏ trống thì lấy máy đó); một máy
+    khác là `DEFAULT_NOT_SAID`. Bất cứ gì không phải đồng ý, hoặc agent mà
+    nó không nêu, vẫn là `DEFAULT_NOT_SAID`. "clog code" là một dạng nghe
+    ra của Claude Code. Test:
+    `a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default`,
+    `a_yes_sets_the_default_only_to_an_ask_back_about_it_on_the_computer_it_named`.
     Quay lại agent riêng của đèn cần câu
     chủ đèn nói và được nghe nhưng không cần nêu tên, vì đó là đường lui an
     toàn. Đặt xong, model nhận
@@ -4567,7 +4573,11 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
     đổi đó (`Kept`: voice đếm các lần chính nó đổi, và lần đọc lấy ở số đếm
     cũ bị bỏ; lần đọc kế tiếp sau 30 s mang thay đổi đó). Khi đang đặt, ghi chú phiên thêm "Their
     default agent for work: Hermes on office. Work they ask for naming no
-    agent or place goes there, said back first as always." Có máy tính ghép
+    agent or place goes there, said back first as always." và mô tả của
+    `where` bỏ câu "Leave it out and it goes … done by the lamp's own agent"
+    (`where_description`, P3 của reviewer; test
+    `the_where_description_leaves_the_lamps_own_agent_out_while_a_default_is_set`).
+    Có máy tính ghép
     thì số hàm của sản phẩm thêm một (57, trong giới hạn 64).
   - **Đường đi** (`START`, do code quyết định sau các quy tắc nêu tên ở
     trên): một lần giao việc không nêu gì, không `who`, không `where`, không
