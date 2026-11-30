@@ -172,6 +172,14 @@ test('the try-it lamp has no camera or microphone grant unless asked, and every 
   assert.equal(grantsFor([], false).includes('camera'), true);
 });
 
+test('the try-it lamp takes a computer\'s own sound unless --no-speaker; the camera and microphone stay off', () => {
+  const grants = (...args) => grantsFor(parseArguments(args).flags, true).split(',');
+  assert.equal(grants('--try').includes('speaker'), true);
+  assert.equal(grants('--try', '--no-speaker').includes('speaker'), false);
+  assert.deepEqual(parseArguments(['--try', '--no-speaker']).flags, ['--try', '--no-speaker']);
+  assert.equal(grantsFor([], false).includes('speaker'), false);
+});
+
 test('on the network the camera picture is given only while a page says it is on, and only to the twin\'s own Host', async (t) => {
   const { port, token } = await started(t, (dir, stub) => ['--lan', '--stim-dir', dir, '--lamp-sim', stub]);
   const url = `http://127.0.0.1:${port}/camera.jpg?t=${token}`;
