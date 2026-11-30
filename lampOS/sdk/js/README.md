@@ -164,6 +164,8 @@ to each call, a refusal in the lamp's own words.
 node examples/twin/try.js --lamp-sim ../../target/debug/lamp-sim     # prints the URL; Ctrl-C stops and cleans up
 ```
 
+With `--page-audio` the page is the lamp's microphone and speaker (a laptop or a container with no host microphone): a button on the page asks the browser's own permission, sends the microphone to the lamp as 16 kHz sound and plays the lamp's voice; muting stops the microphone's tracks, so the browser's recording light goes out. It is off unless given, and anyone on your network who has the page's link can then speak to the lamp from their browser. See `crates/sim/README.md` (`--page-audio`).
+
 The lamp runs in a private folder (`~/.lampsim-try-PID`, 0700) and listens on 127.0.0.1 only; the page is the one
 thing on the network and answers only with the token in its URL. The camera and the microphone are off: the lamp
 has neither grant, so no picture of the room is ever on the page. `--camera` and `--microphone` turn them on for
