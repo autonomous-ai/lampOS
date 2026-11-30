@@ -6,7 +6,9 @@
 # it in the gap. README.md beside this file has the whole story.
 #
 #   KIT_ENV=<env file> KIT_LL=<lamp-lock> ./run.sh [step ...]     KIT_DRY=1 DRY_SCENARIO=pass|keeper|openclaw|slow: the mock
-# Steps (default all, in order): lock precheck save bump watch check putback release.
+# Steps (default all, in order): lock precheck save seed bump watch check proof putback release.
+# seed/proof (#9155's P2): a marker in the old tree's tools/ and installs/ before the bump; after the swap the markers
+# are gone, PM's environments were made after the seed (the staged ones) and the gateway's processes map them.
 #
 # The trigger (bump): the checkout's .git/HEAD, as lampos, set to another commit (its parent, else a fixed made-up one),
 # so hermes_install::head() differs from the pin: present() is false, the next serve round asks Hermes's install
@@ -20,7 +22,7 @@
 # sudo: the password goes on stdin to `sudo -S -p ''` alone, the body as an argument (sh -c '<body>'), stdin then closed.
 set -u
 K=$(cd "$(dirname "$0")" && pwd); L=$K/logs
-STEPS_ALL="lock precheck save bump watch check putback release"
+STEPS_ALL="lock precheck save seed bump watch check proof putback release"
 _WHO=${LOCK_WHO:-}; _SES=${LOCK_SESSION:-}; _LL=${KIT_LL:-}
 KIT_ENV=${KIT_ENV:-}; [ -n "$KIT_ENV" ] && [ -f "$KIT_ENV" ] && . "$KIT_ENV"
 LAMP=${LAMP:-lamp-ee17}; LAMP_USER=${LAMP_USER:-orangepi}
@@ -147,6 +149,24 @@ echo "FINAL head $(cat "$CK/.git/HEAD" 2>/dev/null | head -1)"
 echo "FINAL rec $(rec "$RD/hermes-install.json")"
 echo "FINAL ask $([ -e "$RD/hermes-ask.json" ] && echo yes || echo no)"
 EOF
+read -r -d '' SEED_BODY <<'EOF'
+H=$P/.hermes; n=0
+for d in tools installs; do [ -d "$H/$d" ] && [ ! -L "$H/$d" ] && : > "$H/$d/.row-old-pin" && n=$((n+1)); done
+echo "SEED at $(date +%s) markers $n"
+for e in "$H"/installs/*/environments/*; do [ -d "$e" ] && echo "SEED env $(stat -c %Y "$e") ${e#$H/}"; done
+EOF
+read -r -d '' PROOF_BODY <<'EOF'
+H=$P/.hermes
+for d in tools installs; do echo "PROOF marker $d $([ -e "$H/$d/.row-old-pin" ] && echo present || echo gone)"; done
+for e in "$H"/installs/*/environments/*; do [ -d "$e" ] && echo "PROOF env $(stat -c %Y "$e") ${e#$H/}"; done
+cg=$(systemctl show -p ControlGroup --value -- lamp-hermes-gateway.service 2>/dev/null)
+for p in $(cat "/sys/fs/cgroup$cg/cgroup.procs" 2>/dev/null); do
+  x=$(readlink "/proc/$p/exe" 2>/dev/null); case "$x" in *python*) ;; *) continue;; esac
+  echo "PROOF proc $p exe $x"
+  grep -o '[^ ]*/installs/[^/]*/environments/[^/]*' "/proc/$p/maps" 2>/dev/null | sort -u | sed "s/^/PROOF maps $p /"
+done
+echo "PROOF gw $(st lamp-hermes-gateway.service)"
+EOF
 read -r -d '' BUSY_BODY <<'EOF'
 r=$(rec "$RD/hermes-install.json" | awk '{print $1}'); o=$(st lamp-update-harness.service)
 if [ -e "$RD/hermes-ask.json" ] || [ "$r" = installing ] || [ "$o" = active ] || [ "$o" = activating ]; then
@@ -231,6 +251,19 @@ step_check(){ [ -s "$L/samples.txt" ] || { T "STOP: no samples (watch first)"; e
   ROOT "$COMMON
 $FINAL_BODY" > "$L/final.txt" 2>&1; sed 's/^/  /' "$L/final.txt"
   python3 -I "$K/check.py" "$L/journal.jsonl" "$L/samples.txt" "$L/final.txt" | tee "$L/verdict.txt"; }
+step_seed(){ ROOT "$COMMON
+$SEED_BODY" > "$L/seed.txt" 2>&1; sed 's/^/  /' "$L/seed.txt"
+  grep -q '^SEED at ' "$L/seed.txt" || { T "STOP: no seed (logs/seed.txt)"; exit 1; }; }
+step_proof(){ local at f=$L/proof.txt
+  ROOT "$COMMON
+$PROOF_BODY" > "$f" 2>&1; sed 's/^/  /' "$f"
+  at=$(sed -n 's/^SEED at \([0-9]*\).*/\1/p' "$L/seed.txt" 2>/dev/null)
+  [ -n "$at" ] || { echo "PROOF VOID: no seed time" | tee -a "$L/verdict.txt"; return 0; }
+  if grep -q '^PROOF marker .* present' "$f"; then echo "PROOF FAIL: the old pin's tools/ or installs/ is in place" | tee -a "$L/verdict.txt"
+  elif ! awk -v at="$at" '$2=="env" && $3>at {n++} $2=="env" && $3<=at {o++} END {exit !(n>0 && o==0)}' "$f"; then
+    echo "PROOF FAIL: an environment in place is not newer than the seed (not the staged one)" | tee -a "$L/verdict.txt"
+  elif ! grep -q '^PROOF maps ' "$f"; then echo "PROOF FAIL: no gateway process maps an environment" | tee -a "$L/verdict.txt"
+  else echo "PROOF PASS: markers gone, every environment made after the seed ($at), the gateway maps $(grep '^PROOF maps ' "$f" | awk '{print $4}' | sort -u | tr '\n' ' ')" | tee -a "$L/verdict.txt"; fi; }
 step_putback(){ local f=$L/saved.txt head new b i
   bumped || { T "putback: HEAD not bumped by this run"; return 0; }
   head=$(val "SAVE head" "$f"); new=$(cat "$L/bumped.head")
@@ -252,7 +285,7 @@ $BUSY_BODY" | grep '^STATE'); set -- $b; [ "$9" = active ] && break; [ $i = 7 ] 
 step_release(){ RELEASE || exit 1; }
 
 STEPS=${*:-$STEPS_ALL}
-case " $STEPS " in *" lock "*) rm -f "$L"/{times.log,dry-calls.log,verdict.txt,precheck.txt,saved.txt,bump.txt,bumped.head,cursor,journal.jsonl,samples.txt,final.txt,putback.txt,putback.run.txt,renew.log};; esac
+case " $STEPS " in *" lock "*) rm -f "$L"/{times.log,dry-calls.log,verdict.txt,precheck.txt,saved.txt,seed.txt,proof.txt,bump.txt,bumped.head,cursor,journal.jsonl,samples.txt,final.txt,putback.txt,putback.run.txt,renew.log};; esac
 for st in $STEPS; do
   case " $STEPS_ALL " in *" $st "*) ;; *) echo "no step '$st' (steps: $STEPS_ALL)"; exit 2;; esac
   [ "$st" = lock ] && bumped && { T "REFUSED: an earlier run's HEAD bump may be on the lamp (logs/bumped): ./run.sh putback release first"; exit 1; }
