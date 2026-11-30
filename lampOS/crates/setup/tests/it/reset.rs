@@ -4629,6 +4629,50 @@ fn the_programs_reset_empties_the_logs_and_homes_under_its_root() {
     assert!(!said.contains("could not be emptied"), "{said}");
 }
 
+/// Reviewer-four's P2 on #8671: every code step of the program's reset that
+/// removes files finds `/` in [`reset::ROOT_ENV`], so a test's reset never
+/// reaches the host: OpenClaw's staged trees and live home, a Store app's
+/// data and marks, and a skill put on from a package are all taken under
+/// the test's root.
+#[test]
+fn the_programs_reset_forgets_agents_apps_and_skills_under_its_root() {
+    let root = Root::new();
+    let plan = lamp(&root);
+    for file in [
+        "var/lib/lampos-openclaw.next/state/openclaw.json",
+        "var/lib/lampos-openclaw.interrupted/state/workspace/USER.md",
+        "var/lib/lampos-openclaw.interrupted-id",
+        "var/lib/lampos-openclaw/state/workspace/USER.md",
+        "var/lib/lampapp-demo/data.txt",
+        "var/lib/lampos-apps-state/demo.mark",
+        "var/lib/lampOS/skills/demo/.package.json",
+        "var/lib/lampOS/skills/demo/skill.json",
+    ] {
+        let path = root.path(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"synthetic words").unwrap();
+    }
+    fs::write(root.path("setup/reset.json"), b"{}").unwrap();
+    let out = act_on(&root, "resume-reset", &ahead(&plan, serde_json::json!({})));
+    assert!(out.status.success(), "{out:?}");
+    wiped(&root);
+    for gone in [
+        "var/lib/lampos-openclaw.next",
+        "var/lib/lampos-openclaw.interrupted",
+        "var/lib/lampos-openclaw.interrupted-id",
+        "var/lib/lampos-openclaw/state/workspace",
+        "var/lib/lampapp-demo",
+        "var/lib/lampos-apps-state/demo.mark",
+        "var/lib/lampOS/skills/demo",
+    ] {
+        assert!(
+            fs::symlink_metadata(root.path(gone)).is_err(),
+            "{gone} under the test's root"
+        );
+    }
+    assert!(root.path("var/lib/lampos-apps-state").is_dir());
+}
+
 /// #7771 (the first builder, 19:05): orangepi-ramlog keeps the eMMC copy of
 /// the RAM disk's `/var/log` in `/var/log.hdd` and syncs the RAM disk back
 /// into it. A reset empties the copy's archived journals (each folder
