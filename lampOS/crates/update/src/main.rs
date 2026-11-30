@@ -1971,6 +1971,8 @@ mod own_unit_line_tests {
             install::ZONE_PATH,
             install::HARNESS,
             install::HARNESS_HOME,
+            // Setup's first-update file goes by a unit of its own (#8874).
+            lamp_msgs::FIRST_UPDATE_FILE,
         ] {
             assert!(!writable(&SANDBOX_7071, path), "{path}");
         }

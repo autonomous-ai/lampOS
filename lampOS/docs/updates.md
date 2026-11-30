@@ -1769,10 +1769,19 @@ on lamp-e82d on 11 Nov.
    no reader counts it as owed. A file that can't be removed is said once.
 7. A lamp in a home runs lamp-update in the 7071 image's sandbox
    (`ProtectSystem=strict`, no `/var/lib/lampos-setup` among its
-   `ReadWritePaths`, and no round widens it), where the removal fails and is
-   said once. Nothing waits on it: lamp-update owes the file no more by its
-   records (step 4), and the voice begins the walk on the round's end as
-   `update/status` says it ([onboarding.md](onboarding.md), "Held for the
+   `ReadWritePaths`, and no round widens it), where its own removal fails
+   (`Read-only file system`, lamp-dbda and lamp-e82d, #8874; a permission
+   refused is taken the same way). The file is
+   then removed by one transient unit of its own, as sysstat's kept files are
+   (`systemd-run --wait --collect --quiet --property=ProtectSystem=strict
+   --property=ReadWritePaths=/var/lib/lampos-setup
+   --property=NoNewPrivileges=yes /bin/rm -f -- /var/lib/lampos-setup/first-update`),
+   and the journal says `… its file removed` as above. A unit that fails is
+   run once per file in each lamp-update run and said once (`… but its file
+   cannot be removed: Read-only file system (os error 30); nor by a unit of
+   its own: <why>`). Nothing waits on it: lamp-update owes the file no more
+   by its records (step 4), and the voice begins the walk on the round's end
+   as `update/status` says it ([onboarding.md](onboarding.md), "Held for the
    first update").
 8. Before setup is done (no `/var/lib/lampos-setup/done`, with the switch
    on), a round that couldn't reach the channel is not kept as the last
