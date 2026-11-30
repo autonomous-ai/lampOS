@@ -1,0 +1,10 @@
+{
+  "crates/eyes/src/bus_out.rs": "46f9be41502f38b1985b12bfdfcab24e5e21db770444f7c449213bbcabec25af",
+  "crates/eyes/src/main.rs": "56e983393cfebb9d6947ba77900b761a6c09c67f5064ab62cd446380bd7d16a3",
+  "crates/eyes/src/permit.rs": "a15e6bc34039c9bb3e28086dfb0c062dc3336d36ef25b4e216820054cde6f49b",
+  "crates/eyes/src/who.rs": "e92d4c47ce375bb7496147166ea8d3c48e89bf7491dcf55f875b4e011ea5a197",
+  "crates/voice/src/memory_scope.rs": "ce68c78c1ccd4176ef4baa5441222dfd138c1f66c4e67ac9280c055ceb95f77f",
+  "crates/voice/src/second_provider.rs": "2adef0edfed2c9c91acc36514eb7269052c09f9330db1095c7c4dda2a8af1f61",
+  "crates/voice/src/second_provider/tests/person_scope_seen.rs": "48f2b246c1f9a6177aaea9cf2a24e3209fca2fc9622ec3c9e1b1a206e28f5982",
+  "crates/voice/src/speaking_faces.rs": "3145a1436a6dec7f5b3255b42d6bdfdffa9d52dfe19ddabb6233fd139189eca3"
+}

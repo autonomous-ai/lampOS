@@ -79,8 +79,8 @@ pub const LOOKING_LASTS_US: u64 = 2_500_000;
 pub const SOURCE: &str = "eyes";
 /// How long a list of faces means anything.
 pub const LASTS: Duration = Duration::from_secs(2);
-/// A face is the one seen before if its box overlaps that one's by at
-/// least this share of their union, and that one was seen this lately.
+/// A face keeps its passing id only if its box overlaps one in the previous
+/// completed look by at least this share, and that look was this recent.
 const SAME_OVERLAP: f32 = 0.2;
 const SAME_WITHIN_US: u64 = 1_500_000;
 
@@ -98,12 +98,8 @@ pub struct Ids {
     last: Vec<u32>,
     /// The last look's ids whose mouth read speaking.
     talking: Vec<u32>,
-    /// Whether a new id follows the face it replaced ([`Ids::followed`]):
-    /// only with `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`
-    /// ([`follows_from_environment`], #4885).
+    /// Legacy setting, ignored: position cannot establish who a new face is.
     pub follows: bool,
-    /// Each new id and the id it follows, while both are kept.
-    followed: Vec<(u32, u32)>,
     /// With [`PITCH_GAZE_ENVIRONMENT`] on: each face's `pitch`, and
     /// `looking` from [`Ids::gaze`].
     pub pitch_gaze: bool,
@@ -112,16 +108,15 @@ pub struct Ids {
     gaze: Option<(u32, bool, u64)>,
 }
 
-/// Whether passing ids are followed across a new track: both the hold and
-/// the re-found check on (#4885), else never.
+/// Position-only links never establish continuity across a new track,
+/// regardless of the legacy hold and re-found environment settings.
 pub fn follows_from_environment() -> bool {
-    follows_on(crate::who::known_hold_on(), crate::who::refound_on())
+    false
 }
 
-/// [`follows_from_environment`]'s rule: `LAMP_FACE_KNOWN_HOLD` and
-/// `LAMP_FACE_REFOUND` both on.
-pub fn follows_on(known_hold: bool, refound: bool) -> bool {
-    known_hold && refound
+/// Legacy callers cannot enable position-only links with either setting.
+pub fn follows_on(_known_hold: bool, _refound: bool) -> bool {
+    false
 }
 
 fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
@@ -133,7 +128,8 @@ fn overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
 }
 
 impl Ids {
-    /// The ids of these boxes, in their order.
+    /// The ids of this completed look's boxes, in their order. An id missing
+    /// from even one look is retired, including when the look is empty.
     pub fn of(&mut self, boxes: &[[f32; 4]], now_us: u64) -> Vec<u32> {
         self.seen
             .retain(|(_, _, at)| now_us.saturating_sub(*at) <= SAME_WITHIN_US);
@@ -165,69 +161,29 @@ impl Ids {
             };
             ids.push(id);
         }
-        self.last.clone_from(&ids);
-        if self.follows {
-            self.follow(kept, &taken, boxes, &ids);
+        // Only the faces in this look can continue into the next one. Keeping
+        // a missed box for the time window lets a different person inherit it.
+        self.seen.retain(|(id, ..)| ids.contains(id));
+        if self.gaze.is_some_and(|(id, ..)| !ids.contains(&id)) {
+            self.gaze = None;
         }
+        self.last.clone_from(&ids);
         ids
     }
 
-    /// Notes what each id made this look follows ([`Ids::followed`]): the
-    /// first `kept` of `seen` were kept from before it, `taken` those seen
-    /// in it again.
-    fn follow(&mut self, kept: usize, taken: &[bool], boxes: &[[f32; 4]], ids: &[u32]) {
-        let seen_again = |old: &u32| {
-            self.seen[..kept]
-                .iter()
-                .zip(taken)
-                .any(|((id, ..), taken)| id == old && *taken)
-        };
-        // A link lasts while the new id is kept, and ends if the old is seen.
-        let ids_kept = |id: &u32| self.seen.iter().any(|(seen, ..)| seen == id);
-        let mut followed = std::mem::take(&mut self.followed);
-        followed.retain(|(new, old)| ids_kept(new) && !seen_again(old));
-        let centre = |r: &[f32; 4]| ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
-        let mut made = Vec::new();
-        for (found, id) in boxes.iter().zip(ids) {
-            if self.seen[..kept].iter().any(|(seen, ..)| seen == id) {
-                continue;
-            }
-            let (x, y) = centre(found);
-            let width = found[2] - found[0];
-            let mut near = self.seen[..kept]
-                .iter()
-                .zip(taken)
-                .filter(|((old, was, _), taken)| {
-                    let (across, down) = centre(was);
-                    !**taken
-                        && !followed.iter().any(|(_, followed)| followed == old)
-                        && (across - x).hypot(down - y) <= width
-                })
-                .map(|((old, ..), _)| *old);
-            if let (Some(old), None) = (near.next(), near.next()) {
-                made.push((*id, old));
-            }
-        }
-        // Two new faces near one lost one: neither is it.
-        for (new, old) in &made {
-            if made.iter().filter(|(_, other)| other == old).count() == 1 {
-                followed.push((*new, *old));
-            }
-        }
-        self.followed = followed;
+    fn forget(&mut self) {
+        self.seen.clear();
+        self.last.clear();
+        self.talking.clear();
+        self.gaze = None;
+        // Preserve next: a reset within this publisher's boot cannot reuse ids.
+        // Mouth histories use those ids too and expire on their next judgement.
     }
 
-    /// The id the face with passing id `new` is taken to be (#4885): when it
-    /// came, the one id kept (seen within 1.5 s) but not seen in that look,
-    /// and not followed already, whose box's centre was within the new box's
-    /// width of the new box's centre. Two such ids, or two new faces near
-    /// one, follow nothing. It lasts while `new` is kept, and the old id seen
-    /// again ends it. Always none with [`Ids::follows`] off.
-    pub fn followed(&self, new: u32) -> Option<u32> {
-        self.followed
-            .iter()
-            .find(|(id, _)| *id == new)
-            .map(|(_, old)| *old)
+    /// A new passing id has no identity link to an old one. Kept for callers
+    /// of the former position-only follow rule; always returns none.
+    pub fn followed(&self, _new: u32) -> Option<u32> {
+        None
     }
 
     /// Where the face with this passing id is in the last look, in the
@@ -359,7 +315,7 @@ fn message_observed(
                 pitch,
                 looking,
                 speaking,
-                follows: ids.followed(id).map(|old| format!("f{old}")),
+                follows: None,
                 id: format!("f{id}"),
                 xmin: edges[0],
                 ymin: edges[1],
@@ -605,6 +561,14 @@ impl BusOut {
         if let Some(activity) = self.activity.as_mut() {
             activity.judge.forget_prints();
         }
+    }
+
+    /// Invalidate local face continuity when the camera closes or a look
+    /// cannot complete (camera, decode or detection failure). New looks get
+    /// new ids within the same publisher boot. This publishes no empty look:
+    /// unavailable eyes are not evidence that the room is empty.
+    pub fn forget_tracks(&mut self) {
+        self.ids.forget();
     }
 
     /// A yawn of the largest face (`yawn`, #3709): one more in the sitting's
@@ -1137,47 +1101,73 @@ mod tests {
         assert_eq!(ids.of(&[at(0.1)], 0), [1]);
         // It moved a little; another arrived.
         assert_eq!(ids.of(&[at(0.6), at(0.13)], 300_000), [2, 1]);
-        // One look without the first, then it is back where it was.
+        // One look without the first retires it, even at the same place.
         assert_eq!(ids.of(&[at(0.6)], 600_000), [2]);
-        assert_eq!(ids.of(&[at(0.6), at(0.15)], 900_000), [2, 1]);
+        assert_eq!(ids.of(&[at(0.6), at(0.15)], 900_000), [2, 3]);
         // Gone for longer than a moment: whoever is there now is new, and
         // an id is never given again.
-        assert_eq!(ids.of(&[at(0.15)], 3_000_000), [3]);
+        assert_eq!(ids.of(&[at(0.15)], 3_000_000), [4]);
         // Two boxes on one old face: only one of them is that face.
-        assert_eq!(ids.of(&[at(0.15), at(0.16)], 3_100_000), [3, 4]);
+        assert_eq!(ids.of(&[at(0.15), at(0.16)], 3_100_000), [4, 5]);
     }
 
-    /// #4885: a face lost for one look and back with too little overlap to
-    /// keep its id gets a new one that follows the old, only with the switch.
     #[test]
-    fn a_face_back_on_a_new_id_follows_the_one_lost_beside_it() {
+    fn a_continuously_observed_face_keeps_its_id_across_three_seconds() {
+        let mut ids = Ids::default();
+        for now_us in [0, 200_000, 1_000_000, 2_000_000, 3_000_000] {
+            assert_eq!(ids.of(&[[0.1, 0.2, 0.3, 0.6]], now_us), [1]);
+        }
+    }
+
+    #[test]
+    fn an_empty_look_ends_the_id_and_follow_for_point_two_one_and_three_second_swaps() {
         let at = |x: f32| [x, 0.2, x + 0.2, 0.6];
-        let mut ids = Ids {
-            follows: true,
-            ..Ids::default()
-        };
-        assert_eq!(ids.of(&[at(0.1)], 0), [1]);
-        assert_eq!(ids.of(&[], 100_000), Vec::<u32>::new());
-        // Back 0.15 across: overlap 0.14 of the union, under 0.2.
-        assert_eq!(ids.of(&[at(0.25)], 200_000), [2]);
-        assert_eq!(ids.followed(2), Some(1));
-        assert_eq!(ids.followed(1), None);
-        // It stays followed while it is in view.
-        assert_eq!(ids.of(&[at(0.26)], 300_000), [2]);
-        assert_eq!(ids.followed(2), Some(1));
-        // With the switch off, the same looks follow nothing.
-        let mut off = Ids::default();
-        off.of(&[at(0.1)], 0);
-        off.of(&[], 100_000);
-        assert_eq!(off.of(&[at(0.25)], 200_000), [2]);
-        assert_eq!(off.followed(2), None);
+        for follows in [false, true] {
+            for gap_us in [200_000, 1_000_000, 3_000_000] {
+                // Cover both the identical box and a nearby track with too
+                // little overlap that the old position-only rule would link.
+                for x in [0.1, 0.25] {
+                    let mut ids = Ids {
+                        follows,
+                        ..Ids::default()
+                    };
+                    assert_eq!(ids.of(&[at(0.1)], 0), [1]);
+                    ids.gazed(1, Some(true), 0);
+                    assert!(ids.of(&[], 100_000).is_empty());
+                    assert_eq!(ids.index_of(1), None);
+                    assert_eq!(ids.gaze, None);
+                    assert_eq!(ids.of(&[at(x)], 100_000 + gap_us), [2]);
+                    assert_eq!(ids.followed(2), None);
+                    assert_eq!(ids.of(&[at(x)], 200_000 + gap_us), [2]);
+                    assert_eq!(ids.followed(2), None);
+                }
+            }
+        }
     }
 
-    /// #4885: two lost faces near the new one, a gap past the 1.5 s an id
-    /// is kept, two new faces near one lost one, or a lost one far off,
-    /// follow nothing.
     #[test]
-    fn two_lost_faces_near_or_a_long_gap_follow_nothing() {
+    fn a_missing_face_cannot_take_its_id_back_while_another_face_stays() {
+        let at = |x: f32| [x, 0.2, x + 0.2, 0.6];
+        for gap_us in [200_000, 1_000_000, 3_000_000] {
+            let mut ids = Ids {
+                follows: true,
+                ..Ids::default()
+            };
+            assert_eq!(ids.of(&[at(0.1), at(0.6)], 0), [1, 2]);
+            let returned_at = 100_000 + gap_us;
+            for now_us in (100_000..returned_at).step_by(500_000) {
+                assert_eq!(ids.of(&[at(0.6)], now_us), [2]);
+            }
+            assert_eq!(ids.of(&[at(0.6), at(0.1)], returned_at), [2, 3]);
+            assert_eq!(ids.followed(3), None);
+            assert_eq!(ids.index_of(1), None);
+            // Detector order changes without losing either current face.
+            assert_eq!(ids.of(&[at(0.1), at(0.6)], returned_at + 100_000), [3, 2]);
+        }
+    }
+
+    #[test]
+    fn nearby_new_tracks_never_follow_lost_faces() {
         let at = |x: f32| [x, 0.2, x + 0.2, 0.6];
         let on = || Ids {
             follows: true,
@@ -1199,23 +1189,39 @@ mod tests {
         far.of(&[at(0.1)], 0);
         assert_eq!(far.of(&[at(0.5)], 200_000), [2]);
         assert_eq!(far.followed(2), None);
-        // The old face seen again: the new one no longer follows it.
+        // Even one nearby lost face cannot identify the new face.
         let mut again = on();
         again.of(&[at(0.1)], 0);
         again.of(&[at(0.25)], 200_000);
-        assert_eq!(again.followed(2), Some(1));
-        again.of(&[at(0.6), at(0.1)], 300_000);
+        assert_eq!(again.followed(2), None);
+        assert_eq!(again.of(&[at(0.6), at(0.1)], 300_000), [3, 4]);
         assert_eq!(again.followed(2), None);
     }
 
-    /// #4885: the faces topic says what a face follows only with both the
-    /// hold and the re-found check on; older readers ignore the field.
     #[test]
-    fn the_topic_says_what_a_face_follows_only_with_both_switches() {
-        assert!(follows_on(true, true));
+    fn only_current_faces_are_kept_for_matching() {
+        let mut ids = Ids::default();
+        for look in 0..100u32 {
+            // Alternating disjoint boxes must not retrieve the one missed
+            // on the preceding look, even within the old 1.5 second window.
+            let x = if look % 2 == 0 { 0.1 } else { 0.6 };
+            assert_eq!(
+                ids.of(&[[x, 0.2, x + 0.2, 0.6]], u64::from(look) * 1_000),
+                [look + 1]
+            );
+            assert_eq!(ids.seen.len(), 1);
+        }
+        assert!(ids.of(&[], 100_000).is_empty());
+        assert!(ids.seen.is_empty());
+    }
+
+    #[test]
+    fn the_topic_never_says_a_new_face_follows_an_old_one() {
+        assert!(!follows_on(true, true));
         assert!(!follows_on(true, false));
         assert!(!follows_on(false, true));
         assert!(!follows_on(false, false));
+        assert!(!follows_from_environment());
         let first = [face(64.0, 96.0, 128.0, 192.0, 0.0)];
         let back = [face(160.0, 96.0, 128.0, 192.0, 0.0)];
         let said = |follows: bool| {
@@ -1228,7 +1234,7 @@ mod tests {
             serde_json::to_string(&message(&back, &[], PICTURE, &mut ids, 200_000)).unwrap()
         };
         let on = said(true);
-        assert!(on.contains("\"follows\":\"f1\""), "{on}");
+        assert!(!on.contains("follows"), "{on}");
         let off = said(false);
         assert!(!off.contains("follows"), "{off}");
         // A reader that does not know the field reads the face as before.
@@ -1263,6 +1269,49 @@ mod tests {
         out.saw(&[], &[], PICTURE, 7);
         out.tick(2_000_000);
         out.report(Camera::Open, 0, 0, 2_000_000);
+    }
+
+    #[test]
+    fn forgetting_tracks_retires_ids_without_publishing_an_empty_look() {
+        let root = std::path::PathBuf::from(format!("/tmp/leb-reset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut out = BusOut::on(&bus).unwrap();
+        out.ids.mouths = Some(speaking::Mouths::default());
+        out.ids.follows = true;
+        out.ids.pitch_gaze = true;
+        let found = [face(240.0, 120.0, 160.0, 200.0, 0.0)];
+        out.saw(&found, &[], PICTURE, 0);
+        let boot = out.faces_boot().to_owned();
+        assert_eq!(out.speaking_id(0).as_deref(), Some("f1"));
+        out.gazed(1, Some(true), 0);
+        out.ids.talking.push(1);
+
+        out.forget_tracks();
+        out.forget_tracks();
+        assert_eq!(out.id_at(0), None);
+        assert_eq!(out.speaking_id(0), None);
+        assert_eq!(out.index_of(1), None);
+        assert!(!out.in_view("f1"));
+        assert!(out.talking().is_empty());
+        assert!(out.ids.seen.is_empty());
+        assert_eq!(out.ids.gaze, None);
+        assert!(out.pitch_gaze());
+        assert!(out.ids.mouths.is_some());
+        let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
+        let before: Faces = latest.parse().unwrap();
+        assert_eq!(before.faces[0].id, "f1");
+
+        out.saw(&found, &[], PICTURE, 200_000);
+        assert_eq!(out.faces_boot(), boot);
+        assert_eq!(out.speaking_id(0).as_deref(), Some("f2"));
+        assert_eq!(out.followed_id("f2"), None);
+        let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
+        let after: Faces = latest.parse().unwrap();
+        assert_eq!(after.faces[0].id, "f2");
+        assert_eq!(after.faces[0].follows, None);
+        assert_eq!(after.faces[0].looking, None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

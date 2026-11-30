@@ -779,10 +779,10 @@ this room" until someone asks to be recognised.
   again at most every half second (`REFOUND_RETRY`), and once one is read,
   every two seconds again, so two near faces whose largest flips look to
   look force one check each, not a print every look
-  (`who::recognise_due_near`). It needs a passing id, so `LAMP_EYES_SPEAKING`;
-  off, the two seconds stand as before. With `LAMP_FACE_KNOWN_HOLD=on` as
-  well, that first check of a new id that follows the held one carries the
-  hold to it ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #4885). A face from a photo is not: it is
+  (`who::recognise_due_near`). Passing IDs are available from the eyes bus
+  independently of `LAMP_EYES_SPEAKING`. A new ID must match its own enrolled
+  print; it never carries a previous name
+  ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #9112). A face from a photo is not: it is
   named only on its person's yes. The camera gives 320 by 240, so a face at the desk is 35 to
   65 pixels tall. Whether that is enough is to be measured with people
   (the camera can give 640 by 480 if not). With `LAMP_FACE_FULL_CROP=on`
@@ -958,18 +958,25 @@ this room" until someone asks to be recognised.
 - **Said.** With `--known-file` (on lamp-4ace `/run/lampos-eyes/known`,
   beside the socket), the name of the known person at the lamp is kept
   there and renewed every two seconds while they are there. The file is
-  removed when nobody is near (with `LAMP_FACE_FULL_CROP=on` or
-  `LAMP_FACE_KNOWN_HOLD=on`, once the hold is over, [below](#held-through-a-miss-lamp_face_full_cropon-3126)). With `LAMP_MEMORY_STABLE_ID=on` the
+  removed on the first completed look that loses the matched near face,
+  independently of the recognition timer or hold switches
+  ([below](#held-through-a-miss-lamp_face_full_cropon-3126), #9112). With `LAMP_MEMORY_STABLE_ID=on` the
   person's memory id is on the line after the name (`NAME\nID\n`,
   `lamp_msgs::known`); off, the name alone, as before. Every reader (the
   voice's `known_faces`, the skills' `known::name_in`) reads the first
   line as the name and passes over an id on the second; any other second
   line is no name.
-- **Their face.** With `LAMP_EYES_SPEAKING=on` and `LAMP_BUS=on` too,
+- **Their face.** With eyes-bus tracking (`LAMP_BUS=on`), independently of
+  mouth/speaking inference,
   `known-face` beside the known file (mode 0600) holds the passing id
-  their face has on `humans/faces/tracked` (`f3`), written just after the
-  name and removed with it (`who::keep_known`). Only that id: no picture,
-  print or name. It is what lets the voice tell whether the face seen
+  their face has on `humans/faces/tracked` (`f3`). A changed association
+  removes the old name first, replaces the face, then publishes the new name
+  last; a repeated identical match renews both timestamps in place, preserving
+  the sidecar revision without a transient absence (`who::keep_known`, #9112).
+  The voice keeps the first sidecar file
+  open until its second read and compares its device/inode as well as its
+  ID, so A-to-B-to-A selection cannot fool a paused reader. Only that id:
+  no picture, print or name. It is what lets the voice tell whether the face seen
   speaking is the known person's ([memory.md](memory.md#how-the-voice-uses-it)).
   The voice reads it as it reads `known`, so whatever access a deploy gives
   the voice to `known` it needs to `known-face` too (the voice runs as root
@@ -1081,304 +1088,70 @@ after 1.5 s: the same request was answered 3.5 s after the end of speech.
 
 ### Held through a miss (`LAMP_FACE_FULL_CROP=on`, #3126)
 
-Off unless set. On lamp-4ace on 23 Oct a face just remembered was not kept
-known: with `--full-look 1280x960` the picture is the frame shrunk four
-times by taking every fourth pixel, so a face at the desk is 29 to 65
-pixels stretched to 112, the same person scored either side of 0.363 look
-to look, and each miss took their name and the known file away (Sixth's
-analysis on #3126). With the switch on:
+The owner's name-isolation decision of 30 November (#9112) supersedes the
+older sticky, proximity-follow, lower-rematch and two-look takeover rules.
+A new or reacquired face gets a name only from its **own fresh full enrolled
+match**, cosine at least `who::SAME_PERSON` (0.363). Position, a reused or
+followed track, and similarity to the last live print cannot grant a name.
+A full match to another enrolled person is taken as found on its first look;
+the previous sitter's name is never kept while waiting for a second one.
 
-- **The face from the full frame.** The look keeps its decoded frame (the
-  decode's own buffer, for that look only; nothing written) and the near
-  face's five marks, found in the shrunk picture, are carried back to it;
-  only the 112 by 112 face is read from it (`who::align_full`). Both
-  remembering and recognising cut it this way, so prints and the faces
-  matched against them come the same way: faces remembered before the
-  switch are best remembered again. The sitter's prints
-  (`LAMP_ACTIVITY=on`), the expression read and photos are cut as before.
-- **Held through a miss.** A check that finds nobody (no match, no face
-  from a photo, or no face near enough) keeps the one known, their name in
-  `who` and the known file, if they matched within the last 4 s
-  (`who::KNOWN_HOLD`, `who::Held`): one missed check, two seconds on, keeps
-  them, and the next lets them go, so someone who leaves is let go within
-  4 s of their last match. The match is stamped with its look's own time,
-  not after the print's 152 ms, so the second check after it, at 4 s or
-  more on the same clock, always lets go (the Reviewer-lead's P2 on
-  #5546; stamped after the print it held a third check, past 6 s). A held check does not count a visit, and it
-  leaves the known file's words and `known-face` as they were and only
-  sets both their modified times to now (`who::renew_known`, #4493; the
-  face too since #7146): the voice takes both as fresh for 4 s after they
-  were written (`lamp_msgs::known::FRESH`, twice the eyes' 2 s check,
-  `lamp_msgs::known::RECOGNISE_EVERY`), so without the renewal it stopped
-  naming a held face before the next check. With only the name renewed,
-  a held person's face went stale under it and their line was taken as
-  another face's (#7146). Someone
-  else matched, or a face from a photo, replaces them at once. An unknown
-  face ends the hold too: a near face that printed and matched nobody keeps
-  the held name only if it is still at least 0.30 alike to that person's
-  own prints (`who::HOLD_LIKENESS`, under `SAME_PERSON`'s 0.363: their
-  flicker sat at 0.34 to 0.36, strangers lower; to be tuned from the score
-  line) and, while speaking is judged, has the passing id their face had
-  at the match, and that id has been in every look since (`Held::looked`,
-  `Held::keeps_print`), but for up to two looks in a row with no face at
-  all (`who::UNBROKEN_MISSES`, a detector's flicker: on lamp-52e6 one look
-  in about 14 missed the face). Only a near face counts as a face here
-  (`who::any_near`, `NEAR_ENOUGH`): a far face or a small flicker in a
-  look that misses theirs is a look with no face, not someone else
-  (#5546). After a look without that id, a near face but
-  not theirs or a longer run of none, the face alone decides, never its
-  box or id (`Held::printed`): the next print is theirs only if it is at
-  least `SAME_PERSON` (0.363) alike to the eyes' own print of the held
-  face: the print of the check that matched them, or of a later one read
-  as theirs this way, never one held on the 0.30 bar alone, so someone
-  held once on that bar never becomes the reference (the Reviewer-lead's
-  P2 on #5546). It is kept in memory only and dropped with the hold or a
-  forget. Each gap's return is journaled with numbers only:
-  `lamp-eyes: known hold: after a gap the near face is 0.412 to the last
-  held print (same face at 0.363): same face` (or `: let go`). Then the hold goes on, on their id or on a new one their
-  box took (no overlap with its last box, or another box taking it), which
-  that held print carries to the known file (`Held::carry`). Under it, as
-  a close family face 0.30 alike or more to their kept prints sitting
-  into their place after a gap and inheriting the id, it lets go at that
-  check, as with the hold off (the Reviewer-lead's HOLD at 180cc84ebb).
-  Anything else lets them go at once,
-  the known file with them, so a stranger sitting down is never named.
-  A check with no print and no face near keeps the held name to the 4 s
-  bound alone, however long the looks before it found no face: on
-  lamp-52e6 on 9 Nov the kit's 1.5 to 3 s screen blanks (15 to 30
-  face-less looks) let the hold go there, and the voice's cold face cache
-  lines were not reduced (#5546). A check whose near face was seen but not
-  printed (turned, too small) keeps it only if that face has the passing
-  id their face had at the match, and that id has been in every look
-  since, flickers aside (`Held::looked`, `Held::keeps_unprinted`). A face that cannot be read lets go at the
-  next check, as with the hold off: someone who sits into their place
-  within 1.5 s inherits the id from the box overlap, and unprinted would
-  carry their name to the 4 s bound (the Reviewer-lead's HOLD on #5546). With
-  `LAMP_EYES_SPEAKING` off there is no passing id: a printed face relies
-  on the 0.30 bar alone, and an unprinted near face lets go at once.
-- **The camera closed lets them go at once**: the name and the known file
-  go as it closes, held or not.
+`LAMP_FACE_FULL_CROP=on` still reads the 112 by 112 aligned face from the
+full decoded frame, using marks detected in the smaller picture. The buffer
+exists only for this look. Enrollment and recognition use the same crop.
+This is separate from deciding whose face it is; it does not lower the
+recognition threshold. `LAMP_FACE_KNOWN_HOLD=on` enables the same bounded
+unprinted hold. The current runtime uses their shared hold gate for retaining
+the full frame too; this patch does not change that crop path.
 
-`LAMP_FACE_KNOWN_HOLD=on` (off unless set, #4493; on in the product unit
-since #5522) gives the same hold
-without the full-frame crop, for a lamp that keeps the shrunk picture's
-prints: on lamp-52e6 on 27 Oct each missed check removed the known file
-and the next match wrote it back, and the voice journaled its face cache
-cold each time (8 to 23 times a run). On lamp-29e7 (#5522) it was 122
-times in a day and a half, and a line said while the file named nobody,
-with their face still in view, is the room's.
+- **Loss revokes on the completed look.** If the selected near face no longer
+  has the matched passing ID, or there is no near face, the transient name,
+  held state, photo-presence association and recognition-ID cache clear before
+  the two-second recognition scheduler. The published `known`, `known-face`,
+  `known-held` and `known-unsure` files clear too. This applies with the hold
+  and sticky switches either on or off. A missing ID is never a wildcard.
+- **Tracks are not identities.** A track absent from a completed look is
+  retired. A later face gets a new ID even at the same box after a short gap.
+  Continuously detected faces retain their IDs. `Face.follows` supplies no
+  positional identity link. IDs remain available without mouth/speaking
+  inference, when the eyes bus is configured; without an ID, no unprinted
+  identity hold is allowed.
+- **Only a narrow unprinted hold remains.** With hold enabled, an alignment or
+  recognition failure can keep the name for less than four seconds from its
+  last full match, only while the same near track has stayed in every
+  completed look. An absent face, a new track, or an actual print below the
+  full match threshold clears it. Held checks never extend that four-second
+  deadline. `LAMP_FACE_STICKY` can mark this bounded hold as held; it no longer
+  enables a 30-second absence hold or a lower rematch threshold.
+- **Failure is not presence.** Startup removes an old transient name. A
+  privacy close, camera failure, intentional camera mode reopen, or
+  unreadable/detection-failed look clears identity and tracks. Successful forget
+  clears the published name and cancels pending enrollment. The camera and its frames retain the permission
+  generation from opening; a close/reopen invalidates that camera even if
+  permission is open again before the next loop. Recognition rechecks the
+  captured generation after inference and before publication, so an old
+  frame cannot acquire the new permission. Ordinary recognition must publish
+  within three seconds of the driver capture timestamp; missing/future
+  timestamps cannot name anyone. Decode and inference cannot move that
+  timestamp or extend the four-second full-match hold.
+- **Returning is a fresh match.** A can look away for three seconds and be
+  recognized again from A's enrolled print. B arriving in that interval gets
+  B's own full match or no name. The former `LAMP_FACE_KNOWN_ON_ID`,
+  `LAMP_FACE_KNOWN_UNSURE`, `LAMP_FACE_FOLLOW_NEAR_NEW_ID` and
+  `LAMP_FACE_TAKEOVER_SCORE` settings no longer admit an identity. Existing
+  unit settings remain accepted for compatibility.
 
-**Held on their own id** (#7424), only with `LAMP_FACE_KNOWN_ON_ID=on`
-and the hold on (off unless set; `who::known_on_id_on`). The shrunk
-picture's print of a seated person is poor: on lamp-74ff on 16 Nov the
-owner's face scored 0.71 then 0.12 within seconds at a steady height
-(#7331), and each print under the 0.30 bar let him go, the known file
-and `known-face` removed, though his face never left the view; a check
-that could not print his face at all would have held him. With the
-switch on, a print under 0.30 keeps the held name as no print does: only
-while it is on the passing id their face had at the match and that id
-has been in every look since (`Held::keeps_print`, the same rule as
-`Held::keeps_unprinted`), and only to the 4 s bound from their last
-match, which a held print never renews. Another id, a followed id (which
-still needs 0.30), a gap whose print is not read as theirs
-(`Held::printed`), a forgotten person or the bound let go as before.
-Off, nothing changes. The lamp check: on lamp-52e6, a seated known
-person for 3 min, quiet and talking, before and after a fresh save, the
-known file naming them in at least 9 of 10 looks; the #5546 swap row
-still sends the one who sat down to the room.
+`LAMP_FACE_REFOUND` retains the bounded new-ID recognition scheduling
+(newest 16 printed IDs, 500 ms retries for an unprinted near face, otherwise
+two seconds). Revocation does not wait for that schedule. No detector
+threshold, N-of-M persistence or image downscaling changes belong to #9112;
+those follow the recognition baseline in #9113.
 
-**Sticky** (the sticky identity plan, face-recognition-sticky-identity-plan.md),
-only with `LAMP_FACE_STICKY=on` and the hold on (on in the product unit;
-`who::sticky_on`). A known person was too often treated as nobody: one
-poor print, a hand or a turned head let the name go. The rules are the
-plan's own §3 and T3, T4 and T7, as its owner set them on #7933 (20 Nov,
-01:55). That call overrules the first builder's 19 Nov rulings: 20:00 (a
-print under the match bar dropping the name), 21:14 (no lower bar after a
-recent match) and 22:14 (the first look of another enrolled person
-dropping the name), and with them the 15:45 privacy HOLD's 2 min total and
-near-face-only read. With it on, once someone is matched:
-
-- **Hard to lose (T3).** Missed prints, no face, a turned head and any
-  print, whatever its likeness, on the held face's own passing id or the
-  id that follows it keep the name (`Held::keeps_print`,
-  `Held::keeps_unprinted`, `Held::on_held_face`). After a gap, a print not
-  read as theirs keeps it too while it is on that id (`Held::printed`).
-  Only a new id, or nobody near for `who::STICKY_HOLD` (30 s, the voice's
-  `GONE_AFTER`), clears it. Each check that finds their face on that id,
-  printed or not, renews the 30 s (`Held::seen_theirs`): an owner eating
-  with his hands over his face (lamp-74ff, 19 Nov at lunch, matched in 0 of
-  about 230 looks) keeps his name. `LAMP_FACE_KNOWN_ON_ID` (on) is
-  subsumed. Off, 4 s as before.
-  A new unknown face away from the held place counts as nobody near
-  there (`Held::keeps_away`): a print matching nobody at the real bar, on
-  a new id whose box centre is more than `who::JUMP_SHARE` of the held
-  face's last box width from that box (`Held::saw_near`), keeps the name
-  but renews nothing: no `Held::seen_theirs`, no follow, no carry, so the
-  name still goes 30 s from the last sighting of the held face, the
-  existing bound (the owner's call on #7933, 20 Nov). The journal says "a
-  new unknown face away from the one held (across … px, the one held last
-  at … px): not at their place, the one held stays (sticky T3) until 30 s
-  from their last sighting", with no name. A new id within `JUMP_SHARE`
-  still follows (`Held::follow_near`) or lets go, a far face matching
-  someone goes through T4 as before, and with no held box nothing changes.
-  On lamp-06c1 (#7933 at 443fea27, 20 Nov 15:28) a covered held face left
-  the detector and a second small face far across the frame (about 0.13
-  to 0.17 across, the held box at 0.40 to 0.50) was the only near face, on
-  a new id, so the name let go.
-- **Another enrolled person takes two looks (T4).** A print matching
-  someone else enrolled, on the held face, keeps the one held; a second
-  within `who::TAKEOVER_WITHIN` (4 s), each over `SAME_PERSON` and over the
-  held person's likeness, takes the name (`who::sticky_look`,
-  `who::Takeover`). Another enrolled person on a new id is named as found:
-  the new id has cleared the held name already.
-- **A lower bar after a recent match (T7).** Someone matched over
-  `SAME_PERSON` in the last `who::REMATCH_WITHIN` (10 min) is matched again
-  at `who::REMATCH_LIKENESS` (0.30) when nobody else enrolled scores higher
-  (`who::Recent`); a match at the lower bar never renews the 10 min. A
-  rematch is held, not a full match: it is written with the held mark
-  (`who::keep_found`, `keep_known_held`), so the voice reads and keeps it
-  as theirs but runs no forget, correction or rule on it, never counts it
-  the owner present or alone, and anchors no `adopt`; only a print at
-  `SAME_PERSON` is a real match and clears the mark (Friday's P1 on #7933,
-  20 Nov 03:16).
-  A rematch of another enrolled person on the held face never counts
-  toward T4's two looks: it keeps the one held (`who::takeover_uncounted`;
-  row 5 on lamp-06c1, 20 Nov, where a covered face rematched another
-  enrolled person).
-  While someone is held, the lower bar may only match the one held again
-  (`who::held_rematch`): a rematch whose person is another is not taken,
-  not a match, not a takeover look and no let-go by itself; the hold
-  decides as for a print that matches nobody, and the journal says "matched
-  again at … to another than the one held: not taken (sticky T7)", then
-  whether the one held stays or the hold lets go (`who::rematch_refused_told`).
-  Another person still needs T4's two looks at `SAME_PERSON` (and, with
-  `LAMP_FACE_TAKEOVER_SCORE`, the score bar). With nobody held, T7 as above
-  (the owner's call on #7933, 20 Nov, after leg 1b on lamp-06c1 switched
-  the held name on a rematch at 0.356).
-- **The gap line says what the check did.** After a gap, the known hold's
-  journal line ends "same face", "kept on its id (sticky)", "followed",
-  "a new unknown face away from the one held", "matched" or "let go",
-  decided after the check (`who::gap_told`). Row 5 logged "kept on its id"
-  on checks that let the name go, and a check whose print matched someone
-  (0.726 to the held set, 1795163856.5 on lamp-06c1) logged "let go".
-- **Two switches, on as a pair by the owner's call (row 5).** The detector lost a
-  covered face for 0.2 to 3 s at a time and found it again as a new id,
-  so T3 let the name go: to another enrolled person on one print (leg E),
-  or to nobody for 6 s (leg H).
-  - **`LAMP_FACE_FOLLOW_NEAR_NEW_ID=on`** follows such an id
-    (`Held::follow_near`). The id must be within `who::JUMP_SHARE` of the
-    held face's last box (`Held::saw_near`) and the only near face, with
-    the sitter check (LAMP_ACTIVITY) saying the sitter is not standing up
-    (`activity::Judge::not_standing_up`).
-  - **`LAMP_FACE_TAKEOVER_SCORE=on`** counts a takeover look only on a face
-    the detector scored at least `who::TAKEOVER_SCORE`, which reuses
-    `still::PERSON_SCORE` (0.8). A look under it keeps and renews the one
-    held. Covered prints scored 0.60 to 0.81, and the real swap 0.85 to
-    0.89.
-
-  Both are on in the product unit, by the owner's call on #7933 (20 Nov;
-  switches.md). E needs both on: with the
-  follow alone, the covered face still switched on two looks.
-- **A newly seen face is printed at once.** While a name is held, a newly
-  seen near face (a near face after none, a new passing id, or a box whose
-  centre moved more than a third of its width since the last look) is
-  printed on the next look, outside the 2 s cadence, at most once per such
-  change and at most every 0.5 s (`who::NewFace`); a steady box asks for no
-  extra print. It only speeds recognition, and agrees with T3: that print
-  on a new id lets the name go, on the same id keeps it. The cost: one
-  print (152 ms on a lamp) per new face or jump.
-- **The held mark.** While a name is kept by a hold and not a match, the
-  eyes renew an empty file, the known file's name with `-held`, before the
-  known file (`who::mark_held`, `who::keep_known_held`); a match's write or a
-  let-go removes it. The voice reads and keeps such a name as theirs, with
-  a face in view or none (memory.md, "A name the eyes hold"), but a held
-  name runs no forget, correction or rule and is never the owner present
-  or alone.
-
-The accepted risk is the plan's (§2): until another known face is matched
-or the conversation goes quiet, someone else at the lamp is answered from
-the current person's memory. Off, nothing changes. The lamp check, owed on
-lamp-06c1: the plan's §7 session, judged against §3.
-
-**The followed id** (#4885), only with both `LAMP_FACE_KNOWN_HOLD=on` and
-`LAMP_FACE_REFOUND=on` (off unless set, both on in the product unit,
-`LAMP_FACE_REFOUND` since C65, the memory owner's call;
-`bus_out::follows_from_environment`).
-A face turned away and back usually comes back on a new passing id, and the
-hold, which needs the match's id, let them go. With both on:
-
-- **Followed.** A new id follows an old one when, as it came, exactly one id
-  kept from the last 1.5 s but not seen in that look, and not followed
-  already, has its box's centre within the new box's width of the new box's
-  centre (`bus_out::Ids::followed`). Two such ids, or two new faces near one
-  lost one, follow nothing; the old id seen again ends the link; it lasts
-  while the new id is kept.
-- **The hold carried, only by a print.** Within the hold, with one near
-  face whose new id follows the id at the match (`who::Held::follow`), a
-  print of that face at least 0.30 alike to the held person makes the new
-  id the match's (`who::Held::carry`), and the known face beside the known
-  file is rewritten to it with the name as it was. A new id always comes
-  after a look with a near face but not the match's id, so that print must
-  first read at least 0.363 (`SAME_PERSON`) to the eyes' own print of them
-  (`who::Held::printed`, #5546): someone else beside their lost id, alike
-  enough to their kept prints, is still let go
-  (`a_followed_id_after_its_gap_carries_only_a_print_read_as_theirs`). Until such a print, the
-  new id is another id: seen but not printed (turned, too small), it lets
-  them go at once and the known file is removed, as before the followed id,
-  so their name never goes on an id no print has shown is theirs (the
-  Reviewer-lead's P2 on #4917). Under 0.30 alike lets them go, someone else
-  matched replaces them, and two near faces never follow.
-- **Said on the bus.** `humans/faces/tracked` gives the new face
-  `"follows":"f3"`, the id it follows; the second voice then reads a line
-  across the change as one face's ([second-voice.md](second-voice.md)).
-  The link alone never makes a line the known person's: before the eyes'
-  print decides, it is not theirs. A line ending while a follow of the
-  known face is pending waits, at most 1 s, for the known file, and is
-  theirs only once the hold is carried to the new id (#4966).
-
-With either switch off nothing is followed and no `follows` is said.
-
-
-Off, nothing changes: each miss lets go, as before. The lamp check: on
-lamp-52e6, the lead's face from a seat with the switch on and off, the
-score in the journal, the known file held and `who` naming them.
-
-**Unsure until a print** (#5738), only with `LAMP_FACE_KNOWN_UNSURE=on` and
-the hold on (off unless set; `who::known_unsure_on`). A check with no
-print, within the 4 s bound, no longer lets the one known go for a near face
-that isn't their unbroken id, and no longer holds them sure with nobody
-near: both hold them **unsure** (`who::Held::unprinted`). Sure stays only
-for their own id in every look since, with nothing unsure since the last
-print.
-
-- **The known file moved aside.** An unsure check moves the known file to
-  `known-unsure` and its face to `known-unsure-face` (`who::hold_unsure`,
-  the name first), renewed there while it lasts. Every reader of the known
-  file (the first voice's name note, memory's person, the cloud's
-  tellable names, the skills, the second voice's face cache) sees nobody
-  known, as when the hold let go; only the second voice reads the hold.
-- **A print decides.** A match writes the known file as ever; a held print
-  writes it back with the name and the face held (or the carried id); a
-  let-go removes it. Only after that write or remove do the hold's files go
-  (`who::keep_known`, `who::clear_unsure`), so the voice, seeing them go,
-  reads the decision. A held print counts at the hold's own bar
-  (`HOLD_LIKENESS`, 0.30, `who::Held::printed_theirs`); after a gap such a
-  print keeps them only once `who::Held::printed` read the same face at
-  `SAME_PERSON` (0.363), on their id or a followed one.
-- **Checked every half second.** While unsure with a near face, a check is
-  due every 0.5 s (`who::recognise_due_unsure`), not every 2 s, so a print
-  comes within the voice's wait.
-- **The second voice waits for it.** A line ending while `known-unsure` is
-  fresh (4 s, as the known file) is tied to no one until it goes, at most
-  1 s past the line's end (`speaking_faces::known_once_printed`): then the
-  known file as it stands, theirs only if a print wrote it back; still
-  unsure at the bound, the room's ([second-voice.md](second-voice.md)). A
-  line begun while unsure was admitted as nobody's and stays the room's
-  unless the late keeper finds their face.
-
-With `LAMP_FACE_KNOWN_UNSURE` off, nothing changes. The lamp check: on lamp-52e6, row-5738a (from
-row-5546i): A's lines after a gap to A with miss-cold 0, the swap and C's
-lines to the room.
+The synthetic regressions establish policy behavior, not recognition quality
+or lamp latency. The [name-isolation verification procedure](verification/name-matches-9112/README.md)
+requires two consenting people, repeated swaps, the returning-person check,
+and the voice/memory result. Owner approval of that ROW remains the merge
+gate. Face pictures and prints stay on the lamp.
 
 ### Atomic face repair store (inactive)
 
@@ -2542,10 +2315,11 @@ diagnostics; not said: room/presence (LAMP_PRESENCE), room/activity
 process, shows there before any trial waits for it. For each face:
 
 - **a passing id** (`f1`, `f2`, ...): the same from one look to the next
-  for as long as its box overlaps where it was within the last 1.5 s,
-  a new one after that, never given twice, and never a person's name;
-  with `LAMP_FACE_KNOWN_HOLD=on` and `LAMP_FACE_REFOUND=on`, a new one may
-  say which lost id it follows (`follows`, [above](#held-through-a-miss-lamp_face_full_cropon-3126), #4885);
+  only while present in every completed look, with sufficient box overlap
+  and at most 1.5 s between looks. Missing even one look retires it; a new
+  one is never given twice in that publisher boot and never means a name.
+  No position-only `follows` is published
+  ([above](#held-through-a-miss-lamp_face_full_cropon-3126), #9112);
 - **its box**, each edge as a fraction of the picture;
 - **how sure the detector was**;
 - **how far it is turned**, in radians, and **whether that counts as

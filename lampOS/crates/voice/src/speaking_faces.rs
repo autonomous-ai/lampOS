@@ -1517,16 +1517,35 @@ pub fn known_with_face(known: &Path) -> Option<(String, String)> {
 
 /// [`known_with_face`], with when the face's file was last written.
 fn known_with_face_written(known: &Path) -> Option<(String, String, SystemTime)> {
-    let beside = known_face_of(known);
-    let (first, _) = face_in(&beside)?;
-    let name = crate::known_faces::known_now(known)?;
-    let (again, written) = face_in(&beside)?;
-    (again == first).then_some((name, first, written))
+    known_with_face_during(known, || {}, || {})
 }
 
-fn face_in(path: &Path) -> Option<(String, SystemTime)> {
+fn known_with_face_during(
+    known: &Path,
+    after_face: impl FnOnce(),
+    after_name: impl FnOnce(),
+) -> Option<(String, String, SystemTime)> {
+    use std::os::unix::fs::MetadataExt;
+    let beside = known_face_of(known);
+    // Keep the first file open: its inode cannot be recycled through an
+    // A/f1 -> B/f2 -> A/f1 publication while this reader is paused (#9112).
+    let first_file = std::fs::File::open(&beside).ok()?;
+    let first_revision = first_file.metadata().ok()?;
+    let (first, _) = face_from(&first_file)?;
+    after_face();
+    let name = crate::known_faces::known_now(known)?;
+    after_name();
+    let again_file = std::fs::File::open(&beside).ok()?;
+    let again_revision = again_file.metadata().ok()?;
+    let (again, written) = face_from(&again_file)?;
+    (again == first
+        && first_revision.dev() == again_revision.dev()
+        && first_revision.ino() == again_revision.ino())
+    .then_some((name, first, written))
+}
+
+fn face_from(file: &std::fs::File) -> Option<(String, SystemTime)> {
     use std::io::Read;
-    let file = std::fs::File::open(path).ok()?;
     let written = file.metadata().ok()?.modified().ok()?;
     let age = SystemTime::now().duration_since(written).ok()?;
     if age >= crate::known_faces::FRESH {
@@ -3353,6 +3372,58 @@ mod tests {
             std::fs::write(known_face_of(&known), wrong).unwrap();
             assert_eq!(known_with_face(&known), None, "{wrong}");
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn alternating_selected_faces_cannot_create_an_aba_name_pair() {
+        let dir = std::env::temp_dir().join(format!("speaking-faces-aba-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let known = dir.join("known");
+        let publish = |name: &str, face: &str| {
+            let _ = std::fs::remove_file(&known);
+            let staged_face = dir.join("face-new");
+            std::fs::write(&staged_face, format!("{face}\n")).unwrap();
+            std::fs::rename(&staged_face, known_face_of(&known)).unwrap();
+            let staged_name = dir.join("name-new");
+            std::fs::write(&staged_name, format!("{name}\n")).unwrap();
+            std::fs::rename(&staged_name, &known).unwrap();
+        };
+        publish("A", "f1");
+        // Pause after face f1, publish B/f2, read B, then publish A/f1.
+        // Comparing ID text alone accepts the impossible pair B/f1.
+        assert_eq!(
+            known_with_face_during(&known, || publish("B", "f2"), || publish("A", "f1")),
+            None
+        );
+        assert_eq!(known_with_face(&known), Some(("A".into(), "f1".into())));
+        publish("B", "f2");
+        assert_eq!(known_with_face(&known), Some(("B".into(), "f2".into())));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_identical_association_stays_readable_during_freshness_renewal() {
+        let dir = std::env::temp_dir().join(format!("speaking-faces-renew-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let known = dir.join("known");
+        std::fs::write(&known, "A\n").unwrap();
+        std::fs::write(known_face_of(&known), "f1\n").unwrap();
+        let renew = || {
+            // The eyes preserve each file's revision for an unchanged pair.
+            for path in [&known, &known_face_of(&known)] {
+                std::fs::File::options()
+                    .write(true)
+                    .open(path)
+                    .unwrap()
+                    .set_modified(SystemTime::now())
+                    .unwrap();
+            }
+        };
+        assert_eq!(
+            known_with_face_during(&known, renew, renew).map(|(name, face, _)| (name, face)),
+            Some(("A".into(), "f1".into()))
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

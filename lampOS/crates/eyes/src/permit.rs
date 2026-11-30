@@ -169,6 +169,22 @@ impl Permit {
             .then(|| self.hold.load(Ordering::Relaxed))
     }
 
+    /// Whether a camera/frame still belongs to the permission it began
+    /// under. A close/reopen is another grant, even if currently permitted.
+    pub fn holds_for(&self, hold: Option<u64>) -> bool {
+        hold.is_some() && self.held() == hold
+    }
+
+    /// Admit an opened camera only in its original permission generation.
+    pub fn opened_in<P>(&self, hold: Option<u64>, port: P, close: impl FnOnce(P)) -> Option<P> {
+        if self.holds_for(hold) {
+            Some(port)
+        } else {
+            close(port);
+            None
+        }
+    }
+
     /// A camera that has just opened, kept only if the permission still
     /// holds: an open can take longer than a permission lasts, and one taken
     /// back meanwhile closes the camera before any frame is read.
@@ -239,6 +255,36 @@ mod tests {
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), None);
         assert!(closed);
+    }
+
+    #[test]
+    fn close_and_reopen_rejects_the_old_camera_and_its_inflight_frame() {
+        let (permit, voice) = permitted();
+        let captured = permit.held();
+        assert!(permit.holds_for(captured));
+        assert!(!permit.holds_for(None));
+        voice.send(br#"{"camera":false}"#).unwrap();
+        voice.send(br#"{"camera":true}"#).unwrap();
+        let waited = Instant::now();
+        while permit.held().is_none_or(|hold| Some(hold) == captured) {
+            assert!(waited.elapsed() < Duration::from_secs(1), "never reopened");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert!(permit.holds());
+        assert!(!permit.holds_for(captured));
+        let mut closed = false;
+        assert_eq!(
+            permit.opened_in(captured, "old port", |_| closed = true),
+            None
+        );
+        assert!(closed);
+        let current = permit.held();
+        assert_eq!(
+            permit.opened_in(current, "new port", |_| panic!("closed")),
+            Some("new port")
+        );
+        // A late recognition result stays invalid after the new open too.
+        assert!(!permit.holds_for(captured));
     }
 
     #[test]

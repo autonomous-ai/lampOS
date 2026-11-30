@@ -770,7 +770,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     const RETRY: Duration = lamp_eyes::reopen::RETRY;
     const REPORT_EVERY: Duration = Duration::from_secs(10);
     /// Who was at the lamp is said for this long after the last look.
-    const KNOWN_FOR: Duration = Duration::from_secs(3);
+    const KNOWN_FOR: Duration = lamp_eyes::who::MATCH_FRESH_FOR;
 
     /// Remembering faces, for the people who asked.
     struct Who {
@@ -817,64 +817,22 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// When the faces from photos were last looked at for expiry and
         /// meetings with no answer.
         photos_looked: Option<Instant>,
-        /// `LAMP_FACE_FULL_CROP=on`: faces cut from the frame at its own
-        /// size, and the known person held through a short miss.
+        /// Full-resolution crops and a bounded unprinted hold while the
+        /// matched track remains continuously visible.
         held: lamp_eyes::who::Held,
-        /// `LAMP_FACE_STICKY=on`: another enrolled person's first look,
-        /// waiting for a second before it takes the name (T4).
-        takeover: lamp_eyes::who::Takeover,
-        /// `LAMP_FACE_STICKY=on`: who was last matched, for a match again
-        /// at the lower bar (T7). In memory only.
-        recent: lamp_eyes::who::Recent,
     }
-    /// A held check keeps the known file as it was, its time renewed; with
-    /// the hold carried to a followed passing id by its print (`who::Held::carry`,
-    /// #4885), the known face beside it is rewritten to that id.
-    fn keep_held(path: &std::path::Path, who: &Who, carried: bool, near_id: Option<&str>) {
-        // With `LAMP_FACE_STICKY`, the held mark first, so no reader takes the
-        // held name for a match (`who::known_held_of`).
-        if who.held.is_sticky() {
-            if let Some((name, ..)) = who.known.as_ref().filter(|_| carried) {
-                lamp_eyes::who::keep_known_held(
-                    path,
-                    name,
-                    who.people.id_of(name).as_deref(),
-                    near_id,
-                );
-                return;
-            }
-            if !lamp_eyes::who::known_unsure_of(path).exists() {
-                lamp_eyes::who::mark_held(path);
-                lamp_eyes::who::renew_known(path);
-                return;
-            }
-        }
-        // Held unsure, the known file moved aside (`who::hold_unsure`): this
-        // print keeps them, so it is written again, on the carried id or the
-        // one held (#5738).
-        let unsure = lamp_eyes::who::known_unsure_of(path).exists();
-        if unsure && let Some((name, ..)) = who.known.as_ref() {
-            let face = if carried {
-                near_id.map(str::to_owned)
-            } else {
-                lamp_eyes::who::unsure_face(path)
-            };
-            lamp_eyes::who::keep_known(
-                path,
-                Some(name),
-                who.people.id_of(name).as_deref(),
-                face.as_deref(),
-            );
-            return;
-        }
-        match who.known.as_ref().filter(|_| carried) {
-            Some((name, ..)) => lamp_eyes::who::keep_known(
-                path,
-                Some(name),
-                who.people.id_of(name).as_deref(),
-                near_id,
-            ),
-            None => lamp_eyes::who::renew_known(path),
+    /// Revoke the transient association before another look or caller can
+    /// use it. Enrollment is untouched: returning people match afresh.
+    fn clear_current_identity(who: &mut Who, known_file: Option<&std::path::Path>) {
+        who.known = None;
+        who.held.let_go();
+        who.printed_ids.clear();
+        who.new_face = lamp_eyes::who::NewFace::default();
+        // Keep the last attempt's timestamp: clearing identity must not
+        // bypass the bounded recognition retry interval during track churn.
+        who.photo_here = None;
+        if let Some(path) = known_file {
+            lamp_eyes::who::keep_known(path, None, None, None);
         }
     }
     /// Counts the remembered person recognised at the lamp, at most once in
@@ -1216,6 +1174,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             let people = People::open(people_path.clone())?;
             // Who was here's names (#1997): those who said yes, as they are now.
             if let Some(known) = &arguments.known_file {
+                lamp_eyes::who::keep_known(known, None, None, None);
                 lamp_eyes::who::keep_tellable(
                     &lamp_eyes::who::tellable_of(known),
                     &people.tellable(),
@@ -1286,8 +1245,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 .sticky(lamp_eyes::who::sticky_on())
                 .follows_near(lamp_eyes::who::follow_near_new_id_on())
                 .follows_within_gap(lamp_eyes::who::session_person_on()),
-                takeover: lamp_eyes::who::Takeover::default(),
-                recent: lamp_eyes::who::Recent::default(),
             })
         }
         None => None,
@@ -1483,6 +1440,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut still = arguments.leave_still.then(lamp_eyes::still::Still::default);
     let mut epoch = 0u64;
     let mut port: Option<LinuxPort> = None;
+    // Frames belong to the generation that opened the camera, not whichever
+    // permission happens to be current when slow analysis begins.
+    let mut camera_hold = None;
     let permit = lamp_eyes::permit::Permit::listen(permits)?;
     // The receipt the voice asked for a close, said once the camera is shut.
     let mut receipt = lamp_eyes::permit::CloseReceipt::default();
@@ -1635,6 +1595,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         }
         // What the voice service asks: one line. Remembering is answered
         // once the prints are taken.
+        if camera_hold.is_some() && !permit.holds_for(camera_hold) {
+            if let Some(who) = who.as_mut() {
+                clear_current_identity(who, arguments.known_file.as_deref());
+            }
+            if let Some(bus) = bus_out.as_mut() {
+                bus.forget_tracks();
+            }
+        }
         if let Some(who) = who.as_mut() {
             if who.remember_speaker {
                 who.speaker_anchors
@@ -1659,11 +1627,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     .as_ref()
                     .and_then(|ask| speaker_refusal(ask, who.remember_speaker));
                 let reply = match ask {
-                    Some(Ask::Who) => match who
-                        .known
-                        .as_ref()
-                        .filter(|known| known.2.elapsed() < KNOWN_FOR)
-                    {
+                    Some(Ask::Who) => match who.known.as_ref().filter(|known| {
+                        permit.holds_for(camera_hold) && known.2.elapsed() < KNOWN_FOR
+                    }) {
                         Some((name, likeness, _)) => {
                             serde_json::json!({"who": name, "likeness": likeness})
                         }
@@ -1684,14 +1650,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::Forget(name)) => {
                         if who.remember_speaker {
                             who.speaker_anchors.clear();
-                            if who
-                                .taking
-                                .as_ref()
-                                .is_some_and(|(taking, _)| taking.speaker.is_some())
-                                && let Some((_, mut caller)) = who.taking.take()
-                            {
-                                answer(&mut caller, serde_json::json!({"error": "forgotten"}));
-                            }
+                        }
+                        // A pending enrollment must not restore a forgotten
+                        // identity after this request, with either enrollment
+                        // mode. Cancellation precedes the store mutation.
+                        if let Some((_, mut caller)) = who.taking.take() {
+                            answer(&mut caller, serde_json::json!({"error": "forgotten"}));
                         }
                         // "Forget my face" takes a face from a photo too, and
                         // one let go is a face forgotten.
@@ -1726,8 +1690,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 eprintln!(
                                     "lamp-eyes: asked to forget a face; forgotten: {forgot}; {unsearched} set-aside files could not be searched, and the forget waits for them"
                                 );
-                                who.known = None;
-                                who.held.let_go();
+                                clear_current_identity(who, arguments.known_file.as_deref());
                                 let mut answer = serde_json::json!({"forgot": forgot, "unsearched": unsearched, "name_id_free": name_id_free});
                                 if let Some(id) = id {
                                     answer["id"] = id.into();
@@ -1736,8 +1699,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                             Ok(lamp_eyes::who::Forgot { forgot, .. }) => {
                                 eprintln!("lamp-eyes: asked to forget a face; forgotten: {forgot}");
-                                who.known = None;
-                                who.held.let_go();
+                                clear_current_identity(who, arguments.known_file.as_deref());
                                 let mut answer = serde_json::json!({"forgot": forgot, "name_id_free": name_id_free});
                                 if let Some(id) = id {
                                     answer["id"] = id.into();
@@ -2153,7 +2115,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 eprintln!("lamp-eyes: {}", lamp_eyes::frame_link::said(&event));
             }
         }
-        if !permit.holds() {
+        let current_hold = permit.held();
+        if current_hold.is_none() || (port.is_some() && current_hold != camera_hold) {
+            if let Some(bus) = bus_out.as_mut() {
+                bus.forget_tracks();
+            }
+            if let Some(who) = who.as_mut() {
+                clear_current_identity(who, arguments.known_file.as_deref());
+            }
             // Nothing is seen now: the frames reader is let go too, so it
             // knows at once.
             if let Some(tap) = tap.as_mut()
@@ -2167,18 +2136,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 eprintln!("lamp-eyes: camera closed: not permitted");
                 tell(Seen { face: None });
             }
-            // With the hold on (`LAMP_FACE_FULL_CROP` or `LAMP_FACE_KNOWN_HOLD`),
-            // the camera closed lets the one known go at once: nothing is
-            // held while it cannot see.
-            if let Some(who) = who.as_mut().filter(|who| who.held.on())
-                && who.known.take().is_some()
-            {
-                who.held.let_go();
-                if let Some(path) = &arguments.known_file {
-                    lamp_eyes::who::keep_known(path, None, None, None);
-                }
-            }
             camera = lamp_eyes::bus_out::Camera::Closed;
+            camera_hold = None;
             // After the stop has returned, never before (#1802).
             if let Some(closed) = receipt.due(port.is_none()) {
                 eprintln!(
@@ -2308,6 +2267,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // A reader at its size, 25 fps; else the eyes' own.
             let fast = tap.as_ref().and_then(lamp_eyes::tap::Tap::size);
             let (width, height) = fast.unwrap_or_else(|| opened_at(arguments.full_look, failures));
+            let opening_hold = permit.held();
             let started = opening.start(
                 CaptureConfig {
                     source,
@@ -2351,7 +2311,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 Ok(mode) => {
                     // The open may outlast the permission, or it may be taken
                     // back meanwhile: then no frame is read and it closes now.
-                    let Some(opening) = permit.opened(opening, |mut opening| {
+                    let Some(opening) = permit.opened_in(opening_hold, opening, |mut opening| {
                         receipt.stopped(opening.stop(budget(STOP)));
                     }) else {
                         eprintln!(
@@ -2374,6 +2334,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     }
                     opened_as = Some(((width, height), fast.is_some()));
                     opened_mode = (mode.width, mode.height);
+                    camera_hold = opening_hold;
                     port = Some(opening);
                     camera = lamp_eyes::bus_out::Camera::Open;
                     reported_at = Instant::now();
@@ -2422,6 +2383,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 let asked_us = lamp_ipc::monotonic_us();
                 match open.try_frame(&mut frame, budget(READ_BUDGET_US)) {
                     Ok(Some(got)) => {
+                        if !permit.holds_for(camera_hold) {
+                            latest = None;
+                            break;
+                        }
                         frames += 1;
                         frames_all += 1;
                         newest = got.bytes_used.min(frame.len());
@@ -2454,7 +2419,23 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
             }
         }
+        if !permit.holds_for(camera_hold) {
+            if let Some(who) = who.as_mut() {
+                clear_current_identity(who, arguments.known_file.as_deref());
+            }
+            if let Some(bus) = bus_out.as_mut() {
+                bus.forget_tracks();
+            }
+            latest = None;
+            continue;
+        }
         if let Some(error) = failed {
+            if let Some(bus) = bus_out.as_mut() {
+                bus.forget_tracks();
+            }
+            if let Some(who) = who.as_mut() {
+                clear_current_identity(who, arguments.known_file.as_deref());
+            }
             eprintln!("lamp-eyes: camera failed: {error:?}; closing it");
             camera = lamp_eyes::bus_out::Camera::Failed;
             if let Some(mut open) = port.take() {
@@ -2562,6 +2543,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             )
             && let Some(mut open) = port.take()
         {
+            if let Some(who) = who.as_mut() {
+                clear_current_identity(who, arguments.known_file.as_deref());
+            }
+            if let Some(bus) = bus_out.as_mut() {
+                bus.forget_tracks();
+            }
+            camera_hold = None;
             let tries = upgrade.tried();
             eprintln!(
                 "lamp-eyes: closing the camera to try the full size again (try {tries}); at the working size if it does not open"
@@ -2597,6 +2585,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             && fast_wanted.map_or(was_fast, |want| !was_fast || want != size)
             && let Some(mut open) = port.take()
         {
+            if let Some(who) = who.as_mut() {
+                clear_current_identity(who, arguments.known_file.as_deref());
+            }
+            if let Some(bus) = bus_out.as_mut() {
+                bus.forget_tracks();
+            }
+            camera_hold = None;
             eprintln!(
                 "lamp-eyes: closing the camera to reopen it {}",
                 match fast_wanted {
@@ -2638,7 +2633,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         {
             latest = None;
             let frame_us = latest_us;
-            let frame_hold = permit.held();
+            let frame_hold = camera_hold;
+            let frame_at =
+                lamp_eyes::who::match_time(frame_us, lamp_ipc::monotonic_us(), Instant::now());
             // With LAMP_EYES_SPEAKING_STEADY, whether the head moved at this
             // frame, judged before the look's slow work from the joint
             // reading nearest the frame's capture (on the bus's wall clock),
@@ -2891,17 +2888,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 bus.set_head_moved(moved, age_ms);
                             }
                             bus.saw(&faces, &opens, picture.filled, now);
-                            // An unprinted check holds the known one only
-                            // while their passing id stays in every look,
-                            // but for a short run of looks with no face
-                            // (`who::Held::looked`, the HOLD on #5546).
-                            // Only a near face counts as someone there: a
-                            // far or flicker face never ends it (#5546).
-                            if let Some(who) = who.as_mut() {
-                                let anyone =
-                                    lamp_eyes::who::any_near(&faces, picture.filled.1.max(1) as f32);
-                                who.held.looked(|id| bus.in_view(id), anyone);
-                            }
                             if let Some(yes) = yawns_yes {
                                 bus.activity_yawns_allowed(yes);
                             }
@@ -2934,17 +2920,23 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .enumerate()
                             .filter(|(_, (_, height))| **height >= NEAR_ENOUGH)
                             .max_by(|a, b| a.1.1.total_cmp(b.1.1));
-                        // That face's passing id, while speaking is
-                        // judged: whose mouth the known name goes with.
+                        // Tracking exists without mouth/speaking inference.
+                        // A missing ID never serves as an identity wildcard.
                         let near_id = near.and_then(|(index, _)| {
-                            bus_out.as_ref().and_then(|bus| bus.speaking_id(index))
+                            bus_out.as_ref().and_then(|bus| bus.id_at(index)).map(|id| format!("f{id}"))
                         });
-                        // A newly seen near face while a name is held
-                        // under LAMP_FACE_STICKY: one print at once, outside
-                        // the 2 s cadence (`who::NewFace`).
-                        if let Some(who) = who.as_mut() {
-                            let holding =
-                                who.held.is_sticky() && who.held.holding() && who.known.is_some();
+                        let identity_fresh = frame_at.is_some_and(|at| at.elapsed() < KNOWN_FOR)
+                            && permit.holds_for(frame_hold);
+                        // Revoke on this completed look, before the slower
+                        // recognition schedule can delay the decision.
+                        if let Some(who) = who.as_mut().filter(|_| !identity_fresh) {
+                            clear_current_identity(who, arguments.known_file.as_deref());
+                        } else if let Some(who) = who.as_mut() {
+                            who.held.looked(|id| near_id.as_deref() == Some(id), near.is_some());
+                            if who.known.is_some() && !who.held.holding() {
+                                clear_current_identity(who, arguments.known_file.as_deref());
+                            }
+                            let holding = who.held.holding() && who.known.is_some();
                             who.new_face.looked(
                                 near.map(|(_, (face, _))| (near_id.as_deref(), face.x + face.width / 2.0, face.width)),
                                 holding,
@@ -2963,6 +2955,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                         }
                         if let Some(who) = who.as_mut()
+                            && identity_fresh
+                            && let Some(frame_at) = frame_at
                             && (who.new_face.due(who.looked_for, Instant::now())
                                 || lamp_eyes::who::recognise_due_near(
                                 who.looked_for,
@@ -2978,47 +2972,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 Instant::now(),
                             ))
                         {
-                            // The look's own time: a match is stamped with
-                            // it, not after the print's ~152 ms, so the hold's
-                            // 4 s bound counts from the same clock as the
-                            // checks (the Reviewer-lead's P2 on #5546).
+                            // Retry pacing counts from this attempt; identity
+                            // freshness and the hold count from frame capture.
                             let checked = Instant::now();
                             who.looked_for = Some(checked);
                             who.new_face.checked();
-                            // A new near id that follows the held one's
-                            // may carry the hold, once a print of it passes
-                            // (both `LAMP_FACE_KNOWN_HOLD` and
-                            // `LAMP_FACE_REFOUND` on, `who::Held::follow`,
-                            // #4885); unprinted, it lets go as any new id.
-                            let followed = near_id.as_deref().and_then(|id| {
-                                bus_out.as_ref().and_then(|bus| bus.followed_id(id))
-                            });
-                            if who.known.is_some() {
-                                let near_faces = heights.iter().filter(|h| **h >= NEAR_ENOUGH).count();
-                                let follows = who.held.follow(
-                                    checked,
-                                    near_id.as_deref(),
-                                    followed.as_deref(),
-                                    near_faces,
-                                );
-                                // With LAMP_FACE_FOLLOW_NEAR_NEW_ID: a new id
-                                // in the held face's place, the sitter not
-                                // standing up (`who::Held::follow_near`).
-                                if !follows
-                                    && who.held.follow_near(
-                                        checked,
-                                        near.zip(near_id.as_deref()).map(|((_, (face, _)), id)| {
-                                            (id, face.x + face.width / 2.0, face.width)
-                                        }),
-                                        near_faces,
-                                        bus_out.as_ref().is_some_and(|bus| bus.activity_not_standing_up()),
-                                    )
-                                {
-                                    eprintln!(
-                                        "lamp-eyes: a new id in the held face's place, the sitter not standing up: followed (LAMP_FACE_FOLLOW_NEAR_NEW_ID)"
-                                    );
-                                }
-                            }
                             let print_began = Instant::now();
                             let print = near
                                 .and_then(|(_, (face, _))| match full_frame.as_ref().filter(|_| full_crop) {
@@ -3026,6 +2984,17 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     None => align(&picture, &face.marks),
                                 })
                                 .and_then(|aligned| who.recogniser.print(&aligned).ok());
+                            // Inference is synchronous, but permission changes on
+                            // another thread. A close/reopen invalidates the old
+                            // frame even when the camera is permitted again.
+                            let print = if permit.holds_for(frame_hold)
+                                && frame_at.elapsed() < KNOWN_FOR
+                            {
+                                print
+                            } else {
+                                clear_current_identity(who, arguments.known_file.as_deref());
+                                None
+                            };
                             let print_ms = print.as_ref().map(|_| print_began.elapsed().as_millis());
                             // The ids a print was read for: an id not among
                             // them is due at once (`LAMP_FACE_REFOUND`, #4486).
@@ -3101,211 +3070,22 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 taking.look_seen(&heights, print, near_face.as_deref(),
                                     frame_us, lamp_ipc::monotonic_us(), permit.held());
                             } else if let Some(print) = print {
-                                let now = checked;
-                                let mut found = who
-                                    .people
-                                    .who(&print)
+                                let now = frame_at;
+                                // Only this frame's full enrolled match grants
+                                // a name. No position, last live print, lower
+                                // rematch bar or previous sitter can supply it.
+                                let found = who.people.who(&print)
                                     .map(|(name, likeness)| (name, likeness, now));
-                                // A T7 rematch is written held, never as a
-                                // real match (Friday's P1 on #7933).
-                                let mut rematched = false;
-                                // A rematch of another than the one held:
-                                // its likeness, not taken (`who::held_rematch`).
-                                let mut refused: Option<f32> = None;
-                                let held_name: Option<String> = who.known.as_ref().map(|known| known.0.clone());
-                                if who.held.is_sticky() {
-                                    match found.as_ref() {
-                                        Some((name, ..)) => who.recent.matched(name, now),
-                                        // T7: someone matched in the last ten
-                                        // minutes, again at the lower bar when
-                                        // nobody else scores higher; while
-                                        // someone is held, only them. No name
-                                        // in the journal.
-                                        None => {
-                                            let rematch = who.recent.rematch(
-                                                now,
-                                                |name| who.people.likeness_to(name, &print),
-                                                who.people.best_likeness(&print).map(|(how, _)| how),
-                                            );
-                                            match lamp_eyes::who::held_rematch(rematch, held_name.as_deref()) {
-                                                Some(lamp_eyes::who::Rematch::Taken(name, likeness)) => {
-                                                    rematched = true;
-                                                    eprintln!(
-                                                        "lamp-eyes: matched again at {likeness:.3}, someone matched within {} min (bar {})",
-                                                        lamp_eyes::who::REMATCH_WITHIN.as_secs() / 60,
-                                                        lamp_eyes::who::REMATCH_LIKENESS
-                                                    );
-                                                    found = Some((name, likeness, now));
-                                                }
-                                                Some(lamp_eyes::who::Rematch::Refused(likeness)) => {
-                                                    refused = Some(likeness);
-                                                }
-                                                None => {}
-                                            }
-                                        }
-                                    }
-                                }
-                                // T4: another enrolled person on the held
-                                // face takes the name only on a second look
-                                // within `who::TAKEOVER_WITHIN`, each over the
-                                // held person's likeness; the first keeps the
-                                // one held, as a held check does
-                                // (`who::sticky_look`).
-                                let look = lamp_eyes::who::sticky_look(
-                                    &who.held,
-                                    &mut who.takeover,
-                                    now,
-                                    held_name.as_deref(),
-                                    found.as_ref().map(|(name, likeness, _)| (name.as_str(), *likeness)),
-                                    held_name
-                                        .as_deref()
-                                        .and_then(|held_name| who.people.likeness_to(held_name, &print)),
-                                    near_id.as_deref(),
-                                    // A rematch never counts; with
-                                    // LAMP_FACE_TAKEOVER_SCORE, nor a poorly
-                                    // seen face (`who::takeover_uncounted`).
-                                    lamp_eyes::who::takeover_uncounted(
-                                        rematched,
-                                        near.map(|(_, (face, _))| face.score),
-                                        lamp_eyes::who::takeover_score_on(),
-                                    ),
-                                );
-                                let waits_takeover = matches!(
-                                    look,
-                                    lamp_eyes::who::StickyLook::KeepsHeld
-                                        | lamp_eyes::who::StickyLook::NotALook(_)
-                                );
-                                match look {
-                                    lamp_eyes::who::StickyLook::KeepsHeld => eprintln!(
-                                        "lamp-eyes: another known face on one look: the one held stays until a second (within {} s)",
-                                        lamp_eyes::who::TAKEOVER_WITHIN.as_secs()
-                                    ),
-                                    lamp_eyes::who::StickyLook::SecondLook => {
-                                        eprintln!("lamp-eyes: another known face on two looks: the name moves")
-                                    }
-                                    lamp_eyes::who::StickyLook::NotALook(
-                                        lamp_eyes::who::Uncounted::Rematch,
-                                    ) => eprintln!(
-                                        "lamp-eyes: another known face on a rematch at the lower bar: not a look, the one held stays"
-                                    ),
-                                    lamp_eyes::who::StickyLook::NotALook(
-                                        lamp_eyes::who::Uncounted::Score,
-                                    ) => eprintln!(
-                                        "lamp-eyes: another known face on a face scored {} (a look needs {}, LAMP_FACE_TAKEOVER_SCORE): not a look, the one held stays",
-                                        near.map_or_else(
-                                            || "none".to_owned(),
-                                            |(_, (face, _))| format!("{:.2}", face.score)
-                                        ),
-                                        lamp_eyes::who::TAKEOVER_SCORE
-                                    ),
-                                    lamp_eyes::who::StickyLook::AsFound => {}
-                                }
-                                if waits_takeover {
-                                    found = None;
-                                }
-                                // Nobody who asked: a face from a photo, maybe,
-                                // never named, only noted so the voice can ask.
                                 if found.is_none() {
-                                    matched = who
-                                        .unconfirmed
-                                        .as_ref()
+                                    matched = who.unconfirmed.as_ref()
                                         .and_then(|unconfirmed| unconfirmed.here(&print));
                                 }
-                                // After a gap, only this print reading the
-                                // held face keeps the hold, on their id or a
-                                // new one (`who::Held::printed`, #5546):
-                                // journaled with numbers only, never a name,
-                                // once the check has decided (`who::gap_told`).
-                                let gap_read = who
-                                    .held
-                                    .printed(&print, near_id.as_deref())
-                                    .filter(|_| who.known.is_some());
-                                // With the hold on (`LAMP_FACE_FULL_CROP` or
-                                // `LAMP_FACE_KNOWN_HOLD`), a miss within
-                                // the hold keeps the one known, as they were,
-                                // only while the face still looks like them
-                                // (`who::Held::keeps_print`): a stranger's
-                                // face lets them go at once (#3285).
-                                let held = waits_takeover
-                                    || (found.is_none()
-                                        && matched.is_none()
-                                        && who.known.as_ref().is_some_and(|known| {
-                                            who.held.keeps_print(
-                                                now,
-                                                who.people.likeness_to(&known.0, &print),
-                                                near_id.as_deref(),
-                                            )
-                                        }));
-                                // Sticky T3: a new unknown face away from
-                                // the held face's box is nobody near at their
-                                // place (`who::Held::keeps_away`): held, with
-                                // nothing renewed, followed or carried.
-                                let matched_any = found.is_some() || matched.is_some();
-                                let away = !held
-                                    && who.known.is_some()
-                                    && who.held.keeps_away(
-                                        now,
-                                        matched_any,
-                                        near_id
-                                            .as_deref()
-                                            .zip(near.map(|(_, (face, _))| face.x + face.width / 2.0)),
-                                    );
-                                if away
-                                    && let Some((_, (face, _))) = near
-                                {
-                                    eprintln!("{}", who.held.away_told(face.x + face.width / 2.0));
-                                }
-                                let held = held || away;
-                                if let Some(likeness) = refused {
-                                    eprintln!("{}", lamp_eyes::who::rematch_refused_told(likeness, held));
-                                }
-                                let mut carried = false;
-                                if away {
-                                    // As a check with nobody near: the name
-                                    // and the held mark stay, the 30 s from
-                                    // their last sighting runs on.
-                                    if let Some(known) = who.known.as_mut() {
-                                        known.2 = now;
-                                    }
-                                    if let Some(path) = &arguments.known_file {
-                                        keep_held(path, who, false, near_id.as_deref());
-                                    }
-                                } else if held {
-                                    if let Some(known) = who.known.as_mut() {
-                                        known.2 = now;
-                                    }
-                                    who.held.printed_theirs();
-                                    // Their face on its id: the sticky hold
-                                    // counts from here (T3); another person's
-                                    // first look renews nothing. A look that
-                                    // does not count is theirs (row 5).
-                                    if look != lamp_eyes::who::StickyLook::KeepsHeld {
-                                        who.held.seen_theirs(now);
-                                    }
-                                    // A followed id carried by this print
-                                    // (`who::Held::carry`, #4885).
-                                    carried = who.held.carry(near_id.as_deref());
-                                    if let Some(path) = &arguments.known_file {
-                                        keep_held(path, who, carried, near_id.as_deref());
-                                    }
+                                if found.is_some() {
+                                    who.held.matched_print(now, near_id.clone(), &print);
                                 } else {
-                                    if found.is_some() {
-                                        who.held.matched_print(now, near_id.clone(), &print);
-                                    } else {
-                                        who.held.let_go();
-                                    }
-                                    who.takeover.reset();
-                                    who.known = found;
+                                    who.held.let_go();
                                 }
-                                if let Some((alike, same)) = gap_read {
-                                    let alike = alike
-                                        .map_or_else(|| "none".to_owned(), |alike| format!("{alike:.3}"));
-                                    eprintln!(
-                                        "lamp-eyes: known hold: after a gap the near face is {alike} to the last held print (same face at {}): {}",
-                                        lamp_eyes::who::SAME_PERSON,
-                                        lamp_eyes::who::gap_told(same, held, carried, matched_any, away)
-                                    );
-                                }
+                                who.known = found;
                                 // A print not the photo's: no longer here
                                 // (`photo::print_is_photos`, #2856).
                                 if who.photo_speaker
@@ -3325,79 +3105,55 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     who.photo_seen.push((name.clone(), lamp_ipc::monotonic_us()));
                                     who.photo_here = Some((name, near_face.clone(), Instant::now()));
                                 }
-                                if who.visits && !held && !rematched {
+                                if who.visits {
                                     let level = familiar(&mut who.people, who.known.as_ref());
                                     if let Some(bus) = bus_out.as_mut() {
                                         bus.familiar(level, lamp_ipc::monotonic_us());
                                     }
                                 }
-                                if let Some(path) = arguments.known_file.as_ref().filter(|_| !held) {
+                                // Recheck at publication after any store work.
+                                if !permit.holds_for(frame_hold) || frame_at.elapsed() >= KNOWN_FOR {
+                                    clear_current_identity(who, arguments.known_file.as_deref());
+                                    matched = None;
+                                } else if let Some(path) = arguments.known_file.as_ref() {
                                     let name = who.known.as_ref().map(|known| known.0.as_str());
                                     let id = name.and_then(|name| who.people.id_of(name));
-                                    lamp_eyes::who::keep_found(
-                                        path,
-                                        name,
-                                        id.as_deref(),
-                                        near_id.as_deref(),
-                                        rematched,
-                                    );
+                                    lamp_eyes::who::keep_known(path, name, id.as_deref(), near_id.as_deref());
                                 }
                             } else if let Some(unprinted) = who
                                 .known
                                 .is_some()
                                 .then(|| {
-                                    who.held.unprinted(checked, near.is_some(), near_id.as_deref())
+                                    who.held.unprinted_from_frame(
+                                        Instant::now(), frame_at, permit.holds_for(frame_hold),
+                                        near.is_some(), near_id.as_deref(),
+                                    )
                                 })
                                 .filter(|unprinted| *unprinted != lamp_eyes::who::Unprinted::LetGo)
                             {
-                                // No print, within the hold
-                                // (`LAMP_FACE_FULL_CROP` or
-                                // `LAMP_FACE_KNOWN_HOLD` on): the one known
-                                // stays, as they were, only if nobody is near
-                                // or the near face has their passing id
-                                // (`who::Held::keeps_unprinted`, #3285). With
-                                // `LAMP_FACE_KNOWN_UNSURE` on, any near face
-                                // holds too, and nobody near, but unsure: the
-                                // voice waits for a print before a line is
-                                // theirs (`who::Held::unprinted`, #5738).
+                                // A failed alignment/print can retain only the
+                                // same uninterrupted near track for <4 s from
+                                // its last full match. No absent/new face or
+                                // below-threshold print enters this branch.
                                 if let Some(known) = who.known.as_mut() {
-                                    known.2 = checked;
+                                    known.2 = frame_at;
                                 }
-                                // Their face on its id, unprinted (turned,
-                                // covered): the sticky hold counts from here
-                                // (T3). Nobody near renews nothing.
+                                // This does not extend the full-match deadline.
                                 if near.is_some() && unprinted == lamp_eyes::who::Unprinted::Sure {
-                                    who.held.seen_theirs(checked);
+                                    who.held.seen_theirs(Instant::now());
                                 }
                                 if let Some(path) = &arguments.known_file {
-                                    // Unsure: the known file moved aside, so
-                                    // no reader of it sees the name held
-                                    // (`who::hold_unsure`, the Reviewer-lead's
-                                    // P2 on #5743).
-                                    match unprinted {
-                                        lamp_eyes::who::Unprinted::Unsure => {
-                                            lamp_eyes::who::hold_unsure(path)
-                                        }
-                                        _ => {
-                                            // Held, not matched: the mark first
-                                            // (`LAMP_FACE_STICKY`).
-                                            if who.held.is_sticky() {
-                                                lamp_eyes::who::mark_held(path);
-                                            }
-                                            lamp_eyes::who::renew_known(path)
-                                        }
+                                    if who.held.is_sticky() {
+                                        lamp_eyes::who::mark_held(path);
                                     }
+                                    lamp_eyes::who::renew_known(path)
                                 }
                             } else {
                                 // Nobody near: nobody known at the lamp.
-                                if who.held.on() {
-                                    who.held.let_go();
-                                    who.takeover.reset();
-                                    who.known = None;
-                                }
-                                if let Some(path) = &arguments.known_file {
-                                    lamp_eyes::who::keep_known(path, None, None, None);
-                                }
+                                clear_current_identity(who, arguments.known_file.as_deref());
+                                // Revocation does not turn an unreadable face
+                                // into an unbounded inference retry loop.
+                                who.looked_for = Some(checked);
                                 if who.visits
                                     && let Some(bus) = bus_out.as_mut()
                                 {
@@ -3701,6 +3457,12 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
                 Err(_) => {
                     unreadable += 1;
+                    if let Some(bus) = bus_out.as_mut() {
+                        bus.forget_tracks();
+                    }
+                    if let Some(who) = who.as_mut() {
+                        clear_current_identity(who, arguments.known_file.as_deref());
+                    }
                     if let Some((taking, _)) = who.as_mut().and_then(|who| who.taking.as_mut())
                         && taking.speaker.is_some()
                     {

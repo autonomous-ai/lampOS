@@ -760,24 +760,20 @@ or another voice, keeps it the room's. Risk, accepted by the lamp-memory
 owner: **a silent guest sitting by hears the person's thread on a carried
 line** (its exchanges and running summary, never their saved memory).
 
-**Their own covered face** (`LAMP_CONVERSATION_CARRIES_OWN_TRACK=on`, off by
-default, C63(b)): on lamp-06c1 on 18 Nov (request 111) the owner put a hand
-over their face mid-conversation. Their print fell under the eyes' hold's bar,
-so the eyes let the name go while the box kept its id, and the one face at the
-desk read as "another face in view": "What do you remember about my food?" was
-the room's. With this switch, a line no face was seen speaking is still carried
-in their conversation going on when **the only face in view is the same
-unbroken eyes track as the face last named as them, alone in view**
-(`SpeakingFaces::own_track_alone`): the pair the voice last read from the
-eyes' known file names them and was read within 45 s; from that naming through
-the line's end every look is of the same boot and counts no face but that
-track (an empty look is no other face), the track is seen at least every
-1.5 s (the eyes' own life of a passing id) and in a look of the line, and a
-lost id the eyes say a new one follows is that new one. It acts on both carry
-paths (a line of theirs, and a line admitted as the room's). A second face,
-another face alone, a gap over 1.5 s, or the eyes starting again keeps the
-line the room's; everything else of the carry stands. It is for the carry
-only: it names no face, moves no known file and runs no forget or yes.
+**A track cannot restore a removed name** (`LAMP_CONVERSATION_CARRIES_OWN_TRACK`,
+C63(b), narrowed by #9112). The sight lookup must already pair the person
+with a face before the same uninterrupted track can be considered for a
+conversation carry (`second_provider::own_track_face`). If the eyes remove
+A's name while `f1` remains visible, neither this switch, SESSION nor
+CARRIED_MEMORY can reconstruct A from `f1`, with STICKY off or on. A fresh
+full match of A or B supplies that person's own identity. A second face,
+a different track, a gap over 1.5 s or an eyes restart still rejects the
+candidate; the other conversation checks still apply. STICKY continues to
+disable own-track candidates. The separate, bounded no-face conversation
+policy below is unchanged: a fresh empty look differs from unavailable eyes
+or a visible unknown person. Tests exercise both cached and refreshed scope,
+all sixteen combinations of these four switches, conversation context,
+memory reads and writes, notes and hits.
 
 **The room's lines of the same conversation** (`LAMP_CONVERSATION_ROOM_LINES_TOLD=on`,
 #4339): a line still split off to the room's thread was unknown to the
@@ -5530,7 +5526,7 @@ with `LAMP_FACE_STICKY=on` in the voice (on in the product unit;
 
 - **A held name is theirs, with less trust.** The face
   cache reads the eyes' held mark beside the known file (`known-held`, fresh
-  for 3 s, `known_faces::held_mark`). A line whose scope comes from a name the
+  for 4 s, `known_faces::held_mark`). A line whose scope comes from a name the
   eyes hold, not match, with a face in view or none (the owner's call on #7933, 20 Nov 01:55, which overrules #7814's held-only condition and the first builder's privacy P3),
   is `ScopeSnapshot::sticky`: their
   memory is read and a keep is kept as theirs, as the one-face rule with reads
@@ -5564,11 +5560,15 @@ with `LAMP_FACE_STICKY=on` in the voice (on in the product unit;
   `remember::follow_face`). A line that showed someone else keeps every line
   where it was. Only a match anchors it: while the eyes' held mark is fresh,
   `follows_face::known_now` reads nobody, so nothing moves on a held name.
-- **The own-track carry is inert.** `LAMP_CONVERSATION_CARRIES_OWN_TRACK`
-  (#7869) carries a line on the owner's box once the eyes let the name go.
-  With STICKY the eyes keep the name on that box and let go only on a new
-  id or nobody near for 30 s, so its carry is off (`Engine::holding_sticky`); its switch is to be
-  removed once STICKY is the default.
+- **Own-track carry cannot replace identity.** With STICKY,
+  `LAMP_CONVERSATION_CARRIES_OWN_TRACK` remains inert. With STICKY off it also
+  requires the sight lookup to name a face for that person; a detector ID
+  alone cannot restore a removed name (#9112). The eyes keep an unavailable
+  print only on the same uninterrupted near track, strictly before four
+  seconds from the last full match; absence, a different selected ID or a
+  usable below-threshold print clears it. Camera close/reopen clears it too.
+  See [the eyes' current rules](eyes.md#held-through-a-miss-lamp_face_full_cropon-3126).
+
 
 **T9, a carried line is journalled,** only with `LAMP_CARRIED_JOURNAL=on`
 (off unless set, on in the product unit by the owner's call on #7933, 20 Nov
@@ -5602,10 +5602,11 @@ nothing changes.
 One session person per conversation. It changes one thing:
 
 - **A passer-by doesn't take their line.** While the session person's own
-  face is in view through a line (in at least one of the eyes' looks, an id
-  the eyes say follows it counting as theirs, `face_followed_between`:
-  matched, or the face the eyes follow as them under `LAMP_FACE_STICKY`),
-  another face in view doesn't narrow the line to the room. It is read, kept
+  face is in view through a line (in at least one of the eyes' looks),
+  another face in view doesn't narrow the line to the room. The eyes no
+  longer publish position-only predecessor links (#9112);
+  `face_followed_between` retains compatibility with old messages but a
+  new track needs its own full match. The line is read, kept
   and journalled as theirs, as the one-face rule with reads does
   (`ScopeLease::read_by_one_face`), and no other voice recorded in the
   conversation narrows it afterwards.
@@ -5615,8 +5616,8 @@ One session person per conversation. It changes one thing:
 
 Everything else is as before: who a line is admitted for (the face cache,
 the 30 s hold only while no face is in view, the eyes' held name, another
-enrolled person taken on their takeover looks); a misread on their followed
-face stays theirs; forgets, corrections, rules and yeses need their mouth
+enrolled person named by a fresh full match); a removed name cannot be
+reconstructed from a visible track. Forgets, corrections, rules and yeses need their mouth
 seen saying the line, or the single-item yes (#5627), as on a one-face line;
 the private read-backs' "owner alone in view" never counts a session as
 alone.
@@ -5634,8 +5635,9 @@ alone.
 | A line not admitted for them with a face in view: gone past today's hold, or another person taken | the line's admitted scope |
 | 2 min past the lamp's last answer in it | `memory_scope::NO_FACE_QUIET`, from `Engine::memory_answered` |
 
-No number of its own: the 3 looks, the 4 s freshness, the 30 s hold and the
-eyes' takeover are the ones above. The journal says, with the request and no
+No timing of its own: admission uses the face cache and the separate bounded
+no-face policy above. The eyes' old delayed-takeover path no longer supplies
+an identity (#9112). The journal says, with the request and no
 name: `memory session: began for a known person`, `began for the room (a face
 not known in view)`, `theirs: another face in view, none not theirs seen
 speaking it`, `the room's: a face not theirs seen speaking it; later lines

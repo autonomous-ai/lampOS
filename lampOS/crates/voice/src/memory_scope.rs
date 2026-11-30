@@ -3475,12 +3475,19 @@ mod tests {
             Some(a.clone())
         );
         assert_eq!(whose(&quiet, until + Duration::from_secs(6)), None);
-        // A face in view (someone else, unknown): nothing held.
-        let other = FaceCache::holding(Some(Gap::no_face()));
-        let until = seen(&other, "Ann", Some(1));
-        talked_with(&other, "Ann", until);
-        lost(&other, Some(1));
-        assert_eq!(whose(&other, until + Duration::from_secs(1)), None);
+        // A visible unknown face or unavailable eyes: neither is the
+        // fresh empty view required for this separate hold (#9112).
+        for faces_in_view in [Some(1), None] {
+            let other = FaceCache::holding(Some(Gap::no_face()));
+            let until = seen(&other, "Ann", Some(1));
+            talked_with(&other, "Ann", until);
+            lost(&other, faces_in_view);
+            assert_eq!(
+                whose(&other, until + Duration::from_secs(1)),
+                None,
+                "{faces_in_view:?}"
+            );
+        }
         // (c) Another known face: theirs at once.
         let b = crate::remember::person_id("Bea");
         let switched = FaceCache::holding(Some(Gap::no_face()));

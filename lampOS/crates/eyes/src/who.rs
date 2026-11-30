@@ -120,26 +120,19 @@ pub fn clear_unsure(known: &Path) {
 /// id on the line after the name ([`lamp_msgs::known::known_text`]);
 /// without it, the name alone, as before.
 pub fn keep_known(path: &Path, name: Option<&str>, id: Option<&str>, face: Option<&str>) {
-    let beside = known_face_of(path);
     let Some(name) = name else {
-        let _ = std::fs::remove_file(&beside);
         let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(known_face_of(path));
         // A let-go: whatever was unsure is decided, after the remove.
         clear_unsure(path);
         clear_held(path);
         return;
     };
-    // The name first, then the face (the reviewer on #2008). The voice reads
-    // face, name, face; between the two writes it can only see the new name
-    // beside the old face, which matches nobody and narrows a line to the
-    // room. The other order could pair the old name with the new face and
-    // keep a newcomer's line as the one before's.
-    replace_line(path, &lamp_msgs::known::known_text(name, id));
-    match face {
-        Some(face) => replace_line(&beside, face),
-        None => {
-            let _ = std::fs::remove_file(&beside);
-        }
+    if publish_known(path, &lamp_msgs::known::known_text(name, id), face, || {}).is_err() {
+        // Do not leave a partial association after a failed sidecar/write.
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(known_face_of(path));
+        eprintln!("lamp-eyes: current identity could not be published");
     }
     // A match or a print's keep: whatever was unsure is decided, after the
     // write (the Reviewer-lead's P2 on #5743).
@@ -149,17 +142,67 @@ pub fn keep_known(path: &Path, name: Option<&str>, id: Option<&str>, face: Optio
     clear_held(path);
 }
 
+/// Name absence fences the two files: invalidate the old name, change the
+/// face, then publish the new name last. A face/name/face reader can see the
+/// old complete pair, no name, or the new complete pair; never a new name
+/// paired with an unchanged old face. `changed` exercises reader interleavings.
+fn publish_known(
+    path: &Path,
+    text: &str,
+    face: Option<&str>,
+    mut changed: impl FnMut(),
+) -> std::io::Result<()> {
+    fn remove(path: &Path) -> std::io::Result<()> {
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
+    }
+    let beside = known_face_of(path);
+    let same_face = match (face, std::fs::read_to_string(&beside)) {
+        (Some(face), Ok(kept)) => kept == format!("{face}\n"),
+        (None, Err(error)) => error.kind() == std::io::ErrorKind::NotFound,
+        _ => false,
+    };
+    if same_face && std::fs::read_to_string(path).is_ok_and(|kept| kept == format!("{text}\n")) {
+        // The identical association needs no absence fence. Avoid transient
+        // unknown reads on every successful recognition of the same person.
+        // Readers pin the sidecar inode to reject A/f1 -> B/f2 -> A/f1.
+        // Preserve that revision when only the freshness changes.
+        if face.is_some() {
+            std::fs::File::options()
+                .write(true)
+                .open(&beside)?
+                .set_modified(std::time::SystemTime::now())?;
+            changed();
+        }
+        std::fs::File::options()
+            .write(true)
+            .open(path)?
+            .set_modified(std::time::SystemTime::now())?;
+        changed();
+        return Ok(());
+    }
+    remove(path)?;
+    changed();
+    remove(&beside)?;
+    changed();
+    if let Some(face) = face {
+        try_replace_line(&beside, face)?;
+        changed();
+    }
+    try_replace_line(path, text)?;
+    changed();
+    Ok(())
+}
+
 /// [`keep_known`] for a name kept by a hold (`LAMP_FACE_STICKY`): the held
 /// mark first ([`mark_held`]), then the write, the mark left in place.
 pub fn keep_known_held(path: &Path, name: &str, id: Option<&str>, face: Option<&str>) {
     mark_held(path);
-    let beside = known_face_of(path);
-    replace_line(path, &lamp_msgs::known::known_text(name, id));
-    match face {
-        Some(face) => replace_line(&beside, face),
-        None => {
-            let _ = std::fs::remove_file(&beside);
-        }
+    if publish_known(path, &lamp_msgs::known::known_text(name, id), face, || {}).is_err() {
+        keep_known(path, None, None, None);
+        eprintln!("lamp-eyes: held identity could not be published");
     }
     clear_unsure(path);
 }
@@ -219,20 +262,26 @@ pub fn keep_tellable(path: &Path, names: &[String]) {
 }
 
 fn replace_line(path: &Path, line: &str) {
+    let _ = try_replace_line(path, line);
+}
+
+fn try_replace_line(path: &Path, line: &str) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".new");
-    let written = std::fs::OpenOptions::new()
+    let result = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .mode(0o600)
         .open(&temporary)
-        .and_then(|mut file| writeln!(file, "{line}"));
-    if written.is_ok() {
-        let _ = std::fs::rename(&temporary, path);
+        .and_then(|mut file| writeln!(file, "{line}"))
+        .and_then(|()| std::fs::rename(&temporary, path));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temporary);
     }
+    result
 }
 /// How quickly a remembered person's familiarity fades (#1670): it halves
 /// in fourteen days without them.
@@ -2068,44 +2117,48 @@ pub const NOBODY_FOR_US: u64 = 1_500_000;
 /// file and its face is twice it ([`lamp_msgs::known::FRESH`]).
 pub const RECOGNISE_EVERY: Duration = lamp_msgs::known::RECOGNISE_EVERY;
 
-/// Off unless `LAMP_FACE_FULL_CROP=on` on lamp-eyes: faces are recognised
-/// and remembered from the frame at its own size ([`align_full`]), and the
-/// known person is held through a short miss ([`Held`]).
+/// Maximum capture-to-publication age for an ordinary recognition result.
+pub const MATCH_FRESH_FOR: Duration = Duration::from_secs(3);
+
+/// Stamp recognition with capture time, never with the end of decoding or
+/// inference. Missing, future or stale driver timestamps cannot grant a name.
+pub fn match_time(frame_us: u64, now_us: u64, now: Instant) -> Option<Instant> {
+    if frame_us == 0 {
+        return None;
+    }
+    let age = Duration::from_micros(now_us.checked_sub(frame_us)?);
+    if age >= MATCH_FRESH_FOR {
+        return None;
+    }
+    now.checked_sub(age)
+}
+
+/// Full-resolution enrollment/recognition crops. A bounded unavailable-print
+/// hold requires continuous near-track visibility; loss always revokes (#9112).
 pub const FULL_CROP_ENVIRONMENT: &str = "LAMP_FACE_FULL_CROP";
 
 pub fn full_crop_on() -> bool {
     std::env::var(FULL_CROP_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_KNOWN_HOLD=on` on lamp-eyes: the known person is held
-/// through a short miss ([`Held`]) without [`FULL_CROP_ENVIRONMENT`]'s
-/// crop (#4493).
+/// Enable the bounded unavailable-print hold without requiring a full crop.
+/// A missing face or an actual print below the full bar clears it (#9112).
 pub const KNOWN_HOLD_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_HOLD";
 
 pub fn known_hold_on() -> bool {
     std::env::var(KNOWN_HOLD_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_KNOWN_UNSURE=on` on lamp-eyes, and only with the
-/// hold on: a check with no print, within [`KNOWN_HOLD`], keeps the one
-/// known whatever face is near, but unsure ([`Unprinted::Unsure`]) unless
-/// their passing id has stayed in every look and no gap has come since a
-/// print read them; the voice ties no line to an unsure hold until a print
-/// decides (#5738).
+/// Legacy setting accepted for compatibility; no unsure identity hold is
+/// admitted after #9112.
 pub const KNOWN_UNSURE_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_UNSURE";
 
 pub fn known_unsure_on() -> bool {
     std::env::var(KNOWN_UNSURE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_KNOWN_ON_ID=on` on lamp-eyes, and only with the
-/// hold on: within [`KNOWN_HOLD`], a print of the near face that matched
-/// nobody and is under [`HOLD_LIKENESS`] still keeps the one known while it
-/// is on their passing id, unbroken in every look since the match
-/// ([`Held::looked`], [`Held::printed`]), as a check with no print on that
-/// id does ([`Held::keeps_unprinted`]). A seated person's print from the
-/// working picture scored 0.71 then 0.12 within seconds (#7331, lamp-74ff,
-/// 16 Nov), and each low one let go of a face never out of view (#7424).
+/// Legacy setting accepted for compatibility; an ID alone cannot override
+/// a print below the full enrolled match threshold (#9112).
 pub const KNOWN_ON_ID_ENVIRONMENT: &str = "LAMP_FACE_KNOWN_ON_ID";
 
 pub fn known_on_id_on() -> bool {
@@ -2122,38 +2175,16 @@ pub fn refound_on() -> bool {
     std::env::var(REFOUND_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_STICKY=on` on lamp-eyes (and the hold on): the
-/// sticky identity plan's eyes part (`docs/face-recognition-sticky-identity-plan.md`,
-/// T3, T4, T7), as the plan's owner set it on #7933 (20 Nov, 01:55,
-/// overruling the 19 Nov 20:00, 21:14 and 22:14 rulings). Once someone is
-/// matched, the name is hard to lose: missed prints, no face, a turned head
-/// and unknown prints on the held face's own or followed passing id never
-/// drop it. Only a new id, or nobody near for [`STICKY_HOLD`] (the voice's
-/// `GONE_AFTER`, 30 s), clears it; each look of their face on that id
-/// renews the hold ([`Held::seen_theirs`]). Another enrolled person takes
-/// the name only on two looks ([`Takeover`], [`sticky_look`]); someone
-/// matched in the last [`REMATCH_WITHIN`] is matched again at
-/// [`REMATCH_LIKENESS`] when nobody else scores higher ([`Recent`]). While
-/// the name is held and not matched, the held mark is written beside the
-/// known file ([`known_held_of`]): the voice reads and keeps such a name as
-/// theirs, but never for a forget, a correction, a rule, a yes, or the
-/// owner present or alone.
+/// Mark a continuously visible, bounded unprinted hold as held. This no
+/// longer enables missing-face holds, lower rematches or delayed takeover.
 pub const STICKY_ENVIRONMENT: &str = "LAMP_FACE_STICKY";
 
 pub fn sticky_on() -> bool {
     std::env::var(STICKY_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// Off unless `LAMP_FACE_FOLLOW_NEAR_NEW_ID=on` on lamp-eyes (and
-/// [`STICKY_ENVIRONMENT`] on): a new passing id whose box centre is within
-/// [`JUMP_SHARE`] of the held face's last box width from it, the only near
-/// face, while the sitter check says the sitter is not standing up, becomes
-/// the followed id ([`Held::follow_near`]). Row 5 on lamp-06c1 (20 Nov):
-/// the detector lost a covered face for 0.2 to 3 s at a time and each return
-/// was a new id, and T3's "a new id clears" let the held name go (legs E and
-/// H). On in the product by the owner's call on #7933 (20 Nov). With
-/// [`SESSION_PERSON_ENVIRONMENT`] on, it follows only within [`FOLLOW_GAP`]
-/// of the held face's last sighting.
+/// Legacy setting accepted for compatibility. Proximity cannot transfer
+/// identity to a new passing ID (#9112).
 pub const FOLLOW_NEAR_NEW_ID_ENVIRONMENT: &str = "LAMP_FACE_FOLLOW_NEAR_NEW_ID";
 
 pub fn follow_near_new_id_on() -> bool {
@@ -2163,67 +2194,40 @@ pub fn follow_near_new_id_on() -> bool {
         == Some("on")
 }
 
-/// Off unless `LAMP_SESSION_PERSON=on` on lamp-eyes (the voice reads the
-/// same switch for its session person): a new near id follows the held face
-/// ([`Held::follow_near`]) only within [`FOLLOW_GAP`] of its last sighting,
-/// so a new face sitting down in the held person's place later is not taken
-/// for them (the memory owner's choice "B with 5s", 23 Nov). Off, any gap
-/// within the sticky hold follows, as before.
+/// The voice also reads this setting for its session-person policy. In the
+/// eyes, no session setting enables positional identity transfer (#9112).
 pub const SESSION_PERSON_ENVIRONMENT: &str = "LAMP_SESSION_PERSON";
 
 pub fn session_person_on() -> bool {
     std::env::var(SESSION_PERSON_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// With [`SESSION_PERSON_ENVIRONMENT`], the longest gap since the last look
-/// that saw the held face ([`Held::saw_near_at`], or its last recognition,
-/// [`Held::seen_theirs`], if later) over which a new
-/// near id still follows it ([`Held::follow_near`]). Row 5 on lamp-06c1
-/// (20 Nov): the detector lost a covered face for 0.2 to 3 s at a time; 5 s
-/// is that and a margin (the memory owner's choice "B with 5s", 23 Nov).
+/// Historical follow-gap fixture bound. No gap now grants identity.
 pub const FOLLOW_GAP: Duration = Duration::from_secs(5);
 
-/// Off unless `LAMP_FACE_TAKEOVER_SCORE=on` on lamp-eyes (and
-/// [`STICKY_ENVIRONMENT`] on): another enrolled person's look on the held
-/// face counts toward T4's two only when the near face's detector score is
-/// at least [`TAKEOVER_SCORE`] ([`takeover_uncounted`]). Row 5 on lamp-06c1
-/// (20 Nov): a covered face scored 0.60 to 0.81 and matched another enrolled
-/// person at 0.34 to 0.50; a real swap (leg F) scored 0.85 to 0.89. A new
-/// cap, off in the product until the owner rules on it.
+/// Legacy setting accepted for compatibility; detector score cannot retain
+/// the old name against a new full enrolled match (#9112).
 pub const TAKEOVER_SCORE_ENVIRONMENT: &str = "LAMP_FACE_TAKEOVER_SCORE";
 
 pub fn takeover_score_on() -> bool {
     std::env::var(TAKEOVER_SCORE_ENVIRONMENT).ok().as_deref() == Some("on")
 }
 
-/// With [`TAKEOVER_SCORE_ENVIRONMENT`], the detector score a takeover look
-/// needs: `still::PERSON_SCORE` (0.8, "scored this high, is a person's"),
-/// reused as a cap. The margin is thin: one covered print in row 5 scored
-/// 0.81.
+/// Historical takeover-score fixture bound; not used for runtime identity.
 pub const TAKEOVER_SCORE: f32 = crate::still::PERSON_SCORE;
 
-/// With [`STICKY_ENVIRONMENT`], how long a held name lasts with nobody near
-/// since their face was last seen on its id (a match, or a look of it,
-/// printed or not, [`Held::seen_theirs`]). The voice's
-/// `known_faces::GONE_AFTER`, 30 s: the plan's T3.
+/// Historical absence-hold fixture bound. Runtime holds never survive loss.
 pub const STICKY_HOLD: Duration = Duration::from_secs(30);
 
-/// With [`STICKY_ENVIRONMENT`], another enrolled person's print on the held
-/// face keeps the one held; a second within this long, each over
-/// [`SAME_PERSON`] and over the held person's likeness, takes the name
-/// ([`Takeover`], the plan's T4).
+/// Historical two-look helper bound; runtime matches are taken as found.
 pub const TAKEOVER_WITHIN: Duration = Duration::from_secs(4);
 
-/// With [`STICKY_ENVIRONMENT`], someone matched within this long is matched
-/// again at [`REMATCH_LIKENESS`] ([`Recent`], the plan's T7).
+/// Recency helper expiry; runtime no longer uses the recent-name cache.
 pub const REMATCH_WITHIN: Duration = Duration::from_secs(10 * 60);
 
-/// With [`STICKY_ENVIRONMENT`], the bar a print must reach to match again
-/// someone matched within [`REMATCH_WITHIN`], when no other enrolled person
-/// scores higher: [`HOLD_LIKENESS`] (0.30), under [`SAME_PERSON`] (0.363).
-/// The plan's T7 test: 0.32 after a recent match counts. Provisional: T0's
-/// recognition lines (best and second-best likeness) are to tune it.
-pub const REMATCH_LIKENESS: f32 = HOLD_LIKENESS;
+/// A recent match never lowers the full enrolled threshold (#9112).
+/// Retained for the public helper and historical regression fixtures.
+pub const REMATCH_LIKENESS: f32 = SAME_PERSON;
 
 /// Whether the known person is held through a short miss: with either
 /// switch on.
@@ -2231,20 +2235,11 @@ pub fn hold_on(full_crop: bool, known_hold: bool) -> bool {
     full_crop || known_hold
 }
 
-/// With the hold on ([`FULL_CROP_ENVIRONMENT`] or [`KNOWN_HOLD_ENVIRONMENT`]),
-/// a known person stays known through
-/// checks that find nobody for this long after they last matched: one
-/// missed check (they come every [`RECOGNISE_EVERY`]) keeps them, a second
-/// lets them go. On lamp-4ace the same face scored either side of
-/// [`SAME_PERSON`] look to look, and each miss took their name away.
+/// Maximum time since a full enrolled match for a continuous same-ID
+/// unavailable-print hold. Neither a missing face nor a weak print qualifies.
 pub const KNOWN_HOLD: Duration = Duration::from_secs(4);
 
-/// Within the hold, a printed near face that matched nobody keeps the held
-/// name only if it is at least this alike to that person's own prints. The
-/// reviewers on #3285: the same person's flicker sat at 0.34 to 0.36 against
-/// [`SAME_PERSON`] (0.363), and a stranger scores lower; 0.30 keeps that
-/// flicker with some room and lets anyone further off go. To be tuned from
-/// the journal's score line.
+/// Historical lower-bar fixture value, no longer an identity admission bar.
 pub const HOLD_LIKENESS: f32 = 0.30;
 
 /// When the known person last matched, to hold them through a short miss.
@@ -2253,59 +2248,21 @@ pub const HOLD_LIKENESS: f32 = 0.30;
 pub struct Held {
     on: bool,
     matched_at: Option<Instant>,
-    /// The near face's passing id at that match, while speaking is judged.
+    /// The selected near track at its full enrolled match; never a wildcard.
     matched_id: Option<String>,
-    /// A new passing id that follows the matched one carries the hold
-    /// ([`Held::follow`]): with `LAMP_FACE_KNOWN_HOLD=on` and
-    /// `LAMP_FACE_REFOUND=on` only (#4885).
-    follows: bool,
-    /// The new passing id this check found following the match's, until a
-    /// print of it passes [`HOLD_LIKENESS`] ([`Held::carry`]).
+    /// Retained compatibility state; no follow method can populate it.
     pending: Option<String>,
-    /// Whether the match's passing id has been in every look since the
-    /// match or its carry, but for up to [`UNBROKEN_MISSES`] looks in a row
-    /// that found no face ([`Held::looked`]): only then does a check with an
-    /// unprinted near face keep them ([`Held::keeps_unprinted`]; one with
-    /// nobody near needs only [`KNOWN_HOLD`]). A longer gap, as when
-    /// they get up and someone sits into their place and inherits the id
-    /// from the box overlap, or a look with a face but not their id, ends it
-    /// (the Reviewer-lead's HOLD on #5546), until a print reads their face
-    /// again ([`Held::printed`]).
+    /// Every completed look still contains the selected matched track.
     unbroken: bool,
-    /// Looks in a row without the match's id, none of them with a near face.
     missed: u8,
-    /// Whether a look since the last check lacked the match's id: the next
-    /// print must then read the same face ([`Held::printed`]).
     gapped: bool,
-    /// The eyes' own print of the held face: from the check that matched
-    /// them ([`Held::matched_print`]) or a later one [`Held::printed`] read
-    /// as theirs, never from a print only [`HOLD_LIKENESS`] alike, so a face
-    /// held once on that bar never becomes the reference (the
-    /// Reviewer-lead's P2 on #5546). In memory only, gone with
-    /// [`Held::let_go`].
+    /// Diagnostic live reference only; never a source of identity admission.
     last_print: Option<Vec<f32>>,
-    /// `LAMP_FACE_KNOWN_UNSURE=on` ([`Held::unsure_holds`]).
-    unsure_on: bool,
-    /// `LAMP_FACE_KNOWN_ON_ID=on` ([`Held::holds_on_id`]).
-    on_id: bool,
-    /// Held unsure since a check with no print ([`Unprinted::Unsure`]),
-    /// until a print decides: a match, a held print, or a let-go.
     unsure: bool,
-    /// `LAMP_FACE_STICKY=on` ([`Held::sticky`]).
     sticky: bool,
-    /// When a print last read the held face as theirs: the last match. With
-    /// [`Held::sticky`], [`STICKY_HOLD`] is counted from it.
+    /// Diagnostic sightings do not extend matched_at's admission deadline.
     kept_at: Option<Instant>,
-    /// `LAMP_FACE_FOLLOW_NEAR_NEW_ID=on` ([`Held::follows_near`]).
-    near_follow: bool,
-    /// [`Held::follows_within_gap`]: a follow only within [`FOLLOW_GAP`].
-    follow_gap: bool,
-    /// The held face's last box on its own or followed id: its centre across
-    /// and its width, in pixels ([`Held::saw_near`]). In memory only, gone
-    /// with [`Held::let_go`].
     held_box: Option<(f32, f32)>,
-    /// When a look last saw the held face on its own or followed id
-    /// ([`Held::saw_near_at`]): [`FOLLOW_GAP`] counts from it.
     box_seen_at: Option<Instant>,
 }
 
@@ -2321,13 +2278,8 @@ pub enum Unprinted {
     LetGo,
 }
 
-/// The looks in a row that may find no face at all while [`Held::unbroken`]
-/// lasts: a detector's flicker. On lamp-52e6 (#5546) the known person's
-/// face was found in 93% of looks, one look in about 14 missing it, and each
-/// such miss ended the hold, so it never covered a recognition miss. Two
-/// looks (0.2 s at a look every 0.1 s) is under the 5 looks (0.5 s) of
-/// nobody before someone sits into the known place in
-/// `swap_into_known_place`, which still ends it.
+/// Historical detector-flicker fixture count. The first missing look now
+/// revokes identity; this value cannot extend a hold.
 pub const UNBROKEN_MISSES: u8 = 2;
 
 impl Held {
@@ -2336,52 +2288,39 @@ impl Held {
             on,
             matched_at: None,
             matched_id: None,
-            follows: false,
             pending: None,
             unbroken: false,
             missed: 0,
             gapped: false,
             last_print: None,
-            unsure_on: false,
             unsure: false,
-            on_id: false,
             sticky: false,
             kept_at: None,
-            near_follow: false,
-            follow_gap: false,
             held_box: None,
             box_seen_at: None,
         }
     }
 
-    /// With `on` (`LAMP_FACE_FOLLOW_NEAR_NEW_ID`) and [`Held::sticky`], a
-    /// new id near the held face's last box may follow it
-    /// ([`Held::follow_near`]).
-    pub fn follows_near(mut self, on: bool) -> Self {
-        self.near_follow = on;
+    /// Compatibility no-op: proximity cannot transfer identity.
+    pub fn follows_near(self, _on: bool) -> Self {
         self
     }
 
-    /// With `on` (`LAMP_SESSION_PERSON`), [`Held::follow_near`] follows a new
-    /// id only within [`FOLLOW_GAP`] of the held face's last sighting.
-    pub fn follows_within_gap(mut self, on: bool) -> Self {
-        self.follow_gap = on;
+    /// Compatibility no-op: a short gap cannot transfer identity.
+    pub fn follows_within_gap(self, _on: bool) -> Self {
         self
     }
 
-    /// A look's near face, on passing id `id`, its box centre across `x` and
-    /// width `width` in pixels: on the held face's own or followed id, kept
-    /// as the held face's last box ([`Held::follow_near`]).
+    /// Remember the current matched track box for diagnostics only. It never
+    /// authorizes a new track or extends the full-match deadline.
     pub fn saw_near(&mut self, id: Option<&str>, x: f32, width: f32) {
         if self.holding() && id.is_some() && self.on_held_face(id) {
             self.held_box = Some((x, width));
         }
     }
 
-    /// [`Held::saw_near`] by a look at `now` (every `LOOK_EVERY`, 250 ms):
-    /// a look that saw the held face on its own or followed id is also when
-    /// [`FOLLOW_GAP`] counts from (El's P2 on #8401: a recognition check,
-    /// every 2 s, is too seldom to count a 5 s gap from).
+    /// As [`Held::saw_near`], with a diagnostic timestamp. A recent box sighting
+    /// never bridges a lost face.
     pub fn saw_near_at(&mut self, now: Instant, id: Option<&str>, x: f32, width: f32) {
         if self.holding() && id.is_some() && self.on_held_face(id) {
             self.held_box = Some((x, width));
@@ -2389,57 +2328,21 @@ impl Held {
         }
     }
 
-    /// When the held face was last seen: the later of its last recognition
-    /// ([`Held::seen_theirs`]) and the last look that saw it
-    /// ([`Held::saw_near_at`]).
-    fn last_seen(&self) -> Option<Instant> {
-        match (self.kept_at, self.box_seen_at) {
-            (Some(kept), Some(look)) => Some(kept.max(look)),
-            (kept, look) => kept.or(look),
-        }
-    }
-
-    /// With [`Held::follows_near`] and [`Held::sticky`], within the sticky
-    /// hold: the near face `near` (its passing id, box centre across and
-    /// width), the only near face (`near_faces` one), is a new id whose
-    /// centre is within [`JUMP_SHARE`] of the held face's last box width
-    /// from that box's centre, and the sitter check says the sitter is not
-    /// standing up (`not_standing_up`, `activity::Judge::not_standing_up`):
-    /// it becomes the followed id, so T3 does not let go on it. A detector
-    /// that loses a covered face and finds it again in the same place gives
-    /// it a new id each time (row 5 on lamp-06c1, 20 Nov). Whether it follows.
+    /// Always false: sitting position and stillness cannot establish identity.
     pub fn follow_near(
         &mut self,
-        now: Instant,
-        near: Option<(&str, f32, f32)>,
-        near_faces: usize,
-        not_standing_up: bool,
+        _now: Instant,
+        _near: Option<(&str, f32, f32)>,
+        _near_faces: usize,
+        _not_standing_up: bool,
     ) -> bool {
-        let Some((id, x, _)) = near else {
-            return false;
-        };
-        let follows = self.near_follow
-            && self.is_sticky()
-            && self.keeps_face(now)
-            && near_faces == 1
-            && not_standing_up
-            && !self.on_held_face(Some(id))
-            && (!self.follow_gap
-                || self
-                    .last_seen()
-                    .is_some_and(|at| now.saturating_duration_since(at) <= FOLLOW_GAP))
-            && self.held_box.is_some_and(|(held_x, held_width)| {
-                (x - held_x).abs() <= JUMP_SHARE * held_width.max(1.0)
-            });
-        if follows {
-            self.pending = Some(id.to_owned());
-        }
-        follows
+        // A position and a short gap cannot prove who arrived (#9112).
+        self.pending = None;
+        false
     }
 
-    /// With `on` (`LAMP_FACE_STICKY`), the name holds through any print or
-    /// none on the held face's own or followed id, and through nobody near
-    /// up to [`STICKY_HOLD`] ([`Held::keeps_print`], [`Held::keeps_unprinted`]).
+    /// Whether bounded unprinted holds are marked held for downstream readers.
+    /// This cannot change admission, loss revocation or the four-second deadline.
     pub fn sticky(mut self, on: bool) -> Self {
         self.sticky = on;
         self
@@ -2450,49 +2353,32 @@ impl Held {
         self.on && self.sticky
     }
 
-    /// With [`Held::sticky`], whether their face was seen on its id within
-    /// [`STICKY_HOLD`] ([`Held::seen_theirs`]); without it, [`Held::keeps`].
+    /// The same bounded interval as [`Held::keeps`], irrespective of sticky.
     pub fn keeps_face(&self, now: Instant) -> bool {
-        if !self.is_sticky() {
-            return self.keeps(now);
-        }
-        self.kept_at
-            .is_some_and(|at| now.saturating_duration_since(at) < STICKY_HOLD)
+        self.keeps(now)
     }
 
-    /// With [`Held::sticky`], their face was seen at `now` on its own or
-    /// followed id (a print kept them, or a check with no print found it
-    /// there): [`STICKY_HOLD`] counts from here. Off, nothing.
+    /// Record a diagnostic last sighting; never extend the full-match deadline.
     pub fn seen_theirs(&mut self, now: Instant) {
         if self.is_sticky() && self.holding() {
             self.kept_at = Some(now);
         }
     }
 
-    /// With [`Held::sticky`], whether the near face's passing id `id` is the
-    /// held face's: the match's id, or the new id that follows it
-    /// ([`Held::follow`]). With no id at the match, any face is (the eyes
-    /// can't tell it from a new one). The plan's T3: only a new id clears.
+    /// Only the exact, present ID at the full match. No ID is never a wildcard.
     pub fn on_held_face(&self, id: Option<&str>) -> bool {
-        match self.matched_id.as_deref() {
-            None => true,
-            Some(matched) => id == Some(matched) || (id.is_some() && id == self.pending.as_deref()),
-        }
+        self.matched_id
+            .as_deref()
+            .is_some_and(|matched| id == Some(matched))
     }
 
-    /// With `on` (`LAMP_FACE_KNOWN_ON_ID`), a print under [`HOLD_LIKENESS`]
-    /// on the match's unbroken passing id keeps the hold
-    /// ([`Held::keeps_print`], #7424).
-    pub fn holds_on_id(mut self, on: bool) -> Self {
-        self.on_id = on;
+    /// Compatibility no-op: a weak print cannot qualify solely by its ID.
+    pub fn holds_on_id(self, _on: bool) -> Self {
         self
     }
 
-    /// With `on` (`LAMP_FACE_KNOWN_UNSURE`), a check with no print holds
-    /// unsure where it would let go or hold with nobody near
-    /// ([`Held::unprinted`]).
-    pub fn unsure_holds(mut self, on: bool) -> Self {
-        self.unsure_on = on;
+    /// Compatibility no-op: an unknown face cannot inherit an unsure name.
+    pub fn unsure_holds(self, _on: bool) -> Self {
         self
     }
 
@@ -2506,65 +2392,56 @@ impl Held {
         self.unsure = false;
     }
 
-    /// A check with no print, `near` whether a near face was seen and `id`
-    /// its passing id. Off, [`Held::keeps_unprinted`]'s rule: sure or let
-    /// go. On, within [`KNOWN_HOLD`]: sure only while that rule's near
-    /// face holds (their id unbroken) and nothing has been unsure since the
-    /// last print; nobody near, or any other near face, holds unsure, so a
-    /// near face of theirs after a gap is not let go before a print reads
-    /// it, and no line is theirs on the hold alone (#5738).
+    /// Keep only an uninterrupted near track within the full-match deadline.
+    /// An absent, new, or unidentified track is let go.
     pub fn unprinted(&mut self, now: Instant, near: bool, id: Option<&str>) -> Unprinted {
-        if !self.unsure_on {
-            return if self.keeps_unprinted(now, near, id) {
-                Unprinted::Sure
-            } else {
-                Unprinted::LetGo
-            };
+        if self.keeps_unprinted(now, near, id) {
+            Unprinted::Sure
+        } else {
+            Unprinted::LetGo
         }
-        if !self.keeps(now) && (!self.is_sticky() || !self.keeps_unprinted(now, near, id)) {
-            return Unprinted::LetGo;
-        }
-        if !self.unsure && near && self.keeps_unprinted(now, near, id) {
-            return Unprinted::Sure;
-        }
-        self.unsure = true;
-        Unprinted::Unsure
     }
 
-    /// With `follows` (`bus_out::follows_from_environment`), a followed id
-    /// carries the hold ([`Held::follow`]).
-    pub fn following(mut self, follows: bool) -> Self {
-        self.follows = follows;
+    /// A failed print is judged when it completes, with a still-fresh frame
+    /// from the current camera grant. Attempt pacing cannot extend this hold.
+    pub fn unprinted_from_frame(
+        &mut self,
+        now: Instant,
+        captured: Instant,
+        permitted: bool,
+        near: bool,
+        id: Option<&str>,
+    ) -> Unprinted {
+        if permitted
+            && now
+                .checked_duration_since(captured)
+                .is_some_and(|age| age < MATCH_FRESH_FOR)
+        {
+            self.unprinted(now, near, id)
+        } else {
+            Unprinted::LetGo
+        }
+    }
+
+    /// Compatibility no-op: tracker predecessor links do not prove identity.
+    pub fn following(self, _follows: bool) -> Self {
         self
     }
 
-    /// The near face `near` is a new passing id that follows `followed`, the
-    /// id the held match had (`bus_out::Ids::followed`): within the hold, and
-    /// with `near_faces` one, `near` may carry the hold, but only through a
-    /// print of it: [`Held::keeps_print`] then takes it as the match's id at
-    /// [`HOLD_LIKENESS`], and [`Held::carry`] makes it so. Unprinted, it is
-    /// another id ([`Held::keeps_unprinted`] lets go), so the one known's name
-    /// never goes on an id no print has shown is theirs (the Reviewer-lead's
-    /// P2 on #4917). Two near faces never follow (#4885). Whether it follows.
+    /// Always false: a new track requires its own full enrolled match.
     pub fn follow(
         &mut self,
-        now: Instant,
-        near: Option<&str>,
-        followed: Option<&str>,
-        near_faces: usize,
+        _now: Instant,
+        _near: Option<&str>,
+        _followed: Option<&str>,
+        _near_faces: usize,
     ) -> bool {
-        let follows = self.follows
-            && self.keeps_face(now)
-            && near_faces == 1
-            && followed.is_some()
-            && self.matched_id.as_deref() == followed;
-        self.pending = near.filter(|_| follows).map(str::to_owned);
-        self.pending.is_some()
+        // Tracker predecessor links never grant a person's identity.
+        self.pending = None;
+        false
     }
 
-    /// A held check whose print of `id` passed: if `id` is the followed id
-    /// ([`Held::follow`]), it becomes the match's id, and the known face is
-    /// to be rewritten to it. Whether it did.
+    /// No pending identity can be carried to another track after #9112.
     pub fn carry(&mut self, id: Option<&str>) -> bool {
         let carried = id.is_some() && self.pending.as_deref() == id;
         if carried {
@@ -2579,16 +2456,14 @@ impl Held {
         self.on
     }
 
-    /// A check matched someone, whose near face had this passing id and was
-    /// printed `print`: the reference a gap's return is read against
-    /// ([`Held::printed`]).
+    /// Record a fresh full enrolled match. The live print is cleared on loss
+    /// and is never used to reacquire identity.
     pub fn matched_print(&mut self, now: Instant, id: Option<String>, print: &[f32]) {
         self.matched(now, id);
         self.last_print = Some(print.to_vec());
     }
 
-    /// A check matched someone, whose near face had this passing id, with
-    /// no print to keep as the reference.
+    /// Record a fresh full enrolled match, with no live print reference.
     pub fn matched(&mut self, now: Instant, id: Option<String>) {
         self.last_print = None;
         self.matched_at = Some(now);
@@ -2601,149 +2476,43 @@ impl Held {
         self.unsure = false;
     }
 
-    /// One look: whether each passing id is in it (`in_view`), and whether
-    /// it found any near face (`anyone`, [`NEAR_ENOUGH`] tall: a far or
-    /// flicker face is no one, #5546). A look without the match's id ends
-    /// [`Held::unbroken`] if it found a near face, or if it is past
-    /// [`UNBROKEN_MISSES`] looks in a row that found none; either way a
-    /// printed check must then read their face ([`Held::printed`]), while an
-    /// unprinted one keeps them only within that face-less bound.
-    pub fn looked(&mut self, in_view: impl FnOnce(&str) -> bool, anyone: bool) {
-        // With no passing id at the match there is nothing to miss.
-        let Some(matched) = self.matched_id.as_deref() else {
-            return;
-        };
-        if in_view(matched) {
-            self.missed = 0;
-            return;
-        }
-        self.gapped = true;
-        self.missed = self.missed.saturating_add(1);
-        if anyone || self.missed > UNBROKEN_MISSES {
-            self.unbroken = false;
+    /// Revoke on the first completed look missing the matched near track.
+    /// This runs before recognition scheduling, with every switch setting.
+    pub fn looked(&mut self, in_view: impl FnOnce(&str) -> bool, _anyone: bool) {
+        if !self.matched_id.as_deref().is_some_and(in_view) {
+            self.let_go();
         }
     }
 
-    /// A check printed the near face (`print`, passing id `id`), before it
-    /// is judged. After a look without the match's id ([`Held::looked`]),
-    /// the face alone decides, never its box or id: at least [`SAME_PERSON`]
-    /// to the print read at the last check (the eyes' own print of the held
-    /// face, not the kept ones, which their face scores under at times), it
-    /// is them, on their id again or on a new one, which the next held print
-    /// carries ([`Held::carry`]); under it, someone else, let go at this
-    /// check. With no print, the gap stays as [`Held::looked`] left it
-    /// (#5546). A print read as theirs becomes the reference. After a gap,
-    /// the likeness to the reference (`None` with none) and whether it was
-    /// read as the same face, for the journal; else `None`.
-    pub fn printed(&mut self, print: &[f32], id: Option<&str>) -> Option<(Option<f32>, bool)> {
-        if !self.gapped {
-            return None;
-        }
-        self.gapped = false;
-        let alike = self.last_print.as_deref().map(|last| likeness(last, print));
-        let same = alike.is_some_and(|alike| alike >= SAME_PERSON);
-        match (same, self.matched_id.as_deref()) {
-            (true, Some(matched)) if id == Some(matched) => {
-                self.unbroken = true;
-                self.missed = 0;
-            }
-            (true, Some(_)) => self.pending = id.map(str::to_owned),
-            (true, None) => {}
-            // With `LAMP_FACE_STICKY`, an unknown print on the held face's
-            // own or followed id never drops them (the plan's T3): only a new
-            // id does.
-            (false, _) if self.is_sticky() => {}
-            (false, _) => {
-                self.unbroken = false;
-                self.pending = None;
-            }
-        }
-        if same {
-            self.last_print = Some(print.to_vec());
-        }
-        Some((alike, same))
+    /// Compatibility no-op: matching the previous live print cannot reacquire
+    /// a name. Only [`People::who`] against enrolled prints may grant one.
+    pub fn printed(&mut self, _print: &[f32], _id: Option<&str>) -> Option<(Option<f32>, bool)> {
+        // Only People::who against enrolled prints may reacquire a name.
+        // A match to the previous live print is not that evidence.
+        None
     }
 
-    /// Whether a check that found nobody keeps the one known: only within
-    /// [`KNOWN_HOLD`] of their last match.
-    ///
-    /// With [`Held::sticky`], counted from the last print read as theirs (the
-    /// last match).
+    /// Whether the bounded interval since the full match is still available.
+    /// The caller must additionally verify the current uninterrupted near ID.
     pub fn keeps(&self, now: Instant) -> bool {
-        let since = if self.sticky {
-            self.kept_at
-        } else {
-            self.matched_at
-        };
-        self.on && since.is_some_and(|at| now.saturating_duration_since(at) < KNOWN_HOLD)
-    }
-
-    /// Whether a check that printed a near face matching nobody keeps the
-    /// one known: within the hold, only while that face is still at least
-    /// [`HOLD_LIKENESS`] to the held person's prints (`likeness`, `None` if
-    /// they are no longer kept) and, when the match had a passing id, has
-    /// the same one while it has been in every look since ([`Held::looked`]:
-    /// a close family face sitting into their place after a gap inherits
-    /// it, the Reviewer-lead's HOLD at 180cc84ebb) or a print has read the
-    /// same face since ([`Held::printed`]), or the one that follows
-    /// it ([`Held::follow`]). A stranger sitting down is let go at once.
-    ///
-    /// With [`Held::holds_on_id`], a print under [`HOLD_LIKENESS`] keeps
-    /// them too while it is on the match's own id, unbroken: a poor print
-    /// of a face never out of view, not a stranger, who comes on another id
-    /// or after a gap (#7424). Never a followed id, never a person no longer
-    /// kept.
-    ///
-    /// With [`Held::sticky`], any print on the held face's own or followed
-    /// id keeps them, whatever its likeness, within [`STICKY_HOLD`]: an
-    /// unknown print on the same followed face never drops a known person
-    /// (the plan's T3, the owner's call on #7933, 20 Nov 01:55). A print on
-    /// a new id lets go.
-    pub fn keeps_print(&self, now: Instant, likeness: Option<f32>, id: Option<&str>) -> bool {
-        if self.is_sticky() {
-            return self.keeps_face(now) && self.on_held_face(id);
-        }
-        let on_their_id = self.on_id
-            && self.unbroken
+        self.on
             && self
-                .matched_id
-                .as_deref()
-                .is_some_and(|matched| id == Some(matched));
-        let holds = |likeness: f32| likeness >= HOLD_LIKENESS || on_their_id;
-        self.keeps(now)
-            && likeness.is_some_and(holds)
-            && self.matched_id.as_deref().is_none_or(|matched| {
-                (id == Some(matched) && self.unbroken)
-                    || (id.is_some() && id == self.pending.as_deref())
-            })
+                .matched_at
+                .is_some_and(|at| now.saturating_duration_since(at) < KNOWN_HOLD)
     }
 
-    /// With [`Held::sticky`], within the sticky hold ([`Held::keeps_face`]):
-    /// a print that matched nobody at the real bar (`matched` false: no
-    /// match, no photo's face) on the near face `near` (its passing id and box centre across, in
-    /// pixels), a new id ([`Held::on_held_face`] false) whose centre is more
-    /// than [`JUMP_SHARE`] of the held face's last box width from that box's
-    /// centre ([`Held::saw_near`]), counts as nobody near at the held place:
-    /// the name stays, and the caller renews nothing ([`Held::seen_theirs`]
-    /// is not called, so [`STICKY_HOLD`] still counts from the last sighting
-    /// of the held face), follows nothing and carries nothing. On lamp-06c1
-    /// (row 5, 20 Nov) a covered held face left the detector and a second
-    /// small face far across the frame became the only near one, on a new
-    /// id, and the name let go. A new id within [`JUMP_SHARE`] goes through
-    /// [`Held::follow_near`] or lets go, as before; with no held box, no
-    /// passing id, or sticky off, never. The owner's call on #7933, 20 Nov.
-    pub fn keeps_away(&self, now: Instant, matched: bool, near: Option<(&str, f32)>) -> bool {
-        let Some((id, x)) = near else {
-            return false;
-        };
-        !matched
-            && self.is_sticky()
-            && self.holding()
-            && self.keeps_face(now)
-            && !self.on_held_face(Some(id))
-            && self.held_box.is_some_and(|(held_x, held_width)| {
-                (x - held_x).abs() > JUMP_SHARE * held_width.max(1.0)
-            })
+    /// A full-bar print on the uninterrupted matched ID, within the bound.
+    /// The runtime uses [`People::who`] directly and does not lower the threshold.
+    pub fn keeps_print(&self, now: Instant, likeness: Option<f32>, id: Option<&str>) -> bool {
+        self.keeps(now)
+            && self.unbroken
+            && self.on_held_face(id)
+            && likeness.is_some_and(|likeness| likeness >= SAME_PERSON)
+    }
+
+    /// Always false: an unknown face elsewhere cannot preserve an old identity.
+    pub fn keeps_away(&self, _now: Instant, _matched: bool, _near: Option<(&str, f32)>) -> bool {
+        false
     }
 
     /// The journal line for [`Held::keeps_away`], the near face's box centre
@@ -2759,32 +2528,10 @@ impl Held {
         )
     }
 
-    /// Whether a check with no print keeps the one known: within the hold,
-    /// if no near face was seen (`near`), however long the looks before it
-    /// found no face (a screen blank, #5546 on lamp-52e6), as no name goes
-    /// on anyone; or if the near face seen but not printed (turned, too
-    /// small) has the match's passing id and that id has been in every look
-    /// since ([`Held::looked`]). Another face, one with no id to tell it by,
-    /// or an id that left the view (someone else may have sat into it) lets
-    /// them go at once, as with the hold off.
-    ///
-    /// With [`Held::sticky`], nobody near, or a near face on their own or
-    /// followed id ([`Held::on_held_face`]), with no print, keeps them while
-    /// their face was seen within [`STICKY_HOLD`] ([`Held::keeps_face`]); a
-    /// new id lets go.
+    /// An unavailable print can hold only on the same uninterrupted near ID,
+    /// strictly before the full-match deadline.
     pub fn keeps_unprinted(&self, now: Instant, near: bool, id: Option<&str>) -> bool {
-        if self.is_sticky() {
-            // Nobody near (covered, turned out of the detector's reach): the
-            // name stays, marked held, up to 30 s (the plan's T3).
-            return self.keeps_face(now) && (!near || self.on_held_face(id));
-        }
-        self.keeps(now)
-            && (!near
-                || (self.unbroken
-                    && self
-                        .matched_id
-                        .as_deref()
-                        .is_some_and(|matched| id == Some(matched))))
+        self.keeps(now) && near && self.unbroken && self.on_held_face(id)
     }
 
     /// Let go at once: the camera closed, or the check let them go.
@@ -2937,52 +2684,26 @@ pub fn gap_told(same: bool, held: bool, followed: bool, matched: bool, away: boo
     }
 }
 
-/// With `LAMP_FACE_STICKY` (the plan's T4, the owner's call on #7933, 20 Nov
-/// 01:55, overruling the 22:14 ruling that dropped the held name on the
-/// first look), a check's match `found` (name, likeness) at `now`, on the
-/// near face's passing id `id`, while `held_name` is held. Another enrolled
-/// person on the held face ([`Held::on_held_face`]) takes the name only on
-/// a second look within [`TAKEOVER_WITHIN`], each over the held person's
-/// likeness `held_likeness` (`None`: no longer kept, taken at once); one
-/// stray print keeps the one held. On a new id the held name is cleared by
-/// T3 anyway, so the match is named as found. A look that does not count
-/// (`uncounted`, [`takeover_uncounted`]) keeps the one held and leaves any
-/// first look as it was.
+/// Compatibility entry point: take every fresh full match as found and
+/// clear any pending historical takeover. Never retain the previous sitter.
 #[allow(clippy::too_many_arguments)]
 pub fn sticky_look(
-    held: &Held,
+    _held: &Held,
     takeover: &mut Takeover,
-    now: Instant,
-    held_name: Option<&str>,
-    found: Option<(&str, f32)>,
-    held_likeness: Option<f32>,
-    id: Option<&str>,
-    uncounted: Option<Uncounted>,
+    _now: Instant,
+    _held_name: Option<&str>,
+    _found: Option<(&str, f32)>,
+    _held_likeness: Option<f32>,
+    _id: Option<&str>,
+    _uncounted: Option<Uncounted>,
 ) -> StickyLook {
-    let (Some((found, found_likeness)), Some(held_name)) = (found, held_name) else {
-        return StickyLook::AsFound;
-    };
-    if !held.is_sticky() || !held.keeps_face(now) {
-        return StickyLook::AsFound;
-    }
-    if same_name(found, held_name) || !held.on_held_face(id) {
-        takeover.reset();
-        return StickyLook::AsFound;
-    }
-    if let Some(uncounted) = uncounted {
-        return StickyLook::NotALook(uncounted);
-    }
-    if takeover.look(now, found, found_likeness, held_likeness) {
-        StickyLook::SecondLook
-    } else {
-        StickyLook::KeepsHeld
-    }
+    // A fresh contrary match cannot retain the previous sitter's name.
+    takeover.reset();
+    StickyLook::AsFound
 }
 
-/// With `LAMP_FACE_STICKY`, who was last matched over [`SAME_PERSON`] and
-/// when (the plan's T7): kept in memory only, never written. A print that
-/// matches nobody is matched to them again at [`REMATCH_LIKENESS`] within
-/// [`REMATCH_WITHIN`], when nobody else scores higher ([`Recent::rematch`]).
+/// Historical recency helper, no longer called by the runtime (#9112).
+/// Even this helper requires the full enrolled bar; it cannot lower it.
 #[derive(Debug, Default)]
 pub struct Recent {
     last: Option<(String, Instant)>,
@@ -3100,7 +2821,7 @@ pub fn recognition_told(measures: &RecognitionMeasures) -> String {
 /// Beside the known file (`--known-file`): `-held`, an empty mark the eyes
 /// renew while the one known is kept by a hold and not matched at this
 /// check (`LAMP_FACE_STICKY=on` only). Fresh for as long as the known file
-/// is (3 s), written before the known file is renewed and removed after a
+/// is (4 s), written before the known file is renewed and removed after a
 /// match's write ([`keep_known`]), so a reader never takes a held name for
 /// a fresh match. The voice reads the name with it for memory only: no
 /// forget, correction, rule or yes, and never as the owner present or
@@ -3863,6 +3584,132 @@ mod tests {
     use super::*;
 
     #[test]
+    fn slow_decode_cannot_refresh_an_old_faces_identity_deadline() {
+        let captured = Instant::now();
+        let frame_us = 1_000_000;
+        assert_eq!(match_time(frame_us, frame_us, captured), Some(captured));
+        let processed = captured + Duration::from_secs(3);
+        assert_eq!(match_time(frame_us, frame_us + 3_000_000, processed), None);
+        assert_eq!(match_time(0, frame_us, captured), None);
+        assert_eq!(match_time(frame_us + 1, frame_us, captured), None);
+        // A fresh result delayed by two seconds retains the capture deadline,
+        // including the hold's bound; processing never buys another four seconds.
+        let two_later = captured + Duration::from_secs(2);
+        let stamp = match_time(frame_us, frame_us + 2_000_000, two_later).unwrap();
+        let mut held = Held::new(true);
+        held.matched(stamp, Some("f1".into()));
+        assert!(held.keeps_unprinted(two_later, true, Some("f1")));
+        assert!(!held.keeps_unprinted(captured + KNOWN_HOLD, true, Some("f1")));
+    }
+
+    /// #9112: neither the detector's short gap nor its reuse of a passing
+    /// id is evidence that the next sitter owns the previous person's name.
+    #[test]
+    fn sitter_swap_9112_first_missing_look_revokes_the_name() {
+        let start = Instant::now();
+        for hold_on in [false, true] {
+            for sticky in [false, true] {
+                for next_id in ["f3", "f4"] {
+                    let mut held = Held::new(hold_on)
+                        .sticky(sticky)
+                        .holds_on_id(true)
+                        .unsure_holds(true)
+                        .following(true)
+                        .follows_near(true)
+                        .follows_within_gap(true);
+                    held.matched_print(start, Some("f3".into()), &print(0.3));
+                    held.saw_near_at(start, Some("f3"), 300.0, 90.0);
+                    held.looked(|_| false, false);
+                    assert!(
+                        !held.holding(),
+                        "first missing look: hold={hold_on}, sticky={sticky}"
+                    );
+                    let returned = start + Duration::from_secs(3);
+                    assert!(!held.follow_near(returned, Some((next_id, 305.0, 90.0)), 1, true));
+                    assert!(!held.keeps_print(returned, Some(0.32), Some(next_id)));
+                    assert_eq!(
+                        held.unprinted(returned, true, Some(next_id)),
+                        Unprinted::LetGo
+                    );
+                }
+            }
+        }
+    }
+
+    /// A short look-away forgets the current association, not the enrolled
+    /// person: their own fresh, full-bar match recognizes them on return.
+    #[test]
+    fn sitter_swap_9112_same_person_returns_after_three_seconds_by_own_match() {
+        let mut people = People::open(file("9112-return")).unwrap();
+        people.remember("A", vec![print(0.3)], 1).unwrap();
+        let start = Instant::now();
+        let mut held = Held::new(true).sticky(true).follows_near(true);
+        held.matched_print(start, Some("f3".into()), &print(0.3));
+        held.looked(|_| false, false);
+        assert!(!held.holding());
+        let own_return = at(0.4);
+        let (name, score) = people.who(&own_return).unwrap();
+        assert_eq!(name, "A");
+        assert!(score >= SAME_PERSON);
+        held.matched_print(
+            start + Duration::from_secs(3),
+            Some("f4".into()),
+            &own_return,
+        );
+        assert!(held.holding());
+        assert!(held.on_held_face(Some("f4")));
+        assert!(!held.on_held_face(Some("f3")));
+        assert!(people.who(&print(1.7)).is_none(), "another sitter is not A");
+    }
+
+    #[test]
+    fn sitter_swap_9112_a_recent_match_never_lowers_the_full_bar() {
+        let start = Instant::now();
+        let mut recent = Recent::default();
+        recent.matched("A", start);
+        for after in [Duration::from_secs(3), Duration::from_secs(9 * 60)] {
+            assert!(
+                recent
+                    .rematch(start + after, |_| Some(0.32), Some(0.32))
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn sitter_swap_9112_a_new_face_cannot_borrow_the_old_name() {
+        let start = Instant::now();
+        let mut held = Held::new(true)
+            .sticky(true)
+            .holds_on_id(true)
+            .following(true)
+            .follows_near(true)
+            .follows_within_gap(true);
+        held.matched_print(start, Some("f3".into()), &print(0.3));
+        held.saw_near_at(start, Some("f3"), 300.0, 90.0);
+        let soon = start + Duration::from_secs(1);
+        assert!(!held.follow_near(soon, Some(("f4", 305.0, 90.0)), 1, true));
+        assert!(!held.follow(soon, Some("f4"), Some("f3"), 1));
+        assert!(!held.keeps_print(soon, Some(0.32), Some("f3")));
+        assert!(!held.keeps_unprinted(soon, false, None));
+        assert!(!held.keeps_away(soon, false, Some(("f4", 80.0))));
+        let mut takeover = Takeover::default();
+        assert_eq!(
+            sticky_look(
+                &held,
+                &mut takeover,
+                soon,
+                Some("A"),
+                Some(("B", 0.6)),
+                Some(0.2),
+                Some("f3"),
+                None
+            ),
+            StickyLook::AsFound
+        );
+    }
+
+    #[test]
     fn a_remember_kept_is_recognised_at_the_next_look_and_then_every_two_seconds() {
         let start = Instant::now();
         // The last look while remembering, then the reply.
@@ -4178,143 +4025,148 @@ mod tests {
         assert!(held.keeps(start + 3 * RECOGNISE_EVERY));
     }
 
+    /// #9112: a held print needs the full enrolled bar and the current, unbroken id.
     #[test]
-    fn a_printed_face_keeps_the_held_name_only_if_it_still_looks_like_them() {
+    fn a_printed_face_keeps_only_a_full_match_on_its_current_unbroken_id() {
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
         let mut held = Held::new(true);
         held.matched(start, Some("f3".to_owned()));
-        // (a) No usable print: held.
-        assert!(held.keeps(then));
-        // (b) A stranger's print, far from the held person: let go, no name.
-        assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
-        assert!(!held.keeps_print(then, Some(HOLD_LIKENESS - 0.001), Some("f3")));
-        // The held person no longer kept: let go.
-        assert!(!held.keeps_print(then, None, Some("f3")));
-        // (c) Close to the held person, the same face: held.
-        assert!(held.keeps_print(then, Some(0.35), Some("f3")));
-        assert!(held.keeps_print(then, Some(HOLD_LIKENESS), Some("f3")));
-        // (d) Another passing id, or none where the match had one: let go.
-        assert!(!held.keeps_print(then, Some(0.35), Some("f4")));
-        assert!(!held.keeps_print(then, Some(0.35), None));
-        // (e) Past the hold: let go, however alike.
-        assert!(!held.keeps_print(start + KNOWN_HOLD, Some(0.35), Some("f3")));
-        // A match with no passing id (speaking not judged): likeness alone.
-        held.matched(start, None);
-        assert!(held.keeps_print(then, Some(0.35), Some("f9")));
-        assert!(!held.keeps_print(then, Some(0.12), None));
-    }
-
-    /// #7424: a seated person's print flickers under `HOLD_LIKENESS` (0.12
-    /// after 0.71, lamp-74ff 16 Nov) on their own unbroken passing id. With
-    /// `LAMP_FACE_KNOWN_ON_ID` on, held; off, let go as before. Another id, a
-    /// broken id, a person no longer kept or the hold's end still let go.
-    #[test]
-    fn a_low_print_on_their_unbroken_id_keeps_the_held_name_with_the_switch() {
-        let start = Instant::now();
-        let then = start + RECOGNISE_EVERY;
-        let mut off = Held::new(true);
-        off.matched(start, Some("f3".to_owned()));
-        off.looked(|id| id == "f3", true);
-        assert!(!off.keeps_print(then, Some(0.12), Some("f3")));
-        let mut held = Held::new(true).holds_on_id(true);
-        held.matched(start, Some("f3".to_owned()));
-        // Their face in every look since the match.
-        held.looked(|id| id == "f3", true);
-        assert!(held.keeps_print(then, Some(0.12), Some("f3")));
-        assert!(held.keeps_print(then, Some(0.0), Some("f3")));
-        // Another id, no id, or the person no longer kept: let go.
-        assert!(!held.keeps_print(then, Some(0.12), Some("f4")));
-        assert!(!held.keeps_print(then, Some(0.12), None));
-        assert!(!held.keeps_print(then, None, Some("f3")));
-        // Past the hold from the last real match: let go.
-        assert!(!held.keeps_print(start + KNOWN_HOLD, Some(0.12), Some("f3")));
-        // A look with a near face and not theirs ends it unbroken.
-        held.looked(|_| false, true);
-        assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
-        // A match with no passing id: nothing to hold on, likeness alone.
-        let mut no_id = Held::new(true).holds_on_id(true);
-        no_id.matched(start, None);
-        assert!(!no_id.keeps_print(then, Some(0.12), Some("f3")));
-    }
-
-    /// #7424: after a gap, a print of another face on their id is not read
-    /// as theirs (`Held::printed`), so the switch holds nothing there: the
-    /// gap's rule (the Reviewer-lead's HOLD on #5546) stands.
-    #[test]
-    fn a_low_print_after_a_gap_lets_go_even_with_the_switch() {
-        let start = Instant::now();
-        let then = start + RECOGNISE_EVERY;
-        let mut theirs = vec![0.0; PRINT];
-        theirs[0] = 1.0;
-        let mut other = vec![0.0; PRINT];
-        other[1] = 1.0;
-        let mut held = Held::new(true).holds_on_id(true);
-        held.matched_print(start, Some("f3".to_owned()), &theirs);
-        // Past `UNBROKEN_MISSES` looks with no face.
-        for _ in 0..=UNBROKEN_MISSES {
-            held.looked(|_| false, false);
+        assert!(held.keeps_unprinted(then, true, Some("f3")));
+        for score in [
+            0.12,
+            HOLD_LIKENESS - 0.001,
+            HOLD_LIKENESS,
+            0.35,
+            SAME_PERSON - 0.001,
+        ] {
+            assert!(!held.keeps_print(then, Some(score), Some("f3")), "{score}");
         }
-        assert_eq!(
-            held.printed(&other, Some("f3")).map(|(_, same)| same),
-            Some(false)
+        assert!(
+            !held.keeps_print(then, None, Some("f3")),
+            "forgotten person"
         );
-        assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
-    }
-
-    /// #5738: their face back near after a gap, not printed (turned, too
-    /// small): with `LAMP_FACE_KNOWN_UNSURE` on, held unsure, not let go,
-    /// whatever its id, until a print decides; off, let go as before.
-    #[test]
-    fn a_near_unprinted_face_after_a_gap_holds_unsure_until_a_print() {
-        let start = Instant::now();
-        let then = start + RECOGNISE_EVERY;
-        for id in [Some("f3"), Some("f4"), None] {
-            let mut held = Held::new(true).unsure_holds(true);
-            held.matched(start, Some("f3".to_owned()));
-            // A look with a near face but not theirs: the gap ends unbroken.
-            held.looked(|_| false, true);
-            assert_eq!(held.unprinted(then, true, id), Unprinted::Unsure);
-            assert!(held.unsure());
-            // The bound still lets go.
-            assert_eq!(
-                held.unprinted(start + KNOWN_HOLD, true, id),
-                Unprinted::LetGo
-            );
-            let mut off = Held::new(true);
-            off.matched(start, Some("f3".to_owned()));
-            off.looked(|_| false, true);
-            assert_eq!(off.unprinted(then, true, id), Unprinted::LetGo);
+        for score in [SAME_PERSON, 0.8, 1.0] {
+            assert!(held.keeps_print(then, Some(score), Some("f3")), "{score}");
+            assert!(!held.keeps_print(then, Some(score), Some("f4")));
+            assert!(!held.keeps_print(then, Some(score), None));
+            assert!(!held.keeps_print(start + KNOWN_HOLD, Some(score), Some("f3")));
+        }
+        held.matched(start, None);
+        for id in [None, Some("f3"), Some("f9")] {
+            assert!(!held.on_held_face(id), "no matched id is not a wildcard");
+            assert!(!held.keeps_print(then, Some(1.0), id));
         }
     }
 
-    /// #5738, the first builder's ask: nobody near holds unsure too, and
-    /// their own unbroken id seen after that stays unsure: only a print
-    /// (a match, or a held print) makes it sure, or a let-go ends it.
+    /// #7424/#9112: a poor print on a continuous id is still not a full match.
     #[test]
-    fn nobody_near_holds_unsure_and_only_a_print_makes_it_sure() {
+    fn a_low_print_on_an_unbroken_id_is_rejected_with_either_switch_setting() {
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
-        let mut held = Held::new(true).unsure_holds(true);
-        held.matched(start, Some("f3".to_owned()));
-        // Their id in view, unprinted, with nothing unsure yet: sure.
-        assert_eq!(held.unprinted(then, true, Some("f3")), Unprinted::Sure);
-        assert_eq!(held.unprinted(then, false, None), Unprinted::Unsure);
-        assert_eq!(held.unprinted(then, true, Some("f3")), Unprinted::Unsure);
-        held.printed_theirs();
-        assert!(!held.unsure());
-        assert_eq!(held.unprinted(then, true, Some("f3")), Unprinted::Sure);
-        held.unprinted(then, false, None);
-        held.matched(then, Some("f3".to_owned()));
-        assert!(!held.unsure());
-        held.unprinted(then, false, None);
-        held.let_go();
-        assert!(!held.unsure());
-        // Off: nobody near is a sure hold, as before.
-        let mut off = Held::new(true);
-        off.matched(start, Some("f3".to_owned()));
-        assert_eq!(off.unprinted(then, false, None), Unprinted::Sure);
-        assert!(!off.unsure());
+        for on_id in [false, true] {
+            for sticky in [false, true] {
+                let mut held = Held::new(true).holds_on_id(on_id).sticky(sticky);
+                held.matched(start, Some("f3".to_owned()));
+                held.looked(|id| id == "f3", true);
+                assert!(held.keeps_print(then, Some(SAME_PERSON), Some("f3")));
+                for score in [0.0, 0.12, 0.30, 0.35] {
+                    assert!(
+                        !held.keeps_print(then, Some(score), Some("f3")),
+                        "on_id={on_id}, sticky={sticky}, score={score}"
+                    );
+                }
+                for id in [None, Some("f4")] {
+                    assert!(!held.keeps_print(then, Some(1.0), id));
+                }
+                assert!(!held.keeps_print(then, None, Some("f3")));
+                assert!(!held.keeps_print(start + KNOWN_HOLD, Some(1.0), Some("f3")));
+                held.looked(|_| false, true);
+                assert!(!held.holding());
+                assert!(!held.keeps_print(then, Some(1.0), Some("f3")));
+                held.matched(start, None);
+                assert!(!held.keeps_print(then, Some(1.0), Some("f3")));
+            }
+        }
+    }
+
+    /// #7424/#9112: the first missing look clears the live reference, even with on-id enabled.
+    #[test]
+    fn a_print_after_a_gap_cannot_reacquire_from_the_last_live_print() {
+        let start = Instant::now();
+        let then = start + RECOGNISE_EVERY;
+        let theirs = repair_print(0);
+        let other = repair_print(1);
+        for missed in [1, UNBROKEN_MISSES, UNBROKEN_MISSES + 1] {
+            let mut held = Held::new(true).holds_on_id(true);
+            held.matched_print(start, Some("f3".to_owned()), &theirs);
+            for _ in 0..missed {
+                held.looked(|_| false, false);
+                assert!(!held.holding());
+                assert!(held.last_print.is_none());
+            }
+            for returned in [&other, &theirs] {
+                assert_eq!(held.printed(returned, Some("f3")), None);
+                assert!(!held.keeps_print(then, Some(0.12), Some("f3")));
+                assert!(!held.keeps_print(then, Some(1.0), Some("f3")));
+                assert!(!held.holding(), "a live-print comparison cannot reacquire");
+            }
+        }
+    }
+
+    /// #5738/#9112: neither a reused id nor an unsure switch names an unprinted return.
+    #[test]
+    fn a_near_unprinted_face_after_a_gap_lets_go_with_unsure_on_or_off() {
+        let start = Instant::now();
+        let then = start + RECOGNISE_EVERY;
+        for unsure in [false, true] {
+            for id in [Some("f3"), Some("f4"), None] {
+                let mut held = Held::new(true).unsure_holds(unsure);
+                held.matched(start, Some("f3".to_owned()));
+                held.looked(|_| false, true);
+                assert!(!held.holding());
+                assert_eq!(held.unprinted(then, true, id), Unprinted::LetGo);
+                assert!(!held.unsure());
+                assert_eq!(
+                    held.unprinted(start + KNOWN_HOLD, true, id),
+                    Unprinted::LetGo
+                );
+                held.printed_theirs();
+                assert!(
+                    !held.holding(),
+                    "clearing an unsure mark is not recognition"
+                );
+            }
+        }
+    }
+
+    /// #5738/#9112: an absent face has no sure or unsure identity; a fresh match may restore it.
+    #[test]
+    fn nobody_near_lets_go_and_only_a_fresh_enrolled_match_restores_the_name() {
+        let start = Instant::now();
+        let then = start + RECOGNISE_EVERY;
+        let path = file("absent-fresh-match");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Ann", vec![repair_print(0)], 1).unwrap();
+        for unsure in [false, true] {
+            let mut held = Held::new(true).unsure_holds(unsure);
+            held.matched_print(start, Some("f3".into()), &repair_print(0));
+            assert_eq!(held.unprinted(then, true, Some("f3")), Unprinted::Sure);
+            assert_eq!(held.unprinted(then, false, None), Unprinted::LetGo);
+            held.looked(|_| false, false);
+            assert!(!held.holding());
+            held.printed_theirs();
+            assert_eq!(held.unprinted(then, true, Some("f3")), Unprinted::LetGo);
+            assert!(!held.unsure());
+            let returned = print_alike(0, 0.5);
+            assert_eq!(people.who(&returned).unwrap().0, "Ann");
+            held.matched_print(then, Some("f3".into()), &returned);
+            assert_eq!(held.unprinted(then, true, Some("f3")), Unprinted::Sure);
+            held.let_go();
+            assert!(!held.holding());
+            assert!(!held.unsure());
+        }
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     /// #5738: an unsure hold with a near face asks every `REFOUND_RETRY`,
@@ -4335,231 +4187,218 @@ mod tests {
         assert!(!recognise_due_unsure(Some(start), false, true, soon));
     }
 
+    /// #9112: no print can retain a name briefly only on the same continuously visible id.
     #[test]
-    fn an_unprinted_near_face_keeps_the_held_name_only_with_the_same_id() {
+    fn an_unprinted_near_face_keeps_only_the_continuous_exact_id_before_four_seconds() {
         let start = Instant::now();
-        let then = start + RECOGNISE_EVERY;
         let mut held = Held::new(true);
         held.matched(start, Some("f3".to_owned()));
-        // A near face seen but not printed, another passing id: no name.
-        assert!(!held.keeps_unprinted(then, true, Some("f4")));
-        assert!(!held.keeps_unprinted(then, true, None));
-        // The same passing id: held.
-        assert!(held.keeps_unprinted(then, true, Some("f3")));
-        // No near face: held until the bound.
-        assert!(held.keeps_unprinted(then, false, None));
-        assert!(!held.keeps_unprinted(start + KNOWN_HOLD, false, None));
+        for after in [RECOGNISE_EVERY, KNOWN_HOLD - Duration::from_millis(1)] {
+            held.looked(|id| id == "f3", true);
+            assert!(held.keeps_unprinted(start + after, true, Some("f3")));
+            for id in [None, Some("f4")] {
+                assert!(!held.keeps_unprinted(start + after, true, id));
+            }
+            for id in [None, Some("f3")] {
+                assert!(!held.keeps_unprinted(start + after, false, id));
+            }
+        }
         assert!(!held.keeps_unprinted(start + KNOWN_HOLD, true, Some("f3")));
-        // A match with no passing id: an unprinted near face lets go, a
-        // check with nobody near keeps them within the bound.
+        held.looked(|_| false, false);
+        held.looked(|id| id == "f3", true);
+        assert!(!held.keeps_unprinted(start + RECOGNISE_EVERY, true, Some("f3")));
         held.matched(start, None);
-        assert!(!held.keeps_unprinted(then, true, None));
-        assert!(held.keeps_unprinted(then, false, None));
+        for near in [false, true] {
+            for id in [None, Some("f3")] {
+                assert!(!held.keeps_unprinted(start + RECOGNISE_EVERY, near, id));
+            }
+        }
+        held.looked(|_| true, true);
+        assert!(
+            !held.holding(),
+            "a match with no id clears at the next look"
+        );
     }
 
-    /// #4885: with both switches, a near face on a new passing id that
-    /// follows the held match's carries the hold at 0.32 likeness and lets
-    /// go at 0.25; without them, or with two near faces, a new id lets go.
+    /// #4885/#9112: predecessor links do not grant identity, with one or several near faces.
     #[test]
-    fn a_followed_id_carries_the_hold_only_while_it_still_looks_like_them() {
+    fn a_tracker_predecessor_never_transfers_identity_to_a_new_id() {
         let start = Instant::now();
-        let then = start + RECOGNISE_EVERY;
-        let mut held = Held::new(true).following(true);
-        held.matched(start, Some("f3".to_owned()));
-        // Two near faces never follow, nor an id that follows another.
-        assert!(!held.follow(then, Some("f4"), Some("f3"), 2));
-        assert!(!held.follow(then, Some("f4"), Some("f2"), 1));
-        assert!(!held.follow(then, Some("f4"), None, 1));
-        assert!(!held.keeps_print(then, Some(0.32), Some("f4")));
-        assert!(held.follow(then, Some("f4"), Some("f3"), 1));
-        assert!(held.keeps_print(then, Some(0.32), Some("f4")));
-        assert!(!held.keeps_print(then, Some(0.25), Some("f4")));
-        // Carried by that print: the new id is theirs, the old no longer.
-        assert!(!held.carry(Some("f5")));
-        assert!(held.carry(Some("f4")));
-        assert!(held.keeps_unprinted(then, true, Some("f4")));
-        assert!(!held.keeps_print(then, Some(0.32), Some("f3")));
-        // Past the hold, nothing follows.
-        let mut late = Held::new(true).following(true);
-        late.matched(start, Some("f3".to_owned()));
-        assert!(!late.follow(start + KNOWN_HOLD, Some("f4"), Some("f3"), 1));
-        // Without the switches, a followed id lets go as any new id does.
-        for mut off in [Held::new(true), Held::new(false).following(true)] {
-            off.matched(start, Some("f3".to_owned()));
-            assert!(!off.follow(then, Some("f4"), Some("f3"), 1));
-            assert!(!off.keeps_print(then, Some(0.32), Some("f4")));
+        for on in [false, true] {
+            for follows in [false, true] {
+                for after in [RECOGNISE_EVERY, KNOWN_HOLD] {
+                    for (near, previous, count) in [
+                        (Some("f4"), Some("f3"), 1),
+                        (Some("f4"), Some("f3"), 2),
+                        (Some("f4"), Some("f2"), 1),
+                        (Some("f4"), None, 1),
+                        (None, Some("f3"), 1),
+                    ] {
+                        let mut held = Held::new(on).following(follows);
+                        held.matched(start, Some("f3".to_owned()));
+                        let now = start + after;
+                        assert!(!held.follow(now, near, previous, count));
+                        for score in [0.25, 0.32, SAME_PERSON, 1.0] {
+                            assert!(!held.keeps_print(now, Some(score), near));
+                        }
+                        assert!(!held.carry(near));
+                        assert!(!held.carry(Some("f5")));
+                        assert!(!held.keeps_unprinted(now, true, near));
+                        assert!(
+                            held.on_held_face(Some("f3")),
+                            "the link changed no association"
+                        );
+                    }
+                }
+            }
         }
     }
 
-    /// #4885, the Reviewer-lead's P2 on #4917: a followed id carries the hold
-    /// only once a print of it passes the hold's bar. Followed but not
-    /// printed (turned, too small), it is another id, and the one known goes,
-    /// as before the followed id: their name is never kept on it unprinted.
+    /// #4917/#9112: a new id cannot carry the name; its own full enrolled match can acquire it.
     #[test]
-    fn a_followed_id_carries_the_hold_only_once_its_print_passes() {
+    fn a_new_id_needs_its_own_enrolled_match_before_it_can_be_held() {
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
+        let path = file("new-id-enrolled-match");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Ann", vec![repair_print(0)], 1).unwrap();
         let mut held = Held::new(true).following(true);
-        held.matched(start, Some("f3".to_owned()));
-        held.follow(then, Some("f4"), Some("f3"), 1);
+        held.matched_print(start, Some("f3".into()), &repair_print(0));
+        held.looked(|id| id == "f4", true);
+        assert!(!held.follow(then, Some("f4"), Some("f3"), 1));
         assert!(!held.keeps_unprinted(then, true, Some("f4")));
-        // Nor is it carried by a print of nothing.
         assert!(!held.carry(None));
-        assert!(!held.keeps_unprinted(then, true, Some("f4")));
-        let mut printed = Held::new(true).following(true);
-        printed.matched(start, Some("f3".to_owned()));
-        printed.follow(then, Some("f4"), Some("f3"), 1);
-        assert!(printed.keeps_print(then, Some(0.32), Some("f4")));
-        assert!(printed.carry(Some("f4")));
-        assert!(printed.keeps_unprinted(then, true, Some("f4")));
+        assert!(!held.carry(Some("f4")));
+        let weak = print_alike(0, 0.32);
+        assert!(people.who(&weak).is_none());
+        assert_eq!(held.printed(&weak, Some("f4")), None);
+        assert!(!held.holding());
+        let returned = print_alike(0, 0.5);
+        assert_eq!(people.who(&returned).unwrap().0, "Ann");
+        held.matched_print(then, Some("f4".into()), &returned);
+        assert!(held.keeps_unprinted(then, true, Some("f4")));
+        assert!(!held.on_held_face(Some("f3")));
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
-    /// LAMP_FACE_REFOUND on in the product beside the known hold: a followed
-    /// id always comes after a look with a near face but not the match's id,
-    /// so main.rs's order (`looked`, `follow`, `printed`, `keeps_print`,
-    /// `carry`) has the gap's print decide first (#5546). Someone else on
-    /// the followed id, 0.32 to the held person's kept prints but under
-    /// `SAME_PERSON` to the eyes' own print of them, is let go; the same
-    /// face carries.
+    /// #5546/#9112: even an identical last-live print cannot bridge a lost identity.
     #[test]
-    fn a_followed_id_after_its_gap_carries_only_a_print_read_as_theirs() {
-        let print = |own: f32| -> Vec<f32> {
-            let rest = (1.0 - own * own).sqrt();
-            (0..PRINT)
-                .map(|n| match n {
-                    0 => own,
-                    1 => rest,
-                    _ => 0.0,
-                })
-                .collect()
-        };
+    fn a_followed_id_after_a_gap_cannot_use_similarity_to_the_live_reference() {
         let start = Instant::now();
         let then = start + Duration::from_millis(500);
-        for (own, carries) in [(0.20, false), (0.30, false), (0.50, true)] {
+        let path = file("followed-live-reference");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Ann", vec![repair_print(0)], 1).unwrap();
+        for own in [0.20, 0.30, 0.50, 1.0] {
             let mut held = Held::new(true).following(true);
-            held.matched_print(start, Some("f3".to_owned()), &print(1.0));
-            // A look: their id gone, a near face on a new id beside it.
+            held.matched_print(start, Some("f3".to_owned()), &repair_print(0));
             held.looked(|id| id == "f4", true);
-            assert!(held.follow(then, Some("f4"), Some("f3"), 1));
-            held.printed(&print(own), Some("f4"));
-            assert_eq!(
-                held.keeps_print(then, Some(0.32), Some("f4")),
-                carries,
-                "own print {own}"
-            );
-            assert_eq!(held.carry(Some("f4")), carries, "own print {own}");
+            let returned = print_alike(0, own);
+            assert!(!held.follow(then, Some("f4"), Some("f3"), 1));
+            assert_eq!(held.printed(&returned, Some("f4")), None);
+            assert!(!held.keeps_print(then, Some(0.32), Some("f4")));
+            assert!(!held.carry(Some("f4")));
+            assert!(!held.holding());
+            // Only a separate comparison against enrollment can restore a name.
+            if let Some((name, score)) = people.who(&returned) {
+                assert_eq!(name, "Ann");
+                assert!(score >= SAME_PERSON);
+                held.matched_print(then, Some("f4".into()), &returned);
+            }
+            assert_eq!(held.holding(), own >= SAME_PERSON, "enrolled cosine {own}");
         }
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
-    /// The Reviewer-lead's HOLD on #5546: looks every 0.1 s, the known
-    /// person's box, nobody for `away_ms` before 1.0 s, then someone else's
-    /// box over their last one (overlap above 0.2 within 1.5 s, so it
-    /// inherits their passing id), never printed (turned, too small); with
-    /// `away_ms` 0 it is the known person's own box going on. They match at
-    /// the check at 0 s; checks follow every 2 s, as main.rs's unprinted
-    /// branch takes them. Whether the known name is still out at 2.5 s and
-    /// 3.5 s. With `print` the checks after 0 s print the near face at
-    /// `(kept, own)`: `kept` its likeness to the known person's kept prints,
-    /// matching nobody, and `own` its likeness to the print read at the 0 s
-    /// match, as main.rs's printed branch takes them (a held print carries
-    /// a new id, [`Held::carry`]). The face after the gap is at `back_at`:
-    /// `OTHER_BOX` (inherits their id), `THEIR_BOX`, or `MOVED_BOX` (a new
-    /// id, by no overlap with their last box).
+    /// Replay the historical 100 ms detector fixtures with both current tracker
+    /// ids and deliberately reused lost ids. `kept` is the enrolled likeness;
+    /// `own` is the last-live likeness. No fresh enrolled match is supplied.
     fn swap_into_known_place(
         on: bool,
         away_ms: u64,
         back_at: [f32; 4],
         print: Option<(f32, f32)>,
     ) -> (bool, bool) {
-        let back = |own: f32| -> Vec<f32> {
-            let rest = (1.0 - own * own).sqrt();
-            (0..PRINT)
-                .map(|n| match n {
-                    0 => own,
-                    1 => rest,
-                    _ => 0.0,
-                })
-                .collect()
-        };
-        let at_match = back(1.0);
-        let start = Instant::now();
-        let mut ids = crate::bus_out::Ids::default();
-        let mut held = Held::new(on);
-        let mut named = false;
-        let mut at = Vec::new();
-        for ms in (0..=3500u64).step_by(100) {
-            let boxes: &[[f32; 4]] = match ms {
-                ms if ms < 1000 - away_ms => &[THEIR_BOX],
-                ms if ms < 1000 => &[],
-                _ => &[back_at],
-            };
-            let look: Vec<String> = ids
-                .of(boxes, ms * 1000)
-                .iter()
-                .map(|id| format!("f{id}"))
-                .collect();
-            let id = look.first().cloned();
-            held.looked(
-                |matched| look.iter().any(|seen| seen == matched),
-                !look.is_empty(),
-            );
-            if ms == 1000 {
-                let new_id = back_at == MOVED_BOX;
-                assert_eq!(
-                    id.as_deref(),
-                    Some(if new_id { "f2" } else { "f1" }),
-                    "a box over theirs has their id, one off it a new one"
-                );
-            }
-            if ms % RECOGNISE_EVERY.as_millis() as u64 == 0 {
-                let now = start + Duration::from_millis(ms);
-                if ms == 0 {
-                    held.matched_print(now, id.clone(), &at_match);
-                    named = true;
-                } else if !(named
-                    && match print {
-                        Some((kept, own)) => {
-                            held.printed(&back(own), id.as_deref());
-                            let keeps = held.keeps_print(now, Some(kept), id.as_deref());
-                            if keeps {
-                                held.carry(id.as_deref());
-                            }
-                            keeps
-                        }
-                        None => held.keeps_unprinted(now, id.is_some(), id.as_deref()),
-                    })
-                {
-                    held.let_go();
+        let run = |reuse_lost_id| {
+            let start = Instant::now();
+            let mut ids = crate::bus_out::Ids::default();
+            let mut held = Held::new(on);
+            let mut named = false;
+            let mut at = Vec::new();
+            for ms in (0..=3500u64).step_by(100) {
+                let boxes: &[[f32; 4]] = match ms {
+                    ms if ms < 1000 - away_ms => &[THEIR_BOX],
+                    ms if ms < 1000 => &[],
+                    _ => &[back_at],
+                };
+                let tracked = ids.of(boxes, ms * 1000).first().map(|id| format!("f{id}"));
+                if ms == 1000 {
+                    let new_id = away_ms > 0 || back_at == MOVED_BOX;
+                    assert_eq!(
+                        tracked.as_deref(),
+                        Some(if new_id { "f2" } else { "f1" }),
+                        "the current tracker retires an id on its first missing look"
+                    );
+                }
+                let id = if reuse_lost_id && away_ms > 0 && ms >= 1000 && back_at != MOVED_BOX {
+                    // Adversarial input: identity must stay cleared even if a
+                    // caller supplies the retired id for an overlapping box.
+                    Some("f1".to_owned())
+                } else {
+                    tracked
+                };
+                held.looked(|matched| id.as_deref() == Some(matched), id.is_some());
+                if named && !held.holding() {
                     named = false;
                 }
+                if id.is_none() {
+                    assert!(!named, "the first missing look clears the replay's name");
+                }
+                if ms % RECOGNISE_EVERY.as_millis() as u64 == 0 {
+                    let now = start + Duration::from_millis(ms);
+                    if ms == 0 {
+                        held.matched_print(now, id.clone(), &repair_print(0));
+                        named = true;
+                    } else if !(named
+                        && match print {
+                            Some((kept, own)) => {
+                                assert_eq!(held.printed(&print_alike(0, own), id.as_deref()), None);
+                                held.keeps_print(now, Some(kept), id.as_deref())
+                            }
+                            None => held.keeps_unprinted(now, id.is_some(), id.as_deref()),
+                        })
+                    {
+                        held.let_go();
+                        named = false;
+                    }
+                }
+                if ms == 2500 || ms == 3500 {
+                    at.push(named);
+                }
             }
-            if ms == 2500 || ms == 3500 {
-                at.push(named);
-            }
-        }
-        (at[0], at[1])
+            (at[0], at[1])
+        };
+        let tracked = run(false);
+        assert_eq!(run(true), tracked, "a retired id cannot restore identity");
+        tracked
     }
 
     /// The known person's box in `swap_into_known_place`.
     const THEIR_BOX: [f32; 4] = [0.40, 0.30, 0.60, 0.60];
-    /// A box over theirs, overlap above 0.2: it inherits their passing id.
+    /// An overlapping box: continuous looks keep its id; a gap retires it.
     const OTHER_BOX: [f32; 4] = [0.45, 0.32, 0.65, 0.62];
     /// A box off theirs, no overlap: a new passing id.
     const MOVED_BOX: [f32; 4] = [0.62, 0.30, 0.82, 0.60];
 
+    /// #5546/#9112: an unprinted sitter in an overlapping box never inherits the name.
     #[test]
-    fn swap_into_known_place_lets_go_at_the_base_time_with_the_hold_on() {
-        // Off: the 2 s check lets go, so nobody is named at 2.5 s or 3.5 s.
-        assert_eq!(
-            swap_into_known_place(false, 500, OTHER_BOX, None),
-            (false, false)
-        );
-        // On: the same. Before the fix the one who sat down kept the name
-        // to the 4 s check, named at both.
-        assert_eq!(
-            swap_into_known_place(true, 500, OTHER_BOX, None),
-            (false, false)
-        );
+    fn swap_into_known_place_lets_go_on_the_first_missing_look_with_hold_on_or_off() {
+        for on in [false, true] {
+            assert_eq!(
+                swap_into_known_place(on, 500, OTHER_BOX, None),
+                (false, false)
+            );
+        }
     }
 
     /// The hold's purpose kept: the known person stays in place unprinted
@@ -4576,13 +4415,9 @@ mod tests {
         );
     }
 
-    /// The Reviewer-lead's HOLD at 180cc84ebb: the one who sits into the
-    /// known person's place after a gap prints 0.35 alike to them (a close
-    /// family face), above `HOLD_LIKENESS` and under `SAME_PERSON`, and 0.30
-    /// to the print read at their match. The id inherited across a gap no
-    /// longer keeps the name: let go at the 2 s check, as with the hold off.
+    /// #5546/#9112: a related face below the full enrolled bar cannot inherit a reused id.
     #[test]
-    fn printed_swap_into_known_place_lets_go_at_the_base_time_with_the_hold_on() {
+    fn a_printed_swap_after_a_gap_cannot_borrow_the_previous_name() {
         for on in [false, true] {
             assert_eq!(
                 swap_into_known_place(on, 500, OTHER_BOX, Some((0.35, 0.30))),
@@ -4591,63 +4426,49 @@ mod tests {
         }
     }
 
-    /// The known person themself, printed at 0.35 (their flicker under
-    /// `SAME_PERSON`), staying in place with no gap: still held.
+    /// #9112: a 0.80 last-live likeness cannot compensate for a 0.35 enrolled likeness.
     #[test]
-    fn printed_known_one_stays_through_a_missed_check() {
+    fn a_subthreshold_print_on_a_continuous_id_does_not_keep_the_name() {
+        for on in [false, true] {
+            assert_eq!(
+                swap_into_known_place(on, 0, OTHER_BOX, Some((0.35, 0.80))),
+                (false, false)
+            );
+        }
+        // A continuous, unprinted face still has the bounded hold.
         assert_eq!(
-            swap_into_known_place(true, 0, OTHER_BOX, Some((0.35, 0.80))),
+            swap_into_known_place(true, 0, OTHER_BOX, None),
             (true, true)
-        );
-        assert_eq!(
-            swap_into_known_place(false, 0, OTHER_BOX, Some((0.35, 0.80))),
-            (false, false)
         );
     }
 
-    /// #5546 on lamp-52e6: one to five looks with no box, then the known
-    /// person's own face back at their box, printed at 0.35 to their kept
-    /// prints and at `SAME_PERSON` or more to the print read at their match:
-    /// the face is read as theirs again, so the hold goes on.
+    /// #5546/#9112: one to five missed looks revoke identity despite a similar live print.
     #[test]
-    fn same_face_back_after_missed_looks_keeps_the_hold_with_the_hold_on() {
-        for away_ms in [100, 200, 300, 500] {
-            for own in [SAME_PERSON, 0.80] {
-                assert_eq!(
-                    swap_into_known_place(true, away_ms, THEIR_BOX, Some((0.35, own))),
-                    (true, true),
-                    "{away_ms} ms away, {own} to their own print"
-                );
-                assert_eq!(
-                    swap_into_known_place(false, away_ms, THEIR_BOX, Some((0.35, own))),
-                    (false, false)
-                );
+    fn a_return_after_missed_looks_needs_more_than_a_live_reference_match() {
+        for on in [false, true] {
+            for away_ms in [100, 200, 300, 500] {
+                for own in [SAME_PERSON, 0.80, 1.0] {
+                    assert_eq!(
+                        swap_into_known_place(on, away_ms, THEIR_BOX, Some((0.35, own))),
+                        (false, false),
+                        "hold={on}, {away_ms} ms away, {own} to the live reference"
+                    );
+                }
             }
         }
     }
 
-    /// The known person's own box on a new passing id (no overlap with
-    /// their last box), with or without a gap: printed as theirs, the hold
-    /// goes on and moves to the new id; printed as someone else's, or not
-    /// printed, it lets go at the base time.
+    /// #5546/#9112: moving to a new id needs a fresh enrolled match, with or without a gap.
     #[test]
-    fn same_face_on_a_new_id_keeps_the_hold_with_the_hold_on() {
+    fn a_new_id_cannot_use_a_live_reference_match_even_without_a_blank_look() {
         for away_ms in [0, 200, 500] {
-            assert_eq!(
-                swap_into_known_place(true, away_ms, MOVED_BOX, Some((0.35, 0.80))),
-                (true, true),
-                "{away_ms} ms away"
-            );
-            assert_eq!(
-                swap_into_known_place(true, away_ms, MOVED_BOX, Some((0.35, 0.30))),
-                (false, false),
-                "{away_ms} ms away, someone else"
-            );
-            assert_eq!(
-                swap_into_known_place(true, away_ms, MOVED_BOX, None),
-                (false, false),
-                "{away_ms} ms away, unprinted"
-            );
+            for print in [Some((0.35, 0.80)), Some((0.35, 0.30)), None] {
+                assert_eq!(
+                    swap_into_known_place(true, away_ms, MOVED_BOX, print),
+                    (false, false),
+                    "{away_ms} ms away, print={print:?}"
+                );
+            }
         }
     }
 
@@ -4668,116 +4489,115 @@ mod tests {
         }
     }
 
-    /// Up to `UNBROKEN_MISSES` looks with no face, then their box back with
-    /// their id, never printed: a detector's flicker, held. One look more
-    /// and the face is unreadable, so it lets go at the base time.
+    /// #5546/#9112: the former two-look flicker allowance no longer grants identity.
     #[test]
-    fn face_less_looks_within_the_bound_keep_the_hold_unprinted() {
-        let bound = u64::from(UNBROKEN_MISSES) * 100;
-        for away_ms in [100, bound] {
-            assert_eq!(
-                swap_into_known_place(true, away_ms, THEIR_BOX, None),
-                (true, true),
-                "{away_ms} ms away"
-            );
-        }
-        for away_ms in [bound + 100, 500] {
+    fn even_one_face_less_look_revokes_an_unprinted_hold() {
+        let old_bound = u64::from(UNBROKEN_MISSES) * 100;
+        for away_ms in [100, old_bound, old_bound + 100, 500] {
             assert_eq!(
                 swap_into_known_place(true, away_ms, THEIR_BOX, None),
                 (false, false),
                 "{away_ms} ms away"
             );
         }
+        assert_eq!(
+            swap_into_known_place(true, 0, THEIR_BOX, None),
+            (true, true)
+        );
     }
 
-    /// Lamp-52e6 on #5546: the known person stays in place, their box found
-    /// in about 13 looks of every 14 (one look in 14 finds no face, then
-    /// their box again, with the same passing id by the box overlap). Looks
-    /// every 0.1 s, matched at 0 s, unprinted (turned) checks every 2 s.
-    /// Whether they are still named at the 2 s check and at 3.9 s.
+    /// Replay one missing look in fourteen at 100 ms intervals, using both
+    /// current tracker ids and adversarial reuse of the original id after loss.
     fn known_with_flicker(on: bool) -> (bool, bool) {
-        let start = Instant::now();
-        let mut ids = crate::bus_out::Ids::default();
-        let mut held = Held::new(on);
-        let mut named = false;
-        let mut at = Vec::new();
-        for ms in (0..=3900u64).step_by(100) {
-            let boxes: &[[f32; 4]] = if (ms / 100) % 14 == 7 {
-                &[]
-            } else {
-                &[THEIR_BOX]
-            };
-            let look: Vec<String> = ids
-                .of(boxes, ms * 1000)
-                .iter()
-                .map(|id| format!("f{id}"))
-                .collect();
-            let id = look.first().cloned();
-            held.looked(
-                |matched| look.iter().any(|seen| seen == matched),
-                !look.is_empty(),
-            );
-            if !boxes.is_empty() {
-                assert_eq!(id.as_deref(), Some("f1"), "their box keeps their id");
-            }
-            if ms % RECOGNISE_EVERY.as_millis() as u64 == 0 {
-                let now = start + Duration::from_millis(ms);
-                if ms == 0 {
-                    held.matched(now, id.clone());
-                    named = true;
-                } else if !(named && held.keeps_unprinted(now, id.is_some(), id.as_deref())) {
-                    held.let_go();
+        let run = |reuse_lost_id| {
+            let start = Instant::now();
+            let mut ids = crate::bus_out::Ids::default();
+            let mut held = Held::new(on);
+            let mut named = false;
+            let mut at = Vec::new();
+            for ms in (0..=3900u64).step_by(100) {
+                let boxes: &[[f32; 4]] = if (ms / 100) % 14 == 7 {
+                    &[]
+                } else {
+                    &[THEIR_BOX]
+                };
+                let tracked = ids.of(boxes, ms * 1000).first().map(|id| format!("f{id}"));
+                if !boxes.is_empty() {
+                    if ms < 700 {
+                        assert_eq!(tracked.as_deref(), Some("f1"));
+                    } else {
+                        assert_ne!(tracked.as_deref(), Some("f1"), "lost track is retired");
+                    }
+                }
+                let id = if reuse_lost_id {
+                    tracked.map(|_| "f1".to_owned())
+                } else {
+                    tracked
+                };
+                held.looked(|matched| id.as_deref() == Some(matched), id.is_some());
+                if named && !held.holding() {
                     named = false;
                 }
+                if id.is_none() {
+                    assert!(!named, "first missing look clears the name");
+                }
+                if ms % RECOGNISE_EVERY.as_millis() as u64 == 0 {
+                    let now = start + Duration::from_millis(ms);
+                    if ms == 0 {
+                        held.matched(now, id.clone());
+                        named = true;
+                    } else if !(named && held.keeps_unprinted(now, id.is_some(), id.as_deref())) {
+                        held.let_go();
+                        named = false;
+                    }
+                }
+                if ms == 2000 || ms == 3900 {
+                    at.push(named);
+                }
             }
-            if ms == 2000 || ms == 3900 {
-                at.push(named);
-            }
-        }
-        (at[0], at[1])
+            (at[0], at[1])
+        };
+        let tracked = run(false);
+        assert_eq!(run(true), tracked);
+        tracked
     }
 
+    /// #5546/#9112: a one-in-fourteen missing look clears the name; tracker reuse cannot restore it.
     #[test]
-    fn steady_known_one_with_detector_flicker_stays_held() {
-        // Before: the missed look at 0.7 s ended the hold, let go at 2 s.
-        assert_eq!(known_with_flicker(true), (true, true));
+    fn detector_flicker_clears_identity_despite_reusing_the_same_id() {
+        assert_eq!(known_with_flicker(true), (false, false));
         assert_eq!(known_with_flicker(false), (false, false));
-        // A look with another face and not theirs ends it for a near face at
-        // once; a check with nobody near still keeps them within the bound.
         let start = Instant::now();
-        let mut held = Held::new(true);
-        held.matched(start, Some("f1".into()));
-        held.looked(|_| false, true);
-        assert!(!held.keeps_unprinted(start, true, Some("f1")));
-        assert!(held.keeps_unprinted(start, false, None));
+        for anyone in [false, true] {
+            let mut held = Held::new(true);
+            held.matched(start, Some("f1".into()));
+            held.looked(|_| false, anyone);
+            assert!(!held.holding());
+            assert!(!held.keeps_unprinted(start, true, Some("f1")));
+            assert!(!held.keeps_unprinted(start, false, None));
+        }
     }
 
-    /// #5546 on lamp-52e6: the kit's screen blanks, 1.5 to 3 s, gave 15 to
-    /// 30 looks with no face, far past `UNBROKEN_MISSES`. A check that finds
-    /// nobody near keeps the one known up to `KNOWN_HOLD` however long the
-    /// blank, and lets go at it.
+    /// #5546/#9112: screen blanks clear on their first look, including the old long-blank fixtures.
     #[test]
-    fn a_blank_past_the_face_less_bound_keeps_the_hold_while_nobody_is_near() {
-        for blank in [5u64, 10, 20, 39] {
+    fn a_blank_of_any_length_clears_the_hold_while_nobody_is_near() {
+        for blank in [1u64, 5, 10, 20, 39] {
             let start = Instant::now();
             let mut held = Held::new(true);
             held.matched(start, Some("f1".into()));
-            for _ in 0..blank {
+            for look in 0..blank {
                 held.looked(|_| false, false);
+                assert!(!held.holding(), "blank={blank}, look={look}");
             }
             let after = start + Duration::from_millis(blank * 100);
-            assert!(held.keeps_unprinted(after, false, None), "{blank} looks");
+            assert!(!held.keeps_unprinted(after, false, None));
             assert!(!held.keeps_unprinted(start + KNOWN_HOLD, false, None));
         }
     }
 
-    /// The same blank as main.rs takes it: looks every 0.1 s, the known one
-    /// matched at 0 s, 30 face-less looks from 0.5 s, then their box back,
-    /// checks every 2 s unprinted. The 2 s check, in the blank, keeps them,
-    /// so `known` is neither let go (deleted) nor rewritten; the 4 s one
-    /// lets go at the bound.
+    /// #5546/#9112: replay a three-second blank; clear at 500 ms, before the next check.
     #[test]
-    fn a_blank_of_face_less_looks_never_lets_go_or_rewrites_known_within_the_bound() {
+    fn a_blank_clears_known_on_its_first_look_without_rewriting_a_name() {
         let start = Instant::now();
         let mut held = Held::new(true);
         let (mut named, mut let_go, mut written) = (false, Vec::new(), 0);
@@ -4785,30 +4605,36 @@ mod tests {
             let blank = (500..3500).contains(&ms);
             let id = (!blank).then_some("f1");
             held.looked(|matched| id == Some(matched), id.is_some());
+            if named && !held.holding() {
+                named = false;
+                let_go.push(ms);
+            }
             if ms % RECOGNISE_EVERY.as_millis() as u64 == 0 {
                 let now = start + Duration::from_millis(ms);
                 if ms == 0 {
                     held.matched(now, id.map(str::to_owned));
                     named = true;
                     written += 1;
-                } else if named && held.keeps_unprinted(now, id.is_some(), id) {
-                    // Held: `renew_known` only, no write.
-                } else {
+                } else if named && !held.keeps_unprinted(now, id.is_some(), id) {
                     held.let_go();
                     named = false;
                     let_go.push(ms);
                 }
             }
+            if ms >= 500 {
+                assert!(
+                    !named,
+                    "no name after the first blank, including the reused id"
+                );
+            }
         }
-        assert_eq!(written, 1, "known written once, at the match");
-        assert_eq!(let_go, vec![4000], "let go only at the 4 s bound");
+        assert_eq!(written, 1, "only the initial enrolled match writes a name");
+        assert_eq!(let_go, vec![500], "clear before the 2 s recognition check");
     }
 
-    /// A far face (under `NEAR_ENOUGH`) or a flicker of one in a look that
-    /// misses the known one is no one there: `any_near` is false, so their
-    /// id back near and unprinted still keeps them. A near face ends it.
+    /// #5546/#9112: near/far filtering does not excuse the selected face being absent.
     #[test]
-    fn a_far_or_flicker_face_does_not_cut_the_hold() {
+    fn a_missing_selected_face_clears_the_hold_regardless_of_other_face_size() {
         let face = |height: f32| crate::faces::Face {
             score: 0.9,
             x: 0.0,
@@ -4824,14 +4650,14 @@ mod tests {
         assert!(any_near(&[face(2.0), face(10.0)], tall));
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
-        let mut held = Held::new(true);
-        held.matched(start, Some("f1".into()));
-        held.looked(|_| false, any_near(&[face(6.0)], tall));
-        held.looked(|id| id == "f1", true);
-        assert!(held.keeps_unprinted(then, true, Some("f1")));
-        held.looked(|_| false, any_near(&[face(20.0)], tall));
-        held.looked(|id| id == "f1", true);
-        assert!(!held.keeps_unprinted(then, true, Some("f1")));
+        for height in [6.0, 20.0] {
+            let mut held = Held::new(true);
+            held.matched(start, Some("f1".into()));
+            held.looked(|_| false, any_near(&[face(height)], tall));
+            assert!(!held.holding());
+            held.looked(|id| id == "f1", true);
+            assert!(!held.keeps_unprinted(then, true, Some("f1")));
+        }
     }
 
     /// A near face seen but not printed after such a blank, even back on the
@@ -4852,12 +4678,9 @@ mod tests {
         }
     }
 
-    /// The Reviewer-lead's P2 on #5546: checks as main.rs takes them, a look
-    /// every 0.1 s, a check due by `recognise_due`, and a check look 152 ms
-    /// longer for its print. The known person matches at the first check,
-    /// then stays printed at 0.35 to their kept prints with no gap. The
-    /// match is stamped `stamp_ms` after its look. Which checks hold them.
-    fn held_checks_with_print_latency(stamp_ms: u64) -> Vec<u64> {
+    /// Replay the historical 100 ms look plus 152 ms print cost. An unavailable
+    /// print may retain a continuous id; a usable subthreshold print may not.
+    fn held_checks_with_print_latency(stamp_ms: u64, usable_print: bool) -> Vec<u64> {
         const PRINT_MS: u64 = 152;
         let start = Instant::now();
         let mut held = Held::new(true);
@@ -4873,7 +4696,13 @@ mod tests {
                 if ms == 0 {
                     held.matched(now + Duration::from_millis(stamp_ms), Some("f1".into()));
                     named = true;
-                } else if named && held.keeps_print(now, Some(0.35), Some("f1")) {
+                } else if named
+                    && if usable_print {
+                        held.keeps_print(now, Some(0.35), Some("f1"))
+                    } else {
+                        held.keeps_unprinted(now, true, Some("f1"))
+                    }
+                {
                     kept_at.push(ms);
                 } else {
                     held.let_go();
@@ -4886,58 +4715,83 @@ mod tests {
         kept_at
     }
 
+    /// #5546/#9112: the four-second hold counts from capture, never inference completion.
     #[test]
-    fn a_recognition_blank_ends_within_four_seconds_with_the_print_latency() {
-        // Stamped with the look's own time (main.rs's `checked`): one check
-        // held, the next one, 4.1 s after the match's look, lets go.
-        assert_eq!(held_checks_with_print_latency(0), vec![2052]);
-        // Stamped after the print, as before: that check, 3.95 s after the
-        // stamp, held too, the name kept past 6 s.
-        assert_eq!(held_checks_with_print_latency(152), vec![2052, 4104]);
+    fn an_unprinted_hold_uses_capture_time_despite_print_latency_and_rejects_weak_prints() {
+        assert_eq!(held_checks_with_print_latency(0, false), vec![2052]);
+        // The old completion timestamp would wrongly retain the 4.104 s check.
+        assert_eq!(held_checks_with_print_latency(152, false), vec![2052, 4104]);
+        // A completed but weak print is not an unprinted hold, on either clock.
+        assert!(held_checks_with_print_latency(0, true).is_empty());
+        assert!(held_checks_with_print_latency(152, true).is_empty());
     }
 
-    /// The Reviewer-lead's P2 on #5546: someone else sits into the known
-    /// person's place with no gap, on their passing id, and is held once on
-    /// the 0.30 bar alone (0.35 to the kept prints, 0.30 to the print read
-    /// at the match). After one to five face-less looks they come back, on
-    /// that id or a new one, printed as themself (1.0 to their own earlier
-    /// print): their held print never became the reference, so they are
-    /// let go.
     #[test]
-    fn a_face_held_on_the_bar_alone_never_becomes_the_reference() {
-        let print = |to_match: f32| -> Vec<f32> {
-            let rest = (1.0 - to_match * to_match).sqrt();
-            (0..PRINT)
-                .map(|n| match n {
-                    0 => to_match,
-                    1 => rest,
-                    _ => 0.0,
-                })
-                .collect()
-        };
+    fn failed_print_completion_cannot_renew_an_expired_hold() {
+        let start = Instant::now();
+        let captured = start + Duration::from_secs(2);
+        for sticky in [false, true] {
+            let mut held = Held::new(true).sticky(sticky);
+            held.matched(start, Some("f1".into()));
+            held.looked(|id| id == "f1", true);
+            // Both frames are fresh, but the second inference finishes after
+            // the full match's deadline. Its start time cannot authorize it.
+            assert_eq!(
+                held.unprinted_from_frame(
+                    start + Duration::from_millis(3900),
+                    captured,
+                    true,
+                    true,
+                    Some("f1"),
+                ),
+                Unprinted::Sure
+            );
+            assert_eq!(
+                held.unprinted_from_frame(
+                    start + Duration::from_millis(4100),
+                    captured,
+                    true,
+                    true,
+                    Some("f1"),
+                ),
+                Unprinted::LetGo
+            );
+            assert_eq!(
+                held.unprinted_from_frame(captured, captured, false, true, Some("f1"),),
+                Unprinted::LetGo
+            );
+            assert_eq!(
+                held.unprinted_from_frame(start + MATCH_FRESH_FOR, start, true, true, Some("f1"),),
+                Unprinted::LetGo
+            );
+        }
+    }
+
+    /// #5546/#9112: a weak face cannot poison the live reference before a later gap.
+    #[test]
+    fn a_subthreshold_face_never_becomes_a_reference_for_later_reacquisition() {
         let start = Instant::now();
         let then = start + RECOGNISE_EVERY;
         let back = then + Duration::from_millis(500);
+        let reference = repair_print(0);
+        let other = print_alike(0, 0.30);
         for missed in [1, 2, 3, 5] {
             for back_id in ["f1", "f2"] {
                 let mut held = Held::new(true);
-                held.matched_print(start, Some("f1".into()), &print(1.0));
+                held.matched_print(start, Some("f1".into()), &reference);
                 held.looked(|id| id == "f1", true);
-                // Gapless: no decision, held on the bar.
-                assert_eq!(held.printed(&print(0.30), Some("f1")), None);
-                assert!(held.keeps_print(then, Some(0.35), Some("f1")));
+                assert_eq!(held.printed(&other, Some("f1")), None);
+                assert!(!held.keeps_print(then, Some(0.35), Some("f1")));
+                assert_eq!(held.last_print.as_deref(), Some(reference.as_slice()));
                 for _ in 0..missed {
                     held.looked(|_| false, false);
+                    assert!(held.last_print.is_none());
+                    assert!(!held.holding());
                 }
                 held.looked(|id| id == back_id, true);
-                let read = held.printed(&print(0.30), Some(back_id));
-                let (alike, same) = read.expect("a gap's return is decided");
-                assert!(
-                    (alike.unwrap() - 0.30).abs() < 1e-5,
-                    "against the match's print"
-                );
-                assert!(!same, "{missed} looks, back on {back_id}");
+                assert_eq!(held.printed(&other, Some(back_id)), None);
                 assert!(!held.keeps_print(back, Some(0.35), Some(back_id)));
+                assert!(!held.carry(Some(back_id)));
             }
         }
     }
@@ -5784,6 +5638,81 @@ mod tests {
         keep_known(&known, Some("Minh"), None, Some("f4"));
         keep_known(&known, None, None, Some("f4"));
         assert!(!known.exists() && !beside.exists());
+        std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn sitter_swap_publication_never_pairs_a_name_with_the_other_face() {
+        let known = file("known-pair-swap").with_file_name("known");
+        let face = known_face_of(&known);
+        let snapshot = || {
+            (
+                std::fs::read_to_string(&face).ok(),
+                std::fs::read_to_string(&known).ok(),
+            )
+        };
+        keep_known(&known, Some("A"), None, Some("f1"));
+        let mut states = vec![snapshot()];
+        publish_known(&known, "B", Some("f2"), || states.push(snapshot())).unwrap();
+        // Enumerate ordered face/name/face reads crossing every write boundary.
+        // The old name-first writer admits (B,f1) in this same schedule.
+        for first in 0..states.len() {
+            for name in first..states.len() {
+                for second in name..states.len() {
+                    if let (Some(face), Some(name)) = (&states[first].0, &states[name].1)
+                        && states[second].0.as_ref() == Some(face)
+                    {
+                        assert!(
+                            (face == "f1\n" && name == "A\n") || (face == "f2\n" && name == "B\n"),
+                            "mixed association {name:?} / {face:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(snapshot(), (Some("f2\n".into()), Some("B\n".into())));
+        std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn sitter_swap_failed_publication_cannot_leave_the_previous_name() {
+        for blocked in ["known.new", "known-face.new"] {
+            for held in [false, true] {
+                let known = file("known-pair-fault").with_file_name("known");
+                keep_known(&known, Some("A"), None, Some("f1"));
+                let obstruction = known.with_file_name(blocked);
+                std::fs::create_dir(&obstruction).unwrap();
+                if held {
+                    keep_known_held(&known, "B", None, Some("f2"));
+                } else {
+                    keep_known(&known, Some("B"), None, Some("f2"));
+                }
+                assert!(!known.exists());
+                assert!(!known_face_of(&known).exists());
+                assert!(!known_held_of(&known).exists());
+                assert!(!known_unsure_of(&known).exists());
+                std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_full_match_does_not_publish_a_transient_unknown() {
+        use std::os::unix::fs::MetadataExt;
+        let known = file("known-pair-renew").with_file_name("known");
+        keep_known(&known, Some("A"), None, Some("f1"));
+        let pinned = std::fs::File::open(known_face_of(&known)).unwrap();
+        let first = pinned.metadata().unwrap();
+        publish_known(&known, "A", Some("f1"), || {
+            assert_eq!(std::fs::read_to_string(&known).unwrap(), "A\n");
+            assert_eq!(
+                std::fs::read_to_string(known_face_of(&known)).unwrap(),
+                "f1\n"
+            );
+            let again = std::fs::metadata(known_face_of(&known)).unwrap();
+            assert_eq!((again.dev(), again.ino()), (first.dev(), first.ino()));
+        })
+        .unwrap();
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
     }
 
@@ -7638,123 +7567,91 @@ mod tests {
         print
     }
 
-    /// The plan's T3 (the owner's call on #7933, 20 Nov 01:55): with
-    /// `LAMP_FACE_STICKY`, a match, misses, a print under 0.30 on the same
-    /// id, then 10 s with no face, then a match: the name holds throughout.
-    /// No face for 31 s clears it; so does a print on a new id. Off, today's
-    /// hold: a print under 0.30 lets go.
+    /// #7933/#9112: sticky does not weaken the full match or missing-face rules.
     #[test]
-    fn sticky_holds_the_name_through_unknown_prints_on_its_id() {
+    fn sticky_cannot_keep_unknown_prints_or_restore_a_name_after_absence() {
         let start = Instant::now();
-        let mut held = Held::new(true).sticky(true).following(true);
-        held.matched(start, Some("f3".to_owned()));
-        let mut at = start;
-        // Misses: their face on its id, no print.
-        for _ in 0..3 {
-            at += RECOGNISE_EVERY;
+        for sticky in [false, true] {
+            let mut held = Held::new(true).sticky(sticky).following(true);
+            held.matched_print(start, Some("f3".into()), &repair_print(0));
+            let at = start + RECOGNISE_EVERY;
             held.looked(|id| id == "f3", true);
             assert!(held.keeps_unprinted(at, true, Some("f3")));
+            assert!(held.keeps_print(at, Some(SAME_PERSON), Some("f3")));
+            for likeness in [Some(0.29), Some(0.05), None] {
+                assert!(
+                    !held.keeps_print(at, likeness, Some("f3")),
+                    "sticky={sticky}, {likeness:?}"
+                );
+            }
             held.seen_theirs(at);
+            held.looked(|_| false, false);
+            for gone in [2, 6, 10, 29, 31] {
+                assert!(!held.keeps_unprinted(at + Duration::from_secs(gone), false, None));
+                assert!(!held.holding());
+            }
+            assert!(!held.follow(at, Some("f4"), Some("f3"), 1));
+            assert!(!held.keeps_print(at, Some(0.10), Some("f4")));
+            assert!(!held.keeps_print(at, Some(0.29), Some("f9")));
+            assert_eq!(held.printed(&repair_print(0), Some("f3")), None);
+            assert!(!held.holding());
         }
-        // A print under 0.30 on the same id, any likeness: kept.
-        at += RECOGNISE_EVERY;
-        for likeness in [Some(0.29), Some(0.05), None] {
-            assert!(held.keeps_print(at, likeness, Some("f3")), "{likeness:?}");
-        }
-        held.seen_theirs(at);
-        // Then 10 s with no face.
-        for gone in [2, 6, 10] {
-            assert!(
-                held.keeps_unprinted(at + Duration::from_secs(gone), false, None),
-                "{gone} s"
-            );
-        }
-        // Then a match.
-        at += Duration::from_secs(10);
-        held.matched(at, Some("f3".to_owned()));
-        assert!(held.holding());
-        // No face for 31 s clears it.
-        assert!(held.keeps_unprinted(at + Duration::from_secs(29), false, None));
-        assert!(!held.keeps_unprinted(at + Duration::from_secs(31), false, None));
-        // A print on a new id lets go; the followed id keeps.
-        assert!(!held.keeps_print(at + RECOGNISE_EVERY, Some(0.29), Some("f9")));
-        assert!(held.follow(at + RECOGNISE_EVERY, Some("f4"), Some("f3"), 1));
-        assert!(held.keeps_print(at + RECOGNISE_EVERY, Some(0.10), Some("f4")));
-        // Off: today's hold lets a print under 0.30 go.
-        let mut off = Held::new(true);
-        off.matched(start, Some("f3".to_owned()));
-        off.looked(|id| id == "f3", true);
-        assert!(!off.keeps_print(start + RECOGNISE_EVERY, Some(0.29), Some("f3")));
     }
 
-    /// T3 with no print: a covered face the detector misses (25 s), a
-    /// turned head on their own id, or their box on the id that follows it,
-    /// past today's 4 s, to [`STICKY_HOLD`] since their face was last seen.
-    /// Off, 4 s as before.
+    /// #7933/#9112: the old thirty-second sticky window cannot extend a four-second unprinted hold.
     #[test]
-    fn sticky_holds_the_name_through_no_print_to_its_bound() {
+    fn sticky_unprinted_continuity_ends_at_four_seconds_and_never_covers_absence() {
         let start = Instant::now();
-        let mut held = Held::new(true).sticky(true).following(true);
-        held.matched(start, Some("f3".to_owned()));
-        held.looked(|id| id == "f3", true);
-        // No face detected for 25 s.
-        for gone in [4, 10, 25] {
-            let at = start + Duration::from_secs(gone);
-            assert!(held.keeps_unprinted(at, false, None), "{gone} s");
-            assert_eq!(held.unprinted(at, false, None), Unprinted::Sure, "{gone} s");
-        }
-        // A turned head, no print, on their unbroken id.
-        assert!(held.keeps_unprinted(start + Duration::from_secs(20), true, Some("f3")));
-        // Another near face with no print: not theirs.
-        assert!(!held.keeps_unprinted(start + Duration::from_secs(20), true, Some("f9")));
-        // Their box lost, on the id that follows it, no print.
-        let then = start + Duration::from_secs(20);
-        assert!(held.follow(then, Some("f4"), Some("f3"), 1));
-        assert!(held.keeps_unprinted(then, true, Some("f4")));
-        // The bound: 30 s from the last match.
-        assert!(!held.keeps_unprinted(start + STICKY_HOLD, false, None));
-        assert_eq!(
-            held.unprinted(start + STICKY_HOLD, false, None),
-            Unprinted::LetGo
-        );
-        // Off: nobody near keeps only today's 4 s from the match.
-        let mut off = Held::new(true);
-        off.matched(start, Some("f3".to_owned()));
-        assert!(off.keeps_unprinted(start + Duration::from_secs(3), false, None));
-        assert!(!off.keeps_unprinted(start + Duration::from_secs(5), false, None));
-    }
-
-    /// lamp-74ff, 19 Nov at lunch: its one enrolled user ate with his hands
-    /// over his face, a face on his id the whole time and matched in none of
-    /// about 230 looks. With `LAMP_FACE_STICKY` each look of his face on its
-    /// id renews the hold, so the name stays all meal; only nobody near for
-    /// [`STICKY_HOLD`] ends it.
-    #[test]
-    fn a_face_on_its_id_unmatched_for_minutes_keeps_its_name() {
-        let start = Instant::now();
-        let mut held = Held::new(true).sticky(true);
-        held.matched(start, Some("f3".to_owned()));
-        let mut at = start;
-        while at < start + Duration::from_secs(9 * 60) {
-            at += RECOGNISE_EVERY;
+        for sticky in [false, true] {
+            let mut held = Held::new(true).sticky(sticky).following(true);
+            held.matched(start, Some("f3".to_owned()));
             held.looked(|id| id == "f3", true);
-            assert!(held.keeps_print(at, Some(0.12), Some("f3")));
-            held.seen_theirs(at);
+            assert!(held.keeps_unprinted(start + Duration::from_secs(3), true, Some("f3")));
+            for gone in [4, 5, 10, 20, 25, 30] {
+                let at = start + Duration::from_secs(gone);
+                for id in [Some("f3"), Some("f4"), Some("f9"), None] {
+                    assert!(
+                        !held.keeps_unprinted(at, true, id),
+                        "sticky={sticky}, {gone} s, {id:?}"
+                    );
+                }
+                assert_eq!(held.unprinted(at, false, None), Unprinted::LetGo);
+            }
+            assert!(!held.keeps_unprinted(start + Duration::from_secs(3), false, None));
+            assert!(!held.follow(start + Duration::from_secs(20), Some("f4"), Some("f3"), 1));
+            held.looked(|_| false, false);
+            assert!(!held.holding());
         }
-        assert!(held.keeps_unprinted(at + Duration::from_secs(29), false, None));
-        assert!(!held.keeps_unprinted(at + STICKY_HOLD, false, None));
-        // Off the sticky switch, seeing renews nothing.
-        let mut off = Held::new(true);
-        off.matched(start, Some("f3".to_owned()));
-        off.seen_theirs(start + Duration::from_secs(3));
-        assert!(!off.keeps_unprinted(start + KNOWN_HOLD, false, None));
     }
 
-    /// T4's two looks (`Takeover`): the second look of the same person
-    /// within `TAKEOVER_WITHIN`, each over the held person's likeness, takes
-    /// the name; the first keeps the one held ([`sticky_look`]).
+    /// #7933/#9112: repeated sighting and low print scores never renew the full-match clock.
     #[test]
-    fn another_enrolled_person_takes_the_name_only_on_two_looks() {
+    fn unmatched_looks_for_minutes_cannot_renew_the_last_full_match() {
+        let start = Instant::now();
+        for sticky in [false, true] {
+            let mut held = Held::new(true).sticky(sticky);
+            held.matched(start, Some("f3".to_owned()));
+            let mut at = start;
+            while at < start + Duration::from_secs(9 * 60) {
+                at += RECOGNISE_EVERY;
+                held.looked(|id| id == "f3", true);
+                held.seen_theirs(at);
+                assert!(!held.keeps_print(at, Some(0.12), Some("f3")));
+                assert_eq!(
+                    held.keeps_unprinted(at, true, Some("f3")),
+                    at - start < KNOWN_HOLD
+                );
+                assert_eq!(held.matched_at, Some(start));
+            }
+            assert!(!held.keeps_unprinted(at + Duration::from_secs(29), false, None));
+            assert!(!held.keeps_face(at + STICKY_HOLD));
+        }
+    }
+
+    /// The retained Takeover helper still counts looks; sticky_look resets it
+    /// and never lets that counter defer a fresh enrolled match (#9112).
+    #[test]
+    fn the_legacy_takeover_counter_tracks_two_looks_but_does_not_decide_identity() {
         let start = Instant::now();
         let mut takeover = Takeover::default();
         assert!(!takeover.look(start, "Bea", 0.50, Some(0.20)));
@@ -7784,95 +7681,57 @@ mod tests {
         assert!(Takeover::default().look(start, "Bea", 0.50, None));
     }
 
-    /// The plan's T4 (the owner's call on #7933, 20 Nov 01:55, overruling
-    /// the 22:14 drop on the first look): held A, one stray B print on A's
-    /// face keeps A; a second within `TAKEOVER_WITHIN` switches to B. B on a
-    /// new id is named as found (T3 clears A on a new id anyway). Off, as
-    /// found.
+    /// #7933/#9112: a fresh contrary match cannot retain the previous person on any id.
     #[test]
-    fn one_stray_print_of_another_enrolled_person_keeps_the_one_held() {
+    fn the_first_contrary_full_match_is_as_found_and_clears_pending_takeover() {
         let start = Instant::now();
-        let step = RECOGNISE_EVERY;
-        let mut held = Held::new(true).sticky(true);
-        held.matched(start, Some("f3".to_owned()));
-        let mut takeover = Takeover::default();
-        let look = |takeover: &mut Takeover, held: &Held, at, id| {
-            sticky_look(
-                held,
-                takeover,
-                at,
-                Some("Ann"),
-                Some(("Bea", 0.50)),
-                Some(0.20),
-                id,
-                None,
-            )
-        };
-        // One stray B print: A kept.
-        assert_eq!(
-            look(&mut takeover, &held, start + step, Some("f3")),
-            StickyLook::KeepsHeld
-        );
-        assert!(
-            held.keeps_print(start + step, Some(0.20), Some("f3")),
-            "A held"
-        );
-        // A's own match between: nothing pending.
-        assert_eq!(
-            sticky_look(
-                &held,
-                &mut takeover,
-                start + step * 2,
-                Some("Ann"),
-                Some(("Ann", 0.6)),
-                Some(0.6),
-                Some("f3"),
-                None
-            ),
-            StickyLook::AsFound
-        );
-        assert!(!takeover.pending());
-        // Two B prints within 4 s: B.
-        assert_eq!(
-            look(&mut takeover, &held, start + step * 3, Some("f3")),
-            StickyLook::KeepsHeld
-        );
-        assert_eq!(
-            look(&mut takeover, &held, start + step * 4, Some("f3")),
-            StickyLook::SecondLook
-        );
-        // B on a new id: as found.
-        assert_eq!(
-            look(&mut Takeover::default(), &held, start + step, Some("f9")),
-            StickyLook::AsFound
-        );
-        // Off: as found.
-        let mut off = Held::new(true);
-        off.matched(start, Some("f3".to_owned()));
-        assert_eq!(
-            look(&mut Takeover::default(), &off, start + step, Some("f3")),
-            StickyLook::AsFound
-        );
+        for sticky in [false, true] {
+            let mut held = Held::new(true).sticky(sticky);
+            held.matched(start, Some("f3".to_owned()));
+            let mut takeover = Takeover::default();
+            for (step, name, score, id) in [
+                (1, "Bea", 0.50, Some("f3")),
+                (2, "Ann", 0.60, Some("f3")),
+                (3, "Bea", 0.50, Some("f3")),
+                (4, "Bea", 0.50, Some("f3")),
+                (5, "Bea", 0.50, Some("f9")),
+                (6, "Bea", 0.50, None),
+            ] {
+                // Even preexisting legacy state must not defer this result.
+                assert!(!takeover.look(start, "Bea", 0.50, Some(0.20)));
+                assert!(takeover.pending());
+                assert_eq!(
+                    sticky_look(
+                        &held,
+                        &mut takeover,
+                        start + RECOGNISE_EVERY * step,
+                        Some("Ann"),
+                        Some((name, score)),
+                        Some(0.20),
+                        id,
+                        None,
+                    ),
+                    StickyLook::AsFound
+                );
+                assert!(!takeover.pending());
+            }
+            assert!(!held.keeps_print(start + RECOGNISE_EVERY, Some(0.20), Some("f3")));
+        }
     }
 
-    /// With a name held under `LAMP_FACE_STICKY`, a newly seen near face (a
-    /// new id, or a box jump over a third of its width) is checked on the
-    /// next look, outside the 2 s cadence; a steady box asks for no extra
-    /// print. It only speeds recognition and agrees with T3: the print on a
-    /// new id lets the name go, one on the same id keeps it.
+    /// #7933/#9112: 250 ms looks schedule changes, with at least 500 ms between prints.
     #[test]
-    fn a_newly_seen_face_is_printed_at_once_while_a_name_is_held() {
+    fn a_newly_seen_face_schedules_bounded_prints_without_borrowing_a_name() {
         let start = Instant::now();
-        let look = Duration::from_millis(100);
+        let look = Duration::from_millis(250);
+        assert_eq!(REFOUND_RETRY, Duration::from_millis(500));
         let mut held = Held::new(true).sticky(true);
         held.matched(start, Some("f3".to_owned()));
-        // A steady box: no extra print within the 2 s cadence.
         let mut new_face = NewFace::default();
-        // The look that matched them: its check answers it.
         new_face.looked(Some((Some("f3"), 160.0, 60.0)), true);
         new_face.checked();
         let mut extra = 0;
-        for step in 0..19u32 {
+        for step in 0..8u32 {
             let at = start + look * step;
             new_face.looked(Some((Some("f3"), 160.0 + (step % 3) as f32, 60.0)), true);
             if new_face.due(Some(start), at) {
@@ -7880,97 +7739,93 @@ mod tests {
                 new_face.checked();
             }
         }
-        assert_eq!(extra, 0, "no extra print on a steady box");
-        assert!(!recognise_due(Some(start), false, start + look * 18));
-        // A new id: a print on the next look, not theirs: the name drops.
+        assert_eq!(extra, 0, "steady boxes do not trigger extra inference");
+        assert!(!recognise_due(Some(start), false, start + look * 7));
         let at = start + Duration::from_millis(1_000);
         new_face.looked(Some((Some("f9"), 161.0, 60.0)), true);
-        assert!(
-            new_face.due(Some(start), at),
-            "a new id is printed on the next look"
-        );
-        assert!(
-            !recognise_due(Some(start), false, at),
-            "outside the 2 s cadence"
-        );
+        assert!(new_face.due(Some(start), at));
+        assert!(!recognise_due(Some(start), false, at));
         new_face.checked();
-        assert!(
-            !held.keeps_print(at, Some(0.21), Some("f9")),
-            "a new id: let go (T3)"
-        );
-        // Once printed, the same id asks for nothing more.
+        assert!(!held.keeps_print(at, Some(0.21), Some("f9")));
         new_face.looked(Some((Some("f9"), 161.0, 60.0)), true);
         assert!(!new_face.due(Some(at), at + look * 6));
-        // A box jump (on the same id) does the same.
         let mut jump = NewFace::default();
         jump.looked(Some((Some("f3"), 100.0, 60.0)), true);
         jump.checked();
-        jump.looked(Some((Some("f3"), 100.0 + 21.0, 60.0)), true);
+        jump.looked(Some((Some("f3"), 121.0, 60.0)), true);
         assert!(
             jump.due(Some(start), at),
-            "a jump over a third of the width is printed"
+            "a jump over a third of the width"
         );
         jump.checked();
         assert!(
-            held.keeps_print(at, Some(0.21), Some("f3")),
-            "the same id: kept (T3), a match renews it"
+            !held.keeps_print(at, Some(0.21), Some("f3")),
+            "same id, insufficient evidence"
         );
-        jump.looked(Some((Some("f3"), 121.0 + 19.0, 60.0)), true);
+        assert!(held.keeps_print(at, Some(SAME_PERSON), Some("f3")));
+        jump.looked(Some((Some("f3"), 140.0, 60.0)), true);
         assert!(!jump.due(Some(start), at), "under a third: steady");
-        // At most every REFOUND_RETRY; and nothing asked with no name held.
         jump.looked(Some((Some("f5"), 140.0, 60.0)), true);
-        assert!(!jump.due(Some(at), at + Duration::from_millis(400)));
+        for elapsed in [
+            look,
+            Duration::from_millis(400),
+            REFOUND_RETRY - Duration::from_millis(1),
+        ] {
+            assert!(!jump.due(Some(at), at + elapsed));
+        }
         assert!(jump.due(Some(at), at + REFOUND_RETRY));
+        jump.checked();
+        jump.looked(Some((Some("f6"), 140.0, 60.0)), true);
+        assert!(!jump.due(Some(at + REFOUND_RETRY), at + REFOUND_RETRY + look));
+        assert!(jump.due(Some(at + REFOUND_RETRY), at + REFOUND_RETRY * 2));
         let mut free = NewFace::default();
         free.looked(Some((Some("f1"), 100.0, 60.0)), false);
         free.looked(Some((Some("f2"), 300.0, 60.0)), false);
-        assert!(!free.due(None, at), "no name held: the 2 s cadence only");
+        assert!(!free.due(None, at));
     }
 
-    /// The plan's T7 (restored by the owner's call on #7933, 20 Nov 01:55):
-    /// 0.32 after a recent match counts; 0.32 with no recent match doesn't;
-    /// 0.32 when B scores 0.33 doesn't; past ten minutes, nothing.
+    /// #7933/#9112: recency never lowers the bar; expiry, forget and a better match still reject.
     #[test]
-    fn someone_matched_recently_is_matched_again_at_the_lower_bar() {
+    fn a_recent_match_requires_the_full_bar_and_keeps_recency_and_competitor_bounds() {
         let start = Instant::now();
         let mut recent = Recent::default();
-        assert_eq!(
-            recent.rematch(start, |_| Some(0.32), Some(0.32)),
-            None,
-            "no recent match"
-        );
+        assert!(recent.rematch(start, |_| Some(1.0), Some(1.0)).is_none());
         recent.matched("Ann", start);
         let soon = start + Duration::from_secs(60);
-        assert_eq!(
-            recent.rematch(soon, |_| Some(0.32), Some(0.32)),
-            Some(("Ann".to_owned(), 0.32))
-        );
-        assert_eq!(
-            recent.rematch(soon, |_| Some(0.32), Some(0.33)),
-            None,
-            "B scores 0.33"
-        );
-        assert_eq!(
-            recent.rematch(soon, |_| Some(0.29), Some(0.29)),
-            None,
-            "under the bar"
-        );
-        assert_eq!(
-            recent.rematch(soon, |_| None, Some(0.35)),
-            None,
-            "no longer kept"
-        );
-        assert_eq!(
-            recent.rematch(
-                start + REMATCH_WITHIN + Duration::from_secs(1),
-                |_| Some(0.32),
-                Some(0.32)
-            ),
-            None
+        for score in [0.29, 0.32, 0.35, SAME_PERSON - 0.001] {
+            assert!(recent.rematch(soon, |_| Some(score), Some(score)).is_none());
+        }
+        assert!(recent.rematch(soon, |_| Some(0.32), Some(0.33)).is_none());
+        for score in [SAME_PERSON, 0.5] {
+            for after in [Duration::from_secs(60), REMATCH_WITHIN] {
+                assert_eq!(
+                    recent.rematch(start + after, |_| Some(score), Some(score)),
+                    Some(("Ann".to_owned(), score))
+                );
+            }
+            assert!(
+                recent
+                    .rematch(soon, |_| Some(score), Some(score + 0.001))
+                    .is_none()
+            );
+            assert!(
+                recent
+                    .rematch(
+                        start + REMATCH_WITHIN + Duration::from_millis(1),
+                        |_| Some(score),
+                        Some(score)
+                    )
+                    .is_none(),
+                "rematch did not renew recency"
+            );
+        }
+        assert!(
+            recent.rematch(soon, |_| None, Some(1.0)).is_none(),
+            "forgotten"
         );
         recent.clear();
-        assert_eq!(recent.rematch(soon, |_| Some(0.32), Some(0.32)), None);
-        const { assert!(REMATCH_LIKENESS <= 0.32 && REMATCH_LIKENESS < SAME_PERSON) };
+        assert!(recent.rematch(soon, |_| Some(1.0), Some(1.0)).is_none());
+        const { assert!(REMATCH_LIKENESS == SAME_PERSON) };
     }
 
     /// T0: the recognition line has its measures and never a name.
@@ -8066,78 +7921,80 @@ mod tests {
         std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
     }
 
-    /// Friday's P1 on #7933 (20 Nov 03:16): a T7 rematch (0.31 within ten
-    /// minutes of a match) writes the held mark, as a held check does, so the
-    /// voice gives it no forget and no private read-back; a real match at
-    /// `SAME_PERSON` clears the mark.
+    /// #7933/#9112: a low rematch writes no identity; a full enrolled match uses a normal known write.
     #[test]
-    fn a_rematch_is_written_held_and_only_a_real_match_clears_the_mark() {
-        let known = file("rematch-held").with_file_name("known");
+    fn a_weak_rematch_cannot_write_known_and_a_fresh_match_clears_the_held_mark() {
+        let path = file("rematch-held");
+        let known = path.with_file_name("known");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Ann", vec![repair_print(0)], 1).unwrap();
         let start = Instant::now();
         let mut recent = Recent::default();
         recent.matched("Ann", start);
-        let (name, likeness) = recent
-            .rematch(start + Duration::from_secs(60), |_| Some(0.31), Some(0.31))
-            .expect("rematched at 0.31");
-        assert!(likeness < SAME_PERSON);
-        keep_found(&known, Some(&name), None, Some("f3"), true);
-        assert!(known_held_of(&known).exists(), "a rematch is held");
+        let weak = print_alike(0, 0.31);
+        assert!(people.who(&weak).is_none());
+        assert!(
+            recent
+                .rematch(
+                    start + Duration::from_secs(60),
+                    |name| people.likeness_to(name, &weak),
+                    people.best_likeness(&weak).map(|(score, _)| score)
+                )
+                .is_none()
+        );
+        assert!(!known.exists());
+        assert!(!known_held_of(&known).exists());
+        keep_known_held(&known, "Ann", None, Some("f3"));
+        assert!(known_held_of(&known).exists());
+        let (name, score) = people.who(&print_alike(0, 0.5)).unwrap();
+        assert!(score >= SAME_PERSON);
+        keep_found(&known, Some(&name), None, Some("f3"), false);
+        assert!(!known_held_of(&known).exists());
         assert_eq!(std::fs::read_to_string(&known).unwrap(), "Ann\n");
-        keep_found(&known, Some("Ann"), None, Some("f3"), false);
-        assert!(!known_held_of(&known).exists(), "a real match clears it");
         keep_found(&known, None, None, None, true);
-        assert!(!known.exists(), "nobody: let go");
-        std::fs::remove_dir_all(known.parent().unwrap()).unwrap();
+        assert!(!known.exists());
+        assert!(!known_face_of(&known).exists());
+        assert!(!known_held_of(&known).exists());
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
-    /// One check with a print, as lamp-eyes' loop runs it while `held_name`
-    /// is held under `LAMP_FACE_STICKY`: the near face (passing id, box
-    /// centre, width) and its detector `score`, the match `found`, the held
-    /// person's likeness, whether it was a T7 rematch, `score_on`
-    /// (`LAMP_FACE_TAKEOVER_SCORE`) and the sitter check. The name it names
-    /// ("" for nobody).
+    /// Replay a printed check using a fresh People::who result. Retained
+    /// follow/takeover helpers must not override that result or defer a swap.
     #[allow(clippy::too_many_arguments)]
     fn row5_check(
+        people: &People,
         held: &mut Held,
         takeover: &mut Takeover,
         now: Instant,
         held_name: &str,
         near: (&str, f32, f32),
         score: f32,
-        found: Option<(&str, f32)>,
-        held_likeness: f32,
-        rematched: bool,
+        print: &[f32],
         score_on: bool,
     ) -> String {
-        held.follow_near(now, Some(near), 1, true);
-        let look = sticky_look(
-            held,
-            takeover,
-            now,
-            Some(held_name),
-            found,
-            Some(held_likeness),
-            Some(near.0),
-            takeover_uncounted(rematched, Some(score), score_on),
+        held.looked(|id| id == near.0, true);
+        assert!(!held.follow_near(now, Some(near), 1, true));
+        let found = people.who(print);
+        assert_eq!(
+            sticky_look(
+                held,
+                takeover,
+                now,
+                Some(held_name),
+                found.as_ref().map(|(name, score)| (name.as_str(), *score)),
+                people.likeness_to(held_name, print),
+                Some(near.0),
+                takeover_uncounted(false, Some(score), score_on),
+            ),
+            StickyLook::AsFound
         );
-        let waits = matches!(look, StickyLook::KeepsHeld | StickyLook::NotALook(_));
-        let found = if waits { None } else { found };
-        let kept =
-            waits || (found.is_none() && held.keeps_print(now, Some(held_likeness), Some(near.0)));
-        if kept {
-            held.carry(Some(near.0));
-            if look != StickyLook::KeepsHeld {
-                held.seen_theirs(now);
-            }
-            held.saw_near(Some(near.0), near.1, near.2);
-            return held_name.to_owned();
-        }
-        takeover.reset();
+        assert!(!takeover.pending());
         match found {
-            Some((name, _)) => {
-                held.matched(now, Some(near.0.to_owned()));
+            Some((name, score)) => {
+                assert!(score >= SAME_PERSON);
+                held.matched_print(now, Some(near.0.to_owned()), print);
                 held.saw_near(Some(near.0), near.1, near.2);
-                name.to_owned()
+                name
             }
             None => {
                 held.let_go();
@@ -8146,118 +8003,106 @@ mod tests {
         }
     }
 
-    /// Row 5's leg E on lamp-06c1 (20 Nov), as the journal had it: Ann held
-    /// on f42, her lower face covered, the detector losing it and finding it
-    /// again in the same place as f43, f44, f46, each print matching Bea at
-    /// 0.36 to 0.50 with a detector score of 0.60 to 0.72. With
-    /// LAMP_FACE_FOLLOW_NEAR_NEW_ID and LAMP_FACE_TAKEOVER_SCORE on, Ann
-    /// stays named throughout, past 30 s; with both off (the product today), Bea is
-    /// named on the first print, on its new id; with only the follow on, Bea
-    /// takes the name on two looks within 4 s.
+    /// #7933 row 5/#9112: preserve all six recorded scalar cases with synthetic
+    ///         vectors. Follow and detector-score switches cannot keep the previous name;
+    ///         the historical 0.348 rematch is now unknown.
     #[test]
-    fn a_covered_face_on_new_ids_in_its_place_keeps_the_name_with_the_follow_and_score_on() {
+    fn covered_face_id_churn_names_only_each_fresh_full_enrolled_match() {
         let start = Instant::now();
-        let ms = Duration::from_millis;
-        // Passing id, box centre, time after the match, detector score, the
-        // match, and whether it was a T7 rematch.
-        type Check<'a> = (&'a str, f32, Duration, f32, (&'a str, f32), bool);
-        let checks: [Check; 6] = [
-            ("f43", 305.0, ms(3_100), 0.66, ("Bea", 0.364), false),
-            ("f44", 302.0, ms(6_200), 0.60, ("Bea", 0.348), true),
-            ("f45", 298.0, ms(9_100), 0.69, ("Bea", 0.499), false),
-            ("f46", 301.0, ms(12_700), 0.72, ("Bea", 0.391), false),
-            ("f46", 301.0, ms(13_600), 0.60, ("Bea", 0.393), false),
-            // Past 30 s from the match: a look that does not count is her
-            // face on its id, so it renewed the sticky hold.
-            ("f50", 299.0, ms(34_000), 0.81, ("Bea", 0.408), false),
+        let path = file("row5-covered-fresh");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Ann", vec![repair_print(0)], 1).unwrap();
+        people.remember("Bea", vec![repair_print(2)], 1).unwrap();
+        let checks = [
+            ("f43", 305.0, 3_100, 0.66, 0.364),
+            ("f44", 302.0, 6_200, 0.60, 0.348),
+            ("f45", 298.0, 9_100, 0.69, 0.499),
+            ("f46", 301.0, 12_700, 0.72, 0.391),
+            ("f46", 301.0, 13_600, 0.60, 0.393),
+            ("f50", 299.0, 34_000, 0.81, 0.408),
         ];
-        let run = |follow: bool, score_on: bool| -> Vec<String> {
-            let mut held = Held::new(true).sticky(true).follows_near(follow);
-            held.matched(start, Some("f42".to_owned()));
-            held.saw_near(Some("f42"), 300.0, 90.0);
-            let mut takeover = Takeover::default();
-            checks
-                .iter()
-                .map(|(id, x, after, score, found, rematched)| {
-                    row5_check(
+        for follow in [false, true] {
+            for score_on in [false, true] {
+                let mut held = Held::new(true).sticky(true).follows_near(follow);
+                held.matched_print(start, Some("f42".to_owned()), &repair_print(0));
+                held.saw_near(Some("f42"), 300.0, 90.0);
+                let mut takeover = Takeover::default();
+                let mut name = "Ann".to_owned();
+                let mut named = Vec::new();
+                for (id, x, after, detector, cosine) in checks {
+                    let mut live = vec![0.0f32; PRINT];
+                    live[0] = 0.12;
+                    live[2] = cosine;
+                    live[4] = (1.0 - live[0].powi(2) - live[2].powi(2)).sqrt();
+                    name = row5_check(
+                        &people,
                         &mut held,
                         &mut takeover,
-                        start + *after,
-                        "Ann",
-                        (id, *x, 90.0),
-                        *score,
-                        Some(*found),
-                        0.12,
-                        *rematched,
+                        start + Duration::from_millis(after),
+                        &name,
+                        (id, x, 90.0),
+                        detector,
+                        &live,
                         score_on,
-                    )
-                })
-                .collect()
-        };
-        assert!(
-            run(true, true).iter().all(|name| name == "Ann"),
-            "both on: Ann held"
-        );
-        assert_eq!(
-            run(false, false)[0],
-            "Bea",
-            "both off: Bea on one print, on its new id"
-        );
-        let follow_only = run(true, false);
-        assert_eq!(
-            &follow_only[..2],
-            ["Ann", "Ann"],
-            "the follow alone keeps the first look"
-        );
-        assert_eq!(
-            follow_only[3], "Bea",
-            "and Bea takes it on two looks within 4 s"
-        );
-    }
-
-    /// Row 5's leg F-enrolled: Ann held on f22, Bea in her place on the same
-    /// id, scored 0.87, matching 0.6 twice within 4 s: Bea takes the name on
-    /// the second look whatever the two switches.
-    #[test]
-    fn a_real_swap_on_the_same_id_switches_on_two_looks_whatever_the_switches() {
-        let start = Instant::now();
-        for (follow, score_on) in [(false, false), (true, false), (false, true), (true, true)] {
-            let mut held = Held::new(true).sticky(true).follows_near(follow);
-            held.matched(start, Some("f22".to_owned()));
-            held.saw_near(Some("f22"), 300.0, 50.0);
-            let mut takeover = Takeover::default();
-            let mut look = |after| {
-                row5_check(
-                    &mut held,
-                    &mut takeover,
-                    start + after,
-                    "Ann",
-                    ("f22", 302.0, 50.0),
-                    0.87,
-                    Some(("Bea", 0.6)),
-                    0.2,
-                    false,
-                    score_on,
-                )
-            };
-            assert_eq!(
-                look(RECOGNISE_EVERY),
-                "Ann",
-                "{follow} {score_on}: one look"
-            );
-            assert_eq!(
-                look(RECOGNISE_EVERY * 2),
-                "Bea",
-                "{follow} {score_on}: two looks"
-            );
+                    );
+                    assert_eq!(held.holding(), cosine >= SAME_PERSON);
+                    named.push(name.clone());
+                }
+                assert_eq!(
+                    named,
+                    ["Bea", "", "Bea", "Bea", "Bea", "Bea"],
+                    "follow={follow}, score_on={score_on}"
+                );
+            }
         }
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
-    /// A T7 rematch of another enrolled person on the held face never counts
-    /// toward T4's two looks, whatever LAMP_FACE_TAKEOVER_SCORE; with it on,
-    /// a look under `TAKEOVER_SCORE` or with no score doesn't either.
+    /// #7933 row 5/#9112: the first full match names the new sitter, under every legacy switch setting.
     #[test]
-    fn a_rematch_never_counts_as_a_takeover_look() {
+    fn a_real_swap_on_the_same_id_switches_on_the_first_full_match() {
+        let start = Instant::now();
+        let path = file("row5-real-swap-fresh");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Ann", vec![repair_print(0)], 1).unwrap();
+        people.remember("Bea", vec![repair_print(2)], 1).unwrap();
+        let mut live = vec![0.0f32; PRINT];
+        live[0] = 0.2;
+        live[2] = 0.6;
+        live[4] = (1.0 - live[0].powi(2) - live[2].powi(2)).sqrt();
+        for follow in [false, true] {
+            for score_on in [false, true] {
+                let mut held = Held::new(true).sticky(true).follows_near(follow);
+                held.matched_print(start, Some("f22".to_owned()), &repair_print(0));
+                held.saw_near(Some("f22"), 300.0, 50.0);
+                let mut takeover = Takeover::default();
+                let mut name = "Ann".to_owned();
+                for step in [1, 2] {
+                    name = row5_check(
+                        &people,
+                        &mut held,
+                        &mut takeover,
+                        start + RECOGNISE_EVERY * step,
+                        &name,
+                        ("f22", 302.0, 50.0),
+                        0.87,
+                        &live,
+                        score_on,
+                    );
+                    assert_eq!(
+                        name, "Bea",
+                        "follow={follow}, score_on={score_on}, look={step}"
+                    );
+                    assert!(held.on_held_face(Some("f22")));
+                }
+            }
+        }
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// #7933/#9112: legacy reason classification remains covered but cannot keep a stale name.
+    #[test]
+    fn legacy_rematch_and_score_reasons_cannot_defer_a_fresh_match() {
         assert_eq!(
             takeover_uncounted(true, Some(0.95), false),
             Some(Uncounted::Rematch)
@@ -8279,62 +8124,66 @@ mod tests {
         let start = Instant::now();
         let mut held = Held::new(true).sticky(true);
         held.matched(start, Some("f3".to_owned()));
-        let mut takeover = Takeover::default();
-        for k in 1..=3 {
+        let mut recent = Recent::default();
+        recent.matched("Bea", start);
+        for reason in [None, Some(Uncounted::Rematch), Some(Uncounted::Score)] {
+            for k in 1..=3 {
+                let now = start + RECOGNISE_EVERY * k;
+                assert!(recent.rematch(now, |_| Some(0.34), Some(0.34)).is_none());
+                let mut takeover = Takeover::default();
+                assert!(!takeover.look(start, "Bea", 0.5, Some(0.1)));
+                assert_eq!(
+                    sticky_look(
+                        &held,
+                        &mut takeover,
+                        now,
+                        Some("Ann"),
+                        Some(("Bea", 0.5)),
+                        Some(0.1),
+                        Some("f3"),
+                        reason
+                    ),
+                    StickyLook::AsFound
+                );
+                assert!(!takeover.pending());
+            }
+        }
+    }
+
+    /// #7933 leg 1b/#9112: 0.356 to the other person and -0.019 to the old one name neither.
+    #[test]
+    fn a_weak_recent_match_to_another_person_keeps_neither_identity() {
+        let start = Instant::now();
+        let mut held = Held::new(true).sticky(true);
+        held.matched(start, Some("f7".to_owned()));
+        let mut recent = Recent::default();
+        recent.matched("Bea", start);
+        for after in [RECOGNISE_EVERY, KNOWN_HOLD] {
+            let now = start + after;
+            let rematch = recent.rematch(now, |_| Some(0.356), Some(0.356));
+            assert_eq!(held_rematch(rematch, Some("Ann")), None);
+            let mut takeover = Takeover::default();
             assert_eq!(
                 sticky_look(
                     &held,
                     &mut takeover,
-                    start + RECOGNISE_EVERY * k,
+                    now,
                     Some("Ann"),
-                    Some(("Bea", 0.34)),
-                    Some(0.1),
-                    Some("f3"),
-                    Some(Uncounted::Rematch),
+                    None,
+                    Some(-0.019),
+                    Some("f7"),
+                    None
                 ),
-                StickyLook::NotALook(Uncounted::Rematch)
+                StickyLook::AsFound
             );
+            assert!(!takeover.pending());
+            assert!(!held.keeps_print(now, Some(-0.019), Some("f7")));
         }
-        assert!(!takeover.pending(), "no first look started");
-    }
-
-    /// Leg 1b on lamp-06c1 (20 Nov): Ann held on f7, a partial cover, Bea
-    /// matched at 0.452 (a look blocked by the score bar) and so recent,
-    /// then a print at 0.356 to Bea: T7's lower bar does not take Bea while
-    /// Ann is held. Ann stays, on her id, and no first look is started.
-    #[test]
-    fn a_rematch_of_another_than_the_one_held_is_not_taken() {
-        let start = Instant::now();
-        let mut held = Held::new(true).sticky(true);
-        held.matched(start, Some("f7".to_owned()));
-        held.seen_theirs(start);
-        let mut recent = Recent::default();
-        recent.matched("Bea", start);
-        let now = start + Duration::from_secs(4);
-        let rematch = recent.rematch(now, |_| Some(0.356), Some(0.356));
+        // The retained legacy wrapper still refuses a different name even at
+        // the full bar; runtime uses People::who directly instead of this wrapper.
         assert_eq!(
-            held_rematch(rematch, Some("Ann")),
-            Some(Rematch::Refused(0.356))
-        );
-        // Not a match: nothing found, so no takeover look.
-        let mut takeover = Takeover::default();
-        assert_eq!(
-            sticky_look(
-                &held,
-                &mut takeover,
-                now,
-                Some("Ann"),
-                None,
-                Some(-0.019),
-                Some("f7"),
-                None,
-            ),
-            StickyLook::AsFound
-        );
-        assert!(!takeover.pending());
-        assert!(
-            held.keeps_print(now, Some(-0.019), Some("f7")),
-            "Ann stays on her id"
+            held_rematch(recent.rematch(start, |_| Some(0.5), Some(0.5)), Some("Ann")),
+            Some(Rematch::Refused(0.5))
         );
         assert_eq!(
             rematch_refused_told(0.356, true),
@@ -8344,199 +8193,193 @@ mod tests {
         assert!(!rematch_refused_told(0.356, true).contains("Bea"));
     }
 
-    /// While Ann is held, a rematch at the lower bar of Ann herself is taken
-    /// as T7 does (any case of her name).
+    /// #9112: a held name, including a case-folded name, cannot lower the rematch threshold.
     #[test]
-    fn a_rematch_of_the_one_held_is_taken() {
+    fn a_recent_match_to_the_held_person_still_requires_the_full_bar() {
         let start = Instant::now();
         let mut recent = Recent::default();
         recent.matched("Ann", start);
         let soon = start + Duration::from_secs(60);
-        assert_eq!(
-            held_rematch(
-                recent.rematch(soon, |_| Some(0.32), Some(0.32)),
-                Some("Ann")
-            ),
-            Some(Rematch::Taken("Ann".to_owned(), 0.32))
-        );
-        assert_eq!(
-            held_rematch(
-                recent.rematch(soon, |_| Some(0.32), Some(0.32)),
-                Some("ann")
-            ),
-            Some(Rematch::Taken("Ann".to_owned(), 0.32))
-        );
+        for held_name in ["Ann", "ann"] {
+            assert_eq!(
+                held_rematch(
+                    recent.rematch(soon, |_| Some(0.32), Some(0.32)),
+                    Some(held_name)
+                ),
+                None
+            );
+            assert_eq!(
+                held_rematch(
+                    recent.rematch(soon, |_| Some(SAME_PERSON), Some(SAME_PERSON)),
+                    Some(held_name)
+                ),
+                Some(Rematch::Taken("Ann".to_owned(), SAME_PERSON))
+            );
+        }
         assert_eq!(held_rematch(None, Some("Ann")), None);
     }
 
-    /// With nobody held, T7 as before: 0.32 after a recent match of Bea
-    /// counts.
+    /// #9112: an empty current identity does not turn a weak recent score into a name.
     #[test]
-    fn with_nobody_held_a_rematch_is_taken_as_before() {
+    fn with_nobody_held_a_recent_match_still_requires_the_full_bar() {
         let start = Instant::now();
         let mut recent = Recent::default();
         recent.matched("Bea", start);
         let soon = start + Duration::from_secs(60);
         assert_eq!(
             held_rematch(recent.rematch(soon, |_| Some(0.32), Some(0.32)), None),
-            Some(Rematch::Taken("Bea".to_owned(), 0.32))
+            None
+        );
+        assert_eq!(
+            held_rematch(
+                recent.rematch(soon, |_| Some(SAME_PERSON), Some(SAME_PERSON)),
+                None
+            ),
+            Some(Rematch::Taken("Bea".to_owned(), SAME_PERSON))
         );
         assert_eq!(held_rematch(None, None), None);
     }
 
-    /// While Ann is held, Bea on two clear looks at the real bar within 4 s
-    /// still takes the name (T4), with the score bar on: the held rule only
-    /// stops the lower bar.
+    /// #9112: even exactly at the full bar, the first and every later match is used as found.
     #[test]
-    fn two_clear_looks_of_another_still_take_the_name_while_one_is_held() {
+    fn a_full_bar_match_needs_no_second_look_while_another_name_is_held() {
         let start = Instant::now();
         let mut held = Held::new(true).sticky(true);
         held.matched(start, Some("f7".to_owned()));
-        held.seen_theirs(start);
         let mut takeover = Takeover::default();
-        let mut look = |after| {
-            sticky_look(
-                &held,
-                &mut takeover,
-                start + after,
-                Some("Ann"),
-                Some(("Bea", SAME_PERSON)),
-                Some(0.1),
-                Some("f7"),
-                takeover_uncounted(false, Some(0.9), true),
-            )
-        };
-        assert_eq!(look(RECOGNISE_EVERY), StickyLook::KeepsHeld);
-        assert_eq!(
-            look(RECOGNISE_EVERY + Duration::from_secs(3)),
-            StickyLook::SecondLook
-        );
+        for after in [RECOGNISE_EVERY, RECOGNISE_EVERY + Duration::from_secs(3)] {
+            assert_eq!(
+                sticky_look(
+                    &held,
+                    &mut takeover,
+                    start + after,
+                    Some("Ann"),
+                    Some(("Bea", SAME_PERSON)),
+                    Some(0.1),
+                    Some("f7"),
+                    takeover_uncounted(false, Some(0.9), true)
+                ),
+                StickyLook::AsFound
+            );
+            assert!(!takeover.pending());
+        }
     }
 
-    /// LAMP_FACE_FOLLOW_NEAR_NEW_ID follows a new id only near the held
-    /// face's last box, as the only near face, with the sitter not standing
-    /// up, within the sticky hold; off, never.
+    /// #7933/#9112: all former proximity-follow conditions remain insufficient identity evidence.
     #[test]
-    fn a_new_id_follows_only_near_the_held_box_one_face_and_no_standing_up() {
+    fn box_proximity_face_count_and_sitting_still_never_transfer_identity() {
         let start = Instant::now();
-        let fresh = || {
-            let mut held = Held::new(true).sticky(true).follows_near(true);
-            held.matched(start, Some("f42".to_owned()));
-            held.saw_near(Some("f42"), 300.0, 90.0);
-            held
-        };
-        let at = start + Duration::from_secs(3);
-        assert!(fresh().follow_near(at, Some(("f43", 329.0, 90.0)), 1, true));
-        assert!(
-            !fresh().follow_near(at, Some(("f43", 331.0, 90.0)), 1, true),
-            "past a third of its width"
-        );
-        assert!(
-            !fresh().follow_near(at, Some(("f43", 305.0, 90.0)), 2, true),
-            "two near faces"
-        );
-        assert!(
-            !fresh().follow_near(at, Some(("f43", 305.0, 90.0)), 1, false),
-            "standing up"
-        );
-        assert!(
-            !fresh().follow_near(start + STICKY_HOLD, Some(("f43", 305.0, 90.0)), 1, true),
-            "past the sticky hold"
-        );
-        let mut off = Held::new(true).sticky(true);
-        off.matched(start, Some("f42".to_owned()));
-        off.saw_near(Some("f42"), 300.0, 90.0);
-        assert!(
-            !off.follow_near(at, Some(("f43", 305.0, 90.0)), 1, true),
-            "off"
-        );
-        let mut followed = fresh();
-        assert!(followed.follow_near(at, Some(("f43", 305.0, 90.0)), 1, true));
-        assert!(followed.on_held_face(Some("f43")));
-        followed.let_go();
-        assert!(
-            !followed.follow_near(at, Some(("f44", 305.0, 90.0)), 1, true),
-            "let go: no box"
-        );
+        for follow in [false, true] {
+            for sticky in [false, true] {
+                for (x, count, sitting) in [
+                    (329.0, 1, true),
+                    (331.0, 1, true),
+                    (305.0, 2, true),
+                    (305.0, 1, false),
+                ] {
+                    for after in [Duration::from_secs(3), STICKY_HOLD] {
+                        let mut held = Held::new(true).sticky(sticky).follows_near(follow);
+                        held.matched(start, Some("f42".to_owned()));
+                        held.saw_near(Some("f42"), 300.0, 90.0);
+                        assert!(!held.follow_near(
+                            start + after,
+                            Some(("f43", x, 90.0)),
+                            count,
+                            sitting
+                        ));
+                        assert!(!held.on_held_face(Some("f43")));
+                        assert!(!held.carry(Some("f43")));
+                        assert!(held.on_held_face(Some("f42")));
+                        held.let_go();
+                        assert!(!held.follow_near(
+                            start + after,
+                            Some(("f44", x, 90.0)),
+                            count,
+                            sitting
+                        ));
+                    }
+                }
+            }
+        }
     }
 
-    /// `LAMP_SESSION_PERSON` (the memory owner's choice "B with 5s", 23 Nov):
-    /// a new near id follows only within [`FOLLOW_GAP`] of the held face's
-    /// last sighting: 0.2, 1, 3 and 5 s follow; 5.1 and 10 s don't. Off, any
-    /// gap within the sticky hold follows, as before.
+    /// #8401/#9112: session-person on or off, the old 0.2-to-10-second follow window grants no name.
     #[test]
-    fn with_the_session_person_a_new_id_follows_only_within_the_follow_gap() {
+    fn session_person_cannot_transfer_identity_across_any_follow_gap() {
         let start = Instant::now();
-        let held = |gap: bool| {
-            let mut held = Held::new(true)
+        for gap in [false, true] {
+            for after_ms in [200, 1_000, 3_000, 5_000, 5_100, 10_000] {
+                let mut held = Held::new(true)
+                    .sticky(true)
+                    .follows_near(true)
+                    .follows_within_gap(gap);
+                held.matched(start, Some("f42".to_owned()));
+                held.saw_near(Some("f42"), 300.0, 90.0);
+                let now = start + Duration::from_millis(after_ms);
+                assert!(
+                    !held.follow_near(now, Some(("f43", 305.0, 90.0)), 1, true),
+                    "session_person={gap}, gap={after_ms} ms"
+                );
+                assert!(!held.keeps_unprinted(now, true, Some("f43")));
+                assert!(!held.keeps_print(now, Some(1.0), Some("f43")));
+            }
+            let mut seen = Held::new(true)
                 .sticky(true)
                 .follows_near(true)
                 .follows_within_gap(gap);
-            held.matched(start, Some("f42".to_owned()));
-            held.saw_near(Some("f42"), 300.0, 90.0);
-            held
-        };
-        let ms = Duration::from_millis;
-        for (after, follows) in [
-            (ms(200), true),
-            (ms(1_000), true),
-            (ms(3_000), true),
-            (ms(5_000), true),
-            (ms(5_100), false),
-            (ms(10_000), false),
-        ] {
-            assert_eq!(
-                held(true).follow_near(start + after, Some(("f43", 305.0, 90.0)), 1, true),
-                follows,
-                "on, {after:?}"
-            );
+            seen.matched(start, Some("f42".into()));
+            seen.saw_near(Some("f42"), 300.0, 90.0);
+            seen.seen_theirs(start + Duration::from_secs(20));
+            assert!(!seen.follow_near(
+                start + Duration::from_secs(24),
+                Some(("f43", 305.0, 90.0)),
+                1,
+                true
+            ));
             assert!(
-                held(false).follow_near(start + after, Some(("f43", 305.0, 90.0)), 1, true),
-                "off, {after:?}"
+                !seen.keeps_unprinted(start + Duration::from_secs(24), true, Some("f42")),
+                "a sighting cannot renew a full match"
             );
         }
-        // Counted from the last sighting, not the match.
-        let mut seen = held(true);
-        seen.seen_theirs(start + ms(20_000));
-        assert!(seen.follow_near(start + ms(24_000), Some(("f43", 305.0, 90.0)), 1, true));
     }
 
-    /// El's P2 on #8401: the gap counts from the last look that saw the held
-    /// face (every 250 ms), not the last recognition check (every 2 s).
-    /// Recognised at t0, seen by looks to t0+1.9 s, nothing until t0+6.5 s:
-    /// a 4.6 s gap follows. 5.1 s after the last look doesn't.
+    /// #8401/#9112: preserve the 250 ms sighting timeline and the 4.6/5.1 s returns without name carry.
     #[test]
-    fn the_follow_gap_counts_from_the_last_look_that_saw_the_face() {
+    fn recent_box_sightings_cannot_bridge_a_missing_selected_face() {
         let start = Instant::now();
         let ms = Duration::from_millis;
-        let looked = || {
+        for returned_ms in [6_500, 7_000] {
             let mut held = Held::new(true)
                 .sticky(true)
                 .follows_near(true)
                 .follows_within_gap(true);
             held.matched(start, Some("f42".to_owned()));
-            held.seen_theirs(start);
-            let mut at = ms(0);
-            while at <= ms(1_900) {
-                held.saw_near_at(start + at, Some("f42"), 300.0, 90.0);
-                at += ms(250);
+            for at_ms in (0..=1_750).step_by(250) {
+                held.looked(|id| id == "f42", true);
+                held.saw_near_at(start + ms(at_ms), Some("f42"), 300.0, 90.0);
             }
-            // The last look at 1.75 s; one more at 1.9 s.
             held.saw_near_at(start + ms(1_900), Some("f42"), 300.0, 90.0);
-            held
-        };
-        assert!(
-            looked().follow_near(start + ms(6_500), Some(("f43", 305.0, 90.0)), 1, true),
-            "a 4.6 s gap from the last look follows"
-        );
-        assert!(
-            !looked().follow_near(start + ms(7_000), Some(("f43", 305.0, 90.0)), 1, true),
-            "5.1 s after the last look doesn't"
-        );
-        // A look of another id is not a look of the held face.
-        let mut other = looked();
-        other.saw_near_at(start + ms(4_000), Some("f77"), 300.0, 90.0);
-        assert!(!other.follow_near(start + ms(7_000), Some(("f43", 305.0, 90.0)), 1, true));
+            assert_eq!(held.box_seen_at, Some(start + ms(1_900)));
+            held.saw_near_at(start + ms(2_000), Some("f77"), 300.0, 90.0);
+            assert_eq!(
+                held.box_seen_at,
+                Some(start + ms(1_900)),
+                "another id cannot renew it"
+            );
+            held.looked(|_| false, false);
+            assert!(!held.holding());
+            assert!(held.box_seen_at.is_none());
+            assert!(held.held_box.is_none());
+            held.saw_near_at(start + ms(4_000), Some("f77"), 300.0, 90.0);
+            assert!(held.box_seen_at.is_none());
+            assert!(!held.follow_near(
+                start + ms(returned_ms),
+                Some(("f43", 305.0, 90.0)),
+                1,
+                true
+            ));
+            assert!(!held.keeps_unprinted(start + ms(returned_ms), true, Some("f43")));
+        }
     }
 
     /// The gap line says what the check did: "let go" when it let go,
@@ -8570,71 +8413,66 @@ mod tests {
         held
     }
 
-    /// Sticky T3: a new unknown id far from the held box keeps the name
-    /// without renewing the 30 s from the last sighting (`kept_at`).
+    /// #7933/#9112: the old away exception cannot retain a name, even before the four-second bound.
     #[test]
-    fn a_new_unknown_face_far_from_the_held_box_keeps_the_name_unrenewed() {
+    fn a_far_unknown_face_cannot_keep_or_renew_the_previous_name() {
+        let start = Instant::now();
+        for after in [Duration::from_secs(1), Duration::from_secs(10), STICKY_HOLD] {
+            let mut held = held_on_f42_at(start);
+            let at = start + after;
+            assert!(!held.keeps_away(at, false, Some(("f50", 80.0))));
+            assert!(!held.keeps_print(at, None, Some("f50")));
+            assert_eq!(held.kept_at, Some(start), "checking away grants no renewal");
+            held.looked(|id| id == "f50", true);
+            assert!(!held.holding());
+            assert!(held.kept_at.is_none());
+            assert!(!held.keeps_away(at, false, Some(("f50", 80.0))));
+        }
+        // Retain the legacy formatter's scalar-only coverage; runtime no longer
+        // reaches this branch because keeps_away always rejects it.
+        let line = held_on_f42_at(start).away_told(80.0);
+        assert!(line.contains("until 30 s from their last sighting"));
+        assert!(!line.contains("Ann"));
+    }
+
+    /// #7933/#9112: repeated far sightings never postpone revocation to the old thirty-second bound.
+    #[test]
+    fn repeated_far_unknown_faces_cannot_delay_or_reverse_immediate_revocation() {
         let start = Instant::now();
         let mut held = held_on_f42_at(start);
-        let at = start + Duration::from_secs(10);
-        // Far across (x 80 px against the held 300 px, width 90).
-        assert!(held.keeps_away(at, false, Some(("f50", 80.0))));
-        assert!(
-            !held.keeps_print(at, None, Some("f50")),
-            "today's rule lets go"
-        );
-        // The caller renews nothing on it: the hold still ends 30 s from
-        // the match, not from this check.
-        assert_eq!(held.kept_at, Some(start));
-        assert!(!held.keeps_away(start + STICKY_HOLD, false, Some(("f50", 80.0))));
-        assert!(
-            held.away_told(80.0)
-                .contains("until 30 s from their last sighting")
-        );
-        held.let_go();
-        assert!(
-            !held.keeps_away(at, false, Some(("f50", 80.0))),
-            "let go: no box"
-        );
-    }
-
-    /// 30 s after the last sighting of the held face, a far unknown face
-    /// lets go, however often it was seen in between.
-    #[test]
-    fn a_far_unknown_face_lets_go_30_s_after_the_last_sighting() {
-        let start = Instant::now();
-        let held = held_on_f42_at(start);
-        for s in [5, 15, 25, 29] {
-            assert!(held.keeps_away(start + Duration::from_secs(s), false, Some(("f50", 80.0))));
+        held.looked(|id| id == "f50", true);
+        assert!(!held.holding());
+        for s in [1, 5, 15, 25, 29, 30] {
+            let at = start + Duration::from_secs(s);
+            held.saw_near_at(at, Some("f50"), 80.0, 90.0);
+            held.seen_theirs(at);
+            assert!(!held.keeps_away(at, false, Some(("f50", 80.0))));
+            assert!(!held.keeps_face(at));
+            assert!(!held.holding());
+            assert!(held.kept_at.is_none());
         }
-        assert!(!held.keeps_away(start + STICKY_HOLD, false, Some(("f50", 80.0))));
-        assert!(!held.keeps_face(start + STICKY_HOLD));
     }
 
-    /// A new id within a third of the held box's width is not "away": it
-    /// follows (`follow_near`) or lets go, as before.
+    /// #7933/#9112: a new id inside the old proximity boundary has neither a follow nor an away exception.
     #[test]
-    fn a_new_unknown_face_near_the_held_box_follows_or_lets_go_as_before() {
+    fn a_near_unknown_face_cannot_follow_or_borrow_the_previous_name() {
         let start = Instant::now();
         let at = start + Duration::from_secs(3);
-        let held = held_on_f42_at(start);
+        let mut held = held_on_f42_at(start);
         assert!(!held.keeps_away(at, false, Some(("f43", 329.0))));
-        assert!(
-            !held.keeps_print(at, None, Some("f43")),
-            "unfollowed: lets go"
-        );
-        let mut followed = held_on_f42_at(start);
-        assert!(followed.follow_near(at, Some(("f43", 329.0, 90.0)), 1, true));
-        assert!(
-            followed.keeps_print(at, None, Some("f43")),
-            "followed: held"
-        );
-        assert!(
-            !followed.keeps_away(at, false, Some(("f43", 329.0))),
-            "on the held face"
-        );
-        // Their own id far across is theirs, not someone else's.
+        assert!(!held.keeps_print(at, None, Some("f43")));
+        assert!(!held.follow_near(at, Some(("f43", 329.0, 90.0)), 1, true));
+        assert!(!held.keeps_print(at, Some(1.0), Some("f43")));
+        assert!(!held.keeps_unprinted(at, true, Some("f43")));
+        assert!(!held.on_held_face(Some("f43")));
         assert!(!held.keeps_away(at, false, Some(("f42", 80.0))));
+        assert!(
+            held.keeps_unprinted(at, true, Some("f42")),
+            "the unbroken exact id remains bounded"
+        );
+        held.looked(|id| id == "f43", true);
+        assert!(!held.holding());
+        assert!(!held.keeps_unprinted(at, true, Some("f42")));
     }
 
     /// A far new face whose print matches someone else is no "nobody":

@@ -1,5 +1,19 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Keep a name tied to its authorizing face match (2026-11-30, #9112)
+
+V1's `faceid/recognizer.py` selects identity from the enrolled/extended bank
+that actually clears its own threshold, rather than a merely higher score.
+Its `test_faceid_decision_bands.py` covers stale-reference false accepts and
+separates becoming a reference from being recognized. Reuse that ownership
+principle and synthetic orthogonal-print tests; keep V2's existing SFace
+full enrolled threshold, storage, stable IDs and crop implementation. V1's
+EdgeFace thresholds and auto-captured reference bank are not interchangeable
+with SFace and are not ported. Remove V2's positional identity carry, lowered
+recent-match bar and delayed takeover. Retain bounded scheduling and require
+the [two-person lamp ROW](verification/name-matches-9112/README.md) separately
+from unit evidence; no V1/V2 hardware parity is claimed.
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before
