@@ -171,7 +171,10 @@ plan path, #7771, so the plan keeps within its bound, `reset::MOST_WIPES`), the 
 the setup marker. Kept: the
 software, its releases, the update key, the touch calibration and other
 per-lamp facts (the servos' daily load and temperature peaks in
-`/var/lib/lampos-body/peaks`, #4501, among them), and physical privacy.
+`/var/lib/lampos-body/peaks`, #4501, among them), Phonon's model and voices
+(`/var/lib/lampos-phonon`: fetched from pinned commits and checked by
+sha256, no person data; the chosen voice is in the keys the reset wipes,
+#7771), and physical privacy.
 
 Onboarding uses `/var/lib/lampOS/voice/onboarding/progress.json`; the privacy
 checkpoint and transient handoff files share its root-owned 0700 directory.
@@ -373,7 +376,15 @@ lamp-setup reset-now`). That unit, in this order:
    made once per lamp, it is the lamp's, not the person's. The Hermes a pin
    change moved aside (`/var/lib/lampos-hermes.old`,
    `hermes_install::ASIDE`), with the old Hermes's sessions, memories and
-   keys, is removed whole. Removed: the
+   keys, is removed whole, and so are OpenClaw's staged trees beside its
+   home, each only when there (#7771): the next install's
+   `/var/lib/lampos-openclaw.next`, an interrupted switch's
+   `/var/lib/lampos-openclaw.interrupted` and its receipt
+   `/var/lib/lampos-openclaw.interrupted-id` (`reset::OPENCLAW_NEXT`,
+   `OPENCLAW_INTERRUPTED`, `OPENCLAW_INTERRUPTED_ID`, lamp-update's
+   `openclaw_install/staged.rs` names): a staged tree is a whole OpenClaw
+   home, the person's agent state in it. The dry run lists each as
+   `remove`. Removed: the
    gateway's log, OpenClaw's database, `agents`, `workspace`, `media`, `tmp`,
    `plugin-skills`, `openclaw.json.last-good` and anything else. A missing
    folder removes nothing, and no link is followed. OpenClaw's gateway
