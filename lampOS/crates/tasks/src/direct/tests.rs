@@ -58,6 +58,8 @@ pub(crate) struct FakeState {
     /// Resets and sends in the order they happened: `reset-start`,
     /// `reset`, `reset-failed`, `send`.
     log: Vec<String>,
+    /// When each reset started.
+    reset_starts: Vec<Instant>,
 }
 
 #[derive(Clone, Default)]
@@ -203,6 +205,7 @@ impl AgentSession for Fake {
         let reset_for = {
             let mut state = self.state();
             state.log.push("reset-start".into());
+            state.reset_starts.push(Instant::now());
             state.reset_for
         };
         std::thread::sleep(reset_for);
@@ -301,6 +304,8 @@ both_engines!(
     the_bus_status_follows_a_direct_run_without_ps,
     a_failed_rotation_reset_sends_nothing_until_a_reset_answers,
     a_busy_send_is_retried_not_reset_as_broken,
+    a_rotation_failing_every_time_ends_the_turn_after_its_tries,
+    a_broken_sessions_failed_reset_costs_the_turn_no_try,
 );
 
 struct Started {
@@ -1857,10 +1862,59 @@ fn a_failed_rotation_reset_sends_nothing_until_a_reset_answers(engine: Engine) {
             "send"
         ]
     );
+    // Each try after a failed reset waits `BUSY_RETRY`, no more.
+    let starts = lamp.fake.state().reset_starts.clone();
+    for gap in starts.windows(2).map(|w| w[1] - w[0]) {
+        assert!(gap >= Duration::from_millis(900), "{gap:?}");
+        assert!(gap < Duration::from_millis(2_500), "{gap:?}");
+    }
     lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
     until("answered", || {
         lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
     });
+}
+
+/// A rotation whose reset never answers costs the turn one of its
+/// [`SEND_TRIES_MOST`] each time: it ends failed after four, never sent.
+fn a_rotation_failing_every_time_ends_the_turn_after_its_tries(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::TimedOut; 10];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    let by = Instant::now() + Duration::from_secs(10);
+    while lamp.direct.observe(&agent).unwrap().state != "failed" {
+        assert!(Instant::now() < by, "never failed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let state = lamp.fake.state();
+    assert_eq!(state.reset_starts.len(), SEND_TRIES_MOST as usize);
+    assert!(state.sent.is_empty());
+}
+
+/// A broken session's reset that fails is not one of the turn's tries (the
+/// sends that broke it were): three sends timed out and the reset failed,
+/// the fourth send still goes and is answered.
+fn a_broken_sessions_failed_reset_costs_the_turn_no_try(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().fail_sends = vec![Error::TimedOut, Error::TimedOut, Error::TimedOut];
+    fake.state().fail_resets = vec![Error::TimedOut];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), "Hello")));
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    lamp.fake.answer(&lamp.fake.run_of(1), "Hi.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Hi."
+    });
+    assert_eq!(
+        lamp.fake.state().log.first().map(String::as_str),
+        Some("reset-start")
+    );
 }
 
 /// A send answered "session changed before chat.send; retry" while a reset
