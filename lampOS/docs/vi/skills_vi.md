@@ -7317,9 +7317,12 @@ reading out a list"): một khoảng thời gian từ 1 giây tới 1 giờ, ch�
 `[stop] group` (thiếu `group` thì kỹ năng bị từ chối khi nạp, "[stop] apart
 goes with [stop] group"; ngoài 1s–1h, "[stop] apart is 1s to 1h"). Một thành
 viên của `[stop] group` không bao giờ bắt đầu trong khoảng `apart` lớn nhất
-mà một thành viên bất kỳ của nhóm ghi, tính từ lần bắt đầu của **một thành
-viên khác** có `apart` (chính nó thì không bị cản; thành viên của nhóm
-không ghi `apart` thì không bị giữ và không giữ ai). Bị giữ lại như khoảng `gap` của một
+mà một thành viên bất kỳ của nhóm ghi, tính từ lần bắt đầu của **bất kỳ thành
+viên nào** có `apart`, kể cả chính nó (#9053, quyết định của chủ sở hữu lúc
+17:55 ngày 30/11, first builder trên #9053: tối đa 1 câu mỗi giờ, dùng chung
+cho tất cả; P2 của Seventh trên #9062), trừ lần thử lại câu không ai nghe
+của chính nó (bên dưới); thành viên của nhóm
+không ghi `apart` thì không bị giữ và không giữ ai. Bị giữ lại như khoảng `gap` của một
 nhóm `[budget]` (`Stop::apart_us`, `Engine::apart_ran`): cơ hội của nó được
 giữ và được lấy khi khoảng đó đã qua, nếu trigger vẫn còn giữ. Chỉ lần chạy
 được tính mới đặt và bị cản bởi mốc này (từ của `follows` thì không). Không
@@ -7338,9 +7341,13 @@ ghi `group = "wellbeing"`, `apart = "60m"` và `per_day = 6` (#9053: sếp,
 30/11, "the lamp speaks too much"; chủ sở hữu, 30/11, "yes both please":
 một câu mỗi giờ dùng chung và một số tối đa mỗi ngày; sớm hơn trong ngày
 đó là 10 phút, trước đó là một phút từ 27/11): không câu wellbeing nào
-trong vòng một giờ sau câu của loại khác; câu đến sau chờ hết khoảng đó rồi
-nói. Mỗi loại vẫn giữ bộ hẹn giờ và `cooldown` của riêng nó. Mốc được giữ
-qua một lần khởi động lại, cùng với các lần giữ (kiểm thử
+trong vòng một giờ sau câu trước, dù cùng loại hay khác loại; câu đến sau chờ hết khoảng đó rồi
+nói (`cooldown` 30 phút của A sip of water cũng chờ hết giờ đó). Ngoài ra mỗi loại vẫn giữ bộ hẹn giờ và `cooldown` của riêng nó. Mốc được giữ
+qua một lần khởi động lại, cùng với các lần giữ; như `per_day` của
+`[budget]`, mốc và số đếm `per_day` bên dưới bắt đầu lại khi khởi động lại
+máy (tệp giữ nằm trên tmpfs) và khi ngày địa phương dịch chuyển (lần đầu
+biết giờ địa phương, hoặc đổi múi giờ) (kiểm thử
+`two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart`,
 `two_wellbeing_kinds_due_3_minutes_apart_come_an_hour_apart`,
 `a_posture_line_and_a_sip_due_together_come_an_hour_apart`).
 
@@ -7578,7 +7585,9 @@ không bao giờ được nói, và kỹ năng không nói gì. Giọng nói ngh
 hữu, 27/11: "what if user working late or early morning? we should tell them
 about bad posture too"); `cooldown` 15 phút ("only 15m cooldown, not 60m") và
 không có `rearm`, mỗi vùng riêng: tư thế xấu chuyển từ cổ sang lưng thì nói
-một lời mới ngay ("neck slump and back slump is two different thing"). Không
+một lời mới ngay ("neck slump and back slump is two different thing"); từ #9053
+mỗi lời vẫn chờ giờ chung của các câu wellbeing, kể cả của chính nó (các ca
+`no-second-word-within-the-hour`, `a-moved-slump-waits-the-hour`). Không
 có `[budget]`, nên không bao giờ thuộc giờ của nhóm wellbeing: không chờ nó,
 cũng không dùng nó. Không điều kiện nào đọc các khuôn mặt;
 `humans/faces/tracked` vẫn có trong chủ đề cho lần quay về khuôn mặt
@@ -7681,7 +7690,7 @@ thúc sau 30 phút không thấy ăn, và lần thấy ăn sau đó là một b�
 (`cooldown = "15m"`, owner 02:1x, first builder đồng ý 02:14), còn
 `seen-tired` và `seen-celebrate` trong 20 phút (`cooldown = "20m"`; với
 `seen-tired` là cho từng trigger, nên một lần vươn vai có thể đến sớm hơn sau
-một cái ngáp; kiểm thử `a_yawn_and_a_stretch_are_each_told_as_what_was_seen`). Loại khác có thể đến sớm hơn, và một câu không ai nghe
+một cái ngáp; kiểm thử `a_yawn_and_a_stretch_are_each_told_as_what_was_seen`). Từ #9053 mỗi phản ứng còn chờ giờ chung của các câu wellbeing (`[apart]`), kể cả cùng loại (quyết định của chủ sở hữu lúc 17:55 ngày 30/11; P2 của Seventh trên #9062), nên các khoảng nghỉ này chỉ thấy được khi ra ngoài giờ đó (`seen_kinds` trong `seen.rs`); ngoài giờ đó loại khác có thể đến sớm hơn, và một câu không ai nghe
 thấy trả lại những gì nó đã dùng, cooldown hoặc bữa ăn của nó (`Engine::unsaid` trả lại
 mọi thứ lần chạy đã dùng, như một lần ghi chưa gửi, `Engine::unwritten`).
 Bị giữ lại khi đèn đang nói hoặc đang nghe (`[[while]]` `voice/state` là
