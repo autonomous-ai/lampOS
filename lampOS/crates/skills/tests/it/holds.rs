@@ -522,3 +522,88 @@ fn a_kept_folders_tools_list_is_written_again_at_the_start() {
         serde_json::json!({"tools":[{"name":"wave","description":"A test."}]})
     );
 }
+
+/// A wellbeing-shaped nudge on stuffy air in the wellbeing `[stop]`, 10
+/// minutes apart from another member's line (#9053), after `for_m` minutes.
+fn apart_member(dir: &Path, name: &str, for_m: u32) -> lamp_skills::Skill {
+    let folder = dir.join(name);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        format!("---\nname: {name}\ndescription: A test.\n---\n"),
+    )
+    .unwrap();
+    fs::write(
+        folder.join("skill.toml"),
+        format!(
+            "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+             for = \"{for_m}m\"\ngap = \"2m\"\ncooldown = \"2h\"\n\
+             [stop]\ntool = \"wellbeing_nudges\"\nabout = \"Stop a nudge.\"\ngroup = \"wellbeing\"\napart = \"10m\"\n\
+             [ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n\
+             [permissions]\ntopics = [\"air/indoor\"]\nlight = true\n"
+        ),
+    )
+    .unwrap();
+    load(&folder).unwrap()
+}
+
+fn apart_pair(dir: &Path) -> Vec<lamp_skills::Skill> {
+    vec![
+        apart_member(dir, "rest-your-eyes", 30),
+        apart_member(dir, "sip", 33),
+    ]
+}
+
+/// #9053: the wellbeing gap is kept across a restart. Rest your eyes ran
+/// at 30 minutes; a restart at 31 keeps the mark, so the sip, due at 33,
+/// still waits until 40, as on a lamp that never restarted, not at 33.
+#[test]
+fn the_wellbeing_gap_is_kept_across_a_restart() {
+    let other = tempfile::tempdir().unwrap();
+    let (mut never, _) = keeping_all(other.path(), apart_pair(other.path()));
+    let expected = stuffy_runs(&mut never, 0, 3_000);
+    let name = |at: u64, name: &str| (at, name.to_owned());
+    assert_eq!(
+        expected,
+        [name(1_800, "rest-your-eyes"), name(2_400, "sip")]
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut engine, file) = keeping_all(dir.path(), apart_pair(dir.path()));
+    assert_eq!(stuffy_runs(&mut engine, 0, 1_860), expected[..1]);
+    drop(engine);
+    let (mut engine, _) = restarted_all(apart_pair(dir.path()), &file, BOOT, 1_870);
+    assert_eq!(stuffy_runs(&mut engine, 1_870, 3_000), expected[1..]);
+}
+
+/// #9053: the minute after a talk is kept across a restart too: a talk
+/// ending at 33:20, a restart at 33:30, and the sip, due at 33, waits
+/// until 34:20, not at once.
+#[test]
+fn the_minute_after_a_talk_is_kept_across_a_restart() {
+    let skills = |dir: &Path| vec![apart_member(dir, "sip", 33)];
+    let dir = tempfile::tempdir().unwrap();
+    let (mut engine, file) = keeping_all(dir.path(), skills(dir.path()));
+    assert_eq!(stuffy_runs(&mut engine, 0, 1_970), []);
+    engine.observe(
+        "voice/state",
+        1_975_000_000,
+        br#"{"state":"listening"}"#,
+        None,
+    );
+    assert_eq!(stuffy_runs(&mut engine, 1_980, 1_990), []);
+    engine.observe(
+        "voice/state",
+        2_000_000_000,
+        br#"{"state":"resting"}"#,
+        None,
+    );
+    engine.keep_holds(2_000_000_000);
+    assert_eq!(stuffy_runs(&mut engine, 2_000, 2_000), []);
+    drop(engine);
+    let (mut engine, _) = restarted_all(skills(dir.path()), &file, BOOT, 2_010);
+    assert_eq!(
+        stuffy_runs(&mut engine, 2_010, 2_100),
+        [(2_060, "sip".to_owned())]
+    );
+}

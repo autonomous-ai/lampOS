@@ -14087,6 +14087,264 @@ fn a_group_member_with_no_apart_of_its_own_is_never_held_a_minute() {
     }
 }
 
+/// Every wellbeing line, whichever kind (#9053: the boss, 30 Nov, "the lamp
+/// speaks too much"; our person: "have a short shared for all wellbeing is
+/// fine (5min or 10min at most)"), each kind on its own timers as before.
+const WELLBEING_APART: [&str; 15] = [
+    "comfort-break",
+    "meal-check",
+    "posture",
+    "quiet-focus",
+    "rest-your-eyes",
+    "seen-celebrate",
+    "seen-drink",
+    "seen-eat",
+    "seen-tired",
+    "sip-of-water",
+    "sit-back",
+    "stand-up",
+    "stretch-break",
+    "stuffy-air",
+    "wind-down",
+];
+
+/// #9053: the ten skills of the wellbeing `[stop]` name `[stop] apart =
+/// "10m"`, and the seen reactions and Stuffy air, outside it, join the same
+/// gap by `[apart] group = "wellbeing"`: one mark, 10 minutes, for all
+/// fifteen.
+#[test]
+fn every_wellbeing_line_shares_one_ten_minute_gap() {
+    for name in WELLBEING_APART {
+        for present in [true, false] {
+            let skill = lamp_skills::load_with(&skills_root().join(name), present).unwrap();
+            assert_eq!(
+                skill.apart,
+                Some(("wellbeing".to_owned(), 10 * 60_000_000)),
+                "{name}"
+            );
+        }
+    }
+}
+
+/// `[apart]` (#9053) is refused where it means nothing or twice: beside a
+/// `[budget]`, beside a `[stop] apart`, with a bad group or outside 1 s to
+/// 1 h.
+#[test]
+fn apart_is_refused_beside_a_budget_a_stop_apart_or_out_of_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("air-note");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        "---\nname: air-note\ndescription: A test.\n---\n",
+    )
+    .unwrap();
+    let with = |more: &str| {
+        fs::write(
+            folder.join("skill.toml"),
+            format!(
+                "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+                 [ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n\
+                 [permissions]\ntopics = [\"air/indoor\"]\nlight = true\n{more}"
+            ),
+        )
+        .unwrap();
+        load(&folder)
+    };
+    let skill = with("[apart]\ngroup = \"wellbeing\"\nfor = \"10m\"\n").unwrap();
+    assert_eq!(skill.apart, Some(("wellbeing".to_owned(), 600_000_000)));
+    assert_eq!(with("").unwrap().apart, None);
+    for (more, why) in [
+        (
+            "[apart]\ngroup = \"wellbeing\"\nfor = \"10m\"\n[budget]\ngroup = \"air\"\nper_hour = 2\n",
+            "[apart] is for a skill in no [budget] group",
+        ),
+        (
+            "[apart]\ngroup = \"wellbeing\"\nfor = \"10m\"\n\
+             [stop]\ntool = \"air_notes\"\nabout = \"Stop the air notes.\"\ngroup = \"air\"\napart = \"1m\"\n",
+            "[apart] or [stop] apart, not both",
+        ),
+        (
+            "[apart]\ngroup = \"Well being\"\nfor = \"10m\"\n",
+            "[apart] group \"Well being\": lowercase letters, digits and hyphens",
+        ),
+        (
+            "[apart]\ngroup = \"wellbeing\"\nfor = \"2h\"\n",
+            "[apart] for is 1s to 1h",
+        ),
+        (
+            "[apart]\ngroup = \"wellbeing\"\nfor = \"0s\"\n",
+            "[apart] for is 1s to 1h",
+        ),
+    ] {
+        let error = with(more).unwrap_err();
+        assert!(error.contains(why), "{more}: {error}");
+    }
+}
+
+/// Faces at the desk every second from 0 to `minutes`, the voice resting,
+/// lamp-seen's sitting and its drink `drank_at_s` (none before it): each
+/// skill that said a line, at its second. With `posture_from_s`, a neck
+/// bad over the whole window from then, each 30 s.
+fn wellbeing_sitting(
+    skills: Vec<lamp_skills::Skill>,
+    minutes: u64,
+    drank_at_s: u64,
+    posture_from_s: Option<u64>,
+) -> Vec<(u64, String)> {
+    let mut engine = Engine::new(skills, true);
+    // 10:00 local at 0 s.
+    engine.clock(0, 0, 36_000_000);
+    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
+    let mut said = Vec::new();
+    for second in 0..=minutes * 60 {
+        let now = second * 1_000_000;
+        let mut runs = Vec::new();
+        if second % 30 == 0 {
+            let since = second.saturating_sub(drank_at_s);
+            let doing = format!(
+                r#"{{"drank_s_ago":{since},"ate_s_ago":{second},"break_s_ago":{second},"last":"none","confidence":0.9}}"#
+            );
+            runs.extend(engine.observe("humans/doing", now, doing.as_bytes(), Some(90_000)));
+            let activity = format!(r#"{{"state":"at_desk","baseline":true,"sitting_s":{second}}}"#);
+            runs.extend(engine.observe("room/activity", now, activity.as_bytes(), None));
+            if posture_from_s.is_some_and(|from| second >= from) {
+                runs.extend(engine.observe(
+                    "humans/posture",
+                    now,
+                    br#"{"window_s":60,"bad_share":1.0,"region":"neck"}"#,
+                    Some(90_000),
+                ));
+            }
+        }
+        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
+        let faces = format!(
+            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
+            left + 0.3
+        );
+        runs.extend(engine.observe("humans/faces/tracked", now, faces.as_bytes(), None));
+        for run in runs {
+            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
+                said.push((second, run.skill));
+            }
+        }
+    }
+    said
+}
+
+/// #9053: two different wellbeing kinds due 3 minutes apart, Rest your eyes
+/// at 30 minutes and A sip of water at 33 (a drink seen at 3 minutes): the
+/// sip waits until 10 minutes after the eyes' line, and comes then, not
+/// dropped. Each keeps its own timer: nothing else in the 44 minutes.
+#[test]
+fn two_wellbeing_kinds_due_3_minutes_apart_come_10_minutes_apart() {
+    let skills = ["rest-your-eyes", "sip-of-water"]
+        .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
+        .to_vec();
+    let said = wellbeing_sitting(skills, 44, 180, None);
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(said[0].1, "rest-your-eyes", "{said:?}");
+    assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
+    assert_eq!(said[1].1, "sip-of-water", "{said:?}");
+    assert!(
+        (said[0].0 + 600..said[0].0 + 605).contains(&said[1].0),
+        "{said:?}"
+    );
+}
+
+/// #9053: a posture line and a sip of water due together at 30 minutes:
+/// one then, the other 10 minutes later, whichever went first.
+#[test]
+fn a_posture_line_and_a_sip_due_together_come_10_minutes_apart() {
+    let skills = ["posture", "sip-of-water"]
+        .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
+        .to_vec();
+    let said = wellbeing_sitting(skills, 44, 0, Some(30 * 60));
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_ne!(said[0].1, said[1].1, "{said:?}");
+    assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
+    assert!(
+        (said[0].0 + 600..said[0].0 + 605).contains(&said[1].0),
+        "{said:?}"
+    );
+}
+
+/// Rest your eyes at the desk from 0 to `minutes`, faces each second and
+/// the voice's state each second as `voice` says at that second; each
+/// second its line was tried, refused (never heard) when `refused` says.
+fn eyes_through_a_talk(
+    minutes: u64,
+    voice: impl Fn(u64) -> &'static str,
+    refused: impl Fn(u64) -> bool,
+) -> Vec<u64> {
+    let skill = lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
+    let mut engine = Engine::new(vec![skill], true);
+    // 10:00 local at 0 s.
+    engine.clock(0, 0, 36_000_000);
+    let mut tries = Vec::new();
+    for second in 0..=minutes * 60 {
+        let now = second * 1_000_000;
+        let state = format!(r#"{{"state":"{}"}}"#, voice(second));
+        engine.observe("voice/state", now, state.as_bytes(), None);
+        for run in engine.observe(
+            "humans/faces/tracked",
+            now,
+            br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
+            None,
+        ) {
+            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
+                tries.push(second);
+                if refused(second) {
+                    engine.unsaid(&run.skill, now);
+                }
+            }
+        }
+    }
+    tries
+}
+
+/// #9053 (our person, 30 Nov: none within a minute after talk): Rest your
+/// eyes, due at 30 minutes while they talk with the lamp from 29:00 to
+/// 30:30, is held until a minute after the talk ends, not 5 s after it.
+#[test]
+fn a_wellbeing_line_waits_a_minute_after_talk() {
+    let tries = eyes_through_a_talk(
+        35,
+        |second| match second {
+            1_740..1_800 => "listening",
+            1_800..1_820 => "thinking",
+            1_820..1_830 => "speaking",
+            _ => "resting",
+        },
+        |_| false,
+    );
+    assert_eq!(tries.len(), 1, "{tries:?}");
+    assert!((1_830 + 60..1_830 + 65).contains(&tries[0]), "{tries:?}");
+}
+
+/// #9053 (our person, 30 Nov: no retry in talk): Rest your eyes, said at
+/// 30 minutes and never heard as they begin to talk with the lamp, is not
+/// tried again in the talk's pauses (10 and 20 s, longer than the voice's
+/// own 5 s of rest), only a minute after the talk ends at 33:00. Outside
+/// a talk, an unheard line still tries again after 30 s
+/// (`a_muted_lamps_unheard_nudge_retries_no_sooner_than_30_s`).
+#[test]
+fn an_unheard_wellbeing_line_is_not_tried_again_in_the_talk() {
+    let tries = eyes_through_a_talk(
+        36,
+        |second| match second {
+            1_801..1_840 | 1_920..1_950 => "listening",
+            1_850..1_860 | 1_950..1_960 => "thinking",
+            1_860..1_900 | 1_960..1_980 => "speaking",
+            _ => "resting",
+        },
+        |second| second == 1_800,
+    );
+    assert_eq!(tries.first(), Some(&1_800), "{tries:?}");
+    assert_eq!(tries.len(), 2, "{tries:?}");
+    assert!((1_980 + 60..1_980 + 65).contains(&tries[1]), "{tries:?}");
+}
+
 /// #5207, Fourteen's and Thirteen's P2 on #5237: Sit back's warm word (a
 /// `follows` run, which spends no hour) said nothing; the leaned-in nudge
 /// before it was heard and keeps its place in the hour and its gap. Only
