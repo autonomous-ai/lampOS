@@ -7870,6 +7870,13 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   round, in the owner's language only from its clip rendered ahead
   (`kept_line_clip`), else the model is told it is kept (#8185). A
   privacy switch change drops the held question (`Engine::privacy`).
+  With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30 Nov
+  15:2x on #8654, "keep it simple, single user experience"), any forget or
+  correction on any line its known person's (`ScopeLease::theirs_for_a_yes`:
+  by sight or by one face, any number of faces in view) is held for their
+  yes and runs on their plain yes, with no face count and no mouth check;
+  off a one-face line it is held as called (`memory.md`). The one-face
+  line's part, below, is as before.
   With `LAMP_ONE_FACE_FORGETS_ON_YES` (#8570; on in the product since
   #8654, the memory owner's call of 27 Nov 14:11 that the mouth is not used
   for a forget or a correction), before
@@ -7891,7 +7898,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   bare; row 8654 L2 at 6c76c3257f). With the switch on, a forget of any kind
   or a correction not held journals which check let it go, in machine words
   only (`face-hold: refused: no_scope | not_heard | gap_held |
-  not_one_face | named | not_bare | everything_refused | no_mark |
+  not_theirs | named | not_bare | everything_refused | no_mark |
   other_person | not_later | too_old | no_id | one_waits | stale (<call>)`),
   `face-hold: own_mark` when the own mark held it, and `face-hold: dropped:
   no_ask | unfinished (<call>)` when a hold is dropped for an answer that

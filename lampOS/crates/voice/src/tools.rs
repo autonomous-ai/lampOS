@@ -2557,10 +2557,18 @@ fn run_call_with_scope(
                         // the lamp having asked them once about it.
                         // A line from a name the eyes hold (`LAMP_FACE_STICKY`,
                         // `ScopeLease::sticky_held`) takes no yes either.
+                        // With `LAMP_ONE_FACE_FORGETS_ON_YES`, nor the forget
+                        // their yes ran as held (the memory owner's call of
+                        // 30 Nov on #8654: held as called on a line of
+                        // theirs, its yes on this one; `mark_held_yes`).
+                        let held_ran = crate::second_provider::one_face_forgets_on_yes()
+                            && lease.held_yes_agreed(&model.name, &call.args)
+                            && !lease.sticky_held();
                         if model.name == crate::remember::FORGET
                             && lease.forgets_need_mouth()
                             && !lease.undoes_own_keep(&call.args)
                             && (!lease.agreed_forget(&call.args) || lease.sticky_held())
+                            && !held_ran
                         {
                             eprintln!(
                                 "lamp-voice: request {request}: a forget on a line whose keep is the one known face's is not run: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE_READS)"
@@ -2633,7 +2641,10 @@ fn run_call_with_scope(
                         // thing. Right after their plain new keep, the lamp
                         // says it will forget it when it sees them say it;
                         // otherwise it asks which.
-                        if bare && let Some(person) = reached.as_deref() {
+                        if bare
+                            && !held_ran
+                            && let Some(person) = reached.as_deref()
+                        {
                             let just = one_face_just_kept(lease.key(), person);
                             eprintln!(
                                 "lamp-voice: request {request}: a bare forget on a one-face line is not run{}: nothing saw the mouth say it (LAMP_PERSON_SCOPE_ONE_FACE)",

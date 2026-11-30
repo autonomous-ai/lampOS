@@ -1637,7 +1637,9 @@ C88 trên bản 10538, lamp-06c1, 6/11: «remember that my umbrella is yellow»
 căn phòng và tên Wi-Fi của căn phòng bị xoá (#5608, các P2 của Jarvis). Một
 vị khách ngoài khung hình hay TV nói «forget that» bên cạnh khuôn mặt im lặng
 của họ không làm quên gì. Nói khi thấy miệng họ đang nói thì câu là của họ và
-lệnh quên chạy trong phạm vi của họ như mọi lệnh khác. Id được đếm theo từng
+lệnh quên chạy trong phạm vi của họ như mọi lệnh khác (khi
+`LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật, nó chờ lời «có» của họ, theo quyết
+định của chủ bộ nhớ ngày 30/11 bên dưới). Id được đếm theo từng
 người, nên số 3 của họ và số 3 của căn phòng là hai điều khác nhau: một lệnh
 quên theo id chỉ đi tới phạm vi mà danh sách của nó đã cho thấy id ấy trong
 phiên này, và một id đã hiện ở cả hai thì không quên gì và mô hình hỏi là
@@ -1671,7 +1673,7 @@ không được nghe cũng là trần (row 8654 L2 ở 6c76c3257f: `about` 0 t�
 hình bị bỏ qua không một dòng nhật ký). Khi công tắc bật, một lệnh quên bất kỳ
 hay một lệnh sửa không được giữ ghi vào nhật ký bước kiểm tra nào đã bỏ nó,
 chỉ bằng từ máy: `face-hold: refused: no_scope | not_heard |
-gap_held | not_one_face | named | not_bare | everything_refused | no_mark |
+gap_held | not_theirs | named | not_bare | everything_refused | no_mark |
 other_person | not_later | too_old | no_id | one_waits | stale (<call>)`;
 `face-hold: own_mark` khi dấu riêng giữ nó; và một lệnh đang giữ bị bỏ vì
 câu trả lời của đèn không hỏi gì (row 8654 L4) cũng ghi `face-hold: dropped:
@@ -1731,9 +1733,39 @@ giữ chờ, và khi một lệnh giữ chờ đã chạy ở một câu «có»
 như vậy; khi bật, ở đó, nó hỏi điều nào (`ONE_FACE_BARE_FORGET`). Khi
 `LAMP_PRIVATE_ROOM` bật, lời «có» cho một lệnh quên có tên chạy theo nhánh
 phòng riêng trước, nên công tắc này không thêm gì cho lệnh quên có tên ở đó. Câu được mang tiếp, câu sticky hay giữ vì khoảng trống,
-một mặt thứ hai, lời «có» của người khác, một lời «không», lời «có» muộn và
+lời «có» của người khác, một lời «không», lời «có» muộn và
 lượt viết vẫn như cũ, và lời «có» trên câu được mang tiếp không bao giờ thả một
-lệnh giữ như vậy. Rủi ro còn lại:
+lệnh giữ như vậy.
+**Quyết định của chủ bộ nhớ lúc 15:2x ngày 30/11 trên #8654 («keep it simple,
+single user experience»): khi bật `LAMP_ONE_FACE_FORGETS_ON_YES`, một lệnh quên
+hay một lệnh sửa chạy khi người đó nói «có», không đếm mặt và không kiểm tra
+miệng.** Mọi lệnh quên (trống, theo điều gì hay id nào, mọi thứ, khuôn mặt) và
+mọi lệnh sửa trên một câu nói là của người quen của câu
+(`ScopeLease::theirs_for_a_yes`: thấy họ nói hoặc mặt họ một mình trong khung,
+bao nhiêu mặt trong khung cũng được, nhưng không phải câu được mang tiếp,
+sticky, giữ vì khoảng trống, bị thu hẹp, hay nhận là của không ai) đều được giữ
+và hỏi một lần (`second_provider::hold_on_face_yes`); không gì chạy trên câu
+hỏi. Trên câu của họ vì mặt họ một mình trong khung, lệnh quên trống vẫn là
+lệnh quên điều họ vừa giữ theo một mặt, và lệnh quên có tên vẫn hỏi theo điều
+đã giữ (`ask_once_forget`); trên mọi câu khác của họ (thấy họ nói, có mặt thứ
+hai trong khung) lệnh được giữ đúng như mô hình gọi. Lời «có» rõ ràng của họ
+trong thời hạn giữ, trên một câu sau là của họ theo cùng phép kiểm, chạy lệnh
+ấy (`take_held_forget`: `YesLine` đọc `theirs_for_a_yes`, và bước kiểm tra
+«không mặt nào khác được thấy nói lời có» đã bỏ); một lời «không» hay câu khác
+thả nó đi, và lời «có» của người quen khác, lời «có» muộn hay lượt viết không
+chạy gì, như trước. Lần chạy một lệnh quên đang giữ đánh dấu đúng các đối số
+của nó (`ScopeLease::mark_held_yes`), nên lệnh quên giữ trên câu của họ vì thấy
+họ nói và được đồng ý trên câu của họ theo một mặt qua được lệnh từ chối một
+mặt và bước kiểm tra lệnh quên của tuyến bộ nhớ (`tools.rs`). Thời hạn giữ
+không đổi. Một câu có hai mặt trong khung mà không ai được thấy nói vẫn là của
+căn phòng (luật riêng của phạm vi, không đổi): nó không giữ lệnh quên nào của
+họ và lời «có» trên nó không chạy gì. Chữ từ chối `face-hold: refused:
+not_one_face` nay là `not_theirs`. `ONE_FACE_FORGET` vẫn còn: tuyến provider,
+không có giữ chờ, và đường khi công tắc tắt vẫn từ chối bằng nó. Điều này sửa
+D1 và D4y ngày 30/11 (hai mặt trong khung và thấy miệng nói, «forget that»
+chạy ngay không cần «có»; lời «có» cho một lệnh quên có tên khi thấy miệng nói
+bị bỏ).
+Rủi ro còn lại (của câu một mặt):
 một giọng ngoài khung hình khi họ ngồi một mình trong khung, không có dấu giọng
 để phân biệt, có thể được lưu vào ký ức của họ, và lệnh `forget` một mục của
 giọng ấy có thể xoá trong đó tối đa tám điều khớp (một `forget {about}` quên

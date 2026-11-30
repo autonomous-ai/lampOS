@@ -929,7 +929,9 @@ is yellow" was kept as Olivia's, her next line "forget that" ran as the
 room's `forget_last`, and the room's Wi-Fi name went (#5608, Jarvis's P2s).
 A guest off camera or a TV saying "forget that" beside her silent face
 forgets nothing. Said with their mouth read speaking, the line is theirs and
-the forget runs in their scope as any of theirs.
+the forget runs in their scope as any of theirs (with
+`LAMP_ONE_FACE_FORGETS_ON_YES` off; with it on, it waits for their yes, the
+memory owner's call of 30 Nov below).
 **With `LAMP_ONE_FACE_FORGETS_ON_YES` (on in the product since #8654, the
 memory owner's call of 27 Nov 14:11; off by default in code; #8570, the
 memory owner's ruling of 25 Nov 14:33: mouth-moving detection is not
@@ -957,7 +959,7 @@ an `about` of `""`, `[]` or a guess not heard is bare too (row 8654 L2 at
 6c76c3257f: the model's `about` of 0 words was let go with no line). With the
 switch on, a forget of any kind or a correction the hold does not take says
 which check let it go, in machine words only: `face-hold: refused:
-no_scope | not_heard | gap_held | not_one_face | named | not_bare |
+no_scope | not_heard | gap_held | not_theirs | named | not_bare |
 everything_refused | no_mark | other_person | not_later | too_old | no_id |
 one_waits | stale (<call>)`; `face-hold: own_mark` when the second route's
 own mark held it; and a held call dropped because the lamp's answer asked
@@ -1017,9 +1019,37 @@ it") only with the switch off or off such a line; with it on, there, it asks
 which (`ONE_FACE_BARE_FORGET`). With `LAMP_PRIVATE_ROOM` on, a named forget's
 yes runs by the private room's branch first, so this switch adds nothing to
 a named forget there. A carried line,
-a sticky or gap-held line, a second face, another's yes, a no, a late yes
+a sticky or gap-held line, another's yes, a no, a late yes
 and a written turn are as before, and a carried line's yes never lets such
 a hold go.
+**The memory owner's call of 30 Nov 15:2x on #8654 ("keep it simple, single
+user experience"): with `LAMP_ONE_FACE_FORGETS_ON_YES` on, a forget or a
+correction runs on the person's yes, with no face count and no mouth
+check.** Every forget (bare, by what or which, everything, a face) and every
+correction on a spoken line that is its known person's
+(`ScopeLease::theirs_for_a_yes`: by sight or by their face alone in view,
+however many faces are in view, but not carried, sticky, gap-held, narrowed
+or admitted as nobody's) is held and asked once
+(`second_provider::hold_on_face_yes`); nothing runs on the asking line. On a
+line theirs by their face alone in view, a bare forget is still the forget
+of their one-face keep and a named one is still asked by its kept thing
+(`ask_once_forget`); on any other line of theirs (seen saying it, a second
+face in view) the call is held as called. Their plain yes within the hold's
+window on a later line theirs by the same test runs it (`take_held_forget`:
+`YesLine` reads `theirs_for_a_yes`, and the "no other face seen speaking
+the yes" check is gone); a no or anything else lets it go, and another
+known person's yes, a late yes or a written turn runs nothing, as before.
+A held forget's run marks its exact arguments (`ScopeLease::mark_held_yes`),
+so a forget held on a line theirs by sight and agreed on a line theirs by
+one face passes the one-face refusal and the memory route's forget check
+(`tools.rs`). The hold window is unchanged. A line with two faces in view
+and nobody seen saying it is still the room's (the scope's own rule,
+unchanged): it holds no forget of theirs and its yes runs none. The hold's
+refusal word `face-hold: refused: not_one_face` is now `not_theirs`.
+`ONE_FACE_FORGET` stays: the provider route, which has no hold, and the
+switch-off path still refuse with it. This fixes D1 and D4y of 30 Nov (two
+faces in view with the mouth seen, "forget that" ran at once with no yes;
+a named forget's yes with the mouth seen was dropped).
 **A forget is never said done unless one ran and removed something**
 (C88, B-G23; `LAMP_ACTION_CLAIM_CHECKED`, on in the product). On lamp-06c1
 (10 Nov, build 11091, request 30) "Lamp, forget that." with her face still

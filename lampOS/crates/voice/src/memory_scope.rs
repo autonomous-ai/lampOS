@@ -745,6 +745,11 @@ struct RequestContext {
     /// this line retires, held for that yes (`LAMP_ONE_FACE_FORGETS_ON_YES`),
     /// 0 for none ([`ScopeLease::mark_held_yes`]).
     correction_agreed: AtomicU64,
+    /// The `forget` (its arguments as held) their yes on this line agreed
+    /// to, held for it with `LAMP_ONE_FACE_FORGETS_ON_YES` on a line of
+    /// theirs, by sight or by one face (the memory owner's call of 30 Nov on
+    /// #8654), none for none ([`ScopeLease::mark_held_yes`]).
+    forget_held: OnceLock<serde_json::Value>,
     /// Narrowed to the room, its reply still told the admitted person's
     /// name ([`ScopeLease::name_for_reply`]).
     named: AtomicBool,
@@ -1006,6 +1011,7 @@ impl RequestScope {
                 forget_agreed: AtomicU64::new(0),
                 held_yes: std::sync::atomic::AtomicU8::new(0),
                 correction_agreed: AtomicU64::new(0),
+                forget_held: OnceLock::new(),
                 named: AtomicBool::new(false),
                 named_by_one_face: AtomicBool::new(false),
                 named_conversation: AtomicBool::new(false),
@@ -1066,6 +1072,7 @@ impl RequestScope {
                 forget_agreed: AtomicU64::new(0),
                 held_yes: std::sync::atomic::AtomicU8::new(0),
                 correction_agreed: AtomicU64::new(0),
+                forget_held: OnceLock::new(),
                 named: AtomicBool::new(false),
                 named_by_one_face: AtomicBool::new(false),
                 named_conversation: AtomicBool::new(false),
@@ -1616,6 +1623,23 @@ impl ScopeLease {
             && self.context.scope.person().is_some()
     }
 
+    /// Whether this line is its known person's for a forget or a
+    /// correction held for their yes, and for that yes, with
+    /// `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30 Nov on
+    /// #8654, "keep it simple, single user experience"): no face count and
+    /// no mouth check, so by sight or by their face alone in view alike. Not
+    /// a carried line, one from a name the eyes hold ([`Self::sticky_held`]),
+    /// one held by a face's gap, one narrowed to the room, nor one admitted
+    /// as nobody's.
+    pub fn theirs_for_a_yes(&self) -> bool {
+        self.is_current()
+            && !self.sticky_held()
+            && !self.context.narrowed.load(Ordering::Acquire)
+            && self.context.carried.get().is_none()
+            && !self.context.scope.held
+            && self.context.scope.person().is_some()
+    }
+
     /// Whether this line was admitted from a name the eyes hold, not match
     /// ([`ScopeSnapshot::sticky`]), while current and no narrow came after:
     /// no forget of any kind, no correction, rule or yes runs on it, the
@@ -1783,8 +1807,10 @@ impl ScopeLease {
     /// memory owner's calls of 27 Nov on #8654):
     /// it runs on this line though it is theirs by one face too
     /// ([`Self::forgets_need_mouth`]). Only the second route's held run
-    /// makes the [`crate::second_provider::OneFaceForgetYes`] it needs. Any
-    /// other call marks nothing. It lives with the request.
+    /// makes the [`crate::second_provider::OneFaceForgetYes`] it needs. With
+    /// the memory owner's call of 30 Nov on #8654 a `forget` held as called
+    /// is marked too, by its exact arguments. Any other call marks nothing.
+    /// It lives with the request.
     pub(crate) fn mark_held_yes(
         &self,
         _agreed: &crate::second_provider::OneFaceForgetYes,
@@ -1797,6 +1823,11 @@ impl ScopeLease {
             }
             crate::known_faces::FORGET => {
                 self.context.held_yes.fetch_or(2, Ordering::AcqRel);
+            }
+            // A `forget` held as called on a line of theirs (the memory
+            // owner's call of 30 Nov on #8654): exactly those arguments.
+            crate::remember::FORGET => {
+                let _ = self.context.forget_held.set(args.clone());
             }
             // A role set or end run on the request by their face alone in
             // view (the memory owner's "Run on the request", 27 Nov on
@@ -1818,12 +1849,14 @@ impl ScopeLease {
 
     /// Whether `name` with `args` is what [`Self::mark_held_yes`] marked: a
     /// `forget_everything`, `forget_my_face`, `set_role` or `end_role`
-    /// marked, or a correction of exactly the kept id marked.
+    /// marked, a correction of exactly the kept id marked, or a `forget` of
+    /// exactly the arguments marked.
     pub(crate) fn held_yes_agreed(&self, name: &str, args: &serde_json::Value) -> bool {
         let marked = self.context.held_yes.load(Ordering::Acquire);
         match name {
             crate::remember::FORGET_EVERYTHING => marked & 1 != 0,
             crate::known_faces::FORGET => marked & 2 != 0,
+            crate::remember::FORGET => self.context.forget_held.get() == Some(args),
             crate::remember::role::SET_ROLE => marked & 4 != 0,
             crate::remember::role::END_ROLE => marked & 8 != 0,
             _ if crate::remember::corrects(name, args) => {

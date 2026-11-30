@@ -18550,11 +18550,15 @@ fn kept_subject(held: &net::ToolCall) -> Option<&str> {
 
 /// What a held call's yes line is by the one-face rule
 /// ([`take_held_forget`]): theirs by it at all (`ScopeLease::by_one_face`,
-/// carried lines among them), and theirs by their own face alone in view
-/// with `LAMP_ONE_FACE_FORGETS_ON_YES` on (`ScopeLease::in_view_by_one_face`).
+/// carried lines among them), and, with `LAMP_ONE_FACE_FORGETS_ON_YES` on,
+/// its known person's for a yes with no face count and no mouth check
+/// (`ScopeLease::theirs_for_a_yes`, the memory owner's call of 30 Nov on
+/// #8654).
 #[derive(Clone, Copy, Debug, Default)]
 struct YesLine {
     by_one_face: bool,
+    /// Theirs for a yes (`ScopeLease::theirs_for_a_yes`); the name is the
+    /// old rule's, their face alone in view.
     in_view: bool,
 }
 
@@ -18564,7 +18568,7 @@ impl YesLine {
         Self {
             by_one_face: scope.is_some_and(crate::memory_scope::ScopeLease::by_one_face),
             in_view: one_face_forgets_on_yes()
-                && scope.is_some_and(crate::memory_scope::ScopeLease::in_view_by_one_face),
+                && scope.is_some_and(crate::memory_scope::ScopeLease::theirs_for_a_yes),
         }
     }
 }
@@ -18599,19 +18603,14 @@ fn take_held_forget(
     let Some(held) = hold.held.take() else {
         return Taken::Nothing;
     };
-    // With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's ruling on
-    // #8570, restated 27 Nov 14:11: the mouth is not used for a forget or a
-    // correction): this yes line is theirs by their own face alone in view
-    // and no other face seen speaking it (the scope's one-face test, from
-    // the eyes' marks), so their yes counts with no mouth seen and with or
-    // without the voice's own copy of the eyes' speaking (#8791 turned it
-    // off). A face the voice's copy saw speaking it never counts; a
-    // carried, sticky, gap-held or narrowed line never is one.
-    let face_yes_line = yes_line.in_view
-        && one_face_forgets_on_yes()
-        && !sight
-            .as_ref()
-            .is_some_and(|(seen, speakers, _)| *seen == request && !speakers.is_empty());
+    // With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call of 30
+    // Nov 15:2x on #8654, "keep it simple, single user experience"): this
+    // yes line is its known person's (`ScopeLease::theirs_for_a_yes`), so
+    // their yes counts with no face count and no mouth check: by sight or
+    // by their face alone in view, whoever else is in view or seen
+    // speaking. A carried, sticky, gap-held or narrowed line never is one,
+    // and the yes is still theirs only ([`not_theirs`]).
+    let face_yes_line = yes_line.in_view && one_face_forgets_on_yes();
     // A hold past its window and a grace (`remember::HELD_FORGET_GRACE`) is
     // let go silently: nothing runs, the thing stays kept, nothing is told,
     // and this line goes as a plain line, so a new ask long after is never
@@ -19800,9 +19799,13 @@ fn is_quiet_note(message: &Message) -> bool {
 /// one-face keep, as the forget of that kept id
 /// ([`face_kept_id`]). The model is told to ask once, by the
 /// same notes as a held forget ([`crate::remember::held_forget_told`]) and,
-/// for a correction, [`crate::remember::held_correction_told`]. `None`, and
-/// the call goes on as before, for any other call or line, or the switch
-/// off.
+/// for a correction, [`crate::remember::held_correction_told`]. With the
+/// memory owner's call of 30 Nov 15:2x on #8654 ("keep it simple, single
+/// user experience"), any line its known person's holds them, with no face
+/// count and no mouth check (`ScopeLease::theirs_for_a_yes`): off a
+/// one-face line (seen saying it, another face in view) any forget or
+/// correction is held as called. `None`, and the call goes on as before,
+/// for any other call or line, or the switch off.
 fn hold_on_face_yes(
     shared: &Shared,
     request: u64,
@@ -19835,12 +19838,16 @@ fn hold_on_face_yes(
         return None;
     };
     let bare = bare_forget(call, said);
+    // No face count and no mouth check (the memory owner's call of 30 Nov
+    // 15:2x on #8654, "keep it simple, single user experience"): any line
+    // its known person's, by sight or by their face alone in view, however
+    // many faces are in view (`ScopeLease::theirs_for_a_yes`).
     let why = if !heard {
         Some("not_heard")
     } else if held_by_gap(scope) {
         Some("gap_held")
-    } else if !lease.in_view_by_one_face() {
-        Some("not_one_face")
+    } else if !lease.theirs_for_a_yes() {
+        Some("not_theirs")
     } else {
         None
     };
@@ -19848,13 +19855,29 @@ fn hold_on_face_yes(
         refused(why);
         return None;
     }
+    // Their face alone in view, the mouth not seen: as before, the line's
+    // keep theirs by it, and a bare forget is the forget of that keep.
+    let in_view = lease.in_view_by_one_face();
     let Some(asker) = keep_asker(scope)
-        .filter(|asker| lease.kept_by_one_face().as_deref() == Some(asker.1.as_str()))
+        .filter(|asker| !in_view || lease.kept_by_one_face().as_deref() == Some(asker.1.as_str()))
     else {
-        refused("not_one_face");
+        refused("not_theirs");
         return None;
     };
-    let held = if bare {
+    // On a line theirs otherwise (by sight, or with another face in view):
+    // the call is held as called, a forget of any kind, by what, which or
+    // bare, among them; never the lamp's own take-back of its own keep, nor
+    // a call their yes already agreed to.
+    if !in_view
+        && ((call.name == crate::remember::FORGET
+            && (lease.undoes_own_keep(&call.args) || lease.agreed_forget(&call.args)))
+            || lease.held_yes_agreed(&call.name, &call.args))
+    {
+        return None;
+    }
+    let held = if !in_view && call.name == crate::remember::FORGET {
+        call.clone()
+    } else if bare {
         // "Forget that" right after their one-face keep, its line naming
         // nothing else: the kept id, peeked, never taken.
         if crate::remember::named_subject(said).is_some() {
@@ -19906,7 +19929,7 @@ fn hold_on_face_yes(
             eprintln!(
                 "lamp-voice second: request {request}: {}{} on a line theirs by their face alone in view is held for their yes (LAMP_ONE_FACE_FORGETS_ON_YES)",
                 call.name,
-                if bare {
+                if bare && in_view {
                     ", right after their keep,"
                 } else {
                     ""
@@ -21691,9 +21714,11 @@ async fn answer(
                 // Their yes to the `forget_everything`, `forget_my_face` or
                 // correction held on a line theirs by their face alone in
                 // view (`LAMP_ONE_FACE_FORGETS_ON_YES`, [`hold_on_face_yes`]):
-                // that exact call may run on this line too.
+                // that exact call may run on this line too; with the switch,
+                // a `forget` held as called too (the memory owner's call of
+                // 30 Nov on #8654: held by sight, its yes by one face).
                 if one_face
-                    && call.name != crate::remember::FORGET
+                    && (call.name != crate::remember::FORGET || one_face_forgets_on_yes())
                     && let Some(scope) = scope.as_ref()
                 {
                     scope.mark_held_yes(&OneFaceForgetYes(()), &call.name, &call.args);
