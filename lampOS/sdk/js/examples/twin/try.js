@@ -55,7 +55,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.slice(2).
     const camera = options.flags.some((f) => f === '--camera' || f.startsWith('--camera='));
     const microphone = options.flags.includes('--microphone');
     options.dir = dir;
-    options.port = String(await freePort());
+    options.port ??= String(await freePort());
     options['twin-port'] ??= String((await portFree(8737)) ? 8737 : await freePort());
     options.flags.push('--try');
     running = await start(options, (line) => console.log(line));

@@ -143,6 +143,18 @@ v1: Linux only: `lamp-sim run DIR` starts everything from the lampOS binaries bu
 builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing there is in the README's
 "Known gaps". Windows and a desktop shell (single installer) later.
 
+### In a container (30 Nov, for a hackathon laptop that is a Mac)
+`tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the four parts `lamp-sim`, `lamp-body`,
+`lamp-control` and `lamp-skills` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
+one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. The door (7731, for
+the SDK, lamp-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
+venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
+through `-p`. The folder you keep (`~/.lampos-virtual`, mounted at `/pairing`) holds the pairing of a program on your computer:
+`LAMPOS_HOME=~/.lampos-virtual/sdk` lets the SDK, lamp-mcp and OpenClaw drive the lamp with no pairing step, and `pair.json`
+there names the ports; a fresh certificate each start means the keyring is made again each start. The lamp's sockets and bus
+stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
+Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
+
 ## 6. v1 vs later
 v1: pair + all body/light/gesture ops with real limits, viewer with 5 joints and ring,
 host camera, microphone and speaker, SDK tests green. The microphone is just `mic1/audio` blocks
