@@ -950,10 +950,7 @@ pub(crate) fn face_agreed(name: &str, said: &Said) -> bool {
     // the name said back and the face question are one line, so a yes to
     // it is the yes to the face.
     if crate::onboarding::walk_v2::on()
-        && said
-            .before
-            .last()
-            .is_some_and(|(_, lamp)| asks_for_the_face(lamp) && said_by_them(name, lamp))
+        && face_question(said).is_some_and(|lamp| said_by_them(name, lamp))
         && !said.this.trim_end().ends_with('?')
         && agrees(&said.this)
     {
@@ -1083,11 +1080,37 @@ pub(crate) const ASK_THE_FACE_FIRST: &str = "I have not kept their face: a face 
 /// Whether `said` is a yes (`this`, not a question) to the lamp's line just
 /// before it, which asked to remember their face ([`asks_for_the_face`]).
 pub(crate) fn face_consented(said: &Said) -> bool {
-    said.before
-        .last()
-        .is_some_and(|(_, lamp)| asks_for_the_face(lamp))
-        && !said.this.trim_end().ends_with('?')
-        && agrees(&said.this)
+    face_question(said).is_some() && !said.this.trim_end().ends_with('?') && agrees(&said.this)
+}
+
+/// The lamp's face question this turn answers: its line just before, or
+/// the one before a turn of no words of theirs between (run 18 on
+/// lamp-9adf: "Um, excuse me, did anyone say something?" to a sound came
+/// between the question and their "Yes. Sure.").
+fn face_question(said: &Said) -> Option<&str> {
+    for (person, lamp) in said.before.iter().rev().take(3) {
+        if asks_for_the_face(lamp) {
+            return Some(lamp);
+        }
+        if !person.trim().is_empty() {
+            return None;
+        }
+    }
+    None
+}
+
+/// The walk Lamp leads by voice (#8871): its one line reads the name back
+/// and asks the face together, so a yes to it agrees to both. Whether
+/// `name`, said by them earlier, is in the face question this turn says
+/// yes to ([`face_consented`]). Run 18 on lamp-9adf: "My name is Tom.",
+/// "Tom, can I remember your face? …", "Yes. Sure.": the name was refused
+/// as not heard, because a line asking the face is never a read-back
+/// ([`said_back`]).
+pub(crate) fn face_question_named(name: &str, said: &Said) -> bool {
+    crate::onboarding::walk_v2::on()
+        && face_consented(said)
+        && face_question(said).is_some_and(|lamp| said_by_them(name, lamp))
+        && (said_before(name, said) || crate::onboarding::walk_v2::who_name_is(name))
 }
 
 /// Whether a tool answer is the first setup save's refusal for want of the
@@ -3360,6 +3383,9 @@ fn run_switched(
         name_heard(&heard_name, &heard_said)
     } || (setup && said_back_and_agreed(&heard_name, &heard_said))
         || corrected
+        || (setup
+            && crate::onboarding::walk_v2::on()
+            && face_question_named(&heard_name, &heard_said))
         || (reuses && call.name == REMEMBER && !replacing && reused_name(name));
     let name = if checked && call.name == REMEMBER && !heard {
         // Only after the lamp asked them to spell, and as many spelled runs
@@ -9056,6 +9082,74 @@ mod tests {
         let (words, _) = run_at_setup(&socket, &call, &Said::now("My name is Greg."));
         assert_eq!(words, json!({"error": SAY_IT_BACK}));
         let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+    }
+
+    /// Run 18 on lamp-9adf (30 Nov), its exact lines: "My name is Tom.",
+    /// the merged line, a stray "Um, excuse me, did anyone say something?"
+    /// with no words of theirs, then "Yes. Sure.": kept. Later, with the
+    /// name's line out of the window, a yes to the walk's fixed "Tom, can I
+    /// remember your face? …" keeps it too. Both were refused as the name
+    /// not heard, and the walk asked again ten times.
+    #[test]
+    fn run_18s_yes_to_the_face_question_keeps_the_face() {
+        let call = ToolCall {
+            id: "1".into(),
+            name: REMEMBER.into(),
+            args: json!({ "name": "Tom" }),
+        };
+        let merged = "Step 3 of 7: good to meet you, Tom \u{2014} I'll remember you by face now. Can I remember your face, Tom? Then I'll know it's you. It stays on this lamp.";
+        let fixed =
+            "Tom, can I remember your face? Then I'll know it's you. It stays on this lamp.";
+        let after_stray = Said {
+            this: "Yes. Sure.".into(),
+            before: vec![
+                ("My name is Tom.".into(), merged.into()),
+                ("".into(), "Um, excuse me, did anyone say something?".into()),
+            ],
+        };
+        let out_of_window = Said {
+            this: "Yes. Sure.".into(),
+            before: vec![
+                (
+                    "Yes. Sure.".into(),
+                    format!("Oh, sure \u{2014} let me take a look at you, Tom. {fixed}"),
+                ),
+                (
+                    "Yes. Sure.".into(),
+                    format!("Oh, sure \u{2014} looking at you now, Tom. {fixed}"),
+                ),
+            ],
+        };
+        crate::onboarding::walk_v2::set_on_for_test(true);
+        assert!(face_consented(&after_stray));
+        assert!(face_question_named("Tom", &after_stray));
+        // The walk keeps the name it heard while "who you are" is led.
+        assert!(!face_question_named("Tom", &out_of_window));
+        crate::onboarding::walk_v2::set_who_name(Some("Tom".into()));
+        assert!(face_question_named("Tom", &out_of_window));
+        assert!(!face_question_named("Tim", &out_of_window));
+        for said in [&after_stray, &out_of_window] {
+            let (socket, asked) = eyes(vec![json!({"remembered": "Tom"})]);
+            let (words, _) = run_at_setup(&socket, &call, said);
+            assert_eq!(words, json!({"ok": true, "remembered": "Tom"}), "{said:?}");
+            assert_eq!(
+                asked.join().unwrap(),
+                [json!({"remember": "Tom", "one_face": true, "replace": false})]
+            );
+            let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        }
+        // A word of theirs between: no yes to the face.
+        let spoke = Said {
+            this: "Yes. Sure.".into(),
+            before: vec![
+                ("My name is Tom.".into(), merged.into()),
+                ("What time is it?".into(), "It's six.".into()),
+            ],
+        };
+        assert!(!face_consented(&spoke));
+        crate::onboarding::walk_v2::set_who_name(None);
+        crate::onboarding::walk_v2::set_on_for_test(false);
+        assert!(!face_question_named("Tom", &after_stray));
     }
 
     /// Run 9 on lamp-9adf, 14:39: the merged line "John, good to meet you.

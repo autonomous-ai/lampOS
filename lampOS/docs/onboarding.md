@@ -1092,11 +1092,24 @@ switch off, nothing below changes anything.
   merged line was taken as the read-back's only). A model turn after the
   name whose played words ask no face (the name said back alone, or the
   merged line cut before its question: run 9 played 4 of its 20 words)
-  gets the one merged line from the safety net. The face is asked, never
+  gets the one merged line from the safety net, twice at most
+  (`walk_v2::MOST_FACE_REASKS`): the third time the step ends done with
+  the name only and the walk moves on (run 18 on lamp-9adf: said ten
+  times in a loop). The yes may answer the face question across a turn
+  with no words of theirs ("Um, excuse me, did anyone say something?" to
+  a sound, `known_faces::face_question`), and the name in that question
+  counts as heard when they told it earlier, in the name checks' window
+  or as the walk keeps it while "who you are" is led
+  (`known_faces::face_question_named`, `walk_v2::who_name_is`; run 18:
+  every "Yes. Sure." to "Tom, can I remember your face?" was refused as
+  the name not heard, since a line asking the face is never a
+  read-back). The face is asked, never
   announced before the yes: a piece of a model reply such as "Let me
   remember your face." while "who you are" waits is not said
   (`walk_v2::face_announced`, run 10 on lamp-9adf: "Good to meet you,
-  John. Let me remember your face. Can I remember your face, John?").
+  John. Let me remember your face. Can I remember your face, John?"; run
+  18: "I'll remember you by face now.", and "let me take a look at
+  you").
   Once a step has closed, nothing asks it again: a model reply asked
   before the close (run 10: a stray "Three, three." cut the save's answer,
   and its reply said "Step 3 of 7: John, good to meet you. Should I

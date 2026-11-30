@@ -1364,6 +1364,38 @@ pub(crate) fn face_saved_now() {
     }
 }
 
+/// The most fixed face questions "who you are" says before it ends done
+/// with the name only (run 18 on lamp-9adf: ten in a loop).
+pub(crate) const MOST_FACE_REASKS: u8 = 2;
+
+/// The name told in "who you are", as the walk keeps it, while that step
+/// is led (run 18 on lamp-9adf): the face question's yes is the name's
+/// yes too, though the line that told it left the name checks' window.
+#[cfg(not(test))]
+static WHO_NAME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+#[cfg(test)]
+thread_local! {
+    static WHO_NAME: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn set_who_name(name: Option<String>) {
+    #[cfg(not(test))]
+    if let Ok(mut kept) = WHO_NAME.lock() {
+        *kept = name;
+    }
+    #[cfg(test)]
+    WHO_NAME.with(|kept| *kept.borrow_mut() = name);
+}
+
+/// Whether `name` is the name the walk heard in "who you are" now.
+pub(crate) fn who_name_is(name: &str) -> bool {
+    #[cfg(not(test))]
+    let kept = WHO_NAME.lock().ok().and_then(|kept| kept.clone());
+    #[cfg(test)]
+    let kept = WHO_NAME.with(|kept| kept.borrow().clone());
+    on() && kept.is_some_and(|kept| kept.trim().eq_ignore_ascii_case(name.trim()))
+}
+
 /// A step after "who you are" began to be asked: the face save's ack
 /// window is over. Runs 15 and 16 on lamp-9adf (30 Nov): the window
 /// outlived step 4's own ask, and step 5's first ask, said just after
@@ -1372,6 +1404,7 @@ pub(crate) fn face_saved_now() {
 pub(crate) fn later_step_asked(step: Step) {
     if step != Step::WhoYouAre {
         set_face_just_saved(0);
+        set_who_name(None);
     }
 }
 
@@ -1498,6 +1531,12 @@ pub(crate) fn face_announced(text: &str) -> bool {
         "i will remember your face",
         "let me save your face",
         "let me learn your face",
+        // Run 18 on lamp-9adf: "good to meet you, Tom — I'll remember you
+        // by face now." before the question.
+        "remember you by face",
+        "remember you by your face",
+        "let me take a look at you",
+        "let me have a look at you",
     ]
     .iter()
     .any(|announce| lower.contains(announce))
@@ -3189,6 +3228,14 @@ mod tests {
         ));
         assert!(!face_announced("Can I remember your face, John?"));
         assert!(!face_announced("Good to meet you, John."));
+        // Run 18: the merged line's first sentence, and its kin.
+        assert!(face_announced(
+            "Step 3 of 7: good to meet you, Tom \u{2014} I'll remember you by face now."
+        ));
+        assert!(face_announced("I'll remember your face, Tom."));
+        assert!(face_announced(
+            "Oh, sure \u{2014} let me take a look at you, Tom."
+        ));
         // Once the step is closed, "I'll remember your face" is the save's.
         set_state(Some(state_lines(Step::Touch, 4, 7, None)));
         assert!(!face_announced("Got it, I'll remember your face."));

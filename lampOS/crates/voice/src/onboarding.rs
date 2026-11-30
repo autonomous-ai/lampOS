@@ -981,6 +981,10 @@ struct Led {
     /// "Make a skill": makes refused while it is led (the owner, 30 Nov:
     /// the second ends it, [`walk_v2::MOST_MAKES_REFUSED`]).
     makes_refused: u8,
+    /// "Who you are": the walk's fixed face questions said (run 18 on
+    /// lamp-9adf: ten in a loop); past [`walk_v2::MOST_FACE_REASKS`] the
+    /// step ends done with the name only.
+    face_reasks: u8,
     /// "Who you are": the latest name told, as [`name_told`] reads it, only
     /// to know whether the lamp said it back (#5669). Kept here only, never
     /// recorded.
@@ -4019,6 +4023,7 @@ impl Onboarding {
             });
         if let Some(name) = name {
             let name_cased = walk_v2::name_cased(&name);
+            walk_v2::set_who_name(Some(name_cased.clone()));
             self.first_asked.insert(step);
             let said = words.to_lowercase();
             let name = name.trim().to_lowercase();
@@ -4029,6 +4034,33 @@ impl Onboarding {
             let _ = name;
             if walk_v2::asks_face(&said) {
                 return None;
+            }
+            // Never a loop (run 18 on lamp-9adf: the fixed question said ten
+            // times while every yes was refused): past the cap the step ends
+            // done with the name only, as the old walk did, and moves on.
+            if self
+                .led
+                .as_ref()
+                .is_some_and(|led| led.face_reasks >= walk_v2::MOST_FACE_REASKS)
+            {
+                eprintln!(
+                    "lamp-voice: onboarding: walk: the face question asked {} times with no face saved: who_you_are done, the name only",
+                    walk_v2::MOST_FACE_REASKS
+                );
+                let (face_only, told) = self
+                    .led
+                    .as_ref()
+                    .map(|led| (led.face_only, led.told()))
+                    .unwrap_or_default();
+                self.records
+                    .push(json!({"kind":"onboarding_heard","step":step.name(),
+                    "name_kept":false,"why":"face asks capped","at_us":now_us}));
+                self.finish(step, Outcome::Done, None, now_us);
+                self.name_only(face_only, told);
+                return None;
+            }
+            if let Some(led) = self.led.as_mut() {
+                led.face_reasks = led.face_reasks.saturating_add(1);
             }
             eprintln!(
                 "lamp-voice: onboarding: walk: model turn missed the face ask in who_you_are, the name known: fixed face question"
@@ -10750,6 +10782,48 @@ mod tests {
             Some(Step::WhoYouAre)
         );
         room
+    }
+
+    /// Run 18 on lamp-9adf (30 Nov): with "Tom" heard and every yes
+    /// refused, the walk's fixed "Tom, can I remember your face? …" was
+    /// said ten times. Now twice at most; the third miss ends who you are
+    /// done with the name only, and the walk moves on.
+    #[test]
+    fn the_fixed_face_question_is_said_twice_then_the_name_only() {
+        walk_v2::set_on_for_test(true);
+        let mut room = v2_at_who("v2-face-cap");
+        {
+            let led = room.walk.led.as_mut().unwrap();
+            led.heard.name = true;
+            led.name = Some("Tom".into());
+            led.name_said = Some("Tom".into());
+        }
+        let mut fixed = 0;
+        for words in [
+            "Oh, sure \u{2014} let me take a look at you, Tom. I didn't catch your name clearly \u{2014} could you spell it for me?",
+            "Oh, sure \u{2014} looking at you now, Tom.",
+            "I didn't catch it well enough \u{2014} say your name once more for me?",
+        ] {
+            room.walk.model_turn = Some((Step::WhoYouAre, words.to_owned(), room.at));
+            room.at += 2 * MODEL_TURN_SETTLE_US;
+            match room.walk.check_model_turn(room.at, true) {
+                Some(line) => {
+                    assert!(line.contains("Tom, can I remember your face?"), "{line}");
+                    assert!(walk_v2::who_name_is("Tom"));
+                    fixed += 1;
+                }
+                None => break,
+            }
+        }
+        assert_eq!(fixed, walk_v2::MOST_FACE_REASKS);
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
+        assert!(room.walk.records.iter().any(|record| {
+            record["kind"] == "onboarding_heard" && record["why"] == "face asks capped"
+        }));
+        walk_v2::set_who_name(None);
+        walk_v2::set_on_for_test(false);
+        walk_v2::set_state(None);
     }
 
     /// Lamp speaking for `for_us`: nothing quiet meanwhile.
