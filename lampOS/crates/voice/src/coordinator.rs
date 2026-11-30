@@ -10441,7 +10441,11 @@ fn conversation_with_gate_inner(
                 // blocks: counted once.
                 capture_gap.dropped +=
                     match detector.unmarked_gap(frame.frame_sequence, frame.read_completed_at_us) {
-                        Some(skipped) => skipped.max(frame.held_back).max(1),
+                        Some(skipped) => crate::stall_keeps_voice::inferred_drops(
+                            skipped,
+                            frame.held_back,
+                            capture_gap.dropped,
+                        ),
                         None => frame.held_back,
                     };
             }
