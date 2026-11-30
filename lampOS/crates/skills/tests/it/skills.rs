@@ -13804,15 +13804,14 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
                 }
             }
         }
-        // Never two different nudges within an hour (#9053).
+        // Never two nudges within an hour, the same skill's included
+        // (#9053, the owner's 17:55 call on 30 Nov: at most 1 an hour,
+        // shared by all of them; Seventh's P2 on #9062).
         for pair in nudged.windows(2) {
-            assert!(
-                pair[0].1 == pair[1].1 || pair[1].0 - pair[0].0 >= 3600,
-                "{present}: {nudged:?}"
-            );
+            assert!(pair[1].0 - pair[0].0 >= 3600, "{present}: {nudged:?}");
         }
         // Each skill's first: with the switch, A sip of water comes again
-        // each 30 minutes while they stay.
+        // while they stay, but never within the hour.
         let mut first: Vec<(u64, &str)> = Vec::new();
         for (second, skill) in &nudged {
             if !first.iter().any(|(_, seen)| seen == skill) {
@@ -13846,18 +13845,20 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
 
 /// The owner, 27 Nov: "the sip of water, make it 30m cooldown". With
 /// `LAMP_NUDGES_PRESENT=on`, as the product runs, A sip of water comes at 30
-/// minutes at the desk, not at 29, and again 30 minutes later, not sooner,
+/// minutes at the desk, not at 29, and again an hour later, not sooner: its
+/// cooldown held to the wellbeing lines' hour, which holds the same skill
+/// too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062),
 /// with the eyes' `sitting_s` and lamp-seen's `drank_s_ago` (no drink seen)
 /// counting the same sitting.
 #[test]
-fn with_the_switch_a_sip_comes_at_30_minutes_and_again_30_minutes_later() {
+fn with_the_switch_a_sip_comes_at_30_minutes_and_again_an_hour_later() {
     let sip = lamp_skills::load_with(&skills_root().join("sip-of-water"), true).unwrap();
     let mut engine = Engine::new(vec![sip], true);
     // 10:00 local at 0 s.
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
     let mut said = Vec::new();
-    for second in 0..=80 * 60u64 {
+    for second in 0..=100 * 60u64 {
         let now = second * 1_000_000;
         let mut runs = Vec::new();
         if second % 30 == 0 {
@@ -13884,15 +13885,15 @@ fn with_the_switch_a_sip_comes_at_30_minutes_and_again_30_minutes_later() {
     assert_eq!(said.len(), 2, "{said:?}");
     assert!((30 * 60..31 * 60).contains(&said[0]), "{said:?}");
     let again = said[1] - said[0];
-    assert!((30 * 60..31 * 60).contains(&again), "{said:?}");
+    assert!((60 * 60..61 * 60).contains(&again), "{said:?}");
 }
 
 /// The Reviewer-lead's P2 on #8868: Rest your eyes, in no budget since the
 /// owner's 27 Nov call, lets its 30-minute line go unsaid (the voice busy):
 /// its cooldown is given back and its chance kept, so the line comes at the
-/// trigger's next message, and again 45 minutes after that one is heard,
-/// while they stay; not only after they leave. Heard at 30, the next waits
-/// its 45 minutes, to 75. (In place of the budget's
+/// trigger's next message, and again after that one is heard, while they
+/// stay; not only after they leave. Heard at 30, the next waits its 45
+/// minutes, held to the wellbeing lines' hour (#9053), to 90. (In place of the budget's
 /// `with_the_switch_an_unsaid_nudge_gives_its_place_in_the_hour_back`.)
 #[test]
 fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while_they_stay() {
@@ -13925,13 +13926,15 @@ fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while
                 }
             }
         }
+        // Its 45 minutes held to the wellbeing lines' hour from the line
+        // heard, its own included (#9053, Seventh's P2 on #9062).
         if unheard {
             assert_eq!(runs.len(), 3, "{runs:?}");
             assert_eq!(runs[0], 30, "{runs:?}");
             assert!((30..=31).contains(&runs[1]), "{runs:?}");
-            assert!((75..=76).contains(&runs[2]), "{runs:?}");
+            assert!((90..=91).contains(&runs[2]), "{runs:?}");
         } else {
-            assert_eq!(runs, [30, 75], "heard, it waits its 45 minutes");
+            assert_eq!(runs, [30, 90], "heard, it waits the hour");
         }
     }
 }
@@ -14353,6 +14356,56 @@ fn an_unheard_wellbeing_line_is_not_tried_again_in_the_talk() {
     assert_eq!(tries.first(), Some(&1_800), "{tries:?}");
     assert_eq!(tries.len(), 2, "{tries:?}");
     assert!((1_980 + 60..1_980 + 65).contains(&tries[1]), "{tries:?}");
+}
+
+/// #9053 (the owner's call at 17:55 on 30 Nov, the first builder on #9053:
+/// at most 1 wellbeing line an hour and 6 a day, shared by all of them;
+/// Seventh's P2 on #9062): two hours at the desk with the switch, A sip of
+/// water and Rest your eyes due at 30 minutes, the sip again each 30, and
+/// Sit back due at 41 (leaned in from 40 to the end, so no warm word):
+/// at most 2 lines, the first at 30, and none within an hour of another,
+/// the same skill's included.
+#[test]
+fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
+    let skills: Vec<lamp_skills::Skill> = ["sip-of-water", "rest-your-eyes", "sit-back"]
+        .iter()
+        .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
+        .collect();
+    let mut engine = Engine::new(skills, true);
+    // 10:00 local at 0 s.
+    engine.clock(0, 0, 36_000_000);
+    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
+    let mut said: Vec<(u64, String)> = Vec::new();
+    for second in 0..=120 * 60u64 {
+        let now = second * 1_000_000;
+        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
+        let faces = format!(
+            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
+            left + 0.3
+        );
+        let state = if second >= 40 * 60 {
+            "leaning_in"
+        } else {
+            "at_desk"
+        };
+        let activity = format!(r#"{{"state":"{state}","baseline":true,"sitting_s":{second}}}"#);
+        let mut runs = engine.observe("humans/faces/tracked", now, faces.as_bytes(), None);
+        runs.extend(engine.observe("room/activity", now, activity.as_bytes(), None));
+        for run in runs {
+            if run
+                .calls
+                .iter()
+                .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
+            {
+                said.push((second, run.skill));
+            }
+        }
+    }
+    assert!(!said.is_empty() && said.len() <= 2, "{said:?}");
+    assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
+    for pair in said.windows(2) {
+        assert!(pair[1].0 - pair[0].0 >= 3600, "{said:?}");
+    }
 }
 
 /// #5207, Fourteen's and Thirteen's P2 on #5237: Sit back's warm word (a
@@ -14838,7 +14891,8 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     // A sitting from 10:00, "I just had water" at 10 minutes: no sip at 30,
     // its chance kept until the rest ends at 40, when it comes; away at 45,
     // back at 50, and the next sitting's 30 minutes, at 80, are past its
-    // 30-minute cooldown (the owner, 27 Nov), so it comes again.
+    // 30-minute cooldown (the owner, 27 Nov) but within the wellbeing lines'
+    // hour from 40, its own included (#9053), so it comes again at 100.
     let mut engine = Engine::new(skills(&["sip-of-water"]), true);
     resting(&mut engine);
     let mut nudged = sat_and_nudged(&mut engine, 0, 10, 10, 10);
@@ -14864,7 +14918,7 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
         nudged,
         [
             (40, "sip-of-water".to_owned()),
-            (80, "sip-of-water".to_owned())
+            (100, "sip-of-water".to_owned())
         ]
     );
 
@@ -18287,7 +18341,9 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
 /// let go unsaid, `no_audio_answer`): Posture's line never heard gives its
 /// cooldown back and keeps its chance, so it comes at the next
 /// `humans/posture` (every 30 s) while the window stays bad, not only once
-/// it has come good. Heard, the next waits its 15 minutes.
+/// it has come good. Heard, the next waits its 15 minutes, held to the
+/// wellbeing lines' hour, its own included (#9053, Seventh's P2 on #9062):
+/// none in these 20 minutes.
 #[test]
 fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
     for unheard in [true, false] {
@@ -18321,9 +18377,9 @@ fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
             }
         }
         if unheard {
-            assert_eq!(runs, [30, 60, 960], "let go at 30 s, said at 60 s");
+            assert_eq!(runs, [30, 60], "let go at 30 s, said at 60 s");
         } else {
-            assert_eq!(runs, [30, 930], "heard, it waits its 15 minutes");
+            assert_eq!(runs, [30], "heard, it waits the hour");
         }
     }
 }

@@ -34,6 +34,19 @@ fn seen(names: &[&str]) -> Vec<Skill> {
         .collect()
 }
 
+/// [`seen`], each out of the wellbeing lines' hour and day (#9053): the
+/// per-kind rest alone, which the hour, shared by every wellbeing line,
+/// the same kind's included, holds further in the product
+/// (`a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap`).
+fn seen_kinds(names: &[&str]) -> Vec<Skill> {
+    let mut skills = seen(names);
+    for skill in &mut skills {
+        skill.apart = None;
+        skill.apart_per_day = None;
+    }
+    skills
+}
+
 /// A sitting from `starts` (local, in seconds of the day; 10:00 unless
 /// said) to play: every 30 s as lamp-seen says it, each kind of
 /// `sightings` (minute, `drank`, `ate`, `tired` (a yawn), `stretch` or
@@ -303,10 +316,10 @@ fn nothing_the_reactions_see_leaves_the_lamp_through_them() {
 
 #[test]
 fn a_kind_rests_twenty_minutes_from_its_line_and_another_kind_may_come_sooner() {
-    // A drink at 10, then each other kind a minute apart: each let go, in
-    // the wellbeing lines' hour's gap (#9053). The drink at 14 is within
-    // 15 minutes of the one at 10 and says nothing; the one at 31 is past
-    // them.
+    // Out of the wellbeing lines' hour (#9053, `seen_kinds`): a drink at
+    // 10, then each other kind a minute apart: a line each. The drink at 14
+    // is within 15 minutes of the one at 10 and says nothing; the one at 31
+    // is past them.
     let sightings = [
         (10, "drank"),
         (11, "ate"),
@@ -315,13 +328,23 @@ fn a_kind_rests_twenty_minutes_from_its_line_and_another_kind_may_come_sooner() 
         (14, "drank"),
         (31, "drank"),
     ];
-    let said = play(seen(&SEEN), &Sitting::of(35, &sightings));
-    assert_eq!(named(&said), [(10, "seen-drink"), (31, "seen-drink")]);
+    let said = play(seen_kinds(&SEEN), &Sitting::of(35, &sightings));
+    assert_eq!(
+        named(&said),
+        [
+            (10, "seen-drink"),
+            (11, "seen-eat"),
+            (12, "seen-celebrate"),
+            (13, "seen-tired"),
+            (31, "seen-drink")
+        ]
+    );
 }
 
 /// A yawn is told as a yawn and a stretch as a stretch, never one for the
 /// other (#8123: on lamp-06c1 a yawn was told as "Big stretch"); each has
-/// its own 20 minutes' rest, so a stretch may follow a yawn sooner.
+/// its own 20 minutes' rest, so a stretch may follow a yawn sooner (out of
+/// the wellbeing lines' hour, `seen_kinds`, #9053).
 #[test]
 fn a_yawn_and_a_stretch_are_each_told_as_what_was_seen() {
     let sightings = [
@@ -330,7 +353,7 @@ fn a_yawn_and_a_stretch_are_each_told_as_what_was_seen() {
         (14, "tired"),
         (16, "stretch"),
     ];
-    let (said, called) = play_calls(seen(&SEEN), &Sitting::of(20, &sightings), true);
+    let (said, called) = play_calls(seen_kinds(&SEEN), &Sitting::of(20, &sightings), true);
     assert_eq!(named(&said), [(10, "seen-tired"), (12, "seen-tired")]);
     let notes: Vec<(u64, &str)> = called
         .iter()
@@ -356,7 +379,8 @@ fn a_yawn_and_a_stretch_are_each_told_as_what_was_seen() {
 fn half_an_hour_seated_with_water_often_has_two_lines() {
     // The switch-on's row, played (#7401, the first builder's 19:05): 30
     // minutes seated, water drunk six times. Two lines, the second past the
-    // first's 15 minutes (the owner, 02:1x on #7668).
+    // first's 15 minutes (the owner, 02:1x on #7668), out of the wellbeing
+    // lines' hour (`seen_kinds`, #9053).
     let sightings = [
         (2, "drank"),
         (6, "drank"),
@@ -365,7 +389,7 @@ fn half_an_hour_seated_with_water_often_has_two_lines() {
         (23, "drank"),
         (28, "drank"),
     ];
-    let said = play(seen(&SEEN), &Sitting::of(30, &sightings));
+    let said = play(seen_kinds(&SEEN), &Sitting::of(30, &sightings));
     assert_eq!(named(&said), [(2, "seen-drink"), (17, "seen-drink")]);
 }
 
@@ -400,9 +424,10 @@ fn a_meal_has_one_remark_and_eating_again_past_half_an_hour_is_a_new_one() {
 fn sips_for_half_an_hour_have_three_lines_fifteen_minutes_apart() {
     // A sip each minute from 1 to 31 (the sitting's first word, at 0, is
     // its count's first reading, so the first sip is at 1): lines at 1, 16
-    // and 31, three in 31 minutes, 15 minutes apart.
+    // and 31, three in 31 minutes, 15 minutes apart, out of the wellbeing
+    // lines' hour (`seen_kinds`, #9053).
     let sips: Vec<(u64, &str)> = (1..=31).map(|at| (at, "drank")).collect();
-    let said = play(seen(&SEEN), &Sitting::of(32, &sips));
+    let said = play(seen_kinds(&SEEN), &Sitting::of(32, &sips));
     assert_eq!(
         named(&said),
         [(1, "seen-drink"), (16, "seen-drink"), (31, "seen-drink")]
@@ -410,11 +435,17 @@ fn sips_for_half_an_hour_have_three_lines_fifteen_minutes_apart() {
     // A sip every 2 minutes, 2 to 34: the first sip 15 or more minutes past
     // each line, at 2, 18 and 34.
     let sips: Vec<(u64, &str)> = (2..=34).step_by(2).map(|at| (at, "drank")).collect();
-    let said = play(seen(&SEEN), &Sitting::of(35, &sips));
+    let said = play(seen_kinds(&SEEN), &Sitting::of(35, &sips));
     assert_eq!(
         named(&said),
         [(2, "seen-drink"), (18, "seen-drink"), (34, "seen-drink")]
     );
+    // In the product, the wellbeing lines' hour holds the same kind too
+    // (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062): a
+    // sip each minute from 1 to 61, lines at 1 and 61 only.
+    let sips: Vec<(u64, &str)> = (1..=61).map(|at| (at, "drank")).collect();
+    let said = play(seen(&SEEN), &Sitting::of(62, &sips));
+    assert_eq!(named(&said), [(1, "seen-drink"), (61, "seen-drink")]);
 }
 
 #[test]

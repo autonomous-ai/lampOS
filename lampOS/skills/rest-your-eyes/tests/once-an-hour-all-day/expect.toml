@@ -1,6 +1,7 @@
-# 09:00, five hours at the desk, moving now and then: at 30 minutes and each
-# 45 minutes after (the owner, 27 Nov: "and is 45m cooldown"), six times,
-# with no daily most.
+# 09:00, five hours at the desk, moving now and then: at 30 minutes and
+# each hour after: its 45-minute cooldown (the owner, 27 Nov) held by the
+# wellbeing lines' hour, which holds the same skill too (#9053, the owner's
+# 17:55 call on 30 Nov), five times.
 clock = "09:00"
 
 [[expect]]
@@ -22,55 +23,37 @@ call = "say"
 args = { note = "They have looked at the screen for a long while. In one short, light line, suggest resting their eyes for a moment, perhaps looking at something far away." }
 
 [[expect]]
-at = "75m"
+at = "90m"
 within = "1m"
 call = "body.gesture"
 args = { gesture = "curious" }
 
 [[expect]]
-at = "75m"
+at = "90m"
 within = "1m"
 call = "light"
 args = { dim = 1 }
 
 [[expect]]
-at = "75m"
+at = "90m"
 within = "1m"
 call = "say"
 args = { note = "They have looked at the screen for a long while. In one short, light line, suggest resting their eyes for a moment, perhaps looking at something far away." }
 
 [[expect]]
-at = "120m"
+at = "150m"
 within = "1m"
 call = "body.gesture"
 args = { gesture = "curious" }
 
 [[expect]]
-at = "120m"
+at = "150m"
 within = "1m"
 call = "light"
 args = { dim = 1 }
 
 [[expect]]
-at = "120m"
-within = "1m"
-call = "say"
-args = { note = "They have looked at the screen for a long while. In one short, light line, suggest resting their eyes for a moment, perhaps looking at something far away." }
-
-[[expect]]
-at = "165m"
-within = "1m"
-call = "body.gesture"
-args = { gesture = "curious" }
-
-[[expect]]
-at = "165m"
-within = "1m"
-call = "light"
-args = { dim = 1 }
-
-[[expect]]
-at = "165m"
+at = "150m"
 within = "1m"
 call = "say"
 args = { note = "They have looked at the screen for a long while. In one short, light line, suggest resting their eyes for a moment, perhaps looking at something far away." }
@@ -94,19 +77,19 @@ call = "say"
 args = { note = "They have looked at the screen for a long while. In one short, light line, suggest resting their eyes for a moment, perhaps looking at something far away." }
 
 [[expect]]
-at = "255m"
+at = "270m"
 within = "1m"
 call = "body.gesture"
 args = { gesture = "curious" }
 
 [[expect]]
-at = "255m"
+at = "270m"
 within = "1m"
 call = "light"
 args = { dim = 1 }
 
 [[expect]]
-at = "255m"
+at = "270m"
 within = "1m"
 call = "say"
 args = { note = "They have looked at the screen for a long while. In one short, light line, suggest resting their eyes for a moment, perhaps looking at something far away." }

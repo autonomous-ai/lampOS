@@ -1,7 +1,8 @@
 # LAMP_NUDGES_PRESENT=on (#5207): 10:00, four hours without getting up:
-# a sip at 30 minutes and again each 30 minutes while they stay (the owner,
-# 27 Nov: "the sip of water, make it 30m cooldown"), but at most 6
-# wellbeing lines a day (#9053, the owner, 30 Nov): none at 210 minutes.
+# a sip at 30 minutes and again each hour while they stay: its 30-minute
+# cooldown (the owner, 27 Nov) is held by the wellbeing lines' hour, which
+# holds the same skill too (#9053, the owner's call at 17:55 on 30 Nov: at
+# most 1 an hour, shared by all of them).
 clock = "10:00"
 present = true
 
@@ -24,24 +25,6 @@ call = "say"
 args = { note = "They have been at the desk a while. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health." }
 
 [[expect]]
-at = "60m"
-within = "1m"
-call = "body.gaze"
-args = { look_at = "face" }
-
-[[expect]]
-at = "60m"
-within = "1m"
-call = "light"
-args = { colour = "blue", level = 2 }
-
-[[expect]]
-at = "60m"
-within = "1m"
-call = "say"
-args = { note = "They have been at the desk a while. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health." }
-
-[[expect]]
 at = "90m"
 within = "1m"
 call = "body.gaze"
@@ -55,24 +38,6 @@ args = { colour = "blue", level = 2 }
 
 [[expect]]
 at = "90m"
-within = "1m"
-call = "say"
-args = { note = "They have been at the desk a while. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health." }
-
-[[expect]]
-at = "120m"
-within = "1m"
-call = "body.gaze"
-args = { look_at = "face" }
-
-[[expect]]
-at = "120m"
-within = "1m"
-call = "light"
-args = { colour = "blue", level = 2 }
-
-[[expect]]
-at = "120m"
 within = "1m"
 call = "say"
 args = { note = "They have been at the desk a while. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health." }
@@ -96,19 +61,19 @@ call = "say"
 args = { note = "They have been at the desk a while. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health." }
 
 [[expect]]
-at = "180m"
+at = "210m"
 within = "1m"
 call = "body.gaze"
 args = { look_at = "face" }
 
 [[expect]]
-at = "180m"
+at = "210m"
 within = "1m"
 call = "light"
 args = { colour = "blue", level = 2 }
 
 [[expect]]
-at = "180m"
+at = "210m"
 within = "1m"
 call = "say"
 args = { note = "They have been at the desk a while. Suggest a sip of water in one short, warm line, the way a friend would: no lecture, nothing about health." }

@@ -1,7 +1,9 @@
 # 22:00, 25 minutes at the desk, away five minutes, then 22 more: at 20
-# minutes, the light given back as they leave, and again 20 minutes into the
-# second sitting, at 50, still in its hour: once a sitting, with no daily
-# most (the owner, 27 Nov: "drop all the max-per-day").
+# minutes, the light given back as they leave, and once a sitting: the
+# second sitting's at 50 is within the wellbeing lines' hour from 20, which
+# holds the same skill too (#9053, the owner's 17:55 call on 30 Nov), and
+# the sitting ends first. No daily most (the owner, 27 Nov: "drop all the
+# max-per-day").
 clock = "22:00"
 
 [[expect]]
@@ -26,21 +28,3 @@ args = { note = "It is late in the evening and they are still at the desk. In on
 at = "27m"
 within = "1m"
 call = "ends"
-
-[[expect]]
-at = "50m"
-within = "1m"
-call = "body.gesture"
-args = { gesture = "sleepy" }
-
-[[expect]]
-at = "50m"
-within = "1m"
-call = "light"
-args = { dim = 1, until = "ends" }
-
-[[expect]]
-at = "50m"
-within = "1m"
-call = "say"
-args = { note = "It is late in the evening and they are still at the desk. In one short, gentle line, suggest starting to wind down for the night." }
