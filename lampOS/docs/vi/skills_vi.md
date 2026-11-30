@@ -4007,13 +4007,14 @@ cả hai người viết.
   dạng giữa, nên một việc theo dõi theo đồng hồ được giữ như trên (nói một
   lần khi điều kiện còn đúng chỉ khi câu trả lời đó có dòng `tell:`). Nếu
   lại trả lời chỉ chạy khi được hỏi, hoặc không còn vòng hay thời gian để
-  hỏi lại, nó được giữ là chỉ chạy khi được hỏi, như trước, được nói lại
-  là một task chỉ chạy khi người dùng yêu cầu, và ghi nhật ký `… kept only
-  asked for, as before: it runs only when the person asks for it
-  (#8079)`. Một dòng `internet:` thường (của DeepSeek hay của agent), web
-  task của #7742, `cannot:` của mô hình và một lần tạo được đánh giá không
-  phải phản ứng nhanh đến dạng giữa mà không được bảo thêm gì, và một câu
-  trả lời chỉ chạy khi được hỏi được giữ ngay, như trước. Trên đèn
+  hỏi lại, nó được đọc như trước: giữ là chỉ chạy khi được hỏi, được nói
+  lại là một task chỉ chạy khi người dùng yêu cầu, và khi đã giữ thì ghi
+  nhật ký `… kept only asked for, as before: it runs only when the person
+  asks for it (#8079)`. Một dòng `internet:` thường (của DeepSeek hay của
+  agent), web task của #7742, `cannot:` của mô hình và một lần tạo được
+  đánh giá không phải phản ứng nhanh đến dạng giữa mà không được bảo thêm
+  gì và không bao giờ bị hỏi lại để có trigger (`ASKED_ONLY`): được đọc
+  như trước. Trên đèn
   OpenClaw mà agent viết make web thành code (`net_code_by`:
   `LAMP_TASK_NET_GATEWAY` bật,
   như trong sản phẩm), quy tắc theo dõi hiện chưa áp dụng (P3 của Twelve

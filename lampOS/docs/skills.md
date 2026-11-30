@@ -7748,13 +7748,14 @@ the same code for both writers.
   form's usual reading and checks, so a clock watch is kept as above
   (told once while it holds only when that answer has the line `tell:`).
   Answered only asked for again, or with no round or time left to ask
-  again, it is kept only asked for, as before, said back as a task that
-  runs only when the person asks for it, and journaled `… kept only asked
-  for, as before: it runs only when the person asks for it (#8079)`. A
-  plain `internet:` line (DeepSeek's or the agent's), #7742's web task,
-  the model's `cannot:` and a make judged no quick reaction reach the
-  middle form told nothing more, and an answer only asked for is kept at
-  once, as before. On an OpenClaw lamp whose agent does write a web make
+  again, it is read as before: kept only asked for, said back as a task
+  that runs only when the person asks for it, and, once kept, journaled
+  `… kept only asked for, as before: it runs only when the person asks
+  for it (#8079)`. A plain `internet:` line (DeepSeek's or the agent's),
+  #7742's web task, the model's `cannot:` and a make judged no quick
+  reaction reach the middle form told nothing more and are never asked
+  again for a trigger (`ASKED_ONLY`): read as before. On an OpenClaw
+  lamp whose agent does write a web make
   as code (`net_code_by`: `LAMP_TASK_NET_GATEWAY`
   on, as in the product), the watch rule doesn't hold today (Twelve's P3
   on #8706): #7742's route stands, the held answer handed to OpenClaw to
