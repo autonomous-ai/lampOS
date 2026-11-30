@@ -102,9 +102,12 @@ pub fn check(args: &[String], bin: &Path) -> Result<(), String> {
     if !cfg!(target_os = "linux") {
         return Err(refused_off_linux());
     }
-    if !args.iter().any(|arg| arg == "--microphone") {
+    if !args
+        .iter()
+        .any(|arg| arg == "--microphone" || arg == "--page-audio")
+    {
         return Err(format!(
-            "{FLAG} needs --microphone: the voice hears the room through the host's microphone on the lamp's bus"
+            "{FLAG} needs --microphone (the host's) or --page-audio (the page's): the voice hears the room through a microphone on the lamp's bus"
         ));
     }
     if !bin.join(PROGRAM).is_file() {
