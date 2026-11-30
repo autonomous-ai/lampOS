@@ -1007,12 +1007,19 @@ switch off, nothing below changes anything.
   counted down "Got it, two more." then "One more." then "That's me! Say
   'Hey Lamp' whenever you need me."; no sentence part (the three calls'
   bar stored ends the step). A missed call is never counted and is
-  coached by its cause (`walk_v2::near_coach`): said over Lamp, "Wait till
-  I finish, then say it."; the name not heard, "Say 'Hey Lamp' a bit
-  louder."; heard too weakly, "Come a little closer."; otherwise, and every
-  third miss so no line comes three times in a row, "I didn't catch that.
-  Try again when I stop talking."; from the sixth miss, "Just say 'Hey
-  Lamp'." in turn with them (never "Just say 'Lamp'"). The step is never
+  coached, varied by the nth miss, its cause and the calls left
+  (`walk_v2::near_coach`; runs 10, 11 and old1 on lamp-9adf, 30 Nov: "Say
+  'Hey Lamp' a bit louder." 3 to 7 times in a step). The first miss says
+  its cause: said over Lamp, "Wait till I finish, then say it."; the name
+  not heard, "Say 'Hey Lamp' a bit louder."; heard too weakly, "Come a
+  little closer."; otherwise "I didn't catch that. Try again when I stop
+  talking.". The second says the cause another way ("Right after I stop,
+  say 'Hey Lamp'.", "Almost! Just 'Hey Lamp', a little closer.", "One more
+  time: 'Hey Lamp'."); the third the calls left ("Let's try again. Just
+  'Hey Lamp'.", "Two to go! Just 'Hey Lamp'.", "Just one more 'Hey
+  Lamp'!"); then the plain miss, "Nearly there. Say 'Hey Lamp' once
+  more.", "Just say 'Hey Lamp'." and the cause once more (never "Just say
+  'Lamp'"). Before the let-through no line is said more than twice. The step is never
   ended by its prompts: the kept count starts again from the calls
   accepted when it reaches the progress file's bound (5), and the misses
   are counted in memory. Plead, then let through (the owner's call, 29
@@ -1076,11 +1083,20 @@ switch off, nothing below changes anything.
   and its reply said "Step 3 of 7: John, good to meet you. Should I
   remember your face?" under step 4) is dropped at its first piece that
   names an earlier step's number or asks the face after "who you are"
-  (`walk_v2::after_its_step`). A face saved by `remember_my_face` owes one
-  short ack, "Got it, I'll know you now." (`StateLines::saved_ack`, in the
-  walk's language): said in place of such a dropped reply, or before the
-  first words after the save while the next step is not yet asked, when
-  the save's own answer was cut with nothing said. On a lamp
+  (`walk_v2::after_its_step`), and so is a piece that says the walk's own
+  step number once that step has closed, read from the progress file
+  (run 11: "Step 6 of 7: try a skill ... Blue, as asked." 0.06 s after try
+  a skill closed, before the walk's state moved on; that turn was also
+  taken as make a skill's first ask, so step 7's was never said: a model
+  turn is the step's first ask only with that step's own "step n of N").
+  After a face saved by `remember_my_face`, until the walk asks its next
+  step, every model reply is the code's fixed ack, "Got it, I'll know you
+  now." (`StateLines::saved_ack`, in the walk's language), twice at most,
+  never the model's own words (run 12: "Got it — all set."). While the
+  walk is on, a model piece that says setup is done ("all set", "you're
+  done", "setup is complete", ...) is not said, nor the rest of its reply:
+  only the walk's own done line says it. The walk's own lines are said as
+  they are. On a lamp
   that keeps faces (and not `LAMP_FACE_NO_ASK`) the face must be asked: the
   model's `setup_step` done of "who you are" is not taken while no face is
   saved (`onboarding_report_refused` with `why` `no_face_saved`; run 7: a

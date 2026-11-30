@@ -19707,6 +19707,7 @@ async fn answer(
         heard_line: heard.then(|| said.clone()),
         claimed_stop: crate::seen_yes::ClaimWatch::default(),
         after_its_step: false,
+        own_words: false,
     };
     let began = Instant::now();
     // The bounds below are on the runtime's clock, which a test can step.
@@ -20161,6 +20162,7 @@ async fn answer(
                 "lamp-voice second: request {request} is {whose}; its words are said, no chat asked"
             );
             shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
+            queue.own_words = true;
             queue.push(words).await?;
             return Ok(());
         }
@@ -25459,6 +25461,9 @@ struct Queue<'a> {
     /// (run 10 on lamp-9adf, [`crate::onboarding::walk_v2::after_its_step`]):
     /// the rest of its pieces are not said.
     after_its_step: bool,
+    /// The walk's or a made skill's own words, said as they are: the
+    /// walk's guards on the model's words do not apply.
+    own_words: bool,
 }
 impl Drop for Queue<'_> {
     /// The reply's end: its last piece judged for a claimed stop, and its
@@ -25517,29 +25522,35 @@ impl Queue<'_> {
         if self.after_its_step {
             return Ok(());
         }
-        // A step closed while this reply was asked: never its ask again,
-        // the face save's ack in its place when owed (run 10 on lamp-9adf).
-        let text = match crate::onboarding::walk_v2::after_its_step(&text) {
-            Some(instead) => {
-                self.after_its_step = true;
-                eprintln!(
-                    "lamp-voice second: request {}: its answer asks a setup step already closed: {}",
-                    self.request,
-                    if instead.is_some() {
-                        "the face save's ack said instead"
-                    } else {
-                        "not said"
+        // The walk's guards on the model's words, never on the walk's own
+        // lines (its done line says "All set"): a closed step not asked
+        // again, the face save acked by the code's fixed line, setup never
+        // said done mid-walk (runs 10 to 12 on lamp-9adf).
+        let text = if self.own_words {
+            text
+        } else {
+            match crate::onboarding::walk_v2::after_its_step(&text) {
+                Some(instead) => {
+                    self.after_its_step = true;
+                    eprintln!(
+                        "lamp-voice second: request {}: its answer {}: \"{text}\"",
+                        self.request,
+                        if instead.is_some() {
+                            "follows a face save: the walk's fixed ack said instead"
+                        } else {
+                            "asks a closed setup step or says setup is done: not said, nor the rest"
+                        }
+                    );
+                    match instead {
+                        Some(ack) => ack,
+                        None => return Ok(()),
                     }
-                );
-                match instead {
-                    Some(ack) => ack,
-                    None => return Ok(()),
                 }
+                None => text,
             }
-            None => crate::onboarding::walk_v2::ack_first(&text),
         };
         // The face is asked, never announced before the yes (run 10).
-        if crate::onboarding::walk_v2::face_announced(&text) {
+        if !self.own_words && crate::onboarding::walk_v2::face_announced(&text) {
             eprintln!(
                 "lamp-voice second: request {}: a face save announced before the yes: not said",
                 self.request

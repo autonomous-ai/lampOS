@@ -378,7 +378,6 @@ pub(crate) const NEAR_LET_THROUGH_US: u64 = 180_000_000;
 /// After [`NEAR_JUST_AFTER`] misses: plainly the call, never "Just say
 /// 'Lamp'" (#8892: only "Hey Lamp" calls count).
 const NEAR_JUST: &str = "(Say only this, nothing before or after it: \"Just say 'Hey Lamp'.\")";
-const NEAR_JUST_AFTER: u8 = 6;
 
 /// The line after an accepted call, with `accepted` counted.
 pub(crate) fn near_countdown(accepted: usize) -> &'static str {
@@ -389,22 +388,60 @@ pub(crate) fn near_countdown(accepted: usize) -> &'static str {
     }
 }
 
-/// The line after a missed call, the `missed`th in the step: coached by
-/// its cause; every third in a row the plain miss, so no line is said
-/// more than twice in a row; from [`NEAR_JUST_AFTER`] on, "Just say 'Hey
-/// Lamp'." in turn with them.
-pub(crate) fn near_coach(miss: Miss, missed: u8) -> &'static str {
-    if missed >= NEAR_JUST_AFTER && missed.is_multiple_of(2) {
-        return NEAR_JUST;
-    }
-    if missed.is_multiple_of(3) {
-        return NEAR_MISSED;
-    }
-    match miss {
+/// Call Lamp's re-prompts after a miss, varied by how many came before
+/// and how many calls are left (run 10, 11 and old1 on lamp-9adf, 30 Nov:
+/// "Say 'Hey Lamp' a bit louder." said 3 to 7 times in one step).
+const NEAR_AGAIN_TIME: &str =
+    "(Say only this, nothing before or after it: \"One more time: 'Hey Lamp'.\")";
+const NEAR_ALMOST_CLOSER: &str =
+    "(Say only this, nothing before or after it: \"Almost! Just 'Hey Lamp', a little closer.\")";
+const NEAR_RIGHT_AFTER: &str =
+    "(Say only this, nothing before or after it: \"Right after I stop, say 'Hey Lamp'.\")";
+const NEAR_TRY_AGAIN: &str =
+    "(Say only this, nothing before or after it: \"Let's try again. Just 'Hey Lamp'.\")";
+const NEAR_TWO_TO_GO: &str =
+    "(Say only this, nothing before or after it: \"Two to go! Just 'Hey Lamp'.\")";
+const NEAR_LAST_ONE: &str =
+    "(Say only this, nothing before or after it: \"Just one more 'Hey Lamp'!\")";
+const NEAR_NEARLY: &str =
+    "(Say only this, nothing before or after it: \"Nearly there. Say 'Hey Lamp' once more.\")";
+
+/// The line after a missed call, the `missed`th in the step (from 1), with
+/// `accepted` calls in: first its cause's line, then the cause said
+/// another way, then the count left, the plain miss, a nudge, "Just say
+/// 'Hey Lamp'." and the cause once more; so before the let-through
+/// ([`NEAR_LET_THROUGH_MISSES`]) no line is said more than twice.
+pub(crate) fn near_coach(miss: Miss, missed: u8, accepted: usize) -> &'static str {
+    let cause = match miss {
         Miss::Over => NEAR_OVER,
         Miss::Quiet => NEAR_LOUDER,
         Miss::Far => NEAR_CLOSER,
         Miss::Other => NEAR_MISSED,
+    };
+    let other_way = match miss {
+        Miss::Over => NEAR_RIGHT_AFTER,
+        Miss::Far => NEAR_ALMOST_CLOSER,
+        Miss::Quiet | Miss::Other => NEAR_AGAIN_TIME,
+    };
+    let left = match 3usize.saturating_sub(accepted) {
+        0 | 1 => NEAR_LAST_ONE,
+        2 => NEAR_TWO_TO_GO,
+        _ => NEAR_TRY_AGAIN,
+    };
+    let other = miss == Miss::Other;
+    match missed {
+        0 | 1 => cause,
+        2 => other_way,
+        3 => left,
+        4 if other => NEAR_NEARLY,
+        4 => NEAR_MISSED,
+        5 if other => NEAR_MISSED,
+        5 => NEAR_NEARLY,
+        6 => NEAR_JUST,
+        7 if other => other_way,
+        7 => cause,
+        _ if missed.is_multiple_of(2) => left,
+        _ => NEAR_JUST,
     }
 }
 
@@ -486,6 +523,13 @@ pub(crate) fn coached_notes() -> Vec<&'static str> {
             NEAR_CLOSER,
             NEAR_JUST,
             NEAR_LET_THROUGH,
+            NEAR_AGAIN_TIME,
+            NEAR_ALMOST_CLOSER,
+            NEAR_RIGHT_AFTER,
+            NEAR_TRY_AGAIN,
+            NEAR_TWO_TO_GO,
+            NEAR_LAST_ONE,
+            NEAR_NEARLY,
         ])
         .collect()
 }
@@ -1024,10 +1068,16 @@ pub(crate) fn model_turn_misses(
     if !keys.is_empty() && !keys.iter().any(|key| text.contains(key)) {
         return Some("missed the ask");
     }
-    if let Some((at, of)) = first
-        && !(text.contains(&at.to_string()) && text.contains(&of.to_string()))
-    {
-        return Some("no step n of N");
+    if let Some((at, of)) = first {
+        // The step's own number, parsed: run 11 on lamp-9adf took "Step 6
+        // of 7: try a skill" for make a skill's first ask ("skill" one of
+        // its keys, and "7" in "of 7").
+        match step_number_at(&text) {
+            Some((_, _, said)) if said == format!("step {at} of {of}") => {}
+            Some(_) => return Some("another step's number"),
+            None if text.contains(&at.to_string()) && text.contains(&of.to_string()) => {}
+            None => return Some("no step n of N"),
+        }
     }
     None
 }
@@ -1167,49 +1217,69 @@ fn saved_ack(language: Option<Language>) -> &'static str {
     }
 }
 
-/// A face `remember_my_face` saved while the walk is under way, its ack
-/// not said yet: owed until a piece is said after it (the save's own
-/// answer, else the next reply's).
+/// A face `remember_my_face` saved while the walk is under way: until the
+/// walk asks its next step, every model reply is the code's fixed ack
+/// ([`SAVED_ACK`]), [`MOST_ACKS`] at most (run 12 on lamp-9adf, 30 Nov:
+/// the save's answer was cut, and the next reply said "Got it — all set.").
 #[cfg(not(test))]
-static ACK_OWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static FACE_JUST_SAVED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 #[cfg(test)]
 thread_local! {
-    static ACK_OWED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FACE_JUST_SAVED: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
 }
 
-fn set_ack_owed(owed: bool) {
+/// No save: 0. Saved, acks said so far: 1 + that count.
+fn face_just_saved() -> u8 {
     #[cfg(not(test))]
-    ACK_OWED.store(owed, std::sync::atomic::Ordering::Relaxed);
+    return FACE_JUST_SAVED.load(std::sync::atomic::Ordering::Relaxed);
     #[cfg(test)]
-    ACK_OWED.set(owed);
+    FACE_JUST_SAVED.get()
 }
 
-fn ack_owed() -> bool {
+fn set_face_just_saved(value: u8) {
     #[cfg(not(test))]
-    return ACK_OWED.load(std::sync::atomic::Ordering::Relaxed);
+    FACE_JUST_SAVED.store(value, std::sync::atomic::Ordering::Relaxed);
     #[cfg(test)]
-    ACK_OWED.get()
+    FACE_JUST_SAVED.set(value);
 }
 
-/// A face was saved by `remember_my_face` with the switch on: its ack is
-/// owed until some words are said after it.
+/// The most times the fixed save ack replaces a reply after one save.
+const MOST_ACKS: u8 = 2;
+
+/// A face was saved by `remember_my_face` with the switch on.
 pub(crate) fn face_saved_now() {
     if on() {
-        set_ack_owed(true);
+        set_face_just_saved(1);
     }
 }
 
-/// What is said for a model reply's piece `text` while the walk is under
-/// way (run 10 on lamp-9adf, 30 Nov: a stray "Three, three." cut the
-/// face save's answer, and the reply to it said "Step 3 of 7: John, good
-/// to meet you. Should I remember your face?" after step 3 had closed):
-/// - a piece that names an earlier step's number than the walk's, or asks
-///   for the face once "who you are" is behind: `Some(None)`, dropped
-///   with the rest of its reply, or `Some(Some(ack))`, the save's ack in
-///   its place when it is owed;
-/// - else, with the ack owed just after a step closed, `None` but the ack
-///   said first is the caller's ([`ack_first`]).
+/// What a model reply's piece `text` becomes while the walk is under way
+/// (`None`: said as it is; `Some(None)`: not said, nor the rest of its
+/// reply; `Some(Some(line))`: `line` said in its place, the rest not):
+/// - after a face save, until the next step is asked: the code's fixed ack
+///   in place of the model's words ([`MOST_ACKS`] times, then nothing);
+/// - a piece that names an earlier step's number than the walk's, or the
+///   number of the walk's step once that step has closed (run 11 on
+///   lamp-9adf: "Step 6 of 7: try a skill ... Blue, as asked." said 0.06 s
+///   after try a skill closed, before the walk's state moved on), or that
+///   asks for the face once "who you are" is behind (run 10): not said;
+/// - a piece that says setup is done ("all set", "you're done", ...) while
+///   the walk is on: not said; only the walk's own done line says it.
 pub(crate) fn after_its_step(text: &str) -> Option<Option<String>> {
+    after_its_step_in(text, |step| {
+        super::file_from_environment()
+            .and_then(|file| std::fs::read(file).ok())
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .is_some_and(|progress| progress["steps"].get(step).is_some())
+    })
+}
+
+/// [`after_its_step`] with whether a step (by id) has closed read by
+/// `closed`.
+pub(crate) fn after_its_step_in(
+    text: &str,
+    closed: impl Fn(&str) -> bool,
+) -> Option<Option<String>> {
     if !on() {
         return None;
     }
@@ -1217,7 +1287,26 @@ pub(crate) fn after_its_step(text: &str) -> Option<Option<String>> {
     if lines.paused {
         return None;
     }
+    // The save's window ends once the walk asks a step after "who you are".
+    let saved = face_just_saved();
+    if saved > 0 && !lines.just_done && lines.step != Step::WhoYouAre.name() {
+        set_face_just_saved(0);
+    } else if saved > 0 {
+        if saved > MOST_ACKS {
+            return Some(None);
+        }
+        set_face_just_saved(saved + 1);
+        let ack = if lines.saved_ack.is_empty() {
+            SAVED_ACK.to_owned()
+        } else {
+            lines.saved_ack.clone()
+        };
+        return Some(Some(ack));
+    }
     let lower = text.to_lowercase();
+    if claims_done(&lower) {
+        return Some(None);
+    }
     let place = |words: &str| -> Option<usize> {
         let lower = words.to_lowercase();
         let (_, _, said) = step_number_at(&lower)?;
@@ -1226,17 +1315,44 @@ pub(crate) fn after_its_step(text: &str) -> Option<Option<String>> {
     let now = super::own_words(&lines.which).and_then(place);
     let said = (lower.len() == text.len()).then(|| place(text)).flatten();
     let earlier = matches!((said, now), (Some(said), Some(now)) if said < now);
+    let this_closed = said.is_some() && said == now && closed(&lines.step);
     let face_again = asks_face(&lower)
         && ['?', '？'].iter().any(|mark| text.contains(*mark))
         && lines.step != Step::WhoYouAre.name();
-    if !earlier && !face_again {
-        return None;
-    }
-    let ack = (ack_owed() && !lines.saved_ack.is_empty()).then(|| lines.saved_ack.clone());
-    if ack.is_some() {
-        set_ack_owed(false);
-    }
-    Some(ack)
+    (earlier || this_closed || face_again).then_some(None)
+}
+
+/// Words that say setup is done, which only the walk's own done line says
+/// while the walk is on (run 12 on lamp-9adf: "Got it — all set." after
+/// the face save, step 3 of 7).
+const DONE_SAID: [&str; 14] = [
+    "all set",
+    "you're done",
+    "you are done",
+    "we're done",
+    "we are done",
+    "all done",
+    "setup is done",
+    "setup is complete",
+    "setup is finished",
+    "setup's done",
+    "setup complete",
+    "onboarding is done",
+    "onboarding is complete",
+    "that's everything",
+];
+
+fn claims_done(lower: &str) -> bool {
+    DONE_SAID.iter().any(|claim| lower.contains(claim))
+        || DONE_CLAIMS
+            .iter()
+            .filter(|claim| {
+                !matches!(
+                    **claim,
+                    "skipped" | "skip this step" | "let's skip" | "bỏ qua" | "スキップ" | "跳过"
+                )
+            })
+            .any(|claim| lower.contains(claim))
 }
 
 /// Whether `text`, a model reply's piece, announces a face save before the
@@ -1263,25 +1379,6 @@ pub(crate) fn face_announced(text: &str) -> bool {
     ]
     .iter()
     .any(|announce| lower.contains(announce))
-}
-
-/// The save's ack said before `text` when it is owed and the step just
-/// closed ([`StateLines::just_done`]); any piece said clears it.
-pub(crate) fn ack_first(text: &str) -> String {
-    if !ack_owed() {
-        return text.to_owned();
-    }
-    set_ack_owed(false);
-    let Some(lines) = state().filter(|lines| lines.just_done && !lines.saved_ack.is_empty()) else {
-        return text.to_owned();
-    };
-    let ack = &lines.saved_ack;
-    let lower = text.to_lowercase();
-    // The save's own answer acks it itself.
-    if lower.contains("know you") || lower.contains("remember you") || lower.contains("got it") {
-        return text.to_owned();
-    }
-    format!("{ack} {text}")
 }
 
 impl StateLines {
@@ -2691,68 +2788,142 @@ mod tests {
         set_state(None);
     }
 
-    /// Run 10 on lamp-9adf (30 Nov): the face was saved and "who you are"
-    /// closed; a stray sound's reply then said "Step 3 of 7: John, good to
-    /// meet you. Should I remember your face?" under step 4. A reply that
-    /// asks a closed step is not said: the save's ack once in its place.
+    /// Runs 10 and 12 on lamp-9adf (30 Nov): after the face save, until the
+    /// walk asks its next step, a model reply is the code's fixed ack, twice
+    /// at most, never the model's own words ("Got it — all set.", "Step 3 of
+    /// 7: John, good to meet you. Should I remember your face?").
     #[test]
-    fn a_reply_asking_a_closed_step_is_dropped_with_the_saves_ack_once() {
+    fn after_a_face_save_a_reply_is_the_fixed_ack_until_the_next_step() {
         set_on_for_test(true);
-        set_ack_owed(false);
+        set_face_just_saved(0);
+        // The save, before the walk's state moves on.
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        face_saved_now();
+        let never = |_: &str| false;
+        assert_eq!(
+            after_its_step_in("Got it — all set.", never),
+            Some(Some(SAVED_ACK.to_owned()))
+        );
         let mut touch = state_lines(Step::Touch, 4, 7, None);
         touch.just_done = true;
         set_state(Some(touch.clone()));
-        face_saved_now();
         assert_eq!(
-            after_its_step("Step 3 of 7: John \u{2014} good to meet you."),
+            after_its_step_in("Step 3 of 7: John \u{2014} good to meet you.", never),
             Some(Some(SAVED_ACK.to_owned()))
         );
-        // Owed once only: a second stale reply is dropped with nothing.
+        // Twice at most: then nothing.
+        assert_eq!(after_its_step_in("Nice to meet you!", never), Some(None));
+        // Touch asked: the window is over, words are said again.
+        touch.just_done = false;
+        set_state(Some(touch.clone()));
         assert_eq!(
-            after_its_step("Should I remember your face, so I know it's you from now on?"),
+            after_its_step_in("Nice, that's a lovely name.", never),
+            None
+        );
+        assert_eq!(after_its_step_in("Step 4 of 7: pet my head.", never), None);
+        // A closed step's ask is not said.
+        assert_eq!(
+            after_its_step_in("Should I remember your face, so I know it's you?", never),
             Some(None)
         );
-        // The walk's own step, and words of no step, are said.
-        assert_eq!(after_its_step("Step 4 of 7: pet my head."), None);
-        assert_eq!(after_its_step("Nice, that's a lovely name."), None);
+        assert_eq!(after_its_step_in("Step 3 of 7: John.", never), Some(None));
         // In "who you are" the face question is the step's own.
         set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
         assert_eq!(
-            after_its_step("John, can I remember your face? It stays on this lamp."),
+            after_its_step_in(
+                "John, can I remember your face? It stays on this lamp.",
+                never
+            ),
             None
         );
         set_on_for_test(false);
         set_state(Some(touch));
-        assert_eq!(after_its_step("Step 3 of 7: John."), None, "switch off");
+        assert_eq!(
+            after_its_step_in("Step 3 of 7: John.", never),
+            None,
+            "switch off"
+        );
         set_state(None);
     }
 
-    /// Run 10: the save's own answer was cut with no words played; the
-    /// first words after it carry the ack, once, while the step just closed.
+    /// Run 12: "all set" and the like never come from the model while the
+    /// walk is on; only the walk's own done line says them.
     #[test]
-    fn a_save_whose_answer_was_cut_is_acked_before_the_next_words() {
+    fn the_model_never_says_setup_is_done_mid_walk() {
         set_on_for_test(true);
-        set_ack_owed(false);
-        let mut touch = state_lines(Step::Touch, 4, 7, None);
-        touch.just_done = true;
-        set_state(Some(touch.clone()));
-        face_saved_now();
-        assert_eq!(
-            ack_first("It's sunny today."),
-            format!("{SAVED_ACK} It's sunny today.")
-        );
-        assert_eq!(ack_first("Anything else?"), "Anything else?");
-        // The save's own answer acks it itself.
-        face_saved_now();
-        assert_eq!(ack_first("Got it, John!"), "Got it, John!");
-        assert_eq!(ack_first("Then more."), "Then more.");
-        // Not after the next step is asked.
-        touch.just_done = false;
-        set_state(Some(touch));
-        face_saved_now();
-        assert_eq!(ack_first("Hello."), "Hello.");
+        set_face_just_saved(0);
+        set_state(Some(state_lines(Step::TrySkill, 6, 7, None)));
+        let never = |_: &str| false;
+        for claim in [
+            "Got it — all set.",
+            "You're done!",
+            "Setup is complete.",
+            "We're all done here.",
+            "That's everything.",
+        ] {
+            assert_eq!(after_its_step_in(claim, never), Some(None), "{claim}");
+        }
+        assert_eq!(after_its_step_in("Blue, as asked.", never), None);
         set_on_for_test(false);
         set_state(None);
+    }
+
+    /// Run 11 on lamp-9adf: "Step 6 of 7: try a skill — say 'Hey Lamp, turn
+    /// blue.' Blue, as asked." was said 0.06 s after try a skill closed,
+    /// the walk's state still on step 6. A step closed is read from the
+    /// file: its number is not said again.
+    #[test]
+    fn the_steps_own_number_is_not_said_once_it_has_closed() {
+        set_on_for_test(true);
+        set_face_just_saved(0);
+        set_state(Some(state_lines(Step::TrySkill, 6, 7, None)));
+        let piece = "Step 6 of 7: try a skill \u{2014} say 'Hey Lamp, turn blue.'";
+        assert_eq!(after_its_step_in(piece, |_| false), None, "still open");
+        assert_eq!(
+            after_its_step_in(piece, |step| step == "try_skill"),
+            Some(None)
+        );
+        // That turn is never taken for make a skill's first ask.
+        assert_eq!(
+            model_turn_misses(Step::MakeSkill, piece, Some((7, 7))),
+            Some("another step's number")
+        );
+        assert_eq!(
+            model_turn_misses(
+                Step::MakeSkill,
+                "Step 7 of 7, the last one: let's make a skill.",
+                Some((7, 7))
+            ),
+            None
+        );
+        set_on_for_test(false);
+        set_state(None);
+    }
+
+    /// Runs 10, 11 and old1 on lamp-9adf: "Say 'Hey Lamp' a bit louder."
+    /// 3 to 7 times in one step. Before the let-through no line is said
+    /// more than twice, whatever the misses' causes, and the count left is
+    /// said.
+    #[test]
+    fn call_lamp_re_prompts_vary_and_none_is_said_more_than_twice() {
+        for miss in [Miss::Quiet, Miss::Far, Miss::Over, Miss::Other] {
+            for accepted in 0..3 {
+                let mut said = std::collections::HashMap::<&str, u8>::new();
+                for missed in 1..NEAR_LET_THROUGH_MISSES {
+                    *said.entry(near_coach(miss, missed, accepted)).or_default() += 1;
+                }
+                assert!(
+                    said.values().all(|times| *times <= 2),
+                    "{miss:?} {accepted}: {said:?}"
+                );
+            }
+        }
+        assert_eq!(near_coach(Miss::Quiet, 1, 0), NEAR_LOUDER);
+        assert_ne!(near_coach(Miss::Quiet, 2, 0), NEAR_LOUDER);
+        assert_eq!(near_coach(Miss::Quiet, 3, 1), NEAR_TWO_TO_GO);
+        assert_eq!(near_coach(Miss::Quiet, 3, 2), NEAR_LAST_ONE);
+        // Every line is in the walk's languages: `in_language`'s test of
+        // `coached_notes`.
     }
 
     /// Run 10: "Good to meet you, John. Let me remember your face. Can I

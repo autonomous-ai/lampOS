@@ -844,6 +844,7 @@ impl Onboarding {
                     _ => super::walk_v2::near_coach(
                         self.near.miss.unwrap_or(super::walk_v2::Miss::Other),
                         self.near.missed,
+                        accepted,
                     ),
                 }
                 .to_owned(),
