@@ -9,25 +9,22 @@ A developer's quick-start, for decision 1, developers first. It covers:
 The protocol itself is [control.md](control.md). The skill format is
 [skill-format.md](skill-format.md).
 
-**What runs today.** Customer lamps run the stable build, **11450**
-(lamp-voice `135bc417d4`, promoted 10 Nov). The table below was brought to 11450
-from the git history of that commit (what is in it and what is not); a row was
-last tried on a lamp on 10824, skill push on 11091 and a head tap on 11372.
-Everything below works there, except what this table marks. The full list, with what to do instead, is in
-[sdk/README.md](../sdk/README.md#on-a-customer-lamp-today).
+**What runs today.** Customer lamps run the stable build lampos-stable serves now; `lamp hello` (or `lamp.build`)
+says which one your lamp runs. The one maintained list of what works there, and what to do where it does not, is
+[sdk/README.md](../sdk/README.md#on-a-customer-lamp-today); the table below is its short form.
 
-| step | on a customer lamp (stable 11450) |
+| step | on a customer lamp |
 |---|---|
 | The fake lamp, the SDKs, `lamp-mcp`, `lamp skill check` | on your computer; the SDKs aren't on PyPI or npm yet, so install from a checkout |
 | lamp-control on the lamp | on every lamp, off until the owner turns developer access on in the app |
 | Pairing through the app | works; pass the lamp's address with `--host` (no lamp announces itself by mDNS yet) |
 | Events, states, `light`, `say`, `sound`, `volume`, `express`, `gesture`, `move` | works. A motion asked while another plays replaces it (10824 and older refused it `busy` with `retry_ms`). A head tap or pet is a `touch` event. `wait=True` on `gesture`, `move` and `express` returns when the lamp takes the motion; the next build ends it at the body's `done` |
 | `look` at `ahead`, an angle or a `hand`, under a body lease | works; on a resting lamp a look ends `finished` or `clamped` with where the head stopped (on 10824 it could end `cut_short`) |
-| `look` at `face` | next build (one turn toward the face in view) |
+| `look` at `face` | ends `dropped`, "this lamp's gaze is not measured, so it cannot look at a face" (where lamp-body's unit has no `--gaze`) |
 | `look` at `name` | not in this release (the lamp has no sound direction) |
 | `joints` | all five joints: `roll`, `shoulder` and `elbow` as the body's pose, only while the lamp stands (11048 and older: `yaw` and `pitch` only) |
-| `play` | from the next build: a move recorded in one of your pushed skills, by name ("Play a recorded move" in control.md); on the customer build refused: "not routed yet: waits for client packages" |
-| `camera.snapshot`, `camera.stream` | works, local network only (not the fast frame path) |
+| `play` | works from build 12171: a move recorded in one of your pushed skills, by name ("Play a recorded move" in control.md); on 11913 and before refused: "not routed yet: waits for client packages" |
+| `camera.snapshot`, `camera.stream` | works, local network only; the fast frame path is on (`fast: true`), 640x480 or 1280x720 as asked |
 | `skill.push`, `lamp skill push/list/remove` | works from 11091 on (the product unit passes `--manage-socket`), onto the developer's own lamp, with a yes at the lamp; refused on 10824 and older: "skill push is not on this lamp". No route to the Store from the SDK yet |
 | Signed skills (`keygen`, `pack --sign`, `install`) | not in this release |
 
