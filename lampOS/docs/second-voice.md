@@ -1199,6 +1199,18 @@ order is kept. A written turn is the same from the chat on.
   words before its calls: the next round is told they were heard`. The
   check is on the lamp: the day lines' timer and reminder at 4 of 4 runs,
   one confirmation each.
+- With `LAMP_SECOND_READ_REPLY=on`, a spoken English question can finish
+  with one read-only call in round 1 (#9189). For “How long have I been
+  here?”, voice uses `desk_time`’s measured, rounded duration or its own
+  “I didn't catch when you sat down.” The tool’s `say` field contains
+  instructions and an example time. Neither goes to speech.
+  A plain reminder list can answer that it is empty. A count or yes/no
+  question can also use the number of reminders on a complete, unfiltered
+  first page. Reading labels, resolving a timer, hidden or paged entries,
+  skill records, and “How long ago did you remind me?” use the ordinary
+  second round. The shortcut requires a single call with no earlier words,
+  a matching whole question and a current scope. The worker journals the
+  tool name on a direct reply. The product default is off.
 - **With `LAMP_SECOND_SAY_WITH_CALL=on`, a call that changes something is
   answered at once with the acting part's own words, its result** (on in
   the product since 31 Oct, with `LAMP_SHORT_DONE=on` in lamp-actions'
