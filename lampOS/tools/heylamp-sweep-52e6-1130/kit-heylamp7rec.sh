@@ -202,7 +202,7 @@ finish() { trap '' INT TERM HUP; trap - EXIT; local res got=
   else log "no recording on the lamp"; fi
   if [[ -s $OUT/plays.tsv ]]; then person "$OUT/plays.tsv" "$OUT/person.txt"
     echo "person's speech near the lamp: $(awk -F'\t' 'NR>1 && $8 != "none reported" {printf "%s ", $1}' "$OUT/plays.tsv")$(awk -F'\t' 'NR>1 && $8 != "none reported"' "$OUT/plays.tsv" | grep -q . || echo "none reported") (nobody was to be in the room; the kit cannot hear a person itself)" >>"$OUT/session.txt"; fi
-  [[ -n $got ]] && log "$(lvl "$OUT" | tee -a "$OUT/session.txt")"
+  [[ -n $got && -s $OUT/plays.tsv ]] && log "$(lvl "$OUT" | tee -a "$OUT/session.txt")"
   # As found, read twice (a recording kept on the lamp for want of a whole copy shows here as its folder).
   local f1 f2; f1=$(on "$FOUND"); sleep 2; f2=$(on "$FOUND")
   [[ $f1 == "$F0" && $f2 == "$F0" ]] && log "as found, read twice: $f2" || log "NOT AS FOUND: found '$F0', then '$f1', '$f2'"
@@ -224,7 +224,7 @@ log "lamp-voice restarted with the drop-in: $VENV"
 [[ $VENV == "LAMP_CALL_TAKES_NEXT_LINE=off LAMP_SECOND_NAME_CARRIES=off " ]] || { VERDICT="STOPPED: lamp-voice's switches not off"; exit 1; }
 sleep 5
 rec_put >/dev/null && [[ $(rec rec) == 1 ]] || { VERDICT="STOPPED: the recorder did not bind"; exit 1; }
-sleep 3; (( $(on "wc -l <$R/rec.seq") >= 100 )) || { VERDICT="STOPPED: the recorder gets no blocks"; exit 1; }
+[[ $(on "for i in \$(seq 1 30); do [ \$(wc -l <$R/rec.seq 2>/dev/null || echo 0) -ge 100 ] && echo 1 && break; sleep 1; done") == 1 ]] || { VERDICT="STOPPED: the recorder gets no 100 blocks in 30 s"; exit 1; }
 osascript -e "set volume output volume $VOL"
 : >"$OUT/person.txt"
 printf 'block\tlevel\tlamp_mono_ns_before\tmac_wall_ns_before\tmac_wall_ns_after\tssh_ms\tspeaker\n' >"$OUT/plays.tsv"
