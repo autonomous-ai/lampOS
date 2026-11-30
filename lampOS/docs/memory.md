@@ -1108,7 +1108,8 @@ such a line** (`ScopeLease::forgets_need_mouth`): not `forget_everything`,
 `forget_my_face`, `forget_rule`, a yes said as them, nor the single-item
 `forget` the keep's rule alone lets reach their scope
 (`ScopeLease::reached_by_one_face`); the model is told nothing was
-forgotten and to ask them to say it again looking at the lamp. It holds no
+forgotten or changed, and to say it again when only they are in front of the
+lamp. It holds no
 forget for a yes and its ask is no ask just before (`forget_asker`). That is with
 `LAMP_ONE_FACE_FORGETS_ON_YES` off; on (the product since #8654), a forget
 of any kind or a correction on such a line is held for their yes and runs
@@ -1268,7 +1269,9 @@ those observations with it by id (`remember::agreed_forget_observations`).
 A forget not asked for two matches, none, or no one thing named is told
 that cause (`remember::FORGET_SEVERAL_MATCH`, `FORGET_NO_MATCH`,
 `FORGET_NAME_ONE`), and the journal says "forget not run: <why>"; it is never
-told "I couldn't see who was talking", since their face was in view. A cause
+given the one-face refusal (`ONE_FACE_FORGET`: "Nothing was forgotten or
+changed. Say it again when only you are in front of me."), since their face
+was in view. A cause
 of the lamp's own (forget-all off, a listing failed or may be cut) is refused
 as before. **Nor
 anything destructive, or acting for them beyond saving and recall** (the
@@ -1499,8 +1502,9 @@ P's memory (and the room's, as P's reads do), and its `remember` is written
 in P's scope at once (`remember::run_one_face_keep`), not held for a yes;
 it wins over `LAMP_CONVERSATION_CARRIED_SAVES`. It never forgets, retires or
 changes: no forget of any kind, no correction (`replaces`), no rule kept,
-listed or forgotten and no yes runs on it, and the lamp is told to ask them
-to look at it and say it again (`ScopeLease::forgets_need_mouth`,
+listed or forgotten and no yes runs on it, and the lamp is told nothing was
+forgotten or changed, and to say it again when only they are in front of it
+(`ScopeLease::forgets_need_mouth`,
 `second_provider::one_face_refused`); it holds no forget for a yes. One
 exception, with `LAMP_NAMES_RENAME_YES`: a face rename asked on it is held
 for P, and P's yes on it runs a rename held for P

@@ -3760,12 +3760,10 @@ fn refused_by_one_face(got: &Outcome) -> bool {
     got.rounds
         .iter()
         .flatten()
-        .any(|message| format!("{message:?}").contains("say it again"))
-        && got
-            .rounds
-            .iter()
-            .flatten()
-            .any(|message| format!("{message:?}").contains("can't forget anything"))
+        .any(|message| format!("{message:?}").contains("Nothing was forgotten or changed."))
+        && got.rounds.iter().flatten().any(|message| {
+            format!("{message:?}").contains("Say it again when only you are in front of me.")
+        })
 }
 
 /// #5522 with `LAMP_PERSON_SCOPE_ONE_FACE_READS` (the memory owner's 16:43
@@ -4168,8 +4166,8 @@ async fn a_held_one_face_forget_is_kept_out_of_the_journal() {
 }
 
 /// #8038: a named one-face forget that names nothing kept is told so, and
-/// never told the lamp couldn't see who was talking: their face was in
-/// view. Nothing is run.
+/// never given the one-face refusal ("Say it again when only you are in
+/// front of me."): their face was in view. Nothing is run.
 #[tokio::test]
 async fn a_one_face_forget_matching_nothing_is_told_the_real_cause() {
     let chats = vec![
@@ -6962,10 +6960,10 @@ async fn a_forget_without_the_session_persons_mouth_is_refused() {
         if on {
             assert_eq!(forgets, 0, "refused: {:?}", got.ran);
             assert!(
-                got.rounds
-                    .iter()
-                    .flatten()
-                    .any(|message| format!("{message:?}").contains("say it again")),
+                got.rounds.iter().flatten().any(|message| {
+                    format!("{message:?}")
+                        .contains("Say it again when only you are in front of me.")
+                }),
                 "told why"
             );
         } else {
