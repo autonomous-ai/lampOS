@@ -1,3 +1,13 @@
+## 2026-11-30 18:55 ICT — Public posture phase 1 receipt; identity isolation gates running
+
+Ready for lamp-voice: no (identity fix awaiting local/Linux gates, TWO READS and owner ROW)
+
+The bounded public-only [#9080 assay result](https://github.com/autonomous-ai/lampOS/issues/9080#issuecomment-7277235530) is preserved in [PR #9123](https://github.com/autonomous-ai/lampOS/pull/9123), head `af33b2f64f`. MultiPosture's official numeric CSV checksum matches; actual schema is 4,794 rows, 13 people and 33 joints. The frozen whole-person split and training/development-only fitting are reproducible. Held-out three-class agreement is 1,000/1,014, but lateral negatives reduce all-five-label forward precision to 490/608. No times, sessions or verified automatic upright baseline exist; stable initial sitting is not proof of upright sitting. Recommendation: keep posture off and do not progress to implementation/enabling from these results. Five Node tests, independent numeric recomputation and byte-identical packaged model/inventory/aggregate outputs pass; docs links pass. No lamp, image/video download or runtime change. The owner's automatic/setup baseline and shared 1/hour, 6/day budget including silent straighten remain required.
+
+[#9112 progress](https://github.com/autonomous-ai/lampOS/issues/9112#issuecomment-7277233743): first evaluated face loss revokes identity before recognition scheduling; missing tracks retire and supply no position-only follow. Four new swap/return predicates failed before and pass after the policy change. All historical test scenarios remain, with obsolete identity borrowing expectations replaced. Changed name/face publication now withdraws the old name before switching the face and publishes the new name last; identical refreshes avoid a transient unknown. A downstream voice regression checks retained conversation/memory when the old track remains but its name is removed. Full local/Linux validation is running; no product commit, ready claim or lamp test yet. The reviewable ROW procedure requires two consenting people, repeated swaps and measured loss-to-clear/voice propagation; the owner's yes is still mandatory.
+
+#9113 remains measurement-first after #9112. The subsequent #9115 contract work must retain the newest qualified headline beside newer diagnostics, and expose a machine-readable contract for Backend. Prior work-log bytes remain unchanged.
+
 ## 2026-11-30 18:07 ICT — Name ownership first; public posture phase alongside
 
 Ready for lamp-voice: no
