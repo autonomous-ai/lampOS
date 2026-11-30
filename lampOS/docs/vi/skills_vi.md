@@ -6659,13 +6659,17 @@ trong lần ngồi.
   lời nhắc wellbeing, kể cả A meal check và Quiet focus, không còn chung
   nhóm `[budget]` nào (chủ sở hữu, 27/11): không kỹ năng đi kèm nào còn ở
   nhóm `[budget]` "wellbeing", nên giờ và khoảng cách của nhóm không cản lời
-  nhắc nào; chỉ `[stop] apart` giữ chúng cách nhau 10 phút (xem "Các lời
+  nhắc nào; chỉ `[stop] apart` giữ chúng cách nhau một giờ (xem "Các lời
   nhắc cách nhau"). Mốc `apart` của nhóm cũng được giữ (#9053): sau một câu
   wellbeing, lần giữ của câu khác được giữ qua một bản cập nhật trong khoảng
   đó và vẫn chờ hết khoảng đó (kiểm thử
   `the_wellbeing_gap_is_kept_across_a_restart`); thời điểm kết thúc lần nói
   chuyện gần nhất cũng vậy, khi một câu còn chờ một phút sau đó (kiểm thử
-  `the_minute_after_a_talk_is_kept_across_a_restart`). Chỉ một từ `stands_in_for_group` (không kỹ năng đi kèm
+  `the_minute_after_a_talk_is_kept_across_a_restart`); số câu của nhóm
+  trong ngày địa phương này cho `per_day` cũng được giữ, như ngày của một
+  nhóm `[budget]` (#9053, kiểm thử
+  `the_wellbeing_days_count_is_kept_across_a_restart`; chỗ trả lại cho một
+  câu không ai nghe thì không được giữ, như chỗ `give_back_unsaid`). Chỉ một từ `stands_in_for_group` (không kỹ năng đi kèm
   nào còn dùng) còn
   chờ, hay một lần đọc dịch vụ đã liên kết còn đang chạy hoặc đã thực hiện
   trong ngày địa phương này (một lần mỗi ngày, #5288), vẫn khiến lần giữ
@@ -7188,7 +7192,7 @@ dùng chung một hàm `[stop]` (như `wellbeing_nudges`). Từ 27/11 (chủ s�
 hữu, 27/11) cả chín lời nhắc wellbeing (Sip of water, Comfort break, Stand
 up, Stretch break, Rest your eyes, Sit back, Wind down, A meal check và Quiet
 focus) không còn ở nhóm `[budget]` nào: chúng ghi `[stop] group =
-"wellbeing"` và `apart = "10m"` (#9053), không có giới hạn chung nào khác (xem "Các
+"wellbeing"`, `apart = "60m"` và `per_day = 6` (#9053), không có giới hạn chung nào khác (xem "Các
 lời nhắc cách nhau" bên dưới). Stretch break mới có `[stop]` dùng chung này
 (`kind = "stretch"`). Một `[stop] group` cùng tên với một nhóm `[budget]`
 dùng chung hàm của nhóm đó (`lamp_skills::load_each_with`), nên một kỹ năng
@@ -7319,7 +7323,7 @@ không ghi `apart` thì không bị giữ và không giữ ai). Bị giữ lại
 nhóm `[budget]` (`Stop::apart_us`, `Engine::apart_ran`): cơ hội của nó được
 giữ và được lấy khi khoảng đó đã qua, nếu trigger vẫn còn giữ. Chỉ lần chạy
 được tính mới đặt và bị cản bởi mốc này (từ của `follows` thì không). Không
-có số đếm nào: không theo giờ, không theo ngày. Một câu không ai nghe
+có số đếm theo giờ; số tối đa một ngày chỉ có qua `per_day` (bên dưới). Một câu không ai nghe
 (`Engine::unsaid`) vẫn giữ mốc (HOLD của Twelve trên #8868, quy tắc 8): lần
 thử lại của nó, sau `UNHEARD_RETRY_US` (30 s), không bị chính mốc của nó
 cản, nhưng thành viên khác vẫn chờ hết khoảng `apart`, và các thành viên bị giữ
@@ -7330,23 +7334,50 @@ cách nhau đúng khoảng đó, lần lượt từng cái, không giới hạn 
 `unheard_nudges_due_together_retry_a_minute_apart_and_each_retries`). Không có khóa thì là 0, như trước. Cả mười lời nhắc
 wellbeing (sip-of-water, comfort-break, stand-up, stretch-break,
 rest-your-eyes, sit-back, wind-down, meal-check, quiet-focus và posture)
-ghi `group = "wellbeing"` và `apart = "10m"` (#9053: sếp, 30/11, "the lamp
-speaks too much"; người của chúng tôi: "have a short shared for all
-wellbeing is fine (5min or 10min at most)"; trước đó là một phút từ 27/11):
-không câu wellbeing nào trong vòng 10 phút sau câu của loại khác; câu đến
-sau chờ hết khoảng đó rồi nói. Mỗi loại vẫn giữ bộ hẹn giờ và `cooldown`
-của riêng nó. Mốc được giữ qua một lần khởi động lại, cùng với các lần giữ.
+ghi `group = "wellbeing"`, `apart = "60m"` và `per_day = 6` (#9053: sếp,
+30/11, "the lamp speaks too much"; chủ sở hữu, 30/11, "yes both please":
+một câu mỗi giờ dùng chung và một số tối đa mỗi ngày; sớm hơn trong ngày
+đó là 10 phút, trước đó là một phút từ 27/11): không câu wellbeing nào
+trong vòng một giờ sau câu của loại khác; câu đến sau chờ hết khoảng đó rồi
+nói. Mỗi loại vẫn giữ bộ hẹn giờ và `cooldown` của riêng nó. Mốc được giữ
+qua một lần khởi động lại, cùng với các lần giữ (kiểm thử
+`two_wellbeing_kinds_due_3_minutes_apart_come_an_hour_apart`,
+`a_posture_line_and_a_sip_due_together_come_an_hour_apart`).
+
+**`per_day`** (#9053, chủ sở hữu, 30/11): tùy chọn, 1 tới 48, chỉ đi với
+`apart` (bị từ chối khi nạp: "[stop] per_day goes with [stop] apart"; ngoài
+khoảng, "an apart group's per_day is 1 to 48"); cũng có thể ghi trong
+`[apart]`. Đó là số câu tối đa trong một ngày địa phương của đèn mà các
+thành viên của nhóm `apart` bắt đầu chung với nhau, theo số nhỏ nhất mà một
+thành viên ghi (`Skill::apart_per_day`, `apart_per_day_of`). Được đếm ở mỗi
+lần một thành viên bắt đầu một lời nhắc được tính, theo ngày địa phương như
+`per_day` của `[budget]` (`group_day`), và được giữ qua một lần khởi động lại
+cùng các lần giữ như ngày của một nhóm `[budget]`. Câu đến hạn thứ 7 trong
+ngày bị bỏ (cổng `apart-day`, nhật ký `its wellbeing group's 6 a day already
+run`), và một ngày mới bắt đầu đếm lại. Một câu không ai nghe (không nói
+được, được cho qua sau nắp, hoặc không ghi được) trả lại chỗ của nó trong
+ngày (`Engine::give_back_apart_day`), nên một câu thử lại sau 30 s chỉ được
+đếm một lần. Mười lời nhắc wellbeing và bốn phản ứng seen-* ghi `per_day =
+6`, nên tối đa 6 câu wellbeing mỗi ngày, bất kể loại nào (kiểm thử
+`the_seventh_wellbeing_line_of_a_day_is_not_said_and_a_new_day_begins_again`,
+`the_wellbeing_days_count_is_kept_across_a_restart`,
+`a_days_most_without_an_apart_or_out_of_range_is_refused`, trong
+`crates/skills/tests/it/holds.rs`; Python
+`test_a_days_most_for_an_apart_group_is_checked_as_the_loader_checks_it`).
 
 **`[apart]`** (#9053): một bảng mới, `group` và `for` (1 giây tới 1 giờ),
 cho một kỹ năng ở ngoài `[stop] group` (hoặc không có `[stop]`): nó dùng
 chung khoảng `apart` của nhóm đó, bị giữ và giữ các thành viên khác như một
 thành viên có `[stop] apart`. Bị từ chối khi đứng cạnh `[budget]` ("[apart]
 is for a skill in no [budget] group") hoặc cạnh `[stop] apart` ("[apart] or
-[stop] apart, not both"). Bốn phản ứng seen-* và Stuffy air ghi `group =
-"wellbeing"`, `for = "10m"`; `[stop]` riêng của chúng giữ nguyên. Một lần
-tăng của seen-* bị khoảng này giữ lại thì bị bỏ, như một lần quá `wait` của
-nó (kiểm thử `a_seen_reaction_and_a_wellbeing_nudge_share_the_ten_minute_gap`,
-`every_wellbeing_line_shares_one_ten_minute_gap`).
+[stop] apart, not both"). `per_day` tùy chọn, 1 tới 48, như `[stop]
+per_day` (ở trên). Bốn phản ứng seen-* ghi `group = "wellbeing"`, `for =
+"60m"`, `per_day = 6`; `[stop]` riêng của chúng giữ nguyên. Stuffy air không
+ở trong khoảng này (chủ sở hữu, 30/11: nó ở ngoài), nên cũng không có một
+phút sau khi nói chuyện. Một lần tăng của seen-* bị khoảng này giữ lại thì
+bị bỏ, như một lần quá `wait` của nó (kiểm thử
+`a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap`,
+`every_wellbeing_line_shares_one_hour_gap_and_six_a_day`).
 
 **Sau khi nói chuyện** (#9053, người của chúng tôi, 30/11): một kỹ năng có
 `apart` (qua `[stop]` hoặc `[apart]`) cũng không tự bắt đầu gì khi người đó
@@ -7366,8 +7397,8 @@ không, và `voice/state` kế tiếp của giọng nói mở lại nó.
 
 **Cho qua khi nắp riêng tư đóng** (#9053, người của chúng tôi, 30/11: "if
 it pass because of privacy slide or anything, let it pass"; "we dont need to
-ask user to stand up, after the privacy slide"): một kỹ năng có `apart` (15
-câu wellbeing) mà câu của nó không ai nghe khi nắp riêng tư đóng hoặc đèn bị
+ask user to stand up, after the privacy slide"): một kỹ năng có `apart` (14
+câu wellbeing; Stuffy air không phải một trong số đó) mà câu của nó không ai nghe khi nắp riêng tư đóng hoặc đèn bị
 tắt tiếng thì cho lần đó qua (`Engine::let_pass`): cơ hội đã dùng, `cooldown`
 tính từ lần thử đó, không trả lại gì và không thử lại sau 30 s, nên nó đến
 lần sau theo bộ hẹn giờ của chính nó, không bao giờ ngay khi nắp mở; nhật ký
@@ -7378,7 +7409,7 @@ phản ứng seen-* (`voice/privacy` mới nhất trong 3 s: đóng trừ khi
 (giọng nói đang bận) vẫn được báo `Engine::unsaid` như trước và thử lại sau
 30 s (kiểm thử
 `a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s`,
-`the_fifteen_wellbeing_lines_and_no_other_are_let_pass`, trong
+`the_wellbeing_lines_and_no_other_are_let_pass`, với Stuffy air là kỹ năng ngoài nhóm, trong
 `crates/skills/src/main.rs`).
 
 **Câu không ai nghe của một kỹ năng `[stop] group` không có `[budget]`**
@@ -7407,8 +7438,8 @@ nói), `[quiet]`, `[active]`, `[rest]`, `[budget]` và `[present.budget]`;
 không đổi: A meal check 11:30–13:30 và 18:30–20:30, ngồi 75 phút; Quiet
 focus 45 phút cúi đầu rồi lần ngẩng lên, `cooldown` 180 phút. Quiet focus
 không còn `stands_in_for_group`, nên lời của nó không còn giữ lại Rest your
-eyes hay Sip of water: lúc ngẩng lên, mỗi lời nhắc đến hạn đều nói, cách
-nhau một phút. Không kỹ năng đi kèm nào còn giữ một nhóm `[budget]`
+eyes hay Sip of water: lúc ngẩng lên, mỗi lời nhắc đến hạn đều có thể nói,
+cách nhau một giờ của nhóm (`[stop] apart`, #9053; trước đó là một phút). Không kỹ năng đi kèm nào còn giữ một nhóm `[budget]`
 "wellbeing".
 
 **Comfort break** (chủ sở hữu, 27/11: "Again 75 min later") không còn

@@ -397,6 +397,9 @@ def _stop(rules: dict[str, Any], report: Report) -> None:
         apart = _duration_us(stop["apart"])
         if apart is not None and not 1_000_000 <= apart <= 3_600_000_000:
             report.errors.append("skill.toml: [stop] apart is 1s to 1h")
+    if isinstance(stop, dict) and "per_day" in stop and "apart" not in stop:
+        # A day's most for the `apart` group (#9053), its range the schema's.
+        report.errors.append("skill.toml: [stop] per_day goes with [stop] apart")
     apart = rules.get("apart")
     if isinstance(apart, dict):
         # `[apart]` (#9053): a group's gap joined from outside its [stop].
