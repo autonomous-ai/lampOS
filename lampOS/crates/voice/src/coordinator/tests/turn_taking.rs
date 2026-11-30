@@ -3173,9 +3173,10 @@ fn a_sign_in_question_cut_by_privacy_or_a_stop_is_not_talked_over() {
 /// (4.18 s) and its answer unheard; `pause_join` is whether that end set a
 /// grace (`LAMP_ENDPOINT_PAUSE_JOIN`). The tail is set off `pause_ms` after
 /// that speech end and lasts 0.56 s (on the lamp 5.2 to 5.76 s), then
-/// quiet. The harness, the time fed, and the input taken, if any.
-fn desk_check_tail(pause_join: bool, pause_ms: u64) -> (Harness, u64, Option<Accepted>) {
-    let mut h = Harness::duplex(10_000_000);
+/// quiet. The harness's clock is `lag` back ([`Harness::duplex`]). The
+/// harness, the time fed, and the input taken, if any.
+fn desk_check_tail(pause_join: bool, pause_ms: u64, lag: u64) -> (Harness, u64, Option<Accepted>) {
+    let mut h = Harness::duplex(lag);
     h.ended_confidently(pause_join);
     let (mut t, mut accepted) = (0, None);
     let quiet = u32::try_from((pause_ms - 400) / 10).unwrap();
@@ -3197,11 +3198,21 @@ fn rejected_as_policy(h: &Harness) -> usize {
 /// piece's speech ended, is let in: it is decided by the grace's end
 /// (1.4 s), still talking, and cuts the second piece short before any of
 /// its answer was heard, so the second route asks the pieces as one line
-/// (`second_provider::tests::pause_join`).
+/// (`second_provider::tests::pause_join`). That takes
+/// `LAMP_ENDPOINT_PAUSE_JOIN=on`: off, as the product unit runs today, the
+/// tail waits its 1 s (`LAMP_WAIT_KEEPS_ANSWER`), is quiet for 300 ms by
+/// then, and is let go and rejected as `policy`, as on the lamp.
 #[test]
 fn a_tail_after_a_confident_pause_is_let_in_and_cuts_the_line() {
-    // As the product unit runs it today.
-    let (mut h, _, accepted) = desk_check_tail(false, 1_020);
+    // A commit reads the real clock: after the last block (2.68 s in) and
+    // within its 0.9 s lease.
+    let lag = 3_000_000;
+    let (off, _, accepted) = desk_check_tail(false, 1_020, lag);
+    assert!(accepted.is_none(), "off: the tail was taken");
+    assert_eq!(off.let_go, ["quiet"], "off");
+    assert_eq!(rejected_as_policy(&off), 1, "off: rejected as policy");
+
+    let (mut h, _, accepted) = desk_check_tail(true, 1_020, lag);
     let old = h.old();
     let accepted = accepted.unwrap_or_else(|| {
         panic!(
@@ -3229,7 +3240,7 @@ fn a_tail_after_a_confident_pause_is_let_in_and_cuts_the_line() {
 #[test]
 fn after_a_long_pause_the_answer_to_the_lamps_question_is_let_in() {
     for pause_join in [false, true] {
-        let (mut h, mut t, accepted) = desk_check_tail(pause_join, 2_000);
+        let (mut h, mut t, accepted) = desk_check_tail(pause_join, 2_000, 10_000_000);
         assert!(accepted.is_none(), "{pause_join}: the tail was taken");
         assert_eq!(h.let_go.len(), 1, "{pause_join}: {:?}", h.let_go);
         assert_eq!(rejected_as_policy(&h), 1, "{pause_join}");

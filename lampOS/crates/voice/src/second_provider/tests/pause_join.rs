@@ -726,12 +726,26 @@ async fn desk_check(on: bool) -> Run {
     .await
 }
 
-/// #9070: as the product unit runs the route today, three pieces each in
-/// the grace of the one before reach the model as one line carrying all
-/// three, and neither earlier piece's answer plays.
+/// #9070: with the switch, three pieces each in the grace of the one
+/// before reach the model as one line carrying all three, and neither
+/// earlier piece's answer plays. Off, as the product unit runs the route
+/// today, each piece is asked alone and the first two answers play.
 #[tokio::test(start_paused = true)]
 async fn three_pieces_in_the_grace_reach_the_model_as_one_line() {
-    let run = desk_check(false).await;
+    let off = desk_check(false).await;
+    assert_eq!(off.asked.len(), 3, "off: {:?}", off.asked);
+    assert_eq!(
+        off.asked.last().unwrap().last(),
+        Some(&Message::user(DESK_CHECK[2])),
+        "off: the tail is asked alone"
+    );
+    assert!(
+        off.labels.contains(&"audio:1".to_owned()),
+        "{:?}",
+        off.labels
+    );
+
+    let run = desk_check(true).await;
     assert_eq!(
         run.asked.last().unwrap().last(),
         Some(&Message::user(DESK_CHECK.join(" "))),
@@ -747,10 +761,13 @@ async fn three_pieces_in_the_grace_reach_the_model_as_one_line() {
 
 /// #9070: the joined chain still carries the make to the model: its line
 /// holds "make a skill" with what the skill does, and round 1 is offered
-/// `make_skill` (`make_offered=y`), on the route's own services.
+/// `make_skill` (`make_offered=y`), on the route's own services. The
+/// joined line has three sentences, so `LAMP_MAKE_SKILL_ASKED` does not
+/// force the call (`make_ask=n`: its rule is one sentence): whether to
+/// make it is the model's, with all the words.
 #[tokio::test(start_paused = true)]
 async fn the_joined_chain_still_carries_make_a_skill_to_the_model() {
-    let run = desk_check(false).await;
+    let run = desk_check(true).await;
     let last = run.asked.last().unwrap();
     let said = last
         .last()
@@ -771,8 +788,5 @@ async fn the_joined_chain_still_carries_make_a_skill_to_the_model() {
         None,
     );
     assert!(line.contains("make_offered=y"), "{line}");
-    eprintln!(
-        "T3 {line} make_asked={}",
-        crate::tools::make_skill_asked::make_asked(&said)
-    );
+    eprintln!("{line}");
 }
