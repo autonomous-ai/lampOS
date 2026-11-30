@@ -1112,7 +1112,15 @@ impl Hello {
         let once = self.options.once_per_person;
         self.greeted_people
             .retain(|_, at| now.saturating_duration_since(*at) < once);
-        if self.asking.is_some() {
+        // `--gate-by-rule` (#9152): a skill's greeting waiting is decided at
+        // once by the hard rules, as every skill's ask is, with no model
+        // asked, not even in shadow, and never behind a question out about a
+        // voice's arrival (Reviewer-four and Reviewer-three on #9160).
+        let skill_by_rule = self.decides_by_rule()
+            && self.waiting.iter().any(|waiting| {
+                waiting.skill_ask && now.saturating_duration_since(waiting.received) < VOICE_WAITS
+            });
+        if self.asking.is_some() && !skill_by_rule {
             let answer = match self.answers.try_recv() {
                 Ok((answer, took)) => Some((Some(answer), took)),
                 Err(mpsc::TryRecvError::Empty) => None,
@@ -1150,12 +1158,19 @@ impl Hello {
             self.waiting.pop_front();
             self.totals.late += 1;
         }
+        // The late are let go from the front, so the first skill's ask left
+        // is in time.
+        let next = if skill_by_rule {
+            self.waiting.iter().position(|waiting| waiting.skill_ask)?
+        } else {
+            0
+        };
         let Waiting {
             arrival,
             received,
             skill_ask,
             person,
-        } = self.waiting.pop_front()?;
+        } = self.waiting.remove(next)?;
         let context = Context {
             arrival: arrival.arrival,
             away_min: arrival.away_min,
@@ -1199,6 +1214,17 @@ impl Hello {
                 (context, person),
                 None,
                 Some(hold),
+                Duration::ZERO,
+                (now, unix_ms, room),
+            ));
+        }
+        // With `--gate-by-rule`, a skill's greeting that passes them is said
+        // now, by the rule, and no model is asked, not even in shadow.
+        if skill_ask && self.decides_by_rule() {
+            return Some(self.decide(
+                (context, person),
+                None,
+                None,
                 Duration::ZERO,
                 (now, unix_ms, room),
             ));
@@ -1387,18 +1413,23 @@ impl Hello {
                 None,
                 None,
             ),
-            // By the hard rules alone, none holding: a hello now.
-            (None, None) if self.options.by_rule => (
-                Judgement {
-                    probability: RULE_YES,
-                    choice: Choice::SayNow,
-                    from_rule: true,
-                },
-                BTreeMap::new(),
-                rule(),
-                None,
-                None,
-            ),
+            // By the hard rules alone, none holding: a hello now; and a
+            // skill's greeting with `--gate-by-rule` (#9152).
+            (None, None)
+                if self.options.by_rule || (context.skill_ask && self.decides_by_rule()) =>
+            {
+                (
+                    Judgement {
+                        probability: RULE_YES,
+                        choice: Choice::SayNow,
+                        from_rule: true,
+                    },
+                    BTreeMap::new(),
+                    rule(),
+                    None,
+                    None,
+                )
+            }
             (None, Some(Ok(asked))) => match combine(&asked.answers) {
                 Ok((judgement, answers)) => (judgement, answers, asked.model, None, asked.usage),
                 Err(question) => (
@@ -3010,5 +3041,102 @@ mod tests {
             "without --gate-by-rule no goal holds a greeting"
         );
         assert_eq!(plain.totals().held_goal, 0);
+    }
+
+    /// Reviewer-four and Reviewer-three on #9160: with `--gate-by-rule` a
+    /// skill's greeting is decided at once by the rule and no model is
+    /// asked, not even in shadow, with `--hello-by-rule` off or on, and a
+    /// question out about a voice's arrival doesn't hold it up. Without
+    /// `--gate-by-rule`, as before: the model is asked, and with
+    /// `--hello-by-rule` in shadow beside the rule's decision.
+    #[test]
+    fn with_gate_by_rule_a_skills_greeting_is_decided_at_once_with_no_model_asked() {
+        /// Counts each asking, and never answers.
+        struct Counted(std::sync::mpsc::Sender<()>);
+        impl Decider for Counted {
+            fn ask(
+                &mut self,
+                _: &str,
+                _: &[(String, Question)],
+                _: Duration,
+            ) -> Result<Asked, Failed> {
+                let _ = self.0.send(());
+                Err(Failed::TimedOut)
+            }
+            fn name(&self) -> &str {
+                "counted"
+            }
+        }
+        let started = |gate_by_rule: bool, hello_by_rule: bool| {
+            let (asked, calls) = std::sync::mpsc::channel();
+            let moment = crate::moment::Moment::start(
+                Never,
+                crate::moment::Options {
+                    by_rule: gate_by_rule,
+                    ..crate::moment::Options::new(Duration::from_secs(1), None)
+                },
+            )
+            .unwrap();
+            let hello = Hello::start(
+                Counted(asked),
+                Options {
+                    act: true,
+                    gate: true,
+                    by_rule: hello_by_rule,
+                    ..Options::new(Duration::from_secs(1), None)
+                },
+            )
+            .unwrap()
+            .with_moment(moment);
+            (hello, calls)
+        };
+        let asked_in = |calls: &std::sync::mpsc::Receiver<()>| {
+            calls.recv_timeout(Duration::from_millis(200)).is_ok()
+        };
+        for (gate_by_rule, hello_by_rule) in
+            [(true, false), (true, true), (false, false), (false, true)]
+        {
+            let (mut hello, calls) = started(gate_by_rule, hello_by_rule);
+            let now = Instant::now();
+            hello.asked(&welcome_back(91, "p-0123456789abcdef"), now);
+            let decided = hello.turn(now, 1_800_000_000_000, Room::Quiet, (Some(true), None));
+            let at_once = decided.as_ref().map(|decided| {
+                (
+                    decided.decision.choice.as_str(),
+                    decided.decision.by.as_str(),
+                    decided.decision.ask,
+                )
+            });
+            let expected = if gate_by_rule || hello_by_rule {
+                Some(("say_now", crate::policy::RULE, Some(91)))
+            } else {
+                None
+            };
+            assert_eq!(
+                (at_once, asked_in(&calls)),
+                (expected, !gate_by_rule),
+                "gate_by_rule={gate_by_rule} hello_by_rule={hello_by_rule}"
+            );
+        }
+        // A question out about a voice's arrival: the skill's greeting is
+        // still decided at once, with no model asked for it.
+        let (mut hello, calls) = started(true, false);
+        let now = Instant::now();
+        hello.arrival(arrived(), now);
+        assert!(
+            hello
+                .turn(now, 1_800_000_000_000, Room::Quiet, (Some(true), None))
+                .is_none()
+        );
+        assert!(asked_in(&calls), "the arrival is asked about");
+        hello.asked(&welcome_back(92, "p-0123456789abcdef"), now);
+        let decided = hello
+            .turn(now, 1_800_000_000_000, Room::Quiet, (Some(true), None))
+            .expect("decided at once");
+        assert_eq!(
+            (decided.decision.ask, decided.decision.choice.as_str()),
+            (Some(92), "say_now")
+        );
+        assert!(!asked_in(&calls), "not asked about the greeting");
     }
 }
