@@ -4159,11 +4159,6 @@ fn openclaw_search_off(search_token: &Path, searxng_dir: &Path) -> Option<&'stat
 pub const SEARCH_TOKEN_WAIT: Duration = Duration::from_secs(120);
 /// How often that wait looks.
 pub const SEARCH_TOKEN_LOOK: Duration = Duration::from_secs(2);
-/// How often, past that wait, lamp-tasks still looks for lamp-cloud's
-/// forwarder token while Hermes' settings are unwritten for want of it
-/// ([`write_settings`], #9083): after a factory reset lamp-cloud may come up
-/// later than the wait, and Hermes has no provider until they are written.
-pub const FORWARDER_TOKEN_LOOK: Duration = Duration::from_secs(30);
 
 /// Whether `search_token` is there and not empty.
 fn search_token_there(search_token: &Path) -> bool {
@@ -4188,53 +4183,20 @@ pub fn wait_for_search_token(search_token: &Path, wait: Duration, every: Duratio
 /// The agents' settings written by `write` at once, with or without
 /// lamp-cloud's search token, so nothing else in them waits for it; with
 /// none there yet, written once more if it comes within `wait` (looked at
-/// every `every`), then with web search. With `owed`, lamp-cloud's forwarder
-/// token Hermes' settings need, not there at the last write (still missing,
-/// or come during the wait with no search token after it: Seventh's P2 on
-/// #9089): looked for every `late` for as long as it takes and written once
-/// more as it comes, then,
-/// its search token not there yet, once more if it comes within `wait`
-/// (#9083: after a factory reset,
-/// lamp-cloud's forwarder may start past `wait`, and Hermes would have no
-/// provider until lamp-tasks restarted). How many writes ran.
+/// every `every`), then with web search. How many writes ran.
 pub fn write_settings(
     search_token: &Path,
-    owed: Option<&Path>,
     wait: Duration,
     every: Duration,
-    late: Duration,
     mut write: impl FnMut(),
 ) -> usize {
-    // Whether the last write had the forwarder token: looked at before it,
-    // so one that comes during a write is written again, never missed.
-    let mut owed_in = owed.is_none_or(search_token_there);
     let had = search_token_there(search_token);
     write();
-    let mut writes = 1;
     if !had && wait_for_search_token(search_token, wait, every) {
-        owed_in = owed.is_none_or(search_token_there);
         write();
-        writes += 1;
+        return 2;
     }
-    // ponytail: one file looked at every `late` until it comes, forever on a
-    // lamp whose lamp-cloud never makes it; a stat a look.
-    if let Some(owed) = owed
-        && !owed_in
-    {
-        while !search_token_there(owed) {
-            std::thread::sleep(late);
-        }
-        write();
-        writes += 1;
-        // Its search token comes a moment after it, as at the start: the
-        // same wait, then once more with web search (the Reviewer-lead's P3
-        // on #9089).
-        if !search_token_there(search_token) && wait_for_search_token(search_token, wait, every) {
-            write();
-            writes += 1;
-        }
-    }
-    writes
+    1
 }
 
 /// `LAMP_HERMES_ON_LAMP` (#5978): Hermes' settings written at the part's
@@ -5788,9 +5750,7 @@ pub fn serve<C: Clock>(
     if hermes_on || openclaw.is_some() {
         std::thread::spawn(move || {
             let search = Path::new(crate::hermes_config::SEARCH_TOKEN_PATH);
-            let owed = hermes_on.then(|| Path::new(crate::hermes_config::TOKEN_PATH));
-            let (wait, every, late) = (SEARCH_TOKEN_WAIT, SEARCH_TOKEN_LOOK, FORWARDER_TOKEN_LOOK);
-            write_settings(search, owed, wait, every, late, || {
+            write_settings(search, SEARCH_TOKEN_WAIT, SEARCH_TOKEN_LOOK, || {
                 if hermes_on {
                     eprintln!(
                         "{}",
@@ -7735,9 +7695,7 @@ mod tests {
         let mut first = None;
         let writes = write_settings(
             &search,
-            None,
             Duration::from_millis(400),
-            Duration::from_millis(20),
             Duration::from_millis(20),
             || {
                 first.get_or_insert(started.elapsed());
@@ -7753,9 +7711,7 @@ mod tests {
         let mut seen = Vec::new();
         let writes = write_settings(
             &search,
-            None,
             Duration::from_secs(10),
-            Duration::from_millis(20),
             Duration::from_millis(20),
             || {
                 seen.push(search_token_there(&search));
@@ -7766,118 +7722,12 @@ mod tests {
         assert_eq!(
             write_settings(
                 &search,
-                None,
                 Duration::from_secs(10),
-                Duration::from_millis(20),
                 Duration::from_millis(20),
                 || {}
             ),
             1
         );
-    }
-
-    /// #9083: a factory reset, then setup: lamp-tasks starts with Hermes'
-    /// settings cut to the install's keys and neither of lamp-cloud's tokens,
-    /// and lamp-cloud's forwarder comes up past the search token's wait. The
-    /// settings are still written as its token comes, provider and web search
-    /// in, with no restart; a token there all along writes nothing more.
-    #[test]
-    fn hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait() {
-        let dir = tempfile::tempdir().unwrap();
-        let hermes = dir.path().join(".hermes");
-        let token = dir.path().join("hermes-token");
-        let search = dir.path().join("search-token");
-        fs::create_dir_all(&hermes).unwrap();
-        fs::write(
-            hermes.join("config.yaml"),
-            "hooks:\n  on_session_start: harness\n",
-        )
-        .unwrap();
-        let (home, owed, look) = (hermes.clone(), token.clone(), search.clone());
-        let tasks = std::thread::spawn(move || {
-            let mut said = Vec::new();
-            let writes = write_settings(
-                &look,
-                Some(&owed),
-                Duration::from_millis(300),
-                Duration::from_millis(10),
-                Duration::from_millis(20),
-                || said.push(set_up_hermes(&home, &owed, &look)),
-            );
-            (writes, said)
-        });
-        // lamp-cloud past the wait: its forwarder token, then its search
-        // token a little later (inside the wait that follows).
-        std::thread::sleep(Duration::from_millis(500));
-        fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
-        std::thread::sleep(Duration::from_millis(100));
-        fs::write(&search, "fedcba9876543210".repeat(4)).unwrap();
-        let (writes, said) = tasks.join().unwrap();
-        assert_eq!(writes, 3, "{said:?}");
-        assert_eq!(
-            said[0],
-            "tasks: Hermes' settings not written: no forwarder token yet"
-        );
-        assert!(said[1].contains("config written"), "{said:?}");
-        assert!(
-            said[2].ends_with("web search through the lamp first"),
-            "{said:?}"
-        );
-        let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
-        assert!(config.contains("provider: \"custom:lamp\""), "{config}");
-        assert!(
-            config.contains("hooks:\n  on_session_start: harness"),
-            "{config}"
-        );
-        assert!(hermes.join(".env").exists());
-        let none = || {};
-        assert_eq!(
-            write_settings(
-                &search,
-                Some(&token),
-                Duration::from_secs(10),
-                Duration::from_millis(10),
-                Duration::from_millis(20),
-                none
-            ),
-            1
-        );
-    }
-
-    /// Seventh's P2 on #9089: the forwarder token comes inside the search
-    /// token's wait and the search token never does. The wait ends with no
-    /// write, and the late look still writes the provider in, with no restart.
-    #[test]
-    fn hermes_gets_its_provider_from_a_forwarder_token_made_inside_the_wait() {
-        let dir = tempfile::tempdir().unwrap();
-        let hermes = dir.path().join(".hermes");
-        let token = dir.path().join("hermes-token");
-        let search = dir.path().join("search-token");
-        fs::create_dir_all(&hermes).unwrap();
-        let (home, owed, look) = (hermes.clone(), token.clone(), search.clone());
-        let tasks = std::thread::spawn(move || {
-            let mut said = Vec::new();
-            let writes = write_settings(
-                &look,
-                Some(&owed),
-                Duration::from_millis(300),
-                Duration::from_millis(10),
-                Duration::from_millis(20),
-                || said.push(set_up_hermes(&home, &owed, &look)),
-            );
-            (writes, said)
-        });
-        std::thread::sleep(Duration::from_millis(150));
-        fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
-        let (writes, said) = tasks.join().unwrap();
-        assert_eq!(writes, 2, "{said:?}");
-        assert_eq!(
-            said[0],
-            "tasks: Hermes' settings not written: no forwarder token yet"
-        );
-        assert!(said[1].contains("config written"), "{said:?}");
-        let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
-        assert!(config.contains("provider: \"custom:lamp\""), "{config}");
     }
 
     /// lamp-cloud's search token made a moment after lamp-tasks' start: the

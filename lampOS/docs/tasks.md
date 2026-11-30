@@ -2084,9 +2084,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     settings there for the lamp's DeepSeek forwarder (port 7741) with the
     token from `/var/lib/lampos-cloud/hermes-token`, and says one journal
     line: written, unchanged, or "not written: no forwarder token yet",
-    when the token is missing (then nothing is written, and lamp-tasks
-    keeps looking for it, below, so a factory reset's setup needs no
-    lamp-tasks restart, #9083).
+    when the token is missing (then nothing is written).
   - **The lamp's skills for Hermes.** With the switch on, Hermes acts for
     the lamp's voice, so it sees the lamp's own skills and can run them:
     - **Read in place.** The same settings merge adds
@@ -3310,23 +3308,8 @@ forwarded on the lamp").
   beside the start, with or without the token, so nothing else in them
   waits for it; with none yet, lamp-tasks looks for it up to 120 s
   (`runtime::SEARCH_TOKEN_WAIT`, a look every 2 s, `runtime::write_settings`)
-  and writes both once more, with web search, if it comes. With Hermes on
-  and its forwarder token not in the last write (still missing, or come
-  during that wait with no search token after it; after a factory reset
-  lamp-cloud may start later: its unit waits on setup's files, #9083),
-  lamp-tasks goes on looking for that token every 30 s
-  (`runtime::FORWARDER_TOKEN_LOOK`) for as long as it takes and writes
-  both once more as it comes, so Hermes gets its provider without a
-  lamp-tasks restart (test
-  `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`,
-  and `…_made_inside_the_wait`);
-  a search token not there yet then gets the same 120 s wait. Hermes's API
-  gateway needs no restart for that: it builds a new agent for every run
-  and reads `config.yaml` (its provider) and `.env` again each time
-  (hermes-agent v0.22.2, the pinned commit: `api_server.py`'s
-  `_create_agent` calls `run.py`'s `_resolve_runtime_agent_kwargs`, which
-  reads `_load_gateway_config()`, and `_current_max_iterations`, which
-  reloads `.env`). OpenClaw's gateway reads its settings at its own start.
+  and writes both once more, with web search, if it comes. Each gateway
+  reads its settings at its own start.
   Hermes's "Could not reach SearXNG at <url>" error names the URL, so the
   model may see the token when lamp-cloud is down: it is search-only and
   the route answers on loopback only.
