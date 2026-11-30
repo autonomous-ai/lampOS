@@ -1665,8 +1665,20 @@ fn install_with(
         let _ = fs::remove_file(records.join(RECORD));
         None
     } else {
-        let said = steps(root, records, run, now_unix_ms, say, kit, asked.shown());
-        if said.install == "failed" {
+        let mut cut = cutover::Cut::default();
+        let said = steps(
+            root,
+            records,
+            run,
+            now_unix_ms,
+            say,
+            kit,
+            asked.shown(),
+            &mut cut,
+        );
+        let failed = said.install == "failed";
+        let kept = cut.finish(root, records, run, failed, say);
+        if failed && !kept {
             remove_entry_points(root, say);
         } else if asked.gateway {
             match crate::hermes_gateway::write_ns(root, asked.shown()) {
@@ -1716,7 +1728,9 @@ pub(crate) const NS_SCRIPTS: [&str; 3] = [NS, crate::openclaw_install::NS, agent
 /// commit read. Then Hermes's [`CONFIG`] set, `hermes --version` run, the
 /// namespace script and the wrapper written (the wrapper last), [`ASIDE`]
 /// removed, and, after a new install, lamp-tasks started again if it runs,
-/// so it merges Hermes's settings at its start.
+/// so it merges Hermes's settings at its start. Before a Hermes of another
+/// commit is moved aside, a running gateway is stopped ([`cutover`]).
+#[allow(clippy::too_many_arguments)]
 fn steps(
     root: &Path,
     records: &Path,
@@ -1725,6 +1739,7 @@ fn steps(
     say: &mut dyn FnMut(&str),
     kit: &Kit,
     shown: Shown,
+    cut: &mut cutover::Cut,
 ) -> HermesInstall {
     if present(root, shown) && kit.commit == COMMIT {
         say(&format!(
@@ -1803,6 +1818,12 @@ fn steps(
                 };
                 return fail("no_space", why, say);
             }
+        }
+        if aside_needed(root, &uid, kit.commit) {
+            if let Err(why) = cut.stop(run, say) {
+                return fail("serve", why, say);
+            }
+            cut.swapping = true;
         }
         if let Err(why) = set_aside(root, &uid, kit.commit, say) {
             return fail("serve", why, say);
@@ -1946,19 +1967,12 @@ fn set_aside(
     commit: &str,
     say: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
-    let place = on(root, PLACE);
-    let Ok(meta) = fs::symlink_metadata(&place) else {
+    if !aside_needed(root, uid, commit) {
         return Ok(());
-    };
-    if !meta.is_dir() {
-        return fs::remove_file(&place).map_err(|error| format!("{PLACE}: {error}"));
     }
-    let other = match head(root) {
-        Some(have) => have != commit,
-        None => fs::symlink_metadata(on(root, HERMES)).is_ok(),
-    } || meta.uid().to_string() != uid;
-    if !other {
-        return Ok(());
+    let place = on(root, PLACE);
+    if !fs::symlink_metadata(&place).is_ok_and(|meta| meta.is_dir()) {
+        return fs::remove_file(&place).map_err(|error| format!("{PLACE}: {error}"));
     }
     let aside = on(root, ASIDE);
     if fs::symlink_metadata(&aside).is_ok() {
@@ -1973,6 +1987,22 @@ fn set_aside(
         ));
         fs::rename(&place, &aside).map_err(|error| format!("{PLACE} not moved aside: {error}"))
     }
+}
+
+/// Whether [`set_aside`] moves or removes what is in [`PLACE`]: anything
+/// not a folder, or a Hermes not this build's (as [`set_aside`] says it).
+/// Nothing there, or a checkout at the pin, is left as it is.
+fn aside_needed(root: &Path, uid: &str, commit: &str) -> bool {
+    let Ok(meta) = fs::symlink_metadata(on(root, PLACE)) else {
+        return false;
+    };
+    if !meta.is_dir() {
+        return true;
+    }
+    (match head(root) {
+        Some(have) => have != commit,
+        None => fs::symlink_metadata(on(root, HERMES)).is_ok(),
+    }) || meta.uid().to_string() != uid
 }
 
 /// [`ASIDE`] removed, once the new Hermes runs: a link as a link.
@@ -2211,6 +2241,8 @@ pub(crate) fn lock_named(records: &Path, name: &str, engine: &str) -> Result<fs:
     )?;
     Ok(file)
 }
+
+mod cutover;
 
 #[cfg(test)]
 mod tests;
