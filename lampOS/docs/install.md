@@ -2360,7 +2360,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      free-space check, so a leftover is not counted against it. A swap cut
      off between its two renames (no `/var/lib/lampos-hermes`, the Hermes
      that ran in `.old`) is undone at the next try's start: `.old` renamed
-     back, then the kept `.new` swapped in as any other. A link or a file
+     back, Hermes's state carried back out of `.new` (it is marked), then
+     the kept `.new` swapped in as any other. A link or a file
      at the folder is removed, never followed, and the install made in
      place. A checkout at the pinned
      commit left by a try that was cut off is kept: the installer repairs
@@ -2373,11 +2374,33 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      the pin) its `ActiveState` is read with `systemctl show`; a running
      one (`active`, `activating`, `reloading` or `deactivating`) is
      stopped, journaled "stopped for the swap", and a state not read is
-     `serve`, the staging folder removed and nothing swapped. Then two
+     `serve`, the staging folder removed and nothing swapped. Then
+     Hermes's own state is carried into the staged tree, since the swap
+     replaces the whole folder: every top-level entry of
+     `/var/lib/lampos-hermes/.hermes` but `hermes-agent` (the checkout, the
+     code) is renamed into `/var/lib/lampos-hermes.new/.hermes` (one file
+     system), replacing the staged fresh entry: its sessions and messages
+     (`state.db`), `memories/`, the user's `skills/`, `SOUL.md`, `cron/`,
+     `kanban.db`, `.env`, the tools and runtimes it installed, and
+     `config.yaml` (lamp-tasks merges it again after its restart). A
+     stopped gateway's runtime markers (`*.lock`, `*.pid`, `*.sock`, as
+     `gateway.lock`, `gateway.pid`, `gateway.sock`) are not carried: they
+     name a process that is gone, and a pid carried could match another
+     process and read as a gateway running; they stay with the old tree
+     and go with it. Nothing outside `.hermes` is carried: the rest of the
+     folder is the installer's `HOME`, its `.local` (uv, Python, the venv,
+     `hermes`) and caches, all code, taken from the stage. A carry refused
+     partway renames the entries carried back, so the Hermes that ran is
+     whole (`serve`, its gateway started again). The tree that ran is
+     marked (`.lampos-carrying`, outside `.hermes`) before the carry and
+     unmarked once it is undone, so a try cut off between the carry and
+     the swap gets the state back at the next try's start, from `.new`
+     into the folder, before `.new` is cleared or repaired. Then two
      renames: `/var/lib/lampos-hermes` to `/var/lib/lampos-hermes.old` and
      `/var/lib/lampos-hermes.new` to `/var/lib/lampos-hermes` (the second
-     refused, the first is undone), journaled "swapped for the Hermes
-     staged"; then the entry points are written and, as OpenClaw's does,
+     refused, the first is undone, and the state carried back), journaled
+     "swapped for the Hermes staged ..., with Hermes's own state carried
+     (<entries>)"; then the entry points are written and, as OpenClaw's does,
      a running lamp-tasks is started again (`systemctl try-restart
      lamp-tasks.service`) and its merge waited for: the gateway reads its
      `config.yaml` at its start, and the new one holds only lamp-update's
@@ -2402,9 +2425,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      between rounds starts no wanted Hermes gateway, so none is started in
      the middle of the swap; a not-wanted one is still stopped. When the
      entry points are not written after the swap (`entry`), the Hermes
-     that ran is put back from `/var/lib/lampos-hermes.old` (the new one
-     removed first), its entry points kept, and the gateway started on it
-     again.
+     that ran is put back from `/var/lib/lampos-hermes.old` (its state
+     carried back out of the new one first, then the new one removed), its
+     entry points kept, and the gateway started on it again.
    - **Then, in this order:** the namespace script, then the wrapper (so
      `lampos` never finds a wrapper before what it runs); any not written,
      or no `/usr/local/lib/lampos` folder, is `entry`. Then, after an
