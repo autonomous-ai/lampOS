@@ -27,6 +27,8 @@ When both clips were 1.5 s, the published lamp-channel benchmark at 0.45 kept 86
 
 A genuinely short opener can allow an uncontested short reply. A longer follow-up needs a printable reference. Missing audio, overlap with lamp audio, a busy child, or an unusable score holds an ordinary line. A fresh call still works. An unowned announcement, stop, privacy change or forget clears the caller. The worker drops an idle reference after the window expires. It retains an in-time line through transcription and waits up to 120 s for an admitted line to begin playback. The wait for a follow-up print on the turn task is bounded at 2 s from input end.
 
+When a conversation ends, the worker discards queued prints and kills the child if it is still receiving or processing that conversation’s audio. The supervisor reaps it before starting a replacement. An idle child stays ready. Privacy changes and stops cancel directly. The next worker event or the one-second maintenance check picks up a forget or idle expiry. Each new job has its own ID so a late reply cannot populate a fresh caller’s reference.
+
 Each request uses its own sound and words. The worker holds off speculative chat and the previous request's cut-off words or wake name while verifying callers. Room speech outside a conversation triggers no inference. The reference and worker audio live in RAM. Setup recordings and linked-service prints have separate lifetimes and purposes.
 
 ### CPU runtime for a trial

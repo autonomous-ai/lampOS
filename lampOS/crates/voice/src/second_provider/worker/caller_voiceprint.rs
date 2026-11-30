@@ -111,7 +111,14 @@ impl CallerVoiceprint {
         }
     }
 
+    fn cancel_print(&mut self) {
+        if let Some(printer) = &mut self.printer {
+            printer.cancel();
+        }
+    }
+
     pub(super) fn clear(&mut self) {
+        self.cancel_print();
         self.lines.clear();
         self.conversation = None;
         self.since = Since::now();
@@ -130,7 +137,11 @@ impl CallerVoiceprint {
                     .iter()
                     .any(|line| call.covers(line) && line.verdict.is_none())
         }) {
-            self.conversation = None;
+            let expired = self.conversation.take().expect("checked above");
+            // Preserve a later, outside-window capture: it may be a fresh call.
+            self.lines
+                .retain(|line| line.request > expired.opening && !expired.covers(line));
+            self.cancel_print();
         }
         while let Some((job, result)) = self.printer.as_mut().and_then(|printer| printer.answer()) {
             let Some(line) = self
@@ -290,6 +301,14 @@ impl CallerVoiceprint {
                 if old.opening == request {
                     return verdict;
                 }
+                // This explicit call may already be printing as an ordinary
+                // line in the old window. Only that job belongs to both sides.
+                if !self.lines.iter().any(|line| {
+                    line.request == request && matches!(line.evidence, Evidence::Pending(_))
+                }) {
+                    self.cancel_print();
+                }
+                self.lines.retain(|line| line.request >= request);
             }
             let mut call = Conversation {
                 opening: request,
@@ -377,6 +396,12 @@ impl CallerVoiceprint {
             call.other_since_answer = true;
             Verdict::Hold(HELD)
         }
+    }
+}
+
+impl Drop for CallerVoiceprint {
+    fn drop(&mut self) {
+        self.cancel_print();
     }
 }
 
@@ -512,3 +537,7 @@ mod tests {
         assert!(caller.conversation.is_none() && caller.lines.is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "caller_voiceprint_lifetime_tests.rs"]
+mod lifetime_tests;
