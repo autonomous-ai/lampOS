@@ -1925,12 +1925,12 @@ pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
 
 /// Why a line is let out with `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: the first
 /// line with words begun within 15 s of a call lamp-name heard that no line
-/// took ([`heard_call_question`]).
+/// took ([`HeardCalls`]).
 pub(crate) const SIMPLE_HEARD_CALL: &str = "lamp-name heard \"Hey Lamp\" just before it, with no line of its own: the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)";
 
 /// How far from its line's end a hearing past that line's start may begin
 /// and still be a call that ends the line (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
-/// [`heard_call_question`]): as long as "Hey Lamp" may take at a line's
+/// [`HeardCalls`]): as long as "Hey Lamp" may take at a line's
 /// start ([`crate::attention::HEY_AT_THE_START_US`]). A name further from
 /// the end is said inside a sentence and calls nothing.
 const CALL_ENDS_ITS_LINE_US: u64 = crate::attention::HEY_AT_THE_START_US;
@@ -9239,10 +9239,9 @@ pub(crate) struct Heeding {
     /// ([`Self::taking_the_line_after_a_heard_call`]), only with
     /// `simple_call`.
     heard_call_takes_next: bool,
-    /// With it, where lamp-name's newest hearing that no line took began,
-    /// by this process's clock, kept for the line after it
-    /// ([`heard_call_question`]).
-    call_heard_us: Option<u64>,
+    /// With it, the hearings not placed yet, the lines judged lately and the
+    /// call no line took ([`HeardCalls`]).
+    heard_calls: HeardCalls,
     /// With it, the line being judged and where the call it is the question
     /// of began, for the one rule's verdict.
     heard_call_for: Option<(u64, u64)>,
@@ -10057,57 +10056,162 @@ fn follows_up(
 /// noises after a call the lamp never answered were carried and answered).
 pub(crate) const CALL_CARRIES_FOR: Duration = Duration::from_secs(15);
 
+/// How many judged lines, and hearings not placed yet, [`HeardCalls`] keeps:
+/// more than a 15 s carry ([`CALL_CARRIES_FOR`]) holds of short lines.
+const HEARD_KEPT: usize = 8;
+
+/// A line [`HeardCalls`] has judged: its sound, whether it had words, and
+/// whether its words end with "OK Lamp" ([`ok_lamp_last`]).
+#[derive(Clone, Copy, Debug)]
+struct JudgedLine {
+    began_us: u64,
+    ended_us: u64,
+    words: bool,
+    ok_lamp: bool,
+}
+
 /// `LAMP_HEARD_CALL_TAKES_NEXT_LINE`
-/// ([`Heeding::taking_the_line_after_a_heard_call`]): for a line over
-/// `began_us..=ended_us` with the words `heard`, and the hearings of the
-/// name read for it (`names`: when each began, by this process's clock, and
-/// its score), where the call it is the question of began, if any.
-/// `call_heard` keeps, from line to line, where the newest call no line took
-/// began.
-///
-/// Such a call is a hearing that counts for no line's start: begun more than
-/// [`crate::attention::NAME_BEFORE_US`] before this line or after its end
-/// (heard with no line of its own: on lamp-dbda the turn detector opened
-/// none for a short "Hey Lamp."), or past this line's start
-/// ([`crate::attention::HEY_AT_THE_START_US`]) and within
-/// [`CALL_ENDS_ITS_LINE_US`] of its end ("How many months are in a year? Hi
-/// Lamp."), unless the words have "OK Lamp" there ([`ok_lamp_last`]). A name
-/// said further from a line's end is inside a sentence and calls nothing,
-/// and a hearing at a line's start is that line's own call, the one rule's.
-///
-/// The line is the question of the newest such call begun before it, within
-/// [`CALL_CARRIES_FOR`], when it is the first line with words since: no line
-/// came between the call and it. A line with words begun after the call
-/// spends it, taken or not; a sound with no words does not.
-fn heard_call_question(
-    call_heard: &mut Option<u64>,
-    (began_us, ended_us): (u64, u64),
-    heard: &str,
-    names: &[(u64, f32)],
-) -> Option<u64> {
-    let newer = |kept: Option<u64>, at: u64| Some(kept.map_or(at, |before| before.max(at)));
-    let mut for_the_next = None;
-    for &(at, _) in names {
-        if at.saturating_add(crate::attention::NAME_BEFORE_US) < began_us {
-            *call_heard = newer(*call_heard, at);
-        } else if at > ended_us
-            || (at > began_us.saturating_add(crate::attention::HEY_AT_THE_START_US)
-                && at.saturating_add(CALL_ENDS_ITS_LINE_US) >= ended_us
-                && !ok_lamp_last(heard))
-        {
-            for_the_next = newer(for_the_next, at);
+/// ([`Heeding::taking_the_line_after_a_heard_call`]): which line, if any, is
+/// the question of a call lamp-name heard that no line took. Every hearing is
+/// placed against the line it belongs to, however late its event came, so a
+/// late one never makes a call of what a judged line already used or ruled
+/// out (Reviewer-four on #9166). It keeps a few judged lines ([`HEARD_KEPT`]),
+/// the hearings begun after the last of them, not placed yet, and the call
+/// waiting for its question. A stop or a privacy change clears it
+/// ([`Self::clear`]).
+#[derive(Debug, Default)]
+pub(crate) struct HeardCalls {
+    judged: std::collections::VecDeque<JudgedLine>,
+    unplaced: std::collections::VecDeque<u64>,
+    /// Where the call no line took began, by this process's clock.
+    pending: Option<u64>,
+    /// Hearings begun by then count for nothing: a stop or a privacy change.
+    cleared_us: Option<u64>,
+}
+
+impl HeardCalls {
+    /// For a line over `began_us..=ended_us` with the words `heard`, and the
+    /// hearings of the name read for it (`names`: when each began, by this
+    /// process's clock, and its score), where the call it is the question of
+    /// began, if any.
+    ///
+    /// Each hearing, with any read before and not placed yet, is placed:
+    /// - **In this line's sound**, from [`crate::attention::NAME_BEFORE_US`]
+    ///   before it:
+    ///   - at its start, it is this line's own call, the one rule's;
+    ///   - in its last words, past its first
+    ///     [`crate::attention::HEY_AT_THE_START_US`] and within
+    ///     [`CALL_ENDS_ITS_LINE_US`] of its end, it is a call for the line
+    ///     after it ("How many months are in a year? Hi Lamp."), unless the
+    ///     words have "OK Lamp" there;
+    ///   - anywhere else it is a name in a sentence, which calls nothing.
+    /// - **After this line**: kept, unplaced, for the next line.
+    /// - **Before this line**: placed against the lines judged lately
+    ///   ([`Self::placed_before`]).
+    ///
+    /// The line is the question of the call waiting, begun before it within
+    /// [`CALL_CARRIES_FOR`], when it has words. A line with words begun after
+    /// a call spends it, taken or not; a sound with no words does not.
+    fn question_of(
+        &mut self,
+        (began_us, ended_us): (u64, u64),
+        heard: &str,
+        names: &[(u64, f32)],
+    ) -> Option<u64> {
+        let words = heard.chars().any(char::is_alphanumeric);
+        let ok_lamp = ok_lamp_last(heard);
+        let newer = |kept: Option<u64>, at: u64| Some(kept.map_or(at, |before| before.max(at)));
+        let cleared_us = self.cleared_us;
+        let hearings: Vec<u64> = self
+            .unplaced
+            .drain(..)
+            .chain(names.iter().map(|(at, _)| *at))
+            .filter(|at| cleared_us.is_none_or(|cleared| *at > cleared))
+            .collect();
+        let mut for_the_next = None;
+        for at in hearings {
+            if at.saturating_add(crate::attention::NAME_BEFORE_US) < began_us {
+                if let Some(call) = self.placed_before(at) {
+                    self.pending = newer(self.pending, call);
+                }
+            } else if at > ended_us {
+                self.unplaced.push_back(at);
+            } else if last_words(at, (began_us, ended_us)) && !ok_lamp {
+                for_the_next = newer(for_the_next, at);
+            }
         }
+        let carries_us = u64::try_from(CALL_CARRIES_FOR.as_micros()).unwrap_or(u64::MAX);
+        let question = self
+            .pending
+            .filter(|at| words && *at < began_us && began_us - *at <= carries_us);
+        if words && self.pending.is_some_and(|at| at < began_us) {
+            self.pending = None;
+        }
+        if let Some(at) = for_the_next {
+            self.pending = newer(self.pending, at);
+        }
+        if self.judged.len() == HEARD_KEPT {
+            self.judged.pop_front();
+        }
+        self.judged.push_back(JudgedLine {
+            began_us,
+            ended_us,
+            words,
+            ok_lamp,
+        });
+        while self.unplaced.len() > HEARD_KEPT {
+            self.unplaced.pop_front();
+        }
+        question
     }
-    let words = heard.chars().any(char::is_alphanumeric);
-    let carries_us = u64::try_from(CALL_CARRIES_FOR.as_micros()).unwrap_or(u64::MAX);
-    let question = call_heard.filter(|at| words && *at < began_us && began_us - *at <= carries_us);
-    if words && call_heard.is_some_and(|at| at < began_us) {
-        *call_heard = None;
+
+    /// A hearing begun at `at`, before the line judged now by more than a
+    /// hearing may lead a line, as the lines judged lately place it: the call
+    /// it is, if one is still waiting for its question.
+    /// - **In a judged line's sound**, it is that line's: its own call at its
+    ///   start, a name in a sentence inside it, both used there; in its last
+    ///   words, and not "OK Lamp", a call for the line after it.
+    /// - **In no judged line's sound**, it had no line of its own.
+    ///
+    /// Either is spent once a line with words began after it: that line was
+    /// its question, whether its event came in time or not.
+    fn placed_before(&self, at: u64) -> Option<u64> {
+        let owner = self.judged.iter().rev().find(|line| {
+            at.saturating_add(crate::attention::NAME_BEFORE_US) >= line.began_us
+                && at <= line.ended_us
+        });
+        let from_us = match owner {
+            Some(line) if last_words(at, (line.began_us, line.ended_us)) && !line.ok_lamp => {
+                line.ended_us
+            }
+            Some(_) => return None,
+            None => at,
+        };
+        (!self
+            .judged
+            .iter()
+            .any(|line| line.words && line.began_us > from_us))
+        .then_some(at)
     }
-    if let Some(at) = for_the_next {
-        *call_heard = newer(*call_heard, at);
+
+    /// A stop or a privacy change, at `now_us`: no call carries across it.
+    /// The call waiting and the hearings not placed go, and a hearing begun
+    /// by then counts for nothing if its event comes later.
+    fn clear(&mut self, now_us: u64) {
+        self.pending = None;
+        self.unplaced.clear();
+        self.cleared_us = Some(now_us);
     }
-    question
+}
+
+/// Whether a hearing begun at `at` is in the last words of a line over
+/// `began_us..=ended_us`: past its first
+/// [`crate::attention::HEY_AT_THE_START_US`], and within
+/// [`CALL_ENDS_ITS_LINE_US`] of its end.
+fn last_words(at: u64, (began_us, ended_us): (u64, u64)) -> bool {
+    at > began_us.saturating_add(crate::attention::HEY_AT_THE_START_US)
+        && at <= ended_us
+        && at.saturating_add(CALL_ENDS_ITS_LINE_US) >= ended_us
 }
 
 /// Whether the last word of `heard` written for the lamp's name has "ok" or
@@ -10616,7 +10720,7 @@ impl Heeding {
             name_or_follow_up: false,
             simple_call: false,
             heard_call_takes_next: false,
-            call_heard_us: None,
+            heard_calls: HeardCalls::default(),
             heard_call_for: None,
             faces_held: None,
             name_stays: false,
@@ -11098,7 +11202,7 @@ impl Heeding {
     /// `LAMP_HEARD_CALL_TAKES_NEXT_LINE=on`, with [`Self::taking_simple_calls`]:
     /// a call lamp-name heard that no line took makes the first line with
     /// words begun within [`CALL_CARRIES_FOR`] after it that call's question,
-    /// where the one rule would hold it ([`heard_call_question`]). A short
+    /// where the one rule would hold it ([`HeardCalls`]). A short
     /// "Hey Lamp." may open no turn of its own, or end a line that began with
     /// someone else's words; the one rule's own carry (`after_the_call`)
     /// starts only from a call a line was let out by.
@@ -12418,6 +12522,10 @@ impl Heeding {
     pub(crate) fn privacy_changed(&mut self) {
         self.caller_faces.clear();
         self.caller_faces_from_call = false;
+        // No heard call carries across it (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
+        // Reviewer-four on #9166).
+        self.heard_calls.clear(monotonic_us());
+        self.heard_call_for = None;
         // No line's words are kept past it for a repeat
         // (`LAMP_NAME_REPEAT_NOT_A_CALL`, Reviewer-two's P3 on #4645).
         self.attention.forget_said_lines();
@@ -12802,6 +12910,10 @@ impl Heeding {
                     self.words_cut_now();
                     self.called_at = None;
                 }
+                // Nor a heard call no line took (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
+                // Reviewer-four on #9166).
+                self.heard_calls.clear(monotonic_us());
+                self.heard_call_for = None;
                 self.carrying = false;
                 self.carry_window.clear();
                 self.held_colleagues.clear();
@@ -13849,13 +13961,10 @@ impl Heeding {
         // its own last words make for the line after it.
         self.heard_call_for = None;
         if self.simple_call && self.heard_call_takes_next {
-            self.heard_call_for = heard_call_question(
-                &mut self.call_heard_us,
-                (began_us, ended_us),
-                heard,
-                &signs.names,
-            )
-            .map(|call_us| (request, call_us));
+            self.heard_call_for = self
+                .heard_calls
+                .question_of((began_us, ended_us), heard, &signs.names)
+                .map(|call_us| (request, call_us));
         }
         for (at_us, score) in signs.names {
             attention.name_heard_scored(at_us, score);
