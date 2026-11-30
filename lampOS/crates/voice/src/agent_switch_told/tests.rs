@@ -41,10 +41,11 @@ fn with_no_conversation_nothing_is_read_or_owed() {
     told.take(0, &read("hermes", SWITCHING), 1_000_000);
     told.take(0, &read("hermes", READY), 5_000_000);
     assert_eq!(told.owed(true), None);
-    // A conversation that opens after the switch starts from what is read
-    // then: the switch made in the quiet room is never said.
+    // A conversation that opens after the switch, its gateway ready by
+    // then, starts from what is read then: the switch made in the quiet
+    // room is never said.
     told.conversation(Some(1));
-    told.take(1, &read("hermes", SWITCHING), 6_000_000);
+    told.take(1, &read("hermes", READY), 6_000_000);
     told.take(1, &read("hermes", READY), 9_000_000);
     assert_eq!(told.owed(true), None);
 }
@@ -480,4 +481,33 @@ fn a_quiet_room_app_switch_stays_silent_whoever_comes() {
     unsaid.take(0, &read("hermes", READY), 150_000_000);
     assert_eq!(unsaid.owed(false), None);
     assert_eq!(unsaid.reads(151_000_000), None);
+}
+
+#[test]
+fn a_switch_seen_first_as_switching_in_a_new_conversation_is_still_said() {
+    // The app switched right as a conversation opened (lamp-ee17): the
+    // first read, 1 s after the wake line, already names the new engine
+    // with its gateway switching. That is a switch begun now, said.
+    let mut told = SwitchTold::default();
+    told.conversation(Some(1));
+    told.take(1, &read("hermes", SWITCHING), 1_000_000);
+    assert_eq!(told.owed(true), Some((Agent::Hermes, Moment::Switching)));
+    told.said(Moment::Switching);
+    assert_eq!(told.owed(true), None, "not ready yet");
+    told.take(1, &read("hermes", READY), 2_000_000);
+    assert_eq!(told.owed(true), Some((Agent::Hermes, Moment::Ready)));
+    told.said(Moment::Ready);
+    assert_eq!(told.owed(true), None);
+}
+
+#[test]
+fn a_conversation_that_opens_on_a_ready_gateway_registers_no_switch() {
+    // The first read shows the gateway ready: whatever the engine, no
+    // switch is going on, and no "switching" line is owed.
+    let mut told = SwitchTold::default();
+    told.conversation(Some(1));
+    told.take(1, &read("hermes", READY), 1_000_000);
+    assert_eq!(told.owed(true), None);
+    told.take(1, &read("hermes", READY), 9_000_000);
+    assert_eq!(told.owed(true), None);
 }

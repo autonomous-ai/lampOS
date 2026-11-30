@@ -6822,8 +6822,10 @@ How it is read: while a conversation is open, or a switch is kept for its
 ready line (below), and only then, a thread of lamp-voice's own reads
 lamp-tasks' `targets` on its request socket every
 `agent_switch_told::READ_EVERY` (1 s); the lamp target's `engine` changing
-within one conversation is a switch (a conversation that opens after a
-switch never says it), and the answer's top-level `gateway` (`switching` or
+within one conversation is a switch, and so is a conversation's first read
+showing the gateway `switching` (an app switch landing as the conversation
+opened, read 1 s after the wake line); a conversation that opens on a `ready`
+gateway never says a switch made before it, and the answer's top-level `gateway` (`switching` or
 `ready`, `direct::gateway_said`, given on every `targets` answer) is its
 readiness. A `ready` read within `SETTLE_US` (2.5 s) of the change counts
 only once `switching` was seen, so the old gateway's last word is never

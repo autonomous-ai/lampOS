@@ -20,7 +20,9 @@
 //! switch asked by voice is in one by its nature. Out of a conversation
 //! no new switch is read and nothing new is owed; a conversation that
 //! opens later starts with what lamp-tasks says then, so a switch made
-//! before it is never said.
+//! before it is never said, unless that first read still finds the gateway
+//! `switching`: an app switch landing as the conversation opened (read
+//! 1 s after the wake line, lamp-ee17) is said as begun then.
 //!
 //! The ready line outlives its conversation (#8660): the new gateway takes
 //! 30 s to 4 min to answer (Hermes 32–80 s, OpenClaw 137–229 s on a lamp),
@@ -311,7 +313,17 @@ impl SwitchTold {
         }
         self.expire(clock_us);
         if let Some(engine) = read.engine.as_deref() {
-            if conversation != 0 && self.seen.as_deref().is_some_and(|seen| seen != engine) {
+            // A conversation's first read that finds the gateway switching
+            // is a switch begun as it opened (an app switch landing right
+            // after the wake line), unless it is the switch already kept.
+            let begun_as_it_opened = self.seen.is_none()
+                && read.gateway == Some(Gateway::Switching)
+                && self
+                    .switch
+                    .is_none_or(|switch| Agent::of(engine) != Some(switch.to));
+            if conversation != 0
+                && (begun_as_it_opened || self.seen.as_deref().is_some_and(|seen| seen != engine))
+            {
                 // A new switch; one not yet said gives way to it.
                 self.switch = Agent::of(engine).map(|to| Switch {
                     to,

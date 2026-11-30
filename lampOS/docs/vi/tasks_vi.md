@@ -3653,8 +3653,10 @@ chỉ hiện trong app và trên đèn. Cách đọc: khi có cuộc trò chuy�
 một lần chuyển đang được giữ cho câu "ready" của nó (bên dưới), và chỉ khi đó,
 một luồng riêng của lamp-voice đọc `targets` của lamp-tasks trên socket request
 của nó mỗi `agent_switch_told::READ_EVERY` (1 s); `engine` của target của đèn
-đổi trong cùng một cuộc trò chuyện là một lần chuyển (cuộc trò chuyện mở sau một
-lần chuyển không bao giờ nói nó), và `gateway` ở cấp trên cùng của câu trả lời
+đổi trong cùng một cuộc trò chuyện là một lần chuyển, và lần đọc đầu tiên của
+một cuộc trò chuyện thấy gateway `switching` cũng vậy (một lần chuyển trong app
+rơi đúng lúc cuộc trò chuyện mở, đọc 1 s sau câu đánh thức); cuộc trò chuyện mở
+khi gateway đã `ready` không bao giờ nói lần chuyển làm trước nó, và `gateway` ở cấp trên cùng của câu trả lời
 (`switching` hay `ready`, `direct::gateway_said`, có trong mọi câu trả lời
 `targets`) là trạng thái sẵn sàng. Một lần đọc `ready` trong vòng `SETTLE_US`
 (2,5 s) sau lúc đổi chỉ được tính khi đã thấy `switching`, nên lời cuối của
