@@ -7338,7 +7338,8 @@ giữ qua các khoảng trống tới 2 phút), lời nhắc phải chờ bộ �
 Tư thế (Posture, `skills/posture`, #6543; quyết định của chủ sở hữu ngày
 23/11, "tách chúng ra": Ngồi thẳng lại là khuôn mặt to hơn, kỹ năng này là
 kết quả đọc của mô hình trên cloud; im lặng trong sản phẩm từ 30/11, vì
-`LAMP_SEEN_POSTURE` tắt ở đó, chủ đèn: "the posture is not correct too")
+`LAMP_SEEN_POSTURE` tắt ở đó, quyết định của chủ sản phẩm ngày 30/11:
+"take it off until we solve it")
 là kỹ năng duy nhất đọc `humans/posture`:
 lời nhắc tư thế của V1, như `motion.py` của V1 gộp `[posture_summary]` vào
 (cửa sổ đã đủ, người vẫn đang ngồi, ít nhất 3 mẫu, `bad_ratio` ít nhất 0.6),
