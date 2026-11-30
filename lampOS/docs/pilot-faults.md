@@ -100,7 +100,7 @@ All scenarios use V1-baseline unless marked otherwise.
 | Same, under `vad-only` (F1) | after 3 accepted chunks | Before `33a86363`: unbounded. After: `runtime_failed`, "speaker acknowledgment expired", 199–209 ms (asserted 190–300 ms) | `stalled_speaker_under_vad_only_is_bounded_too` |
 | Capture worker fault | during output | `runtime_failed` | `capture_fault_during_output_cancels_the_answer_and_ends_the_run` |
 | Capture stops sending frames | mid-question | `runtime_failed`; no End sent, no answer | `capture_stall_during_a_question_ends_the_run_without_an_answer` |
-| A block skipped inside one microphone epoch, no gap told (#9069) | idle; under the lamp's own sound; after c0a4's reopen and 158 ms stall | Off: "capture discontinuity" (exit). `LAMP_VOICE_STALL_KEEPS_VOICE=on`: a `capture_gap` with the block dropped, heard again within 200 ms, the voice goes on | `a_block_skipped_inside_one_epoch_while_idle_is_a_gap_with_the_switch`, `…_under_the_lamps_own_sound_…`, `c0a4s_reopen_stall_and_held_block_keep_the_voice_with_the_switch` |
+| A block skipped inside one microphone epoch, no gap told (#9069) | idle; under the lamp's own sound; while a question is asked; after c0a4's reopen and 158 ms stall | Off: "capture discontinuity" (exit). `LAMP_VOICE_STALL_KEEPS_VOICE=on`: a `capture_gap` with the block dropped, heard again within 200 ms, a question being asked cut as a gap cuts it, the voice goes on | `a_block_skipped_inside_one_epoch_while_idle_is_a_gap_with_the_switch`, `…_under_the_lamps_own_sound_…`, `a_block_skipped_while_a_question_streams_withdraws_it_and_keeps_the_voice_with_the_switch`, `c0a4s_reopen_stall_and_held_block_keep_the_voice_with_the_switch` |
 | Ring fault (SPI) | during output | Ring degraded, blanked and exited; the answer completes in full; no new readiness; cleanup verified | `ring_fault_during_an_answer_keeps_the_conversation_and_cleans_up` |
 | Ring exits without blanking | during output | The answer completes in full. Cleanup fails truthfully ("ring shutdown has no verified black-write receipt"), so the mute is not restartable | `ring_lost_without_blanking_keeps_the_answer_but_cleanup_fails_truthfully` |
 | Camera stops reporting progress | during output | One `camera_unavailable`; only sight revoked; the answer completes in full; no new readiness; revoke and teardown receipts verified | `camera_loss_during_an_answer_revokes_only_sight` |
@@ -985,7 +985,11 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   barrier for a later epoch also covers that one prime again; the
   coordinator takes a frame that would break the detector's continuity (a
   sequence not one past the last, or over 50 ms after it) with no gap
-  declared as a gap's end, its skipped blocks counted as dropped; and
+  declared as a gap's end, its skipped blocks counted as dropped (less
+  those already delivered late and dropped since the last frame kept, so
+  each is counted once); a question being asked across that hole is cut as
+  a gap cuts it: the frame is the gap's, and the next pass abandons the
+  question before any later frame reaches the detector or admission; and
   capture tells it the blocks its reopen hold dropped with the next frame
   (`MicrophoneFrame::held_back`). A frame read before the last still ends
   the voice. A stall must end within about two barriers of the re-prime:
