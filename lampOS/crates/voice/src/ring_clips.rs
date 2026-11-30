@@ -472,32 +472,70 @@ pub fn renderer_from_environment() -> Option<Renderer> {
 }
 
 /// PARKED (#8906, #8671): the old folder ([`OLD_DIR`]) emptied and removed,
-/// at the served voice's start. Only its regular files and symlinks go, each
-/// read without following it, so a link is removed as a link and its target
-/// kept; then the folder by [`fs::remove_dir`], never recursively, so any
-/// other entry (a folder) leaves it in place. Returns the journal line, none
-/// with no old folder.
+/// at the served voice's start. The folder itself is never followed
+/// (Reviewer-four's P2 on #8671): a link there is removed as a link, its
+/// target kept and nothing in it read; a folder is opened without following
+/// a link and held, and its entries are read and removed relative to that
+/// held folder. Only its regular files and symlinks go, each read without
+/// following it, so a link is removed as a link and its target kept; then
+/// the folder by [`fs::remove_dir`], never recursively, so any other entry
+/// (a folder) leaves it in place. Returns the journal line, none with no old
+/// folder.
 pub fn remove_old_dir(dir: &Path) -> Option<String> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
-        Err(error) => {
-            return Some(format!(
-                "lamp-voice: the old offline ring clips folder was left: unreadable ({error})"
-            ));
-        }
+    use rustix::fs::{AtFlags, FileType, Mode, OFlags};
+    let unreadable = |error: io::Error| {
+        Some(format!(
+            "lamp-voice: the old offline ring clips folder was left: unreadable ({error})"
+        ))
     };
+    match fs::symlink_metadata(dir) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Some(match fs::remove_file(dir) {
+                Ok(()) => "lamp-voice: the old offline ring clips folder was a link: the link \
+                           was removed, its target kept"
+                    .to_owned(),
+                Err(error) => format!(
+                    "lamp-voice: the old offline ring clips folder was a link and was left \
+                     ({error})"
+                ),
+            });
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        Err(error) => return unreadable(error),
+    }
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let held = match rustix::fs::open(dir, flags, Mode::empty()) {
+        Ok(held) => held,
+        Err(rustix::io::Errno::NOENT) => return None,
+        Err(error) => return unreadable(error.into()),
+    };
+    let mut names = Vec::new();
+    match rustix::fs::Dir::read_from(&held) {
+        Ok(entries) => {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_owned();
+                if !matches!(name.as_bytes(), b"." | b"..") {
+                    names.push(name);
+                }
+            }
+        }
+        Err(error) => return unreadable(error.into()),
+    }
     let mut removed = 0usize;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(metadata) = fs::symlink_metadata(&path) else {
+    for name in names {
+        let Ok(stat) = rustix::fs::statat(&held, name.as_c_str(), AtFlags::SYMLINK_NOFOLLOW)
+        else {
             continue;
         };
-        let kind = metadata.file_type();
-        if (kind.is_file() || kind.is_symlink()) && fs::remove_file(&path).is_ok() {
+        let kind = FileType::from_raw_mode(stat.st_mode);
+        if matches!(kind, FileType::RegularFile | FileType::Symlink)
+            && rustix::fs::unlinkat(&held, name.as_c_str(), AtFlags::empty()).is_ok()
+        {
             removed += 1;
         }
     }
+    drop(held);
     Some(match fs::remove_dir(dir) {
         Ok(()) => {
             format!("lamp-voice: the old offline ring clips folder was removed ({removed} files)")

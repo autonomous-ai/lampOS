@@ -67,7 +67,12 @@ vốn là một lượt của mô hình, và cổng của nó cần một phiên
   bao giờ đi theo), rồi xoá thư mục bằng `remove_dir` thường, và nhật ký ghi
   một dòng `lamp-voice: the old offline ring clips folder was removed (N files)`.
   Mục khác (một thư mục) được giữ lại cùng thư mục cũ, và nhật ký ghi
-  `... was left: not empty (N files removed)`. Không có thư mục cũ thì không
+  `... was left: not empty (N files removed)`. Chính thư mục cũ không bao giờ
+  bị đi theo (P2 của Reviewer-four trên #8671): nếu đó là một liên kết thì chỉ
+  liên kết bị xoá, không đọc hay xoá gì trong đích của nó, và nhật ký ghi
+  `lamp-voice: the old offline ring clips folder was a link: the link was
+  removed, its target kept`; một thư mục thật được mở mà không đi theo liên
+  kết, và các mục của nó được xoá tương đối với thư mục đang giữ đó. Không có thư mục cũ thì không
   làm gì và không ghi gì; bước này không bao giờ động đến thư mục mới. Một
   lần khôi phục cài đặt gốc chạy trước lần khởi động đầu của giọng nói mới để
   lại thư mục cũ; lần khởi động tiếp theo của giọng nói xoá nó. Mã này PARKED (#8906,
