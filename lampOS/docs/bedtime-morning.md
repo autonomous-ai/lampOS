@@ -505,7 +505,8 @@ Limits are restrictions, independent of light request priorities. All
 active restrictions combine by minimum with the product ceiling. Volume
 entry lowers an already louder mixer, preserves a quieter choice, and
 never unmutes. All volume setters, including the app slider and unmute,
-honor the effective ceiling. Any remembered pre-mute level is clamped too.
+honor the effective ceiling. Any remembered pre-mute level is clamped too,
+while the cap holds.
 Relaxing a restriction never writes back an old setting. Removing the last
 one (the night cap's lift at 06:00, by removal or expiry) gives the Speaker
 back the level the cap lowered at entry, but only while the mixer still
@@ -516,10 +517,9 @@ A change the cap holds at its ceiling is not the person's level (#9048): a
 what the person asked (one step up, or the slider's share of the whole
 range), and an unmute back to the ceiling keeps nothing and still gives back
 the level from before. Before this, such a change kept 35 as the person's
-volume, so the lamp stayed at 35 by day. A lamp muted in the night is
-unmuted by day at the cap's level, as before (an unmute never revives a
-level above a limit), but that level is not kept as the person's, so a
-restart gives theirs back (#9055).
+volume, so the lamp stayed at 35 by day. A lamp muted in the night stays
+muted at the lift, and its unmute by day gives back the person's own level,
+not the cap's (the first builder, 30 Nov, #9055).
 That level is kept in Actions' caps store, so an Actions restart or a
 reboot during the night still gives it back at the lift (#6479).
 
