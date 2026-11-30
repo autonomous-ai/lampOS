@@ -26,7 +26,7 @@ use std::{
 /// Every grant, as lamp-control names them: the sim is a developer's own desk
 /// lamp, so its pairing gives all of them unless `--grants` says fewer.
 const ALL_GRANTS: &str =
-    "body,light,speak,speech,look,hear,sound,skills,air,device,camera,microphone,notes";
+    "body,light,speak,speech,look,hear,sound,skills,air,device,camera,microphone,speaker,notes";
 
 /// A short id of the lamp's folder, so that two virtual lamps (or one made
 /// again elsewhere) are two lamps to a computer's key store, not one.
@@ -595,6 +595,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     .flatten(),
             )
             .args(["--microphone", if microphone_on { "on" } else { "off" }])
+            // The desk lamp's speaker is the developer's own: a program granted `speaker` may play its sound on the host
+            // (the stand-in voice takes the stream; the grant is in every default pairing).
+            .args(["--speaker", "on"])
             .env("LAMP_BUS_AUDIO", "on")
             .process_group(0)
             .spawn()?,
@@ -602,6 +605,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     eprintln!(
         "lamp-sim: up on {listen}; pair with: lamp-sim code {}",
         dir.display()
+    );
+    // What a program can use of the room, said once: the host's camera and microphone are closed unless asked for.
+    eprintln!(
+        "lamp-sim: speaker stream on; camera {}; microphone {}",
+        if camera_always {
+            "open always (--camera=always)"
+        } else if camera_on_mark {
+            "open while a computer's camera mark is on (--camera)"
+        } else {
+            "off (start with --camera to turn it on)"
+        },
+        if microphone_on {
+            "on (--microphone)"
+        } else {
+            "off (start with --microphone to turn it on)"
+        }
     );
     // The real voice, last (it asks the bus and the door's parts): under the same watcher, with the environment
     // real_voice.rs names and none of the switches a desktop must not pass. If it ends, one line and the lamp stays up.
