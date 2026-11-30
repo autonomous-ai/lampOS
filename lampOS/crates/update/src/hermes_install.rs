@@ -1800,6 +1800,19 @@ fn steps(
         );
         return fail("no_userns", why, say);
     }
+    // A swap cut off between its two renames: no folder, the Hermes that ran
+    // aside. Put back, so the gateway's Hermes is there again and the
+    // staged one (kept, at the pin) is swapped in as any other.
+    if fs::symlink_metadata(on(root, PLACE)).is_err()
+        && fs::symlink_metadata(on(root, ASIDE)).is_ok_and(|meta| meta.is_dir())
+    {
+        match fs::rename(on(root, ASIDE), on(root, PLACE)) {
+            Ok(()) => say(&format!(
+                "no {PLACE}, the Hermes before it in {ASIDE} (a swap cut off): put back"
+            )),
+            Err(error) => say(&format!("{ASIDE} not put back in {PLACE}: {error}")),
+        }
+    }
     let pinned_there = fs::metadata(on(root, HERMES)).is_ok()
         && head(root).as_deref() == Some(kit.commit)
         && owner(root, PLACE).as_deref() == Some(uid.as_str());
@@ -1809,6 +1822,22 @@ fn steps(
         && fs::symlink_metadata(on(root, PLACE)).is_ok_and(|meta| meta.is_dir())
         && aside_needed(root, &uid, kit.commit);
     if !pinned_there {
+        if staging {
+            // Leftovers of a try that was cut off (the watch stops the
+            // one-shot with no `fail`), cleared before the free space is
+            // read: an aside, never the Hermes serving; a staging folder
+            // only when the installer can't repair it in place.
+            clear(root, ASIDE, say);
+            if stage_repairable(root, &uid, kit.commit) {
+                if fs::symlink_metadata(on(root, STAGE)).is_ok() {
+                    say(&format!(
+                        "{STAGE} left by a try that was cut off, at the pin or not built yet: kept, the installer repairs it in place"
+                    ));
+                }
+            } else {
+                clear(root, STAGE, say);
+            }
+        }
         match available_kb(root) {
             Some(available) if available >= NEEDS_AVAILABLE_KB => {}
             available => {
@@ -1835,11 +1864,7 @@ fn steps(
                 return fail("no_space", why, say);
             }
         }
-        if staging {
-            // Leftovers of a try that was cut off; never the Hermes serving.
-            clear(root, STAGE, say);
-            clear(root, ASIDE, say);
-        } else {
+        if !staging {
             if aside_needed(root, &uid, kit.commit) {
                 if let Err(why) = cut.stop(run, say) {
                     return fail("serve", why, say);
@@ -1908,7 +1933,9 @@ fn steps(
             ));
         }
         drop(file);
-        if fs::metadata(on(root, &under(into, HERMES))).is_err() {
+        // Not followed: `hermes` is a link that names its target under
+        // PLACE, which on the host is the Hermes serving.
+        if fs::symlink_metadata(on(root, &under(into, HERMES))).is_err() {
             return fail(
                 "installer",
                 format!("no hermes at {HERMES} after its installer"),
@@ -2060,6 +2087,22 @@ fn in_stage(argv: Vec<String>) -> Vec<String> {
     .into();
     staged.extend(argv);
     staged
+}
+
+/// Whether [`STAGE`] is one the installer can repair in place: none there,
+/// or a folder of `uid`'s whose checkout is at `commit` or not made yet (no
+/// `hermes` without a checkout either), as the in-place install continues
+/// a cut-off try ([`set_aside`]'s rule).
+fn stage_repairable(root: &Path, uid: &str, commit: &str) -> bool {
+    let Ok(meta) = fs::symlink_metadata(on(root, STAGE)) else {
+        return true;
+    };
+    meta.is_dir()
+        && meta.uid().to_string() == uid
+        && match head_in(root, STAGE) {
+            Some(have) => have == commit,
+            None => fs::symlink_metadata(on(root, &under(STAGE, HERMES))).is_err(),
+        }
 }
 
 /// [`STAGE`] (or a leftover [`ASIDE`]) taken out, a link as a link.
