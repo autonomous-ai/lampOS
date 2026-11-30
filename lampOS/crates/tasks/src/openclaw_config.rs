@@ -1026,6 +1026,94 @@ mod tests {
         assert!(WEB_POLICY_FILES[1].1.contains("\"id\":\"lamp-web-policy\""));
     }
 
+    /// The web policy's `webLookup`, run by node over a table: a URL to a
+    /// search engine, news site, weather site or feed is blocked; a file,
+    /// a module path or a folder that only shares a word with one is not.
+    /// Without node on PATH it is skipped on a Mac, never on CI.
+    #[test]
+    fn web_policy_blocks_only_urls_to_search_and_news_hosts() {
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+        let blocked = [
+            "curl -s https://www.google.com/search?q=x",
+            "wget https://news.ycombinator.com",
+            "curl https://weather.com/weather/today/l/Hanoi",
+            "curl 'https://html.duckduckgo.com/html/?q=x'",
+            "python3 -c \"import requests; requests.get('https://www.bing.com/search?q=a')\"",
+            "curl -s https://news.google.com/rss?hl=en",
+            "curl -s https://feeds.bbci.co.uk/news/rss.xml",
+            "curl -s http://rss.cnn.com/rss/edition.rss",
+            "curl https://vnexpress.net/rss/tin-moi-nhat.rss",
+            "curl -s 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin'",
+            "curl wttr.in/Hanoi",
+            "curl -s https://example.org/search?q=news",
+            "curl -s https://example.org/feed",
+            "curl -s 'https://example.org/blog?format=rss'",
+            "python3 scrape.py https://www.reuters.com/world/",
+        ];
+        let allowed = [
+            "python3 weather.py",
+            "python3 cnn.onnx",
+            "python3 cnn.py --epochs 3",
+            "go get google.golang.org/grpc",
+            "cat data/feed.json",
+            "ls /feeds",
+            "git status",
+            "git log --oneline -5",
+            "git clone https://github.com/example/weather-app.git",
+            "pip install requests beautifulsoup4",
+            "pip install google-cloud-storage",
+            "echo hello",
+        ];
+        let Ok(node) = which_node() else {
+            // GitHub-hosted runners (pull requests) have node; a runner
+            // without it (the Studio's VM) skips rather than fails.
+            eprintln!("skipped: no node on PATH");
+            return;
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let plugin = dir.path().join("index.mjs");
+        fs::write(&plugin, WEB_POLICY_FILES[2].1).unwrap();
+        // The commands come on stdin as JSON; one `true` or `false` each
+        // goes out.
+        let script = "const { webLookup } = await import(process.argv[1]);\
+            let text = ''; for await (const chunk of process.stdin) text += chunk;\
+            console.log(JSON.stringify(JSON.parse(text).map(webLookup)));";
+        let commands: Vec<&str> = blocked.iter().chain(&allowed).copied().collect();
+        let mut child = Command::new(node)
+            .args(["--input-type=module", "-e", script])
+            .arg(format!("file://{}", plugin.display()))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(serde_json::to_string(&commands).unwrap().as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "node: {:?}", out.status);
+        let got: Vec<bool> = serde_json::from_slice(&out.stdout).unwrap();
+        let wrong: Vec<_> = commands
+            .iter()
+            .zip(&got)
+            .enumerate()
+            .filter(|(i, (_, lookup))| **lookup != (*i < blocked.len()))
+            .map(|(_, (command, lookup))| format!("{command:?} lookup={lookup}"))
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    fn which_node() -> Result<PathBuf, ()> {
+        let path = std::env::var_os("PATH").ok_or(())?;
+        std::env::split_paths(&path)
+            .map(|dir| dir.join("node"))
+            .find(|node| node.is_file())
+            .ok_or(())
+    }
+
     /// No search token: no search config, as before web search (OpenClaw
     /// leaves `web_search` out), and a file written with it goes back to
     /// that; a person's own load paths, plugin settings and provider stay.

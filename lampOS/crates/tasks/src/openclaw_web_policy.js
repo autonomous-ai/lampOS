@@ -7,11 +7,22 @@
 // with a reason that sends the model to `web_search` and `web_fetch`.
 // lampOS writes this file; changes to it are written over.
 
-// A search engine's or news site's host, anywhere in the command.
-const HOSTS =
-  /\b(?:[a-z0-9-]+\.)*(?:google|bing|duckduckgo|yahoo|yandex|baidu|ecosia|startpage|qwant|brave|searx[a-z]*|news\.ycombinator|bbc|cnn|reuters|apnews|nytimes|theguardian|bloomberg|cnbc|foxnews|nbcnews|washingtonpost|wsj|vnexpress|tuoitre|thanhnien|coinmarketcap|coingecko|weather|wttr|accuweather)\.[a-z]{2,}/i;
-// A search page or a feed, on any host.
-const PATHS = /[/?&](?:search|html)\?(?:[^\s'"]*&)?q=|\/(?:rss|feeds?|atom)\b|\brss\.|[?&]format=(?:rss|atom)\b/i;
+// A search engine's or news site's host, only where a host stands: after
+// `http(s)://`, `//` or `@` (then followed by a port, a path, a query, a
+// quote, a space or the end), or bare at the start of a word when a path or
+// a query follows (`curl wttr.in/Hanoi`). So `python3 weather.py`,
+// `cnn.onnx` and `go get google.golang.org/grpc` are not lookups.
+const NAMES =
+  "google|bing|duckduckgo|yahoo|yandex|baidu|ecosia|startpage|qwant|brave|searx[a-z]*|news\\.ycombinator|bbc|cnn|reuters|apnews|nytimes|theguardian|bloomberg|cnbc|foxnews|nbcnews|washingtonpost|wsj|vnexpress|tuoitre|thanhnien|coinmarketcap|coingecko|weather|wttr|accuweather";
+const HOST = `(?:[a-z0-9-]+\\.)*(?:${NAMES})\\.[a-z]{2,}(?:\\.[a-z]{2})?`;
+const HOSTS = new RegExp(
+  `(?:(?:https?:)?\\/\\/|@)${HOST}(?=[:/?#\\s'"\\\\)]|$)|(?:^|[\\s'"=(])${HOST}(?=[/?]|:\\d)`,
+  "i",
+);
+// A search page or a feed, only inside a URL to a host (`//host/...`), so
+// `cat data/feed.json` and `ls /feeds` are not lookups.
+const PATHS =
+  /\/\/(?:[^\s'"/?#]*\.)?rss\.|\/\/[^\s'"/?#]+[^\s'"]*?(?:\/(?:search|html)\/?\?(?:[^\s'"]*&)?q=|\/(?:rss|feeds?|atom)\b|[?&]format=(?:rss|atom)\b)/i;
 
 export const REASON =
   "Blocked by the lamp: look things up with web_search, then web_fetch to read a page it found; never search or read news through exec.";
