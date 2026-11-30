@@ -357,7 +357,16 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   The journal says how many when the count changes (`lamp-voice second:
   speech to text listens for N names the lamp knows`), never the names.
   The lamp's zone is not one of them: `Asia/Ho_Chi_Minh` is Hanoi's too,
-  so a place goes in `LAMP_SECOND_KEY_TERMS`. A keep-alive
+  so a place goes in `LAMP_SECOND_KEY_TERMS`.
+
+  **With `LAMP_APP_KNOWN=on`** (the owner's ask of 30 Nov), the installed
+  apps' titles, started or not, come last, as lamp-control tells them on
+  `apps/installed` (read every 5 s on a thread of the worker's own,
+  `app_known`): a "(beta)"-style suffix in brackets cut, Latin script
+  only, each a plain term once, within the same 49
+  (`key_terms::app_terms`). On lamp-9adf on 30 Nov "let's do squats with
+  Gym Coach" came back "Let's do plus with 10 codes.". The journal says
+  how many apps are known when the count changes, never a title. A keep-alive
   every 5 s. Only final segments are kept. At the end of the line, when
   the words are already settled (final segments cover all the audio sent,
   and no interim words or `SpeechStarted` came after them), they are the
