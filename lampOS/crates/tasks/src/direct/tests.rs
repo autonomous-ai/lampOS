@@ -1879,6 +1879,16 @@ fn a_failed_rotation_reset_sends_nothing_until_a_reset_answers(engine: Engine) {
         lamp.direct
             .spoken_launch(&launch(kind(engine), "Write a packing list")),
     );
+    // A failed reset is tried again after `BUSY_RETRY`, well within 2.5 s.
+    let by = Instant::now() + Duration::from_millis(2_500);
+    while lamp.fake.state().reset_starts.len() < 2 && Instant::now() < by {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        lamp.fake.state().reset_starts.len(),
+        2,
+        "a failed reset not tried again within 2.5 s"
+    );
     until("sent", || lamp.fake.state().sent.len() == 1);
     assert_eq!(
         lamp.fake.state().log,
@@ -1916,11 +1926,16 @@ fn a_rotation_failing_every_time_ends_the_turn_after_its_tries(engine: Engine) {
         lamp.direct
             .spoken_launch(&launch(kind(engine), "Write a packing list")),
     );
-    let by = Instant::now() + Duration::from_secs(10);
-    while lamp.direct.observe(&agent).unwrap().state != "failed" {
-        assert!(Instant::now() < by, "never failed");
+    // Four failed resets take about 3 s (`BUSY_RETRY` between them).
+    let by = Instant::now() + Duration::from_secs(6);
+    while lamp.direct.observe(&agent).unwrap().state != "failed" && Instant::now() < by {
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().state,
+        "failed",
+        "each failed rotation reset counts as one of the turn's tries"
+    );
     let state = lamp.fake.state();
     assert_eq!(state.reset_starts.len(), SEND_TRIES_MOST as usize);
     assert!(state.sent.is_empty());
@@ -1936,6 +1951,18 @@ fn a_broken_sessions_failed_reset_costs_the_turn_no_try(engine: Engine) {
     let lamp = started(fake);
     until("ready", || lamp.direct.is_ready());
     let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), "Hello")));
+    let by = Instant::now() + Duration::from_secs(4);
+    while lamp.fake.state().sent.is_empty()
+        && lamp.direct.observe(&agent).unwrap().state != "failed"
+        && Instant::now() < by
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_ne!(
+        lamp.direct.observe(&agent).unwrap().state,
+        "failed",
+        "the broken session's failed reset cost the turn a try"
+    );
     until("sent", || lamp.fake.state().sent.len() == 1);
     lamp.fake.answer(&lamp.fake.run_of(1), "Hi.");
     until("answered", || {
