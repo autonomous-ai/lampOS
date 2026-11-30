@@ -1633,6 +1633,7 @@ impl Reply {
         {
             thread.lamp(self.owner.turn(), text, std::time::Instant::now());
         }
+        let skill = spoken.then(|| say.skill().to_owned());
         say.answer(if spoken {
             crate::say::Outcome::Spoken
         } else {
@@ -1643,7 +1644,7 @@ impl Reply {
             };
             crate::say::Outcome::Dropped(why.to_owned())
         });
-        None
+        skill
     }
 
     /// Called after the current request and packet bounds have been checked.
@@ -7408,6 +7409,14 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     let skill_say_waits = crate::say::waits_on();
     let mut talk = (says.is_some() && skill_say_waits).then(crate::say::Talk::default);
+    // The Stuffy air skill's own line, said whole, is the air's note told
+    // to the provider workers (`LAMP_AIR_FACTS=on`, #8773): when it was,
+    // until each has been sent it.
+    #[cfg(test)]
+    let air_facts = crate::air_told::on() || TEST_AIR_FACTS.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let air_facts = crate::air_told::on();
+    let mut air_said_owed: Option<u64> = None;
     if talk.is_some() {
         eprintln!(
             "lamp-voice: a skill's say nobody asked for, under priority {}, waits {} s after a conversation's last line (LAMP_SKILL_SAY_WAITS)",
@@ -12919,7 +12928,13 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
             current.complete_reminder(&speaker_pending, snapshot);
-            current.answer_say(&speaker_pending, snapshot);
+            let spoken_say = current.answer_say(&speaker_pending, snapshot);
+            // The Stuffy air skill's own line said whole: the air's note
+            // counts as told, so the model is not told for three hours that
+            // it may suggest a window (`LAMP_AIR_FACTS`, #8773).
+            if tells_air_said(air_facts, spoken_say.as_deref()) {
+                air_said_owed = Some(monotonic_us());
+            }
             sleep_owed.turn_ended(current, &speaker_pending, snapshot);
             if onboarding_invitation_turn == Some((current.owner.boot(), turn)) {
                 if let Some(walk) = onboarding.as_mut() {
@@ -13033,6 +13048,22 @@ fn conversation_with_gate_inner(
                 );
             }
             *reply = None;
+        }
+        // Each provider worker, the one in use and a standby, is told the
+        // Stuffy air skill's line was said (#8773); a full socket, next pass.
+        if let Some(at_us) = air_said_owed {
+            let told = tell_air_said(&mut rig.provider, at_us)
+                & rig
+                    .second
+                    .as_mut()
+                    .is_none_or(|route| route.tell_air_said(at_us));
+            if told {
+                air_said_owed = None;
+                eprintln!(
+                    "lamp-voice: the Stuffy air skill's line was said: the air's note counts as told for three hours (LAMP_AIR_FACTS)"
+                );
+                record(trace, json!({"kind":"air_said","at_us":at_us}))?;
+            }
         }
         // Terminal priority status can overtake valid PCM/outcomes. Only the
         // ordered Ended closes that stream; a submitted Start may still receive
@@ -17742,8 +17773,27 @@ fn quoted_refused(quoted: bool, role: &str) -> Option<&'static str> {
 /// Stuffy air skill's own line ("maybe open a window"), with `air_facts`
 /// (`LAMP_AIR_FACTS=on`), so the model is not told for three hours that it
 /// may suggest a window. Any other skill's say tells nothing.
-fn tells_air_said(_air_facts: bool, _spoken: Option<&str>) -> bool {
-    false
+fn tells_air_said(air_facts: bool, spoken: Option<&str>) -> bool {
+    air_facts && spoken == Some(crate::air_told::SKILL)
+}
+
+/// Tells `worker` the Stuffy air skill's line was said whole at `at_us`
+/// (`Control::AirSaid`, #8773), and whether that is done: its control
+/// socket full, not yet, and it is told on a later pass. Any other failure
+/// is journaled and not tried again: a worker that can't be sent to ends
+/// its run by its authority's send, never by this note.
+fn tell_air_said(worker: &mut Worker, at_us: u64) -> bool {
+    match worker.channels.control.send(Control::AirSaid { at_us }) {
+        Ok(()) => true,
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => false,
+        Err(error) => {
+            eprintln!(
+                "lamp-voice: the {} worker was not told the Stuffy air skill's line was said: {error}",
+                worker.role
+            );
+            true
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
