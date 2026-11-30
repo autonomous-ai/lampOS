@@ -20,10 +20,13 @@
 //!   bad, and its only region is neck. An answer with no `partial` field
 //!   (an older server) is full, judged as before;
 //! - each sample stands for the 30 s of its check ([`super::EVERY_US`]), so
-//!   ten samples are a full window: `window_s` is the oldest sample's age
-//!   and those 30 s, at most [`WINDOW_US`], and a window not yet full is
-//!   said with its real length (the skill waits for it full); a sample
-//!   older than [`KEPT_US`] no longer counts;
+//!   ten samples are a full window: `window_s` is the first sample's 30 s
+//!   and, for each later one and for now, the time since the one before
+//!   it, at most [`SLOWEST_EVERY_US`] (a hot board's one check a minute),
+//!   all at most [`WINDOW_US`]. A gap with no check (no body found) so counts only a
+//!   minute, and a window not yet full is said with its real length (the
+//!   skill waits for it full); a sample older than [`KEPT_US`] no longer
+//!   counts;
 //! - under [`MIN_SAMPLES`] samples the window says nothing at all: no
 //!   value, so a `bad_share` of 0 is said only over two samples (V1 said a
 //!   share of 0 there; `humans/posture` holds back instead); nor while its
@@ -56,6 +59,11 @@ pub const KEPT_US: u64 = WINDOW_US;
 /// two of the slowest spacing between checks (a hot board's one a minute),
 /// so one missed check still says it, two do not.
 pub const FRESH_US: u64 = 120_000_000;
+/// The most one gap between two checks counts toward `window_s`: the
+/// slowest spacing between checks, a hot board's one a minute, so six such
+/// checks still fill the window while a gap with no check (no body found)
+/// does not fill it with a few (the Reviewer-lead on #9061).
+pub const SLOWEST_EVERY_US: u64 = FRESH_US / 2;
 /// V1's `POSE_REGION_HIGH_SUBSCORE`: trunk, upper arm, lower arm, wrist.
 pub const HIGH_SUBSCORE: i64 = 4;
 /// The neck's: RULA's 3, bent forward more than 20°. Neck flexion alone
@@ -215,11 +223,14 @@ impl Window {
             return None;
         }
         // Each sample stands for its check's 30 s: ten 30 s apart are five
-        // minutes, the window full.
-        let oldest = self.samples.front()?.at_us;
-        let covered = now_us
-            .saturating_sub(oldest)
-            .saturating_add(super::EVERY_US);
+        // minutes, the window full. Each gap, and the time since the newest,
+        // counts at most a hot board's spacing, so the window is full only
+        // with the checks for it.
+        let gap = |from: u64, to: u64| to.saturating_sub(from).min(SLOWEST_EVERY_US);
+        let mut covered = super::EVERY_US.saturating_add(gap(newest, now_us));
+        for (before, after) in self.samples.iter().zip(self.samples.iter().skip(1)) {
+            covered = covered.saturating_add(gap(before.at_us, after.at_us));
+        }
         let window_s = (covered.min(WINDOW_US) / 1_000_000) as u32;
         let window_s = window_s.min(HumanPosture::LONGEST_WINDOW_S);
         let bad: Vec<&Sample> = self.samples.iter().filter(|sample| sample.bad).collect();
@@ -503,6 +514,30 @@ mod tests {
             (6, 5.0 / 6.0),
             "the first aged out"
         );
+    }
+
+    /// The Reviewer-lead on #9061: a gap with no check (they lean out of
+    /// frame, no body found) counts only a hot board's minute, so a few
+    /// bad checks around it never say the window full.
+    #[test]
+    fn a_gap_with_no_check_does_not_fill_the_window() {
+        let mut window = Window::default();
+        for at in [0, 30, 60, 270] {
+            window.add(at * S, &neck());
+        }
+        let said = window.summary(270 * S).unwrap();
+        assert_eq!((said.window_s, said.bad_share), (150, 1.0), "four checks");
+        let mut two = Window::default();
+        two.add(0, &neck());
+        two.add(90 * S, &neck());
+        assert_eq!(two.summary(90 * S).unwrap().window_s, 90, "two checks");
+        // Checks go on 30 s apart: the window fills once the gap has aged
+        // out and ten checks are in it.
+        for index in 1..=10u64 {
+            window.add((270 + index * 30) * S, &neck());
+        }
+        let full = window.summary(570 * S).unwrap();
+        assert_eq!((window.len(), full.window_s), (MOST_SAMPLES, 300));
     }
 
     #[test]

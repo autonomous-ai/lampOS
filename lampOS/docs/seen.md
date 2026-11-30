@@ -792,9 +792,15 @@ either's). One frame and one blink can serve both.
     toward a bad sample, as in V1, but is never the region: the server
     fixes it at 1;
   - `window_s` is the time the window's checks stand for, each its 30 s:
-    the oldest sample's age and 30 s, at most 300 s. Two checks 30 s
-    apart say 60, the window not yet full; ten say 300, the window full.
-    A window not yet full is said with its real length;
+    the first sample's 30 s, then each gap to the next sample and the
+    time since the newest, each gap at most 60 s (`window::SLOWEST_EVERY_US`,
+    a hot board's spacing), all at most 300 s. Two checks 30 s apart say
+    60, the window not yet full; ten say 300, the window full; six a
+    minute apart (a hot board) fill it too. A gap with no check (no body
+    found while they stay) counts only 60 s, so a few bad checks around it
+    never say the window full (the Reviewer-lead on #9061: four checks at
+    0, 30, 60 and 270 s say 150). A window not yet full is said with its
+    real length;
   - a partial answer (`ergo.partial: true`: the hips hidden, the upper body
     scored alone) is bad only when the neck subscore on either side is 3
     or more, and its region can only be neck. The server fixes trunk and

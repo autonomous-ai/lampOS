@@ -399,6 +399,25 @@ def _stop(rules: dict[str, Any], report: Report) -> None:
             report.errors.append("skill.toml: [stop] apart is 1s to 1h")
 
 
+def _shared_cooldown(rules: dict[str, Any], report: Report) -> None:
+    """As lamp-skills holds `shared_cooldown` (the owner, 30 Nov, posture's
+    30 minutes): in a skill with a trigger and no `each` trigger, 1m to 24h
+    (the Reviewer-lead's P3 on #9061)."""
+    if "shared_cooldown" not in rules:
+        return
+    triggers = rules.get("trigger")
+    triggers = [triggers] if isinstance(triggers, dict) else triggers
+    triggers = [t for t in triggers if isinstance(t, dict)] if isinstance(triggers, list) else []
+    if not triggers or any("each" in trigger for trigger in triggers):
+        report.errors.append(
+            "skill.toml: shared_cooldown is one cooldown for a skill's triggers: "
+            "in a skill with a trigger, not an each trigger"
+        )
+    shared = _duration_us(rules["shared_cooldown"])
+    if shared is not None and not 60_000_000 <= shared <= 86_400_000_000:
+        report.errors.append("skill.toml: shared_cooldown is 1m to 24h")
+
+
 _DURATION = re.compile(r"^([0-9]+)(ms|s|m|h)$")
 _PER_UNIT_US = {"ms": 1_000, "s": 1_000_000, "m": 60_000_000, "h": 3_600_000_000}
 
@@ -520,4 +539,5 @@ def check(folder: str | Path, *, shape_required: bool = True) -> Report:
     if isinstance(rules, dict):
         _permissions(rules, report)
         _stop(rules, report)
+        _shared_cooldown(rules, report)
     return report
