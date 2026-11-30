@@ -17,6 +17,12 @@ toward one as far as its yaw reach goes (250 counts) with the face still at
 the head turns. The picture for the model is described under "What the model
 sees" with what has and has not been shown of it.
 
+## Blink experiment (30 November 2026)
+
+The default-off [numeric blink trace and offline gate](blink-check.md) are for
+#8971 evaluation. No presence consumer uses the gate. See the documented
+limits, permissions, missing-coverage rules and unmeasured device latency.
+
 ## What it does and does not do
 
 - One process owns the camera. It opens it through `lamp-camera`'s Linux

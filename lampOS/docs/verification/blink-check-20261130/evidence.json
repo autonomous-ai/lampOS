@@ -1,0 +1,319 @@
+{
+  "schema": "lamp-blink-experiment-evidence/1",
+  "date": "2026-11-30",
+  "issue": "https://github.com/autonomous-ai/lampOS/issues/8971",
+  "frozen_plan": "https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7257907960",
+  "base_commit": "6f3cafdd3a2b662e1d449acbfeeeb52e4951309b",
+  "status": "DRAFT; default-off; zero selected settings; no lamp qualification",
+  "publication": "Aggregate counts, method and hashes only. Media, identifiers and per-frame traces remain local. Private Python evaluation helpers are not shipped.",
+  "creator_source": "https://www.blinkingmatters.com/research",
+  "creator_license_statement": "All data on creator research page under GPLv3; verified before use",
+  "grid": {
+    "open": [
+      0.2,
+      0.3
+    ],
+    "closed": [
+      0.6,
+      0.7
+    ],
+    "consecutive_closed": [
+      1,
+      2
+    ],
+    "n_seconds": [
+      1,
+      2,
+      3,
+      5,
+      10
+    ],
+    "max_capture_gap_us": 100000,
+    "max_closed_to_reopen_us": 500000,
+    "selected_settings": 0
+  },
+  "source_provenance": {
+    "object_cases": 1088,
+    "object_groups": 138,
+    "calibration_cases": 540,
+    "calibration_groups": 68,
+    "regression_cases": 548,
+    "regression_groups": 70,
+    "group_overlap": 0,
+    "old_movement_positive_cases": 401,
+    "old_movement_positive_groups": 71,
+    "object_feature_attempts": 18496,
+    "public_windows": 48,
+    "public_planned_positions": 42219,
+    "public_measured_features": 42020,
+    "public_no_face": 101,
+    "public_unavailable_decode_order_positions": 98,
+    "public_alignment_unknown_windows": 48,
+    "public_alignment_unknown_positions": 42219,
+    "public_source_files": 8,
+    "creator_people": 4,
+    "person_mapping": "unknown; source files can share people",
+    "public_qualified_capture_time_fraction_by_n": null,
+    "public_qualified_conditional_wait_p50_p90_seconds": null
+  },
+  "parity": {
+    "initial_jpeg_check": "FAIL; Pillow vs Zune differs up to0.0692429,2of6 baselines cross frozen thresholds; retained, excluded from scoring",
+    "same_rgb_object_checks": 24,
+    "same_rgb_object_max_eyeBlink_difference": 9.328126907e-06,
+    "same_rgb_object_threshold_flips": 0,
+    "same_rgb_public_checks": 16,
+    "same_rgb_public_max_eyeBlink_difference": 3.5762786865e-06,
+    "same_rgb_public_threshold_flips": 0,
+    "limitation": "spot checks, not full corpus or hardware equivalence"
+  },
+  "host_environment": {
+    "rust": "1.96.0 x86_64-apple-darwin",
+    "python_model": "3.11.13",
+    "numpy": "1.26.4",
+    "opencv": "4.10.0.84",
+    "onnxruntime": "1.18.1",
+    "scalar_adapter": "Python3.15 stdlib + frozen Rust gate/reference",
+    "model_threads": 1,
+    "hardware_timing": "shared Mac host; not ARM or product path"
+  },
+  "scoring": {
+    "object_trials": 8704,
+    "prior_subset_trials": 3208,
+    "public_assumption_trials": 288,
+    "settings_each": 40,
+    "all_denominators_preserved": true,
+    "quantiles": "nearest rank among confirmations; null for zero confirmations; unconditional waits conservatively null unless every planned trial confirms",
+    "public_assumption": "decode-order index equals acquisition index, explicitly unverified, no +49 repair; all public times/fractions are sensitivity calculations only",
+    "queue_model": "one active and newest pending, pending replacement explicitly revokes coverage; ideal zero service, warm measured service, cold first125412us model construction",
+    "excluded_timing": "decode, serialization, file write, future consumer and product scheduling; immediate geometric context is assumed",
+    "cold_reference_us": 125412,
+    "baseline": "same offered features, original Rust quality/current/movement, queue-free capture+detector-stage reference",
+    "entry_times": "unknown",
+    "independence": "dependent variants/windows; no population interval or liveness claim"
+  },
+  "sha256": {
+    "creator_archive": "856cb82f3437f3c0d94633027cb74cf74186920ca5926aeebb630d715eba9295",
+    "detector": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    "mesh": "09d24504cdc51240b6ccd8c457040c7cb61ab3485e0e08696dd44ce52ed8131a",
+    "blendshapes": "68056086da2409d47891e88b7f44d331d60e3d0bc053f5ff0fd51b0915f11ddd",
+    "object_manifest": "ab94ad798ae6ae840d4a0b9b4ce7cf61609e44ccffb4fb52d64ccedd45fd4631",
+    "object_zune_features": "69407575d418866113a5f6974d67f239ab81fba425bda86022d769b46b19dfdd",
+    "public_windows": "5649924e296a89b23e6efbde85fd6643a4d1a54849bab549ee048934f8ad8962",
+    "public_combined_features": "85cd197b10a7e1b5eb82570f01fc61e5e6517b5890410502b649058ab0bc55b0",
+    "public_alignment_audit": "5c5ba29ac81a2027f7c4052f832dfca9c7ea966704e94cf148f8485d07702b87",
+    "scoring_protocol": "8b6929a2820ec1737ae4939a1c27e8188ad2dc14ede9293b13abc0ad121e349a",
+    "public_supplement": "6582a228c3882d04318fd549999742b2c94d92acd3a70fcbdf3867a37bb2798b",
+    "object_replay_results": "a9971240f066b72e6d4f6eb772cf9b2d80ac918f282b0e0f0a33ce658ed5549d",
+    "public_assumed_alignment_replay_results": "f26e823f090d4c59fb49c6ced28363dc6a8c92370f6af9382f8d20b623066c1d",
+    "prior_positive_subset_manifest": "e02774c8d8e0fe363ca90ef55ebc9ae941e2c0a1226d715932206e49f366814b",
+    "adapter": "984cf897ae67d0f9b02692f6fc82f3743c7e7b66d87838ccc9fa6d5b448d69d3",
+    "gzip_adapter": "e07fa4d97fef6f4f84cf9f5e9582de385f3b7e6c18e8a7d0110b760da5d5a0d7",
+    "aggregate": "c52ed37e52d02790734013383acdcac0d47c2c9b87587ab3fcedb2021955707a",
+    "replay_binary": "5d4605cd1a0abbade482b57ac73a39fb896565d5d69d5d918ea7a4d2079460b8",
+    "compact_packer": "8250daa31cb735d5f77afc5f13a5ced4c0453d358c576c68bcd2ef2731f599d7"
+  },
+  "aggregate_files": {
+    "object-results.json": {
+      "sha256": "43224383d18a94c95063b1e0e56e6b9fd9c891dc95670503470ba8811941982c",
+      "bytes": 783363
+    },
+    "public-sensitivity.json": {
+      "sha256": "434e17a09a611c924d2f71ace40f1134544e04ce1db0960c98014da0e67c4812",
+      "bytes": 72677
+    }
+  },
+  "validation": {
+    "affected_tests": {
+      "command": "cargo test --locked --offline --release -p lamp-eyes --all-targets",
+      "exit_code": 0,
+      "suites": 11,
+      "passed": 577,
+      "failed": 0,
+      "ignored": 6
+    },
+    "mac_clippy": {
+      "command": "cargo clippy --locked --offline --release -p lamp-eyes --all-targets -- -D warnings",
+      "exit_code": 0,
+      "source_only_latest_base_pass": true
+    },
+    "format": {
+      "command": "cargo fmt --all --check",
+      "exit_code": 0,
+      "source_only_latest_base_pass": true
+    },
+    "adapter_and_aggregator_unique_tests": 35,
+    "frozen_reference_tests": 17,
+    "switch_census_tests": 2,
+    "workspace_build": {
+      "command": "cargo build --locked --offline --release --workspace",
+      "exit_code": 0,
+      "base_commit": "6f3cafdd3a2b662e1d449acbfeeeb52e4951309b",
+      "elapsed_seconds": 2524.855516588781,
+      "completed_at": "2026-11-30T04:26:29.051366+00:00",
+      "resource_stop": false
+    },
+    "source_only_portability": {
+      "status": "PASS",
+      "base_commit": "6f3cafdd3a2b662e1d449acbfeeeb52e4951309b",
+      "git_inside": false,
+      "target_inside": false,
+      "cache": "separate SSD directory; source-only tree outside parent repository",
+      "commands": [
+        [
+          "fmt",
+          "--all",
+          "--check"
+        ],
+        [
+          "clippy",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "lamp-eyes",
+          "--all-targets",
+          "--",
+          "-D",
+          "warnings"
+        ],
+        [
+          "build",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "lamp-eyes",
+          "--all-targets"
+        ],
+        [
+          "test",
+          "--locked",
+          "--offline",
+          "--release",
+          "-p",
+          "lamp-eyes",
+          "--all-targets"
+        ]
+      ],
+      "exit_codes": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "counts": {
+        "suites": 11,
+        "passed": 577,
+        "failed": 0,
+        "ignored": 6
+      }
+    },
+    "linux_arm64_ci": "See pull request checks for the exact published head; no device validation.",
+    "lamp_checks": "not run; no device access",
+    "reverse_dependents": [],
+    "independent_evidence_audit": "PASS:3440setting-stratum rows, bilingual arithmetic/privacy/qualified-null checks; code/build/CI excluded",
+    "documentation": {
+      "commands": [
+        "npm ci --ignore-scripts --no-audit --no-fund",
+        "npm test",
+        "node check.mjs <checkout>/lampOS"
+      ],
+      "checker": "unchanged .github/scripts/docs-links copied to SSD",
+      "all_exit_codes": 0,
+      "checker_tests": 9,
+      "docs": 202,
+      "local_links": 2316,
+      "broken": 0,
+      "vietnamese": "new local links checked separately; twelve bilingual numeric table rows match"
+    },
+    "frozen_replay_source_matches_final": [
+      "blink.rs",
+      "blink_replay.rs"
+    ],
+    "portable_replay_binary_sha256": "271eaf577a8b03b889e730da7123c1c3020c5ce6fa7091de3d6d616899ea6245",
+    "portable_replay_binary_equals_scoring_binary": false,
+    "portable_replay_equivalence": {
+      "frozen_sources_unchanged": true,
+      "trials": 48,
+      "setting_results": 1920,
+      "outputs_byte_identical": true,
+      "scope": "first48 frozen public sensitivity trials; output equivalence only, source timing remains unqualified",
+      "limitation": "not a new inference run or whole-corpus equivalence claim; final Gate/replay sources also match frozen protocol hashes"
+    },
+    "earlier_base_workspace_build": {
+      "command": "cargo build --locked --offline --release --workspace",
+      "exit_code": 0,
+      "base_commit": "05ee70a8e40384b11c37fa892223c126b9da3247",
+      "elapsed_seconds": 1878.5349417957477
+    },
+    "independent_source_audit": {
+      "status": "PASS",
+      "scope": "Consent/camera revocation, worker bounds, stale generations/timestamps, fixed deadlines, Linux main integration, default-off behavior and offline replay.",
+      "limits": "Source inspection only; no tests or device execution by this reader; not an official TWO READS approval."
+    },
+    "prior_build_attempts": [
+      {
+        "command": "cargo build --locked --offline --release -p lamp-eyes --example blink_features --example blink_replay",
+        "exit_code": 101,
+        "reason": "Cache lock access denied in sandbox; subsequent authorized build passed."
+      },
+      {
+        "command": "cargo build --locked --offline --release --workspace",
+        "exit_code": 101,
+        "reason": "ahash 0.8.14 was absent from the offline cache; fetched in the subsequent online build."
+      },
+      {
+        "command": "cargo build --locked --release --workspace",
+        "exit_code": 90,
+        "reason": "Stopped by the earlier 2 GiB cache-growth guard; subsequent authorized 4 GiB bounded build passed."
+      }
+    ]
+  },
+  "publication_validation": {
+    "setting_rows_round_tripped": 3440,
+    "bilingual_sensitivity_tables": 12,
+    "public_qualified_results_null": true,
+    "source_ids_and_raw_media_absent": true,
+    "local_links_resolve": true
+  },
+  "host_numeric_reducer_timing": {
+    "samples": 50000,
+    "first_ns": 3057,
+    "p50_ns": 56,
+    "p90_ns": 75,
+    "p99_ns": 87,
+    "max_ns": 22385,
+    "delayed_ready_750ms_p50_ns": 56,
+    "delayed_ready_750ms_p90_ns": 76,
+    "boundary": "pure numeric update only on shared Mac; no I/O/inference or ARM claim"
+  },
+  "cadence_fixture": {
+    "duration_us": 10000000,
+    "capture_spacing_us": 32000,
+    "offered_frames": 313,
+    "requested_fps": [
+      15,
+      30
+    ],
+    "before_accepted": [
+      105,
+      157
+    ],
+    "after_accepted": [
+      150,
+      300
+    ],
+    "boundary": "deterministic input-offer schedule before inference/drop losses, timestamp-only correction before gate outcomes"
+  },
+  "implementation_sha256": {
+    "crates/eyes/Cargo.toml": "e553ee460ef4a651f65c1cc843b38f0757084ddd4827b9ad592cf9023690f7f9",
+    "crates/eyes/src/latest.rs": "e3fa09fb270287f770df7b79c25a0127298d1752b0af6717d701cee3982b80bc",
+    "crates/eyes/src/lib.rs": "5bb6db02175c45bfb11d92d165245a309be7d0232dac66f95c1661d242cbb90b",
+    "crates/eyes/src/main.rs": "170782e46ea30b47bfd25d3bcc0612b410e872d2e42283baac74ee4823ddaabc",
+    "crates/eyes/src/permit.rs": "65254952f7bc20c751aec0c8ee3d3925ef903ed88d8fdc9020cbb0e96bd61e0a",
+    "crates/eyes/src/blink.rs": "39a61094a1972fe57b646f4002151086db23fdde73997cedc3f41b837b2351b8",
+    "crates/eyes/src/blink_trace.rs": "c19946bad869fdcbf752549d9cb1a1434985d9e726b690328f2daac2894df72a",
+    "crates/eyes/examples/blink_features.rs": "b05089207458980b87a78173dfac419cc757be952b7356b6793a76e4e6ec2f11",
+    "crates/eyes/examples/blink_replay.rs": "70cb8ecc5d37b278f4054103e6ad8dae142f5131988b20e4cd01ea87912812ed"
+  }
+}

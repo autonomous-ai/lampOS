@@ -169,6 +169,18 @@ impl Permit {
             .then(|| self.hold.load(Ordering::Relaxed))
     }
 
+    /// A read-only view for an inference worker. It observes the listener's
+    /// current hold directly, including a close received during inference.
+    pub fn observer(&self) -> impl Fn() -> Option<u64> + Send + 'static {
+        let at = Arc::clone(&self.at);
+        let hold = Arc::clone(&self.hold);
+        move || {
+            let at = at.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            at.is_some_and(|at| at.elapsed() < STALE)
+                .then(|| hold.load(Ordering::Relaxed))
+        }
+    }
+
     /// A camera that has just opened, kept only if the permission still
     /// holds: an open can take longer than a permission lasts, and one taken
     /// back meanwhile closes the camera before any frame is read.
@@ -199,6 +211,31 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         (permit, voice)
+    }
+
+    #[test]
+    fn an_observer_sees_revocation_expiry_and_a_new_hold_directly() {
+        let permit = Permit::default();
+        let observe = permit.observer();
+        assert_eq!(observe(), None);
+        {
+            let mut at = permit.at.lock().unwrap();
+            permit.hold.store(1, Ordering::Relaxed);
+            *at = Some(Instant::now());
+        }
+        assert_eq!(observe(), Some(1));
+        *permit.at.lock().unwrap() = None;
+        assert_eq!(observe(), None);
+        {
+            let mut at = permit.at.lock().unwrap();
+            permit.hold.store(2, Ordering::Relaxed);
+            *at = Some(Instant::now());
+        }
+        assert_eq!(observe(), Some(2));
+        *permit.at.lock().unwrap() = Instant::now().checked_sub(STALE);
+        assert_eq!(observe(), None);
+        drop(permit);
+        assert_eq!(observe(), None, "observer owns only shared state");
     }
 
     /// A photo yes waits within one hold (#2856): a renewal keeps it; a

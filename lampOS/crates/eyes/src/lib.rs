@@ -26,6 +26,8 @@ pub mod activity;
 pub mod answered;
 pub mod away;
 pub mod blendshapes;
+pub mod blink;
+pub mod blink_trace;
 pub mod bus_out;
 pub mod camera_helper;
 pub mod change;

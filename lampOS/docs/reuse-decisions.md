@@ -1,5 +1,17 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Blink experiment reuses the pinned eye models (2026-11-30, #8971)
+
+The V1 tracking path has no observed-blink confirmation to port; its display
+blinks are actuator animation, not input evidence. Reuse lampOS YuNet decode,
+native-frame mesh crop, pinned Face Mesh V2 and Blendshape V2 score ordering.
+Reuse the bounded newest-item worker and the camera permit listener. Add a
+pure numeric transition reducer and an explicitly opted-in numeric trace.
+Do not reuse expression sampling every 2 s for a 100 ms continuity rule.
+No new model, training, live presence consumer or identity claim is added.
+See [blink experiment](blink-check.md) for source units, work bounds and the
+required device timing/consented sequence checks.
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before

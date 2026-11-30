@@ -28,6 +28,15 @@ pub struct Latest<T> {
 }
 
 impl<T> Latest<T> {
+    /// Discard the pending item at a privacy/camera boundary. Work already
+    /// taken must separately recheck its grant before publishing a result.
+    pub fn clear(&self) {
+        let (slot, _) = &*self.shared;
+        slot.lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .item = None;
+    }
+
     /// Put `item` in the slot. True if an item the worker had not taken yet
     /// was dropped for it.
     pub fn offer(&self, item: T) -> bool {
@@ -104,8 +113,32 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
-    /// A slow reader never slows the one offering, and only the newest item
-    /// offered while it is busy is read: the ones between are dropped.
+    /// Revocation releases the queued value while the active reader is busy.
+    #[test]
+    fn clearing_discards_pending_work_without_waiting_for_active_work() {
+        let (began, started) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let (latest, results) = worker("clear-test", move |item: u32| {
+            began.send(item).unwrap();
+            if item == 1 {
+                resume.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+            item
+        })
+        .unwrap();
+        latest.offer(1);
+        assert_eq!(started.recv_timeout(Duration::from_secs(5)), Ok(1));
+        latest.offer(2);
+        latest.clear();
+        assert!(!latest.offer(3), "the revoked pending item was released");
+        release.send(()).unwrap();
+        assert_eq!(results.recv_timeout(Duration::from_secs(5)), Ok(1));
+        assert_eq!(results.recv_timeout(Duration::from_secs(5)), Ok(3));
+        assert_eq!(started.recv_timeout(Duration::from_secs(5)), Ok(3));
+        drop(latest);
+        assert!(results.recv_timeout(Duration::from_secs(5)).is_err());
+    }
+
     #[test]
     fn a_busy_worker_never_holds_up_the_offer_and_reads_only_the_newest() {
         let (began, started) = mpsc::channel();

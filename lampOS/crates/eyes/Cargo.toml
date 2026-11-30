@@ -24,6 +24,11 @@ path = "src/bin/seems_measure.rs"
 name = "glance_replay"
 test = true
 
+# Offline blink protocol replay; no live consumer or chosen parameters.
+[[example]]
+name = "blink_replay"
+test = true
+
 [dependencies]
 lamp-ipc = { path = "../ipc" }
 serde.workspace = true
