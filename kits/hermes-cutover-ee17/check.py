@@ -15,6 +15,8 @@ ONESHOT, KEEPER = "lamp-update-harness.service", "lamp-update.service"
 S_STOP = f"{GW} stopped for the swap: /var/lib/lampos-hermes is replaced by Hermes "
 S_VERIFY = "Hermes 0.22.2 staged in /var/lib/lampos-hermes.new and verified: "
 S_SWAP = "/var/lib/lampos-hermes swapped for the Hermes staged in /var/lib/lampos-hermes.new"
+S_MERGED = "Hermes's settings merged by lamp-tasks in "
+S_NOT_MERGED = "Hermes's settings not merged by lamp-tasks in "
 GAP_MOST_S = 30
 S_INSTALLED = " installed for lampos at /var/lib/lampos-hermes/.local/bin/hermes; "
 S_FAILED = "Hermes is not installed: "
@@ -97,19 +99,23 @@ cut_stop = gw_stopped[-1] if gw_stopped else None
 after_stop = [(k, e) for k, e in gw if cut_stop and e["ts"] > cut_stop["ts"]]
 started_after = [e for k, e in after_stop if k == "started"]
 start_line = first(said(S_STARTED, ONESHOT))
+merge = first(said(S_MERGED, ONESHOT) + said(S_NOT_MERGED, ONESHOT))
+starting_after = [e for k, e in after_stop if k == "starting"]
 
 print(f"LINE begin   {hms(began)} {began['msg'][:110] if began else '(no round line)'}")
 print(f"LINE verify  {hms(verify)} {verify['msg'][:110] if verify else '(no staged-and-verified line)'}")
 print(f"LINE stopped {hms(cut_stop)} systemd stopped {GW}")
 print(f"LINE swap-1  {hms(stop)} {stop['msg'][:110] if stop else '(no stopped-for-the-swap line)'}")
 print(f"LINE swap-2  {hms(swap)} {swap['msg'][:110] if swap else '(no swapped line)'}")
+print(f"LINE merge   {hms(merge)} {merge['msg'][:110] if merge else '(no lamp-tasks merge line)'}")
 print(f"LINE started {hms(first(started_after))} systemd started {GW}")
 print(f"LINE swap-3  {hms(start_line)} {start_line['msg'][:110] if start_line else '(no started-after-the-swap line)'}")
 print(f"LINE end     {hms(end)} {end['msg'][:110] if end else '(no installed/failed line)'}")
 
-# (1) staged and verified while the gateway served, then stopped, swapped and started. The code (steps, then
-# cutover.rs Cut::stop, swap_in, Cut::resume) says the verify line, then stops: systemd's Stopped comes after the
-# verify line and before the stop line (said once `systemctl stop` returned), then the swap line, then the start.
+# (1) staged and verified while the gateway served, then stopped, swapped, lamp-tasks' merge waited for, and started.
+# The code (steps, then cutover.rs Cut::stop, swap_in, await_merge, Cut::resume) says the verify line, then stops:
+# systemd's Stopped comes after the verify line and before the stop line (said once `systemctl stop` returned), then
+# the swap line, then the merge line, then the start.
 why = []
 if not verify:
     why.append("no 'staged ... and verified' line")
@@ -135,6 +141,14 @@ if not started_after:
     why.append("no systemd start of the gateway after the stop")
 elif swap and started_after[0]["ts"] < swap["ts"]:
     why.append("the gateway started again before the swap")
+# lamp-tasks restarted and its merge in the new config before the gateway's start (the gateway reads its config.yaml
+# at its start): the merged line, said before `systemctl start`.
+if not merge:
+    why.append("no lamp-tasks merge line (lamp-tasks not running?)")
+elif S_NOT_MERGED in merge["msg"]:
+    why.append("the gateway started without lamp-tasks' merge (" + merge["msg"][:80] + ")")
+elif starting_after and starting_after[-1]["ts"] < merge["ts"]:
+    why.append("the gateway's start came before lamp-tasks' merge line")
 if not start_line:
     left = first(said(S_LEFT, ONESHOT) + said(S_NOT_STARTED, ONESHOT))
     why.append("no 'started after the swap' line" + (f" ({left['msg'][:90]})" if left else ""))

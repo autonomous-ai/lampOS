@@ -100,6 +100,7 @@ except Exception: print("unread")' "$R/run/lampos-tasks/app.sock")"
 echo "PRE gw $(st lamp-hermes-gateway.service)"
 echo "PRE oc $(st lamp-openclaw-gateway.service)"
 echo "PRE oneshot $(st lamp-update-harness.service)"
+echo "PRE tasks $(st lamp-tasks.service)"
 pid=$(systemctl show -p MainPID --value -- lamp-update.service 2>/dev/null)
 for b in "$R/opt/lampOS/update/current/lamp-update" "$R/proc/${pid:-0}/exe"; do
   n=$(grep -c -a -F ' and verified: ' "$b" 2>/dev/null); echo "PRE bin ${n:-0} $b"; done
@@ -169,6 +170,7 @@ $PRE_BODY" > "$f" 2>&1; sed 's/^/  /' "$f"
   v=$(val "PRE default" "$f"); [ "$v" = hermes ] || why="$why the default agent is '${v:-unread}', not hermes;"
   v=$(val "PRE gw" "$f"); [ "$v" = active ] || why="$why lamp-hermes-gateway is '$v', not active;"
   v=$(val "PRE oc" "$f"); case "$v" in inactive|failed) ;; *) why="$why lamp-openclaw-gateway is '$v', not inactive;";; esac
+  v=$(val "PRE tasks" "$f"); [ "$v" = active ] || why="$why lamp-tasks is '$v', not active (no merge to wait for);"
   v=$(val "PRE oneshot" "$f"); case "$v" in inactive|failed) ;; *) why="$why lamp-update-harness is '$v' (a one-shot under way);";; esac
   grep '^PRE bin ' "$f" | awk '$3 < 1 {exit 1}' || why="$why a lamp-update without the staged cutover's text (\"and verified\");"
   [ "$(grep -c '^PRE bin ' "$f")" = 2 ] || why="$why the binaries unread;"
