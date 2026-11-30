@@ -287,8 +287,9 @@ static COLD_ANSWERS: AtomicBool = AtomicBool::new(false);
 /// launch.
 static COLD_LOOK_UNTIL_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// One look's bound: the port, then a read of at most [`READ_WITHIN`].
-const SERVING_LOOK_WITHIN: Duration = Duration::from_secs(25);
+/// One look's bound: the port, then a read of at most
+/// [`SERVING_READ_WITHIN`], so a held look holds one whole read.
+const SERVING_LOOK_WITHIN: Duration = Duration::from_secs(50);
 
 /// Puts `look` in place of [`Serving::lamp`]'s read for held launches: for
 /// tests only.
@@ -488,6 +489,11 @@ pub const ALLOWLIST_ADD: [&str; 8] = [
 /// One approvals read's bound: OpenClaw's CLI is Node, slow to start on a
 /// lamp; past it the read is killed and counts as not served yet.
 const READ_WITHIN: Duration = Duration::from_secs(20);
+/// The bound of [`Serving`]'s approvals read, the one a held launch and a
+/// skill's run wait on: the Node CLI took about 18.4 s per read on
+/// lamp-ee17 (30 Nov), so at [`READ_WITHIN`] two reads in a row were
+/// killed at 20 s and a held launch waited 67 s for the third.
+pub const SERVING_READ_WITHIN: Duration = Duration::from_secs(45);
 /// One allow-list add's bound (#7280): a just-restarted Gateway answered
 /// lamp-c0a4's approvals RPCs in up to 12 s each (16 Nov) and an add ran
 /// past 20 s, so the add has its own, longer bound. The add is a Node CLI
@@ -589,12 +595,8 @@ impl Serving {
         Self::new(
             Box::new(Loopback),
             Box::new(
-                ApprovalsRead::new(
-                    APPROVALS_READ.map(str::to_owned).to_vec(),
-                    READ_WITHIN,
-                    READ_EVERY,
-                )
-                .sharing(READS.get_or_init(Default::default).clone()),
+                serving_read(APPROVALS_READ.map(str::to_owned).to_vec())
+                    .sharing(READS.get_or_init(Default::default).clone()),
             ),
         )
         .with_listener(
@@ -659,9 +661,15 @@ impl Serving {
     }
 }
 
+/// [`Serving`]'s approvals read of `argv`: bounded at
+/// [`SERVING_READ_WITHIN`], spaced from [`READ_EVERY`].
+fn serving_read(argv: Vec<String>) -> ApprovalsRead {
+    ApprovalsRead::new(argv, SERVING_READ_WITHIN, READ_EVERY)
+}
+
 impl Probe for Serving {
     fn ready(&mut self) -> bool {
-        self.ready_until(Instant::now() + READ_WITHIN, &|| false)
+        self.ready_until(Instant::now() + SERVING_READ_WITHIN, &|| false)
     }
 
     fn ready_until(&mut self, until: Instant, cancelled: &dyn Fn() -> bool) -> bool {
@@ -3177,6 +3185,29 @@ mod tests {
         );
         // Failing, it is tried twice per begin; looks during it begin none.
         assert_eq!(add.runs(), 2, "an add begun while one was in flight");
+    }
+
+    /// lamp-ee17, 30 Nov: the Node CLI took about 18.4 s per read, and at
+    /// a 20 s bound two reads in a row were killed ("not served in
+    /// 20037 ms (killed at its 20 s bound)") before the third served, 67 s
+    /// in all. A held launch's look holds one read past both the old read
+    /// bound (20 s) and the old look bound (25 s): served on its first try.
+    #[test]
+    fn a_held_looks_read_past_twenty_five_seconds_serves_on_its_first_try() {
+        let dir = tempfile::tempdir().unwrap();
+        let runs = dir.path().join("runs");
+        let read = serving_read(vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            format!("echo run >> {}; sleep 26", runs.display()),
+        ]);
+        let port = Fake {
+            ready_from: Some(1),
+            ..Fake::default()
+        };
+        let mut look = serving_look(Serving::new(Box::new(port), Box::new(read)));
+        assert!(look(), "a 26 s read did not serve the held look");
+        assert_eq!(lines(&runs), 1, "not served on its first try");
     }
 
     /// The add is lamp-update's own `exec_allowlist_args` add, word for
