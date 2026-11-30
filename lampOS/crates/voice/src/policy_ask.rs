@@ -15,15 +15,19 @@
 //!
 //! The voice never waits for the policy and its verdict stands, whatever
 //! the policy chose and whenever it came: nothing the person hears changes
-//! and no line is slower. What the journal gives is how often the two
-//! agree, which the policy has to show before it decides answers itself.
-//! Requests and choices only: no words, no face.
+//! and no line is slower. A verdict is handed to the observer's thread
+//! through a small queue ([`HANDOFF`]) with no lock taken; with the
+//! observer behind and the queue full, it is dropped and counted, never
+//! waited on. What the journal gives is how often the two agree, which the
+//! policy has to show before it decides answers itself. Requests and
+//! choices only: no words, no face.
 use crate::attention::Verdict;
 use lamp_msgs::Decision;
 use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -44,9 +48,14 @@ pub const FORGET_AFTER: Duration = Duration::from_secs(30);
 /// At most this many verdicts, and as many decisions, wait for the other.
 pub const MOST_WAITING: usize = 32;
 
-/// How long the reader waits on `policy/decisions` before it looks for
-/// verdicts that waited too long, and for its stop.
-const LOOK_EVERY: Duration = Duration::from_millis(500);
+/// How long the observer waits on `policy/decisions` before it takes the
+/// verdicts handed to it, looks for those that waited too long, and for
+/// its stop.
+const LOOK_EVERY: Duration = Duration::from_millis(100);
+
+/// At most this many verdicts wait in the handoff for the observer; past
+/// them a verdict is dropped and counted, never waited on.
+pub const HANDOFF: usize = 16;
 
 /// Whether the switch is on in this process's environment.
 pub fn on_from_environment() -> bool {
@@ -175,25 +184,35 @@ fn said(verdict: Verdict) -> String {
     }
 }
 
-/// The voice's side: the book, and the thread that reads the policy's
-/// decisions into it. Dropped, the thread ends within [`LOOK_EVERY`].
+/// The voice's side: a small queue its verdicts are handed to, never
+/// waited on, and the observer's thread, which alone reads the policy's
+/// decisions, puts the two side by side and says them. Dropped, the thread
+/// ends within [`LOOK_EVERY`].
 pub struct PolicyAsk {
+    verdicts: SyncSender<(u64, Verdict, Instant)>,
+    /// The observer's book: only its thread and a test lock it, never a
+    /// verdict's handoff.
     book: Arc<Mutex<Book>>,
+    dropped: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
 }
 
 impl PolicyAsk {
     /// The policy's decisions read from `policy/decisions` on the bus at
-    /// `root`, on a thread of their own.
+    /// `root`, on the observer's own thread.
     pub fn on(root: &Path) -> io::Result<Self> {
         let bus = lamp_bus::Bus::new(root)?;
         let mut decisions = bus.subscribe_typed(Decision::TOPIC, LISTENER, Decision::TYPE)?;
+        let (verdicts, handed) = sync_channel(HANDOFF);
         let book = Arc::new(Mutex::new(Book::default()));
+        let dropped = Arc::new(AtomicU64::new(0));
         let stop = Arc::new(AtomicBool::new(false));
-        let (reading, stopping) = (Arc::clone(&book), Arc::clone(&stop));
+        let (reading, dropping, stopping) =
+            (Arc::clone(&book), Arc::clone(&dropped), Arc::clone(&stop));
         std::thread::Builder::new()
             .name("voice-policy-ask".into())
             .spawn(move || {
+                let mut dropped_told = 0;
                 while !stopping.load(Ordering::Acquire) {
                     let decision = match decisions.recv(LOOK_EVERY) {
                         Ok(message) => message.and_then(|message| message.parse::<Decision>().ok()),
@@ -206,28 +225,50 @@ impl PolicyAsk {
                     let Ok(mut book) = reading.lock() else {
                         break;
                     };
-                    let mut told = book.expire(now);
+                    let mut told = Vec::new();
+                    while let Ok((request, verdict, judged)) = handed.try_recv() {
+                        told.extend(book.voice(request, verdict, judged));
+                    }
                     told.extend(decision.and_then(|decision| book.policy(decision, now)));
+                    told.extend(book.expire(now));
                     drop(book);
+                    let dropped = dropping.load(Ordering::Relaxed);
+                    if dropped > dropped_told {
+                        told.push(format!(
+                            "lamp-voice second: {dropped} verdicts in all were not put beside the policy's: the observer was behind ({ENVIRONMENT})"
+                        ));
+                        dropped_told = dropped;
+                    }
                     for line in told {
                         eprintln!("{line}");
                     }
                 }
             })?;
-        Ok(Self { book, stop })
+        Ok(Self {
+            verdicts,
+            book,
+            dropped,
+            stop,
+        })
     }
 
-    /// The voice's verdict on `request`, now. Never waits: the line is said
-    /// at once when the policy's decision came already, else when it comes.
+    /// The voice's verdict on `request`, now, handed to the observer.
+    /// Never waits and takes no lock: with the queue full the verdict is
+    /// counted as dropped ([`Self::dropped`]) and the line goes on as it
+    /// would.
     pub fn voice(&self, request: u64, verdict: Verdict) {
-        let told = self
-            .book
-            .lock()
-            .ok()
-            .and_then(|mut book| book.voice(request, verdict, Instant::now()));
-        if let Some(line) = told {
-            eprintln!("{line}");
+        if self
+            .verdicts
+            .try_send((request, verdict, Instant::now()))
+            .is_err()
+        {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// How many verdicts were not handed over: the observer was behind.
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
     }
 
     /// How many lines were put side by side, and on how many the two agree.
@@ -401,6 +442,48 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(ask.counts(), (1, 1));
+        drop(ask);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The observer holding its book (stuck, or slow): each verdict is
+    /// still handed over at once, with no lock taken; past the handoff's
+    /// room it is dropped and counted, and the line goes on. Let go, the
+    /// observer takes what waited (Reviewer-four's P2 on #9164).
+    #[test]
+    fn a_verdict_never_waits_on_the_observer() {
+        let root = PathBuf::from(format!("/tmp/pa-stuck-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let ask = PolicyAsk::on(&root).unwrap();
+        let held = ask.book.lock().unwrap();
+        let more = 10;
+        // A wait on the held book would never end: any bound shows there is
+        // none, and these leave room for a loaded test machine.
+        let began = Instant::now();
+        for request in 0..(HANDOFF + more) as u64 {
+            let one = Instant::now();
+            ask.voice(request, Verdict::Hold("held"));
+            assert!(
+                one.elapsed() < Duration::from_millis(50),
+                "{:?}",
+                one.elapsed()
+            );
+        }
+        assert!(
+            began.elapsed() < Duration::from_millis(500),
+            "{:?}",
+            began.elapsed()
+        );
+        assert_eq!(ask.dropped(), more as u64);
+        drop(held);
+        let began = Instant::now();
+        while ask.book.lock().unwrap().voice.len() < HANDOFF
+            && began.elapsed() < Duration::from_secs(5)
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(ask.book.lock().unwrap().voice.len(), HANDOFF);
         drop(ask);
         let _ = std::fs::remove_dir_all(&root);
     }
