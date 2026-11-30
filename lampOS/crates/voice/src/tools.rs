@@ -2476,6 +2476,10 @@ fn run_call_with_scope(
                 crate::remember::forget_unheard(call, unheard)
                     .or_else(|| crate::remember::named_forget(call, said.as_deref(), lease))
             };
+            // The call as the model made it, before the line's words name
+            // it: a held forget their yes ran is marked by these arguments
+            // (`ScopeLease::mark_held_yes`).
+            let as_called = call;
             let call = named.as_ref().unwrap_or(call);
             // With `LAMP_MEMORY_KEEP_HEARD`, a `remember` whose sentence has
             // words the line did not keeps that line instead (#2176).
@@ -2562,7 +2566,7 @@ fn run_call_with_scope(
                         // 30 Nov on #8654: held as called on a line of
                         // theirs, its yes on this one; `mark_held_yes`).
                         let held_ran = crate::second_provider::one_face_forgets_on_yes()
-                            && lease.held_yes_agreed(&model.name, &call.args)
+                            && lease.held_yes_agreed(&as_called.name, &as_called.args)
                             && !lease.sticky_held();
                         if model.name == crate::remember::FORGET
                             && lease.forgets_need_mouth()
