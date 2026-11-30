@@ -60,6 +60,9 @@ pub(crate) struct FakeState {
     log: Vec<String>,
     /// When each reset started.
     reset_starts: Vec<Instant>,
+    /// The gateway's count stays as it was after a reset (a size read
+    /// that lags the reset).
+    size_stays: bool,
 }
 
 #[derive(Clone, Default)]
@@ -217,7 +220,9 @@ impl AgentSession for Fake {
         state.log.push("reset".into());
         state.resets += 1;
         // A fresh conversation: the gateway's count starts again.
-        state.gateway_size = None;
+        if !state.size_stays {
+            state.gateway_size = None;
+        }
         Ok(())
     }
     fn reset_backoff(&mut self) {
@@ -310,6 +315,7 @@ both_engines!(
     a_session_not_full_is_never_rotated_while_idle,
     a_full_session_is_never_rotated_under_a_run_in_flight,
     a_failed_idle_rotation_is_tried_again_at_a_later_idle_look,
+    a_turn_is_rotated_once_though_the_size_still_reads_full,
 );
 
 struct Started {
@@ -2098,4 +2104,24 @@ fn a_failed_idle_rotation_is_tried_again_at_a_later_idle_look(engine: Engine) {
     assert!(gap >= Duration::from_millis(900), "{gap:?}");
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(lamp.fake.state().reset_starts.len(), 2, "no loop after");
+}
+
+/// A rotation's reset answered, but the gateway's size still reads full
+/// (a read that lags the reset): the turn goes after that one reset, never
+/// a second, as before the reset ran off the pump.
+fn a_turn_is_rotated_once_though_the_size_still_reads_full(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().size_stays = true;
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("reset", || lamp.fake.state().resets >= 1);
+    std::thread::sleep(Duration::from_millis(300));
+    let state = lamp.fake.state();
+    assert_eq!(state.resets, 1, "rotated once, not again for the same turn");
+    assert_eq!(state.log, ["reset-start", "reset", "send"]);
 }
