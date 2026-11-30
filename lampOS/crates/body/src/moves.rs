@@ -705,9 +705,6 @@ fn keep(file: Move) -> &'static Clip {
 mod tests {
     use super::*;
 
-    /// Twelve's P1 on #8983: with the switch on and no map (every product lamp until its file ships) an app's far move (a yaw
-    /// sway of 600) is refused at the door and as it is taken, with the reach in the words, as before the switch; with the map
-    /// in place it is let through to the body, which judges it against its hardware and map as it begins.
     /// A refusal's mark is FNV-1a 64 of the datagram's bytes (#8999): the
     /// published vectors, so lamp-control and a kit's own hash agree.
     #[test]
@@ -717,6 +714,9 @@ mod tests {
         assert_eq!(mark(b"foobar"), "85944171f73967e8");
     }
 
+    /// Twelve's P1 on #8983: with the switch on and no map (every product lamp until its file ships) an app's far move (a yaw
+    /// sway of 600) is refused at the door and as it is taken, with the reach in the words, as before the switch; with the map
+    /// in place it is let through to the body, which judges it against its hardware and map as it begins.
     #[test]
     fn with_the_switch_and_no_map_a_far_move_is_refused_at_the_door_and_as_it_is_taken() {
         let mut frames = vec![[0i16; 5]];
