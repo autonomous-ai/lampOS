@@ -904,7 +904,11 @@ legacy call lesson; its existing cooldown still applies to new prompts.
 
 On an already configured lamp (`/var/lib/lampos-setup/done` present), a face,
 old progress or a service restart cannot start this walk. A person must ask to
-start or redo setup and confirm the current request. A bounded startup worker
+start or redo setup and confirm the current request. The complete phrase
+"Hey Lamp, redo the setup" uses that same proved-input path: it asks for
+confirmation, and only a fresh "yes" bound to that request posts the start.
+Negated or embedded mentions of the phrase do not arm confirmation.
+A bounded startup worker
 checks the fixed marker path; only an authoritative absence permits automatic
 first-run setup. Pending, unreadable or otherwise unknown marker state stays
 quiet. The interaction loop only polls the result. Each voice cycle publishes

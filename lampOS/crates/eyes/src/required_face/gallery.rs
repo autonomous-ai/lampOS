@@ -164,9 +164,10 @@ pub struct GalleryV2 {
     scored_at_unix_s: Option<u64>,
     legacy_extra: Map<String, Value>,
     people: Vec<PersonV2>,
-    /// IDs only: suppress re-import without retaining names or biometric data.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    forgotten_imports: Vec<PersonId>,
+    /// Aggregate only: missing imported rows are intentional erasures, never
+    /// restored from the pinned source. No forgotten identity is retained.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    forgotten_import_count: usize,
     pending: Option<Reservation>,
     receipts: Vec<RetainedReceipt>,
 }
@@ -226,6 +227,9 @@ fn bank_of(person: &PersonV2) -> Result<Digest, Error> {
 fn sha(bytes: &[u8]) -> Digest {
     Sha256::digest(bytes).into()
 }
+fn is_zero(count: &usize) -> bool {
+    *count == 0
+}
 fn request_digest(request: &Request) -> Result<Digest, Error> {
     wire::encode_request(request)
         .map(|bytes| sha(&bytes))
@@ -274,7 +278,7 @@ impl GalleryV2 {
             scored_at_unix_s: None,
             legacy_extra: Map::new(),
             people: Vec::new(),
-            forgotten_imports: Vec::new(),
+            forgotten_import_count: 0,
             pending: None,
             receipts: Vec::new(),
         };
@@ -397,7 +401,7 @@ impl GalleryV2 {
         }
         if self.people.len() > MAX_PEOPLE
             || self.receipts.len() > MAX_RECEIPTS
-            || self.forgotten_imports.len() > MAX_PEOPLE
+            || self.forgotten_import_count > MAX_PEOPLE
         {
             return Err(Error::Full);
         }
@@ -405,21 +409,9 @@ impl GalleryV2 {
             return Err(Error::Invalid);
         }
         if self.source_v1 == LegacySource::Missing
-            && (self.people.iter().any(|p| p.imported_from_v1)
-                || !self.forgotten_imports.is_empty())
+            && (self.people.iter().any(|p| p.imported_from_v1) || self.forgotten_import_count != 0)
         {
             return Err(Error::Invalid);
-        }
-        for (i, forgotten) in self.forgotten_imports.iter().enumerate() {
-            if self.forgotten_imports[..i].contains(forgotten)
-                || self.people.iter().any(|p| &p.id == forgotten)
-                || self
-                    .pending
-                    .as_ref()
-                    .is_some_and(|p| &p.person == forgotten)
-            {
-                return Err(Error::Invalid);
-            }
         }
         for (i, person) in self.people.iter().enumerate() {
             if !(1..=MAX_ANCHORS).contains(&person.anchors.len())
@@ -551,6 +543,54 @@ impl GalleryV2 {
             if first != usize::from(!person.imported_from_v1) {
                 return Err(Error::InvalidProof);
             }
+        }
+        Ok(())
+    }
+    /// Validate the surviving subset against the complete pinned source. All
+    /// original IDs stay unavailable to new identities, including erased IDs;
+    /// neither their identities nor their descriptors are copied into state.
+    fn validate_imports(&self, imported: &Self) -> Result<(), Error> {
+        if self.source_v1 != imported.source_v1 {
+            return Err(Error::LegacyChanged);
+        }
+        if imported.legacy_extra != self.legacy_extra
+            || imported.scored_at_unix_s != self.scored_at_unix_s
+            || self
+                .people
+                .iter()
+                .filter(|p| p.imported_from_v1)
+                .count()
+                .checked_add(self.forgotten_import_count)
+                != Some(imported.people.len())
+        {
+            return Err(Error::Invalid);
+        }
+        for kept in &self.people {
+            let original = imported.people.iter().find(|p| p.id == kept.id);
+            if kept.imported_from_v1 {
+                let original = original.ok_or(Error::Invalid)?;
+                if kept.display_name != original.display_name
+                    || kept.added_unix_s != original.added_unix_s
+                    || kept.aliases != original.aliases
+                    || kept.familiar != original.familiar
+                    || kept.tell_visits != original.tell_visits
+                    || kept.legacy_extra != original.legacy_extra
+                    || kept.anchors != original.anchors
+                {
+                    return Err(Error::Invalid);
+                }
+            } else if original.is_some() {
+                return Err(Error::Identity);
+            }
+        }
+        if self.pending.as_ref().is_some_and(|p| {
+            p.new_person
+                && imported
+                    .people
+                    .iter()
+                    .any(|original| original.id == p.person)
+        }) {
+            return Err(Error::Identity);
         }
         Ok(())
     }
@@ -704,9 +744,7 @@ impl GalleryV2 {
                     out
                 });
                 let person = PersonId::new(&id).map_err(|_| Error::Identity)?;
-                if self.people.iter().any(|p| p.id == person)
-                    || self.forgotten_imports.contains(&person)
-                {
+                if self.people.iter().any(|p| p.id == person) {
                     return Err(Error::Identity);
                 }
                 (person, display_name.clone(), 0, true, None)
@@ -923,9 +961,10 @@ impl GalleryV2 {
     }
 
     /// Remove this sidecar's anchors, spares, receipts and reservation with a
-    /// generation/revision advance. An imported ID leaves only a tombstone so
-    /// restart cannot re-import it. Its read-only canonical v1 file and external
-    /// backups are not erased here. Store cleans scoped crash copies.
+    /// generation/revision advance. Imported erasure increments only an
+    /// aggregate count, checked against the pinned source's surviving subset.
+    /// Its read-only canonical v1 file and external backups are not erased
+    /// here. Store cleans scoped crash copies.
     pub fn prepare_forget_v2(&self, person: &PersonId) -> Result<Prepared, Error> {
         let mut next = self
             .prepare_advance(self.owner, AuthorityCause::Forget)?
@@ -935,7 +974,10 @@ impl GalleryV2 {
             .iter()
             .any(|p| &p.id == person && p.imported_from_v1)
         {
-            next.forgotten_imports.push(person.clone());
+            next.forgotten_import_count = next
+                .forgotten_import_count
+                .checked_add(1)
+                .ok_or(Error::Exhausted)?;
         }
         next.people.retain(|p| &p.id != person);
         next.receipts.retain(|r| &r.person != person);
@@ -1005,59 +1047,15 @@ impl Store {
     pub fn is_ready(&self) -> bool {
         self.ready
     }
-    fn legacy_current(&self) -> Result<(), Error> {
+    fn legacy_current(&self) -> Result<GalleryV2, Error> {
         let (source, bytes) = legacy_snapshot(&self.legacy)?;
         if source != self.gallery.source_v1 {
             return Err(Error::LegacyChanged);
         }
         let imported =
             GalleryV2::import(bytes.as_deref(), self.gallery.authority, self.gallery.owner)?;
-        if imported.legacy_extra != self.gallery.legacy_extra
-            || imported.scored_at_unix_s != self.gallery.scored_at_unix_s
-        {
-            return Err(Error::Invalid);
-        }
-        // Provenance is checked against the pinned source, not trusted merely
-        // because a mutable sidecar says an identity is safe to erase.
-        for original in &imported.people {
-            if self.gallery.forgotten_imports.contains(&original.id) {
-                continue;
-            }
-            let kept = self
-                .gallery
-                .people
-                .iter()
-                .find(|p| p.id == original.id)
-                .ok_or(Error::Invalid)?;
-            if !kept.imported_from_v1
-                || kept.display_name != original.display_name
-                || kept.added_unix_s != original.added_unix_s
-                || kept.aliases != original.aliases
-                || kept.familiar != original.familiar
-                || kept.tell_visits != original.tell_visits
-                || kept.legacy_extra != original.legacy_extra
-                || kept.anchors != original.anchors
-            {
-                return Err(Error::Invalid);
-            }
-        }
-        if self
-            .gallery
-            .people
-            .iter()
-            .any(|p| p.imported_from_v1 && !imported.people.iter().any(|old| old.id == p.id))
-        {
-            return Err(Error::Invalid);
-        }
-        if self
-            .gallery
-            .forgotten_imports
-            .iter()
-            .any(|id| !imported.people.iter().any(|original| &original.id == id))
-        {
-            return Err(Error::Invalid);
-        }
-        Ok(())
+        self.gallery.validate_imports(&imported)?;
+        Ok(imported)
     }
     fn current_sidecar(&self) -> Result<(), Error> {
         let actual = private_store::load(&self.sidecar, MAX_BYTES).map_err(|_| Error::Read)?;
@@ -1144,7 +1142,8 @@ impl Store {
             return Err(Error::Conflict);
         }
         prepared.next.check_authority(current)?;
-        self.legacy_current()?;
+        let imported = self.legacy_current()?;
+        prepared.next.validate_imports(&imported)?;
         let bytes = prepared.next.encode()?;
         let digest = sha(&bytes);
         let before = self.expected;
@@ -2098,7 +2097,7 @@ mod tests {
         assert_eq!(fs::read(path).unwrap(), b"{}");
     }
     #[test]
-    fn imported_forget_erases_sidecar_state_and_restart_keeps_only_the_tombstone() {
+    fn imported_forget_erases_sidecar_state_and_restart_keeps_only_the_count() {
         for phase in 0..4 {
             let f = Fixture::new();
             let bytes = legacy();
@@ -2144,17 +2143,22 @@ mod tests {
             assert_eq!(s.gallery.people, vec![other.clone()]);
             assert!(s.gallery.receipts.is_empty());
             assert!(s.gallery.pending.is_none());
-            assert_eq!(s.gallery.forgotten_imports, vec![id.clone()]);
+            assert_eq!(s.gallery.forgotten_import_count, 1);
             assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
             let sidecar_bytes = fs::read(sidecar_of(&f.legacy_path())).unwrap();
             let sidecar_text = std::str::from_utf8(&sidecar_bytes).unwrap();
             assert!(!sidecar_text.contains("Keeper"));
             assert!(!sidecar_text.contains("Steward"));
-            assert_eq!(sidecar_text.matches(id.as_str()).count(), 1);
+            assert!(!sidecar_text.contains(id.as_str()));
+            assert!(!sidecar_text.contains("future_person"));
+            assert!(!sidecar_text.contains("forgotten_imports"));
+            for index in [0, 1, 3, 4, 5, 6, 7, 40] {
+                assert!(!sidecar_text.contains(&serde_json::to_string(&unit(index)).unwrap()));
+            }
             let mut reopened = f.store();
             reopened.reconcile(next).unwrap();
             assert_eq!(reopened.gallery.people, vec![other]);
-            assert_eq!(reopened.gallery.forgotten_imports, vec![id.clone()]);
+            assert_eq!(reopened.gallery.forgotten_import_count, 1);
             assert!(matches!(
                 reopened.reserve(
                     &request(
@@ -2177,35 +2181,168 @@ mod tests {
             reopened
                 .forget_v2_with_fence(&id, next, || Some(()))
                 .unwrap();
-            assert_eq!(reopened.gallery.forgotten_imports, vec![id]);
+            assert_eq!(reopened.gallery.forgotten_import_count, 1);
             assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
         }
     }
 
     #[test]
-    fn forgotten_import_tombstones_must_be_unique_and_from_the_pinned_source() {
+    fn imported_forget_count_and_surviving_rows_must_match_the_pinned_source() {
+        for count in [0, 2] {
+            let f = Fixture::new();
+            f.put_legacy(&legacy());
+            let mut s = f.ready();
+            let id = s.gallery.people[0].id.clone();
+            let next = s
+                .forget_v2_with_fence(&id, authority(), || Some(()))
+                .unwrap();
+            let mut forged = s.gallery.clone();
+            forged.forgotten_import_count = count;
+            let sidecar = sidecar_of(&f.legacy_path());
+            let bad = forged.encode().unwrap();
+            assert!(matches!(
+                private_store::replace(&sidecar, s.expected, &bad, MAX_BYTES),
+                WriteOutcome::Durable(_)
+            ));
+            let mut reopened = f.store();
+            assert_eq!(reopened.reconcile(next), Err(Error::Invalid));
+            assert!(!reopened.is_ready());
+            assert_eq!(fs::read(sidecar).unwrap(), bad, "no automatic repair");
+        }
+        let original = GalleryV2::import(Some(&legacy()), authority(), boot(10)).unwrap();
+        let id = original.people[0].id.clone();
+        let erased = original.prepare_forget_v2(&id).unwrap().next;
+        let mut restored = erased.clone();
+        restored.people.push(original.people[0].clone());
+        assert_eq!(restored.validate_imports(&original), Err(Error::Invalid));
+        let mut excess = erased.clone();
+        excess.forgotten_import_count = MAX_PEOPLE + 1;
+        assert!(excess.encode().is_err());
+        let mut missing = empty();
+        missing.forgotten_import_count = 1;
+        assert_eq!(missing.encode(), Err(Error::Invalid));
+        let mut source = erased;
+        source.source_v1 = LegacySource::Sha256 { digest: [99; 32] };
+        assert_eq!(
+            source.validate_imports(&original),
+            Err(Error::LegacyChanged)
+        );
+    }
+
+    #[test]
+    fn forgotten_source_ids_cannot_be_reused_by_new_pending_or_committed_people() {
+        let mut generated = empty();
+        let (_, id) = enroll(&mut generated, 1, 21);
+        let mut value: Value = serde_json::from_slice(&legacy()).unwrap();
+        value["people"][0]["id"] = id.as_str().into();
+        let bytes = serde_json::to_vec(&value).unwrap();
         let f = Fixture::new();
-        f.put_legacy(&legacy());
+        f.put_legacy(&bytes);
         let mut s = f.ready();
-        let id = s.gallery.people[0].id.clone();
+        let ask = request(s.gallery(), 1, Target::New { display_name: None });
+        assert!(matches!(
+            s.reserve(&ask, boot(21), 123, authority()),
+            Err(Error::Identity)
+        ));
         let next = s
             .forget_v2_with_fence(&id, authority(), || Some(()))
             .unwrap();
-        let mut duplicate = s.gallery.clone();
-        duplicate.forgotten_imports.push(id);
-        assert!(duplicate.encode().is_err());
-        let mut forged = s.gallery.clone();
-        forged
-            .forgotten_imports
-            .push(PersonId::new("p-ffffffffffffffff").unwrap());
         let sidecar = sidecar_of(&f.legacy_path());
+        let before = fs::read(&sidecar).unwrap();
+        let ask = request(s.gallery(), 1, Target::New { display_name: None });
         assert!(matches!(
-            private_store::replace(&sidecar, s.expected, &forged.encode().unwrap(), MAX_BYTES),
+            s.reserve(&ask, boot(21), 123, next),
+            Err(Error::Identity)
+        ));
+        assert_eq!(
+            fs::read(&sidecar).unwrap(),
+            before,
+            "reject before durable write"
+        );
+        assert!(s.is_ready());
+        for cancelled in [false, true] {
+            let (reserved, binding) = s.gallery.prepare_reserve(&ask, boot(21), 123).unwrap();
+            let forged = if cancelled {
+                reserved.next.prepare_cancel(binding).unwrap().next
+            } else {
+                reserved
+                    .next
+                    .prepare_commit(&staged(binding, 8), boot(13))
+                    .unwrap()
+                    .next
+            };
+            let candidate = s.gallery.candidate(forged).unwrap();
+            assert_eq!(s.write(candidate, next), Err(Error::Identity));
+            assert_eq!(fs::read(&sidecar).unwrap(), before);
+        }
+        let mut reopened = f.store();
+        reopened.reconcile(next).unwrap();
+        assert_eq!(reopened.gallery.forgotten_import_count, 1);
+        assert!(reopened.gallery.people.iter().all(|p| p.id != id));
+        assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
+    }
+
+    #[test]
+    fn imported_forget_formats_fail_closed_in_both_reader_directions() {
+        // Historical f8ab2a610 sidecar shape: unknown fields were refused.
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct PreviousGallery {
+            #[serde(rename = "version")]
+            _version: Value,
+            #[serde(rename = "source_v1")]
+            _source_v1: Value,
+            #[serde(rename = "revision")]
+            _revision: Value,
+            #[serde(rename = "authority")]
+            _authority: Value,
+            #[serde(rename = "owner")]
+            _owner: Value,
+            #[serde(rename = "attempt_owner")]
+            _attempt_owner: Value,
+            #[serde(rename = "last_attempt")]
+            _last_attempt: Value,
+            #[serde(rename = "scored_at_unix_s")]
+            _scored_at_unix_s: Value,
+            #[serde(rename = "legacy_extra")]
+            _legacy_extra: Value,
+            #[serde(rename = "people")]
+            _people: Value,
+            #[serde(rename = "forgotten_imports", default)]
+            _forgotten_imports: Vec<PersonId>,
+            #[serde(rename = "pending")]
+            _pending: Value,
+            #[serde(rename = "receipts")]
+            _receipts: Value,
+        }
+        let original = GalleryV2::import(Some(&legacy()), authority(), boot(10)).unwrap();
+        assert!(serde_json::from_slice::<PreviousGallery>(&original.encode().unwrap()).is_ok());
+        let id = original.people[1].id.clone();
+        assert_eq!(id.as_str(), lamp_msgs::known::person_id("Visitor"));
+        let erased = original.prepare_forget_v2(&id).unwrap().next;
+        let bytes = erased.encode().unwrap();
+        assert!(serde_json::from_slice::<PreviousGallery>(&bytes).is_err());
+        assert!(!std::str::from_utf8(&bytes).unwrap().contains(id.as_str()));
+        let mut old: Value = serde_json::from_slice(&bytes).unwrap();
+        old.as_object_mut()
+            .unwrap()
+            .remove("forgotten_import_count");
+        old["forgotten_imports"] = serde_json::json!([id]);
+        let old = serde_json::to_vec(&old).unwrap();
+        assert!(serde_json::from_slice::<PreviousGallery>(&old).is_ok());
+        assert_eq!(GalleryV2::decode(&old).unwrap_err(), Error::Encoding);
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let path = sidecar_of(&f.legacy_path());
+        assert!(matches!(
+            private_store::replace(&path, Expected::Missing, &old, MAX_BYTES),
             WriteOutcome::Durable(_)
         ));
-        let mut reopened = f.store();
-        assert_eq!(reopened.reconcile(next), Err(Error::Invalid));
-        assert!(!reopened.is_ready());
+        assert!(matches!(
+            Store::open(f.legacy_path(), authority(), boot(10)),
+            Err(Error::Encoding)
+        ));
+        assert_eq!(fs::read(path).unwrap(), old, "no automatic migration");
     }
 
     #[test]

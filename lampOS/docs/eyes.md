@@ -902,11 +902,27 @@ gallery. All legacy Forget requests are refused in v2, including requests
 with a stable ID. Typed Forget invalidates capture first and routes to this
 same owner. For imported and v2-only identities, it removes the sidecar's
 name/metadata, anchors, spares, retained receipts, reservation and target-scoped
-crash copies before the durable acknowledgement. An imported identity leaves
-only an ID tombstone, checked against the pinned v1 source, so restart cannot
-silently re-import it. At most 20 such IDs are kept. The source hash, canonical
-v1 file and external backups remain unchanged; legacy rollback ignores the
-sidecar's forgetting. Older sidecar readers refuse the nonempty tombstone field.
+crash copies before the durable acknowledgement. Imported erasure retains only
+an aggregate count (at most 20), bound to the pinned v1 source hash. The count
+must equal the original imported population minus the surviving imported rows;
+each survivor must still match its original bank and metadata. Restart never
+fills missing rows. New reservations and identities cannot reuse any original
+source ID, including erased IDs, and are checked before a durable write. The
+erased person's row, reservation and receipts are removed; no per-person
+suppression identifier is retained.
+Older strict readers refuse the nonzero count field; the corrected reader
+refuses old per-person tombstone files without automatic migration.
+
+The source hash, read-only canonical v1 file and external backups are outside
+this product operation. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+the lamp holder must also erase the participant's templates and identifying
+records from active state, the canonical file and every retained trial copy.
+That includes identifying root additive metadata that the v1 format does not
+interpret and the product operation preserves. Keep only
+aggregates and a non-identifying erasure record. Changing or removing the pinned
+source makes this sidecar refuse operation until a replacement baseline is
+reviewed; do not restore an erased snapshot or roll back to its legacy data.
+See [the trial erasure procedure](setup-required-face-trial.md#retention-decision-and-rollback).
 This is scoped logical erasure, not forensic storage erasure.
 
 **Recognition after setup.** The runtime recognizes against the complete
