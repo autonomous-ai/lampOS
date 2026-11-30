@@ -59,8 +59,8 @@ unknown = "holds_stale"   # or has run out, and it runs as before. 30 minutes, a
 
 # The wellbeing nudges' one function (#1685), shared by `[stop] group`
 # (the owner, 27 Nov: Stretch break is one of the nine wellbeing nudges,
-# never within a minute of another's line): "stop the stretch" or "stop the
-# nudges" stops it too.
+# never within an hour of any wellbeing line, its own included, #9053):
+# "stop the stretch" or "stop the nudges" stops it too.
 [stop]
 tool = "wellbeing_nudges"
 group = "wellbeing"
