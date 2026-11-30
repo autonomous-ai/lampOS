@@ -4727,7 +4727,9 @@ fn the_log_copies_are_emptied_in_place_and_the_dry_run_says_so() {
     snapshot(&var, &mut after_plan);
     assert_eq!(before, after_plan, "a dry run changes nothing");
     // The RAM disk first (the Reviewer-lead's P3 on #8671): a ramlog sync
-    // between the two can then copy no old RAM log back into the copy.
+    // of the RAM disk into the copy between the two then copies no old RAM
+    // line into the copy. The order only; the copy-back the other way
+    // (`lamp-ramlog-postrotate`) is not covered (Reviewer-four's P3).
     let in_folder = |step: &reset::LogStep, folder: &Path| match step {
         reset::LogStep::Truncate(path)
         | reset::LogStep::Remove(path)

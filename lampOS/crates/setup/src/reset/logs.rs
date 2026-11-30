@@ -29,8 +29,13 @@ use std::{
 };
 
 /// The RAM disk first, then its eMMC copy (the Reviewer-lead's P3 on
-/// #8671): an orangepi-ramlog sync between the two then copies no old line
-/// of the RAM disk back into the copy.
+/// #8671). The order covers one direction only: an orangepi-ramlog sync of
+/// the RAM disk into the copy, run between the two, copies no old line of
+/// the RAM disk into the copy. The other direction is not covered
+/// (Reviewer-four's P3 on #8671): `lamp-ramlog-postrotate`, after
+/// logrotate, writes each copy file back over its RAM twin, so one run
+/// after the RAM disk is emptied and before the copy is can put the copy's
+/// old lines back in the RAM disk. Nothing here holds it off.
 pub const LOG_FOLDERS: [&str; 2] = ["/var/log", "/var/log.hdd"];
 
 /// The copy's archived journals, one folder a machine id.
