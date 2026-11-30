@@ -210,6 +210,10 @@ struct Runs {
     config: Result<String, String>,
     /// `df -Pk /var/lib`'s answer.
     df: Result<String, String>,
+    /// Hermes's gateway's `ActiveState`, as `systemctl show` says it.
+    gateway: &'static str,
+    /// The checkout's commit at each `systemctl stop`, read as it runs.
+    at_stop: Rc<RefCell<Vec<Option<String>>>>,
 }
 
 impl Runs {
@@ -224,6 +228,8 @@ impl Runs {
             userns: Ok(String::new()),
             config: Ok(String::new()),
             df: Ok(df(20_000_000)),
+            gateway: "",
+            at_stop: Rc::default(),
         }
     }
     fn runner(&self) -> impl FnMut(&[String]) -> Result<String, String> + '_ {
@@ -252,6 +258,11 @@ impl Runs {
                 self.userns.clone()
             } else if argv[0] == "df" {
                 self.df.clone()
+            } else if line == gateway_state_line() {
+                Ok(format!("{}\n", self.gateway))
+            } else if line.starts_with("systemctl stop ") {
+                self.at_stop.borrow_mut().push(head(&self.root));
+                Ok(String::new())
             } else if line.contains(" config set ") {
                 self.config.clone()
             } else if line.ends_with(" --version") {
@@ -278,6 +289,30 @@ impl Runs {
     fn ran(&self, start: &str) -> bool {
         self.lines().iter().any(|line| line.starts_with(start))
     }
+}
+
+/// How the install reads Hermes's gateway's state.
+fn gateway_state_line() -> String {
+    format!(
+        "systemctl show -p ActiveState --value -- {}",
+        crate::hermes_gateway::UNIT
+    )
+}
+
+/// Hermes's gateway's systemctl lines the install ran, in order.
+fn gateway_lines(runs: &Runs) -> Vec<String> {
+    runs.lines()
+        .into_iter()
+        .filter(|line| line.starts_with("systemctl") && line.contains(crate::hermes_gateway::UNIT))
+        .collect()
+}
+
+/// Hermes's gateway enabled, as the keeper leaves it while Hermes is the
+/// lamp's agent.
+fn gateway_enabled(lamp: &Lamp) {
+    let wants = lamp.at(crate::hermes_gateway::WANTS);
+    fs::create_dir_all(wants.parent().unwrap()).unwrap();
+    symlink("/etc/systemd/system/lamp-hermes-gateway.service", wants).unwrap();
 }
 
 fn df(available_kb: u64) -> String {
@@ -1729,6 +1764,75 @@ fn another_hermes_is_moved_aside_then_removed_once_the_new_one_runs() {
         "installed"
     );
     assert!(elsewhere.path().join("keep").exists());
+}
+
+/// #9007's class on Hermes: a running gateway and a pin bump. The gateway
+/// is stopped before the old Hermes is moved aside (the checkout still at
+/// the old commit when the stop runs) and started again once the new one
+/// is in and its entry points written.
+#[test]
+fn a_running_gateway_is_stopped_before_a_pin_bump_and_started_after() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        ..Runs::new(&lamp)
+    };
+    let said = install(&lamp, &runs, 5).unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    let unit = crate::hermes_gateway::UNIT;
+    assert_eq!(
+        gateway_lines(&runs),
+        [
+            gateway_state_line(),
+            format!("systemctl stop {unit}"),
+            format!("systemctl start {unit}"),
+        ]
+    );
+    assert_eq!(
+        *runs.at_stop.borrow(),
+        [Some(OTHER.to_owned())],
+        "stopped before the old Hermes was moved aside"
+    );
+    let lines = runs.lines();
+    let at = |what: &str| lines.iter().position(|line| line.contains(what)).unwrap();
+    assert!(at("systemctl stop") < at(&format!("install -d -o {USER}")));
+    assert!(at(&format!("systemctl start {unit}")) > at(" --version"));
+}
+
+/// A gateway that isn't running, and a pin bump: never stopped, never
+/// started; the keeper alone starts an idle Hermes's gateway.
+#[test]
+fn a_gateway_not_running_is_neither_stopped_nor_started_by_a_pin_bump() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "inactive",
+        ..Runs::new(&lamp)
+    };
+    assert_eq!(install(&lamp, &runs, 5).unwrap().install, "installed");
+    assert_eq!(gateway_lines(&runs), [gateway_state_line()]);
+}
+
+/// Hermes at the pin already (its entry points an older build's): nothing
+/// is moved, so the gateway's state isn't read and nothing is run on it.
+#[test]
+fn a_same_commit_reinstall_runs_nothing_on_the_gateway() {
+    let lamp = Lamp::new();
+    lamp.hermes_there();
+    fs::write(lamp.at(WRAPPER), "#!/bin/sh\nexec sudo old\n").unwrap();
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        ..Runs::new(&lamp)
+    };
+    assert_eq!(install(&lamp, &runs, 5).unwrap().install, "installed");
+    assert!(gateway_lines(&runs).is_empty(), "{:?}", runs.lines());
 }
 
 /// Hermes at the pin with an older build's wrapper: no stage runs again;
