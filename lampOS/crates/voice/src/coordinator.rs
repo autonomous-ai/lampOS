@@ -14060,7 +14060,13 @@ fn conversation_with_gate_inner(
             // while turns are held, a skill's fixed words are said as they
             // are, and a note the model must word waits for the minute's
             // try, as a spoken line does, or for its own expiry.
-            && let Some((turn, priority, ticket, quoted)) = if care_holds {
+            && let Some((turn, priority, ticket, quoted)) = if care_holds
+                // The walk Lamp leads by voice (#8871, run 5 on lamp-9adf:
+                // "try lifting your phone up toward eye level" and "you've
+                // been sitting a while" said during "who you are"): while it
+                // is under way, what nobody asked for waits, or expires.
+                || (crate::onboarding::walk_v2::on() && crate::onboarding::under_way_now())
+            {
                 says.take_asked(say_now_us)
             } else if refused_hold && model_refusing.holds(say_now_us) {
                 says.take_while_refused(say_now_us)

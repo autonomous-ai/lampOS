@@ -1423,12 +1423,12 @@ pub(super) const LINES: &[Line] = &[
         "아까 스킬 써 보기를 건너뛰었어요. 지금 해 봐요.",
         "Tout à l'heure, on a passé l'essai d'une compétence. Essayons maintenant.",
     ]),
-    ("Teach me something you'd like, for example 'remind me to drink water every 30 minutes'.", [
-        "Dạy mình một điều bạn thích, ví dụ 'nhắc tôi uống nước mỗi 30 phút'.",
-        "やってほしいことを教えてください。たとえば「30分ごとに水を飲むよう知らせて」。",
-        "教我一件你想让我做的事，比如'每 30 分钟提醒我喝水'。",
-        "원하는 걸 가르쳐 주세요. 예를 들면 '30분마다 물 마시라고 알려 줘'.",
-        "Apprenez-moi une chose que vous aimeriez, par exemple « rappelle-moi de boire de l'eau toutes les 30 minutes ».",
+    ("Let's make a skill. Say, for example, 'remind me to drink water every 30 minutes'.", [
+        "Mình cùng tạo một kỹ năng nhé. Ví dụ, nói 'nhắc tôi uống nước mỗi 30 phút'.",
+        "スキルを一つ作りましょう。たとえば「30分ごとに水を飲むよう知らせて」と言ってください。",
+        "我们来做一个技能吧。比如说'每 30 分钟提醒我喝水'。",
+        "스킬을 하나 만들어 봐요. 예를 들어 '30분마다 물 마시라고 알려 줘'라고 말해 보세요.",
+        "Créons une compétence. Dites par exemple « rappelle-moi de boire de l'eau toutes les 30 minutes ».",
     ]),
     ("Or: turn the light warm at 8 pm, or tell me to stand up every hour.", [
         "Hoặc: bật đèn vàng ấm lúc 8 giờ tối, hay nhắc tôi đứng dậy mỗi giờ.",

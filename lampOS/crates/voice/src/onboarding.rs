@@ -1243,7 +1243,7 @@ pub struct Onboarding {
     /// is offered only then.
     make_on: bool,
     /// The state lines last set ([`walk_v2::set_state`]), by what they say.
-    state_key: Option<(Step, usize, usize, bool, bool)>,
+    state_key: Option<(Step, usize, usize, bool, bool, bool)>,
     /// The walk step told to the app as asked (#8871), with when in Unix
     /// ms ([`lamp_msgs::OnboardingPending::asking`]), and since when the
     /// walk's first line is held for it ([`ASKED_LEAD_US`]).
@@ -1265,6 +1265,9 @@ pub struct Onboarding {
     model_turn: Option<(Step, String, u64)>,
     /// The walk steps whose first ask the model has made.
     first_asked: std::collections::BTreeSet<Step>,
+    /// When a walk step last ended done, until the next is asked
+    /// ([`walk_v2::JUST_DONE_NOTE`]).
+    just_done_us: Option<u64>,
     /// Every walk step is needed (#8871, the owner): a step tried and not
     /// done is asked again, coached, never ended `later`. How many times
     /// each was asked again, the step asked again next and from when
@@ -1879,6 +1882,7 @@ impl Onboarding {
             last_own: None,
             model_turn: None,
             first_asked: std::collections::BTreeSet::new(),
+            just_done_us: None,
             coached: std::collections::BTreeMap::new(),
             reask: None,
             reasked: None,
@@ -3839,11 +3843,10 @@ impl Onboarding {
         if own {
             return;
         }
-        let Some(led) = self
-            .led
-            .as_ref()
-            .filter(|led| led.asked_us.is_some() && walk_v2::WALK.contains(&led.step))
-        else {
+        let Some(led) = self.led.as_ref().filter(|led| {
+            walk_v2::WALK.contains(&led.step)
+                && (led.asked_us.is_some() || walk_v2::STEPS.contains(&led.step))
+        }) else {
             return;
         };
         self.model_turn = Some((led.step, words.to_owned(), now_us));
@@ -3867,8 +3870,34 @@ impl Onboarding {
         let lines = walk_v2::state().filter(|lines| lines.step == step.name())?;
         let first = !self.first_asked.contains(&step);
         self.first_asked.insert(step);
-        let place = self.state_key.map(|(_, at, of, _, _)| (at, of));
-        let missed = walk_v2::model_turn_misses(step, &words, place.filter(|_| first))?;
+        let place = self.state_key.map(|(_, at, of, _, _, _)| (at, of));
+        let missed = walk_v2::model_turn_misses(step, &words, place.filter(|_| first));
+        let Some(missed) = missed else {
+            // A model turn that asked "try a skill" or "make a skill" before
+            // the walk's own first note (run 5 on lamp-9adf: "Yes? Step 6 of
+            // 7. Try a skill: say 'Hey Lamp, turn blue.'") is the step's ask:
+            // the walk never says it again at once, and its re-asks count
+            // from it.
+            if walk_v2::STEPS.contains(&step)
+                && let Some(led) = self.led.as_mut().filter(|led| led.asked_us.is_none())
+            {
+                led.asked_us = Some(now_us);
+                led.guided_us = Some(now_us);
+                self.records.push(
+                    json!({"kind":"onboarding_step","step":step.name(),"state":"asked",
+                    "by":"model","at_us":now_us}),
+                );
+                eprintln!(
+                    "lamp-voice: onboarding: {}: the model's turn asked it: the step's ask",
+                    step.name()
+                );
+            }
+            return None;
+        };
+        // Not asked yet: the walk's own first note comes, no fixed re-ask.
+        if self.led.as_ref().is_some_and(|led| led.asked_us.is_none()) {
+            return None;
+        }
         eprintln!(
             "lamp-voice: onboarding: walk: model turn missed the ask ({missed}) in {}: fixed re-ask",
             step.name()
@@ -3956,6 +3985,15 @@ impl Onboarding {
     /// second route's worker as they change: the step led, else the next
     /// one, while the walk is under way; none once it is over.
     fn publish_state(&mut self, paused: bool) {
+        // A step just done on its evidence, the next not asked yet (run 5
+        // on lamp-9adf: the turn that saved the face went on to "Step 3 of
+        // 7" and the walk's "Step 4 of 7" followed it).
+        let just_done = self
+            .just_done_us
+            .is_some_and(|_| self.led.as_ref().is_none_or(|led| led.asked_us.is_none()));
+        if !just_done {
+            self.just_done_us = None;
+        }
         // The ask waits for an answer: led and asked, or asked again and
         // its re-ask owed, the walk not paused (the off-topic note's).
         let reask_owed = self.led.is_none()
@@ -3967,30 +4005,50 @@ impl Onboarding {
                 || self.led.as_ref().is_some_and(|led| {
                     walk_v2::WALK.contains(&led.step) && led.asked_us.is_some()
                 }));
+        let offered = self.walk_steps();
+        // Between steps, the next one the walk offers: one this body can't
+        // do (no near-call evidence, no touch pads) is passed over.
+        let next = || {
+            self.next_step()
+                .filter(|step| offered.iter().any(|name| name == step.name()))
+                .or_else(|| {
+                    offered
+                        .iter()
+                        .filter_map(|name| Step::named(name))
+                        .find(|step| !self.desired.steps.contains_key(step.name()))
+                })
+        };
         let step = self
             .led
             .as_ref()
             .map(|led| led.step)
-            .or_else(|| self.next_step())
+            .or_else(next)
             .filter(|step| walk_v2::WALK.contains(step))
             .filter(|_| self.under_way() == Some(true));
         let key = step.and_then(|step| {
-            let offered = self.walk_steps();
             let at = offered.iter().position(|name| name == step.name())?;
-            Some((step, at + 2, offered.len() + 1, waits, self.voice_paused))
+            Some((
+                step,
+                at + 2,
+                offered.len() + 1,
+                waits,
+                self.voice_paused,
+                just_done,
+            ))
         });
         if key == self.state_key {
             return;
         }
         self.state_key = key;
-        walk_v2::set_state(
-            key.map(|(step, at, of, waits, paused)| walk_v2::StateLines {
+        walk_v2::set_state(key.map(|(step, at, of, waits, paused, just_done)| {
+            walk_v2::StateLines {
                 waits,
                 paused,
                 note: self.walk_note(step, at, of),
+                just_done,
                 ..walk_v2::state_lines(step, at, of, self.language)
-            }),
-        );
+            }
+        }));
     }
 
     /// The model's note for `step` at place `at` of `of` ([`walk_v2::walk_note`]):
@@ -5092,6 +5150,9 @@ impl Onboarding {
     }
 
     fn finish(&mut self, step: Step, outcome: Outcome, framing: Option<Framing>, now_us: u64) {
+        if self.walk_v2 && outcome == Outcome::Done && walk_v2::WALK.contains(&step) {
+            self.just_done_us = Some(now_us);
+        }
         // Every walk step is needed (#8871, the owner): tried and not done,
         // skipped or left for later, it is asked again, coached, after a
         // quiet gap; only done (or no hardware) ends it.
@@ -5745,6 +5806,21 @@ impl Onboarding {
                             led.words = true;
                         }
                     }
+                    // A make refused while "make a skill" is led (run 5 on
+                    // lamp-9adf: nothing asked again for two minutes after
+                    // it): no make runs now, so the coached re-asks come
+                    // again, timed from Lamp's last words.
+                    "make_refused" => {
+                        if let Some(led) =
+                            self.led.as_mut().filter(|led| led.step == Step::MakeSkill)
+                        {
+                            eprintln!(
+                                "lamp-voice: onboarding: make_skill: the make was refused: asked again after its gap"
+                            );
+                            led.words = false;
+                            led.guided_us = Some(now_us);
+                        }
+                    }
                     "pause" => {
                         eprintln!(
                             "lamp-voice: onboarding: paused by voice: nothing asked until they carry on"
@@ -5941,11 +6017,23 @@ impl Onboarding {
                 .led
                 .as_ref()
                 .is_some_and(|led| led.step == step && led.asked_us.is_some());
+            // Under the walk Lamp leads by voice (run 5 on lamp-9adf: "turn
+            // blue" said while the walk's own line held the turn and its ask
+            // was not said yet), evidence the worker saw run from the
+            // person's own line (a light, a make, a face saved) ends the
+            // step led whether or not its ask was said: the person did the
+            // step. The model's own reports still need the ask.
+            let by = told.get("by").and_then(Value::as_str);
+            let seen_led = self.walk_v2
+                && outcome == Outcome::Done
+                && walk_v2::WALK.contains(&step)
+                && by.is_some()
+                && self.led.as_ref().is_some_and(|led| led.step == step);
+            let led = led || seen_led;
             // The walk Lamp leads by voice (#8871): "try a skill" and "make a
             // skill" end done only by a call the worker saw run from the
             // person's own line, and only while led; the walk says the end.
             if led && outcome == Outcome::Done && walk_v2::STEPS.contains(&step) {
-                let by = told.get("by").and_then(Value::as_str);
                 let line = match step {
                     Step::TrySkill if by.is_some_and(walk_v2::is_light_call) => {
                         Some(walk_v2::TRY_DONE.to_owned())
@@ -10519,6 +10607,51 @@ mod tests {
             Some(Step::TrySkill)
         );
         assert!(note().contains("Try a skill"), "{}", note());
+        walk_v2::set_on_for_test(false);
+        walk_v2::set_state(None);
+    }
+
+    /// Run 5 on lamp-9adf: the turn whose tool call ended the step only
+    /// confirms (`walk_v2::JUST_DONE_NOTE`, no step number) until the next
+    /// step is asked; then the next step's note.
+    #[test]
+    fn the_turn_that_ends_a_step_only_confirms_until_the_next_is_asked() {
+        let mut room = v2_at_who("v2-just-done");
+        walk_v2::set_on_for_test(true);
+        assert!(
+            walk_v2::steer_note()
+                .unwrap_or_default()
+                .contains("Who you are")
+        );
+        room.walk.heard("My name is Walter.", room.at);
+        room.walk.lamp_words("Walter, did I get that right?");
+        room.walk.lamp_said(room.at);
+        room.wait(2 * S, Some(NEAR_MIDDLE));
+        room.walk.heard("Yes.", room.at);
+        face_saved(&room.walk.file, Some("Walter"));
+        // Mid-turn: the step ended, the next not asked yet.
+        room.at += S / 4;
+        room.walk.drain_storage_for_test(room.at);
+        let _ = room
+            .walk
+            .tick(room.at, 0, false, false, Some(NEAR_MIDDLE), true);
+        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
+        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
+        assert_eq!(
+            walk_v2::steer_note().as_deref(),
+            Some(walk_v2::JUST_DONE_NOTE)
+        );
+        // The next step asked: its own note again.
+        room.wait(8 * S, Some(NEAR_MIDDLE));
+        let note = walk_v2::steer_note().unwrap_or_default();
+        assert!(
+            room.walk
+                .led
+                .as_ref()
+                .is_some_and(|led| led.asked_us.is_some())
+        );
+        assert!(note.starts_with("(Setup is in progress"), "{note}");
+        assert!(!note.contains("Who you are:"), "{note}");
         walk_v2::set_on_for_test(false);
         walk_v2::set_state(None);
     }
@@ -15802,6 +15935,163 @@ mod tests {
         );
     }
 
+    /// Run 5 on lamp-9adf, step 6: "try a skill" led, its ask not said yet
+    /// (the walk's let-through line held the turn twice, the first time
+    /// cut), then "Hey Lamp, turn blue" and a light call: the step ends
+    /// done on that evidence, never "not asked yet". The same for "make a
+    /// skill": a skill made from the person's line while it is led.
+    #[test]
+    fn a_light_call_while_try_a_skill_is_led_but_not_yet_asked_ends_it() {
+        let mut room = walk_v2_room("v2-try-unasked");
+        walked_to_try(&mut room, Outcome::Done);
+        let order = v2_order(&room);
+        // Lamp's own line holds the turn: the step is led, not asked.
+        lamp_speaks(&mut room, 3 * S);
+        let led = room.walk.led.as_ref().expect("try a skill led");
+        assert_eq!(led.step, Step::TrySkill);
+        assert!(led.asked_us.is_none());
+        // A reminder while "try a skill" is led is no make: it runs.
+        assert_eq!(
+            walk_v2::reminder_in_make_at(
+                &room.walk.file,
+                Some(&order),
+                "repeat_reminder",
+                true,
+                884_300
+            ),
+            None
+        );
+        room.walk.heard_line("Hey Lamp, turn blue.");
+        walk_v2::tool_ran(
+            &room.walk.file,
+            Some(&order),
+            "light_colour",
+            true,
+            &mut json!({"ok": true}),
+        );
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.outcome(Step::TrySkill), Some(Outcome::Done));
+        // "Make a skill" led, not yet asked: a skill made from their line
+        // ends it too.
+        lamp_speaks(&mut room, 3 * S);
+        let led = room.walk.led.as_ref().expect("make a skill led");
+        assert_eq!(led.step, Step::MakeSkill);
+        room.walk
+            .heard_line("Remind me to drink water every 30 minutes.");
+        // Run 5, step 7: the model's repeat_reminder for it is steered to
+        // make_skill, once a request; the lamp's own turn and other calls
+        // run as they are.
+        let steer = |name: &str, heard: bool, request: u64| {
+            walk_v2::reminder_in_make_at(&room.walk.file, Some(&order), name, heard, request)
+        };
+        assert_eq!(
+            steer("repeat_reminder", true, 884_301),
+            Some(json!({"error": walk_v2::MAKE_NOT_REMINDER}))
+        );
+        assert_eq!(steer("repeat_reminder", true, 884_301), None);
+        assert_eq!(
+            steer("set_reminder", true, 884_302),
+            Some(json!({"error": walk_v2::MAKE_NOT_REMINDER}))
+        );
+        assert_eq!(steer("set_reminder", false, 884_303), None);
+        assert_eq!(steer("light_colour", true, 884_304), None);
+        assert!(walk_v2::MAKE_FIRST.contains("never set_reminder or repeat_reminder"));
+        walk_v2::tool_ran(
+            &room.walk.file,
+            Some(&order),
+            crate::made_skill::MAKE,
+            true,
+            &mut json!({"made": "drink-water", "on": true,
+                "description": "Reminds you to drink water.", "next": "I made it."}),
+        );
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.outcome(Step::MakeSkill), Some(Outcome::Done));
+        // A model's own done, unasked, still ends nothing (its gate is
+        // unchanged): pinned in the test below.
+    }
+
+    /// Run 5, t29: the model's turn asked "try a skill" before the walk's
+    /// own first note ("Yes? Step 6 of 7. Try a skill: say 'Hey Lamp, turn
+    /// blue.'"): that is the step's ask, and the walk does not say it again.
+    #[test]
+    fn a_model_turn_that_asks_try_a_skill_first_is_its_ask() {
+        let mut room = walk_v2_room("v2-try-model-asked");
+        walked_to_try(&mut room, Outcome::Done);
+        lamp_speaks(&mut room, 2 * S);
+        assert!(
+            room.walk
+                .led
+                .as_ref()
+                .is_some_and(|led| led.asked_us.is_none())
+        );
+        room.walk.lamp_turn_ended(
+            // This room has no touch pads nor near-call evidence: 4 of 5.
+            "Yes? Step 4 of 5. Try a skill: say \"Hey Lamp, turn blue.\"",
+            room.at,
+        );
+        lamp_speaks(&mut room, 2 * S);
+        assert!(
+            room.walk
+                .led
+                .as_ref()
+                .is_some_and(|led| led.asked_us.is_some()),
+            "asked by the model's turn"
+        );
+        let notes = room.wait(10 * S, Some(NEAR_MIDDLE));
+        assert!(
+            !notes.iter().any(|note| note == walk_v2::TRY_FIRST),
+            "{notes:?}"
+        );
+    }
+
+    /// Run 5, step 7: a make refused while "make a skill" is led lets the
+    /// coached re-asks come again, never two silent minutes.
+    #[test]
+    fn a_refused_make_lets_make_a_skill_be_asked_again() {
+        let mut room = walk_v2_room("v2-make-refused");
+        walked_to_try(&mut room, Outcome::Done);
+        let order = v2_order(&room);
+        room.walk.desired.steps.insert(
+            Step::TrySkill.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [walk_v2::MAKE_FIRST]);
+        room.walk
+            .heard_line("Make a skill that reminds me to drink water every thirty minutes.");
+        lamp_speaks(&mut room, 2 * S);
+        assert!(room.walk.led.as_ref().is_some_and(|led| led.words));
+        let mut told = json!({"error": "The lamp's agent couldn't make it just now.",
+            "next": "say: \"Try again.\""});
+        walk_v2::tool_ran(
+            &room.walk.file,
+            Some(&order),
+            crate::made_skill::MAKE,
+            true,
+            &mut told,
+        );
+        assert!(
+            told["next"]
+                .as_str()
+                .unwrap()
+                .contains("stand up every hour"),
+            "{told}"
+        );
+        room.walk.drain_storage_for_test(room.at);
+        assert!(room.walk.led.as_ref().is_some_and(|led| !led.words));
+        let said = room.wait_timed(40 * S, Some(NEAR_MIDDLE));
+        assert!(!said.is_empty(), "asked again after the refused make");
+        assert_eq!(room.outcome(Step::MakeSkill), None);
+    }
+
     /// Evidence while another step is led, or a model's own done, ends
     /// nothing: only the walk's evidence while the step is asked.
     #[test]
@@ -15953,12 +16243,12 @@ mod tests {
             },
         );
         assert!(
-            last.contains("\"Step 6 of 6, the last one: teach me something you'd like"),
+            last.contains("\"Step 6 of 6, the last one: let's make a skill."),
             "{last}"
         );
         assert!(
             in_language::said(last, Some(crate::language::Language::French))
-                .contains("\"Étape 6 sur 6, la dernière : apprenez-moi"),
+                .contains("\"Étape 6 sur 6, la dernière : créons une compétence."),
         );
         // Asked mid-step, the walk's own line from where it is.
         assert_eq!(

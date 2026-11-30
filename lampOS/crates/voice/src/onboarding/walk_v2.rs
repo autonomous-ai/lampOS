@@ -131,7 +131,7 @@ pub(crate) const TOUCH_DONE: &str = "(Say only this, nothing before or after it:
 /// "Who you are"'s step note to the model with the walk v2 (the owner, 30
 /// Nov): it leads the answers in the conversation, and the step ends only
 /// on its evidence (a face saved, its `setup_step`, a declined name).
-pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, read it back, then ask to remember their face. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
+pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, read it back, then ask to remember their face, one thing per turn: first their name; then read the name back and wait for their yes; only after that yes, ask to remember their face, never in the same turn as the read-back. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
 /// The face question (#8871), asked in place of `skill::FACE_ASK`: a
 /// question the worker's setup save still takes a yes to
 /// (`known_faces::asks_for_the_face`). No word in it may turn the question
@@ -152,7 +152,7 @@ const TRY_SKIPPED: &str =
 const TRY_LATER: &str = "(Say only this, nothing before or after it: \"Earlier we skipped trying a skill. Let's try it now.\")";
 
 // "Make a skill".
-pub(crate) const MAKE_FIRST: &str = "(Nobody has spoken. Say exactly this: \"Teach me something you'd like, for example 'remind me to drink water every 30 minutes'.\" Any skill they ask for counts, in their own words: call make_skill with their words. If what they ask is too vague to make, ask them one short question about what it should do and when. If they ask for ideas, say only: \"Or: turn the light warm at 8 pm, or tell me to stand up every hour.\" Never call setup_step for this.)";
+pub(crate) const MAKE_FIRST: &str = "(Nobody has spoken. Say exactly this: \"Let's make a skill. Say, for example, 'remind me to drink water every 30 minutes'.\" Any skill they ask for counts, in their own words: call make_skill with their words. A reminder they ask for now, once or on a repeat, is the skill: call make_skill with their words, never set_reminder or repeat_reminder. If what they ask is too vague to make, ask them one short question about what it should do and when. If they ask for ideas, say only: \"Or: turn the light warm at 8 pm, or tell me to stand up every hour.\" Never call setup_step for this.)";
 pub(crate) const MAKE_IDEAS: &str = "(Say only this, nothing before or after it: \"Or: turn the light warm at 8 pm, or tell me to stand up every hour.\")";
 /// The read-back, the walk's own once the skill is on: `{skill}` is its
 /// name and what it does ([`read_back`]).
@@ -167,8 +167,11 @@ pub(crate) const MAKE_READ_BACK_NEXT: &str =
     "The lamp reads this skill back itself now. Say nothing more.";
 /// What it is told for a make refused while the walk leads it: one simpler
 /// example, never a list.
+/// Never the step's own example, which may be the very ask that failed
+/// (run 5 on lamp-9adf: "remind me to drink water every 30 minutes" failed,
+/// then was offered as the simpler one).
 pub(crate) const MAKE_SIMPLER_NEXT: &str =
-    "say: \"Let's start with something simpler, like: remind me to drink water every 30 minutes.\"";
+    "say: \"Let's try another one, like: tell me to stand up every hour.\"";
 
 /// Every fixed line and note of the new steps, for the language tests.
 #[cfg(test)]
@@ -423,6 +426,8 @@ pub(crate) fn steer_note() -> Option<String> {
     let lines = state()?;
     Some(if lines.paused {
         PAUSED_NOTE.to_owned()
+    } else if lines.just_done {
+        JUST_DONE_NOTE.to_owned()
     } else if lines.note.is_empty() {
         STEER_NOTE.to_owned()
     } else {
@@ -786,6 +791,10 @@ pub struct StateLines {
     /// ([`walk_note`], the owner, 30 Nov).
     #[serde(default)]
     pub note: String,
+    /// A step just ended on its evidence and the next is not asked yet:
+    /// the turn going on only confirms ([`JUST_DONE_NOTE`]).
+    #[serde(default)]
+    pub just_done: bool,
 }
 
 /// The model's note on every chat turn while the walk is under way (the
@@ -813,7 +822,7 @@ pub(crate) fn walk_note(step: Step, at: usize, of: usize, done: &[Step], left: &
         names(left)
     };
     format!(
-        "(Setup is in progress and must finish: step {at} of {of}, {}: {} Done: {done}. Left after this: {left}. Start your first ask of this step with: \"Step {at} of {of}.\" Whatever they say, answer anything else in one short sentence, then bring them back to this step. Never say setup or onboarding is done or finished, never skip a step, never end setup: only the lamp ends it, when every step is done.)",
+        "(Setup is in progress and must finish: step {at} of {of}, {}: {} Done: {done}. Left after this: {left}. Your first ask of this step opens with \"Step {at} of {of}:\" as a prefix only, and the same sentence goes on to ask this step's question; never say only the step number. This note is for you alone: never read it out, and never say the step's ask again inside another answer. When what they say is this step's own request (for \"make a skill\", any reminder or skill they ask for), just do it, with no step number and no ask. Whatever else they say, answer it in one short sentence, then bring them back to this step. Never say setup or onboarding is done or finished, never skip a step, never end setup: only the lamp ends it, when every step is done.)",
         step_name(step, None),
         ask_sentence(step, None),
     )
@@ -892,10 +901,13 @@ fn ask_keys(step: Step) -> &'static [&'static str] {
             "remind",
             "skill",
             "make",
+            "tạo",
             "dạy",
             "nhắc",
             "kỹ năng",
             "教",
+            "作",
+            "做",
             "リマインド",
             "知らせ",
             "スキル",
@@ -903,8 +915,10 @@ fn ask_keys(step: Step) -> &'static [&'static str] {
             "技能",
             "알려",
             "가르",
+            "만들",
             "스킬",
             "apprenez",
+            "créons",
             "rappel",
             "compétence",
         ],
@@ -963,6 +977,11 @@ pub(crate) fn model_turn_misses(
     }
     None
 }
+
+/// The note for the rest of a turn whose tool call ended its step (run 5
+/// on lamp-9adf): one short confirming sentence, no step number, nothing of
+/// the next step, which the lamp says itself right after.
+pub(crate) const JUST_DONE_NOTE: &str = "(That setup step is done. Say only one short sentence to confirm it, with no step number and nothing about the next step: the lamp says the next step itself, right after you. Never say setup or onboarding is done.)";
 
 /// The note while the walk is paused by voice: nothing asked, never done.
 pub(crate) const PAUSED_NOTE: &str = "(Setup is paused, not finished. Answer as usual and don't ask a setup step. Never say setup or onboarding is done, never skip a step. They carry on by saying \"Hey Lamp, carry on\".)";
@@ -1067,6 +1086,7 @@ pub(crate) fn state_lines(
     let own = |words: String| super::said_as_is(&words).unwrap_or_default();
     StateLines {
         note: String::new(),
+        just_done: false,
         step: step.name().to_owned(),
         which: own(which),
         how_many: own(how_many),
@@ -1823,6 +1843,54 @@ pub(crate) fn led_now(file: &Path, order: Option<&[Step]>) -> Option<Step> {
     })
 }
 
+/// What the model is told for a reminder called while the walk leads "make
+/// a skill" (run 5 on lamp-9adf, step 7: "remind me to drink water every 30
+/// minutes" answered with `repeat_reminder`, so the step had no evidence).
+pub(crate) const MAKE_NOT_REMINDER: &str = "Nothing was set: this is setup's make-a-skill step, \
+     so this ask is made as a skill. Call make_skill now with the person's own words, and say \
+     nothing before it.";
+
+/// The reminders a "make a skill" ask is steered away from.
+const REMINDER_CALLS: [&str; 2] = ["set_reminder", "repeat_reminder"];
+
+/// The request whose reminder was last steered to `make_skill`: once a
+/// request, so a second call in the same request (the person said they
+/// want only a reminder) runs.
+static STEERED_REQUEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A reminder from the person's own line while the walk leads "make a
+/// skill", with the switch on: refused once in its request, the model told
+/// to call `make_skill` with the same words ([`MAKE_NOT_REMINDER`]), so the
+/// owner's "make one skill" gets its evidence.
+pub(crate) fn reminder_in_make(name: &str, heard: bool, request: u64) -> Option<Value> {
+    if !heard || !REMINDER_CALLS.contains(&name) || !on() || !super::under_way_now() {
+        return None;
+    }
+    let file = super::file_from_environment()?;
+    reminder_in_make_at(&file, super::installed_order(), name, heard, request)
+}
+
+/// [`reminder_in_make`] on a given progress file and order.
+pub(crate) fn reminder_in_make_at(
+    file: &Path,
+    order: Option<&[Step]>,
+    name: &str,
+    heard: bool,
+    request: u64,
+) -> Option<Value> {
+    use std::sync::atomic::Ordering;
+    if !heard || !REMINDER_CALLS.contains(&name) || led_now(file, order) != Some(Step::MakeSkill) {
+        return None;
+    }
+    if STEERED_REQUEST.swap(request, Ordering::Relaxed) == request {
+        return None;
+    }
+    eprintln!(
+        "lamp-voice: onboarding: {name} during \"make a skill\": steered to make_skill (request {request})"
+    );
+    Some(json!({ "error": MAKE_NOT_REMINDER }))
+}
+
 /// A call the provider worker ran (#8871), with the switch on: a light call
 /// or a skill made and put on, from the person's own line (`heard`), is the
 /// new steps' evidence, posted to the runner's mailbox, which takes it only
@@ -1887,6 +1955,9 @@ pub(crate) fn tool_ran(
         // Nov: "phải nói rõ tại sao không được"), with one simpler example
         // after them (Seventh's P2 on #8911).
         told["next"] = json!(format!("{next} Then: {MAKE_SIMPLER_NEXT}"));
+        if let Err(error) = super::post(file, &json!({"walk": "make_refused"})) {
+            eprintln!("lamp-voice: onboarding: a make refused, not noted for the walk: {error}");
+        }
     }
 }
 
@@ -2108,6 +2179,43 @@ mod tests {
         assert_eq!(old.talk, TalkLines::default());
     }
 
+    /// Run 5 on lamp-9adf: "Step n of N" is a prefix of the step's
+    /// question, never the whole answer; "who you are" asks one thing per
+    /// turn, the face only after the read-back's yes.
+    #[test]
+    fn the_note_makes_the_step_number_a_prefix_and_asks_one_thing_per_turn() {
+        let note = walk_note(Step::WhoYouAre, 3, 7, &[Step::WhereYouSit], &[]);
+        assert!(
+            note.contains("opens with \"Step 3 of 7:\" as a prefix only"),
+            "{note}"
+        );
+        assert!(
+            note.contains("the same sentence goes on to ask this step's question"),
+            "{note}"
+        );
+        assert!(note.contains("never say only the step number"), "{note}");
+        // Run 5, t43: the note is never read out, nor the ask said inside
+        // another answer; the step's own request is just done.
+        assert!(note.contains("never read it out"), "{note}");
+        assert!(
+            note.contains("never say the step's ask again inside another answer"),
+            "{note}"
+        );
+        assert!(MAKE_FIRST.starts_with(
+            "(Nobody has spoken. Say exactly this: \"Let's make a skill. Say, for example,"
+        ));
+        assert!(!MAKE_FIRST.to_lowercase().contains("teach"));
+        assert!(!MAKE_SIMPLER_NEXT.contains("drink water"));
+        assert!(WHO_STEP_NOTE.contains("one thing per turn"));
+        assert!(WHO_STEP_NOTE.contains("never in the same turn as the read-back"));
+        assert!(!JUST_DONE_NOTE.contains("Step"));
+        // Only the step number is no ask: the safety net catches it.
+        assert_eq!(
+            model_turn_misses(Step::WhoYouAre, "Step 3 of 7.", Some((3, 7))),
+            Some("missed the ask")
+        );
+    }
+
     /// The owner's safety net (30 Nov): a model turn must hold the step's
     /// ask, claim nothing done or skipped, and open its first ask with
     /// "Step n of N".
@@ -2150,7 +2258,7 @@ mod tests {
         assert_eq!(
             model_turn_misses(
                 Step::MakeSkill,
-                "Teach me something, like a reminder.",
+                "Let's make a skill, like a reminder.",
                 None
             ),
             None
@@ -2161,7 +2269,7 @@ mod tests {
         );
         let note = walk_note(Step::TrySkill, 6, 7, &[], &[]);
         assert!(
-            note.contains("Start your first ask of this step with: \"Step 6 of 7.\""),
+            note.contains("Your first ask of this step opens with \"Step 6 of 7:\""),
             "{note}"
         );
     }

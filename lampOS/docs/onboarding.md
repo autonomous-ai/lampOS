@@ -922,9 +922,17 @@ switch off, nothing below changes anything.
   (`heard`), whatever the words ("make it blue" too): the worker posts
   `{"step":"try_skill","outcome":"done","by":<call>}` to the mailbox
   (`walk_v2::tool_ran`, from `tools::walk_evidence`), and the runner takes it
-  only while it has asked that step. Then the walk says "See? Just ask."
-- **Make a skill.** Asked as a note: "Teach me something you'd like, for
-  example 'remind me to drink water every 30 minutes'." Any skill counts, in any
+  while it leads that step, asked or not yet (run 5 on lamp-9adf: "Hey Lamp,
+  turn blue" came while the walk's let-through line held the turn, and was
+  refused as "not asked yet"). The same holds for every walk step's evidence
+  the worker saw run from the person's line (a skill made, a face saved);
+  the model's own reports still need the step asked. A model turn that asks
+  try or make a skill before the walk's own note ("Step 6 of 7. Try a
+  skill: ...", the safety net finds its ask words) is the step's ask: the
+  walk does not say it again. Then the walk says "See? Just ask."
+- **Make a skill.** Asked as a note: "Let's make a skill. Say, for
+  example, 'remind me to drink water every 30 minutes'." (the owner, 30 Nov:
+  no "teach"; it is simply making one skill) Any skill counts, in any
   words. Done only when `make_skill`, from the person's own line, made a
   skill and put it on (`made`, `on: true`): the worker posts its name and
   description, and the walk reads it back itself, the name only: "I made
@@ -933,8 +941,15 @@ switch off, nothing below changes anything.
   back 60 words over 22 s). While
   the walk leads the step, the make's answer to the model says "The lamp
   reads this skill back itself now. Say nothing more.", so it is said once;
-  a make refused gets "Say only this: "Let's start with something simpler,
-  like: remind me to drink water every 30 minutes."" in its place. A vague
+  a make refused gets its own why, then "Let's try another one, like: tell
+  me to stand up every hour." (never the step's own example, which may be
+  the very ask that failed), and the walk's coached re-asks come again
+  (`{"walk":"make_refused"}`; run 5 had two silent minutes after one).
+  While the step is led, a `set_reminder` or `repeat_reminder` from the
+  person's line is refused once in its request, the model told to call
+  `make_skill` with the same words (`walk_v2::reminder_in_make`, run 5:
+  "remind me to drink water every 30 minutes" set a repeating reminder and
+  the step had no evidence); a second call in the same request runs. A vague
   ask gets one short question from the model (its note); asked for ideas,
   "Or: turn the light warm at 8 pm, or tell me to stand up every hour."
 - **Quiet, then a reminder.** For both: no words 10 s after the ask, with
@@ -1069,8 +1084,26 @@ Another voice than the
   sends `onboarding.done`; a model's done or skip of a walk step is
   refused and the step asked again, and words like "All set!" end
   nothing. A restart or a pause resumes at the same step, the note back.
+  The note is for the model alone: never read out, the step's ask never
+  said again inside another answer, and a request that is the step's own
+  (any reminder or skill during "make a skill") just done (run 5, t43:
+  "I'll keep that. teach me something you'd like..." inside a reminder's
+  answer).
+- **Nothing unasked during the walk (run 5 on lamp-9adf).** While the walk
+  is under way with `LAMP_ONBOARDING_WALK_V2`, the coordinator takes only
+  the says a person asked for (`Says::take_asked`, as the care hold does):
+  a skill's unprompted nudge ("try lifting your phone up toward eye level",
+  "you've been sitting a while", said during "who you are") waits, or
+  expires.
 - **The safety net under the model's asks (the owner, 30 Nov).** The
-  note also says "Start your first ask of this step with: "Step n of N."".
+  note also says the first ask of a step opens with "Step n of N:" as a
+  prefix only, the same sentence going on to ask the step's question,
+  never the step number alone (run 5 on lamp-9adf: "Step 3 of 7" said
+  alone). On the rest of a turn whose tool call ended its step, until the
+  next step is asked, the note is `walk_v2::JUST_DONE_NOTE`: one short
+  confirming sentence, no step number, nothing of the next step, which
+  the lamp says itself. "Who you are"'s note asks one thing per turn: the
+  name, then the read-back and its yes, and only then the face.
   When a model turn ends while a step waits (`Onboarding::lamp_turn_ended`,
   from the coordinator at the end of the lamp's words; the walk's own
   lines are not checked), code reads its words 1.5 s later, once any

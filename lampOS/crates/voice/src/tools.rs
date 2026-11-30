@@ -2299,6 +2299,11 @@ fn run_call_with_scope(
     if !scope_current(lease, request) {
         return ("nobody", (unavailable(), false));
     }
+    // The walk's "make a skill" (#8871, run 5 on lamp-9adf): a reminder
+    // asked then is made as a skill, the model told so once a request.
+    if let Some(told) = crate::onboarding::walk_v2::reminder_in_make(&call.name, heard, request) {
+        return ("the onboarding walk", (told, true));
+    }
     if let Route::Memory(socket, _, _, tasks) = route
         && crate::service_records::source::is_tool(&call.name)
     {
