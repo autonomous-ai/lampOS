@@ -178,6 +178,10 @@ impl Motions {
                         motion.client,
                         done(motion.connection, motion.re, "dropped", Some(why)),
                     ));
+                } else if refused {
+                    // None of its name waiting: another app's datagram of
+                    // that name, never the playing move's own news (Seventh's
+                    // P2 on #9044).
                 } else if let Some(at) = playing_at {
                     let motion = self.pending.remove(at).expect("found");
                     // A newer one of the same name waiting: the door's own
@@ -429,6 +433,26 @@ mod tests {
             motions.said(&said("control", "began"), S / 4),
             Vec::<Told>::new()
         );
+        assert_eq!(
+            motions.said(&said("control", "over"), S),
+            [(
+                "c_4".to_owned(),
+                json!({"ev": "done", "re": 1, "how": "finished"})
+            )]
+        );
+    }
+
+    /// A refusal with nothing of its name waiting (another app's datagram
+    /// of that name) leaves the playing move to its own end (Seventh's P2
+    /// on #9044).
+    #[test]
+    fn a_refusal_with_none_of_its_name_waiting_leaves_the_playing_one() {
+        let mut motions = Motions::default();
+        motions.sent("c_4", None, 1, "control", 0);
+        motions.said(&said("control", "began"), S / 10);
+        let why = "dropped: a move this body cannot play: move \"control\": too far";
+        let refused = json!({"name": "control", "state": "dropped", "why": why});
+        assert_eq!(motions.said(&refused, S / 5), Vec::<Told>::new());
         assert_eq!(
             motions.said(&said("control", "over"), S),
             [(
