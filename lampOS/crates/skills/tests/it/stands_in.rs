@@ -130,10 +130,16 @@ fn focus_toml() -> String {
             "[budget]\ngroup = \"wellbeing\"\nper_hour = 1\n\n[stop]\ntool = \"wellbeing_nudges\"\n",
         ),
     ];
-    edits.iter().fold(toml, |toml, (was, now)| {
+    let toml = edits.iter().fold(toml, |toml, (was, now)| {
         assert!(toml.contains(was), "quiet-focus: {was:?}");
         toml.replace(was, now)
-    })
+    });
+    // Its `apart` gone with the `[stop]` made a `[budget]`, its day's most
+    // goes too (#9053: `[stop] per_day` goes with `[stop] apart`).
+    toml.lines()
+        .filter(|line| !line.starts_with("per_day ="))
+        .map(|line| format!("{line}\n"))
+        .collect()
 }
 
 /// [`focus_toml`], written to `root`.
