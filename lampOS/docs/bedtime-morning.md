@@ -516,7 +516,10 @@ A change the cap holds at its ceiling is not the person's level (#9048): a
 what the person asked (one step up, or the slider's share of the whole
 range), and an unmute back to the ceiling keeps nothing and still gives back
 the level from before. Before this, such a change kept 35 as the person's
-volume, so the lamp stayed at 35 by day.
+volume, so the lamp stayed at 35 by day. A lamp muted in the night is
+unmuted by day at the cap's level, as before (an unmute never revives a
+level above a limit), but that level is not kept as the person's, so a
+restart gives theirs back (#9055).
 That level is kept in Actions' caps store, so an Actions restart or a
 reboot during the night still gives it back at the lift (#6479).
 
