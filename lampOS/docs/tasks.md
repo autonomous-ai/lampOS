@@ -9047,7 +9047,7 @@ the second route's worker only):
   ask (`agent_tasks::same_line`) prepares nothing. The same ask is the same
   words in the same order, letter case and the punctuation around words
   aside, with nothing dropped and what is inside a word kept (`alpha.txt`,
-  `report/txt`): between the person's heard words for this request and the
+  `report/txt`) and a leading dot too (`.env` is not `env`): between the person's heard words for this request and the
   heard words kept at the hand-over (those of the request that prepared the
   work), or between the new task text and the work record's `words`. So a
   swapped argument ("flights from Hanoi to Tokyo" and "from Tokyo to

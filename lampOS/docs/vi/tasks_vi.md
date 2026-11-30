@@ -4193,7 +4193,8 @@ tuyến thứ hai):
   việc mới, có ghi journal và không đọc gì), mà là cùng một lời nhờ
   (`agent_tasks::same_line`) thì không chuẩn bị gì. Cùng một lời nhờ là cùng
   các từ theo đúng thứ tự, bỏ qua chữ hoa thường và dấu câu quanh từ, không
-  bỏ từ nào và giữ nguyên phần bên trong từ (`alpha.txt`, `report/txt`):
+  bỏ từ nào và giữ nguyên phần bên trong từ (`alpha.txt`, `report/txt`) cùng
+  dấu chấm đầu từ (`.env` khác `env`):
   giữa lời người dùng nghe được của request này và lời nghe được giữ lúc
   giao (của request đã chuẩn bị việc đó), hoặc giữa task mới và `words`
   trong bản ghi của việc. Vì vậy đảo thứ tự tham số ("flights from Hanoi to
