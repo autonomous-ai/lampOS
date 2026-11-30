@@ -62,6 +62,7 @@ publishers declare them with their own `declaration()`.
 
 | Type | Topic | Kind | Period | What it says |
 |---|---|---|---|---|
+| `ActionDone` | `actions/done` | event | none | A direct socket's terminal reply or Body intake: fixed server/caller class, operation, outcome/reason, elapsed microseconds and a server-assigned request count. No content, names or client IDs; not proof of physical completion. Optional, at most 512 bytes ([contract](actions-done.md)) |
 | `Audio` | `mic1/audio`, `mic2/audio` | event | 20 ms | A block's header: sample rate, channels, sample format, the block's count. The samples follow it in the payload as they are (`Audio::block`), under the encoding `json+pcm` |
 | `Audio` | `mic2/sleep_audio` | event | 20 ms | The same blocks, from the voice's sleep capture only while a hand's sleep listens for its name alone (`LAMP_SLEEP_HEARS_NAME`, migrate-P2), never on `mic2/audio`. The voice publishes only while every subscriber is the name listener (`lamp-name --sleep-source`); any other stops it. `sleep_audio_topics()` lists it ([name.md](name.md#while-it-sleeps-migrate-p2)) |
 | `Audio` | `speaker/audio` | event | 100 ms | A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. lamp-control publishes it and the voice reads it only while it holds that computer's open stream |
