@@ -1114,9 +1114,23 @@ would then be counted unsaid by its run, while the voice, which a closed
 connection does not stop, still said it. No shipped skill's `expires` is
 over 180 s, so with the switch off nothing changes for them. The
 journal says `the skill NAME's say waits out a talk` once as it is first
-held, and once more as it is begun or expires (the record's
-`skill_say_held` and `skill_say_held_ended`, the latter with the talk's
-end, `talk_ended_us`). Tests:
+held, and once more as it leaves the queue (the record's `skill_say_held`
+and `skill_say_held_ended`, the latter with `begun`, `why` and the talk's
+end, `talk_ended_us`): begun (`begun` true, `why` null), expired (`begun`
+false, `why` null), or let go never begun (`say::HeldEnd::Dropped`, the
+Reviewer-lead's P3 on #9078: `begun` false, `why` the why its asker is
+told). That why is `stopped by its asker` as its asker cancels it,
+`its asker went away` as its asker's connection closes (only a turn
+start's is watched for that today, and no talk holds a turn start),
+`someone started talking` or `the person turned away` for a note that may
+end unsaid, the care hold's
+`held: the lamp is not taking lines nobody asked for just now`
+(`say::CARE_HELD`, `LAMP_CARE_LINE`), or, as it is taken, its guard lost
+(`unplug_authority_lost`, `owner_not_alone`; lamp-skills asks the unplug
+readiness line at 8 and the agent's answer is a person's ask, so no say a
+talk holds carries one today). A say never held is never named. A say
+still waiting as a run ends (a mute, sleep) goes with the run, `dropped`,
+as below, with no such line. Tests:
 `say::tests::a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends`,
 `say::tests::a_skills_worded_say_holds_no_say_after_it` and the others
 beside them; for a held say's life,
@@ -1125,12 +1139,19 @@ beside them; for a held say's life,
 `a_say_the_hold_lets_go_expires_once_the_life_it_had_left_runs_out`,
 `a_held_say_expires_an_hour_after_it_was_asked_however_long_the_talk` and
 `a_say_no_talk_holds_expires_at_its_own_expiry_as_before`, and lamp-skills'
-`a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines`; and
-through the voice's loop
+`a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines`; for a
+held say let go never begun,
+`say::tests::a_held_say_cancelled_by_its_asker_is_journaled_dropped_once`,
+`a_held_say_whose_asker_went_is_journaled_dropped_once`,
+`a_held_note_ended_unsaid_is_journaled_dropped_once`,
+`a_held_line_the_care_hold_refuses_is_journaled_dropped_once`,
+`a_held_say_refused_for_its_lost_guard_is_journaled_dropped_once` and
+`a_say_never_held_is_journaled_no_end_on_those_paths`; and through the
+voice's loop
 `a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop`,
-`the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`
-and
-`stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop`.
+`the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`,
+`stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop`
+and `a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop`.
 The same switch, with `LAMP_AIR_FACTS=on` beside it, lets the Stuffy air
 skill's own line said whole count as the air's note told to the model, for
 three hours ([air.md](air.md), `Control::AirSaid`); with `LAMP_AIR_FACTS`
