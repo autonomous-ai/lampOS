@@ -12,7 +12,7 @@ printf '{"install":"installed","revision":3,"at_unix_ms":1,"version":"0.22.2","c
 printf '{"install":"installed","revision":2,"at_unix_ms":1}' > "$R/var/lib/lampos-update/openclaw-install.json"
 printf '{"ok":true,"default":"hermes"}\n' > "$R/run/lampos-tasks/app.sock"
 for b in "$R/opt/lampOS/update/current/lamp-update" "$R/proc/4242/exe"; do
-  printf 'ELF...lamp-update: \0 stopped for the swap: \0 is replaced by Hermes \0...' > "$b"; done
+  printf 'ELF...lamp-update: \0 staged in \0 and verified: \0 stopped for the swap: \0...' > "$b"; done
 printf 'MemTotal: 4000000 kB\nMemAvailable: 2500000 kB\n' > "$R/proc/meminfo"
 echo active > "$MS/units/lamp-hermes-gateway.service"; echo inactive > "$MS/units/lamp-openclaw-gateway.service"
 echo inactive > "$MS/units/lamp-update-harness.service"; echo active > "$MS/units/lamp-update.service"
