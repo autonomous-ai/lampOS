@@ -914,8 +914,9 @@ switch off, nothing below changes anything.
   in memory only (`walk_v2::extend`): each ask carries a short, warm
   benefit for the person (the owner: Lamp wins them over). Where you sit
   asks "Sit where you usually do and look at me, so I always know where to
-  find you." and ends "There you are."; touch asks "Pet my head. That's
-  how you can say hi or hush me without a word." and ends "Mmm, nice.";
+  find you." and ends "There you are."; touch asks "Pet my head. A tap
+  wakes me up or gets my attention, and a touch while I talk hushes me."
+  (the owner, 30 Nov) and ends "Mmm, nice.";
   the walk's own face question is "Can I remember your face? Then I'll
   know it's you. It stays on this lamp." (`walk_v2::FACE_ASK`, a question the
   worker's setup save takes a yes to); a step left for later says "We'll
@@ -1238,13 +1239,17 @@ Another voice than the
   Vietnamese ones) is answered with that line as it is, no chat asked, the
   step's ask inside it. The model is never told the steps (#5499). Not on
   the Live route.
-- **The done line.** "All set, <Name>! Thanks for your patience. Now
-  just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your
-  new skill is on, and there are lots more in the Store, in the app."
-  (`walk_v2::done_line`, the owner on 30 Nov: the closing said too little;
-  about forty words, in all five walk languages). With no skill made (two
-  refused makes) its last sentence is "Find lots more skills in the Store,
-  in the app." The name only when it is short to say
+- **The done line.** "All set, <Name>! Thanks for your patience. Your
+  new skill is on, and there are lots more in the Store, in the app. Now
+  it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often,
+  the more we chat, the better I get to know you. Have fun!"
+  (`walk_v2::done_line`,
+  the owner on 30 Nov: the closing said too little; it invites the
+  person to talk to Lamp often, never the head touch, and ends with a warm
+  wish; about 50 words, in
+  all five walk languages). With no skill made (two refused makes) its
+  second sentence is "There are lots of skills in the Store, in the app."
+  The name only when it is short to say
   (one word, at most 10 letters, `walk_v2::short_name`), otherwise "All
   set! ...".
 - **For the app.** The heartbeat's `walk_steps` names the walk's steps after

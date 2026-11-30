@@ -1204,12 +1204,12 @@ pub(super) const LINES: &[Line] = &[
         "보여요.",
         "Vous voilà.",
     ]),
-    ("Pet my head. That's how you can say hi or hush me without a word.", [
-        "Vuốt đầu mình nhé. Vậy là bạn chào hay bảo mình im mà không cần nói.",
-        "頭をなでてください。言葉なしで、あいさつしたり静かにさせたりできます。",
-        "摸摸我的头。这样不用说话就能跟我打招呼，或让我安静。",
-        "제 머리를 쓰다듬어 주세요. 말없이 인사하거나 조용히 시킬 수 있어요.",
-        "Caressez-moi la tête. C'est dire bonjour ou me faire taire sans un mot.",
+    ("Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.", [
+        "Vuốt đầu mình nhé. Chạm nhẹ là mình thức dậy hoặc chú ý tới bạn, còn chạm khi mình đang nói là mình im.",
+        "頭をなでてください。軽くたたくと目を覚ましたり気づいたりします。話している最中に触れると静かになります。",
+        "摸摸我的头。轻拍一下我就会醒来或注意到你，我说话时摸一下我就会安静。",
+        "제 머리를 쓰다듬어 주세요. 톡 치면 깨어나거나 집중하고, 말하는 중에 만지면 조용해져요.",
+        "Caressez-moi la tête. Une petite tape me réveille ou attire mon attention, et une caresse pendant que je parle me fait taire.",
     ]),
     ("Mmm, nice.", [
         "Ưm, dễ chịu quá.",

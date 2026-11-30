@@ -126,7 +126,7 @@ pub(crate) fn extend(definition: &mut super::skill::Definition) {
 // The owner's short lines for the file's steps (#8871).
 pub(crate) const SIT_FIRST: &str = "(Say only this, nothing before or after it: \"Sit where you usually do and look at me, so I always know where to find you.\")";
 pub(crate) const SIT_DONE: &str = "(Say only this, nothing before or after it: \"There you are.\")";
-pub(crate) const TOUCH_FIRST: &str = "(Say only this, nothing before or after it: \"Pet my head. That's how you can say hi or hush me without a word.\")";
+pub(crate) const TOUCH_FIRST: &str = "(Say only this, nothing before or after it: \"Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.\")";
 pub(crate) const TOUCH_DONE: &str = "(Say only this, nothing before or after it: \"Mmm, nice.\")";
 /// "Who you are"'s step note to the model with the walk v2 (the owner, 30
 /// Nov): it leads the answers in the conversation, and the step ends only
@@ -593,14 +593,16 @@ pub(crate) fn read_back(name: &str, _does: &str, _language: Option<Language>) ->
 const MOST_NAME_WORDS: usize = 3;
 
 const DONE_OPENING: &str = "(Say only this, nothing before or after it: \"All set! ";
-/// The owner (30 Nov, run 10): the closing said too little. It says what
-/// the person can do now: call Lamp, pet Lamp's head, the skill just made,
-/// and the Store; about forty words with "All set, <name>!".
-const STORE: &str = "Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your new skill is on, and there are lots more in the Store, in the app.";
+/// The owner (30 Nov, run 10, then 16:4x): the closing said too little. It
+/// says the skill just made and the Store, then invites the person to
+/// call Lamp and talk to Lamp often (never the head touch), and wishes them
+/// fun; about 50 words
+/// with "All set, <name>!".
+const STORE: &str = "Thanks for your patience. Your new skill is on, and there are lots more in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!";
 /// The same closing when no skill was made (two refused makes, #8871).
-const STORE_NOT_MADE: &str = "Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Find lots more skills in the Store, in the app.";
+const STORE_NOT_MADE: &str = "Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!";
 #[cfg(test)]
-const DONE_STORE: &str = "(Say only this, nothing before or after it: \"All set! Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your new skill is on, and there are lots more in the Store, in the app.\")";
+const DONE_STORE: &str = "(Say only this, nothing before or after it: \"All set! Thanks for your patience. Your new skill is on, and there are lots more in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!\")";
 
 /// The most characters of a name the done line says (#8871: the name only
 /// if it is short to say), one word.
@@ -620,34 +622,34 @@ fn store_sentence(language: Option<Language>, made: bool) -> &'static str {
         (None, true) => STORE,
         (None, false) => STORE_NOT_MADE,
         (Some(Language::Vietnamese), true) => {
-            "Cảm ơn bạn đã kiên nhẫn. Giờ chỉ cần nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì, hoặc xoa đầu mình để chào. Kỹ năng mới đã bật, và còn nhiều nữa trong Store, trong app."
+            "Cảm ơn bạn đã kiên nhẫn. Kỹ năng mới đã bật, và còn nhiều nữa trong Store, trong app. Giờ tới lượt bạn: nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì. Hãy nói chuyện với mình thường xuyên nhé, càng trò chuyện mình càng hiểu bạn hơn. Chơi vui nhé!"
         }
         (Some(Language::Vietnamese), false) => {
-            "Cảm ơn bạn đã kiên nhẫn. Giờ chỉ cần nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì, hoặc xoa đầu mình để chào. Mở app để tìm thêm nhiều kỹ năng trong Store nhé."
+            "Cảm ơn bạn đã kiên nhẫn. Có rất nhiều kỹ năng trong Store, trong app. Giờ tới lượt bạn: nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì. Hãy nói chuyện với mình thường xuyên nhé, càng trò chuyện mình càng hiểu bạn hơn. Chơi vui nhé!"
         }
         (Some(Language::Japanese), true) => {
-            "お付き合いありがとうございました。「Hey Lamp」と呼んで何でも聞いてね。頭をなでればあいさつになります。新しいスキルはもう動いています。アプリのStoreにもっとあります。"
+            "お付き合いありがとうございました。新しいスキルはもう動いていて、アプリのStoreにもっとあります。ここからはあなたの番です。「Hey Lamp」と呼んで何でも聞いてください。たくさん話しかけてくださいね。話すほど、あなたのことがよくわかるようになります。楽しんでくださいね！"
         }
         (Some(Language::Japanese), false) => {
-            "お付き合いありがとうございました。「Hey Lamp」と呼んで何でも聞いてね。頭をなでればあいさつになります。アプリのStoreで、もっとスキルを見つけてください。"
+            "お付き合いありがとうございました。アプリのStoreにスキルがたくさんあります。ここからはあなたの番です。「Hey Lamp」と呼んで何でも聞いてください。たくさん話しかけてくださいね。話すほど、あなたのことがよくわかるようになります。楽しんでくださいね！"
         }
         (Some(Language::Chinese), true) => {
-            "谢谢你的耐心。现在说 'Hey Lamp' 就能问我任何事，摸摸我的头就是打招呼。新技能已经开启，App 的 Store 里还有更多。"
+            "谢谢你的耐心。新技能已经开启，App 的 Store 里还有更多。现在轮到你了：说 'Hey Lamp' 问我任何事。常常跟我聊天吧，聊得越多，我就越了解你。玩得开心！"
         }
         (Some(Language::Chinese), false) => {
-            "谢谢你的耐心。现在说 'Hey Lamp' 就能问我任何事，摸摸我的头就是打招呼。在 App 的 Store 里找更多技能吧。"
+            "谢谢你的耐心。App 的 Store 里有很多技能。现在轮到你了：说 'Hey Lamp' 问我任何事。常常跟我聊天吧，聊得越多，我就越了解你。玩得开心！"
         }
         (Some(Language::Korean), true) => {
-            "기다려 줘서 고마워요. 이제 'Hey Lamp'라고 부르고 뭐든 물어보세요. 머리를 쓰다듬으면 인사예요. 새 스킬은 켜져 있고, 앱의 Store에 더 많아요."
+            "기다려 줘서 고마워요. 새 스킬은 켜져 있고, 앱의 Store에 더 많아요. 이제 당신 차례예요: 'Hey Lamp'라고 부르고 뭐든 물어보세요. 자주 말 걸어 주세요. 이야기할수록 당신을 더 잘 알게 돼요. 즐거운 시간 보내세요!"
         }
         (Some(Language::Korean), false) => {
-            "기다려 줘서 고마워요. 이제 'Hey Lamp'라고 부르고 뭐든 물어보세요. 머리를 쓰다듬으면 인사예요. 앱의 Store에서 스킬을 더 찾아보세요."
+            "기다려 줘서 고마워요. 앱의 Store에 스킬이 많아요. 이제 당신 차례예요: 'Hey Lamp'라고 부르고 뭐든 물어보세요. 자주 말 걸어 주세요. 이야기할수록 당신을 더 잘 알게 돼요. 즐거운 시간 보내세요!"
         }
         (Some(Language::French), true) => {
-            "Merci de votre patience. Dites juste 'Hey Lamp' et demandez-moi ce que vous voulez, ou caressez ma tête pour dire bonjour. Votre nouvelle compétence est active, et il y en a plein d'autres dans le Store, dans l'app."
+            "Merci de votre patience. Votre nouvelle compétence est active, et il y en a plein d'autres dans le Store, dans l'app. À vous de jouer : dites 'Hey Lamp' et demandez-moi ce que vous voulez. Parlez-moi souvent : plus on discute, mieux je vous connais. Amusez-vous bien !"
         }
         (Some(Language::French), false) => {
-            "Merci de votre patience. Dites juste 'Hey Lamp' et demandez-moi ce que vous voulez, ou caressez ma tête pour dire bonjour. Trouvez plein d'autres compétences dans le Store, dans l'app."
+            "Merci de votre patience. Il y a plein de compétences dans le Store, dans l'app. À vous de jouer : dites 'Hey Lamp' et demandez-moi ce que vous voulez. Parlez-moi souvent : plus on discute, mieux je vous connais. Amusez-vous bien !"
         }
     }
 }
@@ -2458,7 +2460,7 @@ mod tests {
         assert_eq!(done_line(true), DONE_STORE);
         assert_eq!(
             super::super::in_language::with_name(&done_line(true), Some("Mia")),
-            "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your new skill is on, and there are lots more in the Store, in the app.\")"
+            "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Your new skill is on, and there are lots more in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!\")"
         );
         for long in ["Maximiliana", "Anna Maria"] {
             assert_eq!(
@@ -2470,9 +2472,9 @@ mod tests {
         assert!(!done_line(false).contains("new skill"));
         assert!(done_line(false).contains("Store"));
         for made in [true, false] {
-            // About forty words with "All set, <name>!" (the owner, 30 Nov).
+            // About 50 words with "All set, <name>!" (the owner, 30 Nov).
             let words = store_sentence(None, made).split_whitespace().count();
-            assert!((25..=38).contains(&words), "{words}");
+            assert!((25..=50).contains(&words), "{words}");
             for language in [
                 Language::Vietnamese,
                 Language::Japanese,

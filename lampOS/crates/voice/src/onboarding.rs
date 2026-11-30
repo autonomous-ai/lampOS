@@ -16288,7 +16288,7 @@ mod tests {
             notes,
             [
                 "(Say only this, nothing before or after it: \"I made stand up hourly. Change it any time in the app.\")",
-                "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Now just say 'Hey Lamp' and ask me anything, or pet my head to say hi. Your new skill is on, and there are lots more in the Store, in the app.\")",
+                "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Your new skill is on, and there are lots more in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!\")",
             ],
             "{notes:?}"
         );
