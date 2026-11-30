@@ -2166,6 +2166,20 @@ and for a hello its minutes away and seconds there), and is answered by a
   other asks wait before it, so it is never let go late behind them (the
   reviewer on #1099). Tests: `moment::tests::a_reminder_is_said_by_the_rule_alone_and_held_only_while_someone_talks`,
   `moment::tests::a_reminder_is_decided_at_once_behind_a_question_out_and_another_ask`.
+  With `LAMP_REMINDER_WAITS_FOR_POLICY=on` (an environment variable, read at
+  the start; off unless set), "talking" for a reminder is a natural pause.
+  It is held only while a line was heard in the last 3 s
+  (`moment::REMINDER_QUIET`) or the lamp speaks, so a one-person desk hears
+  it at the first real pause. News and anything unprompted still wait for
+  the 15 s of quiet (`hello::QUIET_FOR`). lamp-skills asks again about a
+  reminder held so, and the voice waits for its say (`docs/switches.md`).
+  Test: `moment::tests::with_the_switch_a_reminder_is_said_at_a_three_second_pause_and_a_nudge_is_not`.
+- **Each moment decision is one journal line**, with its act and its hold:
+  `moment decision ask=N about=moment act=reminder choice=wait hold=talking by=rule shadow=false`
+  (`Note::MomentDecided`). It holds names and numbers only, never the
+  skill's words. The first builder asked for it on 1 Dec 2026: an A/B could
+  not see what the gate decided. Test:
+  `moment_journal_tests::a_moment_decision_is_one_journal_line_with_its_act_and_hold`.
 - An ask that fails its check (a skill's name, a known act, a hello
   without its minutes and seconds) is passed over.
 - **An add-on's say** (`--addons`, #2530 part 2): the add-ons' judge
