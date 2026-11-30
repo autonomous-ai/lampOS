@@ -4324,10 +4324,11 @@ after a take-over, but now for every turn:
   known person's name keeps its own line, `LAMP_SECOND_FACE_NAME`), no face
   id, no picture, nobody's words; a value it doesn't know is not told, and
   an unknown slide is never told open. Read from the bus's kept latest
-  value as the message is made, never a wait; a snapshot past its lifetime,
-  one kept with none (as `lamp-world` keeps it, saying it at least once a
-  second) said more than 3 s ago (`FRESH_FOR_MS`), or none at all tells
-  nothing. The line is 31 words (142
+  value as the message is made, never a wait. `lamp-world` declares the
+  snapshot good for 3 s and says it once a second (#9161): one the bus
+  calls expired (past its lifetime, or stamped in another boot), one kept
+  with no lifetime by another producer and said more than 3 s ago
+  (`FRESH_FOR_MS`), or none at all tells nothing. The line is 31 words (142
   bytes) for one known person at the desk and 44 (211 bytes) for two
   people talking to each other after a reminder: about 40 to 60 tokens more
   in each turn's request. Off, or with no bus, the message is as before,
@@ -4338,14 +4339,21 @@ after a take-over, but now for every turn:
   now on: quiet hours ("be quiet after 10 pm"), a focus window ("help me
   focus from 9 to 12") or fewer nudges ("fewer reminders": one an hour and
   three a day when no number is said). The voice sends it as a `GoalSet` on
-  `goals/set` by `person`, and the policy keeps the goals on `goals/state`
-  and holds what the lamp would start itself by them (`lamp-policy
-  --gate`, [policy.md](policy.md)); a reminder the person set still comes.
-  The model is told the goals as they will be, worked out as the policy
-  works them out (`Goals::applied`), and only when someone took the ask on
-  `goals/set`; with nobody there it is told the lamp can't keep goals yet,
-  and says so instead of promising. Times and counts only. Off, the model
-  is offered nothing more.
+  `goals/set` by `person`. The policy writes the goals to its file, only
+  then puts them on `goals/state`, and holds what the lamp would start
+  itself by them (`lamp-policy --gate --gate-by-rule`,
+  [policy.md](policy.md)); a reminder the person set still comes. A goal
+  is kept only when `goals/state` holds it. One there already is said so
+  and asked of nobody. Otherwise the voice asks and waits at most 500 ms
+  (`CONFIRM_WITHIN`) for a `goals/state` said after the ask that holds it,
+  and the model is told it is kept, with the goals as they are. With none
+  (no policy, a refusal, no word in time) it is told it asked but can't
+  confirm it, and promises nothing. Only a key left out is none: a budget
+  there but no whole number from 0 to 255, or a window's end there but no
+  time (a number, null, empty), is refused, so a malformed clear never
+  becomes "clear every focus window". Times and counts only. Off,
+  the model is offered nothing more, and the name `lamp_goal` is any
+  skill's.
 - **A line let out only as the conversation going on** (with
   `LAMP_SPOKEN_TO` and `not_for_me` offered, `LAMP_TOOLS=on`): no name,
   nobody turned to the lamp, not said close to it, no answer to its own
@@ -6507,10 +6515,14 @@ after a take-over, but now for every turn:
       voice's own verdict, answer (…): they differ; the voice's verdict
       stands (LAMP_VOICE_ASK_POLICY)`, or after 30 s that no decision came.
       A shadow: the verdict is the rule's, whatever the policy chose, so
-      nothing the person hears changes and no line is slower. What it gives
-      is how often the two agree, which the policy has to show before it
-      decides answers itself. Requests and choices only; at most 32 of each
-      wait for the other. Tests: `policy_ask`'s, and
+      nothing the person hears changes and no line is slower. The verdict
+      is handed to the observer's own thread through a queue of 16
+      (`HANDOFF`) with no lock taken; with the observer behind and the
+      queue full it is dropped and counted, and the journal says how many.
+      What it gives is how often the two agree, which the policy has to
+      show before it decides answers itself. Requests and choices only; at
+      most 32 of each wait for the other. Tests: `policy_ask`'s
+      (`a_verdict_never_waits_on_the_observer` among them), and
       `simple_call_the_policy_beside_it_changes_no_verdict` (a call, lines
       in the window, a wordless line and a line past it, each with the
       policy's opposite decision come first).
