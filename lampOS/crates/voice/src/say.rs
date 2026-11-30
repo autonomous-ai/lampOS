@@ -273,6 +273,13 @@ const MOST_LINE_BYTES: u64 = 4_096;
 /// The one skill that may ask for a turn: lamp-control's door
 /// (`docs/control.md`, "Turns and listening").
 pub const TURN_SKILL: &str = "control";
+/// The app's `mic.set` through lamp-cloud (#9036): `{"skill":"app",
+/// "listen":true}` alone asks the voice's software mute or sleep cleared
+/// ([`crate::control_mute::ControlMutes::ask_clear`]), answered `lifted` at
+/// once. It never opens the privacy switch and never holds a mute.
+pub const APP_SKILL: &str = "app";
+/// Why the app's clear is answered `lifted`.
+pub const APP_CLEAR: &str = "asked by the app";
 /// How long a `turn: "end"`, which names no expiry, may wait to be taken.
 pub const TURN_END_EXPIRY_MS: u64 = 10_000;
 /// Why a turn start still waiting is dropped when its connection closed:
@@ -1370,7 +1377,10 @@ fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, Stri
 /// A `listen` ask, checked: lamp-control's alone, with nothing else in its
 /// line, not even an expiry: it is taken on the client's thread at once.
 fn parse_listen(skill: String, on: bool, wire: &Wire) -> Result<Request, String> {
-    if skill != TURN_SKILL {
+    if skill == APP_SKILL && !on {
+        return Err("the app may only clear the mute".into());
+    }
+    if skill != TURN_SKILL && skill != APP_SKILL {
         return Err("listen is lamp-control's only".into());
     }
     if asks_for_more(wire) || wire.expires_in_ms.is_some() {
@@ -3252,6 +3262,18 @@ fn serve_client(
             Ok(request)
         }) {
             Err(why) => Outcome::Refused(why),
+            // The app's clear (#9036): taken at the hand controls' next poll.
+            Ok(Request {
+                words: Words::Listen(true),
+                skill,
+                ..
+            }) if skill == APP_SKILL => {
+                if mutes.ask_clear() {
+                    Outcome::Lifted(APP_CLEAR.into())
+                } else {
+                    Outcome::Refused("the lamp has no software mute to clear".into())
+                }
+            }
             Ok(Request {
                 words: Words::Listen(on),
                 ..
@@ -7484,6 +7506,15 @@ mod tests {
         assert_eq!(
             words(r#"{"skill":"control","listen":true}"#),
             Ok(Words::Listen(true))
+        );
+        // The app's mic.set (#9036): a clear only, never a mute.
+        assert_eq!(
+            words(r#"{"skill":"app","listen":true}"#),
+            Ok(Words::Listen(true))
+        );
+        assert_eq!(
+            parse(r#"{"skill":"app","listen":false}"#).map(|request| request.words),
+            Err("the app may only clear the mute".into())
         );
         for caller in [Caller::Other, Caller::WifiHelper] {
             assert_eq!(

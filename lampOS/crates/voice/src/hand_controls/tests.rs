@@ -830,10 +830,12 @@ fn restart_as_restore(
     };
     restored.record.save(&path).unwrap();
     let released = released_after_power_cut(&path, true, &mut restored).unwrap();
+    let ended = ended_by_power_cut(&path, &mut restored).unwrap();
     let stored = restored.stored.clone();
     let (mut restarted, sender) = from_record(options(false, Some(&path)), restored.record, now_us);
     restarted.mark_guard = true;
     restarted.restore_guard_marker(stored);
+    restarted.back_after_cut = ended;
     (restarted, sender, released)
 }
 
@@ -934,10 +936,12 @@ fn a_lamp_asleep_at_a_fault_comes_back_asleep_not_muted_by_the_guard() {
     assert!(!restarted.restored_after_fault());
 }
 
-/// #4332: the person's own mute survives a power cut, whether they muted
-/// before the voice ran or while it listened.
+/// #9036 (the first builder's 09:20, reversing #4332's keeping of it): a
+/// power cut ends the button's mute: the replugged lamp comes back
+/// listening, saved so, and says it is back once. A restart of the same
+/// boot is no replug: it keeps the mute and says nothing.
 #[test]
-fn a_power_cut_keeps_a_mute_the_person_chose() {
+fn a_power_cut_ends_the_buttons_mute_and_says_it_once() {
     let directory = Directory::new();
     let (mut owner, sender) = fixture(options(false, Some(&directory.file())));
     owner.mark_guard = true;
@@ -951,17 +955,107 @@ fn a_power_cut_keeps_a_mute_the_person_chose() {
     );
     owner.persist_muted().unwrap();
     drop(owner);
-    let (rebooted, _sender, released) = restart_as_restore(&directory, "after-power-cut", 1_000);
-    assert!(!released);
-    assert!(rebooted.muted() && !rebooted.restored_after_fault());
-    // And again on the boot after: a chosen mute is never released.
+    let (mut same_boot, _sender, _) = restart_as_restore(&directory, CLOCK, 4_000_000);
+    assert!(same_boot.muted(), "a restart of this boot keeps it");
+    assert!(!same_boot.take_back_line());
+    drop(same_boot);
+    let (mut rebooted, _sender, released) =
+        restart_as_restore(&directory, "after-power-cut", 1_000);
+    assert!(!released, "not the guard's");
+    assert!(!rebooted.muted() && !rebooted.restored_after_fault());
+    assert!(
+        !MuteRecord::load(&directory.file(), "after-power-cut", 1_000)
+            .unwrap()
+            .muted
+    );
+    assert!(rebooted.take_back_line(), "I'm back and listening.");
+    assert!(!rebooted.take_back_line(), "once");
+    // The boot after: an ordinary boot, nothing to say.
     drop(rebooted);
-    let (again, _sender, released) = restart_as_restore(&directory, "a-third-boot", 1_000);
-    assert!(!released && again.muted());
+    let (mut again, _sender, _) = restart_as_restore(&directory, "a-third-boot", 1_000);
+    assert!(!again.muted() && !again.take_back_line());
 }
 
-/// #4332: without `LAMP_RESTORED_MUTE=on` no marker is trusted, so a muted
-/// record from an earlier boot keeps its mute.
+/// #9036: a power cut ends a sleep too, and the lamp says it is back; a
+/// guard's mute of an earlier boot ends as before (#4332), with no line,
+/// since the lamp was listening when the plug was pulled.
+#[test]
+fn a_power_cut_ends_a_sleep_and_says_it_once() {
+    let directory = Directory::new();
+    let mut asleep = MuteRecord::new(CLOCK).unwrap();
+    assert!(asleep.request_sleep(START / 2));
+    asleep.save(&directory.file()).unwrap();
+    let (mut rebooted, _sender, released) =
+        restart_as_restore(&directory, "after-power-cut", 1_000);
+    assert!(!released);
+    assert!(!rebooted.muted() && !rebooted.asleep());
+    assert!(rebooted.take_back_line());
+
+    let guarded = Directory::new();
+    let (mut owner, _sender) = fixture(options(false, Some(&guarded.file())));
+    owner.mark_guard = true;
+    owner.arm_active().unwrap();
+    drop(owner);
+    let (mut rebooted, _sender, released) = restart_as_restore(&guarded, "after-power-cut", 1_000);
+    assert!(released && !rebooted.muted());
+    assert!(!rebooted.take_back_line(), "listening before the cut");
+}
+
+/// #9036: a record this build could not trust keeps reading as muted across
+/// a replug, as before.
+#[test]
+fn a_power_cut_keeps_an_unreadable_record_muted() {
+    let directory = Directory::new();
+    let mut muted = MuteRecord::new(CLOCK).unwrap();
+    assert!(muted.request_mute(START / 2));
+    muted.save(&directory.file()).unwrap();
+    let path = directory.file();
+    let mut restored = Restored {
+        stored: stored_identity(&path),
+        record: MuteRecord::load(&path, "after-power-cut", 1_000).unwrap(),
+        late_sleep: None,
+        unreadable: true,
+    };
+    assert!(!ended_by_power_cut(&path, &mut restored).unwrap());
+    assert!(restored.record.muted);
+}
+
+/// #9036 (the first builder's 09:20): the app's `mic.set` clears the
+/// button's mute and a sleep, as a tap does, saved before the latch opens;
+/// it lifts no computer's mute and asks nothing of a lamp with no record.
+#[test]
+fn the_apps_mic_set_clears_a_mute_and_a_sleep() {
+    for sleep in [false, true] {
+        let directory = Directory::new();
+        let mut record = MuteRecord::new(CLOCK).unwrap();
+        if sleep {
+            assert!(record.request_sleep(START / 2));
+        } else {
+            assert!(record.request_mute(START / 2));
+        }
+        record.save(&directory.file()).unwrap();
+        let (mut owner, _sender) =
+            from_record(options(false, Some(&directory.file())), record, START);
+        let mutes = crate::control_mute::ControlMutes::default();
+        mutes.serve(true);
+        owner.use_control_mutes(mutes.clone());
+        assert!(!owner.quiescent_at(START + 1_000).unwrap());
+        assert!(mutes.ask_clear());
+        assert!(owner.quiescent_at(START + 2_000).unwrap(), "{sleep}");
+        assert!(
+            !MuteRecord::load(&directory.file(), CLOCK, START + 2_000)
+                .unwrap()
+                .muted
+        );
+        assert!(!mutes.take_clear(), "taken once");
+    }
+    let none = crate::control_mute::ControlMutes::default();
+    assert!(!none.ask_clear(), "no software mute to clear");
+}
+
+/// #4332: without `LAMP_RESTORED_MUTE=on` no marker is trusted, so the
+/// guard's release keeps a muted record from an earlier boot; since #9036
+/// the power cut ends it all the same ([`ended_by_power_cut`]).
 #[test]
 fn without_the_marker_switch_a_power_cut_keeps_the_mute() {
     let directory = Directory::new();
@@ -1870,10 +1964,11 @@ fn with_the_sleep_line_a_hold_and_its_letting_go_in_one_poll_still_sleep() {
 }
 
 /// #960, `LAMP_RESTORED_MUTE=on`: a lamp brought up muted by its restart
-/// guard after a crash wakes by a head tap, as sleep does; a person's own
-/// mute does not, and without the switch neither does the guard's.
+/// guard after a crash wakes by a head tap, as sleep does; and since #9036
+/// (the first builder's 09:20) a tap wakes a person's own mute too, with or
+/// without the switch, and the next conversation says its "hm?".
 #[test]
-fn a_tap_wakes_a_mute_left_by_the_restart_guard_but_never_a_persons() {
+fn a_tap_wakes_a_mute_left_by_the_restart_guard_and_a_persons() {
     let tapped = |guard: bool, mark_guard: bool| {
         let (opened, restored, seen) = a_hand_on_a_muted_lamp(guard, mark_guard, START + 700_000);
         assert!(
@@ -1883,8 +1978,8 @@ fn a_tap_wakes_a_mute_left_by_the_restart_guard_but_never_a_persons() {
         (opened.is_some(), restored)
     };
     assert_eq!(tapped(true, true), (true, false), "the guard's mute wakes");
-    assert_eq!(tapped(false, true), (false, false), "a person's mute stays");
-    assert_eq!(tapped(true, false), (false, false), "off: as before");
+    assert_eq!(tapped(false, true), (true, false), "a person's mute wakes");
+    assert_eq!(tapped(true, false), (true, false), "and without the switch");
 }
 
 /// #3747 (the Reviewer-lead on #3767): a hand kept a second wakes the
@@ -1949,8 +2044,15 @@ fn a_hand_on_a_muted_lamp(
         .map(|(at, _, _)| *at);
     let saved = MuteRecord::load(&directory.file(), CLOCK, lifted_us + 600_000).unwrap();
     assert_eq!(saved.muted, opened.is_none());
-    // Not a hand's sleep: no "hm?" for it (#1362).
-    assert_eq!(owner.take_woken(lifted_us + 600_000), None);
+    // Not a hand's sleep: a "hm?" only for a tap's wake (#9036), never a
+    // kept hand's of the guard's mute (#1362).
+    let tapped = seen
+        .iter()
+        .any(|(_, seen, _)| seen.head_tap_at_us.is_some());
+    assert_eq!(
+        owner.take_woken(lifted_us + 600_000).is_some(),
+        opened.is_some() && tapped
+    );
     (opened, owner.restored_after_fault(), seen)
 }
 
@@ -1958,9 +2060,10 @@ fn a_hand_on_a_muted_lamp(
 /// the lamp listens, the guard's marker still on disk, and the voice dies in
 /// teardown before the mute is saved. The coordinator removed the marker
 /// when the mute was accepted (`mute_chosen`), so after the restart the
-/// disk's mute is not taken for the guard's, and a head tap leaves it shut.
+/// disk's mute is not taken for the guard's. Since #9036 a head tap opens it
+/// all the same, as it opens any software mute.
 #[test]
-fn a_persons_mute_left_unsaved_by_a_crash_is_never_opened_by_a_tap() {
+fn a_persons_mute_left_unsaved_by_a_crash_is_not_taken_for_the_guards() {
     let directory = Directory::new();
     let marker = directory.0.join(format!("mute.json{GUARD_MARKER_SUFFIX}"));
     let (mut owner, sender) = fixture(head_options(Some(&directory)));
@@ -1999,7 +2102,8 @@ fn a_persons_mute_left_unsaved_by_a_crash_is_never_opened_by_a_tap() {
     assert!(
         tapped
             .iter()
-            .all(|(_, seen, allowed)| seen.muted && !allowed)
+            .any(|(_, seen, allowed)| !seen.muted && *allowed),
+        "a tap opens it (#9036)"
     );
 }
 
@@ -2032,11 +2136,12 @@ fn a_guard_marker_that_cannot_be_removed_fails_closed() {
 /// The reviewer's P2 on #997, across the restart a fault causes: a guard's
 /// marker (a regular file naming the guard record) left beside a person's
 /// saved mute never counts, since the person's mute moved `through_us`
-/// forward; the restarted lamp's tap leaves it shut. And `persist_muted`
+/// forward. Since #9036 the restarted lamp's tap opens it as any software
+/// mute, not as the guard's. And `persist_muted`
 /// saves the person's mute even when the marker cannot be removed, returning
 /// the fault after.
 #[test]
-fn a_marker_left_beside_a_persons_saved_mute_never_lets_a_tap_open_it() {
+fn a_marker_left_beside_a_persons_saved_mute_is_not_the_guards() {
     let directory = Directory::new();
     let marker = directory.0.join(format!("mute.json{GUARD_MARKER_SUFFIX}"));
     // The guard as `arm_active` writes it, then a person's mute saved over
@@ -2064,13 +2169,14 @@ fn a_marker_left_beside_a_persons_saved_mute_never_lets_a_tap_open_it() {
             .iter()
             .any(|(_, seen, _)| seen.head_tap_at_us.is_some())
     );
+    assert!(!restarted.restored_after_fault());
     assert!(
         tapped
             .iter()
-            .all(|(_, seen, allowed)| seen.muted && !allowed)
+            .any(|(_, seen, allowed)| !seen.muted && *allowed)
     );
     assert!(
-        MuteRecord::load(&directory.file(), CLOCK, 5_300_000)
+        !MuteRecord::load(&directory.file(), CLOCK, 5_300_000)
             .unwrap()
             .muted
     );
@@ -2100,9 +2206,9 @@ fn a_marker_left_beside_a_persons_saved_mute_never_lets_a_tap_open_it() {
 }
 
 #[test]
-fn the_head_never_opens_a_privacy_mute_and_sleeps_only_with_the_durable_mute() {
-    // Muted by the button's hold: a hold of the head and a tap change
-    // nothing; the mute stays a person's privacy.
+fn a_tap_opens_the_buttons_mute_and_the_head_sleeps_only_with_the_durable_mute() {
+    // Muted by the button's hold: a hold of the head changes nothing, and a
+    // tap opens it (#9036): only the privacy switch stays.
     let directory = Directory::new();
     let mut record = MuteRecord::new(CLOCK).unwrap();
     assert!(record.request_mute(START / 2));
@@ -2120,11 +2226,19 @@ fn the_head_never_opens_a_privacy_mute_and_sleeps_only_with_the_durable_mute() {
         seen.iter()
             .any(|(_, seen, _)| seen.head_tap_at_us.is_some())
     );
+    let (tapped_at, _, _) = seen
+        .iter()
+        .find(|(_, seen, _)| seen.head_tap_at_us.is_some())
+        .copied()
+        .unwrap();
     assert!(
         seen.iter()
-            .all(|(_, seen, allowed)| seen.muted && !seen.asleep && !allowed)
+            .filter(|(at, _, _)| *at < tapped_at)
+            .all(|(_, seen, allowed)| seen.muted && !seen.asleep && !allowed),
+        "the head's hold asks no sleep of a muted lamp"
     );
-    assert_eq!(owner.shared.latch.load(Ordering::Acquire), LATCH_MUTED);
+    assert!(seen.iter().any(|(_, seen, allowed)| !seen.muted && *allowed));
+    assert_eq!(owner.shared.latch.load(Ordering::Acquire), LATCH_OPEN);
 
     // Head touch without `--controls-mute`: a hold is not a sleep, and
     // `voice/mute` is never said.
@@ -3977,9 +4091,10 @@ fn a_computers_mute_and_the_persons_are_each_their_own() {
 
 /// The person's hand on the head, a tap or a hand kept a second, lifts
 /// every computer's mute (the hold told so), as it wakes the restart
-/// guard's; a person's own mute under it stays, as it always did.
+/// guard's; a person's own mute under it stays for a kept hand, and a tap
+/// opens it too (#9036).
 #[test]
-fn a_hand_on_the_head_lifts_a_computers_mute_but_never_the_persons() {
+fn a_hand_on_the_head_lifts_a_computers_mute_and_a_tap_the_persons() {
     for (persons, lifted_us) in [
         (false, START + 700_000),
         (false, START + 2_000_000),
@@ -4015,7 +4130,11 @@ fn a_hand_on_the_head_lifts_a_computers_mute_but_never_the_persons() {
             ))
         );
         let opened = seen.iter().any(|(_, _, allowed)| *allowed);
-        assert_eq!(opened, !persons, "{persons} {lifted_us}");
+        assert_eq!(
+            opened,
+            !persons || lifted_us == START + 700_000,
+            "{persons} {lifted_us}"
+        );
     }
 }
 

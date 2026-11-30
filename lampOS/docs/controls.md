@@ -1501,8 +1501,9 @@ reads but breaks this build's own rules still refuses (unmuted with a
 that is no such object (not JSON, an array, no or a non-whole `version`,
 `version` 0). Each fails closed (`MuteRecord::load_noting`; tests
 `crates/controls/tests/it/mute.rs`). The mute
-preference now survives a **machine reboot** as well as a service restart;
-timestamps are rebased to the new boot while the muted value is preserved.
+preference survives a service restart; a **new boot** (a replug) ends a
+sleep or a person's mute (#9036, below). Timestamps are rebased to the new
+boot.
 The same-boot release watermark prevents a retained pre-clear hold from
 re-muting. The JSON file is private; no CLI edits it behind the live owner.
 
@@ -1781,7 +1782,7 @@ own. On `voice/mute` it is its own field, `control: true`, beside any
 closed, and an older reader would refuse the whole message. Tests:
 `a_computers_mute_closes_the_microphones_without_touching_the_record`,
 `a_computers_mute_and_the_persons_are_each_their_own`,
-`a_hand_on_the_head_lifts_a_computers_mute_but_never_the_persons`,
+`a_hand_on_the_head_lifts_a_computers_mute_and_a_tap_the_persons`,
 `a_computers_lift_never_opens_sleep_or_the_restart_guard`,
 `a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted`.
 
@@ -1854,9 +1855,34 @@ Without `LAMP_RESTORED_MUTE=on` no marker is trusted, and the mute stays. A
 marker an older build rewrote on the boot it restored names that boot, so it
 counts as this boot's there, and is released after the next power cut. Tests:
 `a_power_cut_while_listening_starts_listening_with_no_tap`,
-`a_guard_of_this_boot_still_restores_its_mute`,
-`a_power_cut_keeps_a_mute_the_person_chose` and
+`a_guard_of_this_boot_still_restores_its_mute` and
 `without_the_marker_switch_a_power_cut_keeps_the_mute`.
+
+**A power cut ends a sleep and a person's mute too** (#9036, the first
+builder's 09:20, reversing #4332's keeping of the person's mute). One rule:
+**touch it, press it, or replug it, and it's back; the privacy switch is the
+only thing that stays.** At a start, after the guard's release, a record still
+muted from an earlier boot (a sleep, or the button's mute) is saved listening
+(`ended_by_power_cut`), so a replugged lamp comes back listening with no tap.
+A restart of the same boot keeps it, and a record this build could not trust
+keeps reading as muted. Only then, never on an ordinary boot, the first
+conversation says one kept line, once: `lamp_msgs::BACK_LINE`, "I'm back and
+listening." (`tts_cache::WARM`, `TtsCache::back_line`, played where a wake's
+"hm?" is, `HandControls::take_back_line`); not kept yet, nothing. The privacy
+switch is read from its line at every start, so its closed state is kept
+across a replug. **Use the privacy switch to keep me from listening, even
+across a power cut.** Tests: `a_power_cut_ends_the_buttons_mute_and_says_it_once`,
+`a_power_cut_ends_a_sleep_and_says_it_once`,
+`a_power_cut_keeps_an_unreadable_record_muted`.
+
+**The app's `mic.set` clears a sleep or the software mute** (#9036, the
+first builder's 09:20): `{"muted": false}` from the app, through lamp-cloud,
+asks the voice's say socket `{"skill":"app","listen":true}`, answered
+`lifted` once asked (`say::APP_SKILL`, `ControlMutes::ask_clear`); the hand
+controls' next poll asks the wake a tap asks, of any software mute, saved
+before the latch opens. It never opens the privacy switch, which no software
+clear touches, and the app still can't mute. Test:
+`the_apps_mic_set_clears_a_mute_and_a_sleep`.
 
 **A clean stop ends the guard's mute** (#4332). On lamp-0c89 on 29 Oct at
 15:22 the app's Restart stopped a voice muted by the guard cleanly, and the
@@ -1887,8 +1913,9 @@ with no main button and the base strip off nothing at the lamp could open it.
 The tap is checked as a wake is (fresh, begun after the clear fence and the
 mute, released within the event lifetime), and only makes the clear pending
 for the quiescent owner to save. It needs `LAMP_HEAD_TOUCH=on` too: there is
-no head receiver without it. A person's own mute, or any mute without the
-switch, stays until their hold or a short press of the button (#9036). With `LAMP_RING_ASLEEP=on` (#1025) the
+no head receiver without it. Since #9036 a tap clears a person's own mute
+too, and any mute without the switch (`HandControls::head_wake_any`); a hand
+kept a second still wakes only a sleep and the guard's mute. With `LAMP_RING_ASLEEP=on` (#1025) the
 wait shows the asleep face, not a dark ring.
 
 Saves retain a private `.pending` inode while linking/renaming the replacement
