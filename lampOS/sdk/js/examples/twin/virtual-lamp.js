@@ -224,13 +224,29 @@ export async function start(options, log = console.log) {
       } finally { clearTimeout(late); }
       mujoco = ['--mujoco', join(dir, 'world.sock')];
     }
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker' && f !== '--stand-in' && f !== '--lan')], { stdio: ['ignore', 'inherit', tryApp ? 'pipe' : 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
+    // The lamp's journal (lamp-control's lines on its standard error) is still ours to see, and the try-it app's twin gets each
+    // line on its standard input, to show in the corner what a program asked of the lamp (agent-feed.js). Lines before the twin is up are not kept.
+    let toTwin = null;
+    if (tryApp) {
+      let partial = '';
+      lamp.stderr.on('data', (chunk) => {
+        process.stderr.write(chunk);
+        partial += chunk;
+        const lines = partial.split('\n');
+        partial = lines.pop().slice(-4096);
+        if (toTwin) for (const line of lines) if (line.startsWith('lamp-control: c_')) toTwin.write(`${line}\n`, () => {});
+      });
+    }
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
     await Promise.race([listening(port, 60_000), ended, bodyEnded]);
     // lamp-control answers on its admin socket a moment after its door opens.
-    const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grantsFor(options.flags, tryApp)]));
+    const grants = grantsFor(options.flags, tryApp);
+    const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
+    // The try-it app shows what OTHER programs ask of the lamp (agent-feed.js tells them from the viewer by the client id, the hash of a
+    // keyring's one key): a program of yours pairs with its own key (`pair`), so it is never the viewer.
     const home = join(dir, 'sdk');
     rmSync(home, { recursive: true, force: true });
     const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
@@ -247,10 +263,11 @@ export async function start(options, log = console.log) {
       // The lamp's own reach map, the file lamp-sim wrote for its body (crates/sim/src/reach.rs): the panel shows what the map allows each joint at
       // the pose the lamp is in (the pitch at this arm, the yaw and the roll from its turn runs), not only the body's widest bounds.
       ...(tryApp && existsSync(join(dir, 'reach-map.json')) ? ['--reach-map', join(dir, 'reach-map.json')] : []),
-      ...(tryApp ? ['--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', realVoice ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
-      env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
+      ...(tryApp ? ['--stim-dir', dir, '--agent-feed', pairing.client, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock'), '--page-audio-voice', realVoice ? 'yes' : 'no'] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      env: { ...process.env, LAMPOS_HOME: home }, stdio: [tryApp ? 'pipe' : 'ignore', 'pipe', 'inherit'],
     });
     children.push(twin);
+    if (tryApp) { toTwin = twin.stdin; toTwin.on('error', () => { toTwin = null; }); }
     // The twin prints its local URL, and with --lan the one on this computer's network too.
     const urls = await new Promise((resolve, reject) => {
       let text = '';
