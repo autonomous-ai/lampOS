@@ -115,7 +115,9 @@ def _no_answer(host: str, port: int, error: BaseException) -> str:
     reason = str(error) or type(error).__name__
     line = (
         f"no answer from {host}:{port} ({reason}): check the lamp's address, that the owner "
-        "turned developer access on in the app, and that this computer is on the lamp's network"
+        "turned developer access on in the app, and that this computer is on the lamp's network; "
+        "for a `lamp fake`, it ends when you stop it and a new run has a new address, so start it again and "
+        "`lamp pair` again (or use the LAMPOS_HOME it printed)"
     )
     if sys.platform == "darwin" and getattr(error, "errno", None) == _MAC_NO_ROUTE:
         line += (

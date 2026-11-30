@@ -34,6 +34,7 @@ def test_a_refused_port_is_unreachable_with_the_address_and_what_to_check(tmp_pa
     assert isinstance(caught.value, LampError) and caught.value.code == "unreachable"
     assert said.startswith(f"unreachable: no answer from 127.0.0.1:{port} (")
     assert "developer access" in said and "lamp's network" in said
+    assert "lamp fake" in said and "lamp pair" in said  # a stale pairing after a fake lamp's run
     assert "\n" not in said
 
 

@@ -39,6 +39,11 @@ export class NotPaired extends LampError {
   constructor(why) { super(why, { code: 'not_paired' }); this.name = 'NotPaired'; }
 }
 
+// Nothing answered at the lamp's address: the SDK's own, like NotPaired and WrongLamp (not a code the lamp sends).
+export class Unreachable extends LampError {
+  constructor(why) { super(why, { code: 'unreachable' }); this.name = 'Unreachable'; }
+}
+
 export class WrongLamp extends LampError {
   constructor(why) { super(why, { code: 'wrong_lamp' }); this.name = 'WrongLamp'; }
 }

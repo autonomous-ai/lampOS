@@ -2218,3 +2218,13 @@ test("a newcomer's first guesses work: speak is say, light has defaults, ring ta
     await assert.rejects(lamp.ring(Array(31).fill('#000000')), (error) => error.code === 'bad_request');
   });
 });
+
+test('a lamp that nothing answers for is Unreachable, with the address and the lamp fake hint, not a bare errno', async () => {
+  const { Unreachable } = await import('../src/errors.js');
+  const keyring = new Keyring(folder());
+  await assert.rejects(
+    Lamp.pair('12345678', '127.0.0.1', { pin: 'a'.repeat(64), port: 1, keyring }),
+    (error) => error instanceof Unreachable && error.code === 'unreachable'
+      && error.message.includes('no answer from 127.0.0.1:1') && error.message.includes('lamp fake') && !error.message.includes('\n'),
+  );
+});
