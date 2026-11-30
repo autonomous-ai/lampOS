@@ -306,6 +306,10 @@ both_engines!(
     a_busy_send_is_retried_not_reset_as_broken,
     a_rotation_failing_every_time_ends_the_turn_after_its_tries,
     a_broken_sessions_failed_reset_costs_the_turn_no_try,
+    a_full_session_is_rotated_while_idle_and_the_next_task_goes_at_once,
+    a_session_not_full_is_never_rotated_while_idle,
+    a_full_session_is_never_rotated_under_a_run_in_flight,
+    a_failed_idle_rotation_is_tried_again_at_a_later_idle_look,
 );
 
 struct Started {
@@ -326,6 +330,25 @@ fn started(fake: Fake) -> Started {
 }
 
 fn started_with(fake: Fake, stuck_after: Duration, queued_most: Duration) -> Started {
+    started_full(fake, stuck_after, queued_most, IDLE_READY_EVERY)
+}
+
+/// Started with the ready, idle gateway looked at every `idle_every`.
+fn started_idle(fake: Fake, idle_every: Duration) -> Started {
+    started_full(
+        fake,
+        Duration::from_secs(600),
+        Duration::from_secs(600),
+        idle_every,
+    )
+}
+
+fn started_full(
+    fake: Fake,
+    stuck_after: Duration,
+    queued_most: Duration,
+    idle_every: Duration,
+) -> Started {
     let stop = Arc::new(AtomicBool::new(false));
     let told = Arc::new(Mutex::new(Vec::new()));
     let heard = told.clone();
@@ -340,7 +363,8 @@ fn started_with(fake: Fake, stuck_after: Duration, queued_most: Duration) -> Sta
                 Duration::from_millis(100),
                 Box::new(move |why| heard.lock().unwrap().push(why.to_owned())),
             )
-            .with_limits(stuck_after, queued_most),
+            .with_limits(stuck_after, queued_most)
+            .with_idle_every(idle_every),
     );
     direct.set_lamp_machine(Box::new(|| Some(MACHINE.to_owned())));
     direct.start().unwrap();
@@ -1996,4 +2020,82 @@ fn a_slow_rotation_reset_never_holds_the_pump() {
         ["reset-start", "reset", "send", "send"]
     );
     assert_eq!(lamp.told.lock().unwrap().len(), 1, "told once");
+}
+
+/// The owner's call (30 Nov): a kept session at its bounds is rotated while
+/// the lamp is idle, at the pump's idle look, so the next task is sent with
+/// no reset before it.
+fn a_full_session_is_rotated_while_idle_and_the_next_task_goes_at_once(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("rotated while idle", || lamp.fake.state().resets == 1);
+    assert_eq!(lamp.fake.state().log, ["reset-start", "reset"]);
+    assert_eq!(lamp.direct.resets(), 1);
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset", "send"],
+        "the task waited on no reset"
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+    assert_eq!(lamp.fake.state().resets, 1);
+}
+
+/// Below the bounds the idle look reads the size and resets nothing.
+fn a_session_not_full_is_never_rotated_while_idle(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some((1_000, 10));
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("looked at while idle", || lamp.fake.state().size_reads >= 2);
+    assert_eq!(lamp.fake.state().resets, 0);
+    assert!(lamp.fake.state().log.is_empty());
+}
+
+/// A run in flight: the session grows full under it, and no idle look
+/// rotates it; the turn's own check does, before the next turn.
+fn a_full_session_is_never_rotated_under_a_run_in_flight(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some((1_000, 10));
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Research heat pumps")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    lamp.fake.state().gateway_size = Some(FULL);
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert_eq!(lamp.fake.state().resets, 0, "rotated under a run");
+    lamp.fake.answer(&lamp.fake.run_of(1), "Air to water.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Air to water."
+    });
+    until("rotated once idle", || lamp.fake.state().resets == 1);
+}
+
+/// A failed idle rotation is said and looked at again at a later idle look,
+/// after the failed reset's pause ([`BUSY_RETRY`]), never in a tight loop.
+fn a_failed_idle_rotation_is_tried_again_at_a_later_idle_look(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::TimedOut];
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("rotated after a failure", || lamp.fake.state().resets == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset-failed", "reset-start", "reset"]
+    );
+    let starts = lamp.fake.state().reset_starts.clone();
+    let gap = starts[1] - starts[0];
+    assert!(gap >= Duration::from_millis(900), "{gap:?}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(lamp.fake.state().reset_starts.len(), 2, "no loop after");
 }
