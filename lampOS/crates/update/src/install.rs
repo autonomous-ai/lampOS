@@ -1025,11 +1025,15 @@ pub fn resolvconf_fixed(now: Option<&str>, line: &str) -> String {
 
 /// systemd-timesyncd's drop-in, on a lamp the backend places in China only
 /// (#6256, #6414): Debian's pool, then servers that answer in China.
-/// `FallbackNTP`, never `NTP=`, so a server the network gives still comes
-/// first; timesyncd moves on in seconds from one that does not answer.
+/// `FallbackNTP`, never `NTP=`, so an `NTP=` set elsewhere still comes
+/// first; timesyncd moves on in seconds from one that does not answer. Its
+/// first `FallbackNTP=` is empty, a reset: timesyncd adds each drop-in's
+/// names to the list before it (#8874's [`FAST_TIME_PATH`] sorts first), so
+/// without it a lamp in China would wait on the anycast servers first.
 pub const TIMESYNCD_PATH: &str = "/etc/systemd/timesyncd.conf.d/lampos.conf";
 pub const TIMESYNCD: &str = "# lamp-update region (#6256): time servers that answer in China, on a lamp placed there.\n\
 [Time]\n\
+FallbackNTP=\n\
 FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org\n";
 
 /// The region file lamp-cloud keeps from the ping's reply (#6414), `CN` or
@@ -1181,11 +1185,12 @@ pub fn sysstat_quiet(
 }
 
 /// The first time sync (#8874): timesyncd's fallback servers and its retry,
-/// a drop-in that sorts before the region's ([`TIMESYNCD_PATH`]), so a lamp
-/// placed in China still takes that one's `FallbackNTP`. Anycast servers
+/// a drop-in that sorts before the region's ([`TIMESYNCD_PATH`]), whose
+/// empty `FallbackNTP=` resets the list, so a lamp placed in China takes
+/// that one's servers alone and keeps this retry. Anycast servers
 /// first, which answered every query on lamp-e82d where Debian's pool
 /// missed some (each miss a 10 s wait), Debian's pool after them; `FallbackNTP`,
-/// never `NTP=`, so a server the network gives still comes first. A retry of
+/// never `NTP=`, so an `NTP=` set elsewhere still comes first. A retry of
 /// 5 s, not timesyncd's 30, while no server is reached: a lamp without
 /// systemd-networkd is not told when its link comes up.
 pub const FAST_TIME_PATH: &str = "/etc/systemd/timesyncd.conf.d/00-lampos-time.conf";
