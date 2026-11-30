@@ -589,6 +589,7 @@ impl Ask {
             tasks: false,
             one_path: false,
             gateway: false,
+            recover: false,
         }
     }
 }
@@ -2305,6 +2306,7 @@ fn the_switch_off_takes_the_wrapper_out() {
             tasks: false,
             one_path: false,
             gateway: false,
+            recover: false,
         })
     );
     let runs = Runs::new(&lamp);
@@ -3286,6 +3288,7 @@ fn turning_the_skills_switch_on_or_off_writes_the_namespace_script_again() {
             tasks: false,
             one_path: false,
             gateway: false,
+            recover: false,
         })
     );
     let text = fs::read_to_string(lamp.records().join(ASK)).unwrap();
