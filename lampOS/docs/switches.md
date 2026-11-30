@@ -1316,6 +1316,9 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_APP_UPDATE_EVENTS` | The app shows when the lamp starts updating and when it is done. |
 | `LAMP_REPORT_COUNTERS` | Unless you said no to reports, the lamp also sends how fast it answers, updates and stays online. |
 | `LAMP_LIGHT_TOLD` | Asked about its light, the lamp says the colour and brightness it really shows, never a guess. |
+| `LAMP_VOICE_WORLD_CONTEXT` | Ask how many of you are here, or if it is still working on something, and it answers from what it senses. |
+| `LAMP_VOICE_ASK_POLICY` | Nothing you hear: the lamp logs each answer-or-not choice beside the policy's choice on the same words. |
+| `LAMP_VOICE_GOALS` | Say "be quiet after 10 pm", "help me focus 9 to 12" or "fewer reminders", and the lamp keeps to it. |
 | `LAMP_SERVICES_TOLD` | Asked about a service you linked in the app, the lamp knows it is linked and uses it. |
 | `LAMP_ACTION_CLAIM_CHECKED` | The lamp never says it changed its light or volume, set a timer or snoozed a reminder, unless it really did. |
 | `LAMP_ACTION_CLAIM_WORDED` | The lamp never says in its own words it set a timer or changed its light, or until when, unless it did. |
