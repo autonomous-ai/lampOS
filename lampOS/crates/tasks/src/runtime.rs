@@ -4056,8 +4056,20 @@ fn from_machines(
 /// Hermes or OpenClaw, its `AGENTS.md`
 /// ([`crate::hermes_config::write_guidance`],
 /// [`crate::openclaw_config::write_guidance`]), is written in it when what
-/// is there differs, with one journal line.
+/// is there differs, with one journal line. OpenClaw's names `web_search`
+/// only while its search is on ([`openclaw_search_off`]).
 fn make_lamp_folder(home: &Path, engine: EngineKind) {
+    make_lamp_folder_with(
+        home,
+        engine,
+        Path::new(crate::hermes_config::SEARCH_TOKEN_PATH),
+        Path::new(lamp_update::openclaw_install::SEARXNG_DIR),
+    );
+}
+
+/// [`make_lamp_folder`] with OpenClaw's search read from `search_token`
+/// and `searxng_dir`, as [`set_up_openclaw`] reads them.
+fn make_lamp_folder_with(home: &Path, engine: EngineKind, search_token: &Path, searxng_dir: &Path) {
     let folder = lamp_folder(home);
     if !folder.is_dir() {
         let made = fs::DirBuilder::new()
@@ -4070,7 +4082,13 @@ fn make_lamp_folder(home: &Path, engine: EngineKind) {
         }
     }
     let (name, written) = match engine {
-        EngineKind::Openclaw => ("OpenClaw", crate::openclaw_config::write_guidance(&folder)),
+        EngineKind::Openclaw => (
+            "OpenClaw",
+            crate::openclaw_config::write_guidance(
+                &folder,
+                openclaw_search_off(search_token, searxng_dir).is_none(),
+            ),
+        ),
         EngineKind::Hermes => ("Hermes", crate::hermes_config::write_guidance(&folder)),
         // Another engine Harness runs on the lamp (#6492): the folder only.
         // The guidance files are Hermes's and OpenClaw's own settings
@@ -8002,11 +8020,44 @@ mod tests {
         assert_eq!(fs::read_to_string(&guidance).unwrap(), written);
         assert!(!crate::hermes_config::write_guidance(&folder).unwrap());
         // #6226: the lamp's engine OpenClaw, its own guidance in its place.
-        make_lamp_folder(home.path(), EngineKind::Openclaw);
+        let none = home.path().join("none");
+        make_lamp_folder_with(home.path(), EngineKind::Openclaw, &none, &none);
         assert_eq!(
             fs::read_to_string(&guidance).unwrap(),
-            crate::openclaw_config::guidance()
+            crate::openclaw_config::guidance(false)
         );
+    }
+
+    /// OpenClaw's guidance says to search with `web_search` only while its
+    /// search is on: lamp-cloud's search token there and not empty, and the
+    /// SearXNG plugin's folder there; with either missing, no web tool.
+    #[test]
+    fn openclaws_guidance_names_web_search_only_with_the_token_and_the_plugin() {
+        let home = tempfile::tempdir().unwrap();
+        let token = home.path().join("search-token");
+        let plugin = home.path().join("searxng-plugin");
+        let guidance = home
+            .path()
+            .join("harnesses/lamp-tasks/lamp")
+            .join(crate::hermes_config::GUIDANCE_FILE);
+        let written = |token: &Path, plugin: &Path| {
+            make_lamp_folder_with(home.path(), EngineKind::Openclaw, token, plugin);
+            fs::read_to_string(&guidance).unwrap()
+        };
+        let off = crate::openclaw_config::guidance(false);
+        assert!(!off.contains("web_search"));
+        assert_eq!(written(&token, &plugin), off, "neither");
+        fs::write(&token, "").unwrap();
+        fs::create_dir(&plugin).unwrap();
+        assert_eq!(written(&token, &plugin), off, "an empty token");
+        fs::write(&token, "abc\n").unwrap();
+        assert_eq!(written(&token, &home.path().join("gone")), off, "no plugin");
+        let on = written(&token, &plugin);
+        assert_eq!(on, crate::openclaw_config::guidance(true));
+        assert!(on.contains("For anything current (news, prices, weather, scores"));
+        // The token gone again, the guidance goes back without it.
+        fs::remove_file(&token).unwrap();
+        assert_eq!(written(&token, &plugin), off);
     }
 
     /// #6498 (#6226's order turned back): the lamp's engines in order:
