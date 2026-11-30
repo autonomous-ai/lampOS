@@ -29,6 +29,12 @@ service restart until the participant explicitly asks to start/redo setup and
 confirms. Do not remove the product setup-done marker to bypass this check.
 Only a real first-run setup with that marker authoritatively absent may begin
 automatically; the trial kit requires the marker to exist.
+For the attended entry, say "Hey Lamp, redo the setup.", wait for its
+start-over question, then say "Yes." The phrase alone must leave setup idle.
+No extra mailbox write, deleted progress file or removed setup-done marker is
+part of this entry. Completed legacy progress receives its quiet control binding
+from Voice's bounded storage worker. The normal endpoint's proof includes its
+final microphone block, so the speech worker can match the entire input span.
 
 Use only consenting team members. The operator obtains agreement before the
 trial: “I agree to this local setup trial and the storage of my face templates

@@ -1021,6 +1021,10 @@ entirely outside lamp playback and the echo tail. Raw, delayed, carried or mixed
 transcripts cannot authorize setup or retry. The Second route supplies this
 proof after its echo/admission checks under `--turn-taking duplex` or
 `v1-baseline`; uncorrelated Live and untracked `vad-only` input fail closed.
+The proof covers every queued microphone block, including the final block
+carried by the normal endpoint. Its first and last read timestamps must match
+the speech worker's input exactly; an omitted endpoint block cannot authorize
+even an otherwise valid start/redo phrase or its confirmation.
 One pending proved retry survives a busy driver lock; the interaction loop
 never waits on it.
 An explicit retry supersedes any retained old playback receipt. A decline stays
@@ -1115,6 +1119,11 @@ The idle `explicit_start_required` state permits only a fresh start/redo request
 and its bound yes/no confirmation. It does not reopen ordinary resume, name or
 skip controls. The worker must also join the unchanged words to the proved
 captured input; typed setup controls cannot bypass that provenance check.
+Completed legacy progress needs no manual reset: the idle runner durably
+allocates a missing or zero walk ID and advances its cancellation generation
+before publishing this control state. This creates no invitation or start
+authority. "Hey Lamp, redo the setup." asks for confirmation; only a current,
+proved "Yes." to that question starts the walk.
 
 A v2 face-forget acknowledgement retains the erased stable identity and
 authority transition outside the model's answer. Its private setup notification

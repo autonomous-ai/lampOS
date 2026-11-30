@@ -135,6 +135,8 @@ struct SeenRequest {
     /// Whether its Start said it goes on with the request before (#782).
     continues: bool,
     audio_blocks: usize,
+    capture: Option<crate::provider_worker::SetupCapture>,
+    setup_input: Option<crate::provider_worker::SetupCapture>,
     ended_at: Option<Instant>,
 }
 
@@ -660,6 +662,8 @@ fn provider_peer(
                         request,
                         continues,
                         audio_blocks: 0,
+                        capture: None,
+                        setup_input: None,
                         ended_at: None,
                     });
                     outbox.push_back(ProviderOutput::Started {
@@ -674,10 +678,21 @@ fn provider_peer(
                         });
                     }
                 }
-                ProviderInput::Audio { request, .. } => {
+                ProviderInput::Audio {
+                    request,
+                    read_completed_at_us,
+                    ..
+                } => {
                     seen.provider.push("audio");
                     if let Some(entry) = seen.requests.iter_mut().find(|r| r.request == request) {
                         entry.audio_blocks += 1;
+                        entry
+                            .capture
+                            .get_or_insert(crate::provider_worker::SetupCapture {
+                                first_read_us: read_completed_at_us,
+                                last_read_us: read_completed_at_us,
+                            })
+                            .last_read_us = read_completed_at_us;
                     }
                 }
                 ProviderInput::End { request, .. } => {
@@ -698,7 +713,18 @@ fn provider_peer(
                 ProviderInput::StopWords { .. } => seen.provider.push("stop_words"),
                 ProviderInput::CountOnly { .. } => seen.provider.push("count_only"),
                 ProviderInput::StepCall { .. } => seen.provider.push("step_call"),
-                ProviderInput::SetupInput { .. } => seen.provider.push("setup_input"),
+                ProviderInput::SetupInput {
+                    request, capture, ..
+                } => {
+                    seen.provider.push("setup_input");
+                    let entry = seen
+                        .requests
+                        .iter_mut()
+                        .find(|r| r.request == request)
+                        .unwrap();
+                    assert!(entry.ended_at.is_none(), "proof must precede End");
+                    assert!(entry.setup_input.replace(capture).is_none());
+                }
                 ProviderInput::Onboarding { .. } => seen.provider.push("onboarding"),
                 ProviderInput::TurnOpened { .. } => seen.provider.push("turn_opened"),
                 ProviderInput::WalkUnderWay { .. } => seen.provider.push("walk_under_way"),
@@ -1052,6 +1078,8 @@ fn run_scenario_policy(
 /// these scenarios have always run.
 #[derive(Clone, Copy, Default)]
 struct Lamp {
+    /// A completed legacy walk exists, so spoken setup controls get provenance.
+    setup_input: bool,
     end_silence_blocks: Option<u16>,
     cut_keeps_name: bool,
     asker_first: crate::asker_first::Mode,
@@ -1258,6 +1286,51 @@ fn run_policy_with_peers_held(
     };
     let mut owner = Controller::new(new_boot().unwrap(), now());
     let mut trace = SessionState::finite();
+    if lamp.setup_input {
+        use crate::onboarding::{self, storage};
+        let file = dir.path.join("onboarding/progress.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let progress = onboarding::Progress {
+            steps: onboarding::Step::IDS
+                .into_iter()
+                .map(|step| {
+                    (
+                        step.to_owned(),
+                        onboarding::Kept {
+                            outcome: onboarding::Outcome::Done,
+                            at_unix_s: 1,
+                            framing: None,
+                            offered_at_unix_s: None,
+                            later_offers: 0,
+                            ended_at_unix_ms: None,
+                        },
+                    )
+                })
+                .collect(),
+            sentence_prompts: 1,
+            ..Default::default()
+        };
+        progress.check().unwrap();
+        std::fs::write(&file, serde_json::to_vec(&progress).unwrap()).unwrap();
+        trace.onboarding_storage = Some(
+            storage::ServiceStorage::start(storage::Paths {
+                progress: file.clone(),
+                checkpoint: dir.path.join("privacy-pending.json"),
+                mailbox: onboarding::mailbox_of(&file),
+                near_call: dir.path.join("near-call.json"),
+                room_sounds: dir.path.join("room-sounds.json"),
+                room_sounds_group: None,
+                noticing_by_default: false,
+            })
+            .unwrap(),
+        );
+        trace.onboarding_test_file = Some(file);
+        TEST_EYES.with(|eyes| {
+            *eyes.borrow_mut() = Some(
+                crate::body_link::EyesLink::to(dir.path.join("fixture-eyes-permit.sock")).unwrap(),
+            );
+        });
+    }
     let mut reply = None;
     let started = Instant::now();
     crate::session_lifetime::set_start_offline_for_test(lamp.start_offline);
@@ -1447,6 +1520,52 @@ fn one_question(block: u64) -> f32 {
         SPEECH
     } else {
         QUIET
+    }
+}
+
+#[test]
+fn completed_setup_proof_includes_the_endpoint_microphone_block() {
+    let _one = one_session();
+    struct Switch;
+    impl Drop for Switch {
+        fn drop(&mut self) {
+            TEST_CAMERA_FOLLOWS_EYES.with(|enabled| enabled.set(false));
+            TEST_EYES.with(|eyes| eyes.borrow_mut().take());
+            crate::onboarding::walk_v2::set_on_for_test(false);
+            crate::onboarding::walk_v2::set_state(None);
+            crate::onboarding::set_under_way(false);
+        }
+    }
+    let _switch = Switch;
+    TEST_CAMERA_FOLLOWS_EYES.with(|enabled| enabled.set(true));
+    crate::onboarding::walk_v2::set_on_for_test(true);
+    for probability in [0.99, 0.0] {
+        let session = run_policy_with_peers(
+            TurnTaking::V1Baseline,
+            0,
+            one_question,
+            EndpointRig::double(delayed(probability, Duration::ZERO)),
+            None,
+            Some(500),
+            PeerMode::Stepped,
+            Lamp {
+                serve: true,
+                setup_input: true,
+                ..Lamp::default()
+            },
+        );
+        let end = format!("{:?}", session.result.as_ref().unwrap_err());
+        assert!(end.contains("PhysicalMute"), "{end}");
+        let requests = &session.seen.requests;
+        assert_eq!(requests.len(), 1, "{requests:?}");
+        let request = &requests[0];
+        assert!(request.ended_at.is_some());
+        assert!(request.audio_blocks > 1);
+        assert!(request.setup_input.is_some(), "{request:?}");
+        assert_eq!(
+            request.setup_input, request.capture,
+            "the exact first/last reads the speech worker checks must include End's audio"
+        );
     }
 }
 
