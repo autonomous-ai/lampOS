@@ -20,14 +20,18 @@ build would leave the previous setup process unable to read the new plan.
 
 The envelope is the existing closed
 [`lamp-scorecard-measurements/1`](../tools/fleet-health/DATA_FORMAT.md), with
-two records per completed local day:
+two records per completed local day by default:
 
 | Metric | Method | Meaning |
 | --- | --- | --- |
 | Setup | `journal_setup_diagnostics_v1` | Fixed diagnostic-line counters remain in local provenance. `passed`, `opportunities`, and `unknown` are all zero because a journal supplies no setup-attempt denominator. |
 | Presence | `journal_presence_markers_v1` | Exact duplicate rising markers are removed; consecutive gaps of at most 60 seconds form a cluster. `events` counts clusters, `durationSeconds` is null, and `unknown` is 1. |
 
-Both records have `complete:false`, `clockTrusted:false`, `build:"unknown"`,
+An optional, default-off `LAMP_SCORECARD_IMPLICIT` extension adds six
+[incomplete interaction diagnostics](nightly-implicit-signals.md) after the
+separate consumer/Backend acceptance. It adds no headline score or reward.
+
+Both original records have `complete:false`, `clockTrusted:false`, `build:"unknown"`,
 `sample:false`, `channel:"current"`, and cohort `nightly-journal-v1`. Clock
 synchronization now does not prove the historical entries' clock or build.
 The journal cap on the current image is 20 MB and may retain only a few hours;
@@ -38,7 +42,9 @@ newline. That file contains only fixed-vocabulary diagnostic counters,
 timestamps, scan-quality counts and hashes. Raw messages, speech, names,
 hostnames, paths, PIDs and boot identifiers are never retained there or in the
 upload. The original journal is not copied to disk. One bounded line and
-ephemeral parser values exist only while reducing the pipe.
+ephemeral parser values exist only while reducing the pipe. The optional
+implicit reducer also keeps at most 4,096 transient journal cursor hashes for
+deduplication; none are saved.
 
 The existing `lamp-voice-eval export` service list includes `lamp-scorecard`
 for counts of omitted journal lines. This adds a fixed part label to those

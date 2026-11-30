@@ -18,7 +18,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const HELP: &str = "lamp-scorecard serve [--bus-root ABSOLUTE_DIR] [--state-root ABSOLUTE_DIR] [--identity-file ABSOLUTE_FILE] [--zone system|IANA]\nLAMP_SCORECARD=on enables collection; off or unset makes no reads/writes.\nSee docs/nightly-scorecard.md for the incomplete evidence and Backend handoff.";
+const HELP: &str = "lamp-scorecard serve [--bus-root ABSOLUTE_DIR] [--state-root ABSOLUTE_DIR] [--identity-file ABSOLUTE_FILE] [--zone system|IANA]\nLAMP_SCORECARD=on enables collection; off or unset makes no reads/writes.\nLAMP_SCORECARD_IMPLICIT=on adds six incomplete diagnostics after consumer acceptance.\nSee docs/nightly-scorecard.md for the incomplete evidence and Backend handoff.";
 
 struct Options {
     bus: PathBuf,
@@ -160,6 +160,7 @@ fn pass(
     store: &mut Store,
     lamp_id: &str,
     night: &str,
+    implicit: bool,
 ) -> Result<usize, &'static str> {
     let days = schedule::days(wall_ms(), &guard.local.time_zone())?;
     let anchor = days.first().ok_or("local day unavailable")?.clone();
@@ -186,13 +187,14 @@ fn pass(
     let mut budget = Budget::default();
     let mut completed = 0;
     for day in pending {
-        let reduction = collect::collect(
+        let reduction = collect::collect_with_implicit(
             &mut journal(&day)?,
             Window {
                 start_us: day.start_us,
                 end_us: day.end_us,
             },
             &mut budget,
+            implicit,
             || guard.same_night(night, generation, &anchor),
         )?;
         let bundle = measurements::make(lamp_id, &day, wall_ms().saturating_mul(1000), reduction)?;
@@ -206,7 +208,7 @@ fn pass(
     Ok(completed)
 }
 
-fn serve(options: Options) -> Result<(), &'static str> {
+fn serve(options: Options, implicit: bool) -> Result<(), &'static str> {
     let boot = kernel_boot_id().ok_or("kernel boot identity unavailable")?;
     let bus = Bus::new(options.bus).map_err(|_| "scorecard bus unavailable")?;
     let local = LocalTime::zone(&options.zone).map_err(|_| "scorecard local time unavailable")?;
@@ -279,7 +281,7 @@ fn serve(options: Options) -> Result<(), &'static str> {
                     .map_err(|_| "nightly reservation failed")?
                 {
                     identity(&options.identity)
-                        .and_then(|id| pass(&mut guard, &mut store, &id, &night))
+                        .and_then(|id| pass(&mut guard, &mut store, &id, &night, implicit))
                 } else {
                     Ok(0)
                 };
@@ -313,7 +315,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     }
-    match serve(options) {
+    let implicit = match env::var("LAMP_SCORECARD_IMPLICIT").ok().as_deref() {
+        None | Some("off") => false,
+        Some("on") => true,
+        _ => {
+            eprintln!("lamp-scorecard: LAMP_SCORECARD_IMPLICIT is on or off");
+            return ExitCode::from(2);
+        }
+    };
+    match serve(options, implicit) {
         Ok(()) => ExitCode::SUCCESS,
         Err(note) => {
             eprintln!("lamp-scorecard: {note}");

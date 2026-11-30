@@ -9,18 +9,20 @@ use std::{
 };
 
 fn main() {
+    let implicit = std::env::args().any(|arg| arg == "--implicit");
     let mut samples = Vec::new();
     for _ in 0..20 {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", "sleep 30"]);
         let stop = Instant::now() + Duration::from_millis(80);
-        let result = collect::collect(
+        let result = collect::collect_with_implicit(
             &mut command,
             Window {
                 start_us: 1_795_910_400_000_000,
                 end_us: 1_795_996_800_000_000,
             },
             &mut Budget::default(),
+            implicit,
             || Instant::now() < stop,
         );
         assert!(result.is_err());
@@ -35,7 +37,7 @@ fn main() {
             "schema":"lamp-scorecard-cancellation-probe/1", "samples":raw.len(),
             "boundary":"scheduled activity instant to collect returned after child-group cleanup",
             "unit":"microseconds", "first":first, "p50":samples[9], "p95":samples[18], "max":samples[19],
-            "values":raw, "deviceRow":false
+            "values":raw, "deviceRow":false, "implicit":implicit
         })
     );
 }

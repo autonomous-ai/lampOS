@@ -2454,3 +2454,27 @@ fixture, not Bus detection, flash latency or lamp responsiveness. The
 [collector contract and ROW plan](nightly-scorecard.md) retain the two-night
 device, uploader and interaction-latency gates before rollout.
 
+## Implicit journal diagnostics (#9158, 2026-11-30)
+
+Keep V1 live-voice telemetry's distinction between known output ownership and
+an unowned observation, between output suppression and execution failure, and
+between accepted work and actual speaker output. Its report-once identity and
+monotonic boundaries are useful requirements, not data the Rust journal has.
+Do not import HAL, its raw event IDs, its log-before-enabled behavior, or a
+private session-metadata reader to fill that gap.
+
+Reuse the scorecard's bounded streaming parser, closed measurement envelope,
+consent/quiet guard and immutable storage. Reuse regex, serde and SHA-256;
+there is no new dependency. Exact unit/grammar matches and at most 4,096
+transient cursor hashes identify observed journal records. Saturation refuses
+new positive observations rather than evicting keys and recounting replay.
+
+The source audit found that request numbers reset on microphone/privacy cycles
+within one OS boot and service invocation. A Play log precedes output; first
+provider audio and piece-handoff durations do not prove speaker boundaries.
+Therefore the first builder's agreed initial scope keeps repeat/pull-away
+associations and all use exposure unknown, and counts only the documented
+marker subsets. No transcript comparison, motive inference or reward update is
+added. [The method table](nightly-implicit-signals.md) names each limitation
+and the later owner-event boundary; a changed source needs new method/cohort
+semantics and verified coverage before an unknown can become a measured rate.

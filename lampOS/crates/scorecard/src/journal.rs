@@ -55,6 +55,8 @@ pub struct Reduction {
     pub presence: Value,
     pub journal: Value,
     pub clusters: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub implicit: Option<crate::implicit::Summary>,
 }
 
 const SETUP_KEYS: [&str; 14] = [
@@ -75,10 +77,13 @@ const SETUP_KEYS: [&str; 14] = [
 ];
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum Unit {
+pub(crate) enum Unit {
     Voice,
     Eyes,
     Cloud,
+    Name,
+    Controls,
+    Actions,
     Journald,
     Other,
 }
@@ -229,7 +234,8 @@ impl Presence {
 }
 
 /// Mutable state contains one bounded line, fixed counters, one boot identifier
-/// and one marker timestamp/key set. No per-entry history is accumulated.
+/// and one marker timestamp/key set. Opt-in implicit diagnostics add a bounded
+/// set of journal cursor hashes, never messages or conversation identifiers.
 pub struct Reducer {
     window: Window,
     patterns: &'static Vec<Pattern>,
@@ -251,10 +257,15 @@ pub struct Reducer {
     previous_boot: Option<[u8; 32]>,
     setup: [u64; 14],
     presence: Presence,
+    implicit: Option<crate::implicit::Reducer>,
 }
 
 impl Reducer {
     pub fn new(window: Window) -> Result<Self, Error> {
+        Self::with_implicit(window, false)
+    }
+
+    pub fn with_implicit(window: Window, enabled: bool) -> Result<Self, Error> {
         if window.start_us < MIN_US
             || window.end_us > MAX_US
             || window.start_us >= window.end_us
@@ -283,6 +294,7 @@ impl Reducer {
             previous_boot: None,
             setup: [0; 14],
             presence: Presence::default(),
+            implicit: enabled.then(crate::implicit::Reducer::new).transpose()?,
         })
     }
 
@@ -363,6 +375,9 @@ impl Reducer {
             && lower_hex(&bytes[8..40])
         {
             self.boots += 1;
+            if let Some(implicit) = &mut self.implicit {
+                implicit.gap();
+            }
             return Ok(());
         }
         // JSON.parse accepts lone escaped surrogates and overflowing numeric
@@ -376,6 +391,9 @@ impl Reducer {
         };
         let Some(row) = row.and_then(Fields::entry) else {
             self.unparsed += 1;
+            if let Some(implicit) = &mut self.implicit {
+                implicit.gap();
+            }
             return Ok(());
         };
         self.entries += 1;
@@ -387,12 +405,18 @@ impl Reducer {
         }
         if row.unit == Unit::Journald && loss_notice(&row.message) {
             self.loss_notices += 1;
+            if let Some(implicit) = &mut self.implicit {
+                implicit.gap();
+            }
         }
         if self
             .previous_us
             .is_some_and(|previous| row.at_us < previous)
         {
             self.reversals += 1;
+            if let Some(implicit) = &mut self.implicit {
+                implicit.gap();
+            }
         }
         self.previous_us = Some(row.at_us);
         self.first_us = Some(
@@ -404,6 +428,9 @@ impl Reducer {
             self.in_window += 1;
             self.presence.entry(row.at_us, row.unit, &row.message);
             self.setup_entry(row.unit, &row.message);
+            if let Some(implicit) = &mut self.implicit {
+                implicit.entry(row.unit, &row.message, row.cursor.as_deref());
+            }
         }
         Ok(())
     }
@@ -461,6 +488,7 @@ impl Reducer {
             presence: self.presence.diagnostics(),
             journal,
             clusters: self.presence.clusters,
+            implicit: self.implicit.map(crate::implicit::Reducer::finish),
         })
     }
 }
@@ -697,6 +725,7 @@ struct Fields {
     boot: Field,
     unit: Field,
     identifier: Field,
+    cursor: Field,
 }
 
 impl<'de> Deserialize<'de> for Fields {
@@ -716,6 +745,7 @@ impl<'de> Deserialize<'de> for Fields {
                         "_BOOT_ID" => value.boot = map.next_value()?,
                         "_SYSTEMD_UNIT" => value.unit = map.next_value()?,
                         "SYSLOG_IDENTIFIER" => value.identifier = map.next_value()?,
+                        "__CURSOR" => value.cursor = map.next_value()?,
                         _ => {
                             map.next_value::<IgnoredAny>()?;
                         }
@@ -733,6 +763,7 @@ struct Entry {
     unit: Unit,
     message: String,
     boot: Option<[u8; 32]>,
+    cursor: Option<String>,
 }
 
 impl Fields {
@@ -757,6 +788,16 @@ impl Fields {
             }
             _ => return None,
         };
+        let cursor = match self.cursor {
+            Field::Text(text)
+                if !text.is_empty()
+                    && text.len() <= 512
+                    && text.bytes().all(|byte| byte.is_ascii_graphic()) =>
+            {
+                Some(text)
+            }
+            _ => None,
+        };
         let unit = if matches!(self.unit, Field::Missing | Field::Null) {
             self.identifier
         } else {
@@ -767,6 +808,9 @@ impl Fields {
                 "lamp-voice" => Unit::Voice,
                 "lamp-eyes" => Unit::Eyes,
                 "lamp-cloud" => Unit::Cloud,
+                "lamp-name" => Unit::Name,
+                "lamp-controls" => Unit::Controls,
+                "lamp-actions" => Unit::Actions,
                 "systemd-journald" => Unit::Journald,
                 _ => Unit::Other,
             }
@@ -778,6 +822,7 @@ impl Fields {
             unit,
             message,
             boot,
+            cursor,
         })
     }
 }
