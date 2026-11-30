@@ -18,6 +18,20 @@ pub const ANTHROPIC_API: &str = "https://api.anthropic.com/v1";
 /// DeepSeek's own OpenAI-compatible API, when the person names no endpoint.
 pub const DEEPSEEK_API: &str = "https://api.deepseek.com";
 
+/// lamp-cloud's mark that the broker acked a `keys.set` or `keys.remove`
+/// result (#8942), in its own state folder (0700, which no other part may
+/// write): one line that differs at each write, written only when no other
+/// such result is still to be said. Root's keys helper reads it before it
+/// answers, then restarts lamp-cloud for a model key's change once it has
+/// changed, so the answer reaches the app before the restart.
+pub const KEYS_REPLY_ACKED_FILE: &str = "/var/lib/lampos-cloud/keys-reply-acked";
+
+/// How many of the agent's chats lamp-cloud's forwarder has in flight
+/// (#8942): a number, written beside [`KEYS_REPLY_ACKED_FILE`] as it
+/// changes, and removed while no forwarder runs. Root's keys helper waits
+/// for none before it restarts lamp-cloud, so no chat is cut.
+pub const CHATS_IN_FLIGHT_FILE: &str = "/var/lib/lampos-cloud/chats-in-flight";
+
 /// A service a person's own model key is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Model {
