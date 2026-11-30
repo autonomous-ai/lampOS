@@ -1926,6 +1926,35 @@ fn the_gateway_starts_again_only_after_lamp_tasks_merged_its_settings() {
     );
 }
 
+/// A staging cut off by the watch (no `fail`, so its folder stays): at the
+/// next try a staging folder that is ours and not built yet, or at the pin,
+/// is kept and repaired in place by the installer, never staged from
+/// nothing; one at another commit is cleared first.
+#[test]
+fn a_cut_off_staging_at_the_pin_is_repaired_in_place_and_another_cleared() {
+    for (staged, kept) in [(None, true), (Some(COMMIT), true), (Some(OTHER), false)] {
+        let lamp = Lamp::new();
+        lamp.hermes_at(OTHER);
+        match staged {
+            Some(commit) => put_hermes_in(lamp.root(), STAGED, commit),
+            None => fs::create_dir_all(lamp.at(&format!("{STAGED}/.hermes"))).unwrap(),
+        }
+        let done = lamp.at(&format!("{STAGED}/.hermes/done-by-the-try-before"));
+        fs::write(&done, "").unwrap();
+        lamp.ask();
+        let runs = Runs::new(&lamp);
+        let said = install(&lamp, &runs, 5).unwrap();
+        assert_eq!(said.install, "installed", "{staged:?}: {said:?}");
+        assert_eq!(head(lamp.root()).as_deref(), Some(COMMIT));
+        assert_eq!(
+            lamp.at(&format!("{HERMES_HOME}/done-by-the-try-before"))
+                .exists(),
+            kept,
+            "{staged:?}"
+        );
+    }
+}
+
 /// A staging failure: the gateway is never stopped (its state not even
 /// read), so it keeps serving from the Hermes in place, which stays with
 /// its entry points; the staging folder is removed.
