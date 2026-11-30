@@ -261,7 +261,17 @@ fn carry_back(
 /// Written at the top of the tree that ran (outside its home, so never
 /// carried) before its state is carried, and taken out once the carry is
 /// undone: a tree that has it may lack state its staged tree holds.
-const CARRYING: &str = ".lampos-carrying";
+/// Hermes's gateway's unit has `ConditionPathExists=!` on it in [`PLACE`]
+/// (`hermes_gateway::UNIT_TEXT`): no start, at boot, by the keeper or by
+/// hand, runs a Hermes stripped of its state, which would write a fresh
+/// `state.db` there that [`carry_back`] then keeps over the user's.
+pub(crate) const CARRYING: &str = ".lampos-carrying";
+
+/// Whether `tree` is marked as carrying ([`CARRYING`]): one
+/// `symlink_metadata`.
+pub(crate) fn carrying(root: &Path, tree: &str) -> bool {
+    fs::symlink_metadata(on(root, &format!("{tree}/{CARRYING}"))).is_ok()
+}
 
 /// What a carry from `to` into `from` moved, taken back after the swap
 /// failed later or was cut off, when `to` says a carry began ([`CARRYING`]):
