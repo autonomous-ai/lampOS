@@ -1,3 +1,13 @@
+## 2026-12-01 01:42 ICT — Attention draft published; first independent read clear
+
+Ready for lamp-voice: no (ARM64 final result/artifact, second read and ROW pending)
+
+Draft [#9172](https://github.com/autonomous-ai/lampOS/pull/9172) is `fourth/eyes-attention-9157` at `bf99ca7d929e7196aaf98eba65ee746e8ad03132`, tree `fab9ab32c4cff2a668e6eab7ec4c86efe1c4e55e`. It was opened at 01:29 GMT+7, before the requested 03:00 draft. All 20 files were staged explicitly; the worktree is clean. [READ ASK](https://github.com/autonomous-ai/lampOS/pull/9172#issuecomment-7287941656) is also on Queue #9075 and issue #9157. First assigned the two reads to Reviewer-three and Reviewer-four after the other core-loop reads. [Reviewer-four's exact-head READ-OK](https://github.com/autonomous-ai/lampOS/pull/9172#issuecomment-7288223582) reports a full source read and 22 independent focused test passes; this is not Fourth's private helper.
+
+The complete eyes release probe now passes: 12,000 synthetic samples, projection/JSON max 58.532 microseconds; adding local bus gives p95 below 0.618 ms and max 51.771935 ms. Total 3.32 s elapsed, 0.14 s user/2.16 s system CPU, 2,813,952 bytes max RSS, 6,000 sends/drains. That tail misses the initial 1 ms target and is retained in committed `host-cost.jsonl` and the host receipt, beside the earlier thin-probe limit. The host binary SHA is `26ed21624442e325a54c434c5f763118cb73c469b3a153e27e0caad047ba3648`. It is not a lamp artifact. All 11 Rust fingerprints match the standalone checked source.
+
+Exact-head Linux Clippy [#12660](https://github.com/autonomous-ai/lampOS/actions/runs/46484807498) and docs #5951 pass. ARM64 [#17058](https://github.com/autonomous-ai/lampOS/actions/runs/46484807384) has built the release binaries and is still compiling/packaging its test archive and completing release checks; no ARM64 pass or artifact pin is inferred. The supported watcher remains active. First's 10:00 two-person, camera/privacy, CPU/NPU and capture-to-world row remains required with no retained person recordings. No lamp or product default changed; earlier log bytes remain unchanged.
+
 ## 2026-12-01 01:23 ICT — Attention native gates passed; STT handoff hold returned
 
 Ready for lamp-voice: no (attention release probe, Linux artifact, TWO READS and ROW pending)
