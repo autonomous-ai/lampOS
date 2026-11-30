@@ -254,9 +254,182 @@ impl Test {
             .publish_speaker_snapshot(self.snapshot)
             .unwrap();
         current.answer_say(&self.pending, self.snapshot);
+        camera_disclosure::finished(&mut self.trace, current, &self.pending, self.snapshot);
         self.heard = current.heard_news(&self.pending, self.snapshot);
         self.reply = None;
         true
+    }
+}
+
+fn camera_explanation() -> (Test, crate::onboarding::camera_disclosure::tests::Fixture) {
+    use crate::onboarding::camera_disclosure::{self as disclosure, tests as fixture};
+    let mut test = Test::writing(&crate::onboarding::said_as_is(disclosure::WORDS).unwrap());
+    test.owner
+        .set_camera_permission(now(), Permission::Allowed)
+        .unwrap();
+    test.snapshot = test.owner.snapshot(now()).unwrap();
+    let store = fixture::Fixture::new();
+    let at_us = monotonic_us();
+    let mut runner = store.runner(at_us);
+    let current = test.reply.as_mut().unwrap();
+    let binding = disclosure::Binding {
+        boot: current.owner.boot(),
+        turn: current.owner.turn(),
+    };
+    fixture::reserve(&mut runner, disclosure::Source::Setup, binding.boot, at_us);
+    assert!(runner.bind(binding));
+    current.camera_disclosure = runner.permit(binding, fixture::local(at_us));
+    test.trace.camera_disclosure = Some(runner);
+    camera_disclosure::own_words(&mut test.reply, binding.turn);
+    (test, store)
+}
+
+#[test]
+fn camera_disclosure_keeps_actual_retired_output_separate_from_reservation() {
+    use crate::onboarding::camera_disclosure::Outcome;
+    for (gapped, cut, silent, expected) in [
+        (false, false, false, Outcome::Whole),
+        (true, false, false, Outcome::Gapped),
+        (false, true, false, Outcome::Cut),
+        (false, false, true, Outcome::Unsaid),
+    ] {
+        let (mut test, store) = camera_explanation();
+        assert_eq!(store.outcome(), Some(Outcome::Reserved));
+        if !silent {
+            let chunk = test.generation(17);
+            test.accept(&chunk, if cut { 120 } else { 240 });
+            assert!(
+                !test.finish_if_settled(),
+                "accepted audio is not completion"
+            );
+            if gapped {
+                test.reply.as_mut().unwrap().playback_gaps = 1;
+            }
+            if !cut {
+                test.retire(&chunk);
+            }
+        }
+        if cut {
+            cancel_reply(
+                &mut test.owner,
+                &mut test.reply,
+                &mut test.trace,
+                "user_interrupted",
+            )
+            .unwrap();
+        } else {
+            test.provider_complete();
+            assert!(test.finish_if_settled());
+        }
+        store.flush(
+            test.trace.camera_disclosure.as_mut().unwrap(),
+            monotonic_us(),
+        );
+        assert_eq!(store.outcome(), Some(expected));
+    }
+}
+
+#[test]
+fn camera_disclosure_final_handoff_rechecks_camera_permission_and_presence() {
+    use crate::onboarding::camera_disclosure::{Outcome, tests as fixture};
+    for lost_presence in [false, true] {
+        let (mut test, store) = camera_explanation();
+        let chunk = test.generation(17);
+        test.accept(&chunk, 240);
+        test.retire(&chunk);
+        if lost_presence {
+            let now_us = monotonic_us();
+            let mut observed = fixture::observation(now_us);
+            observed.present = false;
+            test.trace
+                .camera_disclosure
+                .as_mut()
+                .unwrap()
+                .observe_for_test(observed);
+            assert!(camera_disclosure::refresh(
+                &test.trace,
+                test.reply.as_mut(),
+                fixture::local(now_us)
+            ));
+        } else {
+            test.owner
+                .set_camera_permission(now(), Permission::Denied)
+                .unwrap();
+            let current = test.reply.as_mut().unwrap();
+            current.append_provider_audio(vec![21; 240], monotonic_us());
+            let frames = current.pcm.len();
+            let sequence = test.sequence;
+            dispatch_speaker_chunk(
+                &mut test.owner,
+                &mut test.reply,
+                &mut test.speaker.channels.data,
+                &mut test.pending,
+                &mut test.sequence,
+                &mut test.snapshot,
+                &mut test.mask,
+            )
+            .unwrap();
+            assert_eq!(test.sequence, sequence);
+            assert!(test.pending.is_none());
+            assert_eq!(
+                test.reply.as_ref().unwrap().pcm.len(),
+                frames,
+                "no audio consumed by a denied handoff"
+            );
+        }
+        cancel_reply(
+            &mut test.owner,
+            &mut test.reply,
+            &mut test.trace,
+            "camera_disclosure_no_longer_eligible",
+        )
+        .unwrap();
+        store.flush(
+            test.trace.camera_disclosure.as_mut().unwrap(),
+            monotonic_us(),
+        );
+        assert_eq!(store.outcome(), Some(Outcome::Cut));
+    }
+}
+
+#[test]
+fn camera_disclosure_cannot_play_unconfirmed_words_or_a_failure_notice() {
+    use crate::onboarding::camera_disclosure::Outcome;
+    for failure_notice in [false, true] {
+        let (mut test, store) = camera_explanation();
+        let current = test.reply.as_mut().unwrap();
+        if failure_notice {
+            current.notice = NoticeDelivery::sound(SpeechOrigin::FailureNotice, vec![5; 480]);
+            current.sounded = true; // Even historical failure audio is not this explanation.
+        } else {
+            current.camera_disclosure.as_mut().unwrap().exact = false;
+            current.append_provider_audio(vec![5; 480], monotonic_us());
+        }
+        let sequence = test.sequence;
+        dispatch_speaker_chunk(
+            &mut test.owner,
+            &mut test.reply,
+            &mut test.speaker.channels.data,
+            &mut test.pending,
+            &mut test.sequence,
+            &mut test.snapshot,
+            &mut test.mask,
+        )
+        .unwrap();
+        assert_eq!(test.sequence, sequence);
+        assert!(test.pending.is_none());
+        cancel_reply(
+            &mut test.owner,
+            &mut test.reply,
+            &mut test.trace,
+            "provider_failed",
+        )
+        .unwrap();
+        store.flush(
+            test.trace.camera_disclosure.as_mut().unwrap(),
+            monotonic_us(),
+        );
+        assert_eq!(store.outcome(), Some(Outcome::Unsaid));
     }
 }
 

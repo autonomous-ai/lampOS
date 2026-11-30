@@ -97,6 +97,7 @@ pub(super) fn storage_failed(trace: &mut SessionState, error: impl std::fmt::Dis
     trace.onboarding_privacy_disabled = true;
 }
 pub(super) fn poll_storage(trace: &mut SessionState) {
+    camera_disclosure::poll(trace, monotonic_us());
     let result = trace
         .onboarding_storage
         .as_ref()
@@ -148,7 +149,12 @@ fn supervise_with_checkpoint(
             return Err(io::Error::other("onboarding storage owner already exists").into());
         }
         match crate::onboarding::storage::ServiceStorage::start(paths.clone()) {
-            Ok(storage) => trace.onboarding_storage = Some(storage),
+            Ok(storage) => {
+                trace.camera_disclosure = Some(crate::onboarding::camera_disclosure::Runner::new(
+                    storage.client(),
+                ));
+                trace.onboarding_storage = Some(storage);
+            }
             Err(error) => storage_failed(trace, error),
         }
     }
@@ -160,6 +166,19 @@ fn supervise_with_checkpoint(
         wait,
         active,
     );
+    // Audio has closed. Give a queued actual outcome the same bounded storage
+    // shutdown opportunity; timeout leaves Reserved/Bound (unknown), never
+    // a false heard claim or permission to replay.
+    let deadline = Instant::now() + Duration::from_millis(500);
+    while trace
+        .camera_disclosure
+        .as_ref()
+        .is_some_and(|runner| runner.write_pending())
+        && Instant::now() < deadline
+    {
+        camera_disclosure::poll(trace, monotonic_us());
+        std::thread::sleep(Duration::from_millis(1));
+    }
     let shutdown = if let Some(storage) = trace.onboarding_storage.as_mut() {
         match storage.finish(Duration::from_millis(500)) {
             Ok(crate::onboarding::storage::StorageShutdown::Finished) => Ok(()),

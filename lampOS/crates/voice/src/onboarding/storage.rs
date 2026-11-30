@@ -1,5 +1,5 @@
 //! One bounded storage executor per service. No caller waits for filesystem I/O.
-use super::{Progress, privacy};
+use super::{Progress, camera_disclosure, privacy};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -63,6 +63,9 @@ pub(crate) struct Snapshot {
     pub mailbox: Option<(u64, String)>,
     pub failed: Option<String>,
     pub hardware_location: Option<String>,
+    pub camera_disclosure: camera_disclosure::Stored,
+    pub camera_observation: Option<camera_disclosure::Observation>,
+    pub camera_completion: Option<(Tag, bool)>,
 }
 enum Operation {
     Initialize,
@@ -72,6 +75,8 @@ enum Operation {
     Mailbox,
     /// Keep a measured bar, or remove any bar when the measurement made none.
     NearCall(Option<lamp_near_call::Calibrated>),
+    CameraObserve,
+    CameraWrite(camera_disclosure::Record, bool),
 }
 struct Job {
     tag: Tag,
@@ -83,6 +88,9 @@ struct Update {
     checkpoint: Option<Option<Vec<u8>>>,
     mailbox: Option<String>,
     hardware_location: Option<String>,
+    camera_disclosure: Option<camera_disclosure::Stored>,
+    camera_observation: Option<camera_disclosure::Observation>,
+    camera_written: Option<bool>,
 }
 struct Completion {
     tag: Tag,
@@ -160,6 +168,15 @@ impl Shared {
                     match completion.result {
                         Ok(update) => {
                             self.snapshot.hardware_location = update.hardware_location;
+                            if let Some(stored) = update.camera_disclosure {
+                                self.snapshot.camera_disclosure = stored;
+                            }
+                            if let Some(observation) = update.camera_observation {
+                                self.snapshot.camera_observation = Some(observation);
+                            }
+                            if let Some(saved) = update.camera_written {
+                                self.snapshot.camera_completion = Some((completion.tag, saved));
+                            }
                             if let Some(progress) = update.progress {
                                 self.snapshot.progress = Some(progress);
                             }
@@ -239,6 +256,20 @@ impl Client {
     pub(crate) fn commit(&self, progress: Progress, erase_checkpoint: bool) -> io::Result<Submit> {
         progress.check()?;
         self.submit(Operation::Commit(progress, erase_checkpoint), false)
+    }
+    pub(crate) fn camera_observe(&self) -> io::Result<Submit> {
+        self.submit(Operation::CameraObserve, false)
+    }
+    pub(crate) fn camera_write(
+        &self,
+        record: camera_disclosure::Record,
+        reserve: bool,
+    ) -> io::Result<Submit> {
+        self.submit(Operation::CameraWrite(record, reserve), false)
+    }
+    #[cfg(test)]
+    pub(crate) fn camera_observation_for_test(&self, observation: camera_disclosure::Observation) {
+        self.lock().unwrap().snapshot.camera_observation = Some(observation);
     }
     /// Only the runner acknowledges a processed batch; service polling leaves
     /// it available across cycles until this explicit matching acknowledgement.
@@ -367,6 +398,7 @@ impl ServiceStorage {
             .spawn(move || {
                 // Optional profile I/O belongs to this worker too, once per service.
                 let hardware_location = profile();
+                let mut camera_probe = camera_disclosure::Probe::from_environment(&files);
                 let mut owed = Owed::new();
                 let mut retry_at = Instant::now();
                 loop {
@@ -387,8 +419,12 @@ impl ServiceStorage {
                         Err(RecvTimeoutError::Disconnected) => break,
                     };
                     let was_owed = !owed.is_empty();
+                    let camera_only = matches!(&job.operation, Operation::CameraObserve | Operation::CameraWrite(..));
                     let result = before(job.tag)
-                        .and_then(|()| run(&files, job.operation, &mut owed))
+                        .and_then(|()| run(&files, job.operation, &mut owed, &mut camera_probe))
+                        // An optional disclosure fault never disables setup's
+                        // privacy proof or healthy voice/capture.
+                        .or_else(|error| if camera_only { Ok(camera_failed()) } else { Err(error) })
                         .map(|mut update| {
                             update.hardware_location = hardware_location.clone();
                             update
@@ -899,9 +935,26 @@ fn walk_no(progress: &Progress, step: &str) -> Option<u64> {
 
 #[cfg(test)]
 fn execute(paths: &Paths, operation: Operation) -> io::Result<Update> {
-    run(paths, operation, &mut Owed::new())
+    run(
+        paths,
+        operation,
+        &mut Owed::new(),
+        &mut camera_disclosure::Probe::from_environment(paths),
+    )
 }
-fn run(paths: &Paths, operation: Operation, owed: &mut Owed) -> io::Result<Update> {
+fn camera_failed() -> Update {
+    Update {
+        camera_disclosure: Some(camera_disclosure::Stored::Blocked),
+        camera_written: Some(false),
+        ..Update::default()
+    }
+}
+fn run(
+    paths: &Paths,
+    operation: Operation,
+    owed: &mut Owed,
+    camera_probe: &mut camera_disclosure::Probe,
+) -> io::Result<Update> {
     let mut update = Update::default();
     match operation {
         Operation::Initialize => {
@@ -934,6 +987,8 @@ fn run(paths: &Paths, operation: Operation, owed: &mut Owed) -> io::Result<Updat
             }
             update.progress = Some(progress);
             update.checkpoint = Some(None);
+            update.camera_disclosure = Some(camera_disclosure::load(&paths.progress));
+            update.camera_observation = Some(camera_probe.observe());
         }
         Operation::Commit(progress, erase) => {
             atomic_progress(paths, &progress, owed)?;
@@ -1002,6 +1057,16 @@ fn run(paths: &Paths, operation: Operation, owed: &mut Owed) -> io::Result<Updat
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
         },
+        Operation::CameraObserve => update.camera_observation = Some(camera_probe.observe()),
+        Operation::CameraWrite(record, reserve) => {
+            match camera_disclosure::write(&paths.progress, &record, reserve) {
+                Ok(saved) => {
+                    update.camera_disclosure = Some(camera_disclosure::load(&paths.progress));
+                    update.camera_written = Some(saved);
+                }
+                Err(_) => return Ok(camera_failed()),
+            }
+        }
     }
     Ok(update)
 }

@@ -15,6 +15,7 @@
 //! Off unless `LAMP_ONBOARDING=on` and `LAMP_ONBOARDING_FILE` names an
 //! absolute path: then nothing here runs, no function is declared and no
 //! file is read or written.
+pub(crate) mod camera_disclosure;
 pub(crate) mod giving_way;
 pub(crate) mod hardware;
 pub(crate) mod harness_line;
@@ -1145,6 +1146,9 @@ pub struct Onboarding {
     /// out by this tick, for the caller to bind to its turn
     /// ([`Self::bind_opener`]).
     opener_said: bool,
+    camera_disclosure_holds: bool,
+    camera_disclosure_due: bool,
+    camera_disclosure_explicit: bool,
     /// The first tick the walk waited, not yet begun, for a face (#5931).
     waiting_since_us: Option<u64>,
     /// The invite was said this voice start (#5931).
@@ -1728,6 +1732,9 @@ impl Onboarding {
             owed_after: None,
             closing: None,
             opener_said: false,
+            camera_disclosure_holds: false,
+            camera_disclosure_due: false,
+            camera_disclosure_explicit: false,
             waiting_since_us: None,
             invited: false,
             opener_turn: None,
@@ -3042,6 +3049,26 @@ impl Onboarding {
         &self.committed
     }
 
+    /// Only this runner's normal, guarded setup tick can offer the setup
+    /// disclosure. No step, skill field or consent is added (#9114).
+    pub(crate) fn hold_camera_disclosure(&mut self, hold: bool) {
+        self.camera_disclosure_holds = hold;
+    }
+
+    pub(crate) fn camera_disclosure_due(&self) -> bool {
+        self.camera_disclosure_due
+    }
+
+    /// Missing modern walk metadata never rules out a quiet upgrade. An
+    /// explicit setup command is kept separately from a blank legacy file.
+    pub(crate) fn camera_disclosure_legacy_idle(&self) -> bool {
+        !self.leading()
+            && !self.camera_disclosure_explicit
+            && !self.desired.opened
+            && self.desired.steps.is_empty()
+            && self.desired.walk_id.is_none_or(|id| id == 0)
+    }
+
     /// Whether the lamp is in the middle of leading a step.
     pub fn leading(&self) -> bool {
         self.owed.is_some()
@@ -3683,6 +3710,7 @@ impl Onboarding {
         still: bool,
     ) -> Option<String> {
         self.opener_said = false;
+        self.camera_disclosure_due = false;
         self.poll_storage(now_us);
         self.look_for_receipt_eyes();
         // Read every tick, so what came before the ask is never taken. One
@@ -3777,6 +3805,17 @@ impl Onboarding {
                 .ask_face_again(now_us, quiet_us, can_speak, face)
                 .or_else(|| self.ask_learn_later(now_us, can_speak, face));
         };
+        // After storage, pause, first-update and existing start guards, never
+        // the no-face invitation. A pending #9013 start gate remains above
+        // this hook when that independent stack is integrated.
+        if self.camera_disclosure_holds && !self.leading() {
+            self.camera_disclosure_due = can_speak
+                && face.is_some_and(|face| face.size >= NEAR)
+                && quiet_us >= camera_disclosure::SETUP_QUIET_US;
+            // A far-face "come closer" instruction cannot overtake the line.
+            // Unavailable lifetime storage releases the hold silently.
+            return None;
+        }
         // The walk begins with its first step asked, or a redo's (#5979): its
         // id, kept till a redo of the whole walk. Not by a re-offer after it.
         // Written with the walk's next save, never a write of its own, so no
@@ -5163,6 +5202,7 @@ impl Onboarding {
                 continue;
             }
             if told.get("redo").and_then(Value::as_bool) == Some(true) {
+                self.camera_disclosure_explicit = true;
                 self.storage_failed = false;
                 self.invalidate_privacy(privacy::Invalidation::Redo);
                 self.forget_near();
@@ -5208,6 +5248,7 @@ impl Onboarding {
                 // A step out of the order keeps its outcome (#5499): the walk
                 // never leads it, and lamp-update reads it as over.
                 if self.definition.order.contains(&step) {
+                    self.camera_disclosure_explicit = true;
                     self.redo_step(step, now_us);
                 } else {
                     eprintln!(
@@ -7250,6 +7291,77 @@ mod tests {
             switched_on(Some("on"), Some("/a")),
             Some(PathBuf::from("/a"))
         );
+    }
+
+    #[test]
+    fn camera_disclosure_first_instruction_waits_for_the_runners_initial_storage_observation() {
+        let fixture = camera_disclosure::tests::Fixture::new();
+        let mut runner = camera_disclosure::Runner::new(fixture.service.client());
+        let mut room = Room::new("camera-disclosure-initial-observation");
+        // Storage is ready, but the disclosure runner has not observed its
+        // initial result yet. Onboarding may take that result on this tick.
+        assert!(runner.wants_setup());
+        room.walk.hold_camera_disclosure(runner.wants_setup());
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), NONE);
+        assert!(!room.walk.leading());
+        assert_eq!(room.walk.kept().walk_id, None);
+        // A known disabled feature releases the optional hold; it is not a
+        // new opt-in or a permanent setup dependency.
+        let mut observation = camera_disclosure::tests::observation(4 * S);
+        observation.enabled = false;
+        runner.observe_for_test(observation);
+        assert!(!runner.wants_setup());
+        room.walk.hold_camera_disclosure(runner.wants_setup());
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+    }
+
+    #[test]
+    fn camera_disclosure_holds_before_the_first_camera_instruction_even_for_a_far_face() {
+        let mut room = Room::new("camera-disclosure-before-instruction");
+        room.walk.hold_camera_disclosure(true);
+        assert_eq!(
+            room.wait(
+                4 * S,
+                Some(Framing {
+                    size: 0.08,
+                    ..NEAR_MIDDLE
+                })
+            ),
+            NONE
+        );
+        assert!(!room.walk.camera_disclosure_due());
+        assert_eq!(room.walk.kept().walk_id, None);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), NONE);
+        assert!(room.walk.camera_disclosure_due());
+        assert!(
+            !room.walk.leading(),
+            "no camera-dependent instruction was consumed"
+        );
+        // The coordinator releases this after the shared attempt is spent.
+        room.walk.hold_camera_disclosure(false);
+        assert_eq!(room.wait(4 * S, Some(SIDE)), [SIT_NOTE]);
+    }
+
+    #[test]
+    fn camera_disclosure_preserves_pause_model_hold_storage_and_quiet_start_guards() {
+        for gate in 0..4 {
+            let mut room = Room::new(&format!("camera-disclosure-guard-{gate}"));
+            room.walk.drain_storage_for_test(0);
+            room.walk.hold_camera_disclosure(true);
+            if gate == 1 {
+                room.walk.set_model_refusing(true, true);
+            }
+            if gate == 2 {
+                room.walk.storage_failed = true;
+            }
+            let quiet = if gate == 3 { 0 } else { 4 * S };
+            assert_eq!(
+                room.walk
+                    .tick_line(4 * S, quiet, true, gate == 0, Some(NEAR_MIDDLE), true),
+                None
+            );
+            assert!(!room.walk.camera_disclosure_due());
+        }
     }
 
     #[test]

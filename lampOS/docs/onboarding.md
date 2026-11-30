@@ -1,5 +1,10 @@
 # The first five minutes
 
+The shared lifetime [camera explanation](camera-disclosure.md) (#9114) precedes
+the first camera-dependent instruction when eligible. It uses a separate
+durable record shared with quiet upgrade, never a redoable step or a new opt-in.
+Its exact wording still requires the owner's approval before merge.
+
 `crates/voice/src/onboarding.rs`, #841. The privacy, near-call (#1803) and giving-way (#1800) steps remain behind
 the onboarding switch. Device qualification is outstanding; local evidence
 and rollout limitations are recorded with each PR.

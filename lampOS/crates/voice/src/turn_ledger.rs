@@ -288,7 +288,7 @@ pub const LOCAL_WRITES: [&str; 10] = [
 /// lists every literal and named constant passed at a `cancel_reply` call
 /// site, and the reasons a say's guard gives (`cut_why`), so a new one fails
 /// the tests instead of reading as `cancelled_other` for weeks.
-pub const CANCEL_REASONS: [(&str, Terminal); 37] = [
+pub const CANCEL_REASONS: [(&str, Terminal); 39] = [
     ("user_interrupted", Terminal::CancelledPerson),
     ("barge_in", Terminal::CancelledPerson),
     ("asker_stopped", Terminal::CancelledPerson),
@@ -311,10 +311,15 @@ pub const CANCEL_REASONS: [(&str, Terminal); 37] = [
     ("speaker_lapsed", Terminal::CancelledFault),
     ("provider_interrupted", Terminal::CancelledFault),
     ("playback_discarded", Terminal::CancelledFault),
+    ("camera_disclosure_binding_failed", Terminal::CancelledFault),
     ("service_stopped", Terminal::CancelledOther),
     ("update_give_way", Terminal::CancelledOther),
     ("reminder_authority_lost", Terminal::CancelledOther),
     ("reminder_deferred", Terminal::CancelledOther),
+    (
+        "camera_disclosure_no_longer_eligible",
+        Terminal::CancelledOther,
+    ),
     ("onboarding_sentence", Terminal::CancelledOther),
     ("onboarding_near_call", Terminal::CancelledOther),
     ("not_speech", Terminal::CancelledOther),
@@ -344,7 +349,7 @@ pub fn terminal_known(reason: &str) -> bool {
 
 /// The origin a written turn's basis (`commit_written_turn`'s `basis`) is
 /// admitted as. A basis not listed is `other`; a test lists every one passed.
-pub const WRITTEN_ORIGINS: [(&str, Origin); 22] = [
+pub const WRITTEN_ORIGINS: [(&str, Origin); 23] = [
     ("lamp_looks", Origin::System),
     ("lamp_looks_again", Origin::System),
     ("asked_again", Origin::System),
@@ -357,6 +362,7 @@ pub const WRITTEN_ORIGINS: [(&str, Origin); 22] = [
     ("onboarding_giving_way_invitation", Origin::System),
     ("onboarding_invitation", Origin::System),
     ("lamp_leads_setup", Origin::System),
+    ("camera_disclosure", Origin::System),
     ("lamp_tells_news", Origin::System),
     ("run_write_read_back", Origin::System),
     ("long_make_told", Origin::System),
@@ -1764,7 +1770,13 @@ mod tests {
     #[test]
     fn every_cancel_reason_passed_at_a_call_site_is_on_the_map() {
         let mut checked = 0;
-        for argument in last_arguments(source(COORDINATOR), "cancel_reply") {
+        for argument in [
+            source(COORDINATOR),
+            source(include_str!("coordinator/camera_disclosure.rs")),
+        ]
+        .into_iter()
+        .flat_map(|text| last_arguments(text, "cancel_reply"))
+        {
             let reasons = if argument.contains('"') {
                 literals(&argument)
             } else if argument
@@ -1817,13 +1829,18 @@ mod tests {
             }
         }
         let mut checked = 0;
-        for argument in written_bases(source(COORDINATOR)) {
-            for basis in literals(&argument) {
-                assert!(
-                    WRITTEN_ORIGINS.iter().any(|(listed, _)| *listed == basis),
-                    "a written basis off the map: {basis}"
-                );
-                checked += 1;
+        for text in [
+            source(COORDINATOR),
+            source(include_str!("coordinator/camera_disclosure.rs")),
+        ] {
+            for argument in written_bases(text) {
+                for basis in literals(&argument) {
+                    assert!(
+                        WRITTEN_ORIGINS.iter().any(|(listed, _)| *listed == basis),
+                        "a written basis off the map: {basis}"
+                    );
+                    checked += 1;
+                }
             }
         }
         assert!(checked >= 15, "{checked}");
@@ -1930,7 +1947,13 @@ mod tests {
             ("cancel_lapsed_reply", 3),
             ("cancel_reply", 3),
         ] {
-            for argument in nth_arguments(source(COORDINATOR), name, index) {
+            for argument in [
+                source(COORDINATOR),
+                source(include_str!("coordinator/camera_disclosure.rs")),
+            ]
+            .into_iter()
+            .flat_map(|text| nth_arguments(text, name, index))
+            {
                 if argument.contains('"') {
                     for reason in literals(&argument) {
                         assert!(terminal_known(&reason), "{name}: off the map: {reason}");
