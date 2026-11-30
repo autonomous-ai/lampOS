@@ -1,9 +1,11 @@
 # Reset-plan capacity prerequisite for #9115
 
 The reset reader accepts 1–65 explicitly listed wipe paths, up from 64.
-The currently shipped product plan still lists the same 64 paths. No directory
-is added, widened or removed by this prerequisite. Protected paths, plain-path
-validation, stop-before-wipe ordering and the reset journal are unchanged.
+The reader-only prerequisite keeps the product plan at the same 64 paths;
+the dependent scorecard change adds the 65th only after this reader ships.
+No directory is added, widened or removed by the prerequisite itself.
+Protected paths, plain-path validation, stop-before-wipe ordering and the
+reset journal are unchanged.
 
 The nightly scorecard needs a separate state directory, which would make the
 product plan contain 65 paths. Ship this reader change before that later plan
