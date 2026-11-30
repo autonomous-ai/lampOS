@@ -908,7 +908,12 @@ a release after 2 s (2 to 5 s with `LAMP_SHUTDOWN=on`) is the sleep a hand's
 `HandControls::land_owed_sleep`): in a conversation with `LAMP_SLEEP_LINE=on`
 (on in the product unit) the lamp says the sleep line, "Going to sleep. Tap
 my head to wake me.", and sleeps once it has played (the record stays open
-while it sounds, as for a hand's hold), shows the asleep face, and wakes by a
+while it sounds, as for a hand's hold); in the quiet hours (22:00 to 07:00
+local, #6028) or with the line not kept yet, the breath plays in its place,
+by the same rule as a hand's hold (`sleep_line_now`), and the sleep still
+comes once it has played (trace basis `button_sleep_line` or
+`button_sleep_breath`; tests `by_day_the_buttons_hold_says_the_sleep_line_and_sleeps`,
+`in_the_quiet_hours_the_buttons_hold_breathes_and_still_sleeps`), shows the asleep face, and wakes by a
 short press, a head tap or a replug. A hold seen outside a conversation, or
 with the line not kept, sleeps at once (at the next poll). A hold on a
 sleeping lamp asks nothing; a second hold is never an unmute, and a short
