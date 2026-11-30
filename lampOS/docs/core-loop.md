@@ -68,24 +68,39 @@ for "do this"**. The product owner agreed this split on 30 Nov.
   (camera, frames, permit, who), memory, say, schedule, services, setup, skills,
   tasks and others.
 - The device programs own capture and its privacy gates: lamp-voice for mic2,
-  lamp-ears for mic1, lamp-eyes for the camera. Raw data moves only on explicit
-  paths:
-  - mic2's post-echo-cancelled audio is the `mic2/audio` topic (16 kHz mono, 20 ms
-    blocks, `LAMP_BUS_AUDIO`, on in the product), read by the wake word;
-  - **sound leaves the lamp to the speech-to-text service** (Deepgram, or the
-    configured transcription socket) as PCM for each line the voice transcribes.
-    Today that's every line its detector opens; #9151 limits it to called lines
-    and the 20 s window;
-  - camera frames go only through lamp-eyes' gated local readers, not a bus topic;
-  - **developer access is the one sharing exception, and the owner turns it on.**
-    With it on, a paired computer on the local network that the owner granted can
-    take the camera's pictures (`camera.snapshot`, `camera.stream`). Only with
-    `LAMP_CONTROL_MICROPHONE=on`, off by default, can it also take the
-    microphone's sound (`microphone.stream`, from `mic1/audio`). Both are refused
-    while the lamp is private; camera privacy and the ring mark still apply
+  lamp-ears for mic1, lamp-eyes for the camera. Sound, words and pictures move
+  only on explicit paths. For the programs in this loop (the voice, the eyes,
+  the Policy and lamp-control), in the product, those paths are:
+  - **On the lamp:**
+    - mic2's post-echo-cancelled audio is the `mic2/audio` topic (16 kHz mono,
+      20 ms blocks, `LAMP_BUS_AUDIO`, on in the product), read by the wake word;
+    - camera frames go through lamp-eyes' gated local readers, not a bus topic.
+  - **To the cloud, by the product's voice route** (`LAMP_VOICE_ROUTE=second`):
+    - **sound to speech-to-text** (Deepgram, or the configured transcription
+      socket), as PCM, for each line the voice transcribes. Today that's every
+      line its detector opens; #9151 limits it to called lines and the 20 s
+      window;
+    - **words to the reply model** (DeepSeek): the line the lamp answers, with
+      its context. The lamp's own answer goes to the speech service (ElevenLabs)
+      to be spoken;
+    - **a camera picture to the reply model** when the person asks the lamp to
+      look: the eyes' full look (`LAMP_LOOK_FULL=on`), only while the camera is
+      open, so never while the lamp is private.
+  - **To the decision model's service, in shadow:** each utterance, as text, to
+    the Policy's `--endpoint` ([policy.md](policy.md), "What is heard is sent to
+    the decision model's service"). Nothing acts on it.
+  - **Developer access,** which the owner turns on, to a paired computer on the
+    local network that the owner granted. It can take the camera's pictures
+    (`camera.snapshot`, `camera.stream`). Only with `LAMP_CONTROL_MICROPHONE=on`,
+    off by default, can it also take the microphone's sound
+    (`microphone.stream`, from `mic1/audio`). Both are refused while the lamp is
+    private; camera privacy and the ring mark still apply
     ([control.md](control.md)).
 
-  Everything else other programs see is a summary.
+  Each program's own doc is the full reference for its paths: a task's words go
+  to the agent and its model ([tasks.md](tasks.md)), and each path not shown
+  here, with its switch, is in its program's doc. Everything else other programs
+  see is a summary.
 - The gap: direct calls and their results are invisible to other programs. #9145
   publishes each one as an `actions/done` event (no content).
 
@@ -200,15 +215,20 @@ live with?
    gets clearly better (more context, fewer mistakes). "Start thinking before you
    finish" should more than pay for it.
 3. **Smart, and private where it matters.** Sensing and recognition run on the
-   lamp, and the face store never leaves it. Sound leaves only to speech-to-text,
-   and only for lines the lamp needs to understand: today every line its detector
-   opens, after #9151 only called lines and the 20 s window. The one other way out
-   is developer access. The owner turns it on, and it goes only to a paired computer
-   on the local network that the owner granted: the camera, and the microphone
-   only with its own switch, which is off by default. *On the lamp*, the world
-   state may carry whatever makes the lamp smarter: who is here (a known person's
-   name), what was just being talked about. Only what an answer needs goes to the
-   cloud.
+   lamp, and the face store never leaves it. Sound, words and pictures leave the
+   lamp only for a job that needs them, on the paths named under Communication.
+   Each has its switch, and the slide stops sound and pictures at the source.
+   The paths:
+   - speech-to-text;
+   - the reply model: words, plus a picture when asked to look;
+   - the decision model's shadow;
+   - a task's agent;
+   - developer access, to a paired computer the owner granted.
+
+   #9151 narrows what goes to speech-to-text to called lines and the 20 s window.
+   *On the lamp*, the world state may carry whatever makes the lamp smarter: who
+   is here (a known person's name), what was just being talked about. Each cloud
+   path gets only what its job needs.
 4. **Ship fast, safely.** Every change has an off switch and is measured on and
    off on a real lamp. A clear win ships on its evidence (two reads and the gate).
    Only real trade-offs (a gain here for a loss there) go to the product owner.
