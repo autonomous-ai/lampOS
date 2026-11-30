@@ -431,6 +431,20 @@ sau:
      được nghe, không bao giờ được thêm thay mô hình. Quyền viết inline
      hoặc dạng có dấu chấm, hay `topics` trải trên nhiều dòng, được trả
      lại nguyên như khi đến, và bước kiểm tra nói lý do.
+   - **Lời nhắc lặp lại được cấp quyền lặp** (#9052, lamp-9adf, 30/11:
+     câu mẫu của bước onboarding "remind me to drink water every 30
+     minutes" bị từ chối vì "repeat_reminder is not in [permissions]
+     actions", rồi phần nới lỏng bỏ luôn bước nhắc, nên kỹ năng không còn
+     làm điều được yêu cầu). `made_skill::action_granted`, sau
+     `topic_granted`, đưa `repeat_reminder` vào `[permissions] actions`
+     khi một bước `[[do]]` là `remind = { every = ... }` và mô hình bỏ sót
+     (`made_skill::MADE_ACTIONS`, bước nhắc duy nhất mà brief dạy): thêm
+     vào cuối một `actions` viết trên một dòng, thành một dòng riêng trong
+     `[permissions]`, hoặc thành một bảng `[permissions]` trước bảng đầu
+     tiên. Bước đó vẫn gọi lệnh này bất kể quyền ghi gì, và câu nói lại có
+     nêu nó. Một lời nhắc một lần (`in`, `at`) hay lệnh nào khác không bao
+     giờ được thêm: bước kiểm tra từ chối, và khi nới lỏng, bước đó bị bỏ
+     ra và câu nói lại nói "Left out: ...".
    - **Điều không áp dụng được thì bị bỏ ra** (lamp-74ff, 11/11
      09:48-09:50: "nod when I stand up", yêu cầu từ app, trượt cả ba lần
      sửa, hai lần liền: `speak = true` mà không nói gì, một `for` trên
@@ -3330,12 +3344,31 @@ cả hai người viết.
 
 - **Thứ tự.** DeepSeek viết trước. Khi đèn có agent (target `lamp` của
   phần tasks, đọc bằng `{"op":"targets"}` trước khi hỏi DeepSeek, một lần
-  đọc cục bộ mỗi lần tạo), DeepSeek được một lần thử và không được sửa. Nếu
-  câu trả lời đó không được giữ (phần dọn, kiểm tra, phần nói lại, một
-  `cannot:` của nó, hoặc không trả lời), nó được giao ngay cho agent, với
-  cùng system prompt và yêu cầu, và agent được các lần sửa (tối đa 3,
-  `MOST_REPAIRS`). Câu trả lời của agent đi qua đúng các kiểm tra đó. Khi đèn
-  không có agent, DeepSeek giữ 3 lần sửa và thất bại của nó vẫn như hôm nay.
+  đọc cục bộ mỗi lần tạo), một bản nháp của DeepSeek bị bước kiểm tra từ
+  chối được 2 lần sửa trước, mỗi lần kèm các dòng của bước kiểm tra
+  (`make_skill_local::REPAIRS_BEFORE_AGENT`, #9052: một lần sửa mất vài
+  giây, một lần tạo của agent mất một phút trở lên; trước đây DeepSeek
+  không được lần nào, và bản nháp thiếu trigger bị giao ngay cho agent).
+  Nếu câu trả lời vẫn không được giữ (phần dọn, kiểm tra, phần nói lại, một
+  `cannot:` của nó, hoặc không trả lời), nó được giao cho agent, với cùng
+  system prompt và yêu cầu, và agent được các lần sửa của riêng nó (tối đa
+  3, `MOST_REPAIRS`). Câu trả lời của agent đi qua đúng các kiểm tra đó. Khi
+  đèn không có agent, DeepSeek giữ 3 lần sửa và thất bại của nó vẫn như hôm
+  nay.
+- **Hermes chưa có nhà cung cấp AI thì không bao giờ được giao một lần tạo**
+  (#9052, lamp-9adf, 30/11, ngay sau khi khôi phục cài đặt gốc: mọi lần
+  giao đều kết thúc `run_failed`, "Hermes is not connected to any AI
+  provider yet"). Khôi phục cài đặt gốc cắt `config.yaml` của Hermes về các
+  dòng lúc cài của lamp-update, và lamp-tasks chỉ gộp lại nhà cung cấp của
+  đèn lúc nó khởi động khi đã có token forwarder của lamp-cloud.
+  `Agent::takes` đọc `/var/lib/lampos-hermes/.hermes/config.yaml`
+  (`make_skill_agent::HERMES_SETTINGS`, một lần đọc cục bộ nhỏ mỗi lần
+  tạo): không có khối `model:`, hoặc có mà không có giá trị `provider:`
+  (`make_skill_agent::names_no_provider`), thì nhật ký ghi "the lamp's
+  agent is Hermes, with no AI provider in its settings yet: not handed
+  over, DeepSeek makes it alone", và DeepSeek tự tạo với 3 lần sửa, như khi
+  không có agent. Tệp không có hoặc không đọc được thì coi là chưa biết:
+  vẫn giao như trước.
 - **Một lần tạo cần dịch vụ đã liên kết đi thẳng tới agent** (yêu cầu của
   chủ sở hữu, 13/11; #6797). Khi `LAMP_AGENT_SERVICES=on` và mã riêng của
   kỹ năng tự tạo bật (`LAMP_MADE_SCRIPTS=on`, nên mô hình tạo được bảo làm
@@ -4017,9 +4050,9 @@ cả hai người viết.
   nó bị giới hạn bởi thời gian còn lại.
   Agent không trả lời trong thời gian của nó (10 phút khi có hướng dẫn, 90
   giây khi không), lỗi, hay không có câu trả lời đầu: kỹ
-  năng không được tạo, và điều được nói là thất bại của câu trả lời duy nhất
-  của DeepSeek, vốn không được sửa (khi đèn có agent DeepSeek không được sửa
-  lần nào), nên đây không phải thất bại sau 3 lần sửa như hôm nay. Một lần
+  năng không được tạo, và điều được nói là thất bại của câu trả lời của
+  DeepSeek sau 2 lần sửa (`REPAIRS_BEFORE_AGENT`), không phải thất bại sau
+  3 lần sửa như hôm nay. Một lần
   tạo có thể kéo dài tới 12 phút 30 giây (120 giây của DeepSeek và 10 phút
   30 giây của agent), và tuyến thứ hai chờ câu của lần tạo theo
   đúng mức đó (`make_skill_local::longest_make`).
@@ -4096,7 +4129,7 @@ cả hai người viết.
   a send, which the agent makes with its lamp-services tools", "DeepSeek
   failed: handed to the agent (Hermes)", "made by the agent (Hermes)", "the agent's (Hermes) wasn't
   kept", "the agent (Hermes) made none (no answer within 90 s): DeepSeek's
-  one answer, given no repairs, stands as not made", "DeepSeek's cannot is
+  answer, after its repairs, stands as not made", "DeepSeek's cannot is
   one the brief asks for: not handed to the agent", "no agent on the lamp:
   DeepSeek makes it alone"; lần sửa của agent ghi "by the agent". Với MAKE
   IT của ứng dụng, một lần tạo agent không nhận ghi "...: DeepSeek gets its
@@ -4118,7 +4151,7 @@ cả hai người viết.
   `LAMP_MAKE_SKILL_AGENT` (khi được đặt) và `LAMP_TASKS_DIR` của unit tới được nó mà
   không cần danh sách cho phép của worker, và lamp-tasks nhận dòng của nó,
   vì chỉ nhận dòng của `lamp-voice.service` chạy bằng root. Cùng thứ tự
-  (DeepSeek một lần thử, rồi Hermes), cùng kiểm tra, cùng các lần sửa, giới
+  (bản nháp của DeepSeek và 2 lần sửa, rồi Hermes), cùng kiểm tra, cùng các lần sửa, giới
   hạn và `"guide":true` khi có `LAMP_MAKE_AGENT_GUIDE`. Không nói câu chờ:
   ứng dụng hiện lời hỏi là `making`. Kỹ năng được giữ được bật ngay như mọi
   lần MAKE IT (kỹ năng có mã riêng như trước, `app_make::put_on_line`), và
@@ -4133,8 +4166,8 @@ cả hai người viết.
   vào giới hạn của chúng (`Agent::repairs_if_untaken`, chỉ `for_app` đặt;
   P2 của Heron trên #6788): một lần tạo từ ứng dụng mà DeepSeek làm đúng
   sau một lần sửa không bao giờ bị nói là không tạo được chỉ vì agent không
-  nhận. Lần tạo bằng giọng nói giữ thứ tự của nó: ở đó một câu trả lời của
-  DeepSeek giữ nguyên. Có hiệu lực khi gộp: unit lamp-voice của sản phẩm
+  nhận. Lần tạo bằng giọng nói giữ thứ tự của nó: ở đó câu trả lời của
+  DeepSeek sau 2 lần sửa giữ nguyên. Có hiệu lực khi gộp: unit lamp-voice của sản phẩm
   lại đặt `LAMP_MAKE_SKILL_AGENT=on` (15/11, sau khi #7014 đã tắt nó; một
   lần tạo có code bởi agent qua 3/3 trên lamp-9adf), nên từ PR này mọi đèn
   sản phẩm giao cho agent lần tạo MAKE IT mà DeepSeek không giữ được. Khi
@@ -4143,7 +4176,7 @@ cả hai người viết.
   (`make_skill::WAIT`), và giọng nói trả lời `{"making": true}` trước khi
   bắt đầu tạo, trên một luồng riêng; sau đó `skills.made` đọc `making` tới
   30 phút (`app_make::MAKING_LONGEST_MS`, mà `makingLongest` của ứng dụng
-  theo), xa hơn nhiều so với một lần thử của DeepSeek và 120 giây của
+  theo), xa hơn nhiều so với 120 giây của DeepSeek và 120 giây của
   agent. Khi socket khởi động, nhật ký của coordinator ghi các lần tạo của
   nó có giao cho agent không và có hướng dẫn không. Test:
   `app_make::tests::an_app_make_goes_to_the_agent_only_with_its_switch`,
