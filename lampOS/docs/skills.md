@@ -1068,33 +1068,41 @@ talk to end says so with a `[[while]]` on `voice/state` and a `wait`, as
 Stuffy air does; one that needs only a pause leaves it out and gives
 priority 8.
 
-**A conversation holds a skill's say for a minute** (`LAMP_SKILL_SAY_WAITS=on`,
-#8773, off unless set; the product owner's ruling on #9053, 30 Nov 2026:
-"want 1min after I finish only"). With the switch, a say under priority 8
-that nobody asked for (a skill's note or words, or its fixed line asked
-`quiet`) is not begun until a minute (`say::HOLD_AFTER_LINE_US`, 60 s, the
-hold's one number) after the end of the last line of a conversation with the
-lamp, and its own quiet since any turn (15 s) still holds beside it. A line
-of the conversation is a person's line the lamp answered, or any line begun
-in the 20 s reply window after one of the lamp's answers (`say::TALK_OPEN_US`,
-the same 20 s as `LAMP_ONE_REPLY_WINDOW`'s), answered or not; such a line
-keeps the window open 20 s from its end. A room line with no window open
-holds nothing. The minute is counted from the person's line, never from the
-lamp's answer, by what the voice's coordinator itself hears and plays
-(`say::Talk`; the thread's own copy is the provider worker's). Priority 8
-(a reminder, Smoky air's line, a run's yes asked aloud) and what a person
-asked for (the lamp's agent's answer, a run's answer) are begun as before:
-the hold adds nothing to them, nor to a person's own turn. On lamp-74ff on
-26 Nov, 20 turns into a game, the Stuffy air skill's remark came in a pause,
-29 s after the person's last line. A held say stays waiting and is told
-nothing, as a say waiting for its quiet is: it is `begun` once the minute
-is over, or `expired` at its own `expires`, the one answer lamp-skills reads
-as unsaid. The journal says `the skill NAME's say waits out a conversation`
-once as it is first held, and once more as it is begun or expires (the
-record's `skill_say_held` and `skill_say_held_ended`). Tests:
-`say::tests::a_skills_say_is_not_begun_within_a_minute_of_the_persons_last_line`
-and the others beside it, and through the voice's loop
-`a_skills_say_waits_a_minute_after_the_persons_line_through_the_loop`.
+**A person's talk with the lamp holds a skill's say for a minute after it**
+(`LAMP_SKILL_SAY_WAITS=on`, #8773, off unless set; the product owner's
+ruling on #9053, 30 Nov 2026: "want 1min after I finish only"). With the
+switch, a say under priority 8 that nobody asked for (a skill's note or
+words, or its fixed line asked `quiet`) is not begun while a person's talk
+with the lamp is open, nor until a minute after it ends
+(`say::HOLD_AFTER_TALK_US`, 60 s, the hold's one number), and its own quiet
+since any turn (15 s) still holds beside it. The talk is timed on the
+voice's own `voice/state`, the clock lamp-skills times its wellbeing lines'
+wait after a talk on (`AFTER_TALK_US`, #9062): while the voice says a
+person's turn is `listening`, `thinking` or `speaking`, the talk is open,
+and it ends as the voice rests (`say::Talk`, told each pass the state the
+coordinator publishes, `bus_out::voice_of`). Only a person's line opens a
+talk: a turn the person began, or a line heard while their talk is open,
+answered or not; one inside the minute starts the minute again from its own
+end. The lamp's own line (a skill's say, its note being worded, a reminder,
+its news, a hum or a head cue) never opens a talk and never starts the
+minute again, though `voice/state` shows a worded one `thinking` (the
+Reviewer-lead's P3-1 on #9062): otherwise one held line would hold the next.
+One that takes the lamp straight from a person's talk ends the talk there.
+Priority 8 (a reminder, Smoky air's line, a run's yes asked aloud) and what
+a person asked for (the lamp's agent's answer, a run's answer) are begun as
+before: the hold adds nothing to them, nor to a person's own turn. On lamp-74ff on 26 Nov, 20 turns into a game, the Stuffy
+air skill's remark came in a pause, 29 s after the person's last line. A
+held say stays waiting and is told nothing, as a say waiting for its quiet
+is: it is `begun` once the minute is over, or `expired` at its own
+`expires`, the one answer lamp-skills reads as unsaid. The journal says
+`the skill NAME's say waits out a talk` once as it is first held, and once
+more as it is begun or expires (the record's `skill_say_held` and
+`skill_say_held_ended`, the latter with the talk's end, `talk_ended_us`).
+Tests: `say::tests::a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends`,
+`say::tests::a_skills_worded_say_holds_no_say_after_it` and the others
+beside them, and through the voice's loop
+`a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop` and
+`the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`.
 
 **During manual sleep or privacy mute, nothing is said.** The say service is
 bound once as the voice starts (`Says::start` in `run_source`), before the

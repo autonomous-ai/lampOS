@@ -4983,19 +4983,20 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
 /// #8773 (`LAMP_SKILL_SAY_WAITS`), through the loop, on the second route
 /// alone: a skill's priority-5 say waiting from the start. With the switch
 /// off it is begun as today, 15 s after the lamp's answer to the person's
-/// question; with it on, not until a minute after the end of the person's
-/// line, its quiet long passed, and the journal and the trace say it was
-/// held. A line the route hears no words of, said in the reply window after
-/// the answer, starts the minute again from its end; one said once the
-/// window is shut is the room's and starts nothing. The say is `begun`,
-/// then `spoken`, each time, and told nothing before.
+/// question; with it on, not until a minute after the talk ends, the voice
+/// resting again as `voice/state` says it (as the answer's turn finishes),
+/// its quiet long passed, and the journal and the trace say it was held. A
+/// line the route hears no words of, said inside that minute, is a new talk
+/// and starts the minute again from its own end. The say is `begun`, then
+/// `spoken`, each time, and told nothing before.
 #[test]
-fn a_skills_say_waits_a_minute_after_the_persons_line_through_the_loop() {
+fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
     use crate::say::{Answer, Outcome};
     let _one = super::pilot_faults::one_session();
     const NOTE: &str = "Suggest letting some fresh air in.";
-    const MINUTE: u64 = crate::say::HOLD_AFTER_LINE_US;
-    let said = |waits: bool, speak_at: &'static [u64]| {
+    const MINUTE: u64 = crate::say::HOLD_AFTER_TALK_US;
+    // Capture frames are 10 ms: muted at `mute_at`, bounded 20 s past it.
+    let said = |waits: bool, speak_at: &'static [u64], mute_at: u64| {
         let (says, answered) =
             crate::say::Says::note_for_test("stuffy-air", NOTE, crate::say::NORMAL_PRIORITY);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
@@ -5007,21 +5008,16 @@ fn a_skills_say_waits_a_minute_after_the_persons_line_through_the_loop() {
             speak_at,
             // A later line is heard as no words: told idle, unanswered.
             second_unheard: &[2],
-            mute_at_frame: Some(9_000),
-            limit: Duration::from_secs(110),
+            mute_at_frame: Some(mute_at),
+            limit: Duration::from_secs(mute_at / 100 + 20),
             ..Script::question(Live::Answer(12))
         });
         TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
         TEST_SAYS.with(|given| given.borrow_mut().take());
         (run, answered.try_iter().collect::<Vec<_>>())
     };
-    // When each line of the person's ended, and when the say was begun.
+    // When the say was begun, and when the last turn before it finished.
     let times = |run: &Run| {
-        let ends: Vec<u64> = run
-            .events("local_endpoint")
-            .into_iter()
-            .map(|event| event["at_us"].as_u64().unwrap())
-            .collect();
         let begun: Vec<u64> = run
             .events("skill_says")
             .into_iter()
@@ -5029,7 +5025,29 @@ fn a_skills_say_waits_a_minute_after_the_persons_line_through_the_loop() {
             .map(|event| event["at_us"].as_u64().unwrap())
             .collect();
         assert_eq!(begun.len(), 1, "{}", run.summary());
-        (ends, begun[0])
+        let finished = run
+            .events("turn_finished")
+            .into_iter()
+            .map(|event| event["at_us"].as_u64().unwrap())
+            .filter(|at| *at < begun[0])
+            .max()
+            .unwrap_or_else(|| panic!("no turn before the say: {}", run.summary()));
+        (begun[0], finished)
+    };
+    // When the talk the say waited out ended, as the coordinator read
+    // `voice/state`: the voice resting again as that turn finished.
+    let talk_ended = |run: &Run, finished: u64| {
+        let ended = run.events("skill_say_held_ended");
+        assert_eq!(ended.len(), 1, "{}", run.summary());
+        assert_eq!(ended[0]["skill"], "stuffy-air");
+        assert_eq!(ended[0]["begun"], true);
+        let at = ended[0]["talk_ended_us"].as_u64().unwrap();
+        assert!(
+            at.abs_diff(finished) < 1_000_000,
+            "the talk ended {at}, its turn finished {finished}: {}",
+            run.summary()
+        );
+        at
     };
     let spoken = |answered: &[Answer], run: &Run| {
         assert!(
@@ -5038,56 +5056,135 @@ fn a_skills_say_waits_a_minute_after_the_persons_line_through_the_loop() {
             run.summary()
         );
     };
-    // Off: as today, at its quiet after the answer.
-    let (run, answered) = said(false, &[]);
+    // Off: as today, at its quiet (15 s) after the answer, counted from the
+    // turn's last sound, a pass before its `turn_finished`.
+    let (run, answered) = said(false, &[], 9_000);
     run.assert_clean();
     spoken(&answered, &run);
-    let (ends, begun) = times(&run);
+    let (begun, finished) = times(&run);
     assert!(
-        begun >= ends[0] + crate::say::QUIET_US && begun < ends[0] + MINUTE / 2,
-        "off: begun {begun}, the line ended {}: {}",
-        ends[0],
+        begun.abs_diff(finished + crate::say::QUIET_US) < 1_000_000,
+        "off: begun {begun}, the answer's turn finished {finished}: {}",
         run.summary()
     );
     assert!(run.events("skill_say_held").is_empty());
-    // On: a minute after the person's line, not a moment sooner.
-    let (run, answered) = said(true, &[]);
+    assert!(run.events("skill_say_held_ended").is_empty());
+    // On: a minute after the talk's end, not a moment sooner.
+    let (run, answered) = said(true, &[], 9_000);
     run.assert_clean();
     spoken(&answered, &run);
-    let (ends, begun) = times(&run);
+    let (begun, finished) = times(&run);
+    assert_eq!(finished, run.finished(1)["at_us"].as_u64().unwrap());
+    let ended = talk_ended(&run, finished);
     assert!(
-        begun >= ends[0] + MINUTE && begun < ends[0] + MINUTE + 2_000_000,
-        "on: begun {begun}, the line ended {}: {}",
-        ends[0],
+        begun >= ended + MINUTE && begun < ended + MINUTE + 2_000_000,
+        "on: begun {begun}, the talk ended {ended}: {}",
         run.summary()
     );
     let held = run.events("skill_say_held");
     assert_eq!(held.len(), 1, "{}", run.summary());
     assert_eq!(held[0]["skill"], "stuffy-air");
-    assert_eq!(run.events("skill_say_held_ended").len(), 1);
-    // A line in the reply window (15 s), unanswered: the minute from it.
-    let (run, answered) = said(true, &[1_500]);
+    // A line inside the minute (at 40 s), unanswered: a new talk, and the
+    // minute again from its end.
+    let (run, answered) = said(true, &[4_000], 11_500);
     run.assert_clean();
     spoken(&answered, &run);
-    let (ends, begun) = times(&run);
-    assert_eq!(ends.len(), 2, "{}", run.summary());
+    assert_eq!(run.events("local_endpoint").len(), 2, "{}", run.summary());
+    let (begun, finished) = times(&run);
+    let first = run.finished(1)["at_us"].as_u64().unwrap();
+    assert!(finished > first + MINUTE / 2, "{}", run.summary());
+    let ended = talk_ended(&run, finished);
     assert!(
-        begun >= ends[1] + MINUTE && begun < ends[1] + MINUTE + 2_000_000,
-        "in the window: begun {begun}, its line ended {}: {}",
-        ends[1],
+        begun >= ended + MINUTE && begun < ended + MINUTE + 2_000_000,
+        "a new talk: begun {begun}, it ended {ended}: {}",
         run.summary()
     );
-    // A room line once the window is shut (40 s): the first line's minute.
-    let (run, answered) = said(true, &[4_000]);
-    run.assert_clean();
-    spoken(&answered, &run);
-    let (ends, begun) = times(&run);
-    assert_eq!(ends.len(), 2, "{}", run.summary());
-    assert!(
-        begun >= ends[0] + MINUTE && begun < ends[1] + MINUTE,
-        "the room's line: begun {begun}, the lines ended {ends:?}: {}",
-        run.summary()
-    );
+}
+
+/// #8773, the Reviewer-lead's P3-1 on #9062: the lamp's own line is no
+/// talk. Nobody speaks: a skill's note the model words, which `voice/state`
+/// shows `thinking`, then `speaking`, then `resting`, is spoken, and a
+/// second skill's note asked at 27 s, some 10 s after that turn, is begun at
+/// its own quiet since it (15 s), with the switch as without it: never held
+/// for a talk, so one skill's line never holds the next.
+#[test]
+fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
+    use crate::say::{Answer, Outcome};
+    let _one = super::pilot_faults::one_session();
+    let said = |waits: bool| {
+        let (mut says, then, then_answered) = crate::say::Says::line_for_test(
+            r#"{"skill":"sip-of-water","note":"Suggest a sip of water.","priority":5,"expires_in_ms":120000}"#,
+        );
+        let first_answered = says.with_note_for_test(
+            "posture",
+            "Suggest sitting up straight.",
+            crate::say::NORMAL_PRIORITY,
+        );
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        let run = run(Script {
+            second: false,
+            only: true,
+            silent: true,
+            written: Written::Said(12),
+            say_at_frame: Some((2_700, then)),
+            mute_at_frame: Some(9_000),
+            limit: Duration::from_secs(110),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        (
+            run,
+            first_answered.try_iter().collect::<Vec<_>>(),
+            then_answered.try_iter().collect::<Vec<_>>(),
+        )
+    };
+    for waits in [false, true] {
+        let (run, first, then) = said(waits);
+        run.assert_clean();
+        for answered in [&first, &then] {
+            assert!(
+                matches!(
+                    answered.as_slice(),
+                    [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
+                ),
+                "{waits}: {answered:?}: {}",
+                run.summary()
+            );
+        }
+        let begun: Vec<(String, u64)> = run
+            .events("skill_says")
+            .into_iter()
+            .map(|event| {
+                (
+                    event["skill"].as_str().unwrap().to_owned(),
+                    event["at_us"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            begun
+                .iter()
+                .map(|(skill, _)| skill.as_str())
+                .collect::<Vec<_>>(),
+            ["posture", "sip-of-water"],
+            "{}",
+            run.summary()
+        );
+        let finished = run.finished(1)["at_us"].as_u64().unwrap();
+        assert!(
+            begun[1].1.abs_diff(finished + crate::say::QUIET_US) < 2_000_000,
+            "{waits}: the second begun {}, the first's turn finished {finished}: {}",
+            begun[1].1,
+            run.summary()
+        );
+        assert!(
+            run.events("skill_say_held").is_empty(),
+            "{waits}: never held: {}",
+            run.summary()
+        );
+    }
 }
 
 /// #8773 (`LAMP_AIR_FACTS`), through the loop: the Stuffy air skill's line

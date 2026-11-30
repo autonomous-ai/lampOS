@@ -7400,9 +7400,10 @@ fn conversation_with_gate_inner(
     } else {
         None
     };
-    // A skill's say nobody asked for waits a minute after the last line of
-    // a conversation with the lamp, as this loop hears and answers it
-    // itself (`LAMP_SKILL_SAY_WAITS=on`, #8773); none without the switch,
+    // A skill's say nobody asked for waits out a person's talk with the
+    // lamp, and a minute after it ends, on the clock of `voice/state`
+    // (`LAMP_SKILL_SAY_WAITS=on`, #8773; lamp-skills' after-talk wait,
+    // #9062); a line of the lamp's own is no talk. None without the switch,
     // and nothing changes.
     #[cfg(test)]
     let skill_say_waits = crate::say::waits_on() || TEST_SKILL_SAY_WAITS.with(std::cell::Cell::get);
@@ -7419,9 +7420,9 @@ fn conversation_with_gate_inner(
     let mut air_said_owed: Option<u64> = None;
     if talk.is_some() {
         eprintln!(
-            "lamp-voice: a skill's say nobody asked for, under priority {}, waits {} s after a conversation's last line (LAMP_SKILL_SAY_WAITS)",
+            "lamp-voice: a skill's say nobody asked for, under priority {}, waits out a talk and {} s after it (LAMP_SKILL_SAY_WAITS)",
             crate::say::URGENT_FROM,
-            crate::say::HOLD_AFTER_LINE_US / 1_000_000
+            crate::say::HOLD_AFTER_TALK_US / 1_000_000
         );
     }
     // A turn a computer opened through lamp-control (`crate::control_turn`),
@@ -12907,17 +12908,6 @@ fn conversation_with_gate_inner(
                     && own_turn().load(std::sync::atomic::Ordering::Acquire) != turn
                 {
                     answered_at_us = lamp_words_ended_us;
-                    // The person's line, answered, was said to the lamp:
-                    // its end starts the minute a skill's say waits, and
-                    // the answer's end the reply window (#8773).
-                    if let Some(talk) = talk.as_mut() {
-                        talk.answered(
-                            speech_ended
-                                .filter(|(ended, _)| *ended == turn)
-                                .map(|(_, at)| at),
-                            monotonic_us(),
-                        );
-                    }
                 }
             }
             owner.complete_turn(now(), current.owner)?;
@@ -13212,16 +13202,21 @@ fn conversation_with_gate_inner(
             &mut own_line_busy,
             clock,
         );
-        if let Some(bus) = bus_out.as_mut() {
-            bus.settle(reply.is_some(), monotonic_us());
-            tell_voice_of_turn(
-                bus,
-                snapshot,
-                reply.as_ref().map(|current| current.notice.origin()),
-                held,
-                listen_first,
+        // What `voice/state` says of the turn that owns the lamp: the talk a
+        // skill's say waits out reads the same state, at the same pass, as
+        // lamp-skills reads the topic (`LAMP_SKILL_SAY_WAITS`, #8773, #9062),
+        // and only a person's turn is one.
+        let origin = reply.as_ref().map(|current| current.notice.origin());
+        if let Some(talk) = talk.as_mut() {
+            talk.voice(
+                crate::bus_out::voice_of(voice_phase(snapshot, origin, held, listen_first)),
+                persons_turn(snapshot, reply.as_ref()),
                 clock,
             );
+        }
+        if let Some(bus) = bus_out.as_mut() {
+            bus.settle(reply.is_some(), monotonic_us());
+            tell_voice_of_turn(bus, snapshot, origin, held, listen_first, clock);
             bus.set_could_not_start(controls.as_ref().map_or(0, HandControls::could_not_start));
             bus.set_ring_off(rig.ring.off_for_good());
             bus.set_chat_key_refused(key_refusals.said(clock));
@@ -14319,24 +14314,22 @@ fn conversation_with_gate_inner(
             }) {
                 eprintln!("lamp-voice: the skill {skill}'s note ends unsaid: {why}");
             }
-            // A conversation with the lamp holds a skill's say nobody asked
-            // for until a minute after its last line (`LAMP_SKILL_SAY_WAITS`,
-            // #8773). The line last said is one of it if begun in the reply
-            // window after an answer; one the lamp answers is told there.
-            if let Some(talk) = talk.as_mut() {
-                if let (Some(turn), Some(ended_us)) = (said_turn, said_at_us) {
-                    let began_us = line_began
-                        .filter(|(of, _)| *of == turn)
-                        .map_or(ended_us, |(_, at)| at);
-                    talk.line(began_us, ended_us);
-                }
+            // A talk with the lamp holds a skill's say nobody asked for while
+            // it is open and a minute after it ends (`LAMP_SKILL_SAY_WAITS`,
+            // #8773): `talk` reads the state `voice/state` says, below.
+            if let Some(talk) = talk.as_ref() {
                 says.hold_for_talk(talk.holds(say_now_us), say_now_us);
                 for skill in says.newly_held() {
                     let until_us = talk.held_until_us();
-                    eprintln!(
-                        "lamp-voice: the skill {skill}'s say waits out a conversation, {} s more (LAMP_SKILL_SAY_WAITS)",
-                        until_us.unwrap_or(say_now_us).saturating_sub(say_now_us) / 1_000_000
-                    );
+                    match until_us {
+                        Some(until) => eprintln!(
+                            "lamp-voice: the skill {skill}'s say waits out a talk, {} s more (LAMP_SKILL_SAY_WAITS)",
+                            until.saturating_sub(say_now_us) / 1_000_000
+                        ),
+                        None => eprintln!(
+                            "lamp-voice: the skill {skill}'s say waits out a talk, until a minute after it ends (LAMP_SKILL_SAY_WAITS)"
+                        ),
+                    }
                     record(
                         trace,
                         json!({"kind":"skill_say_held","skill":skill,"at_us":say_now_us,"until_us":until_us}),
@@ -14477,8 +14470,10 @@ fn conversation_with_gate_inner(
             }
         }
         // A say a conversation held, begun at last or expired waiting
-        // (`LAMP_SKILL_SAY_WAITS`, #8773): one line each for the journal.
+        // (`LAMP_SKILL_SAY_WAITS`, #8773): one line each for the journal,
+        // with when the talk it waited out ended, if it has.
         if let Some(says) = says.as_mut().filter(|_| talk.is_some()) {
+            let talk_ended_us = talk.as_ref().and_then(crate::say::Talk::ended_us);
             for ended in says.held_ended() {
                 let (skill, held_since_us, begun) = match ended {
                     crate::say::HeldEnd::Begun {
@@ -14502,7 +14497,7 @@ fn conversation_with_gate_inner(
                 record(
                     trace,
                     json!({"kind":"skill_say_held_ended","skill":skill,"held_since_us":held_since_us,
-                        "begun":begun,"at_us":say_now_us}),
+                        "begun":begun,"at_us":say_now_us,"talk_ended_us":talk_ended_us}),
                 )?;
             }
         }
@@ -16543,9 +16538,41 @@ fn tell_ring_of_turn(
     choreography.set_unshown(held || origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
 }
 
-/// The room sees the owned turn on `voice/state`, except for the lamp's
-/// short unshown sounds and a person's line `held` by `LAMP_SIMPLE_CALL`
-/// until a call ([`quiet_line::QuietLine::holds`], #8875).
+/// The phase `voice/state` says of the turn that owns the lamp: the room
+/// sees the owned turn, except for the lamp's short unshown sounds and a
+/// person's line `held` by `LAMP_SIMPLE_CALL` until a call
+/// ([`quiet_line::QuietLine::holds`], #8875); a call shown after its turn
+/// passed listening says listening first (`listen_first`, #8875). The talk
+/// a skill's say waits out is read from the same (`say::Talk`, #8773).
+fn voice_phase(
+    snapshot: Snapshot,
+    origin: Option<SpeechOrigin>,
+    held: bool,
+    listen_first: bool,
+) -> Option<crate::ring_wire::RingPhase> {
+    crate::ring_wire::RingPhase::from_snapshot(snapshot)
+        .filter(|_| !held && !origin.is_some_and(SpeechOrigin::unshown))
+        .map(|phase| {
+            if listen_first {
+                crate::ring_wire::RingPhase::Listening
+            } else {
+                phase
+            }
+        })
+}
+
+/// Whether the turn that owns the lamp is a person's, for the talk a skill's
+/// say waits out (`say::Talk`, #8773, the Reviewer-lead's P3-1 on #9062):
+/// the microphone takes a line in for it, or it carries a person's words
+/// ([`Reply::input_sequence`]). A turn the lamp began itself with nothing
+/// heard (a skill's say, its note being worded, a reminder, its news, a hum,
+/// a head cue) has neither.
+fn persons_turn(snapshot: Snapshot, reply: Option<&Reply>) -> bool {
+    snapshot.input_active() || reply.is_some_and(|current| current.input_sequence > 0)
+}
+
+/// The room sees on `voice/state` the phase [`voice_phase`] says of the
+/// owned turn.
 fn tell_voice_of_turn(
     bus: &mut crate::bus_out::BusOut,
     snapshot: Snapshot,
@@ -16554,18 +16581,7 @@ fn tell_voice_of_turn(
     listen_first: bool,
     at_us: u64,
 ) {
-    bus.state(
-        crate::ring_wire::RingPhase::from_snapshot(snapshot)
-            .filter(|_| !held && !origin.is_some_and(SpeechOrigin::unshown))
-            .map(|phase| {
-                if listen_first {
-                    crate::ring_wire::RingPhase::Listening
-                } else {
-                    phase
-                }
-            }),
-        at_us,
-    );
+    bus.state(voice_phase(snapshot, origin, held, listen_first), at_us);
 }
 
 /// Whether the reply in hand is cut by the care hold (`LAMP_CARE_LINE`,
