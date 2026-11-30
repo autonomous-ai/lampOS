@@ -15,7 +15,9 @@
 //!
 //! A guard from an earlier boot is a power cut, not a fault of this run
 //! (#4332): pulling the plug is how most people turn a lamp off. That restart
-//! starts with the person's own mute only ([`released_after_power_cut`]).
+//! starts with the person's own mute only ([`released_after_power_cut`]),
+//! and since #9036 a power cut ends that too, and a sleep
+//! ([`ended_by_power_cut`]): only the privacy switch stays across a replug.
 use lamp_bus::{Bus, Kind, Message, Notice, Publisher, Subscriber};
 use lamp_controls::{
     mute::MuteRecord,
@@ -576,6 +578,10 @@ pub struct HandControls {
     /// mute is said once the line is no longer sounding, or at
     /// [`SLEEP_OWED_CAP_US`].
     mute_line_owed: Option<u64>,
+    /// A replug ended a sleep or a mute at this start (#9036,
+    /// [`ended_by_power_cut`]): the first conversation says
+    /// [`lamp_msgs::BACK_LINE`], once ([`Self::take_back_line`]).
+    back_after_cut: bool,
     /// A line or a reply is open ([`Self::set_line_open`]).
     line_open: bool,
     /// When a wake by name goes back to sleep if the lamp hasn't answered by
@@ -1066,6 +1072,16 @@ impl HandControls {
                 "lamp-voice: the restart guard was left by an earlier boot (a power cut), so the lamp starts with its person's own mute: listening"
             );
         }
+        // A sleep or a mute of an earlier boot ends with the power (#9036).
+        let back_after_cut = match &options.mute_record {
+            Some(path) => ended_by_power_cut(path, &mut restored)?,
+            None => false,
+        };
+        if back_after_cut {
+            eprintln!(
+                "lamp-voice: a sleep or a mute of an earlier boot (a power cut) ends with it: listening, and the lamp says it is back"
+            );
+        }
         let mut controls = Self::from_parts(
             options.clone(),
             clock_id,
@@ -1085,6 +1101,7 @@ impl HandControls {
         }
         controls.restore_guard_marker(restored.stored);
         controls.restored_unreadable = restored.unreadable;
+        controls.back_after_cut = back_after_cut;
         controls.share_latch();
         Ok(controls)
     }
@@ -1144,6 +1161,7 @@ impl HandControls {
             mute_line_ready: false,
             mute_line_asked: false,
             mute_line_owed: None,
+            back_after_cut: false,
             name_wake_open: None,
             name_resleep_at: None,
             onboarding: false,
@@ -1364,6 +1382,13 @@ impl HandControls {
     /// conversation, end the wait too. Nothing for any other wake.
     pub fn take_name_wake(&mut self) -> Option<u64> {
         self.name_wake_open.take()
+    }
+
+    /// Whether a replug, not a person, ended a sleep or a mute at this start
+    /// (#9036): true once, for the first conversation's "I'm back and
+    /// listening.", never on an ordinary boot.
+    pub fn take_back_line(&mut self) -> bool {
+        std::mem::take(&mut self.back_after_cut)
     }
 
     fn asleep(&self) -> bool {
@@ -1824,6 +1849,11 @@ impl HandControls {
         // head events, so a hand that lifted it is taken first: the
         // microphones close for it as for the button's, the record as it
         // was.
+        // The app's `mic.set` (#9036): the wake a tap asks, of a sleep or
+        // any software mute; the privacy switch stays as it is.
+        if self.control_mutes.take_clear() && self.head_wake_any(now_us, now_us, now_us) {
+            eprintln!("lamp-voice: the app's mic.set clears the software mute");
+        }
         let control_held = self.control_mutes.take();
         if control_held != std::mem::replace(&mut self.control_held, control_held) {
             observation.mute_changed = true;
@@ -1948,7 +1978,11 @@ impl HandControls {
                 earlier(&mut observation.head_tap_began_us, event.began_us);
                 if let Some(released_us) = event.released_us {
                     self.control_mutes.lift_by_hand();
-                    self.head_wake(now_us, event.began_us, released_us);
+                    // Any software mute or sleep ends on a tap (#9036, the
+                    // first builder's 09:20), as on a short press.
+                    if self.head_wake_any(now_us, event.began_us, released_us) {
+                        self.hand_woke = true;
+                    }
                 }
             }
             // A hand kept a second wakes a sleeping lamp at the stroke, as a
@@ -1986,6 +2020,23 @@ impl HandControls {
             add(&self.shared.rejected, 1);
             false
         })
+    }
+
+    /// A head tap's wake (#9036): of any software mute or sleep, the
+    /// button's hold's mute too, as a short press wakes them
+    /// ([`Receiver::request_wake_after_fault`]'s rule, which clears any mute).
+    /// Never the privacy switch, which this record does not hold. Whether
+    /// it is pending.
+    fn head_wake_any(&mut self, now_us: u64, began_us: u64, at_us: u64) -> bool {
+        if self.options.mute_record.is_none() {
+            return false;
+        }
+        self.receiver
+            .request_wake_after_fault(now_us, began_us, at_us)
+            .unwrap_or_else(|_| {
+                add(&self.shared.rejected, 1);
+                false
+            })
     }
 
     /// Discard any queued/previous clear before an active runtime transition.
@@ -2599,6 +2650,29 @@ fn released_after_power_cut(
     listening.save(path)?;
     *record = listening;
     let _ = std::fs::remove_file(&marker);
+    Ok(true)
+}
+
+/// At a start, after [`released_after_power_cut`] (#9036, the first
+/// builder's 09:20, which reverses #4332's keeping of the person's mute): a
+/// record still muted from an earlier boot, a sleep or the button's mute,
+/// is ended by the power cut, saved listening, so a replugged lamp comes
+/// back listening. "Touch it, press it, or replug it, and it's back": only
+/// the privacy switch, which this record never holds, keeps its closed state
+/// across a replug. A record this build could not trust (`unreadable`)
+/// keeps reading as muted. Whether it ended one, for the line that says so.
+fn ended_by_power_cut(path: &Path, restored: &mut Restored) -> io::Result<bool> {
+    let Some(stored) = &restored.stored else {
+        return Ok(false);
+    };
+    if restored.unreadable || !restored.record.muted || stored.0 == restored.record.clock_id {
+        return Ok(false);
+    }
+    let mut listening = restored.record.clone();
+    listening.muted = false;
+    listening.reason = None;
+    listening.save(path)?;
+    restored.record = listening;
     Ok(true)
 }
 

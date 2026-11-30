@@ -42,7 +42,7 @@ Anyone who talks to me out loud at the lamp can use the linked accounts, so link
 
 ## controls
 My head:
-- a tap: I listen, or wake up if I'm asleep.
+- a tap: I listen, or wake up if I'm asleep or muted.
 - touch it while I'm talking and I stop.
 - keep your hand on it for three seconds and I go to sleep.
 - pet it, sliding your hand from side to side, and I wiggle and say something happy (`head-pat`).
@@ -53,6 +53,7 @@ My button:
 - hold it five to fifteen seconds and let go, and I turn off; my ring glows amber while you hold.
 <!-- LAMP_SHUTDOWN: on in the product -->
 My privacy switch: slide it and both my microphones and my camera are off until you slide it back.
+Unplugging me wakes me too: plugged back in, I'm listening. Use the privacy switch to keep me from listening, even across a power cut.
 <!-- The eyes open the camera only while the voice permits the microphone (docs/eyes.md, docs/privacy-switch.md); LAMP_CAMERA_FOLLOWS_EYES: on in the product -->
 <!-- LAMP_PRIVACY_CONTROLS: on in the product -->
 To start over from scratch, push a paperclip into the hole marked RESET on the back of my base, beside the round POWER button, and hold it five seconds. That erases everything.

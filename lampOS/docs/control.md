@@ -898,8 +898,9 @@ listening. The person wins over each, as "Who wins" says.
   (`dropped`, "its asker went away"): no listening cue and no 8 s window.
   A turn already open is left to its `turn.end` and the person.
 - **No microphone the person closed is opened.** `listen.set true` can't
-  open the switch, the button's mute or sleep, as the app's `mic.set`
-  can't.
+  open the switch, the button's mute or sleep. (The app's `mic.set` may
+  clear the button's mute or a sleep, the owner's own control, #9036, but
+  never opens the switch.)
 - **Nothing heard crosses the door:** no audio and no transcript. A
   computer learns what it learns today: its own phrases (`phrase.heard`),
   the name (`name.heard`) and the `done`. The 16-phrase and
