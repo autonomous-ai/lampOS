@@ -1090,19 +1090,26 @@ Reviewer-lead's P3-1 on #9062): otherwise one held line would hold the next.
 One that takes the lamp straight from a person's talk ends the talk there.
 Priority 8 (a reminder, Smoky air's line, a run's yes asked aloud) and what
 a person asked for (the lamp's agent's answer, a run's answer) are begun as
-before: the hold adds nothing to them, nor to a person's own turn. On lamp-74ff on 26 Nov, 20 turns into a game, the Stuffy
-air skill's remark came in a pause, 29 s after the person's last line. A
-held say stays waiting and is told nothing, as a say waiting for its quiet
-is: it is `begun` once the minute is over, or `expired` at its own
-`expires`, the one answer lamp-skills reads as unsaid. The journal says
-`the skill NAME's say waits out a talk` once as it is first held, and once
-more as it is begun or expires (the record's `skill_say_held` and
-`skill_say_held_ended`, the latter with the talk's end, `talk_ended_us`).
-Tests: `say::tests::a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends`,
+before: the hold adds nothing to them, nor to a person's own turn. On
+lamp-74ff on 26 Nov, 20 turns into a game, the Stuffy air skill's remark
+came in a pause, 29 s after the person's last line. A held say stays
+waiting and is told nothing, as a say waiting for its quiet is: it is
+`begun` once the minute is over, or `expired` at its own `expires`, the one
+answer lamp-skills reads as unsaid. The journal says `the skill NAME's say
+waits out a talk` once as it is first held, and once more as it is begun or
+expires (the record's `skill_say_held` and `skill_say_held_ended`, the
+latter with the talk's end, `talk_ended_us`). Tests:
+`say::tests::a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends`,
 `say::tests::a_skills_worded_say_holds_no_say_after_it` and the others
 beside them, and through the voice's loop
 `a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop` and
 `the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`.
+The same switch, with `LAMP_AIR_FACTS=on` beside it, lets the Stuffy air
+skill's own line said whole count as the air's note told to the model, for
+three hours ([air.md](air.md), `Control::AirSaid`); with `LAMP_AIR_FACTS`
+alone, as on a product lamp today, it counts for nothing, as before. So
+nothing of #8773 changes on a product lamp until `LAMP_SKILL_SAY_WAITS` is
+on.
 
 **During manual sleep or privacy mute, nothing is said.** The say service is
 bound once as the voice starts (`Says::start` in `run_source`), before the
