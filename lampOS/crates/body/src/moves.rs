@@ -1254,7 +1254,11 @@ mod tests {
         let big = 251 * 10 + "wiggle".len();
         assert_eq!(n, 1 + (MOST_REPLACED_BYTES - held - small) / big);
         assert!(sent.replaced_bytes <= MOST_REPLACED_BYTES);
-        assert!(sent.take(largest("wiggle", n - 1).as_bytes()).unwrap().is_ok());
+        assert!(
+            sent.take(largest("wiggle", n - 1).as_bytes())
+                .unwrap()
+                .is_ok()
+        );
         // A name a --moves file holds is refused with why.
         const WIGGLE: Clip = Clip {
             name: "wiggle",
