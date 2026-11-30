@@ -266,12 +266,16 @@ pub const CHECK: &str = "check_agent_task";
 pub const NOW: &str = "tasks_now";
 /// How the lamp's Harness is, with [`STATUS_FLAG`] (#6061 part B).
 pub const STATUS: &str = "harness_status";
+/// The person's default agent for work (#8697): an agent on one of their
+/// computers paired through Harness, or the lamp's own again. Declared
+/// only while the lamp has its own target and a computer is known.
+pub const DEFAULT_AGENT: &str = "default_agent";
 /// Whether `name` is one of the agent-task tools ([`START`], [`CONFIRM`],
 /// [`CHECK`], [`NOW`], [`STATUS`]): a round that calls one with an agent
 /// named is about the work, never asked again to hand it over (the
 /// Reviewer-lead's P1 on #6786: "Hermes, go ahead and run it" confirms).
 pub fn is_task_tool(name: &str) -> bool {
-    [START, CONFIRM, CHECK, NOW, STATUS].contains(&name)
+    [START, CONFIRM, CHECK, NOW, STATUS, DEFAULT_AGENT].contains(&name)
 }
 /// [`START`]'s parameter that names who does the work.
 pub const WHO: &str = "who";
@@ -2405,10 +2409,222 @@ fn declared_on(place: &Place, staff: &[Member], lamp: bool) -> Vec<Tool> {
             silent: false,
         });
     }
+    if lamp && let Some(tool) = default_agent_tool() {
+        tools.push(tool);
+    }
     if place.sign_in {
         tools.extend(crate::sign_in::tools());
     }
     tools
+}
+
+/// [`DEFAULT_AGENT`]'s description (#8697).
+const DEFAULT_AGENT_DESCRIPTION: &str = "Only when the person asks to make an agent on one of their computers your default for their work (\"make Hermes on my Mac your default\"), or to go back to your own (\"use your own agent again\": own true). After it, work they ask for naming no agent or place goes to that agent, said back and started on their yes as always.";
+
+/// [`DEFAULT_AGENT`], while the lamp has its own target and a computer is
+/// known (#8697), or a remote default is set (so it can always be
+/// cleared); `computer` offered from the computers as last read.
+fn default_agent_tool() -> Option<Tool> {
+    let (computers, _) = computers_now();
+    let aliases: Vec<&str> = computers
+        .iter()
+        .filter(|computer| !computer.agents.is_empty() || !computer.engine.is_empty())
+        .map(|computer| computer.alias.as_str())
+        .collect();
+    if aliases.is_empty() && remote_default_now().is_none() {
+        return None;
+    }
+    let mut computer = json!({
+        "type": "string",
+        "description": "Which of their computers, as listed in Your computers; leave it out when they didn't say.",
+    });
+    if !aliases.is_empty() {
+        computer["enum"] = json!(aliases);
+    }
+    Some(Tool {
+        name: DEFAULT_AGENT.into(),
+        description: DEFAULT_AGENT_DESCRIPTION.into(),
+        parameters: Some(json!({
+            "type": "object",
+            "properties": {
+                "agent": {
+                    "type": "string",
+                    "enum": agent_names(),
+                    "description": "The agent on their computer they named.",
+                },
+                "computer": computer,
+                "own": {
+                    "type": "boolean",
+                    "description": "True only to go back to your own agent.",
+                },
+            },
+        })),
+        silent: false,
+    })
+}
+
+/// What [`DEFAULT_AGENT`] is told on a line nobody said, or by someone the
+/// lamp can't tell is its owner (#8697): only the owner's own words change
+/// where their work goes.
+const DEFAULT_NOT_HEARD: &str = "Not changed: I change where their work goes only when the lamp's owner asks me, out loud. Say so in a few words.";
+const DEFAULT_OWNER_ONLY: &str = "Not changed: only the lamp's owner can change where their work goes, and I can't tell it is them now. Say so plainly, in a few words.";
+const DEFAULT_NOT_SAID: &str = "Not changed: I make an agent their default only when they name it themselves. Ask which agent they mean, in a few words.";
+const DEFAULT_NOT_CHANGED: &str =
+    "Not changed: the lamp couldn't keep that just now. Say so plainly in a few words.";
+
+/// Whether `words` say `agent` (an engine id) by its id, its name or a
+/// form the voice hears for it, its words together or apart ("Open
+/// Claw"), word-bounded (#8697).
+fn says_agent(words: &str, agent: &str) -> bool {
+    let heard: Vec<String> = plain_words(words).iter().map(|word| plain(word)).collect();
+    let forms: Vec<String> = [agent, display_name(agent)]
+        .into_iter()
+        .chain(
+            KINDS
+                .iter()
+                .filter(|kind| kind.engine == agent)
+                .flat_map(|kind| kind.heard.iter().copied()),
+        )
+        .map(plain)
+        .filter(|form| !form.is_empty())
+        .collect();
+    (0..heard.len()).any(|at| {
+        (1..=3).any(|span| {
+            heard
+                .get(at..at + span)
+                .is_some_and(|run| forms.contains(&run.concat()))
+        })
+    })
+}
+
+/// The computer a [`DEFAULT_AGENT`] call means for `agent` (#8697): the
+/// one `said` names, by alias or its name; none said, one known to have
+/// the agent, an online one first, the most recently used of several.
+fn default_computer(said: Option<&str>, agent: &str) -> Option<String> {
+    let (computers, _) = computers_now();
+    let has = |computer: &&Computer| {
+        computer.engine.eq_ignore_ascii_case(agent)
+            || computer
+                .agents
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(agent))
+    };
+    match said.map(str::trim).filter(|said| !said.is_empty()) {
+        Some(said) => {
+            let said = plain(said.trim_start_matches("the ").trim_start_matches("my "));
+            computers
+                .iter()
+                .find(|computer| {
+                    plain(&computer.alias) == said
+                        || machine_name(&computer.alias).is_some_and(|name| plain(&name) == said)
+                })
+                .map(|computer| computer.alias.clone())
+        }
+        None => computers
+            .iter()
+            .filter(has)
+            .max_by_key(|computer| (computer.online != Some(false), computer.used))
+            .map(|computer| computer.alias.clone()),
+    }
+}
+
+/// [`DEFAULT_AGENT`] run (#8697): on the owner's own words only, the
+/// remote default set (`remote_default`) or cleared
+/// (`remote_default_clear`) on the tasks part's voice socket, and kept
+/// here at once. The lamp's own default engine is never changed.
+fn default_agent(
+    place: &Place,
+    call: &ToolCall,
+    request: u64,
+    asker: &Asker,
+    deadline: Duration,
+) -> (Value, bool) {
+    // The request's own heard line: none for the lamp's own or a typed one.
+    let Some(words) = heard_ask(request, asker.heard) else {
+        return (json!({"error": DEFAULT_NOT_HEARD}), true);
+    };
+    if !asker.owner {
+        return (json!({"error": DEFAULT_OWNER_ONLY}), true);
+    }
+    let socket = place.directory.join("voice.sock");
+    if call.args.get("own").and_then(Value::as_bool) == Some(true) {
+        let Some(answer) = ask(&socket, &json!({"op":"remote_default_clear"}), deadline) else {
+            return (unreached(place), false);
+        };
+        if answer["ok"] != true {
+            return (json!({"error": DEFAULT_NOT_CHANGED}), true);
+        }
+        keep_remote_default(None, None);
+        return (
+            json!({
+                "default": OWN_ENGINE,
+                "next": "Say in a few words that you'll do their work yourself again. Call nothing else.",
+            }),
+            true,
+        );
+    }
+    let Some(agent) = call
+        .args
+        .get("agent")
+        .and_then(Value::as_str)
+        .and_then(|agent| named_for_the_lamp(&json!({"who": agent})))
+    else {
+        return (
+            json!({"error": "Not changed: say which agent on which of their computers."}),
+            true,
+        );
+    };
+    let name = display_name(&agent);
+    // Decided by the words, not the model alone: the agent made the
+    // default is one the owner said ("make Hermes on my Mac your default").
+    if !says_agent(&words, &agent) {
+        eprintln!(
+            "lamp-voice provider: request {request}: default_agent for an agent the heard words don't name: not changed"
+        );
+        return (json!({"error": DEFAULT_NOT_SAID}), true);
+    }
+    let said = call.args.get("computer").and_then(Value::as_str);
+    let Some(computer) = default_computer(said, &agent) else {
+        return (
+            json!({
+                "error": format!("Not changed: none of their computers is known to have {name}. Say so plainly in a few words."),
+                "code": "agent_not_there",
+            }),
+            true,
+        );
+    };
+    let set = json!({"op":"remote_default","computer":computer,"agent":agent});
+    let Some(answer) = ask(&socket, &set, deadline) else {
+        return (unreached(place), false);
+    };
+    match answer["error"].as_str() {
+        None if answer["ok"] == true => {
+            // As the tasks part kept it, else as asked.
+            let kept = remote_default_in(&answer).unwrap_or(RemoteDefault {
+                computer: computer.clone(),
+                agent: agent.clone(),
+            });
+            keep_remote_default(Some(kept), None);
+            let there = format!("{name} on {}", where_done(place, &computer));
+            (
+                json!({
+                    "default": there,
+                    "next": format!(
+                        "Say in a few words that their work now goes to {there} unless they name another agent or say on the lamp; each is still said back first. Call nothing else."
+                    ),
+                }),
+                true,
+            )
+        }
+        Some(code @ ("agent_not_there" | "computer_unknown")) => (
+            json!({
+                "error": format!("Not changed: {name} isn't on that computer. Say so plainly in a few words."),
+                "code": code,
+            }),
+            true,
+        ),
+        _ => (json!({"error": DEFAULT_NOT_CHANGED}), true),
+    }
 }
 
 /// [`CHECK`]'s parameters: `who` when there is a choice, as always,
@@ -2797,7 +3013,12 @@ pub fn noted(told: Option<String>, place: Option<&Place>) -> Option<String> {
         None => told,
     };
     // The person's computers and their agents (the owner, 25 Nov).
-    match place.and(computers_note()) {
+    let told = match place.and(computers_note()) {
+        Some(line) => Some(told.unwrap_or_default() + &line),
+        None => told,
+    };
+    // And their default agent on one of them (#8697).
+    match place.and(remote_default_note()) {
         Some(line) => Some(told.unwrap_or_default() + &line),
         None => told,
     }
@@ -3257,6 +3478,9 @@ fn lamp_default() -> String {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Computer {
     pub(crate) alias: String,
+    /// The computer's own target engine (#8697: a remote default may be
+    /// it), empty when it is no plain id.
+    pub(crate) engine: String,
     pub(crate) agents: Vec<String>,
     pub(crate) online: Option<bool>,
     pub(crate) used: u64,
@@ -3288,6 +3512,11 @@ fn computers_in(answer: &Value) -> (Vec<Computer>, bool) {
                 .collect();
             Some(Computer {
                 alias: name.to_owned(),
+                engine: target["engine"]
+                    .as_str()
+                    .filter(|engine| engine_id(engine))
+                    .unwrap_or_default()
+                    .to_owned(),
                 agents,
                 online: match target["status"].as_str() {
                     Some("online") => Some(true),
@@ -3312,6 +3541,191 @@ fn computers_now() -> (Vec<Computer>, bool) {
         .lock()
         .map(|known| known.clone())
         .unwrap_or_default()
+}
+
+/// The person's default agent on a computer paired through Harness
+/// (#8697), as the tasks part's `targets` answer says it
+/// (`remote_default`): the computer's alias and the agent's engine id.
+/// While it is set, a plain ask (no agent, place or session named) goes
+/// there; the lamp's own default engine is untouched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RemoteDefault {
+    pub(crate) computer: String,
+    pub(crate) agent: String,
+}
+
+/// The remote default as last read or set ([`RemoteDefault`]), and how
+/// many times the voice changed it ([`Kept`]).
+static REMOTE_DEFAULT: Mutex<Kept> = Mutex::new(Kept {
+    remote: None,
+    changes: 0,
+});
+
+/// The remote default kept, and a count of the voice's own changes, so a
+/// `targets` answer read before a change never undoes it (#8697: the
+/// staff thread's read asked just before the owner's "make Hermes my
+/// default" answered after it, without it).
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Kept {
+    remote: Option<RemoteDefault>,
+    changes: u64,
+}
+
+impl Kept {
+    /// The voice's own change, kept at once. Whether it changed.
+    fn set_by_voice(&mut self, remote: Option<RemoteDefault>) -> bool {
+        self.changes = self.changes.wrapping_add(1);
+        let changed = self.remote != remote;
+        self.remote = remote;
+        changed
+    }
+
+    /// A `targets` answer's, read when the voice's count was `seen`: kept
+    /// only while the voice changed nothing since. Whether it changed.
+    fn set_by_read(&mut self, remote: Option<RemoteDefault>, seen: u64) -> bool {
+        if self.changes != seen || self.remote == remote {
+            return false;
+        }
+        self.remote = remote;
+        true
+    }
+}
+
+/// The voice's count of its own changes now ([`Kept::changes`]), taken
+/// before a `targets` read.
+fn remote_default_changes() -> u64 {
+    REMOTE_DEFAULT.lock().map_or(0, |kept| kept.changes)
+}
+
+/// The [`RemoteDefault`] a `targets` answer says, plain alias and id only,
+/// never the lamp's own target.
+fn remote_default_in(answer: &Value) -> Option<RemoteDefault> {
+    let said = answer.get("remote_default")?;
+    let computer = said["computer"]
+        .as_str()
+        .filter(|name| alias(name) && *name != LAMP_TARGET)?;
+    let agent = said["agent"].as_str().filter(|engine| engine_id(engine))?;
+    Some(RemoteDefault {
+        computer: computer.to_owned(),
+        agent: agent.to_owned(),
+    })
+}
+
+/// The remote default now ([`REMOTE_DEFAULT`]); a test sets its own, on
+/// its own thread.
+fn remote_default_now() -> Option<RemoteDefault> {
+    #[cfg(test)]
+    {
+        tests::REMOTE_DEFAULT_HERE.with(|here| here.borrow().clone())
+    }
+    #[cfg(not(test))]
+    REMOTE_DEFAULT
+        .lock()
+        .ok()
+        .and_then(|kept| kept.remote.clone())
+}
+
+/// Keeps `remote` as the remote default: `seen` None for the voice's own
+/// change, else the count a `targets` read began at ([`Kept`]). One
+/// journal line when it changed (the agent only, never the computer's
+/// name).
+fn keep_remote_default(remote: Option<RemoteDefault>, seen: Option<u64>) {
+    let Ok(mut kept) = REMOTE_DEFAULT.lock() else {
+        return;
+    };
+    // A test's own on its thread ([`remote_default_now`]), by the same rule.
+    #[cfg(test)]
+    if seen.is_none_or(|seen| seen == kept.changes) {
+        tests::REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = remote.clone());
+    }
+    let changed = match seen {
+        None => kept.set_by_voice(remote.clone()),
+        Some(seen) => kept.set_by_read(remote.clone(), seen),
+    };
+    if changed {
+        match &remote {
+            Some(remote) => eprintln!(
+                "lamp-voice provider: the default agent is {} on a paired computer (#8697)",
+                remote.agent
+            ),
+            None => eprintln!("lamp-voice provider: the default agent is the lamp's own again"),
+        }
+    }
+}
+
+/// Why the remote default can't take a plain ask now (#8697), as the
+/// tool's `reason` says it, beside [`COMPUTER_IS_OFFLINE`] and
+/// [`HARNESS_SIGNED_OUT`]: the computer is no longer among the targets,
+/// or no longer known to have that agent.
+pub(crate) const COMPUTER_GONE: &str = "computer_gone";
+pub(crate) const AGENT_GONE: &str = "agent_gone";
+
+/// Whether `remote` can take a plain ask now (#8697): Harness not signed
+/// out, its computer among the computers and not known offline, and known
+/// to have the agent (its own engine or one of its `agents`). Else why not.
+fn remote_reachable(remote: &RemoteDefault) -> Result<(), &'static str> {
+    let (computers, signed_out) = computers_now();
+    if signed_out {
+        return Err(HARNESS_SIGNED_OUT);
+    }
+    let computer = computers
+        .iter()
+        .find(|computer| computer.alias == remote.computer)
+        .ok_or(COMPUTER_GONE)?;
+    if computer.online == Some(false) {
+        return Err(COMPUTER_IS_OFFLINE);
+    }
+    let has = computer.engine.eq_ignore_ascii_case(&remote.agent)
+        || computer
+            .agents
+            .iter()
+            .any(|agent| agent.eq_ignore_ascii_case(&remote.agent));
+    if has { Ok(()) } else { Err(AGENT_GONE) }
+}
+
+/// Whether a hand-over names nothing (#8697): no `who` and no `where`, so
+/// the remote default takes it. "On the lamp" or "do it yourself" (`where`
+/// `"lamp"`), any agent named, or "my computer" keep their own routes.
+fn names_nothing(args: &Value) -> bool {
+    ["who", "where"].iter().all(|key| {
+        args.get(*key)
+            .and_then(Value::as_str)
+            .is_none_or(|said| said.trim().is_empty())
+    })
+}
+
+/// What the model is told when a plain ask finds the remote default
+/// unreachable (#8697): one plain line, nothing handed over, and never
+/// moved to the lamp's own agent unasked (#8665 route 3's rule).
+fn default_unreachable(who: &str, there: &str, reason: &str) -> Value {
+    let why = match reason {
+        COMPUTER_IS_OFFLINE => "the computer is off or asleep",
+        HARNESS_SIGNED_OUT => "the lamp is signed out of Harness",
+        COMPUTER_GONE => "that computer is no longer paired",
+        _ => "it isn't on that computer now",
+    };
+    json!({
+        "error": format!(
+            "Nothing was handed over: {who} on {there} can't be reached now ({why}). Say so \
+             plainly in one short line, and do not give the work to anyone else unless the \
+             person asks you to."
+        ),
+        "code": "default_unreachable",
+        "reason": reason,
+    })
+}
+
+/// One line for the session while the remote default is set (#8697).
+fn remote_default_note() -> Option<String> {
+    if !lamp_there() {
+        return None;
+    }
+    let remote = remote_default_now()?;
+    Some(format!(
+        "\nTheir default agent for work: {} on {}. Work they ask for naming no agent or place goes there, said back first as always.",
+        display_name(&remote.agent),
+        remote.computer
+    ))
 }
 
 /// Why no computer can take an agent (rule 2b, 25 Nov), as the tool's
@@ -3478,6 +3892,8 @@ pub fn start(place: &Place) {
 }
 
 fn read_staff(socket: &Path, target: &str, deadline: Duration, who: bool) {
+    // Before asking, so a default the owner changes meanwhile stands.
+    let changes = remote_default_changes();
     let Some(answer) = crate::tools::exchange_up_to(
         socket,
         &json!({"op":"targets"}),
@@ -3494,6 +3910,7 @@ fn read_staff(socket: &Path, target: &str, deadline: Duration, who: bool) {
     if let Ok(mut known) = COMPUTERS.lock() {
         *known = computers_in(&answer);
     }
+    keep_remote_default(remote_default_in(&answer), Some(changes));
     if let Ok(mut engines) = LAMP_ENGINES.lock() {
         *engines = lamp;
     }
@@ -3520,6 +3937,7 @@ pub fn is_tool(name: &str) -> bool {
         || name == CHECK
         || name == NOW
         || name == STATUS
+        || name == DEFAULT_AGENT
         || crate::sign_in::is_tool(name)
 }
 
@@ -5320,6 +5738,7 @@ fn run_for_asked(
                 place.sign_in_app,
             )
         }
+        DEFAULT_AGENT => default_agent(place, call, request, asker, left()),
         START => {
             // A start on the person's plain yes (#8022 case 2, lamp-52e6's
             // ROW on #8043: request 4's one-word yes called start_agent_task
@@ -5477,6 +5896,34 @@ fn run_for_asked(
                 // A computer named with an agent on it that is not its
                 // target's own (rule 3): taken there by name, as rule 2a.
                 elsewhere = Some((alias, named));
+            }
+            // The person's default agent on a computer (#8697): a plain
+            // ask, naming no agent, place or session, that would be the
+            // lamp's own goes there through Harness, said back and started
+            // on their yes as rule 2a's agent named. Unreachable: one plain
+            // line, nothing prepared, and never the lamp's own agent
+            // unasked (#8665 route 3's rule).
+            if on_the_lamp
+                && elsewhere.is_none()
+                && session.is_none()
+                && names_nothing(&call.args)
+                && let Some(remote) = remote_default_now()
+            {
+                if let Err(reason) = remote_reachable(&remote) {
+                    eprintln!(
+                        "lamp-voice provider: request {request}: the default agent on a computer can't be reached ({reason}): nothing prepared"
+                    );
+                    return (
+                        default_unreachable(
+                            display_name(&remote.agent),
+                            &where_done(place, &remote.computer),
+                            reason,
+                        ),
+                        true,
+                    );
+                }
+                on_the_lamp = false;
+                elsewhere = Some((remote.computer, remote.agent));
             }
             let member = if let Some((alias, _)) = &elsewhere {
                 staff.iter().find(|member| member.alias == *alias)
@@ -7801,6 +8248,12 @@ pub(crate) mod tests {
         /// only ([`super::computers_now`]).
         pub(crate) static COMPUTERS_HERE: std::cell::RefCell<(Vec<super::Computer>, bool)> =
             const { std::cell::RefCell::new((Vec::new(), false)) };
+    }
+    thread_local! {
+        /// The remote default for a test on this thread only
+        /// ([`super::remote_default_now`], #8697).
+        pub(crate) static REMOTE_DEFAULT_HERE: std::cell::RefCell<Option<super::RemoteDefault>> =
+            const { std::cell::RefCell::new(None) };
     }
     /// Sets the lamp's engines, the default first, for a test on this
     /// thread only (#6492); `None` goes back to the engines as last read.
@@ -16860,6 +17313,528 @@ pub(crate) mod tests {
                  Claude Code, Hermes, OpenClaw); studio (offline: OpenClaw, Codex)."
             )
         );
+    }
+
+    /// #8697 rig: `args` for [`START`] (or `name`) run with the lamp's
+    /// `engines`, the `office` computer as given (none: no computer), the
+    /// lamp signed out of Harness or not, and the remote default `remote`,
+    /// all on this thread only, as the owner heard.
+    fn with_remote_default(
+        at: &Place,
+        name: &str,
+        (engines, office, signed_out, remote): (
+            &[&str],
+            Option<Computer>,
+            bool,
+            Option<(&str, &str)>,
+        ),
+        args: Value,
+        request: u64,
+        asker: &Asker,
+    ) -> Value {
+        LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+        lamp_engines_here(Some(engines));
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (office.into_iter().collect(), signed_out));
+        REMOTE_DEFAULT_HERE.with(|here| {
+            *here.borrow_mut() = remote.map(|(computer, agent)| RemoteDefault {
+                computer: computer.to_owned(),
+                agent: agent.to_owned(),
+            });
+        });
+        let call = ToolCall {
+            id: "c".into(),
+            name: name.into(),
+            args,
+        };
+        let told = run_asked(at, &call, request, asker, PEER_WAIT).0;
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+        lamp_engines_here(None);
+        LAMP_THERE_HERE.with(|here| here.set(None));
+        told
+    }
+
+    /// The owner, heard ([`Asker`]), for the #8697 tests.
+    const OWNER: Asker<'static> = Asker {
+        heard: true,
+        owner: true,
+        person: None,
+        lease: None,
+    };
+
+    /// The office computer online with `agents` (#8697).
+    fn office_with(agents: &[&str]) -> Computer {
+        Computer {
+            alias: "office".to_owned(),
+            engine: "claude".to_owned(),
+            agents: agents.iter().map(|agent| (*agent).to_owned()).collect(),
+            online: Some(true),
+            used: 1,
+        }
+    }
+
+    /// #8697: with an agent on a paired computer the person's default, a
+    /// plain ask (no agent, place or session named) is prepared on that
+    /// computer with that agent, through Harness, and told exactly as the
+    /// same agent named would be (the read-back unchanged), both ways.
+    #[test]
+    fn a_plain_ask_goes_to_the_default_agent_on_a_computer_said_back_as_if_named() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-remote-plain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let prepared = json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1});
+        let mut answers = Vec::new();
+        for _ in 0..4 {
+            answers.push(("request.sock", status.clone()));
+            answers.push(("request.sock", prepared.clone()));
+        }
+        let seen = tasks_part(&directory, answers);
+        let at = place(&directory, false);
+        let prepare = || loop {
+            let line = seen.recv_timeout(PEER_WAIT).unwrap();
+            if line["op"] == "prepare" {
+                return line;
+            }
+        };
+        let mut request = 40;
+        for (default, agent, name) in [
+            ("openclaw", "hermes", "Hermes"),
+            ("hermes", "openclaw", "OpenClaw"),
+        ] {
+            let office = || Some(office_with(&[agent]));
+            let named = with_remote_default(
+                &at,
+                START,
+                (&[default], office(), false, None),
+                json!({"task":"Write a poem about tea","who":name}),
+                request,
+                &OWNER,
+            );
+            request += 1;
+            let named_sent = prepare();
+            let plain = with_remote_default(
+                &at,
+                START,
+                (&[default], office(), false, Some(("office", agent))),
+                json!({"task":"Write a poem about tea"}),
+                request,
+                &OWNER,
+            );
+            request += 1;
+            assert_eq!(
+                plain["where"],
+                format!("{name} on the office computer"),
+                "{plain}"
+            );
+            let sent = prepare();
+            assert_eq!(
+                (&sent["target"], &sent["engine"]),
+                (&json!("office"), &json!(agent)),
+                "{sent}"
+            );
+            // The read-back and the yes as for the agent named.
+            assert_eq!(plain, named, "{agent}");
+            assert_eq!(sent["text"], named_sent["text"]);
+        }
+        REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
+        *PENDING.lock().unwrap() = None;
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #8697: with a remote default set, an agent or place the person
+    /// names keeps its own route (#8665): the lamp's default named or "on
+    /// the lamp" is the lamp's own; another agent named goes to a computer
+    /// that has it, or is said not available; "my computer" as before.
+    #[test]
+    fn with_a_default_agent_on_a_computer_named_agents_and_places_keep_their_routes() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-remote-named-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let prepared = json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1});
+        let mut answers = Vec::new();
+        for _ in 0..6 {
+            answers.push(("request.sock", status.clone()));
+            answers.push(("request.sock", prepared.clone()));
+        }
+        let seen = tasks_part(&directory, answers);
+        let at = place(&directory, false);
+        let prepare = || loop {
+            let line = seen.recv_timeout(PEER_WAIT).unwrap();
+            if line["op"] == "prepare" {
+                return line;
+            }
+        };
+        let rig = || {
+            (
+                &["openclaw"][..],
+                Some(office_with(&["hermes", "claude"])),
+                false,
+                Some(("office", "hermes")),
+            )
+        };
+        let mut request = 60;
+        for (args, target, engine, said) in [
+            (
+                json!({"task":"Write a poem","who":"OpenClaw"}),
+                "lamp",
+                None,
+                "the lamp",
+            ),
+            (
+                json!({"task":"Write a poem","where":"lamp"}),
+                "lamp",
+                None,
+                "the lamp",
+            ),
+            (
+                json!({"task":"Write a poem","who":"the lamp"}),
+                "lamp",
+                None,
+                "the lamp",
+            ),
+            (
+                json!({"task":"Write a poem","who":"Hermes"}),
+                "office",
+                Some("hermes"),
+                "Hermes on the office computer",
+            ),
+            (
+                json!({"task":"Write a poem","where":"computer"}),
+                "office",
+                None,
+                "Claude Code on the office computer",
+            ),
+        ] {
+            let told = with_remote_default(&at, START, rig(), args.clone(), request, &OWNER);
+            request += 1;
+            assert_eq!(told["where"], said, "{args}: {told}");
+            let sent = prepare();
+            assert_eq!(sent["target"], target, "{args}: {sent}");
+            assert_eq!(
+                sent.get("engine").and_then(Value::as_str),
+                engine,
+                "{args}: {sent}"
+            );
+        }
+        // The other lamp agent named and no computer has it: not
+        // available, as before (rule 2b), never the remote default.
+        let told = with_remote_default(
+            &at,
+            START,
+            (
+                &["hermes"],
+                Some(office_with(&["claude"])),
+                false,
+                Some(("office", "claude")),
+            ),
+            json!({"task":"Write a poem","who":"OpenClaw"}),
+            request,
+            &OWNER,
+        );
+        assert_eq!(told["code"], "agent_not_available", "{told}");
+        assert!(seen.recv_timeout(Duration::from_millis(200)).is_err());
+        REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
+        *PENDING.lock().unwrap() = None;
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #8697: the remote default's computer off or asleep, the lamp signed
+    /// out of Harness, the computer no longer paired, or the agent no
+    /// longer there: one plain line, nothing prepared or sent, and never
+    /// moved to the lamp's own agent (#8665 route 3's rule).
+    #[test]
+    fn a_default_agent_unreachable_says_one_line_and_starts_nothing() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-remote-off-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let prepared = json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1});
+        let seen = tasks_part(
+            &directory,
+            vec![("request.sock", status), ("request.sock", prepared)],
+        );
+        let at = place(&directory, false);
+        let asleep = Computer {
+            online: Some(false),
+            ..office_with(&["hermes"])
+        };
+        let mut request = 80;
+        for (office, signed_out, reason, why) in [
+            (
+                Some(asleep),
+                false,
+                COMPUTER_IS_OFFLINE,
+                "the computer is off or asleep",
+            ),
+            (
+                Some(office_with(&["hermes"])),
+                true,
+                HARNESS_SIGNED_OUT,
+                "the lamp is signed out of Harness",
+            ),
+            (
+                None,
+                false,
+                COMPUTER_GONE,
+                "that computer is no longer paired",
+            ),
+            (
+                Some(office_with(&[])),
+                false,
+                AGENT_GONE,
+                "it isn't on that computer now",
+            ),
+        ] {
+            let told = with_remote_default(
+                &at,
+                START,
+                (
+                    &["openclaw"],
+                    office,
+                    signed_out,
+                    Some(("office", "hermes")),
+                ),
+                json!({"task":"Write a poem"}),
+                request,
+                &OWNER,
+            );
+            request += 1;
+            assert_eq!(
+                told,
+                json!({
+                    "error": format!(
+                        "Nothing was handed over: Hermes on the office computer can't be reached now ({why}). Say so plainly in one short line, and do not give the work to anyone else unless the person asks you to."
+                    ),
+                    "code": "default_unreachable",
+                    "reason": reason,
+                }),
+                "{reason}"
+            );
+        }
+        assert!(
+            seen.recv_timeout(Duration::from_millis(200)).is_err(),
+            "nothing asked of the tasks part, nothing prepared on the lamp"
+        );
+        REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
+        *PENDING.lock().unwrap() = None;
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #8697: the default agent is set and cleared by voice, each in one
+    /// step, on the owner's own words only, on the tasks part's voice
+    /// socket; once cleared a plain ask is the lamp's own again. Its tool
+    /// is declared only while the lamp has its own target and a computer
+    /// is known (or a default is set), and the targets answer's
+    /// `remote_default` is read as it says it.
+    #[test]
+    fn the_default_agent_is_set_and_cleared_by_voice_on_the_owners_words_only() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-remote-set-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let prepared = json!({"ok":true,"id":7,"prepared_digest":"abc","revision":1});
+        let seen = tasks_part(
+            &directory,
+            vec![
+                (
+                    "voice.sock",
+                    json!({"ok":true,"remote_default":{"computer":"office","agent":"hermes"}}),
+                ),
+                ("voice.sock", json!({"ok":true,"remote_default":null})),
+                ("request.sock", status),
+                ("request.sock", prepared),
+            ],
+        );
+        let at = place(&directory, false);
+        let office = || Some(office_with(&["hermes"]));
+        // Declared with a computer known, not without.
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (office().into_iter().collect(), false));
+        let names = |lamp: bool| {
+            declared_on(&at, &[], lamp)
+                .into_iter()
+                .map(|tool| tool.name)
+                .collect::<Vec<_>>()
+        };
+        assert!(names(true).contains(&DEFAULT_AGENT.to_owned()));
+        assert!(!names(false).contains(&DEFAULT_AGENT.to_owned()));
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+        assert!(!names(true).contains(&DEFAULT_AGENT.to_owned()));
+        let set = json!({"agent":"Hermes","computer":"office"});
+        let heard =
+            |words: &str| HEARD_IN_TEST.with(|said| *said.borrow_mut() = Some(words.into()));
+        heard("Make Hermes on my office computer your default");
+        // Not heard, or not the owner: not changed, nothing sent.
+        for (asker, error) in [
+            (
+                Asker {
+                    heard: false,
+                    ..OWNER
+                },
+                DEFAULT_NOT_HEARD,
+            ),
+            (
+                Asker {
+                    owner: false,
+                    ..OWNER
+                },
+                DEFAULT_OWNER_ONLY,
+            ),
+        ] {
+            let told = with_remote_default(
+                &at,
+                DEFAULT_AGENT,
+                (&["openclaw"], office(), false, None),
+                set.clone(),
+                100,
+                &asker,
+            );
+            assert_eq!(told, json!({"error": error}));
+        }
+        // The owner's words name no agent, or another: the model's call
+        // alone changes nothing.
+        for words in ["Make that your default", "Ask Codex to make it the default"] {
+            heard(words);
+            let told = with_remote_default(
+                &at,
+                DEFAULT_AGENT,
+                (&["openclaw"], office(), false, None),
+                set.clone(),
+                100,
+                &OWNER,
+            );
+            assert_eq!(told, json!({"error": DEFAULT_NOT_SAID}), "{words}");
+        }
+        assert!(seen.recv_timeout(Duration::from_millis(200)).is_err());
+        assert!(says_agent("make open claw my default", "openclaw"));
+        assert!(!says_agent("make hermesx my default", "hermes"));
+        heard("Make Hermes on my office computer your default");
+        // Set: one step.
+        let told = with_remote_default(
+            &at,
+            DEFAULT_AGENT,
+            (&["openclaw"], office(), false, None),
+            set,
+            101,
+            &OWNER,
+        );
+        assert_eq!(told["default"], "Hermes on the office computer", "{told}");
+        assert_eq!(
+            seen.recv_timeout(PEER_WAIT).unwrap(),
+            json!({"op":"remote_default","computer":"office","agent":"hermes"})
+        );
+        assert_eq!(
+            REMOTE_DEFAULT_HERE.with(|here| here.borrow().clone()),
+            Some(RemoteDefault {
+                computer: "office".into(),
+                agent: "hermes".into()
+            })
+        );
+        // Cleared: one step, and a plain ask is the lamp's own again.
+        heard("Use your own agent again");
+        let remote = REMOTE_DEFAULT_HERE.with(|here| here.borrow().clone());
+        let told = with_remote_default(
+            &at,
+            DEFAULT_AGENT,
+            (
+                &["openclaw"],
+                office(),
+                false,
+                remote
+                    .as_ref()
+                    .map(|remote| (remote.computer.as_str(), remote.agent.as_str())),
+            ),
+            json!({"own":true}),
+            102,
+            &OWNER,
+        );
+        assert_eq!(told["default"], "the lamp", "{told}");
+        assert_eq!(
+            seen.recv_timeout(PEER_WAIT).unwrap(),
+            json!({"op":"remote_default_clear"})
+        );
+        assert_eq!(REMOTE_DEFAULT_HERE.with(|here| here.borrow().clone()), None);
+        LAMP_THERE_HERE.with(|here| here.set(Some(true)));
+        lamp_engines_here(Some(&["openclaw"]));
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (office().into_iter().collect(), false));
+        let call = ToolCall {
+            id: "c".into(),
+            name: START.into(),
+            args: json!({"task":"Write a poem"}),
+        };
+        let told = run_asked(&at, &call, 103, &OWNER, PEER_WAIT).0;
+        COMPUTERS_HERE.with(|here| *here.borrow_mut() = (Vec::new(), false));
+        lamp_engines_here(None);
+        LAMP_THERE_HERE.with(|here| here.set(None));
+        assert_eq!(told["where"], "the lamp", "{told}");
+        let sent = loop {
+            let line = seen.recv_timeout(PEER_WAIT).unwrap();
+            if line["op"] == "prepare" {
+                break line;
+            }
+        };
+        assert_eq!(sent["target"], "lamp");
+        assert_eq!(sent.get("engine"), None);
+        // Read from the targets answer: a plain alias and id, never the lamp.
+        assert_eq!(
+            remote_default_in(&json!({"remote_default":{"computer":"office","agent":"hermes"}})),
+            Some(RemoteDefault {
+                computer: "office".into(),
+                agent: "hermes".into()
+            })
+        );
+        for said in [
+            json!({}),
+            json!({"remote_default":null}),
+            json!({"remote_default":{"computer":"lamp","agent":"hermes"}}),
+            json!({"remote_default":{"computer":"office","agent":"bad id"}}),
+        ] {
+            assert_eq!(remote_default_in(&said), None, "{said}");
+        }
+        HEARD_IN_TEST.with(|said| *said.borrow_mut() = None);
+        *PENDING.lock().unwrap() = None;
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #8697: a `targets` answer read before the owner's change answers
+    /// after it without it: the change stands, and the next read keeps it.
+    #[test]
+    fn a_targets_read_from_before_the_owners_change_never_undoes_it() {
+        let hermes = || {
+            Some(RemoteDefault {
+                computer: "office".into(),
+                agent: "hermes".into(),
+            })
+        };
+        let mut kept = Kept::default();
+        let seen = kept.changes;
+        assert!(kept.set_by_voice(hermes()));
+        assert!(!kept.set_by_read(None, seen));
+        assert_eq!(kept.remote, hermes());
+        let seen = kept.changes;
+        assert!(!kept.set_by_read(hermes(), seen));
+        assert!(kept.set_by_read(None, seen));
+        assert_eq!(kept.remote, None);
     }
 
     /// #6492, the lead's V2: what the heard words name, by code, from the
