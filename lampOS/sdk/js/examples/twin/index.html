@@ -172,7 +172,12 @@ const log = (text) => {
 const modelSig = JSON.stringify(model.joints.map((j) => [j.name, j.sign, j.zero_deg, j.axis]));
 const saved = (() => { try { const kept = JSON.parse(localStorage.getItem('twin-cal') || '{}'); return kept.sig === modelSig ? kept.cal ?? {} : {}; } catch { return {}; } })();
 const cal = Object.fromEntries(model.joints.map((j) => [j.name, { zero_deg: saved[j.name]?.zero_deg ?? j.zero_deg, sign: saved[j.name]?.sign ?? j.sign }]));
-const keep = () => { try { localStorage.setItem('twin-cal', JSON.stringify({ sig: modelSig, cal })); } catch { /* private window */ } };
+// A zero is kept only when the person set it: the others follow the lamp's own stand (drawnZero in reach.js), so a kept one never pins them.
+const handZero = new Set(model.joints.filter((j) => saved[j.name]?.zero_deg !== undefined).map((j) => j.name));
+const keep = () => {
+  const kept = Object.fromEntries(Object.entries(cal).map(([name, c]) => [name, handZero.has(name) ? c : { sign: c.sign }]));
+  try { localStorage.setItem('twin-cal', JSON.stringify({ sig: modelSig, cal: kept })); } catch { /* private window */ }
+};
 
 const { lightSpot, pickSpot, pickHead, ripple, renderer, scene, camera, controls, glow, disc, gltf, bones, rest, head, size, box, reach, ghost, ghostBones, pixelDots, RING, DOT_GAIN, TINTS } = await (await import(withToken('/scene.js'))).buildScene({
   ...(await import(withToken('/pick.js'))),
@@ -299,7 +304,7 @@ for (const name of model.chain) {
   const label = document.createElement('label');
   label.innerHTML = `<span>${name}</span><input type="number" step="0.5" value="${cal[name].zero_deg}" aria-label="${name} zero"><button>${cal[name].sign > 0 ? '+1' : '−1'}</button>`;
   const [zero, flip] = [label.querySelector('input'), label.querySelector('button')];
-  zero.addEventListener('input', () => { cal[name].zero_deg = Number(zero.value) || 0; keep(); });
+  zero.addEventListener('input', () => { cal[name].zero_deg = Number(zero.value) || 0; handZero.add(name); keep(); });
   flip.addEventListener('click', () => { cal[name].sign *= -1; flip.textContent = cal[name].sign > 0 ? '+1' : '−1'; keep(); });
   calPanel.append(label);
 }
@@ -608,6 +613,13 @@ function connect() {
     if (data.type === 'limits') {
       for (const name of Object.keys(limits)) delete limits[name];
       Object.assign(limits, data.joints);
+      // The CAD's upright pose is this lamp's own stand (unless the person set a zero by hand): the page draws what `get body` says.
+      for (const joint of model.joints) {
+        if (handZero.has(joint.name) || !bodyReach) continue;
+        cal[joint.name].zero_deg = bodyReach.drawnZero(limits[joint.name], joint.zero_deg, undefined);
+        const input = document.querySelector(`#cal input[aria-label="${joint.name} zero"]`);
+        if (input) input.value = Math.round(cal[joint.name].zero_deg * 10) / 10;
+      }
       for (const name of Object.keys(rows)) { showServoReach(name); showReach(name); }
       return;
     }
