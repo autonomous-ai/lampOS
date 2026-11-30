@@ -3011,7 +3011,16 @@ holds:
   look's pitch at full height takes that reach's pitch the same way, never under
   the floor, and a look the map holds at its edge is answered `there` and
   `clamped` from where the map kept the head (what the map cut comes off the look
-  as applied), never `cut_short` as if a hand held it;
+  as applied), never `cut_short` as if a hand held it. With
+  `LAMP_BODY_TURN_REACH=on` (off unless set, in no unit) and a version 2 map
+  (its `turn` tables, #8997) a holder's roll and a holder's look's yaw at full
+  height go as far as the map's turn run that holds where each was last
+  written, at the pose last written, 48 counts in, in place of today's roll and
+  yaw reach and `POSE_REACH`'s 220 counts of roll, never past each servo's own
+  window, and the roll never past 90 degrees (1,024 counts) from the lamp's
+  roll home either way (`TURN_ROLL_CAP_COUNTS`, our person's call after #9299's
+  ROW on lamp-75c9) (a window that would end up empty is none: today's reach);
+  off, or a version 1 map, leaves them as today;
 - the roll stays inside the body's own roll reach (`--reach`, the stand's
   roll, as far as the lamp has stood), cut there as a glance is, whatever
   `POSE_REACH` allows: the product's 1 count keeps it level, and the answer

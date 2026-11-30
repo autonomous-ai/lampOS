@@ -544,6 +544,10 @@ is now (`crates/control/src/body_info.rs`). It comes from the body's own
     the stand, which a `joints` hold and a move both take, with the lamp's reach
     map holding a goal at its edge; the arm is not capped at the stand. The
     pitch's are the standing bounds: a held look takes them at full height.
+    With `LAMP_BODY_TURN_REACH=on` (off unless set, in no unit) and a version 2
+    map (#8997's `turn` tables) the roll's and the yaw's
+    bounds are the map's turn runs at the pose a holder may take them to, not
+    today's reach, the roll's never more than 90 degrees from its home.
   - The head's and base's `min_deg` and `max_deg` are those of a **folded**
     lamp, around the found home. Standing, the reach is measured from the
     stand pose instead (its pitch about 20 degrees up on a lamp-75c9), so
