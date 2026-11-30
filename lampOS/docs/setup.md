@@ -1047,7 +1047,7 @@ If you changed your Wi-Fi's name or password, push a paperclip into the hole
 marked reset on the back of my base and hold it for five seconds. That erases
 me and starts setup again." at most once a minute, for 10 minutes at most or
 until a network is back (#3743). It names the reset, not the main button,
-whose 5 s hold only mutes the microphones ([controls.md](controls.md)), and
+whose 2 s hold only puts the lamp to sleep ([controls.md](controls.md)), and
 where it is: the pinhole labelled RESET on the back of the base, beside the
 round POWER button, held 5 s with a paperclip or SIM pin (the hardware lead on
 #3743). It says the hold erases; the words are kept in one constant,

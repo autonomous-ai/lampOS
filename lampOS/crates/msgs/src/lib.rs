@@ -201,14 +201,8 @@ pub const RESET_STARTING: &str = "Factory reset starting.";
 /// function. The cache is keyed by these exact words.
 pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 
-/// The button's mute line (#9036, `docs/controls.md`): said once as a 2 to
-/// 5 s hold of the primary button mutes an awake lamp, so the person knows
-/// how to undo it, played from the voice's speech cache (rendered at start).
-/// The cache is keyed by these exact words.
-pub const MUTE_LINE: &str = "Okay, I'll stop listening. Press my button when you want me back.";
-
 /// The line a replugged lamp says once (#9036, `docs/controls.md`), only
-/// when the power cut ended a sleep or a mute, never on an ordinary boot,
+/// when the power cut ended a sleep, never on an ordinary boot,
 /// played from the voice's speech cache (rendered at start). The cache is
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
@@ -2450,7 +2444,7 @@ impl BodyGesture {
 }
 
 /// Why the voice switched its microphones off (#711). None is the mute as it
-/// always was: a person's privacy, cleared by a fresh hold or a short press (#9036).
+/// always was: the restart guard's, or an older build's hold; a short press, a tap or a replug clears it (#9036).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MuteReason {
@@ -2467,9 +2461,12 @@ pub enum MuteReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MutedBy {
-    /// A hand held on the head put the lamp to sleep ([`MuteReason::Sleep`]).
+    /// A hold (the head's, the button's or the base's, #9036) or a spoken
+    /// "go to sleep" put the lamp to sleep ([`MuteReason::Sleep`]).
     Sleep,
-    /// The person's own hold of the button or the base.
+    /// A mute with no reason that is not the restart guard's: an older
+    /// build's hold of the button or the base, kept in its record. Since
+    /// #9036 no hold mutes; a press, a tap or a replug clears it.
     Button,
     /// The restart guard, after a fault (#960): not the person's choice.
     RestartGuard,
