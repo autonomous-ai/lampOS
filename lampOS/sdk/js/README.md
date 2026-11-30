@@ -223,6 +223,15 @@ await lamp.on('person.arrived', () => lamp.gesture('greeting'));
 await lamp.closed();
 ```
 
+**Move the head** (a body lease first; degrees, right and up positive; the body clamps to its reach):
+
+```js
+await lamp.withLease(['body'], async () => {
+  await lamp.look({ yaw: 20, pitch: 5 }, { wait: true });                   // turn it
+  await lamp.movePoses([{ pitch: 3 }, { yaw: -3 }], { wait: true });        // a move of your own, from poses
+});
+```
+
 - **Events:** `await lamp.on(name, handler)` resolves once subscribed, and
   rejects with the lamp's refusal, `NoGrantError` without the event's grant:
   `person.*` needs `look`, `phrase.heard` needs `hear`. `lamp.off(name,
