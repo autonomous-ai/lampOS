@@ -310,7 +310,8 @@ mod tests {
         for (bad, share) in [(7u64, 0.7f32), (6, 0.6)] {
             let mut window = Window::default();
             for index in 0..10u64 {
-                window.add(index * 30 * S, if index < bad { &neck() } else { &good() });
+                let sample = if index < bad { neck() } else { good() };
+                window.add(index * 30 * S, &sample);
             }
             let said = window.summary(270 * S).unwrap();
             assert_eq!((said.window_s, said.bad_share), (300, share), "{bad} bad");
