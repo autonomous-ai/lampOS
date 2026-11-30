@@ -2684,7 +2684,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      If OpenClaw is still selected and Hermes is down and disabled, recovery
      starts the old gateway and verifies that its unit is active and port
      18789 is listening. The journal identifies retained recovery files if
-     rollback fails. An active install record stays visible to the privacy
+     a directory exchange cannot be reversed. A recovery that fails only
+     after every exchange was reversed keeps no staging tree: it holds
+     just the candidate, and is discarded (#9007). An active install record stays visible to the privacy
      watcher throughout recovery, including during a concurrent update round.
      A killed one-shot cannot execute in-process rollback. An interruption
      between the two atomic renames can leave a new Node alongside the old
@@ -2693,10 +2695,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      a possibly switched tree at `/var/lib/lampos-openclaw.interrupted`.
      Once the live pins match and the current gateway serves, a one-shot
      reclaims interrupted staging files, even when no package reinstall is
-     due. If a second interrupted switch leaves stale live pins while both
-     recovery locations are occupied, the updater preserves both copies.
-     An operator must verify the available package trees and recover a
-     complete generation before automatic installation can continue.
+     due. When a newer interrupted switch finds the interrupted location
+     already taken by an earlier one, the newer generation takes its
+     place, so a failed or rolled-back try never blocks the next (#9007,
+     c0a4: "already occupied" on every Install). A `node` or `npm` the
+     live home lacks is first moved back from the older generation into
+     that empty name; the live home's own trees are never touched, and no
+     switch runs meanwhile (the install lock is held).
      An abandoned `installing` record is eligible for a round's retry after
      70 min, once systemd confirms the one-shot is inactive or failed.
      During that interval the separate 10 s gateway keeper can still start

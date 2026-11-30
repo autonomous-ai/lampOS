@@ -2511,6 +2511,91 @@ fn an_interrupted_switch_is_reclaimed_only_after_the_current_gateway_serves() {
     assert!(round_with(&lamp, &mut systemd, sk(true), &runs).is_none());
 }
 
+/// What failed or rolled-back tries of an earlier build left (c0a4, #9007):
+/// a switched-out tree at the staging name, its marker gone, and an older
+/// one kept at the interrupted name; each `node` and `npm` saying which.
+fn leftover_trees(lamp: &Lamp) -> [PathBuf; 2] {
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    for (dir, which) in [(&next, "newer"), (&interrupted, "older")] {
+        for name in ["node", "npm"] {
+            fs::create_dir_all(dir.join(name)).unwrap();
+            fs::write(dir.join(name).join("left"), which).unwrap();
+        }
+    }
+    [next, interrupted]
+}
+
+/// c0a4, #9007: the staging name and the interrupted name both taken by
+/// earlier tries no longer fail every later Install as "already
+/// occupied": the newer generation supersedes the older, the install goes
+/// on, and once its gateway serves both are reclaimed.
+#[test]
+fn leftover_staging_trees_from_failed_tries_never_block_the_next_install() {
+    let lamp = earlier_openclaw();
+    let [next, interrupted] = leftover_trees(&lamp);
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    let mut lines = Vec::new();
+    let result = install_with(
+        lamp.root(),
+        &lamp.records(),
+        &mut runs.runner(),
+        &mut || 40,
+        &mut |line| lines.push(line.to_owned()),
+        &kit(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(result.install, "installed", "{lines:#?}");
+    assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+    assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+}
+
+/// A try whose recovery fails only after every directory exchange was
+/// reversed (#9007: the old gateway's `reset-failed` refused) keeps no
+/// staging tree: it held only the candidate, and kept it filled the
+/// interrupted name, then the staging name, for every later try.
+#[test]
+fn a_rolled_back_try_keeps_no_staging_tree_and_the_next_try_installs() {
+    let lamp = earlier_openclaw();
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    for _ in 0..2 {
+        ask_install(&lamp.records(), sk(true)).unwrap();
+        let runs = Runs::new(&lamp);
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+            if candidate && gateway_job(argv, "start") {
+                return Err("start job failed".into());
+            }
+            if !candidate && gateway_job(argv, "reset-failed") {
+                return Err(format!("systemctl reset-failed {UNIT}: Access denied"));
+            }
+            inner(argv)
+        };
+        let mut lines = Vec::new();
+        let result = install_with(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut |line| lines.push(line.to_owned()),
+            &kit(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.install, "failed", "{lines:#?}");
+        check_earlier_tree(&lamp);
+        assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+    }
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    assert_eq!(install(&lamp, &runs, 50).unwrap().install, "installed");
+    assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+}
+
 #[test]
 fn a_current_lock_with_a_missing_plugin_repairs_once() {
     let lamp = installed_openclaw();
