@@ -727,8 +727,13 @@ impl Probe for RpcFirst {
         let within = until
             .saturating_duration_since(Instant::now())
             .min(self.rpc_within);
+        let asked = Instant::now();
         let rpc = match (self.rpc)(within) {
             Ok(()) => {
+                eprintln!(
+                    "tasks: the OpenClaw Gateway's approvals read over RPC: served in {} ms",
+                    asked.elapsed().as_millis()
+                );
                 self.why.clear();
                 return true;
             }
