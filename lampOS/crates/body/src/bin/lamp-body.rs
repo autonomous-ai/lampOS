@@ -1487,6 +1487,10 @@ fn read_some(
     false
 }
 
+#[cfg(unix)]
+#[path = "lamp-body/intake.rs"]
+mod intake;
+
 /// What one datagram on the mood socket asks.
 #[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
 #[derive(Debug, PartialEq)]
@@ -1521,18 +1525,32 @@ fn heard(
 /// is ignored and `priority` is kept only so that a skill's or idle
 /// gesture still ends when a conversation begins or a hand comes. Any
 /// other field is refused either way.
-#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+#[cfg(test)]
 fn heard_asked(
     datagram: &[u8],
     moves: &lamp_body::moves::Loaded,
     sent: &mut lamp_body::moves::Sent,
     arbitration: bool,
 ) -> (Heard, Asker) {
+    let (heard, asker, _) = heard_command(datagram, moves, sent, arbitration);
+    (heard, asker)
+}
+
+/// The same parse with a fixed operation code for intake observation.
+/// Neither a gesture/move name nor a caller's source becomes an operation.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn heard_command(
+    datagram: &[u8],
+    moves: &lamp_body::moves::Loaded,
+    sent: &mut lamp_body::moves::Sent,
+    arbitration: bool,
+) -> (Heard, Asker, &'static str) {
     // `recv` cuts a longer datagram to the buffer, which would then not parse.
     if datagram.len() >= lamp_body::moves::MOST_DATAGRAM {
         return (
             Heard::Dropped("a datagram longer than 16 KiB, not read".into()),
             Asker::default(),
+            "unknown",
         );
     }
     // A replace or a queue keeps its source in both modes: the body honours
@@ -1549,26 +1567,30 @@ fn heard_asked(
         }
     };
     if let Some((clip, asker)) = gesture_asked(datagram, moves) {
-        return (Heard::Gesture(clip), weighed(asker));
+        return (Heard::Gesture(clip), weighed(asker), "gesture");
     }
     match sent.take_asked(datagram) {
-        Some((Ok(clip), asker)) => (Heard::Gesture(clip), weighed(asker)),
+        Some((Ok(clip), asker)) => (Heard::Gesture(clip), weighed(asker), "move"),
         Some((Err(why), asker)) => (
             Heard::Refused(
                 sent_name(datagram),
                 format!("{}: {why}", lamp_body::moves::REFUSED),
             ),
             weighed(asker),
+            "move",
         ),
         None => match mood_of(datagram) {
-            Some((mood, level)) => (Heard::Mood(mood, level), Asker::default()),
-            None if let Some(quiet) = quiet_of(datagram) => (Heard::Quiet(quiet), Asker::default()),
+            Some((mood, level)) => (Heard::Mood(mood, level), Asker::default(), "mood"),
+            None if let Some(quiet) = quiet_of(datagram) => {
+                (Heard::Quiet(quiet), Asker::default(), "quiet")
+            }
             None => (
                 Heard::Dropped(format!(
                     "not a mood or a gesture this body has: {}",
                     String::from_utf8_lossy(&datagram[..datagram.len().min(200)])
                 )),
                 Asker::default(),
+                "unknown",
             ),
         },
     }
@@ -1864,6 +1886,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             )
         );
     }
+    let moods = intake::Door::new(
+        moods,
+        caller_caps,
+        lampos,
+        lamp_ipc::actions_done::Reporter::from_environment(lamp_msgs::ActionServer::BodyMood),
+    );
     let cuts_said = std::cell::RefCell::new(Minutely::default());
     // `--lease-socket` (#3504, phase 0): lamp-control may hold the body,
     // and the lamp's own life stands back while it does. What ends or
@@ -2075,32 +2103,28 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         // Everything waiting; which of it counts is `of_this_step`'s.
         let mut moods_heard = Vec::new();
         for _ in 0..32 {
-            let received = if caller_caps {
-                lamp_ipc::caller::recv_with_caller(&moods, &mut datagram)
-            } else {
-                moods.recv(&mut datagram).map(|length| (length, None))
-            };
+            let held = gesture_asked.get();
+            let received = moods.mood(&mut datagram, &moves, &mut moves_sent, arbitration, held);
             match received {
-                Ok((length, caller)) => {
+                Ok(intake::MoodIntake {
+                    length,
+                    heard,
+                    asker,
+                    cut,
+                    selection,
+                }) => {
                     let sent = &datagram[..length];
-                    match heard_asked(sent, &moves, &mut moves_sent, arbitration) {
+                    match (heard, asker) {
                         (Heard::Gesture(clip), asker) => {
-                            let asker = if caller_caps {
-                                let (asker, cut) =
-                                    held_to(asker, caller.as_ref(), lampos, arbitration);
-                                if let Some((who, asked, held)) = cut
-                                    && cuts_said.borrow_mut().due(&who, std::time::Instant::now())
-                                {
-                                    eprintln!(
-                                        "lamp-body: {who} asked at {}, held to {} (--caller-caps; said once a minute)",
-                                        format!("{asked:?}").to_lowercase(),
-                                        format!("{held:?}").to_lowercase()
-                                    );
-                                }
-                                asker
-                            } else {
-                                asker
-                            };
+                            if let Some((who, asked, held)) = cut
+                                && cuts_said.borrow_mut().due(&who, std::time::Instant::now())
+                            {
+                                eprintln!(
+                                    "lamp-body: {who} asked at {}, held to {} (--caller-caps; said once a minute)",
+                                    format!("{asked:?}").to_lowercase(),
+                                    format!("{held:?}").to_lowercase()
+                                );
+                            }
                             let asked = (clip, asker.priority());
                             let replace = asker.replace;
                             let queue = asker.queue;
@@ -2108,8 +2132,8 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                             let source = asker
                                 .source
                                 .map(|source| source.chars().take(64).collect::<String>());
-                            let held = gesture_asked.get();
-                            let (kept, dropped) = kept_of(held, asked, arbitration);
+                            let intake::Selection { kept, dropped } =
+                                selection.expect("a gesture intake has a selection");
                             gesture_asked.set(Some(kept));
                             if let Some((name, why)) = dropped {
                                 // The one read before, with its asker when it
@@ -2791,7 +2815,14 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             }
             (
                 Some(lamp_body::gaze::Looking::new(choice.turn, choice.reach)?),
-                Some(sights),
+                Some(intake::Door::new(
+                    sights,
+                    caller_caps,
+                    lampos,
+                    lamp_ipc::actions_done::Reporter::from_environment(
+                        lamp_msgs::ActionServer::BodyGaze,
+                    ),
+                )),
             )
         }
         None => (None, None),
@@ -2803,32 +2834,23 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         let mut latest = None;
         let mut datagram = [0u8; 160];
         for _ in 0..32 {
-            let received = if caller_caps {
-                lamp_ipc::caller::recv_with_caller(sights, &mut datagram)
-            } else {
-                sights.recv(&mut datagram).map(|length| (length, None))
-            };
-            match received {
-                Ok((length, caller)) => {
-                    if caller_caps && !sight_from(caller.as_ref(), lampos) {
-                        let who = caller
-                            .as_ref()
-                            .and_then(|caller| caller.unit.clone())
-                            .unwrap_or_else(|| "unknown".into());
-                        if sights_said
-                            .borrow_mut()
-                            .due(&who, std::time::Instant::now())
-                        {
-                            eprintln!(
-                                "lamp-body: a sight from {who} dropped: only the eyes, a skill or root may send one (--caller-caps; said once a minute)"
-                            );
-                        }
-                        continue;
+            match sights.gaze(&mut datagram) {
+                Ok(intake::GazeIntake::Denied(caller)) => {
+                    let who = caller
+                        .as_ref()
+                        .and_then(|caller| caller.unit.clone())
+                        .unwrap_or_else(|| "unknown".into());
+                    if sights_said
+                        .borrow_mut()
+                        .due(&who, std::time::Instant::now())
+                    {
+                        eprintln!(
+                            "lamp-body: a sight from {who} dropped: only the eyes, a skill or root may send one (--caller-caps; said once a minute)"
+                        );
                     }
-                    latest = serde_json::from_slice::<lamp_body::gaze::Seen>(&datagram[..length])
-                        .ok()
-                        .or(latest);
                 }
+                Ok(intake::GazeIntake::Seen(seen)) => latest = Some(seen),
+                Ok(intake::GazeIntake::Invalid) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
                 Err(_) => break,
             }

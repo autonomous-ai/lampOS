@@ -19,8 +19,13 @@ use crate::{
     store::Store,
 };
 use lamp_bus::{Bus, Publisher};
-use lamp_ipc::caller::Caller;
-use lamp_msgs::{Diagnostic, Level, TaskStatus, TaskStep};
+use lamp_ipc::{
+    actions_done::{Call, Reporter},
+    caller::Caller,
+};
+use lamp_msgs::{
+    ActionOutcome, ActionReason, ActionServer, Diagnostic, Level, TaskStatus, TaskStep,
+};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -5391,13 +5396,53 @@ fn write_bytes(stream: &mut UnixStream, bytes: &[u8], deadline: Instant) -> io::
     Ok(())
 }
 
-fn serve_client(mut stream: UnixStream, accepted: Instant, route: Route, owner: &SyncSender<Work>) {
+/// Classify only fixed protocol codes. Neither the reply body nor an error's
+/// text goes onto the observation bus.
+fn action_result(reply: &Value) -> (ActionOutcome, Option<ActionReason>) {
+    if reply["ok"] == true {
+        return (ActionOutcome::Done, None);
+    }
+    let (outcome, reason) = match reply["error"].as_str() {
+        Some("bad_request" | "incomplete") => (ActionOutcome::Refused, ActionReason::BadRequest),
+        Some("busy") => (ActionOutcome::Refused, ActionReason::Busy),
+        Some("unavailable" | "configuration" | "unsupported") => {
+            (ActionOutcome::Refused, ActionReason::Unavailable)
+        }
+        Some("full" | "too_long" | "reply_bound") => (ActionOutcome::Refused, ActionReason::Limit),
+        Some("stale_claim" | "stale_job") => (ActionOutcome::Refused, ActionReason::Expired),
+        Some("uncertain") => (ActionOutcome::Failed, ActionReason::Uncertain),
+        Some("clock") => (ActionOutcome::Failed, ActionReason::Internal),
+        _ => (ActionOutcome::Refused, ActionReason::NotAllowed),
+    };
+    (outcome, Some(reason))
+}
+
+/// #9145 observes request.sock only. Trusted Voice and app routes keep their
+/// existing protocol and remain outside this observation boundary.
+fn request_call(reporter: &Reporter, route: Route, stream: &UnixStream) -> Call {
+    if route == Route::Public {
+        reporter.begin_stream(stream, "unknown")
+    } else {
+        Reporter::default().begin_stream(stream, "unknown")
+    }
+}
+
+fn serve_client(
+    mut stream: UnixStream,
+    accepted: Instant,
+    route: Route,
+    owner: &SyncSender<Work>,
+    mut call: Call,
+) {
     if stream.set_nonblocking(true).is_err() {
+        drop(stream);
+        call.finish(ActionOutcome::Failed, Some(ActionReason::Io));
         return;
     }
     let reply = match read_line(&mut stream, MAX_LINE_BYTES, accepted + READ_DEADLINE) {
         Ok(line) => match Request::parse(&line) {
             Ok(request) => {
+                call.operation(request.name());
                 let (tx, rx) = mpsc::sync_channel(1);
                 let deadline = accepted + REQUEST_DEADLINE;
                 match owner.try_send(Work {
@@ -5439,13 +5484,23 @@ fn serve_client(mut stream: UnixStream, accepted: Instant, route: Route, owner: 
             "A complete request did not arrive within 300 ms.",
         ),
     };
+    let (mut outcome, mut reason) = action_result(&reply);
     if let Ok(mut bytes) = serde_json::to_vec(&reply) {
         if bytes.len() > MAX_REPLY_BYTES {
             bytes = b"{\"ok\":false,\"error\":\"reply_bound\"}".to_vec();
+            outcome = ActionOutcome::Failed;
+            reason = Some(ActionReason::Limit);
         }
         bytes.push(b'\n');
-        let _ = write_bytes(&mut stream, &bytes, accepted + CLIENT_DEADLINE);
+        if write_bytes(&mut stream, &bytes, accepted + CLIENT_DEADLINE).is_err() {
+            outcome = ActionOutcome::Failed;
+            reason = Some(ActionReason::Io);
+        }
+    } else {
+        outcome = ActionOutcome::Failed;
+        reason = Some(ActionReason::Internal);
     }
+    call.finish(outcome, reason);
 }
 
 /// Bounded reference client used by host checks and trusted local consumers.
@@ -6448,7 +6503,9 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                 ),
             )
         })?;
-    let (clients_tx, clients_rx) = mpsc::sync_channel::<(UnixStream, Instant, Route)>(CLIENT_QUEUE);
+    let actions_done = Reporter::from_environment(ActionServer::Tasks);
+    let (clients_tx, clients_rx) =
+        mpsc::sync_channel::<(UnixStream, Instant, Route, Call)>(CLIENT_QUEUE);
     let clients_rx = Arc::new(Mutex::new(clients_rx));
     let rejected = Arc::new(AtomicU64::new(0));
     let mut workers = Vec::new();
@@ -6461,10 +6518,10 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                 .name(format!("tasks-client-{number}"))
                 .spawn(move || {
                     while !stopped.load(Ordering::Acquire) {
-                        if let Some((client, accepted, route)) =
+                        if let Some((client, accepted, route, call)) =
                             incoming.lock().ok().and_then(|r| r.try_recv().ok())
                         {
-                            serve_client(client, accepted, route, &writer);
+                            serve_client(client, accepted, route, &writer, call);
                         } else {
                             thread::sleep(Duration::from_millis(5));
                         }
@@ -6488,6 +6545,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
             for _ in 0..WORKERS + CLIENT_QUEUE {
                 match listener.accept() {
                     Ok((stream, _)) => {
+                        let call = request_call(&actions_done, route, &stream);
                         // The app's route is lamp-cloud's only (#5379): any
                         // other caller is closed with no answer.
                         // lamp-update may read the lamp's default engine
@@ -6505,11 +6563,19 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                                 continue;
                             }
                         }
-                        if clients_tx
-                            .try_send((stream, Instant::now(), route))
-                            .is_err()
+                        if let Err(error) =
+                            clients_tx.try_send((stream, Instant::now(), route, call))
                         {
                             rejected.fetch_add(1, Ordering::Relaxed);
+                            let (reason, (stream, _, _, call)) = match error {
+                                TrySendError::Full(client) => (ActionReason::Busy, client),
+                                TrySendError::Disconnected(client) => {
+                                    (ActionReason::Unavailable, client)
+                                }
+                            };
+                            // The existing overload protocol closes without a reply.
+                            drop(stream);
+                            call.finish(ActionOutcome::Refused, Some(reason));
                         }
                     }
                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
@@ -6731,6 +6797,10 @@ fn with_sign_in(
         body
     })
 }
+
+#[cfg(test)]
+#[path = "runtime_actions_done_tests.rs"]
+mod actions_done_tests;
 
 #[cfg(test)]
 mod tests {
