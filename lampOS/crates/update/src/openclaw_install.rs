@@ -1975,11 +1975,14 @@ fn steps(
     // What the record says of agent main's entry before this run: kept
     // when no edit runs (no gateway), so a switch-off's removes stay due.
     let had = record(records).is_some_and(|said| said.exec_allowlist);
+    // First, before any wait or deferral below (#9041): the agent's
+    // launcher never stays an earlier build's lamp-tasks while its
+    // package preparation waits for a selection or a round's unit.
+    sync_launcher(root, shown, say);
     if present(root, shown) && kit.built() {
         say(&format!(
             "OpenClaw {VERSION} is already at {OPENCLAW}: nothing installed"
         ));
-        sync_launcher(root, shown, say);
         sync_socket_dir(root, run, shown, say);
         gateway_block(root, run, say, &mut || cutover.selection());
         let before = record(records).filter(|said| said.install == "installed");
@@ -2148,7 +2151,6 @@ fn steps(
     if let Err(why) = write_entry_points(root, shown) {
         return fail("entry", why, say);
     }
-    sync_launcher(root, shown, say);
     sync_socket_dir(root, run, shown, say);
     if !fs::read(unit_path(root)).is_ok_and(|bytes| bytes == unit_text_for(shown).as_bytes()) {
         return fail(
