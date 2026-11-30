@@ -49,6 +49,15 @@ const LOADED_AS_WRITTEN: &str = "DropInPaths=\n\
 
 impl Systemd for Fake {
     fn states(&mut self, units: &[String]) -> Result<Vec<UnitState>, String> {
+        if units == [crate::harness_install::UNIT] {
+            // Harness's one-shot: idle, as a look before a recovery reads it.
+            self.asked.push("harness-state".into());
+            return Ok(vec![UnitState {
+                unit: units[0].clone(),
+                active: "inactive".to_owned(),
+                ..UnitState::default()
+            }]);
+        }
         assert_eq!(units, [UNIT], "only the gateway's state is asked");
         self.asked.push("gateway-state".into());
         Ok(vec![UnitState {
@@ -1400,4 +1409,313 @@ mod one_gateway {
             }
         }
     }
+}
+
+/// A pin bump's carry cut off (the watch's stop of the one-shot, or a power
+/// cut) after it moved the user's `state.db` into the staging folder's
+/// Hermes home, the mark left in Hermes's folder (Thirteen's HOLD on
+/// #9155). Hermes's own `gateway.pid` stays, never carried; `webui.db`
+/// was not reached.
+fn cut_off_carry(lamp: &Lamp) {
+    let place = lamp.at(hermes_install::HERMES_HOME);
+    fs::create_dir_all(&place).unwrap();
+    fs::write(place.join("gateway.pid"), "4242").unwrap();
+    fs::write(place.join("webui.db"), "not reached").unwrap();
+    let staged = lamp.at(&format!("{}/.hermes", hermes_install::STAGE));
+    fs::create_dir_all(&staged).unwrap();
+    fs::write(staged.join("state.db"), "the user's 26 turns").unwrap();
+    fs::write(
+        lamp.at(&format!("{}/.lampos-carrying", hermes_install::PLACE)),
+        "",
+    )
+    .unwrap();
+}
+
+/// The gateway wanted and enabled, its unit and namespace script there,
+/// stopped: as the keeper finds it after a cut-off carry.
+fn wanted_and_stopped(lamp: &Lamp) -> Fake {
+    lamp.hermes_there(OFF);
+    write_ns(lamp.root(), OFF).unwrap();
+    let mut systemd = Fake {
+        gateway: Some("active"),
+        ..Fake::default()
+    };
+    after_round(
+        lamp.root(),
+        &lamp.records(),
+        OFF,
+        Gateway::Wanted,
+        &mut systemd,
+        1,
+        &mut said(),
+    );
+    assert!(lamp.enabled());
+    systemd.gateway = Some("inactive");
+    systemd.asked.clear();
+    systemd
+}
+
+/// Harness's one-shot run as the keeper started it: `id -u lampos` the
+/// test's own uid (the staging folder's owner). What it said is returned.
+fn one_shot_runs(lamp: &Lamp) -> Vec<String> {
+    let uid = tempfile::tempfile().unwrap().metadata().unwrap();
+    let uid = std::os::unix::fs::MetadataExt::uid(&uid).to_string();
+    let mut run = |argv: &[String]| -> Result<String, String> {
+        match argv.join(" ").as_str() {
+            "id -u lampos" => Ok(format!("{uid}\n")),
+            line => panic!("a recovery runs nothing else: {line}"),
+        }
+    };
+    let mut lines = Vec::new();
+    hermes_install::install_now(
+        lamp.root(),
+        &lamp.records(),
+        &mut run,
+        &mut || 3,
+        &mut |line: &str| lines.push(line.to_owned()),
+    )
+    .unwrap();
+    lines
+}
+
+fn started(systemd: &Fake) -> bool {
+    systemd.asked.contains(&format!("start {UNIT}"))
+}
+
+/// Thirteen's repro (HOLD on #9155): the carry cut off after the user's
+/// `state.db`, then the keeper's look with the gateway wanted and no
+/// install under way. The gateway is not started on the stripped tree;
+/// Harness's one-shot is asked to put the state back first, and only the
+/// look after it starts the gateway, with the user's `state.db` in
+/// Hermes's home and the mark gone.
+#[test]
+fn a_cut_off_carry_is_put_back_before_the_keeper_starts_the_gateway() {
+    let lamp = Lamp::new();
+    let mut systemd = wanted_and_stopped(&lamp);
+    cut_off_carry(&lamp);
+    fs::write(
+        lamp.records().join(hermes_install::RECORD),
+        r#"{"install":"failed","error":"privacy_lost","revision":1,"at_unix_ms":2}"#,
+    )
+    .unwrap();
+    let mut lines = Vec::new();
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut |line: &str| lines.push(line.to_owned()),
+    );
+    assert!(!started(&systemd), "{:?}", systemd.asked);
+    assert!(
+        systemd.asked.contains(&"start-harness".to_owned()),
+        "{:?}",
+        systemd.asked
+    );
+    // Asked and not answered yet: the next look holds the start too.
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
+    assert!(!started(&systemd), "{:?}", systemd.asked);
+    let said_by_one_shot = one_shot_runs(&lamp);
+    let home = lamp.at(hermes_install::HERMES_HOME);
+    assert_eq!(
+        fs::read_to_string(home.join("state.db")).unwrap(),
+        "the user's 26 turns"
+    );
+    assert_eq!(
+        fs::read_to_string(home.join("webui.db")).unwrap(),
+        "not reached"
+    );
+    assert!(
+        !lamp
+            .at(&format!("{}/.lampos-carrying", hermes_install::PLACE))
+            .exists()
+    );
+    assert!(!lamp.records().join(hermes_install::ASK).exists());
+    assert_eq!(
+        said_by_one_shot
+            .iter()
+            .filter(|line| line
+                .contains("put back in /var/lib/lampos-hermes before the gateway's start"))
+            .count(),
+        1,
+        "{said_by_one_shot:?}"
+    );
+    assert_eq!(
+        hermes_install::record(&lamp.records())
+            .unwrap()
+            .error
+            .as_deref(),
+        Some("privacy_lost"),
+        "the install's record left as it is"
+    );
+    // The look after: started.
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
+    assert!(started(&systemd), "{:?}", systemd.asked);
+    let harness = systemd
+        .asked
+        .iter()
+        .position(|asked| asked == "start-harness");
+    let gateway = systemd
+        .asked
+        .iter()
+        .position(|asked| *asked == format!("start {UNIT}"));
+    assert!(harness < gateway, "{:?}", systemd.asked);
+}
+
+/// A recovery that fails (the mark can't be taken out) leaves the gateway
+/// stopped, never "down until someone logs in": each look asks again, the
+/// failure is said once while it is the same, and once its cause is gone
+/// the next look's recovery succeeds and the look after starts the gateway.
+#[test]
+fn a_failed_recovery_starts_nothing_and_is_tried_again_at_each_look() {
+    let lamp = Lamp::new();
+    let mut systemd = wanted_and_stopped(&lamp);
+    cut_off_carry(&lamp);
+    // The cause: a mark that is a folder with a file in it, which no
+    // `remove_file` takes out (as root too).
+    let mark = lamp.at(&format!("{}/.lampos-carrying", hermes_install::PLACE));
+    fs::remove_file(&mark).unwrap();
+    fs::create_dir(&mark).unwrap();
+    fs::write(mark.join("x"), "").unwrap();
+    let mut failures = Vec::new();
+    for _ in 0..2 {
+        keep_between_rounds(
+            lamp.root(),
+            &lamp.records(),
+            &mut systemd,
+            Gateway::Wanted,
+            &mut said(),
+        );
+        assert!(
+            systemd.asked.contains(&"start-harness".to_owned()),
+            "{:?}",
+            systemd.asked
+        );
+        systemd.asked.retain(|asked| asked != "start-harness");
+        failures.extend(
+            one_shot_runs(&lamp)
+                .into_iter()
+                .filter(|line| line.contains("stays stopped")),
+        );
+        assert!(!started(&systemd), "{:?}", systemd.asked);
+    }
+    assert_eq!(failures.len(), 1, "said once while the same: {failures:?}");
+    // The cause removed: the next look asks again, the one-shot recovers,
+    // and the look after starts the gateway.
+    fs::remove_dir_all(&mark).unwrap();
+    fs::write(&mark, "").unwrap();
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
+    assert!(!started(&systemd), "{:?}", systemd.asked);
+    let lines = one_shot_runs(&lamp);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("before the gateway's start")),
+        "{lines:?}"
+    );
+    assert!(!mark.exists());
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
+    assert!(started(&systemd), "{:?}", systemd.asked);
+    assert_eq!(
+        fs::read_to_string(lamp.at(&format!("{}/state.db", hermes_install::HERMES_HOME))).unwrap(),
+        "the user's 26 turns"
+    );
+}
+
+/// A Hermes install asked or under way, the mark there: the keeper neither
+/// asks for a recovery nor starts the gateway; the install recovers first.
+#[test]
+fn with_an_install_under_way_a_marked_tree_is_neither_recovered_nor_started_by_the_keeper() {
+    let lamp = Lamp::new();
+    let mut systemd = wanted_and_stopped(&lamp);
+    cut_off_carry(&lamp);
+    fs::write(
+        lamp.records().join(hermes_install::RECORD),
+        r#"{"install":"installing","revision":1,"at_unix_ms":2}"#,
+    )
+    .unwrap();
+    keep_between_rounds(
+        lamp.root(),
+        &lamp.records(),
+        &mut systemd,
+        Gateway::Wanted,
+        &mut said(),
+    );
+    assert!(systemd.asked.is_empty(), "{:?}", systemd.asked);
+    assert!(!lamp.records().join(hermes_install::ASK).exists());
+    assert!(
+        lamp.at(&format!("{}/.lampos-carrying", hermes_install::PLACE))
+            .exists()
+    );
+    assert!(
+        lamp.at(&format!("{}/.hermes/state.db", hermes_install::STAGE))
+            .exists()
+    );
+}
+
+/// The unit never starts on a Hermes marked as carrying: at boot, by the
+/// keeper or by hand, systemd skips the start (a condition, not a failure).
+#[test]
+fn the_unit_is_skipped_while_hermess_folder_is_marked_as_carrying() {
+    for shown in every_shown() {
+        let text = unit_text(shown);
+        let unit = text.split("[Service]").next().unwrap();
+        assert_eq!(
+            unit.lines()
+                .filter(
+                    |line| *line == "ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying"
+                )
+                .count(),
+            1,
+            "{shown:?}"
+        );
+    }
+    // A lamp with an earlier build's unit, without the line: the next
+    // round writes it anew (and reloads systemd).
+    let lamp = Lamp::new();
+    let before = unit_text(PRODUCT).replacen(
+        "ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying\n",
+        "",
+        1,
+    );
+    fs::write(unit_path(lamp.root()), &before).unwrap();
+    let mut systemd = Fake::default();
+    after_round(
+        lamp.root(),
+        &lamp.records(),
+        PRODUCT,
+        Gateway::Wanted,
+        &mut systemd,
+        1,
+        &mut said(),
+    );
+    assert_eq!(
+        fs::read_to_string(unit_path(lamp.root())).unwrap(),
+        unit_text(PRODUCT)
+    );
+    assert!(systemd.asked.contains(&"reload".to_owned()));
 }
