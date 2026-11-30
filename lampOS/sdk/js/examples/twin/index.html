@@ -337,6 +337,14 @@ document.getElementById('copy').addEventListener('click', async () => {
     onPress: (spot) => { if (spot === 'head' && headPoint) { where = headPoint.clone(); ripple(where, 'press'); } },
     onGesture: (spot, gesture) => { if (spot === 'head' && where) ripple(where, gesture === 'hold' ? 'pet' : 'tap'); },
   });
+  // The room's controls in place (dock.js), only where the twin has the try-it table: a plain bar the scene's look restyles.
+  if (!document.getElementById('dock')) {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = withToken('/dock.css');
+    document.head.append(css);
+    import(withToken('/dock.js')).then((dock) => dock.install({ view: document.getElementById('view'), hot, fetchTable: () => fetch(`/try.json${location.search}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) })).catch(() => {});
+  }
   renderer.domElement.addEventListener('pointerdown', (event) => {
     if (!onHead(event) || !hot.press('head', event.pointerId, event.clientX, event.clientY)) return;
     // The pointer stays this canvas's until it is up, so the release is always seen and the hold is never left latched.
