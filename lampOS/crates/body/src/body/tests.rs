@@ -24668,3 +24668,178 @@ fn a_look_the_reach_map_holds_is_answered_there_and_clamped() {
         "{pitch} for the edge's {edge:.2}: {said:?}"
     );
 }
+
+/// A version 2 turn table's runs, `[shoulder][elbow][pitch]` -> runs.
+type TurnCells = Vec<Vec<Vec<Vec<(f64, f64)>>>>;
+
+/// [`flat_map`]'s three joints (the pitch's run `pitch`), with a version 2 `turn` block on the same grid whose every cell lets the
+/// base's yaw go over `yaw` and the head's roll over `roll` (counts): #8997's turn tables, flat.
+fn flat_turn_map(
+    pitch: (f64, f64),
+    yaw: (f64, f64),
+    roll: (f64, f64),
+) -> &'static crate::reach_map::ReachMap {
+    let axis = |from: f64, step: f64, count: usize| -> Vec<f64> {
+        (0..count).map(|k| from + step * k as f64).collect()
+    };
+    let (shoulder, elbow, pitches) = (
+        axis(2_400.0, 100.0, 7),
+        axis(2_400.0, 100.0, 7),
+        axis(1_500.0, 50.0, 31),
+    );
+    let cells = |run: (f64, f64)| -> TurnCells {
+        (0..shoulder.len())
+            .map(|_| {
+                (0..elbow.len())
+                    .map(|_| (0..pitches.len()).map(|_| vec![run]).collect())
+                    .collect()
+            })
+            .collect()
+    };
+    let row: Vec<Vec<Vec<(f64, f64)>>> = (0..shoulder.len())
+        .map(|_| (0..elbow.len()).map(|_| vec![pitch]).collect())
+        .collect();
+    let text = serde_json::json!({
+        "version": 2,
+        "axes": {"shoulder": shoulder, "elbow": elbow, "pitch": pitches},
+        "safe_pitch_runs": row,
+        "turn": {
+            "axes": {"shoulder": shoulder, "elbow": elbow, "pitch": pitches,
+                     "yaw": axis(800.0, 100.0, 25), "roll": axis(600.0, 100.0, 27)},
+            "home": {"yaw": f64::from(HOME[2]), "roll": f64::from(HOME[1])},
+            "safe_yaw_runs": cells(yaw),
+            "safe_roll_runs": cells(roll),
+        },
+    })
+    .to_string();
+    Box::leak(Box::new(crate::reach_map::ReachMap::parse(&text).unwrap()))
+}
+
+/// A holder's pose and look on the app's reach (lamp-75c9's servo ranges) with the lamp's reach map `map` holding, from 12 s to
+/// 36 s (the base turns at 120 counts a second here); the head's goals (pitch, roll, yaw) at 35 s.
+fn held_turn_run(
+    map: &'static crate::reach_map::ReachMap,
+    pose: Option<[f32; 3]>,
+    aim: Option<[f32; 2]>,
+) -> ([u16; 3], Stop) {
+    held_turn_run_with(map, pose, aim, true)
+}
+
+/// As [`held_turn_run`], with `LAMP_BODY_TURN_REACH` on or off.
+fn held_turn_run_with(
+    map: &'static crate::reach_map::ReachMap,
+    pose: Option<[f32; 3]>,
+    aim: Option<[f32; 2]>,
+    turn_reach: bool,
+) -> ([u16; 3], Stop) {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(40));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, range) in lamp.servos.iter_mut().zip(LAMP_75C9_RANGES) {
+        servo.range = range;
+    }
+    let limits = Limits {
+        own_ranges: true,
+        app_reach: true,
+        reach_map: Some(map),
+        reach_refuse: true,
+        turn_reach,
+        ..gesture_limits()
+    };
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut seen = Vec::new();
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Speaking, 60)),
+        move || {
+            let at = time.get();
+            let asking = at >= Duration::from_secs(12) && at < Duration::from_secs(36);
+            Asked {
+                held: true,
+                pose: pose.filter(|_| asking),
+                aim: aim.filter(|_| asking),
+                ..Asked::default()
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.goals)),
+    );
+    let goals = seen
+        .iter()
+        .rfind(|step| step.0 < Duration::from_secs(35))
+        .unwrap()
+        .1;
+    (goals, report.stop)
+}
+
+/// On the app's reach with a version 2 map (#8997's turn tables; the person 30 Nov: "the roll is still limited; unblock it too"), a
+/// holder's roll goes as far as the map's roll run at the pose, 48 counts in: -40 degrees (2_044 - 455 = 1_589) is taken whole, and
+/// -60 (1_361) is held at the run's end (1_400 + 48). A version 1 map (no turn) keeps today's roll reach (`--reach`'s 15 counts here).
+#[test]
+fn on_the_app_reach_a_holders_roll_goes_to_the_maps_turn_limits() {
+    let v2 = flat_turn_map((1_500.0, 2_600.0), (1_000.0, 3_000.0), (1_400.0, 2_700.0));
+    let (wide, _) = held_turn_run(v2, Some([-40.0, 30.0, 20.0]), None);
+    assert!(wide[1].abs_diff(1_589) <= 3, "{wide:?}");
+    let (past, _) = held_turn_run(v2, Some([-60.0, 30.0, 20.0]), None);
+    assert!(past[1].abs_diff(1_448) <= 3, "{past:?}");
+    let v1 = flat_map((1_500.0, 2_600.0));
+    let (today, _) = held_turn_run(v1, Some([-40.0, 30.0, 20.0]), None);
+    assert!(today[1].abs_diff(HOME[1]) <= 16, "{today:?}");
+}
+
+/// The same for the base's yaw under a holder's look: 600 counts from the pose (2_615) is taken whole, 1_100 (3_115) is held at the
+/// map's yaw run's end (3_000 - 48); a version 1 map keeps today's yaw reach (250 counts here).
+#[test]
+fn on_the_app_reach_a_holders_look_turns_the_base_to_the_maps_turn_limits() {
+    let v2 = flat_turn_map((1_500.0, 2_600.0), (1_000.0, 3_000.0), (1_400.0, 2_700.0));
+    let (wide, _) = held_turn_run(v2, None, Some([600.0, 0.0]));
+    assert!(wide[2].abs_diff(2_615) <= 3, "{wide:?}");
+    let (past, _) = held_turn_run(v2, None, Some([1_100.0, 0.0]));
+    assert!(past[2].abs_diff(2_952) <= 3, "{past:?}");
+    let v1 = flat_map((1_500.0, 2_600.0));
+    let (today, _) = held_turn_run(v1, None, Some([600.0, 0.0]));
+    assert!(today[2] <= HOME[2] + 252, "{today:?}");
+}
+
+/// On lamp-75c9 (30 Nov) the v2 map's roll run at the stand went to 685 counts, under the roll servo's own stored limit (897, less
+/// the 20 count margin: 917): a holder's roll of -140 degrees was taken toward 733 and the own-range guard ended the run at 887. The
+/// map's turn run is held inside each servo's own window too: a roll asked past it stops at 917, and the run goes on.
+#[test]
+fn on_the_app_reach_a_holders_roll_stays_inside_the_servos_own_window() {
+    let v2 = flat_turn_map((1_500.0, 2_600.0), (1_000.0, 3_000.0), (650.0, 2_700.0));
+    let (held, stop) = held_turn_run(v2, Some([-140.0, 30.0, 20.0]), None);
+    assert!(!matches!(stop, Stop::Window { .. }), "{stop:?}");
+    assert!(held[1] >= 917 && held[1] <= 920, "{held:?}");
+}
+
+/// The Reviewer-lead's HOLD on #9299: the app's reach and the map's holding are on in the product, so the turn runs wait behind
+/// their own switch. With `LAMP_BODY_TURN_REACH` off, a version 2 map keeps today's roll and yaw reach, as a version 1 map does.
+#[test]
+fn with_turn_reach_off_a_version_2_map_keeps_todays_roll_and_yaw_reach() {
+    let v2 = flat_turn_map((1_500.0, 2_600.0), (1_000.0, 3_000.0), (1_400.0, 2_700.0));
+    let (roll, _) = held_turn_run_with(v2, Some([-40.0, 30.0, 20.0]), None, false);
+    assert!(roll[1].abs_diff(HOME[1]) <= 16, "{roll:?}");
+    let (yaw, _) = held_turn_run_with(v2, None, Some([600.0, 0.0]), false);
+    assert!(yaw[2] <= HOME[2] + 252, "{yaw:?}");
+}
+
+/// `LAMP_BODY_TURN_REACH` is on only for `on` exactly.
+#[test]
+fn turn_reach_is_on_only_for_on() {
+    assert!(crate::body::turn_reach_from(Some("on")));
+    for off in [
+        None,
+        Some(""),
+        Some("1"),
+        Some("true"),
+        Some("ON"),
+        Some("off"),
+    ] {
+        assert!(!crate::body::turn_reach_from(off), "{off:?}");
+    }
+}
