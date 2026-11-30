@@ -80,6 +80,100 @@ enum End {
     Expiry,
 }
 
+// Exercise both coordinator publications on the real control socket. A normal
+// completion and an idle physical Stop have the same owner and permissions.
+fn physical_stop(rule: super::super::Heeding) -> super::super::Heeding {
+    use super::super::{Engine, Gate, Told, tests::Silent};
+    use lamp_turn_owner::{
+        AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MonoTime, Permission,
+    };
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let directory = crate::process::SessionDirectory::create().unwrap();
+    let (mut publish, mut peer) = crate::coordinator::caller_stop_fixture(&directory);
+    let boot = BootId::new([11; 16]).unwrap();
+    let now = || MonoTime::from_micros(super::super::monotonic_us());
+    let start = now();
+    let until = MonoTime::from_micros(start.as_micros() + 200_000);
+    let mut controller = Controller::new(boot, start);
+    controller
+        .set_microphone_permission(start, Permission::Allowed)
+        .unwrap();
+    controller
+        .set_capture(start, CaptureState::RetainingUntil(until))
+        .unwrap();
+    controller
+        .set_admission(start, AdmissionState::OpenUntil(until))
+        .unwrap();
+    let active = controller.admit(start, AdmittedInput::NewTurn).unwrap();
+    let rule = Arc::new(Mutex::new(rule));
+    let observing = rule.clone();
+    let stops = Arc::new(AtomicUsize::new(0));
+    let seen = stops.clone();
+    let mut engine = Engine::new(
+        Arc::new(Silent),
+        Told::default,
+        Arc::new(|_, _, _, _| panic!("no tools in a stop")),
+    )
+    .taking_simple_calls()
+    .waiting_for_caller_print(Arc::new(|_, _| false))
+    .telling_what_it_did(Arc::new(move |did| {
+        if did == Did::Stopped {
+            seen.fetch_add(1, Ordering::SeqCst);
+        }
+        observing.lock().unwrap().lamp_did(did);
+    }));
+    let mut gate = Gate::new(boot, start.as_micros());
+    let mut deliver = |controller: &mut Controller, stop| {
+        publish(controller.snapshot(now()).unwrap(), stop);
+        gate.drain(&mut peer.control, &mut engine).unwrap();
+    };
+    deliver(&mut controller, false);
+    controller.complete_turn(now(), active).unwrap();
+    deliver(&mut controller, false);
+    assert!(
+        rule.lock()
+            .unwrap()
+            .caller_voiceprint
+            .as_ref()
+            .unwrap()
+            .conversation
+            .is_some(),
+        "normal completion lost the caller"
+    );
+    deliver(&mut controller, true);
+    assert_eq!(stops.load(Ordering::SeqCst), 1, "Stop needs another line");
+    // Another lease can arrive before the person speaks again.
+    deliver(&mut controller, false);
+    assert_eq!(
+        stops.load(Ordering::SeqCst),
+        1,
+        "one Stop was delivered twice"
+    );
+    // If backpressure skips a Stop's first publication, the next ordinary
+    // lease still carries its revision. Consume the first frame without
+    // installing it so the worker sees only that later renewal.
+    publish(controller.snapshot(now()).unwrap(), true);
+    assert!(
+        peer.control
+            .receive::<crate::wire::Control>()
+            .unwrap()
+            .is_some()
+    );
+    publish(controller.snapshot(now()).unwrap(), false);
+    gate.drain(&mut peer.control, &mut engine).unwrap();
+    assert_eq!(
+        stops.load(Ordering::SeqCst),
+        2,
+        "a skipped renewal lost its Stop"
+    );
+    drop(engine);
+    Arc::into_inner(rule).unwrap().into_inner().unwrap()
+}
+
 fn ends_processing(end: End) {
     let _serial = crate::provider_worker::tests::one_thread();
     let dir = crate::process::SessionDirectory::create().unwrap();
@@ -116,7 +210,7 @@ fn ends_processing(end: End) {
             rule.caller_voiceprint.as_mut().unwrap().maintain(now);
         }
         End::Privacy => rule.privacy_changed(),
-        End::Stop => rule.lamp_did(Did::Stopped),
+        End::Stop => rule = physical_stop(rule),
         End::Expiry => rule
             .caller_voiceprint
             .as_mut()

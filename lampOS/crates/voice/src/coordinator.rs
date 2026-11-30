@@ -2540,6 +2540,7 @@ fn mandatory(worker: &Worker, standby: bool) -> bool {
 /// skips have run past `process::RENEWAL_SKIPS_MOST_US` (3 s): a worker
 /// deadlocked with its process alive still restarts the voice.
 fn send_authority(worker: &mut Worker, snapshot: Snapshot) -> io::Result<()> {
+    let snapshot = snapshot.with_last_explicit_stop(worker.last_explicit_stop);
     match worker
         .channels
         .control
@@ -2634,7 +2635,10 @@ impl Rig {
 
     /// A hand cancellation has already reached the speaker. Deliver revocation
     /// to every remaining child even if one local channel has gone away.
-    fn publish_hand_revocation(&mut self, snapshot: Snapshot) -> io::Result<()> {
+    fn publish_hand_revocation(&mut self, snapshot: Snapshot, stop_caller: bool) -> io::Result<()> {
+        if stop_caller {
+            self.provider.last_explicit_stop = snapshot.revision();
+        }
         let mut failure = None;
         let standby = self.second.is_some();
         let held = self.capture_held;
@@ -6938,6 +6942,9 @@ fn conversation_with_gate_inner(
     // for it to judge (a line with no words is never answered there), and no
     // busy room holds the floor.
     let simple_call = crate::second_provider::simple_call_on();
+    let verify_caller = crate::second_provider::follow_up_voiceprint_on(
+        rig.second.is_none() && rig.provider.role == "second",
+    );
     // A new sound waits while an answer is awaited unheard
     // (`LAMP_WAIT_KEEPS_ANSWER=on`, #1123), and the candidate it was last
     // recorded for, so that the record says so once. With `words`, its
@@ -8786,7 +8793,10 @@ fn conversation_with_gate_inner(
                 last_publish = monotonic_us();
                 // No provider, optional presentation, filesystem or trace call
                 // precedes speaker revocation. Capture is next for mute.
-                let publish = rig.publish_hand_revocation(snapshot);
+                let publish = rig.publish_hand_revocation(
+                    snapshot,
+                    verify_caller && (stop || head_stop || spoken_stop || control_ended),
+                );
                 // The camera is next after the speaker and before any
                 // record (#1802).
                 if muted {
@@ -19545,6 +19555,9 @@ fn handle_playback_gap(
 }
 
 #[cfg(test)]
+pub(crate) use tests::caller_stop_fixture;
+
+#[cfg(test)]
 mod tests {
     /// #4332: only a held turn whose lease, clipped to the last kept
     /// frame's, ends within the margin is cut ahead of it; with no turn the
@@ -20143,6 +20156,24 @@ mod tests {
         )
     }
 
+    /// Send real coordinator renewals and physical revocations to a test second worker.
+    pub(crate) fn caller_stop_fixture(
+        directory: &SessionDirectory,
+    ) -> (impl FnMut(Snapshot, bool), WorkerChannels) {
+        let (mut rig, [speaker, capture, provider, privacy, ring]) = sleeping_rig(directory);
+        rig.provider.role = "second".to_owned();
+        let other_peers = [speaker, capture, privacy, ring];
+        let publish = move |snapshot, stop| {
+            let _keep_channels_open = &other_peers;
+            if stop {
+                rig.publish_hand_revocation(snapshot, true).unwrap();
+            } else {
+                rig.publish(snapshot).unwrap();
+            }
+        };
+        (publish, provider)
+    }
+
     /// What reached capture's side: each authority queued there, in order.
     fn authorities_at(capture: &mut WorkerChannels) -> Vec<Snapshot> {
         let mut seen = Vec::new();
@@ -20207,7 +20238,7 @@ mod tests {
             let snapshot = permitted(microphone, camera);
             assert!(!crate::privacy_bus::denied_only(snapshot));
             rig.publish(snapshot).unwrap();
-            rig.publish_hand_revocation(snapshot).unwrap();
+            rig.publish_hand_revocation(snapshot, false).unwrap();
             assert_eq!(
                 authorities_at(&mut peers[1]),
                 [],
@@ -20225,7 +20256,7 @@ mod tests {
         let (mut rig, mut peers) = sleeping_rig(&directory);
         rig.capture_held = true;
         let denied = permitted(Permission::Denied, Permission::Denied);
-        rig.publish_hand_revocation(denied).unwrap();
+        rig.publish_hand_revocation(denied, false).unwrap();
         assert_eq!(authorities_at(&mut peers[1]), [denied]);
     }
 

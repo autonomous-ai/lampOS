@@ -1150,6 +1150,12 @@ pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
+pub(crate) fn follow_up_voiceprint_on(only_voice: bool) -> bool {
+    only_voice
+        && simple_call_on()
+        && std::env::var(FOLLOW_UP_VOICEPRINT_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
 /// A switch's value as read from the environment, or none when
 /// [`SIMPLE_CALL_ENVIRONMENT`] is on: with the one simple rule, each switch
 /// passed through here (a sensor, a rule or a note that decides or colours
@@ -2104,7 +2110,7 @@ pub enum Did {
     /// lamp was saying was stopped, and a conversation carried for the one
     /// it answered is over (`LAMP_SAME_SPEAKER_CARRIES`). With
     /// `LAMP_SIMPLE_CALL` a stop said aloud is told too, at the stop, before
-    /// its own line (`Shared::stop_said`), and the window stays: the lamp's
+    /// its own line (`Shared::explicit_stop`), and the window stays: the lamp's
     /// words end where the stop cut them, by the time it is told, and only
     /// the call's carry ends.
     Stopped,
@@ -10786,13 +10792,14 @@ impl Shared {
         }
     }
 
-    /// With `LAMP_SIMPLE_CALL`, a stop said aloud ("never mind", "stop",
+    /// With `LAMP_SIMPLE_CALL`, a physical Stop delivered to the caller verifier,
+    /// or a stop said aloud ("never mind", "stop",
     /// "enough", [`crate::spoken_stop`]), at the stop, before its own line:
     /// the lamp's words end here ([`Self::words_end_at_the_cut`]), and the rule
     /// is told the lamp stopped ([`Did::Stopped`]), as it is told of a hand's
     /// Stop when the next line begins. Without the switch, as before: the
     /// rule hears of no stop said aloud.
-    fn stop_said(&self) {
+    fn explicit_stop(&self) {
         if !self.simple_call {
             return;
         }
@@ -12827,7 +12834,7 @@ async fn spoken(
         crate::make_skill_local::person_went_on(request);
         // `LAMP_SIMPLE_CALL`: the rule hears of the stop as of a hand's, at
         // the stop, and the stop's own line counts from it.
-        shared.stop_said();
+        shared.explicit_stop();
         say_fixed(
             &shared,
             request,

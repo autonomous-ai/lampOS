@@ -198,6 +198,7 @@ impl Worker {
                 diagnostic_start: None,
                 ring_resources: Some(resources),
                 renewal_stall: RenewalStall::default(),
+                last_explicit_stop: 0,
                 #[cfg(test)]
                 on_stop: None,
                 #[cfg(test)]

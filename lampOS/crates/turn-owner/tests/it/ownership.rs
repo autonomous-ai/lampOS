@@ -576,6 +576,25 @@ fn regressing_receipt_time_faults_authority_instead_of_rejuvenating_old_permits(
 }
 
 #[test]
+fn explicit_stop_receipt_is_optional_and_cannot_name_a_future_revision() {
+    let state = ready(1).snapshot(t(2)).unwrap();
+    let plain = serde_json::to_value(state).unwrap();
+    assert!(plain.get("last_explicit_stop").is_none());
+    assert_eq!(serde_json::from_value::<Snapshot>(plain).unwrap(), state);
+    let stop = state.with_last_explicit_stop(state.revision());
+    let encoded = serde_json::to_value(stop).unwrap();
+    assert_eq!(encoded["last_explicit_stop"], state.revision());
+    let mut guard = BoundaryGuard::new(boot(1), t(0));
+    assert!(
+        guard
+            .install(t(2), serde_json::from_value(encoded).unwrap())
+            .is_ok()
+    );
+    let future = state.with_last_explicit_stop(state.revision() + 1);
+    assert_eq!(guard.install(t(2), future), Err(Error::MalformedState));
+}
+
+#[test]
 fn strict_wire_shapes_reject_unknown_states_fields_zero_ids_and_bad_permits() {
     let mut controller = ready(1);
     let owner = answered_input(&mut controller, 1);

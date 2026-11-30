@@ -78,6 +78,8 @@ struct Gate {
     /// (`Control::CheckLink`, `LAMP_OFFLINE_RINGS`, #8632), taken by the
     /// loop for its watch (`link::Watch::ask`).
     link_asked: bool,
+    /// Last explicit Stop delivered to the caller verifier in this worker boot.
+    last_explicit_stop: u64,
     /// The last retired request whose dropped input was journalled
     /// ([`Gate::admits`]): one line per request, not one per audio frame.
     retired_logged: Cell<u64>,
@@ -102,6 +104,7 @@ impl Gate {
             rides_stall: false,
             held_since: None,
             link_asked: false,
+            last_explicit_stop: 0,
             retired_logged: Cell::new(0),
         }
     }
@@ -110,7 +113,21 @@ impl Gate {
     /// earlier request, no owner retires all seen, and an old owner coming
     /// back is a fault. The engine drops the retired requests' work.
     fn install(&mut self, now_us: u64, state: Snapshot, engine: &mut Engine) -> io::Result<()> {
-        match self.guard.install(MonoTime::from_micros(now_us), state) {
+        let seen_revision = self.guard.state().map_or(0, |previous| previous.revision());
+        let installed = self.guard.install(MonoTime::from_micros(now_us), state);
+        // A lapsed microphone lease grants nothing, but its authenticated Stop
+        // can still retire the old caller before the next sound or fresh lease.
+        if matches!(
+            installed,
+            Ok(()) | Err(lamp_turn_owner::Error::ExpiredState)
+        ) && state.last_explicit_stop() > self.last_explicit_stop.max(seen_revision)
+        {
+            self.last_explicit_stop = state.last_explicit_stop();
+            if engine.shared.caller_print_pending.is_some() {
+                engine.shared.explicit_stop();
+            }
+        }
+        match installed {
             Ok(()) => {}
             // Queued while this worker was held up (on lamp-4ace by the
             // kernel re-tuning its SD/MMC hosts, #784; it ended the voice
@@ -5850,9 +5867,7 @@ pub fn serve(
                 heeding.attention.only_hey_lamp(true);
             }
         }
-        let verify_caller = route.only_voice
-            && crate::second_provider::simple_call_on()
-            && on(crate::second_provider::FOLLOW_UP_VOICEPRINT_ENVIRONMENT);
+        let verify_caller = crate::second_provider::follow_up_voiceprint_on(route.only_voice);
         // One simple rule (`LAMP_SIMPLE_CALL=on`, the product owner on 27 Nov
         // 2026: "a simple 'hey lamp' + 20s renewing").
         if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
@@ -25387,7 +25402,7 @@ mod tests {
     use std::sync::Arc;
 
     /// Services that never answer: only authority is under test.
-    struct Silent;
+    pub(super) struct Silent;
     impl Services for Silent {
         fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
             Box::pin(std::future::pending())

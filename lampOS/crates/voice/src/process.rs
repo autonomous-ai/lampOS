@@ -238,6 +238,9 @@ pub struct Worker {
     /// Authority renewals skipped because this worker's control socket was
     /// full (#8204): [`RenewalStall::skipped`].
     pub renewal_stall: RenewalStall,
+    /// The opted-in caller verifier must receive a physical Stop even if
+    /// this control socket skips its first renewal.
+    pub last_explicit_stop: u64,
     /// A test fixture's own end of its child, run once Stop is sent: it closes
     /// the child's input and waits for the exit, so a busy host cannot make a
     /// fixture miss the 300 ms in `shutdown` (#1232).
@@ -390,6 +393,7 @@ impl Worker {
                 diagnostic_start: None,
                 ring_resources: None,
                 renewal_stall: RenewalStall::default(),
+                last_explicit_stop: 0,
                 #[cfg(test)]
                 on_stop: None,
                 #[cfg(test)]
@@ -534,6 +538,7 @@ impl Worker {
                 diagnostic_start: None,
                 ring_resources: None,
                 renewal_stall: RenewalStall::default(),
+                last_explicit_stop: 0,
                 #[cfg(test)]
                 on_stop: None,
                 #[cfg(test)]
@@ -626,6 +631,7 @@ impl Worker {
             diagnostic_start: None,
             ring_resources: None,
             renewal_stall: RenewalStall::default(),
+            last_explicit_stop: 0,
             #[cfg(test)]
             on_stop: None,
             #[cfg(test)]
@@ -1016,6 +1022,7 @@ mod fixture_tests {
                 diagnostic_start: None,
                 ring_resources: None,
                 renewal_stall: RenewalStall::default(),
+                last_explicit_stop: 0,
                 on_stop: None,
                 after_terminate: None,
             };
@@ -1077,6 +1084,7 @@ mod fixture_tests {
             diagnostic_start: None,
             ring_resources: None,
             renewal_stall: RenewalStall::default(),
+            last_explicit_stop: 0,
             on_stop: None,
             after_terminate: None,
         };
@@ -1126,6 +1134,7 @@ mod fixture_tests {
             diagnostic_start: None,
             ring_resources: None,
             renewal_stall: RenewalStall::default(),
+            last_explicit_stop: 0,
             on_stop: None,
             after_terminate: None,
         };
@@ -5991,6 +6000,7 @@ mod tests {
             diagnostic_start: None,
             ring_resources: None,
             renewal_stall: RenewalStall::default(),
+            last_explicit_stop: 0,
             #[cfg(test)]
             on_stop: None,
             #[cfg(test)]

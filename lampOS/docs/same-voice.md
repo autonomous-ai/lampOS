@@ -17,6 +17,8 @@ The optional `LAMP_FOLLOW_UP_VOICEPRINT=on` check runs on the sole second voice 
 
 When the lamp starts an exchange with a spoken reminder or news, anyone at the desk may reply within 20 seconds of its last words. Each audible answer to an admitted reply renews that window. These replies do not create a speaker reference. The next explicit call starts voice matching with its own speaker.
 
+Pressing Stop, or touching the head to stop playback, clears the caller reference and cancels any voiceprint still being computed. A normally finished answer keeps its caller for the follow-up window.
+
 The worker takes the opening “Hey Lamp, …” line, trims quiet edge frames using the pre-roll as the room floor, and keeps both an onset already audible there and interior pauses. The child processes the whole remaining line in segments of up to 3 s. A line of 0.5 to 3 s is scored at its own length. On a longer line, a final segment shorter than 1.5 s overlaps the preceding segment to cover 1.5 s. Each new sample counts once in the weights for the line's mean. The reference sums the opening print and one unit embedding per follow-up verified by its score. The direction of that sum is the direction of their running mean.
 
 | Shorter of the incoming line and the longest verified reference line | Admission |

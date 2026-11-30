@@ -348,6 +348,7 @@ impl Controller {
         Ok(Snapshot {
             boot: self.boot,
             revision: self.revision,
+            last_explicit_stop: None,
             generation: self.generation,
             turn_counter: self.turn_counter,
             issued_at: now,
