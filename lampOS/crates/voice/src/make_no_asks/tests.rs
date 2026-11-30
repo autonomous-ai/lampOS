@@ -758,6 +758,64 @@ fn an_agent_task_put_back_keeps_its_tasks_yes_again() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// #8079, C2 of #8706's re-row on lamp-c0a4 at 1ada968a25 (30 Nov 20:03):
+/// a watch on the lamp's clock put on at once, its task's yes kept, was
+/// told as one short line with a clause of what it will do, and the
+/// conversation's model said "Made bitcoin price watch. I'll keep an eye on
+/// it for you.", its "Every 90 minutes" dropped. With no read-back before
+/// it goes on, that line is where the person hears when it runs, so it is
+/// said word for word as a read-back is (`skill_write_yes::say_whole`). A
+/// watch whose task wasn't kept (its line says nothing of when) and any
+/// other skill on are told as before.
+#[test]
+fn a_watchs_line_on_at_once_is_said_word_for_word() {
+    let watch = Made {
+        name: "bitcoin-watch".to_owned(),
+        version: "1.0.0".to_owned(),
+        sha256: "ab".repeat(32),
+        description: "It hands one task to the lamp's agent.".to_owned(),
+        uses: made_skill::Uses {
+            code: true,
+            agent_task: true,
+            grants: vec!["net".to_owned()],
+            every: Some("90 minutes".to_owned()),
+            ..Default::default()
+        },
+        package: PathBuf::new(),
+    };
+    let line = "Made bitcoin watch. Every 90 minutes, it hands one task to the lamp's agent. Say \
+                'remove it' to undo.";
+    let said = made_told(&watch, &Ok(true), line, None);
+    assert_eq!(
+        said["next"],
+        format!(
+            "{}{} Ask nothing and add no question.",
+            made_skill::ALREADY_DONE,
+            crate::skill_write_yes::say_whole(line)
+        ),
+        "{said}"
+    );
+    // Its task not kept: its line says nothing of when, told as before.
+    let nowhere = format!(
+        "Made bitcoin watch.{} Say 'remove it' to undo.",
+        made_skill::CODE_RUNS_NOWHERE_YET
+    );
+    let said = made_told(&watch, &Ok(false), &nowhere, None);
+    assert_eq!(
+        said["next"],
+        told(&nowhere, Some(&watch.description)),
+        "{said}"
+    );
+    // Any other skill on: one short line, as before.
+    let plain = Made {
+        uses: made_skill::Uses::default(),
+        ..watch.clone()
+    };
+    let line = "Made bitcoin watch. Say 'remove it' to undo.";
+    let said = made_told(&plain, &Ok(true), line, None);
+    assert_eq!(said["next"], told(line, Some(&plain.description)), "{said}");
+}
+
 /// Fix 1 of #7828's DEFAULT-ON (lamp-9adf, 19 Nov, on the second route:
 /// "Do you want me to make it again?", "Did you mean the flip-a-coin
 /// skill? Say the word and I'll remove it.", "Which one…?" to "remove

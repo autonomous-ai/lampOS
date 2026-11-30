@@ -17503,6 +17503,238 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// DeepSeek's draft for [`BTC_RIGHT_AWAY`] in C3 of #8706's re-row on
+    /// lamp-c0a4 at 1ada968a25 (30 Nov 20:03, Hermes the agent), in the
+    /// shape its journal gave: a trigger on the lamp's clock, a script that
+    /// says its `internet:` line ([`SAYS_ITS_INTERNET_LINE`]) and a grant
+    /// the lamp doesn't know.
+    fn c3_draft() -> String {
+        format!(
+            "```skill.toml\nkind = \"installable\"\nversion = \"1.0.0\"\n\
+             grants = [\"internet\"]\n\n[permissions]\ntopics = [\"clock/local\"]\n\n\
+             [trigger]\ntopic = \"clock/local\"\nfield = \"known\"\nequals = true\n\
+             cooldown = \"90m\"\n\n[[do]]\ntask = {{ task = \"Check the Bitcoin price\", run = \
+             \"scripts/main.py\" }}\n```\n\n```SKILL.md\n---\nname: bitcoin-alert\n\
+             description: Tells me when Bitcoin goes under ninety thousand dollars.\n---\n\n\
+             # Bitcoin alert\n```\n\n```scripts/main.py\n{SAYS_ITS_INTERNET_LINE}\n```\n"
+        )
+    }
+
+    /// The middle form's answer in C3: only asked for, granted `net` and
+    /// `speak`, with a line `asks:` and no block.
+    const ASKED_ONLY_ANSWER: &str = "name: bitcoin-check\ngrants: net, speak\nasks: bitcoin check";
+
+    /// What the middle form's call holds: its system prompt's first words.
+    const MIDDLE_FORM: &str = "You choose, for a lamp, when a skill runs and what it needs";
+
+    /// The middle form's calls among `sent`.
+    fn middle_forms(sent: &[String]) -> Vec<&String> {
+        sent.iter()
+            .filter(|body| body.contains(MIDDLE_FORM))
+            .collect()
+    }
+
+    /// C3 of #8706's re-row on lamp-c0a4 at 1ada968a25 (30 Nov 20:03,
+    /// Hermes the agent): DeepSeek's draft for [`BTC_RIGHT_AWAY`] was a
+    /// watch on the web ([`c3_draft`]), held as its `internet:` line, and
+    /// the middle form, given the request alone, answered it only asked
+    /// for ([`ASKED_ONLY_ANSWER`]): kept so, the person's watch never
+    /// watched. Now the middle form is told the request runs on its own on
+    /// the lamp's clock, and its answer only asked for is refused once and
+    /// asked again with why. Its second answer, on the clock, is kept:
+    /// `clock/local` every 90 minutes, granted `net`, told once while it
+    /// holds when that answer has the line `tell:` (a report every while
+    /// when it has none). Two middle-form calls, nothing handed to the
+    /// agent.
+    #[test]
+    fn a_held_web_watch_answered_only_asked_for_is_asked_again_and_kept_on_the_clock() {
+        lamp_c0a4_here(Some(true));
+        assert_eq!(
+            web_watch(&c3_draft()).as_deref(),
+            Some("a trigger on clock/local, a script that says its internet: line, grants another"),
+            "C3's journaled shape"
+        );
+        let report = the_watch_answer().replace("tell: once_while_holding\n", "");
+        for (at, second) in [the_watch_answer(), report].into_iter().enumerate() {
+            let told_once = second.contains("tell:");
+            let (root, keeping, copy) = keeping_copied(&format!("held-watch-asked-again-{at}"));
+            let tasks = hermes_answering(None);
+            let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+            let (url, served) = service_sent(vec![
+                (200, c3_draft()),
+                (200, ASKED_ONLY_ANSWER.to_owned()),
+                (200, second),
+            ]);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            // Before the fix the first answer was kept, only asked for.
+            assert_eq!(
+                told["made"], "bitcoin-watch",
+                "{at}: never bitcoin-check: {told}"
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{at}: {told}");
+            assert!(
+                sent[0].contains("the lamp's agent looks it up each time"),
+                "{at}: DeepSeek's make call: {}",
+                sent[0]
+            );
+            let middle = middle_forms(&sent);
+            assert_eq!(
+                middle.len(),
+                2,
+                "{at}: the middle form asked twice: {sent:?}"
+            );
+            assert!(
+                middle[0].contains("runs on its own on the lamp's clock")
+                    && !middle[0].contains("The lamp refused your last answer"),
+                "{at}: its first call, told the request runs on its own: {}",
+                middle[0]
+            );
+            assert!(
+                middle[1].contains(
+                    "The lamp refused your last answer: it runs only when the person asks for it"
+                ) && middle[1].contains("runs on its own on the lamp's clock"),
+                "{at}: asked again, with why: {}",
+                middle[1]
+            );
+            let words = crate::make_no_cannot::task_words(BTC_RIGHT_AWAY);
+            let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+            assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+            assert_eq!(table["trigger"]["cooldown"].as_str(), Some("90m"));
+            assert_eq!(
+                table["do"][0]["task"]
+                    .get("tell")
+                    .and_then(toml::Value::as_str),
+                told_once.then_some(crate::make_no_cannot::TELL_ONCE),
+                "{at}: {table:?}"
+            );
+            let grants: Vec<&str> = table["grants"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(toml::Value::as_str)
+                .collect();
+            assert_eq!(grants, ["net"], "{at}: {table:?}");
+            assert!(
+                told.to_string().contains("Every 90 minutes"),
+                "{at}: said back: {told}"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        lamp_c0a4_here(None);
+    }
+
+    /// The same C3 make, its middle form answering only asked for again
+    /// when asked the second time: kept only asked for, as before, an agent
+    /// skill granted `net` and `speak` said back as one that runs only when
+    /// the person asks for it (and journaled so). The middle form is asked
+    /// twice, never a third time.
+    #[test]
+    fn a_held_web_watch_answered_only_asked_for_twice_is_kept_only_asked_for() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping) = keeping("held-watch-asked-twice");
+        let helper = manage_helper(&keeping.manage);
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![
+            (200, c3_draft()),
+            (200, ASKED_ONLY_ANSWER.to_owned()),
+            (200, ASKED_ONLY_ANSWER.to_owned()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        assert_eq!(told["made"], "bitcoin-check", "{told}");
+        // Before the fix the middle form was asked once: no third call came.
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        let middle = middle_forms(&sent);
+        assert_eq!(middle.len(), 2, "the middle form asked twice: {sent:?}");
+        assert!(
+            middle[1].contains(
+                "The lamp refused your last answer: it runs only when the person asks for it"
+            ),
+            "asked again, with why: {}",
+            middle[1]
+        );
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        let next = told["next"].as_str().unwrap();
+        assert!(
+            next.contains("only when you ask for it, it hands one task to the lamp's agent"),
+            "said as only asked for: {next}"
+        );
+        assert!(!next.contains("Every 90 minutes"), "{next}");
+        let entries = made_skill::entries(&keeping.directory);
+        let [entry] = entries.as_slice() else {
+            panic!("{entries:?}")
+        };
+        assert_eq!(entry["agent"], true, "{entry}");
+        assert_eq!(entry["grants"], json!(["net", "speak"]), "{entry}");
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The guard beside them: DeepSeek's own `internet:` line, no watch
+    /// held, reaches the middle form told nothing more, and its answer only
+    /// asked for is kept at once, as before: one middle-form call, never
+    /// asked again.
+    #[test]
+    fn a_plain_internet_line_answered_only_asked_for_is_kept_with_no_second_ask() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping) = keeping("plain-internet-asked-once");
+        let helper = manage_helper(&keeping.manage);
+        let tasks = hermes_answering(None);
+        let agent = one_path_agent(&tasks, crate::make_skill_agent::MAKE_WITHIN);
+        let (url, served) = service_sent(vec![
+            (200, "internet: the Bitcoin price".to_owned()),
+            (200, ASKED_ONLY_ANSWER.to_owned()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        let middle = middle_forms(&sent);
+        assert_eq!(middle.len(), 1, "the middle form asked once: {sent:?}");
+        assert!(
+            !middle[0].contains("runs on its own on the lamp's clock"),
+            "told nothing more: {}",
+            middle[0]
+        );
+        assert_eq!(told["made"], "bitcoin-check", "{told}");
+        assert!(helper.join().unwrap()["install_made"].is_string());
+        let entries = made_skill::entries(&keeping.directory);
+        let [entry] = entries.as_slice() else {
+            panic!("{entries:?}")
+        };
+        assert_eq!(entry["agent"], true, "{entry}");
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A web skill the person's own words start ("bitcoin check"), granted
     /// `net` and `speak`, its script [`URLLIB_SAYS`]: no `[trigger]`,
     /// `[ask]` or topics (#8079).
@@ -17791,6 +18023,18 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert!(line.contains("Every 90 minutes"), "{next}");
         let said = take_said_line().unwrap_or_default();
         assert!(said.contains("Every 90 minutes"), "{said}");
+        // Said word for word, as a read-back is, never cut to one short line
+        // (C2 of #8706's re-row on lamp-c0a4 at 1ada968a25, 30 Nov 20:03:
+        // "Made bitcoin price watch. I'll keep an eye on it for you.").
+        assert_eq!(
+            next,
+            format!(
+                "{}{} Ask nothing and add no question.",
+                made_skill::ALREADY_DONE,
+                crate::skill_write_yes::say_whole(&said)
+            ),
+            "{told}"
+        );
         // On at once, its yes kept: never told it runs only once they agree.
         assert!(
             !told
