@@ -1087,7 +1087,7 @@ pub(crate) fn talk_asked(text: &str, paused: bool) -> Option<Talk> {
     if exact(&START_OVER)
         || matches!(
             text.as_str(),
-            "can we start over" | "redo setup" | "redo the whole setup"
+            "can we start over" | "redo setup" | "redo the setup" | "redo the whole setup"
         )
     {
         Some(Talk::StartOver)

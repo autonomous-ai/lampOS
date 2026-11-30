@@ -114,9 +114,11 @@ playback timestamps where available, and these checkpoints:
    notification must also match the original walk generation, retained face
    receipt and stable identity; an unbound or delayed notification cannot reset
    a different walk. Forget also erases an imported identity's active sidecar
-   templates, spares, receipts and reservation, leaving an ID-only tombstone
-   against re-import. The canonical v1 file and retained backups are separate
-   copies; the product operation does not erase them.
+   templates, spares, receipts and reservation. Imported erasure leaves only an
+   aggregate count bound to the original source hash, with no erased ID. Restart
+   does not re-import missing rows; new identities cannot reuse any original
+   source ID. The canonical v1 file and retained backups are separate copies;
+   complete the approved erasure procedure below for those copies as well.
 
 Recognition against the complete v2 gallery uses SFace score at least **0.395**,
 including imported identities, per First's [29 November setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663).
@@ -182,15 +184,23 @@ or speaking-face gate is asserted by this build.
 
 Keep every trial artifact locally, with a README and SHA256 manifest. Preserve
 failed and interrupted runs and the original gallery/sidecar/checkpoint state.
-An explicit participant request to forget is an exception to retention, under
-First's [30 November ruling](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7265880861),
-which the product owner must confirm before the next participant run. The lamp
-holder stops the trial and uses the product's durable forget flow for active v2
-state, then removes that person's templates and identifying records from every
-retained trial copy, including baseline, interrupted-copy and posttrial state.
-Check the canonical v1 copy separately: v2 never writes or erases it. Its ID-only
-suppression tombstone and source provenance are not a claim of erasure of v1 or
-backups. A change to the pinned v1 source requires a newly reviewed baseline.
+An explicit participant request to forget is an exception to retention. The
+product owner [confirmed the erasure policy on 30 November](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462).
+The lamp holder stops the trial and uses the product's durable forget flow for
+active v2 state, then removes that person's templates and identifying records
+from the canonical v1 file and every retained trial copy, including baseline,
+interrupted-copy and posttrial state. Check active state and retained copies
+for names, IDs, receipts, logs and additive metadata as well as descriptors.
+The product operation preserves opaque root additive metadata and never writes
+or erases the canonical v1 file or searches external copies.
+
+The corrected sidecar retains only an aggregate forgotten-import count and
+the original source hash. It refuses a count/surviving-row mismatch, reused
+original-source ID or changed source; it never repopulates erased rows.
+Old per-person tombstone sidecars are refused without automatic migration;
+remove their identifying records through this same reviewed erasure procedure.
+Older readers refuse the corrected nonzero count field. A change to the pinned
+v1 source requires a newly reviewed baseline before the sidecar can run again.
 
 Retain only aggregate results and a non-identifying erasure record: when, which
 copies and the operator role, with no identity or template. Never restore an

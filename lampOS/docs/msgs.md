@@ -824,10 +824,19 @@ generation and expected face receipt. The runner compares the erased person's
 Unbound legacy forget packets cannot reset the required-face walk.
 For an imported identity, `forgotten` acknowledges erasure of its sidecar data,
 including descriptors, metadata, receipts, reservation and scoped crash copies.
-A bounded ID-only tombstone prevents restart re-import and is checked against
-the pinned canonical source. The v1 file, source hash and external backups remain
-unchanged; legacy rollback ignores this sidecar erasure. An older strict
-sidecar reader refuses the nonempty tombstone field.
+Imported erasure retains an aggregate count (at most 20) bound to the original
+source hash, with no per-person suppression ID. The count must match the missing
+imported rows; survivors must match the pinned source, and no new identity or
+reservation may reuse any original-source ID. Older strict readers refuse the
+nonzero count field; corrected readers refuse old per-person tombstone files
+without automatic migration.
+The v1 file, source hash, opaque root additive metadata and external backups
+remain unchanged by this product operation. Under the
+[owner-confirmed trial policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+the operator must inspect active state, additive metadata and every retained
+copy and erase the participant's identifying records and templates. Keep only
+aggregates and a non-identifying erasure record. Source changes require a
+reviewed replacement baseline; restoring pre-erasure state is prohibited.
 
 `released` echoes the exact `binding` and `receipt`. Only a retained completed
 receipt at the current authority can produce it. Exact replay is idempotent;
