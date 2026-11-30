@@ -147,7 +147,7 @@ async function startHarness(data, options = {}) {
 }
 
 const at = '2025-01-02T12:00:00Z';
-const {record,envelope}=require('./fixtures/scorecard.js');
+const {record,diagnostic,envelope}=require('./fixtures/scorecard.js');
 function fixture(records=[]) {
   return {schema:'lamp-health-dashboard/1',generatedAt:at,lamps:[{id:'synthetic-lamp',sample:false,pinned:true,timezone:'UTC',build:{version:'test-build',feed:'unknown'},metrics:{}}],measurements:envelope(records)};
 }
@@ -198,6 +198,44 @@ test('fleet and lamp use the same rows while incomplete coverage is explicit',as
   await harness.change('okr-scope','synthetic-other');
   assert.ok(!harness.html().includes('<strong>100%</strong>'));
   assert.ok(!harness.html().includes('At target'));
+});
+test('recorded replay stays dated beside newer diagnostics in fleet, lamp and detail views',async()=>{
+  const replay=record('hey_lamp',{id:'replay',method:'offline_replay_10w_bar0.9_v1',passed:203,
+    measuredAt:'2026-11-28T12:00:00.000Z',windowStart:'2026-11-28T00:00:00.000Z',windowEnd:'2026-11-28T12:00:00.000Z'});
+  const journal=record('hey_lamp',{method:'offline_detector',complete:false,passed:0,opportunities:0,
+    source:{kind:'nightly_export',sha256:'b'.repeat(64),reference:null}});
+  const harness=await startHarness(fixture([replay,journal]));
+  for(const scope of ['','synthetic-lamp']) {
+    await harness.change('okr-scope',scope);
+    const html=harness.html();
+    for(const text of ['<strong>67.7%</strong>','Recorded audio replay','Latest diagnostic','Diagnostic only',
+      'datetime="2026-11-28T12:00:00.000Z"','datetime="2026-11-29T12:00:00.000Z"','Offline detector evaluation','Observed window'])assert.ok(html.includes(text),text);
+    assert.ok(!html.includes('<strong>0%</strong>'));
+  }
+  await harness.click({'data-experience-detail':'hey_lamp'});
+  const detail=harness.elements.get('metric-detail').innerHTML;
+  for(const text of ['Headline measured:','Latest diagnostic','Diagnostic · not headline','67.7%','offline_detector'])assert.ok(detail.includes(text),text);
+});
+test('journal diagnostics show plain counts and only verified rates, never headline percentages',async()=>{
+  const harness=await startHarness(fixture([diagnostic(),diagnostic('journal_listening_without_answer_v1',
+    {durationSeconds:null,exposureVerified:false}),diagnostic('journal_face_sightings_v1')]));
+  const html=harness.html();
+  for(const text of ['6 wakes / h','4 answered turns / h','2 held-back turns / h','Listening shown without an answer',
+    'Rate unavailable','5 known sightings','3 unknown sightings','not unique people or recognition accuracy'])assert.ok(html.includes(text),text);
+  assert.ok(!html.includes('At target'));assert.ok(!html.includes('<strong>0%</strong>'));
+  assert.equal((html.match(/data-experience-row=/g)||[]).length,8);
+  await harness.click({'data-experience-detail':'answers_right'});
+  const detail=harness.elements.get('metric-detail').innerHTML;
+  assert.ok(detail.includes('observed duration unknown'));assert.ok(detail.includes('Diagnostic · not headline'));
+});
+test('diagnostic ties are explicit and candidates cannot replace their latest current context',async()=>{
+  const current=diagnostic(),conflict={...current,id:'conflict',wakes:0};
+  const harness=await startHarness(fixture([current,conflict,diagnostic(undefined,{id:'candidate',channel:'candidate',wakes:999})]));
+  assert.ok(harness.html().includes('Conflicting diagnostics at this time'));
+  assert.ok(harness.html().includes('Conflicting records; inspect measurement history.'));
+  assert.ok(!harness.html().includes('999 wakes'));assert.ok(!harness.html().includes('6 wakes / h'));
+  await harness.click({'data-experience-detail':'quiet'});
+  assert.ok(harness.elements.get('metric-detail').innerHTML.includes('Candidate · not current'));
 });
 test('source details retain candidates, private-data exclusions and all supporting contracts',async()=>{
   const harness=await startHarness(fixture([record('hey_lamp',{passed:203}),record('hey_lamp',{id:'candidate',channel:'candidate',passed:265})]));

@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const E=require('./experience.js');
-const {record,envelope,NOW}=require('./fixtures/scorecard.js');
+const {record,diagnostic,envelope,NOW}=require('./fixtures/scorecard.js');
 const DAY=86400000;
 const iso=at=>new Date(at).toISOString();
 const valid=records=>E.validate(envelope(records),['synthetic-lamp','synthetic-other']);
@@ -33,14 +33,99 @@ test('staleness uses measurement time and the actual review clock',()=>{
   assert.equal(row([record('hey_lamp',{measuredAt:iso(NOW+1)})]).reason,'future');
   assert.equal(row([record('hey_lamp',{clockTrusted:false})]).reason,'clock');
 });
-test('latest incomplete run shadows old success; candidates cannot replace current',()=>{
+test('latest qualified evidence survives incomplete runs; candidates cannot replace current',()=>{
   const prior=record('hey_lamp',{id:'prior',measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY)});
-  assert.equal(row([prior,record('hey_lamp',{complete:false})]).value,null);
+  const result=row([prior,record('hey_lamp',{complete:false})]);
+  assert.equal(result.value,100);assert.equal(result.measuredAt,prior.measuredAt);
+  assert.equal(result.diagnostics[0].records[0].complete,false);
   const candidate=record('hey_lamp',{channel:'candidate',passed:300});
   assert.equal(row([record('hey_lamp',{id:'installed',passed:200}),candidate]).value,200/3);
   assert.equal(row([candidate]).value,null);
   assert.equal(row([candidate]).history.length,1);
   assert.equal(row([record(),record('hey_lamp',{id:'also-latest',passed:203})]).reason,'ambiguous');
+});
+test('synthetic lamp-dbda replay stays 67.7 percent beside a newer journal diagnostic',()=>{
+  const replay=record('hey_lamp',{id:'synthetic-dbda-replay',lampId:'lamp-dbda',sample:true,passed:203,
+    method:'offline_replay_10w_bar0.9_v1',measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY)});
+  const journal=record('hey_lamp',{id:'synthetic-dbda-diagnostic',lampId:'lamp-dbda',sample:true,method:'offline_detector',
+    source:{kind:'nightly_export',sha256:'b'.repeat(64),reference:null},passed:0,opportunities:0,complete:false});
+  const result=E.evaluate(E.validate(envelope([replay,journal]),['lamp-dbda']),{lampIds:['lamp-dbda'],now:NOW,includeSamples:true})[0];
+  assert.equal(result.value.toFixed(1),'67.7');assert.equal(result.replay,true);
+  assert.equal(result.measuredAt,replay.measuredAt);assert.equal(result.status,'below_target');
+  assert.equal(result.diagnostics[0].records[0].id,journal.id);
+});
+test('incomplete, undated, untrusted, future and wrong-boundary evidence never refresh a headline',()=>{
+  const old=record('hey_lamp',{id:'qualified',measuredAt:iso(NOW-8*DAY),windowStart:iso(NOW-9*DAY),windowEnd:iso(NOW-8*DAY)});
+  for(const patch of [{complete:false},{passed:299,unknown:1},{measuredAt:null,clockTrusted:false},
+    {clockTrusted:false},{measuredAt:iso(NOW+DAY)},{method:'offline_detector'}]) {
+    const result=row([old,record('hey_lamp',patch)]);
+    assert.equal(result.value,100);assert.equal(result.measuredAt,old.measuredAt);
+    assert.equal(result.status,'stale');assert.equal(result.diagnostics.length,1);
+    assert.equal(result.previous.length,0);
+  }
+  const diagnosticOnly=row([record('hey_lamp',{complete:false})]);
+  assert.equal(diagnosticOnly.value,null);assert.equal(diagnosticOnly.measuredAt,null);
+  assert.equal(diagnosticOnly.reportingLamps,0);assert.equal(diagnosticOnly.reason,'incomplete');
+});
+test('qualified means eligible, so a new zero replaces a passing headline and trends down',()=>{
+  const old=record('hey_lamp',{id:'passing',measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY)});
+  const result=row([old,record('hey_lamp',{passed:0})]);
+  assert.equal(result.value,0);assert.equal(result.status,'below_target');assert.equal(result.delta,-100);
+  assert.equal(result.measuredAt,iso(NOW));assert.equal(result.diagnostics.length,0);
+});
+test('qualified ties remain ambiguous and diagnostic ties never choose a winner',()=>{
+  const old=record('hey_lamp',{id:'older',measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY)});
+  assert.equal(row([old,record(),record('hey_lamp',{id:'conflict',passed:0})]).reason,'ambiguous');
+  const diagnostic=record('hey_lamp',{id:'diagnostic-a',complete:false});
+  const result=row([record(),diagnostic,{...diagnostic,id:'diagnostic-b',passed:0}]);
+  assert.equal(result.value,100);assert.equal(result.diagnostics[0].ambiguous,true);
+  assert.equal(result.diagnostics[0].records.length,2);
+  assert.equal(row([record(),diagnostic,{...diagnostic,id:'duplicate'}]).diagnostics[0].records.length,1);
+  assert.equal(row([diagnostic,{...diagnostic,id:'conflict',passed:0}]).reason,'ambiguous');
+});
+test('diagnostics preserve comparable trends, qualified fleet coverage and sample/candidate exclusions',()=>{
+  const scope={lampIds:['synthetic-lamp','synthetic-other']};
+  const old=record('hey_lamp',{id:'prior',passed:270,measuredAt:iso(NOW-2*DAY),windowStart:iso(NOW-3*DAY),windowEnd:iso(NOW-2*DAY)});
+  const current=record('hey_lamp',{id:'qualified',passed:285,measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY)});
+  const diagnostic=record('hey_lamp',{id:'diagnostic',complete:false});
+  const other={...current,lampId:'synthetic-other'};
+  const result=row([old,current,diagnostic,{...old,lampId:'synthetic-other'},other,{...diagnostic,lampId:'synthetic-other'}],'hey_lamp',scope);
+  assert.equal(result.value,95);assert.equal(result.delta,5);assert.equal(result.reportingLamps,2);
+  assert.equal(result.diagnostics.length,2);
+  const partial=row([current,{...diagnostic,lampId:'synthetic-other'}],'hey_lamp',scope);
+  assert.equal(partial.value,95);assert.equal(partial.reportingLamps,1);assert.equal(partial.status,'partial');
+  assert.equal(row([current,{...diagnostic,channel:'candidate'}]).diagnostics.length,0);
+  assert.equal(row([current,{...diagnostic,sample:true}]).diagnostics.length,0);
+  const middle={...diagnostic,measuredAt:iso(NOW-DAY/2),windowStart:null,windowEnd:null};
+  assert.equal(row([old,current,middle]).delta,5);
+});
+test('three journal methods retain bounded counts but can never qualify any headline',()=>{
+  for(const method of ['journal_turn_activity_v1','journal_listening_without_answer_v1','journal_face_sightings_v1']) {
+    const value=diagnostic(method),result=row([value],value.metric);
+    assert.equal(result.value,null);assert.equal(result.reason,'method');assert.equal(result.reportingLamps,0);
+    assert.equal(result.diagnostics.length,1);
+    assert.throws(()=>valid([{...value,source:{...value.source,kind:'wake_test'}}]),/source kind/);
+    assert.throws(()=>valid([{...value,metric:'hey_lamp'}]));
+    assert.throws(()=>valid([{...value,passed:1}]),/not applicable/);
+  }
+  const activity=E.diagnosticInfo(valid([diagnostic()]).records[0],NOW);
+  assert.deepEqual(activity.rates,{wakes:6,answeredTurns:4,heldBackTurns:2});
+  const listening=E.diagnosticInfo(valid([diagnostic('journal_listening_without_answer_v1')]).records[0],NOW);
+  assert.deepEqual(listening.rates,{listeningWithoutAnswer:2});
+  assert.equal(E.diagnosticInfo(valid([diagnostic('journal_face_sightings_v1')]).records[0],NOW).rates,null);
+});
+test('null or unverified exposure and incomplete or untrusted records cannot create diagnostic rates',()=>{
+  for(const method of ['journal_turn_activity_v1','journal_listening_without_answer_v1'])for(const patch of [
+    {durationSeconds:null,exposureVerified:false},{exposureVerified:false},{durationSeconds:0},
+    {clockTrusted:false},{measuredAt:null,clockTrusted:false},{measuredAt:iso(NOW+1)},
+    {complete:false},{unknown:1},{windowStart:null,windowEnd:null,exposureVerified:false}
+  ])assert.equal(E.diagnosticInfo(valid([diagnostic(method,patch)]).records[0],NOW).rates,null);
+  for(const patch of [{durationSeconds:null},{windowStart:null,windowEnd:null},{exposureVerified:'yes'},
+    {durationSeconds:-1},{durationSeconds:Infinity},{durationSeconds:43201}])assert.throws(()=>valid([diagnostic(undefined,patch)]));
+  assert.throws(()=>valid([diagnostic('journal_listening_without_answer_v1',{listeningWithoutAnswer:7})]),/conserve/);
+  assert.throws(()=>valid([diagnostic('journal_listening_without_answer_v1',{listeningWithoutAnswer:6,unknown:1})]),/conserve/);
+  const tiny=E.diagnosticInfo(valid([diagnostic(undefined,{durationSeconds:Number.MIN_VALUE})]).records[0],NOW);
+  assert.equal(tiny.rates,null);assert.equal(tiny.rateReason,'rate');
 });
 test('unknowns, zero denominators and wrong boundaries cannot meet targets',()=>{
   for(const patch of [{passed:290,unknown:10},{complete:false},{opportunities:0,passed:0},{opportunities:299,passed:299}])assert.equal(row([record('hey_lamp',patch)]).value,null);

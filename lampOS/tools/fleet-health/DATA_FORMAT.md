@@ -12,6 +12,14 @@ At most 8,000 records are accepted. Every field below is required unless describ
 as metric-specific; unsupported fields, malformed timestamps, unsafe numbers,
 extra array properties, accessors and conflicting repeated IDs are refused.
 This is a local interchange contract, not a claim that the backend implements it.
+[contract.json](contract.json) is the machine-readable `lamp-scorecard-contract/1`
+snapshot of the vocabulary used by `experience.js`. It lists shared fields, field
+types, enums, method/metric/source compatibility, qualification boundaries and
+limits. `node test_contract.js` checks exact equivalence and probes the actual
+validator. Backend can pin this file at the reviewed commit. Its separate
+per-upload limit of 32 records / 256 KiB is **not** this UI's limit: local imports
+still accept up to 8,000 measurement records and 24 MiB per input/output file.
+The contract file describes records, not upload transport or cloud support.
 
 | Common field | Meaning |
 |---|---|
@@ -50,6 +58,10 @@ characters. Hashing a private file does not authorize publishing its contents.
 | `setup` | `verified_setup_5m` | `setup_export` | `passed`, `opportunities`, `unknown`; optional `attemptHashes` for sealed receipts |
 | `ghosts` | `labelled_empty_room_episodes_v1` | `nightly_export` | `events`, `durationSeconds`, `unknown`; optional `exposureWindows` |
 | `ships` | `stable_promotion` | `promotion_workflow` | `events`, `day`, `timezone`, `workingDay` |
+
+These are the existing metric field shapes. The three diagnostic methods below
+use their own closed field sets instead, without ratio fields, `ageBand`, or
+`events`. All common fields remain required.
 
 Counts are integers from 0 through 1,000,000,000. Ratio counts must satisfy
 `passed + unknown <= opportunities`; failures are the remaining opportunities.
@@ -96,18 +108,102 @@ row**: `endpoint_decision_to_speaker_write`, `played_clip_end_to_speaker_write`,
 `offline_eval` is an accepted source kind for such evidence. Do not relabel a
 software or offline boundary to force a headline to pass.
 
-Candidate records never enter current selection. For each lamp, the newest dated
-current record is selected even when incomplete. Conflicting latest-time ties
-are unqualified, rather than resolved by ID ordering. Trend comparison uses the
-nearest distinct prior timestamp and refuses conflicting facts at that time; it
-does not fall back to an older result. Identical duplicates are one observation.
-Undated evidence is retained
-but cannot supersede dated history. Fleet aggregation requires compatible cohorts
+Candidate records never enter current selection. For each lamp, the headline
+keeps the newest **qualified** current measurement and its original date. Qualified
+means eligible evidence, not a passing target: a valid new 0% replaces an old
+passing result. Newer diagnostics, incomplete runs, unknown outcomes, untrusted,
+undated or future records cannot erase or refresh that headline. With no qualified
+record, the headline is **Not measured**, even when diagnostic counts are present.
+
+The newest non-qualifying current diagnostic per lamp is shown separately with
+its time, observation window and measurement boundary. Undated diagnostics stay
+in history and cannot supersede dated diagnostics. Candidates stay in history;
+samples remain excluded unless explicitly included. Conflicting qualified records
+at the chosen timestamp block that headline; an older favorable value is not
+substituted. Diagnostic ties are shown as conflicting, without choosing a value.
+Identical facts with different IDs at one timestamp are one observation; repeated
+IDs with different facts reject the import. A diagnostic at the same time as a
+qualified measurement does not conflict with that separate headline selection.
+
+Trends use the nearest distinct **qualified** prior timestamp and refuse
+conflicting facts at that time; diagnostics are not comparison points. A previous
+promotion is assessed on its own source day. Fleet coverage counts lamps with
+unambiguous qualified current evidence, so a lamp with diagnostics alone cannot
+fill a coverage gap. Fleet aggregation requires compatible cohorts
 and known windows. Null endpoints never establish a shared period, although
 per-lamp count results remain usable. Known endpoints compare by instant, so
 `Z`, `.0Z`, `.00Z` and `.000Z` spellings of the same second are equivalent.
 Trends compare the same lamp population and method, and cannot
 average per-lamp medians. There is no single composite quality percentage.
+
+## Journal activity diagnostics
+
+All three new versioned methods require `source.kind: nightly_export`. They are
+strictly diagnostic, even with `complete:true`, trusted time, zero events, or a
+verified duration. They cannot establish wake accuracy, answer correctness,
+recognition accuracy, fleet targets or headline trends. Counts are bounded by the
+same 0–1,000,000,000 integer limit. Unknown fields, arbitrary text, words, audio,
+images, names, face IDs and embeddings are refused.
+
+| Method | Outcome beside which it appears | Required method fields |
+|---|---|---|
+| `journal_turn_activity_v1` | Quiet when not called (`quiet`) | `wakes`, `answeredTurns`, `heldBackTurns`, `unknown`, `durationSeconds`, `exposureVerified` |
+| `journal_listening_without_answer_v1` | Answers right (`answers_right`) | `listeningShown`, `listeningWithoutAnswer`, `unknown`, `durationSeconds`, `exposureVerified` |
+| `journal_face_sightings_v1` | Knows you (`knows_you`) | `knownSightings`, `unknownSightings` |
+
+- **Wakes and turn activity:** `wakes` counts distinct recorded wake-trigger
+  episodes. `answeredTurns` counts turn episodes with an explicit software
+  answer-completion outcome; `heldBackTurns` counts episodes explicitly held back
+  without an answer. Answered and held-back outcomes are disjoint per turn;
+  `unknown` counts unresolved or unclassified turn episodes. Wake triggers and
+  turn outcomes have different denominators (for example, follow-ups), so their
+  counts are not forced to add up. These are activity proxies: software answer
+  completion does not establish sound at the speaker, correctness, intended
+  calls or false wakes.
+- **Listening shown without an answer (#8875):** `listeningShown` counts episodes
+  starting with a transition into the displayed Listening state within the
+  observed window; repeated redraws are not new episodes. `listeningWithoutAnswer`
+  counts the subset with a known closure and no software answer before closure.
+  `unknown` counts episodes whose closure or answer outcome cannot be established,
+  including still-open episodes at the window end. Require
+  `listeningWithoutAnswer + unknown <= listeningShown`; the remainder had a
+  software answer. Silence, missing logs and unknown outcomes cannot be inferred
+  as no-answer closures. This is a display-to-software-outcome count, not a
+  correctness or acoustic measurement.
+- **Known and unknown face sightings:** `knownSightings` counts processed sightings
+  classified as known, and `unknownSightings` counts those classified as unknown.
+  These are observation counts, not unique people; repeated actual sightings can
+  count again, duplicate copies of the same source event cannot. No identity or
+  correctness claim is made. `unknownSightings` is a classification category, not
+  a missing-data count, and no percentage or rate is calculated.
+
+For the two activity methods, `durationSeconds` is the verified accumulated
+observation time within the outer window, 0–2,678,400 seconds or null when unknown.
+The outer endpoints alone do not establish coverage. `exposureVerified` is an
+explicit boolean producer attestation of continuous counter observation during
+those accumulated seconds. True requires known window endpoints and a nonnull
+duration no greater than the outer span; it does not certify the attestation.
+Partial coverage may have a shorter duration than the outer span. Producers must
+count only events in the observed periods and bind their fixed rules in `cohort`.
+
+Rates use `count * 3600 / durationSeconds`, independently for wakes, answered
+turns, held-back turns, and Listening-without-answer episodes. They appear only
+when exposure is verified and positive, time is trusted and not future, the run
+is complete, and `unknown` is zero. Null, zero or unverified exposure, clock
+uncertainty and incomplete observation retain counts with **Rate unavailable**.
+Diagnostic rates are per lamp; they are never pooled into a fleet headline.
+Rates must also be finite and no greater than `Number.MAX_SAFE_INTEGER`; a
+duration too small to support that numeric range leaves **Rate unavailable**.
+
+The existing `journal_setup_diagnostics_v1` and `journal_presence_markers_v1`
+collectors remain unchanged and incomplete. This contract adds no producer,
+upload, runtime, unit or default. **Lamp collectors must not emit these three
+new methods until Backend confirms cloud support after the contract PR.**
+Existing legacy method/metric/source combinations remain importable as before;
+`methods.*.qualification` in the JSON contract identifies the specific combinations
+eligible for a headline. The three new methods instead reject a different metric
+or source at import time. Any future change to their meaning needs a new method
+version and coordinated support.
 
 Example: deliberately **synthetic**, not automatically loaded by the UI:
 

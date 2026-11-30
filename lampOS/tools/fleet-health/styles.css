@@ -245,6 +245,8 @@ main{padding:40px 0 0;min-width:0}
 .experience-table tbody th{background:none}
 .experience-table strong{font-weight:550;font-variant-numeric:tabular-nums}
 .experience-table small{display:block;font-size:.875rem;font-weight:400;color:var(--muted);margin-top:5px}
+.experience-diagnostic{margin-top:12px;padding-top:8px;border-top:1px solid var(--border);overflow-wrap:anywhere}
+.experience-diagnostic small{display:block;font-size:.875rem;color:var(--muted);margin-top:5px}
 .experience-name{background:none;padding:0;min-height:32px;color:var(--ink);text-align:left;font-size:1rem;font-weight:550;line-height:1.5;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px}
 .experience-name:hover{color:var(--link);text-decoration-color:currentColor}
 .experience-status{display:block;font-size:.875rem;color:var(--muted)}

@@ -11,4 +11,14 @@ function record(metric='hey_lamp',patch={}) {
   return {...base,...counts,...(metric==='knows_you'?{ageBand:'day1'}:{}),...patch};
 }
 const envelope=records=>({schema:E.schema,records});
-module.exports={record,envelope,NOW};
+function diagnostic(method='journal_turn_activity_v1',patch={}) {
+  const specs={
+    journal_turn_activity_v1:{metric:'quiet',wakes:6,answeredTurns:4,heldBackTurns:2,unknown:0,durationSeconds:3600,exposureVerified:true},
+    journal_listening_without_answer_v1:{metric:'answers_right',listeningShown:6,listeningWithoutAnswer:2,unknown:0,durationSeconds:3600,exposureVerified:true},
+    journal_face_sightings_v1:{metric:'knows_you',knownSightings:5,unknownSightings:3}
+  };
+  const spec=specs[method],base=record(spec.metric);
+  const shared=Object.fromEntries(['id','lampId','sample','channel','measuredAt','windowStart','windowEnd','clockTrusted','complete','build','cohort'].map(key=>[key,base[key]]));
+  return {...shared,...spec,method,source:{kind:'nightly_export',sha256:'d'.repeat(64),reference:null},...patch};
+}
+module.exports={record,diagnostic,envelope,NOW};

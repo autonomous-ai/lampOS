@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {mergeMeasurements,readJSON,writeSnapshot} from './import_measurements.mjs';
 import fixture from './fixtures/scorecard.js';
-const {record,envelope}=fixture;
+const {record,diagnostic,envelope}=fixture;
 const base={schema:'lamp-health-dashboard/1',generatedAt:'2026-11-29T12:00:00Z',lamps:[{id:'synthetic-lamp',metrics:{},build:{version:'test-build',feed:'unknown'}}]};
 const directory=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'lamp-scorecard-test-')));
 const output=path.join(directory,'dashboard.json');
@@ -22,6 +22,16 @@ try {
   assert.equal(fs.readFileSync(output,'utf8'),bytes,'failed import changed the previous snapshot');
   const two=mergeMeasurements(repeated,envelope([record('setup')]));
   writeSnapshot(output,two);assert.equal(readJSON(output).measurements.records.length,2);
+  const diagnostics=['journal_turn_activity_v1','journal_listening_without_answer_v1','journal_face_sightings_v1'].map(method=>diagnostic(method));
+  const withDiagnostics=mergeMeasurements(two,envelope(diagnostics));
+  writeSnapshot(output,withDiagnostics);
+  assert.deepEqual(JSON.parse(JSON.stringify(readJSON(output).measurements.records.slice(2))),diagnostics);
+  assert.equal(mergeMeasurements(withDiagnostics,envelope(diagnostics)).measurements.records.length,5);
+  assert.throws(()=>mergeMeasurements(withDiagnostics,envelope([diagnostic(undefined,{wakes:0})])),/conflicting/);
+  const large=envelope(Array.from({length:600},(_,i)=>diagnostic(undefined,{id:`synthetic-${i}`})));
+  assert.ok(Buffer.byteLength(JSON.stringify(large))>256*1024);
+  const many=mergeMeasurements(base,large);writeSnapshot(output,many);
+  assert.equal(readJSON(output).measurements.records.length,600,'local UI import must not inherit Backend upload limits');
   assert.throws(()=>mergeMeasurements(base,envelope([record('hey_lamp',{transcript:'private canary'})])),/unsupported/);
   fs.writeFileSync(path.join(directory,'bad.json'),'{"__proto__":{"private":"canary"}}');
   assert.throws(()=>readJSON(path.join(directory,'bad.json')),/forbidden/);
@@ -55,4 +65,5 @@ try {
   }
   console.log('PASS atomic local import, exact deduplication, conflicting facts, private fields, permissions and prototype guards');
   console.log('PASS actual CLI malformed measurement/dashboard and forbidden-field diagnostics contain no rejected content');
+  console.log('PASS all three diagnostic methods round-trip and local import accepts 600 records above 256 KiB');
 } finally {fs.rmSync(directory,{recursive:true,force:true});}
