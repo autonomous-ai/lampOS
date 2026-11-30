@@ -2,11 +2,14 @@
 //! `docs/core-loop.md`): read from a file in its private folder at the
 //! start, changed by a [`GoalSet`] on `goals/set`, written back whole before
 //! anything is told, and published on `goals/state` for every part to read.
-//! With `--gate` only: the moment question obeys them.
+//! With `--gate-by-rule` only (nothing of it starts with `--gate` alone):
+//! the moment and hello questions obey them.
 use lamp_bus::{Bus, Publisher};
 use lamp_msgs::{GoalSet, Goals};
 use std::{
-    fs, io,
+    fs::{self, DirBuilder},
+    io,
+    os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
 };
 
@@ -94,11 +97,18 @@ impl Keeper {
         Applied::Changed
     }
 
-    /// Put the newest goals on `goals/state` if they are not there yet.
+    /// Put the newest goals on `goals/state` if they are not there yet,
+    /// and between changes keep the source alive on the bus, so readers are
+    /// never told it has gone while the policy runs (Reviewer-four, #9160).
     /// A bus that cannot be published to is tried again at the next call.
     pub fn tell(&mut self, bus: &Bus, source: &str, at_us: u64) -> io::Result<()> {
         if self.told {
-            return Ok(());
+            // Called every pass: the publisher renews its entry only when the
+            // lease needs it (a third of the lease, at most a second).
+            return match self.out.as_mut() {
+                Some(out) => out.alive(),
+                None => Ok(()),
+            };
         }
         if self.out.is_none() {
             self.out = Some(bus.publisher_declared(Goals::TOPIC, &Goals::declaration(), source)?);
@@ -111,6 +121,14 @@ impl Keeper {
 }
 
 fn write_whole(path: &Path, goals: &Goals) -> io::Result<()> {
+    // The policy's private folder, made at its start; made here, 0700, when
+    // the policy was run without that start (as a test's loop is).
+    if let Some(folder) = path.parent().filter(|folder| !folder.is_dir()) {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(folder)?;
+    }
     let fresh = path.with_extension("json.new");
     let bytes = serde_json::to_vec(goals).map_err(io::Error::from)?;
     fs::write(&fresh, bytes)?;
@@ -175,5 +193,67 @@ mod tests {
         assert_eq!(bad.goals(), &Goals::default());
         assert!(why.unwrap().starts_with("goals file unreadable"));
         let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// Reviewer-four on #9160: a saved file whose `set_by` is free text is
+    /// not used, so no words reach `goals/state`; the defaults hold.
+    #[test]
+    fn a_saved_file_with_words_in_set_by_is_not_used() {
+        let folder = folder("words");
+        fs::write(
+            folder.join(FILE),
+            br#"{"nudges_per_hour":1,"nudges_per_day":6,"set_by":"remind me at nine","set_at_unix_ms":3}"#,
+        )
+        .unwrap();
+        let (keeper, why) = Keeper::open(&folder);
+        assert_eq!(keeper.goals(), &Goals::default());
+        assert_eq!(why.as_deref(), Some("goals file fails its check"));
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// Reviewer-four on #9160: between changes the keeper keeps its source
+    /// alive on the bus, so under a short lease it is never taken for gone
+    /// while the policy runs.
+    #[test]
+    fn between_changes_the_goals_source_stays_alive_on_the_bus() {
+        use std::time::{Duration, Instant};
+        let root = folder("lease-bus");
+        let bus = Bus::new(&root).unwrap().lease(Duration::from_millis(300));
+        let kept_in = folder("lease");
+        let (mut keeper, _) = Keeper::open(&kept_in);
+        keeper.tell(&bus, "policy", 1).unwrap();
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_millis(1_200) {
+            keeper.tell(&bus, "policy", 2).unwrap();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let live = bus.publishers(Goals::TOPIC).unwrap();
+        assert_eq!(
+            live.iter()
+                .map(|source| source.name.as_str())
+                .collect::<Vec<_>>(),
+            ["policy"],
+            "still alive four leases after the only publish"
+        );
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&kept_in);
+    }
+
+    /// The policy makes its folder at the start; run without that, as a
+    /// test's loop is, the first change makes it, private.
+    #[test]
+    fn the_first_change_makes_a_missing_folder_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let parent = folder("missing");
+        let missing = parent.join("log");
+        let (mut keeper, why) = Keeper::open(&missing);
+        assert_eq!(why, None);
+        assert_eq!(keeper.apply(&focus(), 7), Applied::Changed);
+        assert_eq!(
+            fs::metadata(&missing).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert!(missing.join(FILE).exists());
+        let _ = fs::remove_dir_all(&parent);
     }
 }
