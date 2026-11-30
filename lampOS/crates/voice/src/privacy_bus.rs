@@ -1179,6 +1179,10 @@ pub fn run(
             channels.control.send(WorkerEvent::Fault {
                 code: format!("{UNREADABLE}{error}"),
             })?;
+            // A test can hold the worker between its fault and its return
+            // ([`tests::RETURN_AFTER_FAULT`]).
+            #[cfg(test)]
+            tests::return_after_fault();
             Ok(())
         }
         other => other,
@@ -1536,6 +1540,12 @@ pub(crate) mod tests {
         /// Per thread, so only that test's own worker stalls (#8466).
         pub(super) static STALL_AFTER_READY: std::cell::Cell<Duration> =
             const { std::cell::Cell::new(Duration::ZERO) };
+        /// How long the privacy worker run on this thread takes to return
+        /// after sending its fault in [`run`]: none unless a test says so.
+        /// A slow runner's worker sent its fault and had not yet returned
+        /// when the ride read its end (#8466, ARM64 run 46398134902).
+        pub(super) static RETURN_AFTER_FAULT: std::cell::Cell<Duration> =
+            const { std::cell::Cell::new(Duration::ZERO) };
         /// When the worker on this thread was last seen running in [`serve`]'s
         /// loop (a pass begun, a state read), and the longest it was held up
         /// between two such moments.
@@ -1555,6 +1565,15 @@ pub(crate) mod tests {
     /// ([`STALL_AFTER_READY`]).
     pub(super) fn stall_after_ready() {
         let takes = STALL_AFTER_READY.with(|stall| stall.replace(Duration::ZERO));
+        if !takes.is_zero() {
+            thread::sleep(takes);
+        }
+    }
+
+    /// The worker on this thread taking [`RETURN_AFTER_FAULT`] to return
+    /// after its fault.
+    pub(super) fn return_after_fault() {
+        let takes = RETURN_AFTER_FAULT.with(std::cell::Cell::get);
         if !takes.is_zero() {
             thread::sleep(takes);
         }
@@ -2893,12 +2912,14 @@ pub(crate) mod tests {
     const HELD_UP_US: u64 = PRIVACY_FRESH_US / 2;
 
     /// How a [`ride_once`]'s worker takes its time: its own setup
-    /// ([`SETUP_TAKES`]) and a stall once just after its Ready
-    /// ([`STALL_AFTER_READY`]), each on that worker's thread alone.
+    /// ([`SETUP_TAKES`]), a stall once just after its Ready
+    /// ([`STALL_AFTER_READY`]) and its return after a fault
+    /// ([`RETURN_AFTER_FAULT`]), each on that worker's thread alone.
     #[derive(Clone, Copy, Default)]
     struct WorkerTakes {
         setup: Duration,
         after_ready: Duration,
+        after_fault: Duration,
     }
 
     /// The real privacy worker, [`run`], on a real Bus, with `ride`, the
@@ -3053,6 +3074,7 @@ pub(crate) mod tests {
         let worker = thread::spawn(move || {
             SETUP_TAKES.with(|setup| setup.set(takes.setup));
             STALL_AFTER_READY.with(|stall| stall.set(takes.after_ready));
+            RETURN_AFTER_FAULT.with(|fault| fault.set(takes.after_fault));
             let ended =
                 run(child, boot, &bus_root, Route::Slide, ride).map_err(|error| error.to_string());
             (ended, worker_held_us())
@@ -3301,8 +3323,29 @@ pub(crate) mod tests {
     /// as it does with none.
     #[test]
     fn stale_readings_past_the_rides_second_still_end_the_real_worker() {
-        let ridden = ride_run(
+        stale_readings_past_the_rides_second_end_the_worker(WorkerTakes::default());
+    }
+
+    /// #8466, ARM64 run 46398134902: the worker sent its fault and had not
+    /// yet returned when the ride read its end, so `running_at_end` read
+    /// true. A worker that takes 50 ms to return after its fault is still
+    /// read as ended.
+    #[test]
+    fn stale_readings_past_the_rides_second_end_a_worker_slow_to_return() {
+        stale_readings_past_the_rides_second_end_the_worker(WorkerTakes {
+            after_fault: Duration::from_millis(50),
+            ..WorkerTakes::default()
+        });
+    }
+
+    /// The ride's bound ending the worker, which takes its time as `takes`
+    /// says.
+    fn stale_readings_past_the_rides_second_end_the_worker(takes: WorkerTakes) {
+        let ridden = ride_attempts(
+            takes,
             true,
+            false,
+            None,
             |ridden, _| ridden.fault().is_some(),
             None,
             |_, _| true,
