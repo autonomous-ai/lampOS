@@ -41,6 +41,12 @@ new_case() {
     printf '%s\n' "$old_pid" >"$CASE/service/lamp-$part.service.pid"
     printf '[Service]\nExecStart=/opt/lampOS/%s/current/lamp-%s --unchanged-argument generated\n' \
       "$part" "$part" >"$CASE/units/lamp-$part.service"
+    if [[ $part == voice ]]; then
+      # Only the public command line, never the provider file's contents.
+      command=$(sed -n '/^ExecStart=/p' "$HERE/../deploy/product/lamp-voice.service")
+      printf '[Service]\n%s\n' "$command" >"$CASE/units/lamp-$part.service"
+      printf '%s\n' "${command#ExecStart=}" >"$CASE/service/lamp-$part.service.exec-argv"
+    fi
   done
   (cd "$CASE/bundle"; sha256sum lamp-voice lamp-eyes lamp-cloud) >"$CASE/bundle/SHA256SUMS"
   printf '[Service]\nEnvironment=UNRELATED=preserved\n' >"$CASE/run/systemd/system/lamp-voice.service.d/other.conf"
@@ -57,6 +63,13 @@ case $command in
     property=${2#--property=}
     case $property in
       LoadState) printf 'loaded\n' ;;
+      NeedDaemonReload)
+        [[ ! -f $r/service/$unit.reload-read-error ]] || exit 89
+        if [[ -f $r/service/$unit.need-daemon-reload ]]; then
+          cat "$r/service/$unit.need-daemon-reload"
+        else
+          printf 'no\n'
+        fi ;;
       ActiveState) cat "$r/service/$unit.active" ;;
       MainPID) cat "$r/service/$unit.pid" ;;
       ExecStart)
@@ -67,7 +80,13 @@ case $command in
         if [[ $part == eyes ]]; then
           args="$args --people /var/lib/lampos-eyes/people.json --known-file /run/lampos-eyes/known --who-socket /run/lampos-eyes/who.sock"
         fi
-        printf '{ path=%s ; argv[]=%s %s ; ignore_errors=no ; }\n' "$path" "$path" "$args" ;;
+        if [[ -f $r/service/$unit.legacy-exec ]]; then
+          cat "$r/service/$unit.legacy-exec"
+        elif [[ -f $r/service/$unit.exec-argv ]]; then
+          printf '{ path=%s ; argv[]=%s ; ignore_errors=no ; }\n' "$path" "$(cat "$r/service/$unit.exec-argv")"
+        else
+          printf '{ path=%s ; argv[]=%s %s ; ignore_errors=no ; }\n' "$path" "$path" "$args"
+        fi ;;
       Environment)
         if [[ $unit == lamp-voice.service ]]; then
           [[ ! -f $r/run/systemd/system/$unit.d/zz-simple-call-1129.conf ]] || printf 'LAMP_SIMPLE_CALL=on '
@@ -139,6 +158,42 @@ case $command in
   *) exit 84 ;;
 esac
 MOCK
+  cat >"$CASE/mock/busctl" <<'MOCK'
+#!/usr/bin/env bash
+set -euo pipefail
+r=$SETUP_WALK_TEST_ROOT
+printf 'busctl %s\n' "$*" >>"$r/mock-calls"
+[[ $# == 10 && $1 == --system && $2 == --timeout=5s \
+  && $3 == call && $4 == org.freedesktop.systemd1 \
+  && $6 == org.freedesktop.DBus.Properties && $7 == Get && $8 == ss \
+  && $9 == org.freedesktop.systemd1.Service \
+  && ( ${10} == ExecStopPostEx || ${10} == ExecStartEx ) ]] || exit 90
+case $5 in
+  /org/freedesktop/systemd1/unit/lamp_2deyes_2eservice) unit=lamp-eyes.service ;;
+  /org/freedesktop/systemd1/unit/lamp_2dcloud_2eservice) unit=lamp-cloud.service ;;
+  /org/freedesktop/systemd1/unit/lamp_2dvoice_2eservice) unit=lamp-voice.service ;;
+  *) exit 91 ;;
+esac
+if [[ ${10} == ExecStartEx ]]; then
+  [[ $unit == lamp-voice.service ]] || exit 93
+  [[ ! -f $r/service/$unit.start-ex-read-error ]] || exit 94
+  if [[ -f $r/service/$unit.exec-start-ex ]]; then
+    cat "$r/service/$unit.exec-start-ex"
+  else
+    read -r -a argv <"$r/service/$unit.exec-argv"
+    printf 'v a(sasasttttuii) 1 "%s" %s ' "${argv[0]}" "${#argv[@]}"
+    printf '"%s" ' "${argv[@]}"
+    printf '0 0 0 0 0 41 1 0\n'
+  fi
+  exit 0
+fi
+[[ ! -f $r/service/$unit.ex-read-error ]] || exit 92
+if [[ -f $r/service/$unit.stop-post-ex ]]; then
+  cat "$r/service/$unit.stop-post-ex"
+else
+  printf 'v a(sasasttttuii) 0\n'
+fi
+MOCK
   cat >"$CASE/mock/journalctl" <<'MOCK'
 #!/usr/bin/env bash
 printf 'generated local trial journal; no people or actual recordings\n'
@@ -171,12 +226,18 @@ MOCK
 run() { PATH="$CASE/mock:$PATH" bash "$SCRIPT" "$@"; }
 apply() { run apply --bundle "$CASE/bundle" --state "$STATE" >"$CASE/apply.log" 2>&1; }
 restore() { run restore --state "$STATE" >>"$CASE/restore.log" 2>&1; }
+voice_argv() {
+  printf '%s\n' "$1" >"$CASE/service/lamp-voice.service.exec-argv"
+  printf '[Service]\nExecStart=%s\n' "$1" >"$CASE/units/lamp-voice.service"
+}
 product_exit_note() {
   local unit=$1 path=/opt/lampOS/cloud/current/lamp-cloud
   mkdir -p "$CASE/etc/systemd/system/$unit.d"
   cp "$HERE/../deploy/product/exit-note.conf" "$CASE/etc/systemd/system/$unit.d/exit-note.conf"
   printf '{ path=%s ; argv[]=%s exit-note %s ; ignore_errors=yes ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\n' \
     "$path" "$path" "$unit" >"$CASE/service/$unit.stop-post"
+  printf 'v a(sasasttttuii) 1 "%s" 3 "%s" "exit-note" "%s" 2 "ignore-failure" "privileged" 0 0 0 0 0 0 0\n' \
+    "$path" "$path" "$unit" >"$CASE/service/$unit.stop-post-ex"
 }
 assert_baseline() {
   grep -qx baseline-gallery "$CASE/var/lib/lampos-eyes/people.json"
@@ -196,6 +257,8 @@ printf 'inactive\n' >"$CASE/service/lamp-eyes.service.active"
 printf 'inactive\n' >"$CASE/service/lamp-cloud.service.active"
 apply
 [[ -f $STATE/APPLIED && -f $STATE/BACKUP_COMPLETE ]]
+grep -qx duplex "$STATE/catalog/lamp-voice.service.turn-taking"
+grep -q '^v a(sasasttttuii) 1 ' "$STATE/catalog/lamp-voice.service.exec-start-ex"
 stop_line=$(grep -n -- '--no-block stop lamp-eyes.service' "$CASE/mock-calls" | head -1 | cut -d: -f1)
 start_line=$(grep -n -- '--no-block start lamp-voice.service' "$CASE/mock-calls" | head -1 | cut -d: -f1)
 (( stop_line < start_line ))
@@ -377,9 +440,87 @@ restore
 assert_baseline
 for unit in lamp-eyes.service lamp-cloud.service lamp-voice.service; do
   cmp "$HERE/../deploy/product/exit-note.conf" "$CASE/etc/systemd/system/$unit.d/exit-note.conf"
+  cmp "$CASE/service/$unit.stop-post-ex" "$STATE/catalog/$unit.stop-post-ex"
+  grep -qx no "$STATE/catalog/$unit.need-daemon-reload"
 done
 grep -qx 'Environment=LAMP_SIMPLE_CALL=on' "$CASE/run/systemd/system/lamp-voice.service.d/zz-simple-call-1129.conf"
 pass 'product exit-note hooks on all three services and simple-call drop-in survive apply and restore'
+
+new_case v1_baseline_policy
+argv=$(cat "$CASE/service/lamp-voice.service.exec-argv")
+voice_argv "${argv/--turn-taking duplex/--turn-taking v1-baseline}"
+apply
+grep -qx v1-baseline "$STATE/catalog/lamp-voice.service.turn-taking"
+restore
+assert_baseline
+pass 'explicit v1-baseline policy supports apply and restore without changing ExecStart'
+
+for variant in absent vad_only unknown missing_value duplicate conflicting equals_form option_terminator argument_expansion specifier_expansion disk_mismatch disk_missing disk_duplicate disk_reset; do
+  new_case "voice-policy-$variant"
+  argv=$(cat "$CASE/service/lamp-voice.service.exec-argv")
+  case $variant in
+    absent) argv=${argv/ --turn-taking duplex/} ;;
+    vad_only) argv=${argv/--turn-taking duplex/--turn-taking vad-only} ;;
+    unknown) argv=${argv/--turn-taking duplex/--turn-taking future-policy} ;;
+    missing_value) argv=${argv/ --turn-taking duplex/}; argv="$argv --turn-taking" ;;
+    duplicate) argv="$argv --turn-taking duplex" ;;
+    conflicting) argv="$argv --turn-taking v1-baseline" ;;
+    equals_form) argv=${argv/--turn-taking duplex/--turn-taking=duplex} ;;
+    option_terminator) argv=${argv/--turn-taking duplex/-- --turn-taking duplex} ;;
+    argument_expansion) argv="$argv "'$UNREVIEWED_VOICE_ARGUMENTS' ;;
+    specifier_expansion) argv="$argv %X" ;;
+  esac
+  voice_argv "$argv"
+  case $variant in
+    disk_mismatch) printf '[Service]\nExecStart=%s\n' "${argv/--turn-taking duplex/--turn-taking v1-baseline}" >"$CASE/units/lamp-voice.service" ;;
+    disk_missing) printf '[Service]\nExecStart=%s\n' "${argv/ --turn-taking duplex/}" >"$CASE/units/lamp-voice.service" ;;
+    disk_duplicate) printf 'ExecStart=%s\n' "$argv" >>"$CASE/units/lamp-voice.service" ;;
+    disk_reset) printf 'ExecStart=\n' >>"$CASE/units/lamp-voice.service" ;;
+  esac
+  if apply; then exit 1; fi
+  grep -qx 'setup-walk-trial: Voice requires one matching loaded and disk --turn-taking duplex or v1-baseline' "$CASE/apply.log"
+  ! grep -qE -- '--no-block (start|stop)' "$CASE/mock-calls"
+  [[ ! -e $STATE/PREPARED && ! -e $STATE/BACKUP_COMPLETE ]]
+  assert_baseline
+  pass "Voice rejects $variant policy before stopping or preparing the trial"
+done
+
+for variant in unavailable empty wrong_signature absent_command extra_command wrong_path wrong_argv0 flags wrong_argc quoted_space escaped_word newline bad_status legacy_mismatch typed_mismatch; do
+  new_case "voice-exec-start-ex-$variant"
+  effective=$CASE/service/lamp-voice.service.exec-start-ex
+  value=$("$CASE/mock/busctl" --system --timeout=5s call org.freedesktop.systemd1 \
+    /org/freedesktop/systemd1/unit/lamp_2dvoice_2eservice org.freedesktop.DBus.Properties Get ss \
+    org.freedesktop.systemd1.Service ExecStartEx)
+  read -r -a fields <<<"$value"
+  argc=${fields[4]}
+  case $variant in
+    unavailable) touch "$CASE/service/lamp-voice.service.start-ex-read-error" ;;
+    empty) value= ;;
+    wrong_signature) value=${value/a\(sasasttttuii\)/a\(sasbttttuii\)} ;;
+    absent_command) value='v a(sasasttttuii) 0' ;;
+    extra_command) value=${value/\) 1 /\) 2 } ;;
+    wrong_path) value=${value/\/opt\/lampOS\/voice\/current\/lamp-voice/\/unreviewed\/lamp-voice} ;;
+    wrong_argv0) value=${value/\" $argc \"\/opt\/lampOS\/voice\/current\/lamp-voice\"/\" $argc \"\/unreviewed\/lamp-voice\"} ;;
+    flags) value=${value/0 0 0 0 0 41 1 0/1 \"privileged\" 0 0 0 0 41 1 0} ;;
+    wrong_argc) value=${value/\" $argc \"/\" $((argc + 1)) \"} ;;
+    quoted_space) value=${value/\"--turn-taking\" \"duplex\"/\"--turn-taking duplex\"}; value=${value/\" $argc \"/\" $((argc - 1)) \"} ;;
+    escaped_word) value=${value/\"--turn-taking\"/\"--turn-tak\\x69ng\"} ;;
+    newline) value="$value"$'\n''unavailable' ;;
+    bad_status) value=${value% *}; value="$value unknown" ;;
+    legacy_mismatch)
+      argv=$(cat "$CASE/service/lamp-voice.service.exec-argv")
+      printf '{ path=/opt/lampOS/voice/current/lamp-voice ; argv[]=%s ; ignore_errors=no ; }\n' \
+        "${argv/--turn-taking duplex/--turn-taking v1-baseline}" >"$CASE/service/lamp-voice.service.legacy-exec" ;;
+    typed_mismatch) value=${value/\"duplex\"/\"v1-baseline\"} ;;
+  esac
+  printf '%s\n' "$value" >"$effective"
+  if apply; then exit 1; fi
+  grep -q '^setup-walk-trial: \(Voice requires one matching loaded and disk --turn-taking duplex or v1-baseline\|cannot read Voice ExecStartEx\)$' "$CASE/apply.log"
+  ! grep -qE -- '--no-block (start|stop)' "$CASE/mock-calls"
+  [[ ! -e $STATE/PREPARED && ! -e $STATE/BACKUP_COMPLETE ]]
+  assert_baseline
+  pass "Voice rejects $variant typed command evidence before stopping or preparing the trial"
+done
 
 for unit in lamp-eyes.service lamp-cloud.service lamp-voice.service; do
   for variant in wrong_path wrong_unit extra_argument not_ignored extra_hook_space extra_hook_newline missing_privilege raw_reset unloaded_hook missing_source; do
@@ -401,12 +542,63 @@ for unit in lamp-eyes.service lamp-cloud.service lamp-voice.service; do
       missing_source) mv "$hook" "$CASE/retained-exit-note.conf" ;;
     esac
     printf '%s\n' "$post" >"$effective"
+    # Refusal must happen before this operator kit can quiesce any service.
     if apply; then exit 1; fi
     grep -qx "setup-walk-trial: unreviewed ExecStopPost: $unit" "$CASE/apply.log"
     ! grep -qE -- '--no-block (start|stop)' "$CASE/mock-calls"
     [[ ! -e $STATE/PREPARED && ! -e $STATE/BACKUP_COMPLETE ]]
     assert_baseline
     pass "$unit rejects $variant before stopping a service"
+  done
+done
+
+for unit in lamp-eyes.service lamp-cloud.service lamp-voice.service; do
+  for variant in stale_privilege missing_ignore extra_flag wrong_ex_path wrong_ex_unit extra_ex_argument extra_ex_command wrong_signature empty_ex wrong_count bad_status legacy_empty; do
+    new_case "${unit%.service}-$variant"
+    product_exit_note "$unit"
+    effective=$CASE/service/$unit.stop-post-ex
+    post=$(cat "$effective")
+    case $variant in
+      # The original review case: disk and legacy view are still approved,
+      # but the loaded complete flags do not contain the privileged bit.
+      stale_privilege) post=${post/2 \"ignore-failure\" \"privileged\"/1 \"ignore-failure\"} ;;
+      missing_ignore) post=${post/2 \"ignore-failure\" \"privileged\"/1 \"privileged\"} ;;
+      extra_flag) post=${post/2 \"ignore-failure\" \"privileged\"/3 \"ignore-failure\" \"privileged\" \"no-env-expand\"} ;;
+      wrong_ex_path) post=${post/\/opt\/lampOS\/cloud\/current\/lamp-cloud/\/unreviewed\/lamp-cloud} ;;
+      wrong_ex_unit) post=${post/\"$unit\"/\"lamp-name.service\"} ;;
+      extra_ex_argument) post=${post/ 3 / 4 }; post=${post/\"$unit\"/\"$unit\" \"extra\"} ;;
+      extra_ex_command) post=${post/\) 1 /\) 2 }; post="$post ${post#* 2 }" ;;
+      wrong_signature) post=${post/a\(sasasttttuii\)/a\(sasbttttuii\)} ;;
+      empty_ex) post= ;;
+      wrong_count) post=${post/\) 1 /\) 0 } ;;
+      bad_status) post=${post% *}; post="$post unknown" ;;
+      legacy_empty) : >"$CASE/service/$unit.stop-post" ;;
+    esac
+    printf '%s\n' "$post" >"$effective"
+    if apply; then exit 1; fi
+    grep -qx "setup-walk-trial: unreviewed ExecStopPost: $unit" "$CASE/apply.log"
+    ! grep -qE -- '--no-block (start|stop)' "$CASE/mock-calls"
+    [[ ! -e $STATE/PREPARED && ! -e $STATE/BACKUP_COMPLETE ]]
+    assert_baseline
+    pass "$unit rejects $variant in loaded complete hook evidence before stopping"
+  done
+  for variant in reload_needed reload_unknown reload_empty reload_read_error ex_read_error empty_unavailable_ex; do
+    new_case "${unit%.service}-$variant"
+    # These have no hook: unknown evidence must not masquerade as an empty one.
+    case $variant in
+      reload_needed) printf 'yes\n' >"$CASE/service/$unit.need-daemon-reload" ;;
+      reload_unknown) printf 'unknown\n' >"$CASE/service/$unit.need-daemon-reload" ;;
+      reload_empty) : >"$CASE/service/$unit.need-daemon-reload" ;;
+      reload_read_error) touch "$CASE/service/$unit.reload-read-error" ;;
+      ex_read_error) touch "$CASE/service/$unit.ex-read-error" ;;
+      empty_unavailable_ex) : >"$CASE/service/$unit.stop-post-ex" ;;
+    esac
+    if apply; then exit 1; fi
+    grep -q '^setup-walk-trial: \(unit requires reload or reload state is unknown\|cannot read NeedDaemonReload\|cannot read ExecStopPostEx\|unreviewed ExecStopPost\):' "$CASE/apply.log"
+    ! grep -qE -- '--no-block (start|stop)' "$CASE/mock-calls"
+    [[ ! -e $STATE/PREPARED && ! -e $STATE/BACKUP_COMPLETE ]]
+    assert_baseline
+    pass "$unit refuses $variant before stopping even without a hook"
   done
 done
 
