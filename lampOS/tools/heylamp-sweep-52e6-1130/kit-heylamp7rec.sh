@@ -12,6 +12,8 @@
 #   mac_wall_ns_after` and then this kit's `ssh_ms` (the lamp clock read's round trip) and `speaker` (any `piece N
 #   handed to the speaker` line in lamp-voice's journal during the block: `yes` marks the block, as First asked).
 #   The raw capture is not recorded alongside (no tool for it on the lamp without risk to the run; First: optional).
+# FIRST'S YES (c7275106073), at the end: plays.tsv gets a `person` column (blocks reported to have a person's speech
+#   near the lamp; nobody is to be in the room), and session.txt block 000's median speech level (noted, not adjusted).
 # GUARDS (before the lamp is touched; LIVE_READ=1 prints them and stops): the shared lock sha; the 32 blocks' sha256 =
 #   blocks.tsv's and the play-list folder's SHA256SUMS; SPEAKER_NOTE set (the speaker's place and distance); on the
 #   lamp: seq, lamp-name active, lamp-voice active, a mic2/audio publisher, python3, /var/tmp free >= 1 GiB, voice/state
@@ -39,6 +41,29 @@ macns() { python3 -c 'import time; print(time.time_ns())'; }
 blocks_ok() { (cd "$PLAY/src" && shasum -a 256 -c SHA256SUMS >/dev/null 2>&1) || { echo 0; return; }
   awk -F'\t' 'NR>1 {print $3"  block-"$1".wav"}' "$PLAY/src/blocks.tsv" | (cd "$BLOCKS" 2>/dev/null && shasum -a 256 -c - 2>/dev/null) | grep -c ': OK$'; }
 level_of() { awk -F'\t' -v b="$1" '$1==b {print $2}' "$PLAY/src/blocks.tsv"; }
+# First's condition 1 (c7275106073): a person's speech near the lamp marked in plays.tsv. The kit cannot hear a person;
+#   a block is marked `yes (reported)` when its number is in $OUT/person.txt (written by Sixth from what V2 or Leo
+#   report), else `none reported`. Run at the end and again by hand if a report comes later.
+person() { awk -F'\t' -v OFS='\t' 'FILENAME == ARGV[1] {if ($1 ~ /^[0-9]+$/) p[sprintf("%03d", $1)]=1; next}
+  FNR==1 {sub(/\tperson$/, ""); print $0, "person"; next} {if ($NF ~ /^(yes \(reported\)|none reported)$/) NF--; print $0, ($1 in p ? "yes (reported)" : "none reported")}' "$2" "$1" >"$1.new" && mv "$1.new" "$1"; }
+# First's condition 2: block 000's median speech level, from the copied recording: 20 ms frames above -50 dBFS whose
+#   lamp at_unix_ms is between block 000's mac_wall_ns_before and _after (the lamp's and the Mac's wall clocks).
+lvl() { python3 - "$1" <<'LV'
+import array, math, statistics, sys
+d = sys.argv[1]
+row = [l.rstrip("\n").split("\t") for l in open(d + "/plays.tsv")][1]
+a, b = int(row[3]) // 10**6, int(row[4]) // 10**6
+idx = [i for i, l in enumerate(open(d + "/rec.seq")) if a <= int(l.split()[2]) <= b]
+db = []
+with open(d + "/rec.pcm", "rb") as f:
+    for i in idx:
+        f.seek(i * 640); s = array.array("h", f.read(640))
+        r = math.sqrt(sum(x * x for x in s) / max(len(s), 1)) / 32768
+        if r > 0 and 20 * math.log10(r) > -50: db.append(20 * math.log10(r))
+db.sort(); q = lambda p: db[int(p * (len(db) - 1))]
+print("block 000 median speech level: %.1f dBFS (10-90 %%: %.1f to %.1f), %d of %d frames of 20 ms above -50 dBFS, by the lamp's at_unix_ms within block 000's Mac wall times; lamp-dbda heard level 1.0 at -15.2" % (statistics.median(db), q(.1), q(.9), len(db), len(idx)) if db else "block 000 median speech level: none (no 20 ms frame above -50 dBFS among %d)" % len(idx))
+LV
+}
 
 if [[ $MODE == dry ]]; then
   n=$(blocks_ok); log "dry: blocks matching blocks.tsv: $n/32"; [[ $n == 32 ]] || refuse "dry: blocks"
@@ -46,8 +71,18 @@ if [[ $MODE == dry ]]; then
   a=$(macns); b=$(macns); (( b > a && a > 1700000000000000000 )) || refuse "dry: the Mac's ns clock"
   printf 'block\tlevel\tlamp_mono_ns_before\tmac_wall_ns_before\tmac_wall_ns_after\tssh_ms\tspeaker\n000\t1.0\t123\t%s\t%s\t40\tno\n' "$a" "$b" >"$OUT/dry-plays.tsv"
   [[ $(awk -F'\t' 'NR==2 {print NF}' "$OUT/dry-plays.tsv") == 7 ]] || refuse "dry: plays.tsv"
+  echo 0 >"$OUT/dry-person.txt"; person "$OUT/dry-plays.tsv" "$OUT/dry-person.txt"; person "$OUT/dry-plays.tsv" "$OUT/dry-person.txt"
+  [[ $(awk -F'\t' 'NR==1 {print NF, $8} NR==2 {print NF, $8}' "$OUT/dry-plays.tsv" | tr '\n' ' ') == "8 person 8 yes (reported) " ]] || refuse "dry: person marks"
+  python3 -c "
+import array, math, sys
+n = 50; amp = int(32768 * 10 ** (-15 / 20) * math.sqrt(2))
+open(sys.argv[1] + '/rec.pcm', 'wb').write(b''.join(array.array('h', [int(amp * math.sin(2 * math.pi * 440 * k / 16000)) for k in range(320)]).tobytes() for _ in range(n)))
+open(sys.argv[1] + '/rec.seq', 'w').write(''.join('%d 0 %d\n' % (i, $a // 10**6 + i * 20 - 100) for i in range(n)))
+" "$OUT" && awk -F'\t' -v OFS='\t' 'NR==2 {$5 = $4 + 600000000} 1' "$OUT/dry-plays.tsv" >"$OUT/plays.tsv"
+  lv=$(lvl "$OUT"); log "dry: $lv"; [[ $lv == "block 000 median speech level: -15.0 dBFS"* ]] || refuse "dry: block 000 level"
+  rm -f "$OUT/rec.pcm" "$OUT/rec.seq" "$OUT/plays.tsv"
   ! grep -nE '\b(pkill|killall)\b' "$ME" | grep -v "grep -nE" >&2 || refuse "dry: the kit stops a process by pattern"
-  log "DRY: PASS (Mac only: 32 blocks = blocks.tsv, levels, clock line, plays.tsv, no stop by pattern)"; exit 0
+  log "DRY: PASS (Mac only: 32 blocks = blocks.tsv, levels, clock line, plays.tsv, person marks, block 000 level, no stop by pattern)"; exit 0
 fi
 
 : "${HARD_END:?HARD_END=HH:MM}"; END_S=$(date -j -f %H:%M "$HARD_END" +%s 2>/dev/null) || refuse "HARD_END $HARD_END"
@@ -84,6 +119,9 @@ guard seq "$([[ $G_SEQ =~ ^[0-9]+$ ]] && echo 1)" "installed $G_SEQ"
 guard lamp-name "$([[ $G_NAME == active ]] && echo 1)" "lamp-name $G_NAME (stopped for the session, started at its end)"
 guard voice "$([[ $G_VOICE == active ]] && echo 1)" "lamp-voice $G_VOICE"
 INST=$(on "readlink -f /opt/lampOS/name/current/lamp-name")
+# The lamp as found, read again twice at the end: seq, lamp-name and lamp-voice active, their drop-ins, no kit files.
+FOUND="echo \$(jq -r .installed.sequence /var/lib/lampos-update/state.json) \$(systemctl is-active lamp-name) \$(systemctl is-active lamp-voice) \$(systemctl show -p DropInPaths --value lamp-name lamp-voice | tr '\\n ' ',,') \$(ls -d $R $PY $BACK 2>/dev/null | wc -l)"
+F0=$(on "$FOUND")
 guard publisher "$(on "ls $TOPIC/pubs/ 2>/dev/null | grep -q . && echo 1")" "a mic2/audio publisher"
 guard python "$(on 'command -v python3 >/dev/null && echo 1')" "python3 on the lamp"
 FREE=$(on "df -Pk /var/tmp | awk 'NR==2 {print int(\$4/1024)}'"); guard lamp-disk "$( (( ${FREE:-0} >= 1024 )) && echo 1)" "/var/tmp free ${FREE:-?} MiB (the recording ~330 MiB)"
@@ -127,7 +165,6 @@ bash -n "$OUT/putback.sh" || refuse "putback.sh does not parse"
 finish() { trap '' INT TERM HUP; trap - EXIT; local res got=
   osascript -e "set volume output volume $MV"
   res=$(on "if [ -f $BACK ]; then bash $BACK kit; else echo 'nothing staged'; fi" 2>&1 | tail -1); log "put-back: $res"
-  log "lamp-name: $(on 'systemctl is-active lamp-name') (read twice: $(on 'systemctl is-active lamp-name'))"
   if on "[ -s $R/rec.pcm ]" >/dev/null 2>&1; then
     on "cd $R && sha256sum rec.pcm rec.seq >REC.SHA256SUMS && chmod 0755 $R && chmod 0644 rec.pcm rec.seq REC.SHA256SUMS" >/dev/null
     if scp -q -o ControlPath=/tmp/sh7-%C "orangepi@$LAMPN.local:$R/rec.pcm" "orangepi@$LAMPN.local:$R/rec.seq" "orangepi@$LAMPN.local:$R/REC.SHA256SUMS" "$OUT/" \
@@ -135,7 +172,13 @@ finish() { trap '' INT TERM HUP; trap - EXIT; local res got=
       got=1; on "rm -rf $R $PY" >/dev/null; log "the recording copied to the Mac, sha256 the same on both sides, removed from the lamp"
     else log "THE RECORDING NOT COPIED WHOLE: kept on the lamp in $R"; fi
   else log "no recording on the lamp"; fi
-  log "verdict: ${VERDICT:-done}; recording ${got:+on the Mac}${got:-kept on the lamp}; lamp min $(( ($(date +%s) - T0 + 30) / 60 ))"
+  if [[ -s $OUT/plays.tsv ]]; then person "$OUT/plays.tsv" "$OUT/person.txt"
+    echo "person's speech near the lamp: $(awk -F'\t' 'NR>1 && $8 != "none reported" {printf "%s ", $1}' "$OUT/plays.tsv")$(awk -F'\t' 'NR>1 && $8 != "none reported"' "$OUT/plays.tsv" | grep -q . || echo "none reported") (nobody was to be in the room; the kit cannot hear a person itself)" >>"$OUT/session.txt"; fi
+  [[ -n $got ]] && log "$(lvl "$OUT" | tee -a "$OUT/session.txt")"
+  # As found, read twice (a recording kept on the lamp for want of a whole copy shows here as its folder).
+  local f1 f2; f1=$(on "$FOUND"); sleep 2; f2=$(on "$FOUND")
+  [[ $f1 == "$F0" && $f2 == "$F0" ]] && log "as found, read twice: $f2" || log "NOT AS FOUND: found '$F0', then '$f1', '$f2'"
+  log "verdict: ${VERDICT:-done}; recording $([[ -n $got ]] && echo "on the Mac" || echo "kept on the lamp"); lamp min $(( ($(date +%s) - T0 + 30) / 60 ))"
   loan "ended: ${VERDICT:-done}; put-back $res; loan ended"
   [[ -n $QUIET_OWED ]] && post "Sixth: QUIET $LAMPN $(date +%H:%M) (GMT+7): the heylamp-7 recording ended (${VERDICT:-done}); lamp-name started again ($res)."
   sed -i '' '/^nocargo sixth kit-heylamp7rec/d' "$HOME/seventh-watch/cargo-want"; }
@@ -149,6 +192,7 @@ on "systemctl stop lamp-name" || { VERDICT="STOPPED: lamp-name not stopped"; exi
 [[ $(on 'systemctl is-active lamp-name') != active ]] || { VERDICT="STOPPED: lamp-name still active"; exit 1; }
 rec_put >/dev/null && [[ $(rec rec) == 1 ]] || { VERDICT="STOPPED: the recorder did not bind"; exit 1; }
 osascript -e "set volume output volume $VOL"
+: >"$OUT/person.txt"
 printf 'block\tlevel\tlamp_mono_ns_before\tmac_wall_ns_before\tmac_wall_ns_after\tssh_ms\tspeaker\n' >"$OUT/plays.tsv"
 { echo "Mac output volume: $VOL"; echo "speaker: $SPEAKER_NOTE"; echo "lamp: $LAMPN build $G_SEQ"; echo "kit: $(shasum -a 256 "$ME" | cut -c1-12)"; } >"$OUT/session.txt"
 for b in $(seq -f %03g 0 31); do
