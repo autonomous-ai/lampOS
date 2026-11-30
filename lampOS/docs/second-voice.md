@@ -4343,11 +4343,15 @@ after a take-over, but now for every turn:
   then puts them on `goals/state`, and holds what the lamp would start
   itself by them (`lamp-policy --gate --gate-by-rule`,
   [policy.md](policy.md)); a reminder the person set still comes. A goal
-  is kept only when `goals/state` holds it. One there already is said so
-  and asked of nobody. Otherwise the voice asks and waits at most 500 ms
-  (`CONFIRM_WITHIN`) for a `goals/state` said after the ask that holds it,
-  and the model is told it is kept, with the goals as they are. With none
-  (no policy, a refusal, no word in time) it is told it asked but can't
+  is kept only when `goals/state` holds it, and only goals a live policy
+  is saying count (`live_goals`): there, readable, not expired, and said
+  by a publisher still alive on the bus, the same instance. Missing,
+  unreadable, expired, or from a publisher gone or restarted, they are
+  never "already". A goal live goals hold already is said so and asked of
+  nobody. Otherwise the voice asks and waits at most 500 ms
+  (`CONFIRM_WITHIN`) for live goals said after the ask that hold it, and
+  the model is told it is kept, with the goals as they are. With none (no
+  policy, a refusal, no word in time) it is told it asked but can't
   confirm it, and promises nothing. Only a key left out is none: a budget
   there but no whole number from 0 to 255, or a window's end there but no
   time (a number, null, empty), is refused, so a malformed clear never
@@ -6519,7 +6523,9 @@ after a take-over, but now for every turn:
       is handed to the observer's own thread through a queue of 16
       (`HANDOFF`) with no lock taken; with the observer behind and the
       queue full it is dropped and counted, and the journal says how many.
-      What it gives is how often the two agree, which the policy has to
+      What waited past 30 s is let go before anything is matched, and a
+      verdict and a decision more than 30 s apart are never put side by
+      side. What it gives is how often the two agree, which the policy has to
       show before it decides answers itself. Requests and choices only; at
       most 32 of each wait for the other. Tests: `policy_ask`'s
       (`a_verdict_never_waits_on_the_observer` among them), and
