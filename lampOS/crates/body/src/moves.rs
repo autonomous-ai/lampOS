@@ -702,7 +702,7 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
 /// What a replaced clip leaves in memory, counted against
 /// [`MOST_REPLACED_BYTES`]: its frames and its name.
 fn left(clip: &Clip) -> usize {
-    clip.frames.len() * size_of::<[i16; 5]>() + clip.name.len()
+    size_of_val(clip.frames) + clip.name.len()
 }
 
 /// A checked move as a clip that lasts as long as the body.
