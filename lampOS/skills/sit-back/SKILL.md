@@ -25,7 +25,7 @@ What it says and when:
   leaned in starts again after you sit back.
 - Not again within 30 minutes, at any hour, with no daily most and no shared
   limit with the other wellbeing nudges, but never within an hour of
-  another wellbeing line, whichever kind (a seen remark and posture too), at
+  another wellbeing line, whichever kind (a seen remark too), at
   most 6 wellbeing lines a day between them, and never within a minute after
   you talk with the lamp: it waits, then speaks.
 - No warm word for coming back after a break: only for sitting back.
