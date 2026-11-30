@@ -413,8 +413,10 @@ pub const NOTICED_SIZE: f32 = 0.25;
 const HOUR_US: u64 = 3_600_000_000;
 /// A `[stop] group` skill's line never heard keeps its chance
 /// ([`Engine::unsaid`]), but runs again no sooner than this after the try
-/// (the owner, 27 Nov, ~17:15: "Retry no sooner than 30 s"): a muted lamp
-/// does not turn to the face each few seconds.
+/// (the owner, 27 Nov, ~17:15: "Retry no sooner than 30 s"): a lamp whose
+/// voice refuses its line does not turn to the face each few seconds. Behind
+/// the privacy slide or a mute an `apart` member lets it pass instead
+/// ([`Engine::let_pass`], #9053).
 pub const UNHEARD_RETRY_US: u64 = 30_000_000;
 /// How long a member's wait for its group's hour still counts after it was
 /// last held back for it: past that it is not waiting any more (its trigger
@@ -9335,6 +9337,38 @@ impl Engine {
             self.group_ran.remove(skill);
         }
         Some(group)
+    }
+
+    /// `skill`'s last run said nothing while the privacy slide was closed or
+    /// the lamp muted (the program's reading, as the seen reactions'
+    /// `drops_kept` is told it): a member of an `apart` group (#9053, the 15
+    /// wellbeing lines) lets this time pass, as if it was heard. Its start
+    /// stands: its trigger's chance is spent and its `cooldown` counts from
+    /// this try, nothing is given back and there is no
+    /// [`UNHEARD_RETRY_US`] retry, so it comes next at its own timer, never
+    /// once the slide opens (our person, 30 Nov: "if it pass because of
+    /// privacy slide or anything, let it pass"; "we dont need to ask user to
+    /// stand up, after the privacy slide"). Its group's `apart` mark stays,
+    /// as for any line never heard. A run never heard is no longer the one
+    /// that came last for its `[stop]`. Whether it was let pass: a skill in
+    /// no `apart` group is not, and its unheard line is told
+    /// [`Engine::unsaid`] or [`Engine::unwritten`] as before.
+    pub fn let_pass(&mut self, skill: &str) -> bool {
+        if !self
+            .skills
+            .iter()
+            .any(|known| known.name == skill && known.apart.is_some())
+        {
+            return false;
+        }
+        self.unwritten.remove(skill);
+        self.unheard_until.remove(skill);
+        if let Some(ran) = self.unsaid_from.remove(skill)
+            && self.group_ran.get(skill) == Some(&ran)
+        {
+            self.group_ran.remove(skill);
+        }
+        true
     }
 
     /// `skill`'s run was its write, told "not sent: waiting for the

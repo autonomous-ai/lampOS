@@ -7324,7 +7324,8 @@ có số đếm nào: không theo giờ, không theo ngày. Một câu không ai
 thử lại của nó, sau `UNHEARD_RETRY_US` (30 s), không bị chính mốc của nó
 cản, nhưng thành viên khác vẫn chờ hết khoảng `apart`, và các thành viên bị giữ
 chờ theo thứ tự ai đến trước (`Engine::apart_waits`, như `budget-first`
-của `[budget]`), nên trên đèn tắt tiếng các lời nhắc đến cùng lúc thử lại
+của `[budget]`), nên trên đèn có giọng nói từ chối chúng (vì lý do khác ngoài nắp
+hay tắt tiếng, #9053) các lời nhắc đến cùng lúc thử lại
 cách nhau đúng khoảng đó, lần lượt từng cái, không giới hạn số lần thử (kiểm thử
 `unheard_nudges_due_together_retry_a_minute_apart_and_each_retries`). Không có khóa thì là 0, như trước. Cả mười lời nhắc
 wellbeing (sip-of-water, comfort-break, stand-up, stretch-break,
@@ -7363,6 +7364,23 @@ cuộc nói chuyện nó vẫn thử lại sau 30 s (kiểm thử
 thúc được giữ qua một lần khởi động lại; một cuộc nói chuyện còn mở thì
 không, và `voice/state` kế tiếp của giọng nói mở lại nó.
 
+**Cho qua khi nắp riêng tư đóng** (#9053, người của chúng tôi, 30/11: "if
+it pass because of privacy slide or anything, let it pass"; "we dont need to
+ask user to stand up, after the privacy slide"): một kỹ năng có `apart` (15
+câu wellbeing) mà câu của nó không ai nghe khi nắp riêng tư đóng hoặc đèn bị
+tắt tiếng thì cho lần đó qua (`Engine::let_pass`): cơ hội đã dùng, `cooldown`
+tính từ lần thử đó, không trả lại gì và không thử lại sau 30 s, nên nó đến
+lần sau theo bộ hẹn giờ của chính nó, không bao giờ ngay khi nắp mở; nhật ký
+ghi `SKILL's line went unheard behind the privacy slide or a mute: let pass,
+its cooldown spent, not tried again`. Nắp được đọc như `drops_kept` của các
+phản ứng seen-* (`voice/privacy` mới nhất trong 3 s: đóng trừ khi
+`permitted`, không có thì coi là đóng). Một câu không ai nghe vì lý do khác
+(giọng nói đang bận) vẫn được báo `Engine::unsaid` như trước và thử lại sau
+30 s (kiểm thử
+`a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s`,
+`the_fifteen_wellbeing_lines_and_no_other_are_let_pass`, trong
+`crates/skills/src/main.rs`).
+
 **Câu không ai nghe của một kỹ năng `[stop] group` không có `[budget]`**
 (`Engine::unsaid`, P2 của Reviewer-lead trên #8868): `cooldown` của trigger
 được trả lại như trước. Với trigger có `for` (lần ngồi của các lời nhắc
@@ -7371,9 +7389,11 @@ wellbeing, cái nghiêng người của Sit back), cơ hội cũng được gi�
 chỉ sau khi người đó rời đi rồi quay lại; trigger giữ trên một giá trị
 (`when = "present"`) không có rearm (vùng của Posture) cũng vậy. Nhưng không
 sớm hơn 30 giây sau lần thử không ai nghe (`UNHEARD_RETRY_US`; chủ sở hữu,
-27/11, khoảng 17:15: "Retry no sooner than 30 s"), nên đèn bị tắt tiếng
-không quay sang khuôn mặt mỗi vài giây (kiểm thử
-`a_muted_lamps_unheard_nudge_retries_no_sooner_than_30_s`). Trigger trên một
+27/11, khoảng 17:15: "Retry no sooner than 30 s"), nên đèn có giọng nói
+từ chối câu đó không quay sang khuôn mặt mỗi vài giây (kiểm thử
+`an_unheard_nudge_retries_no_sooner_than_30_s`); khi nắp riêng tư đóng hoặc
+đèn bị tắt tiếng, thành viên của một nhóm `apart` cho lần đó qua
+(`Engine::let_pass`, #9053, xem phần "Cho qua khi nắp riêng tư đóng"). Trigger trên một
 lần tăng hoặc có rearm (các phản ứng với điều thấy được) thì cơ hội đã dùng,
 như trước.
 Kiểm thử
