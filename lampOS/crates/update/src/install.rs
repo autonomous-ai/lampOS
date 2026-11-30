@@ -1180,6 +1180,68 @@ pub fn sysstat_quiet(
     Ok(())
 }
 
+/// The first time sync (#8874): timesyncd's fallback servers and its retry,
+/// a drop-in that sorts before the region's ([`TIMESYNCD_PATH`]), so a lamp
+/// placed in China still takes that one's `FallbackNTP`. Anycast servers
+/// first, which answered every query on lamp-e82d where Debian's pool
+/// missed some (each miss a 10 s wait), Debian's pool after them; `FallbackNTP`,
+/// never `NTP=`, so a server the network gives still comes first. A retry of
+/// 5 s, not timesyncd's 30, while no server is reached: a lamp without
+/// systemd-networkd is not told when its link comes up.
+pub const FAST_TIME_PATH: &str = "/etc/systemd/timesyncd.conf.d/00-lampos-time.conf";
+pub const FAST_TIME: &str = "# lamp-update (#8874): a fast first time sync: anycast servers first, Debian's pool after, and a short retry.\n\
+[Time]\n\
+FallbackNTP=time.cloudflare.com time.windows.com time.google.com 0.debian.pool.ntp.org 1.debian.pool.ntp.org\n\
+ConnectionRetrySec=5\n";
+
+/// dhcpcd's exit hook (#8874), sourced by `dhcpcd-run-hooks` after its own:
+/// a lease while the clock is not yet synchronized restarts timesyncd, which
+/// then asks at once instead of at its next retry. Debian's own timesyncd
+/// hook restarts it only when the lease names NTP servers, which a home's
+/// router seldom does.
+pub const LEASE_HOOK_PATH: &str = "/etc/dhcpcd.exit-hook";
+pub const LEASE_HOOK: &str = "# lamp-update (#8874): a lease before the first time sync asks for the time at once.\n\
+case \"$reason\" in\n\
+BOUND|REBOOT|RENEW|REBIND|BOUND6|REBOOT6)\n\
+\t[ -e /run/systemd/timesync/synchronized ] || systemctl try-restart --no-block systemd-timesyncd.service || :\n\
+\t;;\n\
+esac\n";
+/// The first line that marks [`LEASE_HOOK_PATH`] as this program's.
+const LEASE_HOOK_MARK: &str = "# lamp-update (#8874)";
+
+/// [`FAST_TIME`] and [`LEASE_HOOK`] written (#8874), 0644. An exit hook that
+/// is not this program's is left as it is and said, never replaced. After a
+/// change of the drop-in, `systemctl try-restart systemd-timesyncd` (one that
+/// fails is said; one not running is left so). Run by install and by
+/// `lamp-region.service` at boot, as [`sysstat_quiet`] is, so a lamp in a
+/// home gets them on its first boot after a round.
+pub fn fast_time_sync(
+    root: &Path,
+    host: &mut dyn Host,
+    changed: &mut Vec<String>,
+    say: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let wrote = changed.len();
+    put(root, FAST_TIME_PATH, FAST_TIME.as_bytes(), 0o644, changed)?;
+    if changed.len() > wrote
+        && let Err(why) = host.refresh(&["systemctl", "try-restart", "systemd-timesyncd"])
+    {
+        say(&format!("systemctl try-restart systemd-timesyncd: {why}"));
+    }
+    match fs::read_to_string(on(root, LEASE_HOOK_PATH)) {
+        Ok(text) if !text.starts_with(LEASE_HOOK_MARK) => {
+            say(&format!(
+                "{LEASE_HOOK_PATH} is not lamp-update's: left as it is, so a lease does not hurry the first time sync"
+            ));
+        }
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            return Err(format!("{LEASE_HOOK_PATH}: {error}"));
+        }
+        _ => put(root, LEASE_HOOK_PATH, LEASE_HOOK.as_bytes(), 0o644, changed)?,
+    }
+    Ok(())
+}
+
 /// Where sysstat keeps what it collected (#7254 part 2).
 pub const SYSSTAT_KEPT: &str = "/var/log/sysstat";
 
@@ -2372,6 +2434,9 @@ pub fn install(
     }
     if let Err(why) = sysstat_quiet(&config.root, host, &mut changed, say) {
         say(&format!("sysstat's drop-ins: {why}"));
+    }
+    if let Err(why) = fast_time_sync(&config.root, host, &mut changed, say) {
+        say(&format!("the first time sync's files: {why}"));
     }
     // What sysstat already kept (#7254), as the boot run and a round
     // remove it; each file is said as it goes, and none left runs nothing.
