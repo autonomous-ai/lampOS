@@ -17643,7 +17643,8 @@ const ONE_FACE_REMINDER_CHANGES: [&str; 3] = [
 ];
 
 /// What such a call is told instead of running ([`ONE_FACE_REFUSED`]).
-pub(crate) const ONE_FACE_FORGET: &str = "Nothing was forgotten, changed or agreed: I couldn't see who was talking, so I can't forget anything, correct what I kept, keep or read their standing rules, set or end a role, change their reminders, or take a yes for anyone. Ask them to look at me and say it again.";
+pub(crate) const ONE_FACE_FORGET: &str =
+    "Nothing was forgotten or changed. Say it again when only you are in front of me.";
 
 /// Whether the call `name` with `args` is refused on a line someone's by
 /// the one-face rule with `LAMP_PERSON_SCOPE_ONE_FACE_READS`, with
@@ -19674,8 +19675,8 @@ async fn ask_once_forget(
         Err(why) => {
             eprintln!("{}", one_face_forget_not_asked(request, &why));
             // Told the real cause when what they name can put it right,
-            // never "I couldn't see who was talking": their face was in
-            // view (#8038). A cause of the lamp's own is refused as before.
+            // never the one-face refusal ([`ONE_FACE_FORGET`]): their face
+            // was in view (#8038). A cause of the lamp's own is refused as before.
             let told = why.told()?;
             eprintln!(
                 "lamp-voice second: request {request}: {} not run: {why} (LAMP_PERSON_SCOPE_ONE_FACE_READS)",

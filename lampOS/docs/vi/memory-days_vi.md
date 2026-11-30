@@ -1758,8 +1758,8 @@ quy tắc giữ việc đọc là của căn phòng, như đã nói, nhưng hồ
 câu như vậy** (`ScopeLease::forgets_need_mouth`): không `forget_everything`,
 `forget_my_face`, `forget_rule`, lời «có» thay họ, cũng không `forget` một mục
 mà riêng quy tắc ghi nhớ cho chạm tới phạm vi của họ
-(`ScopeLease::reached_by_one_face`); mô hình được báo là không quên gì và hãy
-nhờ họ nhìn vào đèn nói lại. Câu ấy không giữ lệnh quên nào chờ lời «có», và
+(`ScopeLease::reached_by_one_face`); mô hình được báo là không quên hay đổi
+gì, và hãy nói lại khi chỉ có mình họ trước đèn. Câu ấy không giữ lệnh quên nào chờ lời «có», và
 lời yêu cầu của nó không tính là yêu cầu ngay trước (`forget_asker`). Đó là
 khi `LAMP_ONE_FACE_FORGETS_ON_YES` tắt; khi bật (sản phẩm, từ #8654), một lệnh
 quên bất kỳ hay một lệnh sửa trên câu như vậy được giữ chờ lời «có» của họ và
@@ -1885,7 +1885,9 @@ quên ấy xoá luôn các quan sát đó theo id
 hàng khớp, không hàng nào khớp, hay không nêu một điều nào thì được báo đúng
 nguyên nhân ấy (`remember::FORGET_SEVERAL_MATCH`, `FORGET_NO_MATCH`,
 `FORGET_NAME_ONE`), và journal ghi «forget not run: <lý do>»; không bao giờ
-báo «không thấy ai đang nói», vì khuôn mặt họ có trong khung. Nguyên nhân của
+nhận lời từ chối của luật một khuôn mặt (`ONE_FACE_FORGET`: «Nothing was
+forgotten or changed. Say it again when only you are in front of me.»), vì
+khuôn mặt họ có trong khung. Nguyên nhân của
 chính đèn (forget-all tắt, liệt kê thất bại hay có thể bị cắt) bị từ chối như
 trước.
 **Cũng không gì mang tính xoá bỏ, hay làm thay họ ngoài việc lưu và nhớ lại**
