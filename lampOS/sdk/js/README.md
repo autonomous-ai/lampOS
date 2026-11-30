@@ -152,7 +152,7 @@ with it in a keyring of its own, and opens the twin on it: a lamp on your deskto
 the SDK, lamp-mcp and your programs drive like a real one.
 
 ```sh
-cargo build -p lamp-sim -p lamp-body -p lamp-control          # from lampOS/
+cargo build -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills   # from lampOS/ (lamp-skills: without it skill push is refused)
 node examples/twin/virtual-lamp.js --lamp-sim ../../target/debug/lamp-sim
 # prints the twin's URL and opens it; Ctrl-C stops the twin and the lamp
 ```
