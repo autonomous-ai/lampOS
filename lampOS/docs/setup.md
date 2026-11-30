@@ -307,7 +307,9 @@ lamp-setup reset-now`). That unit, in this order:
    `matcher` and `timeout` beside it
    (`reset::cut_hermes_config`): a person's own hooks, `mcp_servers`,
    `skills.external_dirs`, personality and every other key go, and
-   lamp-tasks merges the lamp's provider back in at its next start; a
+   lamp-tasks merges the lamp's provider back in once lamp-cloud's
+   forwarder token is there again, with no restart (tasks.md, "Hermes'
+   settings on the lamp", #9083); a
    `config.yaml` the cut can't read (not UTF-8, a tab, a document marker, a
    top-level line that is not a key) is removed; the installer's
    folders `cron`, `sessions`, `logs`, `pairing`, `hooks`, `image_cache`,
