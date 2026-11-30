@@ -1577,6 +1577,12 @@ impl Policy<'_> {
                 } else {
                     report
                 };
+                // Only with `--gate-by-rule`: greetings held by a goal.
+                let report = if hello.decides_by_rule() {
+                    report.with("hello_held_goal", totals.held_goal)
+                } else {
+                    report
+                };
                 // Only with `--hello-by-rule`: the judge asked in shadow.
                 let report = if hello.by_rule() {
                     report
@@ -1604,6 +1610,14 @@ impl Policy<'_> {
                             .with("moment_said", moment.said)
                             .with("moment_held_talking", moment.held_talking)
                             .with("moment_late", moment.late);
+                        // Only with `--gate-by-rule` (#9152).
+                        let report = if hello.decides_by_rule() {
+                            report
+                                .with("moment_held_goal", moment.held_goal)
+                                .with("moment_held_budget", moment.held_budget)
+                        } else {
+                            report
+                        };
                         if hello.obeys_rules() {
                             report.with("moment_held_rule", moment.held_rule)
                         } else {
@@ -1874,11 +1888,12 @@ fn run_inner<D: Decider + Send + 'static>(
         }
         _ => None,
     };
-    // The person's goals, with `--gate` only (the core loop, #9152): kept in
-    // the log folder, changed on `goals/set`, told on `goals/state`, obeyed
-    // by the moment question.
+    // The person's goals, with `--gate-by-rule` only (the core loop, #9152):
+    // kept in the log folder, changed on `goals/set`, told on `goals/state`,
+    // obeyed by the moment question and the hello question. With `--gate`
+    // alone nothing of it starts: no file, no topic (Reviewer-four, #9160).
     let mut goal_sets = match hello.as_ref() {
-        Some(hello) if hello.answers_skills() => {
+        Some(hello) if hello.answers_skills() && hello.decides_by_rule() => {
             Some(Ear::new(bus, GoalSet::TOPIC, GoalSet::TYPE)?)
         }
         _ => None,
@@ -2121,9 +2136,9 @@ fn run_inner<D: Decider + Send + 'static>(
             }
             kept_rules.source(policy.say);
         }
-        // The person's goals changed on `goals/set` (#9152), with `--gate`
-        // only: kept whole in the file before the moment question obeys
-        // them, and told on `goals/state` until the bus takes them.
+        // The person's goals changed on `goals/set` (#9152), with
+        // `--gate-by-rule` only: kept whole in the file before the questions
+        // obey them, and told on `goals/state` until the bus takes them.
         if let (Some(goal_sets), Some(keeper)) = (goal_sets.as_mut(), goals_keeper.as_mut()) {
             for set in goal_sets.take::<GoalSet>(Duration::ZERO, unreadable, policy.say) {
                 match keeper.apply(&set, unix_ms()) {

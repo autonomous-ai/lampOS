@@ -20,6 +20,8 @@ pub const MOST_FOCUS: usize = 8;
 pub const GOAL_KINDS: [&str; 3] = ["quiet_hours", "focus", "nudge_budget"];
 /// What a [`GoalSet`] may do.
 pub const GOAL_OPS: [&str; 2] = ["set", "clear"];
+/// Who may have set the goals last: who asks on `goals/set`, or the defaults.
+pub const GOAL_SETTERS: [&str; 4] = ["person", "app", "agent", "default"];
 
 /// A stretch of the lamp's local day, from `from_min` up to `to_min`, both
 /// minutes after midnight. One that ends before it begins runs past
@@ -107,8 +109,12 @@ impl Goals {
         if self.nudges_per_day < self.nudges_per_hour {
             return Err(Invalid("a day's nudges are at least an hour's".into()));
         }
-        if self.set_by.is_empty() || self.set_by.len() > 16 {
-            return Err(Invalid("who set the goals is 1 to 16 characters".into()));
+        // A category, never free text: a saved file must not carry words
+        // onto `goals/state` (Reviewer-four, #9160).
+        if !GOAL_SETTERS.contains(&self.set_by.as_str()) {
+            return Err(Invalid(
+                "who set the goals is person, app, agent or default".into(),
+            ));
         }
         Ok(())
     }
@@ -357,5 +363,25 @@ mod tests {
             line,
             r#"{"focus":[{"from_min":540,"to_min":720}],"nudges_per_hour":1,"nudges_per_day":6,"set_by":"person","set_at_unix_ms":7}"#
         );
+    }
+
+    /// Reviewer-four on #9160: who set the goals is a category, never free
+    /// text, so a saved file cannot put words on `goals/state`.
+    #[test]
+    fn who_set_the_goals_is_a_category_never_free_text() {
+        for by in GOAL_SETTERS {
+            let goals = Goals {
+                set_by: by.into(),
+                ..Goals::default()
+            };
+            assert_eq!(goals.check(), Ok(()), "{by}");
+        }
+        for wrong in ["", "stranger", "remind me at nine", "app "] {
+            let goals = Goals {
+                set_by: wrong.into(),
+                ..Goals::default()
+            };
+            assert!(goals.check().is_err(), "{wrong:?}");
+        }
     }
 }

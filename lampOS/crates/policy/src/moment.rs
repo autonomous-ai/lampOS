@@ -53,6 +53,9 @@ const MOST_WAITING: usize = 4;
 /// The nudge budget's spans (#9152).
 const HOUR_MS: u64 = 3_600_000;
 const DAY_MS: u64 = 86_400_000;
+/// The most nudges said that are remembered: the largest budget a day can
+/// be (`u8::MAX`), so any budget is counted in full (Reviewer-four, #9160).
+const MOST_GRANTS: usize = u8::MAX as usize;
 /// What the rule gives when no model answers. Authored, not measured.
 pub const RULE_YES: f32 = 0.6;
 pub const RULE_NO: f32 = 0.1;
@@ -373,6 +376,21 @@ impl Moment {
         self.goals = goals;
     }
 
+    /// Whether every ask is decided by the rules alone (`--gate-by-rule`).
+    pub fn by_rule(&self) -> bool {
+        self.options.by_rule
+    }
+
+    /// With `--gate-by-rule`, whether the lamp's local time at `unix_ms` is
+    /// inside the person's quiet hours or a focus window; never with no
+    /// local time known (#9152). The hello question asks it too.
+    pub fn goal_holds(&self, unix_ms: u64) -> bool {
+        self.options.by_rule
+            && self
+                .local_minute(unix_ms)
+                .is_some_and(|minute| self.goals.quiet_at(minute))
+    }
+
     /// The minute of the lamp's local day at `unix_ms`, if its time is known.
     fn local_minute(&self, unix_ms: u64) -> Option<u16> {
         self.options.local.as_ref().map(|local| {
@@ -408,11 +426,7 @@ impl Moment {
             Some(Hold::Talking)
         } else if act == REMINDER {
             None
-        } else if self.options.by_rule
-            && self
-                .local_minute(unix_ms)
-                .is_some_and(|minute| self.goals.quiet_at(minute))
-        {
+        } else if self.goal_holds(unix_ms) {
             // The person's quiet hours or a focus window (#9152), with
             // `--gate-by-rule` only: nothing the lamp would start itself, a
             // reminder they set aside.
@@ -657,17 +671,6 @@ impl Moment {
         }
         if judgement.choice == Choice::SayNow {
             self.totals.said += 1;
-            // A nudge let say spends the budget, whoever asked (#9152).
-            if context.act == "unprompted" {
-                self.granted.push_back(unix_ms);
-                while self
-                    .granted
-                    .front()
-                    .is_some_and(|at| unix_ms.saturating_sub(*at) >= DAY_MS)
-                {
-                    self.granted.pop_front();
-                }
-            }
         }
         self.totals.decided += 1;
         self.totals.by_rule += u64::from(judgement.from_rule);
@@ -678,6 +681,25 @@ impl Moment {
         }
         let about = if addon { AddonAsk::ABOUT } else { ABOUT };
         let shadow = addon && !self.options.act_addon;
+        // A nudge let say for real spends the budget, whoever asked (#9152):
+        // never a shadow decision, which says nothing, and only with
+        // `--gate-by-rule`, where the budget is kept at all. The history is
+        // a day long and never longer than the largest budget needs.
+        if self.options.by_rule
+            && !shadow
+            && judgement.choice == Choice::SayNow
+            && context.act == "unprompted"
+        {
+            self.granted.push_back(unix_ms);
+            while self
+                .granted
+                .front()
+                .is_some_and(|at| unix_ms.saturating_sub(*at) >= DAY_MS)
+                || self.granted.len() > MOST_GRANTS
+            {
+                self.granted.pop_front();
+            }
+        }
         let decision = Decision {
             about: about.to_owned(),
             choice: judgement.choice.as_str().to_owned(),
@@ -1749,5 +1771,91 @@ mod tests {
             quiet,
         );
         assert_eq!(second.line.guard, Some(Hold::Budget));
+    }
+
+    /// Reviewer-three and Reviewer-four on #9160: a shadow add-on decision
+    /// says nothing, so it never spends the nudge budget; the next real
+    /// nudge, a skill's, is said.
+    #[test]
+    fn a_shadow_add_on_never_spends_the_live_nudge_budget() {
+        let (mut moment, _) = by_rule();
+        let t = Instant::now();
+        moment.asked_addon(
+            &AddonAsk {
+                proposal: 77,
+                addon: "happy-with-music".into(),
+                why: "music".into(),
+                sure: 0.7,
+            },
+            t,
+        );
+        let shadow = moment
+            .turn(t, MIDNIGHT_MS + 14 * 60 * MINUTE_MS, quiet_now())
+            .unwrap();
+        assert_eq!(shadow.decision.choice, "say_now");
+        assert!(shadow.decision.shadow);
+        let live = decide_one(
+            &mut moment,
+            asked_of("stretch-break", "unprompted", 78),
+            14 * 60 + 1,
+            quiet_now(),
+        );
+        assert!(!live.decision.shadow);
+        assert_eq!(
+            (live.decision.choice.as_str(), live.line.guard),
+            ("say_now", None),
+            "a shadow proposal must not consume the real budget"
+        );
+    }
+
+    /// Reviewer-four on #9160: without `--gate-by-rule` no nudge said is
+    /// recorded for the budget, and with it the history never holds more
+    /// than the largest budget a day needs.
+    #[test]
+    fn the_budgets_history_is_kept_only_by_rule_and_bounded_by_count() {
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut plain = Moment::start(
+            Counted(asked.clone()),
+            Options::new(Duration::from_secs(3), None),
+        )
+        .unwrap();
+        let t = Instant::now();
+        for number in 1..=3 {
+            plain.asked(&asked_of("stretch-break", "unprompted", number), t);
+            let said = (0..2_000)
+                .find_map(|_| {
+                    std::thread::sleep(Duration::from_millis(1));
+                    plain.turn(t, MIDNIGHT_MS, quiet_now())
+                })
+                .expect("the model's answer is taken up");
+            assert_eq!(said.decision.choice, "say_now");
+        }
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert!(
+            plain.granted.is_empty(),
+            "nothing recorded without --gate-by-rule"
+        );
+        let (mut moment, _) = by_rule();
+        moment.goals(Goals {
+            nudges_per_hour: u8::MAX,
+            nudges_per_day: u8::MAX,
+            ..Goals::default()
+        });
+        let mut held = 0;
+        for number in 1..=300 {
+            let decided = decide_one(
+                &mut moment,
+                asked_of("stretch-break", "unprompted", number),
+                10 * 60,
+                quiet_now(),
+            );
+            if decided.line.guard == Some(Hold::Budget) {
+                held += 1;
+            }
+        }
+        assert_eq!(
+            (moment.granted.len(), held),
+            (MOST_GRANTS, 300 - MOST_GRANTS)
+        );
     }
 }

@@ -471,6 +471,9 @@ pub struct Totals {
     pub held_person: u64,
     /// With `--rules`.
     pub held_rule: u64,
+    /// With `--gate-by-rule`: held by the person's quiet hours or a focus
+    /// window (#9152).
+    pub held_goal: u64,
     /// Arrivals not decided before the voice stopped waiting for them.
     pub late: u64,
     /// With `--hello-by-rule`: the judge's answers taken in shadow, and
@@ -640,12 +643,30 @@ impl Hello {
         self.rules.set(rules);
     }
 
-    /// The person's goals, newest (`goals/state`, #9152): the moment
-    /// question beside it obeys them.
+    /// The person's goals, newest (`goals/state`, #9152): kept by the moment
+    /// question beside it, which obeys them and, with `--gate-by-rule`, is
+    /// asked about each greeting here too.
     pub fn goals(&mut self, goals: lamp_msgs::Goals) {
         if let Some(moment) = self.moment.as_mut() {
             moment.goals(goals);
         }
+    }
+
+    /// Whether skills' asks are decided by the rules alone
+    /// (`--gate-by-rule`, #9152): only then are the goals kept and obeyed.
+    pub fn decides_by_rule(&self) -> bool {
+        self.moment
+            .as_ref()
+            .is_some_and(crate::moment::Moment::by_rule)
+    }
+
+    /// With `--gate-by-rule`, whether the person's quiet hours or a focus
+    /// window hold the lamp's own initiative at `unix_ms`, as the moment
+    /// question beside it keeps them (#9152).
+    fn goal_holds(&self, unix_ms: u64) -> bool {
+        self.moment
+            .as_ref()
+            .is_some_and(|moment| moment.goal_holds(unix_ms))
     }
 
     /// Whether it answers add-ons' says ([`Options::addons`]).
@@ -1043,7 +1064,9 @@ impl Hello {
 
     /// [`Self::hold`], and for a skill's ask for `person` the hello to the
     /// same person within [`Options::once_per_person`], after the talk and
-    /// the twenty minutes and before a kept rule.
+    /// the twenty minutes and before a kept rule. With `--gate-by-rule` the
+    /// person's quiet hours and focus windows come next, before a kept rule,
+    /// as in the moment question (#9152).
     fn hold_for(
         &self,
         arrival: &VoiceArrival,
@@ -1059,6 +1082,11 @@ impl Hello {
             .is_some_and(|at| now.saturating_duration_since(*at) < self.options.once_per_person);
         if greeted {
             Some(Hold::GreetedPerson)
+        } else if self.goal_holds(unix_ms) {
+            // A greeting is the lamp's own initiative: the person's quiet
+            // hours and focus windows hold it as they hold a nudge
+            // (Reviewer-three and Reviewer-four, #9160).
+            Some(Hold::Goal)
         } else {
             held
         }
@@ -1163,8 +1191,9 @@ impl Hello {
                 Hold::GreetedRecently => self.totals.held_recent += 1,
                 Hold::GreetedPerson => self.totals.held_person += 1,
                 Hold::KeptRule => self.totals.held_rule += 1,
-                // The moment question's own holds; a hello never has them.
-                Hold::Budget | Hold::Goal => {}
+                Hold::Goal => self.totals.held_goal += 1,
+                // The moment question's own hold; a hello is never a nudge.
+                Hold::Budget => {}
             }
             return Some(self.decide(
                 (context, person),
@@ -1420,8 +1449,9 @@ impl Hello {
             Some(Hold::GreetedRecently) => self.totals.held_recent += 1,
             Some(Hold::GreetedPerson) => self.totals.held_person += 1,
             Some(Hold::KeptRule) => self.totals.held_rule += 1,
-            // The moment question's own holds; a hello never has them.
-            Some(Hold::Budget | Hold::Goal) | None => {}
+            Some(Hold::Goal) => self.totals.held_goal += 1,
+            // The moment question's own hold; a hello is never a nudge.
+            Some(Hold::Budget) | None => {}
         }
         let guard = held.or(late);
         if guard.is_some() {
@@ -2873,5 +2903,112 @@ mod tests {
         // first is still out, so the second waits behind it.
         std::thread::sleep(Duration::from_millis(20));
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// Reviewer-three's replay on #9160: with `--gate-by-rule`, a focus
+    /// window 09:00-12:00 and an ask at 10:00, a skill's welcome-back waits
+    /// as a nudge does, by the rule, its guard `goal`, and is counted; after
+    /// the window it is said. Without `--gate-by-rule` the goals hold no
+    /// greeting, as before.
+    #[test]
+    fn a_focus_window_holds_a_real_welcome_back_as_it_holds_a_nudge() {
+        let focus = lamp_msgs::Goals {
+            focus: vec![lamp_msgs::GoalWindow {
+                from_min: 9 * 60,
+                to_min: 12 * 60,
+            }],
+            ..lamp_msgs::Goals::default()
+        };
+        focus.check().unwrap();
+        let gated = |gate_by_rule: bool| {
+            let local = Some(Arc::new(crate::progress::LocalTime::Offset(0)));
+            let moment = crate::moment::Moment::start(
+                Never,
+                crate::moment::Options {
+                    by_rule: gate_by_rule,
+                    ..crate::moment::Options::new(Duration::from_secs(1), local.clone())
+                },
+            )
+            .unwrap();
+            let mut hello = Hello::start(
+                Never,
+                Options {
+                    act: true,
+                    gate: true,
+                    by_rule: true,
+                    ..Options::new(Duration::from_secs(1), local)
+                },
+            )
+            .unwrap()
+            .with_moment(moment);
+            hello.goals(focus.clone());
+            hello
+        };
+        let at = |hour: u64| 20_420 * 86_400_000 + hour * 3_600_000;
+        let t = Instant::now();
+        let mut hello = gated(true);
+        assert!(hello.asked_moment(
+            &lamp_msgs::SkillAsk {
+                ask: 90,
+                skill: "stretch-break".into(),
+                act: "unprompted".into(),
+                person: None,
+                away_min: None,
+                there_s: None,
+            },
+            t
+        ));
+        let nudge = hello
+            .moment_turn(t, at(10), Room::Quiet, Some(true))
+            .unwrap();
+        assert_eq!(
+            (nudge.decision.choice.as_str(), nudge.line.guard),
+            ("wait", Some(Hold::Goal))
+        );
+        hello.asked(&welcome_back(91, "p-0123456789abcdef"), t);
+        let held = hello
+            .turn(t, at(10), Room::Quiet, (Some(true), None))
+            .unwrap();
+        assert_eq!(
+            (
+                held.decision.choice.as_str(),
+                held.decision.by.as_str(),
+                held.decision.shadow,
+                held.decision.ask,
+                held.line.guard
+            ),
+            (
+                "wait",
+                crate::policy::RULE,
+                false,
+                Some(91),
+                Some(Hold::Goal)
+            )
+        );
+        assert_eq!(hello.totals().held_goal, 1);
+        hello.asked(&welcome_back(92, "p-0123456789abcdef"), t);
+        let said = hello
+            .turn(t, at(13), Room::Quiet, (Some(true), None))
+            .unwrap();
+        assert_eq!(
+            (
+                said.decision.choice.as_str(),
+                said.decision.ask,
+                said.line.guard
+            ),
+            ("say_now", Some(92), None),
+            "after the window the welcome-back is said"
+        );
+        let mut plain = gated(false);
+        plain.asked(&welcome_back(93, "p-0123456789abcdef"), t);
+        let before = plain
+            .turn(t, at(10), Room::Quiet, (Some(true), None))
+            .unwrap();
+        assert_eq!(
+            (before.decision.choice.as_str(), before.line.guard),
+            ("say_now", None),
+            "without --gate-by-rule no goal holds a greeting"
+        );
+        assert_eq!(plain.totals().held_goal, 0);
     }
 }
