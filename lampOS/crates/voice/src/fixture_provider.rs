@@ -882,6 +882,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::TurnComplete { request, .. }
         | ProviderOutput::Cases { request, .. }
         | ProviderOutput::HoldingAnswer { request, .. }
+        | ProviderOutput::AnsweringInPlace { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }

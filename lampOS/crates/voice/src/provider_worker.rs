@@ -1135,6 +1135,12 @@ pub enum ProviderOutput {
         request: u64,
         session: u64,
     },
+    /// The second route is answering an admitted spoken line under a newer,
+    /// held request. Only playback of the answer's words renews the window.
+    AnsweringInPlace {
+        request: u64,
+        spoken_by: u64,
+    },
     /// A verified Skills socket offered a recording for this spoken tool call.
     /// The coordinator still owns confirmation playback and every final guard.
     RequestedAudio {
@@ -1670,6 +1676,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
             | ProviderOutput::TurnComplete { request, .. }
             | ProviderOutput::Cases { request, .. }
             | ProviderOutput::HoldingAnswer { request, .. }
+            | ProviderOutput::AnsweringInPlace { request, .. }
             | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }

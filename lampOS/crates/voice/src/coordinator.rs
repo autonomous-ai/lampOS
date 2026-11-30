@@ -4500,6 +4500,7 @@ fn observe_provider_output(
         // Asked again by the loop once the turn is over (#926); a tool's
         // look is taken by the loop too (#941).
         ProviderOutput::Unclear { .. }
+        | ProviderOutput::AnsweringInPlace { .. }
         | ProviderOutput::LookAsked { .. }
         | ProviderOutput::SleepAsked { .. }
         | ProviderOutput::MadeRunNow { .. }
@@ -9525,6 +9526,9 @@ fn conversation_with_gate_inner(
                         );
                     }
                 }
+                ProviderOutput::AnsweringInPlace { request, spoken_by } => {
+                    quiet_line.carrying_answer(request, spoken_by);
+                }
                 // The second route's times for the request, recorded with the
                 // end of speech decision's time, for an A/B scored on each
                 // request's first answer audio (19 Oct).
@@ -12916,7 +12920,10 @@ fn conversation_with_gate_inner(
             clock,
         );
         if simple_call && let Some(current) = reply.as_ref().filter(|r| r.playback.is_some()) {
-            quiet_line.played(current.owner.turn(), clock);
+            let spoken = current.sounded
+                && current.notice.origin() == SpeechOrigin::Provider
+                && current.media.spoken_audio;
+            quiet_line.played(current.owner.turn(), clock, spoken);
         }
         // A call shown after its turn passed listening (a late rising, the
         // first builder on #9042) says listening first, for

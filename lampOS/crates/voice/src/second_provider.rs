@@ -10213,6 +10213,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::TurnComplete { request, .. }
         | ProviderOutput::Cases { request, .. }
         | ProviderOutput::HoldingAnswer { request, .. }
+        | ProviderOutput::AnsweringInPlace { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
@@ -13038,14 +13039,6 @@ async fn spoken(
             // An offer of seen activity given in the cut words goes with
             // them, held to being played whole in this request (#6543).
             crate::seen_yes::answered_in_place(carried.request, request);
-            if shared.simple_call
-                && let Some(did) = &shared.did
-            {
-                did(Did::AnsweringInPlace {
-                    request,
-                    spoken_by: carried.said_by,
-                });
-            }
             put_in_flight(
                 &shared,
                 Carried {
@@ -13098,6 +13091,21 @@ async fn spoken(
                 .chain(notes)
                 .chain(sent_note.map(str::to_owned))
                 .collect();
+            if shared.simple_call {
+                // words_let_out checked the original spoken request, including
+                // when the words passed through several held requests.
+                let spoken_by = carried.said_by;
+                if !shared
+                    .emit(ProviderOutput::AnsweringInPlace { request, spoken_by })
+                    .await
+                    || !still_holding(&shared, request)
+                {
+                    return;
+                }
+                if let Some(did) = &shared.did {
+                    did(Did::AnsweringInPlace { request, spoken_by });
+                }
+            }
             tokio::join!(
                 though_held,
                 answer(

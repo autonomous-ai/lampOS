@@ -563,6 +563,9 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             ProviderOutput::HoldingAnswer { request, session } => {
                 (format!("holding:{request}:{session}"), false)
             }
+            ProviderOutput::AnsweringInPlace { request, spoken_by } => {
+                (format!("carried:{request}:{spoken_by}"), false)
+            }
             ProviderOutput::NewsAnswered { request, key } => {
                 (format!("news:{request}:{key}"), false)
             }
@@ -6381,6 +6384,10 @@ async fn simple_call_9133_unasked_playback_never_answers_the_next_room_line() {
         engine.submit(input);
         let unasked = turn(&mut engine).await;
         assert!(
+            !unasked.iter().any(|line| line.starts_with("carried:")),
+            "{unasked:?}"
+        );
+        assert!(
             unasked.iter().any(|line| line.starts_with("audio:")),
             "{unasked:?}"
         );
@@ -6397,6 +6404,10 @@ async fn simple_call_9133_unasked_playback_never_answers_the_next_room_line() {
         });
         engine.submit(end(258));
         let room = turn(&mut engine).await;
+        assert!(
+            !room.iter().any(|line| line.starts_with("carried:")),
+            "{room:?}"
+        );
         assert_eq!(script.asked.lock().unwrap().len(), calls, "{room:?}");
         assert!(
             !room.iter().any(|line| line.starts_with("audio:")),
@@ -14695,10 +14706,13 @@ async fn asked_after(
     held: bool,
     after: Comes,
 ) -> Option<Message> {
-    asked_after_with(lines, gap, same, held, after, |engine| engine).await
+    asked_after_with(lines, gap, same, held, after, |engine| engine)
+        .await
+        .0
 }
 
-/// [`asked_after`] with the engine set up further by `set`.
+/// [`asked_after`] with the engine set up further by `set`, and any
+/// carried-answer origin the coordinator received before the answer's PCM.
 async fn asked_after_with(
     (first, second): (&'static str, &'static str),
     gap: Duration,
@@ -14706,7 +14720,7 @@ async fn asked_after_with(
     held: bool,
     after: Comes,
     set: impl FnOnce(Engine) -> Engine,
-) -> Option<Message> {
+) -> (Option<Message>, Option<(u64, u64)>) {
     let script = Arc::new(Script {
         heard: Mutex::new([Ok(first.to_owned()), Ok(second.to_owned())].into()),
         chats: Mutex::new(
@@ -14805,20 +14819,37 @@ async fn asked_after_with(
     }
     engine.submit(audio(2, 1));
     engine.submit(end(2));
+    let mut carried = None;
+    let mut spoken = false;
     loop {
         let event = tokio::time::timeout(Duration::from_secs(2), engine.next())
             .await
             .expect("the second line's turn ends");
-        if matches!(event, ProviderOutput::TurnComplete { request: 2, .. }) {
-            break;
+        match event {
+            ProviderOutput::AnsweringInPlace { request, spoken_by } => {
+                assert!(!spoken && carried.is_none(), "one origin, before the words");
+                carried = Some((request, spoken_by));
+            }
+            ProviderOutput::Audio {
+                request: 2,
+                spoken: true,
+                ..
+            } => spoken = true,
+            ProviderOutput::TurnComplete { request: 2, .. } => break,
+            _ => {}
         }
     }
-    script
+    assert!(
+        carried.is_none() || spoken,
+        "the carried answer produced speech"
+    );
+    let asked = script
         .asked
         .lock()
         .unwrap()
         .get(1)
-        .map(|asked| asked.last().unwrap().clone())
+        .map(|asked| asked.last().unwrap().clone());
+    (asked, carried)
 }
 
 /// What the chat was asked for the last of `lines`, each begun `gap` after
@@ -15504,7 +15535,7 @@ async fn with_simple_call_words_cut_from_a_line_let_out_are_still_answered_in_a_
             Engine::taking_simple_calls
         )
         .await,
-        Some(Message::user("Lamp, play some jazz")),
+        (Some(Message::user("Lamp, play some jazz")), Some((2, 1))),
         "held: the cut words, in its place"
     );
     assert_eq!(
@@ -15517,7 +15548,7 @@ async fn with_simple_call_words_cut_from_a_line_let_out_are_still_answered_in_a_
             Engine::taking_simple_calls
         )
         .await,
-        Some(Message::user("what time is it?")),
+        (Some(Message::user("what time is it?")), None),
         "let out: its own words"
     );
 }

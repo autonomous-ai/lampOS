@@ -41,7 +41,7 @@ pub(super) struct Signs {
 #[derive(Default)]
 pub(super) struct QuietLine {
     line: Option<Line>,
-    /// Most recent actual playback belonging to a person's shown turn.
+    /// Most recent playback answering a called line, including carried words.
     last_answer_us: Option<u64>,
     /// When the last call was shown (a name, a tap, a computer's turn): a
     /// line begun within [`CALL_CARRIES_US`] of it is the call's, as the
@@ -63,6 +63,8 @@ struct Line {
     began_us: u64,
     shown: bool,
     held_said: bool,
+    /// The worker is using this turn to answer an earlier admitted line.
+    carries_answer: bool,
 }
 
 impl QuietLine {
@@ -77,15 +79,23 @@ impl QuietLine {
             began_us,
             shown: opened,
             held_said: false,
+            carries_answer: false,
         });
     }
 
-    pub(super) fn played(&mut self, turn: u64, at_us: u64) {
-        if self
-            .line
-            .as_ref()
-            .is_some_and(|line| line.turn == turn && line.shown)
+    pub(super) fn carrying_answer(&mut self, request: u64, spoken_by: u64) {
+        if let Some(line) = self.line.as_mut()
+            && line.turn == request
+            && spoken_by < request
         {
+            line.carries_answer = true;
+        }
+    }
+
+    pub(super) fn played(&mut self, turn: u64, at_us: u64, spoken: bool) {
+        if self.line.as_ref().is_some_and(|line| {
+            line.turn == turn && (line.shown || (line.carries_answer && spoken))
+        }) {
             self.last_answer_us = Some(at_us);
         }
     }
@@ -119,8 +129,9 @@ impl QuietLine {
         if called {
             self.called_us = Some(now_us);
         }
-        let follows_answer =
-            crate::follows_on::due(true, false, self.last_answer_us, line.began_us);
+        // A held line doesn't become a follow-up to the answer it carries.
+        let follows_answer = !line.carries_answer
+            && crate::follows_on::due(true, false, self.last_answer_us, line.began_us);
         if !line.shown && (called || after_the_call || follows_answer) {
             line.shown = true;
             self.shown_late = line.held_said;
@@ -171,14 +182,36 @@ mod tests {
     #[test]
     fn simple_call_9133_unasked_audio_never_shows_the_next_room_line() {
         let mut quiet = QuietLine::default();
-        quiet.played(257, BEGAN);
+        quiet.played(257, BEGAN, true);
         assert!(quiet.last_answer_us.is_none());
         quiet.began(258, BEGAN + 7 * S, false);
         assert!(quiet.holds(true, Some(258), Signs::default(), BEGAN + 7 * S));
+        quiet.carrying_answer(257, 256); // stale request
+        quiet.carrying_answer(258, 258); // not an earlier line
+        quiet.played(258, BEGAN + 8 * S, true);
+        assert!(quiet.last_answer_us.is_none());
         quiet.began(259, BEGAN + 30 * S, true);
-        quiet.played(259, BEGAN + 32 * S);
-        quiet.played(260, BEGAN + 47 * S);
+        quiet.played(259, BEGAN + 32 * S, true);
+        quiet.played(260, BEGAN + 47 * S, true);
         assert_eq!(quiet.last_answer_us, Some(BEGAN + 32 * S));
+    }
+
+    #[test]
+    fn simple_call_9133_a_slow_computer_answer_carried_into_a_held_turn_shows_the_follow_up() {
+        let mut quiet = QuietLine::default();
+        quiet.began(1, BEGAN, true);
+        quiet.began(2, BEGAN + 16 * S, false);
+        assert!(quiet.holds(true, Some(2), Signs::default(), BEGAN + 16 * S));
+        // The admitted first request's answer plays under request 2.
+        quiet.carrying_answer(2, 1);
+        quiet.played(2, BEGAN + 16 * S, false); // wait cue
+        assert!(quiet.last_answer_us.is_none());
+        quiet.played(2, BEGAN + 17 * S, true);
+        assert!(quiet.holds(true, Some(2), Signs::default(), BEGAN + 17 * S));
+        quiet.began(3, BEGAN + 18 * S, false);
+        assert!(!quiet.holds(true, Some(3), Signs::default(), BEGAN + 18 * S));
+        quiet.began(4, BEGAN + 38 * S, false);
+        assert!(quiet.holds(true, Some(4), Signs::default(), BEGAN + 38 * S));
     }
 
     /// Room noise, or talk, with no call and no answer near it: held off
