@@ -93,6 +93,10 @@ pub(crate) const ANSWER_NOTE: &str = "You just asked them \"What should I call y
 /// answer's window, after a line between, or with the answer gone by.
 pub(crate) const NOT_KEPT_NOTE: &str = "Earlier in this conversation you asked what to call them, and their face was not kept: never say you'll know, recognize or remember them. If they tell you their name now, you may call remember_my_face with it, and say you'll know them only if its result says their face is kept.";
 
+/// The second route's note on a later line that kept the face under the
+/// name [`hold`] held, with the result's own note after it.
+pub(crate) const HELD_KEPT_NOTE: &str = "Their face was just kept, on this line, under the name they gave you earlier in this conversation.";
+
 /// What a request is to the ask, in the second route ([`turn`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Turn {
@@ -137,6 +141,10 @@ struct Asking {
     unkept: Option<Instant>,
     /// The latest request judged, and what it was: one answer per request.
     last: Option<(u64, Turn)>,
+    /// A name given to the ask that the eyes could not prove, with the one
+    /// near face in view as it was refused (`boot/f3`), held for the
+    /// person's next line of that conversation seen speaking ([`hold`]).
+    held: Option<(String, String)>,
 }
 
 worker_global! {
@@ -150,6 +158,7 @@ worker_global! {
         answer: None,
         unkept: None,
         last: None,
+        held: None,
     });
 }
 
@@ -201,6 +210,7 @@ pub(crate) fn turn_at(request: u64, heard: bool, said: &str, now: Instant) -> Tu
         asking.used = true;
         asking.pending = Some(request);
         asking.unkept = None;
+        asking.held = None;
         Turn::Ask
     } else if heard
         && asking
@@ -212,6 +222,7 @@ pub(crate) fn turn_at(request: u64, heard: bool, said: &str, now: Instant) -> Tu
     } else {
         if heard {
             asking.unkept = None;
+            asking.held = None;
         }
         Turn::Other
     };
@@ -285,27 +296,56 @@ fn take_answering() -> bool {
 /// open in this conversation.
 fn take_asked() -> bool {
     asking().lock().is_ok_and(|mut asking| {
+        asking.held = None;
         let answer = asking.answer.take().is_some();
         let unkept = asking.unkept.take().is_some();
         answer || unkept
     })
 }
 
-/// Not yet: holds nothing (tests first).
-#[cfg(test)]
-pub(crate) fn hold(_name: &str, _face: String) -> bool {
-    false
+/// The memory owner's call (30 Nov, lamp-06c1's run: "I'm Juniper.", about
+/// a second heard, no face read speaking it, so nothing was kept and the
+/// face was never asked for again): a name given to the ask, or later in
+/// its conversation, that the speaker-bound route refused for want of its
+/// proof is held for that conversation with `face`, the one near face in
+/// view as it was refused. The person's next line of it seen speaking, that
+/// same face alone near in view, keeps the face under it, nothing asked
+/// (`known_faces::held_for`). Only while the ask is open in a conversation
+/// (its answer, or a later line told nothing was kept); held until the
+/// conversation ends ([`CONVERSATION_GAP_US`] of quiet), a new ask, a
+/// decline, a face kept, or "forget my face" ([`let_go`]). Whether it is
+/// held.
+pub(crate) fn hold(name: &str, face: String) -> bool {
+    let name = name.trim();
+    if name.is_empty() {
+        return false;
+    }
+    asking().lock().is_ok_and(|mut asking| {
+        let open = asking.answer.is_some() || asking.unkept.is_some();
+        if open {
+            asking.held = Some((name.to_owned(), face));
+        }
+        open
+    })
 }
 
-/// Not yet: nothing held.
-#[cfg(test)]
+/// The name [`hold`] holds and the face it was held with, if any.
 pub(crate) fn held() -> Option<(String, String)> {
-    None
+    asking().lock().ok().and_then(|asking| asking.held.clone())
 }
 
-/// Not yet.
-#[cfg(test)]
-pub(crate) fn let_go() {}
+/// Lets the held name go ([`hold`]): "forget my face", a decline.
+pub(crate) fn let_go() {
+    if let Ok(mut asking) = asking().lock() {
+        asking.held = None;
+    }
+}
+
+/// Whether the second worker should read the faces [`hold`] is checked
+/// with: the switch on, with `LAMP_FACE_NO_ASK`.
+pub fn holds_on() -> bool {
+    std::env::var(ENVIRONMENT).as_deref() == Ok("on") && crate::known_faces::face_no_ask_on()
+}
 
 /// Whether the second route declares [`DECLINED`]: the switch on, with
 /// names checked, `LAMP_FACE_NO_ASK` and `LAMP_REMEMBER_SPEAKER`.
@@ -339,6 +379,7 @@ pub fn declined(_call: &ToolCall, onboarding: Option<&Path>) -> (Value, bool) {
             true,
         );
     }
+    let_go();
     if let Some(file) = onboarding
         && let Err(error) = super::post(file, &json!({"learn_later": "declined"}))
     {

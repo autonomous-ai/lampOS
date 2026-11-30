@@ -652,9 +652,20 @@ impl SpeakingFaces {
         Some(format!("{}/{}", boot?, speaker?))
     }
 
-    /// Not yet (tests first).
-    pub fn enrollment_counts(&self, _from: Instant, _to: Instant) -> (usize, usize) {
-        (0, 0)
+    /// For the journal of [`Self::enrollment_speaker`] (the memory owner's
+    /// call, 30 Nov: lamp-06c1's "I'm Juniper." kept nothing and nothing
+    /// said why): the eyes' looks from `from` to `to`, and how many of them
+    /// read a face speaking.
+    pub fn enrollment_counts(&self, from: Instant, to: Instant) -> (usize, usize) {
+        self.looks.lock().map_or((0, 0), |looks| {
+            looks
+                .kept
+                .iter()
+                .filter(|look| look.at >= from && look.at <= to)
+                .fold((0, 0), |(looks, speaking), look| {
+                    (looks + 1, speaking + usize::from(!look.speaking.is_empty()))
+                })
+        })
     }
 
     /// Forget every look: the camera closed or the microphone was muted,
