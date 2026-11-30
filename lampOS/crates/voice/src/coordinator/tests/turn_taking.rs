@@ -136,6 +136,7 @@ impl Harness {
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,
+            setup_input: None,
             had_audio: false,
             voice_level: 0,
             told_stop: None,

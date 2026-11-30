@@ -943,6 +943,89 @@ fn resolved_existing_target_is_pinned_across_a_lost_reserve_reply() {
 }
 
 #[test]
+fn existing_reservation_without_matching_bank_is_cancelled_before_notice_or_checkpoint() {
+    for (visible, wrong_target) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut d = loaded(driver(), None);
+        let person = wire::PersonId::new("p-0123456789abcdef").unwrap();
+        let target = Target::Existing {
+            person: person.clone(),
+        };
+        if visible {
+            d.start_visible(1, None, true, 4).unwrap();
+        } else {
+            d.start(1, target.clone(), 4).unwrap();
+        }
+        d.poll(4, OPEN);
+        let selected = Request::Reserve {
+            attempt: binding().attempt,
+            authority: authority(),
+            recipe: wire::RECIPE_VERSION,
+            target,
+        };
+        let mut old = binding();
+        old.target = person.target_digest();
+        old.identity_revision = 0;
+        if wrong_target {
+            old.target = [24; 32];
+            old.verification_bank = Some([23; 32]);
+        }
+        let result = Ok(Reply::Reserved { binding: old });
+        let completion = if visible {
+            ResultValue::ReservedVisible {
+                request: Some(selected),
+                result,
+            }
+        } else {
+            ResultValue::Reply(result)
+        };
+        let output = answer(&mut d, completion, 5).unwrap();
+        assert_eq!(output.intent, Intent::Fault(Fault::Protocol));
+        assert!(matches!(task(&d), Task::Rpc(Request::Cancel { binding }) if binding == old));
+        assert!(d.controller.as_ref().unwrap().checkpoint().is_none());
+        assert!(d.needs_light_hold());
+        assert_eq!(d.state(), DriverState::Unavailable);
+        answer(&mut d, ResultValue::Reply(Err(TransportFault::Timeout)), 6);
+        assert!(d.needs_light_hold());
+        assert_eq!(d.cancel, Some(old));
+        d.poll(250_006, OPEN);
+        assert!(matches!(task(&d), Task::Rpc(Request::Cancel { binding }) if binding == old));
+        reply(&mut d, Reply::Cancelled { binding: old }, 250_007);
+        assert!(!d.needs_light_hold());
+        assert!(d.controller.as_ref().unwrap().checkpoint().is_none());
+        assert!(d.executor.submitted.iter().all(|task| !matches!(
+            task,
+            Task::Save(_) | Task::Rpc(Request::Begin { .. } | Request::CueFinished { .. })
+        )));
+    }
+}
+
+#[test]
+fn imported_existing_bank_at_revision_zero_is_journaled_before_notice() {
+    let mut d = loaded(driver(), None);
+    let person = wire::PersonId::new("p-0123456789abcdef").unwrap();
+    d.start(
+        1,
+        Target::Existing {
+            person: person.clone(),
+        },
+        4,
+    )
+    .unwrap();
+    d.poll(4, OPEN);
+    let mut imported = binding();
+    imported.target = person.target_digest();
+    imported.identity_revision = 0;
+    imported.verification_bank = Some([23; 32]);
+    assert!(reply(&mut d, Reply::Reserved { binding: imported }, 5).is_none());
+    assert!(matches!(task(&d), Task::Save(_)));
+    let (saved, _) = durable(&mut d, 6);
+    let checkpoint = super::super::Checkpoint::decode(&saved).unwrap();
+    assert_eq!(checkpoint.binding, imported);
+    assert_eq!(checkpoint.phase(), Phase::NoticeOwed);
+    assert!(matches!(task(&d), Task::Rpc(Request::Query { binding }) if binding == imported));
+}
+
+#[test]
 fn local_pause_preserves_started_cue_until_an_explicit_fresh_attempt_retry() {
     let mut d = collecting();
     let output = request_cue(&mut d, Cue::Closer, 600_000);

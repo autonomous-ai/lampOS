@@ -898,6 +898,23 @@ switch or walkthrough. The installed legacy skill file is unchanged; Voice
 snapshots the approved definition in memory. Switch-off behavior remains the
 legacy walk described elsewhere in this document. The trial and its unqualified
 boundaries are in [setup-required-face-trial.md](setup-required-face-trial.md).
+With the switch off, `try_skill` and `make_skill` are neither recognized nor
+available to model reports. The v2 retry delay does not delay completion of the
+legacy call lesson; its existing cooldown still applies to new prompts.
+
+On an already configured lamp (`/var/lib/lampos-setup/done` present), a face,
+old progress or a service restart cannot start this walk. A person must ask to
+start or redo setup and confirm the current request. A bounded startup worker
+checks the fixed marker path; only an authoritative absence permits automatic
+first-run setup. Pending, unreadable or otherwise unknown marker state stays
+quiet. The interaction loop only polls the result. Each voice cycle publishes
+a fresh durable control generation while idle, with no invitation, face work
+or answer window; a previously queued confirmation cannot arm that cycle.
+The process's explicit-start permission is not restored after restart.
+Camera or microphone privacy changes also revoke a pending confirmation;
+a later "yes" requires a fresh start/redo request.
+If an old face capture still needs cancellation, its ring hold survives this
+idle gate until cleanup is checked; it does not authorize a new face attempt.
 
 The public order always contains these six IDs, including on hardware where a
 non-face step ends `not_available`:
@@ -981,27 +998,61 @@ identities, uses the frozen 0.395 trial threshold. It is separate from these
 durable checkpoint and whole playback of the success line. Generic tool reports,
 legacy five-print saves, name-only timeouts and old progress cannot substitute.
 Missing, ambiguous, interrupted, stale or unavailable evidence stays incomplete.
-A once-only cue that may have started is not replayed automatically after a
-crash or pause; an explicit retry gets a fresh attempt after cancellation.
+A once-only cue that may have started is not replayed within that attempt.
 An interrupted cue offers the approved fault line once when speech is eligible
 again, including after a pause or privacy fence. Current permission, the ring
 blank acknowledgement and the existing three-second quiet gate still apply.
+Fault playback never requests a retry, including whole or gapped delivery of
+the lamp's own "Let's try again." The failed face transaction is fenced.
+Every fault-line offer spends a durable allowance before speech is returned,
+including when binding fails or playback is never acknowledged. There are at
+most two offers per attempt across restarts; exhaustion pauses the face step
+quietly. The second allowance and pause are saved together before its offer;
+only that process's reserved final sentence may finish. Only a new proved person
+retry or confirmed redo resets that allowance.
 The person can say "try again", "let's try again" or "retry", with the same
-bounded "Hey Lamp" and politeness wrappers as other walk commands. The old
-attempt is cancelled before a fresh attempt starts; neither the recovery line
+bounded "Hey Lamp" and politeness wrappers as other walk commands. These words
+must come from the current correlated input, with its original capture intervals
+entirely outside lamp playback and the echo tail. Raw, delayed, carried or mixed
+transcripts cannot authorize setup or retry. The Second route supplies this
+proof after its echo/admission checks under `--turn-taking duplex` or
+`v1-baseline`; uncorrelated Live and untracked `vad-only` input fail closed.
+One pending proved retry survives a busy driver lock; the interaction loop
+never waits on it.
+An explicit retry supersedes any retained old playback receipt. A decline stays
+in force through cancellation faults, privacy fences and a first-run restart
+until an explicit retry or a confirmed redo. Negative stop/decline input may fence work without granting
+permission to restart it.
+The old attempt is cancelled before a fresh attempt starts; neither the recovery line
 nor the retry marks face learning done. The ring stays blank through recovery.
+No face transaction starts or continues without the existing fresh face view.
+Presence is checked before capture polling, speech dispatch and completion;
+loss, unreadable evidence or expiry fences the face turn and rejects a late
+success receipt. This uses the existing 700 ms bus-age check with a 250 ms
+read cache, not a new physical-presence or speaker classifier.
+The turn ledger records `onboarding_face_absent` as `cancelled_other`, never
+as completed playback or a person-requested stop.
 Fully delivered playback that resumed after a gap counts as whole, including
 the success line; cut or unsaid playback does not. The generated recovery test
 targets a line offer within four host seconds after a cut with continuous
 eligibility, including the quiet gate. Its clock follows elapsed host time so
-the real I/O worker's deadlines are not advanced artificially. This is not
-measured audible latency.
+the real I/O worker's deadlines are not advanced artificially. The person-retry
+test targets fresh-notice availability within two host seconds after the proved
+input handler returns, with continuous eligibility. Neither
+measurement is audible latency or a physical readiness measurement.
 Confirmed whole-walk redo first journals `ReleasePending`, releases the exact
 old reservation, and persists `RedoReady` before the next attempt. The progress
 file's `walk_v2_face_redo` and `walk_v2_face_existing_required` bits preserve this
 handoff across a restart. An existing identity must be freshly resolved and
 verified against its original anchor bank; redo neither replaces those anchors
 nor silently allocates another person when the known-face record is unavailable.
+For an imported identity this bank is its original 1–5 v1 prints at identity
+revision zero, including its first v2 setup. New coverage never replaces that
+bank; each verification still needs 0.50 similarity and the 0.15 competitor
+margin. A sidecar previously written with replaced imported anchors is refused
+without automatic migration. Corrected Voice cancels an older Eyes reservation
+for an existing person if it omits the original bank or names a different target.
+Use the corrected Eyes and Voice together for the next attended run.
 
 Eyes owns a bounded sidecar gallery and authority epochs, with one off-thread
 writer. Voice owns one service-lifetime I/O worker, reused across runtime cycles.
@@ -1031,7 +1082,10 @@ names use the nameless form. The five existing translations preserve these
 lines and their dynamic slots.
 
 Skill completion binds the current walk ID and cancellation generation, original
-request/person and exact installed package SHA. Pending approvals, missing links,
+request/person and exact installed package SHA. The admitted person's target
+digest must match the completed face step's durable target in the same bounded
+walk snapshot; another known person cannot complete this walk's exercises.
+The final mailbox check repeats the target and generation checks. Pending approvals, missing links,
 refusals, background staging and unrelated light colors do not complete a step.
 A long make activates only after its own news plays wholly; Voice keeps current
 authority until the worker's acknowledgement or a ten-second timeout. The worker
@@ -1053,6 +1107,10 @@ Pause, resume, name-decline and confirmed-redo mailbox controls carry the
 current durable walk ID and cancellation generation. Old controls cannot
 resume a later pause or reset a newer walk; changing that generation also
 invalidates an unanswered confirmation.
+The idle `explicit_start_required` state permits only a fresh start/redo request
+and its bound yes/no confirmation. It does not reopen ordinary resume, name or
+skip controls. The worker must also join the unchanged words to the proved
+captured input; typed setup controls cannot bypass that provenance check.
 
 A v2 face-forget acknowledgement retains the erased stable identity and
 authority transition outside the model's answer. Its private setup notification

@@ -564,6 +564,10 @@ pub struct StateLines {
     /// The step is waiting. This status alone never grants speech admission.
     #[serde(default)]
     pub waits: bool,
+    /// A configured lamp is idle until a fresh direct setup request is
+    /// confirmed. This control state grants neither admission nor a step.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub explicit_start_required: bool,
     /// Only the actual name question/correction phase, never face collection.
     #[serde(default, skip_serializing_if = "is_false")]
     pub name_pending: bool,
@@ -695,6 +699,7 @@ pub(crate) fn state_lines(
         how_many: own(how_many),
         done: own(done),
         waits: false,
+        explicit_start_required: false,
         name_pending: false,
         walk_id: None,
         evidence_generation: 0,
@@ -1136,6 +1141,7 @@ struct PendingConfirm {
     walk: u64,
     generation: u64,
     which: String,
+    explicit_start_required: bool,
 }
 
 fn with_said<T>(apply: impl FnOnce(&mut Said) -> T) -> T {
@@ -1154,6 +1160,12 @@ fn with_said<T>(apply: impl FnOnce(&mut Said) -> T) -> T {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         apply(said.get_or_insert_with(Said::default))
     }
+}
+
+/// A privacy authority change revokes the old request's pending confirmation.
+/// An ordinary next turn keeps it available for the person's fresh yes.
+pub(crate) fn clear_confirmation() {
+    with_said(|said| *said = Said::default());
 }
 
 /// Explicit complete name declines only. A bare "no" is a correction to
@@ -1185,15 +1197,22 @@ fn name_declined(text: &str) -> bool {
 /// starting over). The walk's own lines, said as they are; none for any
 /// other line.
 pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String> {
-    if !on() || !super::under_way_now() || said.len() > MAX_COMMAND_BYTES {
+    if !on() || said.len() > MAX_COMMAND_BYTES {
         return None;
     }
     let lines = state()?;
+    if !super::under_way_now() && !lines.explicit_start_required {
+        return None;
+    }
     let binding = || {
         let walk_id = lines.walk_id.filter(|id| *id != 0)?;
         (lines.evidence_generation != 0).then_some((walk_id, lines.evidence_generation))
     };
-    if lines.name_pending && !lines.paused && name_declined(said) {
+    if lines.explicit_start_required && binding().is_none() {
+        return None;
+    }
+    if !lines.explicit_start_required && lines.name_pending && !lines.paused && name_declined(said)
+    {
         let (walk_id, generation) = binding()?;
         with_said(|memory| *memory = Said::default());
         post(&json!({"walk": "name_declined", "walk_id": walk_id,
@@ -1211,6 +1230,8 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
                 pending.at.elapsed() < CONFIRM_FOR
                     && binding() == Some((pending.walk, pending.generation))
                     && lines.which == pending.which
+                    && lines.explicit_start_required == pending.explicit_start_required
+                    && (!lines.explicit_start_required || pending.kind == Confirm::StartOver)
             })
             .map(|pending| pending.kind)
     });
@@ -1232,12 +1253,29 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
             };
         }
         if crate::services::plain_no(said) {
+            if lines.explicit_start_required {
+                return Some("Okay.".into());
+            }
             return own(&talk.keep_going);
         }
     }
     // A bare yes while paused is not evidence of a new invitation. Explicit
     // carry-on is handled below; the runner owns any attributable offer reply.
-    match talk_asked(said, lines.paused)? {
+    let asked = if lines.explicit_start_required
+        && command_words(said).is_some_and(|words| {
+            matches!(
+                words.as_str(),
+                "start setup" | "start the setup" | "begin setup"
+            )
+        }) {
+        Talk::StartOver
+    } else {
+        talk_asked(said, lines.paused)?
+    };
+    if lines.explicit_start_required && asked != Talk::StartOver {
+        return None;
+    }
+    match asked {
         Talk::Impatient => {
             let at = with_said(|memory| {
                 let count = talk.pleas.len().max(1);
@@ -1257,6 +1295,7 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
                     walk,
                     generation,
                     which: lines.which.clone(),
+                    explicit_start_required: lines.explicit_start_required,
                 });
             });
             own(&talk.pause_ask)
@@ -1269,6 +1308,7 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
                     walk,
                     generation,
                     which: lines.which.clone(),
+                    explicit_start_required: lines.explicit_start_required,
                 });
             });
             own(&talk.over_ask)
@@ -1307,14 +1347,8 @@ pub(crate) fn talk_words_posted(said: &str) -> Option<String> {
     })
 }
 
-/// The active walk's first pending public step, read through a bounded
-/// progress snapshot. Historical later offers do not grant tool evidence.
-pub(crate) fn led_now(file: &Path, order: Option<&[Step]>) -> Option<Step> {
+fn progress_snapshot(file: &Path) -> Option<Value> {
     use std::io::Read as _;
-    if !on() || !super::under_way_now() {
-        return None;
-    }
-    let _ = order?;
     let mut bytes = Vec::with_capacity(16 * 1024 + 1);
     std::fs::File::open(file)
         .ok()?
@@ -1324,13 +1358,77 @@ pub(crate) fn led_now(file: &Path, order: Option<&[Step]>) -> Option<Step> {
     if bytes.len() > 16 * 1024 {
         return None;
     }
-    let progress: Value = serde_json::from_slice(&bytes).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn first_pending(progress: &Value) -> Option<Step> {
     let steps = progress["steps"].as_object()?;
     // Ordinary use after the walk, including historical later offers, is not
     // an active exercise and must not write this mailbox.
     WALK.iter()
         .copied()
         .find(|step| !steps.contains_key(step.name()))
+}
+
+/// One bounded durable snapshot binds the exercise, walk generation and face.
+/// Keeping them together avoids combining two different progress revisions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Exercise {
+    pub walk_id: u64,
+    pub generation: u64,
+    pub face_target: [u8; 32],
+    pub step: Step,
+}
+impl Exercise {
+    pub(crate) fn matches_state(&self, state: &StateLines) -> bool {
+        !state.paused
+            && state.walk_id == Some(self.walk_id)
+            && state.evidence_generation == self.generation
+    }
+
+    fn accepts(&self, line: &Value) -> bool {
+        line["walk_id"].as_u64() == Some(self.walk_id)
+            && line["evidence_generation"].as_u64() == Some(self.generation)
+            && line["step"] == self.step.name()
+            && same_face_target(line, Some(self.face_target))
+    }
+}
+
+pub(super) fn same_face_target(line: &Value, target: Option<[u8; 32]>) -> bool {
+    target.is_some_and(|target| {
+        target != [0; 32]
+            && serde_json::from_value::<[u8; 32]>(line["face_target"].clone()).ok() == Some(target)
+    })
+}
+
+pub(crate) fn exercise_now(file: &Path, order: Option<&[Step]>) -> Option<Exercise> {
+    if !on() || !super::under_way_now() {
+        return None;
+    }
+    let _ = order?;
+    let progress = progress_snapshot(file)?;
+    if progress
+        .get("walk_v2_paused")
+        .is_some_and(|paused| paused != &Value::Bool(false))
+    {
+        return None;
+    }
+    let walk_id = progress["walk_id"].as_u64().filter(|id| *id != 0)?;
+    let generation = progress["walk_v2_evidence_generation"]
+        .as_u64()
+        .filter(|generation| *generation != 0)?;
+    let face_target =
+        serde_json::from_value::<[u8; 32]>(progress["walk_v2_face_target"].clone()).ok()?;
+    if face_target == [0; 32] {
+        return None;
+    }
+    let step = first_pending(&progress)?;
+    STEPS.contains(&step).then_some(Exercise {
+        walk_id,
+        generation,
+        face_target,
+        step,
+    })
 }
 
 /// Runtime evidence is accepted only for this exact persisted walk generation.
@@ -1344,37 +1442,11 @@ pub(crate) fn post_evidence(line: &Value) -> std::io::Result<()> {
         .filter(|s| !s.paused && s.evidence_generation != 0)
         .ok_or_else(refused)?;
     let file = super::file_from_environment().ok_or_else(refused)?;
-    let (walk, generation) = progress_binding(&file).ok_or_else(refused)?;
-    if state.walk_id != Some(walk)
-        || state.evidence_generation != generation
-        || line["walk_id"].as_u64() != Some(walk)
-        || line["evidence_generation"].as_u64() != Some(generation)
-    {
-        return Err(refused());
-    }
-    let step = led_now(&file, super::installed_order()).ok_or_else(refused)?;
-    if line["step"] != step.name() || !matches!(step, Step::TrySkill | Step::MakeSkill) {
+    let exercise = exercise_now(&file, super::installed_order()).ok_or_else(refused)?;
+    if !exercise.matches_state(&state) || !exercise.accepts(line) {
         return Err(refused());
     }
     super::post(&file, line)
-}
-fn progress_binding(file: &Path) -> Option<(u64, u64)> {
-    use std::io::Read as _;
-    let mut bytes = Vec::with_capacity(16 * 1024 + 1);
-    std::fs::File::open(file)
-        .ok()?
-        .take(16 * 1024 + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() > 16 * 1024 {
-        return None;
-    }
-    let value: Value = serde_json::from_slice(&bytes).ok()?;
-    let walk = value["walk_id"].as_u64().filter(|v| *v != 0)?;
-    let generation = value["walk_v2_evidence_generation"]
-        .as_u64()
-        .filter(|v| *v != 0)?;
-    Some((walk, generation))
 }
 #[cfg(test)]
 fn blocked_make(told: &Value) -> bool {
@@ -1424,15 +1496,17 @@ pub(crate) fn tool_ran(
     if !heard || !on() || !super::under_way_now() {
         return;
     }
-    let Some((walk_id, evidence_generation)) = progress_binding(file) else {
+    let Some(exercise) = exercise_now(file, order) else {
         return;
     };
-    let leading = led_now(file, order);
+    let walk_id = exercise.walk_id;
+    let evidence_generation = exercise.generation;
+    let leading = Some(exercise.step);
     if is_light_call(name) && leading == Some(Step::TrySkill) {
         if told.get("error").is_some() || told["ok"] != true {
             return;
         }
-        let line = json!({"step": TRY_SKILL, "outcome": "done", "by": name, "walk_id":walk_id,"evidence_generation":evidence_generation});
+        let line = json!({"step": TRY_SKILL, "outcome": "done", "by": name, "walk_id":walk_id,"evidence_generation":evidence_generation,"face_target":exercise.face_target});
         if let Err(error) = super::post(file, &line) {
             eprintln!("lamp-voice: onboarding: light evidence not noted: {error}");
         }
@@ -1455,6 +1529,7 @@ pub(crate) fn tool_ran(
     };
     line["walk_id"] = json!(walk_id);
     line["evidence_generation"] = json!(evidence_generation);
+    line["face_target"] = json!(exercise.face_target);
     match super::post(file, &line) {
         Ok(()) => told["next"] = json!(MAKE_READ_BACK_NEXT),
         Err(error) => eprintln!("lamp-voice: onboarding: make evidence not noted: {error}"),

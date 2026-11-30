@@ -858,8 +858,27 @@ struct SpokenTurn {
     session: u64,
     privacy_generation: u64,
     captured: bool,
+    setup_words: Option<[u8; 32]>,
     enrollment_generation: crate::remember_speaker::Generation,
     confirmation_generation: Option<u64>,
+}
+
+fn setup_words_digest(words: &str) -> [u8; 32] {
+    use sha2::Digest;
+    sha2::Sha256::digest(words.as_bytes()).into()
+}
+
+fn setup_authorized(shared: &Shared, turn: SpokenTurn) -> bool {
+    crate::onboarding::walk_v2::on()
+        && !shared.private_now.load(Ordering::SeqCst)
+        && shared
+            .setup_authority
+            .lock()
+            .is_ok_and(|authority| *authority == Some((turn.request, turn.privacy_generation)))
+        && shared
+            .begun
+            .lock()
+            .is_ok_and(|begun| *begun == Some((turn.request, turn.session)))
 }
 
 // The background room-speaker publish must use the request's existing proof;
@@ -2402,6 +2421,7 @@ struct Shared {
     /// authority last said ([`Engine::privacy`]; so too before any): no
     /// prompt's words are journaled ([`Self::prompt_log`]).
     private_now: AtomicBool,
+    setup_authority: Mutex<Option<(u64, u64)>>,
     /// The newest request whose turn called [`crate::made_skill::MAKE`],
     /// and when, by the engine's clock: while that make is under way, or its
     /// line is still to be said ([`crate::make_skill_local::pending`]), and
@@ -5485,6 +5505,7 @@ struct Marks {
     /// Begun while onboarding waits for a call (#3504): only the lamp's
     /// name is the step's call, not a turn ([`ProviderInput::StepCall`]).
     step_call: AtomicBool,
+    setup_input: Mutex<Option<crate::provider_worker::SetupCapture>>,
     /// A cut-in's stop phrase, heard by the stop words while its commit
     /// waited for them ([`ProviderInput::StopWords`], #5076).
     stop_words: Mutex<Option<String>>,
@@ -5816,6 +5837,7 @@ impl Engine {
                 prompt_log: false,
                 begun_over: Mutex::default(),
                 private_now: AtomicBool::new(true),
+                setup_authority: Mutex::new(None),
                 made_by: Mutex::new(None),
                 heard_of_cut: Mutex::new(None),
                 wordless_said: Mutex::new(None),
@@ -6034,6 +6056,12 @@ impl Engine {
             self.let_go_look(u64::MAX, "a privacy close or a mute");
         }
         if self.privacy.replace(now).is_some_and(|was| was != now) {
+            if let Ok(mut proof) = self.shared.setup_authority.lock() {
+                *proof = None;
+            }
+            if crate::onboarding::walk_v2::on() {
+                crate::onboarding::walk_v2::clear_confirmation();
+            }
             // A write read back and waiting for its send goes too
             // (Thirteen's P2 on #5968).
             crate::services::forget_waiting();
@@ -9201,6 +9229,7 @@ impl Engine {
                     privacy: privacy_generation,
                     count_only: AtomicBool::new(false),
                     step_call: AtomicBool::new(false),
+                    setup_input: Mutex::new(None),
                     stop_words: Mutex::new(None),
                     after_end: link,
                     folded,
@@ -9310,6 +9339,7 @@ impl Engine {
                             session,
                             privacy_generation,
                             captured: false,
+                            setup_words: None,
                             enrollment_generation: crate::remember_speaker::generation(),
                             confirmation_generation,
                         },
@@ -9433,6 +9463,34 @@ impl Engine {
                     turn.marks.called.store(true, Ordering::Release);
                 }
             }
+            // Setup controls require the exact capture span and both current
+            // privacy generations, before the actual input End.
+            ProviderInput::SetupInput {
+                request,
+                privacy_generation,
+                camera_generation,
+                capture,
+            } => {
+                if crate::onboarding::walk_v2::on()
+                    && capture.valid()
+                    && !self.shared.private_now.load(Ordering::SeqCst)
+                    && self.privacy == Some((true, camera_generation, true, privacy_generation))
+                    && let Some(turn) = self.turn.as_ref().filter(|turn| {
+                        turn.request == request && turn.marks.privacy == privacy_generation
+                    })
+                    && turn
+                        .said
+                        .lock()
+                        .is_ok_and(|said| *said == (capture.first_read_us, capture.last_read_us))
+                    && let (Ok(mut proof), Ok(mut authority)) = (
+                        turn.marks.setup_input.lock(),
+                        self.shared.setup_authority.lock(),
+                    )
+                {
+                    *proof = Some(capture);
+                    *authority = Some((request, privacy_generation));
+                }
+            }
             // Onboarding's sentence (#1803): set before the line's end, read
             // by the turn's task once its words are in. Its sound is not kept,
             // so no later line's speech to text hears it (the reviewer-lead
@@ -9461,7 +9519,11 @@ impl Engine {
                 // The first update's waiting line (#6284): this process's own.
                 crate::onboarding::set_updating(updating);
                 // Where the walk stands (#8871): this process's own.
-                crate::onboarding::walk_v2::set_state(state.filter(|_| on).map(|lines| *lines));
+                crate::onboarding::walk_v2::set_state(
+                    state
+                        .filter(|lines| on || lines.explicit_start_required)
+                        .map(|lines| *lines),
+                );
             }
             ProviderInput::LongMakeHeard { request, key, .. } => {
                 if key.len() <= 160 {
@@ -9841,6 +9903,9 @@ impl Engine {
         if request <= self.retired_through {
             return false;
         }
+        if let Ok(mut proof) = self.shared.setup_authority.lock() {
+            *proof = None;
+        }
         self.cut_short(request - 1);
         self.turn = None;
         // The relay's routes this turn's chat and speech keep to its end are
@@ -9894,6 +9959,11 @@ impl Engine {
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
+        if let Ok(mut proof) = self.shared.setup_authority.lock()
+            && proof.is_some_and(|(request, _)| request <= through)
+        {
+            *proof = None;
+        }
         self.cut_short(self.retired_through);
         if self
             .turn
@@ -10327,6 +10397,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
+        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request } => Some(*request),
@@ -11064,6 +11135,10 @@ async fn spoken(
     let mut line_words: Vec<String> = Vec::new();
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
+    let mut setup_capture_valid = crate::onboarding::walk_v2::on()
+        && before.as_ref().is_none_or(|words| words.trim().is_empty())
+        && continues_from.is_none()
+        && !marks.folded;
     loop {
         tokio::select! {
             Some(words) = next_said(&mut words_said) => {
@@ -11083,6 +11158,7 @@ async fn spoken(
                 None => break,
                 Some(LinePart::Sound(samples, fresh, read_completed_at_us)) => {
                     turn.captured |= fresh && !samples.is_empty();
+                    setup_capture_valid &= fresh && !samples.is_empty() && read_completed_at_us != 0;
                     if shared.remember_speaker {
                         // The microphone clock, not STT's delayed queue:
                         // 16 kHz samples, timestamped when the read ended.
@@ -11261,6 +11337,11 @@ async fn spoken(
                 .await;
         }
     };
+    let setup_words = (setup_capture_valid
+        && !text.trim().is_empty()
+        && text.len() <= 4_096
+        && !text.contains('\0'))
+    .then(|| text.clone());
     // A cut-in over the lamp's answer whose final words came back empty,
     // though speech to text had words for it on the way (#4938's replay 2,
     // lamp-06c1 on 3 Nov at 02:34: "Stop Lamp." over a story committed with
@@ -13324,6 +13405,37 @@ async fn spoken(
                 .await;
         }
         return;
+    }
+    // This route's speech checks are necessary but do not prove capture was
+    // outside playback. Join the coordinator's exact original read span too.
+    let setup_capture = setup_words.as_ref().and_then(|_| {
+        marks
+            .setup_input
+            .lock()
+            .ok()
+            .and_then(|proof| *proof)
+            .filter(|capture| {
+                turn.captured
+                    && began_clear
+                    && said
+                        .lock()
+                        .is_ok_and(|said| *said == (capture.first_read_us, capture.last_read_us))
+                    && setup_authorized(&shared, turn)
+            })
+    });
+    if let (Some(capture), Some(setup_words)) = (setup_capture, setup_words) {
+        turn.setup_words = Some(setup_words_digest(&setup_words));
+        if !shared
+            .emit(ProviderOutput::PersonTranscript {
+                request,
+                privacy_generation: turn.privacy_generation,
+                capture,
+                text: setup_words,
+            })
+            .await
+        {
+            return;
+        }
     }
     // The person spoke, with words, and is answered: a run of wordless cuts
     // starts again (`LAMP_CUT_IN_WORDLESS_RESUMES`; the Reviewer-lead's P2 on
@@ -20512,9 +20624,14 @@ async fn answer(
         // impatience, "what do I do?", a skip, a pause, carrying on or
         // starting over, answered with the walk's own line and its ask.
         .or_else(|| {
-            heard
-                .then(|| crate::onboarding::walk_v2::talk_words_posted(&said))
-                .flatten()
+            (heard
+                && spoken.is_some_and(|turn| {
+                    turn.setup_words
+                        .is_some_and(|digest| digest == setup_words_digest(&said))
+                        && setup_authorized(shared, turn)
+                }))
+            .then(|| crate::onboarding::walk_v2::talk_words_posted(&said))
+            .flatten()
         });
     // A chat begun on the early words was asked without the held forget's
     // result, or that its yes did not count, so it does not stand for

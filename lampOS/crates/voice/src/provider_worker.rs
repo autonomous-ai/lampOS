@@ -891,6 +891,15 @@ pub enum ProviderInput {
         privacy_generation: u64,
         words: String,
     },
+    /// Coordinator proof that every original microphone read in this input
+    /// was outside speaker playback and its tail. Sent before the actual End;
+    /// absent or stale proof cannot authorize setup controls.
+    SetupInput {
+        request: u64,
+        privacy_generation: u64,
+        camera_generation: u64,
+        capture: SetupCapture,
+    },
     /// The request in hand is onboarding's sentence (#1803), sent just
     /// after its Start: its words are counted by the coordinator and kept
     /// nowhere else, neither in the thread, the memory's journal nor a
@@ -1011,6 +1020,20 @@ pub enum ProviderInput {
         timer: bool,
     },
 }
+/// First and last microphone read completions of one setup-control input.
+/// These are capture times, never transcript-delivery times.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SetupCapture {
+    pub first_read_us: u64,
+    pub last_read_us: u64,
+}
+impl SetupCapture {
+    pub(crate) fn valid(self) -> bool {
+        self.first_read_us != 0 && self.last_read_us >= self.first_read_us
+    }
+}
+
 impl ProviderInput {
     fn request(&self) -> u64 {
         match self {
@@ -1023,6 +1046,7 @@ impl ProviderInput {
             | Self::StopWords { request, .. }
             | Self::CountOnly { request, .. }
             | Self::StepCall { request, .. }
+            | Self::SetupInput { request, .. }
             | Self::Onboarding { request, .. }
             | Self::TurnOpened { request, .. }
             | Self::WalkUnderWay { request, .. }
@@ -1059,6 +1083,9 @@ impl ProviderInput {
                 privacy_generation, ..
             }
             | Self::StepCall {
+                privacy_generation, ..
+            }
+            | Self::SetupInput {
                 privacy_generation, ..
             }
             | Self::Onboarding {
@@ -1125,6 +1152,14 @@ pub enum ProviderOutput {
         request: Option<u64>,
         text: String,
         finished: bool,
+    },
+    /// Final, original captured words from the Second route after its input
+    /// checks. The coordinator must join this to its own current capture proof.
+    PersonTranscript {
+        request: u64,
+        privacy_generation: u64,
+        capture: SetupCapture,
+        text: String,
     },
     GenerationComplete {
         request: u64,
@@ -1703,6 +1738,7 @@ fn prune_retired_output(output: &mut VecDeque<Outbound>, retired_through: u64) {
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
+        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
@@ -6899,7 +6935,9 @@ impl InputHandoff {
             }
             // The second route's: on Live the coordinator holds a bare
             // call's End in the step's window itself.
-            ProviderInput::StepCall { .. } => self.require_open(request)?,
+            ProviderInput::StepCall { .. } | ProviderInput::SetupInput { .. } => {
+                self.require_open(request)?
+            }
             ProviderInput::Onboarding { .. } => {
                 self.require_open(request)?;
                 crate::sleep_asked::mark_onboarding(request.get());

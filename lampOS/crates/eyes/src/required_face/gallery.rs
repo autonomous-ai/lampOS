@@ -57,7 +57,6 @@ pub enum Error {
     Uncertain,
     Storage(Fault),
     Read,
-    UnsupportedLegacyErase,
 }
 
 /// Explicit sidecar-owned generations, not an assertion of hardware privacy.
@@ -99,7 +98,7 @@ pub struct PersonV2 {
     pub imported_from_v1: bool,
     pub display_name: Option<Name>,
     pub identity_revision: u64,
-    /// The first v2 setup bank is immutable; explicit redo verifies it.
+    /// The imported v1 or first v2 setup bank is immutable; setup verifies it.
     pub anchors: Vec<Vec<f32>>,
     pub spares: Vec<Spare>,
     pub added_unix_s: u64,
@@ -165,6 +164,9 @@ pub struct GalleryV2 {
     scored_at_unix_s: Option<u64>,
     legacy_extra: Map<String, Value>,
     people: Vec<PersonV2>,
+    /// IDs only: suppress re-import without retaining names or biometric data.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    forgotten_imports: Vec<PersonId>,
     pending: Option<Reservation>,
     receipts: Vec<RetainedReceipt>,
 }
@@ -199,9 +201,14 @@ pub fn target_of(person: &PersonId) -> Digest {
 }
 
 fn bank_of(person: &PersonV2) -> Result<Digest, Error> {
-    if person.identity_revision == 0
-        || !(wire::MIN_ANCHORS..=MAX_ANCHORS).contains(&person.anchors.len())
-    {
+    let valid = if person.imported_from_v1 {
+        person.identity_revision == 0
+            && (1..=crate::who::MOST_PRINTS).contains(&person.anchors.len())
+    } else {
+        person.identity_revision != 0
+            && (wire::MIN_ANCHORS..=MAX_ANCHORS).contains(&person.anchors.len())
+    };
+    if !valid {
         return Err(Error::InvalidProof);
     }
     let prints = person
@@ -267,6 +274,7 @@ impl GalleryV2 {
             scored_at_unix_s: None,
             legacy_extra: Map::new(),
             people: Vec::new(),
+            forgotten_imports: Vec::new(),
             pending: None,
             receipts: Vec::new(),
         };
@@ -387,15 +395,31 @@ impl GalleryV2 {
         if self.version != VERSION {
             return Err(Error::Version);
         }
-        if self.people.len() > MAX_PEOPLE || self.receipts.len() > MAX_RECEIPTS {
+        if self.people.len() > MAX_PEOPLE
+            || self.receipts.len() > MAX_RECEIPTS
+            || self.forgotten_imports.len() > MAX_PEOPLE
+        {
             return Err(Error::Full);
         }
         if self.attempt_owner.is_none() && self.last_attempt != 0 {
             return Err(Error::Invalid);
         }
-        if self.source_v1 == LegacySource::Missing && self.people.iter().any(|p| p.imported_from_v1)
+        if self.source_v1 == LegacySource::Missing
+            && (self.people.iter().any(|p| p.imported_from_v1)
+                || !self.forgotten_imports.is_empty())
         {
             return Err(Error::Invalid);
+        }
+        for (i, forgotten) in self.forgotten_imports.iter().enumerate() {
+            if self.forgotten_imports[..i].contains(forgotten)
+                || self.people.iter().any(|p| &p.id == forgotten)
+                || self
+                    .pending
+                    .as_ref()
+                    .is_some_and(|p| &p.person == forgotten)
+            {
+                return Err(Error::Invalid);
+            }
         }
         for (i, person) in self.people.iter().enumerate() {
             if !(1..=MAX_ANCHORS).contains(&person.anchors.len())
@@ -412,6 +436,7 @@ impl GalleryV2 {
             {
                 return Err(Error::Invalid);
             }
+            bank_of(person)?;
         }
         if let Some(pending) = &self.pending {
             pending.binding.validate().map_err(|_| Error::Invalid)?;
@@ -439,16 +464,14 @@ impl GalleryV2 {
                     if existing.is_some()
                         || self.people.len() == MAX_PEOPLE
                         || pending.binding.identity_revision != 0
+                        || pending.binding.verification_bank.is_some()
                     {
                         return Err(Error::Invalid);
                     }
                 } else {
                     let person = existing.ok_or(Error::Identity)?;
                     if person.identity_revision != pending.binding.identity_revision
-                        || pending.binding.verification_bank
-                            != (person.identity_revision != 0)
-                                .then(|| bank_of(person))
-                                .transpose()?
+                        || pending.binding.verification_bank != Some(bank_of(person)?)
                     {
                         return Err(Error::Invalid);
                     }
@@ -484,18 +507,22 @@ impl GalleryV2 {
             match proof.binding.verification_bank {
                 Some(expected) => {
                     if bank_of(person)? != expected
-                        || !self.receipts.iter().any(|first| {
-                            first.person == kept.person
-                                && first.receipt.binding.verification_bank.is_none()
-                                && first.receipt.committed_revision
-                                    < kept.receipt.committed_revision
-                        })
+                        || (!person.imported_from_v1
+                            && !self.receipts.iter().any(|first| {
+                                first.person == kept.person
+                                    && first.receipt.binding.verification_bank.is_none()
+                                    && first.receipt.committed_revision
+                                        < kept.receipt.committed_revision
+                            }))
                     {
                         return Err(Error::InvalidProof);
                     }
                 }
                 None => {
-                    if kept.coverage != person.anchors || proof.binding.identity_revision != 0 {
+                    if person.imported_from_v1
+                        || kept.coverage != person.anchors
+                        || proof.binding.identity_revision != 0
+                    {
                         return Err(Error::InvalidProof);
                     }
                 }
@@ -521,9 +548,7 @@ impl GalleryV2 {
                     kept.person == person.id && kept.receipt.binding.verification_bank.is_none()
                 })
                 .count();
-            if first != usize::from(person.identity_revision != 0)
-                || (person.identity_revision == 0 && !person.imported_from_v1)
-            {
+            if first != usize::from(!person.imported_from_v1) {
                 return Err(Error::InvalidProof);
             }
         }
@@ -649,9 +674,7 @@ impl GalleryV2 {
                     kept.display_name.clone(),
                     kept.identity_revision,
                     false,
-                    (kept.identity_revision != 0)
-                        .then(|| bank_of(kept))
-                        .transpose()?,
+                    Some(bank_of(kept)?),
                 )
             }
             Target::New { display_name } => {
@@ -681,7 +704,9 @@ impl GalleryV2 {
                     out
                 });
                 let person = PersonId::new(&id).map_err(|_| Error::Identity)?;
-                if self.people.iter().any(|p| p.id == person) {
+                if self.people.iter().any(|p| p.id == person)
+                    || self.forgotten_imports.contains(&person)
+                {
                     return Err(Error::Identity);
                 }
                 (person, display_name.clone(), 0, true, None)
@@ -799,17 +824,10 @@ impl GalleryV2 {
             }
             match proof.binding.verification_bank {
                 Some(expected) if bank_of(person)? == expected => {
-                    // Redo is verification only. Recognition coefficients and
-                    // identity revision remain byte-for-byte unchanged.
+                    // Existing identities, including first setup of an import,
+                    // keep their recognition bank and revision unchanged.
                 }
                 Some(_) => return Err(Error::Conflict),
-                None if person.imported_from_v1 && person.identity_revision == 0 => {
-                    // First explicit v2 setup of an imported stable identity;
-                    // the original v1 source remains read-only and pinned.
-                    person.anchors = anchors;
-                    person.spares.clear();
-                    person.identity_revision = identity_revision;
-                }
                 None => return Err(Error::Conflict),
             }
         }
@@ -904,21 +922,21 @@ impl GalleryV2 {
         self.prepare_session(owner, cause.advance(self.authority)?)
     }
 
-    /// Imported identities still have a canonical v1 copy: never report them
-    /// erased. For v2-only identities, remove anchors, spares, receipt and any
-    /// reservation atomically with a generation/revision advance. An absent ID
-    /// is an idempotent erasure; scoped crash copies are cleaned by Store.
+    /// Remove this sidecar's anchors, spares, receipts and reservation with a
+    /// generation/revision advance. An imported ID leaves only a tombstone so
+    /// restart cannot re-import it. Its read-only canonical v1 file and external
+    /// backups are not erased here. Store cleans scoped crash copies.
     pub fn prepare_forget_v2(&self, person: &PersonId) -> Result<Prepared, Error> {
-        if self
+        let mut next = self
+            .prepare_advance(self.owner, AuthorityCause::Forget)?
+            .next;
+        if next
             .people
             .iter()
             .any(|p| &p.id == person && p.imported_from_v1)
         {
-            return Err(Error::UnsupportedLegacyErase);
+            next.forgotten_imports.push(person.clone());
         }
-        let mut next = self
-            .prepare_advance(self.owner, AuthorityCause::Forget)?
-            .next;
         next.people.retain(|p| &p.id != person);
         next.receipts.retain(|r| &r.person != person);
         if next.pending.as_ref().is_some_and(|p| &p.person == person) {
@@ -1002,6 +1020,9 @@ impl Store {
         // Provenance is checked against the pinned source, not trusted merely
         // because a mutable sidecar says an identity is safe to erase.
         for original in &imported.people {
+            if self.gallery.forgotten_imports.contains(&original.id) {
+                continue;
+            }
             let kept = self
                 .gallery
                 .people
@@ -1015,7 +1036,7 @@ impl Store {
                 || kept.familiar != original.familiar
                 || kept.tell_visits != original.tell_visits
                 || kept.legacy_extra != original.legacy_extra
-                || (kept.identity_revision == 0 && kept.anchors != original.anchors)
+                || kept.anchors != original.anchors
             {
                 return Err(Error::Invalid);
             }
@@ -1025,6 +1046,14 @@ impl Store {
             .people
             .iter()
             .any(|p| p.imported_from_v1 && !imported.people.iter().any(|old| old.id == p.id))
+        {
+            return Err(Error::Invalid);
+        }
+        if self
+            .gallery
+            .forgotten_imports
+            .iter()
+            .any(|id| !imported.people.iter().any(|original| &original.id == id))
         {
             return Err(Error::Invalid);
         }
@@ -1254,8 +1283,8 @@ impl Store {
         self.write_with_fence(prepared, next, fence)?;
         Ok(next)
     }
-    /// Erase only identities whose entire stored biometric history is owned by
-    /// this v2 sidecar. The owner must clear its staged/cache/collector copies
+    /// Erase this sidecar's copy of the identity, including imported data.
+    /// The owner must clear its staged/cache/collector copies
     /// before this call and keep them fenced until the returned authority is
     /// durable. Other processes/backups and v1 identities are not erased here.
     pub fn forget_v2_with_fence<G>(
@@ -1513,7 +1542,7 @@ mod tests {
         ));
     }
     #[test]
-    fn reenrol_preserves_identity_others_and_legacy_metadata() {
+    fn imported_first_setup_and_redo_verify_original_bank_without_replacement() {
         let mut g = GalleryV2::import(Some(&legacy()), authority(), boot(10)).unwrap();
         let other = g.people[1].clone();
         let before = g.people[0].clone();
@@ -1525,13 +1554,14 @@ mod tests {
                 person: before.id.clone(),
             },
         );
+        assert_eq!(b.identity_revision, 0);
+        assert_eq!(b.verification_bank, Some(bank_of(&before).unwrap()));
         g = g.prepare_commit(&staged(b, 8), boot(13)).unwrap().next;
         assert_eq!(g.people[1], other);
-        assert_eq!(g.people[0].id, before.id);
-        assert_eq!(g.people[0].aliases, before.aliases);
-        assert_eq!(g.people[0].added_unix_s, before.added_unix_s);
-        assert_eq!(g.people[0].familiar, before.familiar);
-        assert_eq!(g.people[0].legacy_extra, before.legacy_extra);
+        assert_eq!(g.people[0], before);
+        assert_ne!(g.receipts[0].coverage, before.anchors);
+        assert_eq!(g.receipts[0].receipt.committed_identity_revision, 0);
+        assert_eq!(GalleryV2::decode(&g.encode().unwrap()).unwrap(), g);
         let r = request(
             &g,
             2,
@@ -1544,7 +1574,113 @@ mod tests {
             Err(Error::Busy)
         ));
         g = g.prepare_release(b).unwrap().next;
-        assert!(g.prepare_reserve(&r, boot(22), 123).is_ok());
+        let (prepared, redo) = g.prepare_reserve(&r, boot(22), 123).unwrap();
+        g = prepared.next;
+        assert_eq!(redo.verification_bank, b.verification_bank);
+        g = g.prepare_commit(&staged(redo, 8), boot(14)).unwrap().next;
+        assert_eq!(g.people[0], before);
+        assert_eq!(g.receipts.len(), 2);
+        assert!(
+            g.receipts
+                .iter()
+                .all(|r| r.receipt.committed_identity_revision == 0)
+        );
+        assert_eq!(GalleryV2::decode(&g.encode().unwrap()).unwrap(), g);
+    }
+
+    #[test]
+    fn imported_receipts_and_reservations_require_the_pinned_original_bank() {
+        let mut g = GalleryV2::import(Some(&legacy()), authority(), boot(10)).unwrap();
+        let id = g.people[0].id.clone();
+        let b = reserve(&mut g, 1, 21, Target::Existing { person: id });
+        for bank in [None, Some([44; 32])] {
+            let mut corrupted = g.clone();
+            corrupted
+                .pending
+                .as_mut()
+                .unwrap()
+                .binding
+                .verification_bank = bank;
+            assert!(GalleryV2::decode(&serde_json::to_vec(&corrupted).unwrap()).is_err());
+            let mut altered = b;
+            altered.verification_bank = bank;
+            assert!(g.prepare_commit(&staged(altered, 8), boot(13)).is_err());
+        }
+        g = g.prepare_commit(&staged(b, 8), boot(13)).unwrap().next;
+        for bank in [None, Some([44; 32])] {
+            let mut corrupted = g.clone();
+            let receipt = &mut corrupted.receipts[0].receipt;
+            receipt.binding.verification_bank = bank;
+            receipt.proof.binding = receipt.binding;
+            assert!(GalleryV2::decode(&serde_json::to_vec(&corrupted).unwrap()).is_err());
+        }
+    }
+
+    #[test]
+    fn previously_overwritten_imported_sidecar_is_refused_without_migration() {
+        let mut g = GalleryV2::import(Some(&legacy()), authority(), boot(10)).unwrap();
+        let id = g.people[0].id.clone();
+        let b = reserve(&mut g, 1, 21, Target::Existing { person: id });
+        // Exact old semantics: no original bank, fresh coverage replaces the
+        // imported identity and the first receipt advances it from 0 to 1.
+        let mut old_binding = b;
+        old_binding.verification_bank = None;
+        let old = staged(old_binding, 8);
+        let pending = g.pending.take().unwrap();
+        g.people[0].anchors = old.anchors().iter().map(|p| p.values().to_vec()).collect();
+        g.people[0].identity_revision = 1;
+        g.revision = 1;
+        g.receipts.push(RetainedReceipt {
+            person: pending.person,
+            request_digest: pending.request_digest,
+            coverage: g.people[0].anchors.clone(),
+            released: false,
+            receipt: Receipt {
+                binding: old_binding,
+                receipt_id: boot(13),
+                committed_revision: 1,
+                committed_identity_revision: 1,
+                durably_committed: true,
+                proof: old.proof().clone(),
+            },
+        });
+        assert!(wire::validate(&g.receipts[0].receipt, &old_binding).is_ok());
+        let bytes = serde_json::to_vec(&g).unwrap();
+        assert!(GalleryV2::decode(&bytes).is_err());
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let sidecar = sidecar_of(&f.legacy_path());
+        assert!(matches!(
+            private_store::replace(&sidecar, Expected::Missing, &bytes, MAX_BYTES),
+            WriteOutcome::Durable(_)
+        ));
+        assert!(matches!(
+            Store::open(f.legacy_path(), authority(), boot(10)),
+            Err(Error::InvalidProof)
+        ));
+        assert_eq!(fs::read(sidecar).unwrap(), bytes);
+        assert_eq!(fs::read(f.legacy_path()).unwrap(), legacy());
+    }
+
+    #[test]
+    fn imported_anchor_drift_cannot_pass_pinned_v1_provenance_or_rewrite_the_sidecar() {
+        let f = Fixture::new();
+        let bytes = legacy();
+        f.put_legacy(&bytes);
+        let s = f.ready();
+        let mut altered = s.gallery.clone();
+        altered.people[0].anchors = vec![unit(40)];
+        let changed = altered.encode().unwrap();
+        let sidecar = sidecar_of(&f.legacy_path());
+        assert!(matches!(
+            private_store::replace(&sidecar, s.expected, &changed, MAX_BYTES),
+            WriteOutcome::Durable(_)
+        ));
+        let mut reopened = f.store();
+        assert_eq!(reopened.reconcile(authority()), Err(Error::Invalid));
+        assert!(!reopened.is_ready());
+        assert_eq!(fs::read(sidecar).unwrap(), changed);
+        assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
     }
 
     #[test]
@@ -1775,7 +1911,7 @@ mod tests {
         ));
     }
     #[test]
-    fn forget_new_identity_erases_owned_state_preserves_others_and_refuses_legacy() {
+    fn forget_new_identity_erases_owned_state_and_preserves_others() {
         let mut g = empty();
         let (_, id) = enroll(&mut g, 1, 21);
         let (_, other_id) = enroll(&mut g, 2, 22);
@@ -1791,11 +1927,6 @@ mod tests {
             old_authority.reset_generation + 1
         );
         assert!(g.prepare_forget_v2(&id).is_ok());
-        let legacy = GalleryV2::import(Some(&legacy()), authority(), boot(10)).unwrap();
-        assert!(matches!(
-            legacy.prepare_forget_v2(&legacy.people[0].id),
-            Err(Error::UnsupportedLegacyErase)
-        ));
     }
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -1966,6 +2097,117 @@ mod tests {
         assert_eq!(s.reconcile(authority()), Err(Error::Conflict));
         assert_eq!(fs::read(path).unwrap(), b"{}");
     }
+    #[test]
+    fn imported_forget_erases_sidecar_state_and_restart_keeps_only_the_tombstone() {
+        for phase in 0..4 {
+            let f = Fixture::new();
+            let bytes = legacy();
+            f.put_legacy(&bytes);
+            let mut s = f.ready();
+            let id = s.gallery.people[0].id.clone();
+            let other = s.gallery.people[1].clone();
+            let mut with_spare = s.gallery.clone();
+            with_spare.people[0].spares.push(Spare {
+                print: unit(40),
+                added_unix_s: 55,
+            });
+            s.write(s.gallery.candidate(with_spare).unwrap(), authority())
+                .unwrap();
+            let mut previous = None;
+            if phase > 0 {
+                let b = s
+                    .reserve(
+                        &request(s.gallery(), 1, Target::Existing { person: id.clone() }),
+                        boot(21),
+                        123,
+                        authority(),
+                    )
+                    .unwrap();
+                previous = Some(b);
+                if phase > 1 {
+                    s.commit(&staged(b, 8), boot(13), authority()).unwrap();
+                }
+                if phase > 2 {
+                    s.release(b, authority()).unwrap();
+                    s.reserve(
+                        &request(s.gallery(), 2, Target::Existing { person: id.clone() }),
+                        boot(22),
+                        124,
+                        authority(),
+                    )
+                    .unwrap();
+                }
+            }
+            let next = s
+                .forget_v2_with_fence(&id, authority(), || Some(()))
+                .unwrap();
+            assert_eq!(s.gallery.people, vec![other.clone()]);
+            assert!(s.gallery.receipts.is_empty());
+            assert!(s.gallery.pending.is_none());
+            assert_eq!(s.gallery.forgotten_imports, vec![id.clone()]);
+            assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
+            let sidecar_bytes = fs::read(sidecar_of(&f.legacy_path())).unwrap();
+            let sidecar_text = std::str::from_utf8(&sidecar_bytes).unwrap();
+            assert!(!sidecar_text.contains("Keeper"));
+            assert!(!sidecar_text.contains("Steward"));
+            assert_eq!(sidecar_text.matches(id.as_str()).count(), 1);
+            let mut reopened = f.store();
+            reopened.reconcile(next).unwrap();
+            assert_eq!(reopened.gallery.people, vec![other]);
+            assert_eq!(reopened.gallery.forgotten_imports, vec![id.clone()]);
+            assert!(matches!(
+                reopened.reserve(
+                    &request(
+                        reopened.gallery(),
+                        1,
+                        Target::Existing { person: id.clone() }
+                    ),
+                    boot(23),
+                    125,
+                    next,
+                ),
+                Err(Error::Identity)
+            ));
+            if let Some(old) = previous {
+                assert!(matches!(
+                    reopened.commit(&staged(old, 8), boot(13), next),
+                    Err(Error::Authority)
+                ));
+            }
+            reopened
+                .forget_v2_with_fence(&id, next, || Some(()))
+                .unwrap();
+            assert_eq!(reopened.gallery.forgotten_imports, vec![id]);
+            assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn forgotten_import_tombstones_must_be_unique_and_from_the_pinned_source() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        let next = s
+            .forget_v2_with_fence(&id, authority(), || Some(()))
+            .unwrap();
+        let mut duplicate = s.gallery.clone();
+        duplicate.forgotten_imports.push(id);
+        assert!(duplicate.encode().is_err());
+        let mut forged = s.gallery.clone();
+        forged
+            .forgotten_imports
+            .push(PersonId::new("p-ffffffffffffffff").unwrap());
+        let sidecar = sidecar_of(&f.legacy_path());
+        assert!(matches!(
+            private_store::replace(&sidecar, s.expected, &forged.encode().unwrap(), MAX_BYTES),
+            WriteOutcome::Durable(_)
+        ));
+        let mut reopened = f.store();
+        assert_eq!(reopened.reconcile(next), Err(Error::Invalid));
+        assert!(!reopened.is_ready());
+    }
+
     #[test]
     fn store_forget_returns_new_authority_and_erases_current_receipt() {
         let f = Fixture::new();

@@ -27,6 +27,23 @@ fn set_clock(ms: u64) {
     NOW_MS.with(|now| now.set(ms));
 }
 
+#[test]
+fn an_exhausted_legacy_name_part_finishes_before_the_next_prompt_cooldown() {
+    let store = Store::new(None);
+    let mut walk = store.cycle(S);
+    walk.desired.near_call_prompts = lamp_near_call::MOST_PROMPTS as u8;
+    walk.save();
+    walk.drain_storage_for_test(S);
+    walk.near.retry_after_us = 2 * S;
+    walk.near_tick(S, START_QUIET_US, true, true);
+    assert!(
+        walk.near.writing(),
+        "completion must not wait for a new prompt"
+    );
+    walk.drain_storage_for_test(S);
+    assert_eq!(walk.near.named(), Some(Outcome::Failed));
+}
+
 fn face() -> Option<Framing> {
     Some(Framing {
         size: 0.2,

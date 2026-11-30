@@ -183,6 +183,26 @@ impl Transport for Socket {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+enum Recovery {
+    #[default]
+    None,
+    Offered,
+    Playing {
+        boot: BootId,
+        turn: u64,
+    },
+    RetryPending,
+    Declined,
+}
+
+#[derive(Clone, Copy)]
+struct FaultBudget {
+    generation: u64,
+    attempt: u64,
+    count: u8,
+}
+
 #[derive(Default)]
 pub(super) struct Flow {
     fault_words: Option<String>,
@@ -190,6 +210,7 @@ pub(super) struct Flow {
     boot: Option<BootId>,
     eligible: bool,
     gate_eligible: bool,
+    face_present: bool,
     started: bool,
     wanted_attempt: Option<u64>,
     pending: Option<Output>,
@@ -199,8 +220,11 @@ pub(super) struct Flow {
     finished: Option<(BootId, u64, Delivery, u64)>,
     pub(super) bindable: bool,
     fault_said: bool,
+    fault_fenced: bool,
     failed: bool,
     retryable: bool,
+    recovery: Recovery,
+    fault_budget: Option<FaultBudget>,
     restart_pending: bool,
     fence_pending: bool,
     residual_light_hold: bool,
@@ -223,6 +247,13 @@ impl Flow {
         self.retryable = true;
     }
 
+    /// Only this process's last durably reserved fault may finish after the
+    /// attempt is paused. A new process has no presentation allowance.
+    fn fault_presentation_pending(&self) -> bool {
+        self.fault_budget.is_some()
+            || matches!(self.recovery, Recovery::Offered | Recovery::Playing { .. })
+    }
+
     pub(super) fn forget_target(&self) -> Option<([u8; 32], Option<BootId>)> {
         self.shared.as_ref()?.try_lock().ok()?.forget_target()
     }
@@ -233,7 +264,12 @@ impl Flow {
     }
 
     pub(super) fn binding(&self) -> Option<(BootId, u64)> {
-        self.playing.map(|(boot, turn, _, _)| (boot, turn))
+        self.playing
+            .map(|(boot, turn, _, _)| (boot, turn))
+            .or(match self.recovery {
+                Recovery::Playing { boot, turn } => Some((boot, turn)),
+                _ => None,
+            })
     }
 
     fn clear_presentation(&mut self) {
@@ -242,9 +278,14 @@ impl Flow {
         self.pending = None;
         self.playing = None;
         self.finished = None;
+        self.fault_budget = None;
         self.bindable = false;
         self.started = false;
         self.wanted_attempt = None;
+        // Losing presentation authority must not undo a person's decline.
+        if !matches!(self.recovery, Recovery::Declined) {
+            self.recovery = Recovery::None;
+        }
     }
 }
 
@@ -275,11 +316,22 @@ impl Onboarding {
     /// Must run every interaction pass, before any speech binding. `permitted`
     /// is the current real privacy/keeper gate. The ring acknowledgement is
     /// required before the face phase starts, not inferred from a sent command.
-    pub(crate) fn poll_required_face(&mut self, now_us: u64, permitted: bool, light_ready: bool) {
+    pub(crate) fn poll_required_face(
+        &mut self,
+        now_us: u64,
+        permitted: bool,
+        light_ready: bool,
+        face_present: bool,
+    ) {
         if !self.walk_v2 {
             return;
         }
-        let active = self.face_light_hold()
+        self.face_flow.face_present = face_present;
+        let active = self.walk_start_allowed()
+            && self.face_light_hold()
+            && ((!self.desired.walk_v2_face_fault_paused
+                && !self.committed.walk_v2_face_fault_paused)
+                || self.face_flow.fault_presentation_pending())
             && self.committed.walk_v2_name_decided
             && !self.voice_paused
             && !self.storage_failed
@@ -287,7 +339,7 @@ impl Onboarding {
                 .led
                 .as_ref()
                 .is_some_and(|led| led.step == Step::WhoYouAre && led.asked_us.is_some());
-        let eligible = active && permitted && light_ready;
+        let eligible = active && permitted && light_ready && face_present;
         if self.face_flow.gate_eligible && !eligible {
             self.face_flow.clear_presentation();
             self.face_flow.fence_pending = true;
@@ -337,12 +389,29 @@ impl Onboarding {
                         .push(json!({"kind":"onboarding_face_incomplete",
                         "reason":format!("{reason:?}"),"at_us":now_us}));
                     let _ = driver.dismiss(output.token);
+                    if reason == required_face::driver::Stall::IncompletePlayback
+                        && !self.face_flow.fault_fenced
+                    {
+                        self.face_flow.fault_fenced = true;
+                        driver.fence(now_us);
+                    }
                 }
                 Intent::Fault(reason) => {
                     self.face_flow.failed = true;
+                    self.face_flow.require_retry();
                     self.records.push(json!({"kind":"onboarding_face_fault",
                         "reason":format!("{reason:?}"),"at_us":now_us}));
-                    self.face_flow.pending = Some(output);
+                    // A failed transaction cannot resume capture by itself.
+                    // Speak through the local, durably budgeted fallback, not
+                    // a pending driver token that a failed bind could replay.
+                    self.face_flow.pending = None;
+                    self.face_flow.playing = None;
+                    self.face_flow.finished = None;
+                    self.face_flow.bindable = false;
+                    if !self.face_flow.fault_fenced {
+                        self.face_flow.fault_fenced = true;
+                        driver.fence(now_us);
+                    }
                 }
                 _ => self.face_flow.pending = Some(output),
             }
@@ -356,6 +425,8 @@ impl Onboarding {
             self.face_flow.started = false;
             self.face_flow.wanted_attempt = None;
             self.face_flow.retryable = false;
+            self.face_flow.recovery = Recovery::None;
+            self.face_flow.fault_budget = None;
             // Parent confirmation must reach its matching durable progress
             // acknowledgement before any release/cancel handshake begins.
             if !context.eligible || !self.committed.walk_v2_face_redo {
@@ -402,6 +473,27 @@ impl Onboarding {
             drop(driver);
             if let Some((boot, turn, delivery, finished_us)) = self.face_flow.finished {
                 self.required_face_finished(boot, turn, delivery, finished_us);
+            }
+            return;
+        }
+        // Only a correlated, outside-playback person input queues this request.
+        // Its budget reset must be durable before cancelling/reserving anew.
+        if matches!(self.face_flow.recovery, Recovery::RetryPending) {
+            if context.eligible
+                && self.desired.walk_v2_face_fault_lines == self.committed.walk_v2_face_fault_lines
+                && driver.retry_after_fault(now_us).is_ok()
+            {
+                self.face_flow.failed = false;
+                self.face_flow.retryable = false;
+                self.face_flow.fault_said = false;
+                self.face_flow.started = false;
+                self.face_flow.wanted_attempt = None;
+                self.face_flow.pending = None;
+                self.face_flow.playing = None;
+                self.face_flow.finished = None;
+                self.face_flow.bindable = false;
+                self.face_flow.recovery = Recovery::None;
+                self.face_flow.fault_budget = None;
             }
             return;
         }
@@ -473,6 +565,7 @@ impl Onboarding {
                     .is_ok()
                 {
                     self.face_flow.started = true;
+                    self.face_flow.fault_fenced = false;
                     self.records
                         .push(json!({"kind":"onboarding_face_attempt","gate":"trial_cue",
                         "speaking":"unavailable","blur":"not_applied_in_trial","at_us":now_us}));
@@ -483,10 +576,85 @@ impl Onboarding {
         }
     }
 
-    pub(super) fn required_face_line(&mut self, can_speak: bool, _now_us: u64) -> Option<String> {
+    /// Consume the allowance durably before handing any fault sentence to the
+    /// speaker. A failed bind, missing receipt or restart cannot refund it.
+    fn reserve_face_fault_line(&mut self, now_us: u64) -> bool {
+        if let Some(budget) = self.face_flow.fault_budget {
+            if budget.generation != self.desired.walk_v2_evidence_generation
+                || budget.attempt != self.desired.walk_v2_face_attempts
+                || budget.count != self.desired.walk_v2_face_fault_lines
+            {
+                self.face_flow.fault_budget = None;
+                return false;
+            }
+            return budget.generation == self.committed.walk_v2_evidence_generation
+                && budget.attempt == self.committed.walk_v2_face_attempts
+                && budget.count == self.committed.walk_v2_face_fault_lines
+                && self.storage_idle();
+        }
+        if self.desired.walk_v2_face_fault_lines >= 2 {
+            self.pause_face_faults(now_us);
+            return false;
+        }
+        if !self.storage_idle()
+            || self.desired.walk_v2_face_fault_lines != self.committed.walk_v2_face_fault_lines
+            || self.desired.walk_v2_face_attempts != self.committed.walk_v2_face_attempts
+            || self.desired.walk_v2_evidence_generation
+                != self.committed.walk_v2_evidence_generation
+        {
+            return false;
+        }
+        self.desired.walk_v2_face_fault_lines += 1;
+        self.face_flow.fault_budget = Some(FaultBudget {
+            generation: self.desired.walk_v2_evidence_generation,
+            attempt: self.desired.walk_v2_face_attempts,
+            count: self.desired.walk_v2_face_fault_lines,
+        });
+        if self.desired.walk_v2_face_fault_lines == 2 {
+            // Persist the quiet stop in the same write as the final allowance,
+            // before offering it. Missing playback or a failed bind cannot
+            // leave an active attempt, and a restart cannot refund the line.
+            self.desired.walk_v2_face_fault_paused = true;
+            self.face_flow.fence_pending = true;
+            self.records.push(json!({"kind":"onboarding_face_paused",
+                "why":"fault_limit","at_us":now_us}));
+        }
+        self.save();
+        false
+    }
+
+    fn pause_face_faults(&mut self, now_us: u64) {
+        if !self.desired.walk_v2_face_fault_paused {
+            self.desired.walk_v2_face_fault_paused = true;
+            self.save();
+            self.records.push(json!({"kind":"onboarding_face_paused",
+                "why":"fault_limit","at_us":now_us}));
+        }
+        self.fence_required_face(now_us);
+        self.face_flow.require_retry();
+        self.face_flow.fault_said = true;
+    }
+
+    pub(crate) fn required_face_binding(&self) -> Option<(BootId, u64)> {
+        self.face_flow.binding()
+    }
+
+    pub(crate) fn required_face_offer_pending(&self) -> bool {
+        self.face_flow.bindable
+    }
+
+    pub(super) fn required_face_line(&mut self, can_speak: bool, now_us: u64) -> Option<String> {
         if !can_speak
             || !self.face_flow.eligible
+            || !self.face_flow.face_present
+            || ((self.desired.walk_v2_face_fault_paused
+                || self.committed.walk_v2_face_fault_paused)
+                && !self.face_flow.fault_presentation_pending())
             || self.face_flow.playing.is_some()
+            || matches!(
+                self.face_flow.recovery,
+                Recovery::Playing { .. } | Recovery::RetryPending | Recovery::Declined
+            )
             || self.desired.walk_v2_face_redo
             || self.committed.walk_v2_face_redo
         {
@@ -494,7 +662,13 @@ impl Onboarding {
         }
         let Some(output) = self.face_flow.pending.as_ref() else {
             if (self.face_flow.failed || self.face_flow.retryable) && !self.face_flow.fault_said {
+                if !self.reserve_face_fault_line(now_us) {
+                    return None;
+                }
+                self.face_flow.fault_budget = None;
                 self.face_flow.fault_said = true;
+                self.face_flow.bindable = true;
+                self.face_flow.recovery = Recovery::Offered;
                 return super::said_as_is(self.face_flow.fault_words());
             }
             return None;
@@ -518,7 +692,8 @@ impl Onboarding {
                 || "Got it! I'll know you from now on.".to_owned(),
                 |name| format!("Got it, {name}! I'll know you from now on."),
             ),
-            Intent::Fault(_) => self.face_flow.fault_words().to_owned(),
+            // Faults are converted to the local budgeted fallback by poll.
+            Intent::Fault(_) => return None,
             Intent::Stall(_) => return None,
         };
         let line = super::said_as_is(&words)?;
@@ -527,9 +702,23 @@ impl Onboarding {
     }
 
     pub(super) fn bind_required_face(&mut self, boot: BootId, turn: u64) -> bool {
-        self.face_flow.bindable = false;
-        if self.face_flow.boot != Some(boot) || !self.face_flow.eligible {
+        let bindable = std::mem::take(&mut self.face_flow.bindable);
+        if !bindable
+            || turn == 0
+            || self.face_flow.boot != Some(boot)
+            || !self.face_flow.eligible
+            || !self.face_flow.face_present
+        {
+            if matches!(self.face_flow.recovery, Recovery::Offered) {
+                self.face_flow.clear_presentation();
+                self.face_flow.fence_pending = true;
+            }
             return false;
+        }
+        if matches!(self.face_flow.recovery, Recovery::Offered) && self.face_flow.pending.is_none()
+        {
+            self.face_flow.recovery = Recovery::Playing { boot, turn };
+            return true;
         }
         let Some(output) = self.face_flow.pending.as_ref() else {
             return false;
@@ -562,7 +751,7 @@ impl Onboarding {
         delivery: Delivery,
         now_us: u64,
     ) {
-        let Some((playing_boot, playing_turn, token, intent)) = self.face_flow.playing else {
+        let Some((playing_boot, playing_turn)) = self.face_flow.binding() else {
             return;
         };
         if (playing_boot, playing_turn) != (boot, turn) {
@@ -582,6 +771,18 @@ impl Onboarding {
             }
             return;
         }
+        if matches!(self.face_flow.recovery, Recovery::Playing { .. }) {
+            self.face_flow.finished = None;
+            self.face_flow.recovery = Recovery::None;
+            // Playback is never an input command, including our own retry words.
+            if self.desired.walk_v2_face_fault_lines >= 2 {
+                self.pause_face_faults(now_us);
+            }
+            return;
+        }
+        let Some((_, _, token, intent)) = self.face_flow.playing else {
+            return;
+        };
         let Some(shared) = self.face_flow.shared.clone() else {
             return;
         };
@@ -625,39 +826,84 @@ impl Onboarding {
     }
 
     pub(super) fn required_face_retry_heard(&mut self, words: &str, now_us: u64) -> bool {
-        if !self.walk_v2
-            || !(self.face_flow.failed || self.face_flow.retryable)
-            || !self.face_light_hold()
-        {
+        self.required_face_recovery_heard(words, now_us, false)
+    }
+
+    /// Called only after the coordinator joins a correlated person transcript
+    /// to current original capture intervals wholly outside lamp playback.
+    pub(crate) fn required_face_retry_person(&mut self, words: &str, now_us: u64) -> bool {
+        self.required_face_recovery_heard(words, now_us, true)
+    }
+
+    fn required_face_recovery_heard(
+        &mut self,
+        words: &str,
+        now_us: u64,
+        person_input: bool,
+    ) -> bool {
+        if !self.walk_v2 || !self.face_light_hold() {
             return false;
         }
         let Some(words) = super::walk_v2::command_words(words) else {
             return false;
         };
-        if !matches!(words.as_str(), "try again" | "let's try again" | "retry") {
+        // Declining a promised retry also revokes its in-flight sentence or
+        // fresh attempt. The normal walk parser still handles pause/redo.
+        if matches!(
+            words.as_str(),
+            "no" | "no thanks"
+                | "no thank you"
+                | "don't retry"
+                | "do not retry"
+                | "don't try again"
+                | "do not try again"
+                | "never mind"
+                | "nevermind"
+        ) || matches!(
+            super::walk_v2::talk_asked(&words, self.voice_paused),
+            Some(
+                super::walk_v2::Talk::Pause
+                    | super::walk_v2::Talk::Skip
+                    | super::walk_v2::Talk::StartOver
+            )
+        ) {
+            self.desired.walk_v2_face_fault_paused = true;
+            self.save();
+            self.fence_required_face(now_us);
+            self.face_flow.require_retry();
+            self.face_flow.fault_said = true;
+            self.face_flow.recovery = Recovery::Declined;
             return false;
         }
-        let Some(shared) = self.face_flow.shared.clone() else {
-            return true;
-        };
-        let Ok(mut driver) = shared.try_lock() else {
-            return true;
-        };
-        if driver.retry_after_fault(now_us).is_ok() {
-            self.face_flow.failed = false;
-            self.face_flow.retryable = false;
-            self.face_flow.fault_said = false;
-            self.face_flow.started = false;
-            self.face_flow.wanted_attempt = None;
-            self.face_flow.pending = None;
-            self.face_flow.playing = None;
+        if !person_input
+            || !(self.face_flow.failed
+                || self.face_flow.retryable
+                || self.desired.walk_v2_face_fault_paused
+                || self.committed.walk_v2_face_fault_paused)
+            || !matches!(words.as_str(), "try again" | "let's try again" | "retry")
+        {
+            return false;
         }
+        // The explicit request supersedes any old speech receipt, including
+        // one retained while the driver was busy. Otherwise a local recovery
+        // receipt could outlive its binding and block the queued retry forever.
+        self.face_flow.pending = None;
+        self.face_flow.playing = None;
+        self.face_flow.finished = None;
+        self.face_flow.bindable = false;
+        self.face_flow.fault_budget = None;
+        self.desired.walk_v2_face_fault_lines = 0;
+        self.desired.walk_v2_face_fault_paused = false;
+        self.save();
+        self.face_flow.recovery = Recovery::RetryPending;
         true
     }
 
-    pub(super) fn fence_required_face(&mut self, now_us: u64) {
+    pub(crate) fn fence_required_face(&mut self, now_us: u64) {
         self.face_flow.clear_presentation();
-        self.face_flow.fence_pending = true;
+        // A configured idle walk can fence its control generation before any
+        // face worker is attached. There is then no owner to inspect/cancel.
+        self.face_flow.fence_pending = self.face_flow.shared.is_some();
         if let Some(shared) = self.face_flow.shared.clone()
             && let Ok(mut driver) = shared.try_lock()
         {
@@ -714,9 +960,12 @@ pub(super) mod tests {
         let walk = f.walk.as_mut().unwrap();
         walk.face_flow.fault_words = configured_fault_words(Some("Generated fault wording."));
         walk.face_flow.eligible = true;
+        walk.face_flow.face_present = true;
         assert!(walk.required_face_line(true, f.now).is_none());
         walk.face_flow.failed = true;
         assert!(walk.required_face_line(false, f.now).is_none());
+        assert!(walk.required_face_line(true, f.now).is_none());
+        walk.drain_storage_for_test(f.now);
         assert_eq!(
             walk.required_face_line(true, f.now),
             super::super::said_as_is("Generated fault wording.")
@@ -737,6 +986,7 @@ pub(super) mod tests {
         began: bool,
         pub(crate) requests: Vec<Request>,
         pub(crate) unavailable: Option<wire::Unavailable>,
+        cancel_fault: Option<TransportFault>,
     }
     pub(crate) struct Generated(pub(crate) Arc<Mutex<Peer>>);
     impl Transport for Generated {
@@ -750,6 +1000,11 @@ pub(super) mod tests {
             let request = wire::decode_request(bytes).map_err(|_| TransportFault::Protocol)?;
             let mut peer = self.0.lock().unwrap();
             peer.requests.push(request.clone());
+            if matches!(request, Request::Cancel { .. })
+                && let Some(fault) = peer.cancel_fault
+            {
+                return Err(fault);
+            }
             let reply = match request {
                 Request::Begin { binding } | Request::Query { binding }
                     if peer.notice && peer.unavailable.is_some() =>
@@ -776,7 +1031,10 @@ pub(super) mod tests {
                         attempt,
                         authority,
                         recipe,
-                        target: [7; 32],
+                        target: match &target {
+                            Target::Existing { person } => person.target_digest(),
+                            Target::New { .. } => [7; 32],
+                        },
                         gallery_revision: u64::from(existing),
                         identity_revision: u64::from(existing),
                         verification_bank: existing.then_some([6; 32]),
@@ -986,7 +1244,7 @@ pub(super) mod tests {
             self.now += 100_000;
             let walk = self.walk.as_mut().unwrap();
             walk.drain_storage_for_test(self.now);
-            walk.poll_required_face(self.now, permitted, light);
+            walk.poll_required_face(self.now, permitted, light, true);
             walk.drain_storage_for_test(self.now);
         }
         fn wait(&mut self, wanted: Intent) {
@@ -1014,6 +1272,63 @@ pub(super) mod tests {
             self.turn += 1;
             assert!(walk.bind_required_face(self.boot, self.turn));
             walk.required_face_finished(self.boot, self.turn, delivery, self.now + 1);
+        }
+        fn interrupted(&mut self) {
+            self.wait(Intent::Notice);
+            self.speak(Delivery::Whole);
+            self.wait(Intent::Closer);
+            self.speak(Delivery::Cut);
+            let until = Instant::now() + Duration::from_secs(5);
+            while !self.walk.as_ref().unwrap().face_flow.retryable {
+                self.tick(true, true);
+                assert!(Instant::now() < until, "cut did not require retry");
+                std::thread::park_timeout(Duration::from_millis(1));
+            }
+        }
+        fn fault_line(&mut self) -> String {
+            let until = Instant::now() + Duration::from_secs(2);
+            loop {
+                let walk = self.walk.as_mut().unwrap();
+                walk.drain_storage_for_test(self.now);
+                if let Some(line) = walk.required_face_line(true, self.now) {
+                    return line;
+                }
+                assert!(
+                    Instant::now() < until,
+                    "missing durably budgeted fault line"
+                );
+                std::thread::park_timeout(Duration::from_millis(1));
+            }
+        }
+        fn bind_recovery(&mut self) -> u64 {
+            assert_eq!(Some(self.fault_line()), super::super::said_as_is(FAULT));
+            let walk = self.walk.as_mut().unwrap();
+            self.turn += 1;
+            assert!(walk.bind_opener(self.boot, self.turn));
+            assert_eq!(walk.invitation_binding(), Some((self.boot, self.turn)));
+            self.turn
+        }
+        fn wait_real(&mut self, wanted: Intent, limit: Duration) -> Duration {
+            let started = Instant::now();
+            let before = self.now;
+            loop {
+                self.now = before + u64::try_from(started.elapsed().as_micros()).unwrap();
+                let walk = self.walk.as_mut().unwrap();
+                walk.drain_storage_for_test(self.now);
+                walk.poll_required_face(self.now, true, true, true);
+                walk.drain_storage_for_test(self.now);
+                if walk
+                    .face_flow
+                    .pending
+                    .as_ref()
+                    .is_some_and(|o| o.intent == wanted)
+                {
+                    assert!(started.elapsed() <= limit, "late {wanted:?}");
+                    return started.elapsed();
+                }
+                assert!(started.elapsed() < limit, "missing {wanted:?}");
+                std::thread::park_timeout(Duration::from_millis(1));
+            }
         }
         fn success(&mut self) {
             for intent in [Intent::Notice, Intent::Closer, Intent::Turn] {
@@ -1161,15 +1476,12 @@ pub(super) mod tests {
         }
         assert_eq!(f.reserves(), 1);
         assert!(f.walk.as_ref().unwrap().face_flow.retryable);
-        assert_eq!(
-            f.walk.as_mut().unwrap().required_face_line(true, f.now),
-            super::super::said_as_is(FAULT)
-        );
+        assert_eq!(Some(f.fault_line()), super::super::said_as_is(FAULT));
         assert!(
             f.walk
                 .as_mut()
                 .unwrap()
-                .required_face_retry_heard("Hey Lamp, try again.", f.now)
+                .required_face_retry_person("Hey Lamp, try again.", f.now)
         );
         f.wait(Intent::Notice);
         assert_eq!(f.reserves(), 2);
@@ -1196,7 +1508,7 @@ pub(super) mod tests {
                     f.now = cut_at + u64::try_from(host_start.elapsed().as_micros()).unwrap();
                     let walk = f.walk.as_mut().unwrap();
                     walk.drain_storage_for_test(f.now);
-                    walk.poll_required_face(f.now, true, true);
+                    walk.poll_required_face(f.now, true, true, true);
                     walk.drain_storage_for_test(f.now);
                     let quiet_us = f.now.saturating_sub(cut_at);
                     let line = walk.tick(f.now, quiet_us, true, false, None, true);
@@ -1240,7 +1552,7 @@ pub(super) mod tests {
                 f.walk
                     .as_mut()
                     .unwrap()
-                    .heard("Hey Lamp, try again.", f.now);
+                    .required_face_retry_person("Hey Lamp, try again.", f.now);
                 f.wait(Intent::Notice);
                 assert_eq!(f.reserves(), attempt + 1);
             }
@@ -1262,6 +1574,270 @@ pub(super) mod tests {
             Outcome::Done
         );
         assert_eq!(f.reserves(), 1);
+    }
+
+    #[test]
+    fn fault_playback_and_raw_transcripts_never_authorize_a_retry() {
+        for delivery in [Delivery::Whole, Delivery::Gapped] {
+            let mut f = Fixture::new();
+            f.interrupted();
+            let turn = f.bind_recovery();
+            f.walk
+                .as_mut()
+                .unwrap()
+                .invitation_finished(f.boot, turn, delivery, f.now);
+            for _ in 0..875 {
+                let walk = f.walk.as_mut().unwrap();
+                assert!(!walk.required_face_retry_heard("Let's try again.", f.now));
+                walk.heard("Hey Lamp, try again.", f.now);
+                f.tick(true, true);
+            }
+            assert_eq!(f.reserves(), 1);
+            assert!(f.walk.as_ref().unwrap().face_flow.retryable);
+            assert!(
+                f.walk
+                    .as_mut()
+                    .unwrap()
+                    .required_face_retry_person("Hey Lamp, try again.", f.now)
+            );
+            let elapsed = f.wait_real(Intent::Notice, Duration::from_secs(2));
+            eprintln!(
+                "person-retry {delivery:?} verified-input-return-to-fresh-notice-host-us={}",
+                elapsed.as_micros()
+            );
+            assert_eq!(f.reserves(), 2);
+            let peer = f.peer.lock().unwrap();
+            let cancelled = peer
+                .requests
+                .iter()
+                .position(|r| matches!(r, Request::Cancel { .. }))
+                .unwrap();
+            let fresh = peer
+                .requests
+                .iter()
+                .rposition(|r| matches!(r, Request::Reserve { .. }))
+                .unwrap();
+            assert!(cancelled < fresh);
+            drop(peer);
+            f.walk
+                .as_mut()
+                .unwrap()
+                .invitation_finished(f.boot, turn, Delivery::Whole, f.now + 1);
+            assert!(matches!(
+                f.walk.as_ref().unwrap().face_flow.recovery,
+                Recovery::None
+            ));
+        }
+    }
+
+    #[test]
+    fn recovery_needs_the_exact_complete_current_playback() {
+        for delivery in [Delivery::Cut, Delivery::Unsaid] {
+            let mut f = Fixture::new();
+            f.interrupted();
+            let turn = f.bind_recovery();
+            let walk = f.walk.as_mut().unwrap();
+            walk.invitation_finished(boot(2), turn, Delivery::Whole, f.now);
+            walk.invitation_finished(f.boot, turn + 1, Delivery::Whole, f.now);
+            assert!(matches!(walk.face_flow.recovery, Recovery::Playing { .. }));
+            walk.invitation_finished(f.boot, turn, delivery, f.now);
+            walk.invitation_finished(f.boot, turn, Delivery::Whole, f.now + 1);
+            assert!(matches!(walk.face_flow.recovery, Recovery::None));
+            for _ in 0..8 {
+                f.tick(true, true);
+            }
+            assert_eq!(f.reserves(), 1);
+        }
+        let mut f = Fixture::new();
+        f.interrupted();
+        let turn = f.bind_recovery();
+        f.walk
+            .as_mut()
+            .unwrap()
+            .invitation_finished(f.boot, turn, Delivery::Whole, 0);
+        assert!(matches!(
+            f.walk.as_ref().unwrap().face_flow.recovery,
+            Recovery::None
+        ));
+    }
+
+    #[test]
+    fn a_decline_cancels_a_fault_offer_or_a_person_requested_retry() {
+        for words in [
+            "no",
+            "Hey Lamp, no thanks.",
+            "don't try again",
+            "pause setup",
+            "not now",
+        ] {
+            for fresh_started in [false, true] {
+                let mut f = Fixture::new();
+                f.interrupted();
+                let turn = f.bind_recovery();
+                f.walk
+                    .as_mut()
+                    .unwrap()
+                    .invitation_finished(f.boot, turn, Delivery::Whole, f.now);
+                if fresh_started {
+                    assert!(
+                        f.walk
+                            .as_mut()
+                            .unwrap()
+                            .required_face_retry_person("try again", f.now)
+                    );
+                    f.wait_real(Intent::Notice, Duration::from_secs(2));
+                }
+                let reserves = f.reserves();
+                let walk = f.walk.as_mut().unwrap();
+                walk.heard(words, f.now);
+                walk.invitation_finished(f.boot, turn, Delivery::Whole, f.now + 1);
+                assert!(matches!(walk.face_flow.recovery, Recovery::Declined));
+                assert!(walk.face_flow.retryable);
+                assert!(!walk.required_face_complete);
+                for _ in 0..8 {
+                    f.tick(true, true);
+                }
+                assert_eq!(f.reserves(), reserves, "{words}, fresh={fresh_started}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_fence_revokes_recovery_playback_and_a_queued_person_retry() {
+        for finished in [false, true] {
+            let mut f = Fixture::new();
+            f.interrupted();
+            let turn = f.bind_recovery();
+            if finished {
+                f.walk
+                    .as_mut()
+                    .unwrap()
+                    .invitation_finished(f.boot, turn, Delivery::Whole, f.now);
+                assert!(
+                    f.walk
+                        .as_mut()
+                        .unwrap()
+                        .required_face_retry_person("try again", f.now)
+                );
+            }
+            f.tick(false, true);
+            f.walk
+                .as_mut()
+                .unwrap()
+                .invitation_finished(f.boot, turn, Delivery::Whole, f.now + 1);
+            for _ in 0..8 {
+                f.tick(true, true);
+            }
+            assert_eq!(f.reserves(), 1);
+            assert!(matches!(
+                f.walk.as_ref().unwrap().face_flow.recovery,
+                Recovery::None
+            ));
+        }
+    }
+
+    #[test]
+    fn an_explicit_retry_survives_a_contended_driver_without_repeating_the_command() {
+        for receipt_waiting in [false, true] {
+            let mut f = Fixture::new();
+            f.interrupted();
+            let turn = receipt_waiting.then(|| f.bind_recovery());
+            let shared = f.shared.as_ref().unwrap().clone();
+            let guard = shared.lock().unwrap();
+            f.tick(true, true);
+            if let Some(turn) = turn {
+                let walk = f.walk.as_mut().unwrap();
+                walk.invitation_finished(f.boot, turn, Delivery::Whole, f.now);
+                assert!(walk.face_flow.finished.is_some());
+            }
+            assert!(
+                f.walk
+                    .as_mut()
+                    .unwrap()
+                    .required_face_retry_person("Hey Lamp, try again.", f.now)
+            );
+            assert!(f.walk.as_ref().unwrap().face_flow.finished.is_none());
+            f.tick(true, true);
+            assert_eq!(f.reserves(), 1);
+            drop(guard);
+            f.wait_real(Intent::Notice, Duration::from_secs(2));
+            assert_eq!(f.reserves(), 2);
+            assert!(matches!(
+                f.walk.as_ref().unwrap().face_flow.recovery,
+                Recovery::None
+            ));
+        }
+    }
+
+    #[test]
+    fn a_decline_survives_a_cancellation_fault_and_authority_fence() {
+        let mut f = Fixture::new();
+        f.interrupted();
+        let turn = f.bind_recovery();
+        f.walk
+            .as_mut()
+            .unwrap()
+            .invitation_finished(f.boot, turn, Delivery::Whole, f.now);
+        assert!(
+            f.walk
+                .as_mut()
+                .unwrap()
+                .required_face_retry_person("try again", f.now)
+        );
+        f.wait_real(Intent::Notice, Duration::from_secs(2));
+        let cancelled_before = f
+            .peer
+            .lock()
+            .unwrap()
+            .requests
+            .iter()
+            .filter(|request| matches!(request, Request::Cancel { .. }))
+            .count();
+        f.peer.lock().unwrap().cancel_fault = Some(TransportFault::Timeout);
+        f.walk.as_mut().unwrap().heard("no", f.now);
+        let until = Instant::now() + Duration::from_secs(2);
+        // The generated peer records the actual Cancel before returning its
+        // injected timeout. An ineligible declined attempt need not publish
+        // a speakable Fault output to prove that cancellation failed.
+        while f
+            .peer
+            .lock()
+            .unwrap()
+            .requests
+            .iter()
+            .filter(|request| matches!(request, Request::Cancel { .. }))
+            .count()
+            == cancelled_before
+        {
+            f.tick(true, true);
+            assert!(
+                Instant::now() < until,
+                "missing failed cancellation request"
+            );
+            std::thread::park_timeout(Duration::from_millis(1));
+        }
+        for fenced in [false, true] {
+            if fenced {
+                f.tick(false, true);
+                f.tick(true, true);
+            }
+            let walk = f.walk.as_mut().unwrap();
+            assert!(matches!(walk.face_flow.recovery, Recovery::Declined));
+            assert!(walk.required_face_line(true, f.now).is_none());
+            walk.invitation_finished(f.boot, turn, Delivery::Whole, f.now + 1);
+            assert!(!walk.required_face_complete);
+            assert_eq!(f.reserves(), 2);
+        }
+        // Only a new explicit request can revoke the person's decline.
+        f.peer.lock().unwrap().cancel_fault = None;
+        assert!(
+            f.walk
+                .as_mut()
+                .unwrap()
+                .required_face_retry_person("try again", f.now)
+        );
+        f.wait_real(Intent::Notice, Duration::from_secs(2));
+        assert_eq!(f.reserves(), 3);
     }
 
     #[test]
@@ -1289,6 +1865,8 @@ pub(super) mod tests {
             f.tick(true, true);
             let walk = f.walk.as_mut().unwrap();
             assert!(walk.required_face_line(false, f.now).is_none());
+            assert!(walk.required_face_line(true, f.now).is_none());
+            walk.drain_storage_for_test(f.now);
             assert_eq!(
                 walk.required_face_line(true, f.now),
                 super::super::said_as_is(FAULT)
@@ -1310,9 +1888,9 @@ pub(super) mod tests {
         ] {
             let mut f = Fixture::new();
             let walk = f.walk.as_mut().unwrap();
-            assert!(!walk.required_face_retry_heard(words, f.now));
+            assert!(!walk.required_face_retry_person(words, f.now));
             walk.face_flow.failed = true;
-            assert!(walk.required_face_retry_heard(words, f.now), "{words}");
+            assert!(walk.required_face_retry_person(words, f.now), "{words}");
         }
         let mut f = Fixture::new();
         let walk = f.walk.as_mut().unwrap();
@@ -1325,10 +1903,10 @@ pub(super) mod tests {
             "try\0 again",
             &" ".repeat(257),
         ] {
-            assert!(!walk.required_face_retry_heard(words, f.now), "{words:?}");
+            assert!(!walk.required_face_retry_person(words, f.now), "{words:?}");
         }
         walk.walk_v2 = false;
-        assert!(!walk.required_face_retry_heard("Hey Lamp, retry", f.now));
+        assert!(!walk.required_face_retry_person("Hey Lamp, retry", f.now));
     }
 
     #[test]
@@ -1484,10 +2062,213 @@ pub(super) mod tests {
             std::thread::park_timeout(Duration::from_millis(1));
         }
         assert_eq!(f.reserves(), 1);
-        assert_eq!(
-            f.walk.as_mut().unwrap().required_face_line(true, f.now),
-            super::super::said_as_is(FAULT)
+        assert_eq!(Some(f.fault_line()), super::super::said_as_is(FAULT));
+    }
+
+    #[test]
+    fn a_fault_offer_is_consumed_before_binding_and_restart_cannot_refund_it() {
+        let mut f = Fixture::new();
+        f.interrupted();
+        for allowance in 1..=2 {
+            assert_eq!(Some(f.fault_line()), super::super::said_as_is(FAULT));
+            let walk = f.walk.as_mut().unwrap();
+            assert_eq!(walk.committed.walk_v2_face_fault_lines, allowance);
+            assert!(!walk.bind_required_face(boot(88), 900));
+            for _ in 0..875 {
+                assert!(walk.required_face_line(true, f.now).is_none());
+                walk.poll_required_face(f.now, true, true, true);
+            }
+            if allowance == 2 {
+                assert!(walk.desired.walk_v2_face_fault_paused);
+                assert!(walk.committed.walk_v2_face_fault_paused);
+                assert!(!walk.face_flow.eligible);
+            }
+            // Reconstruct the parent from its real durable progress. Keep the
+            // same original transaction; no person requested another attempt.
+            drop(f.walk.take());
+            f.new_walk();
+            assert_eq!(
+                f.walk.as_ref().unwrap().committed.walk_v2_face_fault_lines,
+                allowance
+            );
+            let walk = f.walk.as_mut().unwrap();
+            walk.face_flow.failed = true;
+            walk.face_flow.retryable = true;
+            walk.face_flow.eligible = true;
+            walk.face_flow.gate_eligible = true;
+            walk.face_flow.face_present = true;
+        }
+        let walk = f.walk.as_mut().unwrap();
+        assert!(walk.required_face_line(true, f.now).is_none());
+        walk.drain_storage_for_test(f.now);
+        assert_eq!(walk.committed.walk_v2_face_fault_lines, 2);
+        assert!(walk.committed.walk_v2_face_fault_paused);
+        assert!(!walk.required_face_complete);
+        assert!(!walk.required_face_retry_heard("try again", f.now));
+        assert!(walk.required_face_retry_person("try again", f.now));
+        walk.drain_storage_for_test(f.now);
+        assert_eq!(walk.committed.walk_v2_face_fault_lines, 0);
+        assert!(!walk.committed.walk_v2_face_fault_paused);
+    }
+
+    #[test]
+    fn an_interrupted_cue_cancels_capture_while_waiting_for_person_words() {
+        let mut f = Fixture::new();
+        f.interrupted();
+        let reserves = f.reserves();
+        let turn = f.bind_recovery();
+        f.walk
+            .as_mut()
+            .unwrap()
+            .required_face_finished(f.boot, turn, Delivery::Whole, f.now + 1);
+        let until = Instant::now() + Duration::from_secs(5);
+        while f.walk.as_ref().unwrap().face_flow.needs_light_hold() {
+            f.tick(true, true);
+            assert!(Instant::now() < until, "old capture never cancelled");
+            std::thread::park_timeout(Duration::from_millis(1));
+        }
+        assert!(
+            f.peer
+                .lock()
+                .unwrap()
+                .requests
+                .iter()
+                .any(|request| matches!(request, Request::Cancel { .. }))
         );
+        for _ in 0..875 {
+            f.tick(true, true);
+            assert!(
+                f.walk
+                    .as_mut()
+                    .unwrap()
+                    .required_face_line(true, f.now)
+                    .is_none()
+            );
+        }
+        assert_eq!(f.reserves(), reserves);
+    }
+
+    #[test]
+    fn a_decline_stays_quiet_after_a_first_run_voice_restart() {
+        let mut f = Fixture::new();
+        f.wait(Intent::Notice);
+        f.walk
+            .as_mut()
+            .unwrap()
+            .required_face_retry_heard("no", f.now);
+        let until = Instant::now() + Duration::from_secs(5);
+        while f.walk.as_ref().unwrap().face_flow.needs_light_hold() {
+            f.tick(true, true);
+            assert!(Instant::now() < until);
+            std::thread::park_timeout(Duration::from_millis(1));
+        }
+        f.walk.as_mut().unwrap().drain_storage_for_test(f.now);
+        drop(f.walk.take());
+        f.boot = boot(2);
+        f.new_walk();
+        assert!(f.walk.as_ref().unwrap().committed.walk_v2_face_fault_paused);
+        for _ in 0..875 {
+            f.tick(true, true);
+            assert!(
+                f.walk
+                    .as_mut()
+                    .unwrap()
+                    .required_face_line(true, f.now)
+                    .is_none()
+            );
+        }
+        assert_eq!(f.reserves(), 1);
+        assert!(
+            f.walk
+                .as_mut()
+                .unwrap()
+                .required_face_retry_person("try again", f.now)
+        );
+        f.wait(Intent::Notice);
+        assert_eq!(f.reserves(), 2);
+    }
+
+    #[test]
+    fn an_absent_face_blocks_start_and_fences_a_late_success_receipt() {
+        let mut f = Fixture::new();
+        for _ in 0..10 {
+            f.now += 100_000;
+            let walk = f.walk.as_mut().unwrap();
+            walk.poll_required_face(f.now, true, true, false);
+            walk.drain_storage_for_test(f.now);
+            assert!(walk.required_face_line(true, f.now).is_none());
+        }
+        assert_eq!(f.reserves(), 0);
+        f.success();
+        let walk = f.walk.as_mut().unwrap();
+        assert!(walk.required_face_line(true, f.now).is_some());
+        assert!(walk.bind_required_face(f.boot, 800));
+        walk.poll_required_face(f.now + 1, true, true, false);
+        walk.required_face_finished(f.boot, 800, Delivery::Whole, f.now + 2);
+        walk.drain_storage_for_test(f.now + 2);
+        assert!(!walk.required_face_complete);
+        assert!(!walk.committed.steps.contains_key(Step::WhoYouAre.name()));
+        assert!(walk.required_face_line(true, f.now + 2).is_none());
+    }
+
+    #[test]
+    fn the_dispatch_and_completion_guard_keeps_a_revoked_face_turn_revoked() {
+        for success in [false, true] {
+            for expired in [false, true] {
+                let mut f = Fixture::new();
+                if success {
+                    f.success();
+                } else {
+                    f.wait(Intent::Notice);
+                }
+                let walk = f.walk.as_mut().unwrap();
+                let bound = (f.boot, 850);
+                assert!(walk.required_face_line(true, f.now).is_some());
+                assert!(walk.bind_required_face(bound.0, bound.1));
+                let face = super::super::Framing {
+                    size: 0.2,
+                    x: 0.0,
+                    y: 0.0,
+                };
+                walk.looked = Some((f.now, Some(face)));
+                assert!(crate::coordinator::required_face_output_allowed(
+                    walk,
+                    bound,
+                    Some(bound),
+                    f.now,
+                ));
+                walk.looked = if expired {
+                    Some((
+                        f.now.saturating_sub(super::super::READ_EVERY_US),
+                        Some(face),
+                    ))
+                } else {
+                    Some((f.now, None))
+                };
+                for _ in 0..2 {
+                    assert!(!crate::coordinator::required_face_output_allowed(
+                        walk,
+                        bound,
+                        Some(bound),
+                        f.now + 1,
+                    ));
+                    assert_eq!(walk.required_face_binding(), None);
+                }
+                walk.required_face_finished(bound.0, bound.1, Delivery::Whole, f.now + 2);
+                walk.drain_storage_for_test(f.now + 2);
+                assert!(!walk.required_face_complete);
+                assert!(!walk.committed.steps.contains_key(Step::WhoYouAre.name()));
+                assert!(
+                    crate::coordinator::required_face_output_allowed(
+                        walk,
+                        (f.boot, 851),
+                        Some(bound),
+                        f.now + 2,
+                    ),
+                    "ordinary voice does not require a camera"
+                );
+            }
+        }
     }
 
     #[test]

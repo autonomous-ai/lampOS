@@ -698,6 +698,7 @@ fn provider_peer(
                 ProviderInput::StopWords { .. } => seen.provider.push("stop_words"),
                 ProviderInput::CountOnly { .. } => seen.provider.push("count_only"),
                 ProviderInput::StepCall { .. } => seen.provider.push("step_call"),
+                ProviderInput::SetupInput { .. } => seen.provider.push("setup_input"),
                 ProviderInput::Onboarding { .. } => seen.provider.push("onboarding"),
                 ProviderInput::TurnOpened { .. } => seen.provider.push("turn_opened"),
                 ProviderInput::WalkUnderWay { .. } => seen.provider.push("walk_under_way"),

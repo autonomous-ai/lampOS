@@ -284,6 +284,11 @@ impl Gate {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::SetupInput {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Onboarding {
                 request,
                 privacy_generation,
