@@ -16791,6 +16791,76 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         }
     }
 
+    /// #8079 with #9052: with an agent on the lamp, the middle form's switch
+    /// and `net` on, DeepSeek's first answer that is a watch on the web is
+    /// held as its `internet:` line before any repair round. Held with no
+    /// check lines, [`repaired`] leaves it as it is, so the
+    /// [`REPAIRS_BEFORE_AGENT`] repairs never run on it and never turn it
+    /// into a presence-held repeat: one DeepSeek make call, then the middle
+    /// form's, no repair; nothing handed to the agent; kept as the clock
+    /// watch.
+    #[test]
+    fn a_web_watch_skips_the_repair_rounds_before_the_agent() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied("web-watch-no-repair-round");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let (url, served) = service_sent(vec![
+            (200, presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS)),
+            (200, the_watch_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert!(
+            sent.iter()
+                .all(|body| !body.contains(made_skill::REPAIR_MARK)),
+            "no repair round: {sent:?}"
+        );
+        assert_eq!((sent.len(), tasks.hand_overs()), (2, 0), "{told}");
+        assert!(
+            sent[0].contains("the lamp's agent looks it up each time")
+                && !sent[0].contains("You choose, for a lamp, when a skill runs"),
+            "DeepSeek's one make call: {}",
+            sent[0]
+        );
+        assert!(
+            sent[1].contains("You choose, for a lamp, when a skill runs and what it needs")
+                && sent[1].contains("Something only the internet tells"),
+            "then the middle form's call, taught the watch: {}",
+            sent[1]
+        );
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        let words = crate::make_no_cannot::task_words(BTC_RIGHT_AWAY);
+        let table = one_task_of(&copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+        assert_eq!(table["trigger"]["cooldown"].as_str(), Some("90m"));
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE)
+        );
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert_eq!(grants, ["net"], "{table:?}");
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A web skill the person's own words start ("bitcoin check"), granted
     /// `net` and `speak`, its script [`URLLIB_SAYS`]: no `[trigger]`,
     /// `[ask]` or topics (#8079).
