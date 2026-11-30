@@ -52,7 +52,7 @@ pub struct WorldState {
     /// Faces in view now.
     pub people_in_view: u8,
     /// Of them, people the eyes recognise (from `humans/familiar`: at most
-    /// one), as a count. Never who.
+    /// one), as a count. Never who, and never more than `people_in_view`.
     pub known_in_view: u8,
     /// Faces in view turned to the lamp.
     pub facing_lamp: u8,
@@ -117,6 +117,12 @@ impl WorldState {
             return Err(Invalid(format!(
                 "{} faces turned to the lamp of {} in view",
                 self.facing_lamp, self.people_in_view
+            )));
+        }
+        if self.known_in_view > self.people_in_view {
+            return Err(Invalid(format!(
+                "{} people known of {} in view",
+                self.known_in_view, self.people_in_view
             )));
         }
         if self.voices_recent > 2 {
@@ -209,6 +215,12 @@ mod tests {
         for bad in [
             WorldState {
                 facing_lamp: 2,
+                ..quiet()
+            },
+            // A recognition with nobody in view (#9161).
+            WorldState {
+                people_in_view: 0,
+                facing_lamp: 0,
                 ..quiet()
             },
             WorldState {
