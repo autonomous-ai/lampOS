@@ -240,29 +240,39 @@ fn on_an_image_systemctl_is_skipped_and_the_rest_runs() {
     assert_eq!(ran, ["runuser -u lampos -- true"]);
 }
 
-/// On an image, nothing runs: a unit's `ActiveState` reads `inactive`, so
-/// OpenClaw's staged switch, which refuses an empty state before its stop,
-/// goes on (stable 16813's image stopped there). Other reads stay empty.
+/// On an image, OpenClaw's gateway's `ActiveState` reads `inactive`, so its
+/// staged switch, which refuses an empty state before its stop, goes on
+/// (#9106: stable 16813's image stopped there). Hermes's gateway's state
+/// reads empty as before, which is not down, so OpenClaw's one-shot starts
+/// no gateway on the image and waits for no listener. Other reads stay
+/// empty.
 #[test]
-fn on_an_image_a_units_state_reads_inactive() {
+fn on_an_image_only_openclaws_gateway_reads_inactive() {
     let mut run = |_: &[String]| Err::<String, String>("not run".to_owned());
     let mut skipped = Vec::new();
     let mut image = on_image(&mut run, &mut skipped);
-    let args = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
+    let read = |property: &str, unit: &str| {
+        ["systemctl", "show", "-p", property, "--value", "--", unit].map(str::to_owned)
+    };
     assert_eq!(
-        image(&args(
-            "systemctl show -p ActiveState --value -- lamp-openclaw-gateway.service"
-        )),
+        image(&read("ActiveState", crate::openclaw_install::UNIT)),
         Ok("inactive\n".to_owned())
     );
+    let hermes = image(&read("ActiveState", crate::hermes_gateway::UNIT));
+    assert_eq!(hermes, Ok(String::new()));
+    assert!(!crate::hermes_gateway::down(
+        hermes.as_deref().ok().map(str::trim)
+    ));
     assert_eq!(
-        image(&args(
-            "systemctl show -p NeedDaemonReload --value -- lamp-openclaw-gateway.service"
-        )),
+        image(&read("ActiveState", "lamp-tasks.service")),
+        Ok(String::new())
+    );
+    assert_eq!(
+        image(&read("NeedDaemonReload", crate::openclaw_install::UNIT)),
         Ok(String::new())
     );
     drop(image);
-    assert_eq!(skipped.len(), 2);
+    assert_eq!(skipped.len(), 4);
 }
 
 /// On an image, lamp-update's own unit's `Environment=` lines are what a
