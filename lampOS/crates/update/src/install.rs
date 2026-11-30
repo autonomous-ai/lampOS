@@ -142,6 +142,12 @@ pub const PRODUCT: &[(&str, &str)] = &[
         "lamp-mood.service",
         include_str!("../../../deploy/product/lamp-mood.service"),
     ),
+    // One snapshot of the moment for the other parts (#9154, docs/world.md);
+    // off unless set.
+    (
+        "lamp-world.service",
+        include_str!("../../../deploy/product/lamp-world.service"),
+    ),
     // What the lamp sees for its skills (#6543, docs/seen.md); off unless
     // LAMP_SEEN_ACTIVITY=on. Before the eyes, whose frame link it keeps.
     (
@@ -389,6 +395,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-update.service",
     "lamp-voice.service",
     "lamp-waking.service",
+    "lamp-world.service",
 ];
 /// The existing recorder command: local bounded notes, never a cloud send.
 pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf");
