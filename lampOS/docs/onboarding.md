@@ -936,6 +936,17 @@ switch off, nothing below changes anything.
   try or make a skill before the walk's own note ("Step 6 of 7. Try a
   skill: ...", the safety net finds its ask words) is the step's ask: the
   walk does not say it again. Then the walk says "See? Just ask."
+  While try a skill is the step, a line holding its colour ("blue",
+  "bleu", "xanh", 青, 蓝, 파란; `walk_v2::try_words`) is the try, whatever
+  comes before it: "Hang on", "Hey ma'am" and "Hey man" are "Hey Lamp"
+  misheard (run 17 on lamp-9adf). It is never taken out or held as the
+  lamp's own echo when the ask just ended with "turn blue" (run 17 sent
+  "Hang on. Turn blue." as "Hang on." and Lamp said "Okay, I'll stop."),
+  every turn's note ends with `walk_v2::TRY_STEP_NOTE` (never refuse,
+  never read "hang on" as stop), and the first round is forced to call
+  `light_colour` pinned to blue (`walk_v2::try_force`, first in the
+  worker's forces), the call that closes the step done (run 17: "I can't
+  turn blue from here").
 - **Make a skill.** Asked as a note: "Let's make a skill. Say, for
   example, 'remind me to drink water every 30 minutes'." (the owner, 30 Nov:
   no "teach"; it is simply making one skill) Any skill counts, in any

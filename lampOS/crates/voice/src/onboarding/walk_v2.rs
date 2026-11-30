@@ -523,7 +523,8 @@ pub(crate) fn steer_note() -> Option<String> {
     // Every turn while the walk is under way (the owner, 30 Nov), not only
     // while an ask waits.
     let lines = state()?;
-    Some(if lines.paused {
+    let trying = !lines.paused && !lines.just_done && lines.step == Step::TrySkill.name();
+    let note = if lines.paused {
         PAUSED_NOTE.to_owned()
     } else if lines.just_done {
         JUST_DONE_NOTE.to_owned()
@@ -531,6 +532,65 @@ pub(crate) fn steer_note() -> Option<String> {
         STEER_NOTE.to_owned()
     } else {
         lines.note
+    };
+    Some(if trying {
+        format!("{note} {TRY_STEP_NOTE}")
+    } else {
+        note
+    })
+}
+
+/// While "try a skill" is the step (run 17 on lamp-9adf, 30 Nov: "Hang on.
+/// Turn blue." answered "Okay, I'll stop.", then "I can't turn blue from
+/// here"): the person's "turn blue" is the try, whatever comes before it.
+pub(crate) const TRY_STEP_NOTE: &str = "(Setup step: try a skill. Their \"turn blue\", or any ask for a colour, is the try, whatever words come before it (\"Hang on\", \"Hey ma'am\" and \"Hey man\" are \"Hey Lamp\" misheard): call light_colour with blue at once. Never refuse it, never say you can't, never take \"hang on\" before it as stop.)";
+
+/// The colour words of "turn blue" in the walk's languages; Latin ones
+/// match a whole word.
+const TRY_WORDS: [&str; 6] = ["blue", "bleu", "xanh", "青", "蓝", "파란"];
+
+/// Whether `text`, a person's line, holds the try's colour while "try a
+/// skill" is the step (run 17 on lamp-9adf: "Hang on. Turn blue." is
+/// "Hey Lamp, turn blue." misheard).
+pub(crate) fn try_words(text: &str) -> bool {
+    if !on() {
+        return false;
+    }
+    let Some(lines) = state() else {
+        return false;
+    };
+    if lines.paused || lines.step != Step::TrySkill.name() {
+        return false;
+    }
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    TRY_WORDS.iter().any(|try_word| {
+        if try_word.is_ascii() {
+            words.contains(try_word)
+        } else {
+            lower.contains(try_word)
+        }
+    })
+}
+
+/// The colour the try's force pins.
+pub(crate) const TRY_COLOUR: &str = "blue";
+
+/// What makes the model's first round call `light_colour` with blue
+/// while "try a skill" is the step and the person's line holds its colour
+/// ([`try_words`]): the call that closes the step done, never a refusal
+/// (run 17 on lamp-9adf: "I can't turn blue from here").
+pub(crate) fn try_force() -> crate::second_provider::net::Force {
+    std::sync::Arc::new(|messages: &[crate::second_provider::net::Message]| {
+        let last = messages.last().filter(|message| message.role == "user")?;
+        try_words(last.words()?).then_some(crate::second_provider::net::Forced {
+            name: "light_colour",
+            only: Some(("colour", TRY_COLOUR)),
+            fields: Some(&["colour"]),
+        })
     })
 }
 
@@ -2847,6 +2907,49 @@ mod tests {
         set_state(Some(lines));
         set_on_for_test(false);
         assert_eq!(steer_note(), None, "switch off");
+        set_state(None);
+    }
+
+    /// Run 17 on lamp-9adf (30 Nov): in "try a skill", "Hang on. Turn
+    /// blue." and "Hey, ma'am. Turn blue." are the try: they hold its words,
+    /// the model is told so, and its first round must call light_colour
+    /// with blue. Off the step, nothing changes.
+    #[test]
+    fn run_17s_misheard_tries_call_the_light() {
+        use crate::second_provider::net::Message;
+        set_on_for_test(true);
+        set_state(Some(state_lines(Step::TrySkill, 6, 7, None)));
+        for line in [
+            "Hang on. Turn blue.",
+            "Hey, ma'am. Turn blue.",
+            "Hang on. Turn blue. What do you feel about the office?",
+            "make it blue",
+            "Hey Lamp, đổi sang màu xanh dương.",
+            "Hey Lamp, passe au bleu.",
+            "Hey Lamp，变成蓝色。",
+        ] {
+            assert!(try_words(line), "{line}");
+            let forced = try_force()(&[Message::user(line)]).expect(line);
+            assert_eq!(forced.name, "light_colour");
+            assert_eq!(forced.only, Some(("colour", TRY_COLOUR)));
+        }
+        for line in [
+            "Hang on.",
+            "Turn on bluetooth.",
+            "What do you know about the office?",
+        ] {
+            assert!(!try_words(line), "{line}");
+            assert!(try_force()(&[Message::user(line)]).is_none(), "{line}");
+        }
+        let note = steer_note().unwrap();
+        assert!(note.ends_with(TRY_STEP_NOTE), "{note}");
+        assert!(TRY_STEP_NOTE.contains("Never refuse it"));
+        // Another step, or paused: the line is the model's as before.
+        set_state(Some(state_lines(Step::MakeSkill, 7, 7, None)));
+        assert!(!try_words("Hang on. Turn blue."));
+        assert!(!steer_note().unwrap().contains(TRY_STEP_NOTE));
+        set_on_for_test(false);
+        assert!(!try_words("Hang on. Turn blue."));
         set_state(None);
     }
 

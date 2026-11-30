@@ -3373,6 +3373,12 @@ pub fn serve(
         crate::live_fact::force_when(crate::live_fact::on()),
         task_yes,
     );
+    // While the walk's "try a skill" is the step, a line with its colour
+    // calls the light, so the try is never refused (#8871, run 17).
+    let task_yes = first_force(
+        crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::try_force),
+        task_yes,
+    );
     let net = match first_force(
         task_yes,
         first_force(

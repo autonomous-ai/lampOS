@@ -12134,6 +12134,21 @@ async fn spoken(
     } else {
         own_echo::Echo::Answered(None)
     };
+    // The walk's "try a skill": the person's "turn blue" is the try even
+    // when the lamp's ask ended with the same words, so it is never taken
+    // out or held as the lamp's echo (#8871, run 17 on lamp-9adf: "Hang
+    // on. Turn blue." sent as "Hang on." and answered "Okay, I'll stop.").
+    let echo = match echo {
+        own_echo::Echo::Held(_) | own_echo::Echo::Stripped(..)
+            if crate::onboarding::walk_v2::try_words(&text) =>
+        {
+            eprintln!(
+                "lamp-voice second: request {request}: holds the walk's try words: kept whole, not taken as the lamp's echo"
+            );
+            own_echo::Echo::Answered(None)
+        }
+        echo => echo,
+    };
     let (echoed, stripped) = match echo {
         own_echo::Echo::Answered(line) => {
             if let Some(line) = line {
