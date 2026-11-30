@@ -171,7 +171,7 @@ with `LAMPOS_HOME=DIR/sdk`. Linux for now (the real `lamp-body` runs only there)
 network: the 3D twin, a control panel whose every button is one SDK call (gesture, express, light, light off, say,
 look, move, sound, stop), buttons for the room (someone arrives or leaves, a phrase, a tap or pet, a hand, a sound,
 stuffy or clear air: `lamp-sim people|hear|touch|hand|sound|air`; a click on the lamp's head in the picture is a tap, a hold of 0.6 s a pet), and a log of the lamp's events and the answer
-to each call, a refusal in the lamp's own words.
+to each call, a refusal in the lamp's own words. A caption at the page's top left says what another program asked of the lamp, as the lamp's own journal tells it (`OpenClaw: light (green, level 3, steady, for_ms 2500)`, a refusal marked): the last three, each gone after 8 s. A program paired under a plain-word name containing `openclaw` (`lamp pair CODE --pin PIN --name openclaw`) is shown as OpenClaw; any other shows its name, or its computer id when the lamp withholds the name. The page's own panel is not captioned, reads are not, and a `say` shows its length, never its words.
 
 ```sh
 node examples/twin/try.js --lamp-sim ../../target/debug/lamp-sim     # prints the URL; Ctrl-C stops and cleans up

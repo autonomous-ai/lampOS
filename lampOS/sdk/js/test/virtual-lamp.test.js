@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { appCommands, parseArguments, pairingFrom, portFree, riggedCad, start } from '../examples/twin/virtual-lamp.js';
+import { Keyring, Lamp } from '../src/index.js';
 import { freePort, onFreePort } from './free-port.js';
 
 const testing = new URL('../src/testing.js', import.meta.url).href;
@@ -114,4 +115,26 @@ test('a busy port is said before anything starts', async (t) => {
     await assert.rejects(start({ 'lamp-sim': '/no/such/lamp-sim', 'twin-port': String(port), port: String(await freePort()), glb, flags: ['--no-open'] }, () => {}), /page port \d+ is in use.*--twin-port/);
   } finally { await new Promise((resolve) => holder.close(resolve)); }
   assert.equal(await portFree(port), true);
+});
+
+test('the try-it app pairs the viewer in a keyring of its own, so a program run with LAMPOS_HOME=<dir>/sdk has another id and is captioned', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'vlamp-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const stub = join(folder, 'lamp-sim');
+  writeFileSync(stub, STUB);
+  chmodSync(stub, 0o755);
+  const glb = join(folder, 'lamp.glb');
+  writeFileSync(glb, Buffer.from('glTF\x02\x00\x00\x00\x0c\x00\x00\x00'));
+  const lines = [];
+  const running = await onFreePort((lampPort, pagePort) => start({ 'lamp-sim': stub, dir: join(folder, 'lamp'), port: String(lampPort), 'twin-port': String(pagePort), glb, flags: ['--no-open', '--try'] }, (line) => lines.push(line)), { ports: 2 });
+  try {
+    const viewer = /as (c_[0-9a-f]+);/.exec(lines.join('\n'))?.[1];
+    assert.ok(viewer, lines.join('\n'));
+    const mine = new Keyring(running.home).pairing();
+    assert.ok(mine, 'the sdk folder holds a pairing for the programs');
+    const ids = new Set([viewer]);
+    assert.ok(!ids.has(mine.client ?? (await Lamp.connect({ keyring: new Keyring(running.home) }).then((l) => { const id = l.client; l.close(); return id; }))), 'a program in the sdk folder has the viewer\'s id');
+  } finally {
+    running.stop();
+  }
 });

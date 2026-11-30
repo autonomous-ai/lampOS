@@ -146,22 +146,47 @@ export async function start(options, log = console.log) {
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
   try {
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', tryApp ? 'pipe' : 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
+    // The lamp's journal (lamp-control's lines on its standard error) is still ours to see, and the try-it app's twin gets each
+    // line on its standard input, to caption what a program asked of the lamp (agent-feed.js). Lines before the twin is up are not kept.
+    let toTwin = null;
+    if (tryApp) {
+      let partial = '';
+      lamp.stderr.on('data', (chunk) => {
+        process.stderr.write(chunk);
+        partial += chunk;
+        const lines = partial.split('\n');
+        partial = lines.pop().slice(-4096);
+        if (toTwin) for (const line of lines) if (line.startsWith('lamp-control: c_')) toTwin.write(`${line}\n`, () => {});
+      });
+    }
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
     await Promise.race([listening(port, 60_000), ended]);
     // lamp-control answers on its admin socket a moment after its door opens.
-    const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grantsFor(options.flags, tryApp)]));
+    const grants = grantsFor(options.flags, tryApp);
+    const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
+    // The try-it app captions what OTHER programs ask of the lamp (agent-feed.js tells them from the viewer by the client id, the hash
+    // of a keyring's one key). A program run the documented way, with LAMPOS_HOME=<dir>/sdk, must not share the viewer's key, so the
+    // viewer pairs in a keyring of its own and `sdk` gets a pairing (same grants) for the programs. Without the try-it app there is
+    // no caption and one keyring.
     const home = join(dir, 'sdk');
     rmSync(home, { recursive: true, force: true });
-    const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(home) });
+    const viewerHome = tryApp ? join(dir, 'viewer') : home;
+    if (tryApp) rmSync(viewerHome, { recursive: true, force: true });
+    const pairing = await Lamp.pair(given.code, '127.0.0.1', { pin: given.pin, port, name: 'virtual lamp viewer', keyring: new Keyring(viewerHome) });
+    if (tryApp) {
+      const yours = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grants]));
+      await Lamp.pair(yours.code, '127.0.0.1', { pin: yours.pin, port, name: 'your programs', keyring: new Keyring(home) });
+    }
     log(`paired with ${pairing.name} as ${pairing.client}; your own programs: LAMPOS_HOME=${home}`);
     const twin = spawn(process.execPath, [fileURLToPath(new URL('server.js', import.meta.url)), '--port', String(options['twin-port'] ?? 8737), ...(options.glb ? ['--glb', options.glb] : []),
-      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
-      env: { ...process.env, LAMPOS_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'],
+      ...(tryApp ? ['--lan', ...(options['lan-address'] ? ['--lan-address', options['lan-address']] : []), '--stim-dir', dir, '--agent-feed', pairing.client, ...(options.flags.includes('--page-audio') ? ['--page-audio-sock', join(dir, 'page-audio.sock')] : []), '--lamp-sim', lampSim, '--ring-file', join(dir, 'ring.json')] : [])], {
+      env: { ...process.env, LAMPOS_HOME: viewerHome }, stdio: [tryApp ? 'pipe' : 'ignore', 'pipe', 'inherit'],
     });
     children.push(twin);
+    if (tryApp) { toTwin = twin.stdin; toTwin.on('error', () => { toTwin = null; }); }
     // The twin prints its local URL, and with --lan the one on this computer's network too.
     const urls = await new Promise((resolve, reject) => {
       let text = '';
