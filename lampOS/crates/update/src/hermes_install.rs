@@ -1813,6 +1813,16 @@ fn steps(
             Err(error) => say(&format!("{ASIDE} not put back in {PLACE}: {error}")),
         }
     }
+    // Hermes's own state a cut-off swap had carried into the staging folder
+    // goes back into the Hermes that ran before that folder is cleared or
+    // repaired: the carry moves it, so only one tree has it.
+    if fs::symlink_metadata(on(root, PLACE)).is_ok_and(|meta| meta.is_dir()) {
+        let staged = fs::symlink_metadata(on(root, STAGE)).is_ok_and(|meta| meta.is_dir())
+            && owner(root, STAGE).as_deref() == Some(uid.as_str());
+        if let Err(why) = cutover::take_back(root, staged.then_some(STAGE), PLACE) {
+            return fail("serve", why, say);
+        }
+    }
     let pinned_there = fs::metadata(on(root, HERMES)).is_ok()
         && head(root).as_deref() == Some(kit.commit)
         && owner(root, PLACE).as_deref() == Some(uid.as_str());
