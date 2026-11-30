@@ -80,6 +80,7 @@ mod look_note;
 mod model_refusing;
 mod notices;
 mod open_name;
+mod quiet_line;
 mod requested_media;
 mod signed_out;
 use requested_media::RequestedMedia;
@@ -7344,6 +7345,10 @@ fn conversation_with_gate_inner(
     // `LAMP_SECOND_TURN_LANGUAGE`, read once: off, a turn's language is ignored.
     let turn_language_on = crate::turn_language::armed();
     let mut person_line: Option<(u64, u64)> = None;
+    // `LAMP_SIMPLE_CALL` (#8875): the person's line in hand is said on
+    // `voice/state` only once a call may make it the lamp's.
+    let mut quiet_line = quiet_line::QuietLine::default();
+    let mut tapped_us: Option<u64> = None;
     // A run the voice asked, its name line owed about 1 s after lamp-skills
     // answered `ran`, unless the lamp spoke first or it was stopped (#8475).
     let mut run_name_line: Option<crate::made_run::NameLine> = None;
@@ -8582,6 +8587,9 @@ fn conversation_with_gate_inner(
         let head_tap = observation
             .as_ref()
             .and_then(|seen| seen.head_tap_at_us.zip(seen.head_tap_began_us));
+        if let Some((at_us, _)) = head_tap {
+            tapped_us = Some(at_us);
+        }
         // A hand on the head now, and how long (#1362).
         let head_held = observation.as_ref().and_then(|seen| seen.head_held);
         let speaking = reply
@@ -11702,7 +11710,9 @@ fn conversation_with_gate_inner(
                     if let Some(current) = reply.as_ref() {
                         let (request, at_us) = (current.owner.turn(), monotonic_us());
                         person_line = Some((request, at_us));
-                        if control_turns.admitted(request, at_us) {
+                        let opened = control_turns.admitted(request, at_us);
+                        quiet_line.began(request, at_us, opened);
+                        if opened {
                             provider_queue.push_back(ProviderInput::TurnOpened {
                                 request,
                                 privacy_generation: snapshot.microphone_generation(),
@@ -12892,12 +12902,30 @@ fn conversation_with_gate_inner(
             Some(current) if current.playback.is_some() && !attending => current.voice_level,
             _ => heard_level,
         };
+        // `LAMP_SIMPLE_CALL` (#8875): a person's line with no call yet is
+        // shown neither on the ring nor on `voice/state`; the lamp's own
+        // answer playing is the window's sign at once.
+        let held = quiet_line.holds(
+            simple_call,
+            reply.as_ref().map(|current| current.owner.turn()),
+            quiet_line::Signs {
+                name_began_us,
+                last_spoke_us: reply
+                    .as_ref()
+                    .filter(|current| current.playback.is_some())
+                    .map(|_| clock)
+                    .or(last_spoke_us),
+                tapped_us,
+            },
+            clock,
+        );
         if let Some(choreography) = choreography.as_mut() {
             choreography.set_level(voice_level);
             choreography.set_attending(attending);
             tell_ring_of_turn(
                 choreography,
                 reply.as_ref().map(|current| current.notice.origin()),
+                held,
             );
             choreography.set_offline(
                 offline || service_down || model_refusing.refusing() || signed_out.holds(),
@@ -12960,6 +12988,7 @@ fn conversation_with_gate_inner(
                 bus,
                 snapshot,
                 reply.as_ref().map(|current| current.notice.origin()),
+                held,
                 clock,
             );
             bus.set_could_not_start(controls.as_ref().map_or(0, HandControls::could_not_start));
@@ -16225,26 +16254,35 @@ fn made_run_now(request: u64, skill: &str, trace: &mut SessionState) -> Result<(
 /// with the hum, which the ring keeps at rest for the tap's window; a
 /// skill's sound (#1144) and a hand's sleep's breath (#1362, under the
 /// hold's own dimming) show nothing, so no frame is asked for while they
-/// play.
-fn tell_ring_of_turn(choreography: &mut RingChoreographer, origin: Option<SpeechOrigin>) {
+/// play. A person's line `held` by `LAMP_SIMPLE_CALL` until a call
+/// ([`quiet_line::QuietLine::holds`], #8875) shows nothing either: room
+/// noise does not light the ring.
+fn tell_ring_of_turn(
+    choreography: &mut RingChoreographer,
+    origin: Option<SpeechOrigin>,
+    held: bool,
+) {
     let cue = matches!(
         origin,
         Some(SpeechOrigin::HeadCue | SpeechOrigin::UnclearHum | SpeechOrigin::WakeHum)
     );
     choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio));
-    choreography.set_unshown(origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
+    choreography.set_unshown(held || origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
 }
 
-/// The room sees the owned turn, except for the lamp's short unshown sounds.
+/// The room sees the owned turn on `voice/state`, except for the lamp's
+/// short unshown sounds and a person's line `held` by `LAMP_SIMPLE_CALL`
+/// until a call ([`quiet_line::QuietLine::holds`], #8875).
 fn tell_voice_of_turn(
     bus: &mut crate::bus_out::BusOut,
     snapshot: Snapshot,
     origin: Option<SpeechOrigin>,
+    held: bool,
     at_us: u64,
 ) {
     bus.state(
         crate::ring_wire::RingPhase::from_snapshot(snapshot)
-            .filter(|_| !origin.is_some_and(SpeechOrigin::unshown)),
+            .filter(|_| !held && !origin.is_some_and(SpeechOrigin::unshown)),
         at_us,
     );
 }

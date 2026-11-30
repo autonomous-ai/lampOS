@@ -6394,6 +6394,40 @@ after a take-over, but now for every turn:
       number alone: one worker runs per service cycle, whose turn owner
       numbers every turn and never starts again (a cycle that does, after a
       mute, a head sleep or a privacy switch, spawns a new worker).
+    - **What the ring and `voice/state` show of a line** (#8875): the voice detector
+      opens a turn on any sound over its floor, and the verdict comes only
+      once the line's words are in, so room noise was told to every reader
+      of `voice/state` as listening, then thinking (12 empty turns in 25
+      minutes on lamp-75c9). The coordinator says a person's line there
+      only once one of the rule's own signs covers it: the name heard
+      beginning (`name/rising`, lamp-name's first sign of every hearing)
+      from 15 s before it (`CALL_CARRIES_FOR`) to 2.5 s into it
+      (`attention::HEY_AT_THE_START_US`), the lamp's words ended within
+      20 s of it (`follows_on::WITHIN_US`), a head tap within 2 s before it
+      (`attention::TAPPED_BEFORE_US`), or a turn a computer opened. Words
+      alone are no sign, as under the rule: room talk with no call stays
+      resting. Until a sign it is said resting (`coordinator::quiet_line`);
+      once said, it stays said. The journal says `request N: a line with no
+      call yet: not said on voice/state (LAMP_SIMPLE_CALL, #8875)` once a
+      line, and `… a call came M ms into the line: said on voice/state` if
+      the name comes later. It decides no line. The body keeps the
+      turn's own phase; Expression acts on `voice/timing`, and its
+      `voice/state` reading only warns "legacy voice state differs" while a
+      line is held. A call's listening on `voice/state` now begins at the
+      rising, not at the detector's start: its delay is the ROW's measure.
+      Readers that take resting as a moment to cut in (`lamp-keeper`'s
+      restart, `lamp-cloud`'s reports, an add-on's `resting_since`) see a
+      real call as resting for that delay only: a line with no rising is no
+      call under the rule either (lamp-name's rising comes before every
+      hearing it makes), and inside the window a line is said at once.
+      Readers of speaking (lamp-name, ears, eyes) see no change: a held
+      line that the lamp answers is said at its first words, as the lamp's
+      speaking renews the window. The ring is held the same way (the first
+      builder on #8875, 30 Nov: room noise lights no ring either): no frame
+      is asked for a held line, so a call outside the window lights the
+      ring at the rising, not at the detector's start, and inside the window
+      at once. The body keeps the turn's own phase.
+      The speech to text is still asked for such a line.
     - **Set aside**: `said_to_me` and the turned-silent rules
       (`silence_turned` is not read), every hold and let-out in
       `judged_verdict` (the face as a sign, lone words, untied and others'

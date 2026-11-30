@@ -1903,7 +1903,7 @@ fn the_ring_prepares_no_frame_for_a_skill_sound() {
     let origin = reply.as_ref().unwrap().notice.origin();
     assert_eq!(origin, SpeechOrigin::SkillSound);
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin));
+    tell_ring_of_turn(&mut ring, Some(origin), false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
     assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
 }
@@ -1943,6 +1943,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
         &mut out,
         owner.snapshot(now()).unwrap(),
         Some(origin),
+        false,
         monotonic_us(),
     );
     let message = bus.latest(lamp_msgs::VoiceState::TOPIC).unwrap().unwrap();
@@ -1953,11 +1954,77 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     // Told as the loop tells it: a frame, and another later in the line.
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin));
+    tell_ring_of_turn(&mut ring, Some(origin), false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_some());
     // Played, the line's own level is what the speaking face follows.
     let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
     assert!(reply.as_ref().unwrap().voice_level > 0);
+}
+
+/// #8875: a line the detector opened, as the loop tells `voice/state` of
+/// it with `LAMP_SIMPLE_CALL`: resting while it has no call, listening from
+/// the tick lamp-name's rising comes, and never back to resting for that
+/// line; the ring shows no frame while it is held. Off, listening at once.
+#[test]
+fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
+    let folder = std::env::temp_dir().join(format!("lamp-voice-quiet-line-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let bus = lamp_bus::Bus::new(&folder).unwrap();
+    let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
+    let mut owner = resting_owner();
+    let turn = owner.admit(now(), AdmittedInput::NewTurn).unwrap().turn();
+    let began = monotonic_us();
+    let mut quiet = quiet_line::QuietLine::default();
+    quiet.began(turn, began, false);
+    let mut said = |quiet: &mut quiet_line::QuietLine,
+                    simple: bool,
+                    signs: quiet_line::Signs,
+                    snapshot: Snapshot| {
+        let held = quiet.holds(simple, Some(turn), signs, monotonic_us());
+        tell_voice_of_turn(&mut out, snapshot, None, held, monotonic_us());
+        bus.latest(lamp_msgs::VoiceState::TOPIC)
+            .unwrap()
+            .unwrap()
+            .parse::<lamp_msgs::VoiceState>()
+            .unwrap()
+            .state
+    };
+    let listening = owner.snapshot(now()).unwrap();
+    assert!(listening.input_active());
+    let none = quiet_line::Signs::default();
+    assert_eq!(
+        said(&mut quiet, false, none, listening),
+        lamp_msgs::Voice::Listening
+    );
+    assert_eq!(
+        said(&mut quiet, true, none, listening),
+        lamp_msgs::Voice::Resting
+    );
+    assert_eq!(
+        said(&mut quiet, true, none, listening),
+        lamp_msgs::Voice::Resting
+    );
+    let named = quiet_line::Signs {
+        name_began_us: Some(began + 300_000),
+        ..none
+    };
+    assert_eq!(
+        said(&mut quiet, true, named, listening),
+        lamp_msgs::Voice::Listening
+    );
+    assert_eq!(
+        said(&mut quiet, true, none, listening),
+        lamp_msgs::Voice::Listening
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    // The ring as the loop tells it: no frame for a held line, the
+    // listening face once it is shown.
+    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+    tell_ring_of_turn(&mut ring, None, true);
+    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
+    tell_ring_of_turn(&mut ring, None, false);
+    let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+    assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
 }
 
 /// #2530 part 2, the first builder's 22:25: an add-on's quoted say is the
