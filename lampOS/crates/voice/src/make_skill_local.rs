@@ -552,8 +552,8 @@ fn imports_a_fetcher(statement: &str) -> bool {
         || (from == "http" && imports("client"))
 }
 
-/// Whether DeepSeek's first `answer` is a watch on the web ([`web_watch`]),
-/// journaled by its shape alone when it is one (#8079).
+/// Whether DeepSeek's `answer`, its first or a repair's, is a watch on the
+/// web ([`web_watch`]), journaled by its shape alone when it is one (#8079).
 fn web_watch_taken(answer: &str) -> bool {
     let Some(shape) = web_watch(answer) else {
         return false;
@@ -4472,18 +4472,24 @@ fn made_and_journaled_by(
     // as its `internet:` line does. Never the agent's own answers.
     let web_task_held = std::cell::Cell::new(false);
     // #8079 (lamp-c0a4, 30 Nov, 3 of 3): with the middle form's watch
-    // taught ([`crate::make_no_cannot::watch_taught`]) and `net` on,
-    // DeepSeek's answer that is a watch on the web ([`web_watch`]) is taken
-    // as its `internet:` line, so the internet's route ([`net_made`]) makes
-    // it the middle form's watch on the lamp's clock; never handed to the
-    // agent, which kept a presence-held repeat every 10 to 15 minutes that
-    // said its alert again at each run. Its first answer only, as
-    // `web_task_held`'s: the same `kept` keeps the middle form's own
-    // answer, itself a clock watch granted `net`, which must be kept, never
-    // taken again. Held before any repair round: held with no check lines
-    // ([`crate::make_no_cannot::NEEDS_NET_HELD`]), it is left as it is by
-    // [`repaired`], so the [`REPAIRS_BEFORE_AGENT`] repairs (#9052) never
-    // turn it into a presence-held repeat. Never the agent's own answers.
+    // taught ([`crate::make_no_cannot::watch_taught`]) and `net` on, an
+    // answer of DeepSeek's that is a watch on the web ([`web_watch`]) is
+    // taken as its `internet:` line, so the internet's route ([`net_made`])
+    // makes it the middle form's watch on the lamp's clock, never handed to
+    // the agent to write: the agent kept a presence-held repeat every 10 to
+    // 15 minutes that said its alert again at each run. On a lamp whose
+    // agent writes a web make as code ([`net_code_by`], #7742), the held
+    // answer goes to it as code, as an `internet:` line does. DeepSeek's
+    // first answer and each of its repairs' (`deepseeks_kept`; Twelve's P2
+    // on #8706: a draft refused for its missing trigger was repaired into
+    // the presence-held skill that fetches, refused as code that would
+    // speak on its own and handed to the agent); never the middle form's
+    // own answer, itself a clock watch granted `net` kept by `kept`, which
+    // must be kept, never taken again; never the agent's. Held with no
+    // check lines ([`crate::make_no_cannot::NEEDS_NET_HELD`]), it is left
+    // as it is by [`repaired`]: a first answer held gets none of the
+    // [`REPAIRS_BEFORE_AGENT`] repairs (#9052), and a repair's held ends
+    // them, so none turns it into a presence-held repeat.
     let web_watch_held = std::cell::Cell::new(false);
     // Each answer kept as made by its engine (`asked`'s `made_with`,
     // [`made_skill::MADE_WITH`]): DeepSeek's by [`kept`], the agent's by
@@ -4517,6 +4523,16 @@ fn made_and_journaled_by(
         }
     };
     let kept = |answer: Result<String, String>| kept_by(answer, &asked);
+    // DeepSeek's own answer, its first or a repair's, kept with a watch on
+    // the web held as its `internet:` line while the watch is taught
+    // (`web_watch_held`). The middle form's answers go through `kept`
+    // alone, never this, and the agent's through `agent_kept`.
+    let deepseeks_kept = |answer: Result<String, String>| {
+        web_watch_held.set(crate::make_no_cannot::watch_taught());
+        let made = kept(answer);
+        web_watch_held.set(false);
+        made
+    };
     // With the switch and an agent on the lamp, DeepSeek gets
     // [`REPAIRS_BEFORE_AGENT`] repairs (#9052); what it doesn't make goes
     // to the agent, which gets its own. Without either, DeepSeek's repairs stay as they are; for
@@ -4592,7 +4608,9 @@ fn made_and_journaled_by(
                     repaired_not_reaction.set(Some(why));
                     return Err(Refused(NOT_A_REACTION.to_owned(), None));
                 }
-                kept(answer)
+                // A watch on the web first written in a repair is held as a
+                // first answer's is (Twelve's P2 on #8706).
+                deepseeks_kept(answer)
             },
         );
         refused_before.set(before);
@@ -4795,7 +4813,6 @@ fn made_and_journaled_by(
         .and_then(|text| made_skill::value_left_out(text, &asked_words));
     let value_left_out = left_out_note.is_some();
     web_task_held.set(net_code);
-    web_watch_held.set(crate::make_no_cannot::watch_taught());
     let mut made = match engine {
         Some(_) if value_left_out => Err(Refused(made_skill::VALUE_LEFT_OUT_HELD.into(), None)),
         _ => {
@@ -4805,11 +4822,10 @@ fn made_and_journaled_by(
                      agent to hand it to: kept as DeepSeek's"
                 );
             }
-            kept(first)
+            deepseeks_kept(first)
         }
     };
     web_task_held.set(false);
-    web_watch_held.set(false);
     // Judged not what was asked (#7621): no repair, no agent, asked again.
     if matches!(&made, Err(Refused(why, _)) if why == made_skill::UNRELATED) {
         let line = kept_line(&made, false, began.elapsed().as_millis());
@@ -4822,7 +4838,8 @@ fn made_and_journaled_by(
     // refused is handed over. Without one, its [`MOST_REPAIRS`]. An answer
     // held as needing the internet (its `internet:` line, #7742's web task,
     // #8079's web watch) has no check lines and gets none: a hand-off to
-    // the internet's route below, not a fault.
+    // the internet's route below, not a fault. A repair's answer that is a
+    // web watch is held the same, and ends the repairs.
     let most = match engine {
         Some(_) => REPAIRS_BEFORE_AGENT,
         None => MOST_REPAIRS,
@@ -16970,6 +16987,189 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         assert_eq!(grants, ["net"], "{table:?}");
         lamp_c0a4_here(None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// What lamp-skills' check says of a `skill.toml` with neither a
+    /// trigger nor a tool.
+    const NEEDS_A_TRIGGER: &str = "skill.toml needs a trigger or a tool, and at least one [[do]]";
+
+    /// [`keeping_copied`], its pack stand-in refusing a `skill.toml` with no
+    /// trigger as lamp-skills' check does ([`NEEDS_A_TRIGGER`]).
+    fn keeping_copied_needing_a_trigger(name: &str) -> (PathBuf, Keeping, PathBuf) {
+        let (root, keeping, copy) = keeping_copied(name);
+        std::fs::write(
+            &keeping.program,
+            format!(
+                "#!/bin/sh\nif ! grep -Eq '^\\[\\[?trigger\\]' \"$4/skill.toml\"; then echo \
+                 '{NEEDS_A_TRIGGER}' >&2; exit 1; fi\nname=$(basename \"$4\")\n\
+                 cp \"$4/skill.toml\" \"{}\"\n\
+                 printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
+                copy.display()
+            ),
+        )
+        .unwrap();
+        (root, keeping, copy)
+    }
+
+    /// [`presence_web_answer`]'s `answer` with no `[trigger]`: a draft
+    /// lamp-skills' check refuses for its missing trigger (#9052's case).
+    fn untriggered(answer: &str) -> String {
+        const TRIGGER: &str = "[trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\n\
+                               equals = true\ncooldown = \"10m\"\nrearm = \"ends\"\n\n";
+        assert!(answer.contains(TRIGGER), "{answer}");
+        answer.replacen(TRIGGER, "", 1)
+    }
+
+    /// The task kept at `copy` is [`the_watch_answer`]'s clock watch for
+    /// [`BTC_RIGHT_AWAY`]: on `clock/local` every 90 minutes, told once
+    /// while it holds, granted `net` alone.
+    fn the_clock_watch_kept_at(copy: &Path) {
+        let words = crate::make_no_cannot::task_words(BTC_RIGHT_AWAY);
+        let table = one_task_of(copy, &words, crate::make_no_cannot::RUN);
+        assert_eq!(table["trigger"]["topic"].as_str(), Some("clock/local"));
+        assert_eq!(table["trigger"]["cooldown"].as_str(), Some("90m"));
+        assert_eq!(
+            table["do"][0]["task"]["tell"].as_str(),
+            Some(crate::make_no_cannot::TELL_ONCE)
+        );
+        let grants: Vec<&str> = table["grants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert_eq!(grants, ["net"], "{table:?}");
+    }
+
+    /// Twelve's P2 on #8706: a watch on the web first written in a repair
+    /// is held as a first answer's is. DeepSeek's first draft is refused for
+    /// its missing trigger (#9052's case, lamp-skills' check); its repair
+    /// adds a trigger on `room/presence` and a script that fetches the price
+    /// and says it. Before, that repair was refused as code that would speak
+    /// on its own and, after the second repair, handed to the agent, which
+    /// brought back the presence repeat. Now it is taken as its `internet:`
+    /// line: no more repairs, nothing handed to the agent, the middle form's
+    /// call, kept as the clock watch.
+    #[test]
+    fn a_web_watch_first_written_in_a_repair_is_made_the_middle_forms_watch() {
+        lamp_c0a4_here(Some(true));
+        let (root, keeping, copy) = keeping_copied_needing_a_trigger("web-watch-in-a-repair");
+        let tasks = hermes_answering(None);
+        let agent = crate::make_skill_agent::Agent {
+            within: Duration::from_millis(300),
+            ..tasks.agent()
+        };
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        let (url, served) = service_sent(vec![
+            (200, untriggered(&watch)),
+            (200, watch),
+            (200, the_watch_answer()),
+        ]);
+        let told = make_with_by(
+            0,
+            None,
+            BTC_RIGHT_AWAY,
+            &keeping,
+            chat_at(url),
+            NOW,
+            || None,
+            Some(&agent),
+        );
+        let sent = served.join().unwrap();
+        assert_eq!((sent.len(), tasks.hand_overs()), (3, 0), "{told}");
+        assert!(
+            !sent[0].contains(made_skill::REPAIR_MARK)
+                && sent[0].contains("the lamp's agent looks it up each time"),
+            "DeepSeek's make call: {}",
+            sent[0]
+        );
+        assert!(
+            sent[1].contains(made_skill::REPAIR_MARK)
+                && sent[1].contains("needs a trigger or a tool"),
+            "its repair, fed the check's missing trigger: {}",
+            sent[1]
+        );
+        assert!(
+            !sent[2].contains(made_skill::REPAIR_MARK)
+                && sent[2].contains("You choose, for a lamp, when a skill runs and what it needs")
+                && sent[2].contains("Something only the internet tells"),
+            "then the middle form's call, taught the watch, no second repair: {}",
+            sent[2]
+        );
+        assert_eq!(told["made"], "bitcoin-watch", "{told}");
+        the_clock_watch_kept_at(&copy);
+        lamp_c0a4_here(None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The guard beside it (Twelve's P2 on #8706): the middle form's own
+    /// answer goes through the same check as DeepSeek's, and it is itself a
+    /// clock watch granted `net`, which [`web_watch`] reads as a watch on
+    /// the web: held, it would be taken as an `internet:` line again and
+    /// never kept. Only DeepSeek's answers are held, never the middle
+    /// form's: whether DeepSeek's watch came first or in a repair, the
+    /// middle form is asked once and its clock watch kept.
+    #[test]
+    fn the_middle_forms_own_clock_watch_granted_net_is_kept_never_held_again() {
+        lamp_c0a4_here(Some(true));
+        let watch = presence_web_answer("\"net\", \"speak\"", URLLIB_SAYS);
+        for (at, deepseeks) in [
+            vec![watch.clone()],
+            vec![untriggered(&watch), watch.clone()],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (root, keeping, copy) =
+                keeping_copied_needing_a_trigger(&format!("middle-form-kept-{at}"));
+            let tasks = hermes_answering(None);
+            let agent = crate::make_skill_agent::Agent {
+                within: Duration::from_millis(300),
+                ..tasks.agent()
+            };
+            let mut replies: Vec<(u16, String)> =
+                deepseeks.into_iter().map(|answer| (200, answer)).collect();
+            replies.push((200, the_watch_answer()));
+            let calls = replies.len();
+            let (url, served) = service_sent(replies);
+            let told = make_with_by(
+                0,
+                None,
+                BTC_RIGHT_AWAY,
+                &keeping,
+                chat_at(url),
+                NOW,
+                || None,
+                Some(&agent),
+            );
+            let sent = served.join().unwrap();
+            assert_eq!((sent.len(), tasks.hand_overs()), (calls, 0), "{at}: {told}");
+            let middle_forms = sent
+                .iter()
+                .filter(|body| {
+                    body.contains("You choose, for a lamp, when a skill runs and what it needs")
+                })
+                .count();
+            assert_eq!(
+                middle_forms, 1,
+                "{at}: the middle form asked once: {sent:?}"
+            );
+            assert_eq!(told["made"], "bitcoin-watch", "{at}: {told}");
+            the_clock_watch_kept_at(&copy);
+            // What it kept reads as a watch on the web by its shape alone.
+            let kept = std::fs::read_to_string(&copy).unwrap();
+            let answer = format!(
+                "```skill.toml\n{kept}```\n\n```SKILL.md\n---\nname: bitcoin-watch\n\
+                 description: A watch.\n---\n\n# Bitcoin watch\n```\n"
+            );
+            assert_eq!(
+                web_watch(&answer).as_deref(),
+                Some("a trigger on clock/local, grants net"),
+                "{at}: {kept}"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        lamp_c0a4_here(None);
     }
 
     /// A web skill the person's own words start ("bitcoin check"), granted

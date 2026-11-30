@@ -3974,14 +3974,21 @@ cả hai người viết.
   lại là `NEEDS_NET_HELD`, không bao giờ giao cho agent, và được làm theo
   tuyến internet (`net_made`), nên dạng giữa, đã được dạy việc theo dõi,
   giữ một task trên đồng hồ của đèn mỗi 90 phút, nói một lần khi điều
-  kiện còn đúng, có `net`. Chỉ câu trả lời đầu tiên, như `web_task_held`
-  của #7742: cùng bước giữ đó nhận câu trả lời của chính dạng giữa, vốn là
-  việc theo dõi theo đồng hồ có `net`. Nó được giữ lại trước mọi vòng sửa:
+  kiện còn đúng, có `net`. Câu trả lời đầu tiên của DeepSeek và mỗi lần
+  sửa của nó đều được đọc như vậy (`deepseeks_kept`; P2 của Twelve trên
+  #8706: một bản nháp bị từ chối vì thiếu trigger, được sửa thành một
+  skill trên `room/presence` có script lấy giá và nói ra, bị từ chối vì
+  code sẽ tự nói và được giao cho agent, và agent mang vòng lặp theo hiện
+  diện trở lại); không bao giờ là câu trả lời của chính dạng giữa, vốn là
+  việc theo dõi theo đồng hồ có `net` đi qua cùng bước kiểm tra đó, mà nếu
+  bị giữ lại thì sẽ lại bị coi là dòng `internet:` và không bao giờ được
+  giữ. Câu trả lời đầu tiên được giữ lại trước mọi vòng sửa:
   `NEEDS_NET_HELD` không mang dòng nào của bước kiểm tra, nên 2 lần sửa mà
   bản nháp bị từ chối được nhận trước khi giao cho agent
   (`REPAIRS_BEFORE_AGENT`, #9052) không bao giờ chạy trên nó và không bao
-  giờ biến nó thành một vòng lặp theo hiện diện; đó là một lần chuyển sang
-  tuyến internet, không phải một lỗi. Câu trả lời của agent không bao giờ
+  giờ biến nó thành một vòng lặp theo hiện diện; câu trả lời của một lần
+  sửa bị giữ lại thì kết thúc các lần sửa. Cả hai đều là một lần chuyển
+  sang tuyến internet, không phải một lỗi. Câu trả lời của agent không bao giờ
   được đọc như vậy; skill web chỉ do asks, một lần chạm hay một lần nhấn
   khởi động thì không phải; khi `LAMP_MAKE_NO_CANNOT` hoặc make `internet:` tắt, make
   giữ nguyên từng byte như trước. Nhật ký chỉ nêu hình dạng của nó: `a skill made here:

@@ -7718,12 +7718,18 @@ the same code for both writers.
   line: held as `NEEDS_NET_HELD`, never handed to the agent, and made by
   the internet's route (`net_made`), so the middle form, taught the watch,
   keeps one task on the lamp's clock every 90 minutes, told once while it
-  holds, granted `net`. Its first answer only, as #7742's
-  `web_task_held`: the same keep takes the middle form's own answer, itself
-  a clock watch granted `net`. It is held before any repair round:
-  `NEEDS_NET_HELD` carries no check lines, so the 2 repairs a refused draft
-  gets before the agent (`REPAIRS_BEFORE_AGENT`, #9052) never run on it
-  and never turn it into a presence-held repeat; it is a hand-off to the
+  holds, granted `net`. DeepSeek's first answer and each of its repairs
+  are read so (`deepseeks_kept`; Twelve's P2 on #8706: a draft refused for
+  its missing trigger, repaired into a `room/presence` skill whose script
+  fetched the price and said it, was refused as code that would speak on
+  its own and handed to the agent, which brought back the presence
+  repeat); never the middle form's own answer, itself a clock watch
+  granted `net` kept through the same check, which held would be taken as
+  an `internet:` line again and never kept. A first answer is held before
+  any repair round: `NEEDS_NET_HELD` carries no check lines, so the 2
+  repairs a refused draft gets before the agent (`REPAIRS_BEFORE_AGENT`,
+  #9052) never run on it and never turn it into a presence-held repeat; a
+  repair's answer held ends the repairs. Either is a hand-off to the
   internet's route, not a fault. The agent's answers are never read so; a
   web skill only its asks, a touch or a press starts is none; with
   `LAMP_MAKE_NO_CANNOT` or the `internet:` make off, the make is byte for
