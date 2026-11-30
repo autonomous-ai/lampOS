@@ -19,9 +19,9 @@ What it says and when:
 - Once a meal: a meal ends after 30 minutes with no eating
   seen, and the next one seen after that is a new one. Another kind may
   come sooner, and a line you never heard doesn't count.
-- Never within 10 minutes of a wellbeing line, whichever kind (a sip of
-  water, posture, stuffy air, another seen remark): one seen then is let
-  go.
+- Never within an hour of a wellbeing line, whichever kind (a sip of
+  water, posture, another seen remark), and at most 6 wellbeing lines a day
+  between them: one seen then is let go.
 - Never while the lamp is talking or listening: one seen then is said a
   minute after the conversation ends, or let go 3 minutes after it was
   seen. Never while

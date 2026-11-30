@@ -438,6 +438,9 @@ struct StopFile {
     /// Never within this of another member's line (the owner, 27 Nov).
     #[serde(default)]
     apart: Option<String>,
+    /// The most lines its `apart` group says a local day (#9053).
+    #[serde(default)]
+    per_day: Option<u32>,
     /// The word a shared stop names this skill by (#6543), beside its name.
     #[serde(default)]
     kind: Option<String>,
@@ -464,6 +467,9 @@ struct ApartFile {
     group: String,
     #[serde(rename = "for")]
     apart: String,
+    /// The most lines the group says a local day (#9053).
+    #[serde(default)]
+    per_day: Option<u32>,
 }
 
 /// `[stop]` as loaded: the function's name and when to call it, as the
@@ -492,6 +498,9 @@ pub struct Stop {
     /// if its trigger still holds. No count: no hour's, no day's. 0 when
     /// not named.
     pub apart_us: u64,
+    /// `[stop] per_day` (#9053): the most lines its `apart` group says a
+    /// local day ([`Skill::apart_per_day`]).
+    pub apart_per_day: Option<u32>,
     /// The word a call of a shared stop may name this skill by, beside its
     /// name, as [`STOP_KIND`] (#6543): "drinks" for "stop telling me about
     /// drinks". Declared by any skill sharing the function, the function
@@ -1332,6 +1341,21 @@ fn apart_of(skills: &[Skill], group: &str) -> u64 {
         .map(|(_, apart_us)| *apart_us)
         .max()
         .unwrap_or(0)
+}
+
+/// The most lines a local day `group`'s `apart` members start between them
+/// (#9053), the least any member names; none named, no count.
+fn apart_per_day_of(skills: &[Skill], group: &str) -> Option<u32> {
+    skills
+        .iter()
+        .filter(|skill| {
+            skill
+                .apart
+                .as_ref()
+                .is_some_and(|(named, _)| named == group)
+        })
+        .filter_map(|skill| skill.apart_per_day)
+        .min()
 }
 
 /// How long after the person last talked with the lamp a member of an
@@ -2662,6 +2686,10 @@ pub struct Skill {
     /// `[apart]` (#9053); the largest any skill of the group names holds
     /// each. None with neither.
     pub apart: Option<(String, u64)>,
+    /// `per_day` beside its `apart` (#9053, the owner, 30 Nov: one an hour
+    /// and at most 6 a day): the most lines a local day the members of its
+    /// `apart` group start between them, by the least any member names.
+    pub apart_per_day: Option<u32>,
     /// Each step, and the runs it is made in when not every one: one
     /// trigger's, or a call's that chose one of its values.
     steps: Vec<(Option<Only>, Step)>,
@@ -5352,6 +5380,9 @@ fn manifest(
                     apart_us
                 }
             };
+            if stop.per_day.is_some() && apart_us == 0 {
+                return Err("[stop] per_day goes with [stop] apart".into());
+            }
             if let Some(group) = &stop.group {
                 if budget.is_some() {
                     return Err(
@@ -5372,16 +5403,19 @@ fn manifest(
                 done,
                 group: stop.group,
                 apart_us,
+                apart_per_day: stop.per_day,
                 kind: stop.kind,
             })
         }
     };
     // `[apart]` (#9053): a skill outside a `[stop] group` joins its gap.
-    let apart = match file.apart {
-        None => stop
-            .as_ref()
-            .filter(|stop| stop.apart_us > 0)
-            .and_then(|stop| stop.group.clone().map(|group| (group, stop.apart_us))),
+    let (apart, apart_per_day) = match file.apart {
+        None => (
+            stop.as_ref()
+                .filter(|stop| stop.apart_us > 0)
+                .and_then(|stop| stop.group.clone().map(|group| (group, stop.apart_us))),
+            stop.as_ref().and_then(|stop| stop.apart_per_day),
+        ),
         Some(apart) => {
             if budget.is_some() {
                 return Err("[apart] is for a skill in no [budget] group".into());
@@ -5399,9 +5433,14 @@ fn manifest(
             if !(1_000_000..=HOUR_US).contains(&apart_us) {
                 return Err("[apart] for is 1s to 1h".into());
             }
-            Some((apart.group, apart_us))
+            (Some((apart.group, apart_us)), apart.per_day)
         }
     };
+    if apart_per_day.is_some_and(|most| !(1..=PER_DAY_AT_MOST).contains(&most)) {
+        return Err(format!(
+            "an apart group's per_day is 1 to {PER_DAY_AT_MOST}"
+        ));
+    }
     let names: Vec<&String> = triggers
         .iter()
         .filter_map(|trigger| trigger.name.as_ref())
@@ -6342,6 +6381,7 @@ fn manifest(
         rest,
         stop,
         apart,
+        apart_per_day,
         steps,
         watch,
         unplug,
@@ -7635,6 +7675,10 @@ pub struct Engine {
     /// When the person last talked with the lamp: the last `voice/state`
     /// of an open talk, its end once it rests (#9053).
     talked_us: Option<u64>,
+    /// By skill, its latest line counted in its `apart` group's day (#9053):
+    /// the group and when it began, given back if never heard
+    /// ([`Engine::give_back_apart_day`]).
+    apart_day_from: HashMap<String, (String, u64)>,
     /// By skill, a line never heard whose chance was kept: not run again
     /// before this ([`UNHEARD_RETRY_US`]).
     unheard_until: HashMap<String, u64>,
@@ -8003,6 +8047,7 @@ impl Engine {
             apart_ran: HashMap::new(),
             talk_open: false,
             talked_us: None,
+            apart_day_from: HashMap::new(),
             unheard_until: HashMap::new(),
             unsaid_from: HashMap::new(),
             unwritten: HashMap::new(),
@@ -9284,6 +9329,7 @@ impl Engine {
     /// trigger on a rise or with a rearm (the seen reactions) has had it,
     /// as before. None is said.
     pub fn unsaid(&mut self, skill: &str, now_us: u64) -> Option<String> {
+        self.give_back_apart_day(skill);
         let known = self.skills.iter().find(|known| known.name == skill)?;
         let Some((group, _)) = known.budget.as_ref() else {
             stop_group(known)?;
@@ -9341,7 +9387,7 @@ impl Engine {
 
     /// `skill`'s last run said nothing while the privacy slide was closed or
     /// the lamp muted (the program's reading, as the seen reactions'
-    /// `drops_kept` is told it): a member of an `apart` group (#9053, the 15
+    /// `drops_kept` is told it): a member of an `apart` group (#9053, the 14
     /// wellbeing lines) lets this time pass, as if it was heard. Its start
     /// stands: its trigger's chance is spent and its `cooldown` counts from
     /// this try, nothing is given back and there is no
@@ -9361,6 +9407,7 @@ impl Engine {
         {
             return false;
         }
+        self.give_back_apart_day(skill);
         self.unwritten.remove(skill);
         self.unheard_until.remove(skill);
         if let Some(ran) = self.unsaid_from.remove(skill)
@@ -9369,6 +9416,23 @@ impl Engine {
             self.group_ran.remove(skill);
         }
         true
+    }
+
+    /// `skill`'s latest line, never heard (unsaid, let pass or unwritten),
+    /// gives its place in its `apart` group's day back (#9053): the day's
+    /// most counts lines a person may have heard, so a line retried after
+    /// 30 s, or one behind the privacy slide, is counted once at most.
+    /// Only while that day lasts; once a skill's.
+    fn give_back_apart_day(&mut self, skill: &str) {
+        let Some((group, at)) = self.apart_day_from.remove(skill) else {
+            return;
+        };
+        let day = day_of(self.clock, at);
+        if let Some((on, count)) = self.group_day.get_mut(&group)
+            && *on == day
+        {
+            *count = count.saturating_sub(1);
+        }
     }
 
     /// `skill`'s run was its write, told "not sent: waiting for the
@@ -9390,6 +9454,7 @@ impl Engine {
     /// the trigger may run again at its next message while it holds
     /// ([`Engine::unsaid`]).
     fn give_back(&mut self, skill: &str, spend: bool) -> bool {
+        self.give_back_apart_day(skill);
         let Some(spent) = self.unwritten.remove(skill) else {
             return false;
         };
@@ -9448,6 +9513,7 @@ impl Engine {
     /// its own (a queued `each` item) gives back nothing of this one.
     pub fn kept(&mut self, skill: &str) {
         self.unwritten.remove(skill);
+        self.apart_day_from.remove(skill);
     }
 
     /// Whether a skill reads the privacy slide through a `drops_kept`
@@ -11036,6 +11102,29 @@ impl Engine {
                     );
                     continue;
                 }
+                // Past its `apart` group's day (#9053, the owner: at most 6
+                // wellbeing lines a day), spent as a `[budget]` group's is.
+                if let Some((group, most)) = skill
+                    .apart
+                    .as_ref()
+                    .filter(|_| counted && nudge && skill.budget.is_none())
+                    .and_then(|(group, _)| Some((group, apart_per_day_of(&self.skills, group)?)))
+                    .filter(|(group, most)| {
+                        self.group_day
+                            .get(*group)
+                            .is_some_and(|(on, count)| *on == day && count >= most)
+                    })
+                {
+                    dropped(
+                        &mut self.dropped,
+                        watch,
+                        &skill.name,
+                        "apart-day",
+                        now_us,
+                        || format!("its {group} group's {most} a day already run"),
+                    );
+                    continue;
+                }
                 if let Some(resting) = self
                     .nudges
                     .get(&skill.name)
@@ -11690,6 +11779,7 @@ impl Engine {
                     if !nudge {
                         // A word after a nudge: its say is not the nudge's.
                         self.unsaid_from.remove(&skill.name);
+                        self.apart_day_from.remove(&skill.name);
                     }
                     if let Some((group, _)) = skill.budget.as_ref().filter(|_| counted) {
                         if group_per_day(&self.skills, group).is_some() {
@@ -11726,6 +11816,15 @@ impl Engine {
                     {
                         self.apart_ran
                             .insert(group.clone(), (skill.name.clone(), now_us));
+                        if apart_per_day_of(&self.skills, group).is_some() {
+                            let count = self.group_day.entry(group.clone()).or_insert((day, 0));
+                            if count.0 != day {
+                                *count = (day, 0);
+                            }
+                            count.1 += 1;
+                            self.apart_day_from
+                                .insert(skill.name.clone(), (group.clone(), now_us));
+                        }
                         if let Some(waits) = self.apart_waits.get_mut(group) {
                             waits.remove(&skill.name);
                             waits.retain(|_, (_, last)| {
