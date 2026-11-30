@@ -6817,25 +6817,37 @@ not closed since) with someone at the lamp (`reminders::someone_here`: a face
 in view, or a person heard within the last two minutes), so the lamp's own
 unasked words, such as task news, to an empty room open none. A switch asked
 by voice is in one by its nature. A switch made in the app while the room is
-quiet or empty is never spoken: it shows in the app and on the light alone. How it is read: while a conversation is open, and
-only then, a thread of lamp-voice's own reads lamp-tasks' `targets` on its
-request socket every `agent_switch_told::READ_EVERY` (1 s); the lamp target's
-`engine` changing within one conversation is a switch (a conversation that
-opens after a switch never says it), and the answer's top-level `gateway`
-(`switching` or `ready`) is its readiness. A `ready` read within
-`SETTLE_US` (2.5 s) of the change counts only once `switching` was seen, so
-the old gateway's last word is never taken for the new one. Each line is said
-once a switch; the ready line only after its switching line was said, and
-never once the conversation ended (`ENDS_AFTER_US`, 2 s with no sign of it).
-A switch to an engine other than OpenClaw or Hermes is not said. The line
-waits for nothing of the lamp's own being said and 1 s of quiet from the
-person (`task_news::PAUSE_US`), and is said through the model's route as
-written (`onboarding::said_as_is`), in the owner's language (English,
-Vietnamese, Japanese, Chinese, Korean, French); the trace records
-`agent_switch_said` with its `moment`. lamp-tasks gives `gateway` on the
-engines' default read only, which lamp-voice's route may not ask: until
-`targets` carries it too, the ready line is never said and the switching line
-is. Work the switch ended is told by Task news in one short line: "That
+quiet or empty is never spoken: it shows in the app and on the light alone.
+How it is read: while a conversation is open, or a switch is kept for its
+ready line (below), and only then, a thread of lamp-voice's own reads
+lamp-tasks' `targets` on its request socket every
+`agent_switch_told::READ_EVERY` (1 s); the lamp target's `engine` changing
+within one conversation is a switch (a conversation that opens after a
+switch never says it), and the answer's top-level `gateway` (`switching` or
+`ready`, `direct::gateway_said`, given on every `targets` answer) is its
+readiness. A `ready` read within `SETTLE_US` (2.5 s) of the change counts
+only once `switching` was seen, so the old gateway's last word is never
+taken for the new one. Each line is said once a switch; the ready line only
+after its switching line was said. A conversation ends `ENDS_AFTER_US` (2 s)
+after its last sign, long before a new gateway answers (on a lamp, Hermes
+32-80 s, OpenClaw 137-229 s), so a switch whose switching line was said is
+kept past its conversation until its gateway is ready, for at most
+`agent_switch_told::HELD_AT_MOST_US` (10 min from the change), then dropped
+(#8660). In a conversation its ready line waits for nothing of the lamp's own
+being said and 1 s of quiet from the person (`task_news::PAUSE_US`); out of
+one it is said only by task news' own gates
+(`agent_switch_told::held_may_be_said`): someone there now
+(`task_news::someone_there`: a face in view, or anyone heard within 15 s),
+people's talk paused (`task_news::talk_paused`, 5 s with nobody heard and no
+turn, at the voice's pause for news), and a busy room's talk over
+(`task_news::talk_over`). Nobody there, it waits for someone within the cap,
+and the lamp never says it to an empty room. A later switch replaces it,
+read in a conversation or out of one, and one made out of a conversation is
+never said. A switch to an engine other than OpenClaw or Hermes is not said.
+Both lines are said through the model's route as written
+(`onboarding::said_as_is`), in the owner's language (English, Vietnamese,
+Japanese, Chinese, Korean, French); the trace records `agent_switch_said`
+with its `moment`. Work the switch ended is told by Task news in one short line: "That
 stopped because I switched to another agent. Please ask me again." It is the
 lamp's exact line in the owner's language (`agent_switch_told::ended_note`,
 said as written like the switch's own lines), never worded by the chat model

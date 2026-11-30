@@ -3,12 +3,12 @@
 //!
 //! The lamp runs one agent, its default (OpenClaw or Hermes). When the
 //! default changes, lamp-tasks ends the old agent's work and the new one's
-//! gateway takes a few seconds to answer. The owner's rule: the lamp says
-//! one fixed line when a switch starts, "Switching to Hermes.", and one
-//! when the new agent is ready, "Hermes is ready.", only to someone it is
-//! talking with. A switch made in the app while the room is quiet is never
-//! spoken: it shows in the app and on the light alone, and the lamp never
-//! talks to an empty room.
+//! gateway takes a while to answer. The owner's rule: the lamp says one
+//! fixed line when a switch starts, "Switching to Hermes.", and one when
+//! the new agent is ready, "Hermes is ready.", only for a switch begun
+//! while it is talking with someone. A switch made in the app while the
+//! room is quiet is never spoken: it shows in the app and on the light
+//! alone, and the lamp never talks to an empty room.
 //!
 //! "In a conversation" is the voice's own sign, read by the coordinator:
 //! a turn open (a reply in hand or a stream the person owns), or the
@@ -18,19 +18,30 @@
 //! person heard within the last two minutes), so the lamp's own unasked
 //! words to an empty room are no conversation ([`in_conversation`]). A
 //! switch asked by voice is in one by its nature. Out of a conversation
-//! nothing is read and nothing is owed; a conversation that opens later
-//! starts with what lamp-tasks says then, so a switch made before it is
-//! never said.
+//! no new switch is read and nothing new is owed; a conversation that
+//! opens later starts with what lamp-tasks says then, so a switch made
+//! before it is never said.
+//!
+//! The ready line outlives its conversation (#8660): the new gateway takes
+//! 30 s to 4 min to answer (Hermes 32–80 s, OpenClaw 137–229 s on a lamp),
+//! and a conversation ends [`ENDS_AFTER_US`] after its last sign. A switch
+//! whose "switching" line was said is kept until its gateway is ready, for
+//! at most [`HELD_AT_MOST_US`], and its ready line is said once: in a
+//! conversation by its gates, out of one only to someone there and at a
+//! pause in people's talk, the gates task news waits for
+//! ([`held_may_be_said`]). Nobody there, it waits for someone within that
+//! time, else it is dropped. A later switch, read in a conversation or
+//! out of one, replaces it, and one made out of a conversation is never
+//! said.
 //!
 //! What is read: lamp-tasks' `targets` on its request socket, the voice's
-//! existing link to it, every [`READ_EVERY`] on a thread of its own and
-//! only while a conversation is open. The lamp's target (`"lamp"`) names
-//! the default as its engine (#6492); a change of it within one
-//! conversation is a switch. Its readiness is the answer's `gateway`
-//! (`"switching"` or `"ready"`, lamp-tasks' `direct::gateway_said`): with
-//! no `gateway` in the answer (a lamp-tasks that does not give it on
-//! `targets`), the ready line is never said, since nothing says the new
-//! agent answers yet.
+//! existing link to it, every [`READ_EVERY`] on a thread of its own, only
+//! while a conversation is open or a switch is kept. The lamp's target
+//! (`"lamp"`) names the default as its engine (#6492); a change of it
+//! within one conversation is a switch. Its readiness is the answer's
+//! `gateway` (`"switching"` or `"ready"`, lamp-tasks' `direct::gateway_said`,
+//! given on every `targets` answer): with no `gateway` in the answer, the
+//! ready line is never said, since nothing says the new agent answers yet.
 //!
 //! Said once each: one "switching" line a switch, and one "ready" line
 //! after it, never a "ready" line for a switch whose "switching" line was
@@ -45,7 +56,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     thread,
     time::Duration,
@@ -64,6 +75,10 @@ pub const SETTLE_US: u64 = 2_500_000;
 /// A conversation ends after this long with no sign of it
 /// ([`AgentSwitchTold::conversation`]).
 pub const ENDS_AFTER_US: u64 = 2_000_000;
+/// A switch whose "switching" line was said is kept this long from its
+/// change for its ready line, past its conversation (#8660): well past the
+/// slowest gateway seen to answer (OpenClaw, about 4 min), then dropped.
+pub const HELD_AT_MOST_US: u64 = 10 * 60 * 1_000_000;
 /// lamp-tasks' alias for the lamp's own target (`runtime::LAMP_TARGET`).
 const LAMP_TARGET: &str = "lamp";
 
@@ -255,26 +270,48 @@ pub struct SwitchTold {
 }
 
 impl SwitchTold {
-    /// A conversation opened (`Some`, its number) or ended (`None`): ended,
-    /// all is forgotten, and nothing is owed.
+    /// A conversation opened (`Some`, its number) or ended (`None`): what
+    /// it read is forgotten, and only a switch whose "switching" line was
+    /// said and whose ready line was not is kept, for that line.
     pub fn conversation(&mut self, open: Option<u64>) {
         let open = open.unwrap_or(0);
         if open != self.conversation {
             *self = Self {
                 conversation: open,
+                switch: self
+                    .switch
+                    .filter(|switch| switch.said_switching && !switch.said_ready),
                 ..Self::default()
             };
         }
     }
 
-    /// A read taken in `conversation` at `clock_us`: a read of another
-    /// conversation, or with none open, is passed over.
+    /// The conversation to read for at `clock_us`, if a read is wanted: one
+    /// open, or a switch kept for a ready line not yet said, dropped past
+    /// [`HELD_AT_MOST_US`].
+    pub fn reads(&mut self, clock_us: u64) -> Option<u64> {
+        self.expire(clock_us);
+        (self.conversation != 0 || self.switch.is_some_and(|switch| !switch.said_ready))
+            .then_some(self.conversation)
+    }
+
+    /// A switch older than [`HELD_AT_MOST_US`] at `clock_us` is dropped.
+    fn expire(&mut self, clock_us: u64) {
+        self.switch = self
+            .switch
+            .filter(|switch| clock_us.saturating_sub(switch.began_us) < HELD_AT_MOST_US);
+    }
+
+    /// A read taken in `conversation` (0: none open) at `clock_us`: a read
+    /// of another conversation is passed over, and one with none open
+    /// serves only a switch kept for its ready line.
     pub fn take(&mut self, conversation: u64, read: &Read, clock_us: u64) {
-        if conversation == 0 || conversation != self.conversation {
+        if conversation != self.conversation {
             return;
         }
+        self.expire(clock_us);
         if let Some(engine) = read.engine.as_deref() {
-            if self.seen.as_deref().is_some_and(|seen| seen != engine) {
+            if conversation != 0 && self.seen.as_deref().is_some_and(|seen| seen != engine) {
                 // A new switch; one not yet said gives way to it.
                 self.switch = Agent::of(engine).map(|to| Switch {
                     to,
@@ -284,8 +321,18 @@ impl SwitchTold {
                     said_switching: false,
                     said_ready: false,
                 });
+            } else if self
+                .switch
+                .is_some_and(|switch| Agent::of(engine) != Some(switch.to))
+            {
+                // The default moved on from a switch kept past its
+                // conversation: the later switch replaces it, said only if
+                // a conversation saw it begin.
+                self.switch = None;
             }
-            self.seen = Some(engine.to_owned());
+            if conversation != 0 {
+                self.seen = Some(engine.to_owned());
+            }
         }
         if let Some(switch) = self.switch.as_mut() {
             match read.gateway {
@@ -302,11 +349,12 @@ impl SwitchTold {
     }
 
     /// The line owed now, if any: "switching" first, then "ready" once the
-    /// gateway answered and "switching" was said.
-    pub fn owed(&self) -> Option<(Agent, Moment)> {
+    /// gateway answered and "switching" was said. Out of a conversation
+    /// (`talking` false), only a kept switch's ready line.
+    pub fn owed(&self, talking: bool) -> Option<(Agent, Moment)> {
         let switch = self.switch?;
         if !switch.said_switching {
-            return Some((switch.to, Moment::Switching));
+            return talking.then_some((switch.to, Moment::Switching));
         }
         (switch.ready && !switch.said_ready).then_some((switch.to, Moment::Ready))
     }
@@ -325,8 +373,6 @@ impl SwitchTold {
 /// What the coordinator and the reading thread share.
 #[derive(Default)]
 struct Shared {
-    /// The conversation open now, 0 with none: the thread reads only then.
-    conversation: AtomicU64,
     told: Mutex<SwitchTold>,
     stopping: AtomicBool,
 }
@@ -351,7 +397,8 @@ impl AgentSwitchTold {
         Some(Self::start(&directory.join("request.sock")))
     }
 
-    /// Reads `targets` at `socket` while a conversation is open.
+    /// Reads `targets` at `socket` while a conversation is open or a switch
+    /// is kept for its ready line.
     pub fn start(socket: &Path) -> Self {
         let shared = Arc::new(Shared::default());
         let reader = Arc::clone(&shared);
@@ -362,10 +409,16 @@ impl AgentSwitchTold {
             .spawn(move || {
                 while !reader.stopping.load(Ordering::Relaxed) {
                     thread::sleep(READ_EVERY);
-                    let conversation = reader.conversation.load(Ordering::Relaxed);
-                    if conversation == 0 {
+                    let clock_us =
+                        || u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
+                    let Some(conversation) = reader
+                        .told
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .reads(clock_us())
+                    else {
                         continue;
-                    }
+                    };
                     let Some(read) = crate::tools::exchange_up_to(
                         &socket,
                         &json!({"op":"targets"}),
@@ -376,12 +429,11 @@ impl AgentSwitchTold {
                     .and_then(Read::of) else {
                         continue;
                     };
-                    let clock_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
                     reader
                         .told
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
-                        .take(conversation, &read, clock_us);
+                        .take(conversation, &read, clock_us());
                 }
             });
         if let Err(error) = spawned {
@@ -399,7 +451,12 @@ impl AgentSwitchTold {
     /// moment between a reply's end and its exchange in the thread does
     /// not end it.
     pub fn conversation(&mut self, open: bool, clock_us: u64) {
-        let now = self.shared.conversation.load(Ordering::Relaxed);
+        let mut told = self
+            .shared
+            .told
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let now = told.conversation;
         if open {
             self.closed_since = None;
         } else if now != 0 {
@@ -417,24 +474,19 @@ impl AgentSwitchTold {
             }
         };
         self.closed_since = None;
-        let mut told = self
-            .shared
-            .told
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
         told.conversation(Some(next).filter(|open| *open != 0));
-        self.shared.conversation.store(next, Ordering::Relaxed);
     }
 
     /// The line owed now, in the owner's language, as the route says it
-    /// as written; none when nothing is owed.
-    pub fn owed(&self) -> Option<(Moment, String)> {
+    /// as written; none when nothing is owed. Out of a conversation
+    /// (`talking` false), only a kept switch's ready line.
+    pub fn owed(&self, talking: bool) -> Option<(Moment, String)> {
         let (agent, moment) = self
             .shared
             .told
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .owed()?;
+            .owed(talking)?;
         let words = line(crate::language::at_start(), agent, moment);
         Some((moment, crate::onboarding::said_as_is(words)?))
     }
@@ -468,6 +520,33 @@ pub fn in_conversation(
     thread_going_on: impl FnOnce() -> bool,
 ) -> bool {
     turn_open || (someone_here && thread_going_on())
+}
+
+/// Whether a kept switch's ready line may be said now, out of a
+/// conversation (#8660), by task news' own gates (#8783): someone there
+/// now (`task_news::someone_there`: a face in view, `present`, or anyone
+/// heard within about 15 s), people's talk paused for news
+/// (`task_news::talk_paused`, at the voice's pause for news,
+/// `paused_for_news`), and a busy room's talk over
+/// (`task_news::talk_over`). Never to an empty room, never into talk.
+pub fn held_may_be_said(
+    now_us: u64,
+    present: bool,
+    last_speech_us: u64,
+    said_at_us: Option<u64>,
+    last_turn_us: u64,
+    paused_for_news: bool,
+    room_busy: bool,
+) -> bool {
+    crate::task_news::someone_there(now_us, present, last_speech_us, said_at_us)
+        && crate::task_news::talk_paused(
+            paused_for_news,
+            false,
+            now_us,
+            last_turn_us,
+            last_speech_us,
+        )
+        && (!room_busy || crate::task_news::talk_over(now_us, last_turn_us, last_speech_us))
 }
 
 #[cfg(test)]

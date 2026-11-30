@@ -3649,24 +3649,36 @@ nghe thấy trong hai phút vừa qua), nên lời không ai hỏi của chính 
 việc (task news), nói với phòng trống không mở cuộc trò chuyện nào. Việc chuyển
 được yêu cầu bằng giọng nói thì tự nó đã ở trong một cuộc trò chuyện. Việc
 chuyển làm trong app khi phòng im lặng hoặc trống thì không bao giờ được nói: nó
-chỉ hiện trong app và trên đèn. Cách đọc: khi có cuộc trò chuyện đang mở, và chỉ khi đó, một luồng riêng
-của lamp-voice đọc `targets` của lamp-tasks trên socket request của nó mỗi
-`agent_switch_told::READ_EVERY` (1 s); `engine` của target của đèn đổi trong
-cùng một cuộc trò chuyện là một lần chuyển (cuộc trò chuyện mở sau một lần
-chuyển không bao giờ nói nó), và `gateway` ở cấp trên cùng của câu trả lời
-(`switching` hay `ready`) là trạng thái sẵn sàng. Một lần đọc `ready` trong
-vòng `SETTLE_US` (2,5 s) sau lúc đổi chỉ được tính khi đã thấy `switching`,
-nên lời cuối của gateway cũ không bao giờ bị coi là của gateway mới. Mỗi câu
-được nói một lần cho mỗi lần chuyển; câu "ready" chỉ sau khi câu "switching"
-của nó đã được nói, và không bao giờ sau khi cuộc trò chuyện đã kết thúc
-(`ENDS_AFTER_US`, 2 s không có dấu hiệu nào của nó). Chuyển sang engine khác
-OpenClaw hay Hermes thì không nói. Câu chờ tới khi đèn không nói gì của riêng
-nó và người dùng im 1 s (`task_news::PAUSE_US`), và được nói qua đường của
-model đúng như đã viết (`onboarding::said_as_is`), bằng ngôn ngữ của chủ sở
-hữu (tiếng Anh, Việt, Nhật, Trung, Hàn, Pháp); trace ghi `agent_switch_said`
-với `moment` của nó. lamp-tasks chỉ đưa `gateway` trên lần đọc mặc định của
-các engine, thứ mà đường của lamp-voice không được hỏi: cho tới khi `targets`
-cũng mang nó, câu "ready" không bao giờ được nói, còn câu "switching" thì có.
+chỉ hiện trong app và trên đèn. Cách đọc: khi có cuộc trò chuyện đang mở, hoặc
+một lần chuyển đang được giữ cho câu "ready" của nó (bên dưới), và chỉ khi đó,
+một luồng riêng của lamp-voice đọc `targets` của lamp-tasks trên socket request
+của nó mỗi `agent_switch_told::READ_EVERY` (1 s); `engine` của target của đèn
+đổi trong cùng một cuộc trò chuyện là một lần chuyển (cuộc trò chuyện mở sau một
+lần chuyển không bao giờ nói nó), và `gateway` ở cấp trên cùng của câu trả lời
+(`switching` hay `ready`, `direct::gateway_said`, có trong mọi câu trả lời
+`targets`) là trạng thái sẵn sàng. Một lần đọc `ready` trong vòng `SETTLE_US`
+(2,5 s) sau lúc đổi chỉ được tính khi đã thấy `switching`, nên lời cuối của
+gateway cũ không bao giờ bị coi là của gateway mới. Mỗi câu được nói một lần cho
+mỗi lần chuyển; câu "ready" chỉ sau khi câu "switching" của nó đã được nói. Một
+cuộc trò chuyện kết thúc `ENDS_AFTER_US` (2 s) sau dấu hiệu cuối của nó, lâu
+trước khi gateway mới trả lời (trên đèn, Hermes 32-80 s, OpenClaw 137-229 s),
+nên một lần chuyển đã nói câu "switching" được giữ qua khỏi cuộc trò chuyện cho
+tới khi gateway của nó sẵn sàng, tối đa `agent_switch_told::HELD_AT_MOST_US`
+(10 phút từ lúc đổi), rồi bị bỏ (#8660). Trong cuộc trò chuyện, câu "ready" chờ
+tới khi đèn không nói gì của riêng nó và người dùng im 1 s
+(`task_news::PAUSE_US`); ngoài cuộc trò chuyện, nó chỉ được nói theo đúng các
+cổng của tin việc (`agent_switch_told::held_may_be_said`): có người ở đó ngay
+lúc này (`task_news::someone_there`: một khuôn mặt trong tầm nhìn, hoặc bất kỳ
+ai được nghe thấy trong 15 s), lời của mọi người đã ngừng
+(`task_news::talk_paused`, 5 s không nghe ai và không có lượt nào, ở lúc voice
+dừng cho tin việc), và lời của một phòng đông đã xong (`task_news::talk_over`).
+Không có ai, nó chờ có người trong giới hạn đó, và đèn không bao giờ nói nó với
+phòng trống. Một lần chuyển sau thay thế nó, dù đọc được trong hay ngoài cuộc
+trò chuyện, và lần chuyển làm ngoài cuộc trò chuyện thì không bao giờ được nói.
+Chuyển sang engine khác OpenClaw hay Hermes thì không nói. Cả hai câu được nói
+qua đường của model đúng như đã viết (`onboarding::said_as_is`), bằng ngôn ngữ
+của chủ sở hữu (tiếng Anh, Việt, Nhật, Trung, Hàn, Pháp); trace ghi
+`agent_switch_said` với `moment` của nó.
 Việc bị việc chuyển kết thúc được Task news nói bằng một câu ngắn: "That
 stopped because I switched to another agent. Please ask me again." Đó là câu
 cố định của chính đèn, bằng ngôn ngữ của chủ sở hữu

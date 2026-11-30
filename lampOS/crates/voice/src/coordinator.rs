@@ -13673,21 +13673,21 @@ fn conversation_with_gate_inner(
             give_way.said();
             record(trace, json!({"kind":"update_give_way_said","at_us":clock}))?;
         }
-        // The lamp's agent switch (`agent_switch_told`): read only while a
-        // conversation is open (a turn, or the thread's conversation going
-        // on with someone at the lamp), and its two lines said only then,
-        // once each, when nothing holds the lamp and the person has paused.
-        // A switch made in the app to a quiet or empty room is never spoken.
+        // The lamp's agent switch (`agent_switch_told`): a switch is read
+        // only while a conversation is open (a turn, or the thread's
+        // conversation going on with someone at the lamp), and its two
+        // lines said once each, when nothing holds the lamp and the person
+        // has paused. Its ready line, the gateway answering after the
+        // conversation ended (#8660), is said then only to someone there
+        // at a pause in people's talk, task news' gates. A switch made in
+        // the app to a quiet or empty room is never spoken.
         if let Some(switch) = agent_switch.as_mut() {
+            let present = presence
+                .as_ref()
+                .is_some_and(|presence| presence.present(clock));
             let talking = crate::agent_switch_told::in_conversation(
                 reply.is_some() || admission.owns_stream(),
-                crate::reminders::someone_here(
-                    presence
-                        .as_ref()
-                        .is_some_and(|presence| presence.present(clock)),
-                    said_at_us,
-                    clock,
-                ),
+                crate::reminders::someone_here(present, said_at_us, clock),
                 || {
                     crate::thread::THREAD
                         .lock()
@@ -13695,7 +13695,30 @@ fn conversation_with_gate_inner(
                 },
             );
             switch.conversation(talking, clock);
-            if talking
+            let room_free = || {
+                crate::agent_switch_told::held_may_be_said(
+                    clock,
+                    present,
+                    last_speech_us,
+                    said_at_us,
+                    last_turn_us,
+                    crate::task_news::quiet_for_news(
+                        true,
+                        clock,
+                        last_turn_us,
+                        last_spoke_us,
+                        last_speech_us,
+                        reminder_quiet(
+                            clock,
+                            reminder_cycle_started_us,
+                            last_speech_us,
+                            last_capture,
+                        ),
+                    ),
+                    room.busy(),
+                )
+            };
+            if (talking || room_free())
                 && reply.is_none()
                 && provider_queue.is_empty()
                 && speaker_pending.is_none()
@@ -13706,7 +13729,7 @@ fn conversation_with_gate_inner(
                 && playback_mask.available(clock)
                 && snapshot.listening_ready(now())
                 && owner.snapshot(now())?.microphone_permission() == Permission::Allowed
-                && let Some((moment, note)) = switch.owed()
+                && let Some((moment, note)) = switch.owed(talking)
                 && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
             {
                 snapshot = commit_written_turn(
