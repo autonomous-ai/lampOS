@@ -1923,6 +1923,11 @@ pub(crate) const SIMPLE_GOING_ON: &str =
 pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
     "begun within 15 s of \"Hey Lamp\" (LAMP_SIMPLE_CALL)";
 
+/// Why a line is let out with `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: the first
+/// line with words begun within 15 s of a call lamp-name heard that no line
+/// took ([`heard_call_question`]).
+pub(crate) const SIMPLE_HEARD_CALL: &str = "lamp-name heard \"Hey Lamp\" just before it, with no line of its own: the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)";
+
 /// How far from its line's end a hearing past that line's start may begin
 /// and still be a call that ends the line (`LAMP_HEARD_CALL_TAKES_NEXT_LINE`,
 /// [`heard_call_question`]): as long as "Hey Lamp" may take at a line's
@@ -14694,6 +14699,7 @@ impl Heeding {
                     "lamp-voice second: request {request}: begun {} ms after a call lamp-name heard that no line took, the first line with words since: the call's question (LAMP_HEARD_CALL_TAKES_NEXT_LINE)",
                     seen.began_us.saturating_sub(call_us) / 1_000
                 );
+                verdict = Some(crate::attention::Verdict::Play(SIMPLE_HEARD_CALL));
             }
         }
         let alone = alone && !simple;
