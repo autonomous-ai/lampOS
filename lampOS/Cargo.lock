@@ -3202,6 +3202,7 @@ dependencies = [
  "lamp-local-time",
  "lamp-msgs",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
