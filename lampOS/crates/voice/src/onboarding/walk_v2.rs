@@ -533,8 +533,14 @@ pub(crate) fn steer_note() -> Option<String> {
     } else {
         lines.note
     };
+    let making = !lines.paused && lines.step == Step::MakeSkill.name() && make_refused();
     Some(if trying {
         format!("{note} {TRY_STEP_NOTE}")
+    } else if making {
+        format!(
+            "{} {MAKE_REFUSED_NOTE}",
+            note.replace(MAKE_EXAMPLE, MAKE_FALLBACK_EXAMPLE)
+        )
     } else {
         note
     })
@@ -1396,6 +1402,37 @@ pub(crate) fn who_name_is(name: &str) -> bool {
     on() && kept.is_some_and(|kept| kept.trim().eq_ignore_ascii_case(name.trim()))
 }
 
+/// A make refused while "make a skill" is the step: from then on the
+/// model's note offers only the fallback example (run 19 on lamp-9adf: the
+/// model's answer to a stray line offered "remind me to drink water every
+/// 30 minutes" again, the very ask that had just failed).
+#[cfg(not(test))]
+static MAKE_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+thread_local! {
+    static MAKE_REFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn set_make_refused(value: bool) {
+    #[cfg(not(test))]
+    MAKE_REFUSED.store(value, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    MAKE_REFUSED.set(value);
+}
+
+fn make_refused() -> bool {
+    #[cfg(not(test))]
+    return MAKE_REFUSED.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    MAKE_REFUSED.get()
+}
+
+/// The step's example in the model's note, and what replaces it once a
+/// make was refused.
+const MAKE_EXAMPLE: &str = "remind me to drink water every 30 minutes";
+const MAKE_FALLBACK_EXAMPLE: &str = "tell me to stand up every hour";
+pub(crate) const MAKE_REFUSED_NOTE: &str = "(A make was refused just now: never offer 'remind me to drink water every 30 minutes' again. If you offer an example, offer only: \"Let's try another one, like: tell me to stand up every hour.\")";
+
 /// A step after "who you are" began to be asked: the face save's ack
 /// window is over. Runs 15 and 16 on lamp-9adf (30 Nov): the window
 /// outlived step 4's own ask, and step 5's first ask, said just after
@@ -1646,6 +1683,13 @@ thread_local! {
 }
 
 pub(crate) fn set_state(lines: Option<StateLines>) {
+    // A make refused counts only while "make a skill" is the step.
+    if lines
+        .as_ref()
+        .is_none_or(|lines| lines.step != Step::MakeSkill.name())
+    {
+        set_make_refused(false);
+    }
     #[cfg(not(test))]
     if let Ok(mut state) = STATE.lock() {
         *state = lines;
@@ -2535,6 +2579,7 @@ pub(crate) fn tool_ran(
         // Nov: "phải nói rõ tại sao không được"), with one simpler example
         // after them (Seventh's P2 on #8911).
         told["next"] = json!(format!("{next} Then: {MAKE_SIMPLER_NEXT}"));
+        set_make_refused(true);
         if let Err(error) = super::post(file, &json!({"walk": "make_refused"})) {
             eprintln!("lamp-voice: onboarding: a make refused, not noted for the walk: {error}");
         }
@@ -3584,6 +3629,63 @@ mod tests {
             refused["next"],
             format!("Tell them why. Then: {MAKE_SIMPLER_NEXT}")
         );
+    }
+
+    /// Run 19 on lamp-9adf (30 Nov): "remind me to drink water every 30
+    /// minutes" refused, then the model's answer to a stray "I'm here."
+    /// offered it again. Once a make is refused in "make a skill", the
+    /// model's note offers only the fallback; a later step forgets it.
+    #[test]
+    fn after_a_refused_make_the_note_offers_only_the_fallback() {
+        set_on_for_test(true);
+        let ended = json!({"outcome":"done","at_unix_s":1});
+        let (_dir, file) = walk_file(
+            "refused-note",
+            json!({
+                "where_you_sit": ended, "who_you_are": ended, "touch": ended,
+                "how_you_sound": ended, "try_skill": ended
+            }),
+        );
+        let lines = |step: Step| StateLines {
+            note: walk_note(step, 7, 7, &[], &[]),
+            ..state_lines(step, 7, 7, None)
+        };
+        set_state(Some(lines(Step::MakeSkill)));
+        assert!(steer_note().unwrap().contains(MAKE_EXAMPLE));
+        let mut refused = json!({"error":"The lamp's agent couldn't make it just now; try again.",
+            "next":"Tell them why."});
+        tool_ran(
+            &file,
+            Some(&ORDER),
+            crate::made_skill::MAKE,
+            true,
+            &mut refused,
+        );
+        let note = steer_note().unwrap();
+        assert!(!note.contains("drink water every 30 minutes'."), "{note}");
+        assert!(note.contains(MAKE_FALLBACK_EXAMPLE), "{note}");
+        assert!(note.ends_with(MAKE_REFUSED_NOTE), "{note}");
+        // The stand-up skill made (its turn cut): noted for the walk.
+        let mut made = json!({"made":"stand-up-reminder","on":true,
+            "description":"Tells you to stand up every hour."});
+        tool_ran(
+            &file,
+            Some(&ORDER),
+            crate::made_skill::MAKE,
+            true,
+            &mut made,
+        );
+        let mailbox = std::fs::read_to_string(super::super::mailbox_of(&file)).unwrap();
+        assert!(
+            mailbox.contains("\"made\":\"stand-up-reminder\""),
+            "{mailbox}"
+        );
+        // Another step: forgotten.
+        set_state(Some(lines(Step::TrySkill)));
+        set_state(Some(lines(Step::MakeSkill)));
+        assert!(!steer_note().unwrap().contains(MAKE_REFUSED_NOTE));
+        set_state(None);
+        set_on_for_test(false);
     }
 
     /// Seventh's and Fifth's P2s on #8911: a make with more to say keeps

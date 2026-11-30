@@ -1210,7 +1210,16 @@ Another voice than the
   re-asks offer only the fallback, "Let's try another one, like: tell me to
   stand up every hour." (`walk_v2::MAKE_COACH_AFTER_REFUSED`), never the
   example that failed; then the walk's usual
-  done line, and the app gets the walk's end as ever.
+  done line, and the app gets the walk's end as ever. The model's own
+  note does the same from the refusal on: its example becomes "tell me to
+  stand up every hour" and `walk_v2::MAKE_REFUSED_NOTE` is added, until
+  the step changes (run 19 on lamp-9adf: the model's answer to a stray
+  line offered the failed example again).
+  A skill put on while "make a skill" is led is the step's evidence
+  however its turn ended: a make cut by another line (run 19: a stray
+  "I'm here." as stand-up-reminder was put on) still posts `made`, so the
+  step closes done, the walk reads it back and says the done line
+  (`tools::made_on`); every other cut call is still no evidence.
 - **A misheard call is only a try (run 5 on lamp-9adf).** While how you
   sound waits for a call, a line of at most three words that the detector
   heard the name in, its words misheard ("Hey, ma'am."), is left to the

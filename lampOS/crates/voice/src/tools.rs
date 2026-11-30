@@ -2177,6 +2177,12 @@ fn face_gone_with_everything(settings: &Settings, route: &Route, told: &Value) {
 /// (#8871, `LAMP_ONBOARDING_WALK_V2`): a light call or a skill made is its
 /// "try a skill" and "make a skill" evidence ([`crate::onboarding::walk_v2::tool_ran`]).
 /// Nothing with the switch or the walk off.
+/// Whether `told` answers a `make_skill` that put a skill on: the walk's
+/// evidence even when the call's turn was cut (run 19 on lamp-9adf).
+fn made_on(name: &str, told: &Value) -> bool {
+    name == crate::made_skill::MAKE && told.get("error").is_none() && told["on"] == true
+}
+
 fn walk_evidence(name: &str, heard: bool, told: &mut Value) {
     // Only while the walk is under way (Fifth's P3 on #8911): never a
     // mailbox write per light call after it.
@@ -3187,6 +3193,17 @@ fn run_call_with_scope(
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
     if !scope_current(lease, request) {
+        // A skill made while the walk leads "make a skill" is the step's
+        // evidence however its turn ended (#8871, run 19 on lamp-9adf: a
+        // stray "I'm here." cut the turn as stand-up-reminder was put on,
+        // and the step never closed). Only a make that put a skill on;
+        // every other cut call is still no evidence.
+        if matches!(route, Route::Executive(_) | Route::MakeLocal(_))
+            && made_on(&call.name, &result.1.0)
+        {
+            let mut told = result.1.0.clone();
+            walk_evidence(&call.name, heard, &mut told);
+        }
         return (result.0, (unavailable(), false));
     }
     // After the scope check (Fifth's P3 on #8911): a cut turn's call is no
@@ -3541,6 +3558,25 @@ fn fault(tool: &Tool) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Run 19 on lamp-9adf (30 Nov): stand-up-reminder put on while a
+    /// stray "I'm here." cut its turn: the make is still the walk's
+    /// evidence. Any other cut call, or a make that put nothing on, is not.
+    #[test]
+    fn a_skill_put_on_in_a_cut_turn_is_still_the_walks_evidence() {
+        let made = json!({"made":"stand-up-reminder","on":true,
+            "description":"Tells you to stand up every hour."});
+        assert!(made_on(crate::made_skill::MAKE, &made));
+        assert!(!made_on("light_colour", &json!({"ok": true, "on": true})));
+        assert!(!made_on(
+            crate::made_skill::MAKE,
+            &json!({"made":"x","on":false})
+        ));
+        assert!(!made_on(
+            crate::made_skill::MAKE,
+            &json!({"error":"The lamp's agent couldn't make it just now; try again."})
+        ));
+    }
+
     use super::*;
 
     /// Run 7 on lamp-9adf: during the walk a face call in a turn the lamp
