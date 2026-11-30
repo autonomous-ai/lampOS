@@ -5575,7 +5575,13 @@ file:
   waits 3 s, then 6, 12 and at most 15 s (`gateway::READ_EVERY`,
   `READ_MOST`, never past the run's deadline), so the Node CLI each read
   starts does not slow the gateway's own start on the lamp (#7174);
-  a read that succeeds sets the wait back to none. **Told while it
+  a read that succeeds sets the wait back to none. Each read tried is
+  journaled with its outcome and how long it took ("tasks: the OpenClaw
+  Gateway's approvals read: served in 14000 ms", or "not served in
+  20000 ms (killed at its 20 s bound)"); a look on a start already kept,
+  or one held by the spacing, makes no read and writes no line, so a
+  warm gateway stays quiet (lamp-ee17, 30 Nov: a held launch waited 67 s
+  with no line). **Told while it
   waits (#7354):** a run the person just asked for by voice is handed
   over with `"tell_getting_ready": true` (lamp-skills,
   `task::asking_getting_ready`; lamp-tasks takes it off the line before
@@ -5668,34 +5674,48 @@ file:
   (#7101). Every round with the gateway active, lamp-update adds
   `main`'s entry again (an entry there is not written twice), so a
   factory reset that wipes OpenClaw's approvals gets it back. A gateway
-  (re)start does not wait for that round (#7280): right after the
-  approvals read that qualifies a new gateway start (`gateway::Serving`,
-  above), before the first run's hand-over, lamp-tasks runs the same add
-  (`openclaw approvals allowlist add --gateway --agent main
-  /usr/local/lib/lampos/skill-start`, `gateway::ALLOWLIST_ADD`, as
-  `lampos` with the read's environment, bounded at 60 s: on lamp-c0a4 a
-  just-restarted gateway answered approvals RPCs in up to 12 s each and
-  an add ran past an earlier 20 s bound). A start whose
-  list has the entry writes nothing, and later runs on the same start
-  run no add. Every add is journaled with its outcome and how long it
-  took ("tasks: the OpenClaw Gateway's allow-list add for
-  /usr/local/lib/lampos/skill-start succeeded in 840 ms"). An add that fails or reaches its bound is tried once more
-  at once, on the same start, with the same bound; a second try that
-  succeeds is journaled ("tasks: the OpenClaw Gateway's allow-list add
-  for /usr/local/lib/lampos/skill-start succeeded on its second try in
-  61200 ms (the first: exit 1)", or "killed at its 60 s bound") and the start is kept.
-  Both tries end by the later of the run's own gateway wait and 60 s
-  from the add's start: a held launch's look (25 s) spent 13 to 18 s of
-  it on the read on lamp-ee17 (27 Nov), and its remainder alone killed
-  every add ("the first: stopped, the second: past the run's bound"), so
-  the start was never kept and every launch was held for a full look.
-  The add is a Node CLI start, an `exec.approvals.get`, and an
+  (re)start does not wait for that round (#7280): once the approvals
+  read qualifies a new gateway start (`gateway::Serving`, above),
+  lamp-tasks runs the same add (`openclaw approvals allowlist add
+  --gateway --agent main /usr/local/lib/lampos/skill-start`,
+  `gateway::ALLOWLIST_ADD`, as `lampos` with the read's environment) on
+  a thread of its own (`gateway::Adds`). The look does not wait for it:
+  the start is kept at once, so a plain task (a held launch, #8105, or a
+  spoken one) goes as soon as the read serves; on lamp-ee17 (30 Nov) a
+  plain task was held 82 s, the last 15 s on an add only a skill's start
+  needs. At most one add is in flight for all of lamp-tasks, and it runs
+  once per gateway start (its listening socket's inode): a start whose
+  add succeeded is not added again, and a restarted gateway (a new
+  socket) is. **A skill's start waits for it:** before an OpenClaw
+  skill's run is handed over (after the gateway wait, `skill_task`; and
+  in a direct session's skill turn, `direct::skill_turn`), an add in
+  flight is waited for, at most 60 s and never past the run's deadline
+  or stop (`gateway::skill_start_add_wait`), so the first skill started
+  right after a gateway start does not meet a list still without the
+  entry; a wait is journaled ("tasks: a skill's start waited 9000 ms for
+  the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start", with ", and goes on before it
+  ended" when it reached its bound). A make runs no launcher and does not
+  wait. The add is bounded at 60 s (`gateway::ADD_WITHIN`) from its start,
+  both tries together: on lamp-c0a4 a just-restarted gateway answered
+  approvals RPCs in up to 12 s each and an add ran past an earlier 20 s
+  bound. A start whose list has the entry writes nothing. Every add is
+  journaled with its outcome and how long it took ("tasks: the OpenClaw
+  Gateway's allow-list add for /usr/local/lib/lampos/skill-start
+  succeeded in 840 ms"). An add that fails or reaches its bound is tried
+  once more at once, within the same 60 s; a second try that succeeds is
+  journaled ("tasks: the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start succeeded on its second try in
+  31200 ms (the first: exit 1)", or "killed at its 60 s bound"). The add
+  is a Node CLI start, an `exec.approvals.get`, and an
   `exec.approvals.set` when the entry is missing (each RPC at the CLI's
-  default 30 s timeout); adds took 10.5 to 19.3 s on lamp-c0a4. An add that fails both
-  tries is journaled ("tasks: the OpenClaw Gateway's
-  allow-list add for /usr/local/lib/lampos/skill-start did not succeed in
-  120000 ms (the first: …, the second: …); the next run tries again") and does not hold the run, but the start
-  is not kept, so the next run reads and adds again. With
+  default 30 s timeout); adds took 10.5 to 19.3 s on lamp-c0a4 and about
+  15 s on lamp-ee17. An add that fails both tries is journaled ("tasks:
+  the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start did not succeed in 60000 ms (the
+  first: …, the second: …); the next look tries again") and holds
+  nothing; the next look at the gateway (a held launch's, or any run's
+  wait) begins it again. With
   OpenClaw's stock `tools.exec.mode: "ask"` (V1's tools off), a headless
   turn's exec is denied without this entry. With V1's tools on (#7245,
   `security: "full"`, `ask: "off"`), the exec is allowed anyway; the entry

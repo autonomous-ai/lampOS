@@ -2337,7 +2337,13 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   (`gateway::READ_EVERY`, `READ_MOST`, không bao giờ quá hạn chót của lần
   chạy), để CLI Node mà mỗi lần đọc khởi động không làm chậm chính quá
   trình khởi động của gateway trên lamp (#7174); một lần đọc thành
-  công đưa thời gian chờ về không. **Được báo trong lúc chờ (#7354):** một
+  công đưa thời gian chờ về không. Mỗi lần đọc được thử ghi journal kèm
+  kết quả và thời gian chạy ("tasks: the OpenClaw Gateway's approvals
+  read: served in 14000 ms", hoặc "not served in 20000 ms (killed at its
+  20 s bound)"); một lần xem trên lần khởi động đã được giữ, hoặc bị giữ
+  bởi khoảng cách giữa các lần đọc, không đọc và không ghi dòng nào, nên
+  gateway đã ấm thì im lặng (lamp-ee17, 30/11: một lần giao việc bị giữ
+  chờ 67 s mà không có dòng nào). **Được báo trong lúc chờ (#7354):** một
   lần chạy người dùng vừa hỏi bằng giọng nói được giao kèm
   `"tell_getting_ready": true` (lamp-skills, `task::asking_getting_ready`;
   lamp-tasks bỏ trường này khỏi dòng trước khi đọc,
@@ -2434,36 +2440,49 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   vòng có gateway đang chạy, lamp-update thêm lại mục của `main` (mục đã
   có thì không bị ghi lại), nên một lần khôi phục cài đặt gốc xoá exec
   approvals của OpenClaw sẽ có lại mục này. Một lần gateway (khởi động
-  lại) không chờ vòng đó (#7280): ngay sau lần đọc approvals xác nhận một
-  lần khởi động gateway mới (`gateway::Serving`, ở trên), trước khi giao
-  việc của lần chạy đầu tiên, lamp-tasks chạy đúng lệnh thêm đó
-  (`openclaw approvals allowlist add --gateway --agent main
-  /usr/local/lib/lampos/skill-start`, `gateway::ALLOWLIST_ADD`, dưới
-  quyền `lampos` với môi trường của lần đọc, giới hạn 60 s: trên
-  lamp-c0a4 một gateway vừa khởi động lại trả lời các RPC approvals mất
-  tới 12 s mỗi lần và một lệnh thêm đã vượt giới hạn 20 s trước đây). Lần khởi
-  động mà danh sách đã có mục thì không ghi gì, và các lần chạy sau trên
-  cùng lần khởi động không chạy lệnh thêm. Mỗi lệnh thêm được ghi journal
-  kèm kết quả và thời gian chạy ("tasks: the OpenClaw Gateway's allow-list
-  add for /usr/local/lib/lampos/skill-start succeeded in 840 ms"). Lệnh thêm thất bại hoặc chạm
-  giới hạn được thử lại một lần ngay, trên cùng lần khởi động, với cùng
-  giới hạn; lần thử thứ hai thành công được ghi journal ("tasks: the
-  OpenClaw Gateway's allow-list add for /usr/local/lib/lampos/skill-start
-  succeeded on its second try in 61200 ms (the first: exit 1)", hoặc "killed at its
-  60 s bound") và lần khởi động được giữ. Cả hai lần kết thúc trước mốc
-  muộn hơn giữa giới hạn chờ gateway của chính lần chạy và 60 s kể từ khi
-  lệnh thêm bắt đầu: lần xem của một lần giao việc bị giữ (25 s) đã dùng
-  13 đến 18 s cho lần đọc trên lamp-ee17 (27/11), và riêng phần còn lại
-  đã giết mọi lệnh thêm ("the first: stopped, the second: past the run's
-  bound"), nên lần khởi động không bao giờ được giữ và mọi lần giao việc
-  đều bị giữ trọn một lần xem. Lệnh thêm gồm một lần khởi động CLI Node,
-  một `exec.approvals.get`, và một `exec.approvals.set` khi chưa có mục
-  (mỗi RPC theo timeout mặc định 30 s của CLI); trên lamp-c0a4 lệnh thêm
-  mất 10,5 đến 19,3 s. Lệnh thêm thất bại cả hai lần được ghi
-  journal ("tasks: the OpenClaw Gateway's allow-list add for
-  /usr/local/lib/lampos/skill-start did not succeed in 120000 ms (the
-  first: …, the second: …); the next run tries again") và không giữ lần chạy lại, nhưng lần khởi động không được giữ,
-  nên lần chạy sau đọc và thêm lại. Với
+  lại) không chờ vòng đó (#7280): khi lần đọc approvals xác nhận một lần
+  khởi động gateway mới (`gateway::Serving`, ở trên), lamp-tasks chạy
+  đúng lệnh thêm đó (`openclaw approvals allowlist add --gateway --agent
+  main /usr/local/lib/lampos/skill-start`, `gateway::ALLOWLIST_ADD`, dưới
+  quyền `lampos` với môi trường của lần đọc) trên một luồng riêng
+  (`gateway::Adds`). Lần xem không chờ nó: lần khởi động được giữ ngay,
+  nên một tác vụ thường (một lần giao việc bị giữ, #8105, hoặc một tác vụ
+  nói) đi ngay khi lần đọc phục vụ; trên lamp-ee17 (30/11) một tác vụ
+  thường bị giữ 82 s, 15 s cuối cho một lệnh thêm mà chỉ lần khởi động
+  kỹ năng cần. Toàn bộ lamp-tasks có tối đa một lệnh thêm đang chạy, và
+  nó chạy một lần cho mỗi lần khởi động gateway (inode của socket đang
+  lắng nghe): lần khởi động đã thêm thành công thì không thêm lại, còn
+  gateway khởi động lại (socket mới) thì thêm lại. **Lần khởi động kỹ
+  năng chờ nó:** trước khi giao lần chạy của một kỹ năng OpenClaw (sau
+  lần chờ gateway, `skill_task`; và trong lượt kỹ năng của phiên trực
+  tiếp, `direct::skill_turn`), lệnh thêm đang chạy được chờ, tối đa 60 s
+  và không bao giờ quá hạn chót hay lệnh dừng của lần chạy
+  (`gateway::skill_start_add_wait`), nên kỹ năng đầu tiên khởi động ngay
+  sau một lần khởi động gateway không gặp danh sách còn thiếu mục; lần
+  chờ được ghi journal ("tasks: a skill's start waited 9000 ms for the
+  OpenClaw Gateway's allow-list add for /usr/local/lib/lampos/skill-start",
+  kèm ", and goes on before it ended" khi chạm giới hạn). Một lần make
+  không chạy launcher và không chờ. Lệnh thêm giới hạn 60 s
+  (`gateway::ADD_WITHIN`) kể từ khi bắt đầu, tính chung cả hai lần thử:
+  trên lamp-c0a4 một gateway vừa khởi động lại trả lời các RPC approvals
+  mất tới 12 s mỗi lần và một lệnh thêm đã vượt giới hạn 20 s trước đây.
+  Lần khởi động mà danh sách đã có mục thì không ghi gì. Mỗi lệnh thêm
+  được ghi journal kèm kết quả và thời gian chạy ("tasks: the OpenClaw
+  Gateway's allow-list add for /usr/local/lib/lampos/skill-start
+  succeeded in 840 ms"). Lệnh thêm thất bại hoặc chạm giới hạn được thử
+  lại một lần ngay, trong cùng 60 s đó; lần thử thứ hai thành công được
+  ghi journal ("tasks: the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start succeeded on its second try in
+  31200 ms (the first: exit 1)", hoặc "killed at its 60 s bound"). Lệnh
+  thêm gồm một lần khởi động CLI Node, một `exec.approvals.get`, và một
+  `exec.approvals.set` khi chưa có mục (mỗi RPC theo timeout mặc định
+  30 s của CLI); lệnh thêm mất 10,5 đến 19,3 s trên lamp-c0a4 và khoảng
+  15 s trên lamp-ee17. Lệnh thêm thất bại cả hai lần được ghi journal
+  ("tasks: the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start did not succeed in 60000 ms (the
+  first: …, the second: …); the next look tries again") và không giữ gì;
+  lần xem gateway tiếp theo (của một lần giao việc bị giữ, hay lần chờ
+  của bất kỳ lần chạy nào) bắt đầu lại nó. Với
   `tools.exec.mode: "ask"` mặc định của OpenClaw (quyền công cụ của V1
   tắt), nếu không có mục này thì exec của một lượt không giao diện bị từ
   chối. Khi quyền công cụ của V1 bật (#7245, `security: "full"`, `ask:

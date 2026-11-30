@@ -1878,6 +1878,11 @@ pub fn skill_turn(
             crate::gateway::NOT_READY
         ));
     }
+    // A skill's start (its launcher's grant) on OpenClaw waits for an
+    // allow-list add in flight after a Gateway start (`gateway::Adds`).
+    if live.is_some() && direct.engine == EngineKind::Openclaw {
+        crate::gateway::skill_start_add_wait(until, stopped);
+    }
     if stopped() || Instant::now() >= until {
         return Err("the skill run ended before hand-over".into());
     }
