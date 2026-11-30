@@ -1,0 +1,175 @@
+"""The cutover kit's verdict: journal.jsonl (journalctl -o json of lamp-update-harness, lamp-hermes-gateway,
+lamp-update and lamp-openclaw-gateway, from the saved cursor), samples.txt (the watch's polls) and final.txt.
+
+The lines matched are the text lamp-update says (hermes_install.rs, hermes_install/cutover.rs, hermes_gateway.rs),
+with UNIT, PLACE and ASIDE filled in. systemd's own job lines are read by MESSAGE_ID or JOB_TYPE/JOB_RESULT, else by
+their first word, so the unit's Description does not matter.
+"""
+import json
+import sys
+from datetime import datetime
+
+J, S, F = sys.argv[1:4]
+GW, OC = "lamp-hermes-gateway.service", "lamp-openclaw-gateway.service"
+ONESHOT, KEEPER = "lamp-update-harness.service", "lamp-update.service"
+S_STOP = f"{GW} stopped for the swap: /var/lib/lampos-hermes is replaced by Hermes "
+S_ASIDE = "another Hermes in /var/lib/lampos-hermes"  # "(checkout at X): moved aside to ..." or "...: this one removed"
+S_INSTALLED = " installed for lampos at /var/lib/lampos-hermes/.local/bin/hermes; "
+S_FAILED = "Hermes is not installed: "
+S_STARTED = f"{GW} started after the swap: it ran before it"
+S_LEFT = f"{GW} left stopped"
+S_NOT_STARTED = f"{GW} not started after the swap: "
+S_OLD_REMOVED = "the Hermes moved aside to /var/lib/lampos-hermes.old removed"
+S_PUT_BACK = "the install failed: the Hermes moved aside to /var/lib/lampos-hermes.old put back in /var/lib/lampos-hermes"
+S_KEEPER = (f"{GW} started: Hermes is the lamp's agent", f"{GW} failed: reset-failed")
+IDS = {"7d4958e842da4a758f6c1cdc7b36dcc5": "starting", "39f53479d3a045ac8e11786248231fbf": "started",
+       "de5b426a63be47a7b6ac3eaac82e2f6f": "stopping", "9d1aaa27d60140bd96365fd5d6a6c6e7": "stopped"}
+
+ev, seen = [], set()
+for line in open(J, errors="replace"):
+    try:
+        r = json.loads(line)
+    except ValueError:
+        continue
+    c = r.get("__CURSOR")
+    if c in seen:
+        continue
+    seen.add(c)
+    msg = r.get("MESSAGE") or ""
+    if isinstance(msg, list):
+        msg = bytes(msg).decode("utf-8", "replace")
+    ev.append(dict(ts=int(r.get("__REALTIME_TIMESTAMP", 0)), src=r.get("_SYSTEMD_UNIT", ""), unit=r.get("UNIT", ""),
+                   job=(r.get("JOB_TYPE", ""), r.get("JOB_RESULT", "")), mid=r.get("MESSAGE_ID", ""), msg=msg))
+ev.sort(key=lambda e: e["ts"])
+
+
+def life(e, unit):
+    """systemd's own line about `unit`: starting, started, stopping or stopped."""
+    if e["unit"] != unit or e["src"] == unit:
+        return None
+    if e["mid"] in IDS:
+        return IDS[e["mid"]]
+    if e["job"] == ("start", "done"):
+        return "started"
+    if e["job"] == ("stop", "done"):
+        return "stopped"
+    for w in ("Starting", "Started", "Stopping", "Stopped"):
+        if e["msg"].startswith(w + " "):
+            return w.lower()
+    return None
+
+
+def said(text, src=None, after=0):
+    return [e for e in ev if text in e["msg"] and (src is None or e["src"] == src) and e["ts"] >= after]
+
+
+def first(xs):
+    return xs[0] if xs else None
+
+
+def hms(e):
+    return datetime.fromtimestamp(e["ts"] / 1e6).strftime("%H:%M:%S.%f")[:-3] if e else "-"
+
+
+final = {}
+for line in open(F):
+    p = line.split()
+    if len(p) >= 3 and p[0] == "FINAL":
+        final[p[1]] = p[2:]
+samples = [l.split() for l in open(S) if l.strip()]
+
+fails, notes = [], []
+stop = first(said(S_STOP, ONESHOT))
+aside = first(said(S_ASIDE, ONESHOT))
+if not stop and not aside:
+    out = said(S_FAILED, ONESHOT)
+    print("NOTE no swap ran: " + (out[0]["msg"] if out else "no cutover line in the window"))
+    print("VERDICT VOID: the swap never ran, so the cutover was not exercised")
+    sys.exit(0)
+end = first(said(S_INSTALLED, ONESHOT, stop["ts"] if stop else 0) + said(S_FAILED, ONESHOT, stop["ts"] if stop else 0))
+end_ts = end["ts"] if end else 1 << 62
+began = first(said("Hermes may be installed now", KEEPER)) or stop
+gw = [(life(e, GW), e) for e in ev if life(e, GW)]
+gw_stopped = [e for k, e in gw if k == "stopped" and stop and e["ts"] <= stop["ts"]]
+cut_stop = gw_stopped[-1] if gw_stopped else None
+after_stop = [(k, e) for k, e in gw if cut_stop and e["ts"] > cut_stop["ts"]]
+starts_after = [e for k, e in after_stop if k in ("starting", "started")]
+started_after = [e for k, e in after_stop if k == "started"]
+start_line = first(said(S_STARTED, ONESHOT))
+
+print(f"LINE begin   {hms(began)} {began['msg'][:110] if began else '(no round line)'}")
+print(f"LINE stopped {hms(cut_stop)} systemd stopped {GW}")
+print(f"LINE swap-1  {hms(stop)} {stop['msg'][:110] if stop else '(no stopped-for-the-swap line)'}")
+print(f"LINE swap-2  {hms(aside)} {aside['msg'][:110] if aside else '(no moved-aside line)'}")
+print(f"LINE end     {hms(end)} {end['msg'][:110] if end else '(no installed/failed line)'}")
+print(f"LINE started {hms(first(started_after))} systemd started {GW}")
+print(f"LINE swap-3  {hms(start_line)} {start_line['msg'][:110] if start_line else '(no started-after-the-swap line)'}")
+
+# (1) stopped for the swap, started after it. The code (cutover.rs Cut::stop) says its line once `systemctl stop`
+# returned, so systemd's Stopped comes first, the line within seconds, then the swap; the next start comes only once
+# the install has ended (Cut::finish, after steps()), its line after `systemctl start` returned.
+why = []
+if not stop:
+    why.append("no 'stopped for the swap' line")
+if not cut_stop:
+    why.append("no systemd stop of the gateway before that line")
+elif stop and (stop["ts"] - cut_stop["ts"]) > 30_000_000:
+    why.append(f"the stop is {(stop['ts'] - cut_stop['ts']) / 1e6:.1f}s before its line (over 30 s: not the cutover's)")
+if began and cut_stop and cut_stop["ts"] < began["ts"]:
+    why.append("the gateway stopped before the install began")
+if stop and aside and aside["ts"] < stop["ts"]:
+    why.append("the swap came before the stop line")
+early = [k for k, e in gw if k in ("stopping", "stopped") and cut_stop and began and began["ts"] <= e["ts"] < cut_stop["ts"] - 30_000_000]
+if early:
+    why.append("another stop of the gateway before the cutover's")
+if not started_after:
+    why.append("no systemd start of the gateway after the stop")
+elif started_after[0]["ts"] < end_ts:
+    why.append("the gateway started again before the install ended")
+if not start_line:
+    left = first(said(S_LEFT, ONESHOT) + said(S_NOT_STARTED, ONESHOT))
+    why.append("no 'started after the swap' line" + (f" ({left['msg'][:90]})" if left else ""))
+(fails if why else notes).append("(1) " + ("; ".join(why) if why else "stopped for the swap, started after it"))
+
+# (2) active at the end, /health answers.
+g, h = (final.get("gw") or ["?"])[0], (final.get("health") or ["?"])[0]
+ok2 = g == "active" and h == "200"
+(notes if ok2 else fails).append(f"(2) gateway {g} at the end, /health {h}")
+
+# (3) OpenClaw's gateway never active in the window: no systemd start in the journal, no poll saw it up.
+oc_j = [e for e in ev if life(e, OC) in ("starting", "started")]
+oc_s = [s for s in samples if len(s) > 10 and s[10] in ("active", "activating", "reloading", "deactivating")]
+ok3 = not oc_j and not oc_s
+(notes if ok3 else fails).append(f"(3) {OC}: {len(oc_j)} start line(s), {len(oc_s)} poll(s) up" + ("" if ok3 else f", first at {hms(first(oc_j))}"))
+
+# (4) no .old left. What the code does with it: removed once the new Hermes runs (remove_aside, said as
+# S_OLD_REMOVED); after a failure that stopped the gateway, renamed back to PLACE (S_PUT_BACK); kept only after a
+# failure with no gateway stopped, for the next try.
+old = (final.get("old") or ["?"])[0]
+o_said = "removed" if said(S_OLD_REMOVED, ONESHOT) else ("put back" if said(S_PUT_BACK, ONESHOT) else "neither said")
+if old == "no":
+    notes.append(f"(4) no /var/lib/lampos-hermes.old left ({o_said})")
+else:
+    fails.append(f"(4) /var/lib/lampos-hermes.old is {old} at the end ({o_said}); the code removes it once the new Hermes "
+                 "runs and puts it back after a failure that stopped the gateway")
+
+# (5) the keeper started nothing mid-install: no keeper start line, and no systemd start of the gateway, between
+# the cutover's stop and the install's end.
+lo = cut_stop["ts"] if cut_stop else (stop["ts"] if stop else 0)
+keeper = [e for e in ev if e["src"] == KEEPER and any(t in e["msg"] for t in S_KEEPER) and lo <= e["ts"] < end_ts]
+mid = [e for e in starts_after if e["ts"] < end_ts]
+ok5 = not keeper and not mid
+(notes if ok5 else fails).append(f"(5) mid-install: {len(keeper)} keeper start line(s), {len(mid)} gateway start(s)"
+                                 + ("" if ok5 else f", first at {hms(first(keeper + mid))}"))
+
+if cut_stop and started_after:
+    print(f"GAP stop->start {(started_after[0]['ts'] - cut_stop['ts']) / 1e6:.1f}s ({hms(cut_stop)} -> {hms(started_after[0])})")
+else:
+    print("GAP stop->start unknown")
+rec = final.get("rec") or ["?"]
+print(f"INSTALL {rec[0]}" + (f" ({rec[1]})" if len(rec) > 1 and rec[1] != "-" else "") + f", HEAD {(final.get('head') or ['?'])[0]}")
+for n in notes:
+    print("OK   " + n)
+for n in fails:
+    print("FAIL " + n)
+print("VERDICT " + ("PASS: (1)-(5) hold" if not fails else "FAIL: " + ", ".join(n.split(")")[0] + ")" for n in fails)))

@@ -1,0 +1,7 @@
+#!/bin/bash
+# The mock's systemctl: show -p ActiveState|MainPID --value [--] UNIT, restart UNIT.
+case $1 in
+  show) p=$3; u=${!#}; case $p in MainPID) echo 4242;; ActiveState) cat "$MOCK_STATE/units/$u" 2>/dev/null || echo inactive;; esac;;
+  restart) echo "$*" >> "$MOCK_STATE/systemctl.log";;
+  *) echo "mock systemctl: $*" >&2; exit 1;;
+esac

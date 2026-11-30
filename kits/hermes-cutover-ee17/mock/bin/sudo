@@ -1,0 +1,5 @@
+#!/bin/bash
+# The mock's sudo: -S reads the password line from stdin (and checks it came), then runs the command as is.
+while [ $# -gt 0 ]; do case $1 in -S) IFS= read -r pw || { echo "mock sudo: no password on stdin" >&2; exit 1; }; shift;;
+  -p|-u) shift 2;; -n) shift;; *) break;; esac; done
+exec "$@"
