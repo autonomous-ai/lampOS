@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# launcher-bash32-test.sh: the host launcher under the Bash a Mac ships (3.2), with a stub `docker` and a `uname` that says Darwin
+# (sim-2, 1 Dec; the Reviewer-four's P2 on #9127: with `set -u`, an EMPTY array expands as "unbound variable" in Bash 3.2, and on a Mac the
+# `user` array is empty). Runs the real tools/virtual-lamp-docker.sh in a bash:3.2 container for the normal launch and the keys path and
+# checks what it would have handed to Docker. Needs docker (it pulls the small bash:3.2 image). Exit 0 when both paths held.
+set -u
+HERE=$(cd "$(dirname "$0")/.." && pwd)                 # .../lampOS/tools
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/bin" "$T/home"
+cat > "$T/bin/docker" <<'S'
+#!/bin/sh
+case "$1" in info) exit 0;; run) printf 'RUN %s\n' "$*" >> /work/docker.log; exit 0;; *) exit 0;; esac
+S
+printf '#!/bin/sh\necho Darwin\n' > "$T/bin/uname"
+chmod +x "$T/bin/docker" "$T/bin/uname"
+run() { docker run --rm --user "$(id -u):$(id -g)" -v "$HERE:/lamp:ro" -v "$T:/work" -e HOME=/work/home -e PATH=/work/bin:/usr/local/bin:/usr/bin:/bin bash:3.2 bash /lamp/virtual-lamp-docker.sh "$@"; }
+fail() { echo "launcher-bash32-test: FAIL: $*" >&2; exit 1; }
+v=$(docker run --rm bash:3.2 bash -c 'echo $BASH_VERSION') || fail "no bash:3.2 image"
+case "$v" in 3.2*) ;; *) fail "not Bash 3.2: $v";; esac
+run >"$T/out1" 2>&1 || fail "normal launch died under Bash $v: $(tail -n 3 "$T/out1")"
+grep -q -- '--name lampos-virtual' "$T/docker.log" || fail "normal launch did not reach docker run: $(cat "$T/docker.log" 2>/dev/null)"
+grep -q -- '--tmpfs /lamp:rw,mode=0700,uid=1000,gid=1000' "$T/docker.log" || fail "no 0700 tmpfs for uid 1000 on a Mac: $(cat "$T/docker.log")"
+grep -q -- '--user' "$T/docker.log" && fail "a Mac launch must not pass --user: $(cat "$T/docker.log")"
+: > "$T/docker.log"
+run keys set relay >"$T/out2" 2>&1 || fail "keys path died under Bash $v: $(tail -n 3 "$T/out2")"
+grep -q -- ' keys set relay' "$T/docker.log" || fail "keys path did not hand 'keys set relay' to docker: $(cat "$T/docker.log")"
+echo "launcher-bash32-test: OK (Bash $v, normal launch and keys path)"
