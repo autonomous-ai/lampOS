@@ -162,7 +162,10 @@ async fn a_new_turn_or_privacy_change_revokes_setup_posting_authority() {
 async fn unproved_start_words_cannot_arm_a_later_setup_confirmation() {
     use crate::onboarding::{self, walk_v2};
     let _switch = WalkSwitch::on();
-    for mode in 0..3 {
+    for (words, mode) in ["start setup", "Hey Lamp, redo the setup"]
+        .into_iter()
+        .flat_map(|words| (0..3).map(move |mode| (words, mode)))
+    {
         walk_v2::set_state(None);
         onboarding::set_under_way(false);
         onboarding::set_updating(None);
@@ -175,7 +178,7 @@ async fn unproved_start_words_cannot_arm_a_later_setup_confirmation() {
             ..Default::default()
         };
         let script = Arc::new(Script {
-            heard: Mutex::new([Ok("start setup".to_owned())].into()),
+            heard: Mutex::new([Ok(words.to_owned())].into()),
             chats: Mutex::new([vec![text("Okay."), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
@@ -202,7 +205,7 @@ async fn unproved_start_words_cannot_arm_a_later_setup_confirmation() {
         }
         let mut posted = None;
         let answer = walk_v2::talk_words("yes", |value| posted = Some(value.clone()));
-        assert_eq!(answer.is_some(), mode == 1, "mode {mode}");
+        assert_eq!(answer.is_some(), mode == 1, "{words}: mode {mode}");
         assert_eq!(
             posted.as_ref().is_some_and(|value| value["redo"] == true),
             mode == 1

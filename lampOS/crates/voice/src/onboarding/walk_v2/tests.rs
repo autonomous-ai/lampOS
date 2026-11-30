@@ -342,6 +342,45 @@ fn idle_setup_accepts_only_a_fresh_explicit_start_and_its_confirmation() {
 }
 
 #[test]
+fn documented_redo_phrase_arms_only_its_current_idle_confirmation() {
+    let _env = Environment::on();
+    super::super::set_under_way(false);
+    set_state(Some(StateLines {
+        explicit_start_required: true,
+        waits: false,
+        ..current(Step::WhereYouSit)
+    }));
+    let posted = std::cell::RefCell::new(Vec::new());
+    let post = |row: &Value| posted.borrow_mut().push(row.clone());
+    for words in [
+        "don't redo the setup",
+        "I didn't ask you to redo the setup",
+        "if I say redo the setup later",
+    ] {
+        assert!(talk_words(words, post).is_none(), "{words}");
+        assert!(talk_words("yes", post).is_none());
+    }
+    assert!(talk_words("Hey Lamp, redo the setup", post).is_some());
+    assert!(
+        posted.borrow().is_empty(),
+        "the request is not confirmation"
+    );
+    assert!(!super::super::under_way_now());
+    assert!(talk_words("yes", post).is_some());
+    assert_eq!(
+        posted.borrow().as_slice(),
+        [json!({
+            "redo":true,"walk_confirmed":true,"walk_id":7,"evidence_generation":1
+        })]
+    );
+    assert!(
+        talk_words("yes", post).is_none(),
+        "confirmation is single use"
+    );
+    assert!(!super::super::under_way_now(), "the runner owns the start");
+}
+
+#[test]
 fn old_state_lines_do_not_silently_acquire_idle_setup_control() {
     let _env = Environment::on();
     let value = serde_json::to_value(current(Step::Touch)).unwrap();
