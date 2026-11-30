@@ -2214,6 +2214,36 @@ fn a_failed_carry_puts_the_old_hermess_state_back_whole() {
     );
 }
 
+/// A carry cut off after it moved the user's `state.db` into a staging
+/// folder of another commit (one the next try clears, not repairs), the
+/// mark left in Hermes's folder: the next try takes the state back before
+/// that folder is cleared, so the swap carries it into the new Hermes.
+#[test]
+fn a_cut_off_carry_is_taken_back_before_the_next_try_clears_the_stage() {
+    const THIRD: &str = "fedcba9876543210fedcba9876543210fedcba98";
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
+    put_hermes_in(lamp.root(), STAGED, THIRD);
+    fs::rename(
+        lamp.at(&format!("{HERMES_HOME}/state.db")),
+        lamp.at(&format!("{STAGED}/.hermes/state.db")),
+    )
+    .unwrap();
+    fs::write(lamp.at(&format!("{PLACE}/.lampos-carrying")), "").unwrap();
+    lamp.ask();
+    let runs = Runs::new(&lamp);
+    let said = install(&lamp, &runs, 5).unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    assert_eq!(head(lamp.root()).as_deref(), Some(COMMIT));
+    assert_eq!(
+        state_in_place(&lamp),
+        STATE.map(|text| Some(text.to_owned()))
+    );
+    assert!(!lamp.at(&format!("{PLACE}/.lampos-carrying")).exists());
+    assert!(!lamp.at(ASIDE).exists() && !lamp.at(STAGED).exists());
+}
+
 /// Hermes at the pin already (its entry points an older build's): nothing
 /// is moved, so the gateway's state isn't read and nothing is run on it.
 #[test]
