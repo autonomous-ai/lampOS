@@ -1064,7 +1064,9 @@ pub fn forgotten() {
 /// runs stay per run in phase 1) whose gateway answers now; its folder
 /// [`FOLDER`] in `project`, made 0700. Else why not.
 /// How long [`lamp_place`] waits for the Gateway to serve its approvals
-/// read: one read's bound (`gateway`'s 20 s) plus a margin.
+/// read, on the keep-open thread only: one read of about 10 s on a warm
+/// lamp (18.4 s on lamp-ee17, 30 Nov) plus a margin; a read past it is
+/// cut here, within `gateway::SERVING_READ_WITHIN`'s 45 s.
 pub const LAMP_PLACE_GATEWAY_WITHIN: Duration = Duration::from_secs(25);
 
 /// With the kept session in use (`one` has [`KEPT_SWITCH`] on and Harness
