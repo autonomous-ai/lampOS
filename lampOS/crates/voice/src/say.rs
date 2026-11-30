@@ -367,6 +367,21 @@ struct Held {
     ended: Vec<HeldEnd>,
 }
 
+impl Held {
+    /// `waiting` leaves the queue never begun, its asker told `why`: if a
+    /// conversation held it, the journal is told so ([`HeldEnd::Dropped`]).
+    /// A say never held is never named.
+    fn dropped(&mut self, waiting: &Waiting, why: &'static str) {
+        if let Some(held_since_us) = waiting.held_since_us {
+            self.ended.push(HeldEnd::Dropped {
+                skill: waiting.request.skill.clone(),
+                held_since_us,
+                why,
+            });
+        }
+    }
+}
+
 /// How long a client has to send its whole line, from when it was taken:
 /// one deadline for the line, not for each read, so that a client sending
 /// a little at a time cannot keep a place among [`MOST_WAITING`] (the
@@ -2654,9 +2669,11 @@ impl Says {
     /// window. A turn already begun is out of the queue and not affected:
     /// its computer's `turn.end` and the person still end it. One a
     /// conversation holds now has its life paused: only the latest it may
-    /// be held to ends it ([`Waiting::latest_us`], #8773).
+    /// be held to ends it ([`Waiting::latest_us`], #8773). Held for a
+    /// conversation, each that ends here is named for the journal once, as
+    /// it ends ([`HeldEnd`]).
     fn expire(&mut self, now_us: u64) {
-        let ended = &mut self.held.ended;
+        let held = &mut self.held;
         self.waiting.retain(|waiting| {
             // Cancelled by its asker while it waited: out of the queue, and
             // `dropped` with why, as a cut turn is.
@@ -2664,6 +2681,7 @@ impl Says {
                 let _ = waiting
                     .answer
                     .send(Answer::Done(Outcome::Dropped(STOPPED_BY_ASKER.into())));
+                held.dropped(waiting, STOPPED_BY_ASKER);
                 return false;
             }
             let expires_at_us = match waiting.paused_since_us {
@@ -2675,7 +2693,7 @@ impl Says {
                 // Held for a conversation, it expired waiting: the journal
                 // says so (#8773), and its asker is told as for any say.
                 if let Some(held_since_us) = waiting.held_since_us {
-                    ended.push(HeldEnd::Expired {
+                    held.ended.push(HeldEnd::Expired {
                         skill: waiting.request.skill.clone(),
                         held_since_us,
                     });
@@ -2686,6 +2704,7 @@ impl Says {
                 let _ = waiting
                     .answer
                     .send(Answer::Done(Outcome::Dropped(ASKER_GONE.into())));
+                held.dropped(waiting, ASKER_GONE);
                 return false;
             }
             true
@@ -2760,6 +2779,9 @@ impl Says {
                 let _ = waiting
                     .answer
                     .send(Answer::Done(Outcome::Refused(CARE_HELD.into())));
+                // A skill's fixed line asked `quiet` may have been held for
+                // a conversation (#8773): the journal is told it ended.
+                self.held.dropped(&waiting, CARE_HELD);
                 refused += 1;
             } else {
                 kept.push(waiting);
@@ -2805,7 +2827,8 @@ fn waits_out_talk(request: &Request, now: std::time::Instant) -> bool {
 }
 
 /// A say a conversation held, as it ended ([`Says::held_ended`]): the
-/// skill's name, and when the hold first held it.
+/// skill's name, and when the hold first held it. Each held say ends one
+/// way, once.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HeldEnd {
     /// Begun at last, the talk and the minute after it over.
@@ -2814,6 +2837,17 @@ pub enum HeldEnd {
     /// [`LONGEST_EXPIRY_MS`] since it was asked passed, held or not
     /// ([`Says::hold_for_talk`]). Answered `expired`, as any say.
     Expired { skill: String, held_since_us: u64 },
+    /// Let go before it was begun, never said, with the why its asker was
+    /// told: `dropped` as its asker cancelled it ([`STOPPED_BY_ASKER`]) or
+    /// went ([`ASKER_GONE`]); `unsaid` as its moment passed, a note that
+    /// may end unsaid ([`SOMEONE_TALKING`], [`TURNED_AWAY`]); or `refused`
+    /// by the care hold ([`CARE_HELD`]) or for its guard lost as it was
+    /// taken (`unplug_authority_lost`, [`NOT_ALONE`]).
+    Dropped {
+        skill: String,
+        held_since_us: u64,
+        why: &'static str,
+    },
 }
 
 impl Says {
@@ -3085,7 +3119,8 @@ impl Says {
     }
 
     /// What became of the says a conversation held, since this was last
-    /// asked, for the journal: begun at last, or expired while waiting.
+    /// asked, for the journal: begun at last, expired while waiting, or let
+    /// go never begun, with why ([`HeldEnd`]). Each held say once.
     pub fn held_ended(&mut self) -> Vec<HeldEnd> {
         std::mem::take(&mut self.held.ended)
     }
@@ -3128,12 +3163,14 @@ impl Says {
     /// Lets go each note that may end unsaid and still waits whose moment
     /// has passed: `passed` is given when it was asked and says why, if it
     /// has ([`moment_passed`]). Each is answered `unsaid` with why, never
-    /// begun; its skill and why are returned, for the log.
+    /// begun; its skill and why are returned, for the log. One a
+    /// conversation held is named ended for the journal too (#8773).
     pub fn end_unsaid(
         &mut self,
         passed: impl Fn(u64) -> Option<&'static str>,
     ) -> Vec<(String, &'static str)> {
         let mut ended = Vec::new();
+        let held = &mut self.held;
         self.waiting.retain(|waiting| {
             if !waiting.request.may_end_unsaid {
                 return true;
@@ -3144,6 +3181,7 @@ impl Says {
             let _ = waiting
                 .answer
                 .send(Answer::Done(Outcome::Unsaid(why.into())));
+            held.dropped(waiting, why);
             ended.push((waiting.request.skill.clone(), why));
             false
         });
@@ -3213,6 +3251,7 @@ impl Says {
             let _ = waiting
                 .answer
                 .send(Answer::Done(Outcome::Refused(lost.into())));
+            self.held.dropped(&waiting, lost);
         };
         // An add-on's line, the lamp's agent's answer and a made skill's
         // words alike (#6062): asked with no functions, kept out of memory.
@@ -6612,6 +6651,206 @@ mod tests {
                 says.newly_held().is_empty() && says.held_ended().is_empty(),
                 "{skill} {waits}"
             );
+        }
+    }
+
+    /// A say asked at 105 s, after a talk that ended at 100 s, a way it
+    /// leaves the queue never begun ([`HeldEnd::Dropped`], the
+    /// Reviewer-lead's P3 on #9078), and what its asker is told then.
+    struct LetGo {
+        ask: (Asked, mpsc::Receiver<Answer>),
+        let_go: Box<dyn FnOnce(&mut Says)>,
+        told: Outcome,
+    }
+
+    /// `way`'s say taken in at 105 s: with the switch (`waits`) held from
+    /// then and named once, without it never held. It waits, told nothing,
+    /// until `way` lets it go: its asker is told so, it is out of the queue,
+    /// and what the journal is to be told of its end is returned.
+    fn held_ends(way: LetGo, waits: bool) -> Vec<HeldEnd> {
+        let LetGo {
+            ask: (line, answered),
+            let_go,
+            told,
+        } = way;
+        let (talk, _) = talk_ended_at_100();
+        let (mut says, ask) = Says::by_hand();
+        ask.send(line).unwrap();
+        shut_pass(&mut says, &talk, waits, 105 * S);
+        assert_eq!(says.newly_held().len(), usize::from(waits), "{waits}");
+        assert!(answered.try_recv().is_err(), "told nothing while it waits");
+        let_go(&mut says);
+        assert_eq!(
+            answered.try_iter().collect::<Vec<_>>(),
+            [Answer::Done(told)],
+            "{waits}"
+        );
+        assert_eq!(says.waiting(), 0, "out of the queue");
+        says.held_ended()
+    }
+
+    /// A say held from 105 s, let go never begun, with why.
+    fn dropped(skill: &str, why: &'static str) -> HeldEnd {
+        HeldEnd::Dropped {
+            skill: skill.into(),
+            held_since_us: 105 * S,
+            why,
+        }
+    }
+
+    /// Its asker cancels it ([`CANCEL_LINE`]) at 130 s, inside the minute.
+    fn cancelled_by_its_asker() -> LetGo {
+        let (line, answered) = skills_ask("stuffy-air", 600_000, 105 * S);
+        let cancel = Arc::clone(&line.cancel);
+        LetGo {
+            ask: (line, answered),
+            let_go: Box::new(move |says| {
+                cancel.store(true, Ordering::Release);
+                says.poll(130 * S);
+            }),
+            told: Outcome::Dropped(STOPPED_BY_ASKER.into()),
+        }
+    }
+
+    /// Its asker's connection is closed at 130 s. Only a turn start's client
+    /// watches for that today, and no conversation holds a turn start: a
+    /// note watched so stands in for any say that ever is.
+    fn its_asker_gone() -> LetGo {
+        let (mut line, answered) = skills_ask("posture", 600_000, 105 * S);
+        let gone = Arc::new(AtomicBool::new(false));
+        line.gone = Some(Arc::clone(&gone));
+        LetGo {
+            ask: (line, answered),
+            let_go: Box::new(move |says| {
+                gone.store(true, Ordering::Release);
+                says.poll(130 * S);
+            }),
+            told: Outcome::Dropped(ASKER_GONE.into()),
+        }
+    }
+
+    /// A note that may end unsaid (#6543), someone heard at 128 s, after it
+    /// was asked: its moment passed, it is let go.
+    fn ended_unsaid() -> LetGo {
+        let (mut line, answered) = skills_ask("sip-of-water", 600_000, 105 * S);
+        line.request.may_end_unsaid = true;
+        LetGo {
+            ask: (line, answered),
+            let_go: Box::new(|says| {
+                assert_eq!(
+                    says.end_unsaid(|asked_us| moment_passed(asked_us, 128 * S, false)),
+                    [("sip-of-water".to_owned(), SOMEONE_TALKING)]
+                );
+            }),
+            told: Outcome::Unsaid(SOMEONE_TALKING.into()),
+        }
+    }
+
+    /// Dusty air's fixed line asked `quiet` (#5999), which a talk holds as a
+    /// note, refused by the care hold (`LAMP_CARE_LINE`, #7689).
+    fn refused_by_the_care_hold() -> LetGo {
+        let (mut line, answered) = skills_ask("dusty-air", 600_000, 105 * S);
+        line.request.words = Words::ExactSound {
+            samples: vec![1; 8],
+            text: None,
+            pieces: None,
+        };
+        line.request.quiet = true;
+        LetGo {
+            ask: (line, answered),
+            let_go: Box::new(|says| {
+                assert_eq!(says.refuse_unasked_sounds(Instant::now()), 1);
+            }),
+            told: Outcome::Refused(CARE_HELD.into()),
+        }
+    }
+
+    /// The minute over at 160 s, it is taken, its guard lost by then:
+    /// refused as it is taken, never begun. No say a talk holds carries a
+    /// guard today (the unplug readiness line is asked at 8, the agent's
+    /// answer is a person's ask): a note guarded so stands in for any that
+    /// ever does.
+    fn refused_for_its_lost_guard() -> LetGo {
+        let (mut line, answered) = skills_ask("posture", 600_000, 105 * S);
+        let (guard, deadline) = unplug_guard::Guard::for_test(u64::MAX);
+        line.guard = Some(guard);
+        LetGo {
+            ask: (line, answered),
+            let_go: Box::new(move |says| {
+                deadline.store(0, Ordering::Release);
+                says.hold_for_talk(false, 160 * S);
+                assert!(says.take(160 * S).is_none(), "refused, none other waits");
+            }),
+            told: Outcome::Refused(unplug_guard::LOST.into()),
+        }
+    }
+
+    /// #8773, the Reviewer-lead's P3 on #9078: a held say its asker cancels
+    /// is `dropped`, and the journal is told it ended so, with why: one
+    /// [`HeldEnd::Dropped`]. A say named held is named ended once.
+    #[test]
+    fn a_held_say_cancelled_by_its_asker_is_journaled_dropped_once() {
+        assert_eq!(
+            held_ends(cancelled_by_its_asker(), true),
+            [dropped("stuffy-air", STOPPED_BY_ASKER)]
+        );
+    }
+
+    /// #8773, the same P3: a held say whose asker went is `dropped`, and the
+    /// journal is told it ended so, with why.
+    #[test]
+    fn a_held_say_whose_asker_went_is_journaled_dropped_once() {
+        assert_eq!(
+            held_ends(its_asker_gone(), true),
+            [dropped("posture", ASKER_GONE)]
+        );
+    }
+
+    /// #8773, the same P3: a held note let go `unsaid` as its moment passed
+    /// (#6543) is named ended, with the why its asker is told.
+    #[test]
+    fn a_held_note_ended_unsaid_is_journaled_dropped_once() {
+        assert_eq!(
+            held_ends(ended_unsaid(), true),
+            [dropped("sip-of-water", SOMEONE_TALKING)]
+        );
+    }
+
+    /// #8773: a held fixed line the care hold refuses is named ended, with
+    /// the why its asker is told ([`CARE_HELD`]), which says nothing of what
+    /// was heard.
+    #[test]
+    fn a_held_line_the_care_hold_refuses_is_journaled_dropped_once() {
+        assert_eq!(
+            held_ends(refused_by_the_care_hold(), true),
+            [dropped("dusty-air", CARE_HELD)]
+        );
+    }
+
+    /// #8773: a say once held, refused for its lost guard as it is taken
+    /// after the minute, is named ended, never begun.
+    #[test]
+    fn a_held_say_refused_for_its_lost_guard_is_journaled_dropped_once() {
+        assert_eq!(
+            held_ends(refused_for_its_lost_guard(), true),
+            [dropped("posture", unplug_guard::LOST)]
+        );
+    }
+
+    /// #8773: a say no talk held is never named ended, whichever of those
+    /// ways it leaves the queue: its asker is told as before, and the
+    /// journal hears nothing of a hold.
+    #[test]
+    fn a_say_never_held_is_journaled_no_end_on_those_paths() {
+        for way in [
+            cancelled_by_its_asker,
+            its_asker_gone,
+            ended_unsaid,
+            refused_by_the_care_hold,
+            refused_for_its_lost_guard,
+        ] {
+            let ended = held_ends(way(), false);
+            assert!(ended.is_empty(), "{ended:?}");
         }
     }
 

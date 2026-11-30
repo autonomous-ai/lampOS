@@ -14472,35 +14472,42 @@ fn conversation_with_gate_inner(
                 }
             }
         }
-        // A say a conversation held, begun at last or expired waiting
-        // (`LAMP_SKILL_SAY_WAITS`, #8773): one line each for the journal,
-        // with when the talk it waited out ended, if it has.
+        // A say a conversation held, begun at last, expired waiting, or let
+        // go unbegun with why (`LAMP_SKILL_SAY_WAITS`, #8773): one line each
+        // for the journal, with when the talk it waited out ended, if it has.
         if let Some(says) = says.as_mut().filter(|_| talk.is_some()) {
             let talk_ended_us = talk.as_ref().and_then(crate::say::Talk::ended_us);
             for ended in says.held_ended() {
-                let (skill, held_since_us, begun) = match ended {
+                let (skill, held_since_us, begun, why) = match ended {
                     crate::say::HeldEnd::Begun {
                         skill,
                         held_since_us,
-                    } => (skill, held_since_us, true),
+                    } => (skill, held_since_us, true, None),
                     crate::say::HeldEnd::Expired {
                         skill,
                         held_since_us,
-                    } => (skill, held_since_us, false),
+                    } => (skill, held_since_us, false, None),
+                    crate::say::HeldEnd::Dropped {
+                        skill,
+                        held_since_us,
+                        why,
+                    } => (skill, held_since_us, false, Some(why)),
                 };
                 eprintln!(
                     "lamp-voice: the skill {skill}'s say, held {} s for a conversation, {} (LAMP_SKILL_SAY_WAITS)",
                     say_now_us.saturating_sub(held_since_us) / 1_000_000,
-                    if begun {
-                        "is begun now"
-                    } else {
-                        "expired unsaid: its life, paused while held, ran out"
+                    match (begun, why) {
+                        (true, _) => "is begun now".to_owned(),
+                        (false, Some(why)) => format!("ends unsaid, never begun: {why}"),
+                        (false, None) => {
+                            "expired unsaid: its life, paused while held, ran out".to_owned()
+                        }
                     }
                 );
                 record(
                     trace,
                     json!({"kind":"skill_say_held_ended","skill":skill,"held_since_us":held_since_us,
-                        "begun":begun,"at_us":say_now_us,"talk_ended_us":talk_ended_us}),
+                        "begun":begun,"why":why,"at_us":say_now_us,"talk_ended_us":talk_ended_us}),
                 )?;
             }
         }

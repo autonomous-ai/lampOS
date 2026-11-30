@@ -5076,6 +5076,84 @@ fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_throug
     }
 }
 
+/// #8773, the Reviewer-lead's P3 on #9078, through the loop, on the second
+/// route alone: a skill's note that may end unsaid (#6543), read some 5 s
+/// after the lamp's answer to the person's question ends the talk. With the
+/// switch off it is begun at its quiet, 15 s after that turn, as today, and
+/// the record names no hold. With it on it is held, and a person's line at
+/// 40 s, inside the minute, passes its moment: it is let go `unsaid`, never
+/// begun, and the record names it ended as it named it held, `begun` false,
+/// with the why its asker is told.
+#[test]
+fn a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop() {
+    use crate::say::{Answer, Outcome, SOMEONE_TALKING};
+    let _one = super::pilot_faults::one_session();
+    let said = |waits: bool| {
+        let (says, line, answered) = crate::say::Says::line_for_test(
+            r#"{"skill":"sip-of-water","note":"Suggest a sip of water.","priority":5,"expires_in_ms":120000,"may_end_unsaid":true}"#,
+        );
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
+        // Capture frames are 10 ms: the answer's turn finishes near 2.4 s,
+        // the note is read near 7.4 s, and the line at 40 s is heard as no
+        // words, told idle, unanswered.
+        let run = run(Script {
+            second: false,
+            only: true,
+            written: Written::Said(12),
+            say_at_frame: Some((740, line)),
+            speak_at: &[4_000],
+            second_unheard: &[2],
+            mute_at_frame: Some(6_000),
+            limit: Duration::from_secs(80),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        (run, answered.try_iter().collect::<Vec<_>>())
+    };
+    let (run, answered) = said(false);
+    run.assert_clean();
+    assert!(
+        matches!(
+            answered.as_slice(),
+            [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
+        ),
+        "off: {answered:?}: {}",
+        run.summary()
+    );
+    assert!(run.events("skill_say_held").is_empty());
+    assert!(run.events("skill_say_held_ended").is_empty());
+    let (run, answered) = said(true);
+    run.assert_clean();
+    assert_eq!(
+        answered,
+        [Answer::Done(Outcome::Unsaid(SOMEONE_TALKING.into()))],
+        "{}",
+        run.summary()
+    );
+    assert!(
+        run.events("skill_says").is_empty(),
+        "never begun: {}",
+        run.summary()
+    );
+    let held = run.events("skill_say_held");
+    assert_eq!(held.len(), 1, "{}", run.summary());
+    let ended = run.events("skill_say_held_ended");
+    assert_eq!(ended.len(), 1, "one end: {}", run.summary());
+    assert_eq!(ended[0]["skill"], "sip-of-water");
+    assert_eq!(ended[0]["held_since_us"], held[0]["at_us"]);
+    assert_eq!(ended[0]["begun"], false);
+    assert_eq!(ended[0]["why"], SOMEONE_TALKING);
+    // Held near 7.4 s, let go as the line at 40 s is first heard.
+    let after = ended[0]["at_us"].as_u64().unwrap() - held[0]["at_us"].as_u64().unwrap();
+    assert!(
+        (32_000_000..34_000_000).contains(&after),
+        "let go {after} µs after it was held: {}",
+        run.summary()
+    );
+}
+
 /// #8773 (`LAMP_SKILL_SAY_WAITS`), through the loop, on the second route
 /// alone: a skill's priority-5 say waiting from the start. With the switch
 /// off it is begun as today, 15 s after the lamp's answer to the person's

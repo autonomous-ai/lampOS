@@ -6323,9 +6323,24 @@ cuộc trò chuyện dài khi đó bị lần chạy tính là chưa nói, trong
 vốn không dừng khi kết nối bị đóng, vẫn nói nó. Không kỹ năng nào đi kèm sản
 phẩm có `expires` quá 180 s, nên khi tắt công tắc không gì thay đổi với
 chúng. Nhật ký ghi `the skill NAME's say waits out a talk` một lần khi nó bị
-giữ lần đầu, và một lần nữa khi nó được bắt đầu hay hết hạn (bản ghi
-`skill_say_held` và `skill_say_held_ended`, bản sau có lúc cuộc trò chuyện
-kết thúc, `talk_ended_us`). Tắt công tắc thì đúng như trước. Kiểm thử:
+giữ lần đầu, và một lần nữa khi nó rời hàng chờ (bản ghi `skill_say_held` và
+`skill_say_held_ended`, bản sau có `begun`, `why` và lúc cuộc trò chuyện kết
+thúc, `talk_ended_us`): được bắt đầu (`begun` true, `why` null), hết hạn
+(`begun` false, `why` null), hoặc bị bỏ đi mà chưa từng được bắt đầu
+(`say::HeldEnd::Dropped`, P3 của Reviewer-lead trên #9078: `begun` false,
+`why` là lý do mà người hỏi nhận được). Lý do đó là `stopped by its asker`
+khi người hỏi hủy nó, `its asker went away` khi kết nối của người hỏi đóng
+(hiện chỉ kết nối của một lượt bắt đầu (turn start) được theo dõi việc này,
+và không cuộc trò chuyện nào giữ một lượt bắt đầu), `someone started talking`
+hoặc `the person turned away` với một ghi chú có thể kết thúc mà không nói,
+`held: the lamp is not taking lines nobody asked for just now` của care hold
+(`say::CARE_HELD`, `LAMP_CARE_LINE`), hoặc, khi nó được lấy ra, guard của nó
+đã mất (`unplug_authority_lost`, `owner_not_alone`; lamp-skills hỏi câu báo
+sẵn sàng rút điện ở độ ưu tiên 8 và câu trả lời của agent là điều người đã
+hỏi, nên hiện không câu nào bị cuộc trò chuyện giữ có guard). Một câu chưa
+từng bị giữ thì không bao giờ được ghi. Một câu vẫn đang chờ khi một lần chạy
+kết thúc (tắt tiếng, ngủ) đi cùng lần chạy đó, bị trả lời `dropped`, và không
+có dòng nào như vậy. Tắt công tắc thì đúng như trước. Kiểm thử:
 `say::tests::a_skills_say_is_not_begun_until_a_minute_after_the_talk_ends`,
 `say::tests::a_skills_worded_say_holds_no_say_after_it` và các kiểm thử bên
 cạnh; cho thời hạn của câu bị giữ,
@@ -6335,10 +6350,18 @@ cạnh; cho thời hạn của câu bị giữ,
 `a_held_say_expires_an_hour_after_it_was_asked_however_long_the_talk` và
 `a_say_no_talk_holds_expires_at_its_own_expiry_as_before`, và phía
 lamp-skills `a_say_waits_for_the_voice_to_begin_it_past_the_gap_between_lines`;
-và qua vòng lặp của giọng nói
+cho câu bị giữ rồi bị bỏ đi mà chưa từng được bắt đầu,
+`say::tests::a_held_say_cancelled_by_its_asker_is_journaled_dropped_once`,
+`a_held_say_whose_asker_went_is_journaled_dropped_once`,
+`a_held_note_ended_unsaid_is_journaled_dropped_once`,
+`a_held_line_the_care_hold_refuses_is_journaled_dropped_once`,
+`a_held_say_refused_for_its_lost_guard_is_journaled_dropped_once` và
+`a_say_never_held_is_journaled_no_end_on_those_paths`; và qua vòng lặp của
+giọng nói
 `a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop`,
-`the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop` và
-`stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop`.
+`the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop`,
+`stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_through_the_loop`
+và `a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop`.
 Chi tiết ở [skills.md](../skills.md), "A say's priority, the voice's turns,
 and sleep".
 
