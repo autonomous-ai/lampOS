@@ -425,11 +425,12 @@ impl<M: Mixer> Volume<M> {
         // limit's, not the person's, so it is asked as the ceiling: nothing
         // is kept and what the limit lowered is still given back at the
         // release, even when the control read the ceiling back a point under
-        // (Reviewer-three's rounded unmute on #9055). A level the person
-        // chose under the limit cleared `lowered`, so it is set back as
-        // their own.
+        // (Reviewer-three's rounded unmute on #9055). Never louder than the
+        // person's own level, when a limit eased while muted (their 20:49).
+        // A level the person chose under the limit cleared `lowered`, so it
+        // is set back as their own.
         let asked = match self.lowered {
-            Some((_, to)) if self.limit.is_some() && back == to => ceiling,
+            Some((from, to)) if self.limit.is_some() && back == to => ceiling.min(from),
             _ => back,
         };
         let outcome = self.change(0, asked, back, |now| {
@@ -751,6 +752,25 @@ pub(crate) mod tests {
         said(volume.unmute());
         volume.set_limit(None).unwrap();
         assert_eq!(volume.level().unwrap().raw, chosen);
+        // 6. A tighter cap ending while muted, another still on: the unmute
+        //    is never louder than the person's 30.
+        let mut volume = at(30, 100);
+        volume.set_limit(Some(35)).unwrap();
+        volume.set_limit(Some(20)).unwrap();
+        said(volume.mute());
+        volume.set_limit(Some(35)).unwrap();
+        said(volume.unmute());
+        assert_eq!(volume.level().unwrap().raw, 30);
+        volume.set_limit(None).unwrap();
+        assert_eq!(volume.level().unwrap().raw, 30);
+        // 7. A cap eased past the person's level while muted, read a point
+        //    under before: the unmute gives back their 60, not the new cap.
+        let mut volume = Volume::new(ReadsUnder { level: 60, at: 35 }, 100);
+        volume.set_limit(Some(35)).unwrap();
+        said(volume.mute());
+        volume.set_limit(Some(80)).unwrap();
+        said(volume.unmute());
+        assert_eq!(volume.level().unwrap().raw, 60);
     }
 
     /// Reads one level back a point under, every other write exact.
