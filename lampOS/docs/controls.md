@@ -1666,7 +1666,7 @@ lock from its look for an input in flight through its save
 (`HandControls::release_if_still_quiet`). A press that comes meanwhile waits,
 and says it waited: the release then puts the guard back, so the next start
 is muted whatever the press was, and the press is queued after the save. The
-next start also takes it as above: a button's mute by its watermark, a
+next start also takes it as above: a button's sleep by its watermark, a
 head's sleep by the late window.
 
 **What counts as a press** (Fourth and the reviewer on #1632), at the look and
@@ -1680,7 +1680,7 @@ the owner, so its number is forgotten and the next state from its topic
 counts as a press (the reviewer on #1632). A state the receiver refuses
 (stale, or on another clock) never reaches the latch either, but its number
 stays seen, so a routine copy queued after it does not count at the look.
-That fails safe the same way: the next start takes a button's mute back by
+That fails safe the same way: the next start takes a button's sleep back by
 its watermark (the reviewer on #1637). Controls and the head pads each republish
 their state every 100 ms with nothing new, so counting every queued input
 would have kept the guard on any teardown longer than a republish, and
@@ -1775,7 +1775,7 @@ voice has a mute record (`--controls-mute`): without one it is refused, "the
 lamp has no software mute to hold". Each poll of the hand controls takes the
 held mutes after its head events: while any holds, the observation is
 `muted` (and `mute_changed` as it starts or lifts), so a conversation going
-on ends as for the button's mute (`SoftwareMute`, reason `software_muted`),
+on ends as for a sleep (`SoftwareMute`, reason `software_muted`),
 a cycle doesn't start, and the quiescent wait stays closed, with the muted
 wait's ring and its refusals ("the lamp is muted", a computer's turn start
 too), as for the person's mute. The record on disk is never written for it:
@@ -1873,8 +1873,14 @@ A restart of the same boot keeps it, and a record this build could not trust
 keeps reading as muted. Only when the cut ended a sleep, never on an ordinary
 boot (nor for an older build's mute, which ends unsaid), the first
 conversation says one kept line, once: `lamp_msgs::BACK_LINE`, "I'm back and
-listening." (`tts_cache::WARM`, `TtsCache::back_line`, played where a wake's
-"hm?" is, `HandControls::take_back_line`); not kept yet, nothing. The privacy
+listening." (`tts_cache::WARM`, `TtsCache::back_line`, played through the
+wake's cue path, `SpeechOrigin::WakeHum`, with its face on the ring, with or
+without the head's hum, `HandControls::take_back_line`); not kept yet,
+nothing. A replug with the privacy switch read closed (on Controls' state or
+in the muted wait) did not open listening, so the line is dropped then and
+never said later at the switch's opening; the journal says "the privacy
+switch is closed: the replug's "I'm back and listening." is not said" (test:
+`a_replug_with_the_switch_closed_never_says_it_is_back`). The privacy
 switch is read from its line at every start, so its closed state is kept
 across a replug. Journal: "a sleep of an earlier boot (a power cut) ends with
 it: listening, and the lamp says it is back". **Use the privacy switch to keep
