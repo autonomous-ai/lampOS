@@ -19,7 +19,11 @@
 //!   ([`crate::coordinator`]'s `commit_written_turn`), through the gates a
 //!   reminder has: the keeper's pause, nobody being heard and nothing owed
 //!   or under way, the speaker free; and a quiet since the last turn of
-//!   [`QUIET_US`], or [`URGENT_QUIET_US`] from [`URGENT_FROM`] up.
+//!   [`QUIET_US`], or [`URGENT_QUIET_US`] from [`URGENT_FROM`] up. With
+//!   [`WAITS_ENVIRONMENT`] (#8773), a say under [`URGENT_FROM`] nobody
+//!   asked for also waits [`HOLD_AFTER_LINE_US`] after the last line of a
+//!   conversation with the lamp ([`Talk`], [`Says::hold_for_talk`]), told
+//!   nothing meanwhile.
 //! - **Spoken** only on the proof a reminder's acknowledgement takes: the
 //!   turn completed with the model's audio played whole. Anything else once
 //!   begun is `dropped`, never tried again here: the asker decides.
@@ -322,15 +326,43 @@ impl Talk {
     /// `line_ended_us` (none known, a turn with no line of the person's),
     /// and the minute runs from its end; the reply window opens from the
     /// answer's end.
-    pub fn answered(&mut self, _line_ended_us: Option<u64>, _answer_ended_us: u64) {}
+    pub fn answered(&mut self, line_ended_us: Option<u64>, answer_ended_us: u64) {
+        if let Some(ended) = line_ended_us {
+            self.last_line_ended(ended);
+        }
+        self.keep_open(answer_ended_us);
+    }
 
     /// A line was said, begun at `began_us` and ended at `ended_us`: begun
     /// while the reply window is open, it is a line of the conversation, the
     /// minute runs from its end and the window stays open [`TALK_OPEN_US`]
     /// from it. Begun with none open, it is the room's and nothing here,
     /// unless the lamp answers it ([`Self::answered`]).
-    pub fn line(&mut self, _began_us: u64, _ended_us: u64) {
-        let _ = (self.last_line_us, self.told_through_us);
+    pub fn line(&mut self, began_us: u64, ended_us: u64) {
+        if ended_us <= self.told_through_us {
+            return;
+        }
+        self.told_through_us = ended_us;
+        if self.open(began_us) {
+            self.last_line_ended(ended_us);
+            self.keep_open(ended_us);
+        }
+    }
+
+    /// A line of the conversation ended at `ended_us`: an earlier one never
+    /// takes the place of a later one.
+    fn last_line_ended(&mut self, ended_us: u64) {
+        self.last_line_us = Some(
+            self.last_line_us
+                .map_or(ended_us, |last| last.max(ended_us)),
+        );
+    }
+
+    /// The reply window stays open [`TALK_OPEN_US`] from `from_us`, or as
+    /// long as it already was.
+    fn keep_open(&mut self, from_us: u64) {
+        let until = from_us.saturating_add(TALK_OPEN_US);
+        self.open_until_us = Some(self.open_until_us.map_or(until, |open| open.max(until)));
     }
 
     /// Whether the reply window is open at `now_us`.
@@ -341,7 +373,8 @@ impl Talk {
     /// Until when it holds a say that waits it out: [`HOLD_AFTER_LINE_US`]
     /// after its last line's end, if it has had one.
     pub fn held_until_us(&self) -> Option<u64> {
-        None
+        self.last_line_us
+            .map(|ended| ended.saturating_add(HOLD_AFTER_LINE_US))
     }
 
     /// Whether it still holds, at `now_us`, a say that waits it out
@@ -350,6 +383,19 @@ impl Talk {
         self.held_until_us().is_some_and(|until| now_us < until)
     }
 }
+
+/// What a conversation holds of the says waiting ([`Says::hold_for_talk`],
+/// #8773), and what the journal is still to be told of it.
+#[derive(Debug, Default)]
+struct Held {
+    /// Whether a conversation holds what waits it out, as last told.
+    now: bool,
+    /// The skills held since the journal was last told ([`Says::newly_held`]).
+    named: Vec<String>,
+    /// The held says that ended since then ([`Says::held_ended`]).
+    ended: Vec<HeldEnd>,
+}
+
 /// How long a client has to send its whole line, from when it was taken:
 /// one deadline for the line, not for each read, so that a client sending
 /// a little at a time cannot keep a place among [`MOST_WAITING`] (the
@@ -1766,6 +1812,9 @@ struct Waiting {
     cancel: Cancel,
     /// When its line was read: what [`Says::end_unsaid`] counts from.
     asked_at_us: u64,
+    /// When a conversation first held it ([`Says::hold_for_talk`]), if one
+    /// did: named once for the journal then, and again as it ends.
+    held_since_us: Option<u64>,
 }
 
 impl Waiting {
@@ -2053,6 +2102,9 @@ pub struct Says {
     order: u64,
     /// When the last skill's sound was played.
     last_sound_us: Option<u64>,
+    /// What a conversation with the lamp holds (`LAMP_SKILL_SAY_WAITS`,
+    /// #8773): nothing unless the coordinator says so.
+    held: Held,
 
     /// Kept so that the socket goes with the voice.
     _socket: Option<Bound>,
@@ -2086,6 +2138,7 @@ impl Drop for Says {
             waiting: Vec::new(),
             order: self.order,
             last_sound_us: self.last_sound_us,
+            held: Held::default(),
             _socket: self._socket.take(),
             parks: true,
         };
@@ -2276,6 +2329,7 @@ impl Says {
             waiting: Vec::new(),
             order: 0,
             last_sound_us: None,
+            held: Held::default(),
             _socket: Some(bound),
             parks: false,
         })
@@ -2542,6 +2596,7 @@ impl Says {
                 waiting: Vec::new(),
                 order: 0,
                 last_sound_us: None,
+                held: Held::default(),
                 _socket: None,
                 parks: false,
             },
@@ -2577,6 +2632,7 @@ impl Says {
                 expires_at_us,
                 order: self.order,
                 asked_at_us: asked.read_at_us,
+                held_since_us: None,
             });
         }
         self.expire(now_us);
@@ -2589,6 +2645,7 @@ impl Says {
     /// window. A turn already begun is out of the queue and not affected:
     /// its computer's `turn.end` and the person still end it.
     fn expire(&mut self, now_us: u64) {
+        let ended = &mut self.held.ended;
         self.waiting.retain(|waiting| {
             // Cancelled by its asker while it waited: out of the queue, and
             // `dropped` with why, as a cut turn is.
@@ -2600,6 +2657,14 @@ impl Says {
             }
             if now_us >= waiting.expires_at_us {
                 let _ = waiting.answer.send(Answer::Done(Outcome::Expired));
+                // Held for a conversation, it expired waiting: the journal
+                // says so (#8773), and its asker is told as for any say.
+                if let Some(held_since_us) = waiting.held_since_us {
+                    ended.push(HeldEnd::Expired {
+                        skill: waiting.request.skill.clone(),
+                        held_since_us,
+                    });
+                }
                 return false;
             }
             if waiting.asker_gone() {
@@ -2627,9 +2692,34 @@ impl Says {
     }
 
     /// The next say of its own: a `from` ask waits for its source, and a
-    /// sound is taken by [`Self::take_sound`].
+    /// sound is taken by [`Self::take_sound`]. One a conversation holds
+    /// waits ([`Self::held_back`]).
     fn next_index(&self) -> Option<usize> {
-        self.next_of(taken_as_a_turn)
+        self.next_of(|request| taken_as_a_turn(request) && !self.held_back(request))
+    }
+
+    /// The next exact line to play, past one a conversation holds.
+    fn next_exact(&self) -> Option<usize> {
+        self.next_of(|request| {
+            matches!(request.words, Words::ExactSound { .. }) && !self.held_back(request)
+        })
+    }
+
+    /// Whether a conversation holds `request` now ([`Self::hold_for_talk`]):
+    /// never without the switch, which never tells it one does.
+    fn held_back(&self, request: &Request) -> bool {
+        self.held.now && waits_out_talk(request, Instant::now())
+    }
+
+    /// `waiting`, taken to be begun: if a conversation held it, the journal
+    /// is told it is begun at last.
+    fn begun_after_hold(&mut self, waiting: &Waiting) {
+        if let Some(held_since_us) = waiting.held_since_us {
+            self.held.ended.push(HeldEnd::Begun {
+                skill: waiting.request.skill.clone(),
+                held_since_us,
+            });
+        }
     }
 
     /// Whether the say waiting first is one a person asked for
@@ -2890,18 +2980,19 @@ impl Says {
         Admitted::Opened { by, ticket, feed }
     }
 
-    /// Whether an exact line waits to be said, without taking it.
+    /// Whether an exact line waits to be said, without taking it: one a
+    /// conversation holds does not.
     pub fn exact_waiting(&mut self, now_us: u64) -> bool {
         self.expire(now_us);
-        self.next_of(|request| matches!(request.words, Words::ExactSound { .. }))
-            .is_some()
+        self.next_exact().is_some()
     }
 
     /// The exact line to say next, taken.
     pub fn take_exact(&mut self, now_us: u64) -> Option<(Vec<i16>, Ticket)> {
         self.expire(now_us);
-        let index = self.next_of(|request| matches!(request.words, Words::ExactSound { .. }))?;
+        let index = self.next_exact()?;
         let waiting = self.waiting.remove(index);
+        self.begun_after_hold(&waiting);
         let unasked = !asked_for(&waiting.request, std::time::Instant::now());
         let Words::ExactSound {
             samples,
@@ -2939,18 +3030,30 @@ impl Says {
     /// expiry ([`Outcome::Expired`], as any say not begun in time);
     /// everything else is taken past it, in its usual order. Never told
     /// `true` without the switch.
-    pub fn hold_for_talk(&mut self, _holds: bool, _now_us: u64) {}
+    pub fn hold_for_talk(&mut self, holds: bool, now_us: u64) {
+        self.held.now = holds;
+        if !holds {
+            return;
+        }
+        let now = Instant::now();
+        for waiting in &mut self.waiting {
+            if waiting.held_since_us.is_none() && waits_out_talk(&waiting.request, now) {
+                waiting.held_since_us = Some(now_us);
+                self.held.named.push(waiting.request.skill.clone());
+            }
+        }
+    }
 
     /// The skills whose say a conversation began to hold since this was
     /// last asked, for the journal: each held say is named once.
     pub fn newly_held(&mut self) -> Vec<String> {
-        Vec::new()
+        std::mem::take(&mut self.held.named)
     }
 
     /// What became of the says a conversation held, since this was last
     /// asked, for the journal: begun at last, or expired while waiting.
     pub fn held_ended(&mut self) -> Vec<HeldEnd> {
-        Vec::new()
+        std::mem::take(&mut self.held.ended)
     }
 
     /// The quiet the next say needs since the last turn, if one waits.
@@ -2973,19 +3076,17 @@ impl Says {
     /// within [`crate::made_run::ANSWERS_WITHIN`] (#7363: "Fig facts is
     /// running now.", then its failure held for the conversation and lost).
     pub fn exact_answers(&self) -> bool {
-        self.next_of(|request| matches!(request.words, Words::ExactSound { .. }))
-            .is_some_and(|index| {
-                let request = &self.waiting[index].request;
-                request.skill == "prepare-unplug"
-                    || (request.answers
-                        && crate::made_run::answers_now(&request.skill, Instant::now()))
-            })
+        self.next_exact().is_some_and(|index| {
+            let request = &self.waiting[index].request;
+            request.skill == "prepare-unplug"
+                || (request.answers && crate::made_run::answers_now(&request.skill, Instant::now()))
+        })
     }
 
     /// The quiet the next exact line needs since the last turn: none
     /// unless it was asked `quiet` (#5999, a skill's step).
     pub fn exact_quiet_us(&self) -> Option<u64> {
-        let index = self.next_of(|request| matches!(request.words, Words::ExactSound { .. }))?;
+        let index = self.next_exact()?;
         let request = &self.waiting[index].request;
         request.quiet.then(|| quiet_for(request.priority))
     }
@@ -3051,17 +3152,20 @@ impl Says {
     fn take_of(&mut self, now_us: u64, taking: Taking) -> Option<(String, u8, Ticket, bool)> {
         self.expire(now_us);
         let waiting = loop {
+            // What a conversation holds waits whatever is taken (#8773).
             let next = match taking {
                 Taking::Refused => self.next_of(|request| match &request.words {
-                    Words::Text(text) => crate::onboarding::said_as_is(text).is_some(),
+                    Words::Text(text) => {
+                        crate::onboarding::said_as_is(text).is_some() && !self.held_back(request)
+                    }
                     _ => false,
                 }),
                 // Only what `take` itself takes, never a kind left to its
                 // own taker (the first builder's P1 on #7738: taken here, it
                 // had no turn and was lost unanswered).
-                Taking::NearDayEnd => {
-                    self.next_of(|request| taken_as_a_turn(request) && !unasked_worded(request))
-                }
+                Taking::NearDayEnd => self.next_of(|request| {
+                    taken_as_a_turn(request) && !unasked_worded(request) && !self.held_back(request)
+                }),
                 Taking::Asked => self.next_asked(std::time::Instant::now()),
                 Taking::All => self.next_index(),
             };
@@ -3089,9 +3193,10 @@ impl Says {
                 crate::onboarding::said_as_is(text)
             }
             words => words.turn(),
-        };
+        }?;
+        self.begun_after_hold(&waiting);
         Some((
-            turn?,
+            turn,
             waiting.request.priority,
             Ticket {
                 skill: waiting.request.skill,
