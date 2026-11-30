@@ -463,7 +463,8 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // The seen reactions (#6543): a line at a drink, eating, tiredness or
     // celebrating that lamp-seen saw, product skills by the owner's call
     // (c6957458843). Silent without the owner's yes: they read only
-    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on`, and hear it
+    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on` (off in the
+    // product units since 30 Nov, the owner and the boss, so they are quiet), and hear it
     // under the owner's desk-noticing yes, which covers them (the owner's
     // call, 23 Nov on #7668; `lamp_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
     // `[stop]`), is reached through `use_skill`.
