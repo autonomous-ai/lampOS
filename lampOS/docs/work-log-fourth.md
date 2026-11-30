@@ -1,3 +1,13 @@
+## 2026-12-01 00:26 ICT — Contract CI green; attention gates and Stop reread continue
+
+Ready for lamp-voice: no
+
+Draft #9135 head `1cd40630cd235964a540a65e3ea7f1529db8748d` now has green Linux Clippy #12631 and ARM64 #17029. All local JavaScript checks and the final contract pin remain as recorded below. The browser access host is unavailable on a fresh attempt, so browser paint/layout/console and Backend acceptance remain open; no activation claim.
+
+The #9157 workspace gate is actively compiling its full test suite on the SSD with two jobs. Its first full strict Clippy pass is retained; no test/build/cost success is inferred from quiet logs. The final diff review checked camera-opening grant retirement, same-track full-bar known evidence, unknown states, capture-bound expiry and no payload refresh from heartbeat. Documentation links pass: 202 documents, 2,319 local links, zero broken. The 10:00 lamp-dbda ROW remains First's, with no retained person recordings.
+
+Builder #2 requested a reread of #9046 at `9fef3836fe0a48db92e7c079eea5abad4af7d739`. The physical-Stop fix and blocked-child/socket regression are being read while the attention gate runs. Fourth's earlier HOLD is not lifted until that review is complete. No lamp, product default, or other builder's files changed. Prior log bytes are preserved.
+
 ## 2026-12-01 00:05 ICT — Diagnostic contract pinned; two privacy reads returned
 
 Ready for lamp-voice: no (attention validation and artifact pending; contract/browser and activation gates remain)
