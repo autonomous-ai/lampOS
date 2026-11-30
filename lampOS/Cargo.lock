@@ -3195,6 +3195,16 @@ name = "lamp-voice-processes"
 version = "0.1.0"
 
 [[package]]
+name = "lamp-world"
+version = "0.1.0"
+dependencies = [
+ "lamp-bus",
+ "lamp-local-time",
+ "lamp-msgs",
+ "serde_json",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
