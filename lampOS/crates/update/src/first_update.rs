@@ -233,12 +233,15 @@ impl First {
                 let argv = removal_argv(&self.file);
                 let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
                 match (self.systemd_run)(&argv) {
-                    Ok(()) if fs::symlink_metadata(&self.file)
-                        .is_err_and(|gone| gone.kind() == std::io::ErrorKind::NotFound) =>
+                    Ok(())
+                        if fs::symlink_metadata(&self.file)
+                            .is_err_and(|gone| gone.kind() == std::io::ErrorKind::NotFound) =>
                     {
                         Ok(())
                     }
-                    Ok(()) => Err(format!("{error}; nor by a unit of its own: it is still there")),
+                    Ok(()) => Err(format!(
+                        "{error}; nor by a unit of its own: it is still there"
+                    )),
                     Err(why) => Err(format!("{error}; nor by a unit of its own: {why}")),
                 }
             }
@@ -572,9 +575,10 @@ mod tests {
             "{:?}",
             said.borrow()
         );
-        assert!(said.borrow()[1].ends_with(
-            "nor by a unit of its own: Failed to start transient service unit"
-        ));
+        assert!(
+            said.borrow()[1]
+                .ends_with("nor by a unit of its own: Failed to start transient service unit")
+        );
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
