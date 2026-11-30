@@ -421,7 +421,17 @@ impl<M: Mixer> Volume<M> {
         // Where it was, or the middle when that is not known: this process
         // may have started after the mute.
         let back = self.before_mute.unwrap_or(ceiling / 2).clamp(1, ceiling);
-        let outcome = self.change(0, back, back, |now| {
+        // Muted at the level the limit lowered to: that level was the
+        // limit's, not the person's, so it is asked as the ceiling and what
+        // the limit lowered is still given back at the release, even when
+        // the control read the ceiling back a point under (Reviewer-three's
+        // rounded unmute on #9055). A level the person chose under the limit
+        // cleared `lowered`, so it is set back as their own.
+        let (back, want) = match self.lowered {
+            Some((from, to)) if self.limit.is_some() && back == to => (ceiling, from),
+            _ => (back, back),
+        };
+        let outcome = self.change(0, back, want, |now| {
             format!("My speaker is back, at {now} out of {ceiling}.")
         });
         if matches!(outcome, Outcome::Done(_)) {
@@ -717,6 +727,44 @@ pub(crate) mod tests {
         assert_eq!(told.0.lock().unwrap().last(), Some(&100));
         volume.set_limit(None).unwrap();
         assert!(volume.level().unwrap().raw >= 99);
+        // 4. Muted at the cap's own level, read back a point under, and
+        //    unmuted under the cap: the lift still gives back the person's
+        //    60, and 34 is never kept as theirs.
+        let told = Told::default();
+        let mut volume =
+            Volume::new(ReadsUnder { level: 60, at: 35 }, 100).keeping(Box::new(told.clone()));
+        volume.set_limit(Some(35)).unwrap();
+        said(volume.mute());
+        said(volume.unmute());
+        assert_eq!(volume.level().unwrap().raw, 34);
+        volume.set_limit(None).unwrap();
+        assert_eq!(volume.level().unwrap().raw, 60);
+        assert!(!told.0.lock().unwrap().contains(&34));
+        // 5. A level the person chose under the cap stands through a mute,
+        //    an unmute and the lift.
+        let mut volume = Volume::new(ReadsUnder { level: 60, at: 35 }, 100);
+        volume.set_limit(Some(35)).unwrap();
+        let chosen = volume.to_share(60).unwrap().raw;
+        assert!(chosen < 34, "{chosen}");
+        said(volume.mute());
+        said(volume.unmute());
+        volume.set_limit(None).unwrap();
+        assert_eq!(volume.level().unwrap().raw, chosen);
+    }
+
+    /// Reads one level back a point under, every other write exact.
+    struct ReadsUnder {
+        level: u8,
+        at: u8,
+    }
+    impl Mixer for ReadsUnder {
+        fn get(&mut self) -> io::Result<u8> {
+            Ok(self.level)
+        }
+        fn set(&mut self, level: u8) -> io::Result<()> {
+            self.level = if level == self.at { level - 1 } else { level };
+            Ok(())
+        }
     }
 
     /// Rounds each write a point the way it is told, as a real control may.
