@@ -138,6 +138,38 @@ Queue, #3126). Only what differs for hardware is written here.
    every affected lamp listed. The builder and its person repair, then run
    the failed checks and the final checks again.
 
+### The factory kit's record and the Device Tests API
+
+The bench factory kit (`robots/lamp/hardware/test/tools/`, run from the Mac
+with `factory-lamp.sh`) keeps each lamp's record in
+`/var/lib/lamp-test/factory.env`, one `KEY=value` per line, which the reset
+keeps. Besides each step's result it records:
+
+- `MAC_WLAN0`, `MAC_END0`: the lamp's Wi-Fi and Ethernet MAC addresses, so a
+  lamp can be traced by its MAC as well as its name.
+- `SERVO_MAX_ACCEL`, `SERVO_FIRMWARE`: each servo's register 85 (maximum
+  acceleration: new servos come with 50 or 254 by batch) and its firmware and
+  servo version (`servo-calibrate.py check`).
+- `SERVO_STRESS*`: step 4h, the arm stress test (`servo-stress.py`).
+
+At the end of every `unset` and `selftest` run, pass or fail (and before a
+reset, while the lamp is still online), `device-tests.sh` sends the whole
+record to the Device Tests API (`POST
+https://campaign-api.autonomous.ai/api/v1/device-tests`, runs kept 90 days):
+`device_type` 13 (Lamp), `mac` the lamp's name (`lamp-1a2b`), `build`,
+`overall` (`pass` or `fail`), `note` (`factory unset` or `factory
+selftest`), and the record as `payload`. The record's `DEVICE_TESTS_SENT`
+line keeps the run's id, or why nothing was sent. An unset lamp on its own
+hotspot has no internet and sends nothing; its selftest run later sends the
+whole record, the unset steps included. Runs are read back with `GET
+/api/v1/device-tests?device_type=13&mac=lamp-1a2b` and the same key.
+
+The API key is never committed and never kept on a lamp. Each operator puts
+it in `~/.factory-lamp/device-tests.key` on their own Mac (mode 0600); the kit
+copies it to the lamp's `/run/lamp-test/device-tests.key`, which is gone at
+the next boot and at the reset. Without the key file the run still passes or
+fails as before and records `DEVICE_TESTS_SENT=no`.
+
 Audio checks on two lamps at once are scheduled or isolated, so a lamp
 never hears another lamp's tone.
 
