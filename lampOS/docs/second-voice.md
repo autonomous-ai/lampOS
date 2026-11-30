@@ -6395,8 +6395,10 @@ after a take-over, but now for every turn:
       the call spends it, taken or not; a sound with no words does not. A
       hearing whose event comes late is placed against the line it belongs
       to, among the last 8 judged, so it never revives a call a judged line
-      used or ruled out. A stop or a privacy change clears all of it, as it
-      ends the call's own carry (Reviewer-four's P2s on #9166).
+      used or ruled out. One begun by the end of a line let go from those 8
+      is no call: lost history is no proof it had no line (Reviewer-three
+      on #9166). A stop or a privacy change clears all of it, as it ends the
+      call's own carry (Reviewer-four's P2s on #9166).
       - Why: in the experience eval on lamp-dbda (build 16977, 30 Nov
         23:04–23:40), "Hey Lamp", a pause of about 2 s and a question was
         answered 7 times in 10. In 2 of the 3 misses lamp-name heard the call
@@ -6417,8 +6419,9 @@ after a take-over, but now for every turn:
       - Tests: `simple_call_a_call_heard_with_no_line_of_its_own_takes_the_question_after_its_pause`
         (the eval's timing, on against off),
         `simple_call_a_heard_call_carries_to_the_first_line_with_words_within_fifteen_seconds`,
-        `simple_call_a_stop_or_a_privacy_change_ends_a_heard_calls_carry` and
-        `simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used`.
+        `simple_call_a_stop_or_a_privacy_change_ends_a_heard_calls_carry`,
+        `simple_call_a_late_hearing_never_makes_a_call_of_what_a_judged_line_used`
+        and `simple_call_a_line_let_go_from_memory_never_revives_its_hearing`.
     - **In a held line's place**: words cut short are answered in the place
       of a held line that cut them (#1712) only when the one rule let out
       the line that said them (`Shared::words_let_out`, by `said_by`). A
