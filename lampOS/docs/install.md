@@ -2341,6 +2341,30 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      one instead. A link at the folder is removed, never followed. A
      checkout at the pinned commit left by a try that was cut off is kept:
      the installer repairs it in place.
+   - **Hermes's gateway around the swap** (`hermes_install/cutover.rs`,
+     #9007's class; OpenClaw's #9008 cutover is the model): the gateway
+     (`lamp-hermes-gateway.service`) runs Hermes from
+     `/var/lib/lampos-hermes`, so only when that folder is about to be
+     moved aside or removed (a pin bump, another owner, or a link there;
+     never Hermes already at the pin) its `ActiveState` is read with
+     `systemctl show`. A running one (`active`, `activating`, `reloading`
+     or `deactivating`) is stopped before the swap, journaled "stopped for
+     the swap"; a state not read is `serve`, with nothing moved. Once the
+     install is over, succeeded or failed, a gateway stopped for it is
+     started again (journaled "started after the swap"), under the agent
+     gateway start lock, only while it is still enabled and OpenClaw's
+     gateway is down; otherwise it is journaled "left stopped" and the
+     keeper starts it at its next look if Hermes is still the lamp's
+     agent. A gateway that was not running is never started here: the
+     keeper (`gateway_on`, by `gateway_wanted` in `lamp-update.service`)
+     is the only one that starts an idle Hermes's gateway, so the one-shot
+     reads no selection. When the install that stopped the gateway fails
+     after the Hermes that ran was moved to `/var/lib/lampos-hermes.old`,
+     that Hermes is put back in `/var/lib/lampos-hermes` (what the failed
+     install left there removed first) and its entry points are kept, so
+     the gateway starts on it again; one removed instead of moved (an
+     older one already aside) can't be put back, and the gateway is left
+     stopped.
    - **Then, in this order:** the namespace script, then the wrapper (so
      `lampos` never finds a wrapper before what it runs); any not written,
      or no `/usr/local/lib/lampos` folder, is `entry`. Then the old Hermes
@@ -2454,7 +2478,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `not_started`, `privacy_lost` and `interrupted` at the next round
      whose window is open (`RETRY_IN_NEXT_WINDOW`), that is the next
      round reached outside the setup walk. Every retry waits for its
-     window. A failed install takes out the
+     window. A failed install (except one that put back the Hermes its
+     gateway ran, above) takes out the
      wrapper and the namespace script, but keeps its partial
      `/var/lib/lampos-hermes` (up to about 2.4 GB) until that retry 24 h
      later, which continues it when its checkout is at the pin or not made

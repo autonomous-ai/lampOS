@@ -19,6 +19,8 @@ pub(super) struct Cut {
     stopped: bool,
     /// [`set_aside`] was called: [`PLACE`] may not be the Hermes that ran.
     pub(super) swapping: bool,
+    /// [`set_aside`] moved [`PLACE`] whole to [`ASIDE`].
+    pub(super) moved: bool,
 }
 
 impl Cut {
@@ -42,12 +44,13 @@ impl Cut {
         Ok(())
     }
 
-    /// Once the install is over: after a failure that moved the Hermes that
-    /// ran aside, it is put back in [`PLACE`]; then a gateway stopped for
-    /// the swap is started again when a Hermes is there to run (the new
-    /// one, the one put back, or the one never touched), else said left
-    /// stopped. Whether the old Hermes was put back is returned: its entry
-    /// points stay with it.
+    /// Once the install is over: after a failure that moved the Hermes the
+    /// stopped gateway ran aside, it is put back in [`PLACE`] (with no
+    /// gateway stopped, a failure keeps it aside, as before); then a
+    /// gateway stopped for the swap is started again when a Hermes is there
+    /// to run (the new one, the one put back, or the one never touched),
+    /// else said left stopped. Whether the old Hermes was put back is
+    /// returned: its entry points stay with it.
     pub(super) fn finish(
         &self,
         root: &Path,
@@ -56,7 +59,7 @@ impl Cut {
         failed: bool,
         say: &mut dyn FnMut(&str),
     ) -> bool {
-        let back = false;
+        let back = failed && self.stopped && self.moved && put_back(root, say);
         if !self.stopped {
             return back;
         }
@@ -91,6 +94,35 @@ fn running(run: &mut Runner) -> Result<bool, String> {
         state.trim(),
         "active" | "activating" | "reloading" | "deactivating"
     ))
+}
+
+/// [`ASIDE`] renamed back to [`PLACE`], what the failed install left there
+/// removed first (a link as a link).
+fn put_back(root: &Path, say: &mut dyn FnMut(&str)) -> bool {
+    let place = on(root, PLACE);
+    let aside = on(root, ASIDE);
+    if fs::symlink_metadata(&aside).is_err() {
+        return false;
+    }
+    let cleared = match fs::symlink_metadata(&place) {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(&place),
+        Ok(_) => fs::remove_file(&place),
+        Err(_) => Ok(()),
+    };
+    match cleared.and_then(|()| fs::rename(&aside, &place)) {
+        Ok(()) => {
+            say(&format!(
+                "the install failed: the Hermes moved aside to {ASIDE} put back in {PLACE}, its entry points kept"
+            ));
+            true
+        }
+        Err(error) => {
+            say(&format!(
+                "the install failed, and the Hermes moved aside to {ASIDE} not put back in {PLACE}: {error}"
+            ));
+            false
+        }
+    }
 }
 
 /// The gateway started again, as `hermes_gateway::gateway_on` starts it:
