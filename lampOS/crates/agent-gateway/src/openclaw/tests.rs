@@ -1146,3 +1146,74 @@ fn session_tokens_are_summed_from_usage_until_read() {
     s.reset().unwrap();
     assert_eq!(s.session_tokens(), 0, "a fresh conversation");
 }
+
+// ---- A reset slower than a call, and the gateway's "retry" refusals -----
+
+/// lamp-ee17, 30 Nov 16:29: OpenClaw's `sessions.reset` of a large
+/// transcript took 20.4 s. A reset answered after 12 s (past the 10 s call
+/// bound) still succeeds, and the send after it goes once, after the reply.
+#[test]
+fn a_reset_slower_than_a_call_still_succeeds_and_the_send_follows_it() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let asked: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
+    let seen = asked.clone();
+    f.on("sessions.reset", move |req| {
+        *seen.lock().unwrap() = Some(req.clone());
+        Vec::new()
+    });
+    let resetting = std::thread::spawn(move || {
+        let result = s.reset();
+        (s, result)
+    });
+    let req = f.wait_req("sessions.reset", 1, 2 * SECOND);
+    std::thread::sleep(12 * SECOND);
+    assert!(f.reqs("chat.send").is_empty(), "no send under the reset");
+    f.push([res(&req, json!({"ok": true, "key": "agent:main:lamp"}))]);
+    let (mut s, result) = resetting.join().unwrap();
+    assert_eq!(result, Ok(()), "the 12 s reset is waited for");
+    assert!(asked.lock().unwrap().is_some());
+    let run = s.send(&turn("t-reset-1", "write a packing list")).unwrap();
+    assert_eq!(f.reqs("chat.send").len(), 1, "sent once, after the reset");
+    f.push(a_whole_run(&run.0));
+    answered(s.wait(&run, 2 * SECOND).unwrap());
+}
+
+/// The gateway's two "try again" refusals while a reset runs (ee17,
+/// 30 Nov): `chat.send` held behind the reset and answered
+/// `INVALID_REQUEST SessionMutationAuthorizationChangedError ... retry`,
+/// and a second `sessions.reset` answered `UNAVAILABLE ... another
+/// lifecycle mutation in progress`. Both are a busy session, not a broken
+/// one nor a gateway down: the link stays up and its reconnect back-off is
+/// neither grown nor reset.
+#[test]
+fn the_gateways_retry_refusals_are_a_busy_session() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    f.on("chat.send", |req| {
+        vec![res_err(
+            req,
+            "INVALID_REQUEST",
+            "SessionMutationAuthorizationChangedError: session changed before chat.send; retry",
+            json!({}),
+        )]
+    });
+    f.on("sessions.reset", |req| {
+        vec![res_err(
+            req,
+            "UNAVAILABLE",
+            "sessions.reset failed: another lifecycle mutation in progress; try again",
+            json!({}),
+        )]
+    });
+    s.backoff.fails = 3;
+    let sent = s.send(&turn("t-busy-1", "write a packing list")).unwrap_err();
+    let reset = s.reset().unwrap_err();
+    for e in [&sent, &reset] {
+        assert!(format!("{e:?}").starts_with("Busy("), "{e:?}");
+    }
+    assert!(s.connected());
+    assert_eq!(f.conns(), 1, "never a reconnect");
+    assert_eq!(s.backoff.fails, 3, "the back-off neither grown nor reset");
+    assert!(s.running().is_empty(), "the refused send left no run");
+}
