@@ -1133,6 +1133,8 @@ pub const NAME_HEY_ONLY_ENVIRONMENT: &str = "LAMP_NAME_HEY_ONLY";
 /// ([`worker::Heeding::taking_simple_calls`]). The model is offered no
 /// decline.
 pub const SIMPLE_CALL_ENVIRONMENT: &str = "LAMP_SIMPLE_CALL";
+/// Opt-in caller verification for the simple-call window on the sole second route.
+pub const FOLLOW_UP_VOICEPRINT_ENVIRONMENT: &str = "LAMP_FOLLOW_UP_VOICEPRINT";
 
 /// Why a line is held with [`SIMPLE_CALL_ENVIRONMENT`] on: no call and no
 /// conversation going on.
@@ -1146,6 +1148,12 @@ pub(crate) const SIMPLE_NO_WORDS: &str = "no words heard in it (LAMP_SIMPLE_CALL
 /// Whether [`SIMPLE_CALL_ENVIRONMENT`] is on in this process.
 pub fn simple_call_on() -> bool {
     std::env::var(SIMPLE_CALL_ENVIRONMENT).is_ok_and(|value| value == "on")
+}
+
+pub(crate) fn follow_up_voiceprint_on(only_voice: bool) -> bool {
+    only_voice
+        && simple_call_on()
+        && std::env::var(FOLLOW_UP_VOICEPRINT_ENVIRONMENT).is_ok_and(|value| value == "on")
 }
 
 /// A switch's value as read from the environment, or none when
@@ -1993,6 +2001,8 @@ pub type WordsBack = Arc<dyn Fn(u64, (u64, u64), &str) + Send + Sync>;
 /// conversation going on (`worker::lamp_just_asked`): then a checked sound
 /// with a word in it is the person's answer, as on the Live route.
 pub type Asked = Arc<dyn Fn(u64) -> bool + Send + Sync>;
+/// Whether the caller check for this request and acoustic start still awaits its child.
+type CallerPrintPending = Arc<dyn Fn(u64, u64) -> bool + Send + Sync>;
 /// The lamp's eye for a look: the newest picture, as a JPEG, or why there
 /// is none (`worker::serve` reads the eyes' look file with the Live route's
 /// bounds).
@@ -2079,9 +2089,9 @@ pub enum Did {
     /// A task, a timer or a reminder asked of its parts, at this time: a
     /// question about its work later is for it (`attention::worked`).
     Worked(u64),
-    /// Its own turn (news, a reminder) began to be heard at this time: a
-    /// reply to it is for it (`attention::news_told`).
-    Spoke(u64),
+    /// The lamp's own request (news or a reminder) first played speech at
+    /// this time. A reply to it is for the lamp (`attention::news_told`).
+    Spoke { request: u64, at_us: u64 },
     /// Its words sent so far will have been played by this time, as if the
     /// audio plays as it is sent, each packet after the one before: a
     /// conversation goes on from the end of what it said, not from when its
@@ -2100,7 +2110,7 @@ pub enum Did {
     /// lamp was saying was stopped, and a conversation carried for the one
     /// it answered is over (`LAMP_SAME_SPEAKER_CARRIES`). With
     /// `LAMP_SIMPLE_CALL` a stop said aloud is told too, at the stop, before
-    /// its own line (`Shared::stop_said`), and the window stays: the lamp's
+    /// its own line (`Shared::explicit_stop`), and the window stays: the lamp's
     /// words end where the stop cut them, by the time it is told, and only
     /// the call's carry ends.
     Stopped,
@@ -2342,6 +2352,7 @@ struct Shared {
     sound_carries: Option<Asked>,
     /// `LAMP_SIMPLE_CALL` ([`Engine::taking_simple_calls`]).
     simple_call: bool,
+    caller_print_pending: Option<CallerPrintPending>,
     /// The sounds made while a first round is awaited, when switched on.
     cues: Option<Arc<Cues>>,
     /// When the wait sound comes ([`CUE_AFTER`], or [`CUE_AFTER_ENVIRONMENT`]'s).
@@ -5783,6 +5794,7 @@ impl Engine {
                 asked: None,
                 sound_carries: None,
                 simple_call: false,
+                caller_print_pending: None,
                 cues: None,
                 cue_after: CUE_AFTER,
                 every_tool_cued: false,
@@ -6949,6 +6961,16 @@ impl Engine {
         self
     }
 
+    fn waiting_for_caller_print(mut self, pending: CallerPrintPending) -> Self {
+        let shared = Arc::get_mut(&mut self.shared)
+            .expect("caller verification is configured before the first turn");
+        // The wake and the reference belong to one acoustic request. A name
+        // held for another line could otherwise enroll the next room speaker.
+        shared.name_carries = false;
+        shared.caller_print_pending = Some(pending);
+        self
+    }
+
     /// A checked sound with a word in it is answered when `asked` says the
     /// lamp has just asked something (17 October). Before any turn only.
     pub fn answering_the_lamp(mut self, asked: Asked) -> Self {
@@ -7084,7 +7106,7 @@ impl Engine {
     /// is. Before any turn only.
     pub fn carrying_the_name(mut self, on: bool) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.name_carries = on;
+            shared.name_carries = on && shared.caller_print_pending.is_none();
         }
         self
     }
@@ -8114,7 +8136,7 @@ impl Engine {
 
     /// `LAMP_SIMPLE_CALL`: `judge` says whether the one rule lets out a line
     /// kept and never judged as the line in hand (a name waiting for the line
-    /// after it), by its request, window and words, changing nothing
+    /// after it), by its own request, window and words
     /// (`worker::Heeding::simple_lets_out`). Before any turn only.
     pub fn judging_kept_lines(mut self, judge: KeptLine) -> Self {
         // Set too late, the judge would be dropped and kept names would pass
@@ -8869,6 +8891,15 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
+                let verify_caller = self.shared.caller_print_pending.is_some();
+                if verify_caller {
+                    // The prior request may be a different speaker. Start this
+                    // transcript and its acoustic reference on the same line.
+                    self.kept = None;
+                    self.let_go_cut(
+                        "caller verification starts with this line's own sound and words",
+                    );
+                }
                 // The first line after a stop: what was stopped is never
                 // asked again, in its place or joined to it.
                 if after_stop {
@@ -8959,7 +8990,8 @@ impl Engine {
                     .heard_last
                     .lock()
                     .ok()
-                    .and_then(|mut last| last.take());
+                    .and_then(|mut last| last.take())
+                    .filter(|_| !verify_caller);
                 // The line before's words, for a chain (`LAMP_JOIN_CUT_WORDS`).
                 let heard_before = last.clone();
                 // The last line's sound, when this one goes on from it: the
@@ -9245,7 +9277,7 @@ impl Engine {
                     checked,
                     said.clone(),
                     before,
-                    continues
+                    (continues && !verify_caller)
                         .then_some(previous)
                         .flatten()
                         .filter(|(_, of)| *of == session)
@@ -9426,11 +9458,16 @@ impl Engine {
                     if let Ok(mut at) = turn.marks.ended_at.lock() {
                         *at = Some(tokio::time::Instant::now());
                     }
-                    // Closing the queue is the end of input for the task.
-                    turn.audio = None;
+                    // With caller verification, finish capturing before closing
+                    // the queue wakes the turn task that judges this evidence.
+                    let input = turn
+                        .audio
+                        .take()
+                        .filter(|_| self.shared.caller_print_pending.is_some());
                     if let Some(hearing) = &self.shared.hearing {
                         hearing(request, Heard::Ended);
                     }
+                    drop(input);
                     if let Some(heard) = &self.shared.line_heard
                         && let Ok(said) = turn.said.lock()
                         && said.0 != 0
@@ -10755,13 +10792,14 @@ impl Shared {
         }
     }
 
-    /// With `LAMP_SIMPLE_CALL`, a stop said aloud ("never mind", "stop",
+    /// With `LAMP_SIMPLE_CALL`, a physical Stop delivered to the caller verifier,
+    /// or a stop said aloud ("never mind", "stop",
     /// "enough", [`crate::spoken_stop`]), at the stop, before its own line:
     /// the lamp's words end here ([`Self::words_end_at_the_cut`]), and the rule
     /// is told the lamp stopped ([`Did::Stopped`]), as it is told of a hand's
     /// Stop when the next line begins. Without the switch, as before: the
     /// rule hears of no stop said aloud.
-    fn stop_said(&self) {
+    fn explicit_stop(&self) {
         if !self.simple_call {
             return;
         }
@@ -12489,6 +12527,20 @@ async fn spoken(
             // name's line, so the name heard there is this line's, as for
             // a heard name.
             let own = window;
+            if let Some(pending) = &shared.caller_print_pending {
+                // Bound the wait from input end, including time spent transcribing.
+                // Sleep on this turn's task. Capture and stop handling stay runnable.
+                let ended = marks.ended_at.lock().ok().and_then(|at| *at);
+                if let Some(ended) = ended {
+                    let deadline = ended + crate::same_voice::ANSWER_WITHIN;
+                    while pending(request, own.0) && tokio::time::Instant::now() < deadline {
+                        tokio::time::sleep_until(
+                            deadline.min(tokio::time::Instant::now() + Duration::from_millis(10)),
+                        )
+                        .await;
+                    }
+                }
+            }
             let window = match &name_of {
                 Some(name) if name.said_from != 0 && window.0 != 0 => {
                     (window.0.min(name.said_from), window.1)
@@ -12511,6 +12563,34 @@ async fn spoken(
         }
         _ => None,
     };
+    // An unverified follow-up leaves the lamp silent. A kept ask, a
+    // spoken stop for a running skill or an unclear-speech cue could
+    // otherwise speak in this line's place.
+    if heeded == Some(worker::caller_voiceprint::HELD) {
+        eprintln!(
+            "lamp-voice second: request {request}: {}",
+            worker::caller_voiceprint::HELD
+        );
+        drop(prepared);
+        if let Some(told) = &shared.verdicts {
+            told(request, lamp_msgs::TurnVerdict::HeldBack);
+        }
+        if let Ok(mut last) = shared.held_last.lock() {
+            *last = Some(request);
+        }
+        room(|room| {
+            room.unanswered(request, monotonic_us());
+        });
+        if shared.stages(request, &times).await {
+            shared
+                .emit(ProviderOutput::TurnComplete {
+                    request,
+                    idle: true,
+                })
+                .await;
+        }
+        return;
+    }
     // In a busy room, a line going on waits for the Policy's decision
     // (`LAMP_GOING_ON_ASKS`, #1522), as the Live worker keeps such a line's
     // first output; a chat begun on its early words goes on meanwhile. The
@@ -12754,7 +12834,7 @@ async fn spoken(
         crate::make_skill_local::person_went_on(request);
         // `LAMP_SIMPLE_CALL`: the rule hears of the stop as of a hand's, at
         // the stop, and the stop's own line counts from it.
-        shared.stop_said();
+        shared.explicit_stop();
         say_fixed(
             &shared,
             request,
@@ -15978,6 +16058,9 @@ fn prepared_on(
     said: net::Early,
     (notes, marks): (&[String], &Marks),
 ) -> Option<Prepared> {
+    if shared.caller_print_pending.is_some() {
+        return None;
+    }
     // Onboarding's sentence is never asked of the model, early or late.
     if marks.count_only.load(Ordering::Acquire) {
         return None;
@@ -25511,7 +25594,10 @@ async fn answer(
                         if asked != Asker::Spoken
                             && let Some(did) = &shared.did
                         {
-                            did(Did::Spoke(monotonic_us()));
+                            did(Did::Spoke {
+                                request,
+                                at_us: monotonic_us(),
+                            });
                         }
                         reached(&times, |times| &mut times.audio);
                         let first_ms = began.elapsed().as_millis();

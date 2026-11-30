@@ -238,6 +238,9 @@ pub struct Worker {
     /// Authority renewals skipped because this worker's control socket was
     /// full (#8204): [`RenewalStall::skipped`].
     pub renewal_stall: RenewalStall,
+    /// The opted-in caller verifier must receive a physical Stop even if
+    /// this control socket skips its first renewal.
+    pub last_explicit_stop: u64,
     /// A test fixture's own end of its child, run once Stop is sent: it closes
     /// the child's input and waits for the exit, so a busy host cannot make a
     /// fixture miss the 300 ms in `shutdown` (#1232).
@@ -390,6 +393,7 @@ impl Worker {
                 diagnostic_start: None,
                 ring_resources: None,
                 renewal_stall: RenewalStall::default(),
+                last_explicit_stop: 0,
                 #[cfg(test)]
                 on_stop: None,
                 #[cfg(test)]
@@ -534,6 +538,7 @@ impl Worker {
                 diagnostic_start: None,
                 ring_resources: None,
                 renewal_stall: RenewalStall::default(),
+                last_explicit_stop: 0,
                 #[cfg(test)]
                 on_stop: None,
                 #[cfg(test)]
@@ -626,6 +631,7 @@ impl Worker {
             diagnostic_start: None,
             ring_resources: None,
             renewal_stall: RenewalStall::default(),
+            last_explicit_stop: 0,
             #[cfg(test)]
             on_stop: None,
             #[cfg(test)]
@@ -1016,6 +1022,7 @@ mod fixture_tests {
                 diagnostic_start: None,
                 ring_resources: None,
                 renewal_stall: RenewalStall::default(),
+                last_explicit_stop: 0,
                 on_stop: None,
                 after_terminate: None,
             };
@@ -1077,6 +1084,7 @@ mod fixture_tests {
             diagnostic_start: None,
             ring_resources: None,
             renewal_stall: RenewalStall::default(),
+            last_explicit_stop: 0,
             on_stop: None,
             after_terminate: None,
         };
@@ -1126,6 +1134,7 @@ mod fixture_tests {
             diagnostic_start: None,
             ring_resources: None,
             renewal_stall: RenewalStall::default(),
+            last_explicit_stop: 0,
             on_stop: None,
             after_terminate: None,
         };
@@ -3340,6 +3349,7 @@ fn second_route_worker_environment(
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+        crate::second_provider::FOLLOW_UP_VOICEPRINT_ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
         crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
@@ -3851,6 +3861,18 @@ mod tests {
         assert!(second_route_worker_environment("second", |_| None).is_empty());
     }
 
+    #[test]
+    fn follow_up_voiceprint_reaches_only_the_second_route_when_set() {
+        let name = "LAMP_FOLLOW_UP_VOICEPRINT";
+        let enabled = |key: &str| (key == name).then(|| std::ffi::OsString::from("on"));
+        assert_eq!(
+            second_route_worker_environment("second", enabled),
+            [(name, std::ffi::OsString::from("on"))]
+        );
+        assert!(second_route_worker_environment("provider", enabled).is_empty());
+        assert!(second_route_worker_environment("second", |_| None).is_empty());
+    }
+
     /// #753: whether the second route listens for the names the lamp knows
     /// goes to its worker only.
     #[test]
@@ -3863,6 +3885,7 @@ mod tests {
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+            crate::second_provider::FOLLOW_UP_VOICEPRINT_ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
@@ -5179,6 +5202,7 @@ mod tests {
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
+                    || name == crate::second_provider::FOLLOW_UP_VOICEPRINT_ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
@@ -5474,6 +5498,7 @@ mod tests {
                     "LAMP_FIRST_SECONDS_QUIET=on",
                     "LAMP_FOLLOW_UPS=on",
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",
+                    "LAMP_FOLLOW_UP_VOICEPRINT=on",
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_GOING_ON_NOT_OWN=on",
                     "LAMP_HARD_ASKS_TO_AGENT=on",
@@ -5975,6 +6000,7 @@ mod tests {
             diagnostic_start: None,
             ring_resources: None,
             renewal_stall: RenewalStall::default(),
+            last_explicit_stop: 0,
             #[cfg(test)]
             on_stop: None,
             #[cfg(test)]

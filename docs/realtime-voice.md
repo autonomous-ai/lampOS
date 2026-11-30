@@ -3776,3 +3776,7 @@ confirmation from earlier partials stays latched independently of final wording.
 This follows [Deepgram interim/final semantics](https://developers.deepgram.com/docs/understand-endpointing-interim-results)
 and adds no wait or provider call. It prevents duplicate/discarded hypotheses
 reaching the agent, but does not correct an inaccurate final transcription.
+
+## Replying after a lamp announcement
+
+On the second voice route, the optional `LAMP_FOLLOW_UP_VOICEPRINT` check matches follow-ups to the person who called the lamp. When the lamp speaks a reminder or news on its own, anyone at the desk can reply within 20 seconds. A new “Hey Lamp” call begins matching the new caller.

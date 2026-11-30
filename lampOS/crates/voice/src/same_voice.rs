@@ -46,7 +46,7 @@ use std::{
     io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{Arc, mpsc},
+    sync::{Arc, Mutex, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -378,6 +378,9 @@ pub trait Printer: Send {
     fn ask(&mut self, request: u64, samples: &[i16]) -> bool;
     /// A print that has come, or why there is none, if any has.
     fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)>;
+    /// Release queued answers and interrupt any processing. Synchronous
+    /// printers without outstanding work have nothing to cancel.
+    fn cancel(&mut self) {}
 }
 
 impl Printer for Box<dyn Printer> {
@@ -387,13 +390,41 @@ impl Printer for Box<dyn Printer> {
     fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
         (**self).answer()
     }
+    fn cancel(&mut self) {
+        (**self).cancel();
+    }
+}
+
+#[derive(Default)]
+struct PrintWork {
+    generation: u64,
+    // The supervisor puts the child here only while writing or waiting for
+    // one job. No pipe I/O, inference, or waitpid runs under this mutex.
+    processing: Option<Running>,
+}
+
+type Job = (u64, u64, Vec<i16>);
+type Reply = (u64, Result<Vec<f32>, String>);
+
+struct Jobs {
+    requests: mpsc::Receiver<Job>,
+    answers: mpsc::Sender<Reply>,
+    work: Arc<Mutex<PrintWork>>,
+}
+
+impl Jobs {
+    fn unavailable(&self, generation: u64, request: u64, why: &str) -> bool {
+        let work = self.work.lock().unwrap();
+        generation != work.generation || self.answers.send((request, Err(why.into()))).is_ok()
+    }
 }
 
 /// The child `lamp-same-voice serve MODEL`, on a thread of its own: one
 /// line asked for at a time, and none while one is being printed.
 pub struct Prints {
-    asked: mpsc::SyncSender<(u64, Vec<i16>)>,
-    answers: mpsc::Receiver<(u64, Result<Vec<f32>, String>)>,
+    asked: mpsc::SyncSender<Job>,
+    answers: mpsc::Receiver<Reply>,
+    work: Arc<Mutex<PrintWork>>,
     #[cfg(test)]
     test_worker: Option<thread::JoinHandle<()>>,
     #[cfg(test)]
@@ -413,14 +444,40 @@ impl Prints {
 
     /// [`Self::timed`], its child's lines said to `journal`.
     fn journaled(program: PathBuf, model: PathBuf, timing: Timing, journal: Journal) -> Self {
-        let (asked, jobs) = mpsc::sync_channel(0);
+        Self::serving(program, model, "serve", timing, journal)
+    }
+
+    /// The caller uses the same supervised transport with its own extractor.
+    pub(crate) fn caller(model: PathBuf) -> io::Result<Self> {
+        let program = crate::process::own_binary()?.with_file_name(EXECUTABLE);
+        Ok(Self::caller_at(program, model))
+    }
+
+    pub(crate) fn caller_at(program: PathBuf, model: PathBuf) -> Self {
+        Self::serving(program, model, "serve-caller", TIMING, to_stderr())
+    }
+
+    fn serving(
+        program: PathBuf,
+        model: PathBuf,
+        command: &'static str,
+        timing: Timing,
+        journal: Journal,
+    ) -> Self {
+        let (asked, requests) = mpsc::sync_channel(0);
         let (told, answers) = mpsc::channel();
+        let work = Arc::new(Mutex::new(PrintWork::default()));
+        let jobs = Jobs {
+            requests,
+            answers: told,
+            work: work.clone(),
+        };
         #[cfg(test)]
         let (finished, done) = mpsc::channel();
         let started = thread::Builder::new()
             .name("same-voice".into())
             .spawn(move || {
-                keep(&program, &model, &jobs, &told, timing, &journal);
+                keep(&program, &model, command, &jobs, timing, &journal);
                 #[cfg(test)]
                 let _ = finished.send(());
             });
@@ -430,6 +487,7 @@ impl Prints {
         Self {
             asked,
             answers,
+            work,
             #[cfg(test)]
             test_worker: started.ok(),
             #[cfg(test)]
@@ -446,10 +504,23 @@ impl Prints {
 
 impl Printer for Prints {
     fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
-        self.asked.try_send((request, samples.to_vec())).is_ok()
+        let generation = self.work.lock().unwrap().generation;
+        self.asked
+            .try_send((generation, request, samples.to_vec()))
+            .is_ok()
     }
-    fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
+    fn answer(&mut self) -> Option<Reply> {
         self.answers.try_recv().ok()
+    }
+    fn cancel(&mut self) {
+        let mut work = self.work.lock().unwrap();
+        work.generation = work.generation.wrapping_add(1);
+        if let Some(child) = &mut work.processing {
+            // Kills inference and closes a blocked stdin/stdout pipe. The
+            // supervisor reaps this exact child before starting another.
+            let _ = child.0.kill();
+        }
+        while self.answers.try_recv().is_ok() {}
     }
 }
 
@@ -457,6 +528,8 @@ impl Printer for Prints {
 enum Ended {
     /// The worker has gone: nothing more is asked.
     Closed,
+    /// Intentional cancellation of a ready child. Restart without failure backoff.
+    Cancelled,
     /// Why, and whether it had said it was ready.
     Failed(String, bool),
 }
@@ -466,15 +539,19 @@ enum Ended {
 fn keep(
     program: &Path,
     model: &Path,
-    jobs: &mpsc::Receiver<(u64, Vec<i16>)>,
-    told: &mpsc::Sender<(u64, Result<Vec<f32>, String>)>,
+    command: &str,
+    jobs: &Jobs,
     timing: Timing,
     journal: &Journal,
 ) {
     let mut unready = 0;
     loop {
-        let why = match child(program, model, jobs, told, timing, journal) {
+        let why = match child(program, model, command, jobs, timing, journal) {
             Ended::Closed => return,
+            Ended::Cancelled => {
+                unready = 0;
+                continue;
+            }
             Ended::Failed(why, ready) => {
                 unready = if ready { 0 } else { unready + 1 };
                 why
@@ -486,11 +563,8 @@ fn keep(
             );
             // Each line asked for from now on is told so, and nothing more
             // is started.
-            while let Ok((request, _)) = jobs.recv() {
-                if told
-                    .send((request, Err("the same-voice check is off".into())))
-                    .is_err()
-                {
+            while let Ok((generation, request, _)) = jobs.requests.recv() {
+                if !jobs.unavailable(generation, request, "the same-voice check is off") {
                     return;
                 }
             }
@@ -503,12 +577,12 @@ fn keep(
         // Meanwhile no print can be made: each line asked for is told so.
         let until = Instant::now() + timing.restart_after;
         loop {
-            match jobs.recv_timeout(until.saturating_duration_since(Instant::now())) {
-                Ok((request, _)) => {
-                    if told
-                        .send((request, Err("no same-voice child".into())))
-                        .is_err()
-                    {
+            match jobs
+                .requests
+                .recv_timeout(until.saturating_duration_since(Instant::now()))
+            {
+                Ok((generation, request, _)) => {
+                    if !jobs.unavailable(generation, request, "no same-voice child") {
                         return;
                     }
                 }
@@ -535,13 +609,13 @@ impl Drop for Running {
 fn child(
     program: &Path,
     model: &Path,
-    jobs: &mpsc::Receiver<(u64, Vec<i16>)>,
-    told: &mpsc::Sender<(u64, Result<Vec<f32>, String>)>,
+    command: &str,
+    jobs: &Jobs,
     timing: Timing,
     journal: &Journal,
 ) -> Ended {
     let started = Command::new(program)
-        .arg("serve")
+        .arg(command)
         .arg(model)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -592,19 +666,28 @@ fn child(
         Err(why) => return Ended::Failed(format!("before its model was loaded: {why}"), false),
     }
     loop {
-        let Ok((request, samples)) = jobs.recv() else {
+        let Ok((generation, request, samples)) = jobs.requests.recv() else {
             return Ended::Closed;
         };
-        let asked = Instant::now();
-        let mut frame = Vec::with_capacity(12 + samples.len() * 2);
-        frame.extend(request.to_le_bytes());
-        frame.extend((samples.len() as u32).to_le_bytes());
-        frame.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
-        if let Err(error) = input.write_all(&frame).and_then(|()| input.flush()) {
-            let _ = told.send((request, Err("the child is gone".into())));
-            return Ended::Failed(error.to_string(), true);
+        {
+            let mut work = jobs.work.lock().unwrap();
+            if work.generation != generation {
+                continue;
+            }
+            work.processing = Some(running);
         }
-        let answer = next(timing.answer_within).and_then(|line| answer(&line, request));
+        let asked = Instant::now();
+        let count = samples.len();
+        let written = write_samples(&mut input, request, &samples);
+        drop(samples);
+        let answer = match &written {
+            Ok(()) => {
+                let segments = count.div_ceil(MOST_SAMPLES).max(1) as u32;
+                next(timing.answer_within.saturating_mul(segments))
+                    .and_then(|line| answer(&line, request))
+            }
+            Err(_) => Err("the child is gone".into()),
+        };
         // From its ask to its answer, so that a run with the check on times
         // the child on the lamp (#829: a short line's print lost to
         // Gemini's first output on the A733, which had never been timed).
@@ -612,15 +695,27 @@ fn child(
             journal(&format!(
                 "lamp-voice provider: request {request}: its voice print came {} ms after it was asked ({:.2} s of sound)",
                 asked.elapsed().as_millis(),
-                samples.len() as f32 / RATE as f32
+                count as f32 / RATE as f32
             ));
         }
         let failed = answer.as_ref().err().cloned();
-        if told
-            .send((request, answer.map_err(|why| format!("no print: {why}"))))
-            .is_err()
         {
-            return Ended::Closed;
+            let mut work = jobs.work.lock().unwrap();
+            running = work.processing.take().expect("this job owns the child");
+            if work.generation != generation {
+                return Ended::Cancelled;
+            }
+            let reply = if written.is_err() {
+                answer
+            } else {
+                answer.map_err(|why| format!("no print: {why}"))
+            };
+            if jobs.answers.send((request, reply)).is_err() {
+                return Ended::Closed;
+            }
+        }
+        if let Err(error) = written {
+            return Ended::Failed(error.to_string(), true);
         }
         // An answer that is not one ends the child: what it says next
         // cannot be trusted to be the next line's.
@@ -628,6 +723,23 @@ fn child(
             return Ended::Failed(why, true);
         }
     }
+}
+
+/// Keep only one small encoding buffer while a slow child drains its pipe.
+fn write_samples(input: &mut impl Write, request: u64, samples: &[i16]) -> io::Result<()> {
+    let mut header = [0; 12];
+    header[..8].copy_from_slice(&request.to_le_bytes());
+    header[8..].copy_from_slice(&(samples.len() as u32).to_le_bytes());
+    input.write_all(&header)?;
+    let mut bytes = [0; 8192];
+    for part in samples.chunks(bytes.len() / 2) {
+        let used = &mut bytes[..part.len() * 2];
+        for (out, sample) in used.chunks_exact_mut(2).zip(part) {
+            out.copy_from_slice(&sample.to_le_bytes());
+        }
+        input.write_all(used)?;
+    }
+    input.flush()
 }
 
 /// How long the model took to load, if `line` says the child is ready.
@@ -791,7 +903,7 @@ pub enum Confirmed {
 
 /// The mean of `prints`, each first made of unit length; none for no print,
 /// prints of two lengths, or one not finite or all zero.
-fn mean_of_units<'a>(prints: impl Iterator<Item = &'a [f32]>) -> Option<Vec<f32>> {
+pub(crate) fn mean_of_units<'a>(prints: impl Iterator<Item = &'a [f32]>) -> Option<Vec<f32>> {
     let mut sum: Option<Vec<f64>> = None;
     for print in prints {
         let norm = print

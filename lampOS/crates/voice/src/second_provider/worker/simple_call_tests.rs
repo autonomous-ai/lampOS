@@ -266,7 +266,10 @@ fn simple_call_answers_a_reply_to_the_lamps_news() {
     use crate::room_told::Room;
     let mut heeding = heeding(true, None);
     let now = monotonic_us();
-    heeding.lamp_did(crate::second_provider::Did::Spoke(now));
+    heeding.lamp_did(crate::second_provider::Did::Spoke {
+        request: 7,
+        at_us: now,
+    });
     heeding.lamp_did(crate::second_provider::Did::Said(7, now + 3 * S));
     assert_eq!(
         judged(
@@ -784,4 +787,361 @@ fn simple_call_a_spoken_stop_in_the_window_is_judged_as_a_line() {
         ),
         None
     );
+}
+
+/// The model stand-in supplies a direction from the captured PCM. A score of
+/// 0.50 is between the two measured working points.
+#[derive(Default)]
+struct CallerPrinter(Option<(u64, Vec<f32>)>);
+
+impl crate::same_voice::Printer for CallerPrinter {
+    fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
+        let direction = match samples[0] {
+            1000 => vec![1.0, 0.0],
+            2000 => vec![0.0, 4.0],
+            3000 => vec![0.5, 0.75_f32.sqrt()],
+            4000 => vec![0.25, 0.9375_f32.sqrt()],
+            5000 => vec![0.4, 0.84_f32.sqrt()],
+            _ => return false,
+        };
+        self.0 = Some((request, direction));
+        true
+    }
+
+    fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
+        self.0.take().map(|(id, direction)| (id, Ok(direction)))
+    }
+}
+
+fn caller_line(rule: &mut Heeding, request: u64, sample: i16, length: usize) {
+    use crate::second_provider::Heard;
+    rule.hear(
+        request,
+        Heard::Began {
+            over_the_lamps_voice: false,
+        },
+    );
+    rule.hear(
+        request,
+        Heard::Samples(&[0; crate::same_voice::PRE_ROLL_SAMPLES]),
+    );
+    rule.hear(request, Heard::Samples(&vec![sample; length]));
+    rule.hear(request, Heard::Ended);
+}
+
+#[test]
+fn follow_up_voiceprint_keeps_the_reply_window_after_a_spoken_reminder() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::same_voice::MOST_SAMPLES;
+    use crate::second_provider::Did;
+    let room = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    for enabled in [false, true] {
+        let mut rule = heeding(true, None);
+        if enabled {
+            rule.caller_voiceprint = Some(caller_voiceprint::CallerVoiceprint::new(Some(
+                Box::new(CallerPrinter::default()),
+            )));
+        }
+        let now = monotonic_us();
+        rule.lamp_did(Did::Spoke {
+            request: 257,
+            at_us: now,
+        });
+        rule.lamp_did(Did::Said(257, now + S));
+        caller_line(&mut rule, 258, 1000, MOST_SAMPLES);
+        let first = now + 21 * S;
+        assert_eq!(
+            judged(&mut rule, 258, first, "Give me five more minutes.", room()),
+            None,
+            "desk reply at the 20-second boundary, voiceprint enabled = {enabled}"
+        );
+        assert!(rule.simple_lets_out(258, (first, first + S), "Give me five more minutes."));
+        rule.lamp_did(Did::Said(258, now + 24 * S));
+        caller_line(&mut rule, 259, 1000, MOST_SAMPLES);
+        assert_eq!(
+            judged(&mut rule, 259, now + 43 * S, "Thank you.", room()),
+            None
+        );
+        assert!(judged(&mut rule, 260, now + 45 * S, "And again?", room()).is_some());
+        let called = now + 48 * S;
+        caller_line(&mut rule, 261, 1000, MOST_SAMPLES);
+        assert_eq!(
+            judged(
+                &mut rule,
+                261,
+                called,
+                "Hey Lamp, what time is it?",
+                call_at(called)
+            ),
+            None
+        );
+        rule.lamp_did(Did::Said(261, called + S));
+        caller_line(&mut rule, 262, 2000, MOST_SAMPLES);
+        assert_eq!(
+            judged(&mut rule, 262, called + 3 * S, "When is lunch?", room()).is_some(),
+            enabled
+        );
+    }
+}
+
+#[test]
+fn reminder_reply_requires_its_own_playback_and_is_cleared_on_privacy() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use super::caller_voiceprint::{CallerVoiceprint, HELD};
+    use crate::attention::Verdict;
+    let now = monotonic_us();
+    let mut caller = CallerVoiceprint::new(None);
+    let follow = Verdict::Play(super::SIMPLE_GOING_ON);
+    let after_call = Verdict::Play(super::SIMPLE_AFTER_THE_CALL);
+    caller.lamp_spoke(30, now);
+    caller.said(29, now + 10 * S);
+    assert_eq!(caller.judge(31, now + S, follow), Verdict::Hold(HELD));
+    caller.said(30, now + 5 * S);
+    assert_eq!(caller.judge(29, now + S, follow), Verdict::Hold(HELD));
+    assert_eq!(caller.judge(31, now - 1, follow), Verdict::Hold(HELD));
+    assert_eq!(caller.judge(31, now + S, after_call), Verdict::Hold(HELD));
+    caller.went_quiet(now + 2 * S);
+    assert_eq!(
+        caller.judge(31, now + 22 * S + 1, follow),
+        Verdict::Hold(HELD)
+    );
+    assert_eq!(caller.judge(31, now + 22 * S, follow), follow);
+    caller.clear();
+    caller.said(31, now + 23 * S);
+    assert_eq!(caller.judge(32, now + 24 * S, follow), Verdict::Hold(HELD));
+}
+
+#[test]
+fn follow_up_voiceprint_checks_the_window_and_starts_afresh_on_a_call() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::same_voice::{LEAST_SAMPLES, MOST_SAMPLES};
+    use crate::second_provider::Did;
+    for enabled in [false, true] {
+        let mut rule = heeding(true, None);
+        if enabled {
+            rule.caller_voiceprint = Some(caller_voiceprint::CallerVoiceprint::new(Some(
+                Box::new(CallerPrinter::default()),
+            )));
+        }
+        let now = monotonic_us();
+        let ordinary = || signs(None, crate::room_told::Room::Unknown, vec![]);
+        caller_line(&mut rule, 1, 1000, MOST_SAMPLES);
+        assert_eq!(
+            judged(
+                &mut rule,
+                1,
+                now,
+                "Hey Lamp, what's the weather?",
+                call_at(now)
+            ),
+            None
+        );
+        rule.lamp_did(Did::Said(1, now + 3 * S));
+        caller_line(&mut rule, 2, 2000, MOST_SAMPLES);
+        assert_eq!(
+            judged(&mut rule, 2, now + 6 * S, "When is lunch?", ordinary()).is_some(),
+            enabled
+        );
+        caller_line(&mut rule, 3, 1000, 2400);
+        assert_eq!(
+            judged(&mut rule, 3, now + 9 * S, "Yes", ordinary()).is_some(),
+            enabled
+        );
+        caller_line(&mut rule, 4, 3000, MOST_SAMPLES);
+        assert_eq!(
+            judged(&mut rule, 4, now + 12 * S, "And tomorrow?", ordinary()).is_some(),
+            enabled
+        );
+        caller_line(&mut rule, 5, 3000, LEAST_SAMPLES);
+        assert_eq!(
+            judged(&mut rule, 5, now + 15 * S, "And tomorrow?", ordinary()),
+            None
+        );
+        rule.lamp_did(Did::Said(5, now + 17 * S));
+        caller_line(&mut rule, 6, 1000, 2400);
+        assert_eq!(judged(&mut rule, 6, now + 19 * S, "Yes", ordinary()), None);
+        let new_call = now + 21 * S;
+        caller_line(&mut rule, 7, 2000, MOST_SAMPLES);
+        assert_eq!(
+            judged(
+                &mut rule,
+                7,
+                new_call,
+                "Hey Lamp, tell me more",
+                call_at(new_call)
+            ),
+            None
+        );
+        rule.lamp_did(Did::Said(7, new_call + 3 * S));
+        caller_line(&mut rule, 8, 1000, MOST_SAMPLES);
+        assert_eq!(
+            judged(
+                &mut rule,
+                8,
+                new_call + 6 * S,
+                "What about Saturday?",
+                ordinary()
+            )
+            .is_some(),
+            enabled
+        );
+        caller_line(&mut rule, 9, 2000, MOST_SAMPLES);
+        assert_eq!(
+            judged(&mut rule, 9, new_call + 8 * S, "And later?", ordinary()),
+            None
+        );
+    }
+}
+
+#[test]
+fn follow_up_voiceprint_updates_the_reference_once_and_waits_for_playback_to_renew() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::same_voice::{LEAST_SAMPLES, MOST_SAMPLES};
+    use crate::second_provider::Did;
+    let mut rule = heeding(true, None);
+    rule.caller_voiceprint = Some(caller_voiceprint::CallerVoiceprint::new(Some(Box::new(
+        CallerPrinter::default(),
+    ))));
+    let now = monotonic_us();
+    let ordinary = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    caller_line(&mut rule, 1, 1000, MOST_SAMPLES);
+    assert_eq!(
+        judged(
+            &mut rule,
+            1,
+            now,
+            "Hey Lamp, read the forecast",
+            call_at(now)
+        ),
+        None
+    );
+    rule.lamp_did(Did::Said(1, now + S));
+    caller_line(&mut rule, 2, 3000, LEAST_SAMPLES);
+    assert_eq!(
+        judged(&mut rule, 2, now + 20 * S, "In Hanoi?", ordinary()),
+        None
+    );
+    assert!(rule.simple_lets_out(2, (now + 20 * S, now + 22 * S), "In Hanoi?"));
+    // The previous window ended. The in-time turn awaits a long reply.
+    rule.caller_voiceprint
+        .as_mut()
+        .unwrap()
+        .maintain(now + 25 * S);
+    rule.lamp_did(Did::Said(9, now + 30 * S));
+    caller_line(&mut rule, 3, 1000, MOST_SAMPLES);
+    assert_eq!(
+        judged(
+            &mut rule,
+            3,
+            now + 26 * S,
+            "What about Da Nang?",
+            ordinary()
+        ),
+        Some(caller_voiceprint::HELD)
+    );
+    rule.lamp_did(Did::Said(2, now + 36 * S));
+    // 0.25 against the opening alone, above 0.55 against the mean.
+    caller_line(&mut rule, 4, 4000, MOST_SAMPLES);
+    assert_eq!(
+        judged(&mut rule, 4, now + 48 * S, "And tomorrow?", ordinary()),
+        None
+    );
+    // Stop, privacy and an unowned lamp turn must not lend this voice to a new window.
+    rule.privacy_changed();
+    caller_line(&mut rule, 5, 4000, MOST_SAMPLES);
+    assert_eq!(
+        judged(&mut rule, 5, now + 49 * S, "And next week?", ordinary()),
+        Some(caller_voiceprint::HELD)
+    );
+}
+
+#[test]
+fn follow_up_voiceprint_counts_untranscribed_other_speech_and_holds_unusable_audio() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::same_voice::MOST_SAMPLES;
+    use crate::second_provider::{Did, Heard};
+    let mut rule = heeding(true, None);
+    rule.caller_voiceprint = Some(caller_voiceprint::CallerVoiceprint::new(Some(Box::new(
+        CallerPrinter::default(),
+    ))));
+    let now = monotonic_us();
+    let ordinary = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    caller_line(&mut rule, 1, 1000, MOST_SAMPLES);
+    assert_eq!(
+        judged(&mut rule, 1, now, "Hey Lamp, are you there?", call_at(now)),
+        None
+    );
+    rule.lamp_did(Did::Said(1, now + S));
+    caller_line(&mut rule, 2, 2000, MOST_SAMPLES); // A second speaker, even without STT.
+    caller_line(&mut rule, 3, 1000, 4_800);
+    assert_eq!(
+        judged(&mut rule, 3, now + 3 * S, "Yes", ordinary()),
+        Some(caller_voiceprint::HELD)
+    );
+    caller_line(&mut rule, 4, 1000, MOST_SAMPLES);
+    assert_eq!(
+        judged(&mut rule, 4, now + 4 * S, "And tomorrow?", ordinary()),
+        None
+    );
+    rule.lamp_did(Did::Said(4, now + 5 * S));
+    rule.hear(5, Heard::BeganOverTheWaitSound);
+    rule.hear(5, Heard::Samples(&[1000; 3200]));
+    rule.hear(5, Heard::Ended);
+    assert_eq!(
+        judged(&mut rule, 5, now + 6 * S, "Yes", ordinary()),
+        Some(caller_voiceprint::HELD)
+    );
+    caller_line(&mut rule, 6, 4000, 4800);
+    assert_eq!(
+        judged(&mut rule, 6, now + 7 * S, "Yes", ordinary()),
+        Some(caller_voiceprint::HELD)
+    );
+    rule.lamp_did(Did::Stopped);
+    rule.lamp_did(Did::Spoke {
+        request: 7,
+        at_us: now + 8 * S,
+    });
+    assert!(!rule.simple_lets_out(6, (now + 8 * S, now + 9 * S), "Yes"));
+}
+
+#[test]
+fn follow_up_voiceprint_scores_short_speech_and_keeps_uncertain_replies_only_after_an_answer() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::same_voice::{MOST_SAMPLES, RATE};
+    use crate::second_provider::Did;
+    let room = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    let mut rule = heeding(true, None);
+    rule.caller_voiceprint = Some(caller_voiceprint::CallerVoiceprint::new(Some(Box::new(
+        CallerPrinter::default(),
+    ))));
+    let now = monotonic_us();
+    caller_line(&mut rule, 1, 1000, MOST_SAMPLES);
+    assert_eq!(
+        judged(
+            &mut rule,
+            1,
+            now,
+            "Hey Lamp, tell me a story.",
+            call_at(now)
+        ),
+        None
+    );
+    rule.lamp_did(Did::Said(1, now + S));
+    let held = Some(caller_voiceprint::HELD);
+    // 0.25 is a different voice even as the first reply. The resulting
+    // evidence prevents a later ambiguous short reply from going through.
+    caller_line(&mut rule, 2, 4000, RATE);
+    assert_eq!(judged(&mut rule, 2, now + 2 * S, "Yes.", room()), held);
+    caller_line(&mut rule, 3, 5000, RATE);
+    assert_eq!(judged(&mut rule, 3, now + 3 * S, "Yes.", room()), held);
+    caller_line(&mut rule, 4, 1000, RATE);
+    assert_eq!(judged(&mut rule, 4, now + 4 * S, "Yes.", room()), None);
+    rule.lamp_did(Did::Said(4, now + 5 * S));
+    caller_line(&mut rule, 5, 5000, RATE);
+    assert_eq!(judged(&mut rule, 5, now + 6 * S, "Yes.", room()), None);
+    // Using that uncertain line to update the caller would bring this
+    // different voice above the short-line threshold on the next turn.
+    rule.lamp_did(Did::Said(5, now + 7 * S));
+    caller_line(&mut rule, 6, 4000, RATE);
+    assert_eq!(judged(&mut rule, 6, now + 8 * S, "Yes.", room()), held);
 }

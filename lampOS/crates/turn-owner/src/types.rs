@@ -248,6 +248,8 @@ pub(crate) struct TurnState {
 pub struct Snapshot {
     pub(crate) boot: BootId,
     pub(crate) revision: NonZeroU64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) last_explicit_stop: Option<NonZeroU64>,
     pub(crate) generation: NonZeroU64,
     pub(crate) turn_counter: u64,
     pub(crate) issued_at: MonoTime,
@@ -268,6 +270,17 @@ impl Snapshot {
     }
     pub fn revision(self) -> u64 {
         self.revision.get()
+    }
+    /// Revision of the last explicit Stop reported to this worker in this
+    /// boot. The receipt grants no authority. Ordinary completion leaves it alone.
+    pub fn last_explicit_stop(self) -> u64 {
+        self.last_explicit_stop.map_or(0, NonZeroU64::get)
+    }
+    /// Carry the receipt on every renewal so a full worker socket cannot lose
+    /// a Stop. Zero keeps the original wire representation.
+    pub fn with_last_explicit_stop(mut self, revision: u64) -> Self {
+        self.last_explicit_stop = NonZeroU64::new(revision);
+        self
     }
     pub fn generation(self) -> u64 {
         self.generation.get()
@@ -326,6 +339,7 @@ impl Snapshot {
             .flatten()
             .all(|until| valid_lease(self.issued_at, until, MAX_INPUT_LEASE_US));
         if !valid_lease(self.issued_at, self.expires_at, MAX_AUTHORITY_LEASE_US)
+            || self.last_explicit_stop() > self.revision()
             || !input_leases_valid
             || (self.microphone != Permission::Allowed && self.capture_until.is_some())
         {

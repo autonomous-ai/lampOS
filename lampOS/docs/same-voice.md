@@ -11,6 +11,55 @@ conversation was going on had nobody facing, all in one live exchange
 ([#829, 21:23](https://github.com/autonomous-ai/lampOS/issues/829); its
 evidence is with pull request #864, `docs/verification/two-people-20261015/`).
 
+## The simple-call follow-up window (#9012)
+
+The optional `LAMP_FOLLOW_UP_VOICEPRINT=on` check runs on the sole second voice route with the attention worker and `LAMP_SIMPLE_CALL=on`. A fresh explicit call opens a new conversation. A tap or explicitly opened spoken turn uses its own captured speech too. Ordinary lines must start within the existing 20 s playback window, or within the existing 15 s continuation of the opening call. Only playback belonging to an admitted request renews the caller's window. A cut clamps it to the actual end of the sound.
+
+When the lamp starts an exchange with a spoken reminder or news, anyone at the desk may reply within 20 seconds of its last words. Each audible answer to an admitted reply renews that window. These replies do not create a speaker reference. The next explicit call starts voice matching with its own speaker.
+
+Pressing Stop, or touching the head to stop playback, clears the caller reference and cancels any voiceprint still being computed. A normally finished answer keeps its caller for the follow-up window.
+
+The worker takes the opening “Hey Lamp, …” line, trims quiet edge frames using the pre-roll as the room floor, and keeps both an onset already audible there and interior pauses. The child processes the whole remaining line in segments of up to 3 s. A line of 0.5 to 3 s is scored at its own length. On a longer line, a final segment shorter than 1.5 s overlaps the preceding segment to cover 1.5 s. Each new sample counts once in the weights for the line's mean. The reference sums the opening print and one unit embedding per follow-up verified by its score. The direction of that sum is the direction of their running mean.
+
+| Shorter of the incoming line and the longest verified reference line | Admission |
+| --- | --- |
+| At least 3 s | Cosine of at least 0.55 |
+| 1.5 s to under 3 s | Cosine of at least 0.45 |
+| 0.5 s to under 1.5 s | A cosine of at least 0.50 verifies the caller and updates the reference. A score below 0.30 holds the line as a different voice. An intermediate score leaves the speaker uncertain. |
+| Incoming speech under 0.5 s, or a short follow-up with an uncertain score | Only after a called answer, with no other voice since that answer and no earlier unresolved audio, can it pass. It contributes no embedding to the reference. |
+
+When both clips were 1.5 s, the published lamp-channel benchmark at 0.45 kept 86% of caller lines and rejected 95% of other voices. With a 3 s reference and 1.5 s follow-up, those figures were 95% and 91%. [Working-point measurements](https://github.com/autonomous-ai/lampOS/issues/9012#issuecomment-7265032106)
+
+An opener below 0.5 s can allow an uncontested short reply. A longer follow-up needs a printable reference. Missing audio, overlap with lamp audio, a busy child, or an unusable score holds an ordinary line. A fresh call still works. An unowned announcement, stop, privacy change or forget clears the caller. The worker drops an idle reference after the window expires. It retains an in-time line through transcription and waits up to 120 s for an admitted line to begin playback. The wait for a follow-up print on the turn task is bounded at 2 s from input end.
+
+When a conversation ends, the worker discards queued prints and kills the child if it is still receiving or processing that conversation’s audio. The supervisor reaps it before starting a replacement. An idle child stays ready. Privacy changes and stops cancel directly. The next worker event or the one-second maintenance check picks up a forget or idle expiry. Each new job has its own ID so a late reply cannot populate a fresh caller’s reference.
+
+Each request uses its own sound and words. The worker holds off speculative chat and the previous request's cut-off words or wake name while verifying callers. Room speech outside a conversation triggers no inference. The reference and worker audio live in RAM. Setup recordings and linked-service prints have separate lifetimes and purposes.
+
+### CPU runtime for a trial
+
+The child installed beside `lamp-voice` is invoked as `lamp-same-voice serve-caller MODEL.onnx`. It uses the sherpa-onnx v2.0.3 C API with one CPU thread. The product unit leaves the switch off. To prepare a trial image, place the following three files together in `/opt/lampOS/voice/caller-voiceprint/`. Download the advanced 28,281,165-byte model and extract the two shared libraries from the package's `lib/` directory. Verify the SHA-256 values before enabling the switch. [CAM++ model release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) · [sherpa-onnx v2.0.3 CPU release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.3)
+
+| File | SHA-256 |
+| --- | --- |
+| `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` | `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b` |
+| `sherpa-onnx-v2.0.3-linux-aarch64-shared-cpu-lib.tar.bz2` (download) | `e67c22b1d06a20cd5e1577d14be2d80d9be7cf555dc0732b9af3dbc37843a5dc` |
+| `libsherpa-onnx-c-api.so` | `8e7deb7c9ffbf51193ae08acb1346e9afb20e23044892fa5ef65a391e5918bb8` |
+| `libonnxruntime.so` | `cfc800d4438f15e8d9017521326776ca7117d8783cb847ccccc2fc61ac4d540f` |
+
+### Host timing and fleet acceptance
+
+On Apple Silicon, the production `serve-caller` child loaded in 1,412 ms. After one warm-up, the child embedded centered crops of the two longest eligible LibriSpeech recordings per speaker in the 12-speaker public dry-run set. Each crop produced 192 finite values. Replaying identical audio gave cosine 1.000000. Timings come from the child's native per-segment timer, with 24 distinct recordings per length and nearest-rank p95.
+
+| Segment | Median | p95 |
+| --- | ---: | ---: |
+| 1.5 s | 27.93 ms | 29.98 ms |
+| 3 s | 53.85 ms | 60.79 ms |
+
+On the clean recordings, a 3 s reference from one utterance matched 12 of 12 genuine 1.5 s crops and 11 of 12 genuine 3 s crops from a different utterance by the same speaker. Both working points rejected all 132 comparisons across speakers.
+
+For the fleet trial, collect the child's per-segment CPU times on the A733 and replay Fifth's sets through the product worker. The targets are at least 90% of two-person room talk left alone and at least 95% of one-person follow-ups answered. Both fleet results and the product owner's approval are pending. [Working-point research on #9012](https://github.com/autonomous-ai/lampOS/issues/9012#issuecomment-7265032106)
+
 ## What exists
 
 `crates/same-voice` (`lamp-same-voice`), built by the fourth builder on 15

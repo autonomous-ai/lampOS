@@ -283,6 +283,17 @@ pub fn serve(
     input: &mut impl Read,
     output: &mut impl Write,
     loaded_ms: u128,
+    print: impl FnMut(&[f32]) -> Result<Vec<f32>, String>,
+) -> io::Result<()> {
+    serve_bounded(input, output, loaded_ms, MOST_SAMPLES, print)
+}
+
+/// The same wire protocol with the caller child's full-utterance bound.
+pub fn serve_bounded(
+    input: &mut impl Read,
+    output: &mut impl Write,
+    loaded_ms: u128,
+    max_samples: usize,
     mut print: impl FnMut(&[f32]) -> Result<Vec<f32>, String>,
 ) -> io::Result<()> {
     writeln!(output, "{{\"ready\":true,\"loaded_ms\":{loaded_ms}}}")?;
@@ -296,10 +307,10 @@ pub fn serve(
         }
         let request = u64::from_le_bytes(header[..8].try_into().expect("8 bytes"));
         let count = u32::from_le_bytes(header[8..].try_into().expect("4 bytes")) as usize;
-        if count > MOST_SAMPLES {
+        if count > max_samples {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("request {request}: {count} samples, more than {MOST_SAMPLES}"),
+                format!("request {request}: {count} samples, more than {max_samples}"),
             ));
         }
         let mut bytes = vec![0u8; count * 2];
