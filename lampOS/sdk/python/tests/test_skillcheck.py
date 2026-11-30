@@ -516,3 +516,17 @@ def test_a_shared_cooldown_is_1m_to_24h_beside_triggers_as_the_loader_holds(tmp_
         assert any(line.startswith("skill.toml: shared_cooldown is one cooldown") for line in report.errors), report.errors
     alone = STOP.replace('group = "quiet-ones"', 'apart = "1m"')
     assert "skill.toml: [stop] apart goes with [stop] group" in check(skill(tmp_path / "alone", rules='version = "1.0.0"\n' + alone)).errors
+
+
+def test_a_duration_of_thousands_of_digits_is_out_of_range_not_a_crash(tmp_path):
+    """Reviewer-four's P3 on #9061: 4,301 digits passed Python's int-string
+    limit and raised ValueError; it is reported as out of range instead,
+    leading zeros read as the loader reads them."""
+    huge = "9" * 4_301 + "m"
+    rules = f'version = "1.0.0"\nshared_cooldown = "{huge}"\n' + TRIGGER
+    assert "skill.toml: shared_cooldown is 1m to 24h" in check(skill(tmp_path / "huge", rules=rules)).errors
+    padded = "0" * 4_301 + "30m"
+    rules = f'version = "1.0.0"\nshared_cooldown = "{padded}"\n' + TRIGGER
+    assert check(skill(tmp_path / "padded", rules=rules)).errors == []
+    apart = STOP.replace("group =", f'apart = "{huge}"\ngroup =')
+    assert "skill.toml: [stop] apart is 1s to 1h" in check(skill(tmp_path / "apart", rules='version = "1.0.0"\n' + apart)).errors

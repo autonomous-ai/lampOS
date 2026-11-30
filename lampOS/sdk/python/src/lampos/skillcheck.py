@@ -430,7 +430,13 @@ def _duration_us(text: object) -> int | None:
     found = _DURATION.match(text)
     if not found:
         return None
-    return int(found.group(1)) * _PER_UNIT_US[found.group(2)]
+    # Past u64's 20 digits it is past every bound, and Python's int() would
+    # refuse 4,301 digits or more with a ValueError (Reviewer-four's P3 on
+    # #9061): read it as just past u64, which every range check refuses.
+    digits = found.group(1).lstrip("0") or "0"
+    if len(digits) > 20:
+        return 1 << 64
+    return int(digits) * _PER_UNIT_US[found.group(2)]
 
 
 def is_service_grant(grant: object) -> bool:
