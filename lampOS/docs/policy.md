@@ -2177,7 +2177,10 @@ and for a hello its minutes away and seconds there), and is answered by a
 - **Each moment decision is one journal line**, with its act and its hold:
   `moment decision ask=N about=moment act=reminder choice=wait hold=talking by=rule shadow=false`
   (`Note::MomentDecided`). It holds names and numbers only, never the
-  skill's words. The first builder asked for it on 1 Dec 2026: an A/B could
+  skill's words. Alike decisions in a row (the same about, act, choice and
+  hold) are folded, with at least one line every 30 s, and the next line says
+  `after N alike` (`MomentLines`): a reminder asked again every 2 s while
+  held would fill the journal. The first builder asked for it on 1 Dec 2026: an A/B could
   not see what the gate decided. Test:
   `moment_journal_tests::a_moment_decision_is_one_journal_line_with_its_act_and_hold`.
 - An ask that fails its check (a skill's name, a known act, a hello

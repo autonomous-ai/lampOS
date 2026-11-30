@@ -2508,16 +2508,21 @@ fn a_sleep_asked_aloud_over_queued_audio_cuts_it_and_the_person_may_speak_over_i
 
 /// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): while
 /// the Policy holds a due reminder (someone talking), it waits for its
-/// skill's say past the voice's 10 s, and the say is taken when the Policy
-/// grants it at a pause. Talk that never pauses has it said by the voice at
-/// the 120 s cap, at the next quiet second the reminder's gates find. With
-/// no live Policy, the voice's own 10 s stand, as before. News never waits on
-/// the Policy's hold.
+/// skill's say past the voice's 10 s.
+/// - Let go at a pause, the hold's start stands for a moment (Seventh on
+///   #9186: `Holds::held_since` keeps it through `GRANT_GRACE_US`), and the
+///   skill's ask, sent since, is taken.
+/// - With no ask by the end of the grace, the voice says it.
+/// - An ask read before the hold began, another reminder's, is never taken.
+/// - Talk that never pauses has it said by the voice at the 120 s cap.
+/// - With no live Policy, the voice's own 10 s, as before.
+/// - News never waits on the hold, and other says wait behind a held
+///   reminder only its own 10 s.
 #[test]
 fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
     use crate::reminder_waits::POLICY_WAITS_AT_MOST_US;
     use crate::say::{SKILL_WAITS_US, Says, Source};
-    let wait = |says: &mut Says, at: u64, holds: bool, held: &mut Option<(String, u64)>| {
+    let wait = |says: &mut Says, at: u64, policy: Option<u64>, held: &mut Option<(String, u64)>| {
         for_skill_held(
             Some(says),
             Source::Schedule,
@@ -2525,38 +2530,56 @@ fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
             "s/1/1",
             None,
             held,
-            (at, holds),
+            (at, policy),
         )
     };
     let mut idle = Says::idle_for_test();
+    let hold = Some(1_000);
     // Held while someone talks: no fallback at 10 s, nor at a minute.
     let mut held = None;
-    assert!(wait(&mut idle, 1_000, true, &mut held).is_none());
-    assert!(wait(&mut idle, 1_000 + SKILL_WAITS_US, true, &mut held).is_none());
-    assert!(wait(&mut idle, 60_000_000, true, &mut held).is_none());
-    // At the pause the Policy grants it: its skill asks, and the ask is taken.
+    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
+    assert!(wait(&mut idle, 1_000 + SKILL_WAITS_US, hold, &mut held).is_none());
+    assert!(wait(&mut idle, 60_000_000, hold, &mut held).is_none());
+    // Let go at 61 s: in the grace the hold's start stands, and the skill's
+    // ask, read since (at 140 s here), is taken.
     let (mut says, answered) = Says::asking_for_test(Source::Schedule, "reminders", 200_000_000);
-    let ticket = wait(&mut says, 61_000_000, true, &mut held)
+    let ticket = wait(&mut says, 61_000_000, hold, &mut held)
         .flatten()
         .expect("the skill's say, taken");
     ticket.answer(Outcome::Spoken);
     assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
     assert_eq!(held, None);
-    // Talk that never pauses: said by the voice at the cap.
-    assert!(wait(&mut idle, 1_000, true, &mut held).is_none());
+    // Let go, and no ask by the end of the grace: the voice says it.
+    let mut held = None;
+    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
+    assert!(matches!(
+        wait(&mut idle, 66_000_001, None, &mut held),
+        Some(None)
+    ));
+    // An ask read at 0, before the hold began at 0.5 s: another reminder's,
+    // never taken for this one.
+    let mut held = None;
+    let (mut older, _) = Says::asking_for_test(Source::Schedule, "reminders", 60_000_000);
     assert!(
-        wait(&mut idle, POLICY_WAITS_AT_MOST_US, true, &mut held).is_none(),
+        wait(&mut older, 1_000_000, Some(500_000), &mut held).is_none(),
+        "an ask from before the hold"
+    );
+    // Talk that never pauses: said by the voice at the cap.
+    let mut held = None;
+    assert!(wait(&mut idle, 1_000, hold, &mut held).is_none());
+    assert!(
+        wait(&mut idle, POLICY_WAITS_AT_MOST_US, hold, &mut held).is_none(),
         "just under the cap"
     );
     assert!(matches!(
-        wait(&mut idle, 1_000 + POLICY_WAITS_AT_MOST_US, true, &mut held),
+        wait(&mut idle, 1_000 + POLICY_WAITS_AT_MOST_US, hold, &mut held),
         Some(None)
     ));
     assert_eq!(held, None);
     // No live Policy: the voice's own 10 s, as before.
-    assert!(wait(&mut idle, 1_000, false, &mut held).is_none());
+    assert!(wait(&mut idle, 1_000, None, &mut held).is_none());
     assert!(matches!(
-        wait(&mut idle, 1_000 + SKILL_WAITS_US, false, &mut held),
+        wait(&mut idle, 1_000 + SKILL_WAITS_US, None, &mut held),
         Some(None)
     ));
     // News never waits on the Policy's hold.
@@ -2569,7 +2592,7 @@ fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
             "t/1",
             None,
             held,
-            (at, true),
+            (at, hold),
         )
     };
     assert!(news(1_000, &mut held).is_none());
@@ -2577,4 +2600,10 @@ fn a_reminder_the_policy_holds_waits_for_its_say_at_most_two_minutes() {
         news(1_000 + SKILL_WAITS_US, &mut held),
         Some(None)
     ));
+    // Other says wait behind a held reminder only its own 10 s.
+    let held = Some(("s/1/1".to_owned(), 1_000));
+    assert!(!held_past_its_wait(&held, hold, SKILL_WAITS_US));
+    assert!(held_past_its_wait(&held, hold, 1_000 + SKILL_WAITS_US));
+    assert!(!held_past_its_wait(&held, None, 1_000 + SKILL_WAITS_US));
+    assert!(!held_past_its_wait(&None, hold, 1_000 + SKILL_WAITS_US));
 }
