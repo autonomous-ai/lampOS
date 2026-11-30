@@ -49,9 +49,6 @@ pub struct Volume<M> {
     limit: Option<u8>,
     /// Where it stood when it was muted.
     before_mute: Option<u8>,
-    /// `before_mute` is a limit's level, not the person's (#9055): a limit
-    /// clamped it, or the limit held the speaker there when it was muted.
-    mute_clamped: bool,
     /// What a limit lowered (from, to), given back on release if the mixer
     /// is still where the limit left it. A person's later change forgets
     /// it, unless the limit held that change down ([`Volume::settle`]).
@@ -77,7 +74,6 @@ impl<M: Mixer> Volume<M> {
             product_ceiling: ceiling.clamp(1, 100),
             limit: None,
             before_mute: None,
-            mute_clamped: false,
             lowered: None,
             observed: None,
             last_observed: None,
@@ -111,6 +107,10 @@ impl<M: Mixer> Volume<M> {
             self.kept(want);
         } else if held {
             self.lowered = self.lowered.map(|(from, _)| (from, now));
+        } else if now == 0 && self.limit.is_some() {
+            // A mute under the limit keeps what the limit lowered: the
+            // release hands it to the unmute (the first builder's (a), 30
+            // Nov 11:35, on #9055).
         } else {
             self.lowered = None;
             self.kept(now);
@@ -250,8 +250,9 @@ impl<M: Mixer> Volume<M> {
     /// `None` releases the restriction. It writes back only the level a limit
     /// lowered, and only while the mixer still reads what that limit wrote:
     /// any person's change in between stands (#5753). A remembered pre-mute
-    /// level is lowered with the limit too, never restored on release, so a
-    /// later unmute cannot revive that old level. The level to give back is
+    /// level is lowered with the limit too, and the release never unmutes;
+    /// still muted at the release, the person's own level is the one their
+    /// later unmute gives back (the first builder's (a), 30 Nov, #9055). The level to give back is
     /// read with [`Volume::lowered`] and put back after a restart with
     /// [`Volume::restore_lowered`]; the caller keeps it durable (#6479).
     /// The result reports the actual level, not proof of durable storage;
@@ -265,15 +266,15 @@ impl<M: Mixer> Volume<M> {
         if limit.is_some() {
             // A muted lamp's level above the limit is given back at the
             // release too, once an unmute brings it to the limit (#9048).
-            if let Some(level) = self.before_mute.filter(|level| *level > ceiling) {
-                self.mute_clamped = true;
-                if self.lowered.is_none() {
-                    self.lowered = Some((level, ceiling));
-                }
+            if let Some(level) = self.before_mute.filter(|level| *level > ceiling)
+                && self.lowered.is_none()
+            {
+                self.lowered = Some((level, ceiling));
             }
             self.before_mute = self.before_mute.map(|level| level.min(ceiling));
         }
         let current = self.read().map_err(|_| UNREAD.to_owned())?;
+        let taken = self.lowered;
         let now = if limit.is_some() && current > ceiling {
             let from = self.lowered.map_or(current, |(from, _)| from);
             let now = self.write(ceiling)?;
@@ -284,6 +285,16 @@ impl<M: Mixer> Volume<M> {
             && current == to
         {
             self.write(from.min(ceiling))?
+        } else if limit.is_none()
+            && current == 0
+            && let Some((from, to)) = taken
+            && self.before_mute == Some(to)
+        {
+            // Still muted at the release: it stays muted, and the person's
+            // own level, not the limit's, is the one their unmute gives back
+            // (the first builder's (a), 30 Nov 11:35, on #9055).
+            self.before_mute = Some(from.min(ceiling));
+            current
         } else {
             current
         };
@@ -375,10 +386,8 @@ impl<M: Mixer> Volume<M> {
         if current == 0 {
             return Outcome::Already("My speaker is already muted.".into());
         }
-        let capped = self.limit.is_some() && self.lowered.is_some_and(|(_, to)| to == current);
         let outcome = self.change(current, 0, 0, |_| "My speaker is muted.".into());
         if matches!(outcome, Outcome::Done(_)) {
-            self.mute_clamped = capped;
             self.before_mute = Some(if self.limit.is_some() {
                 current.min(self.ceiling())
             } else {
@@ -406,17 +415,9 @@ impl<M: Mixer> Volume<M> {
         // Where it was, or the middle when that is not known: this process
         // may have started after the mute.
         let back = self.before_mute.unwrap_or(ceiling / 2).clamp(1, ceiling);
-        // Back at a limit's level (#1732: an unmute never revives a level
-        // above it), which is not the person's, so nothing is kept: a
-        // restart gives back their own (the Reviewer-lead's P2 on #9055).
-        let clamped = std::mem::take(&mut self.mute_clamped) && self.before_mute.is_some();
-        let keeper = if clamped { self.keeper.take() } else { None };
         let outcome = self.change(0, back, back, |now| {
             format!("My speaker is back, at {now} out of {ceiling}.")
         });
-        if clamped {
-            self.keeper = keeper;
-        }
         if matches!(outcome, Outcome::Done(_)) {
             self.before_mute = None;
         }
@@ -640,11 +641,11 @@ pub(crate) mod tests {
         assert_eq!(volume.level().unwrap().raw, 35 - STEP);
     }
 
-    /// The Reviewer-lead's P2 on #9055: a lamp muted in the night, before
-    /// 21:00 or after, is unmuted by day at the cap's level (#1732), but
-    /// that level is never kept as the person's.
+    /// The Reviewer-lead's P2 on #9055, by the first builder's (a) of 30 Nov
+    /// 11:35: a lamp muted in the night, before 21:00 or after, stays muted
+    /// at the lift, and its unmute by day gives back the person's level.
     #[test]
-    fn a_lamp_muted_under_the_cap_never_keeps_the_caps_level_at_its_unmute() {
+    fn a_lamp_muted_under_the_cap_unmutes_by_day_at_its_own_level() {
         for muted_first in [false, true] {
             let told = Told::default();
             let mut volume = at(60, 100).keeping(Box::new(told.clone()));
@@ -659,17 +660,14 @@ pub(crate) mod tests {
             said(volume.unmute());
             assert_eq!(
                 volume.level().unwrap().raw,
-                35,
+                60,
                 "muted first: {muted_first}"
             );
-            assert!(
-                !told.0.lock().unwrap().contains(&35),
-                "muted first: {muted_first}: {:?}",
-                told.0.lock().unwrap()
+            assert_eq!(
+                told.0.lock().unwrap().last(),
+                Some(&60),
+                "muted first: {muted_first}"
             );
-            // The person's next change is theirs again.
-            said(volume.up());
-            assert_eq!(told.0.lock().unwrap().last(), Some(&(35 + STEP)));
         }
     }
 
@@ -942,8 +940,11 @@ pub(crate) mod tests {
         );
     }
 
+    /// #1732's rule, changed by the first builder's (a) of 30 Nov 11:35 on
+    /// #9055: the release never unmutes, and the person's unmute after it
+    /// gives back their own pre-mute level, not the limit's (it was 40).
     #[test]
-    fn releasing_a_limit_cannot_revive_a_louder_pre_mute_level() {
+    fn releasing_a_limit_never_unmutes_and_the_unmute_gives_back_the_persons_level() {
         let mut volume = at(70, 100);
         said(volume.mute());
         assert_eq!(volume.set_limit(Some(40)).unwrap().raw, 0);
@@ -952,18 +953,18 @@ pub(crate) mod tests {
         assert_eq!(volume.mixer.writes, [0]);
         assert_eq!(
             said(volume.unmute()),
-            "My speaker is back, at 40 out of 100."
+            "My speaker is back, at 70 out of 100."
         );
 
-        // A mixer that has risen outside the owner must not be remembered
-        // above the active limit when the person mutes it again.
+        // A mixer that has risen outside the owner is never remembered: the
+        // unmute after the release gives back the person's 70, not its 90.
         volume.set_limit(Some(30)).unwrap();
         volume.mixer.level = 90;
         said(volume.mute());
         volume.set_limit(None).unwrap();
         assert_eq!(
             said(volume.unmute()),
-            "My speaker is back, at 30 out of 100."
+            "My speaker is back, at 70 out of 100."
         );
     }
 
