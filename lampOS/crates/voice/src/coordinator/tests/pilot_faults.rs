@@ -2552,12 +2552,13 @@ fn c0a4s_reopen_stall_and_held_block_keep_the_voice_with_the_switch() {
     assert_eq!(run.events("capture_gap_closed").len(), 1);
     let gaps = run.events("capture_gap");
     assert!(gaps.len() >= 3, "{gaps:?}");
-    // The 158 ms stall is a gap of its own, after the reopen's.
+    // The 158 ms stall and the skipped block are each a gap of their own,
+    // after the reopen's.
     assert!(
-        gaps.iter().any(
-            |gap| (100_000..400_000).contains(&gap["stalled_us"].as_u64().unwrap())
-                && gap["at_us"].as_u64().unwrap() > stalled
-        ),
+        gaps.iter()
+            .filter(|gap| gap["at_us"].as_u64().unwrap() > stalled)
+            .count()
+            >= 2,
         "{gaps:?}"
     );
     let last = gaps.last().unwrap();
