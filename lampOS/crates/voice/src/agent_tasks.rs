@@ -7040,41 +7040,40 @@ fn joins(
         ));
     }
     let (by_heard, by_task) = (
-        overlap(heard.unwrap_or_default(), kept.unwrap_or_default()),
-        overlap(task, work["words"].as_str().unwrap_or_default()),
+        same_line(heard.unwrap_or_default(), kept.unwrap_or_default()),
+        same_line(task, work["words"].as_str().unwrap_or_default()),
     );
-    if !same_ask(by_heard, by_task) {
+    if !(by_heard || by_task) {
+        let said = |same: bool| if same { "same" } else { "other" };
         return Err(format!(
-            "lamp-voice: tasks: request {request}: not the same ask as waiting work {id} (heard {by_heard:.2}, task {by_task:.2})"
+            "lamp-voice: tasks: request {request}: not the same ask as waiting work {id} (heard {}, task {})",
+            said(by_heard),
+            said(by_task)
         ));
     }
     Ok(())
 }
 
-// ponytail: the same stemmed content words, no synonyms: a repeat in
-// other words is queued again, never lost.
-/// The content words ([`ask_words`]) two lines share, over the larger
-/// line's (#8966): 1 for the same words, 0 when either has none.
-fn overlap(one: &str, other: &str) -> f64 {
-    let (one, other) = (ask_words(one, false), ask_words(other, false));
-    let larger = one.len().max(other.len());
-    if one.is_empty() || other.is_empty() {
-        return 0.0;
-    }
-    let shared = one
-        .iter()
-        .filter(|(word, _)| other.iter().any(|(seen, _)| seen == word))
-        .count();
-    shared as f64 / larger as f64
-}
-
-/// Whether a repeat is the same ask as the waiting work (#8966): its
-/// heard words or its task text have the same content words as that
-/// work's ([`overlap`] 1). One word apart is another ask (Fifth's P2 on
-/// #8974: hotels or restaurants in Paris), so a reworded task text joins
-/// only by the person's words said again.
-fn same_ask(by_heard: f64, by_task: f64) -> bool {
-    by_heard >= 1.0 || by_task >= 1.0
+// ponytail: the same words in the same order, no stemming or synonyms: a
+// repeat in other words is queued again, never lost.
+/// Whether two lines are the same ask said again (#8966): the same words in
+/// the same order, letter case and the punctuation around words aside. The
+/// words keep what is inside them (`alpha.txt`, `report/txt`), and no word
+/// is dropped, so a swapped argument ("Hanoi to Tokyo", "Tokyo to Hanoi"),
+/// another object ("the computer", "the lamp") or another separator is
+/// another ask (the Reviewer's P2 on #8974). An empty line is no repeat.
+fn same_line(one: &str, other: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        text.split_whitespace()
+            .map(|word| {
+                word.trim_matches(|c: char| ",.!?;:\"'()[]".contains(c))
+                    .to_lowercase()
+            })
+            .filter(|word| !word.is_empty())
+            .collect()
+    };
+    let one = words(one);
+    !one.is_empty() && one == words(other)
 }
 
 /// A one-line note for a turn while the work the voice handed over last is
@@ -15090,6 +15089,19 @@ pub(crate) mod tests {
         heard: Option<&'static str>,
         answers: Vec<Value>,
     ) -> (Value, Vec<String>) {
+        started_after(tag, on, (FIRST_ASK, FIRST_HEARD), task, heard, answers)
+    }
+
+    /// [`started_again`] with work "86" handed over as `first` (its task
+    /// text, its heard words).
+    fn started_after(
+        tag: &str,
+        on: bool,
+        first: (&str, &str),
+        task: &str,
+        heard: Option<&'static str>,
+        answers: Vec<Value>,
+    ) -> (Value, Vec<String>) {
         let _one = ONE_AT_A_TIME
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -15110,8 +15122,8 @@ pub(crate) mod tests {
         );
         super::handed_over(
             "86",
-            &label_of(FIRST_ASK),
-            Some(FIRST_HEARD.to_owned()),
+            &label_of(first.0),
+            Some(first.1.to_owned()),
             asked_to(CLAUDE_CODE, None),
         );
         let call = ToolCall {
@@ -15177,15 +15189,6 @@ pub(crate) mod tests {
             vec![works("queued")],
         );
         joined(&told, &ops);
-        // Said again in other words, the task text further apart.
-        let (told, ops) = started_again(
-            "paraphrased",
-            true,
-            "Find sources on tea reaching Japan",
-            Some("Lamp, look up how tea got to Japan from China please"),
-            vec![works("queued")],
-        );
-        joined(&told, &ops);
         // Read `working` with `waiting` false behind work 85 still under
         // way (OpenClaw direct before the watch reads it `starting`).
         let (told, ops) = started_again("behind", true, FIRST_ASK, None, vec![works("working")]);
@@ -15201,6 +15204,14 @@ pub(crate) mod tests {
             assert!(told["prepared"] == json!(true), "{told}");
             assert_eq!(ops, ["work_list", "status", "prepare"]);
         };
+        // Said again in other words, the task text further apart: queued
+        // again, never lost (the Reviewer's P2 on #8974).
+        new_task(
+            "paraphrased",
+            "Find sources on tea reaching Japan",
+            Some("Lamp, look up how tea got to Japan from China please"),
+            works("queued"),
+        );
         // Another ask sharing a word or two, while the first waits.
         let laptops = "Look up the best laptops for coding";
         new_task("another", laptops, Some(laptops), works("queued"));
@@ -15254,7 +15265,7 @@ pub(crate) mod tests {
     }
 
     /// #8966: every start that does not join waiting work journals why,
-    /// with the overlaps and the state, never the words.
+    /// with which channel matched and the state, never the words.
     #[test]
     fn a_start_that_does_not_join_says_why() {
         let queued = waiting_works("queued");
@@ -15275,7 +15286,7 @@ pub(crate) mod tests {
         };
         assert_eq!(
             tea_coffee("Research the history of tea", "Research the history of coffee"),
-            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard 0.67, task 0.67)".to_owned())
+            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard other, task other)".to_owned())
         );
         // Behind earlier work still under way, read `working` with
         // `waiting` false (OpenClaw direct before the watch reads it): it
@@ -15285,7 +15296,7 @@ pub(crate) mod tests {
         behind[1] = work_listed("85", "done", 1_000, "Compare three laptops");
         assert_eq!(
             why(Some(&queued), "Look up the best laptops for coding", None),
-            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard 0.00, task 0.22)".to_owned())
+            Err("lamp-voice: tasks: request 9: not the same ask as waiting work 86 (heard other, task other)".to_owned())
         );
         assert_eq!(
             why(Some(&behind), FIRST_ASK, None),
@@ -15296,50 +15307,99 @@ pub(crate) mod tests {
         assert_eq!(why(Some(&queued[1..]), FIRST_ASK, None), no_records);
     }
 
-    /// #8966: content words shared over the larger line's, fillers and
-    /// punctuation dropped; the same ask only for the same words.
+    /// #8966, the Reviewer's P2 on #8974: the same ask is the same words in
+    /// the same order, case and the punctuation around words aside; a
+    /// swapped argument, another object or another separator is another.
     #[test]
-    fn the_same_ask_is_by_shared_content_words() {
-        assert_eq!(
-            overlap(
-                "Research the history of tea",
-                "Hey Lamp,  could you please research the HISTORY of tea?"
-            ),
-            1.0
-        );
-        assert_eq!(overlap("Can you write hello.txt", "write hello txt"), 1.0);
-        let tea = "Research the history of tea";
-        assert!((overlap(tea, "Research tea's history") - 1.0).abs() < 1e-9);
-        // Short asks: one word apart is another ask.
-        let coffee = "Research the history of coffee";
-        assert!(!same_ask(overlap(tea, coffee), overlap(tea, coffee)));
-        assert!(overlap(tea, "Look into where tea comes from") < 1.0);
-        assert!(
-            overlap(
-                "Hey Lamp, research the history of tea",
-                "Lamp, research the history of coffee"
-            ) < 1.0
-        );
-        assert!(
-            (overlap(
-                FIRST_ASK,
-                "Look up tea origins in China and Japan and write a short summary for me"
-            ) - 8.0 / 9.0)
-                .abs()
-                < 1e-9
-        );
-        assert_eq!(overlap("please", "lamp"), 0.0);
-        assert_eq!(overlap(tea, ""), 0.0);
-        // Fifth's P2 on #8974: one word of five apart is another ask.
-        let hotels = "Research the best hotels in Paris for families";
-        let restaurants = "Research the best restaurants in Paris for families";
-        assert!(overlap(hotels, restaurants) < 1.0);
-        assert!(!same_ask(
-            overlap(hotels, restaurants),
-            overlap(hotels, restaurants)
+    fn the_same_ask_is_the_same_words_in_order() {
+        assert!(same_line(
+            FIRST_HEARD,
+            "hey lamp can you look up how tea got from China to Japan?"
         ));
-        assert!(same_ask(1.0, 0.0) && same_ask(0.0, 1.0));
-        assert!(!same_ask(0.99, 0.99));
+        assert!(same_line(
+            "Copy alpha.txt to beta.txt.",
+            "copy alpha.txt to beta.txt"
+        ));
+        for (waiting, other) in [
+            (
+                "Find flights from Hanoi to Tokyo next Friday",
+                "Find flights from Tokyo to Hanoi next Friday",
+            ),
+            ("Copy alpha.txt to beta.txt", "Copy beta.txt to alpha.txt"),
+            (
+                "Research the history of the computer",
+                "Research the history of the lamp",
+            ),
+            (
+                "Write the summary to report.txt",
+                "Write the summary to report/txt",
+            ),
+            (
+                "Research the best hotels in Paris for families",
+                "Research the best restaurants in Paris for families",
+            ),
+            (
+                FIRST_ASK,
+                "Look up tea origins in China and Japan and write a short summary for me",
+            ),
+        ] {
+            assert!(!same_line(waiting, other), "{waiting} | {other}");
+            assert!(!same_line(other, waiting), "{other} | {waiting}");
+        }
+        assert!(!same_line("", ""));
+        assert!(!same_line("...", "..."));
+    }
+
+    /// The Reviewer's P2 on #8974, through START: each of a different ask
+    /// behind waiting work, by task text and by heard words alike, is
+    /// prepared as a new task; the exact repeated clip still joins.
+    #[test]
+    fn a_different_ask_behind_waiting_work_is_prepared_through_start() {
+        let status =
+            json!({"ok":true,"store_id":"s1","revision":0,"summary":{"session_id":"sess"}});
+        let prepared = json!({"ok":true,"id":87,"prepared_digest":"x","revision":1});
+        let pairs: [(&str, &'static str); 4] = [
+            (
+                "Find flights from Hanoi to Tokyo next Friday",
+                "Find flights from Tokyo to Hanoi next Friday",
+            ),
+            ("Copy alpha.txt to beta.txt", "Copy beta.txt to alpha.txt"),
+            (
+                "Research the history of the computer",
+                "Research the history of the lamp",
+            ),
+            (
+                "Write the summary to report.txt",
+                "Write the summary to report/txt",
+            ),
+        ];
+        for (n, (waiting, other)) in pairs.into_iter().enumerate() {
+            let works = json!({"ok":true,"works":[
+                work_listed("86", "queued", 2_000, waiting),
+                work_listed("85", "working", 1_000, "Compare three laptops"),
+            ]});
+            let (told, ops) = started_after(
+                &format!("pair{n}"),
+                true,
+                (waiting, waiting),
+                other,
+                Some(other),
+                vec![works.clone(), status.clone(), prepared.clone()],
+            );
+            assert!(told["prepared"] == json!(true), "{other}: {told}");
+            assert_eq!(ops, ["work_list", "status", "prepare"], "{other}");
+            // The positive control: the same clip said again joins.
+            let (told, ops) = started_after(
+                &format!("same{n}"),
+                true,
+                (waiting, waiting),
+                waiting,
+                Some(waiting),
+                vec![works],
+            );
+            assert_eq!(told["already_waiting"], true, "{waiting}: {told}");
+            assert_eq!(ops, ["work_list"], "{waiting}");
+        }
     }
 
     /// #8556 (lamp-06c1, 25 Nov, build 15903): the rain ask's read-back
