@@ -1123,6 +1123,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      one that is dropped, as 1.1.1.1 is in China; appended, the router's
      comes first, then AliDNS and DNSPod; in the hotspot, these three. And
      `/etc/systemd/timesyncd.conf.d/lampos.conf` is written, `[Time]` with
+     an empty `FallbackNTP=` (a reset: timesyncd adds each drop-in's names
+     to the list before it) and then
      `FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org ntp.aliyun.com
      ntp.tencent.com cn.pool.ntp.org`, then `systemctl try-restart
      systemd-timesyncd`: fallbacks only, Debian's pool first, so a lamp in
@@ -1160,9 +1162,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `/etc/systemd/timesyncd.conf.d/00-lampos-time.conf`, `[Time]` with
    `FallbackNTP=time.cloudflare.com time.windows.com time.google.com
    0.debian.pool.ntp.org 1.debian.pool.ntp.org` and `ConnectionRetrySec=5`
-   (fallbacks only, so a server the network gives still comes first; it
-   sorts before the region's `lampos.conf`, whose `FallbackNTP` a lamp in
-   China then takes), followed by `systemctl try-restart
+   (fallbacks only, so an `NTP=` set elsewhere still comes first; it sorts
+   before the region's `lampos.conf`, whose empty `FallbackNTP=` resets the
+   list, so a lamp in China takes that file's servers alone and keeps the
+   5 s retry), followed by `systemctl try-restart
    systemd-timesyncd` after a change; and `/etc/dhcpcd.exit-hook`, which on
    a lease (`BOUND`, `REBOOT`, `RENEW`, `REBIND` and their v6 kinds), while
    `/run/systemd/timesync/synchronized` is absent, runs `systemctl
