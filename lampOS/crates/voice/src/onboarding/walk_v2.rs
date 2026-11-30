@@ -739,7 +739,7 @@ const MAX_COMMAND_BYTES: usize = 256;
 
 /// Bounded complete utterance with only a few explicit address/politeness
 /// wrappers. Content questions that merely contain a control phrase stay chat.
-fn command_words(text: &str) -> Option<String> {
+pub(super) fn command_words(text: &str) -> Option<String> {
     if text.len() > MAX_COMMAND_BYTES || text.chars().any(|c| c.is_control() && !c.is_whitespace())
     {
         return None;
