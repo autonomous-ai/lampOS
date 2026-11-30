@@ -1531,11 +1531,11 @@ pub(crate) mod tests {
         /// setup in [`serve`]: none unless a test says so.
         pub(super) static SETUP_TAKES: std::cell::Cell<Duration> =
             const { std::cell::Cell::new(Duration::ZERO) };
-        /// How long the privacy worker run on this thread is held up once,
-        /// just after its Ready in [`serve`]: none unless a test says so.
-        /// Per thread, so only that test's own worker stalls (#8466).
-        pub(super) static STALL_AFTER_READY: std::cell::Cell<Duration> =
-            const { std::cell::Cell::new(Duration::ZERO) };
+        /// Holds this worker after Ready until its ride attempt releases it.
+        /// Per thread, so only that test's own worker stalls (#8466, #9071).
+        pub(super) static STALL_AFTER_READY:
+            std::cell::Cell<Option<std::sync::mpsc::Receiver<()>>> =
+            const { std::cell::Cell::new(None) };
         /// When the worker on this thread was last seen running in [`serve`]'s
         /// loop (a pass begun, a state read), and the longest it was held up
         /// between two such moments.
@@ -1554,9 +1554,10 @@ pub(crate) mod tests {
     /// The worker on this thread held up once after its Ready
     /// ([`STALL_AFTER_READY`]).
     pub(super) fn stall_after_ready() {
-        let takes = STALL_AFTER_READY.with(|stall| stall.replace(Duration::ZERO));
-        if !takes.is_zero() {
-            thread::sleep(takes);
+        if let Some(release) = STALL_AFTER_READY.with(std::cell::Cell::take) {
+            release
+                .recv_timeout(Duration::from_micros(PHASE_MOST_US))
+                .expect("the ride must release its worker within the fixture's phase bound");
         }
     }
 
@@ -2898,7 +2899,7 @@ pub(crate) mod tests {
     #[derive(Clone, Copy, Default)]
     struct WorkerTakes {
         setup: Duration,
-        after_ready: Duration,
+        until_queue_full: bool,
     }
 
     /// The real privacy worker, [`run`], on a real Bus, with `ride`, the
@@ -2981,7 +2982,7 @@ pub(crate) mod tests {
                 takes
             } else {
                 WorkerTakes {
-                    after_ready: Duration::ZERO,
+                    until_queue_full: false,
                     ..takes
                 }
             };
@@ -3050,9 +3051,10 @@ pub(crate) mod tests {
         let started = lamp_ipc::monotonic_us();
         let (mut controller, boot) = controller(started, Permission::Allowed, Permission::Denied);
         let bus_root = root.0.clone();
+        let (release, stalled) = std::sync::mpsc::channel();
         let worker = thread::spawn(move || {
             SETUP_TAKES.with(|setup| setup.set(takes.setup));
-            STALL_AFTER_READY.with(|stall| stall.set(takes.after_ready));
+            STALL_AFTER_READY.with(|stall| stall.set(takes.until_queue_full.then_some(stalled)));
             let ended =
                 run(child, boot, &bus_root, Route::Slide, ride).map_err(|error| error.to_string());
             (ended, worker_held_us())
@@ -3086,6 +3088,8 @@ pub(crate) mod tests {
         // When the last authority was sent: at the product's renewal pace,
         // [`crate::coordinator::AUTHORITY_RENEW_US`], not every 5 ms pass,
         // so the ride drives the worker as the coordinator does (#8466).
+        // Only the deliberately held attempt fills the queue without pacing;
+        // the handshake observes backpressure instead of guessing its timing.
         let mut authorised: Option<u64> = None;
         loop {
             take(&mut voice, &mut lease, &mut ridden);
@@ -3119,12 +3123,13 @@ pub(crate) mod tests {
             // (`process.rs`'s startup wait). Queued from the spawn instead, a
             // start of over 100 ms found the third past its control channel's
             // 100 ms and ended, which the voice never asks of a worker.
-            if authorised
-                .is_none_or(|at| now.saturating_sub(at) >= crate::coordinator::AUTHORITY_RENEW_US)
-                && ridden
-                    .events
-                    .iter()
-                    .any(|(_, event)| matches!(event, WorkerEvent::Ready))
+            if authorised.is_none_or(|at| {
+                takes.until_queue_full
+                    || now.saturating_sub(at) >= crate::coordinator::AUTHORITY_RENEW_US
+            }) && ridden
+                .events
+                .iter()
+                .any(|(_, event)| matches!(event, WorkerEvent::Ready))
             {
                 authorised = Some(now);
                 let snapshot = controller.snapshot(MonoTime::from_micros(now)).unwrap();
@@ -3186,10 +3191,17 @@ pub(crate) mod tests {
                 .controls_held_us
                 .max(lamp_ipc::monotonic_us().saturating_sub(now));
             paced = now;
-            // Controls' own pace, not a wait for the worker.
-            thread::sleep(Duration::from_millis(5));
+            // Controls' own pace, except while constructing the deliberately
+            // full queue: after Ready, fill it within this phase's bound.
+            // The normal recovery attempt keeps the product's renewal pace.
+            if !takes.until_queue_full || authorised.is_none() {
+                thread::sleep(Duration::from_millis(5));
+            }
         }
         ridden.running_at_end = ridden.refused_send.is_none() && !worker.is_finished();
+        // Release on every exit, including an early end or the phase deadline,
+        // before joining. Unwinding also drops this sender and wakes the worker.
+        let _ = release.send(());
         let _ = voice.control.send(Control::Stop);
         let (ended, worker_held_us) = worker.join().unwrap();
         ridden.ended = Some(ended);
@@ -3221,13 +3233,14 @@ pub(crate) mod tests {
     /// `authority to the worker: No buffer space available (os error 55)`. A
     /// worker the host held up past its control queue (about 118 messages)
     /// found the ride's next authority refused `WouldBlock`, which panicked.
-    /// Held up 3 s once after its Ready, past 118 authorities even at the
-    /// product's 20 ms, the attempt is a held-up one, and the ride's next
-    /// attempt, its worker not stalled, is judged as any other.
+    /// Hold it after Ready until a real send finds the queue full, rather
+    /// than guessing how many paced sends fit in a three-second sleep on
+    /// a loaded host (#9071). The attempt is a held-up one, and the ride's
+    /// next attempt, its worker not stalled, is judged at the normal pace.
     #[test]
     fn a_worker_stalled_past_its_control_queue_is_a_held_up_attempt() {
         let takes = WorkerTakes {
-            after_ready: Duration::from_millis(3_000),
+            until_queue_full: true,
             ..WorkerTakes::default()
         };
         let stalled = ride_once(
