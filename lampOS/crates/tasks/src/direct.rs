@@ -327,6 +327,9 @@ fn backoff_most_for(engine: EngineKind, waiting: bool) -> Duration {
 /// While ready and idle, readiness is looked at again this often, so a
 /// gateway gone between tasks is known before the next ask.
 pub const IDLE_READY_EVERY: Duration = Duration::from_secs(30);
+/// Why a rotation run at the idle look says it was run
+/// ([`Direct::rotate_if_full_while_idle`]).
+pub const IDLE_ROTATION: &str = "an idle rotation (a full conversation)";
 /// The most characters of a progress line (`about`), as `now`'s step.
 pub const ABOUT_MOST: usize = crate::now::MOST_STEP_CHARS;
 /// Ended runs kept for the store's reads, the oldest dropped past it.
@@ -586,6 +589,8 @@ pub struct Direct {
     retry_first: Duration,
     stuck_after: Duration,
     queued_most: Duration,
+    /// How often the pump looks at a ready, idle gateway ([`IDLE_READY_EVERY`]).
+    idle_every: Duration,
     /// The lamp's own machine id, read at each spoken launch.
     lamp_machine: Mutex<Option<MachineOf>>,
     stop: Arc<AtomicBool>,
@@ -610,6 +615,7 @@ impl Direct {
             retry_first: RETRY_FIRST,
             stuck_after: STUCK_AFTER,
             queued_most: QUEUED_MOST,
+            idle_every: IDLE_READY_EVERY,
             lamp_machine: Mutex::new(None),
             stop,
         }
@@ -645,6 +651,12 @@ impl Direct {
     pub fn with_limits(mut self, stuck_after: Duration, queued_most: Duration) -> Self {
         self.stuck_after = stuck_after;
         self.queued_most = queued_most;
+        self
+    }
+
+    /// With the ready, idle gateway looked at every `every`.
+    pub fn with_idle_every(mut self, every: Duration) -> Self {
+        self.idle_every = every;
         self
     }
 
@@ -859,7 +871,7 @@ impl Direct {
             }
             drop(inner);
             let ready = self.lock().ready;
-            let idle_look_due = ready && ready_at.elapsed() >= IDLE_READY_EVERY;
+            let idle_look_due = ready && ready_at.elapsed() >= self.idle_every;
             let busy = self.lock().runs.iter().any(|run| run.end.is_none());
             if !ready || (idle_look_due && !busy) {
                 let (reset_due, waited) = {
@@ -889,6 +901,9 @@ impl Direct {
                     Ok(()) => {
                         self.became_ready();
                         backoff = self.retry_first;
+                        if idle_look_due && !busy {
+                            self.rotate_if_full_while_idle();
+                        }
                     }
                     Err(error) => {
                         let waiting = self.not_ready(&error);
@@ -1397,6 +1412,41 @@ impl Direct {
             let mut inner = self.lock();
             inner.resetting_since = None;
             inner.retry_at = Some(Instant::now() + BUSY_RETRY);
+        }
+    }
+
+    /// The context rotation while the lamp is idle (owner, 30 Nov): at the
+    /// idle look, ready with no run in flight, none queued and no reset
+    /// running or pausing, a kept session at the engine's bounds
+    /// ([`near_limit`], a task's) is reset now on its own thread
+    /// ([`Self::rotate`]), so the next task never waits on it. The turn's own
+    /// check in `hand_over` stays the backstop. A failed one is looked at
+    /// again at the next idle look ([`IDLE_READY_EVERY`]), never in a loop.
+    fn rotate_if_full_while_idle(self: &Arc<Self>) {
+        let (estimate, turns) = {
+            let inner = self.lock();
+            let paused = inner.retry_at.is_some_and(|at| Instant::now() < at);
+            if inner.waiting()
+                || inner.runs.iter().any(|run| run.end.is_none())
+                || inner.resetting_since.is_some()
+                || paused
+            {
+                return;
+            }
+            (inner.tokens, inner.session_turns)
+        };
+        let full = {
+            let mut session = self.session();
+            let size = session.session_size();
+            let counts = session.rotation_counts().unwrap_or((turns, estimate));
+            near_limit(self.engine, size, estimate, counts, false)
+        };
+        if full {
+            eprintln!(
+                "tasks: direct: {}: the kept session is full while the lamp is idle: rotated now, not at the next task",
+                self.engine.argument()
+            );
+            self.rotate("", false, IDLE_ROTATION.to_owned());
         }
     }
 
