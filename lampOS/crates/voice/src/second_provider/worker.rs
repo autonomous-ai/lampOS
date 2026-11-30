@@ -412,7 +412,9 @@ impl Gate {
                 }
                 Some(Control::ProviderOutputCapacity { through }) => self.flow.grant(through)?,
                 Some(Control::CheckLink) => self.link_asked = true,
-                Some(Control::AirSaid { .. }) => {}
+                // The Stuffy air skill's line said (#8773): the air's note
+                // counts as told then.
+                Some(Control::AirSaid { at_us }) => engine.air_said(at_us),
                 Some(
                     Control::StartCapture
                     | Control::ConnectReference { .. }
@@ -4295,6 +4297,17 @@ pub fn serve(
         };
         let (note, heard) = air_noting(told.clone(), busy, monotonic_us);
         engine = engine.noting_the_air(note, heard);
+        // The Stuffy air skill's own line said whole counts as the note
+        // told (`Control::AirSaid`, #8773), as the Live worker counts it.
+        let said = told.clone();
+        engine = engine.marking_the_air_said(Arc::new(move |at_us| {
+            if let Ok(mut air) = said.lock() {
+                air.told(at_us);
+                eprintln!(
+                    "lamp-voice second: the Stuffy air skill's line was said: the air's note counts as told"
+                );
+            }
+        }));
     }
     // How a known person seems, with `LAMP_SECOND_SEEMS=on` and the bus
     // (#1671): a note on tone only, never said.
