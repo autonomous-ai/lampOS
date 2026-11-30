@@ -14045,17 +14045,14 @@ fn a_group_member_with_no_apart_of_its_own_is_never_held_a_minute() {
     let dir = tempfile::tempdir().unwrap();
     let sip = dir.path().join("sip-of-water");
     copy(&skills_root().join("sip-of-water"), &sip);
-    let toml = fs::read_to_string(sip.join("skill.toml")).unwrap();
-    let line = toml
-        .lines()
-        .find(|line| line.starts_with("apart ="))
+    // Its `per_day` goes too: it goes only with an `apart` (#9053).
+    let toml: String = fs::read_to_string(sip.join("skill.toml"))
         .unwrap()
-        .to_owned();
-    fs::write(
-        sip.join("skill.toml"),
-        toml.replace(&format!("{line}\n"), ""),
-    )
-    .unwrap();
+        .lines()
+        .filter(|line| !line.starts_with("apart =") && !line.starts_with("per_day ="))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::write(sip.join("skill.toml"), toml).unwrap();
     let skills = vec![
         lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap(),
         lamp_skills::load_with(&sip, true).unwrap(),
