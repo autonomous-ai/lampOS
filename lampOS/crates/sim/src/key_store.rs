@@ -24,13 +24,32 @@ use crate::keys::{KEYS, MOST_KEY_BYTES, Refusal, from_file, text_of, wipe};
 
 /// A key's place in [`KEYS`] from what a person types: `deepgram` or `own.deepgram`.
 pub fn resolve(name: &str) -> Result<usize, Refusal> {
+    // The relay's two are `relay` and `relay_url` as a person says them (`key` alone would mean nothing).
+    let name = match name {
+        "relay" => "relay.key",
+        "relay_url" => "relay.url",
+        other => other,
+    };
     KEYS.iter()
-        .position(|(group, key, _)| name == *key || name == format!("{group}.{key}"))
+        .position(|(group, key, _)| {
+            (*group != "relay" && name == *key) || name == format!("{group}.{key}")
+        })
         .ok_or_else(|| {
             Refusal(format!(
                 "no key called {name:?}: lamp-sim knows {}",
                 KEYS.iter()
-                    .map(|(_, key, _)| *key)
+                    .map(|(group, key, _)| if *group == "relay" {
+                        format!(
+                            "relay{}",
+                            if *key == "key" {
+                                String::new()
+                            } else {
+                                format!("_{key}")
+                            }
+                        )
+                    } else {
+                        (*key).to_owned()
+                    })
                     .collect::<Vec<_>>()
                     .join(", ")
             ))
@@ -192,6 +211,14 @@ pub fn set(path: &Path, at: usize, value: &str, fix_mode: bool) -> Result<Kept, 
     let full = format!("{group}.{name}");
     let value = text_of(&full, "the prompt", value)?
         .ok_or_else(|| Refusal(format!("{full} is empty: nothing was stored")))?;
+    // A key is sent to the address beside it, so that address must be one lamp-voice would take: https, a host, no ? # or @.
+    if matches!(full.as_str(), "own.deepseek_url" | "relay.url")
+        && !crate::real_voice::service_url_ok(&value)
+    {
+        return Err(Refusal(format!(
+            "{full} must be an https:// address with a host and no ? # or @: the key is sent there"
+        )));
+    }
     let loose = fit(path)?;
     let mut fixed_mode = None;
     if let Some(mode) = loose {
@@ -516,7 +543,7 @@ pub fn command(
     curl: &str,
     read_key: &mut dyn FnMut(&str) -> Result<String, Refusal>,
 ) -> (String, i32) {
-    let usage = "usage: lamp-sim keys | keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (NAME: gemini, deepseek, deepseek_url, deepgram, elevenlabs or openai)\n";
+    let usage = "usage: lamp-sim keys | keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (NAME: gemini, deepseek, deepseek_url, deepgram, elevenlabs, openai, relay or relay_url)\n";
     let flags: Vec<&str> = args
         .iter()
         .map(String::as_str)
@@ -945,7 +972,9 @@ mod tests {
     fn the_names_a_person_types_are_the_files() {
         assert_eq!(at("deepgram"), at("own.deepgram"));
         assert_eq!(at("gemini"), at("main.gemini"));
-        assert!(resolve("relay").is_err());
+        assert_eq!(at("relay"), at("relay.key"));
+        assert_eq!(at("relay_url"), at("relay.url"));
+        assert!(resolve("key").is_err());
     }
 
     #[test]

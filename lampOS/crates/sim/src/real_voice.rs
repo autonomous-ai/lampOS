@@ -424,8 +424,28 @@ pub struct SecondKeys<'a> {
     pub speech_key: &'a Key,
 }
 
+/// Why the developer's own provider keys do not make the second route: some are not given (`Incomplete`: the relay key may serve
+/// instead), or what is given is wrong (`Invalid`: said, never worked around, since a fallback would send speech somewhere else).
+#[derive(Debug, PartialEq, Eq)]
+enum OwnFault {
+    Incomplete(String),
+    Invalid(String),
+}
+
+impl OwnFault {
+    fn into_text(self) -> String {
+        match self {
+            OwnFault::Incomplete(text) | OwnFault::Invalid(text) => text,
+        }
+    }
+}
+
 /// The second route's keys from what was found: all three services, or why not (said before anything starts).
 pub fn second_keys(keys: &crate::keys::Keys) -> Result<SecondKeys<'_>, String> {
+    own_keys(keys).map_err(OwnFault::into_text)
+}
+
+fn own_keys(keys: &crate::keys::Keys) -> Result<SecondKeys<'_>, OwnFault> {
     let mut missing = Vec::new();
     if keys.deepseek.is_none() {
         missing.push("own.deepseek");
@@ -444,10 +464,10 @@ pub fn second_keys(keys: &crate::keys::Keys) -> Result<SecondKeys<'_>, String> {
     if let Some(url) = &keys.deepseek_url
         && !service_url_ok(url.expose().trim())
     {
-        return Err(
+        return Err(OwnFault::Invalid(
             "own.deepseek_url must be an https:// address with a host and no ? # or @ (your DeepSeek key is sent there)"
                 .to_owned(),
-        );
+        ));
     }
     match (&keys.deepseek, &keys.deepgram, speech) {
         (Some(deepseek), Some(deepgram), Some((speech, speech_key))) => Ok(SecondKeys {
@@ -457,10 +477,10 @@ pub fn second_keys(keys: &crate::keys::Keys) -> Result<SecondKeys<'_>, String> {
             speech,
             speech_key,
         }),
-        _ => Err(format!(
+        _ => Err(OwnFault::Incomplete(format!(
             "{FLAG_SECOND} needs {} in ~/.config/lampos/voice-keys.toml (or the LAMPOS_VOICE_* variables); `lamp-sim voice-keys` says which are set",
             missing.join(", ")
-        )),
+        ))),
     }
 }
 
@@ -469,7 +489,7 @@ const DEEPSEEK_MODEL: &str = "deepseek-flash";
 
 /// A service address as lamp-voice takes one (`second_config.rs` `checked_url`): `https://` and a host, at most 2048 bytes, no
 /// `?`, `#` or `@`. Said here first, so a typo gets one plain line and the stand-in voice, not lamp-voice's error at its start.
-fn service_url_ok(url: &str) -> bool {
+pub(crate) fn service_url_ok(url: &str) -> bool {
     let host = url
         .strip_prefix("https://")
         .map(|rest| rest.split('/').next().unwrap_or(""));
@@ -614,6 +634,150 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
         (
             "LAMP_SECOND_SPEECH".to_owned(),
             keys.speech.name().to_owned(),
+        ),
+        (
+            "CREDENTIALS_DIRECTORY".to_owned(),
+            home.path.display().to_string(),
+        ),
+    ];
+    Ok(launch(setup, &provider, &language, extra))
+}
+
+/// The company relay's address, the product's `second.json` `llm_base_url` (`deploy/product/settings/second.json`): the one
+/// place a team's relay key goes unless `relay.url` names another (a staging relay, a test's stand-in).
+pub const RELAY_URL: &str = "https://campaign-api.autonomous.ai/api/v1/ai";
+/// The model the product's `second.json` names (`llm_model`; the chat asks DeepSeek's own name, as above).
+const RELAY_MODEL: &str = "gpt-4.1-mini";
+
+/// A team's one key for the relay: the way a product lamp's voice runs (text, listening and speech all through the relay
+/// on that one key, no provider key of the developer's).
+pub struct Relay<'a> {
+    pub key: &'a Key,
+    pub url: Option<&'a Key>,
+}
+
+/// How the second route is fed: the developer's own provider keys, or the team's one relay key.
+pub enum SecondRoute<'a> {
+    Own(SecondKeys<'a>),
+    Relay(Relay<'a>),
+}
+
+/// The second route's keys: the own provider keys when all three are given (as on a lamp with `LAMP_OWN_KEYS` on, an own key
+/// beats the relay's), else the relay key; or why neither, said before anything starts.
+pub fn second_route(keys: &crate::keys::Keys) -> Result<SecondRoute<'_>, String> {
+    let own = match own_keys(keys) {
+        Ok(own) => return Ok(SecondRoute::Own(own)),
+        // What the developer gave is wrong: said, not worked around (the relay would be sent speech they meant for their own endpoint).
+        Err(fault @ OwnFault::Invalid(_)) => return Err(fault.into_text()),
+        Err(fault) => fault,
+    };
+    if let Some(key) = &keys.relay {
+        if let Some(url) = &keys.relay_url
+            && !service_url_ok(url.expose().trim())
+        {
+            return Err(
+                "relay.url must be an https:// address with a host and no ? # or @ (your relay key is sent there)"
+                    .to_owned(),
+            );
+        }
+        return Ok(SecondRoute::Relay(Relay {
+            key,
+            url: keys.relay_url.as_ref(),
+        }));
+    }
+    Err(format!(
+        "{} (or give the team's one relay key: lamp-sim keys set relay)",
+        own.into_text()
+    ))
+}
+
+/// DeepSeek through the relay at `base`, as lamp-voice derives it for the company's host (`second_config.rs`
+/// `relay_deepseek`): `…/ai` gives `…/ai/v1/deepseek`. Said in `second.json` so a relay at another address (a stand-in)
+/// is reached the same way.
+fn relay_deepseek(base: &str) -> String {
+    let base = base.trim_end_matches('/');
+    if base.ends_with("/ai") {
+        format!("{base}/v1/deepseek")
+    } else {
+        format!("{base}/deepseek")
+    }
+}
+
+/// The second route on a team's relay key, as a product lamp runs it: `DIR/voice` and one key folder as for
+/// [`prepare_second`], but with ONE private copy of the key (`relay.key`), named by `llm_credential_file` alone: the route's
+/// listening and speech default to it and to the relay's address. The product's switches that make the lamp's voice what it
+/// is (the relay's chat, ElevenLabs' model) are given; `LAMP_OWN_KEYS` is not (no provider key of the developer's here).
+pub fn prepare_second_relay(setup: &Setup, relay: &Relay) -> io::Result<Launch> {
+    let (dir_abs, bin_abs, bus_abs, home_abs) = absolute_paths(setup)?;
+    let setup = &Setup {
+        dir: &dir_abs,
+        bin: &bin_abs,
+        bus_root: &bus_abs,
+        home: &home_abs,
+        ..*setup
+    };
+    let Setup {
+        dir, speaker, home, ..
+    } = *setup;
+    if !speaker_name_ok(speaker) {
+        return Err(io::Error::other(format!(
+            "{SPEAKER_ENVIRONMENT} is not an ALSA device name (letters, digits and : , . _ = -, 1 to 64, starting with a letter or digit)"
+        )));
+    }
+    let config_path = home.path.join("second.json");
+    let product = product_second_path();
+    let product_folder = Path::new(&product).ancestors().nth(2);
+    if under_product(&config_path, Path::new(&product), product_folder)
+        || under_product(&home.path, Path::new(&product), product_folder)
+    {
+        return Err(io::Error::other(
+            "the second route's configuration and credentials may not be the product's own",
+        ));
+    }
+    let base = relay.url.map_or(RELAY_URL, |url| url.expose().trim());
+    if !service_url_ok(base) {
+        return Err(io::Error::other(
+            "relay.url must be an https:// address with a host and no ? # or @",
+        ));
+    }
+    let voice = dir.join("voice");
+    remove_key_home(&home.path);
+    let _ = fs::remove_dir_all(&voice);
+    fs::DirBuilder::new().mode(0o700).create(&voice)?;
+    fs::DirBuilder::new().mode(0o700).create(&home.path)?;
+    let guard = KeyGuard::new(&home.path);
+    let key = write_private(&home.path, "relay.key", relay.key.expose())?;
+    let second = serde_json::json!({
+        "llm_base_url": base,
+        "llm_model": RELAY_MODEL,
+        "llm_credential_file": key,
+        "deepseek_base_url": relay_deepseek(base),
+        "tts_provider": "elevenlabs",
+    });
+    let second = write_private(&home.path, "second.json", &second.to_string())?;
+    let placeholder = write_private(&home.path, "provider.key", "no-key-on-the-second-route")?;
+    let provider = serde_json::json!({
+        "endpoint": ENDPOINT,
+        "model": DEFAULT_MODEL,
+        "voice": "Kore",
+        "thinking_budget": 0,
+        "resumption": "off",
+        "credential_file": placeholder,
+        "authentication": "api_key",
+    });
+    let provider = write_private(&home.path, "provider.json", &provider.to_string())?;
+    let language = write_private(&voice, "language", "en\n")?;
+    guard.disarm();
+    let extra = vec![
+        ("LAMP_VOICE_ROUTE".to_owned(), "second".to_owned()),
+        (
+            "LAMP_VOICE_SECOND_CONFIG".to_owned(),
+            second.display().to_string(),
+        ),
+        ("LAMP_SECOND_CHAT".to_owned(), "deepseek".to_owned()),
+        (
+            "LAMP_SECOND_SPEECH_MODEL".to_owned(),
+            "eleven_v4_turbo".to_owned(),
         ),
         (
             "CREDENTIALS_DIRECTORY".to_owned(),
@@ -1778,5 +1942,237 @@ mod tests {
         symlink(&product, &to_file).unwrap();
         assert!(under_product(&to_file, &product, Some(&product_folder)));
         let _ = fs::remove_dir_all(&base);
+    }
+
+    const RELAY_KEY: &str = "test-not-real-relay-key-lamp";
+
+    fn relay_launch(dir: &Path, home: &KeyHome, set: &[(&str, &str)]) -> io::Result<Launch> {
+        let found = keys_with(set);
+        let SecondRoute::Relay(relay) = second_route(&found).unwrap() else {
+            panic!("the relay route was expected");
+        };
+        prepare_second_relay(
+            &Setup {
+                dir,
+                bin: Path::new("/bin-dir"),
+                bus_root: Path::new("/lamp/bus"),
+                model: DEFAULT_MODEL,
+                speaker: "default",
+                unix_ms: 7,
+                home,
+            },
+            &relay,
+        )
+    }
+
+    #[test]
+    fn the_second_route_takes_all_three_own_keys_first_then_the_relay_key_else_says_both() {
+        let relay = [("LAMPOS_VOICE_RELAY_KEY", RELAY_KEY)];
+        assert!(matches!(
+            second_route(&keys_with(&relay)),
+            Ok(SecondRoute::Relay(_))
+        ));
+        assert!(matches!(
+            second_route(&keys_with(&OWN)),
+            Ok(SecondRoute::Own(_))
+        ));
+        let both: Vec<(&str, &str)> = OWN.iter().chain(relay.iter()).copied().collect();
+        assert!(matches!(
+            second_route(&keys_with(&both)),
+            Ok(SecondRoute::Own(_))
+        ));
+        // Two of the three own keys do not make the route, and the relay key is then the way.
+        let part: Vec<(&str, &str)> = OWN[..2].iter().chain(relay.iter()).copied().collect();
+        assert!(matches!(
+            second_route(&keys_with(&part)),
+            Ok(SecondRoute::Relay(_))
+        ));
+        let why = second_route(&keys_with(&OWN[..1])).err().unwrap();
+        assert!(
+            why.contains("own.deepgram") && why.contains("lamp-sim keys set relay"),
+            "{why}"
+        );
+        let bad = [
+            relay[0],
+            ("LAMPOS_VOICE_RELAY_URL", "http://relay.invalid/ai"),
+        ];
+        let why = second_route(&keys_with(&bad)).err().unwrap();
+        assert!(why.contains("relay.url must be an https://"), "{why}");
+        assert!(!why.contains(RELAY_KEY));
+    }
+
+    #[test]
+    fn the_relay_route_writes_one_copy_of_the_key_and_names_it_once() {
+        let dir = folder("relay");
+        let run = runtime("relay-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let launch = relay_launch(&dir, &home, &[("LAMPOS_VOICE_RELAY_KEY", RELAY_KEY)]).unwrap();
+        let mut names: Vec<String> = fs::read_dir(&home.path)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            ["provider.json", "provider.key", "relay.key", "second.json"]
+        );
+        for name in &names {
+            assert_eq!(
+                fs::metadata(home.path.join(name)).unwrap().mode() & 0o777,
+                0o600,
+                "{name}"
+            );
+        }
+        // The key is in exactly one file, which only `llm_credential_file` names; the rest of the route defaults to it.
+        let holding: Vec<&String> = names
+            .iter()
+            .filter(|name| {
+                fs::read_to_string(home.path.join(name))
+                    .unwrap()
+                    .contains(RELAY_KEY)
+            })
+            .collect();
+        assert_eq!(holding, ["relay.key"]);
+        let second: serde_json::Value =
+            serde_json::from_slice(&fs::read(home.path.join("second.json")).unwrap()).unwrap();
+        assert_eq!(second["llm_base_url"], RELAY_URL);
+        assert_eq!(
+            second["llm_credential_file"],
+            home.path.join("relay.key").display().to_string()
+        );
+        assert_eq!(
+            second["deepseek_base_url"],
+            format!("{RELAY_URL}/v1/deepseek")
+        );
+        assert_eq!(second["tts_provider"], "elevenlabs");
+        for absent in [
+            "stt_credential_file",
+            "tts_credential_file",
+            "deepgram_credential_file",
+            "tts_base_url",
+            "stt_base_url",
+        ] {
+            assert!(
+                second.get(absent).is_none(),
+                "{absent} would send the key elsewhere"
+            );
+        }
+        // No provider key of the developer's, no own-keys switch; the product's relay chat and its voice model.
+        let set: std::collections::BTreeMap<&str, &str> = launch
+            .set
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        assert_eq!(set["LAMP_VOICE_ROUTE"], "second");
+        assert_eq!(set["LAMP_SECOND_CHAT"], "deepseek");
+        assert_eq!(set["LAMP_SECOND_SPEECH_MODEL"], "eleven_v4_turbo");
+        assert!(!set.contains_key("LAMP_OWN_KEYS"));
+        assert!(
+            launch
+                .args
+                .iter()
+                .chain(launch.set.iter().map(|(_, v)| v))
+                .all(|word| !word.contains(RELAY_KEY))
+        );
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn a_stand_in_relay_is_the_address_the_key_goes_to_and_a_bad_address_writes_nothing() {
+        let dir = folder("relay-stub");
+        let run = runtime("relay-stub-run");
+        let home = key_home(&dir, Some(run.as_os_str()));
+        let stub = "https://relay.example.invalid/team/ai/";
+        relay_launch(
+            &dir,
+            &home,
+            &[
+                ("LAMPOS_VOICE_RELAY_KEY", RELAY_KEY),
+                ("LAMPOS_VOICE_RELAY_URL", stub),
+            ],
+        )
+        .unwrap();
+        let second: serde_json::Value =
+            serde_json::from_slice(&fs::read(home.path.join("second.json")).unwrap()).unwrap();
+        assert_eq!(second["llm_base_url"], stub);
+        assert_eq!(
+            second["deepseek_base_url"],
+            "https://relay.example.invalid/team/ai/v1/deepseek"
+        );
+        // Built by hand (not through second_route): the address is checked again before a file is written.
+        let by_hand = keys_with(&[
+            ("LAMPOS_VOICE_RELAY_KEY", RELAY_KEY),
+            ("LAMPOS_VOICE_RELAY_URL", "https://x.invalid/a?b"),
+        ]);
+        let relay = Relay {
+            key: by_hand.relay.as_ref().unwrap(),
+            url: by_hand.relay_url.as_ref(),
+        };
+        let home2 = key_home(&folder("relay-bad"), Some(run.as_os_str()));
+        let refused = prepare_second_relay(
+            &Setup {
+                dir: &dir,
+                bin: Path::new("/b"),
+                bus_root: Path::new("/bus"),
+                model: DEFAULT_MODEL,
+                speaker: "default",
+                unix_ms: 1,
+                home: &home2,
+            },
+            &relay,
+        );
+        assert!(refused.is_err());
+        assert!(!home2.path.exists());
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
+    }
+
+    #[test]
+    fn the_relay_defaults_are_the_products_second_json() {
+        let product = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product/settings/second.json"),
+        )
+        .unwrap();
+        let product: serde_json::Value = serde_json::from_str(&product).unwrap();
+        assert_eq!(product["llm_base_url"], RELAY_URL);
+        assert_eq!(product["llm_model"], RELAY_MODEL);
+        assert_eq!(product["tts_provider"], "elevenlabs");
+    }
+
+    #[test]
+    fn an_invalid_own_endpoint_is_said_not_worked_around_by_the_relay_key() {
+        // All three own keys given, the DeepSeek address invalid, and a relay key too: the answer is the error, never the relay.
+        let mut all: Vec<(&str, &str)> = OWN
+            .iter()
+            .filter(|(name, _)| *name != "LAMPOS_VOICE_DEEPSEEK_URL")
+            .copied()
+            .collect();
+        all.push(("LAMPOS_VOICE_DEEPSEEK_URL", "http://own.example.invalid/v1"));
+        all.push(("LAMPOS_VOICE_RELAY_KEY", RELAY_KEY));
+        let why = second_route(&keys_with(&all))
+            .err()
+            .expect("an error, not the relay");
+        assert!(
+            why.contains("own.deepseek_url must be an https://"),
+            "{why}"
+        );
+        assert!(!why.contains(RELAY_KEY));
+        // An invalid address with the own keys incomplete is still the error (what was given is wrong), not the relay.
+        let partial = [
+            OWN[0],
+            ("LAMPOS_VOICE_DEEPSEEK_URL", "http://own.example.invalid/v1"),
+            ("LAMPOS_VOICE_RELAY_KEY", RELAY_KEY),
+        ];
+        assert!(
+            second_route(&keys_with(&partial))
+                .err()
+                .unwrap()
+                .contains("own.deepseek_url must be an https://")
+        );
+        // Incomplete and valid: the relay key serves, as before.
+        let incomplete = [OWN[0], ("LAMPOS_VOICE_RELAY_KEY", RELAY_KEY)];
+        assert!(matches!(
+            second_route(&keys_with(&incomplete)),
+            Ok(SecondRoute::Relay(_))
+        ));
     }
 }
