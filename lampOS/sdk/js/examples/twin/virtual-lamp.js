@@ -33,17 +33,19 @@ const GRANTS = 'body,light,speak,look,hear,sound,air,device,notes,camera,microph
 // a picture of the room would sit on the LAN page. It has `speech`, so the log shows each line the lamp says
 // (lamp.said).
 export const TRY_GRANTS = 'body,light,speak,look,hear,sound,air,device,notes,skills,speech';
+// The try-it app's lamp also takes a computer's own sound (`speaker.stream`, played on this computer) unless `--no-speaker`: it is
+// what an app that plays sound needs, and it plays only on this computer's own speakers.
 export function grantsFor(flags, tryApp) {
   if (!tryApp) return GRANTS;
   const camera = flags.some((f) => f === '--camera' || f.startsWith('--camera='));
-  return [TRY_GRANTS, ...(camera ? ['camera'] : []), ...(flags.includes('--microphone') ? ['microphone'] : [])].join(',');
+  return [TRY_GRANTS, ...(flags.includes('--no-speaker') ? [] : ['speaker']), ...(camera ? ['camera'] : []), ...(flags.includes('--microphone') ? ['microphone'] : [])].join(',');
 }
 
 export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
+    if (arg === '--no-open' || arg === '--browser' || arg === '--try' || arg === '--microphone' || arg === '--page-audio' || arg === '--no-speaker' || arg === '--camera' || arg.startsWith('--camera=')) out.flags.push(arg);
     else if (arg.startsWith('--') && args[i + 1] !== undefined) out[arg.slice(2)] = args[++i];
     else throw new Error(`unknown argument ${arg}`);
   }
@@ -143,7 +145,7 @@ export async function start(options, log = console.log) {
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
   try {
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `127.0.0.1:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try')], { stdio: ['ignore', 'inherit', 'inherit'] });
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `127.0.0.1:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
