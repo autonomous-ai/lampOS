@@ -774,7 +774,9 @@ to use the same, #8971 piece 2):
 
 A confirmed person: each face is followed look to look (a centre within
 0.1 of the picture across and down, lost after 5 s unseen, at most 8 at
-once), and is confirmed once its centre has moved 0.05 of the picture,
+once; the faces of one look matched to those followed one to one, nearest
+first, so two still faces close together never confirm each other and a
+still face beside a person never takes the person's), and is confirmed once its centre has moved 0.05 of the picture,
 across or down, within 10 s (`away::MOVED`, `MOVED_WITHIN_US`; a false
 face wanders 0.01 to 0.02). Once confirmed it stays confirmed while it is
 followed, so a person who then sits still stays seen; one that turns for a

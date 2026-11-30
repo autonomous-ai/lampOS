@@ -147,28 +147,78 @@ pub struct Person {
 }
 
 impl Person {
-    /// One face seen now: why it is not a confirmed person, or None when it
-    /// is. Every face is followed, a poor one too, so a face that turns
-    /// for a moment keeps what it was.
+    /// One face seen alone in a look: [`Self::look`] of that face.
     pub fn why_not(&mut self, face: &Face, filled: (usize, usize), now_us: u64) -> Option<Why> {
+        self.look(std::slice::from_ref(face), filled, now_us)[0]
+    }
+
+    /// The faces of one look: why each is not a confirmed person, or None
+    /// when it is. Every face is followed, a poor one too, so a face that
+    /// turns for a moment keeps what it was. Faces and followed ones are
+    /// matched one to one, nearest first (Fifth's P2 on #8975): two still
+    /// faces close together never move one followed face between them, and
+    /// a still face beside a person seen in the same look never takes the
+    /// person's.
+    pub fn look(
+        &mut self,
+        faces: &[Face],
+        filled: (usize, usize),
+        now_us: u64,
+    ) -> Vec<Option<Why>> {
         let (width, height) = (filled.0.max(1) as f32, filled.1.max(1) as f32);
-        let (x, y) = (
-            (face.x + face.width / 2.0) / width,
-            (face.y + face.height / 2.0) / height,
-        );
+        let centres: Vec<(f32, f32)> = faces
+            .iter()
+            .map(|face| {
+                (
+                    (face.x + face.width / 2.0) / width,
+                    (face.y + face.height / 2.0) / height,
+                )
+            })
+            .collect();
         self.followed
             .retain(|one| now_us.saturating_sub(one.seen_us) <= BLIND_AFTER_US);
-        let at = self
-            .followed
-            .iter()
-            .position(|one| (x - one.x).abs() <= FOLLOW && (y - one.y).abs() <= FOLLOW);
-        let at = at.unwrap_or_else(|| {
-            if self.followed.len() >= MOST
-                && let Some(oldest) =
-                    (0..self.followed.len()).min_by_key(|i| self.followed[*i].seen_us)
-            {
+        let mut pairs: Vec<(f32, usize, usize)> = Vec::new();
+        for (face, (x, y)) in centres.iter().enumerate() {
+            for (at, one) in self.followed.iter().enumerate() {
+                let (dx, dy) = ((x - one.x).abs(), (y - one.y).abs());
+                if dx <= FOLLOW && dy <= FOLLOW {
+                    pairs.push((dx * dx + dy * dy, face, at));
+                }
+            }
+        }
+        pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut matched: Vec<Option<usize>> = vec![None; faces.len()];
+        let mut taken = vec![false; self.followed.len()];
+        for (_, face, at) in pairs {
+            if matched[face].is_none() && !taken[at] {
+                (matched[face], taken[at]) = (Some(at), true);
+            }
+        }
+        // The faces matched first, so every followed face seen in this look
+        // is marked seen before a new one may push the oldest out.
+        let mut confirmed = vec![false; faces.len()];
+        for (index, at) in matched.iter().enumerate() {
+            if let Some(at) = at {
+                confirmed[index] = self.seen(*at, centres[index], now_us);
+            }
+        }
+        for (index, at) in matched.iter().enumerate() {
+            if at.is_some() {
+                continue;
+            }
+            // Full: the one seen longest ago goes, never one seen in this
+            // look; with all of them seen now, this face is not followed
+            // and stays unconfirmed.
+            if self.followed.len() >= MOST {
+                let Some(oldest) = (0..self.followed.len())
+                    .filter(|i| self.followed[*i].seen_us < now_us)
+                    .min_by_key(|i| self.followed[*i].seen_us)
+                else {
+                    continue;
+                };
                 self.followed.swap_remove(oldest);
             }
+            let (x, y) = centres[index];
             self.followed.push(Followed {
                 x,
                 y,
@@ -176,8 +226,26 @@ impl Person {
                 from: (x, y, now_us),
                 confirmed: false,
             });
-            self.followed.len() - 1
-        });
+        }
+        let mut whys = Vec::with_capacity(faces.len());
+        for (index, face) in faces.iter().enumerate() {
+            let why = poor(face, filled).or((!confirmed[index]).then_some(Why::Unconfirmed));
+            self.counts.faces += 1;
+            match why {
+                Some(Why::Faint) => self.counts.faint += 1,
+                Some(Why::Small) => self.counts.small += 1,
+                Some(Why::Clipped) => self.counts.clipped += 1,
+                Some(Why::Turned) => self.counts.turned += 1,
+                Some(Why::Unconfirmed) => self.counts.unconfirmed += 1,
+                None => {}
+            }
+            whys.push(why);
+        }
+        whys
+    }
+
+    /// The followed face `at` seen now at `(x, y)`: whether it is confirmed.
+    fn seen(&mut self, at: usize, (x, y): (f32, f32), now_us: u64) -> bool {
         let one = &mut self.followed[at];
         (one.x, one.y, one.seen_us) = (x, y, now_us);
         if (x - one.from.0).abs() >= MOVED || (y - one.from.1).abs() >= MOVED {
@@ -185,17 +253,7 @@ impl Person {
         } else if now_us.saturating_sub(one.from.2) > MOVED_WITHIN_US {
             one.from = (x, y, now_us);
         }
-        let why = poor(face, filled).or((!one.confirmed).then_some(Why::Unconfirmed));
-        self.counts.faces += 1;
-        match why {
-            Some(Why::Faint) => self.counts.faint += 1,
-            Some(Why::Small) => self.counts.small += 1,
-            Some(Why::Clipped) => self.counts.clipped += 1,
-            Some(Why::Turned) => self.counts.turned += 1,
-            Some(Why::Unconfirmed) => self.counts.unconfirmed += 1,
-            None => {}
-        }
-        why
+        one.confirmed
     }
 }
 
@@ -338,6 +396,33 @@ mod tests {
             person.why_not(&face(0.75, 0.5), FILLED, SECOND),
             Some(Why::Unconfirmed)
         );
+    }
+
+    #[test]
+    fn two_still_faces_close_together_never_confirm_each_other() {
+        // A poster or a call's screen with two faces 0.07 apart (Fifth's P2
+        // on #8975): each is its own, so neither moves.
+        let mut person = Person::default();
+        for look in 0..20u64 {
+            let whys = person.look(
+                &[face(0.40, 0.5), face(0.47, 0.5)],
+                FILLED,
+                look * SECOND / 2,
+            );
+            assert_eq!(whys, [Some(Why::Unconfirmed); 2], "look {look}");
+        }
+    }
+
+    #[test]
+    fn a_still_face_beside_a_person_never_takes_the_persons_place() {
+        let mut person = Person::default();
+        person.why_not(&face(0.40, 0.5), FILLED, 0);
+        assert_eq!(person.why_not(&face(0.46, 0.5), FILLED, SECOND), None);
+        // A still screen face 0.06 beside the person, in the same looks.
+        for second in 2..12u64 {
+            let whys = person.look(&[face(0.52, 0.5), face(0.46, 0.5)], FILLED, second * SECOND);
+            assert_eq!(whys, [Some(Why::Unconfirmed), None], "second {second}");
+        }
     }
 
     #[test]

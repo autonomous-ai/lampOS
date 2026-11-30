@@ -2758,8 +2758,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         if let Some(person) = person.as_mut() {
                             let now_us = lamp_ipc::monotonic_us();
-                            faces.retain(|face| {
-                                person.why_not(face, picture.filled, now_us).is_none()
+                            // The whole look at once: faces are matched one to one.
+                            let whys = person.look(&faces, picture.filled, now_us);
+                            let mut whys = whys.into_iter();
+                            faces.retain(|_| {
+                                whys.next().flatten().is_none()
                                     || person_mode == Some(lamp_eyes::person::Mode::Count)
                             });
                         }

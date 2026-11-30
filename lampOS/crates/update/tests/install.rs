@@ -4414,6 +4414,8 @@ fn the_product_holds_no_line_on_an_unmeasured_sensor() {
         ("lamp-voice.service", "LAMP_TURNED_FACE_SPEAKS"),
         ("lamp-voice.service", "LAMP_EYES_SPEAKING"),
         ("lamp-eyes.service", "LAMP_EYES_PITCH_GAZE"),
+        // Off until it is measured (#8971; Fifth's P3 on #8975).
+        ("lamp-eyes.service", "LAMP_EYES_CONFIRMED_PERSON"),
     ] {
         assert!(!set(name, switch), "{name} sets {switch}");
     }
