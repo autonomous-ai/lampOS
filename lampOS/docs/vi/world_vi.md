@@ -84,10 +84,18 @@ bằng một drop-in:
 Environment=LAMP_WORLD=on
 ```
 
-Mỗi 30 giây nó báo tình trạng trên `diagnostics`: số tin đã nhận, số tin không
-đọc được, số lần đọc thất bại, số lần đọc nút trượt bị kiểm tra của chính
-giọng nói từ chối (`refused`), và số lần đọc nút trượt sau khi lease đã hết
-(`late`). Trong các lần đọc nút trượt đang chờ ở một lượt xem, chỉ lần mới
-nhất được lấy: mỗi lần đọc là trọn vẹn.
+Nó phát dưới tên `lamp_world` và đọc mọi topic dưới tên `world`, những tên
+mà bus chấp nhận (`[a-z][a-z0-9_]{0,31}`; một bài kiểm tra giữ mọi tên nó dùng
+theo quy tắc đó, #9161). Mỗi giây một lần nó báo tình trạng trên
+`diagnostics` dưới tên phần `world` (lamp-health coi một phần im lặng 5 giây
+là đã cũ): số tin đã nhận, số tin không đọc được, số lần đọc thất bại, số lần
+đọc nút trượt bị kiểm tra của chính giọng nói từ chối (`refused`), và số lần
+đọc nút trượt sau khi lease đã hết (`late`), tất cả tính từ khi khởi động. Nó
+ở mức `warn` khi có tin không đọc được, có lần đọc thất bại hoặc có lần đọc
+nút trượt bị từ chối kể từ lần báo trước. Trong các lần đọc nút trượt đang chờ
+ở một lượt xem, chỉ lần mới nhất được lấy: mỗi lần đọc là trọn vẹn. Khi nhận
+SIGTERM hoặc SIGINT (cách systemd dừng nó), nó báo rằng nó dừng có chủ ý
+(`state` = `stopping`), để lamp-health bỏ qua nó thay vì tính là đã hỏng, rồi
+thoát thành công.
 
 Kiểm tra trên đèn bằng `lamp-bus tap world/state`.
