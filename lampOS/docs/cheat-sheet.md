@@ -45,7 +45,14 @@ try { await lamp.say('Hello'); }
 catch (refused) { if (refused instanceof LampError) console.log('not now:', refused.message); else throw refused; }
 ```
 
-## No lamp? Two ways to try
+## No lamp? Ways to try
 
 - `lamp fake` (SDK installed): a fake lamp with every grant, paired at once. Give it its own `LAMPOS_HOME`.
-- The virtual desktop lamp: [simulator-lamp.md](simulator-lamp.md).
+- The virtual desktop lamp, the real lamp's door and body on a simulated one ([simulator-lamp.md](simulator-lamp.md)):
+  - **Linux, from a checkout:** `tools/virtual-lamp.sh` builds the lamp's parts once (about 25 minutes the first time, cached after), then starts the lamp, its 3D page and the try-it panel and prints one page address. Needs Rust, Node 20+ and `git lfs pull` for the 3D model.
+  - **Mac or Linux, in a container:** `tools/virtual-lamp-docker.sh` (Docker Desktop on a Mac). It publishes the lamp's door on `127.0.0.1:7731` and the page on `127.0.0.1:8737`, and writes a pairing for programs on this computer into `~/.lampos-virtual`: `export LAMPOS_HOME=~/.lampos-virtual/sdk`, then run any call above, or lamp-mcp. No camera or microphone in the container.
+  - Both scripts are on `lamp-voice`; [simulator-lamp.md](simulator-lamp.md) has the by-hand start if you need it.
+
+## OpenClaw as the brain
+
+OpenClaw drives the lamp through lamp-mcp (35 tools on a pairing with every grant). Pair as a plain word, `lamp pair CODE --pin PIN --name openclaw` (letters, digits, `_` and `-`, 32 at most, else the lamp writes "a name the door doesn't write"), then add `mcp.servers.lamp` to `openclaw.json` with `lamp-mcp --home <the pairing's folder>`. Every step, with a 7-step demo on the virtual lamp: `docs/openclaw-quickstart.md` (PR #9110, not on `lamp-voice` yet: no link until it lands). OpenClaw names the tools `lamp__lamp_say`, `lamp__lamp_light`, `lamp__lamp_gesture`, `lamp__lamp_look`: the calls in the table above, as tools.
