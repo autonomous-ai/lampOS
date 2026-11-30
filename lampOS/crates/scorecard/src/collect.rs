@@ -64,12 +64,25 @@ pub fn collect(
     command: &mut Command,
     window: Window,
     budget: &mut Budget,
+    allowed: impl FnMut() -> bool,
+) -> Result<Reduction, &'static str> {
+    collect_with_implicit(command, window, budget, false, allowed)
+}
+
+/// The extra diagnostic methods require a separately accepted consumer.
+/// Keeping this opt-in preserves the original two-row producer by default.
+pub fn collect_with_implicit(
+    command: &mut Command,
+    window: Window,
+    budget: &mut Budget,
+    implicit: bool,
     mut allowed: impl FnMut() -> bool,
 ) -> Result<Reduction, &'static str> {
     if !budget.available() || !allowed() {
         return Err("scorecard collection cancelled");
     }
-    let mut reducer = Reducer::new(window).map_err(|_| "invalid journal window")?;
+    let mut reducer =
+        Reducer::with_implicit(window, implicit).map_err(|_| "invalid journal window")?;
     // First-use grammar initialization is outside the interaction path, but
     // may outlast a permit or the remaining allowance.
     if !budget.available() || !allowed() {

@@ -503,6 +503,39 @@ mod tests {
     }
 
     #[test]
+    fn legacy_and_implicit_days_stay_immutable_across_switch_changes_and_restart() {
+        for enabled in [false, true] {
+            let fixture = Fixture::new();
+            let day = day();
+            let make = |implicit| {
+                let result = Reducer::with_implicit(
+                    Window {
+                        start_us: day.start_us,
+                        end_us: day.end_us,
+                    },
+                    implicit,
+                )
+                .unwrap()
+                .finish()
+                .unwrap();
+                measurements::make("fixture-lamp", &day, day.end_us + 10_000_000, result).unwrap()
+            };
+            let original = make(enabled);
+            let store = Store::open(&fixture.0).unwrap();
+            store.commit(&day, &original, || true).unwrap();
+            drop(store);
+            let store = Store::open(&fixture.0).unwrap();
+            assert!(store.completed(&day, "fixture-lamp").unwrap());
+            assert!(!store.available(&day, "fixture-lamp").unwrap());
+            assert!(store.commit(&day, &make(!enabled), || true).is_err());
+            assert_eq!(
+                fs::read(fixture.0.join("days/2026-11-29/measurements.json")).unwrap(),
+                original.measurements
+            );
+        }
+    }
+
+    #[test]
     fn consent_removes_only_our_days_and_never_backfills_the_opted_out_period() {
         let fixture = Fixture::new();
         let mut store = Store::open(&fixture.0).unwrap();

@@ -1,6 +1,7 @@
-//! The closed fleet-health interchange. Only the two existing, incomplete
-//! journal methods are emitted; diagnostic counts are not labelled outcomes.
+//! The closed fleet-health interchange. Incomplete journal diagnostics never
+//! claim graded outcomes. Optional implicit signals require consumer activation.
 use crate::{
+    implicit::METHODS,
     journal::Reduction,
     schedule::{self, Day},
 };
@@ -10,6 +11,7 @@ use sha2::{Digest, Sha256};
 pub const MAX_FILE: usize = 16 * 1024;
 pub const SCHEMA: &str = "lamp-scorecard-measurements/1";
 const COHORT: &str = "nightly-journal-v1";
+const IMPLICIT_COHORT: &str = "nightly-implicit-v1";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,7 +45,7 @@ pub struct Record {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub events: Option<u64>,
     // None means absent (setup); Some(None) means the explicitly unknown
-    // exposure required by journal_presence_markers_v1.
+    // exposure required by presence and implicit journal diagnostics.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -104,14 +106,19 @@ pub fn make(
     let end = schedule::utc(day.end_us)?;
     let measured = schedule::utc(measured_us)?;
     // The projection has only fixed vocabulary, counters, times and digests.
-    // Its exact private bytes are the source to which both public rows bind.
-    let source = json(&serde_json::json!({
+    // Its exact private bytes are the source to which all public rows bind.
+    let mut projection = serde_json::json!({
         "schema": "lamp-scorecard-journal-source/1",
         "windowStart": start, "windowEnd": end,
         "complete": false, "build": "unknown",
         "journal": reduced.journal,
         "setup": reduced.setup, "presence": reduced.presence,
-    }))?;
+    });
+    if let Some(implicit) = &reduced.implicit {
+        projection["implicit"] =
+            serde_json::to_value(implicit).map_err(|_| "cannot encode implicit counts")?;
+    }
+    let source = json(&projection)?;
     let source_hash = hash(&source);
     let record = |metric: &str, method: &str, kind: &str| Record {
         id: format!(
@@ -151,9 +158,33 @@ pub fn make(
     presence.events = Some(reduced.clusters);
     presence.unknown = 1;
     presence.duration_seconds = Some(None);
+    let mut records = vec![setup, presence];
+    if let Some(implicit) = reduced.implicit {
+        for ((metric, method), count) in METHODS.into_iter().zip(implicit.counts()) {
+            let mut row = record(metric, method, "nightly_export");
+            // Method remains part of identity even if a future contract maps
+            // several diagnostics to one metric. Existing record IDs stay put.
+            row.id = format!(
+                "nightly-{}",
+                hash(
+                    format!(
+                        "{lamp_id}\n{}\n{metric}\n{method}\n{IMPLICIT_COHORT}",
+                        day.date
+                    )
+                    .as_bytes()
+                )
+            );
+            row.cohort = IMPLICIT_COHORT.into();
+            row.events = Some(count.events);
+            row.unknown = count.unknown;
+            // Retained event timestamps cannot prove hours of use.
+            row.duration_seconds = Some(None);
+            records.push(row);
+        }
+    }
     let measurements = json(&Envelope {
         schema: SCHEMA.into(),
-        records: vec![setup, presence],
+        records,
     })?;
     validate(&measurements, &source)?;
     Ok(Bundle {
@@ -170,11 +201,12 @@ pub fn validate(bytes: &[u8], source: &[u8]) -> Result<Envelope, &'static str> {
     }
     let envelope: Envelope =
         serde_json::from_slice(bytes).map_err(|_| "invalid counts envelope")?;
-    if envelope.schema != SCHEMA || envelope.records.len() != 2 {
+    if envelope.schema != SCHEMA || ![2, 2 + METHODS.len()].contains(&envelope.records.len()) {
         return Err("invalid counts envelope");
     }
     let digest = hash(source);
     let mut previous: Option<&Record> = None;
+    let mut ids = std::collections::BTreeSet::new();
     for (index, row) in envelope.records.iter().enumerate() {
         if ![&row.id, &row.lamp_id].into_iter().all(|s| token(s))
             || row.sample
@@ -182,9 +214,10 @@ pub fn validate(bytes: &[u8], source: &[u8]) -> Result<Envelope, &'static str> {
             || row.complete
             || row.clock_trusted
             || row.build != "unknown"
-            || row.cohort != COHORT
+            || row.cohort != if index < 2 { COHORT } else { IMPLICIT_COHORT }
             || row.source.sha256 != digest
             || row.source.reference.is_some()
+            || !ids.insert(&row.id)
         {
             return Err("invalid counts metadata");
         }
@@ -226,6 +259,17 @@ pub fn validate(bytes: &[u8], source: &[u8]) -> Result<Envelope, &'static str> {
                     && row.passed.is_none()
                     && row.opportunities.is_none()
                     && row.unknown == 1
+                    && row.events.is_some_and(|n| n <= 1_000_000_000)
+                    && row.duration_seconds == Some(None)
+            }
+            2..=7 => {
+                let (metric, method) = METHODS[index - 2];
+                row.metric == metric
+                    && row.method == method
+                    && row.source.kind == "nightly_export"
+                    && row.passed.is_none()
+                    && row.opportunities.is_none()
+                    && (1..=1_000_000_000).contains(&row.unknown)
                     && row.events.is_some_and(|n| n <= 1_000_000_000)
                     && row.duration_seconds == Some(None)
             }
@@ -273,6 +317,65 @@ mod tests {
                 .iter()
                 .all(|r| !r.complete && r.build == "unknown")
         );
+    }
+
+    #[test]
+    fn implicit_rows_are_closed_incomplete_counts_and_legacy_days_still_open() {
+        let legacy = bundle();
+        assert_eq!(
+            validate(&legacy.measurements, &legacy.source)
+                .unwrap()
+                .records
+                .len(),
+            2
+        );
+        let day = Day {
+            date: "2026-11-29".into(),
+            start_us: 1_795_910_400_000_000,
+            end_us: 1_795_996_800_000_000,
+        };
+        let mut reduction = Reducer::new(Window {
+            start_us: day.start_us,
+            end_us: day.end_us,
+        })
+        .unwrap()
+        .finish()
+        .unwrap();
+        reduction.implicit = Some(crate::implicit::Summary::default());
+        let expanded = make("fixture-lamp", &day, day.end_us + 60_000_000, reduction).unwrap();
+        let envelope = validate(&expanded.measurements, &expanded.source).unwrap();
+        assert_eq!(envelope.records.len(), 8);
+        for (row, &(metric, method)) in envelope.records[2..].iter().zip(&METHODS) {
+            assert_eq!((&*row.metric, &*row.method), (metric, method));
+            assert_eq!(row.events, Some(0));
+            assert_eq!(row.unknown, 1);
+            assert_eq!(row.duration_seconds, Some(None));
+            assert!(!row.complete && !row.clock_trusted);
+            assert_eq!(row.cohort, IMPLICIT_COHORT);
+        }
+        let ids: std::collections::BTreeSet<_> =
+            envelope.records.iter().map(|row| &row.id).collect();
+        assert_eq!(ids.len(), 8);
+        assert!(expanded.measurements.len() <= MAX_FILE && expanded.source.len() <= MAX_FILE);
+        let original: serde_json::Value = serde_json::from_slice(&expanded.measurements).unwrap();
+        for (field, value) in [
+            ("unknown", serde_json::json!(0)),
+            ("events", serde_json::json!(1_000_000_001u64)),
+            ("durationSeconds", serde_json::json!(86_400)),
+            ("complete", serde_json::json!(true)),
+            ("method", serde_json::json!("through_lamp_room_talk_1h")),
+            ("words", serde_json::json!("private-canary")),
+        ] {
+            let mut changed = original.clone();
+            changed["records"][2][field] = value;
+            assert!(
+                validate(&serde_json::to_vec(&changed).unwrap(), &expanded.source).is_err(),
+                "{field}"
+            );
+        }
+        let mut duplicate = original;
+        duplicate["records"][7]["id"] = duplicate["records"][2]["id"].clone();
+        assert!(validate(&serde_json::to_vec(&duplicate).unwrap(), &expanded.source).is_err());
     }
 
     #[test]
