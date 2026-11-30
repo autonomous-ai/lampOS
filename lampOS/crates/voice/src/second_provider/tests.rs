@@ -17,6 +17,7 @@ mod decline_silent;
 mod desk_noticing_state;
 mod dont_know;
 mod face_sticky;
+mod feedback_given;
 mod forces_past_name;
 mod held_consent;
 mod held_forget;

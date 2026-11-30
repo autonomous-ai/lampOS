@@ -1,5 +1,46 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Observe a correction with the existing voice path (#9147, 2026-12-01)
+
+The contract audit's scoped V1 search at `c5097763a` found no matches for
+`feedback.given`, `thumbs_up`, `thumbs_down`, `user.feedback`, `feedback.event`
+or `feedback_event` across `hal/`, `system/`, `runtimes/` and `robots/`. The
+same pattern search on the documentation worktree also found none. This is a
+narrow negative result, not an audit of every historical branch, external app
+or backend. The inspected V1
+`hal/drivers/voice/_internal/device_retry_feedback.py::maybe_emit_retry` emits
+optional recovery speech after an explicit capture had no usable provider
+input; `hal/drivers/voice/_internal/realtime_turn.py` starts a thinking cue
+after provider work begins. Those uses of feedback are output cues, not a
+content-free judgment of an earlier answer. No V1 judgment event was ported.
+
+Reuse the current second route's final STT, echo/admission checks, first input
+`Audio.read_completed_at_us` boundary, answer-audio queue boundary, cut handling and
+`spoken_stop::is_stop_request`. The observer's narrow English classifier adds
+no model, speaker identification or new admission policy. Keep the target
+snapshot from input start, use the coordinator's existing boot/request
+namespace and invalidate on privacy/forget; a queued answer is not physical
+playback evidence. Reuse `lamp_msgs`' additive-field/closed-enum rules, optional
+topic registration, bus publisher identity and the standard library's bounded
+`sync_channel` with `try_send`; one separate bus thread keeps publishing off
+the voice path. The 64-entry queue drops rather than retries. The feature adds
+no words to its bus or queue and no text storage or training. Existing STT,
+chat, transcript and thread paths remain unchanged and may use configured
+cloud providers; this is not a claim that correction words stay local.
+
+The action target is a future representation independent of unmerged #9168,
+not a join between its receipt count and a voice request number. The fixed
+source agreement is `voice` to `voice`, `app` to `app`; `cloud` and `replay`
+are refused, and labels authenticate no peer. Reuse the exporter's omission
+count for `feedback/given`; do not export its payload. App ingress, a Policy
+consumer, dashboard and training remain outside this change. The host target
+is p99 below 100 microseconds for classification plus enqueue. The explicit
+Mac debug measurement reached p99 1.116–1.159 microseconds across drained,
+stalled and disconnected queues (10,000 calls each); the contract records
+first-call values and the exact boundary. No device accuracy or board latency
+is claimed.
+See [the contract and qualification limits](feedback-given.md).
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before

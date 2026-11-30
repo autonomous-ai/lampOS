@@ -515,6 +515,7 @@ pub(crate) fn memory_forgotten_waiting(forgotten: &[Option<String>]) -> usize {
         .count();
     if forgets > 0 {
         crate::services::forget_waiting();
+        crate::feedback::forget();
     }
     forgets
 }
