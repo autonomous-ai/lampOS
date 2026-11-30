@@ -4492,6 +4492,103 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   `runtime::tests::the_lamp_is_kept_only_with_hermes_chosen_for_it`,
   `readiness::tests::the_lamps_installed_engines_keep_harness_s_order`,
   `protocol::tests::a_prepare_may_name_an_engine_and_the_app_sets_the_default`.
+- **Agent mặc định trên một máy tính đã ghép (#8697, luôn bật).** Người
+  dùng có thể đặt một agent trên một máy tính của họ đã ghép qua Harness
+  (ví dụ Hermes trên "my Mac") làm agent mặc định của đèn cho việc của họ,
+  và quay lại agent riêng của đèn, mỗi việc bằng một bước nói. Chỉ qua
+  Harness: không thêm kết nối riêng cho từng agent.
+  - **Cài đặt.** lamp-tasks giữ trong `remote-default.json` ở thư mục tasks
+    (`--dir`), cạnh `engine-default.json`, dạng
+    `{"version":1,"computer":"office","agent":"hermes"}`
+    (`runtime::REMOTE_DEFAULT_FILE`, ghi bên cạnh rồi đổi tên đè), đọc lúc
+    khởi động. Đây là một cài đặt riêng: engine mặc định của chính đèn
+    (`app_engine_default` của app, `engine-default.json`), thứ tự engine,
+    target `lamp` và gateway của đèn không bao giờ bị nó đụng tới. Chỉ trên
+    đường của giọng nói (`voice.sock`, trusted):
+    `{"op":"remote_default","computer":"office","agent":"hermes"}` đặt nó khi
+    máy tính đó là một target khác `lamp` và hiện được biết là có agent đó
+    (engine target của chính máy đó, hoặc một trong `agents` của nó; máy
+    đang được biết là offline vẫn chọn được), nếu không thì
+    `computer_unknown` hoặc `agent_not_there`, không giữ gì;
+    `remote_default_unsaved` khi không ghi được file.
+    `{"op":"remote_default_clear"}` xóa nó (không có gì để xóa cũng được).
+    Cả hai trả `{"ok":true,"remote_default":{"computer":"office","agent":"hermes"}}`
+    (`null` sau khi xóa); trên socket công khai thì `untrusted`. Câu trả lời
+    `targets` nói nó là `remote_default` khi đang đặt. Lúc khởi động không
+    kiểm lại máy tính (có thể chưa đọc targets): máy không còn ghép thì ở
+    lần hỏi sau bị nói là không liên lạc được, không bao giờ chuyển sang
+    nơi khác. Reset đèn xóa nó cùng thư mục tasks.
+  - **Đặt và xóa bằng giọng nói** với `default_agent`
+    (`agent_tasks::DEFAULT_AGENT`), chỉ khai báo khi đèn có target riêng và
+    đã biết một máy tính (hoặc đang đặt mặc định, để luôn xóa được):
+    `agent` (mọi tên agent, như `who`), `computer` (alias các máy tính như
+    lần đọc gần nhất; bỏ trống thì lấy máy được biết là có agent đó, máy
+    online trước, máy dùng gần nhất nếu có nhiều), và `own` (true: quay lại
+    agent riêng của đèn). Chỉ theo lời chính chủ đèn nói và được nghe, như
+    một phiên được nêu tên: câu không ai nói, hoặc người mà đèn không nhận
+    ra là chủ, không đổi gì và không gửi gì. Việc đặt do lời nói quyết
+    định, không chỉ do model: agent phải được nêu trong chính câu chủ đèn
+    nói và được nghe, bằng id, tên hoặc một dạng voice nghe ra ("open claw"
+    cũng được, `says_agent`), nếu không thì `DEFAULT_NOT_SAID` ("Not
+    changed: I make an agent their default only when they name it
+    themselves...") và không gửi gì. Quay lại agent riêng của đèn cần câu
+    chủ đèn nói và được nghe nhưng không cần nêu tên, vì đó là đường lui an
+    toàn. Đặt xong, model nhận
+    `{"default":"Hermes on the office computer","next":...}`; xóa xong,
+    `{"default":"the lamp",...}`. Voice giữ cài đặt mới ngay (theo câu trả
+    lời của phần tasks) và đọc lại từ mỗi câu trả lời `targets`; một lần
+    đọc `targets` bắt đầu trước khi chủ đèn đổi không bao giờ hoàn tác thay
+    đổi đó (`Kept`: voice đếm các lần chính nó đổi, và lần đọc lấy ở số đếm
+    cũ bị bỏ; lần đọc kế tiếp sau 30 s mang thay đổi đó). Khi đang đặt, ghi chú phiên thêm "Their
+    default agent for work: Hermes on office. Work they ask for naming no
+    agent or place goes there, said back first as always." Có máy tính ghép
+    thì số hàm của sản phẩm thêm một (57, trong giới hạn 64).
+  - **Đường đi** (`START`, do code quyết định sau các quy tắc nêu tên ở
+    trên): một lần giao việc không nêu gì, không `who`, không `where`, không
+    phiên (`names_nothing`), lẽ ra đi tới agent riêng của đèn thì đi tới
+    agent mặc định ở xa: chuẩn bị trên máy đó với `"engine"` đó, qua
+    Harness, y như agent được nêu tên ở quy tắc 2a; câu đọc lại ("Hermes on
+    the office computer"), lời đồng ý và tin báo không đổi. Agent hoặc nơi
+    được nêu tên giữ đường đi riêng: nêu engine mặc định của đèn, "on the
+    lamp" hoặc "do it yourself" (`where` `"lamp"`, cũng do lời nghe được
+    đặt) và `who` là đèn thì là việc của đèn; nêu agent khác thì đi tới máy
+    có agent đó hoặc bị nói là không có (quy tắc 2a, 2b); "my computer" và
+    phiên được nêu tên như cũ.
+  - **Không liên lạc được** (`remote_reachable`): đèn đã đăng xuất Harness
+    (`harness_signed_out`), máy không còn trong targets (`computer_gone`),
+    được biết là offline (`computer_offline`), hoặc không còn được biết là
+    có agent đó (`agent_gone`): `{"error":"Nothing was handed over: Hermes
+    on the office computer can't be reached now (<why>). Say so plainly in
+    one short line, and do not give the work to anyone else unless the
+    person asks you to.","code":"default_unreachable","reason":<reason>}`
+    (`default_unreachable`), lý do "the computer is off or asleep", "the
+    lamp is signed out of Harness", "that computer is no longer paired"
+    hoặc "it isn't on that computer now". Không chuẩn bị gì, và việc không
+    bao giờ bị chuyển sang agent riêng của đèn khi chưa được hỏi (quy tắc
+    của đường 3 trong #8665); người dùng có thể nói "do it yourself" cho
+    riêng việc đó, hoặc xóa mặc định. Trạng thái offline mà voice chưa đọc
+    thì lamp-tasks từ chối ở bước prepare (`computer_offline`, nói rõ như
+    trước, `refused_early`).
+  - **Gateway của đèn khi mặc định ở xa.** Không đổi: mỗi đèn một agent
+    (đường 5 của #8665, #8660) vẫn giữ, vì agent mặc định ở xa không phải
+    agent của đèn. lamp-update vẫn chạy gateway của engine mặc định của
+    đèn; agent riêng của đèn vẫn phục vụ skill, việc "on the lamp", phiên
+    giữ lại và mọi thứ không phải giao việc không nêu tên, và có ngay khi
+    xóa mặc định, không cần chuyển và không có trạng thái `switching`.
+  - **Lệch một bản build.** lamp-tasks cũ từ chối các op mới là
+    `bad_request`: voice không đổi gì và nói không giữ được lúc này
+    (`DEFAULT_NOT_CHANGED`), và vì câu trả lời targets không có
+    `remote_default` nên mọi việc không nêu tên vẫn là của đèn. Voice cũ bỏ
+    qua `remote_default` và không bao giờ khai báo `default_agent`.
+  - Test: `engine::tests::a_remote_default_is_kept_apart_from_the_lamps_own_default_and_cleared_in_one_step`,
+    `engine::tests::a_remote_default_is_refused_for_the_lamp_an_unknown_computer_or_an_agent_not_there`,
+    `a_remote_default_is_set_on_the_voices_route_kept_across_a_restart_and_cleared`
+    (`tests/runtime.rs`, Harness giả),
+    `agent_tasks::tests::a_plain_ask_goes_to_the_default_agent_on_a_computer_said_back_as_if_named`,
+    `agent_tasks::tests::with_a_default_agent_on_a_computer_named_agents_and_places_keep_their_routes`,
+    `agent_tasks::tests::a_default_agent_unreachable_says_one_line_and_starts_nothing`,
+    `agent_tasks::tests::the_default_agent_is_set_and_cleared_by_voice_on_the_owners_words_only`,
+    `agent_tasks::tests::a_targets_read_from_before_the_owners_change_never_undoes_it`.
 - **Nêu trong lời nghe được, do code đặt (#6492, V2 của lead):** khi đèn
   có target riêng, voice đọc câu chính người nói trong request đó (câu do
   đèn viết thì không) và tự đặt `where`/`who` (và bỏ mọi `engine`), để model bỏ sót
