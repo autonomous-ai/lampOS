@@ -4,8 +4,8 @@
 use crate::World;
 use lamp_bus::{Message, Notice, Subscriber, monotonic_us};
 use lamp_msgs::{
-    Faces, HumanFamiliar, MicrophonePrivacy, NameHeard, RoomPresence, RoomState, SaidLine,
-    ScheduleDue, SoundClasses, Speech, TaskStatus, VoiceArrival, VoiceMute, VoicePlayout,
+    Faces, HumanAttention, HumanFamiliar, MicrophonePrivacy, NameHeard, RoomPresence, RoomState,
+    SaidLine, ScheduleDue, SoundClasses, Speech, TaskStatus, VoiceArrival, VoiceMute, VoicePlayout,
     VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -16,6 +16,7 @@ pub const MOST_AT_ONCE: usize = 64;
 /// Each topic lamp-world reads, and what it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
+    Attention,
     Faces,
     Familiar,
     Presence,
@@ -36,7 +37,8 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 17] = [
+    pub const ALL: [Input; 18] = [
+        Input::Attention,
         Input::Faces,
         Input::Familiar,
         Input::Presence,
@@ -58,6 +60,7 @@ impl Input {
 
     pub fn topic_and_type(self) -> (&'static str, &'static str) {
         match self {
+            Input::Attention => (HumanAttention::TOPIC, HumanAttention::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Familiar => (HumanFamiliar::TOPIC, HumanFamiliar::TYPE),
             Input::Presence => (RoomPresence::TOPIC, RoomPresence::TYPE),
@@ -88,11 +91,9 @@ pub struct Counts {
     pub unreadable: u64,
     /// Reads that failed.
     pub failing: u64,
-    /// Slide readings the voice's own check refuses: an unsound lease,
-    /// another boot's, or a message and lease that disagree. Never taken.
+    /// Slide or attention evidence whose envelope or contract was refused.
     pub refused: u64,
-    /// Sound slide readings whose lease had run out when they were read:
-    /// the slide was so then, and is not known now. Never taken.
+    /// Evidence whose lease ran out, or whose capture did not advance.
     pub late: u64,
 }
 
@@ -142,9 +143,17 @@ pub fn feed(
     // The first state of a voice begun again: the one before it is gone,
     // with the window it kept.
     if message.publisher_restarted && input == Input::VoiceState {
-        world.voice_gone(at);
+        world.voice_gone(if world.attention_enabled() {
+            at.min(clock.now_us)
+        } else {
+            at
+        });
     }
     let read = match input {
+        Input::Attention => {
+            count_attention(world.attention.take(message, clock), counts);
+            return;
+        }
         Input::Privacy => return slide(world, message, clock, counts),
         Input::Faces => message.parse::<Faces>().map(|v| world.faces(&v, at)),
         Input::Familiar => message
@@ -158,6 +167,19 @@ pub fn feed(
         Input::VoiceState => message
             .parse::<VoiceState>()
             .map(|v| world.voice_state(&v, at)),
+        Input::Heard if world.attention_enabled() => {
+            let Ok(speech) = message.parse::<Speech>() else {
+                world.attention.heard_gone(clock.now_us);
+                counts.unreadable += 1;
+                return;
+            };
+            let result = world.attention.hear(&speech, message, clock);
+            if result == crate::attention::Read::Accepted {
+                world.heard(&speech, at);
+            }
+            count_attention(result, counts);
+            return;
+        }
         Input::Heard => message.parse::<Speech>().map(|v| world.heard(&v, at)),
         Input::Said => message.parse::<Speech>().map(|v| world.said(&v, at)),
         Input::Line => message.parse::<SaidLine>().map(|v| world.line(&v, at)),
@@ -174,6 +196,16 @@ pub fn feed(
     match read {
         Ok(()) => counts.received += 1,
         Err(_) => counts.unreadable += 1,
+    }
+}
+
+fn count_attention(result: crate::attention::Read, counts: &mut Counts) {
+    match result {
+        crate::attention::Read::Accepted => counts.received += 1,
+        crate::attention::Read::Refused => counts.refused += 1,
+        crate::attention::Read::Late => counts.late += 1,
+        crate::attention::Read::Unreadable => counts.unreadable += 1,
+        crate::attention::Read::Ignored => {}
     }
 }
 
@@ -219,6 +251,8 @@ fn slide(world: &mut World, message: &Message, clock: Clock<'_>, counts: &mut Co
 /// without them; the rest are events, or run out by their own age.
 fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
+        Input::Attention => world.attention.gone(now_us),
+        Input::Heard => world.attention.heard_gone(now_us),
         Input::VoiceState => world.voice_gone(now_us),
         Input::Room => world.room_gone(),
         _ => {}
@@ -239,12 +273,17 @@ pub fn look(
         // Of the slide's readings waiting, the newest is the truth: each
         // is whole, as the voice's own reader takes them.
         let mut newest_slide = None;
+        let mut newest_attention = None;
+        let mut attention_taken = 0;
         for _ in 0..MOST_AT_ONCE {
             match subscriber.recv(Duration::ZERO) {
                 Ok(Some(message)) => {
                     any = true;
                     if input == Input::Privacy {
                         newest_slide = Some(message);
+                    } else if input == Input::Attention {
+                        newest_attention = Some(message);
+                        attention_taken += 1;
                     } else {
                         feed(world, input, &message, Clock::now(boot), counts);
                     }
@@ -252,12 +291,28 @@ pub fn look(
                 Ok(None) => break,
                 Err(_) => {
                     counts.failing += 1;
+                    if input == Input::Attention {
+                        world.attention.unknown();
+                        newest_attention = None;
+                    }
                     break;
                 }
             }
         }
         if let Some(message) = newest_slide {
             feed(world, input, &message, Clock::now(boot), counts);
+        }
+        if let Some(message) = newest_attention {
+            if attention_taken == MOST_AT_ONCE
+                || subscriber.declaration() != Some(&HumanAttention::declaration())
+            {
+                // A bounded drain that cannot establish the latest whole
+                // observation must not publish an intermediate positive.
+                world.attention.unknown();
+                counts.refused += 1;
+            } else {
+                feed(world, input, &message, Clock::now(boot), counts);
+            }
         }
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new

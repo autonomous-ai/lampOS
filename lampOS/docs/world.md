@@ -7,7 +7,8 @@ nothing. It is off unless `LAMP_WORLD=on`, and off it exits at once with
 nothing touched.
 
 ```
- humans/faces/tracked ─┐
+ humans/attention ─────┐  (only with LAMP_WORLD_ATTENTION=on)
+ humans/faces/tracked ─┤
  humans/familiar ──────┤
  room/presence, room/state
  name/heard ───────────┤
@@ -23,10 +24,14 @@ nothing touched.
 
 `world/state` is a `WorldState` (`crates/msgs/src/world.rs`), kept as the
 topic's latest value, said at once when the moment changes and once a
-second, each value good for 3 s.
+second, each value good for at most 3 s. The optional attention mode below
+shortens each envelope to the remaining life of its evidence. This table
+describes the default mode; attention replaces its three face counts and
+`talking_to` together.
 
 | Field | What it is | From |
 |---|---|---|
+| `attention` | Absent in the default mode; `unknown` or `observed` with the attention switch on | `humans/attention`, as below |
 | `people_in_view` | Faces in view now | `humans/faces/tracked`, fresh within 5 s |
 | `known_in_view` | Of them, a person the eyes recognise, as a count: 0 or 1, never who, and never more than the faces in view. A face list with nobody in it forgets the recognition: the next face counts once the eyes recognise it | `humans/familiar`, fresh within 5 s |
 | `facing_lamp` | Faces turned to the lamp | the faces' `facing` |
@@ -44,6 +49,67 @@ second, each value good for 3 s.
 | `room` | `quiet`, `busy` or `unknown`; `unknown` once its publisher is gone | `room/state` |
 | `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since lamp-world began | |
 
+## Optional attention evidence (#9154, #9172)
+
+`LAMP_WORLD_ATTENTION=on` is read once at start, exactly `on`, and is off
+unless set. It requires `LAMP_WORLD=on`; the producer separately requires
+`LAMP_EYES_ATTENTION=on` and `LAMP_BUS=on`. Neither switch is added to a
+product unit here. This consumer stays off until both parent changes
+(#9161 and #9172) land and the 10:00 lamp-dbda ROWs pass. Its own two reads
+are also required. No lamp was accessed to develop it.
+
+Off, world has the same 17 subscriptions, wire fields and judgments as
+before. On, it adds `humans/attention` and uses these rules:
+
+| Attention evidence | World fields |
+|---|---|
+| No valid current observation, `observed:false`, malformed/refused input, or source gone | `attention:"unknown"`; all three face counts 0 as placeholders; `talking_to:"unknown"` |
+| Current `observed:true`, empty faces | `attention:"observed"`; all three face counts 0, meaning observed empty; `talking_to:"unknown"` |
+| Current observed tracks | `people_in_view` is the list length, `known_in_view` counts true `known` bits, `facing_lamp` counts true facing verdicts, all from the same observation and at most 16 |
+| One track is both facing and mouth-moving, and a nonempty line was heard within 2 s | `talking_to:"lamp"`; an unknown mouth or facing verdict never satisfies the conjunction |
+| Two away-facing tracks, a facing track and a different moving mouth, or any other ambiguous pair | `talking_to:"unknown"` |
+
+`known:false` may mean not checked, not a confirmed stranger. Unknown
+per-track facing or mouth verdicts are not positive votes. `EachOther`
+cannot be derived from this contract: it contains no direction toward
+another person. As agreed with First on 1 December at 03:06, that judgment
+stays unknown until a separately reviewed relational signal exists. The
+legacy voice-turn heuristic does not fill the gap with this switch on.
+
+The reader checks the full declaration (type/version, latest, 500 ms,
+2 s), the `eyes` source, JSON/type/kind, canonical publisher boot and
+sequence, current kernel clock, nonfuture capture, exact 2 s expiry, and
+the closed payload shape (at most 4,096 bytes, 16 unique passing IDs).
+Capture time must advance. Only the newest complete value per look is
+reduced; exhausting the 64-message drain bound stays unknown until a
+later bounded look. It retains counts and one same-track conjunction,
+never a face ID. An empty/unavailable look, eyes restart or source loss
+retires the heard context too; queued speech from before that boundary
+cannot restore it.
+
+The heard line must be `voice`'s JSON `Speech` event with an advancing,
+nonfuture timestamp and an alphanumeric character. Its text is discarded.
+The current voice publisher does not stamp a kernel clock: that existing
+path requires both local monotonic and wall ages under 2 s. If a clock is
+stamped, it must match this boot. This is provider text arrival evidence,
+not an acoustic timestamp or proof of who spoke. An empty line or voice
+loss retires it. Sound-class scores alone cannot set `talking_to:"lamp"`.
+
+At exactly 2 s from capture, attention becomes unknown even when `eyes`
+is alive, or a different publisher keeps the topic alive. Unchanged
+payloads do not renew capture age. The output envelope is stamped with
+this kernel clock and shortened to the remaining attention life, and to
+the heard line's remaining life when saying `lamp`. Fresh evidence can
+renew unchanged counts before a short lease expires. A stopped world
+therefore cannot leave an ordinary 3 s positive snapshot behind the
+source's deadline. The bus's existing transport grace is up to 50 ms;
+the reducer itself uses the strict 2 s boundary.
+
+No detector, model, microphone, thread, network call or extra camera read
+is added. The existing idle poll is 50 ms. Host cost and first/repeated
+bus-to-output timing, with their limits, are recorded in the
+[verification record](verification/world-attention-9154/README.md).
+
 ## When a sense stops
 
 Each state is only as good as its topic says it is (#9161):
@@ -58,7 +124,9 @@ Each state is only as good as its topic says it is (#9161):
 - `room/state` is said only when it changes, by a publisher that says it is
   alive between changes: it stands however long it is unchanged, and is
   `unknown` once the bus says its publisher is gone.
-- `room/presence` and `voice/mute` last 3 s, faces and a recognition 5 s:
+- `humans/attention`, when enabled, expires by capture at 2 s and becomes
+  unknown on source loss; it never falls back to independent face topics.
+- `room/presence` and `voice/mute` last 3 s, legacy faces and a recognition 5 s:
   older, they are not known.
 - `tasks/status` keeps its last value: it is said when it changes.
 
@@ -86,10 +154,10 @@ It publishes as `lamp_world` and reads every topic as `world`, names the
 bus takes (`[a-z][a-z0-9_]{0,31}`; a test holds every name it uses to that
 rule, #9161). It says how it is on `diagnostics` once a second, as the part
 `world` (lamp-health takes a part silent for 5 s as stale): messages
-received, ones it could not read, reads that failed, slide readings the
-voice's own check refused (`refused`), and slide readings read after their
-lease ran out (`late`), all since it started. It is at `warn` when a message
-could not be read, a read failed or a slide reading was refused since the
+received, ones it could not read, reads that failed, slide or attention
+evidence refused (`refused`), and expired or non-advancing evidence
+(`late`), all since it started. It is at `warn` when a message
+could not be read, a read failed or evidence was refused since the
 report before. Of the slide's readings waiting at one look, only the newest
 is taken: each is whole. On SIGTERM or SIGINT (systemd's stop) it says that
 it stops on purpose (`state` = `stopping`), so that lamp-health forgets it

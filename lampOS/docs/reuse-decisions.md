@@ -2451,3 +2451,28 @@ semantics and the existing voice rule, with bounded reads and no model,
 thread or network dependency. The kept-line path must apply the same
 window hold. Host correctness and decision cost are separate from the
 owner's eventual bad-moments-per-hour comparison on a lamp.
+
+## World consumes local attention (#9154, 2026-12-01)
+
+Reuse #9161's world reducer, bus subscriptions, bounded drain and 50 ms
+idle poll, and #9172's closed `HumanAttention` contract. No dependency,
+detector or person store is added. Both exact parent commits and validation
+are in [the verification record](verification/world-attention-9154/README.md).
+
+An optional closed availability field preserves unknown versus observed
+empty. With `LAMP_WORLD_ATTENTION=on`, one observation supplies all three
+face counts; one track must have both facing and mouth motion, with fresh
+`voice/heard` evidence, to say `lamp`. Two away faces cannot prove that
+they face each other: First agreed to retain Unknown until a separately
+reviewed relational signal exists. Off retains #9161's behavior.
+
+Reuse bus kernel-clock stamps and source notices, but check capture age
+independently: a publisher heartbeat or an unrelated publisher must not
+renew evidence. Shorten the output envelope to that evidence and renew
+unchanged counts when genuinely newer input extends its life. The legacy
+unstamped voice event is accepted only with both fresh wall and monotonic
+ages; it marks provider text arrival, not acoustic capture. No words or
+face IDs are exported. Proof uses synthetic events over the real bus and
+the actual executable, including stopped publishers and stopped world;
+host timing is separate from the still-required lamp ROWs.
+

@@ -3,6 +3,7 @@
 //! and moves nothing. Every input is read for counts, times and states only:
 //! a heard or said line's words are never kept, and no name, face id or
 //! picture reaches the snapshot ([`lamp_msgs::WorldState`] has no text).
+pub mod attention;
 pub mod read;
 
 /// The bus name lamp-world publishes `world/state` and its diagnostics
@@ -63,6 +64,7 @@ pub const MUTE_US: u64 = 3_000_000;
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
+    attention: attention::Attention,
     faces: Option<(u64, u8, u8)>,
     familiar: Option<(u64, bool)>,
     /// When presence was said, and since when nobody has been at the lamp.
@@ -94,6 +96,26 @@ pub struct World {
 impl World {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The attention consumer is explicit, never enabled by a topic alone.
+    pub fn with_attention(enabled: bool) -> Self {
+        Self {
+            attention: attention::Attention::new(enabled),
+            ..Self::default()
+        }
+    }
+
+    pub fn attention_enabled(&self) -> bool {
+        self.attention.enabled()
+    }
+
+    /// Bound the emitted envelope to the source evidence it contains.
+    pub fn output_lifetime(&self, now_us: u64) -> std::time::Duration {
+        self.attention
+            .remaining(now_us)
+            .unwrap_or(WorldState::LASTS)
+            .min(WorldState::LASTS)
     }
 
     /// The faces in view: how many, and how many turned to the lamp.
@@ -157,6 +179,7 @@ impl World {
     /// itself is not known, and the window it kept went with it: a voice
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
+        self.attention.heard_gone(at_us);
         self.voice_unknown();
         if self.voice_gone_at.is_none_or(|gone| at_us > gone) {
             self.voice_gone_at = Some(at_us);
@@ -298,13 +321,13 @@ impl World {
             self.voice_unknown();
         }
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
-        let (people_in_view, facing_lamp) = match self.faces {
+        let (mut people_in_view, mut facing_lamp) = match self.faces {
             Some((at, people, facing)) if fresh(at, SEEN_US) => (people, facing),
             _ => (0, 0),
         };
         // Of the faces in view now: a recognition with nobody in view is of
         // someone gone (#9161).
-        let known_in_view = match self.familiar {
+        let mut known_in_view = match self.familiar {
             Some((at, true)) if fresh(at, SEEN_US) => 1u8.min(people_in_view),
             _ => 0,
         };
@@ -324,7 +347,7 @@ impl World {
             }
             _ => false,
         };
-        let talking_to = match self.verdict {
+        let mut talking_to = match self.verdict {
             Some((at, verdict)) if fresh(at, VERDICT_US) && !nobody_long => match verdict {
                 TurnVerdict::Answered => TalkingTo::Lamp,
                 TurnVerdict::HeldBack if people_in_view >= 2 || another_voice => {
@@ -334,6 +357,17 @@ impl World {
             },
             _ => TalkingTo::Unknown,
         };
+        let attention = self.attention.view(now_us).map(|view| {
+            people_in_view = view.people;
+            known_in_view = view.known;
+            facing_lamp = view.facing;
+            talking_to = if view.to_lamp {
+                TalkingTo::Lamp
+            } else {
+                TalkingTo::Unknown
+            };
+            view.state
+        });
         let voice = self.voice.map(|(_, voice)| voice);
         let speaking = voice == Some(Voice::Speaking);
         // The window runs from the lamp's newest words, unless the voice
@@ -371,6 +405,7 @@ impl World {
         };
         let window_left_ms = u32::try_from(window_left_us / 1_000).unwrap_or(u32::MAX);
         WorldState {
+            attention,
             people_in_view,
             known_in_view,
             facing_lamp,
@@ -435,14 +470,32 @@ pub const HEARTBEAT_US: u64 = 1_000_000;
 #[derive(Debug, Default)]
 pub struct Cadence {
     last: Option<(WorldState, u64)>,
+    valid_until_us: u64,
     seq: u64,
 }
 
 impl Cadence {
     /// `snapshot`, numbered, if it is to be said at `now_us`; else nothing.
-    pub fn take(&mut self, mut snapshot: WorldState, now_us: u64) -> Option<WorldState> {
+    pub fn take(&mut self, snapshot: WorldState, now_us: u64) -> Option<WorldState> {
+        self.take_for(snapshot, now_us, WorldState::LASTS)
+    }
+
+    /// Renew unchanged counts before a short output lease expires, only
+    /// when newer input evidence actually extends that lease. The 50 ms
+    /// margin matches the program's idle poll, not a scheduling guarantee.
+    pub fn take_for(
+        &mut self,
+        mut snapshot: WorldState,
+        now_us: u64,
+        lasting: std::time::Duration,
+    ) -> Option<WorldState> {
+        let valid_until =
+            now_us.saturating_add(u64::try_from(lasting.as_micros()).unwrap_or(u64::MAX));
         let due = self.last.as_ref().is_none_or(|(last, at)| {
-            !same(last, &snapshot) || now_us.saturating_sub(*at) >= HEARTBEAT_US
+            !same(last, &snapshot)
+                || now_us.saturating_sub(*at) >= HEARTBEAT_US
+                || (valid_until > self.valid_until_us
+                    && now_us.saturating_add(50_000) >= self.valid_until_us)
         });
         if !due {
             return None;
@@ -450,6 +503,7 @@ impl Cadence {
         self.seq += 1;
         snapshot.seq = self.seq;
         self.last = Some((snapshot, now_us));
+        self.valid_until_us = valid_until;
         Some(snapshot)
     }
 }

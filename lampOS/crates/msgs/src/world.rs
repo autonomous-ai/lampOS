@@ -8,18 +8,29 @@ use lamp_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// To whom the talking near the lamp is, as the voice's verdicts on its
-/// lines show it.
+/// To whom talking near the lamp appears directed. The optional attention
+/// mode uses same-track facing/mouth evidence plus a fresh heard line;
+/// the legacy mode uses the voice's verdicts. Neither identifies a person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TalkingTo {
-    /// The newest line was answered: said to the lamp.
+    /// Fresh facing/mouth and heard evidence, or a legacy answered line.
     Lamp,
     /// The newest line was held back while two or more people were in view
-    /// or another voice was heard: people talking with each other.
+    /// or another voice was heard. Legacy only: attention has no relational
+    /// facing signal, so it never makes this claim.
     EachOther,
     /// No line lately, or one held back with nothing to say whose it was.
     Unknown,
+}
+
+/// Whether the optional attention consumer has a current camera observation.
+/// Observed with zero people is empty; Unknown's zero counts are placeholders.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AttentionState {
+    Unknown,
+    Observed,
 }
 
 /// What the lamp's newest words were.
@@ -49,10 +60,15 @@ pub enum SlideState {
 /// The moment, as one snapshot (`world/state`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldState {
+    /// Absent for the legacy reader. Present when attention is enabled,
+    /// including Unknown when missing, refused, expired or its source is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attention: Option<AttentionState>,
     /// Faces in view now.
     pub people_in_view: u8,
-    /// Of them, people the eyes recognise (from `humans/familiar`: at most
-    /// one), as a count. Never who, and never more than `people_in_view`.
+    /// Of them, tracks marked known in the same attention observation, or
+    /// at most one from legacy `humans/familiar`. Never who, and never more
+    /// than `people_in_view`; a false known bit can mean unchecked.
     pub known_in_view: u8,
     /// Faces in view turned to the lamp.
     pub facing_lamp: u8,
@@ -96,14 +112,15 @@ impl WorldState {
     pub const TOPIC: &str = "world/state";
     /// Said at once when anything in it changes, and once a second.
     pub const EVERY: Duration = Duration::from_secs(1);
-    /// A snapshot means nothing this long after it was made: three periods.
+    /// Maximum lifetime. Attention output is further limited to the
+    /// remaining life of its capture and, for Lamp, its heard line.
     pub const LASTS: Duration = Duration::from_secs(3);
     /// The voice's follow-on window (`crates/voice/src/follows_on.rs`,
     /// `WITHIN_US`).
     pub const WINDOW_MS: u32 = 20_000;
 
-    /// The newest replaces the one before, once a second, each good for
-    /// three.
+    /// The newest replaces the one before, once a second, for at most three
+    /// seconds. Each envelope may shorten that limit to its source deadline.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Self::EVERY)
@@ -113,6 +130,26 @@ impl WorldState {
     /// The counts agree with each other, and the window is within its
     /// 20 s and opens the conversation.
     pub fn check(&self) -> Result<(), Invalid> {
+        if self.attention == Some(AttentionState::Unknown)
+            && (self.people_in_view != 0
+                || self.known_in_view != 0
+                || self.facing_lamp != 0
+                || self.talking_to != TalkingTo::Unknown)
+        {
+            return Err(Invalid(
+                "unknown attention has no people counts or address claim".into(),
+            ));
+        }
+        if self.attention == Some(AttentionState::Observed)
+            && (usize::from(self.people_in_view) > crate::HumanAttention::MOST_FACES
+                || self.talking_to == TalkingTo::EachOther
+                || (self.talking_to == TalkingTo::Lamp
+                    && (self.facing_lamp == 0 || !self.someone_talking)))
+        {
+            return Err(Invalid(
+                "attention counts or address disagree with their evidence".into(),
+            ));
+        }
         if self.facing_lamp > self.people_in_view {
             return Err(Invalid(format!(
                 "{} faces turned to the lamp of {} in view",
@@ -166,6 +203,7 @@ mod tests {
 
     fn quiet() -> WorldState {
         WorldState {
+            attention: None,
             people_in_view: 1,
             known_in_view: 1,
             facing_lamp: 1,
@@ -256,5 +294,77 @@ mod tests {
             crate::declaration_of(WorldState::TOPIC),
             Some(WorldState::declaration())
         );
+    }
+
+    #[test]
+    fn optional_attention_preserves_old_wire_and_distinguishes_unknown_from_empty() {
+        let legacy = quiet();
+        let wire = serde_json::to_value(legacy).unwrap();
+        assert!(wire.get("attention").is_none());
+        assert_eq!(serde_json::from_value::<WorldState>(wire).unwrap(), legacy);
+        let empty = WorldState {
+            attention: Some(AttentionState::Observed),
+            people_in_view: 0,
+            known_in_view: 0,
+            facing_lamp: 0,
+            ..quiet()
+        };
+        let unknown = WorldState {
+            attention: Some(AttentionState::Unknown),
+            ..empty
+        };
+        for state in [empty, unknown] {
+            state.check().unwrap();
+            let wire = serde_json::to_string(&state).unwrap();
+            assert_eq!(serde_json::from_str::<WorldState>(&wire).unwrap(), state);
+        }
+        assert_ne!(
+            serde_json::to_value(empty).unwrap(),
+            serde_json::to_value(unknown).unwrap()
+        );
+        let mut bad = serde_json::to_value(empty).unwrap();
+        bad["attention"] = serde_json::json!("private-free-text");
+        assert!(serde_json::from_value::<WorldState>(bad).is_err());
+    }
+
+    #[test]
+    fn attention_claims_are_bounded_and_cannot_invent_a_relation() {
+        let observed = WorldState {
+            attention: Some(AttentionState::Observed),
+            ..quiet()
+        };
+        for bad in [
+            WorldState {
+                attention: Some(AttentionState::Unknown),
+                ..observed
+            },
+            WorldState {
+                people_in_view: 17,
+                ..observed
+            },
+            WorldState {
+                talking_to: TalkingTo::EachOther,
+                ..observed
+            },
+            WorldState {
+                talking_to: TalkingTo::Lamp,
+                ..observed
+            },
+            WorldState {
+                talking_to: TalkingTo::Lamp,
+                someone_talking: true,
+                facing_lamp: 0,
+                ..observed
+            },
+        ] {
+            assert!(bad.check().is_err(), "{bad:?}");
+        }
+        WorldState {
+            talking_to: TalkingTo::Lamp,
+            someone_talking: true,
+            ..observed
+        }
+        .check()
+        .unwrap();
     }
 }

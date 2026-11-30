@@ -8,6 +8,11 @@ model, microphone, behavior or extra camera read. Existing switches retain
 their meanings. In particular, mouth motion remains unknown when speaking
 analysis is off or cannot measure that face.
 
+The optional [world consumer](world.md#optional-attention-evidence-9154-9172)
+has its own `LAMP_WORLD_ATTENTION` switch. It reduces this topic to counts
+and closed states, preserving unavailable versus observed empty. Both
+switches remain off pending their reviews and lamp ROWs.
+
 ## Wire contract
 
 The declaration is `lamp_msgs/HumanAttention`, version 1, source `eyes`,
