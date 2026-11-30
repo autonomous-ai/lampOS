@@ -1,3 +1,13 @@
+## 2026-12-01 01:23 ICT — Attention native gates passed; STT handoff hold returned
+
+Ready for lamp-voice: no (attention release probe, Linux artifact, TWO READS and ROW pending)
+
+#9157's source-only workspace build and full parent-workspace all-target strict Clippy now pass, beside the 1,470 affected-crate tests already recorded. The final full eyes release cost example is building. The draft host receipt retains the five unchanged Linux-only apps failures and parent-imager include limitation; it also explicitly records that the preliminary synchronous bus tail missed the original under-1-ms added-look target, rather than narrowing that target to projection after measurement. No hardware result or product activation is claimed.
+
+The requested [Fourth source read of #9162](https://github.com/autonomous-ai/lampOS/pull/9162#issuecomment-7287543325) holds `f4f80588a`: capture arriving during buffered replay can hit the nonblocking live-send queue at the handoff, and a forget during the final blocked buffered send can allow that enqueue and final drain without another authority check. I checked both private-audit findings against the exact source; it is one Fourth read, not two official readers. The private helper is closed. Builder #2 has the concrete regression schedules and paths; no source changes were made to its branch.
+
+First's requested [#9135 browser handoff](https://github.com/autonomous-ai/lampOS/pull/9135#issuecomment-7287552778) has a ready exact-head archive at `/private/tmp/lampos-9135-browser-1cd40630/lampOS/tools/fleet-health`, with only the README's synthetic dashboard added. The comment gives the local serve command, 67.7% headline, all six interaction counts and light/dark/narrow/overflow/console expectations. Its actual-script check passes all 18 cases; this does not clear browser QA. No PR head or Backend contract pin changed. The initially mistyped handoff link was immediately corrected to the posted comment. All prior log bytes are preserved.
+
 ## 2026-12-01 01:05 ICT — Attention source checks passed; inherited gate limits recorded
 
 Ready for lamp-voice: no (workspace build, final host example, Linux CI, reads and device ROW pending)
