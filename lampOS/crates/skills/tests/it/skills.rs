@@ -3076,7 +3076,11 @@ fn a_yawn_no_longer_brings_the_stretch_forward() {
     // A stretch seen at 26 minutes holds it at 50 (24 minutes of no
     // stretch), through the rest of this sitting: 29 minutes at its end at
     // 55, short of the 30.
-    assert_eq!(runs(Some(1560)), [], "a stretch seen at 26 minutes");
+    assert_eq!(
+        runs(Some(1560)),
+        Vec::<u64>::new(),
+        "a stretch seen at 26 minutes"
+    );
 }
 
 /// #940 item 3: a light file's pattern is loaded into its call, its kind's
