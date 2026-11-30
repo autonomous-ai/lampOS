@@ -9,7 +9,9 @@
 //! [`BEGIN_WITHIN`] of being sent: `nod` as asked, `control` for a move, the
 //! scaled feeling's name for an express. A skill's same gesture begun in
 //! that window could be taken for the computer's; the body plays one at a
-//! time, so at most one of the two is told wrong.
+//! time, so at most one of the two is told wrong. A move the body refused
+//! as it read it is matched by its datagram's mark instead (#8999), so of
+//! two sends of one name the refused one is told, whichever came first.
 
 use std::collections::VecDeque;
 
@@ -57,6 +59,9 @@ struct Pending {
     began_us: Option<u64>,
     /// A queued move: it may wait [`QUEUED_BEGIN_WITHIN_US`] to begin.
     queued: bool,
+    /// Its datagram's mark ([`lamp_body::moves::mark`]), which the body
+    /// tells a refusal of it by (#8999).
+    mark: Option<String>,
 }
 
 /// The door's motions waiting for the body's word.
@@ -118,8 +123,21 @@ impl Motions {
             sent_us: now_us,
             began_us: None,
             queued,
+            mark: None,
         });
         told
+    }
+
+    /// `client`'s request `re` was sent as a datagram of `mark`
+    /// ([`lamp_body::moves::mark`]): a refusal the body tells with it is
+    /// that send's alone (#8999).
+    pub fn marked(&mut self, client: &str, re: u64, mark: String) {
+        if let Some(motion) = (self.pending.iter_mut())
+            .rev()
+            .find(|motion| motion.client == client && motion.re == re)
+        {
+            motion.mark = Some(mark);
+        }
     }
 
     /// What `body/gesture` said (`{"name", "state", "why"?}`) at `now_us`:
@@ -138,6 +156,10 @@ impl Motions {
             .map(str::to_owned);
         let waiting = |p: &Pending| p.name == name && p.began_us.is_none();
         let playing = |p: &Pending| p.name == name && p.began_us.is_some();
+        let refused = why.as_deref().is_some_and(|why| {
+            why.strip_prefix("dropped: ")
+                .is_some_and(|why| why.starts_with(lamp_body::moves::REFUSED))
+        });
         match state {
             "began" => {
                 if let Some(motion) = self.pending.iter_mut().find(|p| waiting(p)) {
@@ -153,6 +175,31 @@ impl Motions {
                     ));
                 }
             }
+            // A move the body refused as it read it, told with its
+            // datagram's mark: that send alone, waiting or taken for begun,
+            // never another of its name (Reviewer-three's P2 on #9044).
+            "dropped" if refused => {
+                let mark = message.get("mark").and_then(Value::as_str);
+                let sent =
+                    |p: &Pending| p.name == name && mark.is_some() && p.mark.as_deref() == mark;
+                let at = (self.pending.iter())
+                    .position(|p| sent(p) && waiting(p))
+                    .or_else(|| self.pending.iter().position(sent));
+                if let Some(at) = at {
+                    let motion = self.pending.remove(at).expect("found");
+                    // Taken for begun: that `began` was another's of its
+                    // name, which the oldest still waiting is.
+                    if let Some(began) = motion.began_us
+                        && let Some(other) = self.pending.iter_mut().find(|p| waiting(p))
+                    {
+                        other.began_us = Some(began);
+                    }
+                    told.push((
+                        motion.client,
+                        done(motion.connection, motion.re, "dropped", why),
+                    ));
+                }
+            }
             "dropped" => {
                 // One playing that is ended (replaced, or for the person)
                 // was cut short; one still waiting was dropped. The body's
@@ -160,17 +207,7 @@ impl Motions {
                 // for one that never began; with none, the playing one.
                 let ended = why.as_deref().is_none_or(|why| why.starts_with("ended"));
                 let playing_at = self.pending.iter().position(playing);
-                // A move the body refused as it read it is the newest of
-                // that name sent, never an older one queued (#8999).
-                let refused = why.as_deref().is_some_and(|why| {
-                    why.strip_prefix("dropped: ")
-                        .is_some_and(|why| why.starts_with(lamp_body::moves::REFUSED))
-                });
-                let waiting_at = if refused {
-                    self.pending.iter().rposition(waiting)
-                } else {
-                    self.pending.iter().position(waiting)
-                };
+                let waiting_at = self.pending.iter().position(waiting);
                 if let (false, Some(at)) = (ended, waiting_at) {
                     let motion = self.pending.remove(at).expect("found");
                     let why = why.unwrap_or_else(|| "the body dropped it".to_owned());
@@ -178,10 +215,6 @@ impl Motions {
                         motion.client,
                         done(motion.connection, motion.re, "dropped", Some(why)),
                     ));
-                } else if refused {
-                    // None of its name waiting: another app's datagram of
-                    // that name, never the playing move's own news (Seventh's
-                    // P2 on #9044).
                 } else if let Some(at) = playing_at {
                     let motion = self.pending.remove(at).expect("found");
                     // A newer one of the same name waiting: the door's own
@@ -408,31 +441,35 @@ mod tests {
         );
     }
 
-    /// #8999 (Seventh): with two moves of a name waiting (queued), the
-    /// body's refusal at its socket is the newer one's; the older still
-    /// waits for its own word.
+    const TOO_FAR: &str = "dropped: a move this body cannot play: move \"control\": too far";
+
+    /// The body's refusal of the datagram marked `mark`.
+    fn refused(name: &str, why: &str, mark: &str) -> Value {
+        json!({"name": name, "state": "dropped", "why": why, "mark": mark})
+    }
+
+    /// #8999 (Seventh): an older queued move accepted, a newer one refused
+    /// at the socket: the refusal is the newer's, by its mark; the older
+    /// still waits for its own word.
     #[test]
-    fn a_refusal_at_the_socket_drops_the_newest_waiting_of_its_name() {
+    fn a_refusal_drops_the_newer_send_of_its_mark_and_the_older_plays() {
         let mut motions = Motions::default();
         motions.sent("c_4", None, 1, "control", 0);
+        motions.marked("c_4", 1, "a".into());
         assert!(
             motions
                 .sent_as("c_4", None, 2, "control", true, S / 10)
                 .is_empty()
         );
-        let why = "dropped: a move this body cannot play: move \"control\": too far";
-        let refused = json!({"name": "control", "state": "dropped", "why": why});
+        motions.marked("c_4", 2, "b".into());
         assert_eq!(
-            motions.said(&refused, S / 5),
+            motions.said(&refused("control", TOO_FAR, "b"), S / 5),
             [(
                 "c_4".to_owned(),
-                json!({"ev": "done", "re": 2, "how": "dropped", "why": why})
+                json!({"ev": "done", "re": 2, "how": "dropped", "why": TOO_FAR})
             )]
         );
-        assert_eq!(
-            motions.said(&said("control", "began"), S / 4),
-            Vec::<Told>::new()
-        );
+        assert!(motions.said(&said("control", "began"), S / 4).is_empty());
         assert_eq!(
             motions.said(&said("control", "over"), S),
             [(
@@ -442,17 +479,90 @@ mod tests {
         );
     }
 
-    /// A refusal with nothing of its name waiting (another app's datagram
-    /// of that name) leaves the playing move to its own end (Seventh's P2
-    /// on #9044).
+    /// Reviewer-three's P2 on #9044: one playing, an older send refused
+    /// (changed past the budget), a newer identical one queued and accepted
+    /// behind it, the refusal told after both were sent. The older is
+    /// dropped; the queued one waits and plays to its own end.
     #[test]
-    fn a_refusal_with_none_of_its_name_waiting_leaves_the_playing_one() {
+    fn a_refusal_drops_the_older_send_of_its_mark_and_the_newer_queued_plays() {
         let mut motions = Motions::default();
         motions.sent("c_4", None, 1, "control", 0);
+        motions.marked("c_4", 1, "a".into());
         motions.said(&said("control", "began"), S / 10);
-        let why = "dropped: a move this body cannot play: move \"control\": too far";
-        let refused = json!({"name": "control", "state": "dropped", "why": why});
-        assert_eq!(motions.said(&refused, S / 5), Vec::<Told>::new());
+        motions.sent("c_4", None, 2, "control", S / 5);
+        motions.marked("c_4", 2, "b".into());
+        motions.sent_as("c_4", None, 3, "control", true, S / 4);
+        motions.marked("c_4", 3, "a".into());
+        let budget = "dropped: a move this body cannot play: move \"control\": changed 64 times";
+        assert_eq!(
+            motions.said(&refused("control", budget, "b"), S / 3),
+            [(
+                "c_4".to_owned(),
+                json!({"ev": "done", "re": 2, "how": "dropped", "why": budget})
+            )]
+        );
+        assert_eq!(
+            motions.said(&said("control", "over"), S),
+            [(
+                "c_4".to_owned(),
+                json!({"ev": "done", "re": 1, "how": "finished"})
+            )]
+        );
+        assert!(motions.said(&said("control", "began"), S).is_empty());
+        assert_eq!(
+            motions.said(&said("control", "over"), 2 * S),
+            [(
+                "c_4".to_owned(),
+                json!({"ev": "done", "re": 3, "how": "finished"})
+            )]
+        );
+    }
+
+    /// Reviewer-three's no-queue batch: an older send refused, a newer one
+    /// accepted and begun before the refusal is told, its `began` taken for
+    /// the older's (oldest first). The refusal drops the older by its mark,
+    /// and the newer keeps that `began` and finishes at its `over`.
+    #[test]
+    fn a_refusal_of_one_taken_for_begun_passes_its_began_to_the_one_waiting() {
+        let mut motions = Motions::default();
+        motions.sent("c_4", None, 1, "control", 0);
+        motions.marked("c_4", 1, "b".into());
+        motions.sent("c_4", None, 2, "control", S / 10);
+        motions.marked("c_4", 2, "c".into());
+        assert!(motions.said(&said("control", "began"), S / 5).is_empty());
+        assert_eq!(
+            motions.said(&refused("control", TOO_FAR, "b"), S / 4),
+            [(
+                "c_4".to_owned(),
+                json!({"ev": "done", "re": 1, "how": "dropped", "why": TOO_FAR})
+            )]
+        );
+        assert!(motions.lapse(BEGIN_WITHIN_US + S).is_empty());
+        assert_eq!(
+            motions.said(&said("control", "over"), BEGIN_WITHIN_US + S),
+            [(
+                "c_4".to_owned(),
+                json!({"ev": "done", "re": 2, "how": "finished"})
+            )]
+        );
+    }
+
+    /// A refusal of no send waiting here (another app's datagram of that
+    /// name, or one told with no mark) leaves the playing move to its own
+    /// end (Seventh's P2 on #9044).
+    #[test]
+    fn a_refusal_of_no_send_here_leaves_the_playing_one() {
+        let mut motions = Motions::default();
+        motions.sent("c_4", None, 1, "control", 0);
+        motions.marked("c_4", 1, "a".into());
+        motions.said(&said("control", "began"), S / 10);
+        assert!(
+            motions
+                .said(&refused("control", TOO_FAR, "z"), S / 5)
+                .is_empty()
+        );
+        let unmarked = json!({"name": "control", "state": "dropped", "why": TOO_FAR});
+        assert!(motions.said(&unmarked, S / 4).is_empty());
         assert_eq!(
             motions.said(&said("control", "over"), S),
             [(
@@ -468,10 +578,10 @@ mod tests {
     fn a_move_the_body_refuses_at_its_socket_is_told_with_the_bodys_why() {
         let mut motions = Motions::default();
         motions.sent("c_3", None, 9, "sway", 0);
+        motions.marked("c_3", 9, "a".into());
         let why = "dropped: a move this body cannot play: move \"sway\": sent moves were changed 64 times already, none changed again until the body restarts";
-        let refused = json!({"name": "sway", "state": "dropped", "why": why});
         assert_eq!(
-            motions.said(&refused, S / 10),
+            motions.said(&refused("sway", why, "a"), S / 10),
             [(
                 "c_3".to_owned(),
                 json!({"ev": "done", "re": 9, "how": "dropped", "why": why})
