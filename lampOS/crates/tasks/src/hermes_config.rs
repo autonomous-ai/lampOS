@@ -959,18 +959,34 @@ pub fn write_for(
 /// `HERMES_HOME`.
 pub const GUIDANCE_FILE: &str = "AGENTS.md";
 
-/// What [`GUIDANCE_FILE`] says to Hermes: [`guidance_for`] it.
+/// What [`GUIDANCE_FILE`] says to Hermes: [`guidance_for`] it, with web
+/// search: Hermes has `web_search` with or without lamp-cloud's search
+/// token (its keyless pool, module doc).
 pub fn guidance() -> String {
-    guidance_for("Hermes", "~/.hermes")
+    guidance_for("Hermes", "~/.hermes", true)
 }
 
 /// What [`GUIDANCE_FILE`] says to the lamp's own `engine` (its name, as
 /// "Hermes" or "OpenClaw"), whose own settings are in `own_home`: where the
 /// lamp's skills are, how to run one's tool ([`crate::skill_call`]), and
 /// the owner's rules for them. The same words for every lamp engine
-/// (#6226), only the name and its home differ.
-pub fn guidance_for(engine: &str, own_home: &str) -> String {
+/// (#6226), only the name and its home differ. With `search` (the engine
+/// has `web_search`), it says to answer anything current from
+/// `web_search`; without, it names no web tool.
+pub fn guidance_for(engine: &str, own_home: &str, search: bool) -> String {
     let program = crate::skill_call::PROGRAM;
+    let web = if search {
+        "\
+- For anything current (news, prices, weather, scores, what's new with a \
+person, product or place), call `web_search` first and answer from what it \
+found; never answer current facts from memory.
+- To look something up on the web, call `web_search`, then `web_fetch` to \
+read a page it found; never search through `exec`, `curl` or a search \
+engine's page.
+"
+    } else {
+        ""
+    };
     format!(
         "\
 # Working on the lamp
@@ -1001,10 +1017,7 @@ play sounds on your own.
 - To write a new skill, read two or three existing ones for the format, write \
 it in this work folder, and tell the person where it is. Installing it on the \
 lamp is the person's step, never yours.
-- To look something up on the web, call `web_search`, then `web_fetch` to \
-read a page it found; never search through `exec`, `curl` or a search \
-engine's page.
-
+{web}
 ## Your last answer
 
 - The lamp's voice reads your last answer and says it aloud to the person, in \
@@ -1110,7 +1123,7 @@ custom_providers:
             "Never answer with only \"done\" or \"saved\".",
             "Keep it under about 800 characters, with no markdown, tables, lists, links or code.",
         ];
-        for text in [guidance(), crate::openclaw_config::guidance()] {
+        for text in [guidance(), crate::openclaw_config::guidance(true)] {
             for line in want {
                 assert!(text.contains(line), "{line:?} not in {text}");
             }
@@ -1520,19 +1533,45 @@ skills:
         }
     }
 
-    /// On lamp-ee17 OpenClaw had `web_search` and still searched with
-    /// `exec` + `curl` and `web_fetch`: the written guidance of both
-    /// engines tells the model to search with `web_search`.
+    /// The guidance's web rules: anything current from `web_search`,
+    /// never from memory (on lamp-ee17 OpenClaw answered a news and a price
+    /// question with no `web_search` call), and a search never through
+    /// `exec` or `curl` (on lamp-ee17 OpenClaw had `web_search` and still
+    /// searched with `exec` + `curl` and `web_fetch`).
+    const WEB_RULES: [&str; 2] = [
+        "- For anything current (news, prices, weather, scores, what's new with a person, product or place), call `web_search` first and answer from what it found; never answer current facts from memory.\n",
+        "- To look something up on the web, call `web_search`, then `web_fetch` to read a page it found; never search through `exec`, `curl` or a search engine's page.\n",
+    ];
+
+    /// With web search, the written guidance of both engines has the web
+    /// rules, before "Your last answer".
     #[test]
     fn the_written_guidance_says_to_search_with_web_search() {
-        const LINE: &str = "- To look something up on the web, call `web_search`, then `web_fetch` to read a page it found; never search through `exec`, `curl` or a search engine's page.\n";
-        for write in [write_guidance, crate::openclaw_config::write_guidance] {
+        let openclaw = |folder: &Path| crate::openclaw_config::write_guidance(folder, true);
+        for write in [write_guidance as fn(&Path) -> io::Result<bool>, openclaw] {
             let folder = tempfile::tempdir().unwrap();
             write(folder.path()).unwrap();
             let text = fs::read_to_string(folder.path().join(GUIDANCE_FILE)).unwrap();
-            let at = text.find(LINE).unwrap_or_else(|| panic!("not in {text}"));
-            assert!(at < text.find("## Your last answer").unwrap());
+            for line in WEB_RULES {
+                let at = text
+                    .find(line)
+                    .unwrap_or_else(|| panic!("{line:?} not in {text}"));
+                assert!(at < text.find("## Your last answer").unwrap());
+            }
         }
+    }
+
+    /// Without web search (OpenClaw's off: no search token or no SearXNG
+    /// plugin), the guidance names no web tool the engine doesn't have, and
+    /// the rest of it is the same.
+    #[test]
+    fn without_web_search_the_guidance_names_no_web_tool() {
+        let off = crate::openclaw_config::guidance(false);
+        for tool in ["web_search", "web_fetch", "anything current"] {
+            assert!(!off.contains(tool), "{tool:?} in {off}");
+        }
+        let on = crate::openclaw_config::guidance(true);
+        assert_eq!(on.replace(&WEB_RULES.concat(), ""), off);
     }
 
     #[test]
