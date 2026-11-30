@@ -9887,3 +9887,166 @@ async fn a_held_correction_run_on_a_later_yes_replaces_the_old_fact_in_the_store
     drop(days);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `LAMP_MEMORY_GUEST_MARKED` (#8639) for this thread; put back, the marks
+/// forgotten, when dropped (a red assertion included).
+struct GuestSwitch;
+
+impl GuestSwitch {
+    fn set(on: bool) -> Self {
+        crate::remember::guest::set_on_for_test(Some(on));
+        Self
+    }
+}
+
+impl Drop for GuestSwitch {
+    fn drop(&mut self) {
+        crate::remember::guest::set_on_for_test(None);
+    }
+}
+
+/// The memory owner's call of 30 Nov (15:1x on #8903), "Mine, unless
+/// stranger is seen": the known person's face and an unknown face in view,
+/// the unknown face seen speaking the line. It is the guest's: the room's,
+/// marked a guest's for the room's memory, never the known person's, inside
+/// their session or not. The known person's line before it stays theirs,
+/// unmarked.
+#[tokio::test]
+async fn an_unknown_face_seen_speaking_beside_the_known_one_is_the_guests_marked_for_the_room() {
+    let a = crate::remember::person_id("A");
+    for session in [true, false] {
+        let _guest = GuestSwitch::set(true);
+        let got = session_lines(
+            &format!("guest-seen-{session}"),
+            session,
+            vec![
+                said("I like green tea.", vec![("f1", false)]),
+                said(
+                    "My dog is called Biscuit.",
+                    vec![("f1", false), ("f2", true)],
+                ),
+            ],
+            a_matched,
+            known_unchanged,
+            session_answers(2),
+        )
+        .await;
+        assert_eq!(
+            whose_lines(&got, &["I like green tea.", "My dog is called Biscuit."]),
+            [Some(a.clone()), None],
+            "session {session}"
+        );
+        assert!(
+            !crate::remember::guest::line(1),
+            "the known person's own line, unmarked: session {session}"
+        );
+        assert!(
+            crate::remember::guest::line(2),
+            "the unknown face seen saying it: a guest's, session {session}"
+        );
+    }
+}
+
+/// "Mine, unless stranger is seen": the known person's face and an unknown
+/// face in view, no face seen speaking the line. It is the known person's
+/// inside their session (the session person's rule), the room's outside it
+/// as today, and a guest's either way never: no mark, not even one left by
+/// an earlier line of the same request id.
+#[tokio::test]
+async fn a_line_no_face_was_seen_speaking_beside_the_known_one_carries_no_guest_mark() {
+    let a = crate::remember::person_id("A");
+    for (session, want) in [(true, Some(a.clone())), (false, None)] {
+        let _guest = GuestSwitch::set(true);
+        crate::remember::guest::mark_line(2, true);
+        let got = session_lines(
+            &format!("guest-unseen-{session}"),
+            session,
+            vec![
+                said("I like green tea.", vec![("f1", false)]),
+                said(
+                    "My sister is called Lan.",
+                    vec![("f1", false), ("f2", false)],
+                ),
+            ],
+            a_matched,
+            known_unchanged,
+            session_answers(2),
+        )
+        .await;
+        assert_eq!(
+            whose_lines(&got, &["I like green tea.", "My sister is called Lan."]),
+            [Some(a.clone()), want],
+            "session {session}"
+        );
+        assert!(
+            !crate::remember::guest::line(2),
+            "no face not theirs seen saying it: no guest mark, session {session}"
+        );
+    }
+}
+
+/// An unknown face seen speaking with no known face in view beside it (the
+/// known person's face gone from the looks, or never there): the room's,
+/// unmarked, as the first builder's option b keeps it (an owner the eyes
+/// miss is never a guest).
+#[tokio::test]
+async fn an_unknown_face_seen_speaking_with_no_known_face_in_view_is_no_guest() {
+    fn gone_after_the_first(line: u64) -> Option<bool> {
+        (line == 1).then_some(false)
+    }
+    for (named, why) in [
+        (
+            a_matched as NamedBy,
+            "the known person named, their face not in the looks",
+        ),
+        (gone_after_the_first as NamedBy, "nobody known named"),
+    ] {
+        let _guest = GuestSwitch::set(true);
+        let got = session_lines(
+            &format!("guest-alone-{why}"),
+            true,
+            vec![
+                said("I like green tea.", vec![("f1", false)]),
+                said("My dog is called Biscuit.", vec![("f2", true)]),
+            ],
+            named,
+            known_unchanged,
+            session_answers(2),
+        )
+        .await;
+        assert_eq!(
+            whose_lines(&got, &["My dog is called Biscuit."]),
+            [None],
+            "{why}"
+        );
+        assert!(!crate::remember::guest::line(2), "{why}");
+    }
+}
+
+/// With the switch off, a line the unknown face is seen speaking beside the
+/// known one is the room's as today, and no line is a guest's.
+#[tokio::test]
+async fn with_the_guest_switch_off_a_seen_unknown_speaker_marks_nothing() {
+    let _guest = GuestSwitch::set(false);
+    let got = session_lines(
+        "guest-off",
+        true,
+        vec![
+            said("I like green tea.", vec![("f1", false)]),
+            said(
+                "My dog is called Biscuit.",
+                vec![("f1", false), ("f2", true)],
+            ),
+        ],
+        a_matched,
+        known_unchanged,
+        session_answers(2),
+    )
+    .await;
+    assert_eq!(
+        whose_lines(&got, &["I like green tea.", "My dog is called Biscuit."]),
+        [Some(crate::remember::person_id("A")), None]
+    );
+    assert!(!crate::remember::guest::line(1));
+    assert!(!crate::remember::guest::line(2));
+}
