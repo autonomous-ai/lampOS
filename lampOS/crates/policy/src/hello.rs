@@ -736,7 +736,16 @@ impl Hello {
             // Acting, the lamp's own turns are counted from `voice/state`.
             spoke_up_last_hour: u32::try_from(self.unasked.len()).unwrap_or(u32::MAX),
         };
-        self.moment.as_mut()?.turn(now, unix_ms, room_now)
+        // What holds a reminder the person set at a natural pause
+        // (`LAMP_REMINDER_WAITS_FOR_POLICY`): a line heard within
+        // `moment::REMINDER_QUIET`, or the lamp speaking.
+        let reminder_talking = self.voice_busy()
+            || self.last_talk.is_some_and(|at| {
+                now.saturating_duration_since(at) < crate::moment::REMINDER_QUIET
+            });
+        let moment = self.moment.as_mut()?;
+        moment.reminder_talking(reminder_talking);
+        moment.turn(now, unix_ms, room_now)
     }
 
     /// Someone is talking to the lamp: the voice listening, thinking or
