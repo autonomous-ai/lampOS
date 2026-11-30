@@ -164,6 +164,21 @@ impl RpcError {
         self.code == "UNAVAILABLE"
     }
 
+    /// The gateway's "try again" while the session is being changed
+    /// (lamp-ee17, 30 Nov 16:29, both while a 20.4 s `sessions.reset`
+    /// ran): `UNAVAILABLE ... another lifecycle mutation in progress; try
+    /// again`, and a `chat.send` held behind it answered `INVALID_REQUEST
+    /// SessionMutationAuthorizationChangedError: session changed before
+    /// chat.send; retry`. Matched on those words only.
+    pub(crate) fn busy(&self) -> bool {
+        let says = |words: &str| {
+            self.message.contains(words)
+                || self.reason.as_deref().is_some_and(|r| r.contains(words))
+        };
+        (self.code == "UNAVAILABLE" && says("another lifecycle mutation in progress"))
+            || says("SessionMutationAuthorizationChangedError")
+    }
+
     pub(crate) fn words(&self) -> String {
         match &self.reason {
             Some(reason) => format!("{} ({reason}): {}", self.code, self.message),

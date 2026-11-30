@@ -144,6 +144,11 @@ pub enum Error {
     Lost(String),
     /// Waited as long as asked.
     TimedOut,
+    /// Connected and serving, but the kept session is busy with a change
+    /// (OpenClaw: a `sessions.reset` still running): try the same call
+    /// again in a moment. Not a broken session, not a gateway down: the
+    /// link stays up and its reconnect back-off is left as it is.
+    Busy(String),
     /// No such run in this session.
     UnknownRun(RunId),
     /// This engine does not do this.
@@ -157,6 +162,7 @@ impl std::fmt::Display for Error {
             Error::Refused(why) => write!(f, "the agent's gateway refused: {why}"),
             Error::Lost(why) => write!(f, "the agent's gateway connection broke: {why}"),
             Error::TimedOut => f.write_str("timed out"),
+            Error::Busy(why) => write!(f, "the agent's session is busy, try again: {why}"),
             Error::UnknownRun(run) => write!(f, "no run {} in this session", run.0),
             Error::Unsupported(what) => write!(f, "this agent does not {what}"),
         }
