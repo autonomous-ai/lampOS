@@ -464,7 +464,8 @@ pub struct AgentFolder {
 ///   servers: `hermes_install::CONFIG`) and Harness's own `hooks:` items
 ///   ([`cut_hermes_config`]): a person's hooks, `mcp_servers`, skill folders,
 ///   personality and the rest go; lamp-tasks merges the lamp's provider
-///   back in at its next start. Its key file `.env` is removed, and
+///   back in at its next start, or once lamp-cloud's forwarder token is
+///   there again if that comes later (#9083). Its key file `.env` is removed, and
 ///   written again by lamp-tasks with the forwarder's new token;
 /// - emptied in `HERMES_HOME`: the folders the installer makes
 ///   (`stage_config`), the bundled skills among them, which Hermes copies
@@ -1108,7 +1109,7 @@ impl Kept<'_> {
 /// ([`harness_hooks`]). Everything else, a
 /// person's `mcp_servers`, `skills.external_dirs`, personality and the
 /// rest, goes; lamp-tasks merges the lamp's provider back in at its next
-/// start, and with `LAMP_AGENT_SERVICES=on` the lamp's own
+/// start (or as lamp-cloud's forwarder token comes, #9083), and with `LAMP_AGENT_SERVICES=on` the lamp's own
 /// `mcp_servers.lamp-services` entry too (cut here with the person's, so
 /// nothing a person wrote beside it or into it survives). The workspace has no YAML crate, so it is read line by line, as
 /// lamp-tasks's `hermes_config` reads it, over the block style Hermes and
