@@ -983,6 +983,19 @@ legacy five-print saves, name-only timeouts and old progress cannot substitute.
 Missing, ambiguous, interrupted, stale or unavailable evidence stays incomplete.
 A once-only cue that may have started is not replayed automatically after a
 crash or pause; an explicit retry gets a fresh attempt after cancellation.
+An interrupted cue offers the approved fault line once when speech is eligible
+again, including after a pause or privacy fence. Current permission, the ring
+blank acknowledgement and the existing three-second quiet gate still apply.
+The person can say "try again", "let's try again" or "retry", with the same
+bounded "Hey Lamp" and politeness wrappers as other walk commands. The old
+attempt is cancelled before a fresh attempt starts; neither the recovery line
+nor the retry marks face learning done. The ring stays blank through recovery.
+Fully delivered playback that resumed after a gap counts as whole, including
+the success line; cut or unsaid playback does not. The generated recovery test
+targets a line offer within four host seconds after a cut with continuous
+eligibility, including the quiet gate. Its clock follows elapsed host time so
+the real I/O worker's deadlines are not advanced artificially. This is not
+measured audible latency.
 Confirmed whole-walk redo first journals `ReleasePending`, releases the exact
 old reservation, and persists `RedoReady` before the next attempt. The progress
 file's `walk_v2_face_redo` and `walk_v2_face_existing_required` bits preserve this

@@ -14,7 +14,7 @@ Use an absolute bundle directory containing exactly the required inputs:
 | --- | --- |
 | `BUILD_HEAD` | The actual authorized source commit, 40 lowercase hex characters. |
 | `SHA256SUMS` | Exactly three ordinary `sha256sum` lines, for `lamp-voice`, `lamp-eyes` and `lamp-cloud`. |
-| `lamp-voice`, `lamp-eyes`, `lamp-cloud` | The gate-passing Linux binaries built from that head. |
+| `lamp-voice`, `lamp-eyes`, `lamp-cloud` | The gate-passing Linux binaries, with source provenance as below. |
 
 The operator verifies the build provenance, passing gates and authorization
 before supplying the bundle. For this trial, the first builder's 29 November
@@ -22,6 +22,12 @@ before supplying the bundle. For this trial, the first builder's 29 November
 neither a merge nor a train is authorized before those reads. A checksum is an
 integrity pin, not proof of a gate, review or installation authorization.
 The script copies and verifies the supplied pins; it invents no build ID.
+Normally all three binaries come from that checkout. For First's explicitly
+approved 30 November P1-b re-apply only, retain the prior Eyes and Cloud binaries
+and replace Voice from the new green, reviewed ARM64 run. `BUILD_HEAD` records
+that new Voice CI checkout; a retained bundle README must name each binary's
+actual source checkout, artifact and SHA256. The checksum file still pins exactly
+the three supplied binaries. This exception does not authorize other mixed sets.
 Bundle files must be owned by root and not writable by group/others. The
 retention directory must be a **new**, absolute path below an existing root-owned
 0700 parent, on the same filesystem as the restored state directories. Paths
