@@ -14122,9 +14122,11 @@ fn conversation_with_gate_inner(
         if let Some(watch) = policy_watch.as_mut() {
             watch.read(reminder_now_us);
         }
-        let policy_holds = policy_watch
+        // While the Policy holds the reminder, or let it go a moment ago:
+        // when its hold began.
+        let policy_since = policy_watch
             .as_ref()
-            .is_some_and(|watch| watch.holds(reminder_now_us));
+            .and_then(|watch| watch.held_since(reminder_now_us));
         if let Some(reminders) = reminders.as_mut()
             && reply.is_none()
             && provider_queue.is_empty()
@@ -14155,7 +14157,7 @@ fn conversation_with_gate_inner(
                 &reminder_key(&offer),
                 None,
                 &mut reminder_held,
-                (reminder_now_us, policy_holds),
+                (reminder_now_us, policy_since),
             )
         {
             snapshot = commit_reminder_turn(
@@ -14172,6 +14174,10 @@ fn conversation_with_gate_inner(
             last_reminder_turn = reply.as_ref().map(|current| current.owner.turn());
             last_publish = monotonic_us();
             begun_for(ticket, reply);
+            // Said, with its skill's ask or by the voice: nothing is held.
+            if let Some(watch) = policy_watch.as_mut() {
+                watch.done();
+            }
         }
         // The link ready again: rings rung offline and not told are offered
         // again, in their words (the Reviewer-lead's P2 on #8800).
@@ -14328,6 +14334,7 @@ fn conversation_with_gate_inner(
         // news wait for it (Fourth on #1038).
         let reminder_waiting = reminders.as_ref().is_some_and(|reminders| {
             reminder_waits(&reminder_held, reminders.offer(monotonic_us()).as_ref())
+                && !held_past_its_wait(&reminder_held, policy_since, monotonic_us())
         });
         // What another part asked the voice to say (#939): after a due
         // reminder, before the news, through a reminder's
@@ -17099,16 +17106,19 @@ fn for_skill(
     held: &mut Option<(String, u64)>,
     now_us: u64,
 ) -> Option<Option<crate::say::Ticket>> {
-    for_skill_held(says, source, by_skill, key, task, held, (now_us, false))
+    for_skill_held(says, source, by_skill, key, task, held, (now_us, None))
 }
 
-/// [`for_skill`], with whether the Policy holds the reminder
-/// (`policy_holds`, `LAMP_REMINDER_WAITS_FOR_POLICY`,
-/// [`crate::reminder_waits::Watch::holds`]). While it does, a reminder
+/// [`for_skill`], with when the Policy's hold of the reminder began, while
+/// it holds it or let it go a moment ago (`policy`,
+/// `LAMP_REMINDER_WAITS_FOR_POLICY`,
+/// [`crate::reminder_waits::Watch::held_since`]). While it does, a reminder
 /// waits for its skill's say past [`crate::say::SKILL_WAITS_US`], at most
 /// [`crate::reminder_waits::POLICY_WAITS_AT_MOST_US`] from when it was
 /// first held, and is then said by the voice at the next quiet second, as
-/// after its own wait. News and onboarding never wait on it.
+/// after its own wait. The say taken then is one asked since the hold began,
+/// never an older one left from another reminder. News and onboarding never
+/// wait on it.
 fn for_skill_held(
     says: Option<&mut crate::say::Says>,
     source: crate::say::Source,
@@ -17116,8 +17126,9 @@ fn for_skill_held(
     key: &str,
     task: Option<u64>,
     held: &mut Option<(String, u64)>,
-    (now_us, policy_holds): (u64, bool),
+    (now_us, policy): (u64, Option<u64>),
 ) -> Option<Option<crate::say::Ticket>> {
+    let policy = policy.filter(|_| source == crate::say::Source::Schedule);
     // Onboarding has an exact invitation ticket and no autonomous fallback.
     if source == crate::say::Source::Onboarding {
         return None;
@@ -17129,7 +17140,11 @@ fn for_skill_held(
     };
     // An ask that waits is taken, switch or not (Fourth on #1038): the
     // skill moves with the words.
-    if let Some(ticket) = says.take_from(source, task, now_us) {
+    let taken = match policy {
+        Some(since_us) => says.take_from_since(source, task, since_us, now_us),
+        None => says.take_from(source, task, now_us),
+    };
+    if let Some(ticket) = taken {
         *held = None;
         return Some(Some(ticket));
     }
@@ -17145,11 +17160,10 @@ fn for_skill_held(
         }
     };
     let waited = now_us.saturating_sub(since);
-    let held_by_policy = policy_holds && source == crate::say::Source::Schedule;
-    if held_by_policy && waited < crate::reminder_waits::POLICY_WAITS_AT_MOST_US {
+    if policy.is_some() && waited < crate::reminder_waits::POLICY_WAITS_AT_MOST_US {
         return None;
     }
-    if held_by_policy {
+    if policy.is_some() {
         eprintln!(
             "lamp-voice: the Policy held the reminder due {} s while someone talked: said by the voice at the next quiet second ({})",
             crate::reminder_waits::POLICY_WAITS_AT_MOST_US / 1_000_000,
@@ -17181,6 +17195,17 @@ fn reminder_key(offer: &crate::reminders::Offer) -> String {
         "{}/{}/{}",
         offer.token.key.store_id, offer.token.key.id, offer.token.key.delivery
     )
+}
+
+/// `LAMP_REMINDER_WAITS_FOR_POLICY`: whether the reminder held for its skill
+/// has waited its own [`crate::say::SKILL_WAITS_US`] and is held on by the
+/// Policy (`policy`, when its hold began): other says and news wait behind
+/// it only that long, never its 120 s (Seventh on #9186).
+fn held_past_its_wait(held: &Option<(String, u64)>, policy: Option<u64>, now_us: u64) -> bool {
+    policy.is_some()
+        && held
+            .as_ref()
+            .is_some_and(|(_, since)| now_us.saturating_sub(*since) >= crate::say::SKILL_WAITS_US)
 }
 
 /// Whether the reminder held for its skill (`held`, by [`for_skill`]) is the
