@@ -2610,20 +2610,36 @@ Các quyết định của người phụ trách ký ức (hỏi trong phiên n�
   face alone stays the owner's." Quyết định này thu hẹp quyết định "chỉ
   khuôn mặt lạ" của người phụ trách ký ức; người phụ trách có thể nới rộng
   sau.
+- **30/11/2026, 15:1x, quyết định của người phụ trách ký ức trên #8903,
+  "Mine, unless stranger is seen":** khi một khuôn mặt quen vừa được nhận ra
+  và một khuôn mặt lạ cùng trong khung hình, câu nói là của người quen trừ
+  khi khuôn mặt lạ được thấy đang nói câu đó; câu mà khuôn mặt lạ được thấy
+  đang nói là của khách, được giữ trong ký ức của phòng với dấu
+  `said_by:"guest"`, để sau này chủ có thể hỏi "khách của tôi đã nói gì?".
+  Quyết định này thay việc đánh dấu lúc nhận câu của phương án b (hai khuôn
+  mặt trong khung hình): trong lần chạy phát từ Mac ngày 30/11, 9 trên 10 câu
+  của khách được đánh dấu như vậy rồi bị nhận là của người quen, còn câu duy
+  nhất khuôn mặt lạ được thấy đang nói lại vào phòng mà không có dấu.
 
-**Ai là khách.** Một câu nghe được, nhận vào khi camera được phép, trong lúc
-bộ nhớ đệm khuôn mặt gọi tên một khuôn mặt quen vừa được nhận ra (không giữ vì
-khoảng trống, không phải tên mắt đang giữ) và lần làm mới gần nhất thấy ít
-nhất hai khuôn mặt: một khuôn mặt lạ bên cạnh một khuôn mặt quen, nên chủ đang
-ở cùng họ (`FaceCache::guest`, chỉ khung hình hiện tại, không có khoảng thời
-gian; `remember::guest::mark_line` giữ 16 câu khách mới nhất theo mã yêu cầu).
-Một khuôn mặt lạ một mình (chủ mà mắt không nhận ra: ngược sáng, nghiêng mặt,
-kể cả sau một lần nhận ra trước đó và hơn 120 giây không nhận ra), chưa đăng ký
-khuôn mặt nào, hai khuôn mặt lạ, không có ai, chủ một mình, hoặc nhận nhầm một
-lượt không bao giờ là khách: câu vẫn là của chủ, được giữ và không đánh dấu,
-như hôm nay. Chỉ câu khách được ghi là của phòng mới được đánh dấu: câu của
-chính người quen, được thấy đang nói, vẫn là của họ, và câu mà người của phiên
-(`LAMP_SESSION_PERSON`) nhận là của họ thì bị xoá dấu.
+**Ai là khách** (quyết định ngày 30/11 của người phụ trách ký ức, "Mine,
+unless stranger is seen"). Một câu nghe được, nhận vào khi camera được phép
+cho một người quen (bộ nhớ đệm khuôn mặt gọi tên họ), khuôn mặt của chính họ
+(hoặc khuôn mặt mắt đang theo như họ) có trong các lần nhìn suốt câu, và một
+khuôn mặt không phải của họ được thấy đang nói câu đó
+(`speaking_faces::someone_elses`, cùng cách đọc đưa câu về phòng theo
+`LAMP_SESSION_PERSON`): xét ở cuối câu (`second_provider::guest_seen`;
+`remember::guest::mark_line` giữ 16 câu khách mới nhất theo mã yêu cầu). Câu
+như vậy vào phòng, có dấu, dù trong phiên của người quen hay không. Câu không
+có khuôn mặt nào khác được thấy đang nói vẫn là của người quen (luật người của
+phiên có thể giữ nó là của họ) hoặc của phòng như hôm nay, và không bao giờ
+được đánh dấu: chỉ hai khuôn mặt trong khung hình lúc nhận câu thì không đánh
+dấu gì. Một khuôn mặt lạ một mình, đang nói hay không (chủ mà mắt không nhận
+ra: ngược sáng, nghiêng mặt), người quen được gọi tên nhưng khuôn mặt họ không
+có trong các lần nhìn, chưa đăng ký khuôn mặt nào, không có ai, chủ một mình,
+hoặc nhận nhầm một lượt không bao giờ là khách: câu vẫn như hôm nay, không
+đánh dấu. Tệp khuôn mặt quen của mắt chỉ gọi tên một người, nên một người đã
+đăng ký khác được thấy đang nói bên cạnh họ được đọc là khuôn mặt không phải
+của họ, như luật người của phiên đọc.
 
 **Điều được giữ.** Lời của khách vẫn được giữ trong ký ức của phòng như trước
 (lượt trao đổi 30 ngày, và điều phòng nhờ giữ), nay có đánh dấu: `append_linked`

@@ -1,19 +1,22 @@
 //! A guest's words in the room's memory (`LAMP_MEMORY_GUEST_MARKED`,
 //! #8639, the memory owner's calls of 27 Nov 2026, 17:42 and 17:58).
 //!
-//! A *guest line* is a heard line admitted with the camera allowed while
-//! an unknown face is in view beside a known one, freshly matched, in the
-//! same look ([`crate::memory_scope::FaceCache::guest`]): the memory owner's
-//! "unknown face only" (27 Nov 17:42) as the first builder narrowed it
-//! (21:06 on #8903, option b), so the owner is there with them. The
-//! cache's current view only, no window. An unknown face alone (an owner
-//! the eyes miss), nobody in view, the owner alone, or a one-turn misread
-//! is never one: the line stays the owner's, as today. Only a guest line
-//! written as the room's is marked: the known person's own line, seen
-//! speaking, stays theirs, and a session person's has its mark cleared
+//! A *guest line* is a heard line admitted with the camera allowed for a
+//! known person, their own face in the eyes' looks through it, that a face
+//! not theirs is seen speaking (`second_provider::guest_seen`, judged at the
+//! line's end): the memory owner's call of 30 Nov 2026 (15:1x on #8903),
+//! "Mine, unless stranger is seen", which replaces the mark at admission of
+//! the first builder's option b (21:06 on #8903: an unknown face in view
+//! beside a known one). A line no face not theirs was seen speaking stays
+//! the known person's (the session person's rule may keep it) or the room's
+//! as today, unmarked. An unknown face alone (an owner the eyes miss), the
+//! known person's face not in the looks, nobody in view, the owner alone,
+//! or a one-turn misread is never one. Only a guest line written as the
+//! room's is marked: a session person's line has its mark cleared
 //! (`second_provider::session_judged`). The marks are kept by request id
-//! alone: every admitted line sets or clears its own, so an id used again
-//! in a later session finds its own mark, never an older line's.
+//! alone: every admitted line clears its own at admission and sets it only
+//! when judged a guest's, so an id used again in a later session finds its
+//! own mark, never an older line's.
 //!
 //! A guest's words are kept in the room's memory, as today, and now marked
 //! as a guest's: the room's `append_linked` and `remember` carry
