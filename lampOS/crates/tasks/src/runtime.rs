@@ -5410,9 +5410,15 @@ fn action_result(reply: &Value) -> (ActionOutcome, Option<ActionReason>) {
         }
         Some("full" | "too_long" | "reply_bound") => (ActionOutcome::Refused, ActionReason::Limit),
         Some("stale_claim" | "stale_job") => (ActionOutcome::Refused, ActionReason::Expired),
-        Some("uncertain") => (ActionOutcome::Failed, ActionReason::Uncertain),
+        // A storage error can follow a commit; it cannot prove no change was made.
+        Some("uncertain" | "storage") => (ActionOutcome::Failed, ActionReason::Uncertain),
         Some("clock") => (ActionOutcome::Failed, ActionReason::Internal),
-        _ => (ActionOutcome::Refused, ActionReason::NotAllowed),
+        Some(
+            "not_allowed" | "untrusted" | "not_on_this_route" | "started_in_app"
+            | "started_by_voice",
+        ) => (ActionOutcome::Refused, ActionReason::NotAllowed),
+        // Unclassified fixed codes and future errors do not establish a denial.
+        _ => (ActionOutcome::Refused, ActionReason::Uncertain),
     };
     (outcome, Some(reason))
 }

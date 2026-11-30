@@ -57,6 +57,13 @@ Reasons are `bad_request`, `unknown_operation`, `not_allowed`, `unavailable`,
 `uncertain`. Mapping is deliberately coarse: error messages never go on this
 topic. A write failure is not proof that a mutation did not happen.
 
+`not_allowed` requires a fixed authorization or policy-denial code. Tasks'
+`storage` failure becomes `failed/uncertain`, because persistence may already
+have changed. Control's coarse `refused`, Say's coarse refusal (which also
+covers owner-channel and I/O failures), and unclassified refusal codes use
+`refused/uncertain`; private error text is never interpreted to guess a cause.
+Failure to write the final reply takes precedence and remains `failed/io`.
+
 ```json
 {"server":"actions","caller":"voice","operation":"volume_to","outcome":"done","elapsed_us":410,"request_id":1}
 ```
@@ -67,6 +74,10 @@ request IDs are copied. The server-assigned ID does not change a private
 protocol that has no ID or has arbitrary string IDs. Completion order can
 differ from ID order across concurrent calls. Keep `(source, boot, request_id)`
 together; it is not a global action ID.
+
+`lamp-voice-eval export` counts omitted `actions/done` messages by that fixed
+topic in `left-out.json`. It exports none of their payload fields and creates
+no receipt replay, even if a recording includes extra fields.
 
 The canonical finite operation vocabulary is `ActionServer::operation`.
 `ActionDone::check` rejects unknown server/operation pairs and inconsistent
@@ -161,6 +172,14 @@ six boundaries observed, zero invalid events, zero discarded traffic and zero
 observed bus sequence gaps; 1 means those
 conditions were not met, and 2 means the audit could not run. It does not
 establish that every command had a receipt or that physical actions succeeded.
+
+Each receive uses the same absolute monotonic deadline through
+`Subscriber::recv_with_deadline`. Rejected traffic cannot keep its drain
+running past that deadline. Unexamined datagrams are left queued or held for
+a later receive and are not counted; accounting already started is completed.
+The deadline does not preempt a system call or a scheduling delay, so the
+reported elapsed time can exceed the requested duration. Ordinary `recv`
+callers retain their existing behavior, including zero-timeout draining.
 
 For the whole hour, include ordinary activity covering all six sockets and
 success/refusal cases without forcing new actuator behavior merely to fill a

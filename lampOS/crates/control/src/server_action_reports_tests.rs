@@ -259,6 +259,7 @@ async fn control_socket_reports_success_refusal_and_auth_without_private_fields(
         5
     );
     let refused = ask(&mut socket, json!({"id": 99, "op": "say", "text": PRIVATE})).await;
+    assert_eq!(refused["error"]["code"], "refused");
     assert_eq!(refused["error"]["why"], PRIVATE);
     assert_eq!(
         fixture
@@ -266,7 +267,7 @@ async fn control_socket_reports_success_refusal_and_auth_without_private_fields(
                 "say",
                 ActionCaller::Skill,
                 ActionOutcome::Refused,
-                Some(ActionReason::NotAllowed)
+                Some(ActionReason::Uncertain)
             )
             .request_id,
         6
@@ -464,7 +465,11 @@ async fn helpers_hold_the_receipt_until_the_terminal_answer() {
             } else {
                 ActionOutcome::Done
             };
-            let reason = refused.then_some(ActionReason::NotAllowed);
+            if refused {
+                assert_eq!(reply["error"]["code"], "refused");
+                assert_eq!(reply["error"]["why"], PRIVATE);
+            }
+            let reason = refused.then_some(ActionReason::Uncertain);
             assert_eq!(
                 fixture
                     .one(op, ActionCaller::Skill, outcome, reason)
@@ -473,6 +478,50 @@ async fn helpers_hold_the_receipt_until_the_terminal_answer() {
             );
             helper.await.unwrap();
         }
+    }
+}
+
+#[tokio::test]
+async fn coarse_and_unknown_refusals_preserve_private_replies_over_the_socket() {
+    let mut fixture = Fixture::new(FakeParts::default(), true);
+    for (index, code) in ["refused", "private-unknown-code"].into_iter().enumerate() {
+        let (client, server) = tokio::net::UnixStream::pair().unwrap();
+        let mut writer = Socket::from_raw_socket(
+            server,
+            tokio_tungstenite::tungstenite::protocol::Role::Server,
+            None,
+        )
+        .await;
+        let mut reader = Socket::from_raw_socket(
+            client,
+            tokio_tungstenite::tungstenite::protocol::Role::Client,
+            None,
+        )
+        .await;
+        let reply = json!({"re":99,"ok":false,"error":{"code":code,"why":PRIVATE}});
+        let outgoing = Outgoing {
+            value: reply.clone(),
+            receipt: Some(
+                fixture
+                    .shared
+                    .action_reporter()
+                    .begin(ActionCaller::Skill, "say"),
+            ),
+        };
+        fixture.quiet();
+        outgoing.send(&mut writer).await.unwrap();
+        assert_eq!(next(&mut reader).await, reply);
+        assert_eq!(
+            fixture
+                .one(
+                    "say",
+                    ActionCaller::Skill,
+                    ActionOutcome::Refused,
+                    Some(ActionReason::Uncertain)
+                )
+                .request_id,
+            index as u64 + 1,
+        );
     }
 }
 
@@ -552,7 +601,32 @@ impl futures_util::Sink<Message> for HeldWriter {
 #[tokio::test]
 async fn queued_reply_and_pending_flush_cannot_report_success() {
     let mut fixture = Fixture::new(FakeParts::default(), true);
-    for (index, fail) in [false, true].into_iter().enumerate() {
+    let cases = [
+        (
+            crate::protocol::ok(99, json!({"private_result": PRIVATE})),
+            ActionOutcome::Done,
+            None,
+        ),
+        (
+            json!({"re":99,"ok":false,"error":{"code":"refused","why":PRIVATE}}),
+            ActionOutcome::Refused,
+            Some(ActionReason::Uncertain),
+        ),
+        (
+            json!({"re":99,"ok":false,"error":{"code":"private-unknown-code","why":PRIVATE}}),
+            ActionOutcome::Refused,
+            Some(ActionReason::Uncertain),
+        ),
+    ];
+    for (index, (value, outcome, reason, fail)) in cases
+        .into_iter()
+        .flat_map(|(value, outcome, reason)| {
+            [false, true]
+                .into_iter()
+                .map(move |fail| (value.clone(), outcome, reason, fail))
+        })
+        .enumerate()
+    {
         let receipt = fixture
             .shared
             .action_reporter()
@@ -561,7 +635,7 @@ async fn queued_reply_and_pending_flush_cannot_report_success() {
         assert!(
             outbox
                 .send(Outgoing {
-                    value: crate::protocol::ok(99, json!({"private_result": PRIVATE})),
+                    value,
                     receipt: Some(receipt),
                 })
                 .is_ok()
@@ -584,16 +658,12 @@ async fn queued_reply_and_pending_flush_cannot_report_success() {
         fixture.quiet(); // start_send accepted the frame, but flush has not ended.
         flush.store(true, Ordering::Release);
         assert_eq!(sending.await.is_err(), fail);
-        let outcome = if fail {
-            ActionOutcome::Failed
-        } else {
-            ActionOutcome::Done
-        };
+        let outcome = if fail { ActionOutcome::Failed } else { outcome };
         let receipt = fixture.one(
             "say",
             ActionCaller::Skill,
             outcome,
-            fail.then_some(ActionReason::Io),
+            if fail { Some(ActionReason::Io) } else { reason },
         );
         assert_eq!(receipt.request_id, index as u64 + 1);
         assert!(receipt.elapsed_us >= 60_000);
