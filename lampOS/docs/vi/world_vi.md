@@ -1,0 +1,71 @@
+# Trạng thái thế giới (`lamp-world`, `world/state`)
+
+Bước 2 của vòng lặp lõi (#9152, #9154): các giác quan của đèn được gộp thành
+một ảnh chụp duy nhất của khoảnh khắc hiện tại để các phần khác đọc, thay vì
+mỗi phần tự ghép lại căn phòng. lamp-world không quyết định gì và không làm
+cử động gì. Nó tắt trừ khi `LAMP_WORLD=on`; khi tắt, nó thoát ngay mà không
+chạm vào gì.
+
+```
+ humans/faces/tracked ─┐
+ humans/familiar ──────┤
+ room/presence, room/state
+ name/heard ───────────┤
+ voice/state, voice/line, voice/heard, voice/said, voice/playout, voice/turn
+ voice/mute, voice/privacy ─► lamp-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
+ tasks/status ─────────┤                         │
+ schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
+ voice/arrival ────────┤                         └─► "điều tôi biết lúc này" của giọng nói (công tắc riêng)
+ ears/classes ─────────┘
+```
+
+## Nội dung
+
+`world/state` là một `WorldState` (`crates/msgs/src/world.rs`), giữ làm giá
+trị mới nhất của topic, được phát ngay khi khoảnh khắc thay đổi và mỗi giây
+một lần, mỗi giá trị có hiệu lực 3 giây.
+
+| Trường | Ý nghĩa | Nguồn |
+|---|---|---|
+| `people_in_view` | Số khuôn mặt đang trong tầm nhìn | `humans/faces/tracked`, mới trong 5 giây |
+| `known_in_view` | Trong số đó, người mà mắt nhận ra, chỉ là số đếm: 0 hoặc 1, không bao giờ là ai | `humans/familiar` |
+| `facing_lamp` | Số khuôn mặt quay về phía đèn | trường `facing` của khuôn mặt |
+| `someone_talking` | Một câu của người được nghe trong 2 giây gần nhất, hoặc điểm tiếng nói của tai từ 0,6 trở lên | `voice/heard`, `ears/classes` |
+| `talking_to` | `lamp` khi câu mới nhất được trả lời; `each_other` khi câu bị giữ lại mà có từ hai người trong tầm nhìn hoặc nghe thấy giọng khác; `unknown` trong các trường hợp còn lại, và 30 giây sau phán quyết mới nhất | `voice/turn`, hoặc, khi giọng nói không phát phán quyết, một câu đã xong được trả lời (`voice/said` cùng số yêu cầu) hay không trong 10 giây |
+| `voices_recent` | 0 khi không nghe câu nào trong 60 giây, 1 khi có câu, 2 khi giọng nói thấy một giọng khác | `voice/heard`, `another_voice` của `room/state` |
+| `lamp_last_spoke_ms_ago` | Lời mới nhất của đèn kết thúc cách đây bao lâu; 0 khi đang nói. Vắng mặt cho đến khi đèn đã nói | `voice/playout`, `voice/state` rời `speaking`, `voice/line` của một câu trả lời |
+| `lamp_last_spoke_kind` | `answer` (trả lời một yêu cầu), `reminder` (một câu không có yêu cầu, trong 60 giây sau một lời nhắc đến hạn), `greeting` (trong 10 giây sau lời chào của giọng nói), `other` | `voice/line`, `schedule/due`, `voice/arrival` |
+| `conversation_open` | Một lượt đang diễn ra (đang nghe, đang nghĩ hoặc đang nói), cửa sổ đang mở, hoặc một lời gọi được cho qua trong 15 giây mang theo của nó | `voice/state`, `name/heard` |
+| `window_left_ms` | Phần còn lại của cửa sổ 20 giây của giọng nói sau lời mới nhất của đèn, đúng như lamp-voice chạy nó với `LAMP_SIMPLE_CALL`: sau câu trả lời và sau cả lời nhắc của chính đèn (chủ sản phẩm, #9133). 20.000 khi đèn đang nói, 0 khi đã đóng | như `lamp_last_spoke_ms_ago` |
+| `tasks_running` | Số tác vụ agent đang làm, đang khởi động hoặc đang cài đặt | `tasks/status` |
+| `privacy` | Nút trượt micro: `open`, `closed`, hoặc `unknown` khi không đọc được trong giây vừa qua hoặc đọc bị lỗi. Không bao giờ đoán là mở | `voice/privacy` |
+| `muted` | Chế độ tắt tiếng của chính giọng nói, tách biệt với nút trượt | `voice/mute` |
+| `quiet_hours` | 22:00 đến 07:00 theo múi giờ của đèn | `lamp_local_time::quiet_hours`, `--zone system` |
+| `room` | `quiet`, `busy` hoặc `unknown` | `room/state` |
+| `at_ms`, `seq` | Thời điểm tạo ảnh chụp (đồng hồ đơn điệu của đèn, ms) và số thứ tự kể từ khi lamp-world khởi động | |
+
+## Những gì nó không bao giờ nói
+
+Chỉ có số đếm và trạng thái. Lời của một câu được nghe hoặc được nói chỉ được
+đọc để lấy thời điểm và số yêu cầu rồi bỏ đi; không trường nào của
+`WorldState` là văn bản, nên không thể có lời nói, tên, mã khuôn mặt hay hình
+ảnh trong đó. Một bài kiểm tra đưa các từ canary qua mọi đầu vào và xác nhận
+không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
+
+## Chạy
+
+Unit sản phẩm `deploy/product/lamp-world.service` chạy
+`lamp-world --zone system --bus-root /run/lampos-bus` dưới người dùng
+`lampos`, trong `lampos-parts.slice` với `Nice=10`, sau dấu hoàn tất thiết lập,
+và không có đường dẫn nào được ghi ngoài bus. Với `LAMP_WORLD=on` được đặt
+bằng một drop-in:
+
+```
+[Service]
+Environment=LAMP_WORLD=on
+```
+
+Mỗi 30 giây nó báo tình trạng trên `diagnostics`: số tin đã nhận, số tin không
+đọc được, và số lần đọc thất bại.
+
+Kiểm tra trên đèn bằng `lamp-bus tap world/state`.
