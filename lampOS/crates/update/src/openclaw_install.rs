@@ -2199,7 +2199,7 @@ fn steps(
         }
     }
     if selected != Gateway::NotWanted
-        && let Err(why) = run(&["systemctl", "reset-failed", UNIT].map(str::to_owned))
+        && let Err(why) = reset_failed(run)
     {
         return fail(
             "gateway",
@@ -2454,6 +2454,19 @@ const GATEWAY_WAITS: [Duration; 8] = if cfg!(test) {
 } else {
     lamp_checked_replace::GATEWAY_WAITS
 };
+
+/// `systemctl reset-failed` of the gateway's unit through `run`. A unit
+/// systemd has not loaded (disabled and never started, or its file new:
+/// a Hermes lamp's, or the first install after a switch from Hermes) has
+/// no failed state to reset: systemd says "Unit … not loaded." and exits
+/// 1, which is nothing to reset, not a failed install (c0a4, #9007). Any
+/// other refusal is the caller's to judge.
+fn reset_failed(run: &mut Runner) -> Result<(), String> {
+    match run(&["systemctl", "reset-failed", UNIT].map(str::to_owned)) {
+        Err(why) if why.contains(&format!("Unit {UNIT} not loaded")) => Ok(()),
+        other => other.map(drop),
+    }
+}
 
 /// Whether Hermes's gateway is down, as [`hermes_gateway::gateway_down`]
 /// says it, read through `run`: a state not read is not down.

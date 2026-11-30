@@ -2818,7 +2818,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      merge wait the one-shot reads the selection again. After replacing
      packages it gives a restarting lamp-tasks up to 10 s to answer. For
      OpenClaw it runs `systemctl reset-failed` and starts the switched
-     gateway once Hermes is down and disabled. If the selection is still
+     gateway once Hermes is down and disabled. A unit systemd has not
+     loaded (OpenClaw's first install on a Hermes lamp) answers `Unit …
+     not loaded.`: nothing to reset, so the install and a recovery go on;
+     any other refusal still fails them (#9007). If the selection is still
      unknown, the installer restores a gateway it observed running
      immediately before its stop and verifies the listener. A gateway
      already down waits for OpenClaw to be selected. The same rules apply
