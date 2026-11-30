@@ -1666,7 +1666,7 @@ impl Onboarding {
             self.teach_finished(now_us);
             return;
         }
-        if now_us < self.near.retry_after_us {
+        if self.near.v2 && now_us < self.near.retry_after_us {
             return;
         }
         let v2 = self.near.v2;

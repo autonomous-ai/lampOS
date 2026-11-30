@@ -136,7 +136,11 @@ impl Session {
                 self.binding.identity_revision,
                 prints,
             ))
-            || !(8..=10).contains(&prints.len())
+            || if self.binding.identity_revision == 0 {
+                !(1..=crate::who::MOST_PRINTS).contains(&prints.len())
+            } else {
+                !(8..=10).contains(&prints.len())
+            }
         {
             return Err(CollectError::GalleryChanged);
         }
@@ -289,7 +293,7 @@ impl Session {
     }
 
     pub fn cancel(&mut self) {
-        if let Some(collector) = self.collector.as_mut() {
+        if let Some(mut collector) = self.collector.take() {
             let _ = collector.cancel(self.binding);
         }
         self.verification_bank = None;
@@ -685,7 +689,6 @@ impl Fence {
 struct PersonPrints {
     id: PersonId,
     name: Option<lamp_msgs::required_face::Name>,
-    imported: bool,
     anchor_count: usize,
     prints: Vec<UnitPrint>,
 }
@@ -742,7 +745,6 @@ impl Snapshot {
                 Some(PersonPrints {
                     id: person.id.clone(),
                     name: person.display_name.clone(),
-                    imported: person.imported_from_v1,
                     anchor_count: person.anchors.len(),
                     prints,
                 })
@@ -997,8 +999,8 @@ impl Runtime {
         self.known.clone()
     }
 
-    /// Called before legacy forget rejection as well as on actual permission
-    /// loss. Immediate memory fence; durable authority advances off-thread.
+    /// Immediate memory fence on permission loss; durable authority advances
+    /// off-thread.
     pub fn invalidate(&mut self) {
         self.fence.blocked.store(true, Ordering::SeqCst);
         let _ = self.fence.advance_generation();
@@ -1189,18 +1191,7 @@ impl Runtime {
                 let _ = self.fence.advance_generation();
                 self.revoke_capture(now_us);
             }
-            Request::Forget { person, .. } => {
-                if snapshot
-                    .people
-                    .iter()
-                    .any(|p| &p.id == person && p.imported)
-                {
-                    self.invalidate();
-                    return Dispatch::Immediate(Reply::ForgetUnavailable {
-                        person: person.clone(),
-                        reason: Unavailable::Unsupported,
-                    });
-                }
+            Request::Forget { .. } => {
                 // Clear every foreground descriptor/capture copy before enqueue.
                 self.fence.blocked.store(true, Ordering::SeqCst);
                 let _ = self.fence.advance_generation();
@@ -1752,7 +1743,6 @@ fn writer(
                     unavailable_request(
                         &request,
                         match error {
-                            gallery::Error::UnsupportedLegacyErase => Unavailable::Unsupported,
                             gallery::Error::Authority => Unavailable::Authority,
                             gallery::Error::Busy => Unavailable::Busy,
                             _ => Unavailable::Storage,
@@ -1892,7 +1882,7 @@ mod tests {
     }
     fn finish(session: &mut Session, cue: Cue, at_us: u64) -> WholePlayback {
         let ticket = CueTicket {
-            binding: binding(),
+            binding: session.binding(),
             cue,
             sequence: cue.sequence(),
         };
@@ -1920,12 +1910,13 @@ mod tests {
             at_us: sequence * 500_000,
         };
         let current = Current {
-            binding: binding(),
+            binding: session.binding(),
             now_us: capture.at_us + 1,
             fresh_after_us: capture.at_us - 1,
         };
         let gallery =
-            CompleteGallery::from_complete_snapshot(binding().gallery_revision, &[]).unwrap();
+            CompleteGallery::from_complete_snapshot(session.binding().gallery_revision, &[])
+                .unwrap();
         session.observe(
             current,
             camera(),
@@ -1937,10 +1928,11 @@ mod tests {
         )
     }
     fn through_anchors(count: usize) -> (Session, u64) {
-        let mut s = session(count);
-        let print = unit(1.0);
+        through_anchors_for(session(count), count, unit(1.0))
+    }
+    fn through_anchors_for(mut s: Session, count: usize, print: [f32; 128]) -> (Session, u64) {
         finish(&mut s, Cue::Notice, 1000);
-        s.begin(binding(), 1001);
+        s.begin(s.binding(), 1001);
         offer(&mut s, 1, Yaw::Front, 50.0, Some(&print));
         offer(&mut s, 2, Yaw::Front, 50.0, Some(&print));
         assert_eq!(s.cue(), Some(Cue::Closer));
@@ -2339,6 +2331,45 @@ mod tests {
     }
 
     #[test]
+    fn forget_fences_snapshot_session_and_known_projection_before_queued_erasure() {
+        let (mut runtime, _, _, known) = runtime_with_known();
+        runtime.snapshot = Some(Arc::new(Snapshot {
+            authority: binding().authority,
+            revision: binding().gallery_revision,
+            people: vec![PersonPrints {
+                id: known.person.clone(),
+                name: None,
+                anchor_count: 1,
+                prints: vec![UnitPrint::from_slice(&unit(1.0)).unwrap()],
+            }],
+        }));
+        let (session, _) = through_anchors(8);
+        runtime.session = Some(session);
+        let (send, receive) = mpsc::sync_channel(1);
+        runtime.send = send;
+        let request = Request::Forget {
+            person: known.person.clone(),
+            authority: binding().authority,
+        };
+        assert!(matches!(
+            runtime.dispatch(request.clone(), 30),
+            Dispatch::Pending(_)
+        ));
+        assert!(runtime.current().is_none());
+        assert!(runtime.snapshot.is_none());
+        assert!(runtime.known.is_none());
+        assert!(runtime.known_candidate.is_none());
+        assert!(runtime.known_source.is_none());
+        assert!(runtime.receipt.is_none());
+        assert!(runtime.pending_commit.is_none());
+        assert_eq!(runtime.session.as_ref().unwrap().step, Step::Cancelled);
+        assert!(runtime.session.as_ref().unwrap().collector.is_none());
+        let work = receive.try_recv().unwrap();
+        assert!(matches!(work.kind, WorkKind::Request(queued) if queued == request));
+        assert_eq!(work.generation, 2);
+    }
+
+    #[test]
     fn known_projection_cannot_survive_quick_regrant_or_storage_hold() {
         let (mut runtime, permission, snapshot, kept) = runtime_with_known();
         let fence = Arc::clone(&runtime.fence);
@@ -2641,6 +2672,71 @@ mod tests {
     }
 
     #[test]
+    fn imported_person_recognized_at_trial_bar_still_verifies_original_v1_bank() {
+        let id = PersonId::new("p-0123456789abcdef").unwrap();
+        let snapshot = Snapshot {
+            authority: binding().authority,
+            revision: binding().gallery_revision,
+            people: vec![PersonPrints {
+                id: id.clone(),
+                name: None,
+                anchor_count: 1,
+                prints: vec![UnitPrint::from_slice(&unit(1.0)).unwrap()],
+            }],
+        };
+        for similarity in [0.4, 0.5, 1.0] {
+            let seen = snapshot
+                .recognize(
+                    &unit(similarity),
+                    camera(),
+                    Capture {
+                        sequence: 1,
+                        at_us: 20,
+                    },
+                    "generated-clock-1",
+                )
+                .unwrap();
+            assert_eq!(seen.person, id);
+            let mut bound = binding();
+            bound.target = gallery::target_of(&id);
+            bound.identity_revision = 0;
+            bound.verification_bank = Some(super::super::verification_bank_digest(
+                bound.target,
+                0,
+                &snapshot.people[0].prints,
+            ));
+            let mut initial = Session::new(bound, 0, 8).unwrap();
+            initial
+                .use_existing_bank(snapshot.target_bank(bound).unwrap())
+                .unwrap();
+            let (mut session, sequence) = through_anchors_for(initial, 8, unit(similarity));
+            offer(&mut session, sequence, Yaw::Right, 63.0, None);
+            offer(&mut session, sequence + 1, Yaw::Front, 70.0, None);
+            for next in sequence + 2..=sequence + 4 {
+                offer(
+                    &mut session,
+                    next,
+                    Yaw::Front,
+                    70.0,
+                    Some(&unit(similarity)),
+                );
+            }
+            if similarity < 0.5 {
+                assert!(session.take_staged().is_none());
+                assert_ne!(session.step, Step::Commit);
+            } else {
+                let staged = session.take_staged().expect("genuine import verification");
+                assert!(staged.proof().verification.iter().all(|v| v.score >= 0.5));
+                assert_eq!(
+                    staged.proof().binding.verification_bank,
+                    bound.verification_bank
+                );
+                assert_eq!(staged.proof().binding.identity_revision, 0);
+            }
+        }
+    }
+
+    #[test]
     fn anonymous_recognition_uses_exact_stable_id_and_trial_similarity() {
         let id = PersonId::new("p-0123456789abcdef").unwrap();
         let snapshot = Snapshot {
@@ -2649,7 +2745,6 @@ mod tests {
             people: vec![PersonPrints {
                 id: id.clone(),
                 name: None,
-                imported: false,
                 anchor_count: 1,
                 prints: vec![UnitPrint::from_slice(&unit(1.0)).unwrap()],
             }],

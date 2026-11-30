@@ -525,6 +525,11 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
+            | ProviderInput::SetupInput {
+                request,
+                privacy_generation,
+                ..
+            }
             | ProviderInput::Onboarding {
                 request,
                 privacy_generation,
@@ -651,6 +656,7 @@ impl FixtureProvider {
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }
+            | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::WalkUnderWay { .. }
@@ -898,6 +904,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::SleepAsked { request }
         | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
+        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }

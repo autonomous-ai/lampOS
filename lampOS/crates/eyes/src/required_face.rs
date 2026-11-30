@@ -264,13 +264,18 @@ impl Collector {
     }
 
     /// Bind the already stored target bank before any new coverage is taken.
-    /// Fresh redo anchors can never be a fallback for this explicit mode.
+    /// Fresh coverage can never be a fallback for this explicit mode.
     pub fn use_existing_bank(&mut self, prints: &[UnitPrint]) -> Result<(), Error> {
         if self.phase != Phase::Collecting || !self.anchors.is_empty() {
             return Err(Error::Phase);
         }
         let expected = self.binding.verification_bank.ok_or(Error::Conflict)?;
-        if !(MIN_ANCHORS..=MAX_ANCHORS).contains(&prints.len())
+        let count = if self.binding.identity_revision == 0 {
+            (1..=crate::who::MOST_PRINTS).contains(&prints.len())
+        } else {
+            (MIN_ANCHORS..=MAX_ANCHORS).contains(&prints.len())
+        };
+        if !count
             || verification_bank_digest(self.binding.target, self.binding.identity_revision, prints)
                 != expected
         {
@@ -1045,114 +1050,118 @@ mod tests {
     }
 
     #[test]
-    fn redo_verifies_immutable_bank_never_new_coverage_or_missing_bank() {
-        let stored = vec![UnitPrint::from_slice(&vector(1.0)).unwrap(); 8];
-        let wrong = vec![UnitPrint::from_slice(&vector(0.0)).unwrap(); 8];
-        let mut bound = binding();
-        bound.verification_bank = Some(verification_bank_digest(
-            bound.target,
-            bound.identity_revision,
-            &stored,
-        ));
-        let identities = [KnownIdentity {
-            target: bound.target,
-            prints: &stored,
-        }];
-        let gallery =
-            CompleteGallery::from_complete_snapshot(bound.gallery_revision, &identities).unwrap();
-        for (install, input_first, accepted) in
-            [(true, 0.0, false), (true, 1.0, true), (false, 1.0, false)]
-        {
-            let mut collector = Collector::new(
-                bound,
-                camera(),
-                candidate(),
-                Capture {
-                    sequence: 0,
-                    at_us: 0,
-                },
-                8,
-            )
-            .unwrap();
-            assert_eq!(
-                collector.use_existing_bank(&wrong),
-                Err(Error::GalleryChanged)
-            );
-            if install {
-                collector.use_existing_bank(&stored).unwrap();
-            }
-            let coverage = vector(0.0);
-            for i in 1..=8 {
-                let frame = observation(i);
-                let current = Current {
-                    binding: bound,
-                    ..current(frame)
-                };
-                collector
-                    .push_anchor(
-                        current,
-                        frame,
-                        Some([Yaw::Front, Yaw::Left, Yaw::Right][(i as usize - 1) % 3]),
-                        Some(if i == 8 {
-                            Distance::Closer
-                        } else {
-                            Distance::Seat
-                        }),
-                        sample(frame, &coverage),
-                    )
+    fn existing_setup_verifies_immutable_bank_never_new_coverage_or_missing_bank() {
+        for (revision, count) in [(6, 8), (0, 1), (0, 5)] {
+            let stored = vec![UnitPrint::from_slice(&vector(1.0)).unwrap(); count];
+            let wrong = vec![UnitPrint::from_slice(&vector(0.0)).unwrap(); count];
+            let mut bound = binding();
+            bound.identity_revision = revision;
+            bound.verification_bank = Some(verification_bank_digest(
+                bound.target,
+                bound.identity_revision,
+                &stored,
+            ));
+            let identities = [KnownIdentity {
+                target: bound.target,
+                prints: &stored,
+            }];
+            let gallery =
+                CompleteGallery::from_complete_snapshot(bound.gallery_revision, &identities)
                     .unwrap();
-            }
-            assert_eq!(collector.use_existing_bank(&stored), Err(Error::Phase));
-            collector.freeze_anchors(bound).unwrap();
-            for (sequence, look) in [(9, Look::Away), (10, Look::Back)] {
-                let frame = observation(sequence);
-                collector
-                    .observe_look(
+            for (install, input_first, accepted) in
+                [(true, 0.4, false), (true, 1.0, true), (false, 1.0, false)]
+            {
+                let mut collector = Collector::new(
+                    bound,
+                    camera(),
+                    candidate(),
+                    Capture {
+                        sequence: 0,
+                        at_us: 0,
+                    },
+                    8,
+                )
+                .unwrap();
+                assert_eq!(
+                    collector.use_existing_bank(&wrong),
+                    Err(Error::GalleryChanged)
+                );
+                if install {
+                    collector.use_existing_bank(&stored).unwrap();
+                }
+                let coverage = vector(0.4);
+                for i in 1..=8 {
+                    let frame = observation(i);
+                    let current = Current {
+                        binding: bound,
+                        ..current(frame)
+                    };
+                    collector
+                        .push_anchor(
+                            current,
+                            frame,
+                            Some([Yaw::Front, Yaw::Left, Yaw::Right][(i as usize - 1) % 3]),
+                            Some(if i == 8 {
+                                Distance::Closer
+                            } else {
+                                Distance::Seat
+                            }),
+                            sample(frame, &coverage),
+                        )
+                        .unwrap();
+                }
+                assert_eq!(collector.use_existing_bank(&stored), Err(Error::Phase));
+                collector.freeze_anchors(bound).unwrap();
+                for (sequence, look) in [(9, Look::Away), (10, Look::Back)] {
+                    let frame = observation(sequence);
+                    collector
+                        .observe_look(
+                            Current {
+                                binding: bound,
+                                ..current(frame)
+                            },
+                            frame,
+                            look,
+                        )
+                        .unwrap();
+                }
+                let input = vector(input_first);
+                for sequence in 11..=13 {
+                    let frame = observation(sequence);
+                    let result = collector.verify(
                         Current {
                             binding: bound,
                             ..current(frame)
                         },
                         frame,
-                        look,
-                    )
-                    .unwrap();
-            }
-            let input = vector(input_first);
-            for sequence in 11..=13 {
-                let frame = observation(sequence);
-                let result = collector.verify(
-                    Current {
-                        binding: bound,
-                        ..current(frame)
-                    },
-                    frame,
-                    sample(frame, &input),
-                    Some(&gallery),
-                );
-                if !accepted {
-                    assert_eq!(
-                        result,
-                        Err(if install {
-                            Error::Proof(Rejection::Similarity)
-                        } else {
-                            Error::GalleryUnavailable
-                        })
+                        sample(frame, &input),
+                        Some(&gallery),
                     );
-                    assert!(collector.take_staged(bound).is_err());
-                    break;
+                    if !accepted {
+                        assert_eq!(
+                            result,
+                            Err(if install {
+                                Error::Proof(Rejection::Similarity)
+                            } else {
+                                Error::GalleryUnavailable
+                            })
+                        );
+                        assert!(collector.take_staged(bound).is_err());
+                        break;
+                    }
+                    result.unwrap();
                 }
-                result.unwrap();
-            }
-            if accepted {
-                let staged = collector.take_staged(bound).unwrap().unwrap();
-                assert_eq!(staged.anchors()[0].values(), &coverage);
-                assert!(
-                    staged
-                        .proof()
-                        .verification
-                        .iter()
-                        .all(|v| v.score == 1.0 && v.competitor == Competitor::NoOtherKnown)
-                );
+                if accepted {
+                    let staged = collector.take_staged(bound).unwrap().unwrap();
+                    assert_eq!(staged.anchors()[0].values(), &coverage);
+                    assert!(
+                        staged
+                            .proof()
+                            .verification
+                            .iter()
+                            .all(|v| v.score == 1.0 && v.competitor == Competitor::NoOtherKnown)
+                    );
+                }
             }
         }
     }

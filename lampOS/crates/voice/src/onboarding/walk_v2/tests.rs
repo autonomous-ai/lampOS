@@ -276,6 +276,109 @@ fn expired_or_interrupted_confirmation_and_bare_paused_yes_do_nothing() {
 }
 
 #[test]
+fn idle_setup_accepts_only_a_fresh_explicit_start_and_its_confirmation() {
+    let _env = Environment::on();
+    super::super::set_under_way(false);
+    let idle = StateLines {
+        explicit_start_required: true,
+        waits: false,
+        ..current(Step::WhereYouSit)
+    };
+    set_state(Some(idle.clone()));
+    for words in [
+        "yes",
+        "carry on",
+        "resume",
+        "pause setup",
+        "skip",
+        "what do I do",
+        "hello",
+    ] {
+        assert!(talk_words(words, |_| panic!("idle control cannot start setup")).is_none());
+    }
+    let posted = std::cell::RefCell::new(Vec::new());
+    let post = |row: &Value| posted.borrow_mut().push(row.clone());
+    assert!(talk_words("start setup", post).is_some());
+    assert!(posted.borrow().is_empty());
+    assert_eq!(talk_words("no", post).as_deref(), Some("Okay."));
+    assert!(posted.borrow().is_empty());
+    assert!(talk_words("yes", post).is_none());
+    assert!(talk_words("redo setup", post).is_some());
+    assert!(talk_words("yes", post).is_some());
+    assert_eq!(
+        posted.borrow().as_slice(),
+        [json!({
+            "redo":true,"walk_confirmed":true,"walk_id":7,"evidence_generation":1
+        })]
+    );
+    assert!(talk_words("yes", post).is_none());
+
+    talk_words("start setup", post);
+    set_state(Some(StateLines {
+        evidence_generation: 2,
+        ..idle.clone()
+    }));
+    assert!(talk_words("yes", post).is_none());
+    talk_words("start setup", post);
+    set_state(Some(StateLines {
+        explicit_start_required: false,
+        ..current(Step::WhereYouSit)
+    }));
+    assert!(talk_words("yes", post).is_none());
+    for unbound in [
+        StateLines {
+            walk_id: None,
+            ..idle.clone()
+        },
+        StateLines {
+            evidence_generation: 0,
+            ..idle
+        },
+    ] {
+        set_state(Some(unbound));
+        assert!(talk_words("start setup", post).is_none());
+    }
+    assert_eq!(posted.borrow().len(), 1);
+}
+
+#[test]
+fn old_state_lines_do_not_silently_acquire_idle_setup_control() {
+    let _env = Environment::on();
+    let value = serde_json::to_value(current(Step::Touch)).unwrap();
+    assert!(value.get("explicit_start_required").is_none());
+    let old: StateLines = serde_json::from_value(value).unwrap();
+    assert!(!old.explicit_start_required);
+    super::super::set_under_way(false);
+    set_state(Some(old));
+    assert!(talk_words("start over", |_| panic!("no idle control")).is_none());
+}
+
+#[test]
+fn privacy_change_revokes_pending_setup_confirmation_until_a_new_request() {
+    let _env = Environment::on();
+    super::super::set_under_way(false);
+    set_state(Some(StateLines {
+        explicit_start_required: true,
+        waits: false,
+        ..current(Step::WhereYouSit)
+    }));
+    let posted = std::cell::RefCell::new(Vec::new());
+    let post = |row: &Value| posted.borrow_mut().push(row.clone());
+    assert!(talk_words("start setup", post).is_some());
+    clear_confirmation();
+    assert!(talk_words("yes", post).is_none());
+    assert!(posted.borrow().is_empty());
+    assert!(talk_words("start setup", post).is_some());
+    assert!(talk_words("yes", post).is_some());
+    assert_eq!(
+        posted.borrow().as_slice(),
+        [json!({
+            "redo":true,"walk_confirmed":true,"walk_id":7,"evidence_generation":1
+        })]
+    );
+}
+
+#[test]
 fn controls_and_confirmations_carry_the_current_walk_generation() {
     let _env = Environment::on();
     let posted = std::cell::RefCell::new(Vec::new());
@@ -410,7 +513,7 @@ impl ProgressFile {
         }
         std::fs::write(
             &file,
-            json!({"walk_id":7,"walk_v2_evidence_generation":1,"steps":steps}).to_string(),
+            json!({"walk_id":7,"walk_v2_evidence_generation":1,"walk_v2_face_target":vec![7u8;32],"steps":steps}).to_string(),
         )
         .unwrap();
         Self(file)
@@ -423,6 +526,85 @@ impl Drop for ProgressFile {
     fn drop(&mut self) {
         std::fs::remove_dir_all(self.0.parent().unwrap()).unwrap();
     }
+}
+
+#[test]
+fn exercise_snapshot_requires_a_current_nonzero_enrolled_target() {
+    let _env = Environment::on();
+    let file = ProgressFile::at(Some(Step::TrySkill));
+    let original: Value = serde_json::from_slice(&std::fs::read(&file.0).unwrap()).unwrap();
+    let expected = Exercise {
+        walk_id: 7,
+        generation: 1,
+        face_target: [7; 32],
+        step: Step::TrySkill,
+    };
+    assert_eq!(exercise_now(&file.0, Some(&WALK)), Some(expected));
+    for (field, value) in [
+        ("walk_id", Value::Null),
+        ("walk_id", json!(0)),
+        ("walk_v2_evidence_generation", json!(0)),
+        ("walk_v2_face_target", Value::Null),
+        ("walk_v2_face_target", json!(vec![0u8; 32])),
+        ("walk_v2_face_target", json!(vec![7u8; 31])),
+        ("walk_v2_face_target", json!(vec![256u16; 32])),
+        ("walk_v2_paused", json!(true)),
+        ("walk_v2_paused", json!("false")),
+    ] {
+        let mut changed = original.clone();
+        changed[field] = value;
+        std::fs::write(&file.0, changed.to_string()).unwrap();
+        assert_eq!(exercise_now(&file.0, Some(&WALK)), None, "{field}");
+    }
+    std::fs::write(&file.0, original.to_string()).unwrap();
+    assert_eq!(exercise_now(&file.0, None), None);
+    super::super::set_under_way(false);
+    assert_eq!(exercise_now(&file.0, Some(&WALK)), None);
+    super::super::set_under_way(true);
+    set_on_for_test(false);
+    assert_eq!(exercise_now(&file.0, Some(&WALK)), None);
+}
+
+#[test]
+fn exercise_receipts_cannot_mix_target_walk_generation_or_step_snapshots() {
+    let _env = Environment::on();
+    let file = ProgressFile::at(Some(Step::TrySkill));
+    let first = exercise_now(&file.0, Some(&WALK)).unwrap();
+    let state = current(Step::TrySkill);
+    let line =
+        json!({"step":TRY_SKILL,"walk_id":7,"evidence_generation":1,"face_target":vec![7u8;32]});
+    assert!(first.matches_state(&state));
+    assert!(first.accepts(&line));
+    for (field, value) in [
+        ("walk_id", json!(8)),
+        ("evidence_generation", json!(2)),
+        ("step", json!(MAKE_SKILL)),
+        ("face_target", json!(vec![8u8; 32])),
+        ("face_target", Value::Null),
+    ] {
+        let mut forged = line.clone();
+        forged[field] = value;
+        assert!(!first.accepts(&forged), "{field}");
+    }
+    let mut replaced: Value = serde_json::from_slice(&std::fs::read(&file.0).unwrap()).unwrap();
+    replaced["walk_id"] = json!(8);
+    replaced["walk_v2_evidence_generation"] = json!(2);
+    replaced["walk_v2_face_target"] = json!(vec![8u8; 32]);
+    replaced["steps"][TRY_SKILL] = json!({"outcome":"done"});
+    std::fs::write(&file.0, replaced.to_string()).unwrap();
+    let second = exercise_now(&file.0, Some(&WALK)).unwrap();
+    assert_eq!(second.step, Step::MakeSkill);
+    assert_eq!(
+        (second.walk_id, second.generation, second.face_target),
+        (8, 2, [8; 32])
+    );
+    assert!(!second.matches_state(&state));
+    assert!(!second.accepts(&line));
+    assert!(!same_face_target(&line, None));
+    assert!(!same_face_target(
+        &json!({"face_target":vec![0u8;32]}),
+        Some([0; 32])
+    ));
 }
 
 #[test]
@@ -548,7 +730,7 @@ fn no_evidence_writes_after_setup_or_from_oversized_progress() {
     assert!(file.mailbox().is_empty());
     assert_eq!(made["next"], "made");
     std::fs::write(&file.0, vec![b' '; 16 * 1024 + 1]).unwrap();
-    assert_eq!(led_now(&file.0, Some(&WALK)), None);
+    assert_eq!(exercise_now(&file.0, Some(&WALK)), None);
 }
 
 fn context() -> EvidenceContext {

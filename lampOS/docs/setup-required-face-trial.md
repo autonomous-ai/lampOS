@@ -7,6 +7,12 @@ authorized, gate-passing build. The first builder's 29 November 15:34 decision
 permits the two reads to run alongside this isolated trial, with no merge or
 train before them. This branch performs no device access or installation.
 
+The first builder restored the unasked, repeating trial at 08:47 on 30 November
+and cancelled the 09:00 run. That incident counts as zero attended attempts.
+The earlier trial authorization is not permission to reinstall this correction:
+the next matched build needs fresh review, passing gates and the lamp holder's
+authorization before another run.
+
 The authoritative script and behavior are in [onboarding.md](onboarding.md#the-walk-lamp-leads-by-voice-8971-lamp_onboarding_walk_v2).
 Capture/refresh from Fourth's later proposal is outside this build. No new
 voice-quality lesson, extra spoken turn cue or passive recording is enabled.
@@ -18,6 +24,11 @@ model files and SHA256 values, camera mode, software flags and test operator in
 a local trial README. Keep the original service settings and state files for
 rollback. Never overwrite or delete the legacy gallery to make the trial pass.
 The v2 sidecar is separate, and the old gallery is read-only while v2 is on.
+The configured lamp must remain quiet with no person, an unknown face or a
+service restart until the participant explicitly asks to start/redo setup and
+confirms. Do not remove the product setup-done marker to bypass this check.
+Only a real first-run setup with that marker authoritatively absent may begin
+automatically; the trial kit requires the marker to exist.
 
 Use only consenting team members. The operator obtains agreement before the
 trial: “I agree to this local setup trial and the storage of my face templates
@@ -26,10 +37,10 @@ operator consent record, not an additional product script. A name is optional.
 Real faces, templates, person IDs, raw traces and individual scores stay local.
 Only aggregate results and redacted failure descriptions go on GitHub.
 
-Use the explicitly reviewed, pinned set of Eyes, Cloud and Voice binaries. The
-30 November P1-b trial correction changes Voice only; First's approved Eyes and
-Cloud pins stay fixed. Record each binary's source and SHA256 separately rather
-than attributing a mixed bundle to one build. Eyes and Voice need the exact existing
+Use Eyes, Cloud and Voice from the same explicitly reviewed, pinned build.
+The next correction requires both updated Eyes and Voice: the original-bank
+verification contract cannot be repaired by replacing Voice alone. Record the
+actual CI checkout, artifact and each binary's SHA256. Eyes and Voice need the exact existing
 `LAMP_ONBOARDING_WALK_V2=on`; Voice also needs `LAMP_ONBOARDING=on`, its installed
 onboarding skill and its normal private progress path. Eyes uses its existing
 `--recogniser`, `--people`, `--who-socket` and `--known-file` arguments. Voice's
@@ -38,6 +49,10 @@ route enabled (`LAMP_CAMERA_FOLLOWS_EYES=on`) and the actual Controls/ring worke
 `LAMP_MAKE_SKILL=on` and the normal skill/dependency services are needed for the
 last two exercises. Cloud needs its existing app-onboarding gate to advertise
 and forward the new six-step contract. No second setup switch or legacy face-save tool substitutes.
+Use the Second voice route with the tracked `--turn-taking duplex` or
+`v1-baseline` policy. Retry and explicit setup controls require correlated
+outside-playback input evidence; uncorrelated Live or untracked `vad-only`
+cannot authorize them. The current product unit uses `duplex`.
 
 The production local RPC admits only the kernel-qualified root process belonging
 to `lamp-voice.service`; arbitrary shell clients do not qualify. Missing models,
@@ -70,8 +85,16 @@ playback timestamps where available, and these checkpoints:
    may get the approved patience line; it cannot become success by timeout.
    Fully delivered playback with a gap counts as whole. A cut cue stays
    incomplete and offers the approved fault line once after current permission
-   and the three-second quiet gate allow speech. "Hey Lamp, try again" starts
-   a fresh attempt after cancellation; it does not replay the old cue.
+   and the three-second quiet gate allow speech. Its own playback never retries.
+   A person's proved "Hey Lamp, try again" requests a fresh attempt after
+   cancellation, surviving a busy lock; it never replays the old cue.
+   Fault offers consume a durable allowance before speech, with at most two per
+   attempt across failed binds/restarts, then a quiet pause until a new request.
+   Test delayed echoes, no response and 875 repeated poll opportunities.
+   A decline still blocks recovery after cancellation fails or privacy changes;
+   a new explicit retry or confirmed redo is needed.
+   No fresh face means no capture, face speech or accepted completion; remove
+   the face before dispatch and again before a pending success receipt.
 4. Face learning keeps 8–10 anchors and three fresh verification observations.
    The success line follows a durable gallery receipt; `who_you_are` ends only
    when that line finishes wholly. Two faces, native faces below 48 eye pixels,
@@ -82,20 +105,28 @@ playback timestamps where available, and these checkpoints:
 6. Requested blue succeeds before try-skill completes. A refused, unapproved,
    unlinked or merely staged make remains incomplete. For a delayed make, its
    exact news must play wholly before actual activation. Cancellation or redo
-   cannot accept a late completion from the old walk.
+   cannot accept a late completion from the old walk. The original admitted
+   person must match the face step's durable target; another known person,
+   missing target or stale target-bearing mailbox row cannot complete a step.
 7. Pause/restart, worker loss, an uncertain write and explicit retry cannot
    duplicate a once-only cue or a committed identity. Anonymous forget requires
    the same admitted stable person and a durable erase receipt. Its setup
    notification must also match the original walk generation, retained face
    receipt and stable identity; an unbound or delayed notification cannot reset
-   a different walk. An imported
-   legacy identity may return unavailable; it must never claim it was forgotten.
+   a different walk. Forget also erases an imported identity's active sidecar
+   templates, spares, receipts and reservation, leaving an ID-only tombstone
+   against re-import. The canonical v1 file and retained backups are separate
+   copies; the product operation does not erase them.
 
 Recognition against the complete v2 gallery uses SFace score at least **0.395**,
 including imported identities, per First's [29 November setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663).
 Record this bar in the trial README; the switch-off legacy reader stays at 0.363.
 Enrollment verification still requires at least 0.50 and margin at least
-0.15 against the best other known identity. The size/yaw gate is 48 native eye
+0.15 against the best other known identity. An imported person's first setup
+and redo verify against the immutable original 1–5 v1 prints at revision zero,
+never just the new attempt's own coverage. A sidecar with previously overwritten
+imported anchors is refused; retain it for operator review against the pinned
+v1 source rather than silently migrating or resetting it. The size/yaw gate is 48 native eye
 pixels, YuNet 0.85, front within 15 degrees, sides 15–40 degrees, and closer
 size at least 1.4 times the seated anchor. All are frozen trial settings. No
 threshold fitting is allowed on these trial outcomes.
@@ -125,6 +156,14 @@ fault-line offer and actual audible onset separately. The generated test's
 four-second cut-to-offer target includes three seconds of quiet on the host clock;
 speech, privacy closure and unavailable output can defer eligibility. Measure
 audible recovery on the lamp; do not report the host test as acoustic latency.
+For person-requested retry, separately record original input capture bounds,
+the correlated input receipt, old attempt cancellation and fresh-notice
+availability. The generated host target from proved-input-handler return to
+that availability is two seconds while eligible;
+it does not measure when the fresh notice becomes audible.
+Measure presence loss to cancelled face speech/capture separately. The existing
+face bus is judged within 700 ms at read time and cached for up to 250 ms;
+these software limits are not a measured camera-to-silence latency.
 
 The interaction loop submits bounded local work. Face RPC timeout is 500 ms;
 ring hold acknowledgement has a one-second hard wait; long-make activation
@@ -143,6 +182,21 @@ or speaking-face gate is asserted by this build.
 
 Keep every trial artifact locally, with a README and SHA256 manifest. Preserve
 failed and interrupted runs and the original gallery/sidecar/checkpoint state.
+An explicit participant request to forget is an exception to retention, under
+First's [30 November ruling](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7265880861),
+which the product owner must confirm before the next participant run. The lamp
+holder stops the trial and uses the product's durable forget flow for active v2
+state, then removes that person's templates and identifying records from every
+retained trial copy, including baseline, interrupted-copy and posttrial state.
+Check the canonical v1 copy separately: v2 never writes or erases it. Its ID-only
+suppression tombstone and source provenance are not a claim of erasure of v1 or
+backups. A change to the pinned v1 source requires a newly reviewed baseline.
+
+Retain only aggregate results and a non-identifying erasure record: when, which
+copies and the operator role, with no identity or template. Never restore an
+erased snapshot or run the old restore command against a pre-erasure baseline.
+Review a replacement baseline and its hashes before another authorized run.
+These are operator steps; the kit does not automatically search or erase copies.
 Do not upload real face files or embeddings. This walk itself stores templates,
 receipts and bounded metadata; it does not implement the later raw video/audio
 capture plan. Do not silently start recording to fill that gap.
@@ -155,7 +209,9 @@ Record the owner's decision before changing deployment scope.
 For rollback, the lamp holder restores the saved settings/build and turns off
 `LAMP_ONBOARDING_WALK_V2` for both services. Retain the v2 sidecar and checkpoints
 locally as evidence; never feed them into the legacy writer or delete them as
-cleanup. No rollback command is executed by this branch.
+cleanup. The explicit forget exception above takes precedence; ordinary restore
+is prohibited when it would reinstate erased data. No rollback command is
+executed by this branch.
 
 The [operator kit](setup-walk-trial-kit.md) prepares private backups and a
 runtime-only trial using explicitly supplied reviewed binaries. Its restore

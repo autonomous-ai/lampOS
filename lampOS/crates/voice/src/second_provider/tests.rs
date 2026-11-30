@@ -50,6 +50,7 @@ mod remove_words;
 mod round_one_forced;
 mod schedule_change;
 mod sent_write;
+mod setup_input;
 mod short_done;
 mod short_sound_name;
 mod skill_claim;
@@ -570,6 +571,9 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
                 (format!("words_end:{unfinished:?}"), false)
             }
             ProviderOutput::StepCallHeard { request } => (format!("step_call:{request}"), false),
+            ProviderOutput::PersonTranscript { request, .. } => {
+                (format!("person_transcript:{request}"), false)
+            }
             ProviderOutput::OwnWordsSaid { request } => (format!("own_words:{request}"), false),
             ProviderOutput::ServiceCalled { request } => (format!("service:{request}"), false),
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
