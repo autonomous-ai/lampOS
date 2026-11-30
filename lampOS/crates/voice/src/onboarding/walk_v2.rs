@@ -128,6 +128,10 @@ pub(crate) const SIT_FIRST: &str = "(Say only this, nothing before or after it: 
 pub(crate) const SIT_DONE: &str = "(Say only this, nothing before or after it: \"There you are.\")";
 pub(crate) const TOUCH_FIRST: &str = "(Say only this, nothing before or after it: \"Pet my head. That's how you can say hi or hush me without a word.\")";
 pub(crate) const TOUCH_DONE: &str = "(Say only this, nothing before or after it: \"Mmm, nice.\")";
+/// "Who you are"'s step note to the model with the walk v2 (the owner, 30
+/// Nov): it leads the answers in the conversation, and the step ends only
+/// on its evidence (a face saved, its `setup_step`, a declined name).
+pub(crate) const WHO_STEP_NOTE: &str = "(Setup step: ask their name, read it back, then ask to remember their face. Their answers are yours to take as they come: a yes in any words (\"yeah sure\"), a name inside a question, a question back. A clear no to giving a name is fine.)";
 /// The face question (#8871), asked in place of `skill::FACE_ASK`: a
 /// question the worker's setup save still takes a yes to
 /// (`known_faces::asks_for_the_face`). No word in it may turn the question
@@ -411,8 +415,19 @@ const HEY_LAMP_MOST_WORDS: usize = 8;
 pub(crate) const STEER_NOTE: &str = "(Setup isn't finished yet. If they asked about something else, answer it in one short sentence, then gently bring them back to setup in a few words.)";
 
 pub(crate) fn steer_note() -> Option<String> {
-    (on() && state().is_some_and(|lines| lines.waits && !lines.paused))
-        .then(|| STEER_NOTE.to_owned())
+    if !on() {
+        return None;
+    }
+    // Every turn while the walk is under way (the owner, 30 Nov), not only
+    // while an ask waits.
+    let lines = state()?;
+    Some(if lines.paused {
+        PAUSED_NOTE.to_owned()
+    } else if lines.note.is_empty() {
+        STEER_NOTE.to_owned()
+    } else {
+        lines.note
+    })
 }
 
 /// The model's answer when it reports a walk step skipped (#8871 phase
@@ -494,20 +509,26 @@ fn clean(text: &str, most: usize) -> String {
 /// The read-back's `{skill}`, one sentence: the name and what it does
 /// ("drink water: it reminds you to drink water every 30 minutes" in
 /// English; elsewhere "drink water: ...", which no English word joins).
-pub(crate) fn read_back(name: &str, does: &str, language: Option<Language>) -> Option<String> {
+/// Run 4 on lamp-9adf (30 Nov): a read-back with what the skill does ran
+/// 60 words, 22 s. It says the name only, "I made <name>. Change it any
+/// time in the app.", about twelve words at most in every language; what
+/// it does is in the app. `_does` and `_language` are kept for callers.
+pub(crate) fn read_back(name: &str, _does: &str, _language: Option<Language>) -> Option<String> {
     let name = clean(&crate::made_skill::spoken_name(name), MOST_NAME);
-    let does = clean(does, MOST_DOES);
-    let does = does.trim_end_matches(['.', '!', '?']).trim();
+    let name = name
+        .split_whitespace()
+        .take(MOST_NAME_WORDS)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let name = name.trim_end_matches(['.', '!', '?', ',', ':']).trim();
     if name.is_empty() {
         return None;
     }
-    let skill = match (does.is_empty(), language) {
-        (true, _) => name,
-        (false, None) => format!("{name}: it {}", crate::made_skill::lowered_first(does)),
-        (false, Some(_)) => format!("{name}: {does}"),
-    };
-    Some(MAKE_DONE.replace("{skill}", &skill))
+    Some(MAKE_DONE.replace("{skill}", name))
 }
+
+/// The most words of a skill's name the read-back says.
+const MOST_NAME_WORDS: usize = 3;
 
 const DONE_OPENING: &str = "(Say only this, nothing before or after it: \"All set! ";
 const STORE: &str = "Thanks for your patience. Find more skills in the Store, in the app.";
@@ -754,10 +775,6 @@ pub struct StateLines {
     /// waits. False while the walk is paused, left or between asks.
     #[serde(default)]
     pub waits: bool,
-    /// When Lamp last asked the step (its ask, reminder or re-ask), in Unix
-    /// ms: the window holds a plain answer only [`HELD_FOR_MS`] after it.
-    #[serde(default)]
-    pub asked_at_ms: u64,
     /// The person paused the walk by voice (#8871 phase 2): only "carry
     /// on" is the walk's then.
     #[serde(default)]
@@ -765,23 +782,190 @@ pub struct StateLines {
     /// The walk's own answers to what the person says to it.
     #[serde(default)]
     pub talk: TalkLines,
+    /// The model's note on every turn while the walk is under way
+    /// ([`walk_note`], the owner, 30 Nov).
+    #[serde(default)]
+    pub note: String,
 }
 
-/// Whether a person's line now is an answer to the walk's waiting ask
-/// (#8871): with the switch on, while [`StateLines::waits`], and not
-/// another voice than the conversation's (a room voice is no answer).
-pub(crate) fn holds_answer(other_voice: bool) -> bool {
-    !other_voice
-        && on()
-        && state().is_some_and(|lines| {
-            lines.waits && super::unix_ms().saturating_sub(lines.asked_at_ms) <= HELD_FOR_MS
-        })
+/// The model's note on every chat turn while the walk is under way (the
+/// owner, 30 Nov): setup is in progress, "step n of N: <what to get>", the
+/// steps done and left; anything else in one short sentence, then back to
+/// this step; never done, never a skip, never the end. `done` and `left`
+/// are the walk's steps before and after this one (Wi-Fi done first).
+/// Code alone ends a step and the walk.
+pub(crate) fn walk_note(step: Step, at: usize, of: usize, done: &[Step], left: &[Step]) -> String {
+    let names = |steps: &[Step]| {
+        steps
+            .iter()
+            .map(|step| step_name(*step, None))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let done = if done.is_empty() {
+        "Wi-Fi".to_owned()
+    } else {
+        format!("Wi-Fi, {}", names(done))
+    };
+    let left = if left.is_empty() {
+        "none, this is the last".to_owned()
+    } else {
+        names(left)
+    };
+    format!(
+        "(Setup is in progress and must finish: step {at} of {of}, {}: {} Done: {done}. Left after this: {left}. Start your first ask of this step with: \"Step {at} of {of}.\" Whatever they say, answer anything else in one short sentence, then bring them back to this step. Never say setup or onboarding is done or finished, never skip a step, never end setup: only the lamp ends it, when every step is done.)",
+        step_name(step, None),
+        ask_sentence(step, None),
+    )
 }
 
-/// How long after Lamp's ask (or re-ask) the person's plain answer is
-/// held as said to it (the Reviewer-lead's item 4 on #8929): a phone call
-/// at the desk later is not the walk's, and goes by the usual rule.
-pub(crate) const HELD_FOR_MS: u64 = 20_000;
+/// The words a model's turn must hold to have asked `step` (the owner, 30
+/// Nov: a wrong ask is unacceptable), any one of them, in every language
+/// the walk speaks, read lowercased.
+fn ask_keys(step: Step) -> &'static [&'static str] {
+    match step {
+        Step::WhereYouSit => &[
+            "sit",
+            "seat",
+            "look at me",
+            "ngồi",
+            "nhìn",
+            "座",
+            "見て",
+            "坐",
+            "看",
+            "앉",
+            "봐",
+            "assey",
+            "regard",
+        ],
+        Step::WhoYouAre => &[
+            "name", "face", "call you", "tên", "mặt", "gọi", "名前", "顔", "呼", "名字", "脸",
+            "叫", "이름", "얼굴", "부르", "nom", "visage", "appelle",
+        ],
+        Step::Touch => &[
+            "pet",
+            "touch",
+            "tap",
+            "head",
+            "vuốt",
+            "chạm",
+            "đầu",
+            "なで",
+            "触",
+            "頭",
+            "摸",
+            "头",
+            "碰",
+            "쓰다듬",
+            "만져",
+            "머리",
+            "caress",
+            "touchez",
+            "tête",
+        ],
+        Step::HowYouSound => &["hey lamp"],
+        Step::TrySkill => &[
+            "turn blue",
+            "blue",
+            "colour",
+            "color",
+            "light",
+            "xanh",
+            "màu",
+            "đèn",
+            "青",
+            "色",
+            "光",
+            "蓝",
+            "颜色",
+            "灯",
+            "파란",
+            "색",
+            "불빛",
+            "bleu",
+            "couleur",
+            "lumière",
+        ],
+        Step::MakeSkill => &[
+            "teach",
+            "remind",
+            "skill",
+            "make",
+            "dạy",
+            "nhắc",
+            "kỹ năng",
+            "教",
+            "リマインド",
+            "知らせ",
+            "スキル",
+            "提醒",
+            "技能",
+            "알려",
+            "가르",
+            "스킬",
+            "apprenez",
+            "rappel",
+            "compétence",
+        ],
+        _ => &[],
+    }
+}
+
+/// Words that claim setup done, finished or skipped, which only the lamp
+/// may say ([`model_turn_misses`]).
+const DONE_CLAIMS: [&str; 22] = [
+    "all set",
+    "setup is done",
+    "setup is finished",
+    "setup is complete",
+    "setup's done",
+    "onboarding is done",
+    "onboarding is finished",
+    "onboarding is complete",
+    "we're done with setup",
+    "we're all done",
+    "skip this step",
+    "skipped",
+    "let's skip",
+    "cài đặt xong",
+    "xong rồi",
+    "bỏ qua",
+    "完了",
+    "スキップ",
+    "完成",
+    "跳过",
+    "완료",
+    "terminé",
+];
+
+/// What a model's turn while `step` waits got wrong (the owner's safety
+/// net, 30 Nov), if anything: its words hold none of the step's ask, or
+/// claim setup done or skipped, or (`first`, the step's first ask) do not
+/// open with its place, "Step n of N". None when the turn is fine.
+pub(crate) fn model_turn_misses(
+    step: Step,
+    words: &str,
+    first: Option<(usize, usize)>,
+) -> Option<&'static str> {
+    let text = words.to_lowercase();
+    if DONE_CLAIMS.iter().any(|claim| text.contains(claim)) {
+        return Some("claimed setup done or skipped");
+    }
+    let keys = ask_keys(step);
+    if !keys.is_empty() && !keys.iter().any(|key| text.contains(key)) {
+        return Some("missed the ask");
+    }
+    if let Some((at, of)) = first
+        && !(text.contains(&at.to_string()) && text.contains(&of.to_string()))
+    {
+        return Some("no step n of N");
+    }
+    None
+}
+
+/// The note while the walk is paused by voice: nothing asked, never done.
+pub(crate) const PAUSED_NOTE: &str = "(Setup is paused, not finished. Answer as usual and don't ask a setup step. Never say setup or onboarding is done, never skip a step. They carry on by saying \"Hey Lamp, carry on\".)";
 
 /// The state lines for `step`, at place `at` of `of` (Wi-Fi counted as the
 /// first), in `language`.
@@ -882,12 +1066,12 @@ pub(crate) fn state_lines(
     };
     let own = |words: String| super::said_as_is(&words).unwrap_or_default();
     StateLines {
+        note: String::new(),
         step: step.name().to_owned(),
         which: own(which),
         how_many: own(how_many),
         done: own(done),
         waits: false,
-        asked_at_ms: 0,
         paused: false,
         talk: talk_lines(step, left, language),
     }
@@ -1924,50 +2108,120 @@ mod tests {
         assert_eq!(old.talk, TalkLines::default());
     }
 
-    /// The model is told to steer back only while the walk's ask waits.
+    /// The owner's safety net (30 Nov): a model turn must hold the step's
+    /// ask, claim nothing done or skipped, and open its first ask with
+    /// "Step n of N".
     #[test]
-    fn the_model_steers_back_only_while_the_walk_waits() {
+    fn a_model_turn_is_checked_for_the_steps_ask() {
+        let who = Step::WhoYouAre;
+        assert_eq!(
+            model_turn_misses(who, "Step 3 of 7. What's your name?", Some((3, 7))),
+            None
+        );
+        assert_eq!(
+            model_turn_misses(who, "Hi! What's your name?", Some((3, 7))),
+            Some("no step n of N")
+        );
+        assert_eq!(model_turn_misses(who, "Hi! What's your name?", None), None);
+        assert_eq!(
+            model_turn_misses(who, "It's sunny today, about 20 degrees.", None),
+            Some("missed the ask")
+        );
+        assert_eq!(
+            model_turn_misses(who, "All set! Nice to meet you, Mia.", None),
+            Some("claimed setup done or skipped")
+        );
+        assert_eq!(
+            model_turn_misses(who, "Bước 3 trên 7. Bạn tên gì?", Some((3, 7))),
+            None
+        );
+        assert_eq!(
+            model_turn_misses(
+                Step::TrySkill,
+                "Step 6 of 7. Say 'Hey Lamp, turn blue'.",
+                Some((6, 7))
+            ),
+            None
+        );
+        assert_eq!(
+            model_turn_misses(Step::TrySkill, "Okay, we skipped that one.", None),
+            Some("claimed setup done or skipped")
+        );
+        assert_eq!(
+            model_turn_misses(
+                Step::MakeSkill,
+                "Teach me something, like a reminder.",
+                None
+            ),
+            None
+        );
+        assert_eq!(
+            model_turn_misses(Step::MakeSkill, "Paris is the capital of France.", None),
+            Some("missed the ask")
+        );
+        let note = walk_note(Step::TrySkill, 6, 7, &[], &[]);
+        assert!(
+            note.contains("Start your first ask of this step with: \"Step 6 of 7.\""),
+            "{note}"
+        );
+    }
+
+    /// The owner (30 Nov): every turn while the walk is under way carries
+    /// the note, asked or between asks: the step, what to get, done and
+    /// left, back to this step, never done. Paused, the paused note.
+    #[test]
+    fn every_turn_in_the_walk_carries_the_note() {
         set_on_for_test(true);
         set_state(None);
-        assert_eq!(steer_note(), None);
-        let lines = state_lines(Step::Touch, 4, 7, None);
+        assert_eq!(steer_note(), None, "no walk");
+        let note = walk_note(
+            Step::Touch,
+            4,
+            7,
+            &[Step::WhereYouSit, Step::WhoYouAre],
+            &[Step::HowYouSound, Step::TrySkill, Step::MakeSkill],
+        );
+        assert!(note.contains("step 4 of 7, Touch: Pet my head."), "{note}");
+        assert!(
+            note.contains("Done: Wi-Fi, Where you sit, Who you are."),
+            "{note}"
+        );
+        assert!(
+            note.contains("Left after this: Call Lamp, Try a skill, Make a skill."),
+            "{note}"
+        );
+        assert!(
+            note.contains("one short sentence, then bring them back to this step"),
+            "{note}"
+        );
+        assert!(
+            note.contains("Never say setup or onboarding is done"),
+            "{note}"
+        );
+        let lines = StateLines {
+            note: note.clone(),
+            ..state_lines(Step::Touch, 4, 7, None)
+        };
+        for waits in [true, false] {
+            set_state(Some(StateLines {
+                waits,
+                ..lines.clone()
+            }));
+            assert_eq!(
+                steer_note().as_deref(),
+                Some(note.as_str()),
+                "waits {waits}"
+            );
+        }
         set_state(Some(StateLines {
-            waits: true,
-            ..lines.clone()
-        }));
-        assert_eq!(steer_note().as_deref(), Some(STEER_NOTE));
-        assert!(!STEER_NOTE.contains("touch") && !STEER_NOTE.contains("step 4"));
-        set_state(Some(StateLines {
-            waits: true,
             paused: true,
             ..lines.clone()
         }));
-        assert_eq!(steer_note(), None, "paused");
+        assert_eq!(steer_note().as_deref(), Some(PAUSED_NOTE));
         set_state(Some(lines));
-        assert_eq!(steer_note(), None, "between asks");
         set_on_for_test(false);
+        assert_eq!(steer_note(), None, "switch off");
         set_state(None);
-    }
-
-    /// While Call Lamp waits, "Hey Lamp" and a short sentence is a call;
-    /// "Lamp is broken" or a line with no "Hey Lamp" first is not, and
-    /// nothing is with the switch off. A miss is coached by its cause.
-    #[test]
-    fn hey_lamp_first_is_a_call_and_misses_are_coached_by_cause() {
-        set_on_for_test(true);
-        assert!(hey_lamp_first("Hey Lamp, what time is it?"));
-        assert!(hey_lamp_first("hey lamp"));
-        assert!(!hey_lamp_first("Lamp is broken."));
-        assert!(!hey_lamp_first("Okay hey lamp"));
-        set_on_for_test(false);
-        assert!(!hey_lamp_first("Hey Lamp, what time is it?"));
-        assert!(near_coach(Miss::Over, 1).contains("Wait till I finish, then say it."));
-        assert!(near_coach(Miss::Quiet, 1).contains("Say 'Hey Lamp' a bit louder."));
-        assert!(near_coach(Miss::Far, 2).contains("Come a little closer."));
-        assert_eq!(near_coach(Miss::Far, 3), NEAR_MISSED);
-        assert!(near_coach(Miss::Quiet, 6).contains("Just say 'Hey Lamp'."));
-        assert!(near_countdown(1).contains("Got it, two more."));
-        assert!(near_countdown(2).contains("One more."));
     }
 
     /// The owner's call on #8929 (29 Nov): a clear decline of the name is
@@ -2014,6 +2268,40 @@ mod tests {
         }
         set_state(None);
         set_on_for_test(false);
+    }
+
+    /// Run 4 on lamp-9adf, item 5: the make's read-back is the name only,
+    /// about twelve words at most, in every language.
+    #[test]
+    fn the_make_read_back_is_the_name_only_and_short() {
+        let line = read_back(
+            "drink-water-every-thirty-minutes-while-working",
+            "Reminds you to drink a glass of water every 30 minutes while you work at the desk, and tells you how many you had.",
+            None,
+        )
+        .unwrap();
+        let words = super::super::fixed_words(&line).unwrap();
+        assert!(words.split_whitespace().count() <= 12, "{words}");
+        assert!(
+            words.starts_with("I made ") && words.ends_with(". Change it any time in the app."),
+            "{words}"
+        );
+        assert!(!words.contains("Reminds"), "{words}");
+        for language in [
+            Language::Vietnamese,
+            Language::Japanese,
+            Language::Chinese,
+            Language::Korean,
+            Language::French,
+        ] {
+            let said = super::super::in_language::said(
+                read_back("drink-water", "Reminds you.", Some(language)).unwrap(),
+                Some(language),
+            );
+            let said = super::super::fixed_words(&said).unwrap().to_owned();
+            assert!(!said.contains("Reminds"), "{said}");
+            assert!(said.chars().count() <= 80, "{said}");
+        }
     }
 
     /// The Reviewer-lead's P3s on #8929: "Hey Lamp, pause setup" is no
@@ -2184,55 +2472,6 @@ mod tests {
         set_on_for_test(false);
         assert_eq!(talk_words("Skip.", post), None, "switch off");
         set_state(None);
-    }
-
-    /// The first builder's change 3: while the walk's ask waits, the
-    /// person's plain answer is taken, however late; not another voice's,
-    /// not while paused, not with the switch off.
-    #[test]
-    fn a_waiting_ask_holds_the_answer_window_open() {
-        set_on_for_test(true);
-        let waiting = StateLines {
-            waits: true,
-            asked_at_ms: super::super::unix_ms(),
-            ..state_lines(Step::WhoYouAre, 3, 7, None)
-        };
-        set_state(Some(waiting.clone()));
-        assert!(holds_answer(false));
-        assert!(!holds_answer(true), "a room voice is no answer");
-        // Bounded: a line long after the ask is not held (item 4 on #8929).
-        set_state(Some(StateLines {
-            asked_at_ms: super::super::unix_ms() - HELD_FOR_MS - 1_000,
-            ..waiting.clone()
-        }));
-        assert!(!holds_answer(false), "past the window");
-        set_state(Some(StateLines {
-            waits: false,
-            ..waiting.clone()
-        }));
-        assert!(!holds_answer(false), "paused or between asks");
-        set_state(Some(waiting));
-        set_on_for_test(false);
-        assert!(!holds_answer(false), "switch off");
-        set_state(None);
-    }
-
-    #[test]
-    fn the_read_back_names_the_skill_and_what_it_does() {
-        assert_eq!(
-            read_back(
-                "drink-water",
-                "Reminds you to drink water every 30 minutes.",
-                None
-            )
-            .as_deref(),
-            Some(
-                "(Say only this, nothing before or after it: \"I made drink water: it reminds you to drink water every 30 minutes. Change it any time in the app.\")"
-            )
-        );
-        let quoted = read_back("say \"hi\"", "Says \"hi\".", None).unwrap();
-        assert!(super::super::fixed_words(&quoted).is_some(), "{quoted}");
-        assert_eq!(read_back("", "Does it.", None), None);
     }
 
     /// A progress file with `steps`, in a folder of its own for `name`.

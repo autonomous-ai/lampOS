@@ -437,9 +437,9 @@ pub fn pose(pitch: Option<f32>, looking: Option<bool>, looks: usize) -> String {
 /// The rule, on one line (see the module).
 pub fn judge(line: Line<'_>) -> Said {
     let words = line.heard.split_whitespace().count();
-    // The walk Lamp leads by voice (#8871): an answer to its waiting ask
-    // is said to it, from its own voice, as a yes awaited is.
-    if named(line) || yes_awaited() || crate::onboarding::walk_v2::holds_answer(line.second_voice) {
+    // The walk's asks are Lamp's own words in the conversation: their
+    // answers go by the follow-up rule below, as any (the owner, 30 Nov).
+    if named(line) || yes_awaited() {
         return Said::Stands;
     }
     if line.going_on {

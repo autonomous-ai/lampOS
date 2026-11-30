@@ -9917,6 +9917,7 @@ fn conversation_with_gate_inner(
                         }
                         walk.lamp_words(&onboarding_said);
                         if finished {
+                            walk.lamp_turn_ended(&onboarding_said, monotonic_us());
                             onboarding_said.clear();
                         }
                     }

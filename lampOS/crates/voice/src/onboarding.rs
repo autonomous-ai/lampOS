@@ -32,6 +32,9 @@ pub(crate) mod walk_v2;
 /// (#8871): lamp-cloud looks once a second (`onboarding_done::EVERY`), so
 /// the app hears the step asked before Lamp speaks.
 const ASKED_LEAD_US: u64 = 1_500_000;
+/// How long after the model's turn ends its check waits, for a step it
+/// ended to come through the mailbox first.
+const MODEL_TURN_SETTLE_US: u64 = 1_500_000;
 /// The most the walk's first line waits for its id to be committed (#8871,
 /// Seventh's P2 on #8911); with storage failed, none.
 const ASKED_ID_MOST_US: u64 = 3_000_000;
@@ -1240,7 +1243,7 @@ pub struct Onboarding {
     /// is offered only then.
     make_on: bool,
     /// The state lines last set ([`walk_v2::set_state`]), by what they say.
-    state_key: Option<(Step, usize, usize, bool, bool, u64)>,
+    state_key: Option<(Step, usize, usize, bool, bool)>,
     /// The walk step told to the app as asked (#8871), with when in Unix
     /// ms ([`lamp_msgs::OnboardingPending::asking`]), and since when the
     /// walk's first line is held for it ([`ASKED_LEAD_US`]).
@@ -1252,6 +1255,16 @@ pub struct Onboarding {
     voice_paused: bool,
     /// [`Self::let_through`] is ending a step `later`: not asked again.
     letting_through: bool,
+    /// The walk v2's done line, cut, was handed out again (once a walk).
+    closing_said_again: bool,
+    /// The fixed words of the walk's last line handed out, so its turn is
+    /// not checked as the model's ([`Self::lamp_turn_ended`]).
+    last_own: Option<String>,
+    /// The model's last turn while a walk step waited, to be checked
+    /// ([`Self::check_model_turn`]): the step, its words, when it ended.
+    model_turn: Option<(Step, String, u64)>,
+    /// The walk steps whose first ask the model has made.
+    first_asked: std::collections::BTreeSet<Step>,
     /// Every walk step is needed (#8871, the owner): a step tried and not
     /// done is asked again, coached, never ended `later`. How many times
     /// each was asked again, the step asked again next and from when
@@ -1862,6 +1875,10 @@ impl Onboarding {
             asked_told: None,
             voice_paused: false,
             letting_through: false,
+            closing_said_again: false,
+            last_own: None,
+            model_turn: None,
+            first_asked: std::collections::BTreeSet::new(),
             coached: std::collections::BTreeMap::new(),
             reask: None,
             reasked: None,
@@ -3161,6 +3178,21 @@ impl Onboarding {
             return;
         };
         let closing = self.owed_note.closing.take();
+        // The walk v2's done line cut (run 4 on lamp-9adf: cut after 7 of
+        // its 15 words by a one-word line): said again whole, once.
+        if self.walk_v2
+            && delivery == Delivery::Cut
+            && !self.closing_said_again
+            && let Some(done) = closing.clone()
+        {
+            self.closing_said_again = true;
+            self.owed_note.again = true;
+            self.records
+                .push(json!({"kind":"onboarding_note_cut","said_again":true,"at_us":now_us}));
+            eprintln!("lamp-voice: onboarding: the done line was cut: said again whole");
+            self.closing = Some(done);
+            return;
+        }
         if delivery != Delivery::Unsaid {
             self.owed_note.unsaid = 0;
             // The closing played, whole or to its cut: the walk ends now.
@@ -3780,13 +3812,92 @@ impl Onboarding {
         face: Option<Framing>,
         still: bool,
     ) -> Option<String> {
+        let note = match self.check_model_turn(now_us, can_speak) {
+            Some(line) => Some(line),
+            None => self.tick_walk(now_us, quiet_us, can_speak, paused, face, still),
+        };
+        // The walk's own lines, so the safety net never checks them as the
+        // model's turn ([`Self::lamp_turn_ended`]).
+        if let Some(note) = note.as_deref() {
+            self.last_own = fixed_words(note).map(str::to_owned);
+        }
+        note
+    }
+
+    /// The model's turn ended while a walk step waits (the owner's safety
+    /// net, 30 Nov): its words, kept to be checked once any step it ended
+    /// has come through the mailbox ([`MODEL_TURN_SETTLE_US`]). The walk's
+    /// own lines are not the model's.
+    pub fn lamp_turn_ended(&mut self, words: &str, now_us: u64) {
+        if !self.walk_v2 || words.trim().is_empty() {
+            return;
+        }
+        let own = self.last_own.take().is_some_and(|own| {
+            let own: String = own.chars().take(24).collect();
+            words.contains(own.trim())
+        });
+        if own {
+            return;
+        }
+        let Some(led) = self
+            .led
+            .as_ref()
+            .filter(|led| led.asked_us.is_some() && walk_v2::WALK.contains(&led.step))
+        else {
+            return;
+        };
+        self.model_turn = Some((led.step, words.to_owned(), now_us));
+    }
+
+    /// The safety net's check of the model's last turn: with the step still
+    /// waiting, words that missed its ask or claimed it done or skipped get
+    /// the step's fixed short re-ask, once, as the lamp's own line.
+    fn check_model_turn(&mut self, now_us: u64, can_speak: bool) -> Option<String> {
+        let (step, _, at) = self.model_turn.as_ref()?;
+        if now_us.saturating_sub(*at) < MODEL_TURN_SETTLE_US || !can_speak {
+            return None;
+        }
+        let step = *step;
+        let (_, words, _) = self.model_turn.take()?;
+        if self.led.as_ref().is_none_or(|led| led.step != step)
+            || self.desired.steps.contains_key(step.name())
+        {
+            return None;
+        }
+        let lines = walk_v2::state().filter(|lines| lines.step == step.name())?;
+        let first = !self.first_asked.contains(&step);
+        self.first_asked.insert(step);
+        let place = self.state_key.map(|(_, at, of, _, _)| (at, of));
+        let missed = walk_v2::model_turn_misses(step, &words, place.filter(|_| first))?;
+        eprintln!(
+            "lamp-voice: onboarding: walk: model turn missed the ask ({missed}) in {}: fixed re-ask",
+            step.name()
+        );
+        self.records
+            .push(json!({"kind":"onboarding_model_missed","step":step.name(),
+            "why":missed,"at_us":now_us}));
+        if let Some(led) = self.led.as_mut() {
+            led.guided_us = Some(now_us);
+        }
+        Some(own_line(lines.which.clone()))
+    }
+
+    fn tick_walk(
+        &mut self,
+        now_us: u64,
+        quiet_us: u64,
+        can_speak: bool,
+        paused: bool,
+        face: Option<Framing>,
+        still: bool,
+    ) -> Option<String> {
         if self.walk_v2 {
             // A step just asked again says no failed or later line.
             if self.reasked.take().is_some() {
                 self.owed = None;
                 self.owed_after = None;
             }
-            self.publish_state(paused || self.voice_paused, now_us);
+            self.publish_state(paused || self.voice_paused);
             if self.voice_paused {
                 return self.tick_voice_paused(now_us, quiet_us, can_speak, face);
             }
@@ -3844,23 +3955,18 @@ impl Onboarding {
     /// The state lines for where the walk stands now (#8871), set for the
     /// second route's worker as they change: the step led, else the next
     /// one, while the walk is under way; none once it is over.
-    fn publish_state(&mut self, paused: bool, now_us: u64) {
-        // The ask waits for an answer: led and asked, the walk not paused.
-        let waits = !paused
+    fn publish_state(&mut self, paused: bool) {
+        // The ask waits for an answer: led and asked, or asked again and
+        // its re-ask owed, the walk not paused (the off-topic note's).
+        let reask_owed = self.led.is_none()
             && self
-                .led
-                .as_ref()
-                .is_some_and(|led| led.asked_us.is_some() && walk_v2::WALK.contains(&led.step));
-        // When Lamp last asked it, in Unix ms (its ask, reminder or
-        // re-ask), for the held window's bound.
-        let asked_at_ms = self
-            .led
-            .as_ref()
-            .and_then(|led| led.asked_us.max(led.guided_us))
-            .filter(|_| waits)
-            .map_or(0, |at| {
-                unix_ms().saturating_sub(now_us.saturating_sub(at) / 1_000)
-            });
+                .reask
+                .is_some_and(|(step, _)| walk_v2::WALK.contains(&step));
+        let waits = !paused
+            && (reask_owed
+                || self.led.as_ref().is_some_and(|led| {
+                    walk_v2::WALK.contains(&led.step) && led.asked_us.is_some()
+                }));
         let step = self
             .led
             .as_ref()
@@ -3871,27 +3977,38 @@ impl Onboarding {
         let key = step.and_then(|step| {
             let offered = self.walk_steps();
             let at = offered.iter().position(|name| name == step.name())?;
-            Some((
-                step,
-                at + 2,
-                offered.len() + 1,
-                waits,
-                self.voice_paused,
-                asked_at_ms,
-            ))
+            Some((step, at + 2, offered.len() + 1, waits, self.voice_paused))
         });
         if key == self.state_key {
             return;
         }
         self.state_key = key;
-        walk_v2::set_state(key.map(|(step, at, of, waits, paused, asked_at_ms)| {
-            walk_v2::StateLines {
+        walk_v2::set_state(
+            key.map(|(step, at, of, waits, paused)| walk_v2::StateLines {
                 waits,
                 paused,
-                asked_at_ms,
+                note: self.walk_note(step, at, of),
                 ..walk_v2::state_lines(step, at, of, self.language)
-            }
-        }));
+            }),
+        );
+    }
+
+    /// The model's note for `step` at place `at` of `of` ([`walk_v2::walk_note`]):
+    /// the walk's steps before it done, those after it left.
+    fn walk_note(&self, step: Step, at: usize, of: usize) -> String {
+        let steps: Vec<Step> = self
+            .walk_steps()
+            .iter()
+            .filter_map(|name| Step::named(name))
+            .collect();
+        let here = steps.iter().position(|s| *s == step).unwrap_or(0);
+        walk_v2::walk_note(
+            step,
+            at,
+            of,
+            &steps[..here],
+            &steps[(here + 1).min(steps.len())..],
+        )
     }
 
     /// The walk paused by voice (#8871 phase 2): nothing asked, the step
@@ -4252,13 +4369,17 @@ impl Onboarding {
         // coached line after a gap that grows gently (15, 25, 40, then 60
         // s), never a long silent give-up first. Its evidence (a touch, a
         // face, a light) still ends it at any time.
+        // Whatever the model said in between (run 4 on lamp-9adf: after
+        // the model's turns no re-ask came, then the old 90 s give-up):
+        // measured from Lamp's last words. A make the person asked for may
+        // still be running, unseen here, so "make a skill" waits on words.
         if self.walk_v2
             && walk_v2::WALK.contains(&step)
-            && !led.words
+            && (!led.words || step != Step::MakeSkill)
             && !led.touched
             && !touched
             && can_speak
-            && !(step == Step::WhoYouAre && (led.heard.name || led.heard.save_held_us.is_some()))
+            && !(step == Step::WhoYouAre && led.heard.save_held_us.is_some())
         {
             let times = self
                 .coached
@@ -4270,8 +4391,9 @@ impl Onboarding {
             let since = asked_us
                 .max(led.guided_us.unwrap_or(0))
                 .max(led.lamp_said_us.unwrap_or(0));
-            if now_us.saturating_sub(since) >= gap && quiet_us >= gap.min(walk_v2::REMIND_QUIET_US)
-            {
+            // From the last words said, Lamp's or theirs (run 4 on
+            // lamp-9adf): the gap is a silence that long.
+            if now_us.saturating_sub(since) >= gap && quiet_us >= gap {
                 led.asked_us = Some(now_us);
                 led.guided_us = Some(now_us);
                 self.coached.insert(step, times);
@@ -4386,7 +4508,13 @@ impl Onboarding {
                 .to_owned(),
             );
         }
+        // With the walk v2 (the owner, 30 Nov) no timer decides that
+        // nobody answered: the read-back's yes and the face question's
+        // are the conversation's, the step ending only on its evidence (a
+        // face saved, the model's `setup_step`, a declined name); silence
+        // gets the coached re-asks.
         if step == Step::WhoYouAre
+            && !self.walk_v2
             && quiet_us >= START_QUIET_US
             && !save_held
             && (led.heard.done_while_held
@@ -4447,7 +4575,12 @@ impl Onboarding {
                     0
                 };
             let since = asked_us.max(led.lamp_said_us.unwrap_or(0));
-            if now_us.saturating_sub(since) >= give_up && quiet_us >= TIMED_OUT_QUIET_US {
+            // No 90 s give-up with the walk v2: its re-asks run instead,
+            // except while a make may be running.
+            if (!self.walk_v2 || step == Step::MakeSkill)
+                && now_us.saturating_sub(since) >= give_up
+                && quiet_us >= TIMED_OUT_QUIET_US
+            {
                 let again = led.asked_again == 0 && !led.words;
                 self.records.push(json!({"kind":"onboarding_stopped",
                     "why":"no conversation","step":step.name(),
@@ -5262,11 +5395,17 @@ impl Onboarding {
         if step == Step::WhoYouAre && self.face_no_ask {
             return skill::WHO_YOU_ARE_NO_ASK.to_owned();
         }
-        if visit {
-            self.definition.visit_reoffer(step).to_owned()
+        let note = if visit {
+            self.definition.visit_reoffer(step)
         } else {
-            self.definition.note(step, again).to_owned()
+            self.definition.note(step, again)
+        };
+        // The walk v2 (the owner, 30 Nov): the model leads "who you are"'s
+        // answers in the conversation, told what the step is first.
+        if self.walk_v2 && step == Step::WhoYouAre {
+            return format!("{} {note}", walk_v2::WHO_STEP_NOTE);
         }
+        note.to_owned()
     }
 
     /// "Who you are" just ended done with no face saved, on a lamp that
@@ -5720,6 +5859,9 @@ impl Onboarding {
                 // The walk v2's own state starts over too (the
                 // Reviewer-lead's P3 on #8929).
                 self.voice_paused = false;
+                self.closing_said_again = false;
+                self.model_turn = None;
+                self.first_asked.clear();
                 self.paused_gone_since_us = None;
                 self.paused_offered = false;
                 self.coached.clear();
@@ -10245,6 +10387,257 @@ mod tests {
                 .as_ref()
                 .is_some_and(|led| led.heard.face_asked)
         );
+    }
+
+    /// "Who you are" led with the walk v2, "where you sit" done.
+    fn v2_at_who(name: &str) -> Room {
+        let mut room = walk_v2_room(name);
+        room.walk.face_kept = true;
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::WhoYouAre)
+        );
+        room
+    }
+
+    /// Lamp speaking for `for_us`: nothing quiet meanwhile.
+    fn lamp_speaks(room: &mut Room, for_us: u64) {
+        let until = room.at + for_us;
+        while room.at < until {
+            room.said = room.at;
+            room.wait(S / 2, Some(NEAR_MIDDLE));
+        }
+        room.said = room.at;
+    }
+
+    /// The owner's change on 30 Nov (run 4 on lamp-9adf, items 1 to 3):
+    /// with the walk v2 no timer decides "who you are" was not answered.
+    /// Timed: a read-back unanswered for two minutes ends nothing (only the
+    /// coached re-ask comes, 15 s after Lamp's words end); a yes long after,
+    /// then the face saved, ends it done with the face.
+    #[test]
+    fn the_walk_v2_who_you_are_ends_only_on_its_evidence_never_a_timer() {
+        let mut room = v2_at_who("v2-who-evidence");
+        room.walk.heard("My name is Walter.", room.at);
+        room.walk.lamp_words("Walter, did I get that right?");
+        room.walk.lamp_said(room.at);
+        lamp_speaks(&mut room, 3 * S);
+        let ended = room.at;
+        let said = room.wait_timed(120 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::WhoYouAre), None, "{said:?}");
+        assert!(room.walk.led.is_some(), "still asked");
+        let (first, _) = said.first().expect("a coached re-ask");
+        // In whole seconds: the step at which it was handed out.
+        let after = (first * S).saturating_sub(ended);
+        assert!((14 * S..=16 * S).contains(&after), "{after} {said:?}");
+        // Their yes, late, and the face question's yes: the face saved.
+        room.walk.heard("Yes.", room.at);
+        room.walk
+            .lamp_words(fixed_words(walk_v2::FACE_ASK).expect("a fixed line"));
+        room.walk.lamp_said(room.at);
+        room.wait(40 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::WhoYouAre), None, "no face give-up");
+        face_saved(&room.walk.file, Some("Walter"));
+        room.wait(2 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
+        assert_eq!(room.walk.kept().owner.as_deref(), Some("Walter"));
+    }
+
+    /// The owner (30 Nov): an off-topic chat mid-walk keeps the note on
+    /// every turn and the step asked; the model saying "All set!" ends
+    /// nothing; a restart resumes at the same step with the note back.
+    #[test]
+    fn the_walk_note_holds_through_off_topic_talk_a_false_done_and_a_restart() {
+        let mut room = walk_v2_room("v2-note");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::TrySkill)
+        );
+        walk_v2::set_on_for_test(true);
+        let note = || walk_v2::steer_note().unwrap_or_default();
+        assert!(note().contains("Try a skill"), "{}", note());
+        // Off-topic talk, turn after turn: the note on each, the step kept.
+        for (person, lamp) in [
+            (
+                "What's the weather like?",
+                "Sunny, about 20 degrees. Now, say 'Hey Lamp, turn blue'.",
+            ),
+            (
+                "Tell me a joke.",
+                "Why did the lamp go to school? To get brighter!",
+            ),
+        ] {
+            room.walk.heard_line(person);
+            room.walk.lamp_words(lamp);
+            room.walk.lamp_said(room.at);
+            lamp_speaks(&mut room, 2 * S);
+            assert!(note().contains("step 4 of 5, Try a skill"), "{}", note());
+            assert_eq!(
+                room.walk.led.as_ref().map(|led| led.step),
+                Some(Step::TrySkill)
+            );
+        }
+        // The model's own "all set": nothing ends.
+        room.walk.lamp_words("All set! Setup is done, enjoy.");
+        room.walk.lamp_said(room.at);
+        room.wait(3 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::TrySkill), None);
+        assert_eq!(room.walk.under_way(), Some(true));
+        assert_eq!(room.walk.desired.done_at_unix_ms, None);
+        // Nor does its call: a walk step's done is refused.
+        let done = ToolCall {
+            id: "c".into(),
+            name: STEP.into(),
+            args: json!({"step": "try_skill", "outcome": "done"}),
+        };
+        assert!(run(&room.walk.file, &done).0.get("error").is_some());
+        room.wait(2 * S, Some(NEAR_MIDDLE));
+        assert_eq!(room.outcome(Step::TrySkill), None);
+        // A restart: the same step, the note back.
+        walk_v2::set_state(None);
+        let mut again = restarted(&room);
+        again.walk.set_walk_v2();
+        again.wait(6 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            again.walk.led.as_ref().map(|led| led.step),
+            Some(Step::TrySkill)
+        );
+        assert!(note().contains("Try a skill"), "{}", note());
+        walk_v2::set_on_for_test(false);
+        walk_v2::set_state(None);
+    }
+
+    /// The owner's safety net (30 Nov), timed: a model turn that missed
+    /// the ask gets the step's fixed re-ask 1.5 s after it ends, once, as
+    /// the lamp's own line; one that asked gets nothing; the walk's own
+    /// line is never checked; a turn whose step ended gets nothing.
+    #[test]
+    fn a_model_turn_that_missed_the_ask_gets_the_fixed_reask() {
+        let mut room = walk_v2_room("v2-net");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::TrySkill)
+        );
+        let fixed = |room: &mut Room| {
+            let mut said = Vec::new();
+            for _ in 0..12 {
+                said.extend(room.wait(S / 4, Some(NEAR_MIDDLE)));
+            }
+            said
+        };
+        // Drifted: the weather, no ask.
+        room.walk
+            .lamp_turn_ended("Sunny, about 20 degrees today.", room.at);
+        room.wait(S, Some(NEAR_MIDDLE));
+        let said = fixed(&mut room);
+        assert_eq!(said.len(), 1, "{said:?}");
+        let words = fixed_words(said[0].trim_start_matches(OWN_MARK)).expect("own words");
+        assert!(words.contains("step 4 of 5, Try a skill"), "{words}");
+        // Once: nothing more for that turn.
+        assert!(fixed(&mut room).is_empty());
+        // The walk's own line (the fixed re-ask just said) is never checked.
+        room.walk.lamp_turn_ended(words, room.at);
+        assert!(fixed(&mut room).is_empty());
+        // A turn that asked: nothing.
+        room.walk
+            .lamp_turn_ended("Step 4 of 5. Say 'Hey Lamp, turn blue'.", room.at);
+        assert!(fixed(&mut room).is_empty());
+        // "All set": the fixed re-ask.
+        room.walk
+            .lamp_turn_ended("All set! Have a great day.", room.at);
+        assert_eq!(fixed(&mut room).len(), 1);
+    }
+
+    /// The walk v2's "who you are" note tells the model the step, for it
+    /// to lead the answers.
+    #[test]
+    fn the_walk_v2_who_you_are_note_tells_the_model_the_step() {
+        let room = walk_v2_room("v2-who-note");
+        let note = room.walk.step_note(Step::WhoYouAre, false, false);
+        assert!(note.starts_with(walk_v2::WHO_STEP_NOTE), "{note}");
+    }
+
+    /// Run 4, item 4: after the model's own turns in "try a skill", the
+    /// coached re-ask still comes 15 s after Lamp's last words, timed; no
+    /// 90 s give-up.
+    #[test]
+    fn after_the_models_turns_the_coached_reask_still_comes_at_fifteen_seconds() {
+        let mut room = walk_v2_room("v2-try-reask");
+        walked_to_try(&mut room, Outcome::Done);
+        room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(
+            room.walk.led.as_ref().map(|led| led.step),
+            Some(Step::TrySkill)
+        );
+        // The model's turns: a cut-in and short answers.
+        room.walk.heard_line("Wait, what?");
+        lamp_speaks(&mut room, 3 * S);
+        room.walk.heard_line("Okay.");
+        room.walk.lamp_said(room.at);
+        lamp_speaks(&mut room, 2 * S);
+        let ended = room.at;
+        let mut at = None;
+        while room.at < ended + 20 * S && at.is_none() {
+            let notes = room.wait(S / 4, Some(NEAR_MIDDLE));
+            if !notes.is_empty() {
+                at = Some(room.at);
+            }
+        }
+        let at = at.expect("a coached re-ask");
+        let after = at - ended;
+        assert!((15 * S..=16 * S).contains(&after), "{after}");
+        assert_eq!(room.outcome(Step::TrySkill), None, "never given up");
+    }
+
+    /// Run 4, item 6: the walk v2's done line cut by a short line is said
+    /// again whole, once; cut again, the walk ends.
+    #[test]
+    fn the_walk_v2_done_line_cut_is_said_again_whole() {
+        let (mut room, boot, turn) = closing_handed_out("v2-done-cut");
+        room.walk.walk_v2 = true;
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Cut, room.at);
+        assert_eq!(room.walk.desired.done_at_unix_ms, None);
+        let mut again = None;
+        for _ in 0..16 {
+            room.at += S / 4;
+            room.walk.drain_storage_for_test(room.at);
+            again = room.walk.tick(
+                room.at,
+                START_QUIET_US,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                true,
+            );
+            if again.is_some() {
+                break;
+            }
+        }
+        assert!(again.expect("said again").starts_with("(Say only this"));
+        let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at + 1);
+        assert!(room.walk.bind_opener(boot, turn));
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Cut, room.at);
+        assert!(room.walk.desired.done_at_unix_ms.is_some());
     }
 
     /// The owner's call on #8929 (29 Nov): the worker's word that the name
@@ -15384,7 +15777,7 @@ mod tests {
         assert_eq!(
             notes,
             [
-                "(Say only this, nothing before or after it: \"I made stand up hourly: it tells you to stand up every hour. Change it any time in the app.\")",
+                "(Say only this, nothing before or after it: \"I made stand up hourly. Change it any time in the app.\")",
                 "(Say only this, nothing before or after it: \"All set, Mia! Thanks for your patience. Find more skills in the Store, in the app.\")",
             ],
             "{notes:?}"

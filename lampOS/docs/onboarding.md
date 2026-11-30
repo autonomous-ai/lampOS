@@ -927,9 +927,10 @@ switch off, nothing below changes anything.
   example 'remind me to drink water every 30 minutes'." Any skill counts, in any
   words. Done only when `make_skill`, from the person's own line, made a
   skill and put it on (`made`, `on: true`): the worker posts its name and
-  description, and the walk reads it back itself, "I made <name>: it <what
-  it does>. Change it any time in the app." (in another language, "<name>:
-  <what it does>"). While
+  description, and the walk reads it back itself, the name only: "I made
+  <name>. Change it any time in the app." (the name's first three words,
+  about twelve words in all in every language; run 4 on lamp-9adf read
+  back 60 words over 22 s). While
   the walk leads the step, the make's answer to the model says "The lamp
   reads this skill back itself now. Say nothing more.", so it is said once;
   a make refused gets "Say only this: "Let's start with something simpler,
@@ -1007,13 +1008,24 @@ switch off, nothing below changes anything.
   call is told to the app: the heartbeat's `asking` gets `tries`,
   `{ok, need}`, and a new `at`, and lamp-cloud adds `tries_ok` and
   `tries_need` to its `onboarding.step` `asked` event.
-- **The answer window is the walk's own.** While a step's ask waits (led,
-  asked, the walk not paused: `StateLines::waits`), the person's plain
-  answer is said to Lamp with no name and no face turned, within 20 s of
-  Lamp's ask, reminder or re-ask (`walk_v2::HELD_FOR_MS`,
-  `StateLines::asked_at_ms`; `walk_v2::holds_answer`, read by the second
-  route's attention verdict and by `said_to_me::judge`); a line later
-  than that (a phone call at the desk) goes by the usual rule. Another voice than the
+- **Answers go by the conversation (the owner, 30 Nov).** The walk's
+  asks are Lamp's own words, said through the second route and kept in
+  the chat history as the lamp's turns, so the model sees what Lamp asked
+  and the usual follow-up rule takes the answer: 20 s from the end of
+  Lamp's words (`LAMP_FOLLOW_UPS`), each re-ask opening it again the same
+  way. The walk keeps no answer window of its own. "Who you are" is
+  given to the model with its step note (`walk_v2::WHO_STEP_NOTE`: ask
+  their name, read it back, ask to remember their face), and the model
+  takes the answers (a yes in any words, a name inside a question, a
+  question back). With the switch on no timer decides it unanswered:
+  there is no read-back "no yes" end and no face give-up; the step ends
+  only on its evidence (a face saved, the model's `setup_step`, a
+  declined name). Silence gets only the coached re-asks, each after that
+  many seconds of quiet since the last words (15, 25, 40, 60), whatever
+  the model said in between; the 90 s give-up is not used (except "make
+  a skill", where a make the person asked for may be running). The done
+  line, cut by someone speaking, is said again whole once.
+Another voice than the
   conversation's is not taken as the answer. The window ends when the
   walk pauses, is left or is done.
 - **What the person says to the walk itself (phase 2).** Answered by the
@@ -1045,10 +1057,34 @@ switch off, nothing below changes anything.
   starts over (`walk_v2::ask_start_over`). Outside the walk a no-step redo
   is refused every time. A start over clears the walk's pause, coached
   and re-ask state too.
-- **Off-topic, brought back.** While the ask waits, the model's turn gets
-  one note (`walk_v2::STEER_NOTE`): setup isn't finished, answer anything
-  else in one short sentence and gently bring them back. Never which step
-  or a step list.
+- **The model's note on every turn (the owner, 30 Nov).** While the walk
+  is under way, every chat turn, whatever was said, carries the walk's
+  note (`walk_v2::walk_note`, through `walk_v2::steer_note`): "Setup is in
+  progress and must finish: step 6 of 7, Try a skill: <its ask> Done:
+  Wi-Fi, <steps before>. Left after this: <steps after>." Anything else
+  gets one short sentence, then back to this step; never say setup or
+  onboarding is done, never skip, never end setup. Paused, the note says
+  setup is paused, not finished (`walk_v2::PAUSED_NOTE`). Code stays the
+  only authority: only code ends a step, on its evidence, and only code
+  sends `onboarding.done`; a model's done or skip of a walk step is
+  refused and the step asked again, and words like "All set!" end
+  nothing. A restart or a pause resumes at the same step, the note back.
+- **The safety net under the model's asks (the owner, 30 Nov).** The
+  note also says "Start your first ask of this step with: "Step n of N."".
+  When a model turn ends while a step waits (`Onboarding::lamp_turn_ended`,
+  from the coordinator at the end of the lamp's words; the walk's own
+  lines are not checked), code reads its words 1.5 s later, once any
+  step it ended has come through the mailbox. They must hold the step's
+  ask (key words per step in every language: name or face for "who you
+  are", "turn blue", a colour or the light for "try a skill", teach,
+  remind or skill for "make a skill", ...) and must not claim setup done
+  or skipped ("all set", "setup is done", "skipped", ...); the step's
+  first ask must hold its place, n of N (`walk_v2::model_turn_misses`).
+  If any fails, the lamp says the step's fixed short re-ask right after,
+  once, as its own line ("We're on step n of N, <step>: <ask>"), and logs
+  "walk: model turn missed the ask (<why>) in <step>: fixed re-ask" with
+  an `onboarding_model_missed` record, so a run shows how often the model
+  drifts.
 - **Wi-Fi is step one, and every opener says its step.** The counter
   counts Wi-Fi, done by the time Lamp speaks (`in_language::Counter::Wifi`):
   the walk opens "Hi! Let's get to know each other. It takes a few
