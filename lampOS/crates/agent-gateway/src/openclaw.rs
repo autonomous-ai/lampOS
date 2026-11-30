@@ -6,7 +6,8 @@
 //!
 //! Connects with loopback token auth and no device (`gateway-client`,
 //! mode `backend`), as the gateway's own CLI does. Reconnects after a drop
-//! on the next call (backoff 1, 2, 4 ... 30 s) and resyncs each open run
+//! on the next call (backoff 1, 2, 4 ... 30 s, or the bound lamp-tasks sets,
+//! [`AgentSession::set_backoff_most`]) and resyncs each open run
 //! from `chat.history` (`inFlightRun`, then the transcript).
 
 mod frames;
@@ -182,8 +183,8 @@ fn house_log() -> Logger {
     Arc::new(|line: &str| eprintln!("lamp-tasks: openclaw gateway: {line}"))
 }
 
-/// Reconnect pacing: 1, 2, 4 ... 30 s after each failure, none after a
-/// success.
+/// Reconnect pacing: 1, 2, 4 ... 30 s after each failure (at most the
+/// session's `backoff_most`), none after a success.
 #[derive(Debug, Default)]
 struct Backoff {
     fails: u32,
@@ -221,6 +222,9 @@ pub struct Session {
     policy: ApprovalPolicy,
     log: Logger,
     backoff: Backoff,
+    /// The longest a refused connect grows the backoff to: [`BACKOFF_MAX`]
+    /// until lamp-tasks sets it ([`AgentSession::set_backoff_most`]).
+    backoff_most: Duration,
     last_why: String,
     /// The `<n>` of the next `lamp-<task_id>-<n>`: seeded from the clock so
     /// a restarted lamp-tasks never repeats an idempotency key.
@@ -264,6 +268,7 @@ impl Session {
             link: None,
             log: house_log(),
             backoff: Backoff::default(),
+            backoff_most: BACKOFF_MAX,
             last_why: "not connected yet".to_owned(),
             next_n,
             req_n: 0,
@@ -403,7 +408,7 @@ impl Session {
                     // soon, the backoff not grown.
                     None if slow => self.backoff.retry_after(SLOW_RETRY),
                     None => {
-                        self.backoff.fail(BACKOFF_MAX);
+                        self.backoff.fail(self.backoff_most);
                     }
                 }
                 self.last_why = error.to_string();
@@ -424,7 +429,7 @@ impl Session {
                 let why = self.shared.lock().why_down.clone();
                 self.link = None;
                 self.last_why = why;
-                self.backoff.fail(BACKOFF_MAX);
+                self.backoff.fail(self.backoff_most);
             }
             let now = Instant::now();
             if now >= deadline {
@@ -747,6 +752,14 @@ impl AgentSession for Session {
 
     fn ready(&mut self, within: Duration) -> Result<(), Error> {
         self.ensure(Instant::now() + within, true)
+    }
+
+    fn reset_backoff(&mut self) {
+        self.backoff.reset();
+    }
+
+    fn set_backoff_most(&mut self, most: Duration) {
+        self.backoff_most = most.min(BACKOFF_MAX);
     }
 
     fn send(&mut self, turn: &Turn) -> Result<RunId, Error> {

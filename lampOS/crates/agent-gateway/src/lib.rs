@@ -195,4 +195,19 @@ pub trait AgentSession: Send {
     /// A fresh conversation in place of the kept one (context near its
     /// limit, or asked): the old one is ended and its transcript deleted.
     fn reset(&mut self) -> Result<(), Error>;
+
+    /// Forgets the reconnect back-off grown by refused connects, so the
+    /// next call dials at once: lamp-tasks calls it when the lamp's default
+    /// agent was switched to this engine (lamp-update is starting its
+    /// gateway now). No-op for a session with no back-off.
+    fn reset_backoff(&mut self) {}
+
+    /// The longest reconnect back-off a refused connect grows to from now
+    /// on (30 s until told): lamp-tasks gives 2 s while this engine is the
+    /// lamp's default or something waits on it. A server's own "retry
+    /// after" and a slow handshake's retry are not bounded by it. No-op for
+    /// a session with no back-off.
+    fn set_backoff_most(&mut self, most: Duration) {
+        let _ = most;
+    }
 }
