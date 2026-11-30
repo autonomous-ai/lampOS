@@ -1206,9 +1206,16 @@ fn an_install_check_killed_or_timed_out_takes_nothing_out_and_a_refusal_still_fa
             theirs,
             "{error}"
         );
-        for path in [WRAPPER, NS, SKILL_START] {
+        for path in [WRAPPER, NS] {
             assert!(lamp.at(path).exists(), "{path} taken out on {error}");
         }
+        // The ask has the one run path off, so skill-start goes by the
+        // launcher's own rule, now first in every one-shot (#9041), never
+        // by the check.
+        assert!(
+            lines.contains(&format!("{SKILL_START} taken out: the one run path is off")),
+            "{error}: {lines:#?}"
+        );
         assert!(
             !runs
                 .lines()
