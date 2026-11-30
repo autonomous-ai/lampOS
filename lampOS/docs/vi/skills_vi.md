@@ -7257,11 +7257,11 @@ của tool) và `voice/decision` (các tool mà một lượt nói đã gọi) n
 trong hai chủ đề này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`).
 `humans/doing_more` (mệt, việc ở bàn theo loại thô
-và ăn mừng, `lamp-seen` chỉ phát khi `LAMP_SEEN_MORE_DOINGS=on`, bật trong
-sản phẩm) là một chủ
+và ăn mừng, `lamp-seen` chỉ phát khi `LAMP_SEEN_MORE_DOINGS=on`, tắt trong
+sản phẩm từ 30/11: chủ đèn và sếp thấy các phản ứng làm đèn nói nhiều) là một chủ
 đề riêng: kỹ năng ghi nó hiện quyền dùng `seen_more`, riêng tư và tách khỏi
 `seen`, nên kỹ năng được `humans/doing` không bao giờ nhận nó. Bốn kỹ năng
-phản ứng với điều thấy được đọc nó, là kỹ năng sản phẩm từ lần bật (#7668, bên dưới). **Lời đồng ý seen_more của chủ đèn** (#6543): kỹ năng ghi chủ
+phản ứng với điều thấy được đọc nó, là kỹ năng sản phẩm từ lần bật (#7668, bên dưới), và im lặng khi công tắc tắt trong sản phẩm. **Lời đồng ý seen_more của chủ đèn** (#6543): kỹ năng ghi chủ
 đề này không nhận được gì từ nó cho tới khi chủ đèn đồng ý cho chính kỹ năng
 đó trong app (`skills.seen_more`, [cloud.md](../cloud.md)), giữ theo tên
 trong tệp `seen_more` của `--state-dir`, như lời đồng ý camera (tệp
@@ -7431,13 +7431,13 @@ như một lần tạm hoãn). Kiểm thử
 (`crates/skills/tests/it/holds.rs`). Mô tả đầy đủ của `[stop.done]` ở
 [skills.md](../skills.md), hàng `[stop]`.
 
-### Bốn phản ứng với điều thấy được (#6543, bật trong sản phẩm, #7668)
+### Bốn phản ứng với điều thấy được (#6543, #7668; im lặng trong sản phẩm từ 30/11)
 
 `seen-drink`, `seen-eat`, `seen-tired` và `seen-celebrate`: phản ứng của
 kỹ năng wellbeing V1 với điều nó thấy, mỗi loại một kỹ năng để mỗi loại có
 lệnh tắt riêng. Đều là `core`, bật, nằm trong `install::PRODUCT_SKILLS`
 (#7668, quyết định của chủ đèn ở c6957458843): được cài trên mọi đèn ở lượt
-cập nhật kế tiếp, và im lặng khi chưa có lời đồng ý để ý bàn làm việc của chủ đèn, lời đồng ý bao gồm cả chúng (quyết định của chủ đèn, 23/11 trên #7668), không cần dòng `seen_more` riêng. Quyết định của chủ đèn trên #7401 (19/11):
+cập nhật kế tiếp; im lặng trong sản phẩm từ 30/11, vì `LAMP_SEEN_MORE_DOINGS` tắt ở đó (chủ đèn và sếp: các phản ứng làm đèn nói nhiều, đọc nhầm ăn/ngáp khi đang nói chuyện); và im lặng khi chưa có lời đồng ý để ý bàn làm việc của chủ đèn, lời đồng ý bao gồm cả chúng (quyết định của chủ đèn, 23/11 trên #7668), không cần dòng `seen_more` riêng. Quyết định của chủ đèn trên #7401 (19/11):
 mỗi lần thấy là một phản ứng, cùng các phán quyết của first builder cho lần
 bật (#7401, 19:05 và 19:10). Mỗi kỹ
 năng đọc `humans/doing_more` (quyền dùng `seen_more`, do lời đồng ý để ý bàn làm việc của chủ đèn trao,
