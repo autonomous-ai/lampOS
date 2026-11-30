@@ -1634,7 +1634,8 @@ impl Kit {
 /// remove, the entry points are taken out and the record with them.
 /// Else Hermes already there is recorded `installed` and nothing runs;
 /// missing, `installing` is recorded and [`steps`] run. A failure takes
-/// the entry points out. Each command goes through `run`. The record
+/// the entry points out, unless it put back the Hermes a gateway stopped
+/// for the swap ran ([`cutover`]), which keeps them. Each command goes through `run`. The record
 /// written is returned; an error only when another install holds
 /// [`LOCK`], with nothing written.
 pub fn install_now(
@@ -1825,8 +1826,9 @@ fn steps(
             }
             cut.swapping = true;
         }
-        if let Err(why) = set_aside(root, &uid, kit.commit, say) {
-            return fail("serve", why, say);
+        match set_aside(root, &uid, kit.commit, say) {
+            Ok(moved) => cut.moved = moved,
+            Err(why) => return fail("serve", why, say),
         }
         if let Err(why) =
             run(&["install", "-d", "-o", USER, "-g", USER, "-m", "0700", PLACE].map(str::to_owned))
@@ -1960,32 +1962,39 @@ pub(crate) fn owner(root: &Path, path: &str) -> Option<String> {
 /// there already from an earlier try is kept, and this one removed
 /// instead. A link at [`PLACE`] is removed, never followed. Nothing there,
 /// or a checkout at the pin that an earlier try left unfinished (the
-/// installer repairs it), is left as it is.
+/// installer repairs it), is left as it is. Whether it was moved to
+/// [`ASIDE`] (so a failed install can put it back) is returned.
 fn set_aside(
     root: &Path,
     uid: &str,
     commit: &str,
     say: &mut dyn FnMut(&str),
-) -> Result<(), String> {
+) -> Result<bool, String> {
     if !aside_needed(root, uid, commit) {
-        return Ok(());
+        return Ok(false);
     }
     let place = on(root, PLACE);
     if !fs::symlink_metadata(&place).is_ok_and(|meta| meta.is_dir()) {
-        return fs::remove_file(&place).map_err(|error| format!("{PLACE}: {error}"));
+        return fs::remove_file(&place)
+            .map(|()| false)
+            .map_err(|error| format!("{PLACE}: {error}"));
     }
     let aside = on(root, ASIDE);
     if fs::symlink_metadata(&aside).is_ok() {
         say(&format!(
             "another Hermes in {PLACE}, and one already aside at {ASIDE}: this one removed"
         ));
-        fs::remove_dir_all(&place).map_err(|error| format!("{PLACE} not removed: {error}"))
+        fs::remove_dir_all(&place)
+            .map(|()| false)
+            .map_err(|error| format!("{PLACE} not removed: {error}"))
     } else {
         say(&format!(
             "another Hermes in {PLACE} (checkout at {}): moved aside to {ASIDE}",
             head(root).as_deref().unwrap_or("no commit")
         ));
-        fs::rename(&place, &aside).map_err(|error| format!("{PLACE} not moved aside: {error}"))
+        fs::rename(&place, &aside)
+            .map(|()| true)
+            .map_err(|error| format!("{PLACE} not moved aside: {error}"))
     }
 }
 
