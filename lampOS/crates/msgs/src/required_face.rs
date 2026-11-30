@@ -44,8 +44,9 @@ pub struct Binding {
     pub gallery_revision: u64,
     pub identity_revision: u64,
     pub recipe: u32,
-    /// Eyes-selected immutable target-bank digest for a verification-only redo.
-    /// None installs the first setup bank; Voice never supplies this in Reserve.
+    /// Eyes-selected immutable target-bank digest for an existing identity.
+    /// Revision zero binds imported v1 anchors; None installs a new setup bank.
+    /// Voice never supplies this in Reserve.
     pub verification_bank: Option<[u8; 32]>,
 }
 
@@ -69,9 +70,7 @@ impl Binding {
 
     pub fn committed_identity_revision(&self) -> Result<u64, Rejection> {
         match self.verification_bank {
-            Some(bank) if bank != [0; 32] && self.identity_revision != 0 => {
-                Ok(self.identity_revision)
-            }
+            Some(bank) if bank != [0; 32] => Ok(self.identity_revision),
             Some(_) => Err(Rejection::InvalidVerificationBank),
             None => self
                 .identity_revision
@@ -1588,7 +1587,25 @@ mod tests {
         assert_eq!(binding.validate(), Err(Rejection::InvalidVerificationBank));
         binding.verification_bank = Some([23; 32]);
         binding.identity_revision = 0;
+        assert_eq!(binding.validate(), Ok(()));
+        assert_eq!(binding.committed_identity_revision(), Ok(0));
+        receipt.binding = binding;
+        receipt.proof.binding = binding;
+        receipt.committed_identity_revision = 0;
+        assert_eq!(validate(&receipt, &binding), Ok(()));
+        receipt.committed_identity_revision = 1;
+        assert_eq!(
+            validate(&receipt, &binding),
+            Err(Rejection::RevisionMismatch)
+        );
+
+        let reply = Reply::Reserved { binding };
+        let bytes = encode_reply(&reply).unwrap();
+        assert_eq!(decode_reply(&bytes), Ok(reply));
+        binding.verification_bank = Some([0; 32]);
         assert_eq!(binding.validate(), Err(Rejection::InvalidVerificationBank));
+        binding.verification_bank = None;
+        assert_eq!(binding.committed_identity_revision(), Ok(1));
     }
 
     #[test]

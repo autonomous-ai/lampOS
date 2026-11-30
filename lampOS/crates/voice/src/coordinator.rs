@@ -1441,6 +1441,69 @@ fn long_make_finish_step(
     })
 }
 
+/// Bounded proof for one admitted input. It is built from original capture
+/// intervals before each block leaves, then consumed only by its correlated
+/// final transcript. The text itself is never retained here.
+#[derive(Clone, Copy, Debug)]
+struct SetupInputProof {
+    privacy_generation: u64,
+    camera_generation: u64,
+    capture: crate::provider_worker::SetupCapture,
+    last_sequence: u64,
+    clear: bool,
+    sent: bool,
+    consumed: bool,
+}
+impl SetupInputProof {
+    fn from_audio(
+        mask: &PlaybackMask,
+        audio: &[ObservedAudio],
+        privacy: (u64, u64),
+    ) -> Option<Self> {
+        let first = audio.first()?;
+        let mut proof = Self {
+            privacy_generation: privacy.0,
+            camera_generation: privacy.1,
+            capture: crate::provider_worker::SetupCapture {
+                first_read_us: first.captured_at_us,
+                last_read_us: first.captured_at_us,
+            },
+            last_sequence: first.sequence,
+            clear: mask.setup_read_is_clear(first),
+            sent: false,
+            consumed: false,
+        };
+        for frame in &audio[1..] {
+            proof.observe(mask, frame);
+        }
+        Some(proof)
+    }
+
+    fn observe(&mut self, mask: &PlaybackMask, frame: &ObservedAudio) {
+        self.clear &= !self.sent
+            && self.last_sequence.checked_add(1) == Some(frame.sequence)
+            && frame.captured_at_us > self.capture.last_read_us
+            && mask.setup_read_is_clear(frame);
+        self.last_sequence = frame.sequence;
+        self.capture.last_read_us = frame.captured_at_us;
+    }
+
+    fn take(&mut self, privacy: (u64, u64), capture: crate::provider_worker::SetupCapture) -> bool {
+        if !self.clear
+            || !self.sent
+            || self.consumed
+            || self.privacy_generation != privacy.0
+            || self.camera_generation != privacy.1
+            || self.capture != capture
+            || !capture.valid()
+        {
+            return false;
+        }
+        self.consumed = true;
+        true
+    }
+}
+
 struct Reply {
     owner: TurnOwner,
     cloud: CloudRequest,
@@ -1457,6 +1520,7 @@ struct Reply {
     generation_done: bool,
     provider_idle: bool,
     input_sequence: u64,
+    setup_input: Option<SetupInputProof>,
     had_audio: bool,
     final_chunk: Option<u64>,
     playback_gaps: u64,
@@ -4688,6 +4752,7 @@ fn observe_provider_output(
         // changes no request's delivery state.
         ProviderOutput::Ready { .. }
         | ProviderOutput::Transcript { .. }
+        | ProviderOutput::PersonTranscript { .. }
         | ProviderOutput::Stages { .. }
         | ProviderOutput::ReminderDeferred { .. }
         | ProviderOutput::InputDiscarded { .. } => {}
@@ -5018,6 +5083,7 @@ fn flush_provider_input_with(
             | ProviderInput::StopWords { request, .. }
             | ProviderInput::CountOnly { request, .. }
             | ProviderInput::StepCall { request, .. }
+            | ProviderInput::SetupInput { request, .. }
             | ProviderInput::Onboarding { request, .. }
             | ProviderInput::TurnOpened { request, .. }
             | ProviderInput::WalkUnderWay { request, .. }
@@ -7504,6 +7570,9 @@ fn conversation_with_gate_inner(
         })
     });
     let mut onboarding_invitation_turn: Option<(BootId, u64)> = None;
+    // Keep the last face-specific output identity after its flow is fenced;
+    // losing the flow binding must not relabel queued speech as unrelated.
+    let mut required_face_turn: Option<(BootId, u64)> = None;
     // The latest request the second route said an onboarding line's own
     // words for (`OwnWordsSaid`).
     let mut own_words_turn: Option<u64> = None;
@@ -10154,6 +10223,39 @@ fn conversation_with_gate_inner(
                         last_publish = monotonic_us();
                     }
                 }
+                ProviderOutput::PersonTranscript {
+                    request,
+                    privacy_generation,
+                    capture,
+                    text,
+                } => {
+                    let permitted = crate::onboarding::walk_v2::on()
+                        && !paused
+                        && snapshot.microphone_permission() == Permission::Allowed
+                        && snapshot.camera_permission() == Permission::Allowed
+                        && snapshot.microphone_generation() == privacy_generation;
+                    let proved = permitted
+                        && reply.as_mut().is_some_and(|current| {
+                            current.owner.turn() == request
+                                && current.local_input_ended
+                                && current.setup_input.as_mut().is_some_and(|proof| {
+                                    proof.take(
+                                        (privacy_generation, snapshot.camera_generation()),
+                                        capture,
+                                    )
+                                })
+                        });
+                    if proved
+                        && text.len() <= 4_096
+                        && !text.contains('\0')
+                        && let Some(walk) = onboarding.as_mut()
+                    {
+                        let at_us = monotonic_us();
+                        if walk.face_now(at_us).is_some() {
+                            walk.required_face_retry_person(&text, at_us);
+                        }
+                    }
+                }
                 ProviderOutput::Transcript {
                     request,
                     text,
@@ -12044,6 +12146,21 @@ fn conversation_with_gate_inner(
                     // The language of a computer's turn this line begins in
                     // (`LAMP_SECOND_TURN_LANGUAGE`), as `admitted` below takes it.
                     let turn_language = control_turns.language_at(monotonic_us());
+                    let setup_input = (crate::onboarding::walk_v2::on()
+                        && !continues
+                        && !goes_on_from_name
+                        && onboarding.is_some())
+                    .then(|| {
+                        SetupInputProof::from_audio(
+                            &playback_mask,
+                            &accepted.audio,
+                            (
+                                snapshot.microphone_generation(),
+                                snapshot.camera_generation(),
+                            ),
+                        )
+                    })
+                    .flatten();
                     snapshot = commit_admitted_input(
                         owner,
                         reply,
@@ -12070,6 +12187,9 @@ fn conversation_with_gate_inner(
                         trace,
                         |state| rig.publish(state),
                     )?;
+                    if let Some(current) = reply.as_mut() {
+                        current.setup_input = setup_input;
+                    }
                     if not_now {
                         onboarding_marked = reply.as_ref().map(|current| current.owner.turn());
                     }
@@ -12185,6 +12305,9 @@ fn conversation_with_gate_inner(
                         }
                     } else {
                         let captured_at_us = audio.captured_at_us;
+                        if let Some(proof) = current.setup_input.as_mut() {
+                            proof.observe(&playback_mask, &audio);
+                        }
                         queue_input(
                             &mut provider_queue,
                             current,
@@ -12647,6 +12770,13 @@ fn conversation_with_gate_inner(
                                     "grace_ms":crate::pause_join::GRACE.as_millis() as u64}),
                             )?;
                         }
+                        queue_setup_input(
+                            &mut provider_queue,
+                            current,
+                            snapshot.microphone_generation(),
+                            provider_queue_bound,
+                            !as_sound && snapshot.camera_permission() == Permission::Allowed,
+                        );
                         queue_input_end(
                             &mut provider_queue,
                             current,
@@ -13039,6 +13169,21 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
         }
+        let absent_face = if let (Some(walk), Some(current)) = (onboarding.as_mut(), reply.as_ref())
+        {
+            let bound = (current.owner.boot(), current.owner.turn());
+            !required_face_output_allowed(walk, bound, required_face_turn, monotonic_us())
+        } else {
+            false
+        };
+        if absent_face {
+            cancel_reply(owner, reply, trace, "onboarding_face_absent")?;
+            provider_queue.clear();
+            speaker_pending = None;
+            snapshot = owner.snapshot(now())?;
+            rig.publish(snapshot)?;
+            last_publish = monotonic_us();
+        }
         let notice_attempt = if hold_for_line.is_some() {
             None
         } else {
@@ -13147,6 +13292,12 @@ fn conversation_with_gate_inner(
                         &speaker_pending,
                         snapshot,
                         onboarding_invitation_audio,
+                    );
+                    required_face_output_allowed(
+                        walk,
+                        (current.owner.boot(), turn),
+                        required_face_turn,
+                        monotonic_us(),
                     );
                     walk.invitation_finished(current.owner.boot(), turn, delivery, monotonic_us());
                 }
@@ -15002,12 +15153,15 @@ fn conversation_with_gate_inner(
                 || choreography
                     .as_ref()
                     .is_some_and(RingChoreographer::capture_hold_ready);
+            let face_at_us = monotonic_us();
+            let face = walk.face_now(face_at_us);
             walk.poll_required_face(
-                monotonic_us(),
+                face_at_us,
                 !paused
                     && snapshot.microphone_permission() == Permission::Allowed
                     && snapshot.camera_permission() == Permission::Allowed,
                 light_ready,
+                face.is_some(),
             );
             if let Some(current) = reply.as_ref()
                 && onboarding_invitation_turn == Some((current.owner.boot(), current.owner.turn()))
@@ -15040,7 +15194,6 @@ fn conversation_with_gate_inner(
                 && !submission_draining
                 && snapshot.listening_ready(now())
                 && unasked_session(&cloud, unasked_paused).is_some();
-            let face = walk.face_now(clock);
             let still = walk.still_now(clock);
             // The model service refusing (#4265): the walk begins nothing
             // while turns are held, so its re-offer is the minute's try.
@@ -15128,7 +15281,9 @@ fn conversation_with_gate_inner(
                     json!({"kind":"body_gesture_asked","why":"onboarding","gesture":gesture,"at_us":clock}),
                 )?;
             }
+            let face_note = walk.required_face_offer_pending();
             if let Some(note) = note
+                && (!face_note || walk.face_now(monotonic_us()).is_some())
                 && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
             {
                 snapshot = commit_written_turn(
@@ -15151,6 +15306,9 @@ fn conversation_with_gate_inner(
                 // line, said again when none of it played.
                 if let Some(current) = reply.as_ref() {
                     let bound = (current.owner.boot(), current.owner.turn());
+                    if face_note {
+                        required_face_turn = Some(bound);
+                    }
                     if walk.bind_opener(bound.0, bound.1) {
                         onboarding_invitation_turn = Some(bound);
                         onboarding_invitation_audio = false;
@@ -18103,6 +18261,7 @@ fn commit_written_turn(
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
+        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,
@@ -18353,6 +18512,7 @@ fn commit_admitted_input(
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
+        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: after_stop,
@@ -18467,6 +18627,7 @@ fn commit_offline_input(
         generation_done: true,
         provider_idle: true,
         input_sequence: 0,
+        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,
@@ -18641,6 +18802,7 @@ fn commit_own_line(
         generation_done: true,
         provider_idle: true,
         input_sequence: 0,
+        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,
@@ -18764,6 +18926,7 @@ fn continue_after_early_end(
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
+        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,
@@ -19176,11 +19339,31 @@ fn drop_settled_input(queue: &mut VecDeque<ProviderInput>, turn: u64) -> usize {
     before - queue.len()
 }
 
+/// A bound face sentence needs current presence both before speaker dispatch
+/// and before a whole-playback receipt. Absence cancels its attempt first;
+/// a later receipt can then grant neither capture nor completion.
+pub(crate) fn required_face_output_allowed(
+    walk: &mut crate::onboarding::Onboarding,
+    bound: (BootId, u64),
+    face_turn: Option<(BootId, u64)>,
+    now_us: u64,
+) -> bool {
+    if face_turn != Some(bound) {
+        return true;
+    }
+    if walk.required_face_binding() == Some(bound) && walk.face_now(now_us).is_some() {
+        return true;
+    }
+    walk.fence_required_face(now_us);
+    false
+}
+
 /// Whether the provider worker is told the walk's state `now` (its turn in
 /// hand, under way or not), having been told `told` last: each turn while
 /// the walk is under way, so a worker started since learns it, and once
 /// when it is not, at the conversation's first turn (a worker may outlive
-/// one) or as the walk ends. Outside the walk nothing more is sent.
+/// one) or as the walk ends. An idle explicit-start control state is also
+/// repeated on each person's turn, with the wire's `on` remaining false.
 fn walk_to_tell(told: Option<(u64, bool)>, now: (u64, bool)) -> bool {
     told != Some(now) && (now.1 || told.map(|(_, on)| on) != Some(false))
 }
@@ -19212,7 +19395,15 @@ fn tell_walk(
     // turn while it holds, and once as it ends.
     let on = crate::onboarding::under_way_now();
     let updating = crate::onboarding::updating_line().or(give_way);
-    let now = (current.owner.turn(), on || updating.is_some());
+    let state =
+        crate::onboarding::walk_v2::state().filter(|state| on || state.explicit_start_required);
+    let now = (
+        current.owner.turn(),
+        on || updating.is_some()
+            || state
+                .as_ref()
+                .is_some_and(|state| state.explicit_start_required),
+    );
     if walk_to_tell(*told, now) {
         *told = Some(now);
         queue.push_back(ProviderInput::WalkUnderWay {
@@ -19221,9 +19412,7 @@ fn tell_walk(
             on,
             updating,
             // The walk Lamp leads by voice's state lines (#8871).
-            state: crate::onboarding::walk_v2::state()
-                .filter(|_| on)
-                .map(Box::new),
+            state: state.map(Box::new),
         });
     }
 }
@@ -19352,6 +19541,37 @@ fn pause_join_note(
         },
         speech_end_us,
     ))
+}
+
+/// Setup proof may use an unoccupied PCM slot before End. A full queue
+/// simply carries no proof; it never displaces End or expands the bound.
+fn queue_setup_input(
+    queue: &mut VecDeque<ProviderInput>,
+    reply: &mut Reply,
+    privacy_generation: u64,
+    pcm_bound: usize,
+    permitted: bool,
+) {
+    let Some(proof) = reply.setup_input.as_mut() else {
+        return;
+    };
+    if !permitted
+        || reply.local_only.is_some()
+        || proof.sent
+        || !proof.clear
+        || proof.privacy_generation != privacy_generation
+        || !proof.capture.valid()
+        || queue.len() >= pcm_bound
+    {
+        return;
+    }
+    proof.sent = true;
+    queue.push_back(ProviderInput::SetupInput {
+        request: reply.owner.turn(),
+        privacy_generation,
+        camera_generation: proof.camera_generation,
+        capture: proof.capture,
+    });
 }
 
 /// The endpoint has one explicit slot after the PCM threshold. It cannot
@@ -21527,6 +21747,7 @@ mod tests {
                 generation_done: false,
                 provider_idle: false,
                 input_sequence: 1,
+                setup_input: None,
                 had_audio: true,
                 voice_level: 0,
                 told_stop: None,
@@ -23289,6 +23510,7 @@ mod tests {
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,
+            setup_input: None,
             had_audio: true,
             voice_level: 0,
             told_stop: None,
@@ -23641,6 +23863,7 @@ mod tests {
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,
+            setup_input: None,
             had_audio: true,
             voice_level: 0,
             told_stop: None,
@@ -24515,3 +24738,7 @@ mod renewal_stall_tests;
 #[cfg(test)]
 #[path = "coordinator/long_make_walk_tests.rs"]
 mod long_make_walk_tests;
+
+#[cfg(test)]
+#[path = "coordinator/setup_input_tests.rs"]
+mod setup_input_tests;

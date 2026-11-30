@@ -778,14 +778,23 @@ or a placeholder human name.
 `Binding` carries the exact `attempt`, `authority`, opaque 32-byte `target`,
 `gallery_revision`, `identity_revision`, `recipe` (currently `1`) and
 `verification_bank`. Eyes alone selects that bank field on Reserve: `null`
-means first setup-bank enrollment; a nonzero 32-byte digest means explicit
+means a new identity's first setup bank; a nonzero 32-byte digest means explicit
 verification against the existing immutable bank. Supplying a bank field on
-the Reserve request is rejected. The latter mode requires a nonzero identity
-revision and preserves it; first enrollment advances it exactly once.
+the Reserve request is rejected. Existing-bank verification preserves the
+identity revision, including `0` for an imported identity's original 1–5 v1
+prints. A new identity's first enrollment advances its revision exactly once.
 The gallery revision advances exactly once for either completed attempt.
 Checked revisions and exact target/request equality prevent a
 retry from silently becoming a different enrollment. An older authority or
 a conflicting target is not a new permission.
+
+Corrected Voice requires an Existing reservation to match the requested target
+and carry a bank. An older Eyes reply with `verification_bank: null` is refused
+before checkpointing or capture; its exact ticket is retained for cancellation,
+with uncertainty still held until acknowledgement. Older Voice rejects a
+nonzero bank at identity revision `0`. Completing imported setup requires both
+corrected parts; there is no fallback to unbound enrollment. Eyes also refuses
+unsafe previously overwritten imported sidecars without automatic migration.
 
 `CueTicket` is `{binding, cue, sequence}`. The only cues are `notice` (`1`),
 `closer` (`2`) and `turn` (`3`). Turn is the single approved combined
@@ -813,6 +822,12 @@ answer. Its setup mailbox also binds the original walk ID, cancellation
 generation and expected face receipt. The runner compares the erased person's
 `PersonId::target_digest()` with the saved receipt target before clearing setup.
 Unbound legacy forget packets cannot reset the required-face walk.
+For an imported identity, `forgotten` acknowledges erasure of its sidecar data,
+including descriptors, metadata, receipts, reservation and scoped crash copies.
+A bounded ID-only tombstone prevents restart re-import and is checked against
+the pinned canonical source. The v1 file, source hash and external backups remain
+unchanged; legacy rollback ignores this sidecar erasure. An older strict
+sidecar reader refuses the nonempty tombstone field.
 
 `released` echoes the exact `binding` and `receipt`. Only a retained completed
 receipt at the current authority can produce it. Exact replay is idempotent;
@@ -837,8 +852,9 @@ The wire contains metadata/scores, never the 128-value print vectors or
 frames. Anchor metadata covers all three yaw bins and both distances;
 coverage is not a six-cell cross-product. Prints are at least 500,000 µs
 apart. Each verification must independently meet cosine `>= 0.50` and
-margin `>= 0.15` against the best other identity, when one exists. On redo,
-the score comes from the bound immutable bank; `anchor_set` names the new
+margin `>= 0.15` against the best other identity, when one exists. For every
+Existing attempt, including first setup of a v1 import, the score comes from
+the bound immutable bank; `anchor_set` names the new
 coverage evidence, which remains separate and cannot replace that bank.
 
 The proof enums retain their exact Rust/JSON names, including the `Gate`

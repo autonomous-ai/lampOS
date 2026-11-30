@@ -168,7 +168,7 @@ impl Trace {
         let quiet_us = at.saturating_sub(self.last_spoken);
         let walk = self.walk_mut();
         walk.drain_storage_for_test(at);
-        walk.poll_required_face(at, permitted, light_ready);
+        walk.poll_required_face(at, permitted, light_ready, true);
         let face_phase = walk.committed.walk_v2_name_decided
             && !walk.committed.steps.contains_key(Step::WhoYouAre.name());
         let hold = walk.face_light_hold();
@@ -520,6 +520,7 @@ fn stale_skill_generation_cannot_finish_after_pause_and_resume() {
     let old_resume = trace.control_row("resume", at);
     let row = json!({"step":"try_skill","outcome":"done","by":"light_colour",
         "walk_id":trace.walk().committed.walk_id,
+        "face_target":trace.walk().committed.walk_v2_face_target,
         "evidence_generation":trace.walk().committed.walk_v2_evidence_generation});
     trace.control("pause", at);
     assert!(trace.walk().committed.walk_v2_paused);

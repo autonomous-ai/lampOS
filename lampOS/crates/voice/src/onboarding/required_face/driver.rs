@@ -1523,7 +1523,7 @@ impl<E: Executor> Driver<E> {
             attempt,
             authority,
             recipe,
-            ..
+            target,
         } = &request
         {
             match reply {
@@ -1534,6 +1534,22 @@ impl<E: Executor> Driver<E> {
                 {
                     self.reservation = None;
                     self.binding = Some(binding);
+                    if let Target::Existing { person } = target
+                        && (binding.target != person.target_digest()
+                            || binding.verification_bank.is_none())
+                    {
+                        // An older Eyes can reserve an imported identity with
+                        // no original bank. Never journal/admit that setup;
+                        // keep its exact ticket until cancellation is known.
+                        self.capture_possible = true;
+                        self.ambiguity_hold = true;
+                        self.cancel = Some(binding);
+                        self.next_cancel_us = now_us;
+                        self.rpc = None;
+                        self.unavailable = true;
+                        self.offer(Intent::Fault(Fault::Protocol), Permit::Local);
+                        return;
+                    }
                     self.progress(now_us);
                     if let Some(c) = &mut self.controller {
                         let step = c.begin(binding);

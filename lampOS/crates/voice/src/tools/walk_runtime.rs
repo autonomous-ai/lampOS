@@ -22,6 +22,7 @@ struct Current {
     generation: u64,
     key: RequestKey,
     person: String,
+    face_target: [u8; 32],
     which: String,
     step: Step,
     heard: bool,
@@ -41,6 +42,7 @@ impl Current {
         self.walk_id == other.walk_id
             && self.generation == other.generation
             && self.person == other.person
+            && self.face_target == other.face_target
             && self.key.worker == other.key.worker
             && self.which == other.which
             && self.step == other.step
@@ -175,24 +177,35 @@ fn current(request: u64, heard: bool, lease: Option<&ScopeLease>) -> Option<Curr
         return None;
     }
     let lease = lease?;
-    let person = current_person(request, lease)?;
     let state = walk_v2::state()?;
-    if state.paused || state.evidence_generation == 0 {
-        return None;
-    }
-    let walk_id = state.walk_id.filter(|n| *n != 0)?;
     let file = onboarding::file_from_environment()?;
-    let step = walk_v2::led_now(&file, onboarding::installed_order())?;
-    if !matches!(step, Step::TrySkill | Step::MakeSkill) {
+    let exercise = walk_v2::exercise_now(&file, onboarding::installed_order())?;
+    current_in(request, heard, lease, state, exercise)
+}
+fn current_in(
+    request: u64,
+    heard: bool,
+    lease: &ScopeLease,
+    state: StateLines,
+    exercise: walk_v2::Exercise,
+) -> Option<Current> {
+    let person = current_person(request, lease)?;
+    if !exercise.matches_state(&state)
+        || lamp_msgs::required_face::PersonId::new(person)
+            .ok()?
+            .target_digest()
+            != exercise.face_target
+    {
         return None;
     }
     Some(Current {
-        walk_id,
-        generation: state.evidence_generation,
+        walk_id: exercise.walk_id,
+        generation: exercise.generation,
         key: lease.key(),
         person: person.to_owned(),
+        face_target: exercise.face_target,
         which: state.which,
-        step,
+        step: exercise.step,
         heard,
     })
 }
@@ -330,6 +343,7 @@ pub(crate) fn begin(
 fn completion(mut line: Value, c: &Current) -> Value {
     line["walk_id"] = json!(c.walk_id);
     line["evidence_generation"] = json!(c.generation);
+    line["face_target"] = json!(c.face_target);
     line
 }
 #[cfg(test)]
@@ -861,6 +875,11 @@ mod tests {
                 request,
             },
             person: crate::remember::person_id(ASKER),
+            face_target: lamp_msgs::required_face::PersonId::new(&crate::remember::person_id(
+                ASKER,
+            ))
+            .unwrap()
+            .target_digest(),
             which: step.name().into(),
             step,
             heard: true,
@@ -1371,6 +1390,75 @@ mod tests {
         let lease = owner.lease();
         drop(owner);
         assert_eq!(current_person(10, &lease), None);
+    }
+    #[test]
+    fn skill_admission_requires_the_enrolled_person_and_one_current_walk_snapshot() {
+        use crate::memory_scope::{RequestScope, ScopeSnapshot};
+        let expected = c(Step::TrySkill, 10);
+        let owner = RequestScope::new(expected.key, ScopeSnapshot::of(ASKER));
+        let state = StateLines {
+            walk_id: Some(expected.walk_id),
+            evidence_generation: expected.generation,
+            which: expected.which.clone(),
+            ..Default::default()
+        };
+        let exercise = walk_v2::Exercise {
+            walk_id: expected.walk_id,
+            generation: expected.generation,
+            face_target: expected.face_target,
+            step: expected.step,
+        };
+        assert_eq!(
+            current_in(10, true, &owner.lease(), state.clone(), exercise.clone()),
+            Some(expected.clone())
+        );
+        let other = RequestScope::new(expected.key, ScopeSnapshot::of("generated-other-person"));
+        assert!(
+            current_person(10, &other.lease()).is_some(),
+            "B is otherwise admitted"
+        );
+        assert!(current_in(10, true, &other.lease(), state.clone(), exercise.clone()).is_none());
+        for changed in [
+            StateLines {
+                walk_id: Some(8),
+                ..state.clone()
+            },
+            StateLines {
+                evidence_generation: 5,
+                ..state.clone()
+            },
+            StateLines {
+                paused: true,
+                ..state.clone()
+            },
+        ] {
+            assert!(current_in(10, true, &owner.lease(), changed, exercise.clone()).is_none());
+        }
+        for face_target in [[0; 32], [8; 32]] {
+            assert!(
+                current_in(
+                    10,
+                    true,
+                    &owner.lease(),
+                    state.clone(),
+                    walk_v2::Exercise {
+                        face_target,
+                        ..exercise.clone()
+                    }
+                )
+                .is_none()
+            );
+        }
+        let row = completion(
+            json!({"step":walk_v2::TRY_SKILL,"outcome":"done"}),
+            &expected,
+        );
+        assert_eq!(row["face_target"], json!(expected.face_target));
+        let changed = Current {
+            face_target: [8; 32],
+            ..expected.clone()
+        };
+        assert!(!expected.same_walk_person(&changed));
     }
     #[test]
     fn long_staging_and_activation_are_separate_and_exact_package_bound() {

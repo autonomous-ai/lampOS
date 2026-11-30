@@ -196,6 +196,7 @@ impl CloudRequest {
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }
+            | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::WalkUnderWay { .. }
@@ -232,6 +233,7 @@ impl CloudRequest {
             | ProviderInput::StopWords { .. }
             | ProviderInput::CountOnly { .. }
             | ProviderInput::StepCall { .. }
+            | ProviderInput::SetupInput { .. }
             | ProviderInput::Onboarding { .. }
             | ProviderInput::TurnOpened { .. }
             | ProviderInput::WalkUnderWay { .. }
@@ -605,6 +607,7 @@ mod tests {
             generation_done: false,
             provider_idle: false,
             input_sequence: 0,
+            setup_input: None,
             had_audio: false,
             voice_level: 0,
             told_stop: None,

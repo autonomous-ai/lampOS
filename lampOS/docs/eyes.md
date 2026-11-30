@@ -818,8 +818,8 @@ The current runtime asks for nine immutable 128-value unit prints, in order:
    away and back. Motion wholly during a cue's playback does not count and
    can leave the trial waiting.
 5. Exactly three new front verification prints against the frozen anchors:
-   the new bank for a first enrollment, or the existing setup bank for a
-   verification-only redo.
+   the new bank for a new identity, or the original stored bank for an
+   existing identity, including its first setup after v1 import.
    Each one's maximum anchor cosine must be at least `0.50` and at least
    `0.15` above the best print of every other known identity. The target's
    own old prints are excluded from that competitor calculation. A complete
@@ -842,14 +842,23 @@ setup and an ID is never substituted for a human name. Existing IDs survive
 re-enrollment. All v2 mutations run on one bounded writer thread with eight
 queued work slots and at most four pending socket callers.
 
-For an existing v2 identity, Eyes binds `verification_bank` to a digest of
-its stored ordered setup anchors and identity revision. All three new
+For every existing identity, Eyes binds `verification_bank` to a digest of
+its stored ordered anchors and identity revision. An imported v1 identity
+keeps its original 1–5 prints and revision `0`; a v2-created identity keeps
+its first 8–10-print setup bank. All three new
 verification prints must match that bank; the newly observed coverage prints
-cannot substitute for it. Redo keeps the stable ID, identity revision,
-anchors, spares and metadata unchanged. The first explicit v2 enrollment of
-an imported v1 identity may install its first v2 setup bank, while the
-original v1 source remains untouched. This is explicit setup verification,
-not adaptive recognition refresh.
+cannot substitute for it. First setup of an import and every redo keep the
+stable ID, identity revision, anchors, spares and metadata unchanged. A face
+recognized at the trial's `0.395` bar must still pass the separate `0.50`/`0.15`
+verification rules. Previously overwritten imported banks or receipts without
+the original bank are refused, without automatic migration or rewriting.
+The canonical v1 file remains untouched.
+
+Corrected Voice rejects an Existing reservation without a matching target and
+original bank before checkpointing or capture, and retains the returned ticket
+for cancellation, including uncertain acknowledgements. Older Voice rejects
+the revision-0 bank binding. Imported setup therefore needs corrected Eyes and
+Voice; neither compatibility path falls back to enrollment without the bank.
 
 The version-2 gallery is `<people path>.required-face-v2`, capped at 2 MiB,
 with at most 20 people, ten anchors and ten spares per person, and 128 retained
@@ -891,11 +900,14 @@ can produce `Verified`.
 Only the kernel-qualified typed `required_face_v1` endpoint can mutate this
 gallery. All legacy Forget requests are refused in v2, including requests
 with a stable ID. Typed Forget invalidates capture first and routes to this
-same owner. A v2-only identity's prints, retained receipts, reservation and target-scoped crash copies are
-removed before the durable acknowledgement. Imported identities still have
-a canonical v1 copy: this isolated trial reports legacy erasure unavailable
-instead of claiming them forgotten. No forensic storage-erasure claim is
-made.
+same owner. For imported and v2-only identities, it removes the sidecar's
+name/metadata, anchors, spares, retained receipts, reservation and target-scoped
+crash copies before the durable acknowledgement. An imported identity leaves
+only an ID tombstone, checked against the pinned v1 source, so restart cannot
+silently re-import it. At most 20 such IDs are kept. The source hash, canonical
+v1 file and external backups remain unchanged; legacy rollback ignores the
+sidecar's forgetting. Older sidecar readers refuse the nonempty tombstone field.
+This is scoped logical erasure, not forensic storage erasure.
 
 **Recognition after setup.** The runtime recognizes against the complete
 imported-v1 plus v2 snapshot, using a frozen `0.395` maximum-print threshold

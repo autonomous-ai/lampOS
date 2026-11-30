@@ -15,6 +15,8 @@
 //! Off unless `LAMP_ONBOARDING=on` and `LAMP_ONBOARDING_FILE` names an
 //! absolute path: then nothing here runs, no function is declared and no
 //! file is read or written.
+#[cfg(test)]
+mod explicit_start_tests;
 pub(crate) mod forget;
 pub(crate) mod giving_way;
 pub(crate) mod hardware;
@@ -56,6 +58,7 @@ use std::{
 
 pub const ENVIRONMENT: &str = "LAMP_ONBOARDING";
 pub const FILE_ENVIRONMENT: &str = "LAMP_ONBOARDING_FILE";
+const PRODUCT_SETUP_DONE: &str = "/var/lib/lampos-setup/done";
 /// `on`: a step the model ends is nudged to report itself once answered,
 /// "who you are" falls back to the name heard, and "where you sit" takes a
 /// steady face after its guide while the head moves (row 10 try 4 on
@@ -260,8 +263,8 @@ impl Step {
             "room_sounds" => Some(Self::RoomSounds),
             "face_expressions" => Some(Self::FaceExpressions),
             "preferences" => Some(Self::Preferences),
-            walk_v2::TRY_SKILL => Some(Self::TrySkill),
-            walk_v2::MAKE_SKILL => Some(Self::MakeSkill),
+            walk_v2::TRY_SKILL if walk_v2::on() => Some(Self::TrySkill),
+            walk_v2::MAKE_SKILL if walk_v2::on() => Some(Self::MakeSkill),
             _ => None,
         }
     }
@@ -302,13 +305,8 @@ impl Step {
     fn available(self) -> bool {
         matches!(
             self,
-            Step::WhereYouSit
-                | Step::WhoYouAre
-                | Step::Touch
-                | Step::Preferences
-                | Step::TrySkill
-                | Step::MakeSkill
-        )
+            Step::WhereYouSit | Step::WhoYouAre | Step::Touch | Step::Preferences
+        ) || (walk_v2::on() && matches!(self, Step::TrySkill | Step::MakeSkill))
     }
 
     /// What the model may report of this step: a measured step only that
@@ -533,6 +531,12 @@ pub struct Progress {
     pub walk_v2_evidence_generation: u64,
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub walk_v2_face_attempts: u64,
+    /// Recovery lines already reserved durably for this face attempt.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub walk_v2_face_fault_lines: u8,
+    /// The bounded recovery budget was exhausted; only a direct retry clears it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub walk_v2_face_fault_paused: bool,
     /// Receipt whose exact success sentence was played whole before this walk
     /// recorded who_you_are done. No name or old face save can substitute.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -897,7 +901,9 @@ impl Progress {
         if self.privacy_invitation_tries > 2 || self.giving_way_tries > giving_way::MOST_TRIES {
             return Err(invalid());
         }
-        if self.walk_v2_failures.iter().any(|attempts| *attempts > 2) {
+        if self.walk_v2_face_fault_lines > 2
+            || self.walk_v2_failures.iter().any(|attempts| *attempts > 2)
+        {
             return Err(invalid());
         }
         if self
@@ -1230,6 +1236,131 @@ pub(crate) const CAMERA_RECEIPT_MS: u64 = 2_000;
 /// The eyes' name on the bus (`lamp_eyes::bus_out::SOURCE`).
 const EYES_SOURCE: &str = "eyes";
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ProductSetup {
+    #[default]
+    Pending,
+    Absent,
+    Present,
+    Unavailable,
+}
+
+impl ProductSetup {
+    fn checked(result: io::Result<()>) -> Self {
+        match result {
+            Ok(()) => Self::Present,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Self::Absent,
+            Err(_) => Self::Unavailable,
+        }
+    }
+
+    fn at(path: &Path) -> Self {
+        // A dangling symlink still means a marker exists, never a first run.
+        Self::checked(std::fs::symlink_metadata(path).map(|_| ()))
+    }
+}
+
+struct SetupProbe {
+    requests: std::sync::mpsc::SyncSender<std::sync::mpsc::SyncSender<ProductSetup>>,
+    pending: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl SetupProbe {
+    fn start(check: impl Fn() -> ProductSetup + Send + 'static) -> io::Result<Self> {
+        let pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let working = pending.clone();
+        let (requests, work) =
+            std::sync::mpsc::sync_channel::<std::sync::mpsc::SyncSender<ProductSetup>>(1);
+        let _worker = std::thread::Builder::new()
+            .name("walk-setup-gate".into())
+            .spawn(move || {
+                while let Ok(reply) = work.recv() {
+                    let result = check();
+                    working.store(false, std::sync::atomic::Ordering::Release);
+                    let _ = reply.try_send(result);
+                }
+            })?;
+        Ok(Self { requests, pending })
+    }
+
+    fn request(&self) -> WalkStartGate {
+        let unavailable = || WalkStartGate {
+            product: ProductSetup::Unavailable,
+            ..WalkStartGate::default()
+        };
+        // A stalled read has exactly one owner across every voice cycle.
+        // Later cycles fail closed immediately; none queues another probe.
+        if self
+            .pending
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            return unavailable();
+        }
+        let (reply, result) = std::sync::mpsc::sync_channel(1);
+        if self.requests.try_send(reply).is_err() {
+            self.pending
+                .store(false, std::sync::atomic::Ordering::Release);
+            return unavailable();
+        }
+        WalkStartGate {
+            result: Some(result),
+            ..WalkStartGate::default()
+        }
+    }
+}
+
+#[derive(Default)]
+struct WalkStartGate {
+    product: ProductSetup,
+    result: Option<std::sync::mpsc::Receiver<ProductSetup>>,
+    /// Local to this voice cycle. Neither saved progress nor a restored pause
+    /// can authorize another automatic start after a restart.
+    explicitly_started: bool,
+    control_fenced: bool,
+}
+
+impl WalkStartGate {
+    fn probe() -> Self {
+        static PROBE: std::sync::OnceLock<Option<SetupProbe>> = std::sync::OnceLock::new();
+        PROBE
+            .get_or_init(|| {
+                SetupProbe::start(|| ProductSetup::at(Path::new(PRODUCT_SETUP_DONE))).ok()
+            })
+            .as_ref()
+            .map_or_else(
+                || Self {
+                    product: ProductSetup::Unavailable,
+                    ..Self::default()
+                },
+                SetupProbe::request,
+            )
+    }
+
+    fn poll(&mut self) {
+        let Some(result) = self.result.as_ref() else {
+            return;
+        };
+        match result.try_recv() {
+            Ok(product) => self.product = product,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.product = ProductSetup::Unavailable;
+            }
+        }
+        self.result = None;
+    }
+
+    fn allowed(&self) -> bool {
+        self.explicitly_started || self.product == ProductSetup::Absent
+    }
+}
+
 pub struct Onboarding {
     file: PathBuf,
     definition: Arc<skill::Definition>,
@@ -1238,6 +1369,9 @@ pub struct Onboarding {
     committed: Progress,
     storage: storage::Client,
     initialized: bool,
+    /// Product setup completion is checked off the interaction loop. A saved
+    /// walk alone never arms a new voice cycle on an already configured lamp.
+    start_gate: WalkStartGate,
     /// The progress was first loaded in this voice cycle ([`Progress::give_unheard_back`]).
     started: bool,
     storage_epoch: u64,
@@ -1810,6 +1944,7 @@ impl Onboarding {
         walk.make_on = std::env::var(crate::made_skill::ENVIRONMENT).as_deref() == Ok("on");
         if walk_v2::on() {
             walk.set_walk_v2();
+            walk.start_gate = WalkStartGate::probe();
         }
         walk.harness_line = std::env::var(harness_line::ENVIRONMENT).as_deref() == Ok("on");
         if walk.harness_line {
@@ -1875,6 +2010,12 @@ impl Onboarding {
         walk_v2::extend(&mut definition);
         self.definition = Arc::new(definition);
         self.walk_v2 = true;
+        // Unit fixtures explicitly model a new lamp. Production replaces this
+        // with the asynchronous product-marker probe before the first poll.
+        #[cfg(test)]
+        {
+            self.start_gate.product = ProductSetup::Absent;
+        }
         self.face_flow.configure_words();
         self.nudge = false;
         // The approved v2 walk teaches one call in at most three attempts.
@@ -1895,6 +2036,7 @@ impl Onboarding {
             committed: Progress::default(),
             storage,
             initialized: false,
+            start_gate: WalkStartGate::default(),
             started: false,
             storage_epoch: 0,
             storage_busy: true,
@@ -2059,6 +2201,9 @@ impl Onboarding {
 
     /// One bounded completion snapshot; all filesystem work belongs to storage.
     pub(crate) fn poll_storage(&mut self, now_us: u64) {
+        if self.walk_v2 {
+            self.start_gate.poll();
+        }
         let snapshot = match self.storage.snapshot() {
             Ok(snapshot) => snapshot,
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => return,
@@ -2184,6 +2329,7 @@ impl Onboarding {
         }
         self.near_stored(snapshot.epoch, snapshot.revision, now_us);
         self.checkpoint_bytes = snapshot.checkpoint;
+        self.prepare_start_control();
         if let Some((revision, lines)) = snapshot.mailbox {
             if self.mailbox_revision != Some((snapshot.epoch, revision)) {
                 self.mailbox_revision = Some((snapshot.epoch, revision));
@@ -3363,11 +3509,34 @@ impl Onboarding {
         &self.committed
     }
 
+    /// Start authority is separate from saved walk progress. Marker I/O never
+    /// runs here; only the startup probe or a current confirmed redo grants it.
+    pub(crate) fn walk_start_allowed(&self) -> bool {
+        !self.walk_v2 || self.start_gate.allowed()
+    }
+
+    fn prepare_start_control(&mut self) {
+        if self.walk_start_allowed() || !self.initialized || self.start_gate.control_fenced {
+            return;
+        }
+        self.start_gate.control_fenced = true;
+        // A prior process's yes cannot start this process. Commit a fresh
+        // generation before publishing a quiet explicit-start control binding.
+        self.fence_walk_evidence();
+        if !self.storage_failed {
+            self.desired
+                .walk_id
+                .get_or_insert_with(|| (self.unix_clock)().max(1));
+            self.save();
+        }
+    }
+
     /// Whether the lamp is in the middle of leading a step.
     pub fn leading(&self) -> bool {
-        self.owed.is_some()
-            || self.closing.is_some()
-            || self.led.as_ref().is_some_and(|led| led.asked_us.is_some())
+        self.walk_start_allowed()
+            && (self.owed.is_some()
+                || self.closing.is_some()
+                || self.led.as_ref().is_some_and(|led| led.asked_us.is_some()))
     }
 
     /// Whether the walk is under way (#3747, the lead on #1711: no sleep
@@ -3380,7 +3549,7 @@ impl Onboarding {
     /// progress is read, for the caller to keep what it last knew. Not a
     /// walk whose storage failed: it leads nothing.
     pub fn under_way(&self) -> Option<bool> {
-        if self.storage_failed {
+        if self.storage_failed || !self.walk_start_allowed() {
             return Some(false);
         }
         self.initialized.then(|| {
@@ -3397,16 +3566,19 @@ impl Onboarding {
     /// coordinator tells the body it listens, so its gaze turns the head to
     /// the face in small corrections) before it asks to be moved.
     pub fn looking(&self) -> bool {
-        self.led
-            .as_ref()
-            .is_some_and(|led| led.step == Step::WhereYouSit && led.asked_us.is_some())
+        self.walk_start_allowed()
+            && self
+                .led
+                .as_ref()
+                .is_some_and(|led| led.step == Step::WhereYouSit && led.asked_us.is_some())
     }
 
     /// Inhibit ordinary ring output before announcing the required-face
     /// phase, and keep it inhibited through faults, pauses and retries.
     pub(crate) fn face_light_hold(&self) -> bool {
         self.walk_v2
-            && ((self.desired.walk_v2_name_decided
+            && ((self.walk_start_allowed()
+                && self.desired.walk_v2_name_decided
                 && !self.committed.steps.contains_key(Step::WhoYouAre.name()))
                 || self.face_flow.needs_light_hold())
     }
@@ -3415,8 +3587,10 @@ impl Onboarding {
     /// from its first wait the lamp rises and looks, as for a call, so a
     /// lamp folded after a reset sees the person who set it up.
     pub fn rising(&self, now_us: u64) -> bool {
-        self.waiting_since_us
-            .is_some_and(|since| now_us.saturating_sub(since) < RISE_US)
+        self.walk_start_allowed()
+            && self
+                .waiting_since_us
+                .is_some_and(|since| now_us.saturating_sub(since) < RISE_US)
             && self.led.as_ref().is_some_and(|led| {
                 led.step == Step::WhereYouSit && led.asked_us.is_none() && !self.desired.opened
             })
@@ -3972,6 +4146,15 @@ impl Onboarding {
         still: bool,
     ) -> Option<String> {
         if self.walk_v2 {
+            if !self.walk_start_allowed() {
+                // Keep the bounded storage mailbox available for a direct
+                // confirmed setup request, without invitations or face work.
+                self.poll_storage(now_us);
+                self.publish_state(false);
+                if !self.walk_start_allowed() {
+                    return None;
+                }
+            }
             // A step just asked again says no failed or later line.
             if self.reasked.take().is_some() {
                 self.owed = None;
@@ -4036,6 +4219,24 @@ impl Onboarding {
     /// second route's worker as they change: the step led, else the next
     /// one, while the walk is under way; none once it is over.
     fn publish_state(&mut self, paused: bool) {
+        if self.walk_v2 && !self.walk_start_allowed() {
+            self.state_key = None;
+            let ready = self.initialized
+                && !self.storage_failed
+                && self.start_gate.control_fenced
+                && self.committed.walk_id.is_some_and(|id| id != 0)
+                && self.desired.walk_id == self.committed.walk_id
+                && self.committed.walk_v2_evidence_generation != 0
+                && self.desired.walk_v2_evidence_generation
+                    == self.committed.walk_v2_evidence_generation;
+            walk_v2::set_state(ready.then(|| walk_v2::StateLines {
+                explicit_start_required: true,
+                walk_id: self.committed.walk_id,
+                evidence_generation: self.committed.walk_v2_evidence_generation,
+                ..walk_v2::state_lines(Step::WhereYouSit, 2, 7, self.language)
+            }));
+            return;
+        }
         if self.walk_v2 && paused && self.state_key.is_some_and(|(_, _, _, waits, _)| waits) {
             self.fence_walk_evidence();
         }
@@ -4122,6 +4323,9 @@ impl Onboarding {
     ) -> Option<String> {
         self.opener_said = false;
         self.poll_storage(now_us);
+        if !self.walk_start_allowed() {
+            return None;
+        }
         self.look_for_receipt_eyes();
         // Read every tick, so what came before the ask is never taken. One
         // felt after "touch" was asked is kept with the step until it is
@@ -5816,6 +6020,8 @@ impl Onboarding {
                     self.desired.walk_v2_face_receipt = None;
                     self.desired.walk_v2_face_target = None;
                     self.desired.walk_v2_name_decided = false;
+                    self.desired.walk_v2_face_fault_lines = 0;
+                    self.desired.walk_v2_face_fault_paused = false;
                     self.required_face_complete = false;
                 }
                 self.face_saved_unasked = false;
@@ -5849,6 +6055,13 @@ impl Onboarding {
                 == self.committed.walk_v2_evidence_generation
             && told.get("evidence_generation").and_then(Value::as_u64)
                 == Some(self.desired.walk_v2_evidence_generation)
+    }
+
+    fn current_walk_skill_evidence(&self, told: &Value) -> bool {
+        self.walk_start_allowed()
+            && self.current_walk_control(told)
+            && self.desired.walk_v2_face_target == self.committed.walk_v2_face_target
+            && walk_v2::same_face_target(told, self.committed.walk_v2_face_target)
     }
 
     /// Consume only current, durably bound walk controls and task outcomes.
@@ -5915,7 +6128,11 @@ impl Onboarding {
                         self.state_key = None;
                         self.save();
                     }
-                    "resume" if self.voice_paused && self.committed.walk_v2_paused => {
+                    "resume"
+                        if self.walk_start_allowed()
+                            && self.voice_paused
+                            && self.committed.walk_v2_paused =>
+                    {
                         eprintln!("lamp-voice: onboarding: carried on by voice");
                         self.voice_paused = false;
                         self.desired.walk_v2_paused = false;
@@ -6063,6 +6280,10 @@ impl Onboarding {
                 let previous = self.desired.clone();
                 self.desired = self.desired.redone();
                 if self.walk_v2 {
+                    self.start_gate.explicitly_started = true;
+                    self.start_gate.result = None;
+                    self.desired.walk_v2_face_fault_lines = 0;
+                    self.desired.walk_v2_face_fault_paused = false;
                     // This walk has no privacy lesson; redo does not revoke
                     // unrelated existing permissions or acoustic calibration.
                     self.desired.yes_redone_at_unix_s = previous.yes_redone_at_unix_s;
@@ -6164,14 +6385,7 @@ impl Onboarding {
                     (step, by),
                     (Step::TrySkill, Some("light_colour")) | (Step::MakeSkill, Some("make_skill"))
                 );
-                if from_attempt
-                    && !self.voice_paused
-                    && self.committed.walk_id.is_some()
-                    && told.get("walk_id").and_then(Value::as_u64) == self.committed.walk_id
-                    && self.desired.walk_v2_evidence_generation != 0
-                    && told.get("evidence_generation").and_then(Value::as_u64)
-                        == Some(self.desired.walk_v2_evidence_generation)
-                {
+                if from_attempt && !self.voice_paused && self.current_walk_skill_evidence(&told) {
                     let Some(key) = told
                         .get("attempt_key")
                         .and_then(Value::as_str)
@@ -6208,14 +6422,7 @@ impl Onboarding {
             if led && outcome == Outcome::Done && walk_v2::STEPS.contains(&step) {
                 // A delayed worker result cannot finish a later retry, redo or
                 // resumed walk, even when the same public step is led again.
-                if self.walk_v2
-                    && (self.voice_paused
-                        || self.committed.walk_id.is_none()
-                        || told.get("walk_id").and_then(Value::as_u64) != self.committed.walk_id
-                        || self.desired.walk_v2_evidence_generation == 0
-                        || told.get("evidence_generation").and_then(Value::as_u64)
-                            != Some(self.desired.walk_v2_evidence_generation))
-                {
+                if self.walk_v2 && (self.voice_paused || !self.current_walk_skill_evidence(&told)) {
                     continue;
                 }
                 let by = told.get("by").and_then(Value::as_str);
@@ -15513,6 +15720,7 @@ mod tests {
         room.walk.desired.walk_id = Some(1);
         room.walk.desired.walk_v2_name_decided = true;
         room.walk.desired.walk_v2_face_receipt = Some(BootId::new([77; 16]).unwrap());
+        room.walk.desired.walk_v2_face_target = Some([7; 32]);
         let now = unix_ms() / 1_000;
         for step in [Step::WhereYouSit, Step::WhoYouAre] {
             room.walk.desired.steps.insert(
@@ -15535,6 +15743,7 @@ mod tests {
     fn walked_to_try(room: &mut Room, outcome: Outcome) {
         room.walk.desired.walk_v2_name_decided = true;
         room.walk.desired.walk_v2_face_receipt = Some(BootId::new([77; 16]).unwrap());
+        room.walk.desired.walk_v2_face_target = Some([7; 32]);
         let now = unix_ms() / 1_000;
         for step in [
             Step::WhereYouSit,
@@ -15680,6 +15889,7 @@ mod tests {
         room.wait(4 * S, Some(NEAR_MIDDLE));
         let mut row = json!({"step":"try_skill","outcome":"failed","by":"light_colour",
             "walk_id":room.walk.committed.walk_id,"evidence_generation":0,
+            "face_target":room.walk.committed.walk_v2_face_target,
             "attempt_key":"a".repeat(64)});
         room.walk.apply_mailbox(&row.to_string(), room.at);
         assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
@@ -15706,12 +15916,61 @@ mod tests {
     }
 
     #[test]
+    fn v2_skill_mailbox_requires_the_durable_enrolled_target_for_success_and_failure() {
+        for outcome in ["done", "failed"] {
+            let mut room = walk_v2_room(&format!("v2-skill-person-{outcome}"));
+            walked_to_try(&mut room, Outcome::Done);
+            room.wait(4 * S, Some(NEAR_MIDDLE));
+            let row = json!({"step":"try_skill","outcome":outcome,"by":"light_colour",
+                "walk_id":room.walk.committed.walk_id,
+                "evidence_generation":room.walk.committed.walk_v2_evidence_generation,
+                "face_target":room.walk.committed.walk_v2_face_target,
+                "attempt_key":"a".repeat(64)});
+            for target in [Value::Null, json!(vec![8u8; 32]), json!(vec![7u8; 31])] {
+                let mut forged = row.clone();
+                forged["face_target"] = target;
+                room.walk.apply_mailbox(&forged.to_string(), room.at);
+                assert_eq!(room.outcome(Step::TrySkill), None);
+                assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+            }
+            room.walk.desired.walk_v2_face_target = Some([8; 32]);
+            room.walk.apply_mailbox(&row.to_string(), room.at);
+            assert_eq!(room.outcome(Step::TrySkill), None);
+            assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+            room.walk.desired.walk_v2_face_target = Some([7; 32]);
+            room.walk.committed.walk_v2_face_target = None;
+            room.walk.apply_mailbox(&row.to_string(), room.at);
+            assert_eq!(room.outcome(Step::TrySkill), None);
+            assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+            room.walk.committed.walk_v2_face_target = Some([7; 32]);
+            let generation = room.walk.desired.walk_v2_evidence_generation;
+            room.walk.desired.walk_v2_evidence_generation += 1;
+            let mut not_durable = row.clone();
+            not_durable["evidence_generation"] =
+                json!(room.walk.desired.walk_v2_evidence_generation);
+            room.walk.apply_mailbox(&not_durable.to_string(), room.at);
+            assert_eq!(room.outcome(Step::TrySkill), None);
+            assert_eq!(room.walk.desired.walk_v2_failures[4], 0);
+            room.walk.desired.walk_v2_evidence_generation = generation;
+            room.walk.apply_mailbox(&row.to_string(), room.at);
+            room.walk.drain_storage_for_test(room.at);
+            if outcome == "done" {
+                assert_eq!(room.outcome(Step::TrySkill), Some(Outcome::Done));
+            } else {
+                assert_eq!(room.walk.desired.walk_v2_failures[4], 1);
+                assert_eq!(room.outcome(Step::TrySkill), None);
+            }
+        }
+    }
+
+    #[test]
     fn v2_delayed_skill_success_cannot_cross_pause_or_redo_generation() {
         let mut room = walk_v2_room("v2-stale-skill");
         walked_to_try(&mut room, Outcome::Done);
         room.wait(4 * S, Some(NEAR_MIDDLE));
         let row = json!({"step":"try_skill","outcome":"done","by":"light_colour",
             "walk_id":room.walk.committed.walk_id,
+            "face_target":room.walk.committed.walk_v2_face_target,
             "evidence_generation":room.walk.desired.walk_v2_evidence_generation});
         room.walk
             .apply_mailbox(&v2_control(&room, "pause"), room.at);
@@ -16177,6 +16436,7 @@ mod tests {
     /// the heartbeat as before.
     #[test]
     fn with_the_walk_v2_off_the_walk_is_as_before() {
+        walk_v2::set_on_for_test(false);
         let mut room = Room::new("v2-off");
         room.walk.definition =
             Arc::new(skill::parse(include_str!("../../../skills/onboarding/skill.toml")).unwrap());
@@ -16185,6 +16445,18 @@ mod tests {
         assert!(!room.walk.definition.order.contains(&Step::TrySkill));
         assert_eq!(walk_v2::state(), None);
         assert!(room.walk.pending().walk_steps.is_empty());
+        for step in [Step::TrySkill, Step::MakeSkill] {
+            assert_eq!(Step::named(step.name()), None);
+            assert_eq!(Step::spoken(step.name()), None);
+            assert!(!step.available());
+            let report = ToolCall {
+                id: "generated-off-report".into(),
+                name: STEP.into(),
+                args: json!({"step":step.name(),"outcome":"skipped"}),
+            };
+            let (answer, _) = run_in(&room.walk.file, &report, None);
+            assert!(answer.get("error").is_some(), "{answer}");
+        }
     }
 }
 
