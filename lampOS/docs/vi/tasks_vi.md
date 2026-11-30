@@ -2487,7 +2487,11 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   /usr/local/lib/lampos/skill-start did not succeed in 60000 ms (the
   first: …, the second: …); the next look tries again") và không giữ gì;
   lần xem gateway tiếp theo (của một lần giao việc bị giữ, hay lần chờ
-  của bất kỳ lần chạy nào) bắt đầu lại nó. Với
+  của bất kỳ lần chạy nào) bắt đầu lại nó, nhưng không trong vòng 30 s
+  sau lần thất bại trên cùng lần khởi động gateway
+  (`gateway::ADD_RETRY_AFTER`), nên các lần giao việc bị giữ được xem mỗi
+  giây không chạy lệnh thêm nối tiếp nhau; gateway khởi động lại được thêm
+  ngay, và một lần thành công xoá khoảng cách này. Với
   `tools.exec.mode: "ask"` mặc định của OpenClaw (quyền công cụ của V1
   tắt), nếu không có mục này thì exec của một lượt không giao diện bị từ
   chối. Khi quyền công cụ của V1 bật (#7245, `security: "full"`, `ask:

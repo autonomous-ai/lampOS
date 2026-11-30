@@ -5735,7 +5735,10 @@ file:
   /usr/local/lib/lampos/skill-start did not succeed in 60000 ms (the
   first: …, the second: …); the next look tries again") and holds
   nothing; the next look at the gateway (a held launch's, or any run's
-  wait) begins it again. With
+  wait) begins it again, but not within 30 s of the failure for the same
+  gateway start (`gateway::ADD_RETRY_AFTER`), so held launches looked at
+  every second never run add after add; a restarted gateway is added at
+  once, and a success clears the spacing. With
   OpenClaw's stock `tools.exec.mode: "ask"` (V1's tools off), a headless
   turn's exec is denied without this entry. With V1's tools on (#7245,
   `security: "full"`, `ask: "off"`), the exec is allowed anyway; the entry
