@@ -17315,6 +17315,15 @@ pub(crate) mod tests {
         );
     }
 
+    /// The #8697 rig's state: the lamp's engines, the `office` computer,
+    /// whether the lamp is signed out of Harness, and the remote default.
+    type RemoteRig<'a> = (
+        &'a [&'a str],
+        Option<Computer>,
+        bool,
+        Option<(&'a str, &'a str)>,
+    );
+
     /// #8697 rig: `args` for [`START`] (or `name`) run with the lamp's
     /// `engines`, the `office` computer as given (none: no computer), the
     /// lamp signed out of Harness or not, and the remote default `remote`,
@@ -17322,12 +17331,7 @@ pub(crate) mod tests {
     fn with_remote_default(
         at: &Place,
         name: &str,
-        (engines, office, signed_out, remote): (
-            &[&str],
-            Option<Computer>,
-            bool,
-            Option<(&str, &str)>,
-        ),
+        (engines, office, signed_out, remote): RemoteRig<'_>,
         args: Value,
         request: u64,
         asker: &Asker,
@@ -17574,8 +17578,7 @@ pub(crate) mod tests {
             online: Some(false),
             ..office_with(&["hermes"])
         };
-        let mut request = 80;
-        for (office, signed_out, reason, why) in [
+        for (request, (office, signed_out, reason, why)) in (80..).zip([
             (
                 Some(asleep),
                 false,
@@ -17600,7 +17603,7 @@ pub(crate) mod tests {
                 AGENT_GONE,
                 "it isn't on that computer now",
             ),
-        ] {
+        ]) {
             let told = with_remote_default(
                 &at,
                 START,
@@ -17614,7 +17617,6 @@ pub(crate) mod tests {
                 request,
                 &OWNER,
             );
-            request += 1;
             assert_eq!(
                 told,
                 json!({
