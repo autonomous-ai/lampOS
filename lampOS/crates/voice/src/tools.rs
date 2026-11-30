@@ -8645,6 +8645,154 @@ mod tests {
         }
     }
 
+    /// A memory socket at `socket` answering every ask "removed 1": the asks
+    /// it is sent, once `done` is set and the thread joined.
+    fn held_forget_memory(
+        socket: &std::path::Path,
+        done: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> std::thread::JoinHandle<Vec<Value>> {
+        let _ = std::fs::remove_file(socket);
+        let listener = UnixListener::bind(socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        std::thread::spawn(move || {
+            let mut asked = vec![];
+            while !done.load(std::sync::atomic::Ordering::Acquire) {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    std::thread::sleep(Duration::from_millis(2));
+                    continue;
+                };
+                stream.set_nonblocking(false).unwrap();
+                let mut line = String::new();
+                if BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .is_ok()
+                {
+                    asked.extend(serde_json::from_str::<Value>(&line).ok());
+                }
+                let _ = stream.write_all(b"{\"ok\":true,\"removed\":1}\n");
+            }
+            asked
+        })
+    }
+
+    /// The memory socket of [`held_forget_on_yes`]'s `request`.
+    fn held_forget_socket(request: u64) -> std::path::PathBuf {
+        std::path::PathBuf::from(format!("/tmp/hfy-{request}-{}.sock", std::process::id()))
+    }
+
+    /// `forget` with `args` run on heard line `request` ("Yes.") by Nell's
+    /// lease, her face alone in view, `LAMP_ONE_FACE_FORGETS_ON_YES` on and
+    /// the held run's mark `held` (`ScopeLease::mark_held_yes`): what the
+    /// model is told, and what the memory was asked.
+    fn held_forget_on_yes(request: u64, held: Option<Value>, args: Value) -> (Value, Vec<Value>) {
+        let _thread = crate::provider_worker::tests::one_thread();
+        crate::second_provider::set_one_face_forgets_on_yes_for_test(Some(true));
+        crate::thread::THREAD
+            .lock()
+            .unwrap()
+            .line_of(request, "Yes.");
+        // A short path: a Unix socket's has at most 104 bytes on macOS.
+        let socket = held_forget_socket(request);
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let served = held_forget_memory(&socket, done.clone());
+        let owner = crate::memory_scope::RequestScope::new(
+            crate::memory_scope::RequestKey {
+                worker: lamp_turn_owner::BootId::new([0x8d; 16]).unwrap(),
+                session: 1,
+                request,
+            },
+            crate::memory_scope::ScopeSnapshot::of("Nell"),
+        );
+        let lease = owner.lease();
+        assert!(lease.read_by_one_face());
+        if let Some(held) = held {
+            lease.mark_held_yes(
+                &crate::second_provider::one_face_forget_yes_for_test(),
+                crate::remember::FORGET,
+                &held,
+            );
+        }
+        let settings = Settings {
+            memory: Some(socket.clone()),
+            ..Default::default()
+        };
+        let call = ToolCall {
+            id: "y8654".into(),
+            name: crate::remember::FORGET.into(),
+            args,
+        };
+        let told = answer_scoped(&settings, &call, request, true, &lease);
+        done.store(true, std::sync::atomic::Ordering::Release);
+        let asked = served.join().unwrap();
+        crate::second_provider::set_one_face_forgets_on_yes_for_test(None);
+        let _ = std::fs::remove_file(&socket);
+        (told, asked)
+    }
+
+    /// Thirteen's HOLD on #8654 (00:3x, 1 Dec; lamp-06c1, 30 Nov: "forget
+    /// that I go to the gym" ran bare): a forget held as called by what it
+    /// names (`{"about": …}`) runs on their heard "Yes." exactly as held,
+    /// never read again from the yes's own words, so its `about` is kept
+    /// and the memory is asked to forget that thing, not which.
+    /// On the Days memory with `LAMP_MEMORY_FORGET_ABOUT`, as in the product,
+    /// in a child process of its own (the Days client is once per process).
+    #[test]
+    fn a_held_named_forget_run_on_a_heard_yes_keeps_its_about() {
+        const CHILD: &str = "LAMP_TEST_8654_HELD_NAMED_FORGET";
+        const NAME: &str = "tools::tests::a_held_named_forget_run_on_a_heard_yes_keeps_its_about";
+        if std::env::var(CHILD).is_err() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let said = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.status.success(), "{said}");
+            assert!(said.contains("1 passed"), "the child ran it: {said}");
+            return;
+        }
+        let request = 8_654_401;
+        crate::remember::switch_forget_about(true);
+        assert!(crate::remember::days_for_test(&held_forget_socket(request)));
+        let args = json!({"about": "locker code"});
+        let (told, asked) = held_forget_on_yes(request, Some(args.clone()), args);
+        let said = format!("{told} {asked:?}");
+        assert!(
+            !said.contains(crate::remember::HEARD_BARE),
+            "never read as bare from the yes: {said}"
+        );
+        assert!(
+            !said.contains(crate::remember::ABOUT_DROPPED),
+            "its about never dropped: {said}"
+        );
+        assert!(
+            asked
+                .iter()
+                .any(|ask| ask.to_string().contains("locker code")),
+            "the memory is asked to forget the locker code: {said}"
+        );
+        assert_ne!(told["forgotten"], json!(false), "forgotten: {said}");
+    }
+
+    /// Thirteen's surviving mutant on #8654: the held run's mark is a
+    /// forget's exact arguments. A forget held with one `about`, then a
+    /// forget called on the yes with another, runs nothing and asks no
+    /// memory.
+    #[test]
+    fn a_forget_held_with_other_arguments_runs_nothing_on_the_yes() {
+        let (told, asked) = held_forget_on_yes(
+            8_654_402,
+            Some(json!({"about": "locker code"})),
+            json!({"about": "bike lock"}),
+        );
+        assert_eq!(told["forgotten"], json!(false), "refused: {told}");
+        assert!(asked.is_empty(), "asked of no memory: {asked:?}");
+    }
+
     #[test]
     fn an_agreed_one_face_forget_runs_in_their_scope_or_not_at_all() {
         let nell = crate::remember::person_id("Nell");
