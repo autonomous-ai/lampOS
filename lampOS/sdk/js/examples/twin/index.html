@@ -360,6 +360,36 @@ document.addEventListener('keydown', (event) => { if (event.key === 'Escape') pr
 document.getElementById('givebtn').addEventListener('click', () => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'give_back' })); stopSaid('Letting go…', false, false); });
 document.getElementById('resumebtn').addEventListener('click', () => { stopped = false; document.getElementById('stopsaid').classList.remove('on'); if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resume' })); });
 window.twinSend = send;
+window.twinSendBinary = (bytes) => { if (ws?.readyState === WebSocket.OPEN) ws.send(bytes); };
+// The browser as the lamp's microphone and speaker (audio.js), when the twin was started with --page-audio: a plain button
+// (the scene's own microphone hotspot can replace it; it calls `twinAudio.start()` / `mute()` / `unmute()` the same way).
+const askAudio = () => window.twinSend?.({ type: 'page_audio', ask: true });
+window.addEventListener('twin-open', askAudio);
+askAudio();
+window.addEventListener('twin-message', async (event) => {
+  if (event.detail?.type !== 'page_audio' || event.detail.available !== true || window.twinAudioAsked) return;
+  window.twinAudioAsked = true; // set before the import: the twin says it twice (on connect, and to our ask)
+  const audio = (await import(withToken('/audio.js'))).install(window);
+  const button = document.createElement('button');
+  button.id = 'audiobtn';
+  button.type = 'button';
+  button.style.cssText = 'position:absolute;right:12px;top:12px;z-index:5;font:600 14px system-ui;padding:8px 12px;border-radius:8px;border:1px solid #888;background:#222;color:#eee;cursor:pointer';
+  const show = (text) => { button.textContent = text; };
+  show('Microphone off: press to let the lamp hear you');
+  button.addEventListener('click', () => (audio.state() === 'off' || audio.state() === 'denied' ? audio.start() : audio.state() === 'muted' ? audio.unmute() : audio.mute()));
+  // One label from the microphone's mode (state()) and whether the voice plays (speaking()): the voice never hides a mute.
+  let denied = '';
+  const label = () => {
+    const mode = audio.state();
+    if (mode === 'denied') return denied || 'The lamp cannot hear you';
+    if (mode === 'muted') return 'Muted: the lamp cannot hear you (press to unmute)';
+    if (mode === 'listening') return audio.speaking() ? 'The lamp is speaking (press to mute)' : 'The lamp is listening (press to mute)';
+    return audio.speaking() ? 'The lamp is speaking' : 'Microphone off: press to let the lamp hear you';
+  };
+  for (const name of ['listening', 'muted', 'speaking', 'off', 'idle']) audio.events.addEventListener(name, () => show(label()));
+  audio.events.addEventListener('denied', (e) => { denied = e.detail?.why ?? ''; show(label()); });
+  document.getElementById('view').append(button);
+});
 // The try-it panel, when the server has one (--stim-dir): its buttons, its log. A first import can still be lost (a browser aborts
 // a request now and then, and then remembers that URL as failed), so it is tried again under another URL (a counter in the
 // query), a few times; and if it never comes, the page says so plainly. (The twin's idle-connection limit was the cause seen:
@@ -453,9 +483,12 @@ function showReach(name) {
 }
 function connect() {
   ws = new WebSocket(`ws://${location.host}${withToken('/live')}`);
+  ws.binaryType = 'arraybuffer';
   ws.onopen = () => { log('connected'); window.dispatchEvent(new CustomEvent('twin-open')); };
-  ws.onclose = () => { log('disconnected; retrying'); setTimeout(connect, 1000); };
+  ws.onclose = () => { log('disconnected; retrying'); window.dispatchEvent(new CustomEvent('twin-close')); setTimeout(connect, 1000); };
   ws.onmessage = (message) => {
+    // Binary: the lamp's voice for the page's speaker (audio.js).
+    if (typeof message.data !== 'string') return window.dispatchEvent(new CustomEvent('twin-binary', { detail: message.data }));
     const data = JSON.parse(message.data);
     if (data.type === 'holding') {
       // The server holds the body lease this long after the last drag, then gives it back and the arm eases to the stand: said, so it is no surprise.
@@ -482,7 +515,7 @@ function connect() {
       }
       return log(data.text);
     }
-    if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'hear') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
+    if (data.type === 'result' || data.type === 'event' || data.type === 'picture' || data.type === 'audio' || data.type === 'page_audio' || data.type === 'hear') return window.dispatchEvent(new CustomEvent('twin-message', { detail: data }));
     // The lamp's reach (from `get body`), said again when it changes; and its word on the last move of a joint (its `done`), for 3 s.
     if (data.type === 'limits') {
       for (const name of Object.keys(limits)) delete limits[name];
