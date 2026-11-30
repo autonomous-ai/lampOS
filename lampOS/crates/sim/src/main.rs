@@ -343,6 +343,53 @@ fn private_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// What it takes to prepare the real voice again: its keys and settings. The voice is started up to three times when it ends right after
+/// its start (real_voice.rs `Voice`), and each start writes the key's copy again (the voice's watcher removes it when the voice ends).
+struct VoicePlan {
+    keys: lamp_sim::keys::Keys,
+    second: bool,
+    model: String,
+    speaker: String,
+    home: lamp_sim::real_voice::KeyHome,
+    dir: PathBuf,
+    bin: PathBuf,
+    bus_root: PathBuf,
+}
+
+impl VoicePlan {
+    fn prepare(&self) -> std::io::Result<lamp_sim::real_voice::Launch> {
+        let unix_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        let setup = lamp_sim::real_voice::Setup {
+            dir: &self.dir,
+            bin: &self.bin,
+            bus_root: &self.bus_root,
+            model: &self.model,
+            speaker: &self.speaker,
+            unix_ms,
+            home: &self.home,
+        };
+        if self.second {
+            match lamp_sim::real_voice::second_route(&self.keys).map_err(std::io::Error::other)? {
+                lamp_sim::real_voice::SecondRoute::Own(own) => {
+                    lamp_sim::real_voice::prepare_second(&setup, &own)
+                }
+                lamp_sim::real_voice::SecondRoute::Relay(relay) => {
+                    lamp_sim::real_voice::prepare_second_relay(&setup, &relay)
+                }
+            }
+        } else {
+            let key = self
+                .keys
+                .gemini
+                .as_ref()
+                .ok_or_else(|| std::io::Error::other("no Gemini key"))?;
+            lamp_sim::real_voice::prepare(&setup, key)
+        }
+    }
+}
+
 fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     private_dir(dir)?;
     // One absolute folder for the whole lamp: the real voice's files and bus root must be absolute paths.
@@ -384,21 +431,21 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--page-audio`: the page is the lamp's microphone and speaker (page_audio.rs), for a laptop or a container with
     // no host microphone; one microphone only.
     let page_audio = args.iter().any(|a| a == "--page-audio");
-    let real_voice = if lamp_sim::real_voice::wanted(args) {
+    let (real_voice, voice_plan) = if lamp_sim::real_voice::wanted(args) {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
         let environment = |name: &str| std::env::var_os(name);
         let file = lamp_sim::keys::path_from(&environment);
         let keys =
             lamp_sim::keys::load(&environment, file.as_deref()).map_err(std::io::Error::other)?;
-        // The Live route needs the Gemini key; the second route (`--real-voice=second`) needs the three own keys.
+        // The Live route needs the Gemini key; the second route (`--real-voice=second`) needs the relay key or the three own keys.
         let second = lamp_sim::real_voice::second_wanted(args);
-        let second_keys = if second {
-            Some(lamp_sim::real_voice::second_route(&keys))
+        let second_check = if second {
+            Some(lamp_sim::real_voice::second_route(&keys).map(|_| ()))
         } else {
             None
         };
-        let ready = match &second_keys {
-            Some(Ok(_)) => true,
+        let ready = match &second_check {
+            Some(Ok(())) => true,
             Some(Err(line)) => {
                 eprintln!("lamp-sim: {line}; using the stand-in voice");
                 false
@@ -416,45 +463,34 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 std::env::var(lamp_sim::real_voice::SPEAKER_ENVIRONMENT)
                     .unwrap_or_else(|_| "default".to_owned())
             };
-            let unix_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |since| since.as_millis());
             // The keys' one folder: in memory-backed storage when there is any, and said when not.
             let home =
                 lamp_sim::real_voice::key_home(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
             if !home.in_memory {
                 eprintln!("lamp-sim: {}", lamp_sim::real_voice::on_disk_line(&home));
             }
-            let setup = lamp_sim::real_voice::Setup {
-                dir,
-                bin: &bin,
-                bus_root: &bus_root,
-                model: &model,
-                speaker: &speaker,
-                unix_ms,
-                home: &home,
+            let plan = VoicePlan {
+                keys,
+                second,
+                model,
+                speaker,
+                home,
+                dir: dir.to_owned(),
+                bin: bin.clone(),
+                bus_root: bus_root.clone(),
             };
-            Some(match (&second_keys, &keys.gemini) {
-                (Some(Ok(lamp_sim::real_voice::SecondRoute::Own(own))), _) => {
-                    lamp_sim::real_voice::prepare_second(&setup, own)?
-                }
-                (Some(Ok(lamp_sim::real_voice::SecondRoute::Relay(relay))), _) => {
-                    lamp_sim::real_voice::prepare_second_relay(&setup, relay)?
-                }
-                (_, Some(key)) => lamp_sim::real_voice::prepare(&setup, key)?,
-                _ => unreachable!("ready means a key set for the route"),
-            })
+            (Some(plan.prepare()?), Some(plan))
         } else {
-            if second_keys.is_none() {
+            if second_check.is_none() {
                 eprintln!(
                     "lamp-sim: {}",
                     lamp_sim::real_voice::no_key_line(file.as_deref())
                 );
             }
-            None
+            (None, None)
         }
     } else {
-        None
+        (None, None)
     };
     // The key's copy goes on every way out of this function (an error below, a signal's end, the normal end).
     let _key_guard = real_voice
@@ -693,18 +729,28 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     );
     // The real voice, last (it asks the bus and the door's parts): under the same watcher, with the environment
     // real_voice.rs names and none of the switches a desktop must not pass. If it ends, one line and the lamp stays up.
-    let mut voice: Option<Child> = match &real_voice {
-        Some(launch) => {
-            let given = lamp_sim::real_voice::environment(launch, std::env::vars_os());
-            let child =
-                lamp_sim::real_voice::watched_command(launch, std::process::id(), given).spawn()?;
-            eprintln!(
-                "lamp-sim: real voice started (the Live route, not a customer lamp's; session {})",
-                launch.session.display()
-            );
-            Some(child)
+    let mut voice: Option<lamp_sim::real_voice::Voice<'_>> = match (&real_voice, &voice_plan) {
+        (Some(first), Some(plan)) => {
+            let mut first_launch = Some(first.clone());
+            let owner = std::process::id();
+            let started = lamp_sim::real_voice::Voice::start(move || {
+                // The first start uses what is prepared above; a later one prepares again (new key copy, new session).
+                let launch = match first_launch.take() {
+                    Some(prepared) => prepared,
+                    None => plan.prepare()?,
+                };
+                let given = lamp_sim::real_voice::environment(&launch, std::env::vars_os());
+                let mut command = lamp_sim::real_voice::watched_command(&launch, owner, given);
+                command.stderr(std::process::Stdio::piped());
+                eprintln!(
+                    "lamp-sim: real voice started (the Live route, not a customer lamp's; session {})",
+                    launch.session.display()
+                );
+                command.spawn()
+            })?;
+            Some(started)
         }
-        None => None,
+        _ => None,
     };
     // The body is restarted when it ends (a busy laptop can make it miss a
     // servo reply and the real body then stops, as it should), with its why
@@ -751,17 +797,19 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             eprintln!("lamp-sim: lamp-control ended");
             ended = true;
         }
-        if let Some(child) = voice.as_mut()
-            && let Ok(Some(status)) = child.try_wait()
-        {
-            eprintln!(
-                "lamp-sim: the real voice ended ({status}); the lamp stays up, its say and volume stand-ins still serve"
-            );
-            // Its watcher has removed the key's copy; this makes sure.
-            if let Some(launch) = &real_voice {
-                lamp_sim::real_voice::remove_key_home(&launch.key_home);
+        if let Some(running) = voice.as_mut() {
+            match running.poll() {
+                lamp_sim::real_voice::Poll::Running => {}
+                lamp_sim::real_voice::Poll::Again(line) => eprintln!("lamp-sim: {line}"),
+                lamp_sim::real_voice::Poll::Gone(line) => {
+                    eprintln!("lamp-sim: {line}");
+                    // Its watcher has removed the key's copy; this makes sure.
+                    if let Some(launch) = &real_voice {
+                        lamp_sim::real_voice::remove_key_home(&launch.key_home);
+                    }
+                    voice = None;
+                }
             }
-            voice = None;
         }
         if let Some(child) = controls.as_mut()
             && matches!(child.try_wait(), Ok(Some(_)))
@@ -774,7 +822,11 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             // end each group, not only the shell.
             children.push(body);
             children.extend(controls);
-            children.extend(voice);
+            children.extend(
+                voice
+                    .as_mut()
+                    .and_then(lamp_sim::real_voice::Voice::take_child),
+            );
             if let Some(launch) = &real_voice {
                 lamp_sim::real_voice::remove_key_home(&launch.key_home);
             }
