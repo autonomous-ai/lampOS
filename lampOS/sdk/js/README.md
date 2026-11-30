@@ -133,6 +133,17 @@ as an expected difference.
 
 ## The virtual desktop lamp, in one command
 
+```sh
+tools/virtual-lamp.sh            # from lampOS/: builds the lamp's parts once (about 25 minutes), then starts everything
+tools/virtual-lamp.sh --camera --microphone    # the host's camera and microphone too (off unless given)
+```
+
+`tools/virtual-lamp.sh` builds `lamp-sim`, `lamp-body` and `lamp-control` once into `~/.cache/lampos-virtual` (in a checkout of its own, so
+changing your branch meanwhile cannot break the build; unchanged code is never built twice), then runs `examples/twin/try.js` on them: one
+URL, printed once. `LAMPOS_VIRTUAL_BIN=DIR` uses a folder of prebuilt parts and skips the build. The lamp takes a computer's own sound
+(`speaker.stream`, played on this computer) unless you give `--no-speaker`. **Linux only for now**, prebuilt parts included (`lamp-body` runs only there): there is no one-command start on a Mac yet. `--glb PATH` gives the 3D model when the checkout has none (a Git LFS pointer). The two steps below are what it runs.
+
+
 `examples/twin/virtual-lamp.js` starts `lamp-sim` (`crates/sim`) (the real `lamp-control` and
 `lamp-body` on a simulated body, [simulator-lamp.md](../docs/simulator-lamp.md)), pairs this computer
 with it in a keyring of its own, and opens the twin on it: a lamp on your desktop, drawn in 3D, that
