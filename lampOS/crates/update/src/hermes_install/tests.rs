@@ -1764,7 +1764,7 @@ fn another_hermes_is_moved_aside_then_removed_once_the_new_one_runs() {
         fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/config.yaml"))).unwrap(),
         "old: 1\n"
     );
-    assert!(!lamp.at(STAGED).exists() && !lamp.at(ASIDE).exists());
+    assert!(lamp.at(STAGED).is_dir() && !lamp.at(ASIDE).exists());
     assert_eq!(lamp.entry_points(), [WRAPPER], "the old wrapper stays");
     // A leftover aside from an earlier build: removed, then the new one in.
     put_hermes_in(lamp.root(), ASIDE, OTHER);
@@ -1976,11 +1976,45 @@ fn a_swap_cut_off_between_its_renames_is_recovered_at_the_next_try() {
     );
 }
 
+/// A staging stage past its bound (`timeout`, through `fail`) keeps its
+/// folder at the pin for the next try, which repairs it in place instead of
+/// staging some 2.4 GB again; a staged Hermes that fails its verify (its
+/// config not set) is a broken tree, and is removed.
+#[test]
+fn a_timed_out_staging_is_kept_and_a_failed_verify_removed() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    lamp.ask();
+    let runs = Runs {
+        failing: Some("config"),
+        stage: Err("bash: did not end within 3600 s".into()),
+        ..Runs::new(&lamp)
+    };
+    assert_eq!(
+        install(&lamp, &runs, 5).unwrap().error.as_deref(),
+        Some("timeout")
+    );
+    assert!(lamp.at(STAGED).is_dir(), "kept for the next try");
+    // The next try repairs it, and its verify fails: removed.
+    lamp.ask();
+    let runs = Runs {
+        config: Err("hermes: exit status 1".into()),
+        ..Runs::new(&lamp)
+    };
+    assert_eq!(
+        install(&lamp, &runs, 6).unwrap().error.as_deref(),
+        Some("config")
+    );
+    assert!(!lamp.at(STAGED).exists(), "a broken tree removed");
+    assert_eq!(head(lamp.root()).as_deref(), Some(OTHER));
+}
+
 /// A staging failure: the gateway is never stopped (its state not even
 /// read), so it keeps serving from the Hermes in place, which stays with
-/// its entry points; the staging folder is removed.
+/// its entry points; the staging folder, not built yet, is kept for the
+/// next try to repair.
 #[test]
-fn a_staging_failure_stops_nothing_and_removes_the_staging_folder() {
+fn a_staging_failure_stops_nothing_and_keeps_the_staging_folder() {
     let lamp = Lamp::new();
     lamp.hermes_at(OTHER);
     fs::write(lamp.at(&format!("{HERMES_HOME}/config.yaml")), "old: 1\n").unwrap();
@@ -2004,7 +2038,7 @@ fn a_staging_failure_stops_nothing_and_removes_the_staging_folder() {
             .iter()
             .all(|line| line.contains("mount --bind"))
     );
-    assert!(!lamp.at(STAGED).exists(), "the staging folder removed");
+    assert!(lamp.at(STAGED).is_dir(), "the staging folder kept");
     assert_eq!(head(lamp.root()).as_deref(), Some(OTHER));
     assert_eq!(
         fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/config.yaml"))).unwrap(),
