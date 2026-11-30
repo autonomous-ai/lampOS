@@ -24,7 +24,7 @@ The contract file describes records, not upload transport or cloud support.
 | Common field | Meaning |
 |---|---|
 | `id` | Immutable producer measurement ID, safe token ≤160 characters |
-| `metric` | One of the eight IDs in the table below |
+| `metric` | One of the eight outcome IDs below or six diagnostic-only interaction IDs |
 | `lampId` | Existing dashboard inventory ID; null only for `ships` |
 | `sample` | Boolean; synthetic measurements must be true |
 | `channel` | `current` or `candidate`; only current contributes to headlines |
@@ -59,9 +59,11 @@ characters. Hashing a private file does not authorize publishing its contents.
 | `ghosts` | `labelled_empty_room_episodes_v1` | `nightly_export` | `events`, `durationSeconds`, `unknown`; optional `exposureWindows` |
 | `ships` | `stable_promotion` | `promotion_workflow` | `events`, `day`, `timezone`, `workingDay` |
 
-These are the existing metric field shapes. The three diagnostic methods below
+These are the existing outcome field shapes. The three activity/sighting methods below
 use their own closed field sets instead, without ratio fields, `ageBand`, or
-`events`. All common fields remain required.
+`events`. The six interaction methods have separate metric IDs and require only
+`events`, `unknown` and `durationSeconds` beyond the common fields. All common
+fields remain required.
 
 Counts are integers from 0 through 1,000,000,000. Ratio counts must satisfy
 `passed + unknown <= opportunities`; failures are the remaining opportunities.
@@ -138,7 +140,7 @@ average per-lamp medians. There is no single composite quality percentage.
 
 ## Journal activity diagnostics
 
-All three new versioned methods require `source.kind: nightly_export`. They are
+The three activity/sighting methods require `source.kind: nightly_export`. They are
 strictly diagnostic, even with `complete:true`, trusted time, zero events, or a
 verified duration. They cannot establish wake accuracy, answer correctness,
 recognition accuracy, fleet targets or headline trends. Counts are bounded by the
@@ -204,6 +206,74 @@ Existing legacy method/metric/source combinations remain importable as before;
 eligible for a headline. The three new methods instead reject a different metric
 or source at import time. Any future change to their meaning needs a new method
 version and coordinated support.
+
+## Journal interaction diagnostics (#9158)
+
+Six additional metric/method pairs are diagnostic-only rows, separate from the
+eight experience outcomes. Each accepts **only** `source.kind: nightly_export`
+and the matching metric below. Older methods cannot be used with these new metric
+IDs. The envelope and contract stay at `/1`: this is an additive vocabulary
+extension, with all previously accepted records and headline selection preserved.
+The local limits remain 8,000 records and 24 MiB; this does not change cloud upload
+limits or claim cloud support.
+
+| Metric | Method | Count boundary |
+|---|---|---|
+| `cut_ins` | `journal_cut_ins_v1` | Journal-classified cut-in episodes; no claim that the interruption was intended or heard correctly |
+| `stops` | `journal_stops_v1` | Journal-classified stop episodes; no proof of prompt or successful output cancellation |
+| `repeats` | `journal_repeats_v1` | Journal-classified repeat episodes; no inference about intent or answer correctness |
+| `pull_aways` | `journal_pull_aways_v1` | Journal-classified pull-away episodes; no identity, intent or dissatisfaction inference |
+| `false_starts` | `journal_false_starts_v1` | Journal-classified false-start episodes; no independently labelled false-wake or failure verdict |
+| `engagement` | `journal_engagement_v1` | Journal-classified engagement episodes; not unique people, elapsed engagement time, a percentage or a satisfaction score |
+
+Every pair has the same closed method fields:
+
+- `events`: known observed episodes of that type, a nonnegative integer at most
+  1,000,000,000. Duplicate copies of the same source episode do not count again.
+- `unknown`: observed episodes whose classification or outcome cannot be resolved
+  for that metric, with the same integer bounds. This is not an estimate of
+  missing logs. Unquantifiable gaps require `complete:false`; zero unknowns alone
+  cannot prove complete observation. Events and unknowns are separate counts,
+  without an inferred opportunity denominator. The six categories may overlap;
+  adding them does not establish a total number of interactions.
+- `durationSeconds`: measured accumulated **hours of use, expressed in seconds**,
+  finite 0–2,678,400, or **null** when hours of use are unknown. Producers must count
+  events in the same observed use periods and freeze classification, grouping and
+  coverage rules in `cohort`. A wall day, time since boot, journal first-to-last
+  timestamp or outer window span is never substituted for measured use. A known
+  duration cannot exceed supplied window endpoints; null endpoints remain valid
+  when duration was measured independently. This method does not accept an
+  `exposureVerified` field or `exposureWindows`.
+
+The UI always retains event totals and unknown counts. Positive measured duration
+allows `events * 3600 / durationSeconds`, labelled **Diagnostic rate: events / h
+of use**, only with trusted, nonfuture measurement time, `complete:true`, zero
+unknowns and a finite rate no greater than `Number.MAX_SAFE_INTEGER`. Null, zero,
+incomplete, untrusted or numerically unsafe exposure keeps totals with **Rate
+unavailable**. Zero events with unknown duration never becomes a zero hourly rate.
+A measured duration is a producer claim, not independent verification by the UI.
+`usageDiagnosticRateRules` describes these rules in `contract.json`; the existing
+`diagnosticRateRules` still describes the two activity methods with explicit
+`exposureVerified` and known-window requirements.
+
+Even complete records with trusted clocks and measured duration **never qualify
+any experience headline**. They cannot change headline dates, coverage, targets
+or trends. The six rows have no target, direction, pass/fail status or composite
+score. They show the newest current observation per lamp without pooling rates;
+candidates stay in history, samples stay excluded by default, dated observations
+take precedence over undated ones, and conflicting facts at the selected time
+show a conflict instead of choosing a favorable count. Identical facts with
+different IDs deduplicate for display; conflicting repeated IDs reject import.
+History retains counts, duration, timestamps, method, build, cohort and source hash.
+
+Only numeric aggregates and the existing fixed metadata enter this contract.
+Raw text, words, audio, images, request IDs, face IDs and account IDs are refused
+as fields, including in `source`; never encode them in measurement IDs, lamp IDs,
+build or cohort tokens. These are source-defined software diagnostics, without
+new ground truth or collection coverage. No collector, runtime, upload or default
+changes here. Producers must coordinate the pinned contract and confirm Backend
+support before emitting these methods. Classification or measurement-boundary
+changes require a new method version.
 
 Example: deliberately **synthetic**, not automatically loaded by the UI:
 

@@ -66,7 +66,8 @@ python3 -m http.server 8766 --bind 127.0.0.1
 ```
 
 Open `http://127.0.0.1:8766/`. It loads `data/local/dashboard.json` if present.
-An empty checkout still shows all eight rows and their targets. You can instead
+An empty checkout still shows all eight outcomes and their targets, plus six
+separate journal interaction diagnostic rows without targets. You can instead
 open `index.html` using `file://`, then use **Open health JSON**, or **Data → Open
 health JSON**. The file is read locally; nothing is uploaded. Light/dark mode
 and a stacked narrow layout are included.
@@ -115,6 +116,22 @@ format. Existing setup/presence journal diagnostics remain incomplete and
 unchanged. No collector, upload, runtime, unit or default is added here. Lamp
 collectors must wait for Backend confirmation of cloud support after the contract
 PR before emitting the new methods.
+
+Six more `nightly_export` metric/method pairs (#9158) have their own **Journal
+interaction diagnostics** section: **Cut-ins**, **Stops**, **Repeats**,
+**Pull-aways**, **False starts** and **Engagement**. Each keeps `events` and
+`unknown` integer totals and a nullable `durationSeconds` for measured hours of
+use. Unknown use time stays unknown; a wall day or journal span cannot replace it.
+Positive measured use can produce a labelled diagnostic hourly rate when time is
+trusted, the observation is complete and unknowns are zero. All six remain
+diagnostic even with `complete:true` and `clockTrusted:true`. They never qualify
+the eight headlines, change headline coverage or trends, or acquire a target,
+pass/fail grade or composite score. Each lamp's latest current observation stays
+separate; row details retain conflicts, candidates and source history. Raw text
+and request, face or account IDs are not accepted. See the
+[exact methods and duration semantics](DATA_FORMAT.md#journal-interaction-diagnostics-9158).
+The schema remains `/1`, prior imports remain accepted, and record/byte limits
+are unchanged. These additions provide no collector or cloud support.
 
 Only numeric/enum projections may enter the measurement reader. Producers must
 reduce private journal/voice inputs at their authorized source, before transport.
@@ -334,9 +351,10 @@ node test_contract.js
 ```
 
 The actual-script UI test runs the declared scripts in a small DOM double. It
-checks startup, navigation, detail, theme, privacy and the eight-row contract;
+checks startup, navigation, detail, theme, privacy, the eight-outcome contract
+and six separate diagnostic rows;
 it does not prove browser layout, accessibility, paint or console behavior.
-Its 7,000-record scripting targets are under two seconds at first load and
+Its 7,000-record headline and usage-diagnostic workloads each target under two seconds at first load and
 under 200 ms for subsequent scope changes on the review computer, excluding
 network, layout and paint. Run this timing check without competing heavy work;
 report observed times and contention rather than silently changing the target.
@@ -354,7 +372,10 @@ const records = [
     complete:false, unknown:1, measuredAt:'2026-11-30T06:00:00Z'}),
   f.diagnostic('journal_turn_activity_v1'),
   f.diagnostic('journal_listening_without_answer_v1'),
-  f.diagnostic('journal_face_sightings_v1')
+  f.diagnostic('journal_face_sightings_v1'),
+  ...['cut_ins','stops','repeats','pull_aways','false_starts','engagement'].map((metric,index)=>
+    f.diagnostic(`journal_${metric}_v1`,{events:index+1,unknown:index===2?1:0,
+      durationSeconds:index===0?null:1800}))
 ];
 fs.writeFileSync('/tmp/lampos-scorecard-synthetic.json', JSON.stringify({
   schema:'lamp-health-dashboard/1', generatedAt:'2026-11-30T06:00:00Z',
@@ -370,6 +391,9 @@ headline path on the explicitly named synthetic lamp. The replay headline
 stays 67.7% with its 29 November date, beside the newer diagnostic. These fixed
 fixture dates can correctly become stale during a later review. Check the
 three other diagnostic summaries, their outcome details and lamp selection.
+Check all six interaction rows, unknown hours of use for Cut-ins, the measured
+hourly rate for Stops, the retained unknown count and unavailable rate for Repeats,
+and each row's history/source detail. Confirm the six rows have no target or grade.
 No private dashboard or lamp export is needed for this check.
 Large legacy health-report files can take longer to validate
 than the headline-only fixture; no device response latency is measured here.

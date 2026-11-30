@@ -22,11 +22,21 @@ try {
   assert.equal(fs.readFileSync(output,'utf8'),bytes,'failed import changed the previous snapshot');
   const two=mergeMeasurements(repeated,envelope([record('setup')]));
   writeSnapshot(output,two);assert.equal(readJSON(output).measurements.records.length,2);
-  const diagnostics=['journal_turn_activity_v1','journal_listening_without_answer_v1','journal_face_sightings_v1'].map(method=>diagnostic(method));
+  const usageMetrics=['cut_ins','stops','repeats','pull_aways','false_starts','engagement'];
+  const diagnostics=['journal_turn_activity_v1','journal_listening_without_answer_v1','journal_face_sightings_v1',
+    ...usageMetrics.map(metric=>`journal_${metric}_v1`)].map(method=>diagnostic(method));
   const withDiagnostics=mergeMeasurements(two,envelope(diagnostics));
   writeSnapshot(output,withDiagnostics);
   assert.deepEqual(JSON.parse(JSON.stringify(readJSON(output).measurements.records.slice(2))),diagnostics);
-  assert.equal(mergeMeasurements(withDiagnostics,envelope(diagnostics)).measurements.records.length,5);
+  assert.equal(mergeMeasurements(withDiagnostics,envelope(diagnostics)).measurements.records.length,11);
+  for(const metric of usageMetrics) {
+    const method=`journal_${metric}_v1`;
+    assert.throws(()=>mergeMeasurements(withDiagnostics,envelope([diagnostic(method,{unknown:1})])),/conflicting/);
+    const measured=diagnostic(method,{id:`measured-${metric}`,durationSeconds:1800});
+    const appended=mergeMeasurements(withDiagnostics,envelope([measured]));
+    writeSnapshot(output,appended);
+    assert.deepEqual(JSON.parse(JSON.stringify(readJSON(output).measurements.records.at(-1))),measured);
+  }
   assert.throws(()=>mergeMeasurements(withDiagnostics,envelope([diagnostic(undefined,{wakes:0})])),/conflicting/);
   const large=envelope(Array.from({length:600},(_,i)=>diagnostic(undefined,{id:`synthetic-${i}`})));
   assert.ok(Buffer.byteLength(JSON.stringify(large))>256*1024);
@@ -52,7 +62,8 @@ try {
     ['malformed measurements',canary,JSON.stringify(base)],
     ['malformed dashboard',JSON.stringify(envelope([record()])),canary],
     ['forbidden measurement field',JSON.stringify(envelope([record('hey_lamp',{transcript:canary})])),JSON.stringify(base)],
-    ['forbidden dashboard key',JSON.stringify(envelope([record()])),JSON.stringify(prototypeBase)]
+    ['forbidden dashboard key',JSON.stringify(envelope([record()])),JSON.stringify(prototypeBase)],
+    ...usageMetrics.map(metric=>['forbidden usage identifier',JSON.stringify(envelope([diagnostic(`journal_${metric}_v1`,{requestId:canary})])),JSON.stringify(base)])
   ]) {
     const measurementFile=path.join(directory,'cli-measurements.json'),dashboardFile=path.join(directory,'cli-dashboard.json');
     fs.writeFileSync(measurementFile,measurementText);fs.writeFileSync(dashboardFile,dashboardText);
@@ -65,5 +76,5 @@ try {
   }
   console.log('PASS atomic local import, exact deduplication, conflicting facts, private fields, permissions and prototype guards');
   console.log('PASS actual CLI malformed measurement/dashboard and forbidden-field diagnostics contain no rejected content');
-  console.log('PASS all three diagnostic methods round-trip and local import accepts 600 records above 256 KiB');
+  console.log('PASS all nine diagnostic methods round-trip, six usage methods retain null and measured duration, and local import accepts 600 records above 256 KiB');
 } finally {fs.rmSync(directory,{recursive:true,force:true});}

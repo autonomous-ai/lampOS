@@ -91,6 +91,54 @@
         "workingDay"
       ],
       "optional": []
+    },
+    "cut_ins": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "stops": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "repeats": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "pull_aways": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "false_starts": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
+    },
+    "engagement": {
+      "required": [
+        "events",
+        "unknown",
+        "durationSeconds"
+      ],
+      "optional": []
     }
   },
   "methods": {
@@ -572,6 +620,114 @@
         ],
         "optional": []
       }
+    },
+    "journal_cut_ins_v1": {
+      "label": "Cut-ins",
+      "metrics": [
+        "cut_ins"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_stops_v1": {
+      "label": "Stops",
+      "metrics": [
+        "stops"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_repeats_v1": {
+      "label": "Repeats",
+      "metrics": [
+        "repeats"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_pull_aways_v1": {
+      "label": "Pull-aways",
+      "metrics": [
+        "pull_aways"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_false_starts_v1": {
+      "label": "False starts",
+      "metrics": [
+        "false_starts"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
+    },
+    "journal_engagement_v1": {
+      "label": "Engagement",
+      "metrics": [
+        "engagement"
+      ],
+      "sourceKinds": [
+        "nightly_export"
+      ],
+      "qualification": null,
+      "fields": {
+        "required": [
+          "events",
+          "unknown",
+          "durationSeconds"
+        ],
+        "optional": []
+      }
     }
   },
   "diagnostics": {
@@ -613,6 +769,84 @@
         "unknownSightings"
       ],
       "rateFields": []
+    },
+    "journal_cut_ins_v1": {
+      "metric": "cut_ins",
+      "title": "Cut-ins",
+      "boundary": "Journal cut-in episodes; no claim that interruption was intended or heard correctly.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_stops_v1": {
+      "metric": "stops",
+      "title": "Stops",
+      "boundary": "Journal stop episodes; no claim that output stopped promptly or successfully.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_repeats_v1": {
+      "metric": "repeats",
+      "title": "Repeats",
+      "boundary": "Journal repeat episodes; no inference about intent or answer correctness.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_pull_aways_v1": {
+      "metric": "pull_aways",
+      "title": "Pull-aways",
+      "boundary": "Journal pull-away episodes; no inference about intent, identity or dissatisfaction.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_false_starts_v1": {
+      "metric": "false_starts",
+      "title": "False starts",
+      "boundary": "Journal false-start episodes; no independent false-wake or failure verdict.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
+    },
+    "journal_engagement_v1": {
+      "metric": "engagement",
+      "title": "Engagement",
+      "boundary": "Journal engagement episodes; no unique-person, satisfaction or quality score.",
+      "counts": [
+        "events",
+        "unknown"
+      ],
+      "rateFields": [
+        "events"
+      ],
+      "durationBasis": "hours_of_use"
     }
   },
   "source": {
@@ -709,6 +943,13 @@
     "no_unknown_outcomes",
     "finite_bounded_rate"
   ],
+  "usageDiagnosticRateRules": [
+    "positive_measured_hours_of_use",
+    "trusted_nonfuture_time",
+    "complete",
+    "no_unknown_outcomes",
+    "finite_bounded_rate"
+  ],
   "invariants": {
     "ratio": "passed + unknown <= opportunities",
     "listening": "listeningWithoutAnswer + unknown <= listeningShown",
@@ -716,6 +957,7 @@
     "duration": "durationSeconds <= windowEnd - windowStart when the window is known",
     "exposure": "sorted nonoverlapping windows inside the outer window; total equals durationSeconds; adjacent windows canonicalize",
     "diagnosticExposure": "exposureVerified requires a known window and nonnull durationSeconds",
+    "diagnosticUsage": "durationSeconds is measured hours of use in seconds or null; never infer exposure from a wall day or journal span",
     "setupAttempts": "verified_setup_5m with setup_export only; count equals opportunities; hashes and source unique across setup records",
     "duplicates": "same metric/lampId/id with identical normalized facts deduplicates; conflicting facts reject the envelope"
   },

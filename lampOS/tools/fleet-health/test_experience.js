@@ -10,6 +10,8 @@ const iso=at=>new Date(at).toISOString();
 const valid=records=>E.validate(envelope(records),['synthetic-lamp','synthetic-other']);
 const evaluate=(records,options={})=>E.evaluate(valid(records),{now:NOW,lampIds:['synthetic-lamp'],...options});
 const row=(records,id='hey_lamp',options)=>evaluate(records,options).find(item=>item.id===id);
+const usageMetrics=['cut_ins','stops','repeats','pull_aways','false_starts','engagement'];
+const usageRows=(records,options={})=>E.evaluateDiagnostics(valid(records),{lampIds:['synthetic-lamp'],...options});
 let checks=0;
 function test(name,run) {run();checks++;console.log(`PASS ${name}`);}
 
@@ -126,6 +128,84 @@ test('null or unverified exposure and incomplete or untrusted records cannot cre
   assert.throws(()=>valid([diagnostic('journal_listening_without_answer_v1',{listeningWithoutAnswer:6,unknown:1})]),/conserve/);
   const tiny=E.diagnosticInfo(valid([diagnostic(undefined,{durationSeconds:Number.MIN_VALUE})]).records[0],NOW);
   assert.equal(tiny.rates,null);assert.equal(tiny.rateReason,'rate');
+});
+test('six separate usage rows have no targets or grades and leave all eight qualified headlines unchanged',()=>{
+  assert.deepEqual(E.diagnosticDefinitions.map(row=>row.id),usageMetrics);
+  const current=E.definitions.map(def=>record(def.id));
+  const previous=current.map(value=>({...value,id:'previous',measuredAt:iso(NOW-DAY),windowStart:iso(NOW-2*DAY),windowEnd:iso(NOW-DAY),
+    source:{...value.source,sha256:'b'.repeat(64)},...(value.metric==='ships'?{day:E.calendarDay(NOW-DAY,value.timezone)}:{})}));
+  const baseline=evaluate([...previous,...current]);
+  assert.ok(baseline.every(row=>row.value!==null && row.latest.length===1));
+  const diagnostics=usageMetrics.map(metric=>diagnostic(`journal_${metric}_v1`,{durationSeconds:3600}));
+  assert.deepEqual(evaluate([...previous,...current,...diagnostics]),baseline);
+  assert.deepEqual(evaluate(diagnostics),evaluate([]),'diagnostics cannot add headline coverage, history, values or trends');
+  const rows=usageRows(diagnostics);
+  for(const row of rows) {
+    for(const field of ['value','target','direction','status','score','trend','reportingLamps'])assert.ok(!Object.hasOwn(row,field),`${row.id}/${field}`);
+    assert.equal(row.diagnostics.length,1);assert.equal(row.diagnostics[0].records[0].metric,row.id);
+    assert.equal(E.diagnosticInfo(row.history[0],NOW).reason,'method');
+  }
+});
+test('usage totals never infer exposure from a wall day or journal span, including zero events',()=>{
+  for(const metric of usageMetrics)for(const events of [0,6])for(const window of [
+    {windowStart:iso(NOW-DAY),windowEnd:iso(NOW)},
+    {windowStart:iso(NOW-31*DAY),windowEnd:iso(NOW)},
+    {windowStart:null,windowEnd:null}
+  ])for(const durationSeconds of [null,0]) {
+    const value=valid([diagnostic(`journal_${metric}_v1`,{events,durationSeconds,...window})]).records[0];
+    const info=E.diagnosticInfo(value,NOW);
+    assert.equal(value.events,events);assert.equal(value.durationSeconds,durationSeconds);
+    assert.equal(info.rates,null);assert.equal(info.rateReason,'usage');
+  }
+});
+test('diagnostic per-hour rates use measured hours of use and retain zero, partial and unsafe-rate boundaries',()=>{
+  for(const metric of usageMetrics) {
+    const method=`journal_${metric}_v1`;
+    for(const window of [{},{windowStart:null,windowEnd:null}]) {
+      const info=E.diagnosticInfo(valid([diagnostic(method,{events:9,durationSeconds:1800,...window})]).records[0],NOW);
+      assert.deepEqual(info.rates,{events:18});assert.equal(info.reason,'method');
+    }
+    assert.deepEqual(E.diagnosticInfo(valid([diagnostic(method,{events:0,durationSeconds:3600})]).records[0],NOW).rates,{events:0});
+    for(const [patch,reason] of [
+      [{unknown:1},'incomplete'],[{complete:false},'incomplete'],[{clockTrusted:false},'clock'],
+      [{measuredAt:null,clockTrusted:false},'clock'],[{measuredAt:iso(NOW+1)},'future'],
+      [{durationSeconds:Number.MIN_VALUE},'rate'],[{durationSeconds:1e-12},'rate']
+    ]) {
+      const value=valid([diagnostic(method,{durationSeconds:3600,...patch})]).records[0],info=E.diagnosticInfo(value,NOW);
+      assert.equal(value.events,6);assert.equal(value.unknown,patch.unknown||0);
+      assert.equal(info.rates,null);assert.equal(info.rateReason,reason);
+    }
+  }
+});
+test('usage rows keep newest current totals per lamp without pooling, candidate replacement or undated refresh',()=>{
+  for(const metric of usageMetrics) {
+    const method=`journal_${metric}_v1`,current=diagnostic(method);
+    const older={...current,id:'older',events:3,measuredAt:iso(NOW-DAY),windowStart:null,windowEnd:null};
+    const records=[older,current,{...current,id:'candidate',events:999,channel:'candidate',measuredAt:iso(NOW+DAY)},
+      {...current,id:'sample',sample:true,events:777,measuredAt:iso(NOW+DAY)},
+      {...current,id:'undated',events:888,measuredAt:null,clockTrusted:false},
+      {...current,lampId:'synthetic-other',events:5,durationSeconds:1800}];
+    const row=usageRows(records).find(row=>row.id===metric);
+    assert.equal(row.history.length,4);assert.equal(row.diagnostics.length,1);
+    assert.deepEqual(row.diagnostics[0].records,[current]);
+    const fleet=usageRows(records,{lampIds:['synthetic-lamp','synthetic-other']}).find(row=>row.id===metric);
+    assert.equal(fleet.diagnostics.length,2);assert.deepEqual(fleet.diagnostics.map(group=>group.records[0].events).sort(),[5,6]);
+    assert.equal(usageRows(records,{includeSamples:true}).find(row=>row.id===metric).diagnostics[0].records[0].events,777);
+    assert.equal(usageRows(records,{lampIds:[]}).find(row=>row.id===metric).history.length,0);
+  }
+});
+test('usage diagnostic ties block a chosen value and deduplicate identical facts without hiding history',()=>{
+  for(const metric of usageMetrics) {
+    const current=diagnostic(`journal_${metric}_v1`),duplicate={...current,id:'duplicate'};
+    const identical=usageRows([current,duplicate]).find(row=>row.id===metric);
+    assert.equal(identical.history.length,2);assert.equal(identical.diagnostics[0].records.length,1);
+    assert.equal(identical.diagnostics[0].ambiguous,false);
+    for(const records of [[current,{...duplicate,events:0}],[{...duplicate,events:0},current]]) {
+      const result=usageRows(records).find(row=>row.id===metric);
+      assert.equal(result.diagnostics[0].ambiguous,true);assert.equal(result.diagnostics[0].records.length,2);
+    }
+    assert.throws(()=>valid([current,{...current,events:0}]),/conflicting/);
+  }
 });
 test('unknowns, zero denominators and wrong boundaries cannot meet targets',()=>{
   for(const patch of [{passed:290,unknown:10},{complete:false},{opportunities:0,passed:0},{opportunities:299,passed:299}])assert.equal(row([record('hey_lamp',patch)]).value,null);

@@ -1,4 +1,4 @@
-/* Closed aggregate measurements for the owner's eight experience rows.
+/* Closed aggregate measurements for eight experience rows and diagnostics.
  * Local validation is not independent verification of a producer's claims. */
 (function (root) {
   'use strict';
@@ -23,6 +23,16 @@
     {id:'ships',title:'Ships',unit:'promotions',direction:'higher',method:'stable_promotion',cadence:'Every working day',definition:'A successful stable-release promotion today. This is fleet release evidence, not proof of installation on a lamp.',target:1,targetLabel:'Every working day'}
   ].map(Object.freeze));
   const byId = Object.freeze(Object.fromEntries(definitions.map(row=>[row.id,row])));
+  // These rows have no target, direction or qualification boundary. Keep them
+  // outside definitions so no diagnostic can enter the eight headline paths.
+  const diagnosticDefinitions = Object.freeze([
+    {id:'cut_ins',title:'Cut-ins',boundary:'Journal cut-in episodes; no claim that interruption was intended or heard correctly.'},
+    {id:'stops',title:'Stops',boundary:'Journal stop episodes; no claim that output stopped promptly or successfully.'},
+    {id:'repeats',title:'Repeats',boundary:'Journal repeat episodes; no inference about intent or answer correctness.'},
+    {id:'pull_aways',title:'Pull-aways',boundary:'Journal pull-away episodes; no inference about intent, identity or dissatisfaction.'},
+    {id:'false_starts',title:'False starts',boundary:'Journal false-start episodes; no independent false-wake or failure verdict.'},
+    {id:'engagement',title:'Engagement',boundary:'Journal engagement episodes; no unique-person, satisfaction or quality score.'}
+  ].map(row=>Object.freeze({...row,method:`journal_${row.id}_v1`})));
   // The source owner explicitly supplied these two recorded-lamp protocols on
   // #8793. Keep their boundaries visible and distinct in comparison signatures.
   const replayMethods=Object.freeze({hey_lamp:'offline_replay_10w_bar0.9_v1',quiet:'simple_call_detector_lines_bar0.9_v1'});
@@ -37,6 +47,7 @@
     ghosts:{required:['events','durationSeconds','unknown'],optional:['exposureWindows']},
     ships:{required:['events','day','timezone','workingDay'],optional:[]}
   };
+  for(const row of diagnosticDefinitions)metricFields[row.id]={required:['events','unknown','durationSeconds'],optional:[]};
   const diagnostics={
     journal_turn_activity_v1:{metric:'quiet',title:'Wakes and turn activity',
       boundary:'Journal wake triggers and software answered or held-back turns; not false-wake accuracy or answer correctness.',
@@ -48,6 +59,8 @@
       boundary:'Face sighting classifications, not unique people or recognition accuracy.',
       counts:['knownSightings','unknownSightings'],rateFields:[]}
   };
+  for(const row of diagnosticDefinitions)diagnostics[row.method]={metric:row.id,title:row.title,boundary:row.boundary,
+    counts:['events','unknown'],rateFields:['events'],durationBasis:'hours_of_use'};
   const methodLabels={through_lamp_calls_300:'300 calls played through a lamp',through_lamp_room_talk_1h:'Room talk played through a lamp',
     release_suite_behavior:'Release-test behavior',speech_end_to_first_sound:'Speech end to first observed sound',
     expected_known_desk_v1:'Expected-known desk episodes',verified_setup_5m:'Verified setup within five minutes',
@@ -69,7 +82,8 @@
   }));
   for(const [method,diagnostic] of Object.entries(diagnostics))methods[method]={
     label:diagnostic.title,metrics:[diagnostic.metric],sourceKinds:['nightly_export'],qualification:null,
-    fields:{required:[...diagnostic.counts,...(diagnostic.rateFields.length?['durationSeconds','exposureVerified']:[])],optional:[]}
+    fields:{required:[...diagnostic.counts,...(diagnostic.rateFields.length?
+      diagnostic.durationBasis==='hours_of_use'?['durationSeconds']:['durationSeconds','exposureVerified']:[])],optional:[]}
   };
   const channels=['current','candidate'],ageBands=['day1','day7','other','unknown'];
   const qualificationLimits={heyLampCalls:300,quietSeconds:3600,ghostSeconds:32400,ghostRateSeconds:43200};
@@ -89,11 +103,13 @@
       ghosts:['known_window','minimum_covered_duration','exact_covered_windows_or_full_outer_window'],
       ships:['today_in_source_timezone']},
     diagnosticRateRules:['verified_exposure','positive_duration','known_window','trusted_nonfuture_time','complete','no_unknown_outcomes','finite_bounded_rate'],
+    usageDiagnosticRateRules:['positive_measured_hours_of_use','trusted_nonfuture_time','complete','no_unknown_outcomes','finite_bounded_rate'],
     invariants:{ratio:'passed + unknown <= opportunities',listening:'listeningWithoutAnswer + unknown <= listeningShown',
       window:'both endpoints null or start <= end; measuredAt >= end when both are known',
       duration:'durationSeconds <= windowEnd - windowStart when the window is known',
       exposure:'sorted nonoverlapping windows inside the outer window; total equals durationSeconds; adjacent windows canonicalize',
       diagnosticExposure:'exposureVerified requires a known window and nonnull durationSeconds',
+      diagnosticUsage:'durationSeconds is measured hours of use in seconds or null; never infer exposure from a wall day or journal span',
       setupAttempts:'verified_setup_5m with setup_export only; count equals opportunities; hashes and source unique across setup records',
       duplicates:'same metric/lampId/id with identical normalized facts deduplicates; conflicting facts reject the envelope'},
     selection:{headline:'newest_eligible_current_per_lamp',diagnostic:'newest_ineligible_current_per_lamp',
@@ -117,6 +133,7 @@
     empty:'The measurement has no eligible opportunities.',
     exposure:'Positive observed duration is unknown or unverified; an event count alone cannot establish a rate.',
     rate:'The observed duration cannot establish a finite rate within the numeric limits.',
+    usage:'Positive measured hours of use are unknown; a wall day or journal span cannot establish exposure.',
     day:'No promotion check has been recorded for today in the source timezone.',
     incomparable:'The lamps do not have matching known observation periods, methods, test cohorts or source conditions.',
     ambiguous:'Different current measurements have the same selected timestamp; the producer must disambiguate them.',
@@ -188,7 +205,7 @@
     for(let index=0;index<raw.records.length;index++) {
       const value=raw.records[index];
       keys(value,Object.keys(contract.fieldTypes));
-      if(!token(value.id) || typeof value.metric!=='string' || !Object.hasOwn(byId,value.metric) || !token(value.build) || !token(value.cohort) || typeof value.method!=='string' || !Object.hasOwn(methods,value.method))fail('invalid identity, build, cohort or method.');
+      if(!token(value.id) || typeof value.metric!=='string' || !Object.hasOwn(metricFields,value.metric) || !token(value.build) || !token(value.cohort) || typeof value.method!=='string' || !Object.hasOwn(methods,value.method))fail('invalid identity, build, cohort or method.');
       const method=methods[value.method],diagnostic=Object.hasOwn(diagnostics,value.method)?diagnostics[value.method]:null;
       const fields=method.fields==='metricFields'?metricFields[value.metric]:method.fields;
       const allowed=[...sharedFields,...fields.required,...fields.optional];
@@ -211,10 +228,12 @@
           row[field]=value[field];
         }
         if(diagnostic.rateFields.length) {
-          if(typeof value.exposureVerified!=='boolean')fail('explicit exposure verification required.');
           row.durationSeconds=duration(value.durationSeconds,windowStart,windowEnd);
-          row.exposureVerified=value.exposureVerified;
-          if(row.exposureVerified && (!windowStart || row.durationSeconds===null))fail('verified exposure needs a known window and duration.');
+          if(diagnostic.durationBasis!=='hours_of_use') {
+            if(typeof value.exposureVerified!=='boolean')fail('explicit exposure verification required.');
+            row.exposureVerified=value.exposureVerified;
+            if(row.exposureVerified && (!windowStart || row.durationSeconds===null))fail('verified exposure needs a known window and duration.');
+          }
         }
         if(row.method==='journal_listening_without_answer_v1' && row.listeningWithoutAnswer+row.unknown>row.listeningShown)fail('listening counts do not conserve episodes.');
       } else if(['hey_lamp','answers_right','knows_you','setup'].includes(row.metric)) {
@@ -281,7 +300,7 @@
     if(!record.clockTrusted || !record.measuredAt)return 'clock';
     if(Date.parse(record.measuredAt)>now)return 'future';
     const qualification=methods[record.method]?.qualification;
-    if(!qualification || qualification.metric!==definition.id || record.source.kind!==qualification.sourceKind)return 'method';
+    if(!qualification || qualification.metric!==definition?.id || record.source.kind!==qualification.sourceKind)return 'method';
     if(['quiet','ghosts'].includes(record.metric) && record.durationSeconds===null)return 'exposure';
     if(!record.complete || record.unknown>0)return 'incomplete';
     if(record.metric==='hey_lamp' && record.opportunities!==qualificationLimits.heyLampCalls)return 'calls';
@@ -321,7 +340,8 @@
     const reason=eligibility(record,byId[record.metric],now);
     let rateReason=null,rates=null;
     if(spec?.rateFields.length) {
-      if(!record.exposureVerified || !record.windowStart || !record.windowEnd || !(record.durationSeconds>0))rateReason='exposure';
+      if(spec.durationBasis==='hours_of_use' ? !(record.durationSeconds>0) :
+        !record.exposureVerified || !record.windowStart || !record.windowEnd || !(record.durationSeconds>0))rateReason=spec.durationBasis==='hours_of_use'?'usage':'exposure';
       else if(!record.clockTrusted || !record.measuredAt)rateReason='clock';
       else if(Date.parse(record.measuredAt)>now)rateReason='future';
       else if(!record.complete || record.unknown>0)rateReason='incomplete';
@@ -331,7 +351,32 @@
       }
     }
     return {title:methods[record.method].label,boundary:spec?.boundary||methods[record.method].label,
-      reason,reasonText:reasons[reason]||null,rates,rateReason,rateReasonText:reasons[rateReason]||null};
+      reason,reasonText:spec?.durationBasis==='hours_of_use' && reason==='method'?
+        'These journal counts cannot qualify an experience headline.':reasons[reason]||null,
+      rates,rateReason,rateReasonText:reasons[rateReason]||null};
+  }
+  function evaluateDiagnostics(data, options={}) {
+    const ids=new Set(options.lampIds||[]);
+    const records=(data?.records||[]).filter(row=>(options.includeSamples || !row.sample) && ids.has(row.lampId));
+    const stamp=row=>row.measuredAt===null?-Infinity:Date.parse(row.measuredAt);
+    const facts=record=>JSON.stringify({...record,id:null});
+    return diagnosticDefinitions.map(definition=>{
+      const history=records.filter(row=>row.metric===definition.id).sort((a,b)=>(stamp(b)-stamp(a)) || a.id.localeCompare(b.id));
+      const groups=new Map();
+      for(const record of history) {
+        if(record.channel!=='current')continue;
+        if(!groups.has(record.lampId))groups.set(record.lampId,[]);
+        const group=groups.get(record.lampId);
+        if(!group.length || stamp(group[0])===stamp(record))group.push(record);
+      }
+      const diagnostics=[...groups.values()].map(group=>{
+        const seen=new Set(),records=group.filter(record=>{
+          const key=facts(record);if(seen.has(key))return false;seen.add(key);return true;
+        });
+        return {records,ambiguous:records.length>1};
+      });
+      return {...definition,history,diagnostics};
+    });
   }
   function evaluate(data, options={}) {
     const now=finite(options.now)?options.now:Date.now(),ids=new Set(options.lampIds||[]);
@@ -410,7 +455,7 @@
     if(['reliability','evaluation','control'].includes(kr.objective))return 'ships';
     return 'answers_right';
   }
-  const api=Object.freeze({schema:SCHEMA,contract,definitions,byId,validate,evaluate,diagnosticInfo,owner,calendarDay});
+  const api=Object.freeze({schema:SCHEMA,contract,definitions,diagnosticDefinitions,byId,validate,evaluate,evaluateDiagnostics,diagnosticInfo,owner,calendarDay});
   root.LampExperience=api;
   if(typeof module==='object' && module.exports)module.exports=api;
 }(typeof window==='object'?window:globalThis));

@@ -7,6 +7,7 @@ const E=require('./experience.js');
 const {record,diagnostic,envelope,NOW}=require('./fixtures/scorecard.js');
 const pinned=JSON.parse(fs.readFileSync(path.join(__dirname,'contract.json'),'utf8'));
 const valid=records=>E.validate(envelope(records),['synthetic-lamp']);
+const usageMetrics=['cut_ins','stops','repeats','pull_aways','false_starts','engagement'];
 let checks=0;
 function test(name,run){run();checks++;console.log(`PASS ${name}`);}
 
@@ -15,9 +16,11 @@ test('machine-readable contract equals the vocabulary used by the actual validat
   assert.equal(pinned.measurementSchema,E.schema);
   assert.equal(pinned.schema,'lamp-scorecard-contract/1');
   assert.equal(pinned.limits.records,8000);
-  assert.equal(Object.keys(pinned.methods).length,20);
+  assert.equal(Object.keys(pinned.methods).length,26);
   assert.deepEqual(Object.keys(pinned.diagnostics),[
-    'journal_turn_activity_v1','journal_listening_without_answer_v1','journal_face_sightings_v1']);
+    'journal_turn_activity_v1','journal_listening_without_answer_v1','journal_face_sightings_v1',
+    ...usageMetrics.map(metric=>`journal_${metric}_v1`)]);
+  assert.deepEqual(Object.keys(pinned.metricFields),[...E.definitions.map(row=>row.id),...usageMetrics]);
   assert.ok(Object.isFrozen(E.contract.methods.journal_turn_activity_v1.fields.required));
   const fields=new Set([...pinned.sharedFields,...Object.values(pinned.metricFields).flatMap(s=>[...s.required,...s.optional]),
     ...Object.values(pinned.methods).filter(s=>s.fields!=='metricFields').flatMap(s=>s.fields.required)]);
@@ -25,12 +28,13 @@ test('machine-readable contract equals the vocabulary used by the actual validat
 });
 test('every declared legacy method, metric and source remains importable with the recorded qualification boundary',()=>{
   for(const [method,spec] of Object.entries(pinned.methods)) {
+    if(spec.fields==='metricFields')assert.deepEqual(spec.metrics,E.definitions.map(row=>row.id),'legacy acceptance must stay at the original eight metrics');
     for(const metric of spec.metrics)for(const kind of spec.sourceKinds) {
       const value=spec.fields==='metricFields'?record(metric,{method}):diagnostic(method);
       value.source={...value.source,kind};
       const data=valid([value]),result=E.evaluate(data,{now:NOW,lampIds:['synthetic-lamp']}).find(r=>r.id===metric);
       const qualifies=spec.qualification?.metric===metric && spec.qualification.sourceKind===kind;
-      assert.equal(result.value!==null,qualifies===true,`${method}/${metric}/${kind}`);
+      assert.equal(result?result.value!==null:false,qualifies===true,`${method}/${metric}/${kind}`);
     }
   }
 });
@@ -41,7 +45,7 @@ test('each method enforces exactly its shared and metric-specific required field
     for(const field of [...pinned.sharedFields,...fields.required]) {
       const missing={...value};delete missing[field];assert.throws(()=>valid([missing]),`${method} requires ${field}`);
     }
-    for(const field of ['transcript','name','personId','faceIds','embedding','image','audio','notes','labels']) {
+    for(const field of ['text','rawText','transcript','name','personId','requestId','request_id','faceId','faceIds','face_id','accountId','account_id','embedding','image','audio','notes','labels']) {
       assert.throws(()=>valid([{...value,[field]:'SYNTHETIC_PRIVACY_CANARY'}]),/unsupported/);
     }
   }
@@ -60,7 +64,31 @@ test('new diagnostic fields reject bad counts, exposure flags, sources, accessor
     assert.throws(()=>valid([getter]),/unsupported/);assert.equal(invoked,false);
     const inherited={...value};delete inherited[spec.counts[0]];
     Object.setPrototypeOf(inherited,{[spec.counts[0]]:0});assert.throws(()=>valid([inherited]),/inherited/);
-    for(const field of ['passed','events','ageBand','exposureWindows','attemptHashes'])assert.throws(()=>valid([{...value,[field]:0}]));
+    for(const field of ['passed','events','ageBand','exposureWindows','attemptHashes','exposureVerified'].filter(field=>!pinned.methods[method].fields.required.includes(field)))assert.throws(()=>valid([{...value,[field]:0}]));
+  }
+});
+test('six usage diagnostics accept only their metric, nightly source and nullable measured duration',()=>{
+  for(const metric of usageMetrics) {
+    const method=`journal_${metric}_v1`,spec=pinned.methods[method],value=diagnostic(method);
+    assert.deepEqual(spec.fields,{required:['events','unknown','durationSeconds'],optional:[]});
+    assert.equal(pinned.diagnostics[method].durationBasis,'hours_of_use');
+    for(const durationSeconds of [null,0,0.5,3600,pinned.limits.durationSeconds]) {
+      const accepted=valid([{...value,events:pinned.limits.count,unknown:pinned.limits.count,durationSeconds,
+        windowStart:'2026-10-29T12:00:00Z'}]).records[0];
+      assert.equal(accepted.durationSeconds,durationSeconds);
+      assert.equal(accepted.unknown,pinned.limits.count);
+    }
+    valid([{...value,durationSeconds:3600,windowStart:null,windowEnd:null}]);
+    for(const durationSeconds of [-1,'3600',false,{},[],Infinity,NaN,undefined,43200.001,pinned.limits.durationSeconds+1]) {
+      assert.throws(()=>valid([{...value,durationSeconds}]),`${method} duration ${durationSeconds}`);
+    }
+    for(const legacy of Object.keys(pinned.methods).filter(name=>pinned.methods[name].fields==='metricFields')) {
+      assert.throws(()=>valid([{...value,method:legacy}]),`${metric} cannot use legacy ${legacy}`);
+    }
+    for(const field of ['requestId','faceId','accountId','text']) {
+      assert.throws(()=>valid([{...value,source:{...value.source,[field]:'SYNTHETIC_PRIVACY_CANARY'}}]),/unsupported/);
+      assert.throws(()=>valid([{...value,events:{[field]:'SYNTHETIC_PRIVACY_CANARY'}}]));
+    }
   }
 });
 test('actual numeric, timestamp, token and record budgets match the pinned limits',()=>{

@@ -187,13 +187,18 @@
   }
   function scorecardView() {
     const scope=scoreScope();
-    const rows=window.LampExperience.evaluate(state.data?.measurements,{lampIds:scope.map(lamp=>lamp.id),includeSamples:state.samples,now:Date.now()});
-    lastExperience={rows,scope};
+    const options={lampIds:scope.map(lamp=>lamp.id),includeSamples:state.samples,now:Date.now()};
+    const rows=window.LampExperience.evaluate(state.data?.measurements,options);
+    const diagnosticRows=window.LampExperience.evaluateDiagnostics(state.data?.measurements,options);
+    lastExperience={rows,diagnosticRows,scope};
     const chosen=scope.length===1 && state.okrLampId?scope[0]:null;
     const header=`<div class="experience-heading"><div><p class="eyebrow">Experience · Quality · Delivery</p><h1>${chosen?`${e(chosen.id)} scorecard`:'Fleet scorecard'}</h1><p class="muted">The same eight outcomes, across the fleet and on each lamp.</p></div><label class="score-scope" for="okr-scope"><span class="sr-only">Lamp scope</span><select id="okr-scope"><option value=""${!state.okrLampId?' selected':''}>All imported lamps</option>${lamps().map(lamp=>`<option value="${e(lamp.id)}"${state.okrLampId===lamp.id?' selected':''}>${e(lamp.id)}${lamp.pinned?' · pinned':''}${lamp.sample?' · SAMPLE':''}</option>`).join('')}</select></label></div>`;
     const scopeNote=`<div class="experience-scope"><span>${scope.length} imported lamp${scope.length===1?'':'s'}${scope.some(lamp=>lamp.sample)?' · INCLUDES SAMPLE':''}</span><span>Older than 7 days is stale</span></div>`;
     const table=`<table class="experience-table"><caption class="sr-only">Eight experience outcomes: latest qualified result, diagnostic context, target, measurement date and comparable trend</caption><thead><tr><th scope="col">Outcome</th><th scope="col">Latest</th><th scope="col">Target</th><th scope="col">Measured</th><th scope="col">Trend</th></tr></thead><tbody>${rows.map(row=>`<tr data-experience-row="${e(row.id)}"><th scope="row"><button class="experience-name" type="button" data-experience-detail="${e(row.id)}">${e(row.title)}</button>${row.fleetWide?'<small>Fleet release</small>':row.replay?'<small>Recorded audio replay</small>':''}</th><td data-label="Latest"><strong>${e(experienceValue(row.value,row.unit))}</strong>${experienceStatus(row)}${experienceDiagnostics(row,chosen)}</td><td data-label="Target">${e(experienceTarget(row))}</td><td data-label="Measured">${row.measuredAt?`<time datetime="${e(row.measuredAt)}" title="${e(dateTime(row.measuredAt,chosen))} ${e(tz(chosen))}">${e(shortDate(row.measuredAt,chosen))}</time><small>${e(age(row.measuredAt))}</small>`:'<span class="muted">Not recorded</span>'}</td><td data-label="Trend">${experienceTrend(row)}</td></tr>`).join('')}</tbody></table>`;
-    return header+scopeNote+(!scope.length?'<div class="score-empty"><p>No lamp data loaded.</p><button class="button" type="button" data-open-file>Open health JSON</button></div>':'')+table+`<div class="experience-footer"><p>Open an outcome for its evidence and feature evaluations. Candidate results stay in the detail.</p><button class="text-link" type="button" data-all-evaluations>All feature evaluations</button></div>`;
+    return header+scopeNote+(!scope.length?'<div class="score-empty"><p>No lamp data loaded.</p><button class="button" type="button" data-open-file>Open health JSON</button></div>':'')+table+`<div class="experience-footer"><p>Open an outcome for its evidence and feature evaluations. Candidate results stay in the detail.</p><button class="text-link" type="button" data-all-evaluations>All feature evaluations</button></div>`+diagnosticRowsView(diagnosticRows,chosen);
+  }
+  function diagnosticRowsView(rows,lamp) {
+    return `<section class="usage-diagnostics" aria-labelledby="usage-diagnostics-title"><h2 id="usage-diagnostics-title">Journal interaction diagnostics</h2><p class="muted">Diagnostic only. Counts have no target or pass/fail score. Rates use measured hours of use; a wall day or journal span cannot supply missing exposure. Select a row for history and sources.</p><table class="experience-table usage-diagnostic-table"><caption class="sr-only">Six diagnostic rows, separate from the eight experience outcomes</caption><thead><tr><th scope="col">Diagnostic</th><th scope="col">Latest observation per lamp</th></tr></thead><tbody>${rows.map(row=>`<tr data-diagnostic-row="${e(row.id)}"><th scope="row"><button class="experience-name" type="button" data-diagnostic-detail="${e(row.id)}">${e(row.title)}</button><small>Diagnostic only</small></th><td data-label="Latest observation">${experienceDiagnostics(row,lamp)||'<span class="muted">No current diagnostic imported</span>'}</td></tr>`).join('')}</tbody></table></section>`;
   }
   function experienceValue(value,unit) {
     if(!n(value))return 'Not measured';
@@ -222,13 +227,15 @@
   function measurementValue(record) {
     if(Object.hasOwn(window.LampExperience.contract.diagnostics,record.method)) {
       const info=window.LampExperience.diagnosticInfo(record);
+      const usage=window.LampExperience.contract.diagnostics[record.method].durationBasis==='hours_of_use';
       const labels={wakes:'wakes',answeredTurns:'answered turns',heldBackTurns:'held-back turns',
         listeningShown:'Listening shown',listeningWithoutAnswer:'Listening without an answer',
-        knownSightings:'known sightings',unknownSightings:'unknown sightings'};
+        knownSightings:'known sightings',unknownSightings:'unknown sightings',...(usage?{events:'events total',unknown:'unknown'}:{})};
       const counts=Object.entries(labels).filter(([key])=>key in record).map(([key,label])=>`${fmt(record[key],0)} ${label}`);
       if('durationSeconds'in record) {
-        counts.push(record.durationSeconds===null?'observed duration unknown':`${fmt(record.durationSeconds/3600,2)} observed h`);
-        counts.push(info.rates?Object.entries(info.rates).map(([key,value])=>`${fmt(value,2)} ${labels[key]} / h`).join(' · '):'Rate unavailable');
+        counts.push(usage?(record.durationSeconds===null?'hours of use unknown':`${fmt(record.durationSeconds/3600,2)} measured h of use`):
+          record.durationSeconds===null?'observed duration unknown':`${fmt(record.durationSeconds/3600,2)} observed h`);
+        counts.push(info.rates?(usage?'Diagnostic rate: ':'')+Object.entries(info.rates).map(([key,value])=>`${fmt(value,2)} ${key==='events'?'events':labels[key]} / ${usage?'h of use':'h'}`).join(' · '):'Rate unavailable');
       }
       return counts.join(' · ');
     }
@@ -259,6 +266,17 @@
     const windows=record.exposureWindows;
     return `<p>Covered periods: ${windows.length}</p><ul>${windows.slice(0,8).map(period=>
       `<li>${e(dateTime(period.start,lamp))} to ${e(dateTime(period.end,lamp))}</li>`).join('')}</ul>${windows.length>8?`<p>${windows.length-8} further periods in the source bundle.</p>`:''}`;
+  }
+  function openDiagnosticDetail(id) {
+    const row=lastExperience?.diagnosticRows.find(item=>item.id===id);
+    if(!row)return;
+    const scope=lastExperience.scope,lamp=scope.length===1?scope[0]:null;
+    const history=row.history.slice(0,100);
+    document.getElementById('metric-detail').innerHTML=`<header class="detail-header score-detail-header"><div><p class="eyebrow">Diagnostic only · ${lamp?e(lamp.id):'Imported lamps'}</p><h2 id="metric-title">${e(row.title)}</h2></div><button class="icon-button" type="button" data-close-dialog aria-label="Close diagnostic detail">×</button></header><div class="detail-body experience-detail"><p>${e(row.boundary)} These observations cannot qualify an experience headline and have no target or pass/fail score.</p>${experienceDiagnostics(row,lamp,100)||'<p>No current diagnostic imported.</p>'}<section><h3>Measurement history</h3><p class="muted">${history.length} of ${row.history.length} records. Candidates stay in history; counts and rates are per lamp.</p>${history.length?`<div class="table-scroll" tabindex="0" role="region" aria-label="Diagnostic measurement history"><table class="supporting-table experience-history"><thead><tr><th scope="col">Measured / lamp</th><th scope="col">Diagnostic totals and rate</th><th scope="col">Method / source</th></tr></thead><tbody>${history.map(record=>{
+      const info=window.LampExperience.diagnosticInfo(record);
+      return `<tr><td>${e(dateTime(record.measuredAt,lamp))}<small>${e(record.lampId)}${record.sample?' · SAMPLE':''}</small><small>${record.channel==='candidate'?'Candidate · not current':'Current'}</small></td><td>${e(measurementValue(record))}<small>${record.complete?'Complete':'Incomplete'} · ${record.clockTrusted?'Verified source clock':'Unverified time'}</small>${info.rateReasonText?`<small>Rate unavailable: ${e(info.rateReasonText)}</small>`:''}</td><td><span class="mono">${e(record.method)}</span><details><summary>Provenance</summary><p>Build: ${e(record.build)}</p><p>Cohort: ${e(record.cohort)}</p><p class="mono">SHA-256: ${e(record.source.sha256)}</p><p>Observed window: ${e(dateTime(record.windowStart,lamp))} to ${e(dateTime(record.windowEnd,lamp))} · ${e(tz(lamp))}</p>${record.source.reference?`<a href="${e(record.source.reference)}" target="_blank" rel="noopener noreferrer">Source report</a>`:'No public source link'}</details></td></tr>`;
+    }).join('')}</tbody></table></div>`:'<p>No measurements imported for this diagnostic.</p>'}</section><p>Aggregate counts and measured duration only. No words, audio, images, request IDs, face IDs or account IDs.</p></div>`;
+    dialog.showModal();
   }
   function openExperienceDetail(id) {
     const row=lastExperience?.rows.find(item=>item.id===id);
@@ -686,6 +704,7 @@
   document.addEventListener('click',event=>{
     const button=event.target.closest('button');
     if(button?.dataset.experienceDetail){openExperienceDetail(button.dataset.experienceDetail);return;}
+    if(button?.dataset.diagnosticDetail){openDiagnosticDetail(button.dataset.diagnosticDetail);return;}
     if(button?.dataset.experienceAudit){state.auditIds=window.LampOKR.krs.filter(kr=>window.LampExperience.owner(kr)===button.dataset.experienceAudit).map(kr=>kr.id);state.okrSearch='';state.okrFilter='all';state.okrExpanded={};dialog.close();navigate('audit');return;}
     if(button?.hasAttribute('data-crash-group')){openCrashGroup(Number(button.dataset.crashGroup));return;}
     if(button?.hasAttribute('data-crash-coverage')){openCrashCoverage();return;}
