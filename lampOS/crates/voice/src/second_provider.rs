@@ -25544,7 +25544,11 @@ impl Queue<'_> {
         // lines (its done line says "All set"): a closed step not asked
         // again, the face save acked by the code's fixed line, setup never
         // said done mid-walk (runs 10 to 12 on lamp-9adf).
-        let text = if self.own_words {
+        // The walk's own words, said through the model from its note, are
+        // never the guards' (run 22 on lamp-9adf).
+        let walks_own =
+            self.own_words || crate::onboarding::walk_v2::walk_quote_holds(&self.line, &text);
+        let text = if walks_own {
             text
         } else {
             match crate::onboarding::walk_v2::after_its_step(&text) {
@@ -25568,7 +25572,7 @@ impl Queue<'_> {
             }
         };
         // The face is asked, never announced before the yes (run 10).
-        if !self.own_words && crate::onboarding::walk_v2::face_announced(&text) {
+        if !walks_own && crate::onboarding::walk_v2::face_announced(&text) {
             eprintln!(
                 "lamp-voice second: request {}: a face save announced before the yes: not said",
                 self.request

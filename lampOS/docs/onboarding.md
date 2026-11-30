@@ -1133,7 +1133,14 @@ switch off, nothing below changes anything.
   own line while a later step is the step (`walk_v2::own_line_said`; run
   21: closed only in the runner's process, the ack came back). The same
   call keeps the name the walk's fixed face question asks under, for
-  `walk_v2::who_name_is` in the worker. While the
+  `walk_v2::who_name_is` in the worker. The worker closes it as soon as the state it
+  is sent says a later step is asked (`walk_v2::set_state`: the step past
+  "who you are", not just done; run 22: it stayed open past touch and a
+  room line got the ack). A piece the walk's own note told the model to
+  say exactly ("Step 5 of 7: …", "Step 6 of 7: …") is the walk's own
+  words: never replaced or dropped by the walk's guards
+  (`walk_v2::walk_quote_holds`; run 22: both dropped three times as a
+  closed step's). While the
   walk is on, a model piece that says setup is done ("all set", "you're
   done", "setup is complete", ...) is not said, nor the rest of its reply:
   only the walk's own done line says it. The walk's own lines are said as
@@ -1225,6 +1232,11 @@ Another voice than the
   "I'm here." as stand-up-reminder was put on) still posts `made`, so the
   step closes done, the walk reads it back and says the done line
   (`tools::made_on`); every other cut call is still no evidence.
+- **Call Lamp is never skipped for unsaid prompts (run 22 on
+  lamp-9adf).** Under the walk V2 a prompt that went unsaid is given back
+  and offered again, after 1 s the first three times and 5 s after that,
+  never ended `not_available` for it; the step's let-through still bounds
+  it.
 - **A misheard call is only a try (run 5 on lamp-9adf).** While how you
   sound waits for a call, a line of at most three words that the detector
   heard the name in, its words misheard ("Hey, ma'am."), is left to the

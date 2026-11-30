@@ -1019,7 +1019,11 @@ impl Onboarding {
             self.save();
         }
         self.near.unsaid = self.near.unsaid.saturating_add(1);
-        let again = self.near.unsaid <= MOST_UNSAID;
+        // Under the walk V2 Call Lamp is never skipped for prompts that went
+        // unsaid (run 22 on lamp-9adf: three unsaid, then `not_available`
+        // on a lamp with the name model): it is offered again, more slowly,
+        // until it is said or the step's let-through lets it go.
+        let again = self.near.unsaid <= MOST_UNSAID || self.near.v2;
         let kind = if sentence {
             "onboarding_sentence_try"
         } else {
@@ -1028,7 +1032,12 @@ impl Onboarding {
         self.records.push(json!({"kind":kind,"prompt":prompt,
             "accepted":false,"why":why,"offered_again":again,"at_us":now_us}));
         if again {
-            self.near.retry_after_us = now_us.saturating_add(1_000_000);
+            let gap_us = if self.near.unsaid > MOST_UNSAID {
+                5_000_000
+            } else {
+                1_000_000
+            };
+            self.near.retry_after_us = now_us.saturating_add(gap_us);
         } else {
             self.invalidate_near();
             self.finish(Step::HowYouSound, Outcome::NotAvailable, None, now_us);

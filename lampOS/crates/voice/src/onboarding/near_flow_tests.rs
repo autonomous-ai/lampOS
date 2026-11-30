@@ -2616,3 +2616,32 @@ fn with_the_walk_v2_call_lamp_lets_them_through_after_eight_misses() {
         "never asked again: {notes:?}"
     );
 }
+
+/// Run 22 on lamp-9adf (30 Nov): Call Lamp's first prompt, the walk's own
+/// "Step 5 of 7: …", went unsaid three times (dropped by a guard), and the
+/// step ended `not_available` on a lamp with the name model. Under the
+/// walk V2 an unsaid prompt is offered again, more slowly, never skipped.
+#[test]
+fn with_the_walk_v2_unsaid_call_prompts_are_offered_again_never_skipped() {
+    let store = Store::new(None);
+    let mut walk = store.cycle(S);
+    walk.set_walk_v2();
+    for at in [S, 3 * S, 5 * S] {
+        walk.tick(at, START_QUIET_US, true, false, face(), true);
+        walk.drain_storage_for_test(at);
+    }
+    let boot = BootId::new([3; 16]).unwrap();
+    let mut at = 10 * S;
+    for turn in 1..=6 {
+        let token = offer(&mut walk, at);
+        assert!(walk.take_invitation(token, at).is_some(), "offer {turn}");
+        assert!(walk.bind_invitation(token, boot, turn));
+        walk.invitation_finished(boot, turn, Delivery::Unsaid, at);
+        assert_eq!(outcome(&walk), None, "after {turn} unsaid");
+        // Past the first three, offered again after 5 s, not 1 s.
+        at += 6 * S;
+    }
+    assert!(!walk.records.iter().any(|record| {
+        record["kind"] == "onboarding_near_try" && record["offered_again"] == false
+    }));
+}

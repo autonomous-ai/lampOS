@@ -1404,6 +1404,37 @@ pub(crate) fn own_line_said(text: &str) {
     }
 }
 
+/// Whether `text`, a piece of the model's reply, is (part of) the words
+/// the walk's note `line` told it to say exactly: the walk's own line,
+/// never replaced or dropped by the walk's guards (run 22 on lamp-9adf:
+/// "Step 5 of 7: …" and "Step 6 of 7: …", the walk's own asks, were
+/// dropped as a closed step's three times each, and Call Lamp ended
+/// `not_available`).
+pub(crate) fn walk_quote_holds(line: &str, text: &str) -> bool {
+    let fold = |words: &str| -> String {
+        words
+            .chars()
+            .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+            .collect::<String>()
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let said = fold(text);
+    if said.split_whitespace().count() < 3 {
+        return false;
+    }
+    ["Say exactly this: \"", "nothing before or after it: \""]
+        .iter()
+        .filter_map(|lead| line.split_once(lead).map(|(_, rest)| rest))
+        .any(|rest| {
+            let quote = rest.rsplit_once("\")").map_or(rest, |(quote, _)| quote);
+            let quote = quote.split_once("\" ").map_or(quote, |(quote, _)| quote);
+            fold(quote).contains(&said)
+        })
+}
+
 /// The most fixed face questions "who you are" says before it ends done
 /// with the name only (run 18 on lamp-9adf: ten in a loop).
 pub(crate) const MOST_FACE_REASKS: u8 = 2;
@@ -1717,6 +1748,16 @@ thread_local! {
 }
 
 pub(crate) fn set_state(lines: Option<StateLines>) {
+    // The face save's ack window closes the moment the walk hands out a
+    // later step's ask (run 22 on lamp-9adf: it closed only when a model
+    // reply passed the guard, so a room line after touch got the ack).
+    if lines
+        .as_ref()
+        .is_some_and(|lines| lines.step != Step::WhoYouAre.name() && !lines.just_done)
+    {
+        set_face_just_saved(0);
+        set_who_name(None);
+    }
     // A make refused counts only while "make a skill" is the step.
     if lines
         .as_ref()
@@ -3102,6 +3143,67 @@ mod tests {
         set_state(Some(sound));
         let ask = "Step 5 of 7: say 'Hey Lamp' three times, so I learn your voice from your seat and never miss you.";
         assert_eq!(after_its_step_in(ask, never), None);
+        set_on_for_test(false);
+        set_state(None);
+    }
+
+    /// Run 22 on lamp-9adf (30 Nov): the ack window closes as the state
+    /// says touch is asked, so a room line after touch gets no ack; and the
+    /// walk's own asks said through the model from its note ("Step 5 of
+    /// 7: …", "Step 6 of 7: …") are the walk's words, never the guards'.
+    #[test]
+    fn run_22s_window_closes_on_the_next_ask_and_own_asks_pass() {
+        set_on_for_test(true);
+        set_face_just_saved(0);
+        let never = |_: &str| false;
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        face_saved_now();
+        assert_eq!(
+            after_its_step_in("I'll know you now,", never),
+            Some(Some(SAVED_ACK.to_owned()))
+        );
+        // Who closed, touch next (just done), then touch asked.
+        let mut touch = state_lines(Step::Touch, 4, 7, None);
+        touch.just_done = true;
+        set_state(Some(touch.clone()));
+        touch.just_done = false;
+        set_state(Some(touch));
+        // Touch done: the room's "What reminders do I Google?" answered.
+        let mut sound = state_lines(Step::HowYouSound, 5, 7, None);
+        sound.just_done = true;
+        set_state(Some(sound));
+        assert_eq!(after_its_step_in("You have no reminders.", never), None);
+        // The walk's notes and the model's words for them.
+        let five = super::super::in_language::with_counter(
+            NEAR_FIRST,
+            super::super::in_language::Counter::Wifi {
+                at: 5,
+                of: 7,
+                intro: false,
+            },
+        );
+        assert!(walk_quote_holds(
+            &five,
+            "Step 5 of 7: say \"Hey Lamp\" three times, so I learn your voice from your seat and never miss you."
+        ));
+        let six = super::super::in_language::with_counter(
+            TRY_FIRST,
+            super::super::in_language::Counter::Wifi {
+                at: 6,
+                of: 7,
+                intro: false,
+            },
+        );
+        assert!(walk_quote_holds(
+            &six,
+            "Step 6 of 7: say \"Hey Lamp, turn blue.\" See how easy asking is."
+        ));
+        // Not the note's words: the guards' as before.
+        assert!(!walk_quote_holds(&six, "Got it, all set for today."));
+        assert!(!walk_quote_holds(
+            "Hey Lamp, what time is it?",
+            "Step 5 of 7: say Hey Lamp."
+        ));
         set_on_for_test(false);
         set_state(None);
     }
