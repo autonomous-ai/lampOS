@@ -2940,6 +2940,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "signal-hook",
  "toml",
  "tungstenite",
  "zune-jpeg",
