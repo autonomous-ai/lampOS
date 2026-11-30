@@ -97,8 +97,11 @@ pub struct First {
     unremovable: Option<u64>,
     /// `systemd-run`, for a file lamp-update's own sandbox can't remove
     /// ([`removal_argv`]); never run off the lamp's root `/`.
-    systemd_run: Box<dyn FnMut(&[&str]) -> Result<(), String> + Send>,
+    systemd_run: SystemdRun,
 }
+
+/// What runs `systemd-run` with an argv, as `install::Host::refresh` does.
+type SystemdRun = Box<dyn FnMut(&[&str]) -> Result<(), String> + Send>;
 
 impl First {
     /// For a `serve` that acts, with the switch on in `config`; none
