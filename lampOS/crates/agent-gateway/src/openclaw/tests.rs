@@ -929,6 +929,62 @@ fn ready_blocks_through_a_backoff_past_its_deadline() {
     assert!(calls <= 6, "{calls} calls in 900 ms: ready() spins");
 }
 
+/// The agent switch: a back-off grown to 30 s by refused connects while
+/// the gateway was down is forgotten when the lamp's default is switched
+/// to OpenClaw, so the gateway, up now, is dialled at once, not 30 s on.
+#[test]
+fn a_reset_backoff_dials_the_gateway_at_once() {
+    let f = Fake::start();
+    let mut s = session(&f);
+    s.backoff.fails = 6;
+    s.backoff.next_at = Some(Instant::now() + 30 * SECOND);
+    s.reset_backoff();
+    let started = Instant::now();
+    s.ready(2 * SECOND)
+        .expect("dialled at once after the reset");
+    assert!(started.elapsed() < SECOND, "{:?}", started.elapsed());
+    assert_eq!(f.conns(), 1);
+}
+
+/// The lamp's default (2 s from lamp-tasks): refused connects never push
+/// the next try past 2 s; 30 s stays the bound until told.
+#[test]
+fn a_capped_backoff_never_waits_past_its_most() {
+    let port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("t"), "tok").unwrap();
+    let mut s = Session::new(Config {
+        url: format!("ws://127.0.0.1:{port}"),
+        token_path: dir.path().join("t"),
+        ..Config::default()
+    })
+    .with_logger(quiet());
+    let mut waits = Vec::new();
+    for most in [None, Some(2 * SECOND)] {
+        s.backoff.reset();
+        if let Some(most) = most {
+            s.set_backoff_most(most);
+        }
+        let mut longest = Duration::ZERO;
+        for _ in 0..8 {
+            // Each refusal a real dial: the back-off just run out.
+            s.backoff.next_at = None;
+            assert!(matches!(
+                s.ready(Duration::from_millis(50)),
+                Err(Error::NotReady(_))
+            ));
+            let next = s.backoff.next_at.expect("a refusal backs off");
+            longest = longest.max(next.saturating_duration_since(Instant::now()));
+        }
+        waits.push(longest);
+    }
+    assert!(waits[0] > 16 * SECOND, "uncapped: {:?}", waits[0]);
+    assert!(waits[1] <= 2 * SECOND, "capped: {:?}", waits[1]);
+}
+
 #[test]
 fn session_tokens_are_read_from_history_once_a_run_ends() {
     let f = Fake::start();

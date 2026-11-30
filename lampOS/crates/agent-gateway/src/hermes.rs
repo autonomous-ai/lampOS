@@ -244,8 +244,8 @@ impl Kept {
     }
 }
 
-/// Reconnect pacing: 1, 2, 4 ... 30 s after each failure, none after a
-/// success.
+/// Reconnect pacing: 1, 2, 4 ... 30 s after each failure (at most the
+/// session's `backoff_most`), none after a success.
 #[derive(Debug, Default)]
 struct Backoff {
     fails: u32,
@@ -253,8 +253,8 @@ struct Backoff {
 }
 
 impl Backoff {
-    fn fail(&mut self) {
-        let delay = Duration::from_secs(1u64 << self.fails.min(5)).min(BACKOFF_MAX);
+    fn fail(&mut self, most: Duration) {
+        let delay = Duration::from_secs(1u64 << self.fails.min(5)).min(most);
         self.fails = self.fails.saturating_add(1);
         self.next_at = Some(Instant::now() + delay);
     }
@@ -286,6 +286,9 @@ pub struct Session {
     policy: ApprovalPolicy,
     log: Logger,
     backoff: Backoff,
+    /// The longest a failed check grows the backoff to: [`BACKOFF_MAX`]
+    /// until lamp-tasks sets it ([`AgentSession::set_backoff_most`]).
+    backoff_most: Duration,
     last_why: String,
     /// The API key, read at each full check.
     key: String,
@@ -334,6 +337,7 @@ impl Session {
             shared: Arc::new(Shared::default()),
             log: house_log(),
             backoff: Backoff::default(),
+            backoff_most: BACKOFF_MAX,
             last_why: "not checked yet".to_owned(),
             key: String::new(),
             up: false,
@@ -565,7 +569,7 @@ impl Session {
                     }
                     Err(e) => {
                         self.mark_down(&e.to_string());
-                        self.backoff.fail();
+                        self.backoff.fail(self.backoff_most);
                     }
                 }
             }
@@ -603,7 +607,7 @@ impl Session {
                 }
                 Err(e) => {
                     self.mark_down(&e.to_string());
-                    self.backoff.fail();
+                    self.backoff.fail(self.backoff_most);
                     match e {
                         Error::Refused(_) => return Err(e),
                         _ if !wait_backoff => return Err(e),
@@ -836,6 +840,14 @@ impl AgentSession for Session {
         self.replace_after_drop(deadline.max(self.call_deadline()))
     }
 
+    fn reset_backoff(&mut self) {
+        self.backoff.reset();
+    }
+
+    fn set_backoff_most(&mut self, most: Duration) {
+        self.backoff_most = most.min(BACKOFF_MAX);
+    }
+
     fn send(&mut self, turn: &Turn) -> Result<RunId, Error> {
         let pending = (turn.task_id.clone(), turn.message.clone());
         // Ended by a drop a moment ago: that run, never a second one.
@@ -869,7 +881,7 @@ impl AgentSession for Session {
             Err(HttpError::Connect(why)) => {
                 // Never sent: nothing to replay.
                 self.mark_down(&why);
-                self.backoff.fail();
+                self.backoff.fail(self.backoff_most);
                 self.log(&format!("task {} not handed over: {why}", turn.task_id));
                 return Err(Error::NotReady(why));
             }
