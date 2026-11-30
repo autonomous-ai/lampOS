@@ -517,7 +517,7 @@ A change the cap holds at its ceiling is not the person's level (#9048): a
 what the person asked (one step up, or the slider's share of the whole
 range), and an unmute back to the ceiling keeps nothing and still gives back
 the level from before, also when the control read the ceiling back a point
-under. Before this, such a change kept 35 as the person's
+under or the cap was tightened while muted. Before this, such a change kept 35 as the person's
 volume, so the lamp stayed at 35 by day. A lamp muted in the night stays
 muted at the lift, and its unmute by day gives back the person's own level,
 not the cap's (the first builder, 30 Nov, #9055).

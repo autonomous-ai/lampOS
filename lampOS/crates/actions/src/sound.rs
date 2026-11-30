@@ -421,19 +421,22 @@ impl<M: Mixer> Volume<M> {
         // Where it was, or the middle when that is not known: this process
         // may have started after the mute.
         let back = self.before_mute.unwrap_or(ceiling / 2).clamp(1, ceiling);
-        // Muted at the level the limit lowered to: that level was the
-        // limit's, not the person's, so it is asked as the ceiling: nothing
-        // is kept and what the limit lowered is still given back at the
-        // release, even when the control read the ceiling back a point under
-        // (Reviewer-three's rounded unmute on #9055). Never louder than the
+        // Muted while the limit held the level down: the level remembered
+        // was the limit's (written by it, read back a point under, or cut
+        // to a tighter one while muted), not the person's, so it is asked
+        // as the ceiling with nothing more wanted: nothing is kept and what
+        // the limit lowered is still given back at the release
+        // (Reviewer-three's rounded unmutes on #9055). Never louder than the
         // person's own level, when a limit eased while muted (their 20:49).
         // A level the person chose under the limit cleared `lowered`, so it
         // is set back as their own.
-        let asked = match self.lowered {
-            Some((from, to)) if self.limit.is_some() && back == to => ceiling.min(from),
-            _ => back,
+        let (asked, want) = match self.lowered {
+            Some((from, _)) if self.limit.is_some() && self.before_mute.is_some() => {
+                (ceiling.min(from), 0)
+            }
+            _ => (back, back),
         };
-        let outcome = self.change(0, asked, back, |now| {
+        let outcome = self.change(0, asked, want, |now| {
             format!("My speaker is back, at {now} out of {ceiling}.")
         });
         if matches!(outcome, Outcome::Done(_)) {
@@ -733,8 +736,14 @@ pub(crate) mod tests {
         //    unmuted under the cap: the lift still gives back the person's
         //    60, and 34 is never kept as theirs.
         let told = Told::default();
-        let mut volume =
-            Volume::new(ReadsUnder { level: 60, at: 35 }, 100).keeping(Box::new(told.clone()));
+        let mut volume = Volume::new(
+            ReadsUnder {
+                level: 60,
+                at: &[35],
+            },
+            100,
+        )
+        .keeping(Box::new(told.clone()));
         volume.set_limit(Some(35)).unwrap();
         said(volume.mute());
         said(volume.unmute());
@@ -744,7 +753,13 @@ pub(crate) mod tests {
         assert!(!told.0.lock().unwrap().contains(&34));
         // 5. A level the person chose under the cap stands through a mute,
         //    an unmute and the lift.
-        let mut volume = Volume::new(ReadsUnder { level: 60, at: 35 }, 100);
+        let mut volume = Volume::new(
+            ReadsUnder {
+                level: 60,
+                at: &[35],
+            },
+            100,
+        );
         volume.set_limit(Some(35)).unwrap();
         let chosen = volume.to_share(60).unwrap().raw;
         assert!(chosen < 34, "{chosen}");
@@ -765,25 +780,59 @@ pub(crate) mod tests {
         assert_eq!(volume.level().unwrap().raw, 30);
         // 7. A cap eased past the person's level while muted, read a point
         //    under before: the unmute gives back their 60, not the new cap.
-        let mut volume = Volume::new(ReadsUnder { level: 60, at: 35 }, 100);
+        let mut volume = Volume::new(
+            ReadsUnder {
+                level: 60,
+                at: &[35],
+            },
+            100,
+        );
         volume.set_limit(Some(35)).unwrap();
         said(volume.mute());
         volume.set_limit(Some(80)).unwrap();
         said(volume.unmute());
         assert_eq!(volume.level().unwrap().raw, 60);
+        // 8. Muted under a cap read a point under, the cap tightened while
+        //    muted, read a point under too: the unmute plays the tighter
+        //    cap, keeps nothing, and the lift gives back the person's 60.
+        let told = Told::default();
+        let mut volume = Volume::new(
+            ReadsUnder {
+                level: 60,
+                at: &[35, 20],
+            },
+            100,
+        )
+        .keeping(Box::new(told.clone()));
+        volume.set_limit(Some(35)).unwrap();
+        said(volume.mute());
+        volume.set_limit(Some(20)).unwrap();
+        said(volume.unmute());
+        assert_eq!(volume.level().unwrap().raw, 19);
+        assert!(
+            told.0.lock().unwrap().is_empty(),
+            "{:?}",
+            told.0.lock().unwrap()
+        );
+        volume.set_limit(None).unwrap();
+        assert_eq!(volume.level().unwrap().raw, 60);
     }
 
-    /// Reads one level back a point under, every other write exact.
+    /// Reads these levels back a point under, every other write exact.
     struct ReadsUnder {
         level: u8,
-        at: u8,
+        at: &'static [u8],
     }
     impl Mixer for ReadsUnder {
         fn get(&mut self) -> io::Result<u8> {
             Ok(self.level)
         }
         fn set(&mut self, level: u8) -> io::Result<()> {
-            self.level = if level == self.at { level - 1 } else { level };
+            self.level = if self.at.contains(&level) {
+                level - 1
+            } else {
+                level
+            };
             Ok(())
         }
     }
