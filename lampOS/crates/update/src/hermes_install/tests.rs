@@ -1818,6 +1818,55 @@ fn a_gateway_not_running_is_neither_stopped_nor_started_by_a_pin_bump() {
     assert_eq!(gateway_lines(&runs), [gateway_state_line()]);
 }
 
+/// A running gateway, a pin bump, and an install that fails: the Hermes
+/// that ran is put back in its folder whole, its entry points kept with
+/// it, and the gateway started again, so the lamp's agent comes back.
+#[test]
+fn a_failed_pin_bump_puts_the_old_hermes_back_and_starts_the_gateway() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    fs::write(lamp.at(&format!("{HERMES_HOME}/config.yaml")), "old: 1\n").unwrap();
+    fs::write(lamp.at(WRAPPER), "#!/bin/sh\nexec old\n").unwrap();
+    fs::write(lamp.at(NS), "#!/bin/sh\nexec old ns\n").unwrap();
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        failing: Some("python-deps"),
+        stage: Err("bash: exit status 1".into()),
+        ..Runs::new(&lamp)
+    };
+    assert_eq!(
+        install(&lamp, &runs, 5).unwrap().error.as_deref(),
+        Some("installer")
+    );
+    assert_eq!(
+        head(lamp.root()).as_deref(),
+        Some(OTHER),
+        "the old one is back"
+    );
+    assert_eq!(
+        fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/config.yaml"))).unwrap(),
+        "old: 1\n"
+    );
+    assert!(!lamp.at(ASIDE).exists());
+    assert_eq!(
+        lamp.entry_points(),
+        [WRAPPER, NS],
+        "kept with the old Hermes"
+    );
+    let unit = crate::hermes_gateway::UNIT;
+    assert_eq!(
+        gateway_lines(&runs),
+        [
+            gateway_state_line(),
+            format!("systemctl stop {unit}"),
+            format!("systemctl start {unit}"),
+        ]
+    );
+    assert_eq!(*runs.at_stop.borrow(), [Some(OTHER.to_owned())]);
+}
+
 /// Hermes at the pin already (its entry points an older build's): nothing
 /// is moved, so the gateway's state isn't read and nothing is run on it.
 #[test]
