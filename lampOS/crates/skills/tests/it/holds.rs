@@ -665,6 +665,46 @@ fn the_wellbeing_days_count_is_kept_across_a_restart() {
     assert_eq!(after.len(), 1, "{after:?}");
 }
 
+/// A nudge on stuffy air in the `[budget]` group `wellbeing`, at most one
+/// a local day, after a minute, again each 5 minutes while it holds.
+fn budget_member(dir: &Path) -> lamp_skills::Skill {
+    let folder = dir.join("nap");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        "---\nname: nap\ndescription: A test.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("skill.toml"),
+        "[budget]\ngroup = \"wellbeing\"\nper_hour = 6\nper_day = 1\n\
+         [trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+         for = \"1m\"\ngap = \"2m\"\ncooldown = \"5m\"\n\
+         [ask]\npolicy = \"nudge\"\n[[do]]\nlight = { colour = \"warm\", for = \"5s\" }\n\
+         [permissions]\ntopics = [\"air/indoor\"]\nlight = true\n",
+    )
+    .unwrap();
+    load(&folder).unwrap()
+}
+
+/// #9053 (the Reviewer-lead's P3 on #9062): an `apart` group's day count
+/// and a `[budget]` group's of the same name are counted apart. Each
+/// allows one line a day; each says its one, though the other already
+/// said one, and neither says a second.
+#[test]
+fn an_apart_group_and_a_budget_group_of_one_name_count_their_days_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::new(
+        vec![day_member(dir.path(), 1), budget_member(dir.path())],
+        true,
+    );
+    // 10:00 local at 0 s.
+    engine.clock(0, 0, 10 * 3_600_000);
+    let ran = stuffy_runs(&mut engine, 0, 1_800);
+    let count = |name: &str| ran.iter().filter(|(_, ran)| ran == name).count();
+    assert_eq!((count("sip"), count("nap")), (1, 1), "{ran:?}");
+}
+
 /// #9053: `per_day` goes with an `apart` and is 1 to 48.
 #[test]
 fn a_days_most_without_an_apart_or_out_of_range_is_refused() {

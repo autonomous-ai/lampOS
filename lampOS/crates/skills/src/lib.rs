@@ -1358,6 +1358,13 @@ fn apart_per_day_of(skills: &[Skill], group: &str) -> Option<u32> {
         .min()
 }
 
+/// The key of `group`'s day count in `Engine::group_day` for an `apart`
+/// group (#9053): set apart from a `[budget]` group's of the same name
+/// (the Reviewer-lead's P3 on #9062), so the two never share one count.
+fn apart_day_key(group: &str) -> String {
+    format!("apart:{group}")
+}
+
 /// How long after the person last talked with the lamp a member of an
 /// `apart` group starts nothing itself (#9053, our person, 30 Nov: 1
 /// minute).
@@ -7641,7 +7648,8 @@ pub struct Engine {
     /// The runs each skill with `most_a_day` started: its day and how many.
     day_runs: HashMap<String, (i64, u32)>,
     /// The runs each group with a `[budget] per_day` started: its day and
-    /// how many (#6543).
+    /// how many (#6543); an `apart` group's with a `per_day` too, keyed by
+    /// [`apart_day_key`] (#9053), so it never shares a `[budget]` group's.
     group_day: HashMap<String, (i64, u32)>,
     /// When each group's runs began, within the last hour, by group.
     group_runs: HashMap<String, std::collections::VecDeque<u64>>,
@@ -9428,7 +9436,7 @@ impl Engine {
             return;
         };
         let day = day_of(self.clock, at);
-        if let Some((on, count)) = self.group_day.get_mut(&group)
+        if let Some((on, count)) = self.group_day.get_mut(&apart_day_key(&group))
             && *on == day
         {
             *count = count.saturating_sub(1);
@@ -11111,7 +11119,7 @@ impl Engine {
                     .and_then(|(group, _)| Some((group, apart_per_day_of(&self.skills, group)?)))
                     .filter(|(group, most)| {
                         self.group_day
-                            .get(*group)
+                            .get(&apart_day_key(group))
                             .is_some_and(|(on, count)| *on == day && count >= most)
                     })
                 {
@@ -11817,7 +11825,10 @@ impl Engine {
                         self.apart_ran
                             .insert(group.clone(), (skill.name.clone(), now_us));
                         if apart_per_day_of(&self.skills, group).is_some() {
-                            let count = self.group_day.entry(group.clone()).or_insert((day, 0));
+                            let count = self
+                                .group_day
+                                .entry(apart_day_key(group))
+                                .or_insert((day, 0));
                             if count.0 != day {
                                 *count = (day, 0);
                             }
