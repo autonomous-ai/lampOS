@@ -102,7 +102,7 @@ fn due_when(reminders: bool) -> When {
 }
 
 impl Schedule {
-    fn new(root: &Directory, reminders: bool) -> Self {
+    fn new(root: &Directory, reminders: bool, requested: bool) -> Self {
         let mut created = clock();
         // A second before 08:00:01, its due time; a reminder's set at 07:59:59
         // for 08:00.
@@ -115,21 +115,34 @@ impl Schedule {
             STORE_ID,
         )
         .unwrap();
-        engine
-            .answer(
-                Request::Set {
-                    person: None,
-                    guard: Guard {
-                        store_id: STORE_ID.into(),
-                        revision: 0,
-                        request_id: "roundtrip-create".into(),
-                    },
-                    text: TEXT.into(),
-                    when: due_when(reminders),
+        let guard = Guard {
+            store_id: STORE_ID.into(),
+            revision: 0,
+            request_id: "roundtrip-create".into(),
+        };
+        let request = if requested {
+            Request::SetRequested {
+                guard,
+                text: TEXT.into(),
+                when: due_when(reminders),
+                person: None,
+                origin: lamp_schedule::protocol::ExplicitRequest {
+                    worker_boot: "07".repeat(16),
+                    provider_session: 2,
+                    request: 3,
+                    call_id: "roundtrip-direct".into(),
+                    issued_us: 1,
                 },
-                &created,
-            )
-            .unwrap();
+            }
+        } else {
+            Request::Set {
+                person: None,
+                guard,
+                text: TEXT.into(),
+                when: due_when(reminders),
+            }
+        };
+        engine.answer(request, &created).unwrap();
         engine.tick(&clock()).unwrap();
         let engine = Arc::new(Mutex::new(engine));
         let socket = root.0.join("schedule.sock");
@@ -224,17 +237,30 @@ pub(crate) struct RoundtripFixture {
 }
 impl RoundtripFixture {
     pub(crate) fn new() -> Self {
-        Self::with_items(false)
+        Self::with_items(false, false)
     }
     /// The same with reminders due at 08:00, not one-second timers, for a
     /// test of one said more than ten minutes late (#5258).
     pub(crate) fn of_reminders() -> Self {
-        Self::with_items(true)
+        Self::with_items(true, false)
     }
-    fn with_items(reminders: bool) -> Self {
+    /// A real explicit request, offered only after the parent and durable
+    /// consumer have exchanged the closed-output availability acknowledgement.
+    pub(crate) fn requested_closed() -> (Self, Offer) {
+        let mut fixture = Self::with_items(false, true);
+        let now = monotonic_us();
+        fixture.parent().availability_closed(true, now);
+        fixture.parent().poll(now);
+        fixture.receive_commands();
+        fixture.tick();
+        let offer = fixture.parent().closed_offer(monotonic_us()).unwrap();
+        (fixture, offer)
+    }
+
+    fn with_items(reminders: bool, requested: bool) -> Self {
         let directory = Directory::new();
         let ledger_directory = directory.child("ledger");
-        let schedule = Schedule::new(&directory, reminders);
+        let schedule = Schedule::new(&directory, reminders, requested);
         let bus = Bus::new(directory.0.join("bus")).unwrap();
         let publisher = bus
             .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
@@ -278,6 +304,7 @@ impl RoundtripFixture {
             owed_key_told: None,
             offer: None,
             active: None,
+            closed_active: None,
             unadmitted: None,
             sent: false,
             failed: false,

@@ -321,7 +321,7 @@ fn schema_one_intent_keeps_exact_identity_for_reconciliation_without_send_author
         .remove("authorized");
     journal.commit(&serde_json::to_vec(&old).unwrap()).unwrap();
     let mut reopened = worker(Disk::default(), journal.clone());
-    assert_eq!(saved(&journal)["schema"], 2);
+    assert_eq!(saved(&journal)["schema"], 3);
     assert_eq!(saved(&journal)["intents"][0]["request"], exact);
     assert_eq!(saved(&journal)["intents"][0]["authorized"], false);
     sweep(&mut reopened, &socket);
@@ -649,6 +649,7 @@ fn old_server_holds_exact_repeat_but_pending_one_offs_join_before_ten_minutes() 
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence: 1,
                     since_us: now,
                     at_us: now,
@@ -679,6 +680,7 @@ fn old_server_holds_exact_repeat_but_pending_one_offs_join_before_ten_minutes() 
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence: 1,
                     since_us: now,
                     at_us: now,
@@ -714,6 +716,7 @@ fn current_one_off_does_not_block_repeat_scan_and_skips_have_no_audio_proof() {
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence: 1,
                     since_us: now,
                     at_us: now,
@@ -780,6 +783,7 @@ fn failed_intent_commit_never_sends_skip_and_unknown_never_discards() {
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence: 1,
                     since_us: now,
                     at_us: now,
@@ -865,6 +869,7 @@ fn an_unobserved_gap_before_return_is_not_persisted_as_absence() {
             .command(
                 ToWorker::Availability {
                     observation: Observation {
+                        closed_output: false,
                         sequence,
                         since_us: at_us,
                         at_us,
@@ -891,6 +896,7 @@ fn unknown_renews_current_offer_but_cannot_start_the_next_one() {
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence: 1,
                     since_us: now,
                     at_us: now,
@@ -912,6 +918,7 @@ fn unknown_renews_current_offer_but_cannot_start_the_next_one() {
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence: 2,
                     since_us: now + 1,
                     at_us: now + 1,
@@ -1052,6 +1059,7 @@ fn explicit_mute_keeps_one_off_observable_while_unknown_is_not_a_skip() {
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence: 1,
                     since_us: now - 1_000_000,
                     at_us: now,
@@ -1136,6 +1144,7 @@ fn availability_at(
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence,
                     since_us: since_ms * 1_000,
                     at_us: at_ms * 1_000,
@@ -1347,6 +1356,7 @@ fn start_muted_unknown_prefix_does_not_disable_a_later_proven_missed_round() {
         .command(
             ToWorker::Availability {
                 observation: Observation {
+                    closed_output: false,
                     sequence: 1,
                     since_us: 1_000_000,
                     at_us: 1_000_000,
@@ -1366,6 +1376,7 @@ fn start_muted_unknown_prefix_does_not_disable_a_later_proven_missed_round() {
             .command(
                 ToWorker::Availability {
                     observation: Observation {
+                        closed_output: false,
                         sequence: step + 1,
                         since_us: (boot - 1_000) * 1_000,
                         at_us: boot * 1_000,

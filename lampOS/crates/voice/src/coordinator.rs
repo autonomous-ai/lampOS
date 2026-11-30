@@ -2082,7 +2082,46 @@ fn muted_wait<F: FnMut() -> Option<crate::ring_asleep::Asleep>>(
 ///
 /// [`Asleep::owed`]: crate::ring_asleep::Asleep::owed
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 fn muted_wait_pulsing<
+    F: FnMut() -> Option<crate::ring_asleep::Asleep>,
+    G: FnMut() -> Option<crate::ring_asleep::Asleep>,
+>(
+    trace: &mut SessionState,
+    cues: &mut Option<CueSink>,
+    controls: &RefCell<Option<HandControls>>,
+    reminders: &RefCell<Option<crate::reminders::Reminders>>,
+    tap_face: Option<crate::ring_asleep::TapFace<F>>,
+    sleep_face: Option<crate::ring_asleep::SleepFace<G>>,
+    health: Option<crate::bus_out::WaitHealth>,
+    pulse: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
+    guard: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
+    light: Option<crate::ring_light::RingLight>,
+    sleep_name: Option<crate::sleep_capture::SleepName<'_>>,
+    wait: impl FnOnce(
+        &mut dyn FnMut(crate::privacy::PrivacyState, BootId, u64) -> Result<()>,
+        &mut dyn FnMut(crate::service_privacy_controls::Keep<'_>) -> Result<bool>,
+    ) -> Result<crate::service_privacy::WaitOutcome>,
+) -> Result<crate::service_privacy::WaitOutcome> {
+    muted_wait_with_output(
+        trace,
+        cues,
+        controls,
+        reminders,
+        tap_face,
+        sleep_face,
+        health,
+        pulse,
+        guard,
+        light,
+        sleep_name,
+        None,
+        |on_state, gate, _observed| wait(on_state, gate),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn muted_wait_with_output<
     F: FnMut() -> Option<crate::ring_asleep::Asleep>,
     G: FnMut() -> Option<crate::ring_asleep::Asleep>,
 >(
@@ -2097,12 +2136,16 @@ fn muted_wait_pulsing<
     guard: Option<std::sync::Arc<crate::ring_asleep::Owed>>,
     light: Option<crate::ring_light::RingLight>,
     sleep_name: Option<crate::sleep_capture::SleepName<'_>>,
+    output: Option<crate::timed_output::WaitOutput>,
     wait: impl FnOnce(
         &mut dyn FnMut(crate::privacy::PrivacyState, BootId, u64) -> Result<()>,
         &mut dyn FnMut(crate::service_privacy_controls::Keep<'_>) -> Result<bool>,
+        crate::privacy::ObserveClosed<'_>,
     ) -> Result<crate::service_privacy::WaitOutcome>,
 ) -> Result<crate::service_privacy::WaitOutcome> {
     let trace = RefCell::new(trace);
+    let output = RefCell::new(output);
+    let output_allowed = std::cell::Cell::new(false);
     // The slide's last state from the wait: closed is muted too, whatever
     // the software mute says (the reviewer on #1288).
     let slide = std::cell::Cell::new(None);
@@ -2123,6 +2166,11 @@ fn muted_wait_pulsing<
             let mut calls = calls.borrow_mut();
             let pass = calls.state.begin();
             slide.set(Some(state));
+            if state != crate::privacy::PrivacyState::Muted
+                && let Some(output) = output.borrow_mut().as_mut()
+            {
+                output.cancel(at_us);
+            }
             // The slide as the lamp's sleep and wake (migrate-P4).
             if let Some(controls) = controls.borrow_mut().as_mut() {
                 controls.slide_said(state);
@@ -2146,7 +2194,7 @@ fn muted_wait_pulsing<
             let mut trace = trace.borrow_mut();
             record(
                 &mut trace,
-                json!({"kind":"service_privacy_state", "at_us":at_us,"privacy_worker_session":boot,"state":format!("{state:?}"),"audio_workers_open":false}),
+                json!({"kind":"service_privacy_state", "at_us":at_us,"privacy_worker_session":boot,"state":format!("{state:?}"),"audio_workers_open":output.borrow().is_some(),"capture_workers_open":false,"scheduled_output_worker":output.borrow().is_some(),"scheduled_output_playing":output.borrow().as_ref().is_some_and(crate::timed_output::WaitOutput::playing)}),
             )?;
             flush_cues(&mut trace, cues);
             pass.done();
@@ -2164,6 +2212,9 @@ fn muted_wait_pulsing<
                 let pass = calls.reminders.begin();
                 if let Some(reminders) = reminders.borrow_mut().as_mut() {
                     reminders.poll(monotonic_us());
+                }
+                if let Some(output) = output.borrow_mut().as_mut() {
+                    output.poll(monotonic_us());
                 }
                 pass.done();
             }
@@ -2202,7 +2253,10 @@ fn muted_wait_pulsing<
             };
             let pass = calls.controls.begin();
             let (allowed, asleep, restored) = match &mut *controls.borrow_mut() {
-                None => (true, false, false),
+                None => {
+                    output_allowed.set(true);
+                    (true, false, false)
+                }
                 Some(controls) => {
                     if let Some(at) = woke_by_name
                         && controls.name_wake(at)
@@ -2221,6 +2275,16 @@ fn muted_wait_pulsing<
                         )?;
                     }
                     let (allowed, observation) = controls.quiescent_observation()?;
+                    let stopped = observation.stop || observation.head_touch_at_us.is_some();
+                    output_allowed.set(controls.scheduled_output_allowed() && !stopped);
+                    if stopped && let Some(reminders) = reminders.borrow_mut().as_mut() {
+                        reminders.hold_closed_offer();
+                    }
+                    if !output_allowed.get()
+                        && let Some(output) = output.borrow_mut().as_mut()
+                    {
+                        output.cancel(now);
+                    }
                     // Started, kept or closed by this look: only a sleep by
                     // choice with the slide open listens, and it is closed
                     // before a wake's cycle can open its rig (migrate-P2).
@@ -2295,7 +2359,17 @@ fn muted_wait_pulsing<
                 Some(reminders) => {
                     reminders.availability(
                         crate::reminders::Availability::Unknown,
-                        reminder_wait_mute(waiting, slide.get()),
+                        if slide.get() == Some(crate::privacy::PrivacyState::Muted) {
+                            Some(reminder_slide_mute(controls.borrow().as_ref()))
+                        } else if controls
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|controls| !controls.scheduled_inhibit_chosen())
+                        {
+                            None
+                        } else {
+                            reminder_wait_mute(waiting, slide.get())
+                        },
                         now,
                     );
                     waiting
@@ -2338,7 +2412,19 @@ fn muted_wait_pulsing<
             }
             Ok(allowed)
         },
+        &mut |evidence| {
+            if let Some(output) = output.borrow_mut().as_mut()
+                && let Some(reminders) = reminders.borrow_mut().as_mut()
+            {
+                output.observed(evidence, output_allowed.get(), reminders, monotonic_us());
+            }
+            Ok(())
+        },
     );
+    // The output-only writer is fenced and reaped before a normal rig can open.
+    let output_closed = output
+        .into_inner()
+        .map_or(Ok(()), crate::timed_output::WaitOutput::finish);
     // The next wait reads the slide afresh: one left mid-settle, or closed
     // when a hold cleared a mute, owes nothing to the next close (migrate-P4).
     if let Some(controls) = controls.borrow_mut().as_mut() {
@@ -2373,7 +2459,7 @@ fn muted_wait_pulsing<
     {
         health.report(monotonic_us(), crate::bus_out::Waiting::Opening, false);
     }
-    outcome
+    crate::service_privacy::finish(outcome, output_closed)
 }
 
 /// The muted wait's own stall recorders (`LAMP_STALLS=on`, #4332), one a
@@ -2470,6 +2556,14 @@ fn reminder_wait_mute(
         Some(Muted::Software)
     } else {
         None
+    }
+}
+
+fn reminder_slide_mute(controls: Option<&HandControls>) -> crate::reminders::Muted {
+    if controls.is_some_and(HandControls::scheduled_inhibit_chosen) {
+        crate::reminders::Muted::Software
+    } else {
+        crate::reminders::Muted::Slide
     }
 }
 
@@ -3792,7 +3886,23 @@ fn run_source(
                         .map(crate::ring_asleep::Asleep::owed);
                     #[cfg(not(target_os = "linux"))]
                     let guard = None;
-                    let outcome = muted_wait_pulsing(
+                    let scheduled_output = if reminders.borrow().is_some() {
+                        match crate::timed_output::WaitOutput::start(
+                            &executable,
+                            options.speaker_device(),
+                        ) {
+                            Ok(output) => Some(output),
+                            Err(error) => {
+                                eprintln!(
+                                    "lamp-voice: closed-slide scheduled speaker unavailable ({error})"
+                                );
+                                None
+                            }
+                        }
+                    } else {
+                        None
+                    };
+                    let outcome = muted_wait_with_output(
                         trace,
                         cues,
                         &controls,
@@ -3819,12 +3929,14 @@ fn run_source(
                                 }),
                             )
                         }),
-                        |on_state, gate| {
+                        scheduled_output,
+                        |on_state, gate, observed| {
                             crate::service_privacy_controls::wait_selected(
                                 &executable,
                                 termination,
                                 on_state,
                                 gate,
+                                observed,
                             )
                         },
                     );
@@ -8381,7 +8493,7 @@ fn conversation_with_gate_inner(
                                 if let Some(reminders) = reminders.as_mut() {
                                     reminders.availability(
                                         crate::reminders::Availability::Unknown,
-                                        Some(crate::reminders::Muted::Slide),
+                                        Some(reminder_slide_mute(controls.as_ref())),
                                         observed_at_us,
                                     );
                                 }
@@ -8438,7 +8550,7 @@ fn conversation_with_gate_inner(
                     if let Some(reminders) = reminders.as_mut() {
                         reminders.availability(
                             crate::reminders::Availability::Unknown,
-                            Some(crate::reminders::Muted::Slide),
+                            Some(reminder_slide_mute(controls.as_ref())),
                             at_us,
                         );
                     }
@@ -9103,7 +9215,8 @@ fn conversation_with_gate_inner(
                 } else {
                     crate::reminders::Availability::Unknown
                 },
-                (privacy_state == PrivacyState::Muted).then_some(crate::reminders::Muted::Slide),
+                (privacy_state == PrivacyState::Muted)
+                    .then(|| reminder_slide_mute(controls.as_ref())),
                 at_us,
             );
             reminders.poll(monotonic_us());

@@ -49,6 +49,49 @@ impl Asker {
     }
 }
 
+/// Captured at Voice's direct spoken tool boundary, never from model arguments.
+/// Runtime accepts SetRequested only from the authenticated Actions service.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ExplicitRequest {
+    pub worker_boot: String,
+    pub provider_session: u64,
+    pub request: u64,
+    pub call_id: String,
+    pub issued_us: u64,
+}
+impl ExplicitRequest {
+    pub fn valid(&self) -> bool {
+        self.worker_boot.len() == 32
+            && self.worker_boot.bytes().all(|b| b.is_ascii_hexdigit())
+            && self.provider_session > 0
+            && self.request > 0
+            && !self.call_id.is_empty()
+            && self.call_id.len() <= 256
+            && !self.call_id.chars().any(char::is_control)
+            && self.issued_us > 0
+    }
+}
+
+/// Reservation made before any closed-slide audio can start. It holds this
+/// occurrence across crashes, independently of the Voice delivery ledger.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ClosedClaim {
+    pub consumer_session: String,
+    pub sequence: u64,
+    pub attempt: u64,
+}
+impl ClosedClaim {
+    pub fn valid(&self) -> bool {
+        !self.consumer_session.is_empty()
+            && self.consumer_session.len() <= 80
+            && !self.consumer_session.chars().any(char::is_control)
+            && self.sequence > 0
+            && self.attempt > 0
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
@@ -99,6 +142,24 @@ pub enum Request {
         when: When,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         person: Option<String>,
+    },
+    /// Explicit direct-user request, authenticated by the socket receiver.
+    /// An older Schedule rejects this op; callers must never downgrade to Set.
+    SetRequested {
+        guard: Guard,
+        text: String,
+        when: When,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
+        origin: ExplicitRequest,
+    },
+    /// Reserve one exact occurrence before output while capture stays denied.
+    ClaimClosed {
+        guard: Guard,
+        id: u64,
+        delivery: u64,
+        set_request: String,
+        claim: ClosedClaim,
     },
     /// With `asker`, an item that line may not see is `not_found`.
     Cancel {
@@ -153,9 +214,17 @@ const fn default_page_size() -> u16 {
 }
 
 impl Request {
+    pub fn explicit_origin(&self) -> Option<&ExplicitRequest> {
+        match self {
+            Self::SetRequested { origin, .. } => Some(origin),
+            _ => None,
+        }
+    }
     pub fn guard(&self) -> Option<&Guard> {
         match self {
             Self::Set { guard, .. }
+            | Self::SetRequested { guard, .. }
+            | Self::ClaimClosed { guard, .. }
             | Self::Cancel { guard, .. }
             | Self::Snooze { guard, .. }
             | Self::Forget { guard, .. }
@@ -172,6 +241,8 @@ impl Request {
             Self::ListSet { .. } => "list_set",
             Self::Get { .. } => "get",
             Self::Set { .. } => "set",
+            Self::SetRequested { .. } => "set_requested",
+            Self::ClaimClosed { .. } => "claim_closed",
             Self::Cancel { .. } => "cancel",
             Self::Snooze { .. } => "snooze",
             Self::Forget { .. } => "forget",

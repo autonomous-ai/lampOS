@@ -1537,7 +1537,7 @@ impl Drop for Worker {
     }
 }
 
-// The sound session's names, to the two workers that open a sound device, only on a computer that named its devices
+// The sound session's names, to workers that open a sound device, only on a computer that named its devices
 // (`--speaker-device`, `--microphone-device`: a developer's, never a product unit's, which names neither): the
 // workers start with an empty environment, so ALSA's `default` on a desktop's PipeWire or PulseAudio cannot find the sound
 // server's socket without `XDG_RUNTIME_DIR` (and `PULSE_*`, `PIPEWIRE_*`). `environment` is the voice's own.
@@ -1547,7 +1547,7 @@ fn sound_session_worker_environment(
     environment: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
 ) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     use std::os::unix::ffi::OsStrExt;
-    if !devices_named || !matches!(role, "capture" | "speaker") {
+    if !devices_named || !matches!(role, "capture" | "speaker" | "scheduled-speaker") {
         return Vec::new();
     }
     environment
@@ -1558,6 +1558,45 @@ fn sound_session_worker_environment(
                 || name.starts_with(b"PIPEWIRE_")
         })
         .collect()
+}
+
+/// The finite scheduled player renders with the configured voice and language.
+/// Its cleared environment receives speech settings only, never the generic
+/// provider, tool, memory, camera or capture switches.
+fn scheduled_speech_worker_environment(
+    role: &str,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Vec<(&'static str, std::ffi::OsString)> {
+    use crate::second_config as config;
+    if role != "scheduled-speaker" {
+        return Vec::new();
+    }
+    let mut values: Vec<_> = [
+        config::SECOND_CONFIG_ENV,
+        config::CREDENTIALS_ENV,
+        config::SPEECH_BASE_URL_ENV,
+        config::SPEECH_MODEL_ENV,
+        config::GEMINI_BASE_URL_ENV,
+        crate::language::FILE_ENVIRONMENT,
+    ]
+    .into_iter()
+    .filter_map(|name| var(name).map(|value| (name, value)))
+    .collect();
+    for name in [
+        config::OWN_KEYS_ENV,
+        lamp_msgs::chosen_voice::ENVIRONMENT,
+        config::LOOPBACK_SERVICES_ENV,
+    ] {
+        if var(name).is_some_and(|value| value == "on") {
+            values.push((name, "on".into()));
+        }
+    }
+    if var(config::LOOPBACK_SERVICES_ENV).is_some_and(|value| value == "on")
+        && let Some(value) = var(lamp_msgs::own_voice::ENVIRONMENT)
+    {
+        values.push((lamp_msgs::own_voice::ENVIRONMENT, value));
+    }
+    values
 }
 
 static DEVICES_NAMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -1639,6 +1678,7 @@ fn worker_command(
             DEVICES_NAMED.load(std::sync::atomic::Ordering::Relaxed),
             std::env::vars_os(),
         ))
+        .envs(scheduled_speech_worker_environment(role, &var))
         .envs(crate::stalls::passed_on())
         .envs(crate::code_lock::passed_on())
         .envs(memory_days_worker_environment(
@@ -3745,7 +3785,7 @@ mod tests {
             .into_iter()
             .map(|(name, value)| (OsString::from(name), OsString::from(value)))
         };
-        for role in ["capture", "speaker"] {
+        for role in ["capture", "speaker", "scheduled-speaker"] {
             // Named devices: the three sound-session names reach the worker, nothing else of the voice's.
             let given = sound_session_worker_environment(role, true, voice_environment());
             let names: Vec<_> = given
@@ -3763,13 +3803,76 @@ mod tests {
                 "{role}"
             );
         }
-        // And only the two workers that open a sound device.
+        // And only workers that open a sound device.
         for role in ["provider", "second", "controls"] {
             assert!(
                 sound_session_worker_environment(role, true, voice_environment()).is_empty(),
                 "{role}"
             );
         }
+    }
+
+    #[test]
+    fn scheduled_speaker_receives_speech_configuration_but_no_input_or_tools() {
+        use std::ffi::OsString;
+        let parent = new_boot().unwrap();
+        let boot = new_boot().unwrap();
+        let command = worker_command(
+            Path::new("/fixture/lamp-voice"),
+            Path::new("/fixture/session"),
+            "scheduled-speaker",
+            (parent, boot),
+            &["fixture-pcm"],
+            |name| match name {
+                crate::second_config::SECOND_CONFIG_ENV => Some("/fixture/second.json".into()),
+                crate::second_config::CREDENTIALS_ENV => Some("/fixture/credentials".into()),
+                crate::language::FILE_ENVIRONMENT => Some("/fixture/language".into()),
+                _ => Some("on".into()),
+            },
+        );
+        let given: std::collections::BTreeMap<_, _> = command
+            .get_envs()
+            .filter_map(|(name, value)| value.map(|value| (name.to_owned(), value.to_owned())))
+            .collect();
+        for (name, value) in [
+            (
+                crate::second_config::SECOND_CONFIG_ENV,
+                "/fixture/second.json",
+            ),
+            (
+                crate::second_config::CREDENTIALS_ENV,
+                "/fixture/credentials",
+            ),
+            (crate::language::FILE_ENVIRONMENT, "/fixture/language"),
+            (crate::second_config::OWN_KEYS_ENV, "on"),
+            (lamp_msgs::chosen_voice::ENVIRONMENT, "on"),
+        ] {
+            assert_eq!(
+                given.get(&OsString::from(name)),
+                Some(&OsString::from(value))
+            );
+        }
+        for name in [
+            "LAMP_BUS",
+            "LAMP_MEMORY_DAYS",
+            "LAMP_SCHEDULE_ASKED",
+            "LAMP_PRIVATE_ROOM",
+            "FOO_TOKEN",
+        ] {
+            assert!(!given.contains_key(&OsString::from(name)), "{name}");
+        }
+        for role in [
+            "capture", "speaker", "camera", "privacy", "provider", "second",
+        ] {
+            assert!(scheduled_speech_worker_environment(role, |_| Some("on".into())).is_empty());
+        }
+        let off = scheduled_speech_worker_environment("scheduled-speaker", |_| Some("ON".into()));
+        assert!(!off.iter().any(|(name, _)| matches!(
+            *name,
+            crate::second_config::OWN_KEYS_ENV
+                | lamp_msgs::chosen_voice::ENVIRONMENT
+                | lamp_msgs::own_voice::ENVIRONMENT
+        )));
     }
 
     /// The ledger's re-fence (#5560) reaches both routes, the switch only as

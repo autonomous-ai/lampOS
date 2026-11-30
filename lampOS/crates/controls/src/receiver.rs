@@ -180,6 +180,17 @@ impl Receiver {
         Ok(true)
     }
 
+    /// Physical slide sleep is kept separately from an independent hand sleep.
+    /// The caller supplies a fresh closed-slide observation; this grants no I/O.
+    pub fn request_slide_sleep(&mut self, now_us: u64) -> io::Result<bool> {
+        self.clock(now_us)?;
+        if !self.record.request_slide_sleep(now_us) {
+            return Ok(false);
+        }
+        self.fence_clear(now_us)?;
+        Ok(true)
+    }
+
     /// A tap on the head wakes a lamp put to sleep (#711): an explicit local
     /// clear, as a fresh hold is, but only of a mute whose reason is `sleep`;
     /// a person's privacy mute stays until their hold. Call only with a head

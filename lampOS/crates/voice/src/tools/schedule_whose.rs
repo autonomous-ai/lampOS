@@ -62,6 +62,44 @@ pub(crate) fn one_face_on() -> bool {
 /// What a reminders forget is told when the reminders could not go.
 pub const REMINDERS_KEPT: &str = "The reminders they set could not be cancelled just now; tell them so, and that they can ask you to cancel them.";
 
+/// Only the accepted, captured spoken dispatch can supply this context. A
+/// memory person id, heard boolean alone, carried/written turn, skill call or
+/// caller JSON cannot supply it. The private context and live immutable scope
+/// must name this exact original tool call and worker/session/request.
+pub(super) fn direct_request(
+    heard: bool,
+    request: u64,
+    call: &lamp_gemini::ToolCall,
+    context: Option<&lamp_msgs::RequestedAudioContext>,
+    lease: Option<&ScopeLease>,
+) -> Option<lamp_schedule::protocol::ExplicitRequest> {
+    let (context, lease) = context.zip(lease)?;
+    let key = lease.key();
+    if !heard
+        || !SETS.contains(&call.name.as_str())
+        || !lease.is_current()
+        || context.check().is_err()
+        || context.request != request
+        || key.request != request
+        || key.session != context.provider_session
+        || crate::process::boot_text(key.worker) != context.worker_boot
+        || context.call_id != call.id
+        || lamp_ipc::monotonic_us()
+            .checked_sub(context.issued_us)
+            .is_none_or(|age| age >= 10_000_000)
+    {
+        return None;
+    }
+    let origin = lamp_schedule::protocol::ExplicitRequest {
+        worker_boot: context.worker_boot.clone(),
+        provider_session: context.provider_session,
+        request,
+        call_id: call.id.clone(),
+        issued_us: context.issued_us,
+    };
+    origin.valid().then_some(origin)
+}
+
 /// The reader: the line's person as memory's reads take it, never a held
 /// scope's, a revoked line's or the room's.
 fn reader(lease: Option<&ScopeLease>) -> Option<String> {
@@ -227,6 +265,50 @@ mod tests {
             snapshot,
         )
     }
+    #[test]
+    fn direct_request_requires_live_captured_exact_context_not_person_identity() {
+        let room = scope(ScopeSnapshot::room(), 7);
+        let lease = room.lease();
+        let call = lamp_gemini::ToolCall {
+            id: "original-call".into(),
+            name: "set_timer".into(),
+            args: json!({"text":"Tea", "seconds":60}),
+        };
+        let context = lamp_msgs::RequestedAudioContext {
+            worker_boot: crate::process::boot_text(lease.key().worker),
+            provider_session: 1,
+            request: 7,
+            privacy_generation: 9,
+            call_id: call.id.clone(),
+            issued_us: lamp_ipc::monotonic_us().max(1),
+        };
+        assert!(direct_request(true, 7, &call, Some(&context), Some(&lease)).is_some());
+        assert!(direct_request(false, 7, &call, Some(&context), Some(&lease)).is_none());
+        assert!(direct_request(true, 7, &call, None, Some(&lease)).is_none());
+        assert!(direct_request(true, 7, &call, Some(&context), None).is_none());
+        for field in 0..6 {
+            let mut wrong = context.clone();
+            match field {
+                0 => wrong.worker_boot = "08".repeat(16),
+                1 => wrong.provider_session += 1,
+                2 => wrong.request += 1,
+                3 => wrong.call_id = "other-call".into(),
+                4 => wrong.issued_us = 0,
+                _ => wrong.issued_us = lamp_ipc::monotonic_us().saturating_add(10_000_000),
+            }
+            assert!(direct_request(true, 7, &call, Some(&wrong), Some(&lease)).is_none());
+        }
+        let skill = lamp_gemini::ToolCall {
+            name: "run_skill".into(),
+            ..call.clone()
+        };
+        assert!(direct_request(true, 7, &skill, Some(&context), Some(&lease)).is_none());
+        room.revoke();
+        assert!(direct_request(true, 7, &call, Some(&context), Some(&lease)).is_none());
+        let person = scope(ScopeSnapshot::of("Ann"), 7);
+        assert!(direct_request(true, 7, &call, None, Some(&person.lease())).is_none());
+    }
+
     fn id(name: &str) -> String {
         crate::remember::person_id(name)
     }

@@ -1657,7 +1657,7 @@ fn failed_preservation_or_wrong_ledger_kind_never_overwrites_a_newer_snapshot() 
         let disk = Disk::default();
         let _ = ledger(disk.clone());
         let mut snapshot = disk.json();
-        snapshot["schema"] = json!(4);
+        snapshot["schema"] = json!(5);
         if wrong_kind {
             snapshot["kind"] = json!("other_store");
         } else {
@@ -1679,7 +1679,7 @@ fn failed_fresh_commit_keeps_the_newer_ledger_and_returns_no_usable_owner() {
         let disk = Disk::default();
         let _ = ledger(disk.clone());
         let mut snapshot = disk.json();
-        snapshot["schema"] = json!(4);
+        snapshot["schema"] = json!(5);
         disk.replace(&snapshot);
         let newer_bytes = disk.bytes();
         disk.fail(failure);
@@ -1704,7 +1704,7 @@ fn real_sqlite_preserves_newer_ledger_before_starting_a_reopenable_current_one()
     let root = tempfile::tempdir().unwrap();
     let directory = root.path().join("consumer-ledger");
     let bytes =
-        br#"{"kind":"lamp_schedule_delivery_ledger","schema":4,"later_metadata":{"keep":"whole"}}"#;
+        br#"{"kind":"lamp_schedule_delivery_ledger","schema":5,"later_metadata":{"keep":"whole"}}"#;
     let mut store = Store::open(&directory).unwrap();
     store.commit(bytes).unwrap();
     drop(store);
@@ -1886,3 +1886,6 @@ fn write_a_delivery_ledger_fixture() {
     ledger.prepare(&due[2], correlation(4)).unwrap();
     std::fs::write(target, disk.bytes()).unwrap();
 }
+
+#[path = "closed_delivery.rs"]
+mod closed_delivery;

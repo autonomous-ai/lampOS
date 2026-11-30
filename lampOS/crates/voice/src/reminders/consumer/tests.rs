@@ -2959,3 +2959,6 @@ fn with_the_switch_on_start_up_keeps_the_clips() {
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 5);
     assert_eq!(clips.kept(STORE_ID), BTreeSet::from([4]));
 }
+
+#[path = "tests/closed.rs"]
+mod closed_output;

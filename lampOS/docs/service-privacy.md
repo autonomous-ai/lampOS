@@ -1,8 +1,65 @@
 # Supervised physical mute in serve
 
+## Requested timers and reminders with the slide closed (#9111)
+
+A timer or reminder explicitly set through an accepted spoken request may play
+a short tone and its line while the physical slide is closed. A repeat plays
+each due occurrence independently. The microphone and camera stay denied and
+closed; this output creates no listening readiness, reply window or follow-up
+turn. General say requests, skills, Seen and wellbeing speech remain refused.
+Existing schedules without verified request provenance remain ineligible for closed-slide output. `LAMP_SCHEDULE_SPEAK` still enables the consumer; unset starts no scheduled speaker. Both `on` and `skill` deliver a verified requested item without waiting for a skill while closed.
+
+Voice starts one `scheduled-speaker` child after the previous active rig's
+verified exit. It renders only the immutable scheduled line on a bounded TTS
+thread, using the existing speech cache and exact reminder clips. Its cleared environment receives only the configured speech path, voice/model overrides, credential location and language; capture and tool settings stay absent. A reminder
+without its own words does not complete through a generic fallback. The worker
+opens no capture, echo reference, detector, STT, conversational provider, tool
+runner or camera. The normal `Snapshot` and ordinary speaker checks are
+unchanged. Schedule first reserves the exact occurrence durably, and only that
+single prepared item can obtain the separate speaker grant.
+
+Each grant binds the controller and output-worker boots, output sequence,
+delivery/PCM manifest and total frames. It expires no later than 50 ms after
+the actual physical acquisition. Both direct GPIO and Controls waits renew
+from a fresh, completely drained observation, never the cached last-state
+notification. Missing, stale, future or unknown input supplies no grant. The
+separate name-listening grant remains unavailable with the slide closed.
+
+A person's software mute, hand sleep, paired-computer hold, unreadable saved
+state or persistence failure still inhibits the speaker. A sleep caused only
+by the slide is recorded separately, including a successful saved recovery
+of the known restart guard into slide sleep. A fault that still inhibits output
+does not count as a chosen software mute in the repeat-round journal.
+A physical stop or head touch cancels the current scheduled occurrence
+without listening for a reply. If the occurrence has been offered but not yet
+admitted, that exact reserved occurrence is held before any preparation and
+cannot be admitted later in the same pass or replayed on a later look. The finite
+player checks authority before and after every write and retirement, accepts
+at most 10 ms per write, bounds its queue to 40 ms, and requires complete
+tone-and-line drainage within 100 ms of final acceptance. These are queue
+bounds, not measured acoustic latency.
+
+Reopening revokes the closed-slide job and requires its writer to exit before
+the normal audio rig starts. A completed occurrence recovers only its durable
+Ack; an interrupted or uncertain occurrence is held and is not spoken again
+on reopen. A repeat's later original cadence remains independent. No receipt
+fabricates microphone or provider activity. Content-free journal records
+distinguish capture off, a scheduled worker, first PCM and final drainage. A worker, IPC or output-boundary fault stops grant renewal and holds the uncertain occurrence. This wait does not restart that failed writer; a later normal service cycle creates a new incarnation. A TTS render failure before PCM holds only that occurrence and leaves the healthy worker available for later rounds.
+
+The added parent scheduling/poll work targets 2 ms, and cached warm
+preparation-to-first-PCM targets 1 s. Host fixtures use real local IPC and
+software PCM, with a bounded substitute renderer; they measure those boundaries
+and do not time the product TTS service or an acoustic speaker. Host and lamp measurements must be reported
+separately. The owner-approved ROW must still set a two-minute timer, close the
+slide, hear the tone and line on time, verify no capture/reply, and reopen with
+no repeat. This source change alone does not qualify that lamp behavior.
+
+## Privacy supervision
+
 With `LAMP_PRIVACY_CONTROLS` unset, `serve` begins with only the GPIO privacy worker. It sends denied microphone and
-camera snapshots to maintain that worker's existing parent heartbeat. No capture,
-speaker, camera, ring or provider worker is created during this wait. Missing,
+camera snapshots to maintain that worker's existing parent heartbeat. Apart from
+the requested scheduled speaker described above, no capture, speaker, camera,
+ring or provider worker is created during this wait. Missing,
 malformed, out-of-order, future or stale switch observations are faults, not user
 mute. The existing 50 ms freshness limit and 60 ms stable-unmute requirement are
 unchanged. Fresh muted readings may continue indefinitely without creating a

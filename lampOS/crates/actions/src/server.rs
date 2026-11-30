@@ -153,7 +153,17 @@ fn answer<S: Mixer, L: Light>(
                         })
                         .unwrap_or_else(|| Ok(crate::schedule::Caller::default()));
                     let response = if let (true, Ok(caller)) = (exact, caller) {
-                        adapter.call_for(name, args, &caller)
+                        if caller.direct_request.is_some()
+                            && !crate::schedule::direct_peer_allowed(
+                                caller.direct_request.as_ref(),
+                                lamp_ipc::caller::of_stream(&stream).as_ref(),
+                                lamp_ipc::monotonic_us(),
+                            )
+                        {
+                            serde_json::json!({"ok":false,"code":"forbidden","error":"This call has no verified direct voice request."})
+                        } else {
+                            adapter.call_for(name, args, &caller)
+                        }
                     } else {
                         serde_json::json!({"ok":false,"code":"bad_arguments","error":"I need the exact reminder arguments before I can do that."})
                     };

@@ -348,6 +348,7 @@ mod tests {
             },
         };
         crate::reminders::Offer {
+            closed_output: false,
             token: token(id),
             text: text.into(),
             late: false,

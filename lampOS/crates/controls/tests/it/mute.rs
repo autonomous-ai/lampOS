@@ -267,3 +267,48 @@ fn what_is_not_a_mute_record_is_still_refused() {
     assert!(record.asleep());
     assert_eq!(note, None);
 }
+
+#[test]
+fn slide_sleep_survives_restart_but_never_takes_over_an_independent_mute() {
+    let root = Root::new();
+    let mut record = MuteRecord::new("boot").unwrap();
+    assert!(record.request_slide_sleep(100));
+    assert!(record.asleep() && record.slide_sleep);
+    record.save(&root.file()).unwrap();
+    let mut read = MuteRecord::load(&root.file(), "next-boot", 200).unwrap();
+    assert!(read.asleep() && read.slide_sleep);
+    assert!(
+        read.request_sleep(300),
+        "a new hand sleep inhibits the speaker too"
+    );
+    assert!(read.asleep() && !read.slide_sleep);
+    assert!(!read.request_slide_sleep(400));
+    assert!(read.request_mute(500));
+    assert!(!read.request_slide_sleep(600));
+    assert!(!read.slide_sleep && read.reason.is_none());
+    read.clear_after_explicit_user_request(700).unwrap();
+    assert!(!read.slide_sleep && !read.muted);
+    assert!(read.request_slide_sleep(800));
+    assert!(read.request_mute(900));
+    assert!(!read.slide_sleep);
+}
+
+#[test]
+fn legacy_sleep_does_not_acquire_closed_output_privilege_and_invalid_origins_deny() {
+    let root = Root::new();
+    written(
+        &root,
+        r#"{"version":1,"clock_id":"boot","muted":true,"through_us":5,"reason":"sleep"}"#,
+    );
+    let legacy = MuteRecord::load(&root.file(), "boot", 100).unwrap();
+    assert!(legacy.asleep() && !legacy.slide_sleep);
+    for text in [
+        r#"{"version":1,"clock_id":"boot","muted":false,"through_us":5,"slide_sleep":true}"#,
+        r#"{"version":1,"clock_id":"boot","muted":true,"through_us":5,"slide_sleep":true}"#,
+    ] {
+        written(&root, text);
+        let parsed: MuteRecord = serde_json::from_str(text).unwrap();
+        assert!(parsed.check().is_err());
+        assert!(MuteRecord::load(&root.file(), "boot", 100).is_err());
+    }
+}

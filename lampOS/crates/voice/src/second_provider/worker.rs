@@ -4200,7 +4200,7 @@ pub fn serve(
     let app_start = app_taker
         .clone()
         .map(|taker| crate::app_triggers::AppStart(taker));
-    let audio_runner = tools.requested_audio.then(|| {
+    let audio_runner = spoken_context_needed(&tools).then(|| {
         audio_answering_app_help(
             audio_answering_app_start(
                 audio_answering_weather(
@@ -7096,6 +7096,14 @@ pub(crate) fn scoped_tool_runner(
         );
         Box::pin(async move { answer.await.told })
     })
+}
+
+/// The captured-turn callback is also the origin proof for requested schedules.
+fn spoken_context_needed(tools: &crate::tools::Settings) -> bool {
+    // Schedule needs the existing captured-turn proof even when requested
+    // recording playback is off. Tools still applies that separate switch
+    // before it can forward a recording capability or accept an audio offer.
+    tools.requested_audio || (tools.schedule_tools && tools.exec.is_some())
 }
 
 /// The same dispatcher with a spoken request's private audio capability.
@@ -25089,6 +25097,58 @@ mod tests {
             std::os::unix::net::UnixListener::bind(directory.join(crate::tools::CALL_SOCKET))
                 .unwrap();
         tokio::task::spawn_blocking(move || audio_runner_exchange(listener, |_, _| reply))
+    }
+
+    #[tokio::test]
+    async fn captured_schedule_provenance_works_with_requested_recordings_off() {
+        let directory = crate::process::SessionDirectory::create().unwrap();
+        let settings = crate::tools::Settings {
+            exec: Some(directory.path.clone()),
+            schedule_tools: true,
+            requested_audio: false,
+            ..Default::default()
+        };
+        assert!(spoken_context_needed(&settings));
+        assert!(!spoken_context_needed(&crate::tools::Settings::default()));
+        assert!(!spoken_context_needed(&crate::tools::Settings {
+            schedule_tools: true,
+            ..Default::default()
+        }));
+        let (owner, context) = audio_runner_scope();
+        let peer = audio_runner_peer(
+            &directory.path,
+            serde_json::json!({"ok":true,"result":{"id":7}}),
+        );
+        let runner = requested_audio_runner(settings, None, None, false);
+        let answer = tokio::time::timeout(
+            Duration::from_secs(3),
+            runner(
+                context.clone(),
+                lamp_gemini::ToolCall {
+                    id: context.call_id.clone(),
+                    name: "set_timer".into(),
+                    args: serde_json::json!({"seconds":120,"text":"Pasta"}),
+                },
+                owner.lease(),
+            ),
+        )
+        .await
+        .unwrap();
+        let asked = tokio::time::timeout(Duration::from_secs(3), peer)
+            .await
+            .unwrap()
+            .unwrap();
+        let origin: lamp_schedule::protocol::ExplicitRequest =
+            serde_json::from_value(asked["caller"]["direct_request"].clone()).unwrap();
+        assert_eq!(origin.worker_boot, context.worker_boot);
+        assert_eq!(origin.provider_session, context.provider_session);
+        assert_eq!(origin.request, context.request);
+        assert_eq!(origin.call_id, context.call_id);
+        assert_eq!(origin.issued_us, context.issued_us);
+        assert!(asked.get("requested_audio_context").is_none());
+        assert!(answer.requested_audio.is_none());
+        assert_eq!(answer.told, serde_json::json!({"id":7}));
+        std::fs::remove_dir_all(&directory.path).unwrap();
     }
 
     #[tokio::test]

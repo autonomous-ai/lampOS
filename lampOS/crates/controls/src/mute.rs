@@ -39,6 +39,16 @@ pub struct MuteRecord {
     /// original meaning, and a record without it reads as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<MuteReason>,
+    /// The slide alone put an otherwise awake lamp to sleep, or recovered its
+    /// known restart guard into sleep (#9111).
+    /// This never grants capture. A person's mute or sleep clears it.
+    /// Older readers fail closed on this new field rather than infer its origin.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub slide_sleep: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Whether `bytes` are a mute record of some build: a JSON object with a
@@ -62,6 +72,7 @@ impl MuteRecord {
             muted: false,
             through_us: 0,
             reason: None,
+            slide_sleep: false,
         };
         out.check()?;
         Ok(out)
@@ -78,6 +89,9 @@ impl MuteRecord {
         if !self.muted && self.reason.is_some() {
             return Err(invalid("an unmuted record has no mute reason"));
         }
+        if self.slide_sleep && !self.asleep() {
+            return Err(invalid("slide sleep requires an asleep mute record"));
+        }
         Ok(())
     }
 
@@ -92,6 +106,7 @@ impl MuteRecord {
         self.through_us = at_us;
         self.muted = true;
         self.reason = None;
+        self.slide_sleep = false;
         true
     }
 
@@ -99,12 +114,23 @@ impl MuteRecord {
     /// muted keeps its mute and its reason, so sleep never weakens privacy.
     /// Call only after validating the head's hold.
     pub fn request_sleep(&mut self, at_us: u64) -> bool {
-        if self.muted || at_us <= self.through_us {
+        if (self.muted && !self.slide_sleep) || at_us <= self.through_us {
             return false;
         }
         self.through_us = at_us;
         self.muted = true;
         self.reason = Some(MuteReason::Sleep);
+        self.slide_sleep = false;
+        true
+    }
+
+    /// Only a fresh physical close of an otherwise unmuted lamp uses this.
+    /// An existing hand sleep, software mute or guard remains independent.
+    pub fn request_slide_sleep(&mut self, at_us: u64) -> bool {
+        if self.muted || !self.request_sleep(at_us) {
+            return false;
+        }
+        self.slide_sleep = true;
         true
     }
 
@@ -118,6 +144,9 @@ impl MuteRecord {
         }
         self.through_us = at_us;
         self.reason = Some(MuteReason::Sleep);
+        // This recovery was a physical slide close, not an independent
+        // software mute. Preserve that distinction across restarts.
+        self.slide_sleep = true;
         true
     }
 
@@ -138,6 +167,7 @@ impl MuteRecord {
         self.through_us = now_us;
         self.muted = false;
         self.reason = None;
+        self.slide_sleep = false;
         Ok(())
     }
 
@@ -218,6 +248,7 @@ impl MuteRecord {
             let mut rebased = Self::new(clock_id)?;
             rebased.muted = state.muted;
             rebased.reason = state.reason;
+            rebased.slide_sleep = state.slide_sleep;
             return Ok((rebased, None));
         }
         if state.through_us > now_us {

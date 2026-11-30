@@ -582,18 +582,7 @@ impl WorkerChannels {
         worker: BootId,
         worker_side: bool,
     ) -> io::Result<Self> {
-        if !matches!(
-            role,
-            "capture"
-                | "speaker"
-                | "privacy"
-                | "provider"
-                | "second"
-                | "ring"
-                | "probe"
-                | "camera"
-                | "sleep"
-        ) {
+        if lamp_voice_processes::WorkerRole::parse(role).is_none() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "invalid worker role",
@@ -1342,10 +1331,7 @@ mod tests {
     /// worker's data and control, both ways.
     #[test]
     fn only_the_providers_input_takes_late_and_every_other_channel_keeps_its_bound() {
-        let roles = [
-            "provider", "capture", "speaker", "privacy", "second", "ring", "probe", "camera",
-        ];
-        for role in roles {
+        for role in lamp_voice_processes::WorkerRole::ALL.map(|role| role.as_str()) {
             let dir = SessionDirectory::create().unwrap();
             let (parent, worker) = (new_boot().unwrap(), new_boot().unwrap());
             let mut parent_side =

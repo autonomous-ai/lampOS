@@ -271,6 +271,7 @@ mod termination;
 mod test_words;
 pub mod thread;
 pub mod tiers_night;
+pub mod timed_output;
 pub mod told_when_asked;
 pub mod tool_turns;
 pub mod tools;

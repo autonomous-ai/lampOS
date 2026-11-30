@@ -1,5 +1,32 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Requested scheduled speech under a closed slide (#9111, 2026-11-30)
+
+V1 `hal/privacy.py` separates capture and speaker gates, publishes them before
+teardown, and wraps camera reads to reject frames after closure. The inspected
+`robots/lamp/privacy_button.json` selects both camera and speaker mute;
+`hal/drivers/voice/tts/service.py` refuses ordinary TTS through the speaker
+gate. The owner's new timer/reminder rule deliberately changes that output
+policy while keeping capture-before/after checks and denial-before-teardown.
+It is not a claim of V1 behavioral parity.
+
+Reuse the existing configured TTS cache, exact reminder clip validation,
+Schedule identities and durable Ack recovery, boot-scoped IPC, ALSA soft-volume
+alias, bounded `PlaybackPcm` interface, and final queue cursors. The separate
+name-only grant provides the narrow-authority pattern, but grants no authority
+here: the new scheduled grant keeps its own revision watermark and binds a
+finite delivery/PCM manifest. Normal `Controller` admission, `Snapshot`, speech
+permissions, AEC/capture startup and conversational provider gates stay strict.
+
+An independent worker and speaker-only lease are needed because ordinary
+speaker authority requires retained capture. Pretending that input is ready
+would weaken the physical control. The finite player opens no capture or
+reference path, and its completion type names actual output evidence without
+inventing a microphone generation or provider session. Schedule provenance
+and a durable occurrence reservation prevent skill speech and uncertain replay.
+See [service privacy](service-privacy.md) and [Schedule](schedule.md). Device
+audibility, tail latency and the owner's ROW remain separate from host tests.
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before

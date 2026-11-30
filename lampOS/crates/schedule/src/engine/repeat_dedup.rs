@@ -115,9 +115,11 @@ pub(super) fn find<'a>(
     person: &Option<String>,
     deadline: &Deadline,
     now: &ClockSample,
+    origin: Option<&crate::protocol::ExplicitRequest>,
 ) -> Option<&'a Item> {
     items.iter().find(|item| {
-        item.text == text.trim()
+        item.origin.is_some() == origin.is_some()
+            && item.text == text.trim()
             && item.person == *person
             && recent(item, now)
             && same_schedule(item.deadline.repeat.as_ref(), deadline.repeat.as_ref())

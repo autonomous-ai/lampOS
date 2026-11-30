@@ -35,6 +35,7 @@ impl Test {
             owed_key_told: None,
             offer: None,
             active: None,
+            closed_active: None,
             unadmitted: None,
             sent: false,
             failed: false,
@@ -89,6 +90,7 @@ impl Drop for Test {
 }
 fn offer() -> Offer {
     Offer {
+        closed_output: false,
         token: PreparedToken {
             key: DeliveryKey {
                 store_id: "0123456789abcdef0123456789abcdef".into(),
@@ -1004,4 +1006,100 @@ fn the_voice_start_clears_the_clips_with_schedule_speech_off() {
     // No folder: nothing to clear, and no error.
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(clear_clips_without_speech(None, &clips), 0);
+}
+
+fn closed_parent_offer() -> (Test, Offer) {
+    let mut test = Test::new();
+    test.parent.availability = availability::Mailbox::default();
+    test.parent.availability_closed(true, AT);
+    // This first child packet actually transfers and acquires the claim fd.
+    test.send(FromWorker::Idle {}, AT);
+    assert!(test.parent.transport.claim_held());
+    let Some(ToWorker::Availability { observation }) = test.command() else {
+        panic!("closed availability")
+    };
+    assert_eq!(observation.presence, Availability::Unknown);
+    assert!(observation.closed_output);
+    test.send(
+        FromWorker::AvailabilityKept {
+            sequence: observation.sequence,
+        },
+        AT,
+    );
+    let closed = Offer {
+        closed_output: true,
+        ..offer()
+    };
+    test.offer(closed.clone(), AT);
+    assert!(test.parent.offer(AT).is_none());
+    assert_eq!(test.parent.closed_offer(AT).unwrap().token, closed.token);
+    (test, closed)
+}
+
+#[test]
+fn closed_offer_uses_real_claim_and_ipc_and_settles_only_the_whole_exact_receipt() {
+    let _clock =
+        crate::scenario_clock::Scope::enter_at(std::time::Duration::from_secs(5), AT).unwrap();
+    let (mut test, closed) = closed_parent_offer();
+    let id = ScheduledOutputId::new(BootId::new([7; 16]).unwrap(), 9).unwrap();
+    let wrong_id = ScheduledOutputId::new(BootId::new([7; 16]).unwrap(), 10).unwrap();
+    let mut mismatched = closed.clone();
+    mismatched.text = "Different words".into();
+    assert!(test.parent.admitted_closed(mismatched, id).is_err());
+    let mut receipt = test.parent.admitted_closed(closed.clone(), id).unwrap();
+    assert!(test.parent.closed_active_valid(id, AT));
+    assert!(!test.parent.closed_active_valid(wrong_id, AT));
+    assert!(test.parent.offer(AT).is_none());
+    assert!(!receipt.completed([8; 32], 24_000, 23_999, 0, 24_000));
+    assert!(!receipt.completed([8; 32], 24_000, 24_000, 0, 23_999));
+    test.parent.poll(AT);
+    assert!(test.command().is_none());
+    assert!(receipt.completed([8; 32], 24_000, 24_000, 0, 24_000));
+    test.parent.poll(AT);
+    assert!(
+        test.command().is_none(),
+        "receipt retained until the output fence"
+    );
+    drop(receipt);
+    test.parent.poll(AT);
+    let Some(ToWorker::CompleteClosed { token, proof }) = test.command() else {
+        panic!("whole output settlement")
+    };
+    assert_eq!(token, closed.token);
+    assert_eq!(proof.output_boot, id.boot().bytes());
+    assert_eq!(proof.output_sequence, id.sequence());
+    assert_eq!(proof.manifest, [8; 32]);
+    assert_eq!(proof.accepted_frames, 24_000);
+    assert_eq!(proof.final_frame, 24_000);
+    assert!(test.parent.said_at_us.is_none());
+    assert!(!test.parent.notice_owed);
+    test.send(FromWorker::Settled { token }, AT);
+    assert!(test.parent.closed_active.is_none());
+    assert!(test.parent.offer(AT).is_none());
+}
+
+#[test]
+fn incomplete_closed_receipt_sends_hold_and_never_creates_open_replay_or_followup() {
+    let _clock =
+        crate::scenario_clock::Scope::enter_at(std::time::Duration::from_secs(5), AT).unwrap();
+    let (mut test, closed) = closed_parent_offer();
+    let id = ScheduledOutputId::new(BootId::new([7; 16]).unwrap(), 9).unwrap();
+    let mut receipt = test.parent.admitted_closed(closed.clone(), id).unwrap();
+    assert!(!receipt.completed([8; 32], 24_000, 1_000, 0, 1_000));
+    receipt.invalidate();
+    drop(receipt);
+    test.parent.poll(AT);
+    let Some(ToWorker::HoldClosed { token }) = test.command() else {
+        panic!("hold exact occurrence")
+    };
+    assert_eq!(token, closed.token);
+    test.send(FromWorker::Settled { token }, AT);
+    test.parent.availability_closed(false, AT + 1);
+    test.parent
+        .availability(Availability::Available, None, AT + 1);
+    test.parent.poll(AT + 1);
+    assert!(test.parent.closed_offer(AT + 1).is_none());
+    assert!(test.parent.offer(AT + 1).is_none());
+    assert!(test.parent.said_at_us.is_none());
+    assert!(!test.parent.notice_owed);
 }

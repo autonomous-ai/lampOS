@@ -24,6 +24,7 @@ fn timed_out_missed_scan_still_offers_a_one_off_and_does_not_delay_its_renewal()
     let now = monotonic_us();
     for observation in [
         Observation {
+            closed_output: false,
             sequence: 1,
             since_us: now - 100_000,
             at_us: now - 100_000,
@@ -31,6 +32,7 @@ fn timed_out_missed_scan_still_offers_a_one_off_and_does_not_delay_its_renewal()
             muted: Some(Muted::Slide),
         },
         Observation {
+            closed_output: false,
             sequence: 2,
             since_us: now,
             at_us: now,

@@ -2049,6 +2049,11 @@ fn run_spoken_call_inner(
     if !spoken_scope_current(lease, request, context) {
         return ("nobody", ToolAnswer::plain(unavailable()), false);
     }
+    // Capture direct Schedule provenance before the unrelated recording switch
+    // filters this capability. Skills never receive or forward this authority.
+    let direct_schedule = matches!(route, Route::Schedule(_))
+        .then(|| schedule_whose::direct_request(heard, request, call, context, lease))
+        .flatten();
     let context = context.filter(|context| {
         settings.requested_audio
             && heard
@@ -2126,7 +2131,14 @@ fn run_spoken_call_inner(
         let (answer, answered) = ask_with_context(directory, &call, ASK_DEADLINE, context);
         ("the executive", answer, answered)
     } else {
-        let (whom, (mut told, answered)) = run_call_with_scope(route, call, request, heard, lease);
+        let (whom, (mut told, answered)) = run_call_with_direct_scope(
+            route,
+            call,
+            request,
+            heard,
+            lease,
+            direct_schedule.as_ref(),
+        );
         face_gone_with_everything(settings, route, &told);
         // A similarly named field from another service is never authority and
         // must not leak its private path or ticket into the model's conversation.
@@ -2275,6 +2287,17 @@ fn run_call_with_scope(
     request: u64,
     heard: bool,
     lease: Option<&crate::memory_scope::ScopeLease>,
+) -> (&'static str, (Value, bool)) {
+    run_call_with_direct_scope(route, call, request, heard, lease, None)
+}
+
+fn run_call_with_direct_scope(
+    route: &Route,
+    call: &ToolCall,
+    request: u64,
+    heard: bool,
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    direct: Option<&lamp_schedule::protocol::ExplicitRequest>,
 ) -> (&'static str, (Value, bool)) {
     if !scope_current(lease, request) {
         return ("nobody", (unavailable(), false));
@@ -2841,7 +2864,10 @@ fn run_call_with_scope(
             if let Some(told) = crate::reminders::when_not_heard(&call.name, request, heard) {
                 return ("the schedule through the executive", (told, false));
             }
-            let caller = schedule_whose::caller(lease, &call.name);
+            let mut caller = schedule_whose::caller(lease, &call.name);
+            if let Some(direct) = direct {
+                caller["direct_request"] = json!(direct);
+            }
             let (mut told, answered) = ask_schedule_for(directory, call, deadline, Some(&caller));
             // A reminder its known creator set, or cancelled, is their
             // linked record (`LAMP_SERVICE_RECORDS_REMINDERS`). Read from

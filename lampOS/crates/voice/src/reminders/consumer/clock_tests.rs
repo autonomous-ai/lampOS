@@ -33,6 +33,7 @@ fn sample(missed: &mut Missed, boot_ms: u64, wall_ms: u64) {
 fn observe(missed: &mut Missed, since_ms: u64, at_ms: u64, presence: Availability) {
     missed
         .observe(Observation {
+            closed_output: false,
             sequence: missed
                 .observation
                 .as_ref()
@@ -138,6 +139,7 @@ fn a_basis_break_does_not_rewrite_or_deauthorize_an_already_bound_intent() {
             through_unix_ms: next.windows[0].wall.unwrap().1,
         },
         authorized: true,
+        requested_safe: false,
     });
     missed.save(next).unwrap();
     let exact = serde_json::to_value(&missed.state.intents[0]).unwrap();
@@ -410,6 +412,7 @@ fn submillisecond_return_never_rounds_forward_into_a_due_boundary() {
     sample(&mut missed, 0, 0);
     missed
         .observe(Observation {
+            closed_output: false,
             sequence: 1,
             since_us: 1_001,
             at_us: 2_999,
@@ -419,6 +422,7 @@ fn submillisecond_return_never_rounds_forward_into_a_due_boundary() {
         .unwrap();
     missed
         .observe(Observation {
+            closed_output: false,
             sequence: 2,
             since_us: 3_000,
             at_us: 3_000,
@@ -434,4 +438,169 @@ fn submillisecond_return_never_rounds_forward_into_a_due_boundary() {
             .iter()
             .all(|window| { window.wall.is_none_or(|(_, through)| through < WALL + 3) })
     );
+}
+
+fn requested_repeat() -> (PendingEvidence, Value) {
+    use lamp_schedule::{
+        engine::Engine,
+        protocol::ExplicitRequest,
+        time::{ClockSample, When},
+    };
+    let at = ClockSample {
+        unix_ms: WALL as i64 - 900_000,
+        boot_ms: 0,
+        boot_id: CLOCK.into(),
+        wall_trusted: true,
+    };
+    let mut engine = Engine::open(
+        Memory::default(),
+        "Etc/UTC",
+        &at,
+        "0123456789abcdef0123456789abcdef",
+    )
+    .unwrap();
+    engine.allow_every(true);
+    engine
+        .answer(
+            Request::SetRequested {
+                guard: Guard {
+                    store_id: engine.store_id().into(),
+                    revision: engine.revision(),
+                    request_id: "original-set".into(),
+                },
+                text: "Drink water".into(),
+                person: None,
+                origin: ExplicitRequest {
+                    worker_boot: "07".repeat(16),
+                    provider_session: 1,
+                    request: 1,
+                    call_id: "direct".into(),
+                    issued_us: 1,
+                },
+                when: When::Every {
+                    minutes: Some(15),
+                    hours: None,
+                    from: None,
+                    to: None,
+                    zone: None,
+                },
+            },
+            &at,
+        )
+        .unwrap();
+    let at = ClockSample {
+        unix_ms: WALL as i64,
+        boot_ms: 900_000,
+        ..at
+    };
+    let request = Request::Get { id: 1 };
+    let value = engine.answer(request.clone(), &at).unwrap();
+    assert_eq!(value["item"]["original_due_unix_ms"], WALL);
+    (
+        PendingEvidence::from_get(&request, &value).unwrap(),
+        value["item"].clone(),
+    )
+}
+
+#[test]
+fn requested_repeat_skips_only_reason_proven_software_or_away_intervals() {
+    let (pending, item) = requested_repeat();
+    for cause in [
+        Some(Reason::Slide),
+        Some(Reason::Software),
+        Some(Reason::Away),
+        None,
+    ] {
+        let (mut missed, _) = journal();
+        // Independently bracket the real cadence boundary, without mapping
+        // any history from a later clock sample alone.
+        missed.calibrate(WALL - 1_000, 0, 0).unwrap();
+        observe(&mut missed, 100, 1_900, Availability::Away);
+        missed
+            .calibrate(WALL + 1_000, 2_000_000, 2_000_000)
+            .unwrap();
+        missed.state.windows[0].reason = cause;
+        let boundary = missed.boundary(&item).unwrap();
+        assert_eq!(
+            boundary.is_some(),
+            matches!(cause, Some(Reason::Software | Reason::Away))
+        );
+        let plan = missed.plan(&pending, &item, "requested-test");
+        match cause {
+            Some(Reason::Software | Reason::Away) => {
+                assert!(plan.unwrap());
+                assert!(missed.state.intents[0].requested_safe);
+            }
+            Some(Reason::Slide) => assert!(!plan.unwrap()),
+            None => assert!(
+                plan.is_err(),
+                "unknown historical cause is held, never skipped"
+            ),
+            Some(Reason::Open) => unreachable!(),
+        }
+        let mut legacy = item.clone();
+        legacy.as_object_mut().unwrap().remove("explicit_request");
+        assert!(
+            missed.boundary(&legacy).unwrap().is_some(),
+            "legacy policy remains unchanged"
+        );
+    }
+}
+
+#[test]
+fn historical_reasonless_skip_intent_cannot_gain_requested_authority() {
+    let (pending, item) = requested_repeat();
+    let (mut missed, _) = journal();
+    missed.state.intents.push(Intent {
+        key: pending.key().clone(),
+        set_request: pending.request_id().into(),
+        authorized: true,
+        requested_safe: false,
+        request: Request::SkipRepeat {
+            guard: Guard {
+                store_id: pending.key().store_id.clone(),
+                revision: pending.revision(),
+                request_id: "legacy-skip".into(),
+            },
+            id: pending.key().id,
+            delivery: pending.key().delivery,
+            through_unix_ms: WALL + 100,
+        },
+    });
+    assert!(missed.plan(&pending, &item, "new-voice").is_err());
+    assert!(!missed.state.intents[0].requested_safe);
+}
+
+#[test]
+fn software_interval_starts_at_its_own_edge_after_slide_interval() {
+    use crate::reminders::Muted;
+    let (mut missed, _) = journal();
+    sample(&mut missed, 0, 0);
+    missed
+        .observe(Observation {
+            sequence: 1,
+            since_us: 100_000,
+            at_us: 900_000,
+            presence: Availability::Unknown,
+            muted: Some(Muted::Slide),
+            closed_output: true,
+        })
+        .unwrap();
+    sample(&mut missed, 1000, 1000);
+    missed
+        .observe(Observation {
+            sequence: 2,
+            since_us: 1_100_000,
+            at_us: 1_100_000,
+            presence: Availability::Unknown,
+            muted: Some(Muted::Software),
+            closed_output: false,
+        })
+        .unwrap();
+    assert_eq!(missed.state.windows.len(), 2);
+    assert_eq!(missed.state.windows[0].reason, Some(Reason::Slide));
+    assert_eq!(missed.state.windows[1].reason, Some(Reason::Software));
+    assert_eq!(missed.state.windows[1].from_us, 1_100_000);
+    assert!(missed.state.windows[0].through_us < missed.state.windows[1].from_us);
+    assert!(!missed.closed_available(1_100_001));
 }

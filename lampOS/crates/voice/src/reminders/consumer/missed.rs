@@ -80,9 +80,37 @@ impl Anchor {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Reason {
+    Slide,
+    Software,
+    Away,
+    Open,
+}
+fn reason(observation: &Observation) -> Option<Reason> {
+    use crate::reminders::{Availability, Muted};
+    match (observation.presence, observation.muted) {
+        (_, Some(Muted::Software)) => Some(Reason::Software),
+        (Availability::Away, _) => Some(Reason::Away),
+        (_, Some(Muted::Slide)) => Some(Reason::Slide),
+        (Availability::Available, None) => Some(Reason::Open),
+        _ => None,
+    }
+}
+fn explicit(item: &Value) -> bool {
+    serde_json::from_value::<lamp_schedule::protocol::ExplicitRequest>(
+        item["explicit_request"].clone(),
+    )
+    .is_ok_and(|origin| origin.valid())
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Window {
+    /// Missing in old journals: never guess that unavailable meant slide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reason: Option<Reason>,
     id: u64,
     clock: String,
     from_us: u64,
@@ -195,6 +223,10 @@ struct Intent {
     // and reconciled after upgrade, but must never acquire send authority.
     #[serde(default)]
     authorized: bool,
+    /// This exact fixed boundary was proven from Software/Away, not slide or
+    /// reasonless history. Only such an intent may skip an explicit request.
+    #[serde(default)]
+    requested_safe: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -246,7 +278,7 @@ impl Missed {
             Some(_) => return Err(invalid("missed-round journal too large")),
             None => State {
                 kind: KIND.into(),
-                schema: 2,
+                schema: 3,
                 next: 1,
                 windows: Vec::new(),
                 intents: Vec::new(),
@@ -307,7 +339,7 @@ impl Missed {
     }
     fn check(state: &State) -> io::Result<()> {
         if state.kind != KIND
-            || !matches!(state.schema, 1 | 2)
+            || !matches!(state.schema, 1..=3)
             || state.next == 0
             || state.windows.len() > WINDOWS
             || state.intents.len() > INTENTS
@@ -336,7 +368,7 @@ impl Missed {
                 || window
                     .proven_through_us
                     .is_some_and(|through| through < window.from_us || through > window.through_us)
-                || (state.schema == 2
+                || (state.schema >= 2
                     && window.wall.is_some() != window.proven_through_us.is_some())
                 || window.retire_through_us.is_some_and(|through| {
                     through < window.from_us
@@ -413,7 +445,8 @@ impl Missed {
         }
         changed
     }
-    fn save(&mut self, next: State) -> io::Result<()> {
+    fn save(&mut self, mut next: State) -> io::Result<()> {
+        next.schema = 3;
         if self.failed {
             return Err(invalid("missed-round journal failed"));
         }
@@ -457,6 +490,10 @@ impl Missed {
             // into evidence that the person stayed away for the whole gap.
             open = None;
         }
+        let changed_reason = self
+            .observation
+            .as_ref()
+            .is_some_and(|last| reason(last) != reason(&observation));
         if let Some(id) = open
             && let Some(window) = next.windows.iter_mut().find(|window| window.id == id)
         {
@@ -465,11 +502,14 @@ impl Missed {
             let through = window.through_us.max(
                 observation
                     .at_us
-                    .saturating_sub(u64::from(!observation.unavailable())),
+                    .saturating_sub(u64::from(!observation.unavailable() || changed_reason)),
             );
             // Renewals prove availability, not wall time. The already proven
             // wall prefix remains frozen until compatible anchors prove a tail.
             window.through_us = through;
+        }
+        if changed_reason {
+            open = None;
         }
         if observation.unavailable() && open.is_none() {
             let anchor = self.anchor.clone().filter(|anchor| {
@@ -495,6 +535,7 @@ impl Missed {
                     .checked_add(1)
                     .ok_or_else(|| invalid("missed-round ids exhausted"))?;
                 next.windows.push(Window {
+                    reason: reason(&observation),
                     id,
                     clock: self.clock.clone(),
                     from_us,
@@ -512,9 +553,11 @@ impl Missed {
             open = None;
         }
         let mut available_changed = false;
-        if observation.available() {
+        if observation.available() || observation.closed_available() {
             let continuous = self.observation.as_ref().is_some_and(|last| {
-                last.available() && observation.since_us <= last.at_us.saturating_add(LEASE_US)
+                (last.available() || last.closed_available())
+                    && reason(last) == reason(&observation)
+                    && observation.since_us <= last.at_us.saturating_add(LEASE_US)
             });
             if continuous
                 && let Some(window) = next.available.as_mut().filter(|window| {
@@ -529,6 +572,7 @@ impl Missed {
                 .filter(|anchor| anchor.clock == self.clock && anchor.after_us <= observation.at_us)
             {
                 next.available = Some(Window {
+                    reason: reason(&observation),
                     id: 0,
                     clock: self.clock.clone(),
                     from_us: observation.since_us.max(anchor.after_us),
@@ -560,6 +604,15 @@ impl Missed {
         !self.failed
             && self.observation.as_ref().is_some_and(|seen| {
                 seen.available()
+                    && now
+                        .checked_sub(seen.at_us)
+                        .is_some_and(|age| age < DUE_AGE_US)
+            })
+    }
+    pub(super) fn closed_available(&self, now: u64) -> bool {
+        !self.failed
+            && self.observation.as_ref().is_some_and(|seen| {
+                seen.closed_available()
                     && now
                         .checked_sub(seen.at_us)
                         .is_some_and(|age| age < DUE_AGE_US)
@@ -700,6 +753,9 @@ impl Missed {
             .windows
             .iter()
             .filter(|window| window.eligible)
+            .filter(|window| {
+                !explicit(item) || matches!(window.reason, Some(Reason::Software | Reason::Away))
+            })
             .filter_map(|window| window.wall)
         {
             let clock = ClockSample {
@@ -732,12 +788,23 @@ impl Missed {
         item: &Value,
         session: &str,
     ) -> io::Result<bool> {
+        if pending.closed_claim().is_some() {
+            return Ok(false);
+        }
         if let Some(intent) = self
             .state
             .intents
             .iter()
             .find(|intent| intent.key == *pending.key())
         {
+            if explicit(item)
+                && intent.set_request == pending.request_id()
+                && !intent.requested_safe
+            {
+                return Err(invalid(
+                    "requested occurrence has a reason-unknown historical skip intent",
+                ));
+            }
             return Ok(intent.set_request == pending.request_id());
         }
         let Some(through_unix_ms) = self.boundary(item)? else {
@@ -751,12 +818,17 @@ impl Missed {
                 .available
                 .as_ref()
                 .filter(|window| window.eligible)
+                .filter(|window| explicit(item) || window.reason != Some(Reason::Slide))
                 .and_then(|window| window.wall)
                 .is_some_and(|(from, through)| {
                     due.is_some_and(|due| from <= due && due <= through)
                 });
             if !item["repeat"].is_null()
-                && (self.state.quarantined || self.state.windows.iter().any(Window::unproven))
+                && (self.state.quarantined
+                    || self.state.windows.iter().any(|window| {
+                        (!explicit(item) || window.reason != Some(Reason::Slide))
+                            && (window.unproven() || (explicit(item) && window.reason.is_none()))
+                    }))
                 && !proved_available
             {
                 return Err(invalid("missed repeat waits for a trusted interval clock"));
@@ -777,6 +849,7 @@ impl Missed {
             key: pending.key().clone(),
             set_request: pending.request_id().to_owned(),
             authorized: true,
+            requested_safe: explicit(item),
             request: Request::SkipRepeat {
                 guard: Guard {
                     store_id: pending.key().store_id.clone(),
@@ -931,7 +1004,7 @@ impl<P: Persistence> Consumer<P> {
                 .ledger
                 .view(pending.key())
                 .map_err(invalid)?
-                .is_some_and(|view| view.completion.is_some())
+                .is_some_and(|view| view.has_completion())
             {
                 continue;
             }
@@ -983,7 +1056,7 @@ impl<P: Persistence> Consumer<P> {
             .ledger
             .view(&intent.key)
             .map_err(invalid)?
-            .is_some_and(|view| view.completion.is_some())
+            .is_some_and(|view| view.has_completion())
         {
             return self.missed.forget(&intent.key);
         }
@@ -1022,6 +1095,8 @@ impl<P: Persistence> Consumer<P> {
                 || pending.request_id() != intent.set_request
                 || value["item"]["repeat"].is_null()
                 || !intent.authorized
+                || pending.closed_claim().is_some()
+                || (pending.explicit() && !intent.requested_safe)
             {
                 return Ok(());
             }

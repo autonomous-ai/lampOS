@@ -4,8 +4,8 @@
 //! Unknown enum variants, missing required options and duplicate known fields
 //! remain errors. State::check still validates every admission/proof binding.
 use super::{
-    AckAttempt, Correlation, DeliveryKey, DeliveryView, PreparedToken, QualifiedCompletion,
-    QualifiedRetirement, Resolution, RetirementBasis,
+    AckAttempt, Correlation, DeliveryKey, DeliveryView, PreparedToken, QualifiedClosedCompletion,
+    QualifiedCompletion, QualifiedRetirement, Resolution, RetirementBasis,
 };
 use crate::protocol::Request;
 use serde::{Deserialize, Deserializer};
@@ -99,6 +99,10 @@ pub(super) struct View {
     prepared: PreparedToken,
     #[serde(deserialize_with = "completion")]
     completion: Option<QualifiedCompletion>,
+    #[serde(default)]
+    closed_reserved: bool,
+    #[serde(default)]
+    closed_completion: Option<QualifiedClosedCompletion>,
     #[serde(deserialize_with = "ack")]
     ack: Option<AckAttempt>,
     #[serde(deserialize_with = "resolution")]

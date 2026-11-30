@@ -287,6 +287,25 @@ pub struct Caller {
     /// (`LAMP_PRIVATE_ROOM`, the owner's call on 6 Nov).
     #[serde(default)]
     pub everyone: bool,
+    /// Private direct-voice provenance, stripped/refused unless the socket's
+    /// kernel peer is Voice. Never an argument in the model's tool schema.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_request: Option<lamp_schedule::protocol::ExplicitRequest>,
+}
+
+/// Direct-request authority is checked independently from memory identity.
+pub(crate) fn direct_peer_allowed(
+    origin: Option<&lamp_schedule::protocol::ExplicitRequest>,
+    peer: Option<&lamp_ipc::caller::Caller>,
+    now_us: u64,
+) -> bool {
+    origin.is_none_or(|origin| {
+        origin.valid()
+            && now_us
+                .checked_sub(origin.issued_us)
+                .is_some_and(|age| age < 10_000_000)
+            && lamp_ipc::caller::is_unit_as(peer, Some(0), "lamp-voice.service")
+    })
 }
 
 #[derive(Clone, Debug)]
@@ -646,6 +665,7 @@ impl Adapter {
             },
             Some(_),
         ) = (&call, &asker)
+            && caller.is_none_or(|caller| caller.direct_request.is_none())
             && let Some(set) = same_timer(&before, text, *seconds)
         {
             return Ok(set);
@@ -657,12 +677,25 @@ impl Adapter {
         let (store_id, revision) = identity(&before)?;
         let guard = guard(store_id, revision)?;
         let request = match call {
-            Call::Set { text, when } => Request::Set {
-                guard,
-                text,
-                when,
-                person: caller.and_then(|caller| caller.setter.clone()),
-            },
+            Call::Set { text, when } => {
+                let person = caller.and_then(|caller| caller.setter.clone());
+                match caller.and_then(|caller| caller.direct_request.clone()) {
+                    Some(origin) if origin.valid() => Request::SetRequested {
+                        guard,
+                        text,
+                        when,
+                        person,
+                        origin,
+                    },
+                    Some(_) => return Err(Failure::Unavailable),
+                    None => Request::Set {
+                        guard,
+                        text,
+                        when,
+                        person,
+                    },
+                }
+            }
             Call::Cancel { id } => Request::Cancel { guard, id, asker },
             Call::Snooze { id, seconds } => {
                 let delivery = match before["said_delivery"].as_u64() {
@@ -675,7 +708,9 @@ impl Adapter {
                         // For a line, Schedule says first whether it is
                         // theirs at all: someone else's is not found, never
                         // "not due".
-                        if item.state != "pending" && asker.is_none() {
+                        if !matches!(item.state.as_str(), "pending" | "closed_output")
+                            && asker.is_none()
+                        {
                             return Err(Failure::NotPending);
                         }
                         item.delivery
@@ -872,19 +907,34 @@ impl Adapter {
         let text = one["text"].as_str().ok_or(Failure::Unavailable)?.to_owned();
         // The room's stays the room's: set again by no one (the
         // Reviewer-lead's P3 1 on #8945), so the room still hears of it.
-        let room = caller
-            .filter(|_| one["set_by_room"] == true)
-            .map(|caller| Caller {
-                setter: None,
-                ..caller.clone()
-            });
+        let mut moving_caller = caller.cloned();
+        if let Some(caller) = moving_caller.as_mut() {
+            if one["set_by_room"] == true {
+                caller.setter = None;
+            }
+            // Moving an old or skill-created item must not promote its source.
+            let was_requested = if caller.direct_request.is_some() {
+                let source = self.ask(&Request::Get { id: old }, deadline)?;
+                source["item"]["id"].as_u64() == Some(old)
+                    && source["item"]["text"] == one["text"]
+                    && serde_json::from_value::<lamp_schedule::protocol::ExplicitRequest>(
+                        source["item"]["explicit_request"].clone(),
+                    )
+                    .is_ok_and(|origin| origin.valid())
+            } else {
+                false
+            };
+            if !was_requested {
+                caller.direct_request = None;
+            }
+        }
         let set = self.perform(
             Call::Set {
                 text: text.clone(),
                 when,
             },
             set_times,
-            room.as_ref().or(caller),
+            moving_caller.as_ref(),
             deadline,
         )?;
         let new = set["id"].as_u64().ok_or(Failure::Uncertain)?;
@@ -962,7 +1012,8 @@ fn same_timer(page: &Value, text: &str, seconds: u64) -> Option<Value> {
         else {
             return false;
         };
-        item["kind"] == "timer"
+        item.get("explicit_request").is_none_or(Value::is_null)
+            && item["kind"] == "timer"
             && item["state"] == "scheduled"
             && item["snoozed"] == false
             && item["delivery"] == 1
@@ -1477,7 +1528,7 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
         .filter(|n| *n > 0)
         .ok_or(Failure::Uncertain)?;
     match request {
-        Request::Set { when, .. }
+        Request::Set { when, .. } | Request::SetRequested { when, .. }
             if reply["already_set"] == true
                 && matches!(
                     when,
@@ -1489,7 +1540,9 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
                 "due_unix_ms":due,"local":local,"clock":clock_of(local),
                 "message":"This repeating reminder is already set. Nothing new was set; its schedule is unchanged."}))
         }
-        Request::Set { .. } if delivery == 1 && reply.get("already_set").is_none() => {
+        Request::Set { .. } | Request::SetRequested { .. }
+            if delivery == 1 && reply.get("already_set").is_none() =>
+        {
             let (due, local) = resolved(reply)?;
             Ok(
                 json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved. Say its time as `clock`, the local HH:MM it is due, never read from `local`."}),
@@ -1559,7 +1612,7 @@ fn item(value: &Value) -> Result<Item, Failure> {
         || !matches!(item.kind.as_str(), "timer" | "reminder")
         || !matches!(
             item.state.as_str(),
-            "pending" | "scheduled" | "waiting_for_clock"
+            "pending" | "closed_output" | "scheduled" | "waiting_for_clock"
         )
     {
         return Err(Failure::Unavailable);
@@ -1624,7 +1677,9 @@ fn page(
     let mut previous = after_id;
     for value in values {
         let i = item(value)?;
-        if i.id <= previous || (pending_only && i.state != "pending") {
+        if i.id <= previous
+            || (pending_only && !matches!(i.state.as_str(), "pending" | "closed_output"))
+        {
             return Err(Failure::Unavailable);
         }
         previous = i.id;
@@ -1853,5 +1908,57 @@ mod tests {
             assert!(repeat(json!({"text":"t","every":"daily","time":"09:00"}), every).is_ok());
             assert!(repeat(json!({"text":"t","every":"daily"}), every).is_err());
         }
+    }
+}
+
+#[cfg(test)]
+mod direct_request_tests {
+    use super::*;
+    #[test]
+    fn only_fresh_kernel_authenticated_voice_may_supply_origin() {
+        let origin = lamp_schedule::protocol::ExplicitRequest {
+            worker_boot: "07".repeat(16),
+            provider_session: 1,
+            request: 2,
+            call_id: "original".into(),
+            issued_us: 100,
+        };
+        let peer = lamp_ipc::caller::Caller {
+            pid: 12,
+            uid: 0,
+            unit: Some("lamp-voice.service".into()),
+        };
+        assert!(direct_peer_allowed(Some(&origin), Some(&peer), 101));
+        assert!(direct_peer_allowed(None, None, 101));
+        assert!(!direct_peer_allowed(Some(&origin), None, 101));
+        assert!(!direct_peer_allowed(Some(&origin), Some(&peer), 99));
+        assert!(!direct_peer_allowed(Some(&origin), Some(&peer), 10_000_100));
+        for unit in [
+            None,
+            Some("lamp-skills.service"),
+            Some("lamp-actions.service"),
+        ] {
+            let wrong = lamp_ipc::caller::Caller {
+                unit: unit.map(str::to_owned),
+                ..peer.clone()
+            };
+            assert!(!direct_peer_allowed(Some(&origin), Some(&wrong), 101));
+        }
+        let wrong = lamp_ipc::caller::Caller { uid: 1000, ..peer };
+        assert!(!direct_peer_allowed(Some(&origin), Some(&wrong), 101));
+        let unknown: Caller =
+            serde_json::from_value(json!({"setter":"p-0123456789abcdef"})).unwrap();
+        assert!(unknown.direct_request.is_none());
+        assert!(
+            serde_json::from_value::<Caller>(json!({"direct_request":{"kind":"user"}})).is_err()
+        );
+        assert!(
+            parse(
+                "set_timer",
+                &json!({"text":"Tea","seconds":60,"direct_request":origin}),
+                true
+            )
+            .is_err()
+        );
     }
 }

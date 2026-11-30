@@ -26,6 +26,17 @@ pub enum PrivacyState {
     Allowed,
 }
 
+/// A fresh post-drain close, never inferred from a last-state notification.
+/// Its deadline belongs to the physical acquisition, not the callback time.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ClosedSlide {
+    pub acquired_at_us: u64,
+    pub expires_at_us: u64,
+}
+
+pub(crate) type ObserveClosed<'a> =
+    &'a mut dyn FnMut(Option<ClosedSlide>) -> crate::service_privacy::Result<()>;
+
 #[derive(Default, Debug)]
 pub struct PrivacyGate {
     last: Option<(u64, MonoTime)>,
@@ -111,6 +122,21 @@ impl PrivacyGate {
         self.state(now) == PrivacyState::Allowed
     }
 
+    pub(crate) fn closed_evidence(&self, now: MonoTime, drained: bool) -> Option<ClosedSlide> {
+        if !drained || self.state(now) != PrivacyState::Muted {
+            return None;
+        }
+        let acquired_at_us = self.last?.1.as_micros();
+        let expires_at_us = acquired_at_us.checked_add(PRIVACY_FRESH_US)?;
+        if now.as_micros() >= expires_at_us {
+            return None;
+        }
+        Some(ClosedSlide {
+            acquired_at_us,
+            expires_at_us,
+        })
+    }
+
     pub fn state(&self, now: MonoTime) -> PrivacyState {
         let fresh = self.last.is_some_and(|(_, at)| {
             now.as_micros()
@@ -149,6 +175,26 @@ mod tests {
 
     fn t(us: u64) -> MonoTime {
         MonoTime::from_micros(us)
+    }
+
+    #[test]
+    fn closed_output_evidence_requires_a_drained_current_physical_close() {
+        let mut gate = PrivacyGate::default();
+        assert_eq!(gate.closed_evidence(t(10), true), None);
+        gate.observe(1, t(100), t(101), true);
+        assert_eq!(gate.closed_evidence(t(101), false), None);
+        let first = gate.closed_evidence(t(101), true).unwrap();
+        assert_eq!((first.acquired_at_us, first.expires_at_us), (100, 50_100));
+        assert_eq!(gate.closed_evidence(t(50_100), true), None);
+        gate.observe(2, t(40_000), t(40_001), true);
+        assert_eq!(
+            gate.closed_evidence(t(40_002), true).unwrap().expires_at_us,
+            90_000
+        );
+        gate.observe(1, t(40_003), t(40_003), true);
+        assert_eq!(gate.closed_evidence(t(40_004), true), None);
+        gate.observe(3, t(40_005), t(40_005), false);
+        assert_eq!(gate.closed_evidence(t(40_005), true), None);
     }
 
     fn gate(bound: u64) -> PrivacyGate {

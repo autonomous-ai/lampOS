@@ -2418,3 +2418,98 @@ Linux test does not exercise a transition from privileged RR20. Socket deadlines
 filesystem operation; process isolation keeps that work outside the urgent
 audio loop. No real provider, audible completion, acoustic latency, physical
 power cut or lamp privacy behavior was established by the new host fixtures.
+
+
+## Explicitly requested output with the privacy slide closed (#9111)
+
+The closed-slide delivery path is restricted to a timer or reminder explicitly
+set through a verified direct voice request. It plays one finite tone and the
+item's complete line. It never creates a microphone turn, provider session,
+listened reply window, or follow-up. Room presence remains Unknown. Wellbeing,
+seen-person, skill speech, and legacy schedules receive no such permission.
+
+Voice captures provenance only at its accepted captured-spoken tool boundary:
+the original tool-call id and the live scope's worker boot, provider session,
+and request must all match, and the private context must be fresh. Memory
+person/setter ids do not prove a request. Actions verifies the kernel peer is
+root in `lamp-voice.service`; Schedule accepts the new `set_requested` operation
+only from `lamp-actions.service` running as `lampos`. Skill callers, caller JSON
+from another peer, typed/context-less paths, missing origin and malformed origin
+cannot mint the permission. Old `set` remains ordinary-only. New operations are
+never retried as old `set` when a peer rejects them. A repeat deduplicates only
+within the same origin class and keeps its original evidence. Moving a legacy
+item cannot promote it; a direct move preserves eligibility only after a fresh
+Get verifies the source was already explicitly requested.
+
+The second provider installs its existing captured-context callback whenever
+Schedule tools and the executive are configured, independently of the requested
+recording switch. Tools records Schedule origin before filtering that context
+for unrelated recording output; recordings still require their own switch.
+Other routes without verified captured context remain ordinary-only. No path
+infers provenance from a transcript, a person id or `heard`.
+
+`Reminders::availability_closed` receives the root's fresh post-drain ClosedSlide
+observation plus its independent Controls permit. It records Unknown + Slide,
+requires that observation to be durably accepted by the consumer, and expires
+parent eligibility after 50 ms without renewal. It grants no speaker or capture
+authority. The final output owner still checks the exact bound manifest and
+fresh physical evidence at Audio. `closed_offer` returns one item, never a
+joined group; ordinary `offer` never returns a closed offer. Software mute, Away,
+unknown/read-error privacy, independent sleep/control inhibition, and stale
+physical proof cannot be replaced by this eligibility signal.
+
+Before exposing that offer, the consumer durably records `closed_reserved` and
+Schedule commits `claim_closed` for the exact store/id/delivery/set-request and
+consumer attempt. This is a preplay reservation, not a statement that anything
+was heard. Failed or uncertain admission may hold an unheard occurrence. An
+interrupted attempt, an incomplete line, a lost child, or a crash before durable
+completion keeps that occurrence held across process restart and slide reopen;
+there is no open-slide replay or generic ring-only success. A held repeat
+advances at its next original cadence boundary, with a new delivery id and no
+claim, so that round remains independently eligible. A new ledger alone cannot
+replay a reservation retained by Schedule. Explicit cancel or snooze can still
+change the item through the normal guarded user operation.
+
+A closed receipt records `QualifiedClosedCompletion` separately from ordinary
+microphone-turn completion. It binds correlation, `ScheduledOutputId` boot and
+sequence, the exact manifest digest, expected and accepted PCM frames, and the
+terminal drain epoch/frame. Accepted frames must equal the complete expected
+PCM (at most 21 seconds at 24 kHz); tone alone, partial PCM, no drain, a conflicting
+receipt, or a normal speech proof does not complete a closed attempt. Root calls
+`completed` only after the exact final Audio receipt and retains incomplete
+receipts until the output child is fenced or reaped. Receipt Drop performs no
+I/O. The consumer commits completion before settlement, persists the guarded
+Ack intent before transmission, and recovers a lost Ack receipt without speech.
+Closed completion never starts the normal heard-answer timer; late closed
+completions are not marked as waiting for an answer in Schedule.
+
+The missed-round journal records the reason for each interval and splits a
+Slide-to-Software/Away transition at its real edge. An explicitly requested
+repeat is skipped only for a clock-proven Software or Away interval; Slide does
+not consume its rounds. A false closed capability alone is not an unavailable
+reason. Old reasonless windows and old skip intents cannot gain this authority:
+they hold an uncertain explicit occurrence until qualified evidence resolves it.
+The existing legacy and Software/Away rules remain. Skip recovery refuses an
+already reserved closed occurrence and still binds the exact set request.
+
+Compatibility is deliberately fail closed. Schedule stores carrying origin or
+a closed claim use schema 3; delivery ledgers carrying explicit eligibility,
+closed reservations or closed proofs use schema 4; the reason-aware missed-round
+journal uses schema 3. Older store writers preserve newer stores aside. Strict
+old item/IPC readers reject the new fields and `closed_output` state; this can
+make new requested items unavailable to old Voice even with the slide open.
+There is no automatic promotion of old items. Upgrade the cooperating services
+together rather than removing evidence or deleting a ledger to restore delivery.
+
+Focused source regressions are in `schedule/tests/it/requested.rs`,
+`schedule/tests/it/closed_delivery.rs`, the Schedule runtime peer-auth tests,
+Actions direct-request tests, Voice `tools/schedule_whose.rs`,
+`reminders/tests.rs`, `reminders/closed.rs`, `reminders/availability.rs`,
+`reminders/consumer/tests/closed.rs` and `reminders/consumer/clock_tests.rs`.
+They cover exact ingress, class-safe deduplication, reservation durability,
+independent completion and lost-Ack recovery, whole-frame validation, held
+attempts across reopen, fresh single-item parent IPC admission, next-repeat
+eligibility, historical-reason safety, and the captured callback with recording
+playback disabled. Local validation and lamp qualification are separate: host
+receipts cannot establish physical capture shutdown, acoustic latency or that a
+person heard the line. The lamp ROW remains required before merge.
