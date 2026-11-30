@@ -1541,19 +1541,43 @@ impl Reply {
     /// heard (the reviewer on #1425). News not heard whole whose telling
     /// began ([`Self::news_begun`]) still has its finished task's harness
     /// closed ([`crate::task_news::begun`], #6530); one never begun keeps it
-    /// open.
+    /// open. A sign-in's question is heard on a reminder's proof too
+    /// (#8700): heard through and mostly played ([`Self::mostly_played`]),
+    /// whatever gaps its playback had, since a 10-50 ms underrun at the
+    /// start of a stream otherwise left every telling of it not heard
+    /// whole, and the sign-in could never be answered. Other news on such
+    /// a turn still goes as not heard whole.
     fn heard_news(
         &mut self,
         speaker_pending: &Option<PendingSpeaker>,
         snapshot: Snapshot,
     ) -> Vec<String> {
         let begun = self.news_begun();
-        let news = std::mem::take(&mut self.news);
+        let mut news = std::mem::take(&mut self.news);
         if news.is_empty()
             || self.heard_whole(speaker_pending, snapshot)
             || self.requested_audio_heard_whole(speaker_pending, snapshot)
         {
             return news;
+        }
+        let mut heard = Vec::new();
+        if self.heard_through(speaker_pending, snapshot) && self.mostly_played() {
+            let (asked, rest): (Vec<String>, Vec<String>) = news
+                .into_iter()
+                .partition(|key| crate::sign_in::asked_of(key).is_some());
+            if !asked.is_empty() {
+                eprintln!(
+                    "lamp-voice: the sign-in's question played through {} gap(s), its words {} of {} frames written: heard (#8700)",
+                    self.playback_gaps,
+                    self.handed,
+                    self.handed.saturating_add(self.gap_zeros.total)
+                );
+            }
+            heard = asked;
+            news = rest;
+            if news.is_empty() {
+                return heard;
+            }
         }
         if begun {
             crate::task_news::begun(self.owner.turn(), &news);
@@ -1571,7 +1595,7 @@ impl Reply {
         if let Some(not_heard) = &self.news_not_heard {
             not_heard.not_heard(news);
         }
-        Vec::new()
+        heard
     }
 
     /// A say this turn was ([`crate::say`]) is answered as it ends:
@@ -22020,6 +22044,47 @@ mod tests {
             owner.complete_turn(now(), current.owner).unwrap();
             assert!(owner.snapshot(now()).unwrap().owner().is_none());
         }
+    }
+
+    /// #8700, lamp-ee17: an ElevenLabs stream's 10-50 ms underrun at its
+    /// start left the sign-in's question "not heard whole
+    /// (audio_written_with_playback_gaps_unscored)" every time it was
+    /// told, so the sign-in could never be answered. Heard through and
+    /// mostly played, the question is heard whatever its gaps; other news
+    /// on that turn, or a question mostly lost to gaps, is not.
+    #[test]
+    fn a_sign_in_question_heard_through_a_short_gap_is_heard() {
+        let mut idle = Controller::new(new_boot().unwrap(), now());
+        idle.set_microphone_permission(now(), Permission::Allowed)
+            .unwrap();
+        let snapshot = idle.snapshot(now()).unwrap();
+        let told = |news: &[&str], gap_zeros: u64| {
+            let (_, mut current, _) = active_reply();
+            current.playback = None;
+            current.pcm.clear();
+            current.provider_idle = true;
+            current.cloud.outcome = Some(RequestOutcome::Complete);
+            current.had_audio = true;
+            // About 3 s at 16 kHz, with one gap of `gap_zeros` frames.
+            current.handed = 48_000;
+            current.playback_gaps = 1;
+            current.gap_zeros.total = gap_zeros;
+            current.news = news.iter().map(|key| (*key).to_owned()).collect();
+            assert_eq!(
+                current.delivery_outcome(),
+                "audio_written_with_playback_gaps_unscored"
+            );
+            current.heard_news(&None, snapshot)
+        };
+        // A 30 ms underrun (480 frames).
+        assert_eq!(told(&["sign-in-7-asking"], 480), ["sign-in-7-asking"]);
+        assert_eq!(
+            told(&["s1:2:4", "sign-in-7-asking"], 480),
+            ["sign-in-7-asking"]
+        );
+        assert!(told(&["s1:2:4"], 480).is_empty());
+        // Most of it lost to gaps: not heard.
+        assert!(told(&["sign-in-7-asking"], 48_000).is_empty());
     }
 
     /// #4342 (b), lamp-c0a4: a turn telling news, cut short by the person
