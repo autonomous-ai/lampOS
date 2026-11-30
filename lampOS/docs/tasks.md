@@ -5755,7 +5755,13 @@ file:
   45000 ms (killed at its 45 s bound)"); a look on a start already kept,
   or one held by the spacing, makes no read and writes no line, so a
   warm gateway stays quiet (lamp-ee17, 30 Nov: a held launch waited 67 s
-  with no line). **Told while it
+  with no line). **The RPC read first (`gateway::RpcFirst`):** each read
+  asks the Gateway's own RPC first (`exec.approvals.get` on a loopback
+  session kept for the next look), bounded at 3 s
+  (`gateway::RPC_READ_WITHIN`); it answers in milliseconds once the Gateway
+  serves. Only when it fails is the Node CLI read above run, with one line
+  "tasks: the OpenClaw Gateway's approvals read over RPC: <why>; the CLI
+  read". **Told while it
   waits (#7354):** a run the person just asked for by voice is handed
   over with `"tell_getting_ready": true` (lamp-skills,
   `task::asking_getting_ready`; lamp-tasks takes it off the line before
