@@ -82,10 +82,17 @@ path but the bus. With `LAMP_WORLD=on` set by a drop-in:
 Environment=LAMP_WORLD=on
 ```
 
-It says how it is on `diagnostics` every 30 s: messages received, ones it
-could not read, reads that failed, slide readings the voice's own check
-refused (`refused`), and slide readings read after their lease ran out
-(`late`). Of the slide's readings waiting at one look, only the newest is
-taken: each is whole.
+It publishes as `lamp_world` and reads every topic as `world`, names the
+bus takes (`[a-z][a-z0-9_]{0,31}`; a test holds every name it uses to that
+rule, #9161). It says how it is on `diagnostics` once a second, as the part
+`world` (lamp-health takes a part silent for 5 s as stale): messages
+received, ones it could not read, reads that failed, slide readings the
+voice's own check refused (`refused`), and slide readings read after their
+lease ran out (`late`), all since it started. It is at `warn` when a message
+could not be read, a read failed or a slide reading was refused since the
+report before. Of the slide's readings waiting at one look, only the newest
+is taken: each is whole. On SIGTERM or SIGINT (systemd's stop) it says that
+it stops on purpose (`state` = `stopping`), so that lamp-health forgets it
+rather than counting it as failed, and exits with success.
 
 Check it on a lamp with `lamp-bus tap world/state`.
