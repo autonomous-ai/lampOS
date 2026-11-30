@@ -1483,6 +1483,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     let mut still = arguments.leave_still.then(lamp_eyes::still::Still::default);
     let mut epoch = 0u64;
     let mut port: Option<LinuxPort> = None;
+    // This projection belongs to the permission that opened the camera,
+    // never a later permission that happens to be current during analysis.
+    let mut attention_camera_hold = None;
     let permit = lamp_eyes::permit::Permit::listen(permits)?;
     // The receipt the voice asked for a close, said once the camera is shut.
     let mut receipt = lamp_eyes::permit::CloseReceipt::default();
@@ -1560,6 +1563,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         // there, and how they are.
         if let Some(bus) = bus_out.as_mut() {
             let now = lamp_ipc::monotonic_us();
+            if bus.attention_enabled() && attention_camera_hold != permit.held() {
+                bus.attention_unavailable(now);
+            }
             bus.tick(now);
             // People's records set aside (#1505), counted once a minute: a
             // reset empties the folder, and a person may clear it by hand.
@@ -1710,6 +1716,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         // rename (#2176): only with LAMP_MEMORY_STABLE_ID=on.
                         let id = who.people.id_of(&name);
                         let forgot = who.people.forget(&name).map_err(|error| error.to_string());
+                        if forgot.is_ok()
+                            && let Some(bus) = bus_out.as_mut()
+                        {
+                            bus.attention_unavailable(lamp_ipc::monotonic_us());
+                        }
                         // Whether memory's by-name id for the name is nobody
                         // else's now: a person renamed from it keeps it, and
                         // the app's remove then leaves it (#2330).
@@ -2153,7 +2164,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 eprintln!("lamp-eyes: {}", lamp_eyes::frame_link::said(&event));
             }
         }
-        if !permit.holds() {
+        // With attention enabled, a close/reopen heard between two loop
+        // passes must retire the old port too. Otherwise its evidence would
+        // correctly stay unknown but never recover under the new grant.
+        let attention_grant_lost = bus_out.as_ref().is_some_and(|bus| bus.attention_enabled())
+            && port.is_some()
+            && !lamp_eyes::attention::same_camera_grant(attention_camera_hold, permit.held());
+        if !permit.holds() || attention_grant_lost {
+            if let Some(bus) = bus_out.as_mut() {
+                bus.attention_unavailable(lamp_ipc::monotonic_us());
+            }
             // Nothing is seen now: the frames reader is let go too, so it
             // knows at once.
             if let Some(tap) = tap.as_mut()
@@ -2207,6 +2227,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 std::thread::sleep(Duration::from_millis(50));
                 continue;
             }
+            let attention_opening_hold = bus_out
+                .as_ref()
+                .filter(|bus| bus.attention_enabled())
+                .and_then(|_| permit.held());
             // The node and port: as given, or the one camera with the ids,
             // at --usb's port when it names one (#3504) or else on any port,
             // found now, since a reset or a replug may move it (#2190).
@@ -2375,6 +2399,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     opened_as = Some(((width, height), fast.is_some()));
                     opened_mode = (mode.width, mode.height);
                     port = Some(opening);
+                    attention_camera_hold = attention_opening_hold;
                     camera = lamp_eyes::bus_out::Camera::Open;
                     reported_at = Instant::now();
                 }
@@ -2457,6 +2482,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         if let Some(error) = failed {
             eprintln!("lamp-eyes: camera failed: {error:?}; closing it");
             camera = lamp_eyes::bus_out::Camera::Failed;
+            if let Some(bus) = bus_out.as_mut() {
+                bus.attention_unavailable(lamp_ipc::monotonic_us());
+            }
             if let Some(mut open) = port.take() {
                 receipt.stopped(open.stop(budget(STOP)));
             }
@@ -2571,6 +2599,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             // stuck ioctl or a failed STREAMOFF can still hold the buffers
             // (docs/camera-runtime.md). The reopen at the full size comes
             // next, through the same `permit.opened` as any open.
+            if let Some(bus) = bus_out.as_mut() {
+                bus.attention_unavailable(lamp_ipc::monotonic_us());
+            }
             receipt.stopped(open.stop(budget(STOP)));
             camera = lamp_eyes::bus_out::Camera::Closed;
             lamp_eyes::kept::forget_all(&mut kept, &mut still_kept);
@@ -2607,6 +2638,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             );
             // As the full size's retry closes it: stopped with the STOP
             // budget, and reopened next through the same `permit.opened`.
+            if let Some(bus) = bus_out.as_mut() {
+                bus.attention_unavailable(lamp_ipc::monotonic_us());
+            }
             receipt.stopped(open.stop(budget(STOP)));
             camera = lamp_eyes::bus_out::Camera::Closed;
             lamp_eyes::kept::forget_all(&mut kept, &mut still_kept);
@@ -3106,6 +3140,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                     .people
                                     .who(&print)
                                     .map(|(name, likeness)| (name, likeness, now));
+                                // This new topic receives only this look's
+                                // real match, before any held-name fallback.
+                                if let (Some((index, _)), Some(bus)) = (near, bus_out.as_mut()) {
+                                    bus.attention_matched(index, found.is_some(), frame_us, attention_camera_hold);
+                                }
                                 // A T7 rematch is written held, never as a
                                 // real match (Friday's P1 on #7933).
                                 let mut rematched = false;
@@ -3639,6 +3678,13 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 }
                             }
                         }
+                        if let Some(bus) = bus_out.as_mut().filter(|bus| bus.attention_enabled()) {
+                            if detect {
+                                bus.attention_finish(frame_us, lamp_ipc::monotonic_us(), attention_camera_hold, permit.held());
+                            } else {
+                                bus.attention_unavailable(lamp_ipc::monotonic_us());
+                            }
+                        }
                         let mut sight = choose(&faces, picture.filled);
                         // While the voice answers, the face seen asking, if
                         // one was picked as the answer began and is in view.
@@ -3701,6 +3747,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
                 Err(_) => {
                     unreadable += 1;
+                    if let Some(bus) = bus_out.as_mut() {
+                        bus.attention_unavailable(lamp_ipc::monotonic_us());
+                    }
                     if let Some((taking, _)) = who.as_mut().and_then(|who| who.taking.as_mut())
                         && taking.speaker.is_some()
                     {

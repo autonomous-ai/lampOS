@@ -1,5 +1,18 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Project existing eyes judgments for the local world (#9157, 2026-11-30)
+
+Reuse the existing per-face facing and mouth judgments, passing IDs and
+full-bar recognition result before any held-name fallback. V1's
+`hal/drivers/tracking/gaze.py` uses the same yaw geometry with different
+gates; keep lampOS's present gates and optional gaze switch unchanged. Do
+not add another model or lower the mouth judge's sample cadence to make a
+2 Hz topic. Existing latest-value bus semantics supply sequence, source,
+boot and expiry, with capture age retained through slow work. Unknown and
+an observed empty room remain distinct. The saved lamp-52e6 numeric mouth
+trial verifies projection only; it lacks the labelled turned/two-person
+scenes needed for physical acceptance. See [attention](eyes-attention.md).
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before

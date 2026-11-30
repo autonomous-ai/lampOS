@@ -123,6 +123,8 @@ mod reports;
 pub use reports::*;
 mod familiar;
 pub use familiar::*;
+mod human_attention;
+pub use human_attention::*;
 mod seems;
 pub use seems::*;
 mod doing;
@@ -2856,6 +2858,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(account_topics())
         .chain(energy_topics())
         .chain(familiar_topics())
+        .chain(human_attention_topics())
         .chain(activity_topics())
         .chain(seems_topics())
         .chain(doing_topics())
