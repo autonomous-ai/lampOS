@@ -785,3 +785,105 @@ fn simple_call_a_spoken_stop_in_the_window_is_judged_as_a_line() {
         None
     );
 }
+
+/// The policy's decision on a line heard (`policy/decisions`, `attention`),
+/// published on the bus at `root` as `lamp-policy` publishes it.
+fn the_policy_decides(root: &std::path::Path, request: u64, choice: &str) {
+    let bus = lamp_bus::Bus::new(root).unwrap();
+    let mut out = bus
+        .publisher_declared(
+            lamp_msgs::Decision::TOPIC,
+            &lamp_msgs::Decision::declaration(),
+            "policy",
+        )
+        .unwrap();
+    let decision = lamp_msgs::Decision {
+        about: crate::policy_ask::ATTENTION.into(),
+        choice: choice.into(),
+        probability: 0.5,
+        answers: Default::default(),
+        by: "rule".into(),
+        took_ms: 2,
+        shadow: true,
+        request: Some(request),
+        task: None,
+        arrival: None,
+        ask: None,
+        proposal: None,
+    };
+    let published = out.publish_json(monotonic_us(), &decision).unwrap();
+    assert!(published.delivered >= 1, "{published:?}");
+}
+
+/// `LAMP_VOICE_ASK_POLICY` (#9152 step 4): with each line's verdict put
+/// beside the policy's decision on it, every verdict is the one the simple
+/// call gives without it, even when the policy chose the opposite and its
+/// decision came first. A call, the lines in the 20 s window, a line with
+/// no words, a line past the window and a question with no call: nothing
+/// the person hears changes, and each line is put side by side all the
+/// same.
+#[test]
+fn simple_call_the_policy_beside_it_changes_no_verdict() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let root = std::path::PathBuf::from(format!("/tmp/sc-beside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // Each line: when the lamp's words ended, what was heard, whether
+    // lamp-name heard the call in it, and the room.
+    let lines = [
+        (None, "Hey Lamp, what's the weather?", true, Room::Unknown),
+        (Some(5), "And what about tomorrow?", false, Room::Unknown),
+        (Some(5), "Yes.", false, Room::Busy),
+        (Some(5), "", false, Room::Unknown),
+        (Some(25), "And what about tomorrow?", false, Room::Unknown),
+        (None, "What time is it?", false, Room::Quiet),
+    ];
+    let judge = |heeding: &mut Heeding, heard: &str, call: bool, room: Room| {
+        let began = monotonic_us();
+        let signs = if call {
+            call_at(began)
+        } else {
+            signs(None, room, vec![])
+        };
+        judged(heeding, 9, began, heard, signs)
+    };
+    let alone: Vec<_> = lines
+        .iter()
+        .map(|&(ended_ago_s, heard, call, room)| {
+            judge(&mut heeding(true, ended_ago_s), heard, call, room)
+        })
+        .collect();
+    assert_eq!(alone[1], None, "a line in the window is answered");
+    assert_eq!(
+        alone[4],
+        Some(crate::second_provider::SIMPLE_HELD),
+        "a line past the window is held"
+    );
+    for (&(ended_ago_s, heard, call, room), alone) in lines.iter().zip(&alone) {
+        let mut heeding = heeding(true, ended_ago_s);
+        assert!(heeding.beside_the_policy(&root));
+        // The policy chose the opposite of the voice, before it judged.
+        the_policy_decides(
+            &root,
+            9,
+            if alone.is_none() {
+                "stay_quiet"
+            } else {
+                "answer"
+            },
+        );
+        assert_eq!(judge(&mut heeding, heard, call, room), *alone, "{heard:?}");
+        let beside = heeding.policy_ask.as_ref().unwrap();
+        let began = Instant::now();
+        while beside.counts() != (1, 0) && began.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            beside.counts(),
+            (1, 0),
+            "{heard:?}: side by side, and they differ"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
