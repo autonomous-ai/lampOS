@@ -4806,12 +4806,14 @@ và OpenClaw được ghi ngay trên một luồng bên cạnh lúc khởi độ
 có token, nên không phần nào khác trong đó phải chờ nó; khi chưa có, lamp-tasks
 tìm nó tối đa 120 s (`runtime::SEARCH_TOKEN_WAIT`, nhìn lại mỗi 2 s,
 `runtime::write_settings`) và ghi lại cả hai một lần, có tìm kiếm web, nếu
-token xuất hiện. Khi Hermes bật mà sau đó vẫn chưa có token của bộ chuyển
-tiếp (sau khi khôi phục cài đặt gốc, lamp-cloud có thể khởi động muộn hơn vì
+token xuất hiện. Khi Hermes bật mà lần ghi cuối chưa có token của bộ chuyển
+tiếp (vẫn chưa có, hoặc có trong lúc chờ đó mà sau nó không có token tìm
+kiếm; sau khi khôi phục cài đặt gốc, lamp-cloud có thể khởi động muộn hơn vì
 unit của nó chờ các file của setup, #9083), lamp-tasks tiếp tục tìm token đó
 mỗi 30 s (`runtime::FORWARDER_TOKEN_LOOK`) cho tới khi có, rồi ghi lại cả hai
 một lần, nên Hermes có provider mà không cần khởi động lại lamp-tasks (test
-`hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`);
+`hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`, và
+`…_made_inside_the_wait`);
 nếu token tìm kiếm chưa có thì cũng được chờ 120 s như lúc khởi động. API
 gateway của Hermes không cần khởi động lại: nó tạo agent mới cho mỗi lần
 chạy và đọc lại `config.yaml` (provider) và `.env` mỗi lần (hermes-agent
