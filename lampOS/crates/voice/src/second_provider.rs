@@ -2546,6 +2546,9 @@ struct Shared {
     /// With `LAMP_AIR_FACTS=on`: the air's note, when it is due, and what
     /// is told once that request's answer begins to be heard.
     air: Option<(TaskNote, AirHeard)>,
+    /// With `LAMP_AIR_FACTS=on`: what marks the air's note told when the
+    /// Stuffy air skill's own line was said whole (#8773), with when.
+    air_said: Option<Arc<dyn Fn(u64) + Send + Sync>>,
     /// With `LAMP_SECOND_SEEMS=on`: how a known person in view seems from
     /// their face, when it is due, and what is told once that request's
     /// answer begins to be heard.
@@ -5854,6 +5857,7 @@ impl Engine {
                 app_line: None,
                 spelled_name: None,
                 air: None,
+                air_said: None,
                 seems: None,
                 doing: None,
                 did: None,
@@ -8568,6 +8572,25 @@ impl Engine {
             shared.air = Some((note, heard));
         }
         self
+    }
+
+    /// The Stuffy air skill's own line said whole (`Control::AirSaid`,
+    /// #8773) is told `said`, with when, which marks the air's note told
+    /// then ([`Self::noting_the_air`]'s): the model is not told again for
+    /// three hours that it may suggest a window. Before any turn only.
+    pub fn marking_the_air_said(mut self, said: Arc<dyn Fn(u64) + Send + Sync>) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.air_said = Some(said);
+        }
+        self
+    }
+
+    /// The Stuffy air skill's own line was said whole at `at_us`
+    /// ([`Self::marking_the_air_said`]); nothing without the air's note.
+    pub fn air_said(&self, at_us: u64) {
+        if let Some(said) = &self.shared.air_said {
+            said(at_us);
+        }
     }
 
     /// A spoken request from a known person in view, not one held only by

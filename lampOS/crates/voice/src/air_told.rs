@@ -17,6 +17,16 @@ use std::time::Duration;
 pub const ENVIRONMENT: &str = "LAMP_AIR_FACTS";
 /// The provider worker's flag for it.
 pub const FLAG: &str = "--air-facts";
+/// The core skill whose own unasked line is about the air
+/// (`skills/stuffy-air`, "maybe open a window"): said whole, it counts as
+/// the note told (`wire::Control::AirSaid`, #8773), so the model is not told
+/// the window again for [`AGAIN_AFTER`].
+pub const SKILL: &str = "stuffy-air";
+
+/// Whether [`ENVIRONMENT`] is `on` in this process's environment.
+pub fn on() -> bool {
+    std::env::var(ENVIRONMENT).is_ok_and(|value| value == "on")
+}
 
 /// Stuffy for this long before it is worth a word.
 const STUFFY_FOR: Duration = Duration::from_secs(600);
@@ -124,6 +134,33 @@ mod tests {
         air.seen(true, Some(1_900), 60 * MIN);
         assert_eq!(air.due(60 * MIN), None);
         assert!(air.due(12 * MIN + 180 * MIN).is_some());
+    }
+
+    /// #8773: the Stuffy air skill's own line, said whole, marks the note
+    /// told (`wire::Control::AirSaid`): a question within the hour after it
+    /// gets no note, nor one up to three hours on, and the voice's own note
+    /// waits the full three hours from the skill's line. The skill's folder
+    /// is the one named.
+    #[test]
+    fn the_skills_own_line_counts_as_the_note_told_for_three_hours() {
+        let mut air = AirTold::default();
+        air.seen(true, Some(1_400), 0);
+        assert!(air.due(15 * MIN).is_some(), "due before the skill's line");
+        air.told(15 * MIN);
+        for later in [MIN, 10 * MIN, 59 * MIN, 179 * MIN] {
+            assert_eq!(air.due(15 * MIN + later), None, "{later}");
+        }
+        assert!(air.due(15 * MIN + 180 * MIN).is_some());
+        let skill = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../skills")
+            .join(SKILL)
+            .join("skill.toml");
+        let toml = std::fs::read_to_string(&skill).unwrap();
+        assert!(
+            toml.contains(r#"topic = "air/state""#),
+            "{}",
+            skill.display()
+        );
     }
 
     #[test]
