@@ -908,4 +908,33 @@ mod tests {
         new_is_untouched(&new);
         let _ = fs::remove_dir_all(&root);
     }
+
+    /// Reviewer-four's P2 on #8671: the old folder itself a link to another
+    /// folder is removed as a link, never read through, so nothing in its
+    /// target goes; the journal says so.
+    #[test]
+    fn an_old_folder_that_is_a_link_is_removed_as_a_link_and_its_target_kept() {
+        let (root, old, new) = old_and_new("old-is-link");
+        let target = root.join("someone-elses");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join(format!("{STORE}-1.wav")), b"theirs").unwrap();
+        fs::write(target.join("notes.txt"), b"theirs too").unwrap();
+        std::os::unix::fs::symlink(&target, &old).unwrap();
+        let line = remove_old_dir(&old);
+        assert_eq!(
+            line.as_deref(),
+            Some(
+                "lamp-voice: the old offline ring clips folder was a link: the link was \
+                 removed, its target kept"
+            )
+        );
+        assert!(fs::symlink_metadata(&old).is_err(), "the link is gone");
+        assert_eq!(
+            fs::read(target.join(format!("{STORE}-1.wav"))).unwrap(),
+            b"theirs"
+        );
+        assert_eq!(fs::read(target.join("notes.txt")).unwrap(), b"theirs too");
+        new_is_untouched(&new);
+        let _ = fs::remove_dir_all(&root);
+    }
 }
