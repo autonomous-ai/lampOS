@@ -18477,13 +18477,16 @@ fn with_the_switch_a_reminder_the_policy_holds_is_asked_again_and_said_on_its_sa
                     "policy",
                 )
                 .unwrap();
-            for cycle in 0.. {
+            // Counted by the asks answered, not by the waits for one.
+            let mut answered = 0;
+            loop {
                 let Ok(Some(message)) = asks.recv(Duration::from_millis(100)) else {
                     continue;
                 };
                 let ask: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
                 let _ = questions.send(ask.clone());
-                let choice = if cycle == 0 { "wait" } else { "say_now" };
+                let choice = if answered == 0 { "wait" } else { "say_now" };
+                answered += 1;
                 let decision = serde_json::json!({"about": "moment", "choice": choice,
                     "probability": 0.9, "answers": {}, "by": "rule", "took_ms": 3,
                     "shadow": false, "ask": ask["ask"]});
@@ -18508,10 +18511,15 @@ fn with_the_switch_a_reminder_the_policy_holds_is_asked_again_and_said_on_its_sa
         let held = next_answer(&mut events, deadline);
         assert_eq!(held.allowed, Some(false), "{on}: {held:?}");
         assert_eq!(held.why.contains("asked again"), on, "{on}: {held:?}");
-        // The program's clock past the 2 s, the face still there.
-        clock.skip(Duration::from_millis(2_100));
-        eyes.publish_json(1, &serde_json::from_str::<serde_json::Value>(FACE).unwrap())
-            .unwrap();
+        // The program's clock past the 2 s, the face kept in view all the
+        // while, a fresh look every 300 ms: a gap of a second or more would
+        // be a new appearance, and its trigger would ask anew, switch or not
+        // (the ARM64 run of 3b143798db, Reviewer-three).
+        for _ in 0..7 {
+            clock.skip(Duration::from_millis(300));
+            eyes.publish_json(1, &serde_json::from_str::<serde_json::Value>(FACE).unwrap())
+                .unwrap();
+        }
         if on {
             let granted = next_answer(&mut events, deadline);
             assert_eq!(granted.allowed, Some(true), "{granted:?}");
