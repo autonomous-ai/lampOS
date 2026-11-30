@@ -2817,6 +2817,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "lamp-scorecard"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "lamp-bus",
+ "lamp-ipc",
+ "lamp-local-time",
+ "lamp-msgs",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "lamp-seen"
 version = "0.1.0"
 dependencies = [

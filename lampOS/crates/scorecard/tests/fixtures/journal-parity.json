@@ -1,0 +1,735 @@
+{
+  "schema": "synthetic-journal-parity/1",
+  "sourcePin": "097f4f78ce890ec3b1b69737077e0d110c3ade0a",
+  "cases": [
+    {
+      "name": "empty",
+      "journal": "",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 0,
+          "clusters": 0,
+          "faceMarkers": 0,
+          "voiceMarkers": 0,
+          "unknownCauseMarkers": 0,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 0,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0,
+          "lines": 0,
+          "entries": 0,
+          "inWindow": 0,
+          "unparsed": 0,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": null,
+          "lastAt": null,
+          "unavailable": false
+        },
+        "clusters": 0
+      }
+    },
+    {
+      "name": "setup_all_counters_and_replay",
+      "journal": "{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome done: noted\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step none outcome failed: noted\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step  outcome done: noted\",\"__REALTIME_TIMESTAMP\":\"1795910400000002\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (SYNTHETIC_PRIVATE_CANARY)\",\"__REALTIME_TIMESTAMP\":\"1795910400000003\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: redo_setup step all outcome none: noted\",\"__REALTIME_TIMESTAMP\":\"1795910400000004\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: redo_setup step touch outcome none: refused (SYNTHETIC_PRIVATE_CANARY)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: paused by voice: nothing asked until they carry on\",\"__REALTIME_TIMESTAMP\":\"1795910400000006\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: carried on by voice\",\"__REALTIME_TIMESTAMP\":\"1795910400000007\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: touch not done (failed): asked again, coached, time 1: every walk step is needed\",\"__REALTIME_TIMESTAMP\":\"1795910400000008\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: how_you_sound: nothing said in 10 s: asked again, coached, time 2\",\"__REALTIME_TIMESTAMP\":\"1795910400000009\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: required-face Admitted { at_us: 99999999999999999999 }\",\"__REALTIME_TIMESTAMP\":\"1795910400000010\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: required-face Stalled { reason: Geometry(Small) }\",\"__REALTIME_TIMESTAMP\":\"1795910400000011\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: required-face Failed { reason: Storage }\",\"__REALTIME_TIMESTAMP\":\"1795910400000012\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-cloud: onboarding.step: where_you_sit handed to the client, walk 1\",\"__REALTIME_TIMESTAMP\":\"1795910400000013\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-cloud: onboarding.step: make_skill handed to the client, walk 1, not kept (SYNTHETIC_PRIVATE_CANARY): tried again after a restart\",\"__REALTIME_TIMESTAMP\":\"1795910400000014\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-cloud: onboarding.step: touch not handed to the client, not tried again, walk 1\",\"__REALTIME_TIMESTAMP\":\"1795910400000015\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-cloud: onboarding.step: try_skill not handed to the client, not tried again, walk 1, not kept (SYNTHETIC_PRIVATE_CANARY): tried again after a restart\",\"__REALTIME_TIMESTAMP\":\"1795910400000016\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-cloud: onboarding.done: handed to the client, at 1\",\"__REALTIME_TIMESTAMP\":\"1795910400000017\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-cloud: onboarding.done: acked by the broker, at 1 kept\",\"__REALTIME_TIMESTAMP\":\"1795910400000018\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-cloud: onboarding.done: acked by the broker, at 1 not kept (SYNTHETIC_PRIVATE_CANARY): said again after a restart\",\"__REALTIME_TIMESTAMP\":\"1795910400000019\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-cloud: onboarding.done: acked by the broker, at 1 kept\",\"__REALTIME_TIMESTAMP\":\"1795910400000100\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 3,
+          "toolRefused": 1,
+          "redoToolNoted": 1,
+          "redoToolRefused": 1,
+          "paused": 1,
+          "resumed": 1,
+          "reasked": 2,
+          "faceAdmitted": 1,
+          "faceStalled": 1,
+          "faceFailed": 1,
+          "cloudStepHanded": 2,
+          "cloudStepNotHanded": 2,
+          "cloudDoneHanded": 1,
+          "cloudDoneAcked": 3,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 0,
+          "clusters": 0,
+          "faceMarkers": 0,
+          "voiceMarkers": 0,
+          "unknownCauseMarkers": 0,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 21,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "d4861e9b55f8f5cbe788eae6c6657b2a0039ac1ff1f13756879084ef5234a5d2",
+          "bytes": 4875,
+          "lines": 21,
+          "entries": 21,
+          "inWindow": 21,
+          "unparsed": 0,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": "2026-11-29T00:00:00.000Z",
+          "lastAt": "2026-11-29T00:00:00.000Z",
+          "unavailable": false
+        },
+        "clusters": 0
+      }
+    },
+    {
+      "name": "presence_half_open_microseconds_duplicates_reversals",
+      "journal": "{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910399999999\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"unrelated\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.22 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910450000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (nothing)\",\"__REALTIME_TIMESTAMP\":\"1795910500000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910560000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 1.00 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910620000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.00 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910630000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 1.00 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910620000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 1.00 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910620000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910999999999\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (nothing)\",\"__REALTIME_TIMESTAMP\":\"1795911000000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 9,
+          "clusters": 4,
+          "faceMarkers": 5,
+          "voiceMarkers": 3,
+          "unknownCauseMarkers": 1,
+          "duplicates": 3,
+          "malformedMarkers": 0,
+          "timestampReversals": 1,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 1,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "31778e954ce9de0a779df1aec3b11009702e8be320234ef3534ac46bb034002d",
+          "bytes": 3050,
+          "lines": 15,
+          "entries": 15,
+          "inWindow": 13,
+          "unparsed": 0,
+          "bootMarkers": 0,
+          "clockReversals": 1,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": "2026-11-28T23:59:59.999Z",
+          "lastAt": "2026-11-29T00:10:00.000Z",
+          "unavailable": false
+        },
+        "clusters": 4
+      }
+    },
+    {
+      "name": "all_103_marker_keys_and_malformed_markers",
+      "journal": "{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.00 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.01 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.02 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.03 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.04 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.05 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.06 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.07 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.08 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.09 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.10 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.11 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.12 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.13 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.14 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.15 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.16 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.17 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.18 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.19 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.20 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.22 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.23 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.24 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.25 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.26 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.27 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.28 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.29 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.30 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.31 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.32 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.33 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.34 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.35 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.36 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.37 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.38 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.39 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.40 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.41 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.42 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.43 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.44 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.45 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.46 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.47 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.48 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.49 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.50 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.51 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.52 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.53 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.54 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.55 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.56 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.57 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.58 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.59 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.60 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.61 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.62 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.63 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.64 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.65 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.66 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.67 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.68 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.69 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.70 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.71 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.72 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.73 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.74 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.75 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.76 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.77 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.78 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.79 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.80 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.81 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.82 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.83 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.84 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.85 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.86 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.87 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.88 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.89 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.90 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.91 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.92 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.93 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.94 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.95 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.96 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.97 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.98 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.99 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 1.00 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (nothing)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.2 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 1.01 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, NaN of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, -0.01 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\\n\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (SYNTHETIC_PRIVATE_CANARY)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000002\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"ordinary SYNTHETIC_PRIVATE_CANARY\",\"__REALTIME_TIMESTAMP\":\"1795910400000003\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 103,
+          "clusters": 1,
+          "faceMarkers": 101,
+          "voiceMarkers": 1,
+          "unknownCauseMarkers": 1,
+          "duplicates": 1,
+          "malformedMarkers": 6,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 2,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "f9a99fe554172a20e5d7a3f2bb89b4b7812e1be451826bd306a0c1466cd0e655",
+          "bytes": 23948,
+          "lines": 112,
+          "entries": 112,
+          "inWindow": 112,
+          "unparsed": 0,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": "2026-11-29T00:00:00.000Z",
+          "lastAt": "2026-11-29T00:00:00.000Z",
+          "unavailable": false
+        },
+        "clusters": 1
+      }
+    },
+    {
+      "name": "quality_across_window_and_unit_fallback",
+      "journal": "{\"MESSAGE\":\"ordinary\",\"__REALTIME_TIMESTAMP\":\"1795910399999997\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"_BOOT_ID\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}\n{\"MESSAGE\":\"Suppressed 12 messagesΩ\",\"__REALTIME_TIMESTAMP\":\"1795910399999998\",\"_SYSTEMD_UNIT\":\"systemd-journald.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"Missed 1 kernel messages\",\"__REALTIME_TIMESTAMP\":\"1795910399999999\",\"_SYSTEMD_UNIT\":\"systemd-journald.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"_BOOT_ID\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"ordinary\",\"__REALTIME_TIMESTAMP\":\"1795910400000004\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000006\",\"_SYSTEMD_UNIT\":null,\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":\"lamp-eyes\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (nothing)\",\"__REALTIME_TIMESTAMP\":\"1795910400000007\",\"_SYSTEMD_UNIT\":7,\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":\"lamp-eyes\"}\n{\"MESSAGE\":\"systemd-journald: Suppressed 4 messages from a unit\",\"__REALTIME_TIMESTAMP\":\"1795910400000008\",\"_SYSTEMD_UNIT\":\"systemd-journald.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"Suppressed 0 messages\",\"__REALTIME_TIMESTAMP\":\"1795910400000009\",\"_SYSTEMD_UNIT\":\"systemd-journald.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"Suppressed 1 messages_hidden\",\"__REALTIME_TIMESTAMP\":\"1795910400000010\",\"_SYSTEMD_UNIT\":\"systemd-journald.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"Missed 3 kernel messages\",\"__REALTIME_TIMESTAMP\":\"1795910400000011\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"ordinary\",\"__REALTIME_TIMESTAMP\":\"1795910400000012\",\"_SYSTEMD_UNIT\":\"init.scope\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":\"systemd\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000013\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"_BOOT_ID\":null}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000014\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"_BOOT_ID\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":1795910400000000,\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":[\"lamp-eyes: someone at the lamp (voice)\"],\"__REALTIME_TIMESTAMP\":\"1795910400000016\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"9999999999999999\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"ordinary\",\"__REALTIME_TIMESTAMP\":\"1795911000000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"_BOOT_ID\":\"cccccccccccccccccccccccccccccccc\"}\n{bad json}\n[]\n {\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 2,
+          "clusters": 1,
+          "faceMarkers": 1,
+          "voiceMarkers": 1,
+          "unknownCauseMarkers": 0,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 7,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "41813e840157510b3807be8915a4dd58f2c448209209ddd3ade65f693cc19ab2",
+          "bytes": 3766,
+          "lines": 21,
+          "entries": 13,
+          "inWindow": 9,
+          "unparsed": 8,
+          "bootMarkers": 2,
+          "clockReversals": 1,
+          "unterminatedLines": 0,
+          "messageLossNotices": 3,
+          "firstAt": "2026-11-28T23:59:59.999Z",
+          "lastAt": "2026-11-29T00:10:00.000Z",
+          "unavailable": false
+        },
+        "clusters": 1
+      }
+    },
+    {
+      "name": "unicode_controls_utf16_and_surrogates",
+      "journal": "{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂a)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\",\"__REALTIME_TIMESTAMP\":\"1795910400000002\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\",\"__REALTIME_TIMESTAMP\":\"1795910400000003\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\",\"__REALTIME_TIMESTAMP\":\"1795910400000004\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome done: noted \",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome done: noted \",\"__REALTIME_TIMESTAMP\":\"1795910400000006\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome done: noted  \",\"__REALTIME_TIMESTAMP\":\"1795910400000007\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (\\n)\",\"__REALTIME_TIMESTAMP\":\"1795910400000008\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (\\r)\",\"__REALTIME_TIMESTAMP\":\"1795910400000008\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (\\u0000)\",\"__REALTIME_TIMESTAMP\":\"1795910400000008\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused ()\",\"__REALTIME_TIMESTAMP\":\"1795910400000008\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused ()\",\"__REALTIME_TIMESTAMP\":\"1795910400000008\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused ()\",\"__REALTIME_TIMESTAMP\":\"1795910400000008\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (\\ud800)\",\"__REALTIME_TIMESTAMP\":\"1795910400000009\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (\\udfff)\",\"__REALTIME_TIMESTAMP\":\"1795910400000010\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (\\\\ud800)\",\"__REALTIME_TIMESTAMP\":\"1795910400000011\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome skipped: refused (é 🙂)\",\"__REALTIME_TIMESTAMP\":\"1795910400000012\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome done: noted\\n\",\"__REALTIME_TIMESTAMP\":\"1795910400000013\",\"_SYSTEMD_UNIT\":\"lamp-voice.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-voice: onboarding: setup_step step touch outcome done: noted\",\"__REALTIME_TIMESTAMP\":\"1795910400000014\",\"_SYSTEMD_UNIT\":\"lamp-cloud.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 6,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 0,
+          "clusters": 0,
+          "faceMarkers": 0,
+          "voiceMarkers": 0,
+          "unknownCauseMarkers": 0,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 20,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "b3aa6f019cb0b80dddbba63bc5290766e50c45a201f86abff3e364d9f1d79f10",
+          "bytes": 20923,
+          "lines": 20,
+          "entries": 20,
+          "inWindow": 20,
+          "unparsed": 0,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": "2026-11-29T00:00:00.000Z",
+          "lastAt": "2026-11-29T00:00:00.000Z",
+          "unavailable": false
+        },
+        "clusters": 0
+      }
+    },
+    {
+      "name": "duplicate_keys_unknown_nested_metadata_and_bom",
+      "journal": "﻿{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"discarded\",\"MESSAGE\":\"lamp-eyes: someone at the lamp (nothing)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"private\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400000002\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\r\n{\"MESSAGE\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"__REALTIME_TIMESTAMP\":\"1795910400000003\"}\n\n-- No entries --\n-- Journal begins at synthetic --\n-- Boot dddddddddddddddddddddddddddddddd --\n",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 3,
+          "clusters": 1,
+          "faceMarkers": 1,
+          "voiceMarkers": 1,
+          "unknownCauseMarkers": 1,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 0,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "fae45c4a2bd4a001f3e7839ee4b9fdba6c582bcbf682c2167d66d6445c6e7950",
+          "bytes": 1752,
+          "lines": 8,
+          "entries": 3,
+          "inWindow": 3,
+          "unparsed": 1,
+          "bootMarkers": 1,
+          "clockReversals": 0,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": "2026-11-29T00:00:00.000Z",
+          "lastAt": "2026-11-29T00:00:00.000Z",
+          "unavailable": false
+        },
+        "clusters": 1
+      }
+    },
+    {
+      "name": "calendar_limits_and_fraction_flooring",
+      "window": {
+        "start_us": 946684800000000,
+        "end_us": 946684800000002
+      },
+      "journal": "{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"946684799999999\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"946684800000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (nothing)\",\"__REALTIME_TIMESTAMP\":\"946684800000001\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"951868799999999\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"4102444799999999\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"4102444800000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n",
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 2,
+          "clusters": 1,
+          "faceMarkers": 0,
+          "voiceMarkers": 1,
+          "unknownCauseMarkers": 1,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 0,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "a8756faad9f126e0d20a00927105281fdfd9b860bc3a48cc08dfa449c2f258b0",
+          "bytes": 1163,
+          "lines": 6,
+          "entries": 4,
+          "inWindow": 2,
+          "unparsed": 2,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": "2000-01-01T00:00:00.000Z",
+          "lastAt": "2099-12-31T23:59:59.999Z",
+          "unavailable": false
+        },
+        "clusters": 1
+      }
+    },
+    {
+      "name": "numeric_types_and_json_syntax",
+      "journal": "{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":1e400,\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":\"lamp-eyes\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":-1e999,\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":\"lamp-eyes\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":1.1e+900,\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":\"lamp-eyes\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":-0,\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":\"lamp-eyes\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000001\",\"_SYSTEMD_UNIT\":123456789012345678901234567890,\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":\"lamp-eyes\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000002\",\"_SYSTEMD_UNIT\":null,\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"SYSLOG_IDENTIFIER\":1e400}\n{\"MESSAGE\":1e400,\"__REALTIME_TIMESTAMP\":\"1795910400000003\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000004\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"private\":1e400}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"private\":01}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"private\":1.}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"private\":1e}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"private\":1e++1}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"private\":0x1}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"private\":NaN}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"1795910400000005\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\",\"private\":Infinity}\n",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 1,
+          "clusters": 1,
+          "faceMarkers": 0,
+          "voiceMarkers": 1,
+          "unknownCauseMarkers": 0,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 6,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "4d4574c1dc14966ba614e49a6ae9f84ff22b14e695f35da8ff9f7354c606ff7f",
+          "bytes": 3060,
+          "lines": 15,
+          "entries": 7,
+          "inWindow": 7,
+          "unparsed": 8,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": "2026-11-29T00:00:00.000Z",
+          "lastAt": "2026-11-29T00:00:00.000Z",
+          "unavailable": false
+        },
+        "clusters": 1
+      }
+    },
+    {
+      "name": "leap_day_to_march_microseconds",
+      "window": {
+        "start_us": 951868799999999,
+        "end_us": 951868800000001
+      },
+      "journal": "{\"MESSAGE\":\"lamp-eyes: someone at the lamp (voice)\",\"__REALTIME_TIMESTAMP\":\"951868799999999\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n{\"MESSAGE\":\"lamp-eyes: someone at the lamp (nothing)\",\"__REALTIME_TIMESTAMP\":\"951868800000000\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}\n",
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 2,
+          "clusters": 1,
+          "faceMarkers": 0,
+          "voiceMarkers": 1,
+          "unknownCauseMarkers": 1,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 0,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "f6a4ce77e83a05f4f9cb3cbe5cd419101ddb074bcbc82daced385a11ca0910d3",
+          "bytes": 380,
+          "lines": 2,
+          "entries": 2,
+          "inWindow": 2,
+          "unparsed": 0,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 0,
+          "messageLossNotices": 0,
+          "firstAt": "2000-02-29T23:59:59.999Z",
+          "lastAt": "2000-03-01T00:00:00.000Z",
+          "unavailable": false
+        },
+        "clusters": 1
+      }
+    },
+    {
+      "name": "unterminated_valid_json",
+      "journal": "{\"MESSAGE\":\"lamp-eyes: someone at the lamp (face, 0.21 of the picture tall)\",\"__REALTIME_TIMESTAMP\":\"1795910400123456\",\"_SYSTEMD_UNIT\":\"lamp-eyes.service\",\"_HOSTNAME\":\"SYNTHETIC_PRIVATE_CANARY\",\"_PID\":\"9876543210\"}",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 1,
+          "clusters": 1,
+          "faceMarkers": 1,
+          "voiceMarkers": 0,
+          "unknownCauseMarkers": 0,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 0,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "3aa658a5053319535828ab973f2616ba11a95a704cc9d5c0a9b71b4700987400",
+          "bytes": 214,
+          "lines": 1,
+          "entries": 1,
+          "inWindow": 1,
+          "unparsed": 0,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 1,
+          "messageLossNotices": 0,
+          "firstAt": "2026-11-29T00:00:00.123Z",
+          "lastAt": "2026-11-29T00:00:00.123Z",
+          "unavailable": false
+        },
+        "clusters": 1
+      }
+    },
+    {
+      "name": "unterminated_cr",
+      "journal": "\r",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      },
+      "expected": {
+        "setup": {
+          "toolNoted": 0,
+          "toolRefused": 0,
+          "redoToolNoted": 0,
+          "redoToolRefused": 0,
+          "paused": 0,
+          "resumed": 0,
+          "reasked": 0,
+          "faceAdmitted": 0,
+          "faceStalled": 0,
+          "faceFailed": 0,
+          "cloudStepHanded": 0,
+          "cloudStepNotHanded": 0,
+          "cloudDoneHanded": 0,
+          "cloudDoneAcked": 0,
+          "counting": "matching_journal_lines",
+          "attemptBoundary": "unavailable",
+          "replayOrRedo": "not_distinguishable",
+          "countLimit": "not_reached"
+        },
+        "presence": {
+          "markers": 0,
+          "clusters": 0,
+          "faceMarkers": 0,
+          "voiceMarkers": 0,
+          "unknownCauseMarkers": 0,
+          "duplicates": 0,
+          "malformedMarkers": 0,
+          "timestampReversals": 0,
+          "invalidTimestamps": 0,
+          "ignoredEntries": 0,
+          "counting": "consecutive_rising_markers_60s",
+          "counterState": "exact"
+        },
+        "journal": {
+          "sha256": "9d1e0e2d9459d06523ad13e28a4093c2316baafe7aec5b25f30eba2e113599c4",
+          "bytes": 1,
+          "lines": 1,
+          "entries": 0,
+          "inWindow": 0,
+          "unparsed": 0,
+          "bootMarkers": 0,
+          "clockReversals": 0,
+          "unterminatedLines": 1,
+          "messageLossNotices": 0,
+          "firstAt": null,
+          "lastAt": null,
+          "unavailable": false
+        },
+        "clusters": 0
+      }
+    },
+    {
+      "name": "invalid_utf8",
+      "hex": "7b224d455353414745223a2280227d0a",
+      "error": "InvalidEncoding",
+      "window": {
+        "start_us": 1795910400000000,
+        "end_us": 1795911000000000
+      }
+    }
+  ]
+}
