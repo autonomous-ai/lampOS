@@ -1,0 +1,70 @@
+# The world state (`lamp-world`, `world/state`)
+
+Step 2 of the core loop (#9152, #9154): the lamp's senses, merged into one
+snapshot of the moment that the other parts read, instead of each part
+putting the room together on its own. lamp-world decides nothing and moves
+nothing. It is off unless `LAMP_WORLD=on`, and off it exits at once with
+nothing touched.
+
+```
+ humans/faces/tracked ─┐
+ humans/familiar ──────┤
+ room/presence, room/state
+ name/heard ───────────┤
+ voice/state, voice/line, voice/heard, voice/said, voice/playout, voice/turn
+ voice/mute, voice/privacy ─► lamp-world ──► world/state  (on change, and once a second)
+ tasks/status ─────────┤                         │
+ schedule/due ─────────┤                         ├─► the Policy (step 3, its own switch)
+ voice/arrival ────────┤                         └─► the voice's "what I know now" (its own switch)
+ ears/classes ─────────┘
+```
+
+## What it says
+
+`world/state` is a `WorldState` (`crates/msgs/src/world.rs`), kept as the
+topic's latest value, said at once when the moment changes and once a
+second, each value good for 3 s.
+
+| Field | What it is | From |
+|---|---|---|
+| `people_in_view` | Faces in view now | `humans/faces/tracked`, fresh within 5 s |
+| `known_in_view` | Of them, a person the eyes recognise, as a count: 0 or 1, never who | `humans/familiar` |
+| `facing_lamp` | Faces turned to the lamp | the faces' `facing` |
+| `someone_talking` | A person's line heard within the last 2 s, or the ears' speech score at 0.6 or more | `voice/heard`, `ears/classes` |
+| `talking_to` | `lamp` when the newest line was answered; `each_other` when it was held back with two or more people in view or another voice heard; `unknown` otherwise, and 30 s after the newest verdict | `voice/turn`, or, when the voice says no verdicts, a finished line answered (`voice/said` with its request) or not within 10 s |
+| `voices_recent` | 0 with no line heard in 60 s, 1 with lines, 2 when the voice saw another voice | `voice/heard`, `room/state`'s `another_voice` |
+| `lamp_last_spoke_ms_ago` | How long ago the lamp's newest words ended; 0 while it speaks. Absent until it has spoken | `voice/playout`, `voice/state` leaving `speaking`, a reply's `voice/line` |
+| `lamp_last_spoke_kind` | `answer` (a reply to a request), `reminder` (a line with no request within 60 s of a due reminder), `greeting` (within 10 s of the voice's hello), `other` | `voice/line`, `schedule/due`, `voice/arrival` |
+| `conversation_open` | A turn under way (listening, thinking or speaking), the window open, or a call let out within its 15 s carry | `voice/state`, `name/heard` |
+| `window_left_ms` | What is left of the voice's 20 s window after the lamp's newest words, as lamp-voice runs it under `LAMP_SIMPLE_CALL`: after answers and after its own reminders alike (the product owner, #9133). 20,000 while the lamp speaks, 0 when shut | as `lamp_last_spoke_ms_ago` |
+| `tasks_running` | Agent tasks working, starting or installing | `tasks/status` |
+| `privacy` | The microphone slide: `open`, `closed`, or `unknown` when not read within the last second or read with a fault. Never guessed open | `voice/privacy` |
+| `muted` | The voice's own mute, apart from the slide | `voice/mute` |
+| `quiet_hours` | 22:00 to 07:00 in the lamp's own zone | `lamp_local_time::quiet_hours`, `--zone system` |
+| `room` | `quiet`, `busy` or `unknown` | `room/state` |
+| `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since lamp-world began | |
+
+## What it never says
+
+Counts and states only. A heard or said line's words are read for their
+time and their request number and dropped; no field of `WorldState` is text,
+so no words, names, face ids or pictures can be in it. A test feeds canary
+words through every input and checks none reaches the snapshot
+(`crates/world/src/tests.rs`).
+
+## Running it
+
+The product unit `deploy/product/lamp-world.service` runs
+`lamp-world --zone system --bus-root /run/lampos-bus` as `lampos`, in
+`lampos-parts.slice` at `Nice=10`, after setup's marker, with no writable
+path but the bus. With `LAMP_WORLD=on` set by a drop-in:
+
+```
+[Service]
+Environment=LAMP_WORLD=on
+```
+
+It says how it is on `diagnostics` every 30 s: messages received, ones it
+could not read, and reads that failed.
+
+Check it on a lamp with `lamp-bus tap world/state`.
