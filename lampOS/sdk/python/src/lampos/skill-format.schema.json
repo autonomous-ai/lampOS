@@ -343,7 +343,7 @@
         "group",
         "for"
       ],
-      "description": "In a skill with no [budget] and no [stop] apart (#9053): never starts itself within for (1s to 1h) of another line of a skill of group, as a [stop] apart of that group; the seen reactions and Stuffy air join the wellbeing nudges' gap.",
+      "description": "In a skill with no [budget] and no [stop] apart (#9053): never starts itself within for (1s to 1h) of another line of a skill of group, as a [stop] apart of that group; the seen reactions join the wellbeing nudges' gap.",
       "properties": {
         "group": {
           "type": "string",
@@ -352,6 +352,12 @@
         "for": {
           "type": "string",
           "pattern": "^[0-9]+(ms|s|m|h)$"
+        },
+        "per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 48,
+          "description": "The most lines a local day the skills of group start between them (#9053), by the least any member names; a line never heard gives its place back."
         }
       }
     },
@@ -387,6 +393,12 @@
           "type": "string",
           "pattern": "^[0-9]+(ms|s|m|h)$",
           "description": "With group (the owner, 27 Nov): a member of the [stop] group never starts within this (1s to 1h) of another member's start, by the largest any member names (or any [apart] of the group); held back, its chance is kept and taken once it has passed. No count of its own. Nor within a minute after the person talked with the lamp (#9053)."
+        },
+        "per_day": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 48,
+          "description": "With apart (#9053): the most lines a local day the skills of its apart group start between them, by the least any member names; a line never heard gives its place back."
         },
         "done": {
           "type": "object",

@@ -4060,8 +4060,8 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
     assert!(toml["permissions"].get("look").is_none());
     // No function of its own, so a session's count is unchanged: only the
     // wellbeing nudges' one `wellbeing_nudges`, shared by its `[stop]
-    // group`; no budget, rest or daily most (the owner, 27 Nov), 10
-    // minutes apart from the other wellbeing lines (#9053).
+    // group`; no budget, rest or daily most (the owner, 27 Nov), an hour
+    // apart from the other wellbeing lines (#9053).
     assert!(skill.tool.is_none());
     assert_eq!(
         skill.stop.as_ref().map(|stop| stop.tool.as_str()),
@@ -4073,7 +4073,7 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
     );
     assert_eq!(
         skill.stop.as_ref().map(|stop| stop.apart_us),
-        Some(600_000_000)
+        Some(3_600_000_000)
     );
     assert_eq!(skill.budget, None);
     assert!(skill.rest.is_none());
@@ -13765,7 +13765,8 @@ fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
 /// The owner, 27 Nov (rule 8, never a machine reading out a list): two
 /// different wellbeing nudges never start within a minute of each other
 /// (`[stop] apart`), so the second due at 30 waits that minute and comes
-/// then, not dropped; 10 minutes since #9053.
+/// then, not dropped; an hour since #9053 (the owner, 30 Nov), each in
+/// turn by who has waited longest.
 #[test]
 fn two_wellbeing_nudges_within_minutes_both_speak() {
     for present in [true, false] {
@@ -13783,7 +13784,7 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
         engine.clock(0, 0, 36_000_000);
         engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
         let mut nudged: Vec<(u64, String)> = Vec::new();
-        for second in 0..=75 * 60u64 {
+        for second in 0..=215 * 60u64 {
             let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
             let faces = format!(
                 r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
@@ -13800,10 +13801,10 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
                 }
             }
         }
-        // Never two different nudges within 10 minutes (#9053).
+        // Never two different nudges within an hour (#9053).
         for pair in nudged.windows(2) {
             assert!(
-                pair[0].1 == pair[1].1 || pair[1].0 - pair[0].0 >= 600,
+                pair[0].1 == pair[1].1 || pair[1].0 - pair[0].0 >= 3600,
                 "{present}: {nudged:?}"
             );
         }
@@ -13827,15 +13828,16 @@ fn two_wellbeing_nudges_within_minutes_both_speak() {
             ],
             "{present}: {nudged:?}"
         );
-        // Both due at 30: the first then, the second 10 minutes later, held
-        // that gap and no longer (#9053; a minute before).
+        // Both due at 30: the first then, the second an hour later, held
+        // that gap and no longer (#9053; 10 minutes, a minute before); the
+        // stretch (due at 50) and the stand (at 70) each an hour after.
         assert!((30 * 60..30 * 60 + 5).contains(&first[0].0), "{nudged:?}");
-        assert!(
-            (first[0].0 + 600..first[0].0 + 605).contains(&first[1].0),
-            "{present}: {nudged:?}"
-        );
-        assert_eq!(first[2].0 / 60, 50, "{nudged:?}");
-        assert_eq!(first[3].0 / 60, 70, "{nudged:?}");
+        for pair in first.windows(2) {
+            assert!(
+                (pair[0].0 + 3600..pair[0].0 + 3605).contains(&pair[1].0),
+                "{present}: {nudged:?}"
+            );
+        }
     }
 }
 
@@ -13974,8 +13976,8 @@ fn an_unheard_nudge_retries_no_sooner_than_30_s() {
 /// together there and Stretch break at 50. Each line is never heard and
 /// keeps its chance, with no cap on its tries (the owner: "No limit"), but
 /// two different nudges' tries are never within the gap of each other (a
-/// minute, the owner's; 10 minutes since #9053), so they never fire in a
-/// burst; each still tries again, and one
+/// minute, the owner's; an hour since #9053), so they never fire in a
+/// burst; each has its turn, the one that waited longest first, and one
 /// nudge's own tries are 30 s apart at the soonest.
 #[test]
 fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
@@ -13988,7 +13990,7 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
     engine.clock(0, 0, 36_000_000);
     engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
     let mut tries: Vec<(u64, String)> = Vec::new();
-    for second in 0..=115 * 60u64 {
+    for second in 0..=215 * 60u64 {
         let now = second * 1_000_000;
         let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
         let faces = format!(
@@ -14004,11 +14006,11 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
             }
         }
     }
-    // Never two different nudges' tries within 10 minutes (#9053).
+    // Never two different nudges' tries within an hour (#9053).
     for (at, (second, skill)) in tries.iter().enumerate() {
         for (other_second, other) in &tries[at + 1..] {
             if other != skill {
-                assert!(other_second - second >= 600, "{tries:?}");
+                assert!(other_second - second >= 3600, "{tries:?}");
             }
         }
     }
@@ -14019,8 +14021,8 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
             .filter(|(_, skill)| skill == name)
             .map(|(second, _)| *second)
             .collect();
-        // Each tries again while they sit, unheard.
-        assert!(mine.len() >= 3, "{name}: {tries:?}");
+        // Each has its turn while they sit, unheard.
+        assert!(!mine.is_empty(), "{name}: {tries:?}");
         for pair in mine.windows(2) {
             assert!(pair[1] - pair[0] >= 30, "{name}: {tries:?}");
         }
@@ -14031,7 +14033,7 @@ fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
         "{tries:?}"
     );
     assert!(
-        (40 * 60..40 * 60 + 5).contains(&first("sip-of-water")),
+        (90 * 60..90 * 60 + 5).contains(&first("sip-of-water")),
         "{tries:?}"
     );
 }
@@ -14092,9 +14094,10 @@ fn a_group_member_with_no_apart_of_its_own_is_never_held_a_minute() {
 }
 
 /// Every wellbeing line, whichever kind (#9053: the boss, 30 Nov, "the lamp
-/// speaks too much"; our person: "have a short shared for all wellbeing is
-/// fine (5min or 10min at most)"), each kind on its own timers as before.
-const WELLBEING_APART: [&str; 15] = [
+/// speaks too much"; the owner, 30 Nov, "yes both please": one an hour and
+/// at most 6 a day), each kind on its own timers as before. Stuffy air is
+/// outside it (the owner's call).
+const WELLBEING_APART: [&str; 14] = [
     "comfort-break",
     "meal-check",
     "posture",
@@ -14108,26 +14111,28 @@ const WELLBEING_APART: [&str; 15] = [
     "sit-back",
     "stand-up",
     "stretch-break",
-    "stuffy-air",
     "wind-down",
 ];
 
 /// #9053: the ten skills of the wellbeing `[stop]` name `[stop] apart =
-/// "10m"`, and the seen reactions and Stuffy air, outside it, join the same
-/// gap by `[apart] group = "wellbeing"`: one mark, 10 minutes, for all
-/// fifteen.
+/// "60m"` and `per_day = 6`, and the seen reactions, outside it, join the
+/// same gap by `[apart] group = "wellbeing"`: one mark, an hour, and one
+/// day's 6, for all fourteen. Stuffy air is in neither.
 #[test]
-fn every_wellbeing_line_shares_one_ten_minute_gap() {
+fn every_wellbeing_line_shares_one_hour_gap_and_six_a_day() {
     for name in WELLBEING_APART {
         for present in [true, false] {
             let skill = lamp_skills::load_with(&skills_root().join(name), present).unwrap();
             assert_eq!(
                 skill.apart,
-                Some(("wellbeing".to_owned(), 10 * 60_000_000)),
+                Some(("wellbeing".to_owned(), 60 * 60_000_000)),
                 "{name}"
             );
+            assert_eq!(skill.apart_per_day, Some(6), "{name}");
         }
     }
+    let air = load(&skills_root().join("stuffy-air")).unwrap();
+    assert_eq!((air.apart, air.apart_per_day), (None, None));
 }
 
 /// `[apart]` (#9053) is refused where it means nothing or twice: beside a
@@ -14238,37 +14243,38 @@ fn wellbeing_sitting(
 
 /// #9053: two different wellbeing kinds due 3 minutes apart, Rest your eyes
 /// at 30 minutes and A sip of water at 33 (a drink seen at 3 minutes): the
-/// sip waits until 10 minutes after the eyes' line, and comes then, not
-/// dropped. Each keeps its own timer: nothing else in the 44 minutes.
+/// sip waits until an hour after the eyes' line, and comes then, not
+/// dropped; the eyes, due again at 75, wait behind it. Nothing else in the
+/// 104 minutes.
 #[test]
-fn two_wellbeing_kinds_due_3_minutes_apart_come_10_minutes_apart() {
+fn two_wellbeing_kinds_due_3_minutes_apart_come_an_hour_apart() {
     let skills = ["rest-your-eyes", "sip-of-water"]
         .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
         .to_vec();
-    let said = wellbeing_sitting(skills, 44, 180, None);
+    let said = wellbeing_sitting(skills, 104, 180, None);
     assert_eq!(said.len(), 2, "{said:?}");
     assert_eq!(said[0].1, "rest-your-eyes", "{said:?}");
     assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
     assert_eq!(said[1].1, "sip-of-water", "{said:?}");
     assert!(
-        (said[0].0 + 600..said[0].0 + 605).contains(&said[1].0),
+        (said[0].0 + 3600..said[0].0 + 3605).contains(&said[1].0),
         "{said:?}"
     );
 }
 
 /// #9053: a posture line and a sip of water due together at 30 minutes:
-/// one then, the other 10 minutes later, whichever went first.
+/// one then, the other an hour later, whichever went first.
 #[test]
-fn a_posture_line_and_a_sip_due_together_come_10_minutes_apart() {
+fn a_posture_line_and_a_sip_due_together_come_an_hour_apart() {
     let skills = ["posture", "sip-of-water"]
         .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
         .to_vec();
-    let said = wellbeing_sitting(skills, 44, 0, Some(30 * 60));
+    let said = wellbeing_sitting(skills, 104, 0, Some(30 * 60));
     assert_eq!(said.len(), 2, "{said:?}");
     assert_ne!(said[0].1, said[1].1, "{said:?}");
     assert!((30 * 60..30 * 60 + 5).contains(&said[0].0), "{said:?}");
     assert!(
-        (said[0].0 + 600..said[0].0 + 605).contains(&said[1].0),
+        (said[0].0 + 3600..said[0].0 + 3605).contains(&said[1].0),
         "{said:?}"
     );
 }
@@ -14509,8 +14515,8 @@ fn a_says_may_end_unsaid_needs_a_note_and_no_shipped_skill_has_it() {
 }
 
 /// The wellbeing nudges through a five-hour sitting from 10:00, in no
-/// budget (the owner, 27 Nov): each when it comes due, two at once if due
-/// at once, Rest your eyes again each 45 minutes while they stay, Wind down
+/// budget (the owner, 27 Nov): each when it comes due, but one wellbeing
+/// line an hour (#9053), the one that waited longest first, Wind down
 /// outside its hour. Their one `wellbeing_nudges`, shared by their `[stop]
 /// group` and A meal check's `[budget]` group of the same name, stops the
 /// one that came last, or with `all` every one of them, A meal check's too.
@@ -14595,17 +14601,14 @@ fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
         nudged,
         [
             (30, "rest-your-eyes"),
-            // 10 minutes after Rest your eyes, due at 30 too (`[stop]
-            // apart`, #9053).
-            (40, "sip-of-water"),
-            (50, "stretch-break"),
-            (70, "stand-up"),
-            // Due at 75, 10 minutes after Stand up; each 45 minutes after.
-            (80, "rest-your-eyes"),
-            (125, "rest-your-eyes"),
-            (170, "rest-your-eyes"),
-            (215, "rest-your-eyes"),
-            (260, "rest-your-eyes")
+            // An hour after Rest your eyes, due at 30 too (`[stop] apart`,
+            // #9053, the owner, 30 Nov: one wellbeing line an hour).
+            (90, "sip-of-water"),
+            // Due at 50 and 70, each an hour after the last, in turn.
+            (150, "stretch-break"),
+            (210, "stand-up"),
+            // Due again at 75, it waited behind them.
+            (270, "rest-your-eyes")
         ]
     );
     // "Not today": the one that came last of the four.
@@ -14867,10 +14870,11 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
 
     // With the other wellbeing nudges, "I just had water" a minute into
     // the sitting: only the water nudge rests, with `all` too, and its
-    // chance at 30 minutes comes when the rest ends, at 31, not a sitting
-    // later (before #7753's fix, no sip in the whole 100 minutes). The
-    // others come when due, in no budget (the owner, 27 Nov): Rest your
-    // eyes at 30 and 75, Stand up at 70.
+    // chance at 30 minutes is kept past the rest's end at 31, not spent
+    // for the sitting (before #7753's fix, no sip in the whole 100
+    // minutes): Rest your eyes came at 30, so the sip comes at 90, an hour
+    // after it (#9053, the owner, 30 Nov: one wellbeing line an hour), and
+    // Stand up (due at 70) and the eyes again (75) wait behind it.
     let mut engine = Engine::new(
         skills(&["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"]),
         true,
@@ -14892,9 +14896,7 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
         nudged,
         [
             (30, "rest-your-eyes".to_owned()),
-            (31, "sip-of-water".to_owned()),
-            (70, "stand-up".to_owned()),
-            (75, "rest-your-eyes".to_owned())
+            (90, "sip-of-water".to_owned())
         ]
     );
 

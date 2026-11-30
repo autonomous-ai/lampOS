@@ -509,3 +509,14 @@ def test_an_apart_joins_a_groups_gap_and_is_refused_as_the_loader_refuses_it(tmp
     assert "skill.toml: [apart] or [stop] apart, not both" in check(skill(tmp_path / "both", rules=both)).errors
     long = check(skill(tmp_path / "long", rules='version = "1.0.0"\n' + apart.replace("10m", "2h")))
     assert "skill.toml: [apart] for is 1s to 1h" in long.errors
+
+
+def test_a_days_most_for_an_apart_group_is_checked_as_the_loader_checks_it(tmp_path):
+    """#9053 (the owner, 30 Nov: one wellbeing line an hour, at most 6 a
+    day): `per_day` beside an `apart`, 1 to 48, in `[apart]` or `[stop]`."""
+    apart = '[apart]\ngroup = "quiet-ones"\nfor = "60m"\nper_day = 6\n'
+    assert check(skill(tmp_path / "fine", rules='version = "1.0.0"\n' + apart)).errors == []
+    many = check(skill(tmp_path / "many", rules='version = "1.0.0"\n' + apart.replace("= 6", "= 49")))
+    assert many.errors != []
+    alone = 'version = "1.0.0"\n' + STOP + "per_day = 6\n"
+    assert "skill.toml: [stop] per_day goes with [stop] apart" in check(skill(tmp_path / "alone", rules=alone)).errors

@@ -23,10 +23,10 @@ What it says and when:
   the middle of a conversation.
 - With the eyes' activity on, the sitting is yours: someone else sitting down in
   your chair begins it again, so it is never theirs at your 30 minutes.
-- No shared limit with the other wellbeing nudges, but never within 10
-  minutes of another wellbeing line, whichever kind (a seen remark, posture
-  and stuffy air too), nor within a minute after you talk with the lamp: it
-  waits, then speaks.
+- No shared limit with the other wellbeing nudges, but never within an hour
+  of another wellbeing line, whichever kind (a seen remark and posture too),
+  at most 6 wellbeing lines a day between them, and never within a minute
+  after you talk with the lamp: it waits, then speaks.
 - With Quiet focus on the lamp, as you look up after a long focus, Quiet
   focus's word no longer comes in its place (the owner, 27 Nov: no shared
   budget): both may come.

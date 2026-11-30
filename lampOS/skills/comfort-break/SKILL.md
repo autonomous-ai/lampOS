@@ -17,9 +17,10 @@ What it says and when:
   get up and come back, it counts its hour afresh from when you sit down.
   Never in the middle of a conversation or while you read or write head down
   (with the eyes' activity on). No daily most, and no shared limit with the
-  other wellbeing nudges, but never within 10 minutes of another wellbeing
-  line, whichever kind (a seen remark, posture and stuffy air too), nor
-  within a minute after you talk with the lamp: it waits, then speaks.
+  other wellbeing nudges, but never within an hour of another wellbeing
+  line, whichever kind (a seen remark and posture too), at most 6 wellbeing
+  lines a day between them, and never within a minute after you talk with
+  the lamp: it waits, then speaks.
 - "Not today" or "stop the break reminders" to the lamp snoozes it until
   tomorrow morning or turns it off until you ask for it again. The
   wellbeing nudges share that one function: it stops the one that came

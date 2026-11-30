@@ -10,9 +10,9 @@ the lamp looks at you and does a slow stretch of its own: an invitation to get
 up too. (A warm glow with it comes once the lamp can give your light back
 afterwards.) It says one short, playful line with it, and it does
 not do it again while you stay; once you have stepped away and come back, it
-starts counting again. Never within 10 minutes of another wellbeing
-line, whichever kind, nor within a minute after you talk with the lamp, at
-any hour; "not today" or "stop the stretch" snoozes it
+starts counting again. Never within an hour of another wellbeing line,
+whichever kind, at most 6 wellbeing lines a day between them, and never
+within a minute after you talk with the lamp, at any hour; "not today" or "stop the stretch" snoozes it
 until tomorrow morning or turns it off, by the wellbeing nudges' one
 function.
 

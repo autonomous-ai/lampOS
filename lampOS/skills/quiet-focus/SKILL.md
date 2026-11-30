@@ -30,10 +30,11 @@ What it says and when:
   the 10 minutes last, and then speaks, or lets it go).
 - It is one of the wellbeing nudges (this, A comfort break, A meal check,
   A sip of water, Rest your eyes, Sit back, Stand up, Stretch break and
-  Wind down), with no shared limit, but never within 10 minutes of another
-  wellbeing line, whichever kind, nor within a minute after you talk with
-  the lamp: when Rest your eyes or a sip of water is due as you look up
-  too, each comes 10 minutes after the one before.
+  Wind down), with no shared limit, but never within an hour of another
+  wellbeing line, whichever kind, at most 6 wellbeing lines a day between
+  them, and never within a minute after you talk with the lamp: when Rest
+  your eyes or a sip of water is due as you look up too, each waits an hour
+  after the one before.
 - "Not today" or "stop the nudges" to the lamp snoozes it until tomorrow
   morning or turns it off until you ask for it again. The wellbeing nudges
   share that one function: it stops the one that came last, unless you ask
