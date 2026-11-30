@@ -15,11 +15,11 @@ What it says and when:
 - Whether or not someone else is in view.
 - Again each 75 minutes while you stay (at about 2:15, then 3:30); if you
   get up and come back, it counts its hour afresh from when you sit down.
-  Never in the middle of a
-  conversation or while you read or write head down (with the eyes'
-  activity on). No daily most, and no shared limit with the other wellbeing
-  nudges, but never within a minute of another one's line: it waits that
-  minute, then speaks.
+  Never in the middle of a conversation or while you read or write head down
+  (with the eyes' activity on). No daily most, and no shared limit with the
+  other wellbeing nudges, but never within 10 minutes of another wellbeing
+  line, whichever kind (a seen remark, posture and stuffy air too), nor
+  within a minute after you talk with the lamp: it waits, then speaks.
 - "Not today" or "stop the break reminders" to the lamp snoozes it until
   tomorrow morning or turns it off until you ask for it again. The
   wellbeing nudges share that one function: it stops the one that came

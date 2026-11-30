@@ -397,6 +397,16 @@ def _stop(rules: dict[str, Any], report: Report) -> None:
         apart = _duration_us(stop["apart"])
         if apart is not None and not 1_000_000 <= apart <= 3_600_000_000:
             report.errors.append("skill.toml: [stop] apart is 1s to 1h")
+    apart = rules.get("apart")
+    if isinstance(apart, dict):
+        # `[apart]` (#9053): a group's gap joined from outside its [stop].
+        if "budget" in rules:
+            report.errors.append("skill.toml: [apart] is for a skill in no [budget] group")
+        if isinstance(stop, dict) and "apart" in stop:
+            report.errors.append("skill.toml: [apart] or [stop] apart, not both")
+        apart_us = _duration_us(apart.get("for"))
+        if apart_us is not None and not 1_000_000 <= apart_us <= 3_600_000_000:
+            report.errors.append("skill.toml: [apart] for is 1s to 1h")
 
 
 _DURATION = re.compile(r"^([0-9]+)(ms|s|m|h)$")

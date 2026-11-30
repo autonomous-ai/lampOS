@@ -20,7 +20,8 @@
 //! Beside them, the nudges' limits a restart would otherwise forget
 //! ([`Limits`]): each skill's runs today, its last run, its `[rest]` and its
 //! snooze, and each `[budget]` group's runs within the hour and its members
-//! waiting for it. Taken back on the same boot only, so a hold kept for a
+//! waiting for it, and each `apart` group's last line and when the person
+//! last talked with the lamp (#9053). Taken back on the same boot only, so a hold kept for a
 //! skill they hold back is still held back as long as on a lamp that never
 //! restarted. Each time in the file is on the monotonic clock, so it means
 //! the same after a restart; `daily.json` keeps only which daily chances
@@ -99,6 +100,10 @@ pub(crate) struct Limits {
     pub(crate) skills: BTreeMap<String, SkillLimits>,
     #[serde(default)]
     pub(crate) groups: BTreeMap<String, GroupLimits>,
+    /// When the person last talked with the lamp, while a line still waits
+    /// [`crate::AFTER_TALK_US`] after it (#9053).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) talked_us: Option<u64>,
 }
 
 impl Limits {
@@ -108,11 +113,13 @@ impl Limits {
     /// when, decide first come, first served.
     fn same_but_waits_seen(&self, other: &Limits) -> bool {
         self.skills == other.skills
+            && self.talked_us == other.talked_us
             && self.groups.len() == other.groups.len()
             && self.groups.iter().zip(&other.groups).all(|(a, b)| {
                 a.0 == b.0
                     && a.1.began_us == b.1.began_us
                     && a.1.day == b.1.day
+                    && a.1.apart == b.1.apart
                     && a.1.waits.len() == b.1.waits.len()
                     && a.1
                         .waits
@@ -164,6 +171,10 @@ pub(crate) struct GroupLimits {
     /// Its runs counted for `[budget] per_day` (#6543): the local day they
     /// are of, and how many. Kept only on that day.
     pub(crate) day: Option<(i64, u32)>,
+    /// By an `apart` group (#9053): the member whose line last started, and
+    /// when, while it still holds another member back.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) apart: Option<(String, u64)>,
 }
 
 #[derive(Serialize, Deserialize)]

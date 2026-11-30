@@ -22,8 +22,10 @@ What it asks and when:
   never in the middle of a conversation (it waits for it to end, for up to
   half an hour while the window lasts) or while you read or write head down
   (with the eyes' activity on).
-- No shared limit with the other wellbeing nudges, but never within a
-  minute of another one's line: it waits that minute, then asks.
+- No shared limit with the other wellbeing nudges, but never within 10
+  minutes of another wellbeing line, whichever kind (a seen remark, posture
+  and stuffy air too), nor within a minute after you talk with the lamp: it
+  waits, then asks.
 - "Not today" or "stop the meal check" to the lamp snoozes it until tomorrow
   morning or turns it off until you ask for it again. The wellbeing nudges
   share that one function: it stops the one that came last, unless you ask
