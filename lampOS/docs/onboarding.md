@@ -1089,6 +1089,11 @@ Another voice than the
   (any reminder or skill during "make a skill") just done (run 5, t43:
   "I'll keep that. teach me something you'd like..." inside a reminder's
   answer).
+- **A misheard call is only a try (run 5 on lamp-9adf).** While how you
+  sound waits for a call, a line of at most three words that the detector
+  heard the name in, its words misheard ("Hey, ma'am."), is left to the
+  step like a bare name (`walk_v2::misheard_call`): no chat is asked, so
+  no "Step 5 of 7. Yes?" answers it.
 - **Nothing unasked during the walk (run 5 on lamp-9adf).** While the walk
   is under way with `LAMP_ONBOARDING_WALK_V2`, the coordinator takes only
   the says a person asked for (`Says::take_asked`, as the care hold does):

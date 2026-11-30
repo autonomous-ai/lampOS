@@ -11679,7 +11679,11 @@ async fn spoken(
             .is_none_or(|before| before.trim().is_empty())
         && (name_alone(&text)
             || crate::onboarding::walk_v2::hey_lamp_first(&text)
-            || (text.trim().is_empty() && marks.called.load(Ordering::Acquire)))
+            || (text.trim().is_empty() && marks.called.load(Ordering::Acquire))
+            || crate::onboarding::walk_v2::misheard_call(
+                &text,
+                marks.called.load(Ordering::Acquire),
+            ))
     {
         drop(prepared.take());
         eprintln!(

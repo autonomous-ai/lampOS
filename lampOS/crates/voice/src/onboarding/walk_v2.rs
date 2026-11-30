@@ -1843,6 +1843,24 @@ pub(crate) fn led_now(file: &Path, order: Option<&[Step]>) -> Option<Step> {
     })
 }
 
+/// The most words of a call misheard while "how you sound" waits.
+const MOST_MISHEARD_CALL_WORDS: usize = 3;
+
+/// A short line the detector heard the name in while "how you sound" waits
+/// for a call, its words misheard (run 5 on lamp-9adf: "Hey, ma'am." got
+/// the model's "Step 5 of 7. Yes?"): with the switch on it is the step's
+/// try alone, never a turn.
+pub(crate) fn misheard_call(text: &str, called: bool) -> bool {
+    called
+        && on()
+        && !text.trim().is_empty()
+        && text.split_whitespace().count() <= MOST_MISHEARD_CALL_WORDS
+        // "Lamp, pause setup" stays the walk's, never a try.
+        && talk_asked(text, false).is_none()
+        && talk_asked(text, true).is_none()
+        && state_asked(text).is_none()
+}
+
 /// What the model is told for a reminder called while the walk leads "make
 /// a skill" (run 5 on lamp-9adf, step 7: "remind me to drink water every 30
 /// minutes" answered with `repeat_reminder`, so the step had no evidence).
@@ -2177,6 +2195,22 @@ mod tests {
             ("a", false, false)
         );
         assert_eq!(old.talk, TalkLines::default());
+    }
+
+    /// Run 5 on lamp-9adf, t26: "Hey, ma'am." with the detector's call,
+    /// while "how you sound" waits, is the step's try, not a turn; longer
+    /// lines, or none called, go on as turns.
+    #[test]
+    fn a_misheard_short_call_is_only_the_steps_try() {
+        set_on_for_test(true);
+        assert!(misheard_call("Hey, ma'am.", true));
+        assert!(misheard_call("Hey, Lynn.", true));
+        assert!(!misheard_call("Hey, ma'am.", false));
+        assert!(!misheard_call("", true));
+        assert!(!misheard_call("Hey Lamp, what's the weather today?", true));
+        assert!(!misheard_call("Lamp, pause setup.", true));
+        set_on_for_test(false);
+        assert!(!misheard_call("Hey, ma'am.", true));
     }
 
     /// Run 5 on lamp-9adf: "Step n of N" is a prefix of the step's
