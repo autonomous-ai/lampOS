@@ -162,6 +162,7 @@ quiet_voice
 cleanup() {
   [[ -n $input_pid ]] && { kill -INT "$input_pid" 2>/dev/null; wait "$input_pid" 2>/dev/null; }
   [[ $voice_on == yes ]] && systemctl start lamp-voice
+  report                                     # this trap replaces report's own
 }
 trap cleanup EXIT
 speak factory_run_start
