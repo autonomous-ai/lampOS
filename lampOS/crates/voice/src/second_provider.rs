@@ -21621,7 +21621,9 @@ async fn answer(
                             .is_none_or(|g| g.tools_still_fit(&messages, told)) =>
                 {
                     if prepared.speaker.is_some() {
-                        eprintln!("lamp-voice second: request {request}: verified personal chat used for round one (LAMP_SECOND_PREPARED_SEEN)");
+                        eprintln!(
+                            "lamp-voice second: request {request}: verified personal chat used for round one (LAMP_SECOND_PREPARED_SEEN)"
+                        );
                     }
                     if let Some(noted) = tools_noted
                         && let Ok(mut noted) = noted.lock()
