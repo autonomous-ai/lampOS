@@ -558,6 +558,44 @@ fn another_default_stops_the_gateway_and_hermes_again_starts_it() {
     );
 }
 
+/// Between rounds, a Hermes install under way (recorded `installing`)
+/// holds a wanted gateway's start: the install stopped it to swap Hermes's
+/// folder under it, and starts it again itself once the swap is over.
+#[test]
+fn between_rounds_an_install_under_way_holds_a_wanted_gateways_start() {
+    let lamp = Lamp::new();
+    lamp.hermes_there(OFF);
+    write_ns(lamp.root(), OFF).unwrap();
+    let mut systemd = Fake {
+        gateway: Some("active"),
+        ..Fake::default()
+    };
+    after_round(
+        lamp.root(),
+        &lamp.records(),
+        OFF,
+        Gateway::Wanted,
+        &mut systemd,
+        1,
+        &mut said(),
+    );
+    assert!(lamp.enabled());
+    fs::write(
+        lamp.records().join(hermes_install::RECORD),
+        r#"{"install":"installing","revision":1,"at_unix_ms":2}"#,
+    )
+    .unwrap();
+    assert!(hermes_install::installing(&lamp.records()));
+    systemd.gateway = Some("inactive");
+    systemd.asked.clear();
+    keep_between_rounds(lamp.root(), &mut systemd, Gateway::Wanted, &mut said());
+    assert!(
+        !systemd.asked.iter().any(|asked| asked.starts_with("start")),
+        "{:?}",
+        systemd.asked
+    );
+}
+
 /// Between rounds, nothing is touched before the unit and the script are
 /// both there.
 #[test]
