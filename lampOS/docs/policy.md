@@ -1292,7 +1292,11 @@ holds a greeting by the same goals.
 - **A greeting** (a skill's `hello`, such as welcome-back) is the lamp's own
   initiative too: after the hello question's own holds (`talking`,
   `greeted_recently`, `greeted_person`), the quiet hours and focus windows hold it,
-  `goal`, before `kept_rule`. A greeting is not a nudge: it spends no budget.
+  `goal`, before `kept_rule`. A greeting is not a nudge: it spends no budget. With
+  `--gate-by-rule` it is decided at once by these holds, `say_now` by the rule when
+  none holds, and no model is asked, not even in shadow, whatever
+  `--hello-by-rule` says. It is taken ahead of a question out about a voice's
+  arrival, which is asked as before.
 - **The counts:** `moment_held_goal`, `moment_held_budget` and `hello_held_goal` in
   the diagnostics, with `--gate-by-rule` only.
 
@@ -1301,7 +1305,8 @@ by a goal or the budget, and no nudge is counted. Tests:
 `crates/policy/tests/it/hello.rs`, `the_goals_start_only_with_gate_by_rule`;
 `crates/policy/src/moment.rs`, `a_shadow_add_on_never_spends_the_live_nudge_budget`
 and `the_budgets_history_is_kept_only_by_rule_and_bounded_by_count`;
-`crates/policy/src/hello.rs`, `a_focus_window_holds_a_real_welcome_back_as_it_holds_a_nudge`;
+`crates/policy/src/hello.rs`, `a_focus_window_holds_a_real_welcome_back_as_it_holds_a_nudge`
+and `with_gate_by_rule_a_skills_greeting_is_decided_at_once_with_no_model_asked`;
 `crates/policy/src/goals.rs`, `between_changes_the_goals_source_stays_alive_on_the_bus`
 and `a_saved_file_with_words_in_set_by_is_not_used`.
 
