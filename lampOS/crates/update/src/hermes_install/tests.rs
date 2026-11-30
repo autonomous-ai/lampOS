@@ -2175,6 +2175,44 @@ fn a_pin_bump_keeps_hermess_own_state_and_takes_its_code_from_the_stage() {
     assert!(!lamp.at(ASIDE).exists() && !lamp.at(STAGED).exists());
 }
 
+/// A pin bump's runtime is the staged one: the uv and Python under
+/// `tools/` and PM's dependency environments under `installs/`, built and
+/// verified with the new code, are taken from the stage beside
+/// `hermes-agent`, never replaced by the old pin's.
+#[test]
+fn a_pin_bump_takes_its_tools_and_installs_from_the_stage() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    put_state(&lamp, PLACE);
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        ..Runs::new(&lamp)
+    };
+    put_hermes_in(lamp.root(), STAGED, COMMIT);
+    for (tree, built) in [(PLACE, "old pin"), (STAGED, "staged")] {
+        for entry in ["tools/uv-pin", "installs/k/environments/g/venv-pin"] {
+            let at = lamp.at(&format!("{tree}/.hermes/{entry}"));
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, built).unwrap();
+        }
+    }
+    let said = install(&lamp, &runs, 5).unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    for entry in ["tools/uv-pin", "installs/k/environments/g/venv-pin"] {
+        assert_eq!(
+            fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/{entry}"))).unwrap(),
+            "staged",
+            "{entry}"
+        );
+    }
+    assert_eq!(
+        state_in_place(&lamp),
+        STATE.map(|text| Some(text.to_owned()))
+    );
+}
+
 /// A carry that fails partway (a staged entry that can't be replaced): the
 /// entries carried already go back, so the Hermes that ran is whole in its
 /// folder, nothing is swapped, and its gateway is started again.

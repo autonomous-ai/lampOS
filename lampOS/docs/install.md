@@ -2380,11 +2380,17 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      Hermes's own state is carried into the staged tree, since the swap
      replaces the whole folder: every top-level entry of
      `/var/lib/lampos-hermes/.hermes` but `hermes-agent` (the checkout, the
-     code) is renamed into `/var/lib/lampos-hermes.new/.hermes` (one file
-     system), replacing the staged fresh entry: its sessions and messages
-     (`state.db`), `memories/`, the user's `skills/`, `SOUL.md`, `cron/`,
-     `kanban.db`, `.env`, the tools and runtimes it installed, and
-     `config.yaml` (lamp-tasks merges it again after its restart). A
+     code), `tools` (the pinned uv and its Python) and `installs` (PM's
+     dependency environments) is renamed into
+     `/var/lib/lampos-hermes.new/.hermes` (one file system), replacing the
+     staged fresh entry: its sessions and messages (`state.db`),
+     `memories/`, the user's `skills/`, `SOUL.md`, `cron/`, `kanban.db`,
+     `.env` and `config.yaml` (lamp-tasks merges it again after its
+     restart). `hermes-agent`, `tools` and `installs` are the staged ones,
+     built and verified with the new code, so a pin that changes Hermes's
+     dependencies runs on them, not on the old pin's. PM's opt-out record
+     (`installs/*/declined-packages.json`) is the staged one too: the
+     lamp's installs always pass `--skip-browser --skip-computer-use`. A
      stopped gateway's runtime markers (`*.lock`, `*.pid`, `*.sock`, as
      `gateway.lock`, `gateway.pid`, `gateway.sock`) are not carried: they
      name a process that is gone, and a pid carried could match another
@@ -2442,8 +2448,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      removed, so the gap is the stop, the carry (its renames, and the
      deletes of the staged fresh entries it replaces), the two swap
      renames, the entry points, lamp-tasks' restart and merge (20 s at
-     most) and the gateway's own start. The carry's deletes dominate: on
-     lamp-ee17 they took 16.4 s of a 17.7 s stop-to-start. The start is made under the agent
+     most) and the gateway's own start. On lamp-ee17, before `tools` and
+     `installs` were taken from the stage, the carry's deletes (mostly the
+     staged `tools` and `installs` it replaced) took 16.4 s of a 17.7 s
+     stop-to-start. The start is made under the agent
      gateway start lock, only while it is still enabled and OpenClaw's
      gateway is down; otherwise it is journaled "left stopped" and the
      keeper starts it at its next look if Hermes is still the lamp's

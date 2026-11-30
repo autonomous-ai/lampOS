@@ -168,9 +168,15 @@ pub(super) fn await_merge(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dy
     }
 }
 
-/// The entry of Hermes's home that is its code, the installer's checkout
-/// ([`CHECKOUT`]): taken from the staged tree, never carried.
-const CODE: &str = "hermes-agent";
+/// The entries of Hermes's home that are its code and the runtime built for
+/// it, taken from the staged tree, never carried: the installer's checkout
+/// ([`CHECKOUT`]), `tools` (the pinned uv and the Python it installed) and
+/// `installs` (PM's dependency environments). The staging verify checked
+/// these with the new code; the old pin's would run it on the old pin's
+/// dependencies. PM's opt-out record (`installs/*/declined-packages.json`)
+/// is not carried either: the lamp's installs always pass the same
+/// `--skip-*` flags, so the staged record is the same.
+const CODE: [&str; 3] = ["hermes-agent", "tools", "installs"];
 /// Endings of a stopped gateway's runtime markers (`gateway.lock`,
 /// `gateway.pid`, `gateway.sock` and other locks): never carried. They name
 /// a process that is gone; a pid carried could match another process and
@@ -181,10 +187,10 @@ const RUNTIME: [&str; 3] = [".lock", ".pid", ".sock"];
 /// Whether a top-level entry of Hermes's home is the user's state, carried
 /// across a swap: everything but [`CODE`] and [`RUNTIME`] markers (its
 /// sessions in `state.db`, `memories/`, `skills/`, `SOUL.md`, `cron/`,
-/// `kanban.db`, `.env`, `config.yaml`, the tools and runtimes it installed).
+/// `kanban.db`, `.env`, `config.yaml`).
 fn carried(name: &std::ffi::OsStr) -> bool {
     let name = name.to_string_lossy();
-    name != CODE && !RUNTIME.iter().any(|end| name.ends_with(end))
+    !CODE.contains(&name.as_ref()) && !RUNTIME.iter().any(|end| name.ends_with(end))
 }
 
 /// Hermes's home in `tree` (`.hermes` under it).
