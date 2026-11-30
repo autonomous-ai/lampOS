@@ -536,9 +536,21 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         // Answering skills, the moment question too, with a judge of its
         // own (#939).
         Some(if arguments.gate {
+            // `LAMP_REMINDER_WAITS_FOR_POLICY=on`: a reminder the person set
+            // is held only until a natural pause (`moment::REMINDER_QUIET`).
+            let reminder_at_a_pause = std::env::var(moment::REMINDER_AT_A_PAUSE_ENVIRONMENT)
+                .is_ok_and(|value| value == "on");
+            if reminder_at_a_pause {
+                eprintln!(
+                    "lamp-policy: a reminder the person set is held only while a line was heard in the last {} s or the lamp speaks; what the lamp starts itself waits for its 15 s of quiet ({})",
+                    moment::REMINDER_QUIET.as_secs(),
+                    moment::REMINDER_AT_A_PAUSE_ENVIRONMENT
+                );
+            }
             let options = moment::Options {
                 act_addon: arguments.act_addon,
                 by_rule: arguments.gate_by_rule,
+                reminder_at_a_pause,
                 ..moment::Options::new(arguments.deadline, local)
             };
             hello.with_moment(Moment::start(judge()?, options)?)

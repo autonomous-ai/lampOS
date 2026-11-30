@@ -134,6 +134,21 @@ pub struct Totals {
 pub enum Note {
     /// The opt-in path retains its local judge after losing the slow worker.
     SlowGone,
+    /// A skill's ask (or an add-on's say) decided by the moment question
+    /// (`--gate`): its number, what the decision is about, the ask's act, the
+    /// choice, the hold that answered `wait` (`none` if no hold did), whether
+    /// a rule or the model decided, and whether it is shadow. Names and
+    /// numbers only, never the skill's words (the first builder, 1 Dec 2026:
+    /// the A/B could not see them).
+    MomentDecided {
+        ask: u64,
+        about: &'static str,
+        act: &'static str,
+        choice: &'static str,
+        hold: &'static str,
+        by_rule: bool,
+        shadow: bool,
+    },
     /// Numeric answers from the opt-in judges; never speech or a key.
     Judge(judges::Notice),
     /// Accepted log records and completed writes are separate facts.
@@ -397,6 +412,19 @@ impl fmt::Display for Note {
                 write!(f, "{topic} has no publisher (times={times})")
             }
             Self::SourceBack { topic } => write!(f, "{topic} has a publisher again"),
+            Self::MomentDecided {
+                ask,
+                about,
+                act,
+                choice,
+                hold,
+                by_rule,
+                shadow,
+            } => write!(
+                f,
+                "moment decision ask={ask} about={about} act={act} choice={choice} hold={hold} by={} shadow={shadow}",
+                if by_rule { "rule" } else { "model" }
+            ),
             Self::Unreadable { topic } => write!(
                 f,
                 "a message on {topic} is not of its type: such messages are passed over"
@@ -1349,6 +1377,22 @@ impl Policy<'_> {
         // Published first: the skill is waiting for it.
         self.publish(&decided.decision);
         let line = &decided.line;
+        // One journal line for each, with its act and its hold, so a run can
+        // see what the gate decided (the first builder, 1 Dec 2026).
+        (self.say)(Note::MomentDecided {
+            ask: line.context.ask,
+            about: line.about,
+            act: match line.context.act.as_str() {
+                "news" => "news",
+                "reminder" => "reminder",
+                "unprompted" => "unprompted",
+                _ => "other",
+            },
+            choice: line.judgement.choice.as_str(),
+            hold: line.guard.map_or("none", crate::hello::Hold::as_str),
+            by_rule: line.judgement.from_rule,
+            shadow: line.shadow,
+        });
         match self.record.write(line.at_unix_ms, line) {
             Ok(()) => {
                 if let Some(missing) = self.log.right() {
@@ -2308,4 +2352,41 @@ fn run_inner<D: Decider + Send + 'static>(
         let _ = asker.thread.join();
     }
     Ok(totals)
+}
+
+#[cfg(test)]
+mod moment_journal_tests {
+    use super::*;
+
+    /// The first builder, 1 Dec 2026: each moment decision is one journal
+    /// line with its act and its hold, names and numbers only.
+    #[test]
+    fn a_moment_decision_is_one_journal_line_with_its_act_and_hold() {
+        let held = Note::MomentDecided {
+            ask: 42,
+            about: "moment",
+            act: "reminder",
+            choice: "wait",
+            hold: "talking",
+            by_rule: true,
+            shadow: false,
+        };
+        assert_eq!(
+            held.to_string(),
+            "moment decision ask=42 about=moment act=reminder choice=wait hold=talking by=rule shadow=false"
+        );
+        let said = Note::MomentDecided {
+            ask: 43,
+            about: "addon",
+            act: "unprompted",
+            choice: "say_now",
+            hold: "none",
+            by_rule: false,
+            shadow: true,
+        };
+        assert_eq!(
+            said.to_string(),
+            "moment decision ask=43 about=addon act=unprompted choice=say_now hold=none by=model shadow=true"
+        );
+    }
 }
