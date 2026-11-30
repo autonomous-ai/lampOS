@@ -1274,8 +1274,9 @@ pub const MOST_SAY_PRIORITY: u8 = 8;
 /// How long a say may wait for the voice when it names no `expires`: not
 /// begun by then, it is of no use, the moment has passed.
 pub const SAY_EXPIRES_MS: u64 = 30_000;
-/// The longest a say may wait (the voice's `LONGEST_EXPIRY_MS`).
-const MOST_SAY_EXPIRES_MS: u64 = 3_600_000;
+/// The longest a say may wait (the voice's `LONGEST_EXPIRY_MS`), held
+/// while a person talks with the lamp or not (`LAMP_SKILL_SAY_WAITS`, #8773).
+pub const MOST_SAY_EXPIRES_MS: u64 = 3_600_000;
 /// The most bytes of a skill's own words the voice takes
 /// (`lamp_voice::say::MOST_WORDS_BYTES`).
 pub const MOST_WORDS_BYTES: usize = 900;
@@ -3512,7 +3513,9 @@ pub struct Words {
     pub exact: bool,
     /// The say service's priority, 0 to [`MOST_SAY_PRIORITY`].
     pub priority: u8,
-    /// Not begun within this, it is spent.
+    /// Not begun within this, it is spent. Time the voice holds it while a
+    /// person talks with the lamp does not count (`LAMP_SKILL_SAY_WAITS`,
+    /// #8773), up to [`MOST_SAY_EXPIRES_MS`] from when it was asked.
     pub expires_ms: u64,
     /// `question = true`: a hello (a skill given `who`) whose note asks one
     /// question may ask it; the voice is told so (#5207).
