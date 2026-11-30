@@ -13,7 +13,7 @@ use lamp_msgs::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -493,8 +493,8 @@ pub struct Stop {
     pub group: Option<String>,
     /// `[stop] apart` (the owner, 27 Nov: "it must not sound like a machine
     /// reading out a list"): a member of the `[stop] group` never starts
-    /// within this of another member's start, by the largest any member
-    /// names; held back, its chance is kept and taken once it has passed,
+    /// within this of any member's start, its own included save its retry
+    /// of a line never heard (#9053), by the largest any member names; held back, its chance is kept and taken once it has passed,
     /// if its trigger still holds. No count: no hour's, no day's. 0 when
     /// not named.
     pub apart_us: u64,
@@ -7690,6 +7690,11 @@ pub struct Engine {
     /// By skill, a line never heard whose chance was kept: not run again
     /// before this ([`UNHEARD_RETRY_US`]).
     unheard_until: HashMap<String, u64>,
+    /// The members of an `apart` group whose latest line was never heard
+    /// ([`Engine::unsaid`]): their own mark does not hold their next line,
+    /// as a line heard's does (#9053, Seventh's P2 on #9062). Taken away
+    /// at the member's next start; in memory only.
+    unheard_own: HashSet<String>,
     /// By skill, when its latest run began, while that run is a nudge that
     /// spent its group's hour: what [`Engine::unsaid`] may give back. A
     /// later run of the skill that spends nothing (a `follows` word, a
@@ -8057,6 +8062,7 @@ impl Engine {
             talked_us: None,
             apart_day_from: HashMap::new(),
             unheard_until: HashMap::new(),
+            unheard_own: HashSet::new(),
             unsaid_from: HashMap::new(),
             unwritten: HashMap::new(),
             privacy_told: None,
@@ -9348,11 +9354,12 @@ impl Engine {
                 .is_some_and(|trigger| {
                     trigger.for_us > 0 || (trigger.when == When::Present && !trigger.rearm)
                 });
+            let apart = known.apart.is_some();
             // A line never heard keeps its group's `apart` mark (Twelve's
             // HOLD on #8868, rule 8): another member still waits its minute
             // after this try, so unheard nudges due together retry a minute
-            // apart, never in a burst; the mark never holds the member that
-            // set it, whose retry waits only [`UNHEARD_RETRY_US`].
+            // apart, never in a burst; the mark never holds the retry of
+            // the member that set it, which waits only [`UNHEARD_RETRY_US`].
             if self.give_back(skill, !held) {
                 eprintln!(
                     "lamp-skills: {skill}'s line was never heard: its cooldown is given back"
@@ -9360,6 +9367,9 @@ impl Engine {
                 if held {
                     self.unheard_until
                         .insert(skill.to_owned(), now_us + UNHEARD_RETRY_US);
+                }
+                if apart {
+                    self.unheard_own.insert(skill.to_owned());
                 }
             } else if let Some(ran) = self.unsaid_from.remove(skill)
                 && self.group_ran.get(skill) == Some(&ran)
@@ -9418,6 +9428,7 @@ impl Engine {
         self.give_back_apart_day(skill);
         self.unwritten.remove(skill);
         self.unheard_until.remove(skill);
+        self.unheard_own.remove(skill);
         if let Some(ran) = self.unsaid_from.remove(skill)
             && self.group_ran.get(skill) == Some(&ran)
         {
@@ -11304,11 +11315,17 @@ impl Engine {
                     .as_ref()
                     .filter(|_| counted)
                     .map(|(group, _)| group.clone());
+                // A member's own mark holds it too (#9053, the owner's 17:55
+                // call on #9053: at most one wellbeing line an hour, shared
+                // by all of them, the same skill included; Seventh's P2 on
+                // #9062), save when its own line was never heard: its retry
+                // waits only [`UNHEARD_RETRY_US`].
                 let apart_left = apart_group.as_deref().and_then(|group| {
                     let apart_us = apart_of(&self.skills, group);
                     let (last, at) = self.apart_ran.get(group)?;
                     let since = now_us.saturating_sub(*at);
-                    (*last != skill.name && since < apart_us).then(|| apart_us - since)
+                    let own_retry = *last == skill.name && self.unheard_own.contains(&skill.name);
+                    (!own_retry && since < apart_us).then(|| apart_us - since)
                 });
                 // A line never heard, its chance kept: no sooner than
                 // [`UNHEARD_RETRY_US`] after the try.
@@ -11824,6 +11841,8 @@ impl Engine {
                     {
                         self.apart_ran
                             .insert(group.clone(), (skill.name.clone(), now_us));
+                        // A new line: held by this mark, unless never heard.
+                        self.unheard_own.remove(&skill.name);
                         if apart_per_day_of(&self.skills, group).is_some() {
                             let count = self
                                 .group_day

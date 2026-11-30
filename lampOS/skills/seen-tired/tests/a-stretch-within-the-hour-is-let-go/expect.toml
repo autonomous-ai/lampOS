@@ -1,0 +1,14 @@
+# 14:00, a yawn seen at 10, a stretch at 12 and a yawn at 14: the yawn line at 10 only; the stretch at 12, its own trigger's rest aside, waits the wellbeing lines' hour, which holds the same kind too (#9053, the owner's 17:55 call on 30 Nov; Seventh's P2 on #9062), and is let go; the yawn at 14 falls within 20 minutes of the yawn line.
+clock = "14:00"
+
+[[expect]]
+at = "10m"
+within = "1m"
+call = "body.gaze"
+args = { look_at = "face" }
+
+[[expect]]
+at = "10m"
+within = "1m"
+call = "say"
+args = { note = "You just saw them yawn at the desk. Say one short, light line about the yawn, the way a friend would, at most twenty words; you may ask lightly if it has been a long day. Name only the yawn, never a stretch. Never say they look tired, name a feeling or diagnose; nothing about sleep, bed, health, body or looks, and never mention a camera." }
