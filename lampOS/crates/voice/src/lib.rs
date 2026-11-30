@@ -263,6 +263,7 @@ pub mod speaker_stream;
 pub mod speaking_faces;
 pub mod staff_note;
 pub mod stage_cost;
+pub mod stall_keeps_voice;
 pub mod stalls;
 pub mod stop_scope;
 pub mod stop_words;
