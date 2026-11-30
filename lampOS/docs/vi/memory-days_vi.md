@@ -1756,7 +1756,13 @@ thả nó đi, và lời «có» của người quen khác, lời «có» muộn
 chạy gì, như trước. Lần chạy một lệnh quên đang giữ đánh dấu đúng các đối số
 của nó (`ScopeLease::mark_held_yes`), nên lệnh quên giữ trên câu của họ vì thấy
 họ nói và được đồng ý trên câu của họ theo một mặt qua được lệnh từ chối một
-mặt và bước kiểm tra lệnh quên của tuyến bộ nhớ (`tools.rs`). Thời hạn giữ
+mặt và bước kiểm tra lệnh quên của tuyến bộ nhớ (`tools.rs`), và chạy đúng như
+lúc giữ: lời của chính câu «có» không bao giờ đặt tên lại cho nó
+(`remember::named_forget` được bỏ qua với nó, như với lệnh quên theo id đã
+đồng ý), nên một `{"about": "locker code"}` đang giữ quên mã tủ khi nghe
+«Yes.» và không bao giờ bị đọc thành lệnh quên trống (HOLD của Thirteen trên
+#8654, 1/12; trên lamp-06c1 ngày 30/11, «forget that I go to the gym» đã chạy
+với «about 0 words» và hỏi lại điều nào). Thời hạn giữ
 không đổi. Một câu có hai mặt trong khung mà không ai được thấy nói vẫn là của
 căn phòng (luật riêng của phạm vi, không đổi): nó không giữ lệnh quên nào của
 họ và lời «có» trên nó không chạy gì. Chữ từ chối `face-hold: refused:

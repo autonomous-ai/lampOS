@@ -2463,14 +2463,24 @@ fn run_call_with_scope(
             let agreed = lease.is_some_and(|lease| {
                 call.name == crate::remember::FORGET && lease.agreed_forget(&call.args)
             });
+            // With `LAMP_ONE_FACE_FORGETS_ON_YES`, nor a forget their yes ran
+            // as held, by its exact arguments (`ScopeLease::mark_held_yes`):
+            // the yes line's own words never name it again (Thirteen's HOLD
+            // on #8654, 1 Dec: a held `{"about": …}` was read as bare).
+            let held_as_called = call.name == crate::remember::FORGET
+                && crate::second_provider::one_face_forgets_on_yes()
+                && lease.is_some_and(|lease| {
+                    lease.held_yes_agreed(&call.name, &call.args) && !lease.sticky_held()
+                });
             // A spoken forget whose line is no longer held (an earlier
             // forget in this request let the thread go) is never the
             // model's call unchecked: it asks which (C134).
             let unheard = heard
                 && said.is_none()
                 && !agreed
+                && !held_as_called
                 && !lease.is_some_and(|lease| lease.undoes_own_keep(&call.args));
-            let named = if agreed {
+            let named = if agreed || held_as_called {
                 None
             } else {
                 crate::remember::forget_unheard(call, unheard)
@@ -8769,10 +8779,12 @@ mod tests {
             !said.contains(crate::remember::ABOUT_DROPPED),
             "its about never dropped: {said}"
         );
+        // The memory is asked by the `about`'s key words.
         assert!(
-            asked
-                .iter()
-                .any(|ask| ask.to_string().contains("locker code")),
+            asked.iter().any(|ask| {
+                let ask = ask.to_string();
+                ask.contains("forget") && ask.contains("\"locker\"") && ask.contains("\"code\"")
+            }),
             "the memory is asked to forget the locker code: {said}"
         );
         assert_ne!(told["forgotten"], json!(false), "forgotten: {said}");
