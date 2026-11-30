@@ -1283,7 +1283,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | `LAMP_EARS_CLASSES` | Nothing you'd notice: with your okay, the lamp tells speech, music and laughter apart, keeping no audio. |
 | `LAMP_EARS_BODY_SOUNDS` | Nothing you'd notice yet: no cough or sneeze is told on, whatever you do, until a bar is measured.
 | `LAMP_MOOD` | The lamp has a mood: its light and head breathe quicker when lively and slower when dozing. |
-| `LAMP_WORLD` | The lamp keeps one picture of the moment (who is there, who is talking, when it last spoke) for its other parts to read. Nothing changes what it does yet. |
+| `LAMP_WORLD` | The lamp keeps one picture of who is there and who is talking, for its other parts to read. |
 | `LAMP_MOOD_TONE` | How your words sound nudges the lamp's mood, seen only in its breathing and liveliness; nothing is kept. |
 | `LAMP_SEEN_ACTIVITY` | With your okay it sends desk pictures for meals and breaks; without, it only times your sitting, on the lamp. |
 | `LAMP_SEEN_JOURNAL_LABELS` | For developers: the lamp's own log names what it saw at the desk, and which seen reaction spoke, not just counts.
