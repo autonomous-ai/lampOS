@@ -6346,6 +6346,7 @@ impl StandInBody {
                         source: source.flatten(),
                         why: by.map(|_| "dropped: busy, skill".to_owned()),
                         by: by.map(str::to_owned),
+                        mark: None,
                     },
                 );
             };
