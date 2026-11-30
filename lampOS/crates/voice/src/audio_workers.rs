@@ -890,6 +890,9 @@ fn capture_loop<D: CaptureDevice>(
                 Control::CheckLink => {
                     return Err(io::Error::other("a link check sent to capture").into());
                 }
+                Control::AirSaid { .. } => {
+                    return Err(io::Error::other("the air's line sent to capture").into());
+                }
                 Control::Stop => {
                     microphone.revoke()?;
                     channels.control.send(WorkerEvent::CaptureStopped)?;
@@ -2384,7 +2387,8 @@ fn wait_for_speaker(
                 Control::StartCapture
                 | Control::ProviderOutputCapacity { .. }
                 | Control::NameGrant { .. }
-                | Control::CheckLink => {
+                | Control::CheckLink
+                | Control::AirSaid { .. } => {
                     return Err(io::Error::other("invalid speaker command").into());
                 }
             }
@@ -2571,7 +2575,8 @@ fn speaker_passes(
                 Control::StartCapture
                 | Control::ProviderOutputCapacity { .. }
                 | Control::NameGrant { .. }
-                | Control::CheckLink => {
+                | Control::CheckLink
+                | Control::AirSaid { .. } => {
                     return Err(io::Error::other("invalid speaker command").into());
                 }
             }

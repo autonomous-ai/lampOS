@@ -263,6 +263,93 @@ fn quiet_for(priority: u8) -> u64 {
         QUIET_US
     }
 }
+
+/// Where the coordinator reads whether a skill's say nobody asked for
+/// waits out a conversation with the lamp (#8773). `on` only.
+pub const WAITS_ENVIRONMENT: &str = "LAMP_SKILL_SAY_WAITS";
+
+/// Whether [`WAITS_ENVIRONMENT`] is `on` in this process's environment.
+pub fn waits_on() -> bool {
+    waits_for(std::env::var(WAITS_ENVIRONMENT).ok().as_deref())
+}
+
+fn waits_for(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// How long after the end of the last line of a conversation with the lamp
+/// a skill's say nobody asked for, under [`URGENT_FROM`], still waits
+/// ([`WAITS_ENVIRONMENT`], #8773): the product owner's minute (30 Nov 2026
+/// on #9053, "want 1min after I finish only"), counted from the person's
+/// line, never from the lamp's answer. The hold's one number; the say's own
+/// quiet since any turn ([`QUIET_US`]) still holds beside it.
+pub const HOLD_AFTER_LINE_US: u64 = 60_000_000;
+
+/// How long after the lamp's answer to a person a line heard is still a
+/// line of that conversation: the reply window any answer opens
+/// (`crate::follows_on::WITHIN_US`, the 20 s of
+/// `crate::attention::ONE_REPLY_WINDOW_US`, #8781). No clock of its own.
+pub const TALK_OPEN_US: u64 = crate::follows_on::WITHIN_US;
+const _: () = assert!(TALK_OPEN_US == crate::attention::ONE_REPLY_WINDOW_US);
+
+/// A conversation with the lamp, as the coordinator sees one itself
+/// ([`WAITS_ENVIRONMENT`], #8773): the thread's own copy
+/// (`crate::thread::THREAD`) is filled in the provider worker's process,
+/// never here. Its lines are a person's line the lamp answered
+/// ([`Self::answered`]) and any line begun while the reply window after
+/// one of its answers is open ([`Self::line`]), answered or not: on
+/// lamp-74ff on 26 Nov a line of a game the lamp held back was followed,
+/// 29 s later, by the stuffy-air skill's remark. A room line with none open
+/// is none of its lines. It holds a skill's say ([`Says::hold_for_talk`])
+/// until [`HOLD_AFTER_LINE_US`] after its last line's end. The lamp's own
+/// turns (a say, a reminder, its news) are no lines of it. The same
+/// monotonic clock throughout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Talk {
+    /// When the reply window closes: [`TALK_OPEN_US`] after the lamp's
+    /// last answer to a person, or after a line begun in it.
+    open_until_us: Option<u64>,
+    /// When the conversation's last line ended.
+    last_line_us: Option<u64>,
+    /// The end of the newest line told ([`Self::line`]), taken or not: a
+    /// line told again is nothing new.
+    told_through_us: u64,
+}
+
+impl Talk {
+    /// The lamp's answer to a person's line finished playing at
+    /// `answer_ended_us`: that line, said to the lamp, ended at
+    /// `line_ended_us` (none known, a turn with no line of the person's),
+    /// and the minute runs from its end; the reply window opens from the
+    /// answer's end.
+    pub fn answered(&mut self, _line_ended_us: Option<u64>, _answer_ended_us: u64) {}
+
+    /// A line was said, begun at `began_us` and ended at `ended_us`: begun
+    /// while the reply window is open, it is a line of the conversation, the
+    /// minute runs from its end and the window stays open [`TALK_OPEN_US`]
+    /// from it. Begun with none open, it is the room's and nothing here,
+    /// unless the lamp answers it ([`Self::answered`]).
+    pub fn line(&mut self, _began_us: u64, _ended_us: u64) {
+        let _ = (self.last_line_us, self.told_through_us);
+    }
+
+    /// Whether the reply window is open at `now_us`.
+    pub fn open(&self, now_us: u64) -> bool {
+        self.open_until_us.is_some_and(|until| now_us < until)
+    }
+
+    /// Until when it holds a say that waits it out: [`HOLD_AFTER_LINE_US`]
+    /// after its last line's end, if it has had one.
+    pub fn held_until_us(&self) -> Option<u64> {
+        None
+    }
+
+    /// Whether it still holds, at `now_us`, a say that waits it out
+    /// ([`Says::hold_for_talk`]).
+    pub fn holds(&self, now_us: u64) -> bool {
+        self.held_until_us().is_some_and(|until| now_us < until)
+    }
+}
 /// How long a client has to send its whole line, from when it was taken:
 /// one deadline for the line, not for each read, so that a client sending
 /// a little at a time cannot keep a place among [`MOST_WAITING`] (the
@@ -2598,6 +2685,30 @@ pub fn asked_for(request: &Request, now: std::time::Instant) -> bool {
         || crate::made_run::answers_now(&request.skill, now)
 }
 
+/// Whether a conversation with the lamp holds `request` while it waits
+/// ([`Says::hold_for_talk`], `LAMP_SKILL_SAY_WAITS`, #8773): a say under
+/// [`URGENT_FROM`] that nobody asked for ([`asked_for`]), taken as a turn
+/// (a skill's note or words) or a skill's fixed line asked `quiet` (#5999).
+/// A reminder's or Smoky air's 8, a run's yes asked aloud (8, #8414), a
+/// line answering the person, what the voice keeps (`from`), a sound and a
+/// paired computer's line never are.
+fn waits_out_talk(request: &Request, now: std::time::Instant) -> bool {
+    request.priority < URGENT_FROM
+        && (taken_as_a_turn(request)
+            || request.quiet && matches!(request.words, Words::ExactSound { .. }))
+        && !asked_for(request, now)
+}
+
+/// A say a conversation held, as it ended ([`Says::held_ended`]): the
+/// skill's name, and when the hold first held it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HeldEnd {
+    /// Begun at last, the conversation's minute over.
+    Begun { skill: String, held_since_us: u64 },
+    /// Not begun by its own expiry: answered `expired`, as any say.
+    Expired { skill: String, held_since_us: u64 },
+}
+
 impl Says {
     /// Whether a turn start waits, not yet expired at `now_us`.
     pub fn turn_start_waits(&self, now_us: u64) -> bool {
@@ -2817,6 +2928,29 @@ impl Says {
                 unasked,
             },
         ))
+    }
+
+    /// Told on every pass of the voice's loop at `now_us`, before anything
+    /// is taken, whether a conversation with the lamp holds what waits it
+    /// out ([`WAITS_ENVIRONMENT`], [`Talk::holds`], [`waits_out_talk`]):
+    /// a skill's say under [`URGENT_FROM`] that nobody asked for. While it
+    /// holds, such a say stays waiting, unanswered, as one waiting for its
+    /// quiet does, until the conversation's minute is over or its own
+    /// expiry ([`Outcome::Expired`], as any say not begun in time);
+    /// everything else is taken past it, in its usual order. Never told
+    /// `true` without the switch.
+    pub fn hold_for_talk(&mut self, _holds: bool, _now_us: u64) {}
+
+    /// The skills whose say a conversation began to hold since this was
+    /// last asked, for the journal: each held say is named once.
+    pub fn newly_held(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// What became of the says a conversation held, since this was last
+    /// asked, for the journal: begun at last, or expired while waiting.
+    pub fn held_ended(&mut self) -> Vec<HeldEnd> {
+        Vec::new()
     }
 
     /// The quiet the next say needs since the last turn, if one waits.
@@ -5695,6 +5829,403 @@ mod tests {
             None
         );
         assert_eq!(says.quiet_needed_us(), None);
+    }
+
+    const S: u64 = 1_000_000;
+
+    /// One pass of the voice's loop over the says, as the coordinator makes
+    /// it: what is asked is taken in, the conversation's hold is told
+    /// (`waits`, the switch), and the next say is begun once its quiet since
+    /// `last_turn_us` has passed. The skill begun, if any; its ticket is told
+    /// `begun` and answered `spoken`.
+    fn pass(
+        says: &mut Says,
+        talk: &Talk,
+        waits: bool,
+        last_turn_us: u64,
+        now_us: u64,
+    ) -> Option<String> {
+        says.poll(now_us);
+        says.hold_for_talk(waits && talk.holds(now_us), now_us);
+        if !says
+            .quiet_needed_us()
+            .is_some_and(|quiet| now_us.saturating_sub(last_turn_us) >= quiet)
+        {
+            return None;
+        }
+        let (_, _, ticket, _) = says.take(now_us)?;
+        let skill = ticket.skill().to_owned();
+        ticket.begun(now_us);
+        ticket.answer(Outcome::Spoken);
+        Some(skill)
+    }
+
+    /// A conversation in which the person's line ended at 100 s and the
+    /// lamp's answer to it at 104 s, the last turn.
+    fn answered_at_100() -> (Talk, u64) {
+        let mut talk = Talk::default();
+        talk.answered(Some(100 * S), 104 * S);
+        (talk, 104 * S)
+    }
+
+    /// #8773 (`LAMP_SKILL_SAY_WAITS`), the product owner's minute on #9053:
+    /// a conversation holds for a minute from the end of its last line, the
+    /// person's, never from the lamp's answer. Its lines are a line the lamp
+    /// answered and any line begun in the reply window after an answer
+    /// (20 s, the same as `LAMP_ONE_REPLY_WINDOW`'s), answered or not, which
+    /// keeps the window open from its end. A room line with none open is
+    /// none of its lines, and an earlier line never shortens the hold.
+    #[test]
+    fn a_conversation_holds_a_minute_from_the_end_of_its_last_line() {
+        assert_eq!((HOLD_AFTER_LINE_US, TALK_OPEN_US), (60 * S, 20 * S));
+        let mut talk = Talk::default();
+        assert!(!talk.open(0) && !talk.holds(0), "none yet");
+        talk.line(S, 3 * S);
+        assert!(!talk.holds(4 * S), "the room's line, none open: no hold");
+        assert_eq!(talk.held_until_us(), None);
+        // The person's line ended at 10 s, the lamp's answer at 14 s.
+        talk.answered(Some(10 * S), 14 * S);
+        assert_eq!(talk.held_until_us(), Some(70 * S), "from the line's end");
+        assert!(talk.holds(70 * S - 1) && !talk.holds(70 * S));
+        assert!(
+            talk.open(34 * S - 1) && !talk.open(34 * S),
+            "the answer's window"
+        );
+        // A line begun in the window, unanswered: the minute again from its
+        // end, and the window from it too.
+        talk.line(30 * S, 33 * S);
+        assert_eq!(talk.held_until_us(), Some(93 * S));
+        assert!(talk.open(53 * S - 1) && !talk.open(53 * S));
+        // Told again, nothing new.
+        talk.line(30 * S, 33 * S);
+        assert_eq!(talk.held_until_us(), Some(93 * S));
+        // One begun once the window was shut is the room's.
+        talk.line(60 * S, 62 * S);
+        assert_eq!(talk.held_until_us(), Some(93 * S));
+        assert!(!talk.open(61 * S));
+        // An earlier line or answer never shortens it.
+        talk.answered(Some(5 * S), 8 * S);
+        assert_eq!(talk.held_until_us(), Some(93 * S));
+        // A line the lamp answers counts wherever it began.
+        talk.answered(Some(120 * S), 125 * S);
+        assert_eq!(talk.held_until_us(), Some(180 * S));
+    }
+
+    /// #8773, lamp-74ff on 26 Nov: 20 turns into a game, the stuffy-air
+    /// skill's remark came in a pause, 29 s after the person's last line.
+    /// With the switch, a priority-5 say nobody asked for is not begun 30 s
+    /// or 59 s after the person's last line, though its 15 s of quiet since
+    /// the lamp's answer came long before: it stays waiting, told nothing,
+    /// and is begun at the minute. The journal names it once as it is
+    /// first held, and once as it is begun.
+    #[test]
+    fn a_skills_say_is_not_begun_within_a_minute_of_the_persons_last_line() {
+        let (mut says, ask) = Says::by_hand();
+        let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
+        ask.send(note).unwrap();
+        let (talk, last_turn) = answered_at_100();
+        for now in [
+            104 * S,
+            119 * S,
+            120 * S,
+            130 * S,
+            145 * S,
+            159 * S,
+            160 * S - 1,
+        ] {
+            assert_eq!(pass(&mut says, &talk, true, last_turn, now), None, "{now}");
+            assert_eq!(says.waiting(), 1, "{now}: it stays waiting");
+            assert!(answered.try_recv().is_err(), "{now}: and is told nothing");
+        }
+        assert_eq!(says.newly_held(), ["stuffy-air"], "named as first held");
+        assert!(says.newly_held().is_empty(), "named once");
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
+            Some("stuffy-air"),
+            "a minute after the person's line"
+        );
+        assert_eq!(answered.try_recv(), Ok(Answer::Begun(160 * S)));
+        assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+        assert_eq!(
+            says.held_ended(),
+            [HeldEnd::Begun {
+                skill: "stuffy-air".into(),
+                held_since_us: 104 * S
+            }]
+        );
+        assert!(says.held_ended().is_empty());
+    }
+
+    /// #8773: the minute over, a say still waits for its own quiet since any
+    /// turn (`quiet_for`, 15 s), as today: the room heard at 150 s holds it
+    /// to 165 s.
+    #[test]
+    fn a_held_say_still_waits_for_its_quiet_since_the_last_turn() {
+        let (mut says, ask) = Says::by_hand();
+        let (note, _answered) = asked("posture", NORMAL_PRIORITY, 600 * S);
+        ask.send(note).unwrap();
+        let (talk, _) = answered_at_100();
+        let last_turn = 150 * S;
+        assert_eq!(pass(&mut says, &talk, true, last_turn, 160 * S), None);
+        assert_eq!(pass(&mut says, &talk, true, last_turn, 165 * S - 1), None);
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 165 * S).as_deref(),
+            Some("posture")
+        );
+    }
+
+    /// #8773: a line heard in the reply window after the lamp's answer, the
+    /// lamp holding it back (the game's line of 26 Nov), starts the minute
+    /// again from its end; a room line heard once the window is shut does
+    /// not, and with no conversation at all a room line holds nothing.
+    #[test]
+    fn a_line_in_the_reply_window_starts_the_minute_again_and_a_room_line_does_not() {
+        let say = || {
+            let (mut says, ask) = Says::by_hand();
+            let (note, answered) = asked("posture", NORMAL_PRIORITY, 600 * S);
+            ask.send(note).unwrap();
+            says.poll(0);
+            (says, answered)
+        };
+        // In the window (it shuts at 124 s), unanswered: from 118 s.
+        let (mut says, _answered) = say();
+        let (mut talk, _) = answered_at_100();
+        talk.line(115 * S, 118 * S);
+        let last_turn = 118 * S;
+        for now in [160 * S, 177 * S, 178 * S - 1] {
+            assert_eq!(pass(&mut says, &talk, true, last_turn, now), None, "{now}");
+        }
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 178 * S).as_deref(),
+            Some("posture")
+        );
+        // Once the window is shut, a room line restarts nothing: the say is
+        // begun at the first line's minute, its quiet since 133 s past too.
+        let (mut says, _answered) = say();
+        let (mut talk, _) = answered_at_100();
+        talk.line(130 * S, 133 * S);
+        assert_eq!(pass(&mut says, &talk, true, 133 * S, 160 * S - 1), None);
+        assert_eq!(
+            pass(&mut says, &talk, true, 133 * S, 160 * S).as_deref(),
+            Some("posture")
+        );
+        // No conversation: a room line holds nothing; its quiet, as today.
+        let (mut says, _answered) = say();
+        let mut talk = Talk::default();
+        talk.line(100 * S, 103 * S);
+        assert_eq!(pass(&mut says, &talk, true, 103 * S, 118 * S - 1), None);
+        assert_eq!(
+            pass(&mut says, &talk, true, 103 * S, 118 * S).as_deref(),
+            Some("posture")
+        );
+        assert!(says.newly_held().is_empty(), "never held");
+    }
+
+    /// #8773: an urgent say (Smoky air's 8, a reminder's, a run's yes asked
+    /// aloud) is begun at its second's quiet in a conversation, as ever, and
+    /// so is what a person asked for (the lamp's agent's answer), past a
+    /// held note older than it: the hold adds nothing to either.
+    #[test]
+    fn a_conversation_holds_neither_an_urgent_say_nor_one_a_person_asked_for() {
+        let (talk, last_turn) = answered_at_100();
+        let (mut says, ask) = Says::by_hand();
+        let (note, note_answered) = asked("sip-of-water", NORMAL_PRIORITY, 600 * S);
+        let (urgent, _urgent_answered) = asked("smoky-air", URGENT_FROM, 600 * S);
+        let (agent, _agent_answered) = asked(AGENT_SKILL, NORMAL_PRIORITY, 600 * S);
+        for one in [note, urgent, agent] {
+            ask.send(one).unwrap();
+        }
+        assert_eq!(
+            pass(
+                &mut says,
+                &talk,
+                true,
+                last_turn,
+                last_turn + URGENT_QUIET_US
+            )
+            .as_deref(),
+            Some("smoky-air"),
+            "at its second's quiet"
+        );
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 119 * S - 1),
+            None,
+            "a say's quiet since the last turn, as ever"
+        );
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 119 * S).as_deref(),
+            Some(AGENT_SKILL),
+            "past the older note"
+        );
+        assert_eq!(says.waiting(), 1);
+        assert!(note_answered.try_recv().is_err(), "the note still waits");
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
+            Some("sip-of-water")
+        );
+    }
+
+    /// #8773: without the switch nothing changes: the same say in the same
+    /// conversation is begun at 15 s of quiet since the last turn, as
+    /// today, and is never held.
+    #[test]
+    fn without_the_switch_a_skills_say_is_begun_at_its_quiet_as_today() {
+        assert!(waits_for(Some("on")));
+        for off in [None, Some(""), Some("On"), Some("1"), Some("off")] {
+            assert!(!waits_for(off), "{off:?}");
+        }
+        let (mut says, ask) = Says::by_hand();
+        let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
+        ask.send(note).unwrap();
+        let (talk, last_turn) = answered_at_100();
+        assert_eq!(pass(&mut says, &talk, false, last_turn, 119 * S - 1), None);
+        assert_eq!(
+            pass(&mut says, &talk, false, last_turn, 119 * S).as_deref(),
+            Some("stuffy-air")
+        );
+        assert_eq!(answered.try_recv(), Ok(Answer::Begun(119 * S)));
+        assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
+        assert!(says.newly_held().is_empty() && says.held_ended().is_empty());
+    }
+
+    /// #8773: lamp-skills counts a run unsaid when its say ends with no
+    /// `begun` (`Runs::unsaid`, then `Engine::unsaid` and its 30 s retry).
+    /// While a conversation holds a say it is told nothing at all, on any
+    /// pass: never `dropped`, `refused` or `unsaid`. Once the minute is
+    /// over it is `begun`, then `spoken`. Only its own expiry, reached
+    /// while held, answers it `expired`, the same answer a say waiting for
+    /// its quiet gets today, and the journal says it was held.
+    #[test]
+    fn a_held_say_is_told_nothing_while_held_and_is_begun_once_the_minute_is_over() {
+        let (talk, last_turn) = answered_at_100();
+        let (mut says, ask) = Says::by_hand();
+        let (note, answered) = asked("stuffy-air", NORMAL_PRIORITY, 600 * S);
+        let (short, short_answered) = asked("seen-drink", NORMAL_PRIORITY, 130 * S);
+        ask.send(note).unwrap();
+        ask.send(short).unwrap();
+        for second in 104..160 {
+            let now = second * S;
+            assert_eq!(pass(&mut says, &talk, true, last_turn, now), None, "{now}");
+            assert!(answered.try_recv().is_err(), "{now}: told nothing");
+        }
+        assert_eq!(
+            short_answered.try_iter().collect::<Vec<_>>(),
+            [Answer::Done(Outcome::Expired)],
+            "its own expiry, at 130 s, and nothing else"
+        );
+        assert_eq!(
+            says.held_ended(),
+            [HeldEnd::Expired {
+                skill: "seen-drink".into(),
+                held_since_us: 104 * S
+            }]
+        );
+        assert_eq!(
+            pass(&mut says, &talk, true, last_turn, 160 * S).as_deref(),
+            Some("stuffy-air")
+        );
+        assert_eq!(
+            answered.try_iter().collect::<Vec<_>>(),
+            [Answer::Begun(160 * S), Answer::Done(Outcome::Spoken)]
+        );
+    }
+
+    /// #8773: a skill's fixed line asked `quiet` (Dusty air's, #5999) is held
+    /// as a note is; at priority 8 (Smoky air's), or not asked `quiet` (a
+    /// paired computer's line), it is not, and is taken past it in its order.
+    #[test]
+    fn a_skills_quiet_exact_line_is_held_and_no_other_exact_line_is() {
+        let exact = |skill: &str, priority: u8, quiet: bool| {
+            let (mut line, answered) = asked(skill, priority, 600 * S);
+            line.request.words = Words::ExactSound {
+                samples: vec![1; 8],
+                text: None,
+                pieces: None,
+            };
+            line.request.quiet = quiet;
+            (line, answered)
+        };
+        let (talk, _) = answered_at_100();
+        let (mut says, ask) = Says::by_hand();
+        let (dusty, _dusty_answered) = exact("dusty-air", NORMAL_PRIORITY, true);
+        ask.send(dusty).unwrap();
+        says.poll(130 * S);
+        says.hold_for_talk(talk.holds(130 * S), 130 * S);
+        assert!(!says.exact_waiting(130 * S), "held: none to play");
+        assert_eq!(says.exact_quiet_us(), None);
+        assert!(says.take_exact(130 * S).is_none());
+        assert_eq!(says.waiting(), 1, "it stays waiting");
+        let (smoky, _smoky_answered) = exact("smoky-air", URGENT_FROM, true);
+        let (computer, _computer_answered) = exact(TURN_SKILL, NORMAL_PRIORITY, false);
+        ask.send(smoky).unwrap();
+        ask.send(computer).unwrap();
+        says.poll(130 * S);
+        assert_eq!(says.exact_quiet_us(), Some(URGENT_QUIET_US));
+        assert_eq!(says.take_exact(130 * S).unwrap().1.skill(), "smoky-air");
+        assert_eq!(says.take_exact(130 * S).unwrap().1.skill(), TURN_SKILL);
+        assert!(says.take_exact(130 * S).is_none());
+        // The minute over: Dusty air's line is played.
+        says.hold_for_talk(talk.holds(160 * S), 160 * S);
+        assert_eq!(says.exact_quiet_us(), Some(QUIET_US));
+        assert_eq!(says.take_exact(160 * S).unwrap().1.skill(), "dusty-air");
+        assert!(matches!(
+            says.held_ended().as_slice(),
+            [HeldEnd::Begun { skill, .. }] if skill == "dusty-air"
+        ));
+    }
+
+    /// #8773: which says a conversation holds ([`waits_out_talk`]): a skill's
+    /// note, text or quoted line, or its fixed line asked `quiet`, under 8,
+    /// that nobody asked for. Never an urgent one, the shutdown's last words,
+    /// the lamp's agent's answer, a line marked as answering the person,
+    /// what the voice keeps, a sound, or an exact line not asked `quiet`.
+    #[test]
+    fn a_conversation_holds_only_a_skills_say_under_eight_that_nobody_asked_for() {
+        let now = Instant::now();
+        let request = |skill: &str, priority: u8, words: Words| {
+            let (mut line, _answered) = asked(skill, priority, 600 * S);
+            line.request.words = words;
+            line.request
+        };
+        let note = || Words::Note("a note".into());
+        let exact = || Words::ExactSound {
+            samples: vec![1; 8],
+            text: None,
+            pieces: None,
+        };
+        for (held, request) in [
+            (true, request("posture", NORMAL_PRIORITY, note())),
+            (true, request("posture", 0, note())),
+            (true, request("posture", URGENT_FROM - 1, note())),
+            (
+                true,
+                request("guard", NORMAL_PRIORITY, Words::Text("Hi.".into())),
+            ),
+            (
+                true,
+                request("addon", NORMAL_PRIORITY, Words::Quoted("Hi.".into())),
+            ),
+            (false, request("smoky-air", URGENT_FROM, note())),
+            (false, request(AGENT_SKILL, NORMAL_PRIORITY, note())),
+            (false, request(SHUTDOWN_SKILL, NORMAL_PRIORITY, note())),
+            (
+                false,
+                request("news", NORMAL_PRIORITY, Words::From(Source::Tasks)),
+            ),
+            (
+                false,
+                request("chime", NORMAL_PRIORITY, Words::Sound(vec![1; 8])),
+            ),
+            (false, request(TURN_SKILL, NORMAL_PRIORITY, exact())),
+        ] {
+            assert_eq!(waits_out_talk(&request, now), held, "{request:?}");
+        }
+        let mut quiet = request("dusty-air", NORMAL_PRIORITY, exact());
+        quiet.quiet = true;
+        assert!(waits_out_talk(&quiet, now));
+        let mut answers = request("fig-facts", NORMAL_PRIORITY, note());
+        answers.answers = true;
+        assert!(!waits_out_talk(&answers, now));
     }
 
     /// #3997: Head pat's line, as its skill asks it (priority 8 and
