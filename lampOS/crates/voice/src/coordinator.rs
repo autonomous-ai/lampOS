@@ -10438,16 +10438,34 @@ fn conversation_with_gate_inner(
             // error. Off, as before.
             if stall_keeps_voice {
                 // The blocks told and the blocks skipped are the same
-                // blocks: counted once.
-                capture_gap.dropped +=
-                    match detector.unmarked_gap(frame.frame_sequence, frame.read_completed_at_us) {
-                        Some(skipped) => crate::stall_keeps_voice::inferred_drops(
+                // blocks, and those delivered late and dropped since the
+                // last frame kept are already counted: each counted once
+                // (Reviewer-four's P3 on #9098).
+                match detector.unmarked_gap(frame.frame_sequence, frame.read_completed_at_us) {
+                    Some(skipped) => {
+                        capture_gap.dropped += crate::stall_keeps_voice::inferred_drops(
                             skipped,
                             frame.held_back,
                             capture_gap.dropped,
-                        ),
-                        None => frame.held_back,
-                    };
+                        );
+                        // A question being asked across the hole is cut as
+                        // a gap cuts it, before any frame after the hole
+                        // reaches the detector or admission: this frame is
+                        // the gap's, and the next pass abandons the
+                        // question (admission reset, the rest of it kept
+                        // through the gap) as it does for a gap found by
+                        // its lapsed lease. A fresh detector's first frame
+                        // fed to a still-streaming admission ended the voice
+                        // on "activity contradicts admission state"
+                        // (Reviewer-four's P2 on #9098).
+                        if !admission.idle_for_reminder() && !gap_cancelled {
+                            gap_cut_utterance = true;
+                            capture_gap.dropped += 1;
+                            continue;
+                        }
+                    }
+                    None => capture_gap.dropped += frame.held_back,
+                }
             }
             if let Some(gap) = capture_gap.ended(last_capture, frame.read_completed_at_us) {
                 // An utterance the gap cut into is abandoned on the next
