@@ -58,6 +58,13 @@ Các mã caller: `voice`, `skills`, `control`, `tasks`, `expression`, `eyes`,
 thông báo lỗi lên topic. Ghi phản hồi thất bại không chứng minh lệnh chưa đổi
 trạng thái.
 
+Chỉ dùng `not_allowed` khi có mã cố định xác nhận từ chối quyền hoặc chính
+sách. Lỗi `storage` của Tasks thành `failed/uncertain`, vì dữ liệu lưu có thể
+đã đổi. Mã `refused` khái quát của Control, từ chối khái quát của Say (cũng
+gồm mất kênh owner và lỗi I/O), cùng mã từ chối chưa phân loại dùng
+`refused/uncertain`; không đọc nội dung lỗi riêng để đoán nguyên nhân.
+Ghi phản hồi cuối thất bại luôn được ưu tiên và vẫn là `failed/io`.
+
 ```json
 {"server":"actions","caller":"voice","operation":"volume_to","outcome":"done","elapsed_us":410,"request_id":1}
 ```
@@ -66,6 +73,10 @@ Không sao chép tham số, nội dung kết quả, prompt, lời nói, ảnh, d
 tên skill, nhãn máy tính, source do bên gọi tự khai hay ID chuỗi tùy ý.
 ID mới không đổi giao thức riêng. Thứ tự hoàn thành có thể khác thứ tự cấp ID;
 luôn giữ bộ `(source, boot, request_id)`, không coi là ID toàn hệ thống.
+
+`lamp-voice-eval export` đếm các bản tin `actions/done` bị bỏ qua theo tên
+topic cố định trong `left-out.json`. Không xuất trường payload nào và không
+tạo replay biên nhận, kể cả khi bản ghi có trường bổ sung.
 
 `ActionServer::operation` là danh mục hữu hạn dùng chung.
 `ActionDone::check` từ chối cặp máy chủ/thao tác không biết và cặp outcome/reason
@@ -154,6 +165,14 @@ Nó cũng ghi số bản tin sai định dạng, sai kiểu, hết hạn hoặc 
 bỏ hoặc gap sequence;
 1 là chưa đạt các điều kiện đó, 2 là không chạy được. Không chứng minh mọi
 lệnh đều có biên nhận hoặc hành động vật lý thành công.
+
+Mỗi lần nhận dùng cùng hạn chót theo đồng hồ đơn điệu qua
+`Subscriber::recv_with_deadline`. Bản tin bị từ chối liên tục không thể kéo
+dài vòng đọc quá hạn chót. Datagram chưa kiểm tra vẫn nằm trong hàng đợi
+hoặc được giữ cho lần nhận sau và chưa được đếm; bước hạch toán đã bắt đầu
+thì hoàn tất. Hạn chót không ngắt system call hay độ trễ lập lịch, nên thời
+gian thực tế được báo có thể dài hơn thời lượng yêu cầu. Bên gọi `recv` thông
+thường giữ nguyên hành vi, kể cả đọc hết hàng đợi khi timeout bằng không.
 
 Trong giờ đó, dùng hoạt động bình thường có đủ sáu socket và trường hợp thành
 công/từ chối; không ép chuyển động mới chỉ để đủ số. Ghi rõ phần chưa có dữ

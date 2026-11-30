@@ -83,17 +83,157 @@ fn reply(client: UnixStream) -> Value {
     serde_json::from_str(&line).unwrap()
 }
 
+#[derive(Default)]
+struct CommitState {
+    bytes: Option<Vec<u8>>,
+    // None succeeds; false fails before the write; true fails after it.
+    fail_after_write: Option<bool>,
+}
+
+#[derive(Clone, Default)]
+struct FaultStore(Arc<Mutex<CommitState>>);
+
+impl crate::engine::Persistence for FaultStore {
+    fn load(&self) -> io::Result<Option<Vec<u8>>> {
+        Ok(self.0.lock().unwrap().bytes.clone())
+    }
+
+    fn commit(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let mut state = self.0.lock().unwrap();
+        if state.fail_after_write != Some(false) {
+            state.bytes = Some(bytes.to_vec());
+        }
+        if state.fail_after_write.is_some() {
+            Err(io::Error::other("private-marker-storage-error"))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn set_aside(&mut self, _: &str) -> io::Result<String> {
+        panic!("a fresh test store is never set aside")
+    }
+
+    fn kept_aside(&self) -> io::Result<Option<String>> {
+        Ok(None)
+    }
+}
+
+#[test]
+fn storage_failure_before_or_after_commit_is_failed_uncertain_unless_reply_write_fails() {
+    let mut socket = Socket::new();
+    let mut id = 0;
+    for commit_first in [false, true] {
+        for close_client in [false, true] {
+            id += 1;
+            let store = FaultStore::default();
+            let clock = ClockSample {
+                boot_id: "test-boot".into(),
+                monotonic_ms: 0,
+            };
+            let targets = BTreeMap::from([(
+                "private-marker-target".into(),
+                Target {
+                    machine_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(),
+                    project: "private-marker-project".into(),
+                    engine: EngineKind::Codex,
+                },
+            )]);
+            let mut engine = Engine::open(
+                store.clone(),
+                targets,
+                "11111111111111111111111111111111",
+                "22222222222222222222222222222222",
+                &clock,
+            )
+            .unwrap();
+            let before = store.0.lock().unwrap().bytes.clone();
+            store.0.lock().unwrap().fail_after_write = Some(commit_first);
+            let request = json!({"op":"prepare", "guard":{"store_id":engine.store_id(),
+                "revision":engine.revision(), "request_id":"private-marker-id"},
+                "text":"private-marker-text", "target":"private-marker-target"});
+            let (mut client, server) = socket.connect();
+            let call = request_call(&socket.reporter, Route::Public, &server);
+            let (owner, work) = mpsc::sync_channel(1);
+            let worker = thread::spawn(move || {
+                serve_client(server, Instant::now(), Route::Public, &owner, call)
+            });
+            writeln!(client, "{request}").unwrap();
+            let work = work.recv_timeout(Duration::from_secs(1)).unwrap();
+            let error = engine.handle(&work.request, &clock, false).unwrap_err();
+            assert_eq!(error.code, "storage");
+            assert_eq!(
+                error.message,
+                "Tasks storage is unavailable; restart and inspect before retrying."
+            );
+            assert!(engine.failed());
+            assert_eq!(store.0.lock().unwrap().bytes != before, commit_first);
+            assert!(
+                socket
+                    .events
+                    .recv(Duration::from_millis(20))
+                    .unwrap()
+                    .is_none()
+            );
+            let client = if close_client {
+                client.shutdown(std::net::Shutdown::Both).unwrap();
+                drop(client);
+                None
+            } else {
+                Some(client)
+            };
+            let expected_reply = refusal(error.code, error.message);
+            work.response.send(Err(error)).unwrap();
+            if let Some(client) = client {
+                assert_eq!(reply(client), expected_reply);
+            }
+            worker.join().unwrap();
+            socket.event(
+                "prepare",
+                ActionOutcome::Failed,
+                Some(if close_client {
+                    ActionReason::Io
+                } else {
+                    ActionReason::Uncertain
+                }),
+                id,
+            );
+        }
+    }
+}
+
 #[test]
 fn socket_reports_once_after_reply_without_request_ids_content_or_errors() {
     let mut socket = Socket::new();
-    for (id, result) in [
-        (1, Ok(json!({"ok":true,"body":"private-marker-reply"}))),
+    for (id, result, reason) in [
+        (
+            1,
+            Ok(json!({"ok":true,"body":"private-marker-reply"})),
+            None,
+        ),
         (
             2,
             Err(EngineError {
                 code: "not_allowed",
                 message: "private-marker-error",
             }),
+            Some(ActionReason::NotAllowed),
+        ),
+        (
+            3,
+            Err(EngineError {
+                code: "untrusted",
+                message: "private-marker-error",
+            }),
+            Some(ActionReason::NotAllowed),
+        ),
+        (
+            4,
+            Err(EngineError {
+                code: "private-marker-unknown-code",
+                message: "private-marker-error: permission denied",
+            }),
+            Some(ActionReason::Uncertain),
         ),
     ] {
         let (mut client, server) = socket.connect();
@@ -117,8 +257,12 @@ fn socket_reports_once_after_reply_without_request_ids_content_or_errors() {
             "no event before an answer"
         );
         let success = result.is_ok();
+        let expected_reply = match &result {
+            Ok(value) => value.clone(),
+            Err(error) => refusal(error.code, error.message),
+        };
         work.response.send(result).unwrap();
-        assert_eq!(reply(client)["ok"], success);
+        assert_eq!(reply(client), expected_reply);
         worker.join().unwrap();
         socket.event(
             "prepare",
@@ -127,7 +271,7 @@ fn socket_reports_once_after_reply_without_request_ids_content_or_errors() {
             } else {
                 ActionOutcome::Refused
             },
-            (!success).then_some(ActionReason::NotAllowed),
+            reason,
             id,
         );
     }
