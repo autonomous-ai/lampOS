@@ -224,6 +224,10 @@ struct Runs {
     gateway: &'static str,
     /// The checkout's commit at each `systemctl stop`, read as it runs.
     at_stop: Rc<RefCell<Vec<Option<String>>>>,
+    /// lamp-tasks' `ActiveState`; `active`, its try-restart merges
+    /// Hermes's settings into [`PLACE`]'s config, as lamp-tasks does at its
+    /// start.
+    tasks: &'static str,
 }
 
 impl Runs {
@@ -240,6 +244,7 @@ impl Runs {
             df: Ok(df(20_000_000)),
             gateway: "",
             at_stop: Rc::default(),
+            tasks: "",
         }
     }
     fn runner(&self) -> impl FnMut(&[String]) -> Result<String, String> + '_ {
@@ -277,6 +282,16 @@ impl Runs {
                 self.df.clone()
             } else if line == gateway_state_line() {
                 Ok(format!("{}\n", self.gateway))
+            } else if line == "systemctl show -p ActiveState --value -- lamp-tasks.service" {
+                Ok(format!("{}\n", self.tasks))
+            } else if line == "systemctl try-restart lamp-tasks.service" {
+                if self.tasks == "active" {
+                    let config = on(&self.root, &format!("{HERMES_HOME}/config.yaml"));
+                    let mut text = fs::read_to_string(&config).unwrap_or_default();
+                    text.push_str("model:\n  provider: \"custom:lamp\"\n");
+                    fs::write(config, text).unwrap();
+                }
+                Ok(String::new())
             } else if line.starts_with("systemctl stop ") {
                 self.at_stop.borrow_mut().push(head(&self.root));
                 Ok(String::new())
@@ -1878,6 +1893,37 @@ fn a_pin_bump_stops_the_gateway_only_after_the_staged_hermes_is_verified() {
         "nothing slow between the stop and the start: {lines:#?}"
     );
     assert_eq!(*runs.at_stop.borrow(), [Some(OTHER.to_owned())]);
+}
+
+/// lamp-tasks merges Hermes's settings (the forwarder as its provider, the
+/// skills) into the new Hermes's config at its start: a running lamp-tasks
+/// is started again and its merge waited for before the gateway is, so the
+/// gateway starts with the lamp's provider.
+#[test]
+fn the_gateway_starts_again_only_after_lamp_tasks_merged_its_settings() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        tasks: "active",
+        ..Runs::new(&lamp)
+    };
+    let said = install(&lamp, &runs, 5).unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    let lines = runs.lines();
+    let at = |what: &str| lines.iter().position(|line| line == what);
+    let restart = at("systemctl try-restart lamp-tasks.service").expect("lamp-tasks restarted");
+    let start = at(&format!("systemctl start {}", crate::hermes_gateway::UNIT))
+        .expect("the gateway started");
+    assert!(restart < start, "{lines:#?}");
+    assert!(
+        fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/config.yaml")))
+            .unwrap()
+            .contains("provider: \"custom:lamp\""),
+        "merged before the start"
+    );
 }
 
 /// A staging failure: the gateway is never stopped (its state not even
