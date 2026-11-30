@@ -99,8 +99,10 @@ impl<M: Mixer> Volume<M> {
     /// kept and what the limit lowered is still given back. Below the
     /// ceiling, as before (#5753): `now` is the person's, kept, and it
     /// stands at the release.
-    fn settle(&mut self, now: u8, want: u8) {
-        let held = self.limit.is_some() && now > 0 && now >= self.ceiling();
+    /// `asked` is the level written, so a control that reads back a point
+    /// under it is still held at the ceiling (Reviewer-three's P2 3 on #9055).
+    fn settle(&mut self, now: u8, asked: u8, want: u8) {
+        let held = self.limit.is_some() && now > 0 && asked >= self.ceiling();
         if held && want > now {
             let want = want.min(self.product_ceiling);
             self.lowered = Some((want, now));
@@ -288,7 +290,7 @@ impl<M: Mixer> Volume<M> {
         } else if limit.is_none()
             && current == 0
             && let Some((from, to)) = taken
-            && self.before_mute == Some(to)
+            && self.before_mute.is_some_and(|level| level <= to)
         {
             // Still muted at the release: it stays muted, and the person's
             // own level, not the limit's, is the one their unmute gives back
@@ -331,7 +333,7 @@ impl<M: Mixer> Volume<M> {
     fn change(&mut self, from: u8, to: u8, want: u8, said: impl Fn(u8) -> String) -> Outcome {
         match self.write(to) {
             Ok(now) if now != from || to == from => {
-                self.settle(now, want);
+                self.settle(now, to, want);
                 Outcome::Done(said(now))
             }
             Ok(_) => {
@@ -404,7 +406,11 @@ impl<M: Mixer> Volume<M> {
         let ceiling = self.ceiling();
         if current > 0 {
             if self.limit.is_some() && current > ceiling {
-                return self.change(current, ceiling, current, |now| {
+                // Only the limit enforced: the person's own level is what the
+                // limit lowered, never the mixer's risen one (Reviewer-three's
+                // P2 1 on #9055).
+                let want = self.lowered.map_or(ceiling, |(from, _)| from);
+                return self.change(current, ceiling, want, |now| {
                     format!("My volume is now {now} out of {ceiling}; it was {current}.")
                 });
             }
@@ -466,7 +472,7 @@ impl<M: Mixer> Volume<M> {
         // limit's ceiling it plays there and comes back whole (#9048).
         let want =
             ((u16::from(volume.min(100)) * u16::from(self.product_ceiling) + 50) / 100) as u8;
-        self.settle(now, want);
+        self.settle(now, raw, want);
         Ok(self.level_at(now))
     }
 }
@@ -669,6 +675,48 @@ pub(crate) mod tests {
                 "muted first: {muted_first}"
             );
         }
+    }
+
+    /// Reviewer-three's three P2s on #9055.
+    #[test]
+    fn the_caps_boundaries_keep_the_persons_own_level() {
+        // 1. An unmute that only enforces the cap never takes a mixer risen
+        //    outside Actions as the person's.
+        let told = Told::default();
+        let mut volume = at(70, 100).keeping(Box::new(told.clone()));
+        volume.set_limit(Some(35)).unwrap();
+        volume.mixer.level = 90;
+        said(volume.unmute());
+        assert_eq!(volume.level().unwrap().raw, 35);
+        assert!(
+            !told.0.lock().unwrap().contains(&90),
+            "{:?}",
+            told.0.lock().unwrap()
+        );
+        volume.set_limit(None).unwrap();
+        assert_eq!(volume.level().unwrap().raw, 70);
+        // 2. A cap tightened and loosened while muted: the unmute after the
+        //    lift is still the person's 60.
+        let mut volume = at(60, 100);
+        said(volume.mute());
+        for limit in [Some(35), Some(20), Some(35), None] {
+            volume.set_limit(limit).unwrap();
+        }
+        assert_eq!(volume.level().unwrap().raw, 0, "a mute stays");
+        assert_eq!(
+            said(volume.unmute()),
+            "My speaker is back, at 60 out of 100."
+        );
+        // 3. A control that reads 35 back as 34: the slider at the top is
+        //    still held by the cap, so 100 is kept and given back.
+        let told = Told::default();
+        let mut volume =
+            Volume::new(Rounding { level: 60, by: -1 }, 100).keeping(Box::new(told.clone()));
+        volume.set_limit(Some(35)).unwrap();
+        assert_eq!(volume.to_share(100).unwrap().raw, 34);
+        assert_eq!(told.0.lock().unwrap().last(), Some(&100));
+        volume.set_limit(None).unwrap();
+        assert!(volume.level().unwrap().raw >= 99);
     }
 
     /// Rounds each write a point the way it is told, as a real control may.
