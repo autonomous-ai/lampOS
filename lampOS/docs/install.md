@@ -2346,14 +2346,17 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      holds names `/var/lib/lampos-hermes`, where it runs once renamed there.
      Its checkout and `hermes` are checked in the staging folder, and the
      verify is journaled "staged in /var/lib/lampos-hermes.new and
-     verified". A staging failure takes the staging folder out and keeps
-     the Hermes in place with its entry points; its gateway is never
-     stopped. A try cut off by the watch (`privacy_lost`, `interrupted`)
-     runs no failure step, so its `.new` stays: the next try keeps one
-     that is `lampos`'s with its checkout at the pin or not made yet, and
-     the installer repairs it in place, as it does a cut-off checkout in
-     the folder; one at another commit, another user's or not a folder is
-     removed first. An `.old` left over is removed. Both happen before the
+     verified". A staging failure keeps the Hermes in place with its
+     entry points, and its gateway is never stopped. It keeps `.new` too,
+     as a try cut off by the watch (`privacy_lost`, `interrupted`) does: a
+     stage past its bound (`timeout`), or a network or uv failure, leaves
+     one the next try repairs in place instead of staging some 2.4 GB
+     again. The next try keeps a `.new` that is `lampos`'s with its
+     checkout at the pin or not made yet, and the installer repairs it in
+     place, as it does a cut-off checkout in the folder; one at another
+     commit, another user's or not a folder is removed first, and so is a
+     staged Hermes whose verify failed (its config not set, or
+     `--version` not run): a broken tree is never repaired. An `.old` left over is removed. Both happen before the
      free-space check, so a leftover is not counted against it. A swap cut
      off between its two renames (no `/var/lib/lampos-hermes`, the Hermes
      that ran in `.old`) is undone at the next try's start: `.old` renamed
@@ -2521,9 +2524,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      wrapper and the namespace script, but keeps its partial
      `/var/lib/lampos-hermes` (up to about 2.4 GB) until that retry 24 h
      later, which continues it when its checkout is at the pin or not made
-     yet, and stages a new one beside it otherwise; a staging failure
-     leaves no `/var/lib/lampos-hermes.new`, a try the watch cut off may
-     (kept for the next try's repair, above).
+     yet, and stages a new one beside it otherwise; a staging failure or a
+     try the watch cut off leaves `/var/lib/lampos-hermes.new` for the
+     next try's repair, but a failed verify removes it (above).
    - **The parts' units** (`deploy/product`): unchanged; none sets
      `LAMP_HERMES_ON_LAMP` in this change, and none names
      `LAMP_HERMES_SKILLS` (on by lamp-update's own default): lamp-update installs the
