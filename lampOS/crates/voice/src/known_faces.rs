@@ -9176,6 +9176,239 @@ mod tests {
         sees_tracks_with(None);
     }
 
+    /// A line's looks too few to judge who said it: two
+    /// ([`crate::speaking_faces::FEWEST_LOOKS`] is three).
+    fn under_sampled_looks() -> crate::speaking_faces::LineLooks {
+        crate::speaking_faces::LineLooks {
+            looks: 2,
+            ..Default::default()
+        }
+    }
+
+    /// Learn later's ask at `at` (request `request`), and its answer
+    /// (`request + 1`) a second later.
+    fn learn_later_asked(request: u64, at: std::time::Instant) {
+        use crate::onboarding::learn_later::{self, Turn};
+        learn_later::set_armed(false);
+        learn_later::set_armed(true);
+        assert_eq!(learn_later::turn_at(request, true, "Hello.", at), Turn::Ask);
+        learn_later::sounded_at(request, None, at);
+        assert_eq!(
+            learn_later::turn_at(
+                request + 1,
+                true,
+                "I'm Juniper.",
+                at + std::time::Duration::from_secs(1)
+            ),
+            Turn::Answer
+        );
+    }
+
+    /// A line seen said by `face` (`b/f1`), `words` its own; with no face,
+    /// no face seen saying it.
+    fn learn_later_line(
+        request: u64,
+        face: Option<&str>,
+        words: &str,
+    ) -> crate::speaking_faces::LineSeen {
+        let now = lamp_ipc::monotonic_us();
+        crate::speaking_faces::LineSeen {
+            request,
+            enrollment: face.and_then(|face| {
+                crate::remember_speaker::Proof::heard(
+                    face.to_owned(),
+                    now - 1_000_000,
+                    now,
+                    words,
+                    crate::remember_speaker::generation(),
+                )
+            }),
+            ..crate::speaking_faces::LineSeen::default()
+        }
+    }
+
+    /// `remember_my_face` "Juniper" on request `request`'s line (as
+    /// [`learn_later_line`]) with `LAMP_FACE_NO_ASK` and the speaker route,
+    /// the eyes answering `answers`: what the model is told, and what the
+    /// eyes were asked.
+    fn learn_later_save(
+        request: u64,
+        face: Option<&str>,
+        words: &str,
+        answers: Vec<Value>,
+    ) -> (Value, Vec<Value>) {
+        let (socket, sent) = eyes(answers);
+        let scope = crate::memory_scope::RequestScope::new(
+            crate::memory_scope::RequestKey {
+                worker: lamp_turn_owner::BootId::new([77; 16]).unwrap(),
+                session: 8,
+                request,
+            },
+            crate::memory_scope::ScopeSnapshot::room(),
+        );
+        let (told, _) = run_scoped(
+            &socket,
+            &ToolCall {
+                id: "1".into(),
+                name: REMEMBER.into(),
+                args: json!({"name": "Juniper"}),
+            },
+            FaceSwitches {
+                checked: true,
+                remember_speaker: true,
+                face_no_ask: true,
+                ..FaceSwitches::default()
+            },
+            None,
+            Some(&learn_later_line(request, face, words)),
+            request,
+            Some(&scope.lease()),
+        );
+        crate::onboarding::learn_later::remembered(None, told["remembered"].is_string());
+        let sent = sent.join().unwrap();
+        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+        (told, sent)
+    }
+
+    /// El's P1 and P2s on #8471 (30 Nov 18:00), and the P3s' automatic
+    /// save: a name is held only when the eyes could not judge the line
+    /// (too few looks, or the near face read speaking in some, too few for
+    /// the proof). A near face read silent through enough looks, while a TV
+    /// or someone off camera or far away said the name, holds nothing, nor
+    /// a line whose looks were not counted. A line giving another name
+    /// ("Actually, call me June.") keeps nothing and leaves it to the model;
+    /// "forget everything about me" lets the held name go, as "forget my
+    /// face" does, so their next line keeps nothing. The second route tries
+    /// the held name itself only on a later line of the conversation with a
+    /// face seen saying it ([`crate::onboarding::learn_later::held_to_try`]),
+    /// and tells the model only of a face kept
+    /// ([`crate::onboarding::learn_later::held_kept_note`]).
+    #[test]
+    fn learn_later_holds_only_a_line_the_eyes_could_not_judge_and_lets_go_on_a_forget() {
+        use crate::onboarding::learn_later::{self, Turn};
+        use crate::speaking_faces::{LineLooks, saw_line_looks};
+        let _serial = FACE_QUESTION_SERIAL
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        TEST_HELD_MARKS.with(|marks| marks.set(false));
+        let eyes_now = std::sync::Arc::new(crate::speaking_faces::SpeakingFaces::default());
+        sees_tracks_with(Some(eyes_now.clone()));
+        // f1 the one near face (a small far face beside it), looked at again
+        // before each save so it stays in view however slow the run.
+        let seq = std::cell::Cell::new(0);
+        let save = |request: u64, face: Option<&str>, words: &str, answers: Vec<Value>| {
+            seq.set(seq.get() + 1);
+            look_now(
+                &eyes_now,
+                seq.get(),
+                &[("f1", 0.3, None), ("f2", 0.05, None)],
+            );
+            learn_later_save(request, face, words, answers)
+        };
+        let second = std::time::Duration::from_secs(1);
+        let juniper = || Some(("Juniper".to_owned(), "b/f1".to_owned()));
+        let unkept = |(told, sent): (Value, Vec<Value>)| {
+            assert!(told.get("remembered").is_none(), "{told}");
+            assert!(told.get("error").is_some(), "{told}");
+            assert!(sent.is_empty(), "{sent:?}");
+        };
+        let at = std::time::Instant::now();
+        // P1: the near face read silent through six looks while a TV or
+        // someone off camera said "I'm Juniper.": nothing held, and their
+        // next line seen speaking keeps nothing.
+        learn_later_asked(9_300, at);
+        saw_line_looks(
+            9_301,
+            LineLooks {
+                looks: 6,
+                ..LineLooks::default()
+            },
+        );
+        unkept(save(9_301, None, "I'm Juniper.", vec![]));
+        assert_eq!(learn_later::held(), None, "a silent face holds nothing");
+        assert_eq!(
+            learn_later::turn_at(9_302, true, "What?", at + 2 * second),
+            Turn::NotKept
+        );
+        unkept(save(9_302, Some("b/f1"), "What?", vec![]));
+        // A far face read speaking it, the near one silent: nothing held.
+        learn_later_asked(9_310, at);
+        saw_line_looks(
+            9_311,
+            LineLooks {
+                looks: 6,
+                speaking: 6,
+                near_speaking: 0,
+            },
+        );
+        unkept(save(9_311, None, "I'm Juniper.", vec![]));
+        assert_eq!(learn_later::held(), None, "a far voice holds nothing");
+        // Its looks never counted: nothing held.
+        learn_later_asked(9_320, at);
+        unkept(save(9_321, None, "I'm Juniper.", vec![]));
+        assert_eq!(learn_later::held(), None, "no looks counted, nothing held");
+        // The near face read speaking in two of six looks, too few for the
+        // proof: held.
+        learn_later_asked(9_330, at);
+        saw_line_looks(
+            9_331,
+            LineLooks {
+                looks: 6,
+                speaking: 2,
+                near_speaking: 2,
+            },
+        );
+        unkept(save(9_331, None, "I'm Juniper.", vec![]));
+        assert_eq!(learn_later::held(), juniper());
+        // P2: "Actually, call me June." seen said by that face: nothing
+        // kept, the held name left as it was for the model to act on.
+        assert_eq!(
+            learn_later::turn_at(9_332, true, "Actually, call me June.", at + 2 * second),
+            Turn::NotKept
+        );
+        unkept(save(9_332, Some("b/f1"), "Actually, call me June.", vec![]));
+        assert_eq!(learn_later::held(), juniper());
+        // The second route's own try: a later line of the conversation with
+        // a face seen saying it, and nothing else.
+        crate::speaking_faces::saw_line(learn_later_line(9_333, Some("b/f1"), "Thanks."));
+        assert_eq!(
+            learn_later::turn_at(9_333, true, "Thanks.", at + 3 * second),
+            Turn::NotKept
+        );
+        assert_eq!(
+            learn_later::held_to_try(Turn::NotKept, 9_333).as_deref(),
+            Some("Juniper")
+        );
+        assert_eq!(learn_later::held_to_try(Turn::Other, 9_333), None);
+        crate::speaking_faces::saw_line(learn_later_line(9_334, None, "Thanks."));
+        assert_eq!(learn_later::held_to_try(Turn::NotKept, 9_334), None);
+        // P2: "Forget everything about me." lets the held name go: their
+        // next line seen speaking keeps nothing.
+        learn_later::forgot("remember");
+        assert_eq!(learn_later::held(), juniper(), "another call: still held");
+        learn_later::forgot(crate::remember::FORGET_EVERYTHING);
+        assert_eq!(learn_later::held(), None);
+        assert_eq!(learn_later::held_to_try(Turn::NotKept, 9_333), None);
+        unkept(save(9_333, Some("b/f1"), "Thanks.", vec![]));
+        // "Forget my face" too.
+        learn_later_asked(9_340, at);
+        saw_line_looks(9_341, under_sampled_looks());
+        unkept(save(9_341, None, "I'm Juniper.", vec![]));
+        assert_eq!(learn_later::held(), juniper());
+        learn_later::forgot(FORGET);
+        assert_eq!(learn_later::held(), None);
+        // The model is told only of a face kept, the result's own line after.
+        assert_eq!(learn_later::held_kept_note(&json!({"error": "x"})), None);
+        let note = learn_later::held_kept_note(&json!({
+            "ok": true, "remembered": "Juniper", "note": KEPT_NO_ASK
+        }))
+        .unwrap();
+        assert!(note.starts_with(learn_later::HELD_KEPT_NOTE), "{note}");
+        assert!(note.ends_with(KEPT_NO_ASK), "{note}");
+        learn_later::remembered(None, true);
+        sees_tracks_with(None);
+    }
+
     /// The memory owner's call (30 Nov 13:1x; lamp-06c1 12:51, "I'm
     /// Juniper." about a second heard, no face read speaking it, then the
     /// face never kept): with `LAMP_FACE_NO_ASK` and the speaker-bound
@@ -9277,6 +9510,8 @@ mod tests {
         };
         asked(9_100, at);
         look(&[("f1", 0.3, None), ("f2", 0.05, None)]);
+        // Under-sampled, as on lamp-06c1 (El's P1 on #8471).
+        crate::speaking_faces::saw_line_looks(9_101, under_sampled_looks());
         let (told, sent) = run(9_101, None, "I'm Juniper.", vec![]);
         assert_eq!(told["error"], NOT_KEPT_NO_ASK, "{told}");
         assert!(sent.is_empty(), "{sent:?}");
@@ -9350,6 +9585,7 @@ mod tests {
         let at = std::time::Instant::now();
         asked(9_200, at);
         look(&[("f1", 0.3, None)]);
+        crate::speaking_faces::saw_line_looks(9_201, under_sampled_looks());
         let _ = run(9_201, None, "I'm Juniper.", vec![]);
         assert!(learn_later::held().is_some());
         assert_eq!(

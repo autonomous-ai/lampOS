@@ -11457,7 +11457,8 @@ async fn spoken(
             let from = now.checked_sub(Duration::from_micros(now_us.checked_sub(began_us)?))?;
             let to = now.checked_sub(Duration::from_micros(now_us.checked_sub(ended_us)?))?;
             let face = eyes.enrollment_speaker(from, to);
-            let (looks, speaking) = eyes.enrollment_counts(from, to);
+            let counts = eyes.enrollment_counts(from, to);
+            let (looks, speaking) = (counts.looks, counts.speaking);
             eprintln!(
                 "lamp-voice second: request {request}: the speaker proof: {looks} looks over its {} ms of sound, {speaking} reading a face speaking: {} (one face, at least {} looks and half)",
                 ended_us.saturating_sub(began_us) / 1_000,
