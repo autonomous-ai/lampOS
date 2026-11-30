@@ -3350,7 +3350,7 @@ them) (`crates/tasks/src/openclaw_config.rs`):
 - `agents.defaults.workspace`: the lamp's own work folder
   (`/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp`, `LAMP_PROJECT` under
   `lampos`'s home), where the lamp's skills keys point and the guidance
-  (`AGENTS.md`) is written, as for Hermes. Its rules tell the agent to look
+  (`AGENTS.md`) is written, as for Hermes. With web search on, its rules tell the agent to answer anything current from `web_search` and to look
   things up on the web with `web_search`, then `web_fetch` for a page it
   found, never through `exec`, `curl` or a search engine's page (on
   lamp-ee17 OpenClaw searched with `exec` + `curl` while `web_search` was
@@ -3438,6 +3438,22 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   V1, is left out: it drives a whole Chromium. `web_fetch` itself is on by
   default and needs no key. Both web plugins load on first use, not at the
   Gateway's start (`activation.onStartup: false`).
+- **`lamp-web-policy` (with search on).** lampOS's own OpenClaw plugin,
+  written by lamp-tasks to
+  `/var/lib/lampos-openclaw/state/lamp-web-policy` and added to
+  `plugins.allow` and `plugins.load.paths` only while web search is on
+  (`openclaw_config::WEB_POLICY`, `openclaw_web_policy.js`). Its
+  `before_tool_call` hook blocks an `exec` whose command reaches a URL of a
+  search, news or price host (or a search page or feed), with a reason that
+  sends the agent to `web_search`, then `web_fetch`, so it answers current
+  facts with `web_search` (on lamp-ee17, 29 Nov, OpenClaw answered a news
+  question with about 30 `exec` steps and no `web_search` call). OpenClaw
+  has no `exec` deny list or tool description override, so a plugin hook is
+  the one way to block it. With search off, it is taken out of both lists
+  and not loaded. The guidance follows the same switch: only with search on
+  does OpenClaw's `AGENTS.md` say to answer anything current (news, prices,
+  weather, scores) from `web_search` first, never from memory, and never to
+  search through `exec` or `curl`; with search off it names no web tool.
 - **Web search through lamp-cloud.** OpenClaw leaves `web_search` out of
   the agent's tools when no provider is set; that was the lamp's state
   before this (checked with OpenClaw 2026.11.2's `tools.effective` on a
@@ -6778,6 +6794,25 @@ With the switch on and a session built:
   224 messages and 127k tokens with no rotation under the old 150k-token
   bound). Nothing is resynced or re-adopted after a reset or a lamp-tasks
   restart.
+- **Rotation while the lamp is idle.** Rotation (a new conversation for the
+  agent; its memory and the lamp's data are kept) used to happen only at the
+  start of the next task, which then waited for it. Now the pump also checks
+  at its idle look, every 30 s (`IDLE_READY_EVERY`): when the gateway is
+  ready, no run is in flight, no turn is queued, no reset is running and no
+  failed reset's pause is pending, and the kept session is at the engine's
+  bounds for a task (`direct::near_limit`, as at a turn's start: the
+  gateway's own size at 85 % of the context, 108,800 tokens of the 128k, or
+  more than 150 messages; for Hermes also the 40-turn backstop), it rotates
+  now, on the reset's own thread (`rotate_if_full_while_idle`). The check at
+  a turn's start stays as the backstop. A busy, timed-out or not-ready one
+  waits out the 1 s pause (`BUSY_RETRY`) and is looked at again at a later
+  idle look, never in a loop; one the gateway refused is not tried again
+  while idle until a reset answers. Journal: `tasks: direct: <engine>: the kept session is full while
+  the lamp is idle: rotated now, not at the next task`, then `tasks: direct:
+  a fresh conversation for an idle rotation (a full conversation), about N
+  tokens and M turns in the last`, or on failure `tasks: direct: the kept
+  session not reset for an idle rotation (a full conversation): <error>;
+  nothing sent until a reset answers`.
 - **A slow reset.** OpenClaw archives the old transcript before it answers
   `sessions.reset`: 20.4 s for a large one on lamp-ee17 (30 Nov 16:29). The
   client waits 60 s for that reply (`openclaw::RESET_WITHIN`), not the 10 s
@@ -6786,8 +6821,10 @@ With the switch on and a session built:
   while it still ran was refused, and the task was never answered. While it
   runs, launches are still taken at once, progress is read at once, and past
   5 s with a turn waiting the getting-ready hook is told once ("the agent is
-  starting a fresh conversation"). A reset that fails or times out sends
-  nothing in that pass: the turn waits 1 s (`BUSY_RETRY`) and the rotation is
+  starting a fresh conversation"). A reset the gateway refused (not busy,
+  not timed out, the gateway up) never fails the turn: it is sent into the
+  kept session as it is, as before the reset ran off the pump. A reset that
+  is busy or times out sends nothing in that pass: the turn waits 1 s (`BUSY_RETRY`) and the rotation is
   tried again; for a rotation each failure counts as one of the turn's 4 sends.
   So a reset that gives up at 60 s, then three busy answers, ends the turn
   `failed` about 63 s after the rotation began. The gateway not up waits as a

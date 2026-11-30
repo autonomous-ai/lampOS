@@ -3604,6 +3604,26 @@ Khi công tắc bật và đã có phiên:
   nhắn và 127k token mà không xoay vòng với ngưỡng cũ 150k token). Không có
   đồng bộ lại hay nhận lại nào sau một lần đặt lại hoặc lamp-tasks khởi động
   lại.
+- **Xoay vòng khi đèn rảnh.** Xoay vòng (một cuộc trò chuyện mới cho agent;
+  bộ nhớ của agent và dữ liệu của đèn được giữ nguyên) trước đây chỉ diễn ra
+  lúc bắt đầu việc tiếp theo, và việc đó phải chờ nó. Giờ luồng bơm còn kiểm
+  ở lần nhìn khi rảnh, mỗi 30 s (`IDLE_READY_EVERY`): khi gateway sẵn sàng,
+  không có lượt nào đang chạy, không có lượt nào trong hàng chờ, không có lần
+  `reset()` nào đang chạy và không có khoảng dừng nào của một lần thất bại
+  còn chờ, và phiên giữ lại đã chạm ngưỡng của engine cho một việc
+  (`direct::near_limit`, như lúc bắt đầu một lượt: kích thước do chính gateway
+  đếm ở 85 % ngữ cảnh, 108.800 token của 128k, hoặc hơn 150 tin nhắn; với
+  Hermes còn thêm mốc chặn 40 lượt), nó xoay vòng ngay, trên luồng riêng của
+  lần đặt lại (`rotate_if_full_while_idle`). Lần kiểm lúc bắt đầu lượt vẫn ở
+  lại làm chốt chặn. Một lần bận, hết giờ hay gateway chưa lên chờ hết khoảng
+  dừng 1 s (`BUSY_RETRY`) rồi được xem lại ở một lần nhìn khi rảnh sau đó,
+  không bao giờ lặp liên tục; lần bị gateway từ chối thì không thử lại khi
+  rảnh cho đến khi một lần đặt lại trả lời. Journal: `tasks: direct: <engine>: the kept session is full while the
+  lamp is idle: rotated now, not at the next task`, rồi `tasks: direct: a
+  fresh conversation for an idle rotation (a full conversation), about N
+  tokens and M turns in the last`, hoặc khi thất bại `tasks: direct: the kept
+  session not reset for an idle rotation (a full conversation): <error>;
+  nothing sent until a reset answers`.
 - **Đặt lại chậm.** OpenClaw lưu trữ bản ghi cũ trước khi trả lời
   `sessions.reset`: 20,4 s cho một bản ghi lớn trên lamp-ee17 (30/11 16:29).
   Client chờ câu trả lời đó 60 s (`openclaw::RESET_WITHIN`), không phải giới
@@ -3612,8 +3632,11 @@ Khi công tắc bật và đã có phiên:
   một lần gửi khi nó còn chạy đã bị từ chối, và việc không bao giờ được trả
   lời. Trong lúc nó chạy, việc mới vẫn được nhận ngay, tiến độ vẫn đọc được
   ngay, và quá 5 s mà có lượt đang chờ thì hook getting-ready được báo một lần
-  ("the agent is starting a fresh conversation"). Lần đặt lại thất bại hoặc
-  hết giờ thì không gửi gì trong lượt bơm đó: lượt chờ 1 s (`BUSY_RETRY`) rồi
+  ("the agent is starting a fresh conversation"). Lần đặt lại bị gateway từ
+  chối (không bận, không hết giờ, gateway đang lên) không bao giờ làm lượt
+  thất bại: lượt được gửi vào phiên được giữ như hiện có, như trước khi lần
+  đặt lại chạy ngoài luồng bơm. Lần đặt lại bận hoặc hết giờ thì không gửi gì
+  trong lượt bơm đó: lượt chờ 1 s (`BUSY_RETRY`) rồi
   xoay vòng được thử lại; với xoay vòng, mỗi lần thất bại tính là một trong 4
   lần gửi của lượt. Vì vậy một lần đặt lại bỏ cuộc ở 60 s, rồi ba câu trả lời
   bận, làm lượt kết thúc `failed` khoảng 63 s sau khi xoay vòng bắt đầu.
@@ -4889,7 +4912,7 @@ là phần của một coder khác trong #6226; thiết kế:
 - `agents.defaults.workspace`: thư mục làm việc riêng của đèn
   (`/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp`, `LAMP_PROJECT` trong
   home của `lampos`), nơi các khóa skill của đèn trỏ tới và hướng dẫn
-  (`AGENTS.md`) được ghi, như với Hermes. Các quy tắc của nó bảo agent tìm
+  (`AGENTS.md`) được ghi, như với Hermes. Khi bật tìm kiếm web, các quy tắc của nó bảo agent trả lời mọi thông tin hiện tại bằng `web_search` và tìm
   thông tin trên web bằng `web_search`, rồi `web_fetch` để đọc một trang nó
   tìm được, không bao giờ qua `exec`, `curl` hay trang của một công cụ tìm
   kiếm (trên lamp-ee17 OpenClaw tìm bằng `exec` + `curl` dù đã có
@@ -4977,6 +5000,22 @@ là phần của một coder khác trong #6226; thiết kế:
   Chromium. Bản thân `web_fetch` bật sẵn và không cần khóa. Cả hai plugin
   web chỉ nạp khi dùng lần đầu, không nạp lúc Gateway khởi động
   (`activation.onStartup: false`).
+- **`lamp-web-policy` (khi bật tìm kiếm).** Plugin OpenClaw riêng của lampOS,
+  được lamp-tasks ghi vào `/var/lib/lampos-openclaw/state/lamp-web-policy`
+  và thêm vào `plugins.allow` cùng `plugins.load.paths` chỉ khi bật tìm kiếm
+  web (`openclaw_config::WEB_POLICY`, `openclaw_web_policy.js`). Hook
+  `before_tool_call` của nó chặn một `exec` có lệnh tới URL của một host tìm
+  kiếm, tin tức hay giá cả (hoặc một trang tìm kiếm hay một feed), với lý do
+  đưa agent sang `web_search`, rồi `web_fetch`, nên nó trả lời thông tin
+  hiện tại bằng `web_search` (trên lamp-ee17, 29/11, OpenClaw trả lời một
+  câu hỏi tin tức bằng khoảng 30 bước `exec` và không gọi `web_search` lần
+  nào). OpenClaw không có danh sách cấm lệnh `exec` hay cách ghi đè mô tả
+  công cụ, nên hook của plugin là cách duy nhất để chặn. Khi tắt tìm kiếm,
+  nó bị bỏ khỏi cả hai danh sách và không được nạp. Hướng dẫn theo cùng công
+  tắc đó: chỉ khi bật tìm kiếm, `AGENTS.md` của OpenClaw mới bảo trả lời mọi
+  thông tin hiện tại (tin tức, giá cả, thời tiết, tỉ số) bằng `web_search`
+  trước, không bao giờ từ trí nhớ, và không bao giờ tìm qua `exec` hay
+  `curl`; khi tắt tìm kiếm, nó không nêu công cụ web nào.
 - **Tìm kiếm web qua lamp-cloud.** OpenClaw bỏ `web_search` khỏi công cụ
   của agent khi chưa đặt nhà cung cấp; đó là trạng thái của đèn trước thay
   đổi này (kiểm bằng `tools.effective` của OpenClaw 2026.11.2 trên bản sao
