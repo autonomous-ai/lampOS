@@ -27,8 +27,8 @@ use crate::{
 };
 use lamp_bus::{Bus, Notice, Publisher, Subscriber};
 use lamp_msgs::{
-    AddonAsk, Addressed, Decision, Diagnostic, Faces, Level, NameHeard, RoomState, Rules, SkillAsk,
-    Speech, TaskStatus, Voice, VoiceArrival, VoiceState, VoiceTurn,
+    AddonAsk, Addressed, Decision, Diagnostic, Faces, GoalSet, Level, NameHeard, RoomState, Rules,
+    SkillAsk, Speech, TaskStatus, Voice, VoiceArrival, VoiceState, VoiceTurn,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use std::{
@@ -247,6 +247,20 @@ pub enum Note {
     },
     /// The thread that asks the decision model has ended.
     AskerGone,
+    /// The person's goals were changed on `goals/set` (#9152): who asked,
+    /// and what they are now, in counts only.
+    GoalsKept {
+        by: &'static str,
+        focus: usize,
+        quiet_hours: bool,
+        nudges_per_hour: u8,
+        nudges_per_day: u8,
+    },
+    /// A `goals/set` was refused: it failed its check, or the file could
+    /// not be written. The goals stay as they were.
+    GoalsRefused,
+    /// The goals file at the start could not be used: the defaults hold.
+    GoalsDefaulted,
     /// What the lamp did after a decision: whether it spoke, how long
     /// after the decision its first sound came (less than nothing if the
     /// sound came first), and how long after the last of what was heard.
@@ -416,6 +430,22 @@ impl fmt::Display for Note {
                 f,
                 "decisions are published again; unpublished={unpublished}"
             ),
+            Self::GoalsKept {
+                by,
+                focus,
+                quiet_hours,
+                nudges_per_hour,
+                nudges_per_day,
+            } => write!(
+                f,
+                "goals kept by={by} focus={focus} quiet_hours={quiet_hours} nudges={nudges_per_hour}/h {nudges_per_day}/day"
+            ),
+            Self::GoalsRefused => {
+                f.write_str("a goals/set was refused: the goals stay as they were")
+            }
+            Self::GoalsDefaulted => {
+                f.write_str("the goals file could not be used at the start: the default goals hold")
+            }
             Self::AskerGone => f.write_str(
                 "the thread that asks the decision model has ended: the rule decides from now on",
             ),
@@ -1844,6 +1874,25 @@ fn run_inner<D: Decider + Send + 'static>(
         }
         _ => None,
     };
+    // The person's goals, with `--gate` only (the core loop, #9152): kept in
+    // the log folder, changed on `goals/set`, told on `goals/state`, obeyed
+    // by the moment question.
+    let mut goal_sets = match hello.as_ref() {
+        Some(hello) if hello.answers_skills() => {
+            Some(Ear::new(bus, GoalSet::TOPIC, GoalSet::TYPE)?)
+        }
+        _ => None,
+    };
+    let mut goals_keeper = match goal_sets {
+        Some(_) => {
+            let (keeper, why) = crate::goals::Keeper::open(&options.log_dir);
+            if why.is_some() {
+                say(Note::GoalsDefaulted);
+            }
+            Some(keeper)
+        }
+        None => None,
+    };
     let judge_name = decider.name().to_owned();
     let (judges, judge_log) = match local {
         Some(local_options) => (
@@ -1892,6 +1941,10 @@ fn run_inner<D: Decider + Send + 'static>(
         timing,
     };
     policy.second();
+    // The goals as they were kept, to the moment question before any ask.
+    if let (Some(keeper), Some(hello)) = (goals_keeper.as_ref(), policy.hello.as_mut()) {
+        hello.goals(keeper.goals().clone());
+    }
     if let Some(judges) = policy.judges.take() {
         judges.record_model(&mut policy);
         policy.judges = Some(judges);
@@ -2067,6 +2120,36 @@ fn run_inner<D: Decider + Send + 'static>(
                 }
             }
             kept_rules.source(policy.say);
+        }
+        // The person's goals changed on `goals/set` (#9152), with `--gate`
+        // only: kept whole in the file before the moment question obeys
+        // them, and told on `goals/state` until the bus takes them.
+        if let (Some(goal_sets), Some(keeper)) = (goal_sets.as_mut(), goals_keeper.as_mut()) {
+            for set in goal_sets.take::<GoalSet>(Duration::ZERO, unreadable, policy.say) {
+                match keeper.apply(&set, unix_ms()) {
+                    crate::goals::Applied::Changed => {
+                        let goals = keeper.goals().clone();
+                        (policy.say)(Note::GoalsKept {
+                            by: match set.by.as_str() {
+                                "person" => "person",
+                                "app" => "app",
+                                _ => "agent",
+                            },
+                            focus: goals.focus.len(),
+                            quiet_hours: goals.quiet_hours.is_some(),
+                            nudges_per_hour: goals.nudges_per_hour,
+                            nudges_per_day: goals.nudges_per_day,
+                        });
+                        if let Some(hello) = policy.hello.as_mut() {
+                            hello.goals(goals);
+                        }
+                    }
+                    crate::goals::Applied::Same => {}
+                    crate::goals::Applied::Refused(_) => (policy.say)(Note::GoalsRefused),
+                }
+            }
+            goal_sets.source(policy.say);
+            let _ = keeper.tell(policy.bus, NAME, now_us);
         }
         // A hello due, with `--hello` only.
         if let Some(arrivals) = arrivals.as_mut() {
