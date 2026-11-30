@@ -1940,6 +1940,9 @@ struct ReferenceOutput {
     primed_at: Option<u64>,
     prime_last_write: Option<Written>,
     prime_barrier: PrimeBarrier,
+    /// `LAMP_VOICE_STALL_KEEPS_VOICE=on` (#9069): a later epoch's missed
+    /// barrier primes once more instead of faulting.
+    stall_keeps_voice: bool,
 }
 impl ReferenceOutput {
     fn reset(&mut self) {
@@ -3850,8 +3853,9 @@ mod pass_times_tests {
 mod speaker_chunk_tests {
     use super::*;
     use crate::process::{SessionDirectory, new_boot};
-    use crate::reference::PRIME_FRAMES;
-    use crate::wire::{PreparedPrime, PrimeDisposition, RenderReference};
+    use crate::reference::{PRIME_FRAMES, ReferenceAssembly};
+    use crate::wire::{ClockPrimed, RenderReference};
+    use lamp_audio::EchoProcessor;
     use lamp_audio::soft_pcm::{self, SoftPcm};
     use lamp_turn_owner::{
         AdmissionState, AdmittedInput, CaptureState, Controller, MonoTime, OutputKind, Permission,
@@ -3891,10 +3895,45 @@ mod speaker_chunk_tests {
         /// No authority renewal while chunks wait: a renewal bumps the controller's revision, and a
         /// permit issued before it is an old one ("rejected_old_state"): the chunk would be dropped.
         hold_authority: bool,
+        /// The capture side, as the capture worker keeps it: the reference it assembles from the
+        /// speaker's primes, starts and render packets (#9069). Capture-clocked, so a packet is
+        /// checked for its epoch, sequence, cursor, privacy and age without capture blocks.
+        assembly: ReferenceAssembly,
+        echo: EchoProcessor,
+        /// The capture side is held up (#9069): the primes it is sent wait, unanswered, until it
+        /// goes on, as a stalled capture worker's socket holds them.
+        capture_held: bool,
+        held_primes: Vec<ClockPrimed>,
+        /// The epoch of each prime the speaker sent, and of each clock it started, in order.
+        primes: Vec<u64>,
+        started_epochs: Vec<u64>,
+        /// Render packets the assembly took after a clock started, and what it refused.
+        rendered: Vec<Rendered>,
+        reference_faults: Vec<String>,
+        /// Lengthen every authority this long only, in µs, when set: shorter than the rig's
+        /// usual second, so a test can let it lapse.
+        lease_us: u64,
+        /// The epoch each playback clock reset the speaker reported moved to.
+        clock_resets: Vec<u64>,
+    }
+
+    /// What the rig's capture side took of one render packet.
+    #[derive(Debug)]
+    struct Rendered {
+        playback_epoch: u64,
+        sequence: u64,
+        first_sample: u64,
+        frames: u64,
+        speech: bool,
     }
 
     impl Rig {
         fn start() -> Self {
+            Self::start_with(false)
+        }
+
+        /// With `stall_keeps_voice`, the speaker as `LAMP_VOICE_STALL_KEEPS_VOICE=on` runs it.
+        fn start_with(stall_keeps_voice: bool) -> Self {
             let directory = SessionDirectory::create().unwrap();
             let (parent_boot, worker_boot, capture_boot) = (
                 new_boot().unwrap(),
@@ -3944,7 +3983,10 @@ mod speaker_chunk_tests {
                     &path,
                     &mut None,
                     &mut SpeechPlayback::default(),
-                    &mut ReferenceOutput::default(),
+                    &mut ReferenceOutput {
+                        stall_keeps_voice,
+                        ..ReferenceOutput::default()
+                    },
                     &mut || Err(io::Error::other("no speaker to open again").into()),
                 )
                 .map(|_| ())
@@ -3967,6 +4009,16 @@ mod speaker_chunk_tests {
                 speaker_turn: None,
                 last_sequence: 0,
                 hold_authority: false,
+                assembly: ReferenceAssembly::capture_clocked(),
+                echo: EchoProcessor::new(false),
+                capture_held: false,
+                held_primes: Vec::new(),
+                primes: Vec::new(),
+                started_epochs: Vec::new(),
+                rendered: Vec::new(),
+                reference_faults: Vec::new(),
+                lease_us: 1_000_000,
+                clock_resets: Vec::new(),
             };
             rig.renew();
             rig.parent
@@ -3979,7 +4031,7 @@ mod speaker_chunk_tests {
         fn renew(&mut self) {
             // The longest input lease there is (renewed every 20 ms): a loaded runner that stalls this
             // thread for a while must not lapse the turn the chunks belong to.
-            let until = at().checked_add(1_000_000).unwrap();
+            let until = at().checked_add(self.lease_us).unwrap();
             self.controller
                 .set_capture(at(), CaptureState::RetainingUntil(until))
                 .unwrap();
@@ -4008,6 +4060,9 @@ mod speaker_chunk_tests {
             }
             loop {
                 match self.parent.control.receive::<WorkerEvent>() {
+                    Ok(Some(WorkerEvent::PlaybackClockReset { next_epoch, .. })) => {
+                        self.clock_resets.push(next_epoch)
+                    }
                     Ok(Some(_)) => {}
                     Ok(None) => break,
                     // A worker that ended (and closed its end) between the check above and this
@@ -4031,32 +4086,77 @@ mod speaker_chunk_tests {
                         .unwrap();
                     self.prepared_sent = true;
                 }
+                if self.capture_held {
+                    return;
+                }
+                for prime in std::mem::take(&mut self.held_primes) {
+                    self.take_prime(prime);
+                }
                 while let Some(control) = self.capture.receive_control().unwrap() {
                     match control {
-                        ReferenceControl::ClockPrimed { prime } => self
-                            .capture
-                            .control
-                            .send(ReferenceControl::ReferencePrimed {
-                                prepared: PreparedPrime {
-                                    playback_epoch: prime.playback_epoch,
-                                    privacy_generation: self.privacy,
-                                    prepared_through: PRIME_FRAMES as u64,
-                                    analysed_through: PRIME_FRAMES as u64,
-                                    disposition: PrimeDisposition::Analysed,
-                                },
-                            })
-                            .unwrap(),
-                        ReferenceControl::ClockStarted { .. } => self.started = true,
+                        ReferenceControl::ClockPrimed { prime } => {
+                            self.primes.push(prime.playback_epoch);
+                            if self.capture_held {
+                                self.held_primes.push(prime);
+                            } else {
+                                self.take_prime(prime);
+                            }
+                        }
+                        ReferenceControl::ClockStarted {
+                            playback_epoch,
+                            start_requested_at_us,
+                            started_at_us,
+                        } => {
+                            self.started = true;
+                            self.started_epochs.push(playback_epoch);
+                            if let Err(error) = self.assembly.started(
+                                playback_epoch,
+                                start_requested_at_us,
+                                started_at_us,
+                                monotonic_us(),
+                            ) {
+                                self.reference_faults.push(error.to_string());
+                            }
+                        }
                         _ => {}
                     }
                 }
-                while self
+                while let Some(packet) = self.capture.data.receive::<RenderReference>().unwrap() {
+                    if self.assembly.timing().clock_started_at_us.is_none() {
+                        continue;
+                    }
+                    let kept = Rendered {
+                        playback_epoch: packet.playback_epoch,
+                        sequence: packet.sequence,
+                        first_sample: packet.first_sample,
+                        frames: packet.payload.frames() as u64,
+                        speech: matches!(packet.payload, crate::wire::RenderPayload::Speech { .. }),
+                    };
+                    match self
+                        .assembly
+                        .accept(packet, monotonic_us(), self.privacy, &mut self.echo)
+                    {
+                        Ok(true) => self.rendered.push(kept),
+                        Ok(false) => {}
+                        Err(error) => self.reference_faults.push(error.to_string()),
+                    }
+                }
+            }
+        }
+
+        /// The capture side's answer to a prime, as the capture worker gives it: prepared by the
+        /// reference it assembles and sent back.
+        fn take_prime(&mut self, prime: ClockPrimed) {
+            match self
+                .assembly
+                .prime(prime, monotonic_us(), self.privacy, &mut self.echo)
+            {
+                Ok(prepared) => self
                     .capture
-                    .data
-                    .receive::<RenderReference>()
-                    .unwrap()
-                    .is_some()
-                {}
+                    .control
+                    .send(ReferenceControl::ReferencePrimed { prepared })
+                    .unwrap(),
+                Err(error) => self.reference_faults.push(error.to_string()),
             }
         }
 
@@ -4214,6 +4314,172 @@ mod speaker_chunk_tests {
             rig.service();
             std::thread::sleep(Duration::from_millis(5));
         }
+        rig.parent.control.send(Control::Stop).unwrap();
+        let ended = rig.worker.take().unwrap().join().unwrap();
+        assert_eq!(ended, Ok(()));
+    }
+
+    /// Service the rig for `ms`, as the controller and a capture side do between steps.
+    fn serve_for(rig: &mut Rig, ms: u64) {
+        let from = Instant::now();
+        while from.elapsed() < Duration::from_millis(ms) {
+            rig.service();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// The clock started on epoch 1, then a lapsed authority (#1178), as a held turn's cut
+    /// revokes both audio workers (#4332): the device stops, the speaker reports the reset to
+    /// epoch 2 and, on the fresh authority given here, primes it. From that authority on, the
+    /// capture side is held up: nothing it is sent is read, as a capture worker stopped (the
+    /// kit's SIGSTOP on lamp-06c1, #9069).
+    fn a_later_prime_with_capture_held_up(rig: &mut Rig) {
+        rig.until("the clock starts", |rig| rig.started);
+        rig.settle();
+        rig.lease_us = 50_000;
+        rig.renew();
+        rig.hold_authority = true;
+        rig.until("the authority lapses", |rig| !rig.clock_resets.is_empty());
+        assert_eq!(rig.clock_resets, [2]);
+        rig.lease_us = 1_000_000;
+        rig.capture_held = true;
+        rig.hold_authority = false;
+        rig.renew();
+    }
+
+    /// How the speaker worker ended, within 2 s, servicing nothing meanwhile: its authority, the
+    /// rig's second, outlasts that.
+    fn ended(rig: &mut Rig) -> String {
+        let from = Instant::now();
+        while !rig.worker.as_ref().unwrap().is_finished() {
+            assert!(
+                from.elapsed() < Duration::from_secs(2),
+                "the speaker is still running"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        match rig.worker.take().unwrap().join().unwrap() {
+            Ok(()) => "ended without an error".to_owned(),
+            Err(error) => error,
+        }
+    }
+
+    /// #9069, lamp-06c1 at 11:55:01 on 30 Nov, switch off: a capture held up past a later
+    /// epoch's 100 ms barrier ends the speaker on `BarrierTimeout`, as before the switch.
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "the Mac CI runner ends the worker early (reset, os error 54); runs on Linux"
+    )]
+    #[test]
+    fn a_capture_held_up_past_a_later_prime_ends_the_speaker_with_the_switch_off() {
+        let mut rig = Rig::start_with(false);
+        a_later_prime_with_capture_held_up(&mut rig);
+        let error = ended(&mut rig);
+        assert!(
+            error.contains("BarrierTimeout") && error.contains("epoch=2"),
+            "{error}"
+        );
+    }
+
+    /// R1 (#9069), lamp-06c1 at 11:55:01 on 30 Nov: a 250 ms stall of the capture worker came
+    /// 60 ms before its held turn was cut, so capture was still stopped for about 190 ms after the
+    /// speaker's re-prime. With `LAMP_VOICE_STALL_KEEPS_VOICE=on` the speaker whose epoch 2 prime
+    /// is not answered in 100 ms primes epoch 3; capture, back 150 ms after the first prime, takes
+    /// the first only to chain the epochs and answers the second; its clock starts within 200 ms
+    /// of the capture going on, and the speaker never ends.
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "the Mac CI runner ends the worker early (reset, os error 54); runs on Linux"
+    )]
+    #[test]
+    fn a_capture_held_up_past_a_later_prime_is_primed_once_more_with_the_switch() {
+        let mut rig = Rig::start_with(true);
+        a_later_prime_with_capture_held_up(&mut rig);
+        serve_for(&mut rig, 150);
+        rig.capture_held = false;
+        let back = Instant::now();
+        rig.until("a clock starts again", |rig| rig.started_epochs.len() >= 2);
+        let heard_again = back.elapsed();
+        assert_eq!(rig.started_epochs, [1, 3], "primes {:?}", rig.primes);
+        assert_eq!(rig.primes, [1, 2, 3]);
+        assert!(
+            rig.reference_faults.is_empty(),
+            "{:?}",
+            rig.reference_faults
+        );
+        assert!(
+            heard_again < Duration::from_millis(200),
+            "the clock started {heard_again:?} after capture went on"
+        );
+        // Up a while after it, then stopped as usual.
+        serve_for(&mut rig, 200);
+        rig.parent.control.send(Control::Stop).unwrap();
+        let ended = rig.worker.take().unwrap().join().unwrap();
+        assert_eq!(ended, Ok(()));
+    }
+
+    /// #9069: the prime again is one. A capture held up past both barriers (400 ms) still ends
+    /// the speaker on `BarrierTimeout`, on the epoch it primed again.
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "the Mac CI runner ends the worker early (reset, os error 54); runs on Linux"
+    )]
+    #[test]
+    fn a_capture_held_up_past_the_prime_again_still_ends_the_speaker_with_the_switch() {
+        let mut rig = Rig::start_with(true);
+        a_later_prime_with_capture_held_up(&mut rig);
+        let error = ended(&mut rig);
+        assert!(
+            error.contains("BarrierTimeout") && error.contains("epoch=3"),
+            "{error}"
+        );
+    }
+
+    /// R4 (#9069, the first builder's 13:08): after the stall and the prime again, the lamp's
+    /// next line is in the reference capture cancels it against: every render packet after the
+    /// new clock's start is of that clock's epoch, in order, its cursor going on from the prime
+    /// with no hole, and the reference capture assembles takes each, so its own voice is
+    /// cancelled, never heard back as input.
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "the Mac CI runner ends the worker early (reset, os error 54); runs on Linux"
+    )]
+    #[test]
+    fn after_the_prime_again_the_lamps_next_line_is_in_the_started_epochs_reference() {
+        let mut rig = Rig::start_with(true);
+        a_later_prime_with_capture_held_up(&mut rig);
+        serve_for(&mut rig, 150);
+        rig.capture_held = false;
+        rig.until("a clock starts again", |rig| rig.started_epochs.len() >= 2);
+        rig.settle();
+        rig.send_chunks(2);
+        rig.clock.fetch_add(40_000, Ordering::SeqCst);
+        rig.until("the line is written", |rig| rig.speech_blocks() == 2);
+        rig.hold_authority = false;
+        rig.settle();
+        assert!(
+            rig.reference_faults.is_empty(),
+            "{:?}",
+            rig.reference_faults
+        );
+        let after: Vec<_> = rig
+            .rendered
+            .iter()
+            .filter(|packet| packet.playback_epoch == 3)
+            .collect();
+        // Epoch 2's clock never started: nothing of it is in the reference.
+        assert!(rig.rendered.iter().all(|packet| packet.playback_epoch != 2));
+        assert!(
+            after.iter().filter(|packet| packet.speech).count() >= 2,
+            "the line's packets: {after:?}"
+        );
+        assert_eq!(after[0].first_sample, PRIME_FRAMES as u64);
+        assert_eq!(after[0].sequence, 1);
+        for pair in after.windows(2) {
+            assert_eq!(pair[1].sequence, pair[0].sequence + 1);
+            assert_eq!(pair[1].first_sample, pair[0].first_sample + pair[0].frames);
+        }
+        assert_eq!(rig.assembly.timing().playback_epoch, 3);
         rig.parent.control.send(Control::Stop).unwrap();
         let ended = rig.worker.take().unwrap().join().unwrap();
         assert_eq!(ended, Ok(()));
