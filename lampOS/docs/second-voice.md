@@ -6404,7 +6404,8 @@ after a take-over, but now for every turn:
       from 15 s before it (`CALL_CARRIES_FOR`) to 2.5 s into it
       (`attention::HEY_AT_THE_START_US`), the lamp's words ended within
       20 s of it (`follows_on::WITHIN_US`), a head tap within 2 s before it
-      (`attention::TAPPED_BEFORE_US`), or a turn a computer opened. Words
+      (`attention::TAPPED_BEFORE_US`), a turn a computer opened, or a
+      call so shown within 15 s before it (the rule's `after_the_call`). Words
       alone are no sign, as under the rule: room talk with no call stays
       resting. Until a sign it is said resting (`coordinator::quiet_line`);
       once said, it stays said. The journal says `request N: a line with no

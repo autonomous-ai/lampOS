@@ -12,8 +12,9 @@
 //! from [`CALL_CARRIES_US`] before the line to
 //! [`crate::attention::HEY_AT_THE_START_US`] into it, the lamp's words ended
 //! within [`crate::follows_on::WITHIN_US`] (20 s) of it, a head tap within
-//! [`crate::attention::TAPPED_BEFORE_US`] of it, or a turn a computer
-//! opened. Words alone are no sign: under the one rule they never make a
+//! [`crate::attention::TAPPED_BEFORE_US`] of it, a turn a computer
+//! opened, or a call so shown within [`CALL_CARRIES_US`] before it (the
+//! rule's `after_the_call`). Words alone are no sign: under the one rule they never make a
 //! line the lamp's, so room talk with no call stays resting too. Once
 //! shown, it stays shown. No line is answered or held by this: it decides
 //! what the ring shows and `voice/state` says (the first builder on #8875,
@@ -42,6 +43,10 @@ pub(super) struct Signs {
 #[derive(Default)]
 pub(super) struct QuietLine {
     line: Option<Line>,
+    /// When the last call was shown (a name, a tap, a computer's turn): a
+    /// line begun within [`CALL_CARRIES_US`] of it is the call's, as the
+    /// one rule's `after_the_call` lets it out.
+    called_us: Option<u64>,
 }
 
 struct Line {
@@ -55,6 +60,9 @@ impl QuietLine {
     /// A person's line began in `turn` at `began_us`; `opened`, in a turn a
     /// computer opened, which is a call.
     pub(super) fn began(&mut self, turn: u64, began_us: u64, opened: bool) {
+        if opened {
+            self.called_us = Some(began_us);
+        }
         self.line = Some(Line {
             turn,
             began_us,
@@ -79,7 +87,14 @@ impl QuietLine {
         else {
             return false;
         };
-        if !line.shown && signed(line.began_us, signs) {
+        let after_the_call = self
+            .called_us
+            .is_some_and(|at| at.saturating_add(CALL_CARRIES_US) >= line.began_us);
+        let called = called(line.began_us, signs);
+        if called {
+            self.called_us = Some(now_us);
+        }
+        if !line.shown && (called || after_the_call || followed_on(line.began_us, signs)) {
             line.shown = true;
             if line.held_said {
                 eprintln!(
@@ -100,19 +115,23 @@ impl QuietLine {
     }
 }
 
-/// Whether one of the rule's signs covers a line begun at `began_us`. A
-/// name heard further into the line than "Hey Lamp" at its start is none,
-/// as `Attention::simple_called` judges it.
-fn signed(began_us: u64, signs: Signs) -> bool {
+/// Whether a call covers a line begun at `began_us`: the name, or a tap
+/// just before it. A name heard further into the line than "Hey Lamp" at
+/// its start is none, as `Attention::simple_called` judges it.
+fn called(began_us: u64, signs: Signs) -> bool {
     signs.name_began_us.is_some_and(|at| {
         at.saturating_add(CALL_CARRIES_US) >= began_us
             && at <= began_us.saturating_add(crate::attention::HEY_AT_THE_START_US)
     }) || signs
+        .tapped_us
+        .is_some_and(|at| at.saturating_add(crate::attention::TAPPED_BEFORE_US) >= began_us)
+}
+
+/// Whether the line follows on from the lamp's words.
+fn followed_on(began_us: u64, signs: Signs) -> bool {
+    signs
         .last_spoke_us
         .is_some_and(|at| at.saturating_add(crate::follows_on::WITHIN_US) >= began_us)
-        || signs
-            .tapped_us
-            .is_some_and(|at| at.saturating_add(crate::attention::TAPPED_BEFORE_US) >= began_us)
 }
 
 #[cfg(test)]
@@ -197,6 +216,28 @@ mod tests {
             ..Signs::default()
         };
         assert!(!line(false).holds(true, Some(7), at_the_start, BEGAN + 3 * S));
+    }
+
+    /// The Reviewer-lead's P3 on #9042: a second line within 15 s of a call
+    /// shown (a tap, a computer's turn) is the call's, as the rule's
+    /// `after_the_call`; one begun later is held again.
+    #[test]
+    fn a_line_soon_after_a_call_is_said() {
+        let mut quiet = QuietLine::default();
+        let tapped = Signs {
+            tapped_us: Some(BEGAN - S),
+            ..Signs::default()
+        };
+        quiet.began(7, BEGAN, false);
+        assert!(!quiet.holds(true, Some(7), tapped, BEGAN));
+        quiet.began(8, BEGAN + 10 * S, false);
+        assert!(!quiet.holds(true, Some(8), tapped, BEGAN + 10 * S));
+        quiet.began(9, BEGAN + 40 * S, false);
+        assert!(quiet.holds(true, Some(9), tapped, BEGAN + 40 * S));
+        let mut opened = QuietLine::default();
+        opened.began(7, BEGAN, true);
+        opened.began(8, BEGAN + 14 * S, false);
+        assert!(!opened.holds(true, Some(8), Signs::default(), BEGAN + 14 * S));
     }
 
     /// Off, or any turn but the person's line in hand (a written turn, the
