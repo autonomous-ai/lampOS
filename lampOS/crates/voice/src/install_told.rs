@@ -1544,6 +1544,60 @@ mod tests {
         assert!(waits.next(&free).is_none(), "once");
     }
 
+    /// The coordinator's ask on #9027: a line queued for Lamp's next answer
+    /// says so in the journal once, with the item and why: nobody near at
+    /// its first look, its news past its "at once" while not free, or what
+    /// held it at once before nobody was near.
+    #[test]
+    fn a_line_queued_for_the_next_answer_is_journaled_with_why() {
+        let queued = |why: &str| {
+            format!(
+                "lamp-voice: app gym-coach's first-run line waits for Lamp's next answer: {why} ({ENVIRONMENT}, #9027)"
+            )
+        };
+        let finished = 1_000 * S;
+        // Nobody near at its first look.
+        let mut waits = Waits::default();
+        waits.came(coach(finished, None));
+        assert!(waits.next(&quiet(finished + 100_000)).is_none());
+        assert!(waits.next(&quiet(finished + 200_000)).is_none());
+        assert_eq!(waits.journaled, [queued("nobody near")]);
+        // Someone near, but the news first looked at past its "at once".
+        let mut waits = Waits::default();
+        waits.came(coach(finished, None));
+        let mut late = quiet(finished + AT_ONCE_LATEST_US + S);
+        late.face = true;
+        assert!(waits.next(&late).is_none());
+        assert_eq!(waits.journaled, [queued("not free")]);
+        // Near and held at once, then nobody near.
+        let holds: [(&str, fn(&mut Moment)); 4] = [
+            ("quiet hours", |moment| moment.night = true),
+            ("busy room", |moment| moment.busy = true),
+            ("not free", |moment| moment.free = false),
+            ("talk held", |moment| {
+                moment.last_speech_us = moment.now_us;
+                moment.last_words_us = moment.now_us;
+                moment.last_resolved_us = moment.now_us;
+            }),
+        ];
+        for (why, hold) in holds {
+            let mut waits = Waits::default();
+            waits.came(coach(finished, None));
+            let mut held = quiet(finished + 100_000);
+            held.face = true;
+            hold(&mut held);
+            assert!(waits.next(&held).is_none(), "{why}");
+            assert!(waits.journaled.is_empty(), "{why}: still at once");
+            let gone = quiet(finished + 2 * HEARD_WITHIN_US);
+            assert!(waits.next(&gone).is_none(), "{why}");
+            assert_eq!(
+                waits.journaled,
+                [queued(&format!("{why} held it, then nobody near"))],
+                "{why}"
+            );
+        }
+    }
+
     /// Seventh's P3 on #8842: on the first route the Live session declares
     /// its functions once, so the app author's own line is never put to it:
     /// only "<Name> is ready.", right after an answer too. Sixth's P3 on
