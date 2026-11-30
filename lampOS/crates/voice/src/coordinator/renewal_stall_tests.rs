@@ -69,8 +69,10 @@ fn a_full_control_socket_skips_the_renewal_and_the_next_tick_delivers_it() {
 fn a_closed_control_socket_still_ends_the_voice() {
     let directory = SessionDirectory::create().unwrap();
     let (mut rig, _peers, second) = second_only(&directory);
-    let (mut controller, _, _) = super::tests::active_reply();
     drop(second);
+    // A concurrent fixture's fork can keep the peer open until its exec.
+    rig.provider.send_stop_until_peer_gone();
+    let (mut controller, _, _) = super::tests::active_reply();
     let error = rig
         .publish(controller.snapshot(now()).unwrap())
         .expect_err("a peer gone is no skipped renewal");
@@ -155,6 +157,7 @@ fn a_link_check_on_a_closed_control_socket_still_ends_the_voice() {
     let directory = SessionDirectory::create().unwrap();
     let (mut rig, _peers, second) = second_only(&directory);
     drop(second);
+    rig.provider.send_stop_until_peer_gone();
     let mut asked = None;
     let error = ask_link_check(&mut rig.provider, (4, 1), &mut asked)
         .expect_err("a peer gone is no full socket");
