@@ -99,6 +99,7 @@ lamp-sim people 0 DIR          # nobody in view; then `people 1` for person.arri
 lamp-sim hear "good night lamp" DIR   # voice/heard, finished: a registered phrase fires
 lamp-sim sound door DIR        # a door is heard for 1.5 s (sound.heard; music, laughter, door or footsteps)
 lamp-sim touch tap DIR         # a tap on the head (touch kind tap); `touch pet` is a pet
+lamp-sim button press DIR       # the base's button pressed (the lamp's stop: a `touch` tap to a program); `button long_press` is held 2 s (a `button` event `long_press` to a program; the real voice's software mute is NOT simulated: that comes from lamp-controls' own `controls/state`, made from sensors lamp-sim does not run). The gesture is the typed `ControlGesture` (stamp, source, intent)
 lamp-sim hand DIR              # a hand waves across the picture for 1.5 s (humans/hands/tracked)
 lamp-sim air pm2_5=41 co2_ppm=1350 DIR   # an air reading, said every 5 s; feel follows the carbon dioxide
 ```

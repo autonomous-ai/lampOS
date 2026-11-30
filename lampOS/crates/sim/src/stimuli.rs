@@ -57,6 +57,10 @@ pub struct Stimuli {
     sound_said: Option<Instant>,
     touch: Publisher,
     pet: Publisher,
+    button: Publisher,
+    /// This boot's clock id, in every button gesture's stamp (what the real contract, `ControlGesture`, carries).
+    clock_id: String,
+    gestures: u64,
     touches: u64,
     air: Publisher,
     air_set: Option<AirState>,
@@ -64,8 +68,25 @@ pub struct Stimuli {
     wave: Option<(u64, Instant)>,
 }
 
+/// The base button's gesture as `lamp_msgs::ControlGesture` is (stamp, source, intent, durations): the real typed contract, so a
+/// consumer that deserializes it (not only lamp-control's reading of its fields) accepts it. What it does NOT do: lamp-controls'
+/// own `controls/state` (its `latest_mute`, which the real voice's software mute reads) is made by that process from its sensors,
+/// and lamp-sim runs no sensor, so a long press is told to programs as a `button` event but does not mute the real voice.
+pub(crate) fn button_gesture(
+    clock_id: &str,
+    sequence: u64,
+    now_us: u64,
+    gesture: &str,
+    intent: &str,
+    held_us: u64,
+) -> serde_json::Value {
+    json!({"stamp": {"clock_id": clock_id, "at_us": now_us, "sequence": sequence},
+           "enabled": true, "session_id": "lamp-sim", "source": "button", "name": "base",
+           "gesture": gesture, "intent": intent, "duration_us": held_us, "released_us": now_us})
+}
+
 impl Stimuli {
-    pub fn on(bus: &Bus, dir: &Path) -> io::Result<Stimuli> {
+    pub fn on(bus: &Bus, dir: &Path, clock_id: &str) -> io::Result<Stimuli> {
         Ok(Stimuli {
             dir: dir.to_owned(),
             heard: bus.publisher(Speech::TOPICS[0], Kind::Event, "voice")?,
@@ -79,6 +100,9 @@ impl Stimuli {
             sound_said: None,
             touch: bus.publisher("controls/touch", Kind::Event, "controls")?,
             pet: bus.publisher("controls/pet", Kind::Event, "controls")?,
+            button: bus.publisher("controls/gesture", Kind::Event, "controls")?,
+            clock_id: clock_id.to_owned(),
+            gestures: 0,
             touches: 0,
             air: bus.publisher_declared(AirState::TOPIC, &AirState::declaration(), "air")?,
             air_set: None,
@@ -114,6 +138,28 @@ impl Stimuli {
                     &json!({"enabled": true, "source": "head", "gesture": "tap", "contact_id": self.touches, "released_us": now_us}),
                 )?;
             }
+        }
+        if let Some(kind) = take(&self.dir.join("button")) {
+            // The base's button, as controls says it (typed, `button_gesture`): a short press is a tap
+            // (intent stop, under 2 s), a long press is held 2 s or more
+            // (intent software_mute); `long_press` is what a program is told.
+            let (gesture, intent, held_us) = if kind.trim() == "long_press" {
+                ("long_press", "software_mute", 2_100_000_u64)
+            } else {
+                ("tap", "stop", 120_000_u64)
+            };
+            self.gestures += 1;
+            self.button.publish_json(
+                now_us,
+                &button_gesture(
+                    &self.clock_id,
+                    self.gestures,
+                    now_us,
+                    gesture,
+                    intent,
+                    held_us,
+                ),
+            )?;
         }
         if let Some(class) = take(&self.dir.join("sound")) {
             let class = class.trim().to_owned();
@@ -233,5 +279,31 @@ mod tests {
         assert!(air_of("").is_none());
         assert!(air_of("co2_ppm=lots").is_none());
         assert!(air_of("humidity=900").is_none());
+    }
+
+    #[test]
+    fn a_button_gesture_is_the_real_typed_contract_for_both_presses() {
+        use lamp_msgs::{ControlGesture, ControlIntent, Gesture};
+        for (gesture, intent, held, want_gesture, want_intent) in [
+            ("tap", "stop", 120_000, Gesture::Tap, ControlIntent::Stop),
+            (
+                "long_press",
+                "software_mute",
+                2_100_000,
+                Gesture::LongPress,
+                ControlIntent::SoftwareMute,
+            ),
+        ] {
+            let value = button_gesture("boot-1", 7, 5_000_000, gesture, intent, held);
+            let typed: ControlGesture =
+                serde_json::from_value(value).expect("deserializes with its stamp");
+            typed.check().expect("passes the contract's own check");
+            assert_eq!((typed.gesture, typed.intent), (want_gesture, want_intent));
+            assert_eq!(
+                (typed.stamp.clock_id.as_str(), typed.stamp.sequence),
+                ("boot-1", 7)
+            );
+            assert!(typed.enabled && typed.duration_us == held);
+        }
     }
 }
