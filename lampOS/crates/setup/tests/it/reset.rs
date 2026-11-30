@@ -1104,8 +1104,9 @@ const PERSON_STORES: [&str; 50] = [
     // voice loads whole: `keys::FOLDER` in crates/setup/src/keys.rs.
     "/etc/lampOS/voice/own",
     "/etc/lampOS/policy/jev.key",
+    // The name and the owner's place from the app beside it (#4333), in the
+    // person's folder the plan empties whole (#7771).
     "/etc/lampOS/person/name",
-    // The owner's place from the app, beside the name (#4333).
     "/etc/lampOS/person/place",
     "/etc/wpa_supplicant/wpa_supplicant-wlan0.conf",
     "/var/lib/lampos-setup/done",
@@ -1673,6 +1674,43 @@ fn a_product_reset_leaves_no_voice_marks() {
     assert!(left.is_empty(), "{left:?}");
     assert!(fs::symlink_metadata(&marks).is_err(), "history-marks.json");
     assert!(kept.is_file(), "#8125's fallback is kept");
+}
+
+/// #7771, the first builder at 11:35 on 30 Nov: a product reset empties the
+/// person's folder whole (one plan path, so #8769's Auto update mark fits in
+/// the 64), so a half-written `name.new` goes with the name and the place,
+/// and the folder itself stays, with its mode and owner.
+#[test]
+fn a_product_reset_leaves_the_persons_folder_empty_and_present() {
+    use std::os::unix::fs::MetadataExt as _;
+    let plan: Plan =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    plan.check().unwrap();
+    let root = Root::new();
+    let person = root.0.join("etc/lampOS/person");
+    fs::create_dir_all(&person).unwrap();
+    fs::set_permissions(&person, fs::Permissions::from_mode(0o750)).unwrap();
+    for (file, words) in [
+        ("name", "Rin"),
+        ("place", "Da Nang"),
+        ("name.new", "Rin Tran"),
+    ] {
+        fs::write(person.join(file), words).unwrap();
+    }
+    let before = fs::metadata(&person).unwrap();
+    for path in &plan.wipe {
+        reset::wipe(&root.0.join(path.strip_prefix("/").unwrap())).unwrap();
+    }
+    let left: Vec<_> = fs::read_dir(&person)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    let after = fs::metadata(&person).unwrap();
+    assert!(after.is_dir());
+    assert_eq!(after.permissions().mode() & 0o777, 0o750);
+    assert_eq!((after.uid(), after.gid()), (before.uid(), before.gid()));
 }
 
 /// Reset covers the whole private onboarding directory, including unfinished
