@@ -37,10 +37,13 @@ pub use logs::{
     plan_logs,
 };
 
-/// Where [`System`]'s engines' homes and logs steps find `/`, for the
-/// tests that run the reset through the program (#8671's ARM64 run: with
-/// none, a test's reset emptied the CI host's own `/var/log`). Never set on
-/// a lamp: unset or empty, it is `/`.
+/// Where every one of [`System`]'s code steps that removes files finds `/`
+/// (the agents', the engines' homes, the logs, the Store apps, the skills
+/// put on from a package and `/run`'s folders), for the tests that run the
+/// reset through the program (#8671's ARM64 run: with none, a test's reset
+/// emptied the CI host's own `/var/log`; Reviewer-four's P2 on #8671: the
+/// agents' step still took the host's `/`). Never set on a lamp: unset or
+/// empty, it is `/`.
 pub const ROOT_ENV: &str = "LAMP_SETUP_RESET_ROOT";
 
 /// [`ROOT_ENV`]'s folder, `/` when it is unset or empty.
@@ -48,6 +51,11 @@ pub fn system_root() -> PathBuf {
     std::env::var_os(ROOT_ENV)
         .filter(|root| !root.is_empty())
         .map_or_else(|| PathBuf::from("/"), PathBuf::from)
+}
+
+/// `path`, absolute on a lamp, under [`system_root`].
+fn under_system_root(path: &str) -> PathBuf {
+    system_root().join(path.trim_start_matches('/'))
 }
 
 /// The product plan's journal, read by Wi-Fi's restore of an old network
@@ -1427,7 +1435,7 @@ impl Effects for System {
     }
     fn clear_volatile(&mut self) -> io::Result<()> {
         for folder in VOLATILE {
-            wipe(Path::new(folder))?;
+            wipe(&under_system_root(folder))?;
         }
         Ok(())
     }
@@ -1435,13 +1443,13 @@ impl Effects for System {
         run_within(argv, crate::wifi::QUERY_TIMEOUT)
     }
     fn remove_installed_skills(&mut self) -> io::Result<usize> {
-        remove_installed_skills(Path::new(SKILLS)).map(|removed| removed.len())
+        remove_installed_skills(&under_system_root(SKILLS)).map(|removed| removed.len())
     }
     fn remove_installed_apps(&mut self) -> io::Result<usize> {
-        remove_installed_apps(Path::new("/")).map(|removed| removed.len())
+        remove_installed_apps(&system_root()).map(|removed| removed.len())
     }
     fn forget_agents(&mut self) -> io::Result<usize> {
-        forget_agents(Path::new("/"))
+        forget_agents(&system_root())
     }
     fn forget_engine_homes(&mut self) -> io::Result<usize> {
         forget_engine_homes(&system_root())
