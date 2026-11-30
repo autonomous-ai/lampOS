@@ -2357,7 +2357,19 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
       own heard line, by its id, its name or a form the voice hears for it
       ("open claw" too, `says_agent`), else `DEFAULT_NOT_SAID` ("Not
       changed: I make an agent their default only when they name it
-      themselves...") and nothing is sent. Going back to the lamp's own
+      themselves...") and nothing is sent. One exception, for a misheard
+      name (lamp-ee17: "Make clog code on my computer your default" was
+      asked back "I'll set Claude Code on your Mac as the default …
+      which one do you mean?", and "Yes, please" was refused): a plain yes
+      (English or Vietnamese) on the very next line to the lamp's own
+      ask-back counts as naming the agent that ask-back named
+      (`yes_to_the_ask_back`). The ask-back must be a question within
+      `CONFIRM_WITHIN`, not cut, naming that agent and no other, and at
+      most one of the computers; anything but a yes, or an agent it did not
+      name, is still `DEFAULT_NOT_SAID`. "clog code" is a heard form of
+      Claude Code. Test:
+      `a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default`.
+      Going back to the lamp's own
       needs the owner's heard line but no name, since it is the safe way
       back. Set, the model is told
       `{"default":"Hermes on the office computer","next":...}`; cleared,

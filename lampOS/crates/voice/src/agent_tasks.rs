@@ -523,6 +523,9 @@ const KINDS: [Kind; 7] = [
             "claude coat",
             "claude cold",
             "clawed code",
+            // lamp-ee17's speech to text (#8697): "Make clog code on my
+            // computer your default".
+            "clog code",
         ],
     },
     Kind {
@@ -2476,7 +2479,6 @@ const DEFAULT_NOT_CHANGED: &str =
 /// form the voice hears for it, its words together or apart ("Open
 /// Claw"), word-bounded (#8697).
 fn says_agent(words: &str, agent: &str) -> bool {
-    let heard: Vec<String> = plain_words(words).iter().map(|word| plain(word)).collect();
     let forms: Vec<String> = [agent, display_name(agent)]
         .into_iter()
         .chain(
@@ -2488,6 +2490,13 @@ fn says_agent(words: &str, agent: &str) -> bool {
         .map(plain)
         .filter(|form| !form.is_empty())
         .collect();
+    says_any(words, &forms)
+}
+
+/// Whether `words` say one of `forms` (plain, [`plain`]), its words
+/// together or apart, word-bounded.
+fn says_any(words: &str, forms: &[String]) -> bool {
+    let heard: Vec<String> = plain_words(words).iter().map(|word| plain(word)).collect();
     (0..heard.len()).any(|at| {
         (1..=3).any(|span| {
             heard
@@ -2495,6 +2504,60 @@ fn says_agent(words: &str, agent: &str) -> bool {
                 .is_some_and(|run| forms.contains(&run.concat()))
         })
     })
+}
+
+/// Whether the owner's heard `words` are a plain yes (English or
+/// Vietnamese) to the lamp's `last` line, which asked within
+/// [`CONFIRM_WITHIN`], was not cut, named `agent` and no other agent, and
+/// at most one of their computers (#8697, lamp-ee17: "Make clog code on my
+/// computer your default" was asked back as "I'll set Claude Code on your
+/// Mac as the default … which one do you mean?", and the owner's "Yes,
+/// please" named no agent). Only the lamp's own line just before, only a
+/// yes, only the agent that line named.
+fn yes_to_the_ask_back(words: &str, last: Option<(&str, Duration, bool)>, agent: &str) -> bool {
+    let Some((line, ago, cut)) = last else {
+        return false;
+    };
+    if ago > CONFIRM_WITHIN || cut || !asks(line) || !says_agent(line, agent) {
+        return false;
+    }
+    let name = display_name(agent);
+    if KINDS
+        .iter()
+        .any(|kind| kind.name != name && says_agent(line, kind.engine))
+    {
+        return false;
+    }
+    let (computers, _) = computers_now();
+    let computers_named = computers
+        .iter()
+        .filter(|computer| {
+            let forms: Vec<String> = std::iter::once(plain(&computer.alias))
+                .chain(machine_name(&computer.alias).map(|name| plain(&name)))
+                .filter(|form| !form.is_empty())
+                .collect();
+            says_any(line, &forms)
+        })
+        .count();
+    computers_named <= 1 && (plain_yes(words) || crate::sign_in::vi_plain_yes(words))
+}
+
+/// The lamp's line just before `request`'s, how long ago, and whether it
+/// was cut ([`crate::thread::Thread::answered_last_but_cut`]); a test
+/// sets its own, on its own thread.
+fn lamp_line_before(request: u64) -> Option<(String, Duration, bool)> {
+    #[cfg(test)]
+    {
+        let _ = request;
+        LAST_IN_TEST.with(|last| last.borrow().clone())
+    }
+    #[cfg(not(test))]
+    {
+        crate::thread::THREAD
+            .lock()
+            .ok()?
+            .answered_last_but_cut(request, Instant::now())
+    }
 }
 
 /// The computer a [`DEFAULT_AGENT`] call means for `agent` (#8697): the
@@ -2576,8 +2639,18 @@ fn default_agent(
     };
     let name = display_name(&agent);
     // Decided by the words, not the model alone: the agent made the
-    // default is one the owner said ("make Hermes on my Mac your default").
-    if !says_agent(&words, &agent) {
+    // default is one the owner said ("make Hermes on my Mac your default"),
+    // or one the lamp named in its ask-back just before and the owner said
+    // a plain yes to ([`yes_to_the_ask_back`]).
+    let last = lamp_line_before(request);
+    if !says_agent(&words, &agent)
+        && !yes_to_the_ask_back(
+            &words,
+            last.as_ref()
+                .map(|(line, ago, cut)| (line.as_str(), *ago, *cut)),
+            &agent,
+        )
+    {
         eprintln!(
             "lamp-voice provider: request {request}: default_agent for an agent the heard words don't name: not changed"
         );
@@ -5036,6 +5109,10 @@ thread_local! {
     /// What [`heard_ask`] gives in a test on this thread: nothing unless
     /// the test sets it.
     static HEARD_IN_TEST: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
+    /// What [`lamp_line_before`] gives in a test on this thread: nothing
+    /// unless the test sets it.
+    static LAST_IN_TEST: std::cell::RefCell<Option<(String, Duration, bool)>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -17814,6 +17891,96 @@ pub(crate) mod tests {
             assert_eq!(remote_default_in(&said), None, "{said}");
         }
         HEARD_IN_TEST.with(|said| *said.borrow_mut() = None);
+        *PENDING.lock().unwrap() = None;
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// #8697, lamp-ee17: "Make clog code on my computer your default" was
+    /// asked back naming Claude Code, and the owner's "Yes, please" was
+    /// refused, since a yes names no agent. A plain yes to the lamp's own
+    /// ask-back naming one agent now sets it; a yes with no ask-back, or
+    /// to one naming no agent (or two), changes nothing.
+    #[test]
+    fn a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let directory =
+            std::env::temp_dir().join(format!("agent-remote-yes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let seen = tasks_part(
+            &directory,
+            vec![(
+                "voice.sock",
+                json!({"ok":true,"remote_default":{"computer":"office","agent":"claude"}}),
+            )],
+        );
+        let at = place(&directory, false);
+        let office = || Some(office_with(&["claude"]));
+        let set = json!({"agent":"Claude Code","computer":"office"});
+        let fresh = |line: &str| Some((line.to_owned(), Duration::from_secs(3), false));
+        HEARD_IN_TEST.with(|said| *said.borrow_mut() = Some("Yes, please".into()));
+        // No ask-back, one naming no agent, one naming two: not changed.
+        for last in [
+            None,
+            fresh("Which agent do you mean?"),
+            fresh("Claude Code or Codex on the office computer?"),
+        ] {
+            LAST_IN_TEST.with(|here| *here.borrow_mut() = last.clone());
+            let told = with_remote_default(
+                &at,
+                DEFAULT_AGENT,
+                (&["openclaw"], office(), false, None),
+                set.clone(),
+                100,
+                &OWNER,
+            );
+            assert_eq!(told, json!({"error": DEFAULT_NOT_SAID}), "{last:?}");
+        }
+        assert!(seen.recv_timeout(Duration::from_millis(200)).is_err());
+        // The lamp's ask-back named Claude Code: the yes sets it.
+        LAST_IN_TEST.with(|here| {
+            *here.borrow_mut() = fresh(
+                "I'll set Claude Code on the office computer as the default. Is that the one you mean?",
+            )
+        });
+        let told = with_remote_default(
+            &at,
+            DEFAULT_AGENT,
+            (&["openclaw"], office(), false, None),
+            set,
+            101,
+            &OWNER,
+        );
+        assert_eq!(
+            told["default"], "Claude Code on the office computer",
+            "{told}"
+        );
+        assert_eq!(
+            seen.recv_timeout(PEER_WAIT).unwrap(),
+            json!({"op":"remote_default","computer":"office","agent":"claude"})
+        );
+        // Only a yes, only fresh and whole, only the agent it named.
+        let back = "I'll set Claude Code on your Mac as the default. Is that it?";
+        let line = |ago: u64, cut: bool| Some((back, Duration::from_secs(ago), cut));
+        assert!(yes_to_the_ask_back("Vâng", line(3, false), "claude"));
+        assert!(!yes_to_the_ask_back("No, Codex", line(3, false), "claude"));
+        assert!(!yes_to_the_ask_back("Yes", line(3, false), "codex"));
+        assert!(!yes_to_the_ask_back("Yes", line(3, true), "claude"));
+        assert!(!yes_to_the_ask_back(
+            "Yes",
+            Some((back, CONFIRM_WITHIN + Duration::from_secs(1), false)),
+            "claude"
+        ));
+        assert!(says_agent(
+            "Make clog code on my computer your default",
+            "claude"
+        ));
+        assert!(!says_agent("my sink is clogged", "claude"));
+        LAST_IN_TEST.with(|here| *here.borrow_mut() = None);
+        HEARD_IN_TEST.with(|said| *said.borrow_mut() = None);
+        REMOTE_DEFAULT_HERE.with(|here| *here.borrow_mut() = None);
         *PENDING.lock().unwrap() = None;
         std::fs::remove_dir_all(directory).unwrap();
     }
