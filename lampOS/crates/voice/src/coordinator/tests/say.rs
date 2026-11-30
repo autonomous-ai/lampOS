@@ -1903,7 +1903,7 @@ fn the_ring_prepares_no_frame_for_a_skill_sound() {
     let origin = reply.as_ref().unwrap().notice.origin();
     assert_eq!(origin, SpeechOrigin::SkillSound);
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false);
+    tell_ring_of_turn(&mut ring, Some(origin), false, false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
     assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
 }
@@ -1944,6 +1944,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
         owner.snapshot(now()).unwrap(),
         Some(origin),
         false,
+        false,
         monotonic_us(),
     );
     let message = bus.latest(lamp_msgs::VoiceState::TOPIC).unwrap().unwrap();
@@ -1954,7 +1955,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     // Told as the loop tells it: a frame, and another later in the line.
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false);
+    tell_ring_of_turn(&mut ring, Some(origin), false, false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_some());
     // Played, the line's own level is what the speaking face follows.
     let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
@@ -1981,7 +1982,7 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
                     signs: quiet_line::Signs,
                     snapshot: Snapshot| {
         let held = quiet.holds(simple, Some(turn), signs, monotonic_us());
-        tell_voice_of_turn(&mut out, snapshot, None, held, monotonic_us());
+        tell_voice_of_turn(&mut out, snapshot, None, held, false, monotonic_us());
         bus.latest(lamp_msgs::VoiceState::TOPIC)
             .unwrap()
             .unwrap()
@@ -2020,11 +2021,18 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
     // The ring as the loop tells it: no frame for a held line, the
     // listening face once it is shown.
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, None, true);
+    tell_ring_of_turn(&mut ring, None, true, false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
-    tell_ring_of_turn(&mut ring, None, false);
+    tell_ring_of_turn(&mut ring, None, false, false);
     let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
     assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
+    assert!(!frame.listening);
+    // A call shown late (the first builder on #9042): the ring's face is
+    // the listening one, as for the head tap's "hm?", by the same gate.
+    let mut late = crate::choreography::RingChoreographer::new(40).unwrap();
+    tell_ring_of_turn(&mut late, None, false, true);
+    let frame = late.prepare(&mut owner, now()).unwrap().unwrap();
+    assert!(frame.listening);
 }
 
 /// #2530 part 2, the first builder's 22:25: an add-on's quoted say is the
