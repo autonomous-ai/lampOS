@@ -22,7 +22,7 @@ kept rise), is
 
 | Case | What it holds | Result (`lamp-skills test`) |
 |---|---|---|
-| `a-late-rise-is-dropped` | 10:00, eating seen at 10 in a talk from 9 to 12, and at 36 in a talk from 35 to 40: one line at 12, once the voice rests; the one at 36 is kept 3 minutes from the sighting, dropped at 39 while they still talk, and never said after the turn. | Pass |
+| `a-late-rise-is-dropped` | 10:00, eating seen at 10 in a talk from 9 to 11, and at 36 in a talk from 35 to 40: one line at 12, a minute after the voice rests (#9053); the one at 36 is kept 3 minutes from the sighting, dropped at 39 while they still talk, and never said after the turn. | Pass |
 | `a-line-at-ate` | 10:00, eating seen at 10 minutes: it turns to them and says one line. | Pass |
 | `a-new-meal-past-half-an-hour` | 10:00, eating seen at 10, 12, 43 and 75 minutes: a line at 10, 43 and 75; the one at 12 is the same meal as the one at 10, and 43 is 31 minutes after the last bite at 12, a new meal (the owner, 01:5x on #7668: a meal ends after 30 minutes with no eating seen). | Pass |
 | `a-new-sitting-is-no-sighting` | 10:00, eating seen at 10, away from 20 to 25, back till 60: one line, at 10; the count beginning again at 0 is nothing seen. | Pass |

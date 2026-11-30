@@ -331,6 +331,10 @@ struct SkillFile {
     search: Option<SearchFile>,
     /// A function the model calls to snooze the skill or turn it off.
     stop: Option<StopFile>,
+    /// `[apart]` (#9053): the skill joins a group's `apart` from outside
+    /// its `[stop] group` (the seen reactions, Stuffy air).
+    #[serde(default)]
+    apart: Option<ApartFile>,
     /// A watch, turned on and off by the skill's tool ([`watch`]).
     watch: Option<watch::WatchFile>,
     /// Output ceilings are independent of a presentation's permission.
@@ -447,6 +451,17 @@ struct StopDoneFile {
     #[serde(rename = "for")]
     rest: String,
     about: String,
+}
+
+/// `[apart]` (#9053): never within `for` of another line of a skill of
+/// `group`, as a `[stop] apart` of that group, from a skill outside the
+/// `[stop] group` (or with none).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ApartFile {
+    group: String,
+    #[serde(rename = "for")]
+    apart: String,
 }
 
 /// `[stop]` as loaded: the function's name and when to call it, as the
@@ -1304,6 +1319,23 @@ fn stop_group(skill: &Skill) -> Option<&str> {
         .and_then(|stop| stop.group.as_deref())
         .filter(|_| skill.budget.is_none())
 }
+
+/// The largest `apart` any of `skills` names for `group` (#9053): by
+/// `[stop] apart` or `[apart]`.
+fn apart_of(skills: &[Skill], group: &str) -> u64 {
+    skills
+        .iter()
+        .filter_map(|skill| skill.apart.as_ref())
+        .filter(|(named, _)| named == group)
+        .map(|(_, apart_us)| *apart_us)
+        .max()
+        .unwrap_or(0)
+}
+
+/// How long after the person last talked with the lamp a member of an
+/// `apart` group starts nothing itself (#9053, our person, 30 Nov: 1
+/// minute).
+pub const AFTER_TALK_US: u64 = 60_000_000;
 
 /// Whether a run's outcome, as lamp-skills writes it, holds its note let go
 /// unsaid by the voice, never begun, as the moment for it passed
@@ -2623,6 +2655,11 @@ pub struct Skill {
     pub rest: Option<Rest>,
     /// The function that snoozes it or turns it off (#1685).
     pub stop: Option<Stop>,
+    /// The group whose lines it never starts within this long of
+    /// (microseconds), by `[stop] group` with `[stop] apart`, or by
+    /// `[apart]` (#9053); the largest any skill of the group names holds
+    /// each. None with neither.
+    pub apart: Option<(String, u64)>,
     /// Each step, and the runs it is made in when not every one: one
     /// trigger's, or a call's that chose one of its values.
     steps: Vec<(Option<Only>, Step)>,
@@ -5337,6 +5374,32 @@ fn manifest(
             })
         }
     };
+    // `[apart]` (#9053): a skill outside a `[stop] group` joins its gap.
+    let apart = match file.apart {
+        None => stop
+            .as_ref()
+            .filter(|stop| stop.apart_us > 0)
+            .and_then(|stop| stop.group.clone().map(|group| (group, stop.apart_us))),
+        Some(apart) => {
+            if budget.is_some() {
+                return Err("[apart] is for a skill in no [budget] group".into());
+            }
+            if stop.as_ref().is_some_and(|stop| stop.apart_us > 0) {
+                return Err("[apart] or [stop] apart, not both".into());
+            }
+            if !plain_name(&apart.group) || apart.group.contains('_') {
+                return Err(format!(
+                    "[apart] group {:?}: lowercase letters, digits and hyphens",
+                    apart.group
+                ));
+            }
+            let apart_us = duration_us(&apart.apart)?;
+            if !(1_000_000..=HOUR_US).contains(&apart_us) {
+                return Err("[apart] for is 1s to 1h".into());
+            }
+            Some((apart.group, apart_us))
+        }
+    };
     let names: Vec<&String> = triggers
         .iter()
         .filter_map(|trigger| trigger.name.as_ref())
@@ -6276,6 +6339,7 @@ fn manifest(
         budget_follows_count,
         rest,
         stop,
+        apart,
         steps,
         watch,
         unplug,
@@ -7563,6 +7627,12 @@ pub struct Engine {
     /// when ([`Stop::apart_us`]); kept for a line never heard too, so the
     /// retries of different members stay apart (Twelve's HOLD on #8868).
     apart_ran: HashMap<String, (String, u64)>,
+    /// Whether the person is talking with the lamp: `voice/state` went to
+    /// listening or thinking and is not yet resting again (#9053).
+    talk_open: bool,
+    /// When the person last talked with the lamp: the last `voice/state`
+    /// of an open talk, its end once it rests (#9053).
+    talked_us: Option<u64>,
     /// By skill, a line never heard whose chance was kept: not run again
     /// before this ([`UNHEARD_RETRY_US`]).
     unheard_until: HashMap<String, u64>,
@@ -7929,6 +7999,8 @@ impl Engine {
             word_windows: HashMap::new(),
             group_ran: HashMap::new(),
             apart_ran: HashMap::new(),
+            talk_open: false,
+            talked_us: None,
             unheard_until: HashMap::new(),
             unsaid_from: HashMap::new(),
             unwritten: HashMap::new(),
@@ -8146,6 +8218,21 @@ impl Engine {
                 limits.groups.entry(group.clone()).or_default().waits = waits;
             }
         }
+        // An `apart` group's last line while it holds another back, and the
+        // end of a talk while a line waits after it (#9053). An open talk is
+        // not written (its time moves at each message): after a restart the
+        // voice's next `voice/state` says it again.
+        for (group, (last, at)) in &self.apart_ran {
+            if now_us.saturating_sub(*at) < apart_of(&self.skills, group) {
+                limits.groups.entry(group.clone()).or_default().apart = Some((last.clone(), *at));
+            }
+        }
+        if !self.talk_open
+            && let Some(at) = self.talked_us
+            && now_us.saturating_sub(at) < AFTER_TALK_US
+        {
+            limits.talked_us = Some(at);
+        }
         limits
     }
 
@@ -8203,12 +8290,20 @@ impl Engine {
                 }
                 *began = seen;
             }
+            if let Some((last, at)) = kept.apart
+                && self.apart_ran.get(&group).is_none_or(|(_, now)| *now < at)
+            {
+                self.apart_ran.insert(group.clone(), (last, at));
+            }
             if !kept.waits.is_empty() {
                 let waits = self.budget_waits.entry(group).or_default();
                 for (name, (first, _)) in kept.waits {
                     waits.entry(name).or_insert((first, now_us));
                 }
             }
+        }
+        if let Some(at) = limits.talked_us {
+            self.talked_us = Some(self.talked_us.map_or(at, |now| now.max(at)));
         }
         if skills + groups > 0 {
             eprintln!(
@@ -10143,6 +10238,25 @@ impl Engine {
                 }
             }
         }
+        // A talk with the lamp (#9053): listening or thinking opens it, a
+        // reply said in it keeps it open, and resting ends it. The lamp's
+        // own line alone (speaking from resting) is no talk.
+        if topic == VoiceState::TOPIC
+            && let Some(state) = value["state"].as_str()
+        {
+            match state {
+                "listening" | "thinking" => {
+                    self.talk_open = true;
+                    self.talked_us = Some(now_us);
+                }
+                "speaking" if self.talk_open => self.talked_us = Some(now_us),
+                "resting" if self.talk_open => {
+                    self.talk_open = false;
+                    self.talked_us = Some(now_us);
+                }
+                _ => {}
+            }
+        }
         // Words still coming count too: the model may call before the end.
         if topic == Speech::TOPICS[0]
             && let Some(text) = value["text"].as_str()
@@ -11053,19 +11167,14 @@ impl Engine {
                 // with no count. Only a member naming its own `apart` is
                 // held (a member of the group without one, as Posture,
                 // is no nudge and never waits a minute).
-                let own_apart = skill.stop.as_ref().is_some_and(|stop| stop.apart_us > 0);
-                let apart_group = stop_group(skill)
-                    .filter(|_| counted && own_apart)
-                    .map(str::to_owned);
+                // By `[apart]` too (#9053), from outside the `[stop] group`.
+                let apart_group = skill
+                    .apart
+                    .as_ref()
+                    .filter(|_| counted)
+                    .map(|(group, _)| group.clone());
                 let apart_left = apart_group.as_deref().and_then(|group| {
-                    let apart_us = self
-                        .skills
-                        .iter()
-                        .filter(|other| stop_group(other) == Some(group))
-                        .filter_map(|other| other.stop.as_ref())
-                        .map(|stop| stop.apart_us)
-                        .max()
-                        .unwrap_or(0);
+                    let apart_us = apart_of(&self.skills, group);
                     let (last, at) = self.apart_ran.get(group)?;
                     let since = now_us.saturating_sub(*at);
                     (*last != skill.name && since < apart_us).then(|| apart_us - since)
@@ -11077,6 +11186,18 @@ impl Engine {
                     .get(&skill.name)
                     .and_then(|until| (now_us < *until).then(|| until - now_us));
                 let gap_left = gap_left.or(apart_left).or(retry_left);
+                // A member of an `apart` group never starts itself while
+                // the person talks with the lamp, nor within
+                // [`AFTER_TALK_US`] after (#9053, our person: 1 minute), so
+                // a line kept, or never heard and tried again, waits the
+                // whole talk, never its pauses.
+                let talk_left = apart_group.as_ref().and_then(|_| {
+                    if self.talk_open {
+                        return Some(AFTER_TALK_US);
+                    }
+                    let since = now_us.saturating_sub(self.talked_us?);
+                    (since < AFTER_TALK_US).then(|| AFTER_TALK_US - since)
+                });
                 let hour_spent = hour_spent || gap_left.is_some();
                 // First come, first served: with the hour free, a member
                 // that has waited for it longer, and still waits, goes first,
@@ -11135,16 +11256,24 @@ impl Engine {
                         .or_insert((now_us, now_us));
                     wait.1 = now_us;
                 }
-                if outside || hour_spent || behind {
+                if outside || hour_spent || behind || talk_left.is_some() {
                     if trigger.when != When::Appears {
                         watch.spent = false;
                         watch.disarmed = false;
-                        watch.waiting_us = None;
+                        // Held only for the talk (#9053), its chance waits
+                        // as one a `[[while]]` holds back for the talk: a
+                        // rise is kept for its `wait`, counted from now.
+                        if outside || hour_spent || behind {
+                            watch.waiting_us = None;
+                        } else {
+                            watch.waiting_us.get_or_insert(now_us);
+                        }
                     }
                     let group = skill
                         .budget
                         .as_ref()
                         .map(|(group, _)| group.as_str())
+                        .or_else(|| skill.apart.as_ref().map(|(group, _)| group.as_str()))
                         .or_else(|| stop_group(skill))
                         .unwrap_or("");
                     // Each budget reason is its own gate, so a different
@@ -11158,8 +11287,16 @@ impl Engine {
                         )
                     } else if hour_spent {
                         ("budget-hour", format!("its {group} group's hour is spent"))
-                    } else {
+                    } else if behind {
                         ("budget-first", format!("another {group} skill waits first"))
+                    } else {
+                        (
+                            "after-talk",
+                            format!(
+                                "they talked with the lamp lately, {} left",
+                                left(talk_left.unwrap_or(0))
+                            ),
+                        )
                     };
                     dropped(&mut self.dropped, watch, &skill.name, gate, now_us, || why);
                     continue;
@@ -11539,21 +11676,27 @@ impl Engine {
                                 now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
                             });
                         }
-                    } else if nudge && let Some(group) = stop_group(skill) {
+                    } else if nudge && stop_group(skill).is_some() {
                         // A `[stop] group`'s function (#7401) still stops
                         // the one that came last, and a run never heard is
                         // not that one ([`Engine::unsaid`]).
                         self.group_ran.insert(skill.name.clone(), now_us);
                         self.unsaid_from.insert(skill.name.clone(), now_us);
-                        if counted && skill.stop.as_ref().is_some_and(|stop| stop.apart_us > 0) {
-                            self.apart_ran
-                                .insert(group.to_owned(), (skill.name.clone(), now_us));
-                            if let Some(waits) = self.apart_waits.get_mut(group) {
-                                waits.remove(&skill.name);
-                                waits.retain(|_, (_, last)| {
-                                    now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
-                                });
-                            }
+                    }
+                    // Its `apart` group's mark, by `[stop] apart` or by
+                    // `[apart]` (#9053).
+                    if nudge
+                        && counted
+                        && skill.budget.is_none()
+                        && let Some((group, _)) = &skill.apart
+                    {
+                        self.apart_ran
+                            .insert(group.clone(), (skill.name.clone(), now_us));
+                        if let Some(waits) = self.apart_waits.get_mut(group) {
+                            waits.remove(&skill.name);
+                            waits.retain(|_, (_, last)| {
+                                now_us.saturating_sub(*last) < BUDGET_WAIT_LIVE_US
+                            });
                         }
                     }
                     // Asked of the Policy, a run is watched for once it is

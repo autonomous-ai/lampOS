@@ -6659,8 +6659,13 @@ trong lần ngồi.
   lời nhắc wellbeing, kể cả A meal check và Quiet focus, không còn chung
   nhóm `[budget]` nào (chủ sở hữu, 27/11): không kỹ năng đi kèm nào còn ở
   nhóm `[budget]` "wellbeing", nên giờ và khoảng cách của nhóm không cản lời
-  nhắc nào; chỉ `[stop] apart` giữ chúng cách nhau một phút (xem "Các lời
-  nhắc cách nhau"). Chỉ một từ `stands_in_for_group` (không kỹ năng đi kèm
+  nhắc nào; chỉ `[stop] apart` giữ chúng cách nhau 10 phút (xem "Các lời
+  nhắc cách nhau"). Mốc `apart` của nhóm cũng được giữ (#9053): sau một câu
+  wellbeing, lần giữ của câu khác được giữ qua một bản cập nhật trong khoảng
+  đó và vẫn chờ hết khoảng đó (kiểm thử
+  `the_wellbeing_gap_is_kept_across_a_restart`); thời điểm kết thúc lần nói
+  chuyện gần nhất cũng vậy, khi một câu còn chờ một phút sau đó (kiểm thử
+  `the_minute_after_a_talk_is_kept_across_a_restart`). Chỉ một từ `stands_in_for_group` (không kỹ năng đi kèm
   nào còn dùng) còn
   chờ, hay một lần đọc dịch vụ đã liên kết còn đang chạy hoặc đã thực hiện
   trong ngày địa phương này (một lần mỗi ngày, #5288), vẫn khiến lần giữ
@@ -7183,7 +7188,7 @@ dùng chung một hàm `[stop]` (như `wellbeing_nudges`). Từ 27/11 (chủ s�
 hữu, 27/11) cả chín lời nhắc wellbeing (Sip of water, Comfort break, Stand
 up, Stretch break, Rest your eyes, Sit back, Wind down, A meal check và Quiet
 focus) không còn ở nhóm `[budget]` nào: chúng ghi `[stop] group =
-"wellbeing"` và `apart = "1m"`, không có giới hạn chung nào khác (xem "Các
+"wellbeing"` và `apart = "10m"` (#9053), không có giới hạn chung nào khác (xem "Các
 lời nhắc cách nhau" bên dưới). Stretch break mới có `[stop]` dùng chung này
 (`kind = "stretch"`). Một `[stop] group` cùng tên với một nhóm `[budget]`
 dùng chung hàm của nhóm đó (`lamp_skills::load_each_with`), nên một kỹ năng
@@ -7301,7 +7306,7 @@ và `a_shared_stops_kind_is_passed_on_and_offered_only_when_taken`,
 (`lamp_voice::use_skill`). Bản đầy đủ ở [skills.md](../skills.md), hàng
 `[stop]`.
 
-## Các lời nhắc cách nhau (`[stop] apart`, chủ sở hữu, 27/11)
+## Các lời nhắc cách nhau (`[stop] apart`, chủ sở hữu, 27/11; `[apart]`, #9053)
 
 Khóa mới `[stop] apart` (chủ sở hữu, 27/11: "it must not sound like a machine
 reading out a list"): một khoảng thời gian từ 1 giây tới 1 giờ, chỉ đi với
@@ -7310,23 +7315,53 @@ goes with [stop] group"; ngoài 1s–1h, "[stop] apart is 1s to 1h"). Một thà
 viên của `[stop] group` không bao giờ bắt đầu trong khoảng `apart` lớn nhất
 mà một thành viên bất kỳ của nhóm ghi, tính từ lần bắt đầu của **một thành
 viên khác** có `apart` (chính nó thì không bị cản; thành viên của nhóm
-không ghi `apart`, như Posture, không bị giữ và không giữ ai). Bị giữ lại như khoảng `gap` của một
+không ghi `apart` thì không bị giữ và không giữ ai). Bị giữ lại như khoảng `gap` của một
 nhóm `[budget]` (`Stop::apart_us`, `Engine::apart_ran`): cơ hội của nó được
 giữ và được lấy khi khoảng đó đã qua, nếu trigger vẫn còn giữ. Chỉ lần chạy
 được tính mới đặt và bị cản bởi mốc này (từ của `follows` thì không). Không
 có số đếm nào: không theo giờ, không theo ngày. Một câu không ai nghe
 (`Engine::unsaid`) vẫn giữ mốc (HOLD của Twelve trên #8868, quy tắc 8): lần
 thử lại của nó, sau `UNHEARD_RETRY_US` (30 s), không bị chính mốc của nó
-cản, nhưng thành viên khác vẫn chờ đủ một phút, và các thành viên bị giữ
+cản, nhưng thành viên khác vẫn chờ hết khoảng `apart`, và các thành viên bị giữ
 chờ theo thứ tự ai đến trước (`Engine::apart_waits`, như `budget-first`
 của `[budget]`), nên trên đèn tắt tiếng các lời nhắc đến cùng lúc thử lại
-cách nhau một phút, lần lượt từng cái, không giới hạn số lần thử (kiểm thử
-`unheard_nudges_due_together_retry_a_minute_apart_and_each_retries`). Không có khóa thì là 0, như trước. Cả chín lời nhắc
+cách nhau đúng khoảng đó, lần lượt từng cái, không giới hạn số lần thử (kiểm thử
+`unheard_nudges_due_together_retry_a_minute_apart_and_each_retries`). Không có khóa thì là 0, như trước. Cả mười lời nhắc
 wellbeing (sip-of-water, comfort-break, stand-up, stretch-break,
-rest-your-eyes, sit-back, wind-down, meal-check, quiet-focus) ghi `group =
-"wellbeing"` và `apart = "1m"`: không lời nào trong vòng một phút sau câu
-của lời khác; lời đến sau chờ phút đó rồi nói. Posture (#8377) cũng ở
-`group = "wellbeing"` nhưng không ghi `apart`, nên không bị giữ.
+rest-your-eyes, sit-back, wind-down, meal-check, quiet-focus và posture)
+ghi `group = "wellbeing"` và `apart = "10m"` (#9053: sếp, 30/11, "the lamp
+speaks too much"; người của chúng tôi: "have a short shared for all
+wellbeing is fine (5min or 10min at most)"; trước đó là một phút từ 27/11):
+không câu wellbeing nào trong vòng 10 phút sau câu của loại khác; câu đến
+sau chờ hết khoảng đó rồi nói. Mỗi loại vẫn giữ bộ hẹn giờ và `cooldown`
+của riêng nó. Mốc được giữ qua một lần khởi động lại, cùng với các lần giữ.
+
+**`[apart]`** (#9053): một bảng mới, `group` và `for` (1 giây tới 1 giờ),
+cho một kỹ năng ở ngoài `[stop] group` (hoặc không có `[stop]`): nó dùng
+chung khoảng `apart` của nhóm đó, bị giữ và giữ các thành viên khác như một
+thành viên có `[stop] apart`. Bị từ chối khi đứng cạnh `[budget]` ("[apart]
+is for a skill in no [budget] group") hoặc cạnh `[stop] apart` ("[apart] or
+[stop] apart, not both"). Bốn phản ứng seen-* và Stuffy air ghi `group =
+"wellbeing"`, `for = "10m"`; `[stop]` riêng của chúng giữ nguyên. Một lần
+tăng của seen-* bị khoảng này giữ lại thì bị bỏ, như một lần quá `wait` của
+nó (kiểm thử `a_seen_reaction_and_a_wellbeing_nudge_share_the_ten_minute_gap`,
+`every_wellbeing_line_shares_one_ten_minute_gap`).
+
+**Sau khi nói chuyện** (#9053, người của chúng tôi, 30/11): một kỹ năng có
+`apart` (qua `[stop]` hoặc `[apart]`) cũng không tự bắt đầu gì khi người đó
+đang nói chuyện với đèn, và trong một phút sau đó (`AFTER_TALK_US`; cổng
+`after-talk`, nhật ký `they talked with the lamp lately, N left`). Cuộc nói
+chuyện được đọc từ `voice/state`: `listening` hoặc `thinking` mở nó,
+`speaking` trong đó giữ nó mở, `resting` kết thúc nó; câu của chính đèn nói
+từ lúc nghỉ không phải là nói chuyện. Bị giữ như vậy, cơ hội được giữ như
+khi một `[[while]]` giữ lại vì cuộc nói chuyện (một lần tăng seen-* được giữ
+trong `wait` của nó), và một câu không ai nghe trong cuộc nói chuyện không
+được thử lại trong các khoảng lặng, chỉ một phút sau khi nó kết thúc; ngoài
+cuộc nói chuyện nó vẫn thử lại sau 30 s (kiểm thử
+`a_wellbeing_line_waits_a_minute_after_talk`,
+`an_unheard_wellbeing_line_is_not_tried_again_in_the_talk`). Thời điểm kết
+thúc được giữ qua một lần khởi động lại; một cuộc nói chuyện còn mở thì
+không, và `voice/state` kế tiếp của giọng nói mở lại nó.
 
 **Câu không ai nghe của một kỹ năng `[stop] group` không có `[budget]`**
 (`Engine::unsaid`, P2 của Reviewer-lead trên #8868): `cooldown` của trigger

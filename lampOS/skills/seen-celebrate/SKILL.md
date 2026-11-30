@@ -17,8 +17,12 @@ What it says and when:
   one.
 - Not again within 20 minutes of its last line you heard; another kind
   may come sooner, and a line you never heard doesn't count.
-- Never while the lamp is talking or listening: one seen then is said once
-  the conversation ends, or let go 3 minutes after it was seen. Never while
+- Never within 10 minutes of a wellbeing line, whichever kind (a sip of
+  water, posture, stuffy air, another seen remark): one seen then is let
+  go.
+- Never while the lamp is talking or listening: one seen then is said a
+  minute after the conversation ends, or let go 3 minutes after it was
+  seen. Never while
   the lamp sleeps, and never with the privacy slide closed: closing it
   lets go of anything seen before. Night or morning is no different.
 - "Stop commenting" snoozes it until tomorrow morning or
