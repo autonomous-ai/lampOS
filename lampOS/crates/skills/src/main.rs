@@ -1466,9 +1466,16 @@ fn serve(
             // A trigger's run that said nothing gives its place in its
             // group's hour back, where the group says so (#5207). One whose
             // note the voice let go as its moment passed (#6543) gives back
-            // all its start spent, as an unsent write does.
+            // all its start spent, as an unsent write does. Behind the
+            // privacy slide or a mute, a wellbeing line is let pass instead:
+            // nothing given back, never tried again (#9053).
             if runs.unsaid(&skill) {
-                if ended_unsaid && engine.unwritten(&skill) {
+                let lease = said_lately::<serde_json::Value>(&runner.bus, watch::PRIVACY);
+                if lets_pass(&mut engine, &skill, lease.as_ref()) {
+                    eprintln!(
+                        "lamp-skills: {skill}'s line went unheard behind the privacy slide or a mute: let pass, its cooldown spent, not tried again"
+                    );
+                } else if ended_unsaid && engine.unwritten(&skill) {
                     eprintln!(
                         "lamp-skills: {skill}'s note ended unsaid: its group's hour, cooldown, day's count and rest are given back"
                     );
@@ -2591,6 +2598,15 @@ fn privacy_closed(bus: &Bus) -> Option<bool> {
 /// The watches keep `physical_muted` ([`privacy_closed`]).
 fn closed_for_skills(lease: Option<&serde_json::Value>) -> bool {
     lease.is_none_or(|privacy| privacy["permitted"] != json!(true))
+}
+
+/// Whether `skill`'s line, never heard, is let pass (#9053): the privacy
+/// slide closed or the lamp muted, read as the seen reactions' `drops_kept`
+/// is ([`closed_for_skills`]: closed unless `permitted`, none said within
+/// 3 s closed), and `skill` in an `apart` group ([`Engine::let_pass`]).
+/// Otherwise its line is told unsaid as before, and may be tried again.
+fn lets_pass(engine: &mut Engine, skill: &str, lease: Option<&serde_json::Value>) -> bool {
+    closed_for_skills(lease) && engine.let_pass(skill)
 }
 
 /// The privacy switch told to the skills that read it (`drops_kept`,
@@ -7640,6 +7656,106 @@ mod tests {
         assert!(!closed_for_skills(Some(
             &json!({"permitted": true, "physical_muted": false})
         )));
+    }
+
+    /// Our person (30 Nov, #9053): "if it pass because of privacy slide or
+    /// anything, let it pass"; "we dont need to ask user to stand up, after
+    /// the privacy slide". Rest your eyes is due at 30 minutes and its first
+    /// line goes unheard. Behind the slide, a mute or no lease within 3 s,
+    /// it is let pass: not tried again once the slide opens, and its own
+    /// 45-minute cooldown stays spent, so it comes next at 75 minutes. With
+    /// the slide open (the voice busy), it still tries again at 30 s.
+    #[test]
+    fn a_wellbeing_line_unheard_behind_the_slide_is_let_pass_and_with_it_open_retries_at_30_s() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let face = br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#;
+        for (lease, closed) in [
+            (
+                Some(json!({"permitted": false, "physical_muted": true})),
+                true,
+            ),
+            (
+                Some(json!({"permitted": false, "physical_muted": false})),
+                true,
+            ),
+            (None, true),
+            (
+                Some(json!({"permitted": true, "physical_muted": false})),
+                false,
+            ),
+        ] {
+            let skill = lamp_skills::load_with(&root.join("rest-your-eyes"), true).unwrap();
+            let mut engine = Engine::new(vec![skill], true);
+            engine.clock(0, 0, 36_000_000);
+            let mut tries: Vec<u64> = Vec::new();
+            for second in 0..=80 * 60u64 {
+                let now = second * 1_000_000;
+                engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
+                for run in engine.observe("humans/faces/tracked", now, face, None) {
+                    if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
+                        tries.push(second);
+                        // Only the first line goes unheard.
+                        if tries.len() == 1 {
+                            let passed = lets_pass(&mut engine, &run.skill, lease.as_ref());
+                            assert_eq!(passed, closed, "{lease:?}");
+                            if !passed {
+                                engine.unsaid(&run.skill, now);
+                            }
+                        }
+                    }
+                }
+            }
+            if closed {
+                assert_eq!(tries, [30 * 60, 75 * 60], "{lease:?}: let pass");
+            } else {
+                assert_eq!(tries.first(), Some(&(30 * 60)), "{tries:?}");
+                assert!(
+                    (1830..=1831).contains(&tries[1]),
+                    "{tries:?}: retried at 30 s"
+                );
+                assert!(
+                    tries.len() == 2 || tries[2] >= tries[1] + 45 * 60,
+                    "{tries:?}"
+                );
+            }
+        }
+    }
+
+    /// The 15 wellbeing lines of #9053's gap are let pass behind the slide;
+    /// a skill in no `apart` group is not, and with the slide open none is.
+    #[test]
+    fn the_fifteen_wellbeing_lines_and_no_other_are_let_pass() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../skills");
+        let members = [
+            "comfort-break",
+            "meal-check",
+            "quiet-focus",
+            "rest-your-eyes",
+            "sip-of-water",
+            "sit-back",
+            "stand-up",
+            "stretch-break",
+            "wind-down",
+            "posture",
+            "seen-celebrate",
+            "seen-drink",
+            "seen-eat",
+            "seen-tired",
+            "stuffy-air",
+        ];
+        let skills = members
+            .iter()
+            .chain(&["dusty-air"])
+            .map(|name| lamp_skills::load_with(&root.join(name), true).unwrap())
+            .collect();
+        let mut engine = Engine::new(skills, true);
+        let closed = json!({"permitted": false});
+        let open = json!({"permitted": true});
+        for name in members {
+            assert!(!lets_pass(&mut engine, name, Some(&open)), "{name}");
+            assert!(lets_pass(&mut engine, name, Some(&closed)), "{name}");
+        }
+        assert!(!lets_pass(&mut engine, "dusty-air", Some(&closed)));
     }
 
     /// A told answer is text from the open web or the agent: the lamp asks
