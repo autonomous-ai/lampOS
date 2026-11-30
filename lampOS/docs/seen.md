@@ -1165,9 +1165,11 @@ read on these sockets.
 binary is in `optional` in `deploy/package-binaries.json`, beside the
 other parts with a unit). It sets `LAMP_SEEN_ACTIVITY`,
 `LAMP_SEEN_POSTURE`, `LAMP_SEEN_HOLDS_SITTING`,
-`LAMP_SEEN_BREAK_IS_STANDING` and `LAMP_SEEN_MORE_DOINGS` on (#6543's
-switch-on; the voice's unit sets the first two, lamp-cloud's the first,
-for the owner's yes); `LAMP_SEEN_JOURNAL_LABELS` is in no unit. With
+`LAMP_SEEN_BREAK_IS_STANDING` on (#6543's switch-on; the voice's unit
+sets the first two, lamp-cloud's the first, for the owner's yes);
+`LAMP_SEEN_MORE_DOINGS` is in no product unit since 30 Nov (the owner and
+the boss: the four seen reactions made the lamp chatty, with false
+eat/yawn readings while talking), so `humans/doing_more` is not said; `LAMP_SEEN_JOURNAL_LABELS` is in no unit. With
 `LAMP_SEEN_ACTIVITY` unset (a drop-in, or another unit), it idles and
 touches nothing, and the eyes serve no link.
 
