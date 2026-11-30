@@ -54,6 +54,12 @@ impl Cut {
         Ok(())
     }
 
+    /// Whether [`Cut::resume`] is to start the gateway: one stopped for the
+    /// swap, not started again yet.
+    pub(super) fn will_resume(&self) -> bool {
+        self.stopped && !self.resumed
+    }
+
     /// Right after the new Hermes's entry points are written: a gateway
     /// stopped for the swap started again now, before the old Hermes is
     /// removed (which can take a while), so the gap is the swap's alone.
@@ -99,6 +105,64 @@ impl Cut {
             start(root, records, run, say);
         }
         kept
+    }
+}
+
+/// What lamp-tasks' merge writes in Hermes's `config.yaml` (its
+/// `model.provider`, `lamp_tasks::hermes_config::PROVIDER`): the sign the
+/// forwarder and the skills are in.
+pub(super) const MERGED: &str = "provider: \"custom:lamp\"";
+/// How long the gateway's start waits for that merge, at most: it counts in
+/// the gap, so a lamp-tasks that does not merge never holds the gateway
+/// longer.
+pub(super) const MERGE_AT_MOST: std::time::Duration = std::time::Duration::from_secs(20);
+/// How often the merge is looked for (a millisecond in tests).
+pub(super) const MERGE_EVERY: std::time::Duration = if cfg!(test) {
+    std::time::Duration::from_millis(1)
+} else {
+    std::time::Duration::from_millis(250)
+};
+
+/// Whether lamp-tasks runs (`systemctl show`): only a running one is
+/// started again by `try-restart`, so only its merge is waited for.
+pub(super) fn tasks_running(run: &mut Runner) -> bool {
+    run(&[
+        "systemctl",
+        "show",
+        "-p",
+        "ActiveState",
+        "--value",
+        "--",
+        "lamp-tasks.service",
+    ]
+    .map(str::to_owned))
+    .is_ok_and(|state| matches!(state.trim(), "active" | "activating" | "reloading"))
+}
+
+/// lamp-tasks' merge waited for in the new Hermes's `config.yaml`
+/// ([`MERGED`]), [`MERGE_AT_MOST`] at most, `pause` between looks. Said
+/// either way.
+pub(super) fn await_merge(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dyn FnMut()) {
+    let config = on(root, &format!("{HERMES_HOME}/config.yaml"));
+    let began = std::time::Instant::now();
+    let mut waited = std::time::Duration::ZERO;
+    loop {
+        if fs::read_to_string(&config).is_ok_and(|text| text.contains(MERGED)) {
+            say(&format!(
+                "Hermes's settings merged by lamp-tasks in {} ms: {UNIT} starts with them",
+                began.elapsed().as_millis()
+            ));
+            return;
+        }
+        if waited >= MERGE_AT_MOST {
+            say(&format!(
+                "Hermes's settings not merged by lamp-tasks in {} s: {UNIT} starts without the lamp's provider until lamp-tasks merges them",
+                MERGE_AT_MOST.as_secs()
+            ));
+            return;
+        }
+        pause();
+        waited += MERGE_EVERY;
     }
 }
 

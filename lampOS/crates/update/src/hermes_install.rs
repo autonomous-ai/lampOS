@@ -1988,18 +1988,24 @@ fn steps(
     if let Err(why) = write_entry_points(root, shown) {
         return fail("entry", why, say);
     }
-    // The gateway back before the old Hermes is removed, which takes long.
-    cut.resume(root, records, run, say);
-    remove_aside(root, say);
     if !pinned_there {
         // lamp-tasks merges Hermes's settings (its forwarder, its skills) at
         // its start: started again now if it runs, never started otherwise.
+        // Before the gateway's start, as OpenClaw's (#9008): a gateway
+        // stopped for the swap starts once the merge is in the new config.
+        let merging = cut.will_resume() && cutover::tasks_running(run);
         if let Err(why) =
             run(&["systemctl", "try-restart", "lamp-tasks.service"].map(str::to_owned))
         {
             say(&format!("lamp-tasks.service not started again: {why}"));
         }
+        if merging {
+            cutover::await_merge(root, say, &mut || std::thread::sleep(cutover::MERGE_EVERY));
+        }
     }
+    // The gateway back before the old Hermes is removed, which takes long.
+    cut.resume(root, records, run, say);
+    remove_aside(root, say);
     let shown = match (shown.skills, shown.tasks) {
         (false, false) => "its own folder, its work folder and the skills",
         (true, false) => "its own folder, its work folder, the skills and lamp-skills' socket",
