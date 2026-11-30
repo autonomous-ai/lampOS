@@ -40,6 +40,10 @@ hostnames, paths, PIDs and boot identifiers are never retained there or in the
 upload. The original journal is not copied to disk. One bounded line and
 ephemeral parser values exist only while reducing the pipe.
 
+The existing `lamp-voice-eval export` service list includes `lamp-scorecard`
+for counts of omitted journal lines. This adds a fixed part label to those
+counts; it adds no exported message shape or free-text field.
+
 There is no wake accuracy, answer correctness, or recognition score without
 labels. There is no latency row: the existing first-provider-audio and
 whole-piece speaker-handoff lines do not identify the first speaker write.

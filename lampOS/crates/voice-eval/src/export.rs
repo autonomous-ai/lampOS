@@ -159,6 +159,7 @@ const PARTS: &[&str] = &[
     "lamp-records",
     "lamp-region",
     "lamp-schedule",
+    "lamp-scorecard",
     "lamp-seen",
     "lamp-selftest",
     "lamp-services",
