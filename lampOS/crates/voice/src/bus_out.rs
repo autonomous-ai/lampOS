@@ -1187,6 +1187,19 @@ pub fn link_state(
 /// is told as cut.
 pub const REPLY_STALE_US: u64 = 3_000_000;
 
+/// What `voice/state` says of the phase of the turn that owns the lamp, or
+/// of none between turns ([`BusOut::state`]). The talk a skill's say waits
+/// out is read from the same (`say::Talk`, #8773), as lamp-skills reads the
+/// topic (#9062).
+pub fn voice_of(phase: Option<RingPhase>) -> Voice {
+    match phase {
+        None => Voice::Resting,
+        Some(RingPhase::Listening) => Voice::Listening,
+        Some(RingPhase::Waiting) => Voice::Thinking,
+        Some(RingPhase::Speaking) => Voice::Speaking,
+    }
+}
+
 pub struct BusOut {
     onboarding: Option<Publisher>,
     last_onboarding: Option<(lamp_msgs::OnboardingPending, u64)>,
@@ -1368,12 +1381,7 @@ impl BusOut {
     /// The phase of the turn that owns the lamp, or none between turns.
     /// Call every tick: it publishes on a change and once a second.
     pub fn state(&mut self, phase: Option<RingPhase>, now_us: u64) {
-        let state = match phase {
-            None => Voice::Resting,
-            Some(RingPhase::Listening) => Voice::Listening,
-            Some(RingPhase::Waiting) => Voice::Thinking,
-            Some(RingPhase::Speaking) => Voice::Speaking,
-        };
+        let state = voice_of(phase);
         if self
             .last
             .is_some_and(|(told, at)| told == state && now_us.saturating_sub(at) < REPEAT_US)
