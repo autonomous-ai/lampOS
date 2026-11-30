@@ -176,13 +176,23 @@ impl Lamp {
 }
 
 fn put_hermes(root: &Path, commit: &str) {
-    let hermes = on(root, HERMES);
+    put_hermes_in(root, PLACE, commit);
+}
+
+/// Hermes as an installer leaves it, in `place` instead of [`PLACE`]: the
+/// staging folder an installer run under its bind mount writes to.
+fn put_hermes_in(root: &Path, place: &str, commit: &str) {
+    let under = |path: &str| on(root, &path.replacen(PLACE, place, 1));
+    let hermes = under(HERMES);
     fs::create_dir_all(hermes.parent().unwrap()).unwrap();
     fs::write(hermes, "").unwrap();
-    let git = on(root, &format!("{CHECKOUT}/.git"));
+    let git = under(&format!("{CHECKOUT}/.git"));
     fs::create_dir_all(&git).unwrap();
     fs::write(git.join("HEAD"), format!("{commit}\n")).unwrap();
 }
+
+/// Where a pin bump stages the new Hermes, beside [`PLACE`].
+const STAGED: &str = "/var/lib/lampos-hermes.new";
 
 /// The test's own ids, which stand in for `lampos`'s: the folders it makes
 /// are its own, as `lampos`'s are on a lamp.
@@ -249,7 +259,14 @@ impl Runs {
                     _ => self.stage.clone(),
                 };
                 if answer.is_ok() && line.contains("--stage products ") {
-                    put_hermes(&self.root, &self.head);
+                    // Under the staging bind mount, the bytes land in the
+                    // staging folder.
+                    let place = if line.contains("mount --bind") {
+                        STAGED
+                    } else {
+                        PLACE
+                    };
+                    put_hermes_in(&self.root, place, &self.head);
                 }
                 answer
             } else if line.contains("command -v") {
@@ -1816,6 +1833,87 @@ fn a_gateway_not_running_is_neither_stopped_nor_started_by_a_pin_bump() {
     };
     assert_eq!(install(&lamp, &runs, 5).unwrap().install, "installed");
     assert_eq!(gateway_lines(&runs), [gateway_state_line()]);
+}
+
+/// A pin bump stages the new Hermes beside the one serving and verifies it
+/// there (its config set and `--version` run under the staging bind
+/// mount); only then is the gateway stopped, the folders swapped and the
+/// gateway started, with no installer stage, config or run in between.
+#[test]
+fn a_pin_bump_stops_the_gateway_only_after_the_staged_hermes_is_verified() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        ..Runs::new(&lamp)
+    };
+    let said = install(&lamp, &runs, 5).unwrap();
+    assert_eq!(said.install, "installed", "{said:?}");
+    assert_eq!(head(lamp.root()).as_deref(), Some(COMMIT));
+    assert!(!lamp.at(STAGED).exists() && !lamp.at(ASIDE).exists());
+    let lines = runs.lines();
+    let at = |what: &str| lines.iter().position(|line| line.contains(what));
+    let unit = crate::hermes_gateway::UNIT;
+    let stop = at(&format!("systemctl stop {unit}")).expect("a stop");
+    let start = at(&format!("systemctl start {unit}")).expect("a start");
+    let verified = lines
+        .iter()
+        .rposition(|line| line.contains("mount --bind") && line.ends_with(" --version"))
+        .expect("--version run in the staging folder");
+    assert!(verified < stop, "{lines:#?}");
+    assert!(
+        lines[stop..start]
+            .iter()
+            .all(|line| !line.contains(INSTALLER_FILE)
+                && !line.contains(" config set ")
+                && !line.ends_with(" --version")),
+        "nothing slow between the stop and the start: {lines:#?}"
+    );
+    assert_eq!(*runs.at_stop.borrow(), [Some(OTHER.to_owned())]);
+}
+
+/// A staging failure: the gateway is never stopped (its state not even
+/// read), so it keeps serving from the Hermes in place, which stays with
+/// its entry points; the staging folder is removed.
+#[test]
+fn a_staging_failure_stops_nothing_and_removes_the_staging_folder() {
+    let lamp = Lamp::new();
+    lamp.hermes_at(OTHER);
+    fs::write(lamp.at(&format!("{HERMES_HOME}/config.yaml")), "old: 1\n").unwrap();
+    fs::write(lamp.at(WRAPPER), "#!/bin/sh\nexec old\n").unwrap();
+    fs::write(lamp.at(NS), "#!/bin/sh\nexec old ns\n").unwrap();
+    gateway_enabled(&lamp);
+    lamp.ask();
+    let runs = Runs {
+        gateway: "active",
+        failing: Some("python-deps"),
+        stage: Err("bash: exit status 1".into()),
+        ..Runs::new(&lamp)
+    };
+    assert_eq!(
+        install(&lamp, &runs, 5).unwrap().error.as_deref(),
+        Some("installer")
+    );
+    assert!(gateway_lines(&runs).is_empty(), "{:?}", runs.lines());
+    assert!(
+        runs.stages()
+            .iter()
+            .all(|line| line.contains("mount --bind"))
+    );
+    assert!(!lamp.at(STAGED).exists(), "the staging folder removed");
+    assert_eq!(head(lamp.root()).as_deref(), Some(OTHER));
+    assert_eq!(
+        fs::read_to_string(lamp.at(&format!("{HERMES_HOME}/config.yaml"))).unwrap(),
+        "old: 1\n"
+    );
+    assert!(!lamp.at(ASIDE).exists());
+    assert_eq!(
+        lamp.entry_points(),
+        [WRAPPER, NS],
+        "kept with the Hermes in place"
+    );
 }
 
 /// A running gateway, a pin bump, and an install that fails: the Hermes
