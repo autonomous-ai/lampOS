@@ -185,6 +185,16 @@ before is not a gap. On a `latest` topic, `recv` with nothing waiting returns
 the file's value if the subscriber has not had it, so the newest value
 arrives though its datagram was dropped.
 
+`Subscriber::recv_with_deadline(timeout, deadline)` adds an absolute monotonic
+deadline to that socket wait. It checks between rejected datagrams and
+interrupted retries, before consuming a held datagram and before latest
+fallback. An elapsed deadline does no work. A datagram read at the cutoff is
+held for the next call without changing counters; accounting already started
+finishes normally. This bounds draining under sustained rejected traffic, not
+system-call or scheduler delays. Existing `recv`, including its zero-timeout
+drain, is unchanged. The [action-receipt auditor](actions-done.md) uses one
+deadline for its whole observation interval.
+
 A program that waits on several topics at once can `poll` their sockets: a
 `Subscriber` is `AsFd`, readable when a datagram waits. One already read
 ahead (to find out whether anything was waiting) is no longer in the socket,

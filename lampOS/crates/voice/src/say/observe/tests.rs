@@ -169,6 +169,59 @@ fn real_say_socket_reports_the_final_reply_once_and_never_begun_or_content() {
 }
 
 #[test]
+fn lost_owner_channel_keeps_its_refusal_without_claiming_permission_denial() {
+    let mut socket = Socket::new();
+    let (mut client, incoming, worker) = socket.serve(Default::default());
+    drop(incoming);
+    send(
+        &mut client,
+        json!({"skill":"private-marker-skill","note":"private-marker-words","expires_in_ms":60000}),
+    );
+    assert_eq!(
+        reply(&mut client),
+        json!({"outcome":"refused","why":"the voice has gone"})
+    );
+    worker.join().unwrap();
+    socket.event(
+        "note",
+        ActionOutcome::Refused,
+        Some(ActionReason::Uncertain),
+        1,
+    );
+}
+
+#[test]
+fn private_refusal_words_never_choose_the_receipt_reason() {
+    let mut socket = Socket::new();
+    for (index, why) in [
+        "private-marker: permission denied",
+        "private-marker: I/O failure",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (mut client, incoming, worker) = socket.serve(Default::default());
+        send(
+            &mut client,
+            json!({"skill":"private-marker-skill","note":"private-marker-words","expires_in_ms":60000}),
+        );
+        let asked = incoming.recv_timeout(Duration::from_secs(1)).unwrap();
+        asked
+            .answer
+            .send(Answer::Done(Outcome::Refused(why.into())))
+            .unwrap();
+        assert_eq!(reply(&mut client), json!({"outcome":"refused","why":why}));
+        worker.join().unwrap();
+        socket.event(
+            "note",
+            ActionOutcome::Refused,
+            Some(ActionReason::Uncertain),
+            index as u64 + 1,
+        );
+    }
+}
+
+#[test]
 fn socket_parse_and_file_refusals_publish_static_codes_without_private_values() {
     let mut socket = Socket::new();
     for (id, command, operation) in [
@@ -192,7 +245,7 @@ fn socket_parse_and_file_refusals_publish_static_codes_without_private_values() 
         socket.event(
             operation,
             ActionOutcome::Refused,
-            Some(ActionReason::NotAllowed),
+            Some(ActionReason::Uncertain),
             id,
         );
     }
@@ -201,17 +254,30 @@ fn socket_parse_and_file_refusals_publish_static_codes_without_private_values() 
 #[test]
 fn closed_socket_still_reports_once_after_its_final_reply_attempt() {
     let mut socket = Socket::new();
-    let (mut client, incoming, worker) = socket.serve(Default::default());
-    send(
-        &mut client,
-        json!({"skill":"private-marker-skill","note":"private-marker-words","expires_in_ms":60000}),
-    );
-    let asked = incoming.recv_timeout(Duration::from_secs(1)).unwrap();
-    client.get_ref().shutdown(std::net::Shutdown::Both).unwrap();
-    drop(client);
-    asked.answer.send(Answer::Done(Outcome::Spoken)).unwrap();
-    worker.join().unwrap();
-    socket.event("note", ActionOutcome::Failed, Some(ActionReason::Io), 1);
+    for (index, outcome) in [
+        Outcome::Spoken,
+        Outcome::Refused("private-marker-reason".into()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (mut client, incoming, worker) = socket.serve(Default::default());
+        send(
+            &mut client,
+            json!({"skill":"private-marker-skill","note":"private-marker-words","expires_in_ms":60000}),
+        );
+        let asked = incoming.recv_timeout(Duration::from_secs(1)).unwrap();
+        client.get_ref().shutdown(std::net::Shutdown::Both).unwrap();
+        drop(client);
+        asked.answer.send(Answer::Done(outcome)).unwrap();
+        worker.join().unwrap();
+        socket.event(
+            "note",
+            ActionOutcome::Failed,
+            Some(ActionReason::Io),
+            index as u64 + 1,
+        );
+    }
 }
 
 #[test]
@@ -236,7 +302,7 @@ fn listen_connection_reports_each_command_and_not_its_passive_lift() {
     socket.event(
         "note",
         ActionOutcome::Refused,
-        Some(ActionReason::NotAllowed),
+        Some(ActionReason::Uncertain),
         2,
     );
     send(&mut client, json!({"skill":"control","listen":false}));
@@ -267,9 +333,13 @@ fn listen_true_early_exit_is_observed_once() {
 #[test]
 fn delegated_stream_reports_its_final_typed_outcome_once_without_the_computer_name() {
     let mut socket = Socket::new();
-    for (id, outcome) in [
-        (1, Outcome::Spoken),
-        (2, Outcome::Refused("private-marker-reason".into())),
+    for (id, outcome, expected) in [
+        (1, Outcome::Spoken, (ActionOutcome::Done, None)),
+        (
+            2,
+            Outcome::Refused("private-marker-reason".into()),
+            (ActionOutcome::Refused, Some(ActionReason::Uncertain)),
+        ),
     ] {
         let (mut client, server) = socket.connect();
         let mut observed = Client::new(&socket.reporter, &server);
@@ -298,9 +368,9 @@ fn delegated_stream_reports_its_final_typed_outcome_once_without_the_computer_na
                 .unwrap()
                 .is_none()
         );
-        let expected = result(&outcome);
+        let expected_reply: Value = serde_json::from_str(&outcome.line()).unwrap();
         answer.send(Answer::Done(outcome)).unwrap();
-        assert!(reply(&mut client)["outcome"].is_string());
+        assert_eq!(reply(&mut client), expected_reply);
         worker.join().unwrap();
         socket.event("stream", expected.0, expected.1, id);
     }
@@ -337,7 +407,7 @@ fn final_stream_outcome_is_not_published_before_the_write_attempt() {
     socket.event(
         "unknown",
         ActionOutcome::Refused,
-        Some(ActionReason::NotAllowed),
+        Some(ActionReason::Uncertain),
         1,
     );
 }

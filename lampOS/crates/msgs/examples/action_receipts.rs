@@ -106,13 +106,10 @@ fn run() -> io::Result<bool> {
     };
     let mut input = bus.subscribe_typed(ActionDone::TOPIC, "action_check", ActionDone::TYPE)?;
     let started = Instant::now();
-    let within = Duration::from_secs(seconds);
+    let deadline = started + Duration::from_secs(seconds);
     let mut audit = Audit::default();
-    while let Some(left) = within.checked_sub(started.elapsed()) {
-        if left.is_zero() {
-            break;
-        }
-        if let Some(message) = input.recv(left.min(Duration::from_millis(100)))? {
+    while Instant::now() < deadline {
+        if let Some(message) = input.recv_with_deadline(Duration::from_millis(100), deadline)? {
             audit.observe(&message);
         }
     }
@@ -138,6 +135,63 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_and_incomplete_coverage_fail_and_all_server_outcomes_are_counted() {
+        let mut audit = Audit::default();
+        assert!(!audit.passed());
+        assert_eq!(audit.summary(Duration::ZERO)["valid"], 0);
+        let operations = ["volume_to", "mood", "gaze", "status", "text", "hello"];
+        for (index, (server, operation)) in SERVERS.into_iter().zip(operations).enumerate() {
+            assert!(!audit.passed());
+            for outcome in [
+                ActionOutcome::Done,
+                ActionOutcome::Refused,
+                ActionOutcome::Failed,
+            ] {
+                let receipt = ActionDone {
+                    server,
+                    caller: lamp_msgs::ActionCaller::Voice,
+                    operation: operation.into(),
+                    outcome,
+                    reason: (outcome != ActionOutcome::Done)
+                        .then_some(lamp_msgs::ActionReason::Unavailable),
+                    elapsed_us: 1,
+                    request_id: 1,
+                };
+                let mut message = message();
+                message.header.source = server.source().into();
+                message.payload = serde_json::to_vec(&receipt).unwrap();
+                audit.observe(&message);
+            }
+            assert_eq!(audit.servers[index], [1, 1, 1]);
+        }
+        assert_eq!((audit.valid, audit.invalid, audit.gaps), (18, 0, 0));
+        assert!(audit.passed());
+        for counter in [
+            "invalid",
+            "gaps",
+            "malformed",
+            "wrong_type",
+            "expired",
+            "repeated",
+        ] {
+            let mut failed = Audit {
+                servers: [[1, 0, 0]; 6],
+                ..Audit::default()
+            };
+            match counter {
+                "invalid" => failed.invalid = 1,
+                "gaps" => failed.gaps = 1,
+                "malformed" => failed.malformed_wire = 1,
+                "wrong_type" => failed.wrong_type = 1,
+                "expired" => failed.expired = 1,
+                "repeated" => failed.repeated = 1,
+                _ => unreachable!(),
+            }
+            assert!(!failed.passed(), "{counter}");
+        }
+    }
 
     fn message() -> Message {
         Message {
@@ -205,7 +259,13 @@ mod tests {
         publisher
             .publish_json(0, &json!({"private": "private_canary"}))
             .unwrap();
-        assert!(input.recv(Duration::from_millis(100)).unwrap().is_none());
+        let deadline = Instant::now() + Duration::from_millis(100);
+        assert!(
+            input
+                .recv_with_deadline(Duration::from_secs(5), deadline)
+                .unwrap()
+                .is_none()
+        );
         let mut audit = Audit {
             servers: [[1, 0, 0]; 6],
             ..Audit::default()

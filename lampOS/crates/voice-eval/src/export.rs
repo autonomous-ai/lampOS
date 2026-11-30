@@ -674,6 +674,7 @@ const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"]
 /// name in their own code. Any other topic is counted as `other`, so a topic
 /// name never carries anything else into `left-out.json`.
 const BUS_TOPICS: &[&str] = &[
+    "actions/done",
     "addon/ask",
     "addon/decision",
     "addon/proposal",
@@ -1545,6 +1546,7 @@ mod tests {
             line("expression/rest_state", 3, json!({"skill": "excluded_rest_state_payload", "state": "resting"})),
             line("goals/set", 3, json!({"kind": "excluded_goal_set_payload"})),
             line("goals/state", 3, json!({"set_by": "excluded_goal_state_payload"})),
+            line("actions/done", 3, json!({"server": "say", "caller": "skill", "operation": "text", "outcome": "refused", "reason": "uncertain", "elapsed_us": 80, "request_id": 234, "private_extra": "excluded_action_receipt_payload"})),
         ];
         let path = dir.join("bus.jsonl");
         fs::write(&path, lines.join("\n") + "\n").unwrap();
@@ -2021,7 +2023,7 @@ mod tests {
     }
 
     #[test]
-    fn routine_output_cap_and_goal_bus_payloads_are_omitted_and_counted_by_topic() {
+    fn routine_output_cap_goal_and_receipt_payloads_are_omitted_and_counted_by_topic() {
         let dir = temp("routine-topics");
         let (sessions, journal) = fixture(&dir.0);
         let mut given = options(&dir.0, sessions, Some(journal));
@@ -2037,6 +2039,7 @@ mod tests {
             ("expression/rest_state", "excluded_rest_state_payload"),
             ("goals/set", "excluded_goal_set_payload"),
             ("goals/state", "excluded_goal_state_payload"),
+            ("actions/done", "excluded_action_receipt_payload"),
         ] {
             assert_eq!(left["bus_messages_by_topic"][topic], 1, "{left}");
             assert!(left["bus_fields_by_topic"].get(topic).is_none());
@@ -2056,6 +2059,7 @@ mod tests {
                 "expression/rest_state",
                 "goals/set",
                 "goals/state",
+                "actions/done",
             ] {
                 assert!(!kept.contains(topic), "{topic} exported in {name}");
             }

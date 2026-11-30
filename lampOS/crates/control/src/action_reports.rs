@@ -85,7 +85,13 @@ fn result(reply: &Value) -> (ActionOutcome, Option<ActionReason>) {
         Some("rate") => ActionReason::Limit,
         Some("unavailable" | "off") => ActionReason::Unavailable,
         Some("lease_lost") => ActionReason::Expired,
-        _ => ActionReason::NotAllowed,
+        Some(
+            "unpaired" | "no_hello" | "no_grant" | "no_lease" | "quiet_hours" | "private"
+            | "paused" | "asleep",
+        ) => ActionReason::NotAllowed,
+        // `refused` also covers downstream I/O and missing sockets. Keep the
+        // coarse refusal, but neither it nor an unknown code proves a denial.
+        _ => ActionReason::Uncertain,
     };
     (ActionOutcome::Refused, Some(reason))
 }
@@ -132,7 +138,16 @@ mod tests {
             ("unavailable", ActionReason::Unavailable),
             ("off", ActionReason::Unavailable),
             ("lease_lost", ActionReason::Expired),
-            ("private-unknown-code", ActionReason::NotAllowed),
+            ("unpaired", ActionReason::NotAllowed),
+            ("no_hello", ActionReason::NotAllowed),
+            ("no_grant", ActionReason::NotAllowed),
+            ("no_lease", ActionReason::NotAllowed),
+            ("quiet_hours", ActionReason::NotAllowed),
+            ("private", ActionReason::NotAllowed),
+            ("paused", ActionReason::NotAllowed),
+            ("asleep", ActionReason::NotAllowed),
+            ("refused", ActionReason::Uncertain),
+            ("private-unknown-code", ActionReason::Uncertain),
         ] {
             assert_eq!(
                 result(&json!({"ok": false, "error": {"code": code, "why": "private words"}})),
@@ -140,6 +155,10 @@ mod tests {
             );
         }
         assert_eq!(result(&json!({"ok": true})), (ActionOutcome::Done, None));
+        assert_eq!(
+            result(&json!({"ok": false, "error": {"why": "private words"}})),
+            (ActionOutcome::Refused, Some(ActionReason::Uncertain))
+        );
         assert_eq!(
             result(&json!({"ev": "welcome"})),
             (ActionOutcome::Failed, Some(ActionReason::Internal))
