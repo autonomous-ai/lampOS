@@ -115,6 +115,8 @@ pub fn state(limits: &Value, joints: &Value) -> Value {
         "known": true,
         "joints": out,
         "stands": limits["stands"],
+        // The app's reach (#8983): the arm's and the pitch's bounds are then what a computer's hold takes.
+        "app_reach": limits["app_reach"].as_bool().unwrap_or(false),
         "speed_deg_s": speed.map(degrees),
         "acceleration_deg_s2": limits["acceleration"].as_f64().map(degrees),
         "load_limit": limits["force"].as_f64().map(|force| force / 1_000.0),

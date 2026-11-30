@@ -3397,6 +3397,10 @@
           ],
           "description": "Whether this lamp may stand; with false, the arm has no poses."
         },
+        "app_reach": {
+          "type": "boolean",
+          "description": "Whether a computer's hold and move take the app's reach (LAMP_BODY_APP_REACH with the reach map read and holding, #8983): the shoulder's, the elbow's and the pitch's min_deg and max_deg are then that reach around the stand, not the fold to the stand."
+        },
         "speed_deg_s": {
           "type": [
             "number",

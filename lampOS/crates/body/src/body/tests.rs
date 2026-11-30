@@ -23948,6 +23948,56 @@ fn the_reach_map_on_never_holds_a_pause_fold_a_stop_or_a_hand() {
     }
 }
 
+/// Seventh's P2 on #9088: with `LAMP_BODY_REACH_MAP=on` and a map that holds nothing (every pose inside), a nod on a standing
+/// lamp leaves each step's wanted (`Glimpse::wanted`, what a hand's hold and the arrival judge against) and goals exactly as with
+/// no map. Before, the map's step wrote the pitch's goal (the wanted plus the nod's offset) to the wanted at every step.
+#[test]
+fn the_reach_map_on_inside_the_map_leaves_a_gestures_wanted_as_without_the_map() {
+    let wide = flat_map((1_500.0, 3_000.0));
+    let steps_of = |reach_map: Option<&'static crate::reach_map::ReachMap>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(16));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let mut asked = false;
+        let mut seen: Vec<([u16; 3], [u16; 3], Option<&'static str>)> = Vec::new();
+        run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                reach_map,
+                reach_refuse: true,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let due = !asked && time.get() >= Duration::from_secs(10);
+                asked |= due;
+                Asked {
+                    gesture: due.then_some(&crate::clips::NOD),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| seen.push((glimpse.wanted, glimpse.goals, glimpse.gesture)),
+        );
+        seen
+    };
+    let off = steps_of(None);
+    let on = steps_of(Some(wide));
+    assert!(
+        off.iter()
+            .any(|s| s.2 == Some("nod") && s.1[0].abs_diff(s.0[0]) >= 10),
+        "the nod never laid an offset on the pitch: the test proves nothing"
+    );
+    assert_eq!(
+        on, off,
+        "the map, holding nothing, changed a step's wanted or goals"
+    );
+}
+
 /// #8939's honest limit, a guard's sit-down with `LAMP_BODY_REACH_MAP=on`: a held look down past the map's edge is held at the
 /// edge; the strain guard (a long strain of the elbow) or the heat guard (the elbow at 70) then sits the lamp down. A sit-down is a
 /// safety move, so the map lets go of the head at once. It lets go eased: the head's pitch never steps farther in one step than
@@ -24106,4 +24156,265 @@ fn the_reach_maps_hold_lets_go_a_clips_step_at_a_time_and_never_holds_a_joint_in
         [true; 3]
     ));
     assert_eq!((pitch, arm), (1_836, [2_629, 2_600]));
+}
+
+/// A holder's pose and look on a lamp on the app's reach (`Limits::app_reach`, lamp-75c9's servo ranges), or not:
+/// held and standing, the arm and the head's pitch where the holder asks, from 12 s to 20 s. Each step: when, the
+/// arm's goals, the head's goals.
+fn held_pose_run(
+    app: bool,
+    pose: Option<[f32; 3]>,
+    aim: Option<[f32; 2]>,
+) -> Vec<(Duration, [u16; 2], [u16; 3])> {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    if app {
+        for (servo, range) in lamp.servos.iter_mut().zip(LAMP_75C9_RANGES) {
+            servo.range = range;
+        }
+    }
+    let limits = Limits {
+        own_ranges: app,
+        app_reach: app,
+        ..gesture_limits()
+    };
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut seen = Vec::new();
+    run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Speaking, 60)),
+        move || {
+            let at = time.get();
+            let asking = at >= Duration::from_secs(12) && at < Duration::from_secs(20);
+            Asked {
+                held: true,
+                pose: pose.filter(|_| asking),
+                aim: aim.filter(|_| asking),
+                ..Asked::default()
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.arm_goals, glimpse.goals)),
+    );
+    seen
+}
+
+/// On the app's reach (#8983, the person 30 Nov: "yes, all pls"), a holder's pose takes the arm past its stand, as
+/// a computer's move may: the shoulder 60 degrees from the fold (2_050 + 683 = 2_733, the stand at 2_650) is where it
+/// goes, inside the app's window (90% of the arm window's room above the stand, 378 counts). Off, the stand holds it
+/// (`a_held_standing_lamp_takes_its_holders_pose_inside_the_arms_window`).
+#[test]
+fn on_the_app_reach_a_holders_pose_takes_the_arm_past_its_stand() {
+    let at19 = |seen: &[(Duration, [u16; 2], [u16; 3])]| {
+        seen.iter()
+            .rfind(|step| step.0 < Duration::from_secs(19))
+            .unwrap()
+            .1
+    };
+    let wide = at19(&held_pose_run(true, Some([0.0, 60.0, 20.0]), None));
+    assert!(wide[0].abs_diff(2_733) <= 3, "{wide:?}");
+    let cut = at19(&held_pose_run(false, Some([0.0, 60.0, 20.0]), None));
+    assert_eq!(cut[0], 2_650, "{cut:?}");
+    // Past the app's window too (90 degrees: 3_074, the window's top 3_028): held at the window's edge.
+    let past = at19(&held_pose_run(true, Some([0.0, 90.0, 20.0]), None));
+    assert!(past[0] <= 3_028 && past[0] >= 3_020, "{past:?}");
+}
+
+/// On the app's reach, a holder's look pitches the head as far as the app's reach of the pitch (lamp-75c9's own
+/// stored range less the margin), not today's `pitch_up`: 300 counts up from the pose is taken whole. Off, it stops
+/// at `pitch_up`.
+#[test]
+fn on_the_app_reach_a_holders_look_pitches_past_todays_reach() {
+    let lifted = |app: bool| {
+        let seen = held_pose_run(app, None, Some([0.0, -300.0]));
+        let before = seen
+            .iter()
+            .rfind(|step| step.0 < Duration::from_secs(12))
+            .unwrap()
+            .2[0];
+        let during = seen
+            .iter()
+            .rfind(|step| step.0 < Duration::from_secs(19))
+            .unwrap()
+            .2[0];
+        i32::from(before) - i32::from(during)
+    };
+    let today = gesture_limits().pitch_up as i32;
+    assert!(
+        lifted(false) <= today + 2,
+        "off: {} (pitch_up {today})",
+        lifted(false)
+    );
+    assert!(lifted(true) >= 290, "on: {}", lifted(true));
+}
+
+/// A held look from home on a standing lamp with the reach map `map` holding (`None`: no map), asked at 12 s, the lease's
+/// answer driven as lamp-body drives it (`Glimpse::wanted`, `look_aimed`): every answer, and the standing rest's pitch goal.
+fn map_held_look(
+    map: Option<&'static crate::reach_map::ReachMap>,
+    pitch_deg: f32,
+) -> (Vec<(Duration, String)>, u16) {
+    let (said, rest, _) = map_held_look_with(map, pitch_deg, None, |_| {});
+    (said, rest)
+}
+
+/// As [`map_held_look`], the lamp first `prepare`d, with every step's (time, pitch goal written, pitch position).
+#[allow(clippy::type_complexity)]
+fn map_held_look_with(
+    map: Option<&'static crate::reach_map::ReachMap>,
+    pitch_deg: f32,
+    give_way: Option<GiveWay>,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (Vec<(Duration, String)>, u16, Vec<(Duration, u16, u16)>) {
+    use crate::lease::{Looking, Reach};
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    prepare(&mut lamp);
+    let steps: Rc<std::cell::RefCell<Vec<(Duration, u16, u16)>>> = Default::default();
+    let stepped = steps.clone();
+    let reach = Reach {
+        yaw: 480.0,
+        up: 150.0,
+        down: 150.0,
+    };
+    let start = std::time::Instant::now();
+    let looking = Rc::new(std::cell::RefCell::new(Looking::default()));
+    let said: Rc<std::cell::RefCell<Vec<(Duration, String)>>> = Default::default();
+    let rest: Rc<std::cell::Cell<u16>> = Default::default();
+    let (asking, stepping, kept, rested) =
+        (looking.clone(), looking.clone(), said.clone(), rest.clone());
+    let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+    let mut asked = false;
+    run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            reach_map: map,
+            reach_refuse: map.is_some(),
+            give_way,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Listening, 100)),
+        move || {
+            let at = time.get();
+            let mut looking = asking.borrow_mut();
+            if !asked && at >= Duration::from_secs(12) {
+                asked = true;
+                let line = format!(r#"{{"look":{{"yaw":0,"pitch":{pitch_deg},"from":"home"}}}}"#);
+                assert_eq!(looking.ask(line.as_bytes(), true, reach, start + at), None);
+            }
+            Asked {
+                held: true,
+                aim: looking.aim(),
+                aim_from_home: looking.from_home(),
+                ..Asked::default()
+            }
+        },
+        move |glimpse| {
+            let at = seen_at.get();
+            stepped
+                .borrow_mut()
+                .push((at, glimpse.goals[0], glimpse.positions[0]));
+            if at < Duration::from_secs(11) && glimpse.stand >= 1.0 {
+                rested.set(glimpse.goals[0]);
+            }
+            let mut looking = stepping.borrow_mut();
+            looking.applied(glimpse.look_aimed);
+            if let Some(line) = looking.step(
+                Ok(()),
+                Some((glimpse.wanted, glimpse.positions)),
+                start + at,
+            ) {
+                kept.borrow_mut().push((at, line));
+            }
+        },
+    );
+    (said.take(), rest.get(), steps.take())
+}
+
+/// The Reviewer's P2 on #9088: the map holds a look's pitch at its edge (the app reach off), and a weight stops the head
+/// short of the edge. The stall holds it where it stopped, and the next steps, asking the same look, keep that hold: the
+/// head is not pushed at the edge again. Writing the map's goal over the request let the next step's unchanged request,
+/// a gap of more than `WAKE_COUNTS` from it, clear the new hold, so the stalled head was pushed again and again.
+#[test]
+fn a_head_stalled_short_of_the_maps_edge_stays_held_through_the_next_steps() {
+    let (_, rest) = map_held_look(None, 0.0);
+    // As in the look test below: the map's edge 20 counts below the rest, the look asked 5 degrees down at 12 s.
+    let map = flat_map((1_500.0, f64::from(rest) + 68.0));
+    let (from, until) = (Duration::from_millis(12_100), Duration::from_secs(22));
+    let stopped = f32::from(rest) + 8.0;
+    // The stall rule runs (as on a lamp: `give_way`), and the app reach is off (`app_reach` stays false in these limits).
+    let (_, _, steps) = map_held_look_with(Some(map), -5.0, Some(GiveWay::Return), |lamp| {
+        lamp.hand = Some((from, until, PITCH, stopped));
+        lamp.strains = vec![(from, until, PITCH, 130)];
+    });
+    let held = steps
+        .iter()
+        .find(|step| {
+            step.0 > from && step.1 == step.2 && step.1.abs_diff(stopped as u16) <= STALL_SLACK
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "never held where it stopped: {:?}",
+                &steps[steps.len() / 2..][..40]
+            )
+        })
+        .0;
+    let pushed: Vec<_> = steps
+        .iter()
+        .filter(|step| step.0 > held && step.0 < until - Duration::from_millis(100))
+        .filter(|step| step.1 > step.2 + STALL_SLACK)
+        .collect();
+    assert!(
+        pushed.is_empty(),
+        "held at {held:?}, then pushed again: {:?}",
+        &pushed[..pushed.len().min(10)]
+    );
+}
+
+/// The Reviewer-lead's P2 on #9088: a held look the reach map holds at its edge was answered `cut_short` ("not there in
+/// time: … something holds the head or base"), as if a hand had stopped it, while a held pose the map holds is `there` and
+/// `clamped`. Held by the map, the look is answered `there`, `clamped`, from where the map kept the head.
+#[test]
+fn a_look_the_reach_map_holds_is_answered_there_and_clamped() {
+    let (level, rest, level_steps) = map_held_look_with(None, 0.0, None, |_| {});
+    // The map's run ends 68 counts below the standing rest: its edge, 48 in, is 20 below it. A look 5 degrees down (57
+    // counts) goes past it.
+    let map = flat_map((1_500.0, f64::from(rest) + 68.0));
+    let (said, _) = map_held_look(Some(map), -5.0);
+    assert_eq!(said.len(), 1, "{said:?}");
+    let value: serde_json::Value = serde_json::from_str(&said[0].1).unwrap();
+    assert_eq!(value["look"], "there", "{said:?}");
+    assert_eq!(value["clamped"], true, "{said:?}");
+    // Kept at the edge, 20 counts down from the standing rest, and answered as the angle the head reached there in the look's
+    // own frame (from home), to a servo's few counts: not the 5 degrees down asked, nor what the cut from the follower's eased
+    // command said (the Reviewer's P2 on #9088: -6.5 for -1.76 in its case; about -5 here).
+    // The look's frame, from the same lamp with no map: a level look's answer, and the pitch the head settled at for it.
+    let level_pitch = serde_json::from_str::<serde_json::Value>(&level[0].1).unwrap()["pitch"]
+        .as_f64()
+        .unwrap();
+    let level_at = f64::from(
+        level_steps
+            .iter()
+            .rfind(|step| step.0 <= level[0].0)
+            .unwrap()
+            .2,
+    );
+    let pitch = value["pitch"].as_f64().unwrap();
+    // The edge is `level_at - (rest + 20)` counts up from the level look's place (fewer counts: the head up).
+    let edge = level_pitch + (level_at - (f64::from(rest) + 20.0)) / (4_096.0 / 360.0);
+    assert!(
+        (pitch - edge).abs() < 0.45,
+        "{pitch} for the edge's {edge:.2}: {said:?}"
+    );
 }
