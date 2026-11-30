@@ -1910,6 +1910,10 @@ fn worker_command(
             role,
             var(crate::unstarted_frames::ENVIRONMENT).as_deref(),
         ))
+        .envs(stall_keeps_voice_worker_environment(
+            role,
+            var(crate::stall_keeps_voice::ENVIRONMENT).as_deref(),
+        ))
         .envs(vad_input_worker_environment(
             role,
             var(crate::activity::INPUT_ENVIRONMENT).as_deref(),
@@ -3184,6 +3188,16 @@ fn unstarted_frame_drop_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::unstarted_frames::ENVIRONMENT, "on"))
+}
+
+// A capture stall after a cut keeps the voice (#9069), to the capture and
+// speaker workers only.
+fn stall_keeps_voice_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (matches!(role, "capture" | "speaker") && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::stall_keeps_voice::ENVIRONMENT, "on"))
 }
 
 // The per-stage minute line, to the one worker it times: capture.
@@ -4854,6 +4868,13 @@ mod tests {
                         unstarted_frame_drop_worker_environment,
                         "LAMP_VOICE_UNSTARTED_FRAME_DROP",
                         ["capture"].as_slice(),
+                    ),
+                    // A stall after a cut keeps the voice (#9069), the
+                    // capture and speaker workers'.
+                    (
+                        stall_keeps_voice_worker_environment,
+                        "LAMP_VOICE_STALL_KEEPS_VOICE",
+                        ["capture", "speaker"].as_slice(),
                     ),
                     // The per-stage line, the capture worker's.
                     (

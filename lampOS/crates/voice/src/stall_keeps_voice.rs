@@ -36,6 +36,32 @@ pub const ENVIRONMENT: &str = "LAMP_VOICE_STALL_KEEPS_VOICE";
 /// clock has started: once. A second miss is the old fault.
 pub const REPRIMES: u32 = 1;
 
+/// The capture worker's count of the blocks its reopen hold dropped since the last frame it
+/// sent, for that frame's `held_back`. Off, always zero.
+#[derive(Debug, Default)]
+pub struct HeldBack {
+    on: bool,
+    count: u64,
+}
+
+impl HeldBack {
+    pub fn new(on: bool) -> Self {
+        Self { on, count: 0 }
+    }
+
+    /// The hold dropped a block.
+    pub fn dropped(&mut self) {
+        if self.on {
+            self.count = self.count.saturating_add(1);
+        }
+    }
+
+    /// What the next frame sent says, counted afresh after it.
+    pub fn take(&mut self) -> u64 {
+        std::mem::take(&mut self.count)
+    }
+}
+
 /// On only for exactly `on`.
 pub fn switched_on(value: Option<&str>) -> bool {
     value == Some("on")
@@ -49,6 +75,18 @@ pub fn from_environment() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_blocks_held_back_are_told_once_with_the_next_frame_and_only_with_the_switch() {
+        let mut on = HeldBack::new(true);
+        on.dropped();
+        on.dropped();
+        assert_eq!(on.take(), 2);
+        assert_eq!(on.take(), 0);
+        let mut off = HeldBack::new(false);
+        off.dropped();
+        assert_eq!(off.take(), 0);
+    }
 
     #[test]
     fn the_switch_is_on_only_when_it_says_on() {

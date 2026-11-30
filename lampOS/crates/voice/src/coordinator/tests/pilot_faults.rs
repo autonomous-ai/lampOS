@@ -162,6 +162,10 @@ enum Act {
     CaptureSkip(u64),
     /// `CaptureStall` held up this many ms (lamp-c0a4's 158 ms, #9069).
     CaptureStallFor(u64),
+    /// `CaptureSkip`, the next frame saying it, as the capture worker with
+    /// `LAMP_VOICE_STALL_KEEPS_VOICE=on` tells the blocks its reopen hold
+    /// dropped (`MicrophoneFrame::held_back`, #9069).
+    CaptureHeldBack(u64),
 }
 
 /// How the speaker peer behaves.
@@ -690,6 +694,9 @@ struct Peers {
     capture_stalled_until: Option<Instant>,
     /// How long after its read a frame is delivered (`Act::CaptureLag`).
     capture_lag_us: u64,
+    /// What the next frame says the reopen hold dropped
+    /// (`Act::CaptureHeldBack`).
+    capture_held_back: u64,
     capture_epoch: u64,
     capture_reopen: bool,
     /// The next reopen is `Act::CaptureReopenUnclocked`'s.
@@ -787,6 +794,12 @@ impl Peers {
                 if let Some(schedule) = self.capture.as_mut() {
                     schedule.next_sequence += blocks;
                 }
+            }
+            Act::CaptureHeldBack(blocks) => {
+                if let Some(schedule) = self.capture.as_mut() {
+                    schedule.next_sequence += blocks;
+                }
+                self.capture_held_back = blocks;
             }
             Act::CaptureStallFor(ms) => {
                 self.capture_stalled_until =
@@ -1086,6 +1099,7 @@ impl Peers {
                     let unclocked = self.capture_unclocked > 0;
                     let peer = &mut self.peers[index];
                     let sent = peer.channels.data.send(MicrophoneFrame {
+                        held_back: self.capture_held_back,
                         raw: None,
                         linear: None,
                         epoch: self.capture_epoch,
@@ -1114,6 +1128,9 @@ impl Peers {
                             },
                         },
                     });
+                    if sent.is_ok() {
+                        self.capture_held_back = 0;
+                    }
                     if sent.is_ok() && unclocked {
                         self.capture_unclocked -= 1;
                     }
@@ -1753,6 +1770,7 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         capture_silent: false,
         capture_stalled_until: None,
         capture_lag_us: 0,
+        capture_held_back: 0,
         capture_epoch: 1,
         capture_reopen: false,
         capture_reopen_unclocked: false,
@@ -2510,8 +2528,8 @@ fn c0a4s_reopen_stall_and_held_block_keep_the_voice_with_the_switch() {
         speech: 20..80,
         actions: vec![
             (When::Accepted(3), Act::CaptureReopenUnclocked),
-            (When::Block(200), Act::CaptureStallFor(158)),
-            (When::Block(260), Act::CaptureSkip(1)),
+            (When::Block(300), Act::CaptureStallFor(158)),
+            (When::Block(360), Act::CaptureSkip(1)),
             (When::Block(500), Act::Mute),
         ],
         turn_taking: TurnTaking::Duplex,
@@ -2534,12 +2552,41 @@ fn c0a4s_reopen_stall_and_held_block_keep_the_voice_with_the_switch() {
     assert_eq!(run.events("capture_gap_closed").len(), 1);
     let gaps = run.events("capture_gap");
     assert!(gaps.len() >= 3, "{gaps:?}");
+    // The 158 ms stall is a gap of its own, after the reopen's.
+    assert!(
+        gaps.iter().any(
+            |gap| (100_000..400_000).contains(&gap["stalled_us"].as_u64().unwrap())
+                && gap["at_us"].as_u64().unwrap() > stalled
+        ),
+        "{gaps:?}"
+    );
     let last = gaps.last().unwrap();
     assert!(last["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
     assert!(
         last["at_us"].as_u64().unwrap().saturating_sub(skipped) < 200_000,
         "{gaps:?}"
     );
+}
+
+/// (c) (#9069): the blocks the capture worker says its reopen hold dropped
+/// are the gap's, counted once with the sequence they skipped.
+#[test]
+fn blocks_the_capture_says_it_held_back_are_a_gap_counted_once_with_the_switch() {
+    let _one = one_session();
+    let run = run_stall_keeps_voice(
+        true,
+        Script {
+            speech: 80..140,
+            turn_taking: TurnTaking::Duplex,
+            ..Script::question(Answer::Complete(12))
+        }
+        .then(When::Block(30), Act::CaptureHeldBack(2)),
+    );
+    run.assert_invariants();
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    let gaps = run.events("capture_gap");
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert_eq!(gaps[0]["dropped_frames"], 2, "{gaps:?}");
 }
 
 /// #7224, Heron's P2 on #8011: the coordinator's 1.5 s retention heartbeat

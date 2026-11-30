@@ -252,6 +252,7 @@ fn holding_continuation_counts_speech_even_when_admission_suppresses_it() {
     let _clock = clock();
     let mut test = Test::new(true);
     let mut frame = MicrophoneFrame {
+        held_back: 0,
         epoch: 1,
         dsp_epoch: 1,
         privacy_generation: 1,
