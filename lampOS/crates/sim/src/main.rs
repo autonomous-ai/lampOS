@@ -381,6 +381,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // `--real-voice`: the real lamp-voice on the Live route with the developer's Gemini key (real_voice.rs). Said
     // before anything starts when it cannot be; with no key, one line and the stand-in voice as always. The key
     // is read into its file here and dropped (zeroed) at once.
+    // `--page-audio`: the page is the lamp's microphone and speaker (page_audio.rs), for a laptop or a container with
+    // no host microphone; one microphone only.
+    let page_audio = args.iter().any(|a| a == "--page-audio");
     let real_voice = if lamp_sim::real_voice::wanted(args) {
         lamp_sim::real_voice::check(args, &bin).map_err(std::io::Error::other)?;
         let environment = |name: &str| std::env::var_os(name);
@@ -406,8 +409,13 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             lamp_sim::controls::present(&bin).map_err(std::io::Error::other)?;
             let model = std::env::var(lamp_sim::real_voice::MODEL_ENVIRONMENT)
                 .unwrap_or_else(|_| lamp_sim::real_voice::DEFAULT_MODEL.to_owned());
-            let speaker = std::env::var(lamp_sim::real_voice::SPEAKER_ENVIRONMENT)
-                .unwrap_or_else(|_| "default".to_owned());
+            // The page plays the voice's sound: it is on the bus, whatever the host's speaker variable says.
+            let speaker = if page_audio {
+                lamp_sim::bus_speaker::DEVICE.to_owned()
+            } else {
+                std::env::var(lamp_sim::real_voice::SPEAKER_ENVIRONMENT)
+                    .unwrap_or_else(|_| "default".to_owned())
+            };
             let unix_ms = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis());
@@ -538,8 +546,23 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let camera_on_mark = !camera_always && args.iter().any(|a| a == "--camera");
     // The microphone the same way: only with --microphone. The ears' sound
     // still goes to a computer only while the ring shows its mark.
-    let microphone_on = args.iter().any(|a| a == "--microphone");
-    if microphone_on {
+    let host_microphone = args.iter().any(|a| a == "--microphone");
+    if host_microphone && page_audio {
+        return Err(std::io::Error::other(
+            "--microphone and --page-audio are two microphones: give one",
+        ));
+    }
+    let microphone_on = host_microphone || page_audio;
+    if page_audio {
+        let bus = lamp_bus::Bus::new(&bus_root)?;
+        let socket = dir.join("page-audio.sock");
+        threads.push(spawn_named("page audio", move || {
+            if let Err(error) = lamp_sim::page_audio::serve(&bus, &socket) {
+                eprintln!("lamp-sim: the page's audio ended: {error}");
+            }
+        }));
+    }
+    if host_microphone {
         let bus = lamp_bus::Bus::new(&bus_root)?;
         threads.push(spawn_named("microphone", move || {
             if let Err(error) = mic::run(&bus) {
@@ -550,7 +573,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     // The real voice's speaker on the bus (`LAMP_SIM_VOICE_SPEAKER=bus:speaker1`): lamp-sim plays it on the host,
     // subscribed before the voice starts (bus_speaker.rs).
     let voice_speaker = std::env::var(lamp_sim::real_voice::SPEAKER_ENVIRONMENT).ok();
-    if real_voice.is_some() && lamp_sim::bus_speaker::wanted(voice_speaker.as_deref()) {
+    if real_voice.is_some()
+        && !page_audio
+        && lamp_sim::bus_speaker::wanted(voice_speaker.as_deref())
+    {
         let bus = lamp_bus::Bus::new(&bus_root)?;
         threads.push(spawn_named("voice speaker", move || {
             lamp_sim::bus_speaker::run(&bus);
