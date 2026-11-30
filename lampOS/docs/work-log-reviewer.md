@@ -1,5 +1,14 @@
 # Reviewer work log
 
+## 2026-11-30 — S-curve pose follower second read
+
+- [#9024 READ-OK / no additional ROW for default-off landing](https://github.com/autonomous-ai/lampOS/pull/9024#issuecomment-7266616355) at `41d4a3e533e961db781e4aeccd2b042a65f4cb7a`, for First's 08:50 request. No P1/P2 found. Read the four-file delta, full follower/caller, real energy/roll limits and switch/default handling. Both energy and S-curve are required; braking and final speed/position bounds remain. Rebase range-diff is equal and all four head/base file pairs match byte for byte. No product switch setting was added.
+- Full local Rust 1.96.0 gate passes: workspace fmt, locked/offline lamp-body Clippy for all targets with warnings denied, and sequential package tests: 959 passed, none failed, one ignored manual store-fixture writer. The new regression ran successfully. Exact-head native Linux Clippy and ARM64 release/build/test are green; test-step execution was independently verified.
+- Four independent tests link the real compiled lamp-body library and compare with the exact base function: 24,000 bit-identical off-path steps through changing levels/roll limits, 90 equal-input braking cases, and 96,000 switch-on steps within the sampled limits. Both sweep directions reproduce acceleration change 1,775.9995 to 216.00049, top speed 295.87894, farthest 599.99976, and return settlement 155 to 157 ticks (+40 ms). The old-function negative control fails the corner test (three pass, one fail). All probe traces and original failure are retained.
+- ROW exemption is only for default-off source landing. The level-1 stack ROW is partial: follower looks/gaze/roll and levels 2–5 were not swept, first-off app-move comparison is absent, and first-motion timing is noisy. A follower-specific physical ROW plus First's DEFAULT-ON is still required before enabling. Numerical smoothness and the one +40 ms case are not general physical or end-to-end latency evidence.
+
+Published body independently read back exactly; one Harness doorbell sent to Team Lead. Evidence, pinned sources, full gate logs, linked probes and receipts are retained with README/hashes in `/private/tmp/reviewer-9024-evidence-20261130/`, with an unchanged detached source checkout and dedicated build target. No product edit, device, merge or train action. Only this own reviewer log is committed/pushed; prior archives remain unchanged.
+
 ## 2026-11-30 — owner light faces source HOLD
 
 - [#8870 HOLD / ROW required](https://github.com/autonomous-ai/lampOS/pull/8870#issuecomment-7266401578) at `20e1fa9ecdbe4164d572a6c68552111aa7029c90`, for First's #8971 08:35 assignment. Read all 37 changed files and prior fixes. P2: Face::render bypasses flash_safe whenever the current turn face has no custom look, even after a saturated-red frame; resetting to default omits the exit from the limiter's history.
