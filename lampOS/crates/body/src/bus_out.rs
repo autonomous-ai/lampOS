@@ -156,7 +156,14 @@ pub const LIMITS_EVERY: Duration = Duration::from_secs(10);
 /// base's are a folded lamp's, around `home`: a standing lamp's head can sit
 /// outside them (docs/control.md, "The body's limits"), and a look is held
 /// to the body's own bounds for the pose it is in.
-pub fn body_limits(limits: &Limits, standing: Option<&Standing>, home: [u16; 3]) -> BodyLimits {
+/// With the app's reach (`app`, #8983) on a lamp that stands, the shoulder's and the elbow's bounds are that reach
+/// around the stand, and the head's pitch's widen to it around the stand's pitch: what a computer's hold now takes.
+pub fn body_limits(
+    limits: &Limits,
+    standing: Option<&Standing>,
+    home: [u16; 3],
+    app: Option<crate::moves::Reach>,
+) -> BodyLimits {
     let [pitch, roll, yaw] = home;
     let around = |at: u16, less: f32, more: f32| {
         let at = f32::from(at);
@@ -173,7 +180,23 @@ pub fn body_limits(limits: &Limits, standing: Option<&Standing>, home: [u16; 3])
     let roll_reach = standing.map_or(limits.roll, |_| limits.roll.max(limits.stand_roll));
     let (roll_least, roll_most) = around(roll, roll_reach, roll_reach);
     let (yaw_least, yaw_most) = around(yaw, limits.yaw, limits.yaw);
-    let arm = crate::body::arm_windows(standing.copied());
+    let mut arm = crate::body::arm_windows(standing.copied());
+    let (mut pitch_least, mut pitch_most) = (pitch_least, pitch_most);
+    let app = app.zip(standing);
+    if let Some((reach, up)) = app {
+        for (index, window) in arm.iter_mut().enumerate() {
+            let stood = up.pose[3 + index];
+            *window = (
+                stood.saturating_sub(reach.low[3 + index]),
+                stood.saturating_add(reach.high[3 + index]).min(4_095),
+            );
+        }
+        // The standing bounds (the Reviewer-lead's P3 on #9088): the run widens a held look's pitch to these only at full height,
+        // with its floor then the servo's own limit less the margin (`Limits::pitch_floor` lowered under the app's reach), which
+        // the app's reach, 90% of that same range, stays inside.
+        pitch_least = pitch_least.min(up.pose[0].saturating_sub(reach.low[0]));
+        pitch_most = pitch_most.max(up.pose[0].saturating_add(reach.high[0]).min(4_095));
+    }
     let joint = |name: &str, (min, max): (u16, u16), home, folded, stand| JointLimits {
         name: name.to_owned(),
         min,
@@ -213,6 +236,7 @@ pub fn body_limits(limits: &Limits, standing: Option<&Standing>, home: [u16; 3])
         force: limits.force,
         heat_stop: limits.temperature,
         stands: standing.is_some(),
+        app_reach: app.is_some(),
     }
 }
 
@@ -907,7 +931,7 @@ impl Publishing {
                 .limits_said
                 .is_none_or(|said| now.duration_since(said) >= LIMITS_EVERY)
         {
-            let said = body_limits(limits, standing.as_ref(), home);
+            let said = body_limits(limits, standing.as_ref(), home, glimpse.app_reach);
             let at_us = self.at_us();
             if self.limits.publish_json(at_us, &said).is_ok() {
                 self.limits_said = Some(now);
@@ -1120,7 +1144,7 @@ mod tests {
     fn the_body_says_each_joints_bounds_and_poses_from_its_own_limits() {
         // A folded lamp found at pitch 2000, roll 2044, yaw 2015.
         let limits = Limits::FOLDED;
-        let said = body_limits(&limits, None, [2_000, 2_044, 2_015]);
+        let said = body_limits(&limits, None, [2_000, 2_044, 2_015], None);
         said.check().unwrap();
         let names: Vec<&str> = said
             .joints
@@ -1151,7 +1175,7 @@ mod tests {
             (69, 69)
         );
         // A pitch home near the window's edge is cut to the window.
-        let edge = body_limits(&limits, None, [1_750, 2_044, 2_015]);
+        let edge = body_limits(&limits, None, [1_750, 2_044, 2_015], None);
         assert_eq!((edge.joints[4].min, edge.joints[4].max), (1_740, 1_765));
     }
 
@@ -1166,7 +1190,12 @@ mod tests {
             [950, 950],
         )
         .unwrap();
-        let said = body_limits(&Limits::FOLDED, Some(&standing), [2_000, 2_044, 2_015]);
+        let said = body_limits(
+            &Limits::FOLDED,
+            Some(&standing),
+            [2_000, 2_044, 2_015],
+            None,
+        );
         said.check().unwrap();
         assert!(said.stands);
         let shoulder = &said.joints[1];
@@ -1177,6 +1206,61 @@ mod tests {
         assert!(shoulder.min < 2_050 && shoulder.max > 2_650);
         let elbow = &said.joints[2];
         assert_eq!((elbow.folded, elbow.stand), (Some(2_047), Some(2_600)));
+    }
+
+    /// With the app's reach (#8983), the shoulder's, the elbow's and the pitch's bounds are what a computer's hold now
+    /// takes: that reach around the stand, said with `app_reach`; without it, the fold-to-stand windows as before.
+    #[test]
+    fn on_the_app_reach_the_body_says_the_reach_its_holds_take() {
+        let standing = Standing::new(
+            [2_050, 2_047],
+            [1_900, 2_044, 2_015, 2_650, 2_600],
+            100,
+            4,
+            60,
+            [950, 950],
+        )
+        .unwrap();
+        let reach = crate::moves::Reach {
+            low: [400, 15, 150, 918, 870],
+            high: [1_000, 15, 150, 378, 378],
+        };
+        let said = body_limits(
+            &Limits::FOLDED,
+            Some(&standing),
+            [2_000, 2_044, 2_015],
+            Some(reach),
+        );
+        said.check().unwrap();
+        assert!(said.app_reach);
+        assert_eq!(
+            (said.joints[1].min, said.joints[1].max),
+            (2_650 - 918, 2_650 + 378)
+        );
+        assert_eq!(
+            (said.joints[2].min, said.joints[2].max),
+            (2_600 - 870, 2_600 + 378)
+        );
+        assert!(
+            said.joints[4].min <= 1_500 && said.joints[4].max >= 2_900,
+            "{:?}",
+            said.joints[4]
+        );
+        let json = serde_json::to_value(&said).unwrap();
+        assert_eq!(json["app_reach"], true);
+        let before = body_limits(
+            &Limits::FOLDED,
+            Some(&standing),
+            [2_000, 2_044, 2_015],
+            None,
+        );
+        assert!(!before.app_reach);
+        assert!(
+            serde_json::to_value(&before)
+                .unwrap()
+                .get("app_reach")
+                .is_none()
+        );
     }
 
     use super::*;
@@ -1233,6 +1317,7 @@ mod tests {
             seat_rests: false,
             rest_waits: None,
             home: None,
+            app_reach: None,
             waiting: None,
             stand_ask: None,
         }

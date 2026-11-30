@@ -2945,7 +2945,14 @@ stand as a gesture's offsets are (`Asked::pose`, `POSE_REACH`), eased at the
 gesture's step (21 counts of the arm a step), so every guard of a gesture
 holds:
 - each arm goal is cut into its window between the fold and the stand
-  before it is made, and `Bus::goal_refused` still checks it;
+  before it is made, and `Bus::goal_refused` still checks it; with the app's
+  reach (`LAMP_BODY_APP_REACH=on` under the reach map, `body::app_reach_mapped`)
+  the window is instead the app's reach around the stand, the one a computer's
+  move takes, and the lamp's reach map holds the goal at its edge. A holder's
+  look's pitch at full height takes that reach's pitch the same way, never under
+  the floor, and a look the map holds at its edge is answered `there` and
+  `clamped` from where the map kept the head (what the map cut comes off the look
+  as applied), never `cut_short` as if a hand held it;
 - the roll stays inside the body's own roll reach (`--reach`, the stand's
   roll, as far as the lamp has stood), cut there as a glance is, whatever
   `POSE_REACH` allows: the product's 1 count keeps it level, and the answer
