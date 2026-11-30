@@ -13,7 +13,9 @@ J, S, F = sys.argv[1:4]
 GW, OC = "lamp-hermes-gateway.service", "lamp-openclaw-gateway.service"
 ONESHOT, KEEPER = "lamp-update-harness.service", "lamp-update.service"
 S_STOP = f"{GW} stopped for the swap: /var/lib/lampos-hermes is replaced by Hermes "
-S_ASIDE = "another Hermes in /var/lib/lampos-hermes"  # "(checkout at X): moved aside to ..." or "...: this one removed"
+S_VERIFY = "Hermes 0.22.2 staged in /var/lib/lampos-hermes.new and verified: "
+S_SWAP = "/var/lib/lampos-hermes swapped for the Hermes staged in /var/lib/lampos-hermes.new"
+GAP_MOST_S = 30
 S_INSTALLED = " installed for lampos at /var/lib/lampos-hermes/.local/bin/hermes; "
 S_FAILED = "Hermes is not installed: "
 S_STARTED = f"{GW} started after the swap: it ran before it"
@@ -79,57 +81,64 @@ for line in open(F):
 samples = [l.split() for l in open(S) if l.strip()]
 
 fails, notes = [], []
+verify = first(said(S_VERIFY, ONESHOT))
 stop = first(said(S_STOP, ONESHOT))
-aside = first(said(S_ASIDE, ONESHOT))
-if not stop and not aside:
+swap = first(said(S_SWAP, ONESHOT))
+if not stop and not swap:
     out = said(S_FAILED, ONESHOT)
     print("NOTE no swap ran: " + (out[0]["msg"] if out else "no cutover line in the window"))
     print("VERDICT VOID: the swap never ran, so the cutover was not exercised")
     sys.exit(0)
 end = first(said(S_INSTALLED, ONESHOT, stop["ts"] if stop else 0) + said(S_FAILED, ONESHOT, stop["ts"] if stop else 0))
-end_ts = end["ts"] if end else 1 << 62
-began = first(said("Hermes may be installed now", KEEPER)) or stop
+began = first(said("Hermes may be installed now", KEEPER)) or verify or stop
 gw = [(life(e, GW), e) for e in ev if life(e, GW)]
 gw_stopped = [e for k, e in gw if k == "stopped" and stop and e["ts"] <= stop["ts"]]
 cut_stop = gw_stopped[-1] if gw_stopped else None
 after_stop = [(k, e) for k, e in gw if cut_stop and e["ts"] > cut_stop["ts"]]
-starts_after = [e for k, e in after_stop if k in ("starting", "started")]
 started_after = [e for k, e in after_stop if k == "started"]
 start_line = first(said(S_STARTED, ONESHOT))
 
 print(f"LINE begin   {hms(began)} {began['msg'][:110] if began else '(no round line)'}")
+print(f"LINE verify  {hms(verify)} {verify['msg'][:110] if verify else '(no staged-and-verified line)'}")
 print(f"LINE stopped {hms(cut_stop)} systemd stopped {GW}")
 print(f"LINE swap-1  {hms(stop)} {stop['msg'][:110] if stop else '(no stopped-for-the-swap line)'}")
-print(f"LINE swap-2  {hms(aside)} {aside['msg'][:110] if aside else '(no moved-aside line)'}")
-print(f"LINE end     {hms(end)} {end['msg'][:110] if end else '(no installed/failed line)'}")
+print(f"LINE swap-2  {hms(swap)} {swap['msg'][:110] if swap else '(no swapped line)'}")
 print(f"LINE started {hms(first(started_after))} systemd started {GW}")
 print(f"LINE swap-3  {hms(start_line)} {start_line['msg'][:110] if start_line else '(no started-after-the-swap line)'}")
+print(f"LINE end     {hms(end)} {end['msg'][:110] if end else '(no installed/failed line)'}")
 
-# (1) stopped for the swap, started after it. The code (cutover.rs Cut::stop) says its line once `systemctl stop`
-# returned, so systemd's Stopped comes first, the line within seconds, then the swap; the next start comes only once
-# the install has ended (Cut::finish, after steps()), its line after `systemctl start` returned.
+# (1) staged and verified while the gateway served, then stopped, swapped and started. The code (steps, then
+# cutover.rs Cut::stop, swap_in, Cut::resume) says the verify line, then stops: systemd's Stopped comes after the
+# verify line and before the stop line (said once `systemctl stop` returned), then the swap line, then the start.
 why = []
+if not verify:
+    why.append("no 'staged ... and verified' line")
 if not stop:
     why.append("no 'stopped for the swap' line")
 if not cut_stop:
     why.append("no systemd stop of the gateway before that line")
-elif stop and (stop["ts"] - cut_stop["ts"]) > 30_000_000:
-    why.append(f"the stop is {(stop['ts'] - cut_stop['ts']) / 1e6:.1f}s before its line (over 30 s: not the cutover's)")
+else:
+    if verify and cut_stop["ts"] < verify["ts"]:
+        why.append("the gateway stopped before the staging verify line")
+    if stop and (stop["ts"] - cut_stop["ts"]) > 30_000_000:
+        why.append(f"the stop is {(stop['ts'] - cut_stop['ts']) / 1e6:.1f}s before its line (over 30 s: not the cutover's)")
 if began and cut_stop and cut_stop["ts"] < began["ts"]:
     why.append("the gateway stopped before the install began")
-if stop and aside and aside["ts"] < stop["ts"]:
+if not swap:
+    why.append("no 'swapped for the Hermes staged' line")
+elif stop and swap["ts"] < stop["ts"]:
     why.append("the swap came before the stop line")
 early = [k for k, e in gw if k in ("stopping", "stopped") and cut_stop and began and began["ts"] <= e["ts"] < cut_stop["ts"] - 30_000_000]
 if early:
     why.append("another stop of the gateway before the cutover's")
 if not started_after:
     why.append("no systemd start of the gateway after the stop")
-elif started_after[0]["ts"] < end_ts:
-    why.append("the gateway started again before the install ended")
+elif swap and started_after[0]["ts"] < swap["ts"]:
+    why.append("the gateway started again before the swap")
 if not start_line:
     left = first(said(S_LEFT, ONESHOT) + said(S_NOT_STARTED, ONESHOT))
     why.append("no 'started after the swap' line" + (f" ({left['msg'][:90]})" if left else ""))
-(fails if why else notes).append("(1) " + ("; ".join(why) if why else "stopped for the swap, started after it"))
+(fails if why else notes).append("(1) " + ("; ".join(why) if why else "staged and verified first, then stopped, swapped and started"))
 
 # (2) active at the end, /health answers.
 g, h = (final.get("gw") or ["?"])[0], (final.get("health") or ["?"])[0]
@@ -153,23 +162,29 @@ else:
     fails.append(f"(4) /var/lib/lampos-hermes.old is {old} at the end ({o_said}); the code removes it once the new Hermes "
                  "runs and puts it back after a failure that stopped the gateway")
 
-# (5) the keeper started nothing mid-install: no keeper start line, and no systemd start of the gateway, between
-# the cutover's stop and the install's end.
+# (5) the keeper started nothing in the gap: no keeper start line, and no systemd start of the gateway but the
+# cutover's own, between the cutover's stop and its started-after-the-swap line.
 lo = cut_stop["ts"] if cut_stop else (stop["ts"] if stop else 0)
-keeper = [e for e in ev if e["src"] == KEEPER and any(t in e["msg"] for t in S_KEEPER) and lo <= e["ts"] < end_ts]
-mid = [e for e in starts_after if e["ts"] < end_ts]
-ok5 = not keeper and not mid
-(notes if ok5 else fails).append(f"(5) mid-install: {len(keeper)} keeper start line(s), {len(mid)} gateway start(s)"
-                                 + ("" if ok5 else f", first at {hms(first(keeper + mid))}"))
+hi = start_line["ts"] if start_line else 1 << 62
+keeper = [e for e in ev if e["src"] == KEEPER and any(t in e["msg"] for t in S_KEEPER) and lo <= e["ts"] < hi]
+starting = [e for k, e in after_stop if k == "starting" and e["ts"] < hi]
+ok5 = not keeper and len(starting) <= 1
+(notes if ok5 else fails).append(f"(5) in the gap: {len(keeper)} keeper start line(s), {len(starting)} gateway start(s)"
+                                 + ("" if ok5 else f", first at {hms(first(keeper + starting))}"))
 
+# (6) the gap, systemd's Stopped to its next Started: at most GAP_MOST_S.
 if cut_stop and started_after:
-    print(f"GAP stop->start {(started_after[0]['ts'] - cut_stop['ts']) / 1e6:.1f}s ({hms(cut_stop)} -> {hms(started_after[0])})")
+    gap = (started_after[0]["ts"] - cut_stop["ts"]) / 1e6
+    print(f"GAP stop->start {gap:.1f}s ({hms(cut_stop)} -> {hms(started_after[0])})")
+    (notes if gap <= GAP_MOST_S else fails).append(
+        f"(6) gap {gap:.1f}s, " + ("within" if gap <= GAP_MOST_S else "over") + f" {GAP_MOST_S} s")
 else:
     print("GAP stop->start unknown")
+    fails.append("(6) gap unknown: no systemd stop and start of the gateway")
 rec = final.get("rec") or ["?"]
 print(f"INSTALL {rec[0]}" + (f" ({rec[1]})" if len(rec) > 1 and rec[1] != "-" else "") + f", HEAD {(final.get('head') or ['?'])[0]}")
 for n in notes:
     print("OK   " + n)
 for n in fails:
     print("FAIL " + n)
-print("VERDICT " + ("PASS: (1)-(5) hold" if not fails else "FAIL: " + ", ".join(n.split(")")[0] + ")" for n in fails)))
+print("VERDICT " + ("PASS: (1)-(6) hold" if not fails else "FAIL: " + ", ".join(n.split(")")[0] + ")" for n in fails)))

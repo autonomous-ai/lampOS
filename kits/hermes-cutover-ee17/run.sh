@@ -1,16 +1,18 @@
 #!/bin/bash
 # Mac (bash 3.2). The Hermes gateway cutover kit for lamp-ee17 (lampOS/crates/update/src/hermes_install/cutover.rs,
 # branch twelve/hermes-cutover on #9045): a Hermes pin bump, as the lamp sees one, while Hermes is the lamp's agent and
-# its gateway runs; then whether lamp-update-harness stopped the gateway for the swap, started it after, kept OpenClaw's
-# gateway down and kept the keeper from starting it mid-install. README.md beside this file has the whole story.
+# its gateway runs; then whether lamp-update-harness staged and verified the new Hermes while the gateway served,
+# stopped it only for the swap, started it within 30 s, kept OpenClaw's gateway down and kept the keeper from starting
+# it in the gap. README.md beside this file has the whole story.
 #
-#   KIT_ENV=<env file> KIT_LL=<lamp-lock> ./run.sh [step ...]     KIT_DRY=1 DRY_SCENARIO=pass|keeper|openclaw: the mock
+#   KIT_ENV=<env file> KIT_LL=<lamp-lock> ./run.sh [step ...]     KIT_DRY=1 DRY_SCENARIO=pass|keeper|openclaw|slow: the mock
 # Steps (default all, in order): lock precheck save bump watch check putback release.
 #
 # The trigger (bump): the checkout's .git/HEAD, as lampos, set to another commit (its parent, else a fixed made-up one),
 # so hermes_install::head() differs from the pin: present() is false, the next serve round asks Hermes's install
 # (hermes-ask.json) and starts lamp-update-harness.service, and steps() finds aside_needed() true (head != COMMIT), so
-# the cutover stops the gateway, moves /var/lib/lampos-hermes aside and installs the pinned Hermes anew. TRIGGER=round
+# the pinned Hermes is installed anew into /var/lib/lampos-hermes.new and verified there, then the cutover stops the
+# gateway, swaps the folders and starts it. TRIGGER=round
 # (default) waits for serve's own next round (every 900 s); TRIGGER=restart restarts lamp-update.service once, whose
 # serve runs a round at its start. The one file changed is HEAD; putback writes the saved bytes back when it is still
 # the kit's (a failed install put the old Hermes back), and finds the pin there after a good install (a new checkout).
@@ -100,12 +102,13 @@ echo "PRE oc $(st lamp-openclaw-gateway.service)"
 echo "PRE oneshot $(st lamp-update-harness.service)"
 pid=$(systemctl show -p MainPID --value -- lamp-update.service 2>/dev/null)
 for b in "$R/opt/lampOS/update/current/lamp-update" "$R/proc/${pid:-0}/exe"; do
-  n=$(grep -c -a -F ' stopped for the swap: ' "$b" 2>/dev/null); echo "PRE bin ${n:-0} $b"; done
+  n=$(grep -c -a -F ' and verified: ' "$b" 2>/dev/null); echo "PRE bin ${n:-0} $b"; done
 echo "PRE head $(cat "$CK/.git/HEAD" 2>/dev/null | head -1)"
 echo "PRE rec $(rec "$RD/hermes-install.json")"
 echo "PRE ocrec $(rec "$RD/openclaw-install.json")"
 echo "PRE ask $([ -e "$RD/hermes-ask.json" ] && echo yes || echo no)"
 echo "PRE old $([ -e "$R/var/lib/lampos-hermes.old" ] && echo yes || echo no)"
+echo "PRE new $([ -e "$R/var/lib/lampos-hermes.new" ] && echo yes || echo no)"
 echo "PRE harness $([ -e "$R/usr/local/bin/harness" ] && echo yes || echo no)"
 echo "PRE free_kb $(df -Pk "$R/var/lib" | awk 'NR==2{print $4}')"
 echo "PRE avail_kb $(awk '/^MemAvailable:/{print $2}' "$R/proc/meminfo")"
@@ -167,13 +170,14 @@ $PRE_BODY" > "$f" 2>&1; sed 's/^/  /' "$f"
   v=$(val "PRE gw" "$f"); [ "$v" = active ] || why="$why lamp-hermes-gateway is '$v', not active;"
   v=$(val "PRE oc" "$f"); case "$v" in inactive|failed) ;; *) why="$why lamp-openclaw-gateway is '$v', not inactive;";; esac
   v=$(val "PRE oneshot" "$f"); case "$v" in inactive|failed) ;; *) why="$why lamp-update-harness is '$v' (a one-shot under way);";; esac
-  grep '^PRE bin ' "$f" | awk '$3 < 1 {exit 1}' || why="$why a lamp-update without the cutover's text (\"stopped for the swap\");"
+  grep '^PRE bin ' "$f" | awk '$3 < 1 {exit 1}' || why="$why a lamp-update without the staged cutover's text (\"and verified\");"
   [ "$(grep -c '^PRE bin ' "$f")" = 2 ] || why="$why the binaries unread;"
   set -- $(val "PRE rec" "$f"); [ "${1:-}" = installed ] || why="$why hermes-install.json says '${1:-none}', not installed;"
   [ -n "${3:-}" ] && [ "${3:-}" = "$(val "PRE head" "$f")" ] || why="$why HEAD '$(val "PRE head" "$f")' is not the recorded pin '${3:-}';"
   set -- $(val "PRE ocrec" "$f"); [ "${1:-}" != installing ] || why="$why OpenClaw's install is under way;"
   [ "$(val "PRE ask" "$f")" = no ] || why="$why a hermes-ask.json is there already;"
-  [ "$(val "PRE old" "$f")" = no ] || why="$why /var/lib/lampos-hermes.old is there already (a failure would not put the old Hermes back);"
+  [ "$(val "PRE old" "$f")" = no ] || why="$why /var/lib/lampos-hermes.old is there already;"
+  [ "$(val "PRE new" "$f")" = no ] || why="$why /var/lib/lampos-hermes.new is there already;"
   [ "$(val "PRE harness" "$f")" = yes ] || why="$why no Harness (the round would not start the one-shot);"
   v=$(val "PRE free_kb" "$f"); [ "${v:-0}" -ge 4194304 ] 2>/dev/null || why="$why ${v:-?} KiB free in /var/lib, under the 4 GiB the install needs;"
   v=$(val "PRE avail_kb" "$f"); [ "${v:-0}" -ge 1048576 ] 2>/dev/null || why="$why ${v:-?} KiB MemAvailable, under the 1 GiB it needs;"
