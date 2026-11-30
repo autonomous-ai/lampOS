@@ -9889,6 +9889,7 @@ fn a_lamp_placed_in_china_lists_chinas_name_and_time_servers_after_the_routers()
         lines,
         [
             "[Time]",
+            "FallbackNTP=",
             "FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org",
         ]
     );
@@ -10141,15 +10142,18 @@ fn the_first_time_syncs_bytes_are_pinned() {
 }
 
 /// #8874: a lamp placed in China keeps the region's servers: the first
-/// sync's drop-in sorts before the region's in the same folder, and
-/// timesyncd takes the last `FallbackNTP` it reads.
+/// sync's drop-in sorts before the region's in the same folder, timesyncd
+/// adds each non-empty `FallbackNTP=` to the list before it, and the
+/// region's `[Time]` starts with an empty one, a reset.
 #[test]
 fn the_regions_time_servers_win_over_the_first_syncs() {
     let first = Path::new(install::FAST_TIME_PATH);
     let region = Path::new(install::TIMESYNCD_PATH);
     assert_eq!(first.parent(), region.parent());
     assert!(first.file_name() < region.file_name());
-    assert!(install::TIMESYNCD.contains("FallbackNTP="));
+    let time = install::TIMESYNCD.split_once("[Time]\n").unwrap().1;
+    assert!(time.starts_with("FallbackNTP=\n"), "{time:?}");
+    assert!(!install::FAST_TIME.contains("FallbackNTP=\n"));
 }
 
 /// #8874: an exit hook that is not lamp-update's is never replaced, and it
