@@ -859,7 +859,12 @@ other.
 free, nobody's utterance pending, the microphone's capture fresh and a
 second since the last speech, the playback mask free, a ready session and
 the keeper's pause off; and a quiet since the last turn of 15 s (as the
-news), or 1 s from priority 8 up (as a reminder). It is a written turn like
+news), or 1 s from priority 8 up (as a reminder). With
+`LAMP_SKILL_SAY_WAITS=on` (#8773, off unless set), a say under 8 that nobody
+asked for also waits a minute after the end of the last line of a
+conversation with the lamp (`say::HOLD_AFTER_LINE_US`; a person's line the
+lamp answered, or any line begun in the 20 s reply window after its answer),
+told nothing meanwhile ([skills.md](skills.md), "A say's priority"). It is a written turn like
 the others (`skill_says` in the record, with the skill, the priority, `told_who`
 and `familiar` (above); never the words), the lamp's own turn to the attention rule and the
 Policy's hold. The Policy is not asked here: whoever asks the voice to
