@@ -82,6 +82,10 @@ pub struct Options {
     /// (`--gate-by-rule`, the core loop #9152): the hard rules, the goals and
     /// the nudge budget, then [`fallback`]. Off unless set.
     pub by_rule: bool,
+    /// `LAMP_REMINDER_WAITS_FOR_POLICY=on`: a reminder the person set is held
+    /// only while a line was heard within [`REMINDER_QUIET`] or the lamp
+    /// speaks, not for the 15 s of quiet the lamp's own initiative waits for.
+    pub reminder_at_a_pause: bool,
 }
 
 impl Options {
@@ -91,9 +95,23 @@ impl Options {
             local,
             act_addon: false,
             by_rule: false,
+            reminder_at_a_pause: false,
         }
     }
 }
+
+/// Where the policy reads [`Options::reminder_at_a_pause`]: `on` exactly, off
+/// unless set. The same switch has lamp-skills ask the Policy again about a
+/// reminder it holds, and lamp-voice wait for its say (`docs/switches.md`).
+pub const REMINDER_AT_A_PAUSE_ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
+
+/// With [`Options::reminder_at_a_pause`], how long after the last line heard
+/// a reminder the person set may be said: a natural pause, no line heard for
+/// about 3 s and the lamp not speaking (the first builder, 1 Dec 2026). The
+/// 15 s of quiet (`hello::QUIET_FOR`) is the bar for what the lamp starts
+/// itself; a reminder is the person's own ask, so a one-person desk hears it
+/// at the first real pause, not after 15 s of silence.
+pub const REMINDER_QUIET: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Judgement {
@@ -314,6 +332,10 @@ pub struct Moment {
     /// When each nudge (`unprompted`, a skill's or an add-on's) was let say
     /// in the last day, in Unix milliseconds: the budget counts them.
     granted: VecDeque<u64>,
+    /// With [`Options::reminder_at_a_pause`]: whether a line was heard
+    /// within [`REMINDER_QUIET`] or the lamp is speaking, as the hello
+    /// question says before each turn ([`Self::reminder_talking`]).
+    reminder_talking: bool,
     totals: Totals,
 }
 
@@ -351,6 +373,7 @@ impl Moment {
             rules: Kept::default(),
             goals: Goals::default(),
             granted: VecDeque::new(),
+            reminder_talking: false,
             totals: Totals::default(),
         })
     }
@@ -412,6 +435,13 @@ impl Moment {
             || within(DAY_MS) >= usize::from(self.goals.nudges_per_day)
     }
 
+    /// Whether a line was heard within [`REMINDER_QUIET`] or the lamp is
+    /// speaking now: what holds a reminder with
+    /// [`Options::reminder_at_a_pause`].
+    pub fn reminder_talking(&mut self, talking: bool) {
+        self.reminder_talking = talking;
+    }
+
     /// The hard rules, by how things are now: someone talking to the lamp,
     /// then a rule kept for what the ask would do. A reminder the person set
     /// is held by the first only: no kept rule about speaking first is
@@ -422,7 +452,14 @@ impl Moment {
         } else {
             Kind::Unprompted
         };
-        if room_now.talking {
+        // A reminder the person set waits for a natural pause, with the
+        // switch; anything the lamp starts itself for the 15 s of quiet.
+        let talking = if act == REMINDER && self.options.reminder_at_a_pause {
+            self.reminder_talking
+        } else {
+            room_now.talking
+        };
+        if talking {
             Some(Hold::Talking)
         } else if act == REMINDER {
             None
@@ -1857,5 +1894,55 @@ mod tests {
             (moment.granted.len(), held),
             (MOST_GRANTS, 300 - MOST_GRANTS)
         );
+    }
+
+    /// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a
+    /// reminder the person set is held only while a line was heard within
+    /// `REMINDER_QUIET` or the lamp speaks. In steady talk, at a pause of
+    /// 3 s or more, it is said while a nudge is still held by the 15 s; a
+    /// line a moment ago holds it too. Without the switch it waits for the
+    /// 15 s, as before. No model is asked for any of them.
+    #[test]
+    fn with_the_switch_a_reminder_is_said_at_a_three_second_pause_and_a_nudge_is_not() {
+        let steady = Now {
+            room: Room::Quiet,
+            someone_here: Some(true),
+            quiet_s: 3,
+            talking: true,
+            spoke_up_last_hour: 0,
+        };
+        let decide = |at_a_pause: bool, reminder_talking: bool, act: &str| {
+            let options = Options {
+                reminder_at_a_pause: at_a_pause,
+                ..Options::new(Duration::from_secs(3), None)
+            };
+            let mut moment = Moment::start(Gone, options).unwrap();
+            moment.reminder_talking(reminder_talking);
+            let now = Instant::now();
+            moment.asked(
+                &SkillAsk {
+                    ask: 7,
+                    skill: "reminders".into(),
+                    act: act.into(),
+                    person: None,
+                    away_min: None,
+                    there_s: None,
+                },
+                now,
+            );
+            moment
+                .turn(now, 0, steady)
+                .map(|decided| (decided.decision.choice, decided.line.guard))
+        };
+        let wait = Some(("wait".to_owned(), Some(Hold::Talking)));
+        assert_eq!(
+            decide(true, false, REMINDER),
+            Some(("say_now".to_owned(), None)),
+            "a reminder at a 3 s pause"
+        );
+        assert_eq!(decide(true, false, "unprompted"), wait, "a nudge there");
+        assert_eq!(decide(true, false, "news"), wait, "news there");
+        assert_eq!(decide(true, true, REMINDER), wait, "a line a moment ago");
+        assert_eq!(decide(false, false, REMINDER), wait, "without the switch");
     }
 }
