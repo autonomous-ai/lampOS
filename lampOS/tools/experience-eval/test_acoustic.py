@@ -8,6 +8,7 @@ from scipy import signal
 from acoustic import measure
 from acoustic_capture import RATE, annotate, capture_slice, search_window
 from acoustic_report import latency, report
+from qualify_acoustic import failed_targets, room_ir, summary
 
 
 def buffer(pcm, origin=1000.0, block=512):
@@ -38,7 +39,78 @@ def fixture():
     return buffer(mic), ask
 
 
+def delayed_lamp_fixture():
+    """Source-only analogue of review call 314. All positions are 16 kHz samples."""
+    rng = np.random.default_rng(23)
+    t = np.arange(40160) / RATE
+    reference = np.zeros(42560)
+    reference[1200:41360] = rng.uniform(-0.20, 0.20, len(t)) * (
+        0.65 + 0.2 * np.sin(19 * t)
+    )
+    mic = rng.normal(0, 0.0007, 150420)
+    mic[10212:50372] += reference[1200:41360]
+
+    # A voiced harmonic series changes pitch and timbre during a syllable.
+    t = np.arange(5333) / RATE
+    pitch = rng.uniform(90, 190) + 4 * np.sin(18 * t) + 5 * t
+    phase = 2 * np.pi * np.cumsum(pitch) / RATE
+    prior = np.zeros(len(t))
+    for harmonic in range(1, 10):
+        carrier = np.sin(harmonic * phase + rng.uniform(0, 2 * np.pi))
+        envelope = 0.48 + 0.4 * np.sin(t * rng.uniform(8, 24) + harmonic)
+        prior += carrier * envelope / harmonic**0.95
+    prior *= 0.16
+    echo = 0.35 * signal.fftconvolve(prior, room_ir(rng, True))
+    mic[85076 : 85076 + len(echo)] += echo
+    without_prior = mic.copy()
+    mic[3213:8546] += prior
+    return reference, mic, without_prior
+
+
 class CaptureTests(unittest.TestCase):
+    def test_delayed_lamp_speech_is_not_a_new_answer(self):
+        # 2d6d8bf58 returned ask_end=50452 and answer_start=85040 (2161.75 ms).
+        reference, echo_only, new_sound = delayed_lamp_fixture()
+
+        def detect(track):
+            pcm = np.rint(track * 32768).clip(-32768, 32767).astype(np.int16)
+            return measure(pcm, RATE, reference, RATE, (79635, 107580), attributed=True)
+
+        rejected = detect(echo_only)
+        self.assertEqual(rejected.reason, "repeated_room_audio")
+        self.assertIsNone(rejected.latency_ms)
+        self.assertEqual(detect(new_sound).reason, "measured")
+
+    def test_qualification_gates_use_all_attempts(self):
+        rows = [
+            {
+                "condition": condition,
+                "reason": "measured",
+                "ask_end_error_ms": 0,
+                "answer_onset_error_ms": 0,
+                "latency_error_ms": 0,
+            }
+            for condition in ("quiet", "echo", "overlap")
+            for _ in range(4)
+        ]
+        rows += [
+            {"condition": condition, "reason": "answer_not_heard"}
+            for condition in ("ask_echo_only", "lamp_echo_only", "lamp_reflection_only")
+        ]
+        rows.append({"condition": "overlap", "reason": "uncertain_overlap"})
+        self.assertEqual(failed_targets(summary(rows)), [])
+        rows.append({"condition": "lamp_echo_only", "reason": "measured"})
+        rows.append({"condition": "overlap", "reason": "uncertain_overlap"})
+        rows[0]["answer_onset_error_ms"] = 200
+        self.assertCountEqual(
+            failed_targets(summary(rows)),
+            [
+                "quiet: answer_onset p90 outside 100 ms",
+                "overlap: coverage below 80%",
+                "lamp_echo_only: false answer",
+            ],
+        )
+
     def test_slice_respects_clock(self):
         src = np.arange(2000, dtype="<i2")
         origin, samples = capture_slice(buffer(src), 1000.01, 1000.10)

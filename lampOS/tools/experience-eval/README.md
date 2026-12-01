@@ -69,3 +69,22 @@ Seven overlaps lacked enough independent answer energy and one started at the se
 | Lamp's own short reflection, 110–190 ms after the direct phrase | 0 / 64 |
 
 An earlier challenge run produced four false answers on 128 echo-only clips. That run informed the overlap and repeat checks and is excluded from the figures above. The fresh held-out run met the host fixture targets. The sample clock and source attribution still need validation with the actual room, playback voice and host runner. The scorecard proxy is 2.96 s p50 / 3.59 s p90 on 32 turns until there are usable field measurements.
+
+## Delayed-copy regression and requalification
+
+On a separate x86_64 Mac, one fresh render at seed 390181 made the original detector report a 2161.75 ms answer for a delayed copy of prior lamp speech. Its five probes selected different pitch-cycle peaks. The revised detector also checks whether two disjoint 80 ms probes support the same earlier onset anywhere above the correlation threshold, including secondary peaks. The source-only regression recreates the original false sample indices (50452 and 85040 at 16 kHz) with a generated vowel and filtered echo. Removing the earlier vowel provides a positive control. The Reviewer's frozen input has SHA-256 `0d5fe010385e7b493c21f03771ae0590dbb984c22f8968924954b06c4b858984` and stays on the review host.
+
+Fresh ARM64 qualification used six new prompt pairs, independent file-only TTS renders and seed 1559831. Errors below are absolute milliseconds on accepted measurements. The last column includes every attempted positive fixture in the denominator.
+
+| Fixture | Measured | Ask end p50 / p90 | Answer onset p50 / p90 | Interval p50 / p90 | Measured within 100 ms interval error |
+|---|---:|---:|---:|---:|---:|
+| Quiet | 61/64 | 3.0 / 8.2 | 12.4 / 48.5 | 13.9 / 56.4 | 61/64 |
+| Reverberant | 59/64 | 3.0 / 8.0 | 5.5 / 9.2 | 6.9 / 15.7 | 59/64 |
+| Overlapping | 58/64 | 3.0 / 8.3 | 8.4 / 28.0 | 8.7 / 36.4 | 58/64 |
+
+Each of the three echo-only conditions had 0 false answers out of 64. Earlier held-out renders had larger individual errors, including 460 ms on a quiet fixture and 293 ms on the Reviewer's overlap fixtures. Report coverage and tail errors when interpreting these host measurements. The qualification command writes its results and exits unsuccessfully if any condition misses the stated targets.
+
+```sh
+OPENBLAS_NUM_THREADS=1 python3 -B qualify_acoustic.py --split requalification \
+  --seed 1559831 --per-condition 64 --out /tmp/kr3-requalification.json
+```
