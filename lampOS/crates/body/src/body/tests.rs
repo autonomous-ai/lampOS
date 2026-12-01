@@ -1397,6 +1397,85 @@ fn a_long_thinkings_joints_are_kept_awake_through_its_wander() {
     );
 }
 
+/// The first builder's answer on #8678 (1 Dec): never still past
+/// `WANDER_STILL_MOST_S`, at every energy level. On lamp-06c1 (1 Dec, energy
+/// level 1, the product's `--reach 150,15,1,250`) a make's 28.8 s wander
+/// moved the head's pitch 0.18 degrees, its roll none and the base 7.82,
+/// and the lamp was still for 8.6 s once: the head's roll has a count of
+/// reach there and its pitch sat at its bound, so a step either of them led
+/// was a hold. Here the same roll and a home low in the head's pitch window
+/// (the lift, and the wander's pitch with it, cut at the window's floor)
+/// leave only the base to wander, and a minute of thinking still never
+/// leaves the joints still longer than that.
+#[test]
+fn a_long_thinking_whose_base_alone_can_wander_is_never_still_for_long() {
+    let limits = Limits::folded_with(Tuning {
+        reach: [150, 15, 1, 250],
+        speed: 300,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .unwrap();
+    let (mut lamp, mut clock) = folded(Duration::from_secs(72));
+    lamp.servos[PITCH].position = 1_790.0;
+    lamp.servos[PITCH].goal = 1_790;
+    for servo in [PITCH, ROLL, YAW] {
+        lamp.servos[servo].speed = 1_000;
+        lamp.servos[servo].acceleration = 60;
+    }
+    let time = clock.time.clone();
+    let news = move || {
+        let at = time.get().as_millis() as u64;
+        Some(match at {
+            0..1_000 => (Mood::Resting, 0),
+            1_000..3_000 => (Mood::Listening, 120),
+            3_000..68_000 => (Mood::Thinking, 0),
+            _ => (Mood::Listening, 120),
+        })
+    };
+    let mut seen = Vec::new();
+    let report = run(&mut lamp, &mut clock, limits, None, news, |glimpse| {
+        seen.push(*glimpse)
+    });
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    // Past the deep pose (3 s + 4.8 s) to the end of the thinking.
+    let thinking: Vec<&Glimpse> = seen
+        .iter()
+        .filter(|glimpse| glimpse.mood == Mood::Thinking && glimpse.step * 20 >= 8_000)
+        .collect();
+    assert!(thinking.len() > 2_500, "{}", thinking.len());
+    // The bounds hold the head's pitch and roll: only the base wanders, at
+    // least 4 degrees.
+    let span = |index: usize| {
+        let low = thinking.iter().map(|g| g.positions[index]).min().unwrap();
+        let high = thinking.iter().map(|g| g.positions[index]).max().unwrap();
+        high - low
+    };
+    assert!(
+        span(0) < 6 && span(1) < 6,
+        "pitch {} roll {}",
+        span(0),
+        span(1)
+    );
+    assert!(span(2) >= 46, "yaw {}", span(2));
+    // Still: every joint within half a degree (6 counts) of where it was.
+    let mut anchor = thinking[0].positions;
+    let mut from = thinking[0].step;
+    let mut longest = 0;
+    for glimpse in &thinking {
+        if (0..3).any(|index| glimpse.positions[index].abs_diff(anchor[index]) >= 6) {
+            anchor = glimpse.positions;
+            from = glimpse.step;
+        }
+        longest = longest.max(glimpse.step - from);
+    }
+    assert!(
+        (longest * 20) as f32 <= crate::gesture::WANDER_STILL_MOST_S * 1_000.0,
+        "still for {} ms",
+        longest * 20
+    );
+}
+
 #[test]
 fn every_step_can_be_watched_with_the_mood_it_acted_on() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(8));
