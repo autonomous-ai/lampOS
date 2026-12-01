@@ -1,3 +1,40 @@
+## 2026-12-02 — setup and receipt parent ready; owner child refreshed
+
+- Setup #9013 at `2a0610bb6c` has both exact-head privacy reads and green
+  ARM64 46723645856: 23,153 passed / 129 skipped. Linux Clippy
+  46723645836 and all PR gates pass. Reply-worker owner presence is
+  source/revision fenced and mailbox waits are bounded at 500 ms.
+  Standalone build, strict Voice Clippy and 796 affected Voice tests pass.
+  First approved default-off landing; Sixth's no-row-needed restatement is
+  c7324592956. NEXT TRAIN c7323813867; First/bot owns the merge.
+- Receipt parent #9168 at `6141bf7e74` is refreshed onto `3cc3c55203`.
+  The added Tasks compatibility repair admits two fixed operation codes
+  after unchanged public refusals. Thirteen host gates pass, including
+  strict workspace Clippy and standalone build. ARM64 46734320482:
+  22,738 passed / 130 skipped, one slow Memory and one leaky-marked Tasks
+  test retained; Linux Clippy 46734320261 passes. Sixth and Reviewer-three
+  READ-OK; ready and NEXT TRAIN c7325508518, Queue c7325570312.
+  Reviewer independently restated no row needed at c7325539095.
+- Child #9218 at `7e3615c325` is restacked on that parent. Upstream
+  volume cleanup, sleep-cut ordering and export fixtures are retained.
+  A five-line production guard invalidates stale Voice observations before
+  last-words cuts; seven semantic regressions fail before/pass after,
+  with EN/VI documentation. All 16 host gates pass: strict workspace
+  Clippy/build, Msgs/IPC 411, Actions 179, Controls 552, focused Voice 251,
+  Tasks 11, export 17, census 2 and both explicit IPC timing probes.
+  Eleven ordinary ignores remain in these totals; selected Voice timing
+  probes were separately run. Twelve nested Controls subprocess checks
+  are not added again. Fresh reads c7325478745 and ARM64 46743087483 /
+  Linux Clippy 46743098049 remain pending; child stays draft, parent first.
+- Source/CI manifests and complete commands, failures, fixture limits and
+  first/repeated host timing boundaries are in the PR bodies and retained
+  immutable archives under the local lamp-research directory. Child source
+  manifest: `a0849cddcab7c4ffa0c972a2653e29dc7337265937718e7063fde447b9663a9a`.
+  Host bookkeeping p99 meets 100 us; no acoustic, device CPU or end-to-end
+  claim. No lamp access, recording, install, activation or direct merge.
+  Both feature switches stay off; holder trial/content/CPU audits and
+  product approval remain separate activation work. Root checkout unchanged.
+
 ## 2026-11-10 — music retraction delta fully green in CI
 
 - #5975 f725248cd ARM 42775079932 SUCCESS: 15,017 passed / 114
