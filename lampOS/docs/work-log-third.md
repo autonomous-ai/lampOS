@@ -1,3 +1,50 @@
+## 2026-12-02 — receipt parent landed; required-face observation cut repaired
+
+- Parent #9168 landed on `lamp-voice` at `0a90113e4`. All five patches and
+  the entire tree match qualified head `33a33069d3`. ARM64 46754694121
+  passed 23,217 tests / 131 skipped; Linux Clippy 46754693902 and both
+  exact-head reads passed. This is integration only; reporting stays off.
+- Tests c7328068823 and Reviewer c7328110094 independently held child
+  #9218 at `ae86618b76`: the newly inherited required-face cut retained
+  Speaking/EndedWithin30s context until a later speaker receipt. Historical
+  native CI on that head passed 23,282 tests across three disjoint shards,
+  but did not resolve the semantic defect. Its evidence is archived as held.
+- Corrected child is now `2e4d7f9a38`, draft on `lamp-voice`. The production
+  required-face cut helper invalidates optional evidence before cancellation
+  or authority publication can fail. English and Vietnamese contracts match.
+  Accepted/drained context, both failure paths and late valid PCM each fail
+  without the fix; all 28 focused action-evidence tests pass with identical
+  test bytes. An earlier invalid-role/stale-cursor fixture attempt is retained.
+  Fixtures compose the production helper, guard, IPC and bus, not the whole
+  camera/coordinator loop. No output/readiness or ordinary hand-cancel change.
+- All 16 final local gates pass: strict workspace/all-target Clippy,
+  standalone workspace build, fmt, docs/checker, release-note checks,
+  Msgs/IPC 462, Actions 179, Controls 552, expanded Voice union 399,
+  Tasks 11, export 17, census 2 and both explicit IPC timing probes.
+  Twelve nested Controls passes are separate; ignored tests remain recorded.
+  No full Mac Voice/workspace suite claim. Every one of 10,017 committed
+  lampOS blobs matches frozen source. The final rebase onto landed parent
+  preserves all five child patches and the entire tested root tree.
+- Idle helper host timing, 10,000 samples/mode: before off/on p99
+  0.339/0.291 us; after 0.320/0.354 us, below the 100 us target.
+  First-call before 2.485/2.374 us; after 2.007/2.629 us. No current reply,
+  no-op publisher; excludes active cancellation I/O and device/acoustic
+  timing. No speedup or quiet-host claim. No new clock, worker or I/O.
+- Local archive `actions9218-face-cut-20261202-2e4d7f9a38` under
+  `/Users/d/lamp-research`, manifest
+  `c2aaf2f41f162bc2cc3546d88c8cf3770933af4f320bc165aa9f611d85a453a5`.
+  READ ASK c7329484856 requests fresh reads from both holding reviewers.
+  ARM64 46770737158 and Linux Clippy 46770737153 are running. Provisional
+  merge checkout `649d5fe1d0` has the same root tree; completed checkout
+  logs must still confirm execution. Both HOLDs stand until fresh reads;
+  no NEXT TRAIN yet. No device, activation, direct merge or promotion.
+- Reminder #9097 candidate `99008e7da9` passed all ten local gates,
+  including strict workspace Clippy/build, Voice union 676 and
+  Schedule/Actions 441. Archive `reminders9067-setup-refresh-20261202-99008e7da9`,
+  manifest `5171762adc8cb46c00dcdab997f6e2b8c816ed42625c20b096c07c7aded0d3b9`.
+  Unpublished, based on `f9221642ae`; owner spoken ROW/approval,
+  independent review and fresh native CI remain required. #9136 unchanged.
+
 ## 2026-12-02 — setup landed; action stack refreshed after train conflict
 
 - Setup #9013 landed by train on `lamp-voice`, ending at `f9221642ae`.
