@@ -9,7 +9,9 @@
 # loopback only (127.0.0.1), so the lamp's door is not open to the network you are on: 7731 is the door for the SDK, lamp-mcp and
 # OpenClaw, 8737 the page. The lamp's pairing for a program on THIS computer is written into a folder you keep,
 # `$LAMPOS_VIRTUAL_HOME` (default ~/.lampos-virtual); use it with  export LAMPOS_HOME=~/.lampos-virtual/sdk
-# The container has no camera and no microphone (a laptop's are not passed in); the page's buttons stand in for what a room does.
+# The container gets no host camera and no host microphone or speaker (Docker Desktop passes none in). Instead the PAGE is the lamp's microphone and speaker (the
+# browser asks for the microphone once: say "hey lamp"; the real voice needs the relay key, `keys set relay` above), and the room's camera wall is the browser's camera,
+# only when you click "camera wall" and the browser grants it (drawn on the wall, kept nowhere). The page's buttons stand in for the rest of what a room does.
 #   --build        build the image from this checkout first (20 to 25 minutes the first time) instead of pulling it
 #   LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT   other ports on this computer when 7731 / 8737 are taken (the same number inside)
 #   LAMPOS_VIRTUAL_IMAGE   the image to run (default ghcr.io/autonomous-ai/lampos-virtual:latest)

@@ -178,6 +178,9 @@ once (`~/.cache/lampos-virtual/mujoco-venv-<hash>`) and builds the lamp model fr
 `--mujoco-python`, `--mujoco-body` and `--mujoco-xml` give `virtual-lamp.js` the paths itself. The default stays `--body sim`. The body needs
 EGL (or OSMesa: `MUJOCO_GL=osmesa`, slower) only for the head camera's pictures. What is estimated, and which joint directions are not yet
 measured on a real lamp, is in `tools/mujoco/README.md`.
+The room's front wall can show a camera, off by default and private: on a Linux host `--screen-camera /dev/video0` (or an ffmpeg test source, `lavfi:testsrc2`) is read by the body and
+handed to the page from memory; in a container, or on a Mac, the **page** asks the browser for its camera when you click "camera wall" and sends its pictures to the body
+(`DIR/screen-feed.sock`), so the lamp's head camera sees the wall too. Only the newest picture is kept, in memory, and the wall is plain again when the page stops or goes quiet.
 
 ## 6. v1 vs later
 v1: pair + all body/light/gesture ops with real limits, viewer with 5 joints and ring,
