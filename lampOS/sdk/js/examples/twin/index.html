@@ -206,6 +206,7 @@ const ghostShown = { ...shown };
 let bodyReach = null;
 const limits = {};
 const asked = { ...shown };
+let lightSet = false; // an app has set the lamp's light (the MuJoCo room draws it warm until then)
 function pose() {
   for (const joint of model.joints) {
     const bone = bones[joint.name];
@@ -677,9 +678,20 @@ function connect() {
         const deg = joints[name]?.deg;
         return typeof stand === 'number' && Math.abs(stand) > 5 && typeof deg === 'number' && Math.abs(deg) < Math.abs(stand) / 3;
       };
-      document.getElementById('resting').hidden = !(nearFold('shoulder') && nearFold('elbow'));
+      const folded = nearFold('shoulder') && nearFold('elbow');
+      // In the MuJoCo room a folded body (or one that sends no limits) is drawn standing, at its own stand when it says one (else 50 and 45 degrees, the lamps' usual),
+      // until it stands: the lamp is drawn as it would greet you, and not as a heap.
+      const nearHome = (name) => typeof joints[name]?.deg === 'number' && Math.abs(joints[name].deg) < 8;
+      if (window.twinRoom && (folded || (!limits.shoulder?.pose && nearHome('shoulder') && nearHome('elbow')))) {
+        for (const [name, fallback] of [['shoulder', 50], ['elbow', 45]]) { const stand = limits[name]?.pose?.stand; wanted[name] = typeof stand === 'number' ? stand : fallback; asked[name] = wanted[name]; }
+      }
+      document.getElementById('resting').hidden = window.twinRoom ? true : !folded;
     }
-    const light = lamp.light ?? {};
+    // A room with a MuJoCo body: until an app has turned the light on, the lamp is drawn ON in its warm white (as lamp-school's stage has it), so the desk is lit;
+    // once an app has set a light, what it says (colour, pixels, off) is obeyed.
+    const reported = lamp.light ?? {};
+    if (reported.on === true || reported.shows?.pixels) lightSet = true;
+    const light = (window.twinRoom && !lightSet) ? { on: true, colour: 'warm', level: 4 } : reported;
     const on = light.on === true && TINTS[light.colour];
     const share = on ? Math.min(5, Math.max(1, light.level ?? 3)) / 5 : 0;
     const tint = new THREE.Color(...(on ? TINTS[light.colour] : [0.13, 0.13, 0.13]));
