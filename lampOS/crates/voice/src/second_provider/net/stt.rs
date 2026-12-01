@@ -306,6 +306,22 @@ pub(crate) struct Transcript {
 }
 
 impl Transcript {
+    /// Only an unsolicited final of a newly covered segment can vote for an
+    /// early end. The final reply to our own End cannot cause that End.
+    fn question_final(&self, result: &Heard, sent: f64, listening: bool) -> Option<u64> {
+        (listening
+            && self.segments.is_empty()
+            && result.is_final
+            && result.speech_final
+            && !result.from_finalize
+            && !result.transcript.is_empty()
+            && result.end.is_finite()
+            && result.end > 0.0
+            && result.end <= sent
+            && self.covered.is_none_or(|previous| result.end > previous))
+        .then_some((result.end * 16_000.0).floor() as u64)
+    }
+
     pub fn add(&mut self, heard: Heard) {
         // A final that ends no later than the finals before it, with the
         // last one's words, is that one again (a second copy, as a proxy
@@ -410,6 +426,7 @@ impl Transcript {
 /// builder at 15:29).
 #[derive(Debug, Default)]
 pub struct Replies {
+    called_question: OnceLock<(Arc<AtomicU64>, bool)>,
     with_words: AtomicUsize,
     without_words: AtomicUsize,
     speech_started: AtomicUsize,
@@ -549,6 +566,32 @@ impl QuietHeld {
     }
 }
 
+/// One speculative round for a called question. Once its words are
+/// superseded, the ordinary post-commit round asks the full line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CalledChat {
+    Waiting,
+    Offered,
+    Resumed,
+}
+
+impl CalledChat {
+    fn resume(&mut self, early: &mpsc::UnboundedSender<Early>) {
+        if *self == Self::Offered {
+            *self = Self::Resumed;
+            let _ = early.send(Early::Resumed);
+        }
+    }
+
+    fn allow_legacy(self, replies: &Replies) -> bool {
+        self == Self::Waiting
+            && replies
+                .called_question
+                .get()
+                .is_none_or(|(_, legacy)| *legacy)
+    }
+}
+
 /// What the stream's task writes, in the order queued.
 enum Outgoing {
     Audio(Vec<u8>),
@@ -558,6 +601,7 @@ enum Outgoing {
     /// it is held back ([`QuietHeld`]).
     Flush {
         holds_quiet: bool,
+        called_question: bool,
     },
 }
 
@@ -779,6 +823,16 @@ impl SttStream {
         self.finals.take()
     }
 
+    pub(crate) fn called_question_vote(&self, legacy_early: bool) -> Option<Arc<AtomicU64>> {
+        (!self.on_flux).then(|| {
+            self.replies
+                .called_question
+                .get_or_init(|| (Arc::default(), legacy_early))
+                .0
+                .clone()
+        })
+    }
+
     /// The words the line has before they are final ([`Early`]), for one
     /// taker.
     pub fn take_early(&mut self) -> Option<mpsc::UnboundedReceiver<Early>> {
@@ -818,19 +872,23 @@ impl SttStream {
     /// relay, a short "Stop." gets no interim result at all, and its words
     /// come only once `Finalize` asks for them, 269 ms after its audio).
     pub fn flush(&self) -> Result<()> {
-        self.queue(Outgoing::Flush { holds_quiet: false })
+        self.queue(Outgoing::Flush {
+            holds_quiet: false,
+            called_question: false,
+        })
     }
 
     /// The line has gone quiet for a moment (`LAMP_SECOND_EARLY_FINALIZE`):
     /// its words so far are asked for ([`Self::flush`]) and the stream goes
     /// on. Not on Flux, where a flush would end the turn, and Flux ends its
     /// turns itself.
-    pub fn paused(&self) -> Result<()> {
+    pub(crate) fn pause_for(&self, called_question: bool) -> Result<()> {
         if self.on_flux {
             return Ok(());
         }
         self.queue(Outgoing::Flush {
             holds_quiet: self.holds_quiet,
+            called_question,
         })
     }
 
@@ -1103,6 +1161,7 @@ where
     // stops at once rather than running on, paid, to the line's end (the
     // reviewer on #2171).
     let mut early_from_pause = false;
+    let mut called_chat = CalledChat::Waiting;
     // The loudest block sent since that `Finalize`, RMS, for the journal:
     // what a floor for a busy room would be set from (#2135).
     let mut loudest_since_flush = 0.0f64;
@@ -1160,6 +1219,17 @@ where
                                 }
                             }
                             sound.sent(&bytes, (samples_sent + bytes.len() / 2) as f64 / 16_000.0);
+                            if let Some((vote, _)) = replies.called_question.get() {
+                                let through = vote.load(Ordering::Acquire);
+                                if through != 0 && (sound.to * 16_000.0 > through as f64 ||
+                                    (samples_sent as u64 >= through && level(&bytes) > SOUND_FLOOR_RMS)) {
+                                    vote.store(0, Ordering::Release);
+                                }
+                                if called_chat == CalledChat::Offered && level(&bytes) > SOUND_FLOOR_RMS {
+                                    vote.store(0, Ordering::Release);
+                                    called_chat.resume(&early);
+                                }
+                            }
                             samples_sent += bytes.len() / 2;
                             // Counted for the day, with LAMP_VOICE_DAY_TALLY=on (#7347).
                             crate::day_tally::heard(bytes.len() / 2);
@@ -1175,7 +1245,20 @@ where
                     }
                     // Its answer comes as `from_finalize` results, read as
                     // any other; the stream goes on.
-                    Some(Outgoing::Flush { holds_quiet }) => {
+                    Some(Outgoing::Flush { holds_quiet, called_question }) => {
+                        if called_question {
+                            // Input audio and this command share a FIFO. Recheck
+                            // the vote here in case new sound overtook the IPC reply.
+                            let valid = replies.called_question.get()
+                                .is_some_and(|(vote, _)| vote.load(Ordering::Acquire) != 0);
+                            let [words] = transcript.segments.as_slice() else { continue };
+                            if called_chat != CalledChat::Waiting || !valid
+                                || !transcript.ended || !transcript.covers_the_sound(sound.to) {
+                                continue;
+                            }
+                            let _ = early.send(Early::Words(words.clone()));
+                            called_chat = CalledChat::Offered;
+                        }
                         write
                             .send(Message::text(r#"{"type":"Finalize"}"#))
                             .await
@@ -1230,6 +1313,7 @@ where
                 // A pause's `Finalize` was answered, and what came after it
                 // is the line's quiet end: its words are the line's now.
                 if flush_answered.is_some()
+                    && called_chat != CalledChat::Resumed
                     && !sounded_since_flush
                     && quiet_end.load(Ordering::Acquire)
                     && transcript.covers_the_sound(sound.to)
@@ -1249,7 +1333,7 @@ where
                 // The words so far, the last interim's among them, while
                 // `Finalize`'s answer comes: a chat may begin on them.
                 let (words, interim) = transcript.words();
-                if interim && words.chars().any(char::is_alphanumeric) {
+                if called_chat.allow_legacy(&replies) && interim && words.chars().any(char::is_alphanumeric) {
                     let _ = early.send(Early::Words(words));
                 }
                 write
@@ -1318,7 +1402,26 @@ where
                         {
                             answered = Some((went.elapsed(), words.end));
                         }
+                        let vote = replies.called_question.get().map(|(v, _)| v);
+                        // The duplicate final for our own flush carries no
+                        // continuation. A correction, even with equal end time,
+                        // or a new interim invalidates the committed prefix.
+                        if called_chat == CalledChat::Offered && !words.transcript.is_empty() {
+                            let repeat = words.is_final
+                                && transcript.segments.last() == Some(&words.transcript)
+                                && (words.from_finalize || transcript.covered.is_some_and(|end| words.end <= end));
+                            if !repeat { called_chat.resume(&early); }
+                        }
+                        let through = vote.and_then(|_| transcript.question_final(&words, sent,
+                            finalize_went.is_none() && !closing && flushes_unanswered == 0));
                         transcript.add(words);
+                        if let Some(vote) = vote {
+                            let covered = through.filter(|_| transcript.covers_the_sound(sound.to)
+                                && transcript.segments.last().is_some_and(|s| super::super::called_question::whole(s)));
+                            if covered.is_some() || called_chat != CalledChat::Offered {
+                                vote.store(covered.unwrap_or(0), Ordering::Release);
+                            }
+                        }
                         // The last pause's answer before the line's end, its
                         // finals covering the sound with nothing over the
                         // floor since: the words the line will most likely
@@ -1331,7 +1434,7 @@ where
                         // Only a request's
                         // line has them taken (`SttStream::early`); the stop
                         // words' stream never is.
-                        if a_pauses
+                        if called_chat.allow_legacy(&replies) && a_pauses
                             && flushes_unanswered == 0
                             && finalize_went.is_none()
                             && !sounded_since_flush
@@ -1363,7 +1466,7 @@ where
                                 return Ok(ending(&transcript, &at_end, Some(answer), from));
                             }
                             if finalized
-                                && (!a_pauses || (flushes_unanswered == 0 && !sounded_since_flush))
+                                && (!a_pauses || (called_chat != CalledChat::Resumed && flushes_unanswered == 0 && !sounded_since_flush))
                                 && quiet_end.load(Ordering::Acquire)
                                 && transcript.covers_the_sound(sound.to)
                             {
@@ -1398,6 +1501,8 @@ where
                         }
                     } else if let Some(at) = speech_started(&text) {
                         replies.count(&replies.speech_started);
+                        if let Some((vote, _)) = replies.called_question.get() { vote.store(0, Ordering::Release); }
+                        called_chat.resume(&early);
                         transcript.speech_started(at);
                     } else {
                         replies.count(&replies.other);
@@ -2544,6 +2649,159 @@ mod tests {
 
     /// #1712 (`LAMP_SECOND_STT_WARM`): a stream kept ready says it is still
     /// open while its socket is, and not once the service has closed it.
+    /// The 300 ms between the provisional vote and the ordinary acoustic
+    /// End can overlap one Nova round trip. Use a scripted 250 ms service,
+    /// including an empty flush answer after its spontaneous final.
+    #[tokio::test(start_paused = true)]
+    async fn called_question_flush_overlaps_finalize_without_ending_the_microphone() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        const QUESTION: &str = "Hey Lamp, what is two plus two?";
+        for (flush, resume) in [(false, false), (true, false), (true, true)] {
+            let (near, far) = tokio::io::duplex(1 << 16);
+            let server = tokio::spawn(async move {
+                let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+                let mut samples = 0;
+                while let Some(Ok(chunk)) = socket.next().await {
+                    let (transcript, finalizing) = match chunk {
+                        Message::Binary(bytes) => {
+                            samples += bytes.len() / 2;
+                            match samples {
+                                16_000 => (QUESTION, false),
+                                24_000 if resume => ("in base three?", false),
+                                _ => continue,
+                            }
+                        }
+                        Message::Text(t) if t.contains("Finalize") => {
+                            tokio::time::sleep(Duration::from_millis(250)).await;
+                            ("", true)
+                        }
+                        Message::Text(t) if t.contains("CloseStream") => break,
+                        _ => continue,
+                    };
+                    let result = serde_json::json!({"type":"Results","is_final":true,"speech_final":true,
+                        "from_finalize":finalizing,"start":0.0,"duration":samples as f64 / 16_000.0,
+                        "channel":{"alternatives":[{"transcript":transcript}]}});
+                    socket
+                        .send(Message::text(result.to_string()))
+                        .await
+                        .unwrap();
+                }
+            });
+            let mut stream =
+                SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            let vote = stream.called_question_vote(false).unwrap();
+            let mut early = stream.take_early().unwrap();
+            for block in 1..=225 {
+                // 750 ms speech and 1.5 s of quiet in both arms.
+                stream
+                    .send(
+                        &[if block <= 75 || (resume && block == 145) {
+                            SOUND
+                        } else {
+                            0
+                        }; 160],
+                    )
+                    .unwrap();
+                tokio::time::sleep(Duration::from_millis(10)).await;
+                if flush && block == 100 {
+                    assert_eq!(vote.load(Ordering::Acquire), 16_000);
+                    let before_flush = tokio::time::Instant::now();
+                    stream.pause_for(true).unwrap();
+                    assert!(
+                        matches!(early.recv().await, Some(Early::Words(words)) if words == QUESTION)
+                    );
+                    assert_eq!(before_flush.elapsed(), Duration::ZERO);
+                }
+                if resume && block == 145 {
+                    assert!(matches!(early.recv().await, Some(Early::Resumed)));
+                    stream.pause_for(true).unwrap();
+                }
+            }
+            let end = Instant::now();
+            let (words, account) = stream.finish_told(true).await.unwrap();
+            assert_eq!(
+                words,
+                if resume {
+                    format!("{QUESTION} in base three?")
+                } else {
+                    QUESTION.into()
+                }
+            );
+            assert_eq!(
+                end.elapsed(),
+                if flush && !resume {
+                    Duration::ZERO
+                } else {
+                    Duration::from_millis(250)
+                }
+            );
+            assert!(account.unwrap().contains(if flush && !resume {
+                "words from=flush"
+            } else {
+                "words from=finalize"
+            }));
+            assert!(early.try_recv().is_err(), "at most one offer for the line");
+            server.abort();
+        }
+    }
+
+    #[test]
+    fn called_question_rejects_a_separate_name_segment_and_a_final_beyond_sent_audio() {
+        let mut transcript = Transcript::default();
+        let final_ = |words: &str, end| Heard {
+            transcript: words.into(),
+            end,
+            is_final: true,
+            speech_final: true,
+            from_finalize: false,
+        };
+        let question = final_("Hey Lamp, what time is it?", 2.0);
+        assert_eq!(transcript.question_final(&question, 1.5, true), None);
+        assert_eq!(transcript.question_final(&question, 2.0, false), None);
+        assert_eq!(
+            transcript.question_final(&question, 2.0, true),
+            Some(32_000)
+        );
+        transcript.add(final_("Hey Lamp.", 0.6));
+        assert_eq!(transcript.question_final(&question, 2.0, true), None);
+    }
+
+    #[tokio::test]
+    async fn called_question_votes_only_after_a_spontaneous_final_and_revokes_on_more_sound() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        let (near, far) = tokio::io::duplex(1 << 16);
+        let mut socket = WebSocketStream::from_raw_socket(far, Role::Server, None).await;
+        let mut stream =
+            SttStream::start(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+        let vote = stream.called_question_vote(false).unwrap();
+        let mut words = stream.take_words().unwrap();
+        for (i, (is_final, speech_final, from_finalize, text, expected)) in [
+            (false, false, false, "Hey Lamp, what is two plus two?", 0),
+            (true, true, false, "Hey Lamp, what is two plus two?", 320),
+            (false, false, false, "and", 0),
+            (true, true, true, "more?", 0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            stream.send(&[SOUND; 160]).unwrap();
+            assert!(matches!(socket.next().await, Some(Ok(Message::Binary(_)))));
+            if i == 2 {
+                assert_eq!(vote.load(Ordering::Acquire), 0);
+            }
+            let result = serde_json::json!({"type":"Results", "is_final":is_final,
+                "speech_final":speech_final, "from_finalize":from_finalize,
+                "start":0.0,"duration":(i+1) as f64 * 0.01,
+                "channel":{"alternatives":[{"transcript":text}]}});
+            socket
+                .send(Message::text(result.to_string()))
+                .await
+                .unwrap();
+            assert_eq!(words.recv().await.as_deref(), Some(text));
+            assert_eq!(vote.load(Ordering::Acquire), expected);
+        }
+    }
+
     #[tokio::test]
     async fn a_kept_stream_says_whether_its_socket_is_still_open() {
         use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
@@ -2888,7 +3146,7 @@ mod tests {
                     }
                 }
                 None => {
-                    stream.paused().unwrap();
+                    stream.pause_for(false).unwrap();
                     // The pause's answer comes before the line goes on.
                     tokio::time::sleep(Duration::from_millis(50)).await;
                 }

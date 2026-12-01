@@ -5,6 +5,7 @@ use lamp_voice::activity::{Activity, CALL_SPEECH_BLOCKS, ObservedAudio, TurnDete
 
 fn frame(sequence: u64) -> ObservedAudio {
     ObservedAudio {
+        capture_span_us: None,
         sequence,
         captured_at_us: sequence * 10_000,
         samples: [0; 160],

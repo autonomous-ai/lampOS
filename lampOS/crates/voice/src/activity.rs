@@ -252,6 +252,7 @@ impl SpeechProbability {
 
 #[derive(Clone, Debug)]
 pub struct ObservedAudio {
+    pub capture_span_us: Option<lamp_audio::capture::SampleSpan>,
     pub sequence: u64,
     pub captured_at_us: u64,
     pub samples: CaptureBlock,
@@ -334,6 +335,11 @@ pub struct TurnDetector {
     /// Quiet the line in hand was already held for, in blocks: its holds
     /// add up to [`UNFINISHED_WAIT_BLOCKS`] at most (El on #3045).
     held_blocks: u16,
+    /// Mic read stamps of this pause's first quiet block and the last block
+    /// covered by the current request's spontaneous final question.
+    first_quiet_us: u64,
+    question_through_us: Option<u64>,
+    flushed_called_question: bool,
     /// The last held end, for the journal, until taken.
     held_told: Option<Waited>,
 }
@@ -382,6 +388,9 @@ impl Default for TurnDetector {
             unfinished: None,
             held_end: None,
             held_blocks: 0,
+            first_quiet_us: 0,
+            question_through_us: None,
+            flushed_called_question: false,
             held_told: None,
         }
     }
@@ -592,6 +601,39 @@ impl TurnDetector {
         }
     }
 
+    /// Record the covered microphone read stamp for this active request.
+    /// Coverage from a retired request is filtered by the coordinator.
+    pub fn called_question_through(&mut self, through_us: Option<u64>) {
+        if self.active {
+            self.question_through_us =
+                through_us.filter(|stamp| self.last.is_some_and(|(_, last)| *stamp <= last));
+        }
+    }
+
+    /// Ask Nova for the words so far, once per line. The microphone keeps
+    /// feeding this same request until its ordinary endpoint. A person can
+    /// still add a qualifier in the remainder of the 1.5 s unfinished wait.
+    pub fn take_called_question_flush(&mut self) -> bool {
+        if !self.active
+            || self.abandoned
+            || self.waiting
+            || self.silence_count == 0
+            || self.flushed_called_question
+            || self.unfinished.is_some()
+            || self.held_end.is_some()
+            || self.first_quiet_us == 0
+            || self
+                .question_through_us
+                .is_none_or(|end| end < self.first_quiet_us)
+        {
+            return false;
+        }
+        // This only starts reversible work. There is no acoustic-verdict or
+        // fixed silence wait once the final covers this request's current pause.
+        self.flushed_called_question = true;
+        true
+    }
+
     pub fn endpoint_silence_ms(&self) -> u64 {
         u64::from(self.end_silence_blocks) * 10
     }
@@ -635,6 +677,7 @@ impl TurnDetector {
         let reach_back = std::mem::take(&mut self.reach_back);
         let reach_onset = std::mem::take(&mut self.reach_onset);
         let lamp_silent = std::mem::take(&mut self.next_lamp_silent);
+        let previous_read = self.last;
         if let Err(reason) = self.validate(&frame, probability) {
             return Activity::Fault(reason);
         }
@@ -666,6 +709,15 @@ impl TurnDetector {
             }
             let speech = probability >= SILENCE_PROBABILITY;
             let quiet_before = self.silence_count;
+            if speech {
+                self.question_through_us = None;
+            } else if quiet_before == 0 {
+                // Equal read stamps cannot distinguish a previous syllable
+                // from this pause. Leave such a pause on its acoustic verdict.
+                self.first_quiet_us = previous_read
+                    .filter(|(_, at)| *at < frame.captured_at_us)
+                    .map_or(0, |_| frame.captured_at_us);
+            }
             self.silence_count = if speech { 0 } else { self.silence_count + 1 };
             if speech {
                 self.speech_blocks = self.speech_blocks.saturating_add(1);
@@ -760,6 +812,9 @@ impl TurnDetector {
             self.scores.clear();
             self.lamp_silent.clear();
             self.active = true;
+            self.flushed_called_question = false;
+            self.first_quiet_us = 0;
+            self.question_through_us = None;
             self.active_blocks = self.prefix.len() as u32;
             self.silence_count = 0;
             self.began_us = self.prefix.front().map_or(0, |first| first.captured_at_us);
@@ -1664,6 +1719,7 @@ mod tests {
             sequence += 1;
             detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: sequence * 10_000,
                     samples: [0; CAPTURE_SAMPLES],
@@ -1715,6 +1771,7 @@ mod tests {
             sequence += 1;
             let activity = detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: sequence * 10_000,
                     samples: [0; CAPTURE_SAMPLES],
@@ -1760,6 +1817,7 @@ mod tests {
             sequence += 1;
             detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: sequence * 10_000,
                     samples: [0; CAPTURE_SAMPLES],

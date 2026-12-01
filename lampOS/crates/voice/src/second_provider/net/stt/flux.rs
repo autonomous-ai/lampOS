@@ -773,7 +773,7 @@ mod tests {
             stream.flush().unwrap();
         }
         for _ in 0..pauses {
-            stream.paused().unwrap();
+            stream.pause_for(false).unwrap();
         }
         let began = Instant::now();
         let (words, at_end) = stream.finish_told(true).await.unwrap();

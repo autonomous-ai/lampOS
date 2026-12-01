@@ -127,6 +127,7 @@ impl Rig {
     fn push(&mut self, probability: f32) -> Activity {
         self.sequence += 1;
         let audio = ObservedAudio {
+            capture_span_us: None,
             sequence: self.sequence,
             captured_at_us: 1_000_000 + self.sequence * 10_000,
             samples: [(self.sequence % 30_000) as i16; 160],
@@ -876,6 +877,7 @@ fn ends(detector: &mut TurnDetector, probabilities: &[f32]) -> Vec<usize> {
         .enumerate()
         .filter_map(|(index, &probability)| {
             let audio = ObservedAudio {
+                capture_span_us: None,
                 sequence: index as u64 + 1,
                 captured_at_us: 1_000_000 + index as u64 * 10_000,
                 samples: [7; 160],
@@ -1086,6 +1088,7 @@ fn without_confirmation_the_baseline_records_its_silence_endpoint() {
         sequence += 1;
         detector.push(
             ObservedAudio {
+                capture_span_us: None,
                 sequence,
                 captured_at_us: sequence * 10_000,
                 samples: [0; 160],
@@ -1153,5 +1156,82 @@ fn invalid_policies_are_rejected() {
                 .is_err(),
             "{policy:?}"
         );
+    }
+}
+
+#[test]
+fn called_question_starts_on_covered_final_and_keeps_the_original_end() {
+    for (p, cover, expected, flush) in [
+        (0.25, None, 150, false),
+        (0.25, Some(0), 150, false),
+        (0.25, Some(1), 150, true),
+        (0.70, Some(1), 120, true),
+        (0.95, Some(1), 40, true),
+    ] {
+        let policy = ConfirmPolicy::responsive()
+            .with_floor_ms(500)
+            .with_dials(Some(0.5), Some(1200));
+        let mut rig = Rig::with_window(policy, Some(60));
+        rig.speak(80);
+        let last_speech = 1_000_000 + rig.sequence * 10_000;
+        rig.quiet(20);
+        rig.detector
+            .called_question_through(cover.map(|block| last_speech + block * 10_000));
+        rig.script.reply(rig.script.submissions()[0], p);
+        let mut sent = Vec::new();
+        for block in 21..=expected {
+            let ended = matches!(rig.push(QUIET), Activity::End(_));
+            assert_eq!(ended, block == expected);
+            if rig.detector.take_called_question_flush() {
+                sent.push(block);
+            }
+        }
+        assert_eq!(sent, if flush { vec![21] } else { vec![] });
+    }
+}
+
+#[test]
+fn continued_speech_rejects_a_delayed_question_vote_for_an_earlier_pause() {
+    let policy = ConfirmPolicy::responsive()
+        .with_floor_ms(500)
+        .with_dials(Some(0.5), Some(1200));
+    let mut rig = Rig::with_window(policy, Some(60));
+    rig.speak(65);
+    rig.quiet(20);
+    rig.script.reply(rig.script.submissions()[0], 0.20);
+    rig.quiet(60);
+    let covered_before_resume = 1_000_000 + rig.sequence * 10_000;
+    rig.speak(20);
+    rig.quiet(20);
+    rig.detector
+        .called_question_through(Some(covered_before_resume));
+    rig.script.reply(rig.script.submissions()[1], 0.20);
+    assert_eq!(rig.quiet_until_end(150), Some(130));
+    assert_eq!(rig.decision().basis, "model_incomplete");
+}
+
+#[test]
+fn called_question_vote_respects_name_and_unfinished_word_holds() {
+    for called_only in [true, false] {
+        let policy = ConfirmPolicy::responsive()
+            .with_floor_ms(500)
+            .with_dials(Some(0.5), Some(1200));
+        let mut rig = Rig::with_window(policy, Some(60));
+        rig.detector = rig.detector.with_call_wait(200).unwrap();
+        rig.speak(60);
+        rig.quiet(20);
+        rig.script.reply(rig.script.submissions()[0], 0.2);
+        rig.detector
+            .called_question_through(Some(1_000_000 + rig.sequence * 10_000));
+        if called_only {
+            assert!(rig.detector.name_heard(1_000_000));
+        } else {
+            rig.detector
+                .words_end(Some(lamp_voice::unfinished_words::Trailing::Joining));
+        }
+        rig.quiet(110);
+        assert!(!rig.detector.take_called_question_flush());
+        rig.speak(10);
+        assert!(rig.detector.last_endpoint().is_none());
     }
 }

@@ -265,6 +265,7 @@ impl Gate {
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
+                ..
             }
             | ProviderInput::PauseJoin {
                 request,
@@ -5927,6 +5928,17 @@ pub fn serve(
                 }
             }
             engine = engine.taking_simple_calls();
+            if crate::second_provider::prepared_speaker_enabled() {
+                if let Ok(mut rule) = heeding.lock() {
+                    rule.subscribe_prepared_names();
+                }
+                let judge = heeding.clone();
+                engine = engine.preparing_seen(Arc::new(move |request, span| {
+                    judge
+                        .try_lock()
+                        .is_ok_and(|mut rule| rule.called_before_words(request, span))
+                }));
+            }
             // Words kept from a line never judged as the line in hand (a
             // name waiting for the line after it) are answered in a held
             // line's place only when the rule lets their own line out.
@@ -9023,6 +9035,8 @@ pub(crate) struct Heeding {
     night: fn() -> bool,
     /// The bus, and the name's hearings on it since the last turn.
     bus: Option<(lamp_bus::Bus, lamp_bus::Subscriber)>,
+    /// A separate name/heard subscription for preparation, with the last live onset.
+    prepared_names: Option<(lamp_bus::Subscriber, Option<u64>)>,
     thread: Option<PathBuf>,
     /// The room microphone's rise over its quiet, by when it was sampled,
     /// with `--attention-near` or `--addressed`: the last [`LEVELS_KEPT_US`].
@@ -10695,6 +10709,7 @@ impl Heeding {
             strict,
             night: crate::local_time::night_here,
             bus,
+            prepared_names: None,
             thread,
             levels: None,
             levels_looks: Arc::default(),
@@ -15257,6 +15272,47 @@ impl Heeding {
         let ago_ms = now_ms.saturating_sub(message.header.at_unix_ms) + u64::from(name.ago_ms);
         let at_us = monotonic_us().saturating_sub(ago_ms * 1_000);
         name_counts(name.score, at_us, from_us)
+    }
+
+    fn subscribe_prepared_names(&mut self) {
+        use lamp_msgs::NameHeard;
+        self.prepared_names = self.bus.as_ref().and_then(|(bus, _)| {
+            let names = bus
+                .subscribe_typed(NameHeard::TOPIC, "second_prep", NameHeard::TYPE)
+                .ok()?;
+            Some((names, None))
+        });
+    }
+
+    /// Read only the preparation subscriber. The final judge owns its own hearing.
+    /// A follow-up window alone needs final words.
+    fn called_before_words(&mut self, request: u64, (began, ended): (u64, u64)) -> bool {
+        if self.attention.simple_called_over(request, began, ended) {
+            return true;
+        }
+        let Some((names, last)) = &mut self.prepared_names else {
+            return false;
+        };
+        let now_us = monotonic_us();
+        let now_ms = unix_ms(SystemTime::now());
+        for _ in 0..NAMES_READ {
+            let Ok(Some(message)) = names.recv(Duration::ZERO) else {
+                break;
+            };
+            if message.header.source == "name"
+                && !message.expired
+                && let Some(elapsed) = now_ms.checked_sub(message.header.at_unix_ms)
+                && let Ok(name) = message.parse::<lamp_msgs::NameHeard>()
+                && name.check().is_ok()
+            {
+                let age_ms = elapsed.saturating_add(u64::from(name.ago_ms));
+                *last = now_us.checked_sub(age_ms.saturating_mul(1_000));
+            }
+        }
+        last.is_some_and(|at| {
+            crate::attention::hearing_counts_for_line(at, began, ended)
+                && at <= began.saturating_add(crate::attention::HEY_AT_THE_START_US)
+        })
     }
 
     /// The note for `request` judged: [`BY_NAME_NOTE`] if its words or the
@@ -25854,6 +25910,7 @@ mod tests {
                     language: None,
                 },
                 ProviderInput::Audio {
+ capture_span_us: None,
                     request, privacy_generation, sequence:1,
                     read_completed_at_us:monotonic_us(), samples:vec![1;160],
                 },
@@ -31411,6 +31468,45 @@ mod tests {
                 assert_eq!(held.is_some(), on, "{on}: {line}");
             }
         }
+    }
+
+    #[test]
+    fn prepared_speaker_peeks_at_the_called_utterance_and_leaves_its_final_hearing_queued() {
+        use lamp_msgs::NameHeard;
+        let root = tempfile::Builder::new()
+            .prefix("lp9179")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let dir = root.path().to_owned();
+        let bus = lamp_bus::Bus::new(&dir).unwrap();
+        let mut name = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let mut rule = super::Heeding::new(true, true, Some(&dir), None);
+        rule.taking_simple_calls();
+        rule.subscribe_prepared_names();
+        let now = monotonic_us();
+        name.publish_json(
+            now,
+            &NameHeard {
+                score: 1.0,
+                ago_ms: 100,
+            },
+        )
+        .unwrap();
+        assert!(rule.called_before_words(91, (now - 200_000, now + 5_000)));
+        assert!(
+            !rule.called_before_words(91, (now - 4_000_000, now + 5_000)),
+            "a name in the middle"
+        );
+        assert!(
+            !rule.called_before_words(91, (now - 900_000, now - 500_000)),
+            "a hearing after the line"
+        );
+        assert_eq!(rule.signs(91, (now - 200_000, now + 5_000)).names.len(), 1);
+        rule.attention.turn_opened(92);
+        assert!(rule.called_before_words(92, (now + 5_000_000, now + 6_000_000)));
+        drop((rule, name, bus));
     }
 
     /// The first builder at 09:12 on #1722 (b0802): `lamp-name` says a

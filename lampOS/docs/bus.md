@@ -527,7 +527,10 @@ The eyes publish `humans/faces/tracked` the same way
 the faces in view, each with a passing id, its box as fractions of the
 picture, how sure the detector was, and, for a face large enough to
 measure, how far it is turned and whether that counts as turned to the
-lamp. A list lasts two seconds. On the lamp, at night with nobody in the
+lamp. The optional top-level `frame_capture_monotonic_us` gives the camera
+driver’s capture time in host monotonic microseconds. Eyes omits it for
+unknown clocks, zero or future stamps. The header still dates publication.
+Older readers can consume the same face list. A list lasts two seconds. On the lamp, at night with nobody in the
 office: an empty list 1.66 times a second. No list with a face in it has
 been published yet, and the judgement of "turned to the lamp" uses V1's
 numbers, which have not been checked on this lamp.

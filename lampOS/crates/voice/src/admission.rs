@@ -859,6 +859,7 @@ mod outage_drain_tests {
 
     fn audio(sequence: u64, now: u64) -> ObservedAudio {
         ObservedAudio {
+            capture_span_us: None,
             sequence,
             captured_at_us: now,
             samples: [7; lamp_audio::CAPTURE_SAMPLES],

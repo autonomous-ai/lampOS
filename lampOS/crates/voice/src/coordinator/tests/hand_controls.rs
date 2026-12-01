@@ -193,6 +193,7 @@ fn input_context(owner: &mut Controller, capture: CaptureLineage, at_us: u64) ->
 
 fn audio(sequence: u64, captured_at_us: u64) -> ObservedAudio {
     ObservedAudio {
+        capture_span_us: None,
         sequence,
         captured_at_us,
         samples: [sequence as i16; 160],
@@ -1230,6 +1231,7 @@ fn silent_capture_frame(at: u64, privacy_generation: u64, frame_sequence: u64) -
         reference: Default::default(),
         samples: vec![0; 160],
         timing: crate::wire::CaptureTiming {
+            capture_span_us: None,
             first_read_started_at_us: at,
             last_read_started_at_us: at,
             successful_reads: 1,

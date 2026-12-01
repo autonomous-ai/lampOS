@@ -2292,6 +2292,7 @@ name = "lamp-audio"
 version = "0.1.0"
 dependencies = [
  "alsa",
+ "cc",
  "hound",
  "lamp-ipc",
  "lamp-turn-owner",
@@ -3153,6 +3154,7 @@ dependencies = [
  "signal-hook",
  "sonora-agc2",
  "sonora-simd",
+ "tempfile",
  "thread-priority",
  "tokio",
  "tokio-tungstenite",

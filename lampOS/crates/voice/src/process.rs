@@ -1902,6 +1902,14 @@ fn worker_command(
             role,
             var(crate::quiet_pace::EVIDENCE_ENVIRONMENT).as_deref(),
         ))
+        .envs(capture_clock_worker_environment(
+            role,
+            var(crate::second_provider::PREPARED_SEEN_ENVIRONMENT).as_deref(),
+        ))
+        .envs(capture_clock_worker_environment(
+            role,
+            var(crate::second_provider::called_question::ENVIRONMENT).as_deref(),
+        ))
         .envs(capture_wait_worker_environment(
             role,
             var(crate::quiet_pace::CAPTURE_WAIT_ENVIRONMENT).as_deref(),
@@ -3172,6 +3180,14 @@ fn quiet_evidence_worker_environment(
 }
 
 // The capture loop's wait (#705), to the capture worker only.
+fn capture_clock_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::second_provider::PREPARED_SEEN_ENVIRONMENT, "on"))
+}
+
 fn capture_wait_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
@@ -3399,8 +3415,10 @@ fn second_route_worker_environment(
         // The weather's backup forecast, off unless `on` (#7593).
         crate::second_provider::net::weather::met::ENVIRONMENT,
         crate::second_provider::PREPARED_ENVIRONMENT,
+        crate::second_provider::PREPARED_SEEN_ENVIRONMENT,
         // A line cut at a thinking pause keeps its answer back (#4449).
         crate::pause_join::ENVIRONMENT,
+        crate::second_provider::called_question::ENVIRONMENT,
         crate::second_provider::OPEN_NAME_ENVIRONMENT,
         crate::second_provider::NAME_CARRIES_ENVIRONMENT,
         // A call's heard words past the name judged as words (#8073).
@@ -3980,6 +3998,7 @@ mod tests {
             crate::second_provider::WRITTEN_WAIT_ENVIRONMENT,
             crate::second_provider::CUE_AFTER_ENVIRONMENT,
             crate::pause_join::ENVIRONMENT,
+            crate::second_provider::called_question::ENVIRONMENT,
             crate::second_provider::OPEN_NAME_ENVIRONMENT,
             crate::second_provider::NAME_CARRIES_ENVIRONMENT,
             crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT,
@@ -4871,6 +4890,11 @@ mod tests {
                     ),
                     // The capture loop's wait, the capture worker's.
                     (
+                        capture_clock_worker_environment,
+                        crate::second_provider::PREPARED_SEEN_ENVIRONMENT,
+                        ["capture"].as_slice(),
+                    ),
+                    (
                         capture_wait_worker_environment,
                         "LAMP_CAPTURE_WAIT",
                         ["capture"].as_slice(),
@@ -5116,6 +5140,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn called_question_switch_alone_enables_capture_timing_and_the_second_worker() {
+        let boot = BootId::new([7; 16]).unwrap();
+        let called = crate::second_provider::called_question::ENVIRONMENT;
+        let clock = crate::second_provider::PREPARED_SEEN_ENVIRONMENT;
+        for (role, expected) in [
+            ("capture", Some(clock)),
+            ("second", Some(called)),
+            ("speaker", None),
+        ] {
+            let command = worker_command(
+                Path::new("voice"),
+                Path::new("."),
+                role,
+                (boot, boot),
+                &[],
+                |key| (key == called).then(|| "on".into()),
+            );
+            let forwarded: Vec<_> = command
+                .get_envs()
+                .filter(|(key, _)| key == &called || key == &clock)
+                .collect();
+            let expected: Vec<_> = expected
+                .into_iter()
+                .map(|key| (std::ffi::OsStr::new(key), Some(std::ffi::OsStr::new("on"))))
+                .collect();
+            assert_eq!(forwarded, expected, "{role}");
+        }
+    }
+
     /// The reviewer on #1158: the switches reach a worker through the real
     /// command it is started with. A script in the worker's place writes
     /// the environment it got: the provider has the memory's two switches,
@@ -5284,6 +5338,7 @@ mod tests {
                     || name == crate::second_provider::NAME_START_USUAL_ENVIRONMENT
                     || name == crate::second_provider::WINDOW_FROM_START_ENVIRONMENT
                     || name == crate::second_provider::PREPARED_ENVIRONMENT
+                    || name == crate::second_provider::PREPARED_SEEN_ENVIRONMENT
                     || name == crate::second_provider::STT_WARM_ENVIRONMENT
                     || name == crate::second_provider::net::QUIET_HELD_ENVIRONMENT
                     || name == crate::second_provider::CHAT_WARM_ENVIRONMENT
@@ -5358,6 +5413,7 @@ mod tests {
                     || name == crate::second_provider::WRITTEN_WAIT_ENVIRONMENT
                     || name == crate::second_provider::CUE_AFTER_ENVIRONMENT
                     || name == crate::pause_join::ENVIRONMENT
+                    || name == crate::second_provider::called_question::ENVIRONMENT
                     || name == crate::second_provider::OPEN_NAME_ENVIRONMENT
                     || name == crate::second_provider::NAME_CARRIES_ENVIRONMENT
                     || name == crate::second_provider::CALL_WORDS_OVER_WAIT_ENVIRONMENT
@@ -5555,6 +5611,7 @@ mod tests {
                     "LAMP_CUT_IN_WORDLESS_RESUMES=on",
                     "LAMP_DECLINE_SILENT=on",
                     "LAMP_DID_KEEP=on",
+                    "LAMP_ENDPOINT_CALLED_QUESTION=on",
                     "LAMP_ENDPOINT_PAUSE_JOIN=on",
                     "LAMP_EYES_SPEAKING=on",
                     "LAMP_FACES_AT_DESK_ONLY=on",
@@ -5719,6 +5776,7 @@ mod tests {
                     "LAMP_SECOND_OWN_ECHO=on",
                     "LAMP_SECOND_OWN_ECHO_CUT_END=on",
                     "LAMP_SECOND_PREPARED=on",
+                    "LAMP_SECOND_PREPARED_SEEN=on",
                     "LAMP_SECOND_QUIET_HELD=on",
                     "LAMP_SECOND_REMEMBER_ASKED=on",
                     "LAMP_SECOND_SAID_ONCE=on",
@@ -5790,6 +5848,7 @@ mod tests {
                 vec![
                     "LAMP_CAPTURE_CORES=6-7",
                     "LAMP_QUIET_EVIDENCE=on",
+                    "LAMP_SECOND_PREPARED_SEEN=on",
                     "LAMP_VAD_INPUT=linear",
                 ],
             ),

@@ -295,6 +295,7 @@ impl Harness {
             authority: self.owner.snapshot(MonoTime::from_micros(at_us))?,
         };
         let observation = ObservedAudio {
+            capture_span_us: None,
             sequence: self.sequence,
             captured_at_us: read_us,
             samples: [self.sequence as i16; 160],
@@ -2969,6 +2970,7 @@ fn with_words_a_stop_said_before_the_own_line_sounds_stops_it() {
     };
     let audio: Vec<ObservedAudio> = (0..30u64)
         .map(|index| ObservedAudio {
+            capture_span_us: None,
             sequence: index + 1,
             captured_at_us: base + index * 10_000,
             samples: [400; 160],

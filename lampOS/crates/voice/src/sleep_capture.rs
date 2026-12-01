@@ -1118,6 +1118,7 @@ pub(crate) mod tests {
         for sequence in 1..=40u64 {
             if let Activity::Start(prefix) = detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: sequence * 10_000,
                     samples: [3333; CAPTURE_SAMPLES],

@@ -288,6 +288,7 @@ fn capture_peer(
                     .map(|i| if i % 2 == 0 { level } else { -level })
                     .collect(),
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,
@@ -413,6 +414,7 @@ mod capture_timeline {
 
     fn observed(frame: MicrophoneFrame) -> ObservedAudio {
         ObservedAudio {
+            capture_span_us: frame.timing.capture_span_us,
             sequence: frame.frame_sequence,
             captured_at_us: frame.read_completed_at_us,
             samples: frame.samples.try_into().unwrap(),

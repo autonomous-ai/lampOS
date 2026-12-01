@@ -136,6 +136,7 @@ impl CaptureDevice for BusCapture {
     fn status(&mut self) -> Result<CaptureStatus, DeviceFault> {
         self.take_in()?;
         Ok(CaptureStatus {
+            link: None,
             state: DeviceState::Running,
             monotonic_us: None,
             available: self.held.len() as i64,

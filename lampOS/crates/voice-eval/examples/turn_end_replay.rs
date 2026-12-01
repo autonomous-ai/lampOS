@@ -39,6 +39,11 @@
 //! joined into it. Prints one JSON
 //! line a clip and profile (and dials): each turn's start and end in milliseconds of
 //! the clip's own audio, and the decision that ended it. Nothing is played.
+//! With `--called-finals on`, an optional clip array `called_finals` supplies
+//! spontaneous final transcript events. `at_ms` is delivery time, `through_ms`
+//! is the last whole capture block covered, and `words` is the final transcript.
+//! Both times are relative to the clip. Use an empty transcript for revocation.
+//! Synthesized final events measure a conditional saving, not service latency.
 use lamp_audio::{CAPTURE_SAMPLES, CaptureBlock};
 use lamp_turn_end::{FeatureExtractor, SMART_TURN_V3_2, SmartTurn};
 use lamp_turn_end_wire::{
@@ -276,6 +281,18 @@ struct Room {
     faint_hold_ms: u64,
 }
 
+#[derive(serde::Deserialize)]
+struct CalledFinal {
+    at_ms: u64,
+    through_ms: u64,
+    words: String,
+}
+
+struct TurnOptions<'a> {
+    pause_join: bool,
+    called_finals: &'a [CalledFinal],
+}
+
 fn replay(
     samples: &[i16],
     policy: ConfirmPolicy,
@@ -283,8 +300,10 @@ fn replay(
     end_silence_blocks: u16,
     delay: u64,
     room: Room,
-    pause_join: bool,
+    options: TurnOptions<'_>,
 ) -> Result<(Vec<Value>, Vec<Value>), Error> {
+    let pause_join = options.pause_join;
+    let mut finals = options.called_finals.iter().peekable();
     let samples = match room.speech_level_db {
         Some(target) => scaled(samples, target),
         None => samples.to_vec(),
@@ -316,6 +335,7 @@ fn replay(
     let lead_us = (LEAD_BLOCKS as u64) * BLOCK_US;
     let mut turns: Vec<Value> = Vec::new();
     let mut started = None;
+    let mut called_flush_at = None;
     // When the last turn's speech ended, if a confident verdict ended it
     // (`--pause-join on`); and for a turn set off in its grace, by when it
     // is decided and, once decided, whether it goes on from it (`true`) or
@@ -333,6 +353,13 @@ fn replay(
         }
         clock.store(index as u64, Ordering::Relaxed);
         let at_us = index as u64 * BLOCK_US;
+        while let Some(final_) =
+            finals.next_if(|f| at_us >= lead_us && f.at_ms <= (at_us - lead_us) / 1000)
+        {
+            let covered = lamp_voice::second_provider::called_question::whole(&final_.words)
+                .then_some(lead_us + final_.through_ms * 1000);
+            detector.called_question_through(covered);
+        }
         let mut probability = vad.analyze(&block);
         if let Some(floor) = floor
             && !near.hears(level_of(&block), floor, at_us)
@@ -341,6 +368,7 @@ fn replay(
         }
         // The detector takes sequence 0 for a missing one: blocks count from 1.
         let frame = ObservedAudio {
+            capture_span_us: None,
             sequence: index as u64 + 1,
             captured_at_us: at_us,
             samples: block,
@@ -371,6 +399,9 @@ fn replay(
                     "short_asks": decision.map_or(0, |decision| decision.short_asks),
                     "speech_ms": decision.and_then(|decision| decision.speech_ms),
                 });
+                if let Some(at) = called_flush_at.take() {
+                    turn["called_flush_at_ms"] = json!(at);
+                }
                 // Ended before it was decided: let go, as a cough is.
                 let decided = grace.map(|(_, decided)| decided.unwrap_or(false));
                 match turns.last_mut() {
@@ -403,6 +434,9 @@ fn replay(
             }
             Activity::Fault(why) => return Err(why.into()),
             Activity::Quiet | Activity::Continue(_) => {
+                if detector.take_called_question_flush() {
+                    called_flush_at = Some((at_us as i64 - lead_us as i64) / 1000);
+                }
                 if let Some((by, decided @ None)) = grace.as_mut()
                     && at_us >= *by
                 {
@@ -434,6 +468,7 @@ fn main() -> Result<(), Error> {
     };
     let mut dials = Dials::default();
     let mut pause_join = false;
+    let mut called_finals = false;
     let mut profiles = Vec::new();
     let mut flags = rest.iter();
     while let Some(flag) = flags.next() {
@@ -441,6 +476,13 @@ fn main() -> Result<(), Error> {
             .next()
             .ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
+            "--called-finals" => {
+                called_finals = match value.as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("--called-finals takes on or off".into()),
+                }
+            }
             "--end-silence-ms" => end_silence_ms = value.parse()?,
             "--verdict-ms" => verdict_ms = value.parse()?,
             "--profile" => profiles.push(profile(value)?),
@@ -480,6 +522,23 @@ fn main() -> Result<(), Error> {
         let samples = read_wav(Path::new(
             clip["wav"].as_str().ok_or("a clip without a wav")?,
         ))?;
+        let finals: Vec<CalledFinal> = match clip.get("called_finals") {
+            Some(events) if called_finals => serde_json::from_value(events.clone())?,
+            _ => Vec::new(),
+        };
+        let replay_ms = (samples.len() / 16) as u64 + TAIL_BLOCKS as u64 * 10;
+        if finals.iter().any(|f| {
+            f.at_ms > replay_ms
+                || f.through_ms >= f.at_ms
+                || f.at_ms % 10 != 0
+                || f.through_ms % 10 != 0
+        }) || finals.windows(2).any(|pair| pair[0].at_ms > pair[1].at_ms)
+        {
+            return Err(format!(
+                "{id}: final times must be ordered replay blocks with coverage before delivery"
+            )
+            .into());
+        }
         for profile in &profiles {
             let runs: &[(Option<&str>, ConfirmPolicy)] = if dials.given() {
                 &[
@@ -497,13 +556,19 @@ fn main() -> Result<(), Error> {
                     end_silence_blocks,
                     verdict_ms / 10,
                     room,
-                    pause_join,
+                    TurnOptions {
+                        pause_join,
+                        called_finals: &finals,
+                    },
                 )?;
                 let mut line = json!({"clip": id, "profile": profile.name, "audio_ms": samples.len() as u64 / 16, "turns": turns, "verdicts": asked});
                 if let Some(said) = said {
                     line["dials"] = json!(said);
                     line["unfinished_below"] = json!(policy.incomplete_probability);
                     line["unsure_ms"] = json!(u32::from(policy.uncertain_blocks) * 10);
+                }
+                if called_finals {
+                    line["called_final_events"] = json!(finals.len());
                 }
                 if pause_join {
                     line["pause_join"] = json!(true);

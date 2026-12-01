@@ -506,6 +506,7 @@ impl FixtureProvider {
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
+                ..
             }
             | ProviderInput::PauseJoin {
                 request,
@@ -894,6 +895,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
+        | ProviderOutput::CalledQuestion { request, .. }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,
     }
@@ -1307,6 +1309,7 @@ mod timed_tests {
             .submit(
                 now_us,
                 ProviderInput::Audio {
+                    capture_span_us: None,
                     request: heard.turn(),
                     privacy_generation: generation,
                     sequence: 1,
