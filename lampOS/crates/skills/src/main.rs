@@ -1130,6 +1130,14 @@ fn serve(
     // their hours, and the night ceilings hold to them. None heard: the old
     // night, 21:00 to 06:00.
     let mut quiet = lamp_skills::quiet::Heard::on(bus.clone());
+    // Seeded before the first reload hands the limits their skills, so
+    // their first reconcile already holds the window heard, not the
+    // default.
+    let window = quiet.now();
+    engine.set_quiet(window);
+    if let Some(limits) = &limits {
+        limits.set_quiet(window);
+    }
     // A sound heard as no words is slept through, only with
     // LAMP_REST_THROUGH_SOUNDS=on (#1672).
     if watch::switched_on(
