@@ -479,25 +479,42 @@ async fn lines_in_the_grace(
     same: SameSpeaker,
     setup: impl FnOnce(Engine) -> Engine,
 ) -> Run {
+    let gaps = vec![Duration::from_millis(1_000); heard.len().saturating_sub(1)];
+    lines_apart(heard, &gaps, chats, None, move |engine| {
+        setup(
+            engine
+                .joining_cut_words(same)
+                .unsaying_joined(Arc::new(|_| {})),
+        )
+    })
+    .await
+}
+
+/// [`lines_in_the_grace`] with each line begun `gaps` after the end of the
+/// one before, each chat's first event `slow` on the test's clock, and
+/// `setup` installing the join itself (or not).
+async fn lines_apart(
+    heard: &[&str],
+    gaps: &[Duration],
+    chats: Vec<Vec<net::Result<ChatEvent>>>,
+    slow: Option<Duration>,
+    setup: impl FnOnce(Engine) -> Engine,
+) -> Run {
     let script = Arc::new(Script {
         heard: Mutex::new(heard.iter().map(|words| Ok((*words).to_owned())).collect()),
         chats: Mutex::new(chats.into()),
+        first_event_after: slow,
         ..Script::default()
     });
     let (engine, calls, now) = scripted(script.clone());
-    let mut engine = setup(
-        engine
-            .announcing(false)
-            .joining_cut_words(same)
-            .unsaying_joined(Arc::new(|_| {}))
-            .joining_pauses(true),
-    );
+    let mut engine = setup(engine.announcing(false).joining_pauses(true));
     let last = heard.len() as u64;
     let mut labels = Vec::new();
     for request in 1..=last {
         if request > 1 {
-            drain_for(&mut engine, &mut labels, Duration::from_millis(1_000)).await;
-            *now.lock().unwrap() += Duration::from_millis(1_000);
+            let gap = gaps[request as usize - 2];
+            drain_for(&mut engine, &mut labels, gap).await;
+            *now.lock().unwrap() += gap;
         }
         engine.submit(start(request));
         if request > 1 {
@@ -789,4 +806,62 @@ async fn the_joined_chain_still_carries_make_a_skill_to_the_model() {
     );
     assert!(line.contains("make_offered=y"), "{line}");
     eprintln!("{line}");
+}
+
+/// #9070 (lamp-06c1, 1 Dec, Mac-played, no face in view): the same three
+/// pieces with 1252 ms and 2938 ms from each piece's end to the next one's
+/// start, the model slow to answer as on the lamp, and the route built as
+/// `serve` builds it with `LAMP_SIMPLE_CALL`, `LAMP_JOIN_CUT_WORDS` and
+/// `LAMP_ENDPOINT_PAUSE_JOIN` on: the join installed by `serve`'s own gate,
+/// its verdict the rule's own ([`Heeding::same_speaker`]) on the pieces
+/// judged with no face in view, too short for a print, in a room not known.
+/// The three are asked as one line.
+#[tokio::test(start_paused = true)]
+async fn with_simple_call_three_pieces_said_in_the_dark_reach_the_model_as_one_line() {
+    use crate::second_provider::worker;
+    let judged = [
+        "Hey Lamp, make a skill.",
+        "When I say desk check,",
+        "say all good here.",
+    ];
+    let run = lines_apart(
+        &DESK_CHECK,
+        &[Duration::from_millis(1_252), Duration::from_millis(2_938)],
+        vec![
+            vec![text("What should it do?"), Ok(ChatEvent::Done)],
+            vec![text("What should desk check do?"), Ok(ChatEvent::Done)],
+            vec![text("All right."), Ok(ChatEvent::Done)],
+        ],
+        Some(Duration::from_millis(3_000)),
+        |engine| {
+            let (_, engine) = worker::tests::judged_saying_with(
+                "pjs",
+                &[Some(0); 3],
+                crate::room_told::Room::Unknown,
+                &judged,
+                None,
+                |heeding| {
+                    let engine = worker::taking_simple_calls_with(engine, heeding);
+                    if worker::joins_cut_words(true, true, true) {
+                        worker::joining_cut_words_with(engine, heeding, None, true)
+                    } else {
+                        engine
+                    }
+                },
+            );
+            engine
+        },
+    )
+    .await;
+    assert_eq!(
+        run.asked.last().unwrap().last(),
+        Some(&Message::user(DESK_CHECK.join(" "))),
+        "{:?}",
+        run.asked
+    );
+    assert!(
+        !run.labels.iter().any(|l| l == "audio:1" || l == "audio:2"),
+        "{:?}",
+        run.labels
+    );
 }
