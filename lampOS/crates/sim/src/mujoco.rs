@@ -21,20 +21,22 @@
 //! With no answer for [`FRESH`], the servos follow lamp-sim's own model again,
 //! and it is said once each way.
 use serde_json::{Value, json};
-use std::io::{BufRead, BufReader, Read as _, Write as _};
+use std::io::{BufRead, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How old the world's last answer may be and still move the servos. The world answers in a few ms (a p99 of 50 and a worst
-/// of 155 measured at a load of 28), so what makes an answer late is lamp-sim's own link thread being starved: 500 ms (the link's
-/// own [`WAIT`]) rides that out, where 200 ms flapped 23 times in one loaded run, each flap swapping where the positions come from.
+/// of 155 measured at a load of 28), so what makes an answer late is lamp-sim's own link thread being starved: 500 ms rides that out, where 200 ms flapped 23 times in one loaded run, each flap swapping where the positions come from.
 pub const FRESH: Duration = Duration::from_millis(500);
 /// How often a line goes to the world.
 const EVERY: Duration = Duration::from_millis(20);
-/// How long a connect or a line may take before the link is tried again.
+/// A connect's deadline, and how long one read waits before it waits again on the same link (up to [`SILENT`]).
 const WAIT: Duration = Duration::from_millis(200);
+/// How long after an ask its whole answer may come before the link is dropped: a world slowed by load answers late;
+/// one that has not answered whole this long is gone, however many bytes it has sent.
+const SILENT: Duration = Duration::from_secs(2);
 
 /// What the servos asked, and what the world answered last.
 #[derive(Default)]
@@ -45,6 +47,8 @@ struct Shared {
     answer: Option<([u16; 5], [u16; 5], Instant)>,
     /// Whether the world's answers were fresh the last time anyone looked, for saying each change once.
     fresh: bool,
+    /// Connected at least once.
+    linked: bool,
     socket: PathBuf,
 }
 
@@ -67,15 +71,57 @@ fn change(was: bool, is: bool) -> Option<Change> {
 /// The most a line from the world may hold; a longer one is a broken link, not a line to keep reading.
 const MOST_LINE: u64 = 4096;
 
-/// A line from `reader` of at most [`MOST_LINE`] bytes.
-fn read_line_bounded(reader: &mut impl BufRead, into: &mut String) -> std::io::Result<usize> {
-    let read = reader.by_ref().take(MOST_LINE).read_line(into)?;
-    if read as u64 == MOST_LINE && !into.ends_with('\n') {
-        return Err(std::io::Error::other(
-            "the world sent a line longer than 4096 bytes",
-        ));
+/// One answer line from the world, whole by `by` or not at all (the Reviewer's P2 on #9280): each read waits at most
+/// [`WAIT`] and never past `by`, and the time is checked between reads, so a world that trickles bytes cannot keep an
+/// old answer coming. 0 at the link's end; an error past `by` or for a line longer than [`MOST_LINE`].
+fn read_answer(
+    reader: &mut BufReader<UnixStream>,
+    into: &mut String,
+    by: Instant,
+) -> std::io::Result<usize> {
+    let mut line = Vec::new();
+    loop {
+        let left = by.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "no whole answer from the world in time",
+            ));
+        }
+        reader.get_ref().set_read_timeout(Some(left.min(WAIT)))?;
+        let available = match reader.fill_buf() {
+            Ok(available) => available,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) =>
+            {
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        if available.is_empty() {
+            return Ok(0);
+        }
+        let (take, whole) = match available.iter().position(|&byte| byte == b'\n') {
+            Some(end) => (end + 1, true),
+            None => (available.len(), false),
+        };
+        line.extend_from_slice(&available[..take]);
+        reader.consume(take);
+        if !whole && line.len() as u64 >= MOST_LINE {
+            return Err(std::io::Error::other(
+                "the world sent a line longer than 4096 bytes",
+            ));
+        }
+        if whole {
+            into.push_str(&String::from_utf8_lossy(&line));
+            return Ok(line.len());
+        }
     }
-    Ok(read)
 }
 
 /// A connection to `socket`, given up after [`WAIT`] (a full backlog would block a connect for ever).
@@ -171,28 +217,49 @@ impl Link {
     fn run(&self, socket: &std::path::Path) {
         let mut said_down = false;
         loop {
-            match self.serve(socket, &mut said_down) {
-                Ok(()) => {}
-                Err(error) => {
-                    if !said_down {
-                        eprintln!(
-                            "lamp-sim: --mujoco: no world at {} ({error}): the servos follow lamp-sim's own model until it answers",
-                            socket.display()
-                        );
-                        said_down = true;
-                    }
+            let error = match self.serve(socket, &mut said_down) {
+                Ok(()) => continue,
+                Err(error) => error,
+            };
+            // `serve` clears `said_down` once connected: still clear here, and
+            // this link has connected before, then it was up and just dropped.
+            let dropped = !said_down && self.linked();
+            if !said_down {
+                if dropped {
+                    eprintln!(
+                        "lamp-sim: --mujoco: the link to the world at {} dropped ({error}): connecting again; the servos follow lamp-sim's own model until it answers",
+                        socket.display()
+                    );
+                } else {
+                    eprintln!(
+                        "lamp-sim: --mujoco: no world at {} ({error}): the servos follow lamp-sim's own model until it answers",
+                        socket.display()
+                    );
                 }
+                said_down = true;
             }
-            // Tried again a second later; a connect that works says so (in
-            // `serve`), with no connection opened only to look.
-            std::thread::sleep(Duration::from_secs(1));
+            // A link that just dropped is tried again at once (a world that
+            // restarted is taken back without a second's gap); with no world
+            // there, a second later. A connect that works says so (in `serve`),
+            // with no connection opened only to look.
+            std::thread::sleep(if dropped {
+                Duration::from_millis(20)
+            } else {
+                Duration::from_secs(1)
+            });
         }
+    }
+
+    /// Whether this link has connected since it started (a drop, not a world never there).
+    fn linked(&self) -> bool {
+        self.shared.lock().expect("mujoco").linked
     }
 
     /// One connection: a line out and one back every [`EVERY`] until it drops.
     fn serve(&self, socket: &std::path::Path, said_down: &mut bool) -> std::io::Result<()> {
         let stream = connect(socket)?;
         *said_down = false;
+        self.shared.lock().expect("mujoco").linked = true;
         stream.set_read_timeout(Some(WAIT))?;
         stream.set_write_timeout(Some(WAIT))?;
         let mut reader = BufReader::new(stream.try_clone()?);
@@ -204,7 +271,13 @@ impl Link {
             };
             writeln!(writer, "{line}")?;
             let mut answer = String::new();
-            if read_line_bounded(&mut reader, &mut answer)? == 0 {
+            // A late answer is waited for on the same link (FRESH moves the
+            // servos to lamp-sim's own model meanwhile), so a world slowed by
+            // load is not dropped and its answer not thrown away (#9253's
+            // fault, found after its reads: one answer 200 ms late cost a 1 s
+            // gap). But only until [`SILENT`] after this ask was sent, however
+            // its bytes come: then the link drops (the Reviewer's P2 on #9280).
+            if read_answer(&mut reader, &mut answer, Instant::now() + SILENT)? == 0 {
                 return Err(std::io::Error::other("the world closed the link"));
             }
             if let Some((positions, loads)) = parse(&answer) {
@@ -265,17 +338,23 @@ mod tests {
 
     #[test]
     fn a_line_from_the_world_is_bounded_and_a_change_of_freshness_is_said_once() {
-        let mut short = std::io::Cursor::new(b"{\"a\":1}\n".to_vec());
+        let by = || Instant::now() + Duration::from_secs(2);
+        let (mut world, ours) = UnixStream::pair().unwrap();
+        let mut reader = BufReader::new(ours);
+        world.write_all(b"{\"a\":1}\n").unwrap();
         let mut line = String::new();
-        assert!(read_line_bounded(&mut short, &mut line).is_ok());
-        let mut endless = std::io::Cursor::new(vec![b'x'; 100_000]);
+        assert!(read_answer(&mut reader, &mut line, by()).is_ok());
+        assert_eq!(line, "{\"a\":1}\n");
+        // From a thread of its own: a socket pair's buffer (smaller on a Mac) would block a writer that is also the
+        // reader. The read stops at the bound, then the reader is closed so the writer's rest fails and it ends.
+        let writer = std::thread::spawn(move || {
+            let _ = world.write_all(&[b'x'; 100_000]);
+        });
         let mut line = String::new();
-        assert!(read_line_bounded(&mut endless, &mut line).is_err());
-        assert!(
-            line.len() <= MOST_LINE as usize,
-            "{} bytes held",
-            line.len()
-        );
+        assert!(read_answer(&mut reader, &mut line, by()).is_err());
+        assert!(line.is_empty(), "{} bytes kept", line.len());
+        drop(reader);
+        writer.join().unwrap();
         assert_eq!(change(false, true), Some(Change::Following));
         assert_eq!(change(true, false), Some(Change::Fallback));
         assert_eq!(change(true, true), None);
@@ -302,6 +381,112 @@ mod tests {
             Instant::now() - FRESH - Duration::from_millis(50),
         );
         assert!(link.answer().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// #9253's fault, found after its reads: an answer later than WAIT
+    /// dropped the link and the next came a second later. A world that
+    /// answers one line 300 ms late keeps its link (one connection), and its
+    /// next answers count.
+    #[test]
+    fn a_world_answering_one_line_late_keeps_its_link_and_its_next_answers_count() {
+        let dir = std::env::temp_dir().join(format!("lamp-sim-mujoco-late-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("world.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let link = Link::start(socket.clone());
+        link.asked([2028, 2100, 1946, 2085, 1817], [true; 5]);
+        let by = Instant::now() + Duration::from_secs(3);
+        let (stream, _) = loop {
+            match listener.accept() {
+                Ok(accepted) => break accepted,
+                Err(_) if Instant::now() < by => std::thread::sleep(Duration::from_millis(5)),
+                Err(error) => panic!("never connected: {error}"),
+            }
+        };
+        stream.set_nonblocking(false).unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let answer = |position: u16| {
+            format!(r#"{{"positions":[2028,{position},1946,2085,1817],"loads":[0,0,0,0,0]}}"#)
+        };
+        for n in 0..20u16 {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if n == 5 {
+                std::thread::sleep(WAIT + Duration::from_millis(100));
+            }
+            writeln!(&stream, "{}", answer(2000 + n)).unwrap();
+        }
+        // The answers after the late one came on the same connection, and count.
+        let by = Instant::now() + Duration::from_secs(2);
+        while link.answer().map(|(positions, _)| positions[1]) != Some(2019) && Instant::now() < by
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(link.answer().map(|(positions, _)| positions[1]), Some(2019));
+        // No second connection was made.
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(
+            listener.accept().is_err(),
+            "the link was dropped and made again"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The Reviewer's P2 on #9280: a world that trickles an answer, a byte
+    /// every 75 ms (under WAIT, so no single read times out), never has that
+    /// answer counted: the link drops at SILENT after the ask, and connects
+    /// again.
+    #[test]
+    fn a_world_trickling_its_answer_past_silent_is_dropped_and_its_answer_never_counts() {
+        let dir =
+            std::env::temp_dir().join(format!("lamp-sim-mujoco-trickle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("world.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let link = Link::start(socket.clone());
+        let accept = |within: Duration| {
+            let by = Instant::now() + within;
+            loop {
+                match listener.accept() {
+                    Ok((stream, _)) => return Some(stream),
+                    Err(_) if Instant::now() < by => std::thread::sleep(Duration::from_millis(5)),
+                    Err(_) => return None,
+                }
+            }
+        };
+        let stream = accept(Duration::from_secs(3)).expect("never connected");
+        stream.set_nonblocking(false).unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let asked = Instant::now();
+        let answer =
+            r#"{"positions":[2028,2777,1946,2085,1817],"loads":[0,0,0,0,0]}"#.to_owned() + "\n";
+        let trickle = std::thread::spawn(move || {
+            for byte in answer.bytes() {
+                if (&stream).write_all(&[byte]).is_err() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(75));
+            }
+        });
+        // The link is made again (the old one dropped) after SILENT, well before the trickle's ~5 s end.
+        let again = accept(SILENT + Duration::from_secs(1));
+        let took = asked.elapsed();
+        assert!(again.is_some(), "the trickling link was never dropped");
+        assert!(
+            took >= SILENT - Duration::from_millis(50),
+            "dropped after {took:?}"
+        );
+        // And the trickled answer never counted.
+        assert_ne!(link.answer().map(|(positions, _)| positions[1]), Some(2777));
+        trickle.join().unwrap();
+        assert_ne!(link.answer().map(|(positions, _)| positions[1]), Some(2777));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
