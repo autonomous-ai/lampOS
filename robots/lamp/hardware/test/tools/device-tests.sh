@@ -18,19 +18,46 @@
 # or without internet (an unset lamp on its own hotspot), nothing is sent and
 # it prints why; the next run sends the whole record again.
 # Prints one line, DEVICE_TESTS_SENT=..., for the record.
+#
+# One check done by hand, outside a factory run (a head-pad re-test, a pin
+# change, a servo stress re-run), is sent the same way so it is not lost:
+#
+#   device-tests.sh check NAME OVERALL PAYLOAD.json [STARTED]
+#
+# NAME a short word (head-pads, servo-stress, speaker), OVERALL pass, fail or
+# partial, PAYLOAD.json a JSON object with the details ({"name": NAME} is
+# added). The note is `check NAME`, or DEVICE_TESTS_NOTE. It runs on the lamp
+# (key in /run/lamp-test) or on the Mac (key in ~/.factory-lamp), where
+# DEVICE_TESTS_MAC=lamp-1a2b names the lamp and DEVICE_TESTS_BUILD its build.
 set -uo pipefail
-MODE=${1:?mode}; OVERALL=${2:?overall}; STARTED=${3:-$(date +%s)}
+MODE=${1:?mode}
+if [[ $MODE == check ]]; then
+  NAME=${2:?name}; OVERALL=${3:?overall}; PAYLOAD_FILE=${4:?payload.json}; STARTED=${5:-$(date +%s)}
+else
+  OVERALL=${2:?overall}; STARTED=${3:-$(date +%s)}
+fi
 REC=${DEVICE_TESTS_RECORD:-/var/lib/lamp-test/factory.env}
 KEY_FILE=${DEVICE_TESTS_KEY_FILE:-/run/lamp-test/device-tests.key}
+[[ -s $KEY_FILE || -n ${DEVICE_TESTS_KEY_FILE:-} ]] || KEY_FILE=${HOME:-~}/.factory-lamp/device-tests.key
 URL=${DEVICE_TESTS_URL:-https://campaign-api.autonomous.ai/api/v1/device-tests}
 now() { date '+%F %T %z'; }
+# GNU date on the lamp, BSD date on the Mac.
+iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }
 [[ -s $KEY_FILE ]] || { echo "DEVICE_TESTS_SENT=no (no key in $KEY_FILE) $(now)"; exit 0; }
-[[ -s $REC ]] || { echo "DEVICE_TESTS_SENT=no (no $REC) $(now)"; exit 0; }
-payload=$(jq -Rn '[inputs | capture("^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$")?] | from_entries' <"$REC") \
-  || { echo "DEVICE_TESTS_SENT=no (the record could not be read) $(now)"; exit 0; }
-run=$(jq -n --arg mac "$(hostname)" --arg build "$(jq -r '.BUILD // ""' <<<"$payload")" \
-  --arg overall "$OVERALL" --arg note "${DEVICE_TESTS_NOTE:-factory $MODE}" \
-  --arg started "$(date -u -d "@$STARTED" +%Y-%m-%dT%H:%M:%SZ)" \
+if [[ $MODE == check ]]; then
+  payload=$(jq -ce --arg name "$NAME" 'select(type == "object") | {name: $name} + .' "$PAYLOAD_FILE") \
+    || { echo "DEVICE_TESTS_SENT=no ($PAYLOAD_FILE is not a JSON object) $(now)"; exit 0; }
+  build=${DEVICE_TESTS_BUILD:-$( [[ -s $REC ]] && sed -n 's/^BUILD=//p' "$REC" | tail -1 )}
+  note=${DEVICE_TESTS_NOTE:-check $NAME}; MODE="check $NAME"
+else
+  [[ -s $REC ]] || { echo "DEVICE_TESTS_SENT=no (no $REC) $(now)"; exit 0; }
+  payload=$(jq -Rn '[inputs | capture("^(?<key>[A-Z][A-Z0-9_]*)=(?<value>.*)$")?] | from_entries' <"$REC") \
+    || { echo "DEVICE_TESTS_SENT=no (the record could not be read) $(now)"; exit 0; }
+  build=$(jq -r '.BUILD // ""' <<<"$payload"); note=${DEVICE_TESTS_NOTE:-factory $MODE}
+fi
+run=$(jq -n --arg mac "${DEVICE_TESTS_MAC:-$(hostname)}" --arg build "$build" \
+  --arg overall "$OVERALL" --arg note "$note" \
+  --arg started "$(iso "$STARTED")" \
   --argjson dur "$(( $(date +%s) - STARTED ))" --argjson payload "$payload" \
   '{device_type: 13, mac: $mac, build: $build, started_at: $started, duration_s: $dur,
     overall: $overall, is_baseline: false, note: $note, payload: $payload}')
