@@ -2432,3 +2432,22 @@ Sterling and Toby.
 Measured on a Mac only (`docs/phonon.md`); the lamp's figures are still to
 come.
 
+
+
+## Use existing attention only for multi-person window replies (2026-12-01)
+
+Reuse the existing simple-call twenty-second window and #9172's bounded
+HumanAttention observations. V1's `voice_service.py` exposes its wake-word
+focus through `conversation_focus_active` and `grant_wakeword_focus`; those
+are interaction authorization, not audio-to-face association. Keep the
+current lampOS detector/tap/computer calls and stop/window behavior rather
+than restoring older facing or voice-print admission rules.
+
+Add one default-off visual overlap guard for two or more observed tracks:
+one explicitly away-facing moving mouth, all other mouths observed still.
+No audio identity is inferred. A lone person and unavailable or ambiguous
+attention retain today's window. Reuse bus envelope/clock/declaration
+semantics and the existing voice rule, with bounded reads and no model,
+thread or network dependency. The kept-line path must apply the same
+window hold. Host correctness and decision cost are separate from the
+owner's eventual bad-moments-per-hour comparison on a lamp.

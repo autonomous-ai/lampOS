@@ -1,0 +1,867 @@
+{
+  "schema_version": 1,
+  "host": "macOS x86_64",
+  "rust": "1.96.0",
+  "build_jobs": 2,
+  "base": "977389ddb51849df533f2d308e28e58760c78996",
+  "producer": "bf99ca7d929e7196aaf98eba65ee746e8ad03132",
+  "producer_carry": "95795c4e17de28551334753fc09b25d6508e09b8",
+  "source_manifest_before_fix_sha256": "0f347e9f6332d0478ea7c619526535322d35526ba36954b3b487a791b4fd19de",
+  "source_manifest_sha256": "cd5a8c948610d7eb1010e27ddfc61b3e14ade8f05bfdaf8497347a955aebc8ed",
+  "stages": [
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "format",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 28.69,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "parent-clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "-q",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--message-format=short",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 391.872,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "standalone-clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "-p",
+        "lamp-voice-eval",
+        "-p",
+        "lamp-msgs",
+        "--all-targets",
+        "--message-format=short",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 230.452,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "standalone-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "-p",
+        "lamp-voice-eval",
+        "-p",
+        "lamp-msgs"
+      ],
+      "exit_code": 101,
+      "seconds": 1256.522,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 227,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 93,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "FAILED",
+          "passed": 8461,
+          "failed": 3,
+          "ignored": 26
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "voice-other-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--bins",
+        "--test",
+        "*",
+        "--examples"
+      ],
+      "exit_code": 101,
+      "seconds": 35.399,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 293,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "FAILED",
+          "passed": 1,
+          "failed": 1,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "voice-unreached-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--test",
+        "release_pair",
+        "--test",
+        "role_cache",
+        "--examples"
+      ],
+      "exit_code": 0,
+      "seconds": 12.356,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 6
+        },
+        {
+          "status": "ok",
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "voice-msgs-doctests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "-p",
+        "lamp-msgs",
+        "--doc"
+      ],
+      "exit_code": 0,
+      "seconds": 9.359,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "voice-eval-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice-eval"
+      ],
+      "exit_code": 0,
+      "seconds": 286.608,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 379,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 238,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "standalone-build",
+      "command": [
+        "cargo",
+        "build",
+        "-q",
+        "--offline",
+        "--locked",
+        "--workspace"
+      ],
+      "exit_code": 0,
+      "seconds": 369.276,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "timing",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "window_attention::tests::host_first_and_repeated_decision_cost",
+        "--",
+        "--ignored",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 4.392,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "downstream-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-control",
+        "-p",
+        "lamp-memory",
+        "-p",
+        "lamp-skills",
+        "-p",
+        "lamp-cloud",
+        "-p",
+        "lamp-update"
+      ],
+      "exit_code": 101,
+      "seconds": 483.561,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 571,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "status": "ok",
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 47,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 2
+        },
+        {
+          "status": "FAILED",
+          "passed": 419,
+          "failed": 1,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "parent-memory-audit",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--test",
+        "memory_probe_absent"
+      ],
+      "exit_code": 0,
+      "seconds": 329.453,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "control-other-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "--no-fail-fast",
+        "-p",
+        "lamp-control",
+        "--bins",
+        "--test",
+        "*"
+      ],
+      "exit_code": 0,
+      "seconds": 63.221,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 75,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "control-cloud-doctests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "--no-fail-fast",
+        "-p",
+        "lamp-control",
+        "-p",
+        "lamp-cloud",
+        "--doc"
+      ],
+      "exit_code": 0,
+      "seconds": 216.936,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "before-kept-own-fix",
+      "stage": "downstream-unreached-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "--no-fail-fast",
+        "-p",
+        "lamp-memory",
+        "-p",
+        "lamp-skills",
+        "-p",
+        "lamp-update"
+      ],
+      "exit_code": -15,
+      "seconds": 854.072,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-format",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 40.069,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-parent-clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "-q",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--message-format=short",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 169.51,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-standalone-clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--all-targets",
+        "--message-format=short",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 113.87,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-simple-call-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "simple_call"
+      ],
+      "exit_code": 0,
+      "seconds": 241.128,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 36,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-kept-caller-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "held_keeps_caller_tests"
+      ],
+      "exit_code": 0,
+      "seconds": 1.934,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-attention-tests",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "window_attention"
+      ],
+      "exit_code": 0,
+      "seconds": 1.195,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 21,
+          "failed": 0,
+          "ignored": 1
+        }
+      ]
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-standalone-voice-build",
+      "command": [
+        "cargo",
+        "build",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice"
+      ],
+      "exit_code": 0,
+      "seconds": 140.863,
+      "test_summaries": []
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-kept-caller-corrected",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "held_keeps_caller::"
+      ],
+      "exit_code": 0,
+      "seconds": 67.749,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 17,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "final",
+      "stage": "final-worker-timing",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "window_attention_host_decision_cost",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 1.829,
+      "test_summaries": [
+        {
+          "status": "ok",
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        }
+      ]
+    }
+  ],
+  "isolated_voice_reruns": [
+    {
+      "test": "coordinator::motor::tests::privacy_does_not_hide_actual_discard_or_close_failure",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "coordinator::motor::tests::privacy_does_not_hide_actual_discard_or_close_failure",
+        "--",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 4.585
+    },
+    {
+      "test": "coordinator::motor::tests::unresolved_cleanup_removes_the_service_mute_restart_token",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "coordinator::motor::tests::unresolved_cleanup_removes_the_service_mute_restart_token",
+        "--",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 3.147
+    },
+    {
+      "test": "privacy_bus::tests::a_worker_stalled_past_its_control_queue_is_a_held_up_attempt",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "privacy_bus::tests::a_worker_stalled_past_its_control_queue_is_a_held_up_attempt",
+        "--",
+        "--exact",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 7.766
+    }
+  ],
+  "isolated_control_rerun": {
+    "command": [
+      "cargo",
+      "test",
+      "-q",
+      "--offline",
+      "--locked",
+      "-p",
+      "lamp-control",
+      "--lib",
+      "camera::tests::fps_now_is_the_eyes_rate_whoever_streams_and_however_slowly",
+      "--",
+      "--exact",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "seconds": 230.068
+  },
+  "optimized_component": {
+    "exit_code": 0,
+    "seconds": 3.64,
+    "command": [
+      "cargo",
+      "test",
+      "-q",
+      "--release",
+      "--offline",
+      "--locked",
+      "--lib",
+      "window_attention::tests::host_first_and_repeated_decision_cost",
+      "--",
+      "--ignored",
+      "--nocapture"
+    ],
+    "dependency_versions_match_workspace": true
+  },
+  "timing_output": {
+    "timing": [
+      "window_attention holds first: cpu=8562159 ns wall=34726332 ns",
+      "window_attention holds 100 repeated: cpu median=189571 ns max=358927 ns; wall median=188300 ns max=408536 ns"
+    ],
+    "optimized-cost": [
+      "window_attention holds first: cpu=251604 ns wall=246708 ns",
+      "window_attention holds 100 repeated: cpu median=95616 ns max=232021 ns; wall median=95059 ns max=245162 ns"
+    ]
+  },
+  "limitations": [
+    "Original full-run failures are retained; exact isolated reruns are separate evidence.",
+    "The standalone memory-probe packaging audit requires the parent workflow and is rerun there.",
+    "The cold full-debug reader call missed the 1 ms CPU target. Optimized isolated component timing is not the complete optimized voice binary or a lamp.",
+    "No physical latency, acoustic attribution or bad-moments-per-hour result."
+  ],
+  "final_worker_timing_output": [
+    "window attention host kept-line decision including bus I/O: off average 11.785\u00b5s, on first 19.728638ms, on repeated average 220.98\u00b5s, max 446.52\u00b5s"
+  ]
+}
