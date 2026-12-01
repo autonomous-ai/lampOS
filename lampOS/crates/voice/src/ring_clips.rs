@@ -524,8 +524,7 @@ pub fn remove_old_dir(dir: &Path) -> Option<String> {
     }
     let mut removed = 0usize;
     for name in names {
-        let Ok(stat) = rustix::fs::statat(&held, name.as_c_str(), AtFlags::SYMLINK_NOFOLLOW)
-        else {
+        let Ok(stat) = rustix::fs::statat(&held, name.as_c_str(), AtFlags::SYMLINK_NOFOLLOW) else {
             continue;
         };
         let kind = FileType::from_raw_mode(stat.st_mode);
