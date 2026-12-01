@@ -341,12 +341,14 @@ pub const BREAK_MS: u64 = 60_000;
 
 /// The turn cards' own look (#7208): the header line, the IN, DID and OUT
 /// lines, the step chips, the break between sessions and ACTIVE's pulse.
+/// A line's label never wraps: its column fits the longest, PROMPT and
+/// STAGES (#9211: PROMPT once read "PRO / MPT").
 const TURN_STYLE: &str = ".turn{padding:10px 12px}\
 .turn-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}\
 .ticon{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;\
 border-radius:5px;background:var(--surface)}.lat{font-size:12px;font-variant-numeric:tabular-nums}\
-.io{margin:3px 0;overflow-wrap:anywhere}.lbl{display:inline-block;width:3.2em;font-size:11px;\
-font-weight:600;letter-spacing:.06em;color:var(--muted)}.steps{margin-top:6px}\
+.io{margin:3px 0;overflow-wrap:anywhere}.lbl{display:inline-block;width:5.2em;white-space:nowrap;\
+font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--muted)}.steps{margin-top:6px}\
 .chip.slow{border-color:var(--red)}summary{cursor:pointer;margin-top:4px}\
 .follow{margin:8px 0 0 14px;padding-left:10px;border-left:2px solid var(--border-hi)}\
 .break{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px;margin:2px 0 12px}\
@@ -1100,7 +1102,8 @@ fn task_card(html: &mut String, entry: &Entry, words: bool, now: Option<u64>) {
     if agent.steps.is_empty() && agent.end.is_none() {
         html.push_str(
             "<div class=\"io small\"><span class=\"lbl\">STEPS</span> none on the bus \
-             (tasks/step is published for OpenClaw only, with LAMP_TASKS_STEPS=on)</div>",
+             (tasks/step is published for OpenClaw only, while this page's monitor mode is on or \
+             with LAMP_TASKS_STEPS=on)</div>",
         );
     }
     for step in agent.steps.iter().chain(&agent.end) {
@@ -1477,6 +1480,18 @@ pub fn tasks(status: Option<&TaskStatus>, now_unix_ms: u64) -> String {
 /// task in the store, so `tasks/status` never lists it. While one works,
 /// nothing is said to be not worked on.
 pub fn tasks_with(status: Option<&TaskStatus>, runs: &[SkillRun], now_unix_ms: u64) -> String {
+    tasks_in(status, runs, &[], now_unix_ms)
+}
+
+/// [`tasks_with`], each task's card with links to its turns in the
+/// Timeline (#9211): the cards in `entries` whose decision names it
+/// ([`turn_links`]).
+pub fn tasks_in(
+    status: Option<&TaskStatus>,
+    runs: &[SkillRun],
+    entries: &[Entry],
+    now_unix_ms: u64,
+) -> String {
     let skills = skill_tasks(runs, now_unix_ms);
     let working = runs
         .iter()
@@ -1527,13 +1542,15 @@ pub fn tasks_with(status: Option<&TaskStatus>, runs: &[SkillRun], now_unix_ms: u
         for sign in &task.signs {
             let _ = write!(html, "<span class=\"chip\">{}</span>", sign_name(*sign));
         }
+        html.push_str(&turn_links(entries, task.task));
         html.push_str("</div>");
     }
     for task in &status.unread {
         let _ = write!(
             html,
             "<div class=\"card task\"><b>task {task}</b> \
-             <span class=\"badge badge-amber\">just handed over</span></div>"
+             <span class=\"badge badge-amber\">just handed over</span>{}</div>",
+            turn_links(entries, *task)
         );
     }
     if !status.settled.is_empty() {
@@ -1545,15 +1562,37 @@ pub fn tasks_with(status: Option<&TaskStatus>, runs: &[SkillRun], now_unix_ms: u
             html,
             "<div class=\"card task ended\"><b>task {}</b> <span class=\"badge\">{}</span>\
              <span class=\"badge {colour}\">{state}</span>\
-             <div class=\"small\">ended {}, {} ago</div></div>",
+             <div class=\"small\">ended {}, {} ago</div>{}</div>",
             task.task,
             engine_name(&task.engine),
             clock(task.at_unix_ms),
-            span(now_unix_ms.saturating_sub(task.at_unix_ms) / 1000)
+            span(now_unix_ms.saturating_sub(task.at_unix_ms) / 1000),
+            turn_links(entries, task.task)
         );
     }
     html.push_str(&skills);
     html
+}
+
+/// Links to `task`'s turns in the Timeline (#9211), oldest first: each
+/// card in `entries` whose decision names it (prepared, started, the
+/// lamp's turn telling its result), by its request, to the card's own id
+/// ([`Entry::id`]); nothing when none does.
+fn turn_links(entries: &[Entry], task: u64) -> String {
+    let mut turns: Vec<(u64, u64, String)> = entries
+        .iter()
+        .filter(|entry| entry.names_task(task))
+        .map(|entry| (entry.start(), entry.request, entry.id()))
+        .collect();
+    if turns.is_empty() {
+        return String::new();
+    }
+    turns.sort();
+    let links: Vec<String> = turns
+        .iter()
+        .map(|(_, request, id)| format!("<a href=\"#{id}\">request {request}</a>"))
+        .collect();
+    format!("<div class=\"small\">turns: {}</div>", links.join(", "))
 }
 
 /// A skill's run as lamp-tasks' journal names it, `task <ms>-<pid>-<n>`,

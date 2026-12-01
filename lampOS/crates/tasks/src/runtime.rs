@@ -2031,11 +2031,11 @@ struct Report {
     reads: Option<Reads>,
     /// With `serve --set-up-later`: what was last found.
     set_up: Option<SetUp>,
-    /// The tasks watched now, for their steps (`LAMP_TASKS_STEPS`,
-    /// [`crate::steps`]).
+    /// The tasks watched now, for their steps ([`crate::steps::wanted`]:
+    /// lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`).
     watched: Vec<Watched>,
     /// Their prompts as handed over, by task number, for each one's step 0
-    /// (#9211); empty with `LAMP_TASKS_STEPS` off.
+    /// (#9211); empty while steps are not read.
     prompts: BTreeMap<u64, String>,
 }
 /// What `serve --set-up-later` last found.
@@ -3734,9 +3734,10 @@ fn owner<C: Clock>(
             let number = status.as_ref().map_or(1, |(number, _)| number + 1);
             status = Some((number, Arc::new(fresh)));
         }
-        // For the steps' reader, with `LAMP_TASKS_STEPS` on only, as
-        // before #7930: off, nothing is read. Their prompts too (#9211).
-        let watched = if crate::steps::on() {
+        // For the steps' reader, while lamp-peek's monitor flag is there
+        // (one `lstat` a pass) or with `LAMP_TASKS_STEPS=on` (#9211): else
+        // nothing is read. Their prompts too.
+        let watched = if crate::steps::wanted() {
             engine.watched(&clock.sample()?)
         } else {
             Vec::new()
@@ -5286,9 +5287,10 @@ fn works_refresh(
 }
 
 /// The steps' reader for [`crate::steps::SWITCH`]'s value and
-/// [`crate::steps::STATE_SETTING`]'s: one only with the switch `on`, as
-/// before #7930; off, nothing is read, for the records neither.
-fn steps_reader(switch: Option<&str>, state: Option<&str>) -> Option<crate::steps::Steps> {
+/// [`crate::steps::STATE_SETTING`]'s: forced on with the switch `on`; else
+/// it reads only while lamp-peek's monitor flag is there (#9211), and
+/// otherwise nothing, for the records neither.
+fn steps_reader(switch: Option<&str>, state: Option<&str>) -> crate::steps::Steps {
     crate::steps::switched(switch, crate::steps::roots(state))
 }
 
@@ -6344,61 +6346,57 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
         None
     };
     let mut status_published = 0u64;
-    // An OpenClaw task's own steps (#7267): with `LAMP_TASKS_STEPS=on` only,
-    // on a thread of their own, never on this accept loop; off, no reader
-    // and the topic is not touched, and a work record's step stays empty,
-    // its tools from `harness show` alone. With it on, each tool call's
-    // number and name also go to its task's work record (#7930).
-    let _steps = match steps_reader(
+    // An OpenClaw task's own steps (#7267), on a thread of their own, never
+    // on this accept loop: read while lamp-peek's monitor flag is there or
+    // with `LAMP_TASKS_STEPS=on` (#9211); else nothing is read and a work
+    // record's step stays empty, its tools from `harness show` alone. While
+    // read, each tool call's number and name also go to its task's work
+    // record (#7930).
+    let reader = steps_reader(
         std::env::var(crate::steps::SWITCH).ok().as_deref(),
         std::env::var(crate::steps::STATE_SETTING).ok().as_deref(),
-    ) {
-        Some(reader) => {
-            let mut out =
-                bus.publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")?;
-            let report = current.clone();
-            let prompted = current.clone();
-            let mut errors = 0u64;
-            Some(crate::steps::spawn(
-                reader,
-                move || {
-                    report
-                        .lock()
-                        .map(|report| report.watched.clone())
-                        .unwrap_or_default()
+    );
+    let mut out = bus.publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")?;
+    let report = current.clone();
+    let prompted = current.clone();
+    let mut errors = 0u64;
+    let _steps = crate::steps::spawn(
+        reader,
+        move || {
+            report
+                .lock()
+                .map(|report| report.watched.clone())
+                .unwrap_or_default()
+        },
+        move |task| {
+            prompted
+                .lock()
+                .ok()
+                .and_then(|report| report.prompts.get(&task).cloned())
+        },
+        move |step| {
+            let mut record = |task: u64, n: u64, tool: &str| {
+                let at = unix_ms();
+                crate::works::with(|board| board.step(task, n, tool, at));
+            };
+            // The bus gets the step with no words; its words go
+            // only to lamp-peek's words socket, while its monitor
+            // flag is there (#9211).
+            crate::steps::deliver(
+                step,
+                &mut record,
+                &mut |step: &TaskStep| {
+                    publish(&mut out, step, &mut errors);
                 },
-                move |task| {
-                    prompted
-                        .lock()
-                        .ok()
-                        .and_then(|report| report.prompts.get(&task).cloned())
+                &mut |step: &TaskStep| {
+                    lamp_ipc::monitor::send_words(TaskStep::TOPIC, || {
+                        serde_json::to_value(step).ok()
+                    });
                 },
-                move |step| {
-                    let mut record = |task: u64, n: u64, tool: &str| {
-                        let at = unix_ms();
-                        crate::works::with(|board| board.step(task, n, tool, at));
-                    };
-                    // The bus gets the step with no words; its words go
-                    // only to lamp-peek's words socket, while its monitor
-                    // flag is there (#9211).
-                    crate::steps::deliver(
-                        step,
-                        &mut record,
-                        &mut |step: &TaskStep| {
-                            publish(&mut out, step, &mut errors);
-                        },
-                        &mut |step: &TaskStep| {
-                            lamp_ipc::monitor::send_words(TaskStep::TOPIC, || {
-                                serde_json::to_value(step).ok()
-                            });
-                        },
-                    );
-                },
-                stop.clone(),
-            )?)
-        }
-        None => None,
-    };
+            );
+        },
+        stop.clone(),
+    )?;
     let _stopping = StopOnDrop(stop.clone());
     let (jobs_tx, jobs_rx) = mpsc::sync_channel(1);
     let (outcomes_tx, outcomes_rx) = mpsc::sync_channel(1);
@@ -6927,15 +6925,17 @@ mod tests {
         }
     }
 
-    /// #7930: the steps' reader is made only with `LAMP_TASKS_STEPS` exactly
-    /// `on`, as before: off, unset or anything else, nothing is read, for
-    /// the work records neither.
+    /// #7930, #9211: the steps' reader reads with `LAMP_TASKS_STEPS` exactly
+    /// `on` whatever lamp-peek's flag; off, unset or anything else, only
+    /// while the flag is there (never here), so nothing is read, for the
+    /// work records neither.
     #[test]
-    fn no_steps_reader_with_the_switch_off() {
+    fn no_steps_read_with_the_switch_off_and_no_peek_flag() {
+        assert!(!lamp_ipc::monitor::on(), "a test machine has no peek flag");
         for off in [None, Some("off"), Some(""), Some("1"), Some("ON")] {
-            assert!(super::steps_reader(off, None).is_none(), "{off:?}");
+            assert!(!super::steps_reader(off, None).wanted(), "{off:?}");
         }
-        assert!(super::steps_reader(Some("on"), None).is_some());
+        assert!(super::steps_reader(Some("on"), None).wanted());
     }
 
     /// #5488: `status` says Harness's sign-in once it was read, and nothing
