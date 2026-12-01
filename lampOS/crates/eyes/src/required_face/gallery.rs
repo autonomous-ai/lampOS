@@ -1586,6 +1586,30 @@ impl Store {
         self.require_ready(current)?;
         self.gallery.lookup(binding)
     }
+    /// Complete writer-owned inventory, independent of camera permission and
+    /// reservation lifetime. An erased reservation is not an erased identity.
+    pub fn inspect_target(&self, target: Digest, current: Authority) -> Result<(u64, bool), Error> {
+        if target == [0; 32] {
+            return Err(Error::Invalid);
+        }
+        self.require_ready(current)?;
+        let present = self
+            .gallery
+            .people
+            .iter()
+            .any(|p| target_of(&p.id) == target)
+            || self
+                .gallery
+                .pending
+                .as_ref()
+                .is_some_and(|p| p.binding.target == target || target_of(&p.person) == target)
+            || self
+                .gallery
+                .receipts
+                .iter()
+                .any(|r| r.receipt.binding.target == target || target_of(&r.person) == target);
+        Ok((self.gallery.revision(), present))
+    }
     pub fn cancel(&mut self, binding: Binding, current: Authority) -> Result<Query, Error> {
         self.cancel_with_fence(binding, current, || Some(()))
     }
@@ -2432,6 +2456,79 @@ mod tests {
     }
 
     #[test]
+    fn target_inspection_covers_pending_cancelled_released_and_erased_identity() {
+        let f = Fixture::new();
+        let mut s = f.ready();
+        let b = s
+            .reserve(
+                &request(s.gallery(), 1, Target::New { display_name: None }),
+                boot(21),
+                123,
+                authority(),
+            )
+            .unwrap();
+        assert!(s.inspect_target(b.target, authority()).unwrap().1);
+        assert!(!s.inspect_target([45; 32], authority()).unwrap().1);
+        s.commit(&staged(b, 8), boot(13), authority()).unwrap();
+        s.release_exact_with_fence(b, boot(13), authority(), || Some(()))
+            .unwrap();
+        assert!(s.inspect_target(b.target, authority()).unwrap().1);
+        let id = s.gallery.people[0].id.clone();
+        let next = s
+            .forget_v2_with_fence(&id, authority(), || Some(()))
+            .unwrap();
+        assert_eq!(
+            s.inspect_target(b.target, next).unwrap(),
+            (s.gallery.revision(), false)
+        );
+        assert_eq!(
+            s.inspect_target(b.target, authority()),
+            Err(Error::Authority)
+        );
+        let f = Fixture::new();
+        let mut s = f.ready();
+        let b = s
+            .reserve(
+                &request(s.gallery(), 1, Target::New { display_name: None }),
+                boot(21),
+                123,
+                authority(),
+            )
+            .unwrap();
+        s.cancel(b, authority()).unwrap();
+        // A retained cancellation still contains identity-bearing target data.
+        assert!(s.inspect_target(b.target, authority()).unwrap().1);
+    }
+
+    #[test]
+    fn target_inspection_requires_complete_current_durable_inventory() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.store();
+        let target = target_of(&s.gallery.people[0].id);
+        assert_eq!(s.inspect_target(target, authority()), Err(Error::Uncertain));
+        s.reconcile(authority()).unwrap();
+        assert!(s.inspect_target(target, authority()).unwrap().1);
+        assert_eq!(s.inspect_target([0; 32], authority()), Err(Error::Invalid));
+        s.uncertain = Some((s.expected, [1; 32]));
+        assert_eq!(s.inspect_target(target, authority()), Err(Error::Uncertain));
+        s.uncertain = None;
+        fs::write(f.legacy_path(), b"{}").unwrap();
+        assert_eq!(
+            s.inspect_target(target, authority()),
+            Err(Error::LegacyChanged)
+        );
+
+        let f = Fixture::new();
+        let s = f.ready();
+        assert!(matches!(
+            private_store::replace(&s.sidecar, s.expected, b"{}", MAX_BYTES),
+            WriteOutcome::Durable(_)
+        ));
+        assert_eq!(s.inspect_target(target, authority()), Err(Error::Conflict));
+    }
+
+    #[test]
     fn sidecar_writes_leave_legacy_bytes_unchanged_and_reopen_needs_durable_sync() {
         let f = Fixture::new();
         let bytes = legacy();
@@ -2975,6 +3072,10 @@ mod tests {
         assert!(!s.is_ready());
         assert!(s.gallery.erasure.is_some());
         assert_eq!(s.gallery.people[1], visitor);
+        assert_eq!(
+            s.inspect_target(target_of(&target), s.gallery.authority),
+            Err(Error::Uncertain)
+        );
         assert_eq!(fs::read(f.legacy_path()).unwrap(), legacy());
         let mut reopened = f.store();
         let next = reopened.gallery.authority;

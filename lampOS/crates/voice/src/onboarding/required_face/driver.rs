@@ -159,6 +159,17 @@ pub struct PlaybackToken {
 /// Only the worker invokes this method. A returned size beyond the buffer is a
 /// protocol failure. The request bytes are already strictly encoded/validated.
 pub trait Transport: Send + 'static {
+    /// Separate authenticated proof channel. Existing transports cannot silently
+    /// acquire this authority; tests must explicitly implement the verifier.
+    fn inspect(
+        &mut self,
+        _request: &[u8],
+        _reply: &mut [u8],
+        _deadline: Duration,
+    ) -> Result<usize, TransportFault> {
+        Err(TransportFault::Unavailable)
+    }
+
     fn exchange(
         &mut self,
         request: &[u8],
@@ -169,6 +180,13 @@ pub trait Transport: Send + 'static {
 
 #[derive(Clone, Debug)]
 pub enum Task {
+    Inspect {
+        query: BootId,
+        target: [u8; 32],
+        expected: store::Digest,
+    },
+    Scrub(super::super::reconcile::Scrub),
+    Activate(super::super::reconcile::Activate),
     Load,
     Save(Persist),
     Rpc(Request),
@@ -189,6 +207,9 @@ pub struct Job {
 
 #[derive(Debug)]
 pub enum ResultValue {
+    Inspected(Result<Reply, TransportFault>),
+    Scrubbed(Result<super::super::reconcile::Scrubbed, ()>),
+    Activated(Result<(), ()>),
     Loaded(Result<Option<store::Snapshot>, ()>),
     Saved(store::WriteOutcome),
     Reply(Result<Reply, TransportFault>),
@@ -251,6 +272,42 @@ impl Worker {
             .spawn(move || {
                 while let Ok(job) = receive.recv() {
                     let result = match &job.task {
+                        Task::Inspect {
+                            query,
+                            target,
+                            expected,
+                        } => {
+                            let result = if job.generation != guard.load(Ordering::Acquire)
+                                || store::load(&path)
+                                    .ok()
+                                    .flatten()
+                                    .is_none_or(|s| s.digest != *expected)
+                            {
+                                Err(TransportFault::Unavailable)
+                            } else {
+                                inspect(&mut transport, *query, *target)
+                            };
+                            ResultValue::Inspected(result)
+                        }
+                        Task::Scrub(scrub) => ResultValue::Scrubbed(
+                            if job.generation == guard.load(Ordering::Acquire) {
+                                super::super::reconcile::scrub(&path, scrub)
+                                    .map(|progress| super::super::reconcile::Scrubbed {
+                                        progress,
+                                        target: scrub.target.or(scrub.before.walk_v2_face_target),
+                                    })
+                                    .map_err(|_| ())
+                            } else {
+                                Err(())
+                            },
+                        ),
+                        Task::Activate(request) => ResultValue::Activated(
+                            if job.generation == guard.load(Ordering::Acquire) {
+                                super::super::reconcile::activate(&path, request).map_err(|_| ())
+                            } else {
+                                Err(())
+                            },
+                        ),
                         Task::Load => ResultValue::Loaded(store::load(&path).map_err(|_| ())),
                         Task::Save(p) => {
                             ResultValue::Saved(store::replace(&path, p.expected, &p.bytes))
@@ -386,11 +443,38 @@ fn exchange<T: Transport>(transport: &mut T, request: &Request) -> Result<Reply,
     wire::decode_reply(&reply[..n]).map_err(|_| TransportFault::Protocol)
 }
 
+fn inspect<T: Transport>(
+    transport: &mut T,
+    query: BootId,
+    target: [u8; 32],
+) -> Result<Reply, TransportFault> {
+    let bytes = wire::encode_request(&Request::InspectTarget { query, target })
+        .map_err(|_| TransportFault::Protocol)?;
+    let mut buffer = [0; wire::MAX_REPLY_BYTES + 1];
+    let n = transport.inspect(&bytes, &mut buffer, RPC_DEADLINE)?;
+    if n > wire::MAX_REPLY_BYTES {
+        return Err(TransportFault::Protocol);
+    }
+    let reply = wire::decode_reply(&buffer[..n]).map_err(|_| TransportFault::Protocol)?;
+    match &reply {
+        Reply::TargetState {
+            query: q,
+            target: t,
+            ..
+        } if *q == query && *t == target => Ok(reply),
+        Reply::TargetUnavailable { query: q, .. } if *q == query => Ok(reply),
+        _ => Err(TransportFault::Protocol),
+    }
+}
+
 /// No timer, thread, socket, file or environment work occurs at construction.
 pub struct Driver<E: Executor> {
     config: Config,
     boot: BootId,
     executor: E,
+    disk_snapshot: Option<store::Snapshot>,
+    maintenance_result: Option<Completion>,
+    privacy_hold: bool,
     controller: Option<Controller>,
     authority: Option<Authority>,
     loaded: bool,
@@ -435,6 +519,9 @@ impl<E: Executor> Driver<E> {
             config,
             boot: voice_boot,
             executor,
+            disk_snapshot: None,
+            maintenance_result: None,
+            privacy_hold: false,
             controller: None,
             authority: None,
             loaded: false,
@@ -474,6 +561,112 @@ impl<E: Executor> Driver<E> {
         }
     }
 
+    pub(crate) fn maintenance_snapshot(&self) -> Option<&store::Snapshot> {
+        (self.loaded
+            && !self.eligible
+            && !self.stopped
+            && self.restart.is_none()
+            && self.flight.is_none()
+            && self.save.is_none()
+            && !self.read_pending
+            && self.rpc.is_none()
+            && self.cancel.is_none()
+            && self.reservation.is_none())
+        .then_some(self.disk_snapshot.as_ref())
+        .flatten()
+    }
+    pub(crate) fn maintenance_generation(&self) -> (BootId, u64) {
+        (self.boot, self.generation)
+    }
+    pub(crate) fn maintenance_result(&mut self) -> Option<Completion> {
+        self.maintenance_result.take()
+    }
+    pub(crate) fn maintenance_submit(&mut self, task: Task) -> Result<(), Error> {
+        if self.flight.is_some() || self.save.is_some() || self.read_pending || self.stopped {
+            return Err(Error::Busy);
+        }
+        let id = self.job_id.checked_add(1).ok_or(Error::Exhausted)?;
+        let job = Job {
+            id,
+            generation: self.generation,
+            task,
+        };
+        self.executor
+            .try_submit(job.clone())
+            .map_err(|_| Error::Busy)?;
+        self.job_id = id;
+        self.flight = Some(job);
+        Ok(())
+    }
+    pub(crate) fn privacy_hold(&mut self) {
+        self.revoke();
+        self.privacy_hold = true;
+        self.eligible = false;
+        self.rpc = None;
+        self.reservation = None;
+        self.visible_reserve = None;
+        self.begin_pending = None;
+        self.cancel = None;
+        self.cue = None;
+        self.whole = None;
+        self.binding = None;
+        self.controller = None;
+        self.initial = None;
+        self.disk_snapshot = None;
+        self.maintenance_result = None;
+        self.capture_possible = false;
+    }
+    pub(crate) fn scrub_completed(&mut self, token: BootId) {
+        self.disk_snapshot = Some(super::super::reconcile::final_marker(token));
+    }
+    pub(crate) fn activation_task(
+        &self,
+        boot: BootId,
+        progress: PathBuf,
+        before: super::super::Progress,
+    ) -> Result<super::super::reconcile::Activate, Error> {
+        if !self.privacy_hold || self.flight.is_some() || self.save.is_some() {
+            return Err(Error::NotReady);
+        }
+        let snapshot = self
+            .disk_snapshot
+            .as_ref()
+            .filter(|s| super::super::reconcile::erased(&s.bytes))
+            .ok_or(Error::NotReady)?;
+        let request = super::super::reconcile::Activate {
+            progress,
+            before,
+            expected: snapshot.digest,
+            next: super::super::reconcile::fresh_marker(boot),
+        };
+        Ok(request)
+    }
+    pub(crate) fn activation_completed(&mut self, next: store::Snapshot, boot: BootId) {
+        self.revoke();
+        self.boot = boot;
+        self.privacy_hold = false;
+        self.loaded = true;
+        self.read_pending = false;
+        self.discover = true;
+        self.authority = None;
+        self.initial = Some(next.clone());
+        self.disk_snapshot = Some(next);
+        self.unavailable = false;
+        self.restart = None;
+        self.failures = 0;
+    }
+    pub(crate) fn fresh_setup(&self) -> bool {
+        self.disk_snapshot
+            .as_ref()
+            .is_some_and(|s| super::super::reconcile::fresh(&s.bytes))
+    }
+    pub(crate) fn privacy_held(&self) -> bool {
+        self.privacy_hold
+    }
+    pub(crate) fn maintenance_loaded(&self) -> bool {
+        self.loaded
+    }
+
     pub fn state(&self) -> DriverState {
         if !self.config.enabled {
             DriverState::Disabled
@@ -481,7 +674,7 @@ impl<E: Executor> Driver<E> {
             DriverState::ExecutorStopped
         } else if self.restart.is_some() {
             DriverState::Bootstrapping
-        } else if self.unavailable {
+        } else if self.unavailable || self.privacy_hold {
             DriverState::Unavailable
         } else if self.reservation.is_some() {
             DriverState::Reserving
@@ -653,7 +846,12 @@ impl<E: Executor> Driver<E> {
         if !self.eligible {
             return Err(Error::Ineligible);
         }
-        if self.stopped || self.unavailable || self.discover || self.restart.is_some() {
+        if self.privacy_hold
+            || self.stopped
+            || self.unavailable
+            || self.discover
+            || self.restart.is_some()
+        {
             return Err(Error::NotReady);
         }
         let controller = self.controller.as_ref().ok_or(Error::NotReady)?;
@@ -735,6 +933,10 @@ impl<E: Executor> Driver<E> {
     /// old full binding is retained for exact cancellation, including after a
     /// late reservation acknowledgement. No output is permitted while closed.
     pub fn fence(&mut self, now_us: u64) {
+        if self.privacy_hold {
+            self.clear_presentation();
+            return;
+        }
         let ambiguous = self.requires_explicit_retry();
         let committed = self
             .controller
@@ -770,7 +972,7 @@ impl<E: Executor> Driver<E> {
     /// speech and RPC results cannot authorize this boot. The caller must supply
     /// a genuinely fresh voice boot and explicitly resume after bootstrap.
     pub fn restart_for_voice(&mut self, voice_boot: BootId, now_us: u64) -> Result<(), Error> {
-        if self.stopped {
+        if self.privacy_hold || self.stopped {
             return Err(Error::NotReady);
         }
         if voice_boot == self.boot || self.restart.is_some() {
@@ -814,6 +1016,8 @@ impl<E: Executor> Driver<E> {
         self.authority = None;
         self.loaded = false;
         self.initial = None;
+        self.disk_snapshot = None;
+        self.maintenance_result = None;
         self.read_pending = self.config.enabled;
         self.discover = self.config.enabled;
         self.binding = None;
@@ -836,16 +1040,18 @@ impl<E: Executor> Driver<E> {
         if self.eligible && !context.eligible {
             self.fence(now_us);
         }
-        self.eligible = context.eligible;
+        self.eligible = context.eligible && !self.privacy_hold;
         if !self.stopped {
             match self.executor.try_result() {
                 Ok(Some(completion)) => self.completed(completion, now_us),
                 Ok(None) => {}
                 Err(_) => self.executor_failed(),
             }
-            self.finish_restart();
-            self.schedule(now_us);
-            self.submit(now_us);
+            if !self.privacy_hold {
+                self.finish_restart();
+                self.schedule(now_us);
+                self.submit(now_us);
+            }
         }
         if self.output_pending {
             self.output_pending = false;
@@ -860,6 +1066,7 @@ impl<E: Executor> Driver<E> {
 
     pub fn permits(&self, output: &Output, context: Context) -> bool {
         if !self.config.enabled
+            || self.privacy_hold
             || self.restart.is_some()
             || !context.eligible
             || !self.eligible
@@ -1323,6 +1530,9 @@ impl<E: Executor> Driver<E> {
             Ok(()) => {
                 self.job_id = id;
                 match &job.task {
+                    Task::Inspect { .. } | Task::Scrub(_) | Task::Activate(_) => {
+                        unreachable!("maintenance submits directly")
+                    }
                     Task::Load => self.read_pending = false,
                     Task::Save(_) => self.save = None,
                     Task::Rpc(Request::Cancel { .. }) => self.cancel = None,
@@ -1346,9 +1556,39 @@ impl<E: Executor> Driver<E> {
             self.executor_failed();
             return;
         }
+        if matches!(
+            expected.task,
+            Task::Inspect { .. } | Task::Scrub(_) | Task::Activate(_)
+        ) {
+            if expected.generation == self.generation {
+                self.maintenance_result = Some(Completion {
+                    job: expected,
+                    result: completion.result,
+                });
+            }
+            return;
+        }
         match (expected.task, completion.result) {
             (Task::Load, ResultValue::Loaded(result)) => match result {
                 Ok(snapshot) => {
+                    self.disk_snapshot = snapshot.clone();
+                    if snapshot
+                        .as_ref()
+                        .is_some_and(|s| super::super::reconcile::marker(&s.bytes).is_some())
+                    {
+                        // A voice-cycle restart may have been admitted while
+                        // this load was in flight. The erased marker replaces
+                        // that old controller entirely; finish its boot fence
+                        // without scheduling discovery or waiting on itself.
+                        self.privacy_hold();
+                        if let Some(boot) = self.restart.take() {
+                            self.boot = boot;
+                        }
+                        self.disk_snapshot = snapshot;
+                        self.loaded = true;
+                        self.read_pending = false;
+                        return;
+                    }
                     if let Some(c) = &mut self.controller {
                         let step = c.storage_resolved(snapshot);
                         let _ = self.accept(step, now_us);
@@ -1367,6 +1607,15 @@ impl<E: Executor> Driver<E> {
                 }
             },
             (Task::Save(p), ResultValue::Saved(outcome)) => {
+                match outcome {
+                    store::WriteOutcome::Durable(digest) => {
+                        self.disk_snapshot = Some(store::Snapshot {
+                            digest,
+                            bytes: p.bytes.clone(),
+                        })
+                    }
+                    _ => self.disk_snapshot = None,
+                }
                 if let Some(c) = &mut self.controller {
                     let step = c.persisted(p.token, outcome);
                     let _ = self.accept(step, now_us);
@@ -1717,7 +1966,16 @@ impl<E: Executor> Driver<E> {
                         Some(c.binding)
                     }
                 });
-            Controller::restore(self.config, self.boot, authority, snapshot)
+            if super::super::reconcile::fresh(&snapshot.bytes) {
+                Ok(Controller::after_erasure(
+                    self.config,
+                    self.boot,
+                    authority,
+                    snapshot.digest,
+                ))
+            } else {
+                Controller::restore(self.config, self.boot, authority, snapshot)
+            }
         } else {
             Ok(Controller::new(self.config, self.boot, authority))
         };

@@ -74,11 +74,32 @@ fresh face or camera grant. Success requires durable v2, canonical v1 and
 matching searchable set-aside erasure; failures stay pending/unavailable.
 Voice's typed forget keeps its proof rules. External retained copies and opaque
 identifying root metadata still need the reviewed operator procedure.
-**Switch-on remains blocked:** app erasure leaves Voice's v2 setup owner/receipt
-checkpoint; authenticated reconciliation is the next separate correction and
-read. The existing receipt guard must not be bypassed. The operator kit runs on the lamp
+Voice now reconciles the saved setup target against authenticated Eyes
+inventory, including anonymous setup and a closed camera, then durably clears
+its face-derived owner/names, target, receipt and checkpoint and pauses setup.
+The 10-second maintenance cadence and 500 ms socket deadline are separate from
+app acknowledgement. A transient marker binds crash recovery to exact setup
+versions; storage conflicts stay held. Names, timeouts and old mailbox messages
+are never proof. Confirmed redo durably starts a fresh, non-identifying
+checkpoint state before accepting a new name; restart cannot resume the old
+erasure against that new setup. The owner association is refreshed only by a
+current authenticated presence result, and final mailbox validation shares
+the cleanup lock. Owner-link/rename producers capture the original setup before
+work and cannot attach a delayed name to a later target or receipt. Cleanup
+preserves rows explicitly bound to another target even when names match;
+all unbound identity rows (including earlier aliases and receipt-only rows),
+or malformed rows, keep cleanup held. A different current name or anonymous
+setup cannot establish that a legacy row belongs to someone else. Pending-marker recovery repeats
+attributed cleanup and rejects delayed producers before progress is replaced.
+**Switch-on remains blocked pending this separate correction's
+two exact-head privacy reads.** The existing receipt guard stays intact. The operator kit runs on the lamp
 and applies temporary `/run` unit drop-ins, removed on restore. A forward
 wall-clock jump can end Call Lamp early as `later`; it cannot prove success.
+
+The scoped face erasure does not include the pre-trial unconfirmed-photo
+store, independent owner voice print or external trial copies. Those remain
+part of the approved broader erasure procedure. Finish a pending v2 erasure
+before rollback: the legacy reader does not honour its journal.
 
 Validation is per tested head. The [PR EVAL record](https://github.com/autonomous-ai/lampOS/pull/9013)
 provides the exact commands, pass/fail counts, source manifest and current CI

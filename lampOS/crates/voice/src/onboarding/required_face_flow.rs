@@ -18,7 +18,65 @@ use std::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-pub(crate) type Shared = Arc<Mutex<Driver<Worker>>>;
+pub(crate) type Shared = Arc<Mutex<ServiceDriver>>;
+pub(crate) struct ServiceDriver {
+    driver: Driver<Worker>,
+    maintenance: super::reconcile::Maintenance,
+}
+impl ServiceDriver {
+    pub(crate) fn new(driver: Driver<Worker>) -> Self {
+        Self {
+            driver,
+            maintenance: Default::default(),
+        }
+    }
+    fn maintain(
+        &mut self,
+        storage: &super::storage::Client,
+        committed: &super::Progress,
+        desired: &super::Progress,
+        now_us: u64,
+    ) {
+        self.maintenance
+            .poll(&mut self.driver, storage, committed, desired, now_us);
+    }
+    fn activate_erased(
+        &mut self,
+        storage: &super::storage::Client,
+        progress: &super::Progress,
+        boot: BootId,
+    ) {
+        self.maintenance
+            .activate(&mut self.driver, storage, progress, boot);
+    }
+}
+impl std::ops::Deref for ServiceDriver {
+    type Target = Driver<Worker>;
+    fn deref(&self) -> &Self::Target {
+        &self.driver
+    }
+}
+impl std::ops::DerefMut for ServiceDriver {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.driver
+    }
+}
+
+/// Called by the service's privacy wait, including every unchanged closed
+/// switch pass. No Onboarding session or camera permission is necessary.
+pub(crate) fn maintain_idle(shared: &Shared, storage: &super::storage::Client, now_us: u64) {
+    let Ok(snapshot) = storage.snapshot() else {
+        return;
+    };
+    let Some(progress) = snapshot.progress else {
+        return;
+    };
+    let Ok(mut service) = shared.try_lock() else {
+        return;
+    };
+    let _ = service.poll(now_us, Context { eligible: false });
+    service.maintain(storage, &progress, &progress, now_us);
+}
 
 const NOTICE: &str = "I'll learn your face so I know you and keep your memories yours.";
 const CLOSER: &str = "Could you scoot a little closer? I'd love a good look at you.";
@@ -42,30 +100,37 @@ fn configured_fault_words(value: Option<&str>) -> Option<String> {
 /// The journal has a separate private directory and never replaces setup data.
 pub(crate) fn start(progress: &Path, socket: PathBuf) -> io::Result<Shared> {
     lamp_schedule::client::validate_socket(&socket).map_err(io::Error::other)?;
-    let name = progress
-        .file_name()
-        .ok_or_else(|| io::Error::other("missing progress filename"))?;
-    let mut directory_name = name.to_os_string();
-    directory_name.push(".required-face");
-    let directory = progress.with_file_name(directory_name);
-    private_directory(&directory)?;
-    let path = directory.join("checkpoint.json");
+    let path = checkpoint_path(progress)?;
+    private_directory(path.parent().expect("checkpoint has parent"))?;
     // Also validates every ancestor without following symlinks.
     let _ = required_face::store::load(&path)?;
     let known = crate::known_faces::known_file_of(&socket);
     let transport = Socket {
         path: socket,
+        eyes_uid: lamp_ipc::caller::uid_named("lampos"),
+        #[cfg(test)]
+        verifier: None,
         runtime: tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?,
     };
     let boot = crate::process::new_boot()?;
     let worker = Worker::start_with_known(path, Some(known), transport)?;
-    Ok(Arc::new(Mutex::new(Driver::new(
+    Ok(Arc::new(Mutex::new(ServiceDriver::new(Driver::new(
         required_face::Config { enabled: true },
         boot,
         worker,
-    ))))
+    )))))
+}
+
+/// The producer fence and the service worker use one canonical location.
+pub(super) fn checkpoint_path(progress: &Path) -> io::Result<PathBuf> {
+    let mut name = progress
+        .file_name()
+        .ok_or_else(|| io::Error::other("missing progress filename"))?
+        .to_os_string();
+    name.push(".required-face");
+    Ok(progress.with_file_name(name).join("checkpoint.json"))
 }
 
 /// Startup-only creation through owned directory descriptors. Missing setup
@@ -125,26 +190,69 @@ pub(crate) fn finish(shared: Shared) -> io::Result<()> {
         .map_err(|_| io::Error::other("required-face service still borrowed"))?
         .into_inner()
         .map_err(|_| io::Error::other("required-face service poisoned"))?;
-    driver.into_executor().stop_and_join()
+    driver.driver.into_executor().stop_and_join()
 }
+
+#[cfg(test)]
+type PeerVerifier = fn(Option<&lamp_ipc::caller::Caller>, Option<u32>) -> bool;
 
 struct Socket {
     path: PathBuf,
+    eyes_uid: Option<u32>,
+    #[cfg(test)]
+    verifier: Option<PeerVerifier>,
     runtime: tokio::runtime::Runtime,
 }
 
 impl Transport for Socket {
+    fn inspect(
+        &mut self,
+        request: &[u8],
+        reply: &mut [u8],
+        deadline: Duration,
+    ) -> Result<usize, TransportFault> {
+        self.exchange_checked(request, reply, deadline, true)
+    }
     fn exchange(
         &mut self,
         request: &[u8],
         reply: &mut [u8],
         deadline: Duration,
     ) -> Result<usize, TransportFault> {
+        self.exchange_checked(request, reply, deadline, false)
+    }
+}
+impl Socket {
+    fn exchange_checked(
+        &mut self,
+        request: &[u8],
+        reply: &mut [u8],
+        deadline: Duration,
+        authenticate: bool,
+    ) -> Result<usize, TransportFault> {
         self.runtime.block_on(async {
             tokio::time::timeout(deadline, async {
                 let mut stream = tokio::net::UnixStream::connect(&self.path)
                     .await
                     .map_err(|_| TransportFault::Unavailable)?;
+                if authenticate {
+                    let standard = stream.into_std().map_err(|_| TransportFault::Io)?;
+                    let peer = lamp_ipc::caller::of_stream(&standard);
+                    let permitted = lamp_ipc::caller::is_unit_as(
+                        peer.as_ref(),
+                        self.eyes_uid,
+                        "lamp-eyes.service",
+                    );
+                    #[cfg(test)]
+                    let permitted = self
+                        .verifier
+                        .map_or(permitted, |verify| verify(peer.as_ref(), self.eyes_uid));
+                    if !permitted {
+                        return Err(TransportFault::Unavailable);
+                    }
+                    stream = tokio::net::UnixStream::from_std(standard)
+                        .map_err(|_| TransportFault::Io)?;
+                }
                 stream
                     .write_all(request)
                     .await
@@ -232,9 +340,37 @@ pub(super) struct Flow {
     restart_pending: bool,
     fence_pending: bool,
     residual_light_hold: bool,
+    erasure_fenced: bool,
+    erased_redo_pending: bool,
+    // The service thread owns marker transitions. Contention must preserve its
+    // last observed startup gate; final output admission still checks Driver.
+    marker_ready: bool,
 }
 
 impl Flow {
+    pub(super) fn confirm_erased_redo(&mut self) -> bool {
+        let Some(shared) = &self.shared else {
+            return true;
+        };
+        let Ok(service) = shared.try_lock() else {
+            return false;
+        };
+        if !service.privacy_held() {
+            return true;
+        }
+        if !service.maintenance.settled() {
+            return false;
+        }
+        self.erased_redo_pending = true;
+        true
+    }
+    pub(super) fn shared_ready(&self) -> bool {
+        self.shared.as_ref().is_none_or(|shared| {
+            shared.try_lock().map_or(self.marker_ready, |driver| {
+                driver.maintenance_loaded() && !driver.privacy_held()
+            })
+        })
+    }
     pub(super) fn configure_words(&mut self) {
         self.fault_words =
             configured_fault_words(std::env::var(FAULT_WORDS_ENVIRONMENT).ok().as_deref());
@@ -311,6 +447,7 @@ impl Onboarding {
         }
         self.face_flow.shared = shared;
         self.face_flow.boot = Some(boot);
+        self.face_flow.marker_ready = false;
         self.face_flow.clear_presentation();
         self.face_flow.restart_pending = true;
         self.face_flow.failed = false;
@@ -335,6 +472,40 @@ impl Onboarding {
     ) {
         if !self.walk_v2 {
             return;
+        }
+        if let Some(shared) = self.face_flow.shared.clone()
+            && let Ok(mut service) = shared.try_lock()
+        {
+            service.maintain(&self.storage, &self.committed, &self.desired, now_us);
+            self.face_flow.marker_ready = service.maintenance_loaded() && !service.privacy_held();
+            if self.face_flow.erased_redo_pending && !service.privacy_held() {
+                self.face_flow.erased_redo_pending = false;
+                self.face_flow.erasure_fenced = false;
+                self.face_flow.restart_pending = false;
+            }
+            if self.face_flow.erased_redo_pending
+                && self.desired == self.committed
+                && self.committed.walk_v2_face_redo
+                && self.committed.walk_v2_face_scrub.is_none()
+                && self.storage_idle()
+                && service.maintenance.settled()
+                && let Some(boot) = self.face_flow.boot
+            {
+                if service.privacy_held() {
+                    service.activate_erased(&self.storage, &self.committed, boot);
+                } else {
+                    self.face_flow.erased_redo_pending = false;
+                    self.face_flow.erasure_fenced = false;
+                    self.face_flow.restart_pending = false;
+                }
+            }
+            if service.privacy_held() {
+                let _ = service.poll(now_us, Context { eligible: false });
+                service.maintain(&self.storage, &self.committed, &self.desired, now_us);
+                drop(service);
+                self.clear_reconciled_face();
+                return;
+            }
         }
         self.face_flow.face_present = face_present;
         let presentation_current = self.walk_start_allowed()
@@ -449,7 +620,7 @@ impl Onboarding {
             if !context.eligible || !self.committed.walk_v2_face_redo {
                 return;
             }
-            if (driver.has_receipt() || !driver.has_checkpoint())
+            if (driver.has_receipt() || (!driver.has_checkpoint() && !driver.fresh_setup()))
                 && !self.desired.walk_v2_face_existing_required
             {
                 self.desired.walk_v2_face_existing_required = true;
@@ -955,6 +1126,52 @@ impl Onboarding {
         true
     }
 
+    fn clear_reconciled_face(&mut self) {
+        self.face_flow.marker_ready = false;
+        if self.face_flow.erasure_fenced {
+            return;
+        }
+        self.face_flow.erasure_fenced = true;
+        self.face_flow.clear_presentation();
+        self.face_flow.failed = false;
+        self.face_flow.retryable = false;
+        self.face_flow.residual_light_hold = false;
+        self.face_flow.fence_pending = false;
+        self.required_face_complete = false;
+        self.face_saved_name = None;
+        self.face_saved_unasked = false;
+        self.playing = None;
+        self.words_turn = None;
+        self.playing_words.clear();
+        self.owed = None;
+        self.owed_after = None;
+        self.closing = None;
+        self.led = None;
+        self.name_answer_since_us = None;
+        self.name_invitation = None;
+        self.answer_opened_unix_ms = None;
+        self.voice_paused = true;
+        self.desired.owner = None;
+        self.committed.owner = None;
+        self.desired.face_again_names.clear();
+        self.committed.face_again_names.clear();
+        self.desired.walk_v2_face_target = None;
+        self.committed.walk_v2_face_target = None;
+        self.desired.walk_v2_face_receipt = None;
+        self.committed.walk_v2_face_receipt = None;
+        self.desired.walk_v2_name_decided = false;
+        self.committed.walk_v2_name_decided = false;
+        self.desired.walk_v2_legacy_who = None;
+        self.committed.walk_v2_legacy_who = None;
+        self.desired.steps.remove(Step::WhoYouAre.name());
+        self.committed.steps.remove(Step::WhoYouAre.name());
+        // The transferred storage epoch owns persistence; this must never
+        // queue an ordinary write behind its privacy transaction.
+        self.dirty = false;
+        self.pending_records.clear();
+        self.state_key = None;
+    }
+
     pub(crate) fn fence_required_face(&mut self, now_us: u64) {
         self.face_flow.clear_presentation();
         // A configured idle walk can fence its control generation before any
@@ -1043,9 +1260,35 @@ pub(super) mod tests {
         pub(crate) requests: Vec<Request>,
         pub(crate) unavailable: Option<wire::Unavailable>,
         cancel_fault: Option<TransportFault>,
+        inspection_socket: Option<PathBuf>,
+        authority: Option<Authority>,
     }
     pub(crate) struct Generated(pub(crate) Arc<Mutex<Peer>>);
     impl Transport for Generated {
+        fn inspect(
+            &mut self,
+            request: &[u8],
+            reply: &mut [u8],
+            deadline: Duration,
+        ) -> Result<usize, TransportFault> {
+            let path = self
+                .0
+                .lock()
+                .unwrap()
+                .inspection_socket
+                .clone()
+                .ok_or(TransportFault::Unavailable)?;
+            let mut socket = Socket {
+                path,
+                eyes_uid: Some(rustix::process::geteuid().as_raw()),
+                verifier: Some(|peer, uid| peer.is_some_and(|p| Some(p.uid) == uid)),
+                runtime: tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .unwrap(),
+            };
+            socket.inspect(request, reply, deadline)
+        }
         fn exchange(
             &mut self,
             bytes: &[u8],
@@ -1071,10 +1314,10 @@ pub(super) mod tests {
                     }
                 }
                 Request::State => Reply::Authority {
-                    authority: Authority {
+                    authority: peer.authority.unwrap_or(Authority {
                         privacy_epoch: 1,
                         reset_generation: 1,
-                    },
+                    }),
                 },
                 Request::Reserve {
                     attempt,
@@ -1156,7 +1399,9 @@ pub(super) mod tests {
                 }
                 Request::Cancel { binding } => Reply::Cancelled { binding },
                 Request::Release { binding, receipt } => Reply::Released { binding, receipt },
-                Request::Forget { .. } => return Err(TransportFault::Protocol),
+                Request::Forget { .. } | Request::InspectTarget { .. } => {
+                    return Err(TransportFault::Protocol);
+                }
             };
             let bytes = wire::encode_reply(&reply).map_err(|_| TransportFault::Protocol)?;
             if bytes.len() > into.len() {
@@ -1230,6 +1475,7 @@ pub(super) mod tests {
         now: u64,
         boot: BootId,
         turn: u64,
+        samples: Vec<u128>,
     }
     impl Fixture {
         fn new() -> Self {
@@ -1252,11 +1498,11 @@ pub(super) mod tests {
                 Generated(peer.clone()),
             )
             .unwrap();
-            let shared = Arc::new(Mutex::new(Driver::new(
+            let shared = Arc::new(Mutex::new(ServiceDriver::new(Driver::new(
                 required_face::Config { enabled: true },
                 boot(90),
                 worker,
-            )));
+            ))));
             let mut fixture = Self {
                 root,
                 checkpoint,
@@ -1267,6 +1513,7 @@ pub(super) mod tests {
                 now: 1_000_000,
                 boot: boot(1),
                 turn: 0,
+                samples: Vec::new(),
             };
             fixture.new_walk();
             fixture
@@ -1299,9 +1546,29 @@ pub(super) mod tests {
         fn tick(&mut self, permitted: bool, light: bool) {
             self.now += 100_000;
             let walk = self.walk.as_mut().unwrap();
-            walk.drain_storage_for_test(self.now);
+            if walk
+                .face_flow
+                .shared
+                .as_ref()
+                .is_some_and(|s| s.try_lock().is_ok_and(|driver| driver.privacy_held()))
+            {
+                walk.poll_storage(self.now);
+            } else {
+                walk.drain_storage_for_test(self.now);
+            }
+            let measured = Instant::now();
             walk.poll_required_face(self.now, permitted, light, true);
-            walk.drain_storage_for_test(self.now);
+            self.samples.push(measured.elapsed().as_micros());
+            if walk
+                .face_flow
+                .shared
+                .as_ref()
+                .is_some_and(|s| s.try_lock().is_ok_and(|driver| driver.privacy_held()))
+            {
+                walk.poll_storage(self.now);
+            } else {
+                walk.drain_storage_for_test(self.now);
+            }
         }
         fn wait(&mut self, wanted: Intent) {
             let until = Instant::now() + Duration::from_secs(5);
@@ -2600,4 +2867,6 @@ pub(super) mod tests {
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(private_directory(&directory).is_err());
     }
+    #[path = "checkpoint_reconcile_tests.rs"]
+    mod checkpoint_reconcile_tests;
 }

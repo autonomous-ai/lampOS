@@ -78,13 +78,36 @@ vững trạng thái v2, danh tính trong v1 gốc và các bản ghi lưu riên
 lỗi giữ nghĩa vụ xóa ở trạng thái chờ và không sẵn sàng. Voice vẫn giữ kiểm tra
 chứng cứ của đường xóa typed. Các bản sao thử nghiệm bên ngoài và metadata gốc
 không thể tự xác định chủ thể vẫn cần quy trình xóa của người giữ đèn.
-**Vẫn chặn bật sản phẩm:** app xóa ở Eyes nhưng Voice còn checkpoint chủ sở hữu
-và biên nhận setup v2. Đối soát checkpoint có xác thực là bản sửa riêng tiếp
-theo, cần kiểm thử đỏ và lượt đọc đúng commit riêng. Không được bỏ qua chốt
-kiểm tra biên nhận hiện tại. Bộ kit chạy trên đèn,
+Voice nay đối soát target setup đã lưu với kho danh tính Eyes qua kết nối đã
+xác thực, kể cả setup ẩn danh và khi camera đóng, rồi xóa bền vững chủ sở hữu,
+tên bắt nguồn từ khuôn mặt, target, biên nhận và checkpoint, đồng thời tạm dừng
+setup. Chu kỳ bảo trì 10 giây và hạn socket 500 ms độc lập với xác nhận của app.
+Marker tạm ràng buộc phục hồi sau sự cố với đúng các phiên bản setup; xung đột
+lưu trữ vẫn giữ chốt. Tên, timeout và thông báo mailbox cũ không phải chứng cứ.
+Redo đã xác nhận tạo bền vững trạng thái checkpoint mới không chứa danh tính
+trước khi nhận tên mới; khởi động lại không được áp dụng việc xóa cũ lên setup
+mới đó. Liên kết chủ sở hữu chỉ được làm mới từ kết quả hiện diện đã xác thực
+còn đúng trạng thái; kiểm tra cuối của bên ghi mailbox dùng chung khóa với
+việc dọn dữ liệu. Bên tạo liên kết/đổi tên chủ sở hữu chụp đúng setup ban đầu
+trước khi xử lý; thông báo tên đến muộn không được gắn vào target hoặc biên
+nhận của setup sau.
+Việc dọn dữ liệu giữ nguyên các dòng đã ràng buộc rõ với target khác dù tên
+trùng nhau; mọi dòng danh tính chưa ràng buộc (kể cả tên cũ hoặc dòng chỉ có
+biên nhận), hay dòng sai định dạng, vẫn giữ chốt dọn dữ liệu. Tên hiện tại khác
+hoặc setup ẩn danh không chứng minh dòng cũ thuộc người khác.
+Phục hồi marker đang chờ lặp lại việc dọn có ràng buộc danh tính
+và từ chối bên ghi đến muộn trước khi thay thế progress.
+**Vẫn chặn bật sản phẩm cho đến khi bản sửa riêng này có hai lượt đọc đúng
+commit về riêng tư.** Chốt kiểm tra biên nhận hiện tại vẫn giữ nguyên. Bộ kit chạy trên đèn,
 áp dụng drop-in tạm thời dưới `/run` và gỡ chúng khi khôi phục. Nếu đồng hồ
 thực nhảy tới trước, Call Lamp có thể kết thúc sớm là `later`, không phải
 thành công.
+
+Phạm vi xóa khuôn mặt không gồm kho ảnh chưa được xác nhận từ trước thử
+nghiệm, mẫu giọng nói độc lập của chủ sở hữu hoặc các bản sao thử nghiệm bên
+ngoài. Các dữ liệu đó vẫn thuộc quy trình xóa rộng hơn đã được duyệt. Phải
+hoàn tất nghĩa vụ xóa v2 đang chờ trước khi quay lui: bộ đọc cũ không kiểm tra
+nhật ký xóa này.
 
 Xác minh gắn với từng commit đã thử. [Bản ghi EVAL của PR](https://github.com/autonomous-ai/lampOS/pull/9013)
 ghi chính xác lệnh chạy, số đạt/thất bại, manifest mã nguồn và trạng thái CI

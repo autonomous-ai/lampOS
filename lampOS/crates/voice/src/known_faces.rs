@@ -4982,6 +4982,22 @@ pub fn owner_forgotten() {
     *now = (None, now.1.wrapping_add(1));
 }
 
+/// V2 presence publication is bound to the same forget counter as erasure.
+/// Contention refuses publication rather than blocking the interaction loop.
+pub(crate) fn owner_revision() -> Option<u64> {
+    OWNER_NOW.try_lock().ok().map(|now| now.1)
+}
+pub(crate) fn publish_owner_present(owner: Option<&str>, revision: u64) -> bool {
+    let Ok(mut now) = OWNER_NOW.try_lock() else {
+        return false;
+    };
+    if now.1 != revision {
+        return false;
+    }
+    now.0 = owner.map(str::to_owned);
+    true
+}
+
 /// Renames of the owner's face under way ([`OwnerRename`]), by onboarding
 /// file: how many are in flight, and how many have ended, so a refresh that
 /// overlapped one never drops the owner it was moving ([`refresh_owner`]).
@@ -5009,6 +5025,9 @@ fn renames_of(file: &Path) -> (u32, u64) {
 pub struct OwnerRename {
     file: PathBuf,
     owner: String,
+    v2: bool,
+    association: Option<crate::onboarding::forget::Association>,
+    owner_revision: Option<u64>,
 }
 
 impl OwnerRename {
@@ -5020,6 +5039,7 @@ impl OwnerRename {
             return None;
         }
         let file = onboarding?;
+        let association = crate::onboarding::forget::Association::capture(file);
         let owner = crate::onboarding::owner_of(file)?;
         OWNER_RENAMES
             .lock()
@@ -5030,6 +5050,9 @@ impl OwnerRename {
         Some(Self {
             file: file.to_owned(),
             owner,
+            v2: crate::onboarding::walk_v2::on(),
+            association,
+            owner_revision: owner_revision(),
         })
     }
 
@@ -5064,15 +5087,24 @@ impl OwnerRename {
         eprintln!(
             "lamp-voice: a rename of the setup owner's face moved the owner: the eyes replaced the owner alone"
         );
-        crate::onboarding::owner_renamed(&self.file, &self.owner, to);
-        renamed_in(
-            &mut OWNER_NOW
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .0,
-            &self.owner,
-            to,
-        );
+        if self.v2 {
+            if !self.association.is_some_and(|ticket| {
+                ticket.post(
+                    &self.file,
+                    serde_json::json!({"owner_renamed":{"from":self.owner,"to":to}}),
+                )
+            }) {
+                return;
+            }
+        } else {
+            crate::onboarding::owner_renamed(&self.file, &self.owner, to);
+        }
+        let mut now = OWNER_NOW
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !self.v2 || self.owner_revision == Some(now.1) {
+            renamed_in(&mut now.0, &self.owner, to);
+        }
     }
 }
 
@@ -5215,6 +5247,12 @@ fn owner_counted(file: Option<&Path>, socket: Option<&Path>) -> bool {
 // ponytail: a forget and a save of the same name within one OWNER_EVERY
 // keeps the mark; the eyes would need to say when a face was added.
 fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
+    // v2 cleanup is authenticated exact-target maintenance on the existing
+    // service worker, including anonymous/closed-camera setup. Names cannot
+    // revoke or recreate its owner cache. Legacy switch-off stays unchanged.
+    if crate::onboarding::walk_v2::on() {
+        return;
+    }
     let forgets = OWNER_NOW
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -11110,4 +11148,9 @@ mod tests {
             assert!(asks_for_the_face(face), "{face}");
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn refresh_owner_for_test(file: &Path, socket: &Path) {
+    refresh_owner(Some(file), Some(socket));
 }

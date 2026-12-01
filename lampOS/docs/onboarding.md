@@ -1086,6 +1086,67 @@ atomic replacement and directory fsync; an uncertain acknowledgement reconciles
 the same original operation. No vectors cross IPC. See [eyes.md](eyes.md) and
 [msgs.md](msgs.md) for the storage, validation and erasure boundaries.
 
+### Required-face checkpoint erasure
+
+The default-off walk reconciles retained setup identity against Eyes' complete
+durable inventory, including named/anonymous completion, idle service, restart
+and closed-camera maintenance. A private `inspect_target` request is correlated
+by fresh query token and exact saved target. Voice authenticates the connected
+peer as `lamp-eyes.service` with the provisioned `lampos` UID before sending it.
+Unknown peers and older servers refuse safely; there is no name-list fallback.
+Authority/revision cannot regress. A result may clear setup only while its
+captured walk, cancellation generation, receipt, checkpoint and storage epoch
+still agree with committed and desired setup. The legacy mailbox guard and
+live spoken-forget admission remain intact.
+
+The existing service worker checks on a 10-second cadence with one outstanding
+query and the existing 500 ms socket deadline. Scheduling and polling stay on
+the interaction path; socket and storage work stay off it. App erasure success
+is an Eyes durability acknowledgement, not acknowledgement of this later Voice
+cleanup. A timeout, missing name, absent reservation or changed authority is
+never substituted for an authenticated `present: false` inventory result.
+
+Cleanup holds the idle setup writer and revokes pending face presentation.
+It removes face-derived owner/names, target, receipt and WhoYouAre completion
+and pauses setup. A transient schema-2 checkpoint marker holds exact before/
+after setup digests so restart can finish the same transaction. After durable
+cleanup, those digests and the setup token are retired; the final marker holds
+no face target, receipt, proof, name or setup digest. Owned temporary copies
+are checked and cleaned; ambiguous copies, stale state and storage failures
+keep the hold. Older checkpoint readers refuse the marker. Independent typed
+name, owner voice print, pre-trial unconfirmed photos and external trial copies
+remain subject to the broader approved erasure procedure.
+
+A later setup requires the existing confirmed-redo path. Its durable redo
+state authorizes a CAS transition from the erased marker to a non-identifying
+schema-3 fresh-setup marker before new name/enrollment work. Restart in that
+interval keeps the new setup separate from recovery of the old erasure; it
+cannot restore the erased receipt or silently erase a newly confirmed name.
+Older checkpoint readers refuse both marker schemas without falling back to
+automatic enrollment.
+An authenticated present-target reply may refresh the owner association only
+while its captured setup state and forget counter still match. Mailbox
+producers validate their final forget ticket under the same lock as cleanup,
+so a delayed producer cannot append erased identity data after completion.
+Owner-link and rename producers also capture the exact setup before their
+work, then require the same private progress digest when appending under that
+lock. V2 consumers require the current target, receipt, walk and generation;
+an old association cannot attach its name to a later setup.
+
+An explicit mailbox target takes precedence over display names: another
+target's link, rename or forget row survives even when names match. A matching
+legacy name-only row has insufficient attribution and holds cleanup instead
+of deleting it by name. Nonblank malformed rows, including interrupted appends,
+also remain intact and withhold completion on disk and in RAM.
+Pending-marker recovery repeats mailbox cleanup while
+the old progress remains hash-bound; once that attribution is gone, retained
+identity-bearing rows withhold completion. Producers also reject the pending
+marker, including the interval before old progress has been replaced.
+
+The trial remains draft/default-off. This correction needs its own two
+exact-head privacy reads. Mac source tests and scheduling measurements do not
+establish lamp timing or authorize recording, installation or switch-on.
+
 ### Benchmark carry-over, 1 December 2026
 
 The [carry-over record](setup-benchmark-carryover.md) maps Mobile's ten items

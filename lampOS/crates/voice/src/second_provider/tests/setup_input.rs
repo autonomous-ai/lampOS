@@ -287,6 +287,8 @@ async fn untrusted_said_quote_cannot_exempt_model_reply_from_walk_guards() {
 async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authority() {
     use crate::memory_scope::{FaceCache, ScopeLease};
     use crate::onboarding::{self, Step, walk_v2};
+    let _one = crate::provider_worker::tests::one_thread();
+    let kept_thread = std::mem::take(&mut *crate::thread::THREAD.lock().unwrap());
     let _switch = WalkSwitch::on();
     let owner = crate::remember::person_id("echo-fixture-owner");
     let target = lamp_msgs::required_face::PersonId::new(&owner)
@@ -350,6 +352,10 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
             true,
         ),
     ] {
+        // Each engine starts a new fixture, but the conversation is process-wide.
+        // line_of keeps the first words for request 2; neither another test nor
+        // an earlier row may supply this row's completion evidence.
+        *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
         crate::skill_write_yes::clear_for_test();
         onboarding::set_under_way(true);
         walk_v2::set_state(Some(walk_v2::StateLines {
@@ -427,6 +433,15 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
                 if admits_owner {
                     assert_eq!(lease.admitted_person(), Some(expected_owner.as_str()));
                 }
+                assert!(heard);
+                assert_eq!(
+                    crate::thread::THREAD
+                        .lock()
+                        .unwrap()
+                        .heard_in_own_line(request)
+                        .as_deref(),
+                    Some(words)
+                );
                 let receipt = crate::tools::walk_runtime::blue_completion_for_test(
                     &lamp_gemini::ToolCall {
                         id: "blue".into(),
@@ -523,4 +538,5 @@ async fn walk_try_echo_reaches_tools_only_with_person_words_and_original_authori
         crate::skill_write_yes::clear_for_test();
     }
     std::fs::remove_file(known_v2).unwrap();
+    *crate::thread::THREAD.lock().unwrap() = kept_thread;
 }
