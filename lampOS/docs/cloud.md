@@ -1025,7 +1025,7 @@ Off unless `LAMP_APP_MAKE_SKILL=on` in `lamp-cloud`'s unit, with the skills
 page (`LAMP_SKILLS_PAGE=on`), and the same switch and `LAMP_MAKE_SKILL=on`
 in `lamp-voice`'s (`crate::make_skill`; the voice's side is in
 [skills.md](skills.md), "Asked for in the app"). The first builder's
-contract on #2602 (22 Oct 10:3x); the app's screen is Fourteen's (#2814).
+contract on #2602 (22 Oct 10:3x); the app's screen (#2814) is unowned (#7570).
 
 On in the product since fourteen-P15 (the first builder's yes, 30 Oct
 15:5x). The lamp's own model makes it, with no computer and no tasks part
@@ -1702,8 +1702,8 @@ Off unless `LAMP_SKILLS_SHARE=on` in `lamp-cloud`'s unit, with the skills
 page (`LAMP_SKILLS_PAGE=on`) and `LAMP_CLOUD`; the product unit `deploy/product/lamp-cloud.service` sets it (with the skills page).
 `system.info`'s `can` names the three kinds only then, and only with the
 backend's base and the lamp's key at start (`crate::share::Store`). The
-first builder gave it to Fourteen on Queue #3997 (30 Oct 15:5x); the
-Store's side is Backend3's (Queue comment 6516962994), live in production
+first builder gave it to Fourteen on Queue #3997 (30 Oct 15:5x), and the
+lamp's side is unowned (#7570) now; the Store's side is Backend3's (Queue comment 6516962994), live in production
 since 30 Oct.
 
 - **`skills.share`** (`{"name", "author"?, "sha256"}`): the owner's act from
@@ -3414,7 +3414,7 @@ file, no yes.
   drinking or slouching. I keep none of the pictures."; with posture,
   `POSTURE_ON_LINE`; `OFF_LINE`, "Okay, I've stopped looking at the
   desk."), and no picture goes before the on line has begun.
-- **What the app shows before the switch** (for Fourteen): the voice's
+- **What the app shows before the switch** (for the app, unowned (#7570)): the voice's
   disclosure, `SEEN_DISCLOSURE` in `crates/voice/src/seen_yes.rs`, as #7476
   words it with the lead's "you or anyone else":
 

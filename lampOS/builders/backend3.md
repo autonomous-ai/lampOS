@@ -40,7 +40,7 @@ The cloud side of the Skills Store and the apps a lamp can install.
   native code, and applies the evaluation rules a tools app must
   pass before it is listed
   ([#8406](https://github.com/autonomous-ai/lampOS/issues/8406)).
-- **Store media:** a skill's icon and image, added when Mobile asks.
+- **Store media:** a skill's icon and image, added when the app side asks.
 - **App building on the cloud side** of the SDK app service
   ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415)), and the
   permission check for the lamp driving other devices

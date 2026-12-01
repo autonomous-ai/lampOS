@@ -148,7 +148,7 @@ fits their machine link.
 | the new `presence` grant, and a gesture-only `body` grant for cloud clients (a paired computer's `body` grant stays as it is): a protocol change, so control.md's grants table, the schema's `grant` enum (all three copies), both SDKs' grant lists and fakes, lamp-mcp's tool offering and its tests, and the debug log's field sets | `crates/control`, `docs/control.schema.json`, `sdk/` | Nine, with the `cloud` client kind; blue for the SDKs |
 | `agent.call` and `agent.event` kinds, the hand-over to lamp-control | `crates/cloud` | Eighth |
 | the MCP endpoint per agent, the consent record, the manifest check | the backend | the backend team |
-| the *Agents* list and the Allow screen | the app | Mobile |
+| the *Agents* list and the Allow screen | the app | unowned (#7570) |
 | fo's and Devin's sides: an MCP client pointed at the endpoint | theirs | coordinated by the first builder |
 
 ## Open questions

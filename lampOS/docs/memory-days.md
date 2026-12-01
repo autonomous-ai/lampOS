@@ -1177,7 +1177,8 @@ is `lamp_msgs::app_fact`; the store's side is `crates/memory/src/app_facts.rs`.
   `apps/context`; the app's last connection closing tells its clear.
   An older memory answers `unknown_op`, told to the app as `unavailable`.
 - **The voice's side (`LAMP_APP_MEMORY`, off by default; App Only's part of
-  the 16:45 split, `crates/voice/src/app_context.rs`).** Built on #7900's
+  the 16:45 split, now with Leo's team (split 2 Dec),
+  `crates/voice/src/app_context.rs`).** Built on #7900's
   short-lived note: lamp-voice holds the `ContextLines` in its own RAM
   (`app_context::set` / `clear` / `clear_all`, for the door's writer) and,
   on each spoken turn, tells each live line beside the person's line as

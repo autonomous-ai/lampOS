@@ -35,7 +35,6 @@ reviewer.md says so.
 - Oldest first, from the same list. Before reading a PR, comment
   `reviewer-two: reading` on it, and skip any PR that already has a
   `Reviewer` or `reviewer-two` reading comment from the last 30 minutes.
-- **Neither reviews or merges its own pull requests.** Thirteen's PRs go to
-  the reviewer, never to reviewer-two.
+- **Neither reviews or merges its own pull requests.**
 - A PR that turns out to be outside the lane is handed back in one line:
   `reviewer-two: outside my lane (why), for the reviewer.`
