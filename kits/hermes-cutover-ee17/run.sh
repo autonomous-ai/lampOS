@@ -71,6 +71,8 @@ released(){ [ -f "$L/RELEASED" ]; }
 bumped(){ [ -f "$L/bumped" ]; }
 putback_ok(){ grep -q '^PUTBACK OK' "$L/putback.txt" 2>/dev/null; }
 RELEASE(){ released && return 0
+  # Under an outer kit that holds the same lock (KIT_OUTER_LOCK=1), the lock is the outer kit's to release.
+  if [ "${KIT_OUTER_LOCK:-0}" = 1 ]; then T "lock kept for the outer kit (KIT_OUTER_LOCK)"; touch "$L/RELEASED"; return 0; fi
   if bumped && ! putback_ok; then T "WARN: HEAD was bumped and no PUTBACK OK: the lock is kept (./run.sh putback release)"; return 1; fi
   touch "$L/RELEASED"; local p; p=$(cat "$L/renew.pid" 2>/dev/null); [ -n "$p" ] && kill "$p" 2>/dev/null; rm -f "$L/renew.pid"
   grep -q '^LOCK TAKEN' "$L/lock.txt" 2>/dev/null || return 0
@@ -184,9 +186,11 @@ step_lock(){ rm -f "$L/.lockok" "$L/RELEASED"
       $LL $LAMP renew $LOCK_WHO $LOCK_SESSION >/dev/null 2>&1 && echo "$(/bin/date +%T) renewed" >> "$L/renew.log" || echo "$(/bin/date +%T) RENEW FAILED" >> "$L/renew.log"
       sleep 60; done ) >/dev/null 2>&1 &
   echo $! > "$L/renew.pid"; T "LOCK TAKEN; renew loop pid $(cat "$L/renew.pid")"; /bin/date +%s > "$L/.lockok"; }
-step_precheck(){ local f=$L/precheck.txt why= v
-  ROOT "$COMMON
-$PRE_BODY" > "$f" 2>&1; sed 's/^/  /' "$f"
+step_precheck(){ local f=$L/precheck.txt why= v i
+  # lamp-tasks' app socket may be busy right after a played task: the default is read again, up to 4 times.
+  for i in 1 2 3 4; do ROOT "$COMMON
+$PRE_BODY" > "$f" 2>&1; [ "$(val "PRE default" "$f")" != unread ] && break; [ $i = 4 ] || { T "precheck: the default unread, again in 15 s"; sleep 15; }; done
+  sed 's/^/  /' "$f"
   v=$(val "PRE default" "$f"); [ "$v" = hermes ] || why="$why the default agent is '${v:-unread}', not hermes;"
   v=$(val "PRE gw" "$f"); [ "$v" = active ] || why="$why lamp-hermes-gateway is '$v', not active;"
   v=$(val "PRE oc" "$f"); case "$v" in inactive|failed) ;; *) why="$why lamp-openclaw-gateway is '$v', not inactive;";; esac
