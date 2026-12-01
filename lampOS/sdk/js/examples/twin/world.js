@@ -171,11 +171,12 @@ export const startWallCamera = async ({ mediaDevices, room, send, document: doc 
   const stream = await mediaDevices.getUserMedia({ video: { width, height }, audio: false });
   const video = doc.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream; await video.play();
   const canvas = doc.createElement('canvas'); canvas.width = width; canvas.height = height; const g = canvas.getContext('2d');
-  let on = true; let timer;
+  let on = true; let timer; let encoding = false;
   const tick = () => {
     if (!on) return;
     g.drawImage(video, 0, 0, width, height); room.show(canvas);
-    canvas.toBlob((blob) => { if (blob && on) send(blob); }, 'image/jpeg', 0.6);
+    // One picture is encoded at a time: on a page whose 3D drawing is slow (software GL) the next one waits and none piles up behind it.
+    if (!encoding) { encoding = true; canvas.toBlob((blob) => { encoding = false; if (blob && on) send(blob); }, 'image/jpeg', 0.6); }
     timer = later(tick, every);
   };
   tick();
