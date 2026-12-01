@@ -15270,6 +15270,15 @@ async fn joined_with_cut(
             carried.request
         );
     };
+    // `LAMP_SIMPLE_CALL`, where the join runs only with
+    // `LAMP_ENDPOINT_PAUSE_JOIN` (#9070): only a line the one rule let out
+    // is joined, so no held line's words are asked by a join.
+    if shared.simple_call && !let_out {
+        not_joined(
+            "this line was held, and only a line the one rule let out is joined (LAMP_SIMPLE_CALL)",
+        );
+        return (text, Some(carried), vec![own]);
+    }
     // Words carried through a held line are another line's: whose they are
     // is not what the held line's voice or face tells (the review of #2620).
     if carried.said_by != carried.request {
