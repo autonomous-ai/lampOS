@@ -1238,6 +1238,17 @@ Another voice than the
   "I'm here." as stand-up-reminder was put on) still posts `made`, so the
   step closes done, the walk reads it back and says the done line
   (`tools::made_on`); every other cut call is still no evidence.
+- **A TV on in the room (run 31 on lamp-9adf).** Under the walk V2 a
+  step's first ask owed `OWED_ASK_US` (10 s) is asked though the room was
+  never 3 s quiet, and a re-ask waits at most twice its gap for quiet
+  (run 31: a TV's talk held step 3's ask four minutes). A step's first
+  ask cut short is said again whole, as an unsaid one is
+  (`first_note_finished`); the intro cut and never heard rides on the
+  next step's first ask, whichever it is ("Hi! … Now step three: what
+  should I call you?"), since "where you sit" may close on the face
+  before it is said again. Out of the walk's reach: the TV's lines are
+  still let through as said to the lamp in the follow-up window and
+  answered; telling them apart needs the voice's own speaker checks.
 - **Call Lamp is never skipped for unsaid prompts (run 22 on
   lamp-9adf).** Under the walk V2 a prompt that went unsaid is given back
   and offered again, after 1 s the first three times and 5 s after that,

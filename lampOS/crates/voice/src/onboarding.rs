@@ -106,6 +106,10 @@ pub const REDO_ALL: &str = "all";
 
 /// A step begins after this much quiet.
 const START_QUIET_US: u64 = 3_000_000;
+/// Under the walk V2, a step's first ask owed this long is asked without
+/// waiting for [`START_QUIET_US`] (run 31 on lamp-9adf: a TV on in the
+/// room held step 3's ask back for four minutes).
+const OWED_ASK_US: u64 = 10_000_000;
 /// "Where you sit": the framing must hold this long ...
 const HOLD_US: u64 = 3_000_000;
 /// ... and is given up on after this long, with a word on what to do later.
@@ -985,6 +989,10 @@ struct Led {
     /// lamp-9adf: ten in a loop); past [`walk_v2::MOST_FACE_REASKS`] the
     /// step ends done with the name only.
     face_reasks: u8,
+    /// When this step's first ask became owed (run 31 on lamp-9adf: a TV's
+    /// talk never left the 3 s of quiet a first ask waits for, and step 3
+    /// was never asked); past [`OWED_ASK_US`] it is asked in any quiet.
+    owed_since_us: Option<u64>,
     /// "Who you are": the latest name told, as [`name_told`] reads it, only
     /// to know whether the lamp said it back (#5669). Kept here only, never
     /// recorded.
@@ -3087,7 +3095,13 @@ impl Onboarding {
         }
         self.opener_turn = None;
         let then = self.opener_asking.take();
-        let intro = then.is_some_and(|(step, _)| step == Step::WhereYouSit) && !self.desired.opened;
+        // Under the walk V2 the intro rides on whichever step's first ask
+        // comes while it is unheard (run 31 on lamp-9adf: a TV cut it, and
+        // "where you sit" closed on the face before it was said again).
+        let intro_step = then.map(|(step, _)| step).filter(|step| {
+            *step == Step::WhereYouSit || (self.walk_v2 && walk_v2::WALK.contains(step))
+        });
+        let intro = intro_step.is_some() && !self.desired.opened;
         if !intro {
             self.first_note_finished(then, delivery, now_us);
             return;
@@ -3100,7 +3114,7 @@ impl Onboarding {
         let led_ask = self
             .led
             .as_ref()
-            .filter(|led| led.step == Step::WhereYouSit && led.asked_us.is_some())
+            .filter(|led| Some(led.step) == intro_step && led.asked_us.is_some())
             .map(|led| led.asked_us);
         // The first cut waits for what cut it ([`Self::ask_cut_intro_again`]).
         self.intro_cut = (delivery == Delivery::Cut && self.opener_unsaid == 1 && !opened)
@@ -3109,9 +3123,9 @@ impl Onboarding {
         let words_before =
             self.intro_cut.is_some() && self.led.as_ref().is_some_and(|led| led.words);
         let again = delivery == Delivery::Unsaid && !opened && led_ask.is_some();
-        if again {
+        if again && let Some(step) = intro_step {
             self.led = Some(Led {
-                step: Step::WhereYouSit,
+                step,
                 ..Led::default()
             });
         }
@@ -3136,13 +3150,19 @@ impl Onboarding {
         let Some(asked) = self.intro_cut.take() else {
             return;
         };
-        let again = self
+        let step = self
             .led
             .as_ref()
-            .is_some_and(|led| led.step == Step::WhereYouSit && led.asked_us == asked);
-        if again {
+            .filter(|led| {
+                led.asked_us == asked
+                    && (led.step == Step::WhereYouSit
+                        || (self.walk_v2 && walk_v2::WALK.contains(&led.step)))
+            })
+            .map(|led| led.step);
+        let again = step.is_some();
+        if let Some(step) = step {
             self.led = Some(Led {
-                step: Step::WhereYouSit,
+                step,
                 ..Led::default()
             });
         }
@@ -3161,7 +3181,10 @@ impl Onboarding {
     /// with "Nobody has spoken" (the Reviewer-lead's P3 on #5532). One
     /// partly played is not said again.
     fn first_note_finished(&mut self, then: Asking, delivery: Delivery, now_us: u64) {
-        if delivery != Delivery::Unsaid {
+        // Under the walk V2 a step's first ask cut short is said again whole
+        // too (run 31 on lamp-9adf: a TV's talk cut the opener after 2 s).
+        let cut_v2 = self.walk_v2 && delivery == Delivery::Cut;
+        if delivery != Delivery::Unsaid && !cut_v2 {
             return;
         }
         let Some(led) = self
@@ -3178,6 +3201,9 @@ impl Onboarding {
         // whole: its re-ask is the step's own first line ("Step 3 of 7:
         // ..."), never "Nobody has spoken", so words since don't stop it.
         let v2_step = self.walk_v2 && walk_v2::WALK.contains(&led.step);
+        if cut_v2 && !v2_step {
+            return;
+        }
         let again = (!led.words || v2_step) && led.first_unsaid < MOST_UNSAID;
         if again {
             led.asked_us = None;
@@ -3187,7 +3213,7 @@ impl Onboarding {
         let step = led.step.name();
         self.records
             .push(json!({"kind":"onboarding_note_unsaid","step":step,
-            "first":true,"said_again":again,"at_us":now_us}));
+            "first":true,"said_again":again,"cut":cut_v2,"at_us":now_us}));
     }
 
     /// The bound invitation's first audio reached the speaker
@@ -4582,7 +4608,16 @@ impl Onboarding {
             } else {
                 None
             };
-            if can_speak && there && quiet_us >= START_QUIET_US {
+            let owed_since = *led.owed_since_us.get_or_insert(now_us);
+            let owed_long = self.walk_v2 && now_us.saturating_sub(owed_since) >= OWED_ASK_US;
+            if can_speak && there && (quiet_us >= START_QUIET_US || owed_long) {
+                if quiet_us < START_QUIET_US {
+                    eprintln!(
+                        "lamp-voice: onboarding: {}: owed {} s with talk going on: asked without the quiet",
+                        step.name(),
+                        now_us.saturating_sub(owed_since) / 1_000_000
+                    );
+                }
                 led.asked_us = Some(now_us);
                 led.guided_us = Some(now_us);
                 let again = self.desired.steps.get_mut(step.name()).map(|kept| {
@@ -4606,7 +4641,11 @@ impl Onboarding {
                 // once ([`Self::first_note_finished`]).
                 self.opener_said = true;
                 let note = self.step_note(step, opened, false);
-                let intro = step == Step::WhereYouSit && !opened;
+                // Under the walk V2 an intro never heard rides on the next
+                // step's first ask (run 31 on lamp-9adf).
+                let intro = !self.desired.opened
+                    && (step == Step::WhereYouSit
+                        || (self.walk_v2 && walk_v2::WALK.contains(&step)));
                 return Some(self.counted_note(step, note, intro));
             }
             if let Some(since) = since
@@ -4663,7 +4702,11 @@ impl Onboarding {
                 .max(led.lamp_said_us.unwrap_or(0));
             // From the last words said, Lamp's or theirs (run 4 on
             // lamp-9adf): the gap is a silence that long.
-            if now_us.saturating_sub(since) >= gap && quiet_us >= gap {
+            // Talk that never stops (a TV, run 31) does not hold the re-ask
+            // past twice its gap.
+            if now_us.saturating_sub(since) >= gap
+                && (quiet_us >= gap || now_us.saturating_sub(since) >= 2 * gap)
+            {
                 // "Who you are" with a name told: the face is what is left
                 // (run 6 and 7 on lamp-9adf), asked while a face is in view.
                 let face_left = step == Step::WhoYouAre && led.heard.name;
@@ -11119,6 +11162,8 @@ mod tests {
     fn run_30s_who_you_are_first_ask_is_counted_and_its_reasks_vary() {
         walk_v2::set_on_for_test(true);
         let mut room = walk_v2_room("v2-who-silence");
+        // The walk's intro heard: "where you sit" was asked with it.
+        room.walk.desired.opened = true;
         room.walk.counted = true;
         room.walk.set_near_available(true);
         room.walk.face_kept = true;
@@ -15518,6 +15563,76 @@ mod tests {
         assert_eq!(room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE)), NONE);
     }
 
+    /// Run 31 on lamp-9adf (1 Dec), a TV talking through the walk: the
+    /// opener was cut after 2 s, "where you sit" closed on the face, and
+    /// step 3 waited four minutes for 3 s of quiet that never came. Now
+    /// step 3 is asked once owed 10 s, with the intro nobody heard.
+    #[test]
+    fn run_31s_tv_talk_neither_loses_the_intro_nor_holds_step_three() {
+        let mut room = walk_v2_room("v2-tv-talk");
+        room.walk.counted = true;
+        room.walk.set_near_available(true);
+        room.walk.face_kept = true;
+        let mut first = None;
+        while first.is_none() && room.at < 30 * S {
+            room.walk.drain_storage_for_test(room.at);
+            first = room.walk.tick(
+                room.at,
+                START_QUIET_US + S,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            );
+            room.at += S / 4;
+        }
+        let first = first.expect("the opener");
+        assert!(
+            first.contains("Hi! Let's get to know each other"),
+            "{first}"
+        );
+        let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at);
+        assert!(room.walk.bind_opener(boot, turn));
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Cut, room.at);
+        room.walk.heard_line("It went to overtime. Unbelievable.");
+        // "Where you sit" done on the face.
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        // The TV never leaves more than half a second of quiet.
+        let from = room.at;
+        let mut ask = None;
+        while ask.is_none() && room.at < from + 60 * S {
+            room.walk.drain_storage_for_test(room.at);
+            ask = room
+                .walk
+                .tick(room.at, S / 2, true, false, Some(NEAR_MIDDLE), room.still)
+                .filter(|note| note.contains("call you"));
+            room.at += S / 4;
+        }
+        let ask = ask.expect("step 3 asked through the talk");
+        assert!(
+            room.at - from <= 16 * S,
+            "asked after {} s",
+            (room.at - from) / S
+        );
+        assert!(ask.contains("Hi! Let's get to know each other"), "{ask}");
+        assert!(
+            ask.contains("Now step three: what should I call you?"),
+            "{ask}"
+        );
+    }
+
     /// Run 11 on lamp-9adf (30 Nov): with the walk v2, "who you are"'s first
     /// ask was retired unsaid by a line that began right after it was handed
     /// out, and was never heard. A step's first ask is always said whole:
@@ -15525,6 +15640,8 @@ mod tests {
     #[test]
     fn the_walk_v2_says_a_first_ask_left_unsaid_again_after_words() {
         let mut room = walk_v2_room("v2-first-unsaid-words");
+        // The walk's intro heard: "where you sit" was asked with it.
+        room.walk.desired.opened = true;
         room.walk.face_kept = true;
         room.walk.desired.steps.insert(
             Step::WhereYouSit.name().into(),
