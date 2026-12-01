@@ -54,7 +54,292 @@ if not mic2:
     sys.exit("live voice argv does not select mic2")
 PY
 }
+# Recovered read gaps are journal lines. Their causes are in the voice metadata
+# ring. The existing stalls-capture files measure capture work/gaps of >=50 ms.
+capture_health() {
+    python3 - "$1" "$work" "$2" "$3" <<'HEALTH_PY'
+"""Capture health for one boot. Persist counts and timings only."""
+import collections
+import json
+import math
+import os
+import pathlib
+import re
+import selectors
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+SAMPLES = pathlib.Path("/var/lib/lampOS/voice/sessions")
+STALLS = pathlib.Path("/run/lampos-voice")
+GAP = re.compile(r"the microphone stalled (\d+) ms; (\d+) late frames dropped")
+COST = re.compile(r"mic2 source clock: \d+ reads, (\d+) blocks, \d+ link queries, \d+ qualified cursors, (\d+) stamped blocks, (\d+) query CPU ns, (\d+) total read CPU ns")
+CPU = re.compile(r"capture: thread CPU ([\d.]+) % on CPU \S+ over the last (\d+) s,")
+REASONS = ("PartialTimeout", "XRun", "ReadBudgetExceeded", "ReferenceBacklog")
+def mono():
+    return time.monotonic_ns() // 1000
+
+def save(path, value):
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as f:
+        json.dump(value, f)
+        f.write("\n")
+    os.replace(f.name, path)
+
+def distribution(values):
+    if not values:
+        return None
+    values = sorted(values)
+    return dict(n=len(values), total=sum(values), p50=statistics.median(values),
+                p90=values[math.ceil(.9 * len(values)) - 1], maximum=values[-1])
+
+def capture_process_cpu(main_pid):
+    # The process is the current service's capture worker, including its threads.
+    # This lifetime can be shorter or longer than the comparison window.
+    hz = os.sysconf("SC_CLK_TCK")
+    for thread in pathlib.Path(f"/proc/{main_pid}/task").glob("*"):
+        try:
+            children = (thread/"children").read_text().split()
+        except FileNotFoundError:
+            continue
+        for pid in children:
+            proc = pathlib.Path("/proc")/pid
+            try:
+                args = (proc/"cmdline").read_bytes().split(b"\0")
+                if args[1:3] != [b"worker", b"capture"]:
+                    continue
+                fields = (proc/"stat").read_text().rsplit(")", 1)[1].split()
+                cpu = (int(fields[11]) + int(fields[12])) / hz
+                wall = time.clock_gettime(time.CLOCK_BOOTTIME) - int(fields[19])/hz
+                if wall > 0:
+                    return dict(pid=int(pid), cpu_seconds=cpu, wall_seconds=wall, cpu_pct=100*cpu/wall)
+            except (FileNotFoundError, ProcessLookupError):
+                continue
+    return None
+
+class Health:
+    def __init__(self, start):
+        self.start = start
+        self.ids = set()
+        self.journal_n = 0
+        self.reasons = collections.Counter()
+        self.gaps = []
+        self.late = []
+        self.blocks = self.stamped = self.qcpu = self.rcpu = self.cost_reports = 0
+        self.cpu_seconds = self.cpu_wall = 0
+        self.positions = {}
+        self.events = {}
+        self.stalls = {}
+        self.meta_seen = set()
+        self.stall_file_seen = False
+
+    def journal(self, row, end):
+        at = int(row["__MONOTONIC_TIMESTAMP"])
+        if not self.start <= at < end:
+            return
+        self.journal_n += 1
+        instance = row.get("_SYSTEMD_INVOCATION_ID", "")
+        if re.fullmatch(r"[0-9a-f]{32}", instance):
+            self.ids.add(instance)
+        msg = row.get("MESSAGE", "")
+        if not isinstance(msg, str):
+            return
+        if gap := GAP.search(msg):
+            self.gaps.append(int(gap[1]))
+            self.late.append(int(gap[2]))
+        if cost := COST.search(msg):
+            self.cost_reports += 1
+            blocks, stamped, qcpu, rcpu = map(int, cost.groups())
+            self.blocks += blocks
+            self.stamped += stamped
+            self.qcpu += qcpu
+            self.rcpu += rcpu
+        if cpu := CPU.search(msg):
+            self.cpu_seconds += float(cpu[1]) * int(cpu[2]) / 100
+            self.cpu_wall += int(cpu[2])
+        # Count fault reports, excluding model/transcript text containing a reason word.
+        for reason in REASONS:
+            if re.search(r"(?:Discontinuity\(|ResetRequired\(|reference |capture: |capture fault: )"
+                         + reason + r"\b", msg, re.I):
+                self.reasons[reason] += 1
+
+    def read(self, path, accept, needles):
+        # Complete newline-terminated records only. The metadata ring truncates and
+        # reuses inodes. On rotation, rescanning is safe because events have identities.
+        with path.open("rb") as f:
+            stat = os.fstat(f.fileno())
+            inode, offset, marker = self.positions.get(path, (None, 0, b""))
+            if inode == stat.st_ino and offset and stat.st_size >= offset:
+                f.seek(offset - len(marker))
+                if f.read(len(marker)) != marker:
+                    f.seek(0)
+            while line := f.readline():
+                if not line.endswith(b"\n"):
+                    f.seek(-len(line), 1)
+                    break
+                if any(key in line for key in needles):
+                    accept(json.loads(line))
+            pos = f.tell()
+            f.seek(max(0, pos-64))
+            self.positions[path] = (stat.st_ino, pos, f.read(min(64,pos)))
+
+    def files(self, end):
+        for session in self.ids:
+            def event(row):
+                detail = row.get("details") or {}
+                if row.get("kind") == "capture_gap_closed":
+                    reason, at = detail.get("reason"), detail.get("closed_at_us")
+                elif row.get("kind") == "reference_fault" and row.get("worker") == "capture":
+                    reason, at = detail.get("reason"), detail.get("at_us")
+                    if reason == "reference_backlog":
+                        reason = "ReferenceBacklog"
+                else:
+                    return
+                if isinstance(at, int) and self.start <= at and (end is None or at < end) and reason in REASONS:
+                    self.events[session, at, reason] = reason
+            for path in (SAMPLES/session/"metadata").glob("events-*.jsonl"):
+                self.read(path, event, (b'"capture_gap_closed"', b'"reference_fault"'))
+                self.meta_seen.add(session)
+        def stall(row):
+            at, kind = row.get("at_us"), row.get("kind")
+            if row.get("role") == "capture" and kind in ("gap","work") and self.start <= at and (end is None or at < end):
+                self.stalls[row["pid"], at, kind] = row["ms"]
+        for path in STALLS.glob("stalls-capture*.log"):
+            try:
+                self.read(path, stall, (b'"capture"',))
+                self.stall_file_seen = True
+            except FileNotFoundError:
+                pass  # A live rotation renamed this file. Read it on the next pass.
+
+    def report(self, end):
+        events = collections.Counter(self.events.values())
+        return dict(start_monotonic_us=self.start, end_monotonic_us=end, elapsed_wall_s=(end-self.start)/1e6,
+            journal_rows=self.journal_n, sessions=sorted(self.ids), metadata_sessions=sorted(self.meta_seen),
+            journal_fault_lines={r:self.reasons[r] for r in REASONS},
+            metadata_fault_events={r:events[r] for r in REASONS},
+            read_gap_count=len(self.gaps), read_gap_wall_ms=distribution(self.gaps),
+            gaps_dropping_late_frames=sum(x>0 for x in self.late), late_frames_dropped=sum(self.late),
+            capture_stall_files_seen=self.stall_file_seen,
+            slow_capture_pass_wall_ms=distribution([v for (_,_,k),v in self.stalls.items() if k=="work"]),
+            slow_interpass_gap_wall_ms=distribution([v for (_,_,k),v in self.stalls.items() if k=="gap"]),
+            capture_stage_cpu_pct=100*self.cpu_seconds/self.cpu_wall if self.cpu_wall else None,
+            capture_stage_reported_seconds=self.cpu_wall, source_counter_reports=self.cost_reports,
+            source_blocks=self.blocks, source_stamps=self.stamped,
+            source_coverage_pct=100*self.stamped/self.blocks if self.blocks else None,
+            query_cpu_ns_per_block=self.qcpu/self.blocks if self.blocks else None,
+            read_cpu_ns_per_block=self.rcpu/self.blocks if self.blocks else None)
+
+def abort(before, trial):
+    for src in ("journal_fault_lines", "metadata_fault_events"):
+        for r in ("PartialTimeout","XRun"):
+            if trial[src][r] > before[src][r]:
+                return f"{r}: {trial[src][r]} > baseline {before[src][r]} ({src})"
+    if trial["elapsed_wall_s"] >= 600 and trial["source_stamps"] == 0:
+        return "ten minutes elapsed with zero reported source stamps"
+    return None
+
+def main(mode, root, invocation, main_pid):
+    args = ["journalctl","--quiet","--no-pager","-b","-u","lamp-voice.service","-o","json",
+            "--output-fields=MESSAGE,_SYSTEMD_INVOCATION_ID"]
+    if mode == "baseline":
+        end = mono()
+        health = Health(max(0,end-3600_000_000))
+        health.ids.add(invocation)
+        since = int(time.time() - (end-health.start)/1e6)-1
+        with subprocess.Popen(args+[f"--since=@{since}"],stdout=subprocess.PIPE) as journal:
+            for line in journal.stdout:
+                health.journal(json.loads(line),end)
+            if journal.wait():
+                raise RuntimeError("baseline journal read failed")
+        health.files(end)
+        before = health.report(end)
+        before["capture_worker_lifetime_at_sample"] = capture_process_cpu(main_pid)
+        if not health.journal_n:
+            raise RuntimeError("no baseline journal records")
+        save(root/"before.json", before)
+        return
+    before = json.loads((root/"before.json").read_text())
+    start = int((root/"trial-start-us").read_text())
+    pid = main_pid
+    if not pid.isdecimal():
+        raise ValueError("invalid trial pid")
+    health = Health(start)
+    health.ids.add(invocation)
+    scoped = args + [f"_SYSTEMD_INVOCATION_ID={invocation}"]
+    # Drain existing entries before testing the ten-minute deadline, then follow
+    # exactly after the last entry. Early stamps/faults must survive guard startup.
+    cursor = None
+    with subprocess.Popen(scoped,stdout=subprocess.PIPE) as history:
+        for line in history.stdout:
+            row = json.loads(line)
+            if row.get("_SYSTEMD_INVOCATION_ID") == invocation:
+                health.journal(row,mono()+1)
+                cursor = row["__CURSOR"]
+        if history.wait():
+            raise RuntimeError("trial journal history unavailable")
+    watch = scoped + ["--follow","--no-tail"]
+    if cursor:
+        watch.append("--after-cursor=" + cursor)
+    with subprocess.Popen(watch,stdout=subprocess.PIPE,bufsize=0) as journal:
+        try:
+            buf = b""
+            with selectors.DefaultSelector() as selector:
+                selector.register(journal.stdout,selectors.EVENT_READ)
+                next_sample = mono()
+                cpu_sample, next_cpu = None, 0
+                while True:
+                    ready = selector.select(max(0,(next_sample-mono())/1e6))
+                    if ready:
+                        batch = os.read(journal.stdout.fileno(),65536)
+                        if not batch:
+                            raise RuntimeError("trial journal follower ended")
+                        *lines, buf = (buf+batch).split(b"\n")
+                        for line in lines:
+                            row = json.loads(line)
+                            if row.get("_SYSTEMD_INVOCATION_ID") == invocation:
+                                health.journal(row, mono()+1)
+                    end = mono()
+                    if end < next_sample:
+                        continue
+                    next_sample = end + 1_000_000
+                    stopping = root/"restore-start-us"
+                    if stopping.exists():
+                        end = min(end,int(stopping.read_text()))
+                    # Ongoing writes can arrive between the clock read and the file read.
+                    # Consume them on this pass before advancing the file position.
+                    health.files(end if stopping.exists() else None)
+                    report = health.report(end)
+                    if end >= next_cpu or stopping.exists():
+                        cpu_sample = capture_process_cpu(pid) or cpu_sample
+                        next_cpu = end + 15_000_000
+                    report["capture_worker_lifetime_at_sample"] = cpu_sample
+                    reason = abort(before, report)
+                    if end - start > 15_000_000 and not health.meta_seen:
+                        reason = reason or "trial metadata unavailable for capture fault monitoring"
+                    if reason:
+                        report["abort_reason"] = reason
+                    save(root/"trial.json",report)
+                    if reason:
+                        print(reason,flush=True)
+                        sys.exit(1)
+                    if stopping.exists():
+                        return
+                    if not (pathlib.Path("/proc")/pid).exists():
+                        raise RuntimeError("trial voice exited")
+        finally:
+            journal.terminate()
+
+if __name__ == "__main__":
+    main(sys.argv[1],pathlib.Path(sys.argv[2]),sys.argv[3],sys.argv[4])
+HEALTH_PY
+}
+mono_us() { python3 -c 'import time; print(time.monotonic_ns() // 1000)'; }
 restore() {
+    if [[ -s $work/trial-start-us && ! -e $work/restore-start-us ]]; then
+        mono_us > "$work/restore.tmp"
+        mv -- "$work/restore.tmp" "$work/restore-start-us"
+    fi
     if [[ -e $drop ]]; then
         cmp -s "$work/override" "$drop" || die "Unrecognized drop-in. Inspect $drop"
         rm -- "$drop"
@@ -88,6 +373,8 @@ install_candidate() {
     [[ $(hostname -s) == lamp-dbda ]] || die "This kit is for lamp-dbda"
     [[ ! -e $drop && ! -e $work/invocation ]] || die "A run already exists. Inspect $work"
     if systemctl is-active --quiet "$timer.timer"; then die "Rollback timer already active"; fi
+    if systemctl is-active --quiet lamp-voice-9261-watch.service; then die "Capture guard already active"; fi
+    rm -f -- "$work/restore-start-us"
     [[ ! -e /var/lib/lampos-update/journal.json ]] || die "An update is in progress"
     [[ $end =~ ^[0-9]{10}$ ]] || die "Supply the slot end as Unix seconds"
     now=$(date +%s)
@@ -98,6 +385,7 @@ install_candidate() {
     voice_status
     path=$(readlink -f "$current")
     [[ $path =~ ^/opt/lampOS/voice/[a-zA-Z0-9._/-]+/lamp-voice$ ]] || die "Unexpected stable target $path"
+    capture_health baseline "$(prop InvocationID)" "$(prop MainPID)"
     printf '%s\n' "$path" > "$work/stable.path"
     printf '%s\n' "$stable" > "$work/stable.sha256"
     install -m 0755 -- "$binary" "$work/lamp-voice"
@@ -105,18 +393,23 @@ install_candidate() {
     install -m 0700 -- "$0" "$work/kit.sh"
     printf '[Service]\nBindReadOnlyPaths=%s:%s\n' "$work/lamp-voice" "$path" > "$work/override"
     deadline=$(date -u -d "@$end" '+%Y-%m-%d %H:%M:%S UTC')
-    systemd-run --quiet --unit="$timer" --on-calendar="$deadline" --timer-property=AccuracySec=1s /bin/bash "$work/kit.sh" restore
+    systemd-run --quiet --collect --unit="$timer" --on-calendar="$deadline" --timer-property=AccuracySec=1s /bin/bash "$work/kit.sh" restore
     systemctl is-active --quiet "$timer.timer" || die "Rollback timer inactive"
     trap 'trap - ERR; restore' ERR
     mkdir -p -- "${drop%/*}"
     install -m 0644 -- "$work/override" "$drop"
     systemctl daemon-reload
+    mono_us > "$work/trial-start-us"
     systemctl restart "$unit"
     confirm_voice "$candidate"
     invocation=$(prop InvocationID)
     [[ $invocation =~ ^[0-9a-f]{32}$ ]]
     printf '%s\n' "$invocation" > "$work/invocation"
+    prop MainPID > "$work/trial-pid"
+    systemd-run --quiet --collect --unit=lamp-voice-9261-watch --property=Type=exec \
+        --property=OnFailure="$timer.service" /bin/bash "$work/kit.sh" _watch
     sleep 3
+    systemctl is-active --quiet lamp-voice-9261-watch.service
     confirm_voice "$candidate" && [[ $(prop InvocationID) == "$invocation" ]] || { restore; die "Voice restarted during startup"; }
     voice_status
     trap - ERR
@@ -126,6 +419,15 @@ collect() {
     local id sessions
     id=$(cat "$work/invocation")
     [[ $id =~ ^[0-9a-f]{32}$ ]] || die "Missing trial invocation"
+    for arm in before trial; do
+        if [[ -s $work/$arm.json ]]; then
+            printf '%s capture health ' "$arm"
+            cat "$work/$arm.json"
+        else
+            printf '%s capture health unavailable\n' "$arm"
+        fi
+    done
+    if [[ -s $work/watch-error ]]; then cat "$work/watch-error"; fi
     sessions=/var/lib/lampOS/voice/sessions/$id
     [[ $(sha "$work/lamp-voice") == "$candidate" ]] || die "Wrong turn-times executable"
     local evidence
@@ -184,12 +486,17 @@ PY
 }
 [[ $(id -u) == 0 ]] || die "Run under the board operator's service-management privileges"
 install -d -m 0700 "$work"
-if [[ ${1:-} != collect ]]; then
+if [[ ${1:-} == install || ${1:-} == restore ]]; then
     exec 9>"$work/operation.lock"
     flock -w 30 9 || die "Another kit operation is running"
 fi
 case "${1:-}" in
     install) [[ $# == 3 ]] || die "install CANDIDATE END_UNIX_SECONDS"; install_candidate "$2" "$3" ;;
+    _watch)
+        if ! capture_health watch "$(cat "$work/invocation")" "$(cat "$work/trial-pid")"; then
+            echo 'The on-board capture guard requested stable restore. See trial.json and the guard journal.' > "$work/watch-error"
+            exec /bin/bash "$work/kit.sh" restore
+        fi ;;
     collect) [[ $# == 1 ]] || die "collect takes no arguments"; collect ;;
     restore) [[ $# == 1 && -s $work/stable.path ]] || die "No saved trial"; restore ;;
     *) die "Use install, collect or restore" ;;

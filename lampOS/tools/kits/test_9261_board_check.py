@@ -1,0 +1,79 @@
+"""Host regression tests for the exact monitor embedded in the single-file dbda kit."""
+import json
+import pathlib
+import tempfile
+import types
+import unittest
+
+kit = pathlib.Path(__file__).with_name("9261-board-check.sh").read_text()
+monitor = types.ModuleType("capture_health")
+exec(compile(kit.split("<<'HEALTH_PY'\n")[1].split("\nHEALTH_PY\n")[0], "capture_health", "exec"), monitor.__dict__)
+
+
+class CaptureHealthTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        monitor.SAMPLES = pathlib.Path(tmp.name) / "sessions"
+        monitor.STALLS = pathlib.Path(tmp.name) / "stalls"
+        monitor.STALLS.mkdir()
+        self.session = "1" * 32
+        directory = monitor.SAMPLES / self.session / "metadata"
+        directory.mkdir(parents=True)
+        self.events = directory / "events-0.jsonl"
+        self.health = monitor.Health(1_000)
+        self.health.ids.add(self.session)
+
+    @staticmethod
+    def fault(at, reason):
+        return json.dumps({"kind": "capture_gap_closed", "details": {"closed_at_us": at, "reason": reason}})
+
+    def test_fault_count_survives_partial_lines_and_metadata_rotation(self):
+        earlier = self.fault(999, "XRun")
+        first = self.fault(1_001, "XRun")
+        second = self.fault(1_005, "PartialTimeout")
+        self.events.write_text(earlier + "\n" + first + "\n" + second[:40])
+        self.health.files(None)
+        self.assertEqual(list(self.health.events.values()), ["XRun"])
+        with self.events.open("a") as f:
+            f.write(second[40:] + "\n")
+        self.health.files(None)
+        self.events.write_text(second + "\n" + self.fault(1_010, "XRun") + "\n")
+        self.health.files(None)
+        self.health.files(None)
+        counts = self.health.report(2_000)["metadata_fault_events"]
+        self.assertEqual((counts["XRun"], counts["PartialTimeout"]), (2, 1))
+
+    def test_bounds_and_capture_backlog(self):
+        def journal(at, msg):
+            self.health.journal({"__MONOTONIC_TIMESTAMP": at, "_SYSTEMD_INVOCATION_ID": self.session,
+                                 "MESSAGE": msg}, 2_000)
+        gap = "lamp-voice: the microphone stalled 98 ms; 3 late frames dropped, listening again"
+        journal(999, gap)
+        journal(1_500, gap)
+        journal(2_000, gap)
+        backlog = {"kind": "reference_fault", "worker": "capture",
+                   "details": {"at_us": 1_500, "reason": "reference_backlog"}}
+        self.events.write_text(json.dumps(backlog) + "\n")
+        self.health.files(2_000)
+        report = self.health.report(2_000)
+        self.assertEqual((report["read_gap_count"], report["late_frames_dropped"]), (1, 3))
+        self.assertEqual(report["read_gap_wall_ms"]["maximum"], 98)
+        self.assertEqual(report["metadata_fault_events"]["ReferenceBacklog"], 1)
+        self.assertIsNone(report["capture_stage_cpu_pct"])
+
+    def test_abort_is_per_fault_and_per_source_and_zero_at_ten_minutes(self):
+        self.health.reasons["XRun"] = 1
+        baseline = self.health.report(2_000)
+        self.assertIsNone(monitor.abort(baseline, self.health.report(600_000_999)))
+        self.assertIn("zero reported", monitor.abort(baseline, self.health.report(600_001_000)))
+        self.health.stamped = 1
+        self.assertIsNone(monitor.abort(baseline, self.health.report(600_001_000)))
+        self.health.events[(self.session, 1_001, "XRun")] = "XRun"
+        self.assertIn("metadata_fault_events", monitor.abort(baseline, self.health.report(2_000)))
+        self.health.reasons["PartialTimeout"] = 1
+        self.assertIn("PartialTimeout", monitor.abort(baseline, self.health.report(2_000)))
+
+
+if __name__ == "__main__":
+    unittest.main()
