@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The virtual lamp in a container, ONE command, on macOS (Apple silicon or Intel, Docker Desktop) and Linux (sim-2, 30 Nov):
 #
-#   tools/virtual-lamp-docker.sh [--build]
+#   tools/virtual-lamp-docker.sh [--build] [--body mujoco]
 #   tools/virtual-lamp-docker.sh keys set relay     (the voice relay's key, asked in this terminal, kept in $LAMPOS_VIRTUAL_HOME/keys)
 #
 # Starts the image (lampOS/tools/virtual-lamp/Dockerfile): the lamp, its 3D page and a door for a program of your own. It prints ONE
@@ -20,8 +20,10 @@ folder="${LAMPOS_VIRTUAL_HOME:-$HOME/.lampos-virtual}"
 command -v docker >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is needed (Docker Desktop on a Mac, https://docs.docker.com/get-docker/)" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is installed but not running: start Docker Desktop (or the docker service)" >&2; exit 2; }
 
-build=0
-if [ "${1:-}" = --build ]; then build=1; shift; fi
+# --build may stand anywhere among the arguments (`--body mujoco --build` as well as `--build --body mujoco`); the rest goes to the container.
+build=0; rest=()
+for arg in "$@"; do if [ "$arg" = --build ]; then build=1; else rest+=("$arg"); fi; done
+set -- ${rest[@]+"${rest[@]}"}
 [ "${1:-}" = -- ] && shift
 if [ "$build" = 1 ]; then
   image="${LAMPOS_VIRTUAL_IMAGE:-lampos-virtual:local}"
