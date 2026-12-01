@@ -1910,3 +1910,26 @@ keeps the owned fixture-root guard through preparation, projection and finish.
 All original positive projection assertions and the 500 ms finish bound remain
 unchanged. This isolates the focused sharing check from host ancestor metadata;
 it does not establish the cause of an earlier unavailable-reader report.
+
+## Privacy ride worker completion (#9167)
+
+The `privacy_bus` ride fixture observes a completion channel sent only after
+the real privacy worker's `run` returns. It records that result before sending
+its cleanup `Stop`. An expiry fault or a closed control socket alone does not
+prove completion, and the enclosing test thread can remain alive after the
+worker has returned. While a fault awaits completion, the fixture continues
+renewing controller authority and publishing the lapse; withholding authority
+must not stop a worker that incorrectly continued after the fault. The existing
+five-second phase guard bounds this observation. A closed control socket uses
+the same guard while awaiting the return signal, whether its closure is first
+observed by a send or receive. This also covers macOS consuming the peer's
+one reset on receive before a subsequent send would have no destination.
+
+The delayed-exit regression holds the enclosing thread on a channel until the
+fixture records the worker's return, then releases and joins it. This makes
+the scheduling gap deterministic without a fixed sleep. It retains the
+original checks for one unavailable event, the exact source-expired fault,
+the one-second ride boundary, and a successful worker return before cleanup.
+Completion missing before cleanup remains a failure even if `Stop` later
+makes the worker return successfully. Production code, privacy bounds,
+freshness checks and host-stall retry policy are unchanged.

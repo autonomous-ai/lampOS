@@ -493,7 +493,7 @@ mod tests {
         motions.marked("c_4", 2, "b".into());
         motions.sent_as("c_4", None, 3, "control", true, S / 4);
         motions.marked("c_4", 3, "a".into());
-        let budget = "dropped: a move this body cannot play: move \"control\": changed 64 times";
+        let budget = "dropped: a move this body cannot play: move \"control\": sent moves changed already hold 4096 KB";
         assert_eq!(
             motions.said(&refused("control", budget, "b"), S / 3),
             [(
@@ -579,7 +579,7 @@ mod tests {
         let mut motions = Motions::default();
         motions.sent("c_3", None, 9, "sway", 0);
         motions.marked("c_3", 9, "a".into());
-        let why = "dropped: a move this body cannot play: move \"sway\": sent moves were changed 64 times already, none changed again until the body restarts";
+        let why = "dropped: a move this body cannot play: move \"sway\": sent moves changed already hold 4096 KB, none changed again until the body restarts";
         assert_eq!(
             motions.said(&refused("sway", why, "a"), S / 10),
             [(

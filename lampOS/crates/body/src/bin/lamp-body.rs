@@ -5251,22 +5251,15 @@ mod tests {
         use lamp_body::moves::{Asker, Priority};
         let moves = lamp_body::moves::Loaded::default();
         let mut sent = lamp_body::moves::Sent::default();
-        // The same name, its peak one count lower every other time: each
-        // sent after the first changes it.
+        // The same name, the largest move (251 frames), its peak one count
+        // lower every other time: each sent after the first changes it, so
+        // the moves it replaced reach the cap in a few thousand.
         let changed = |n: usize| {
-            let frames: Vec<String> = (0..=30)
-                .map(|at| {
-                    let peak = 15 - (at - 15i32).abs();
-                    let peak = if at == 15 {
-                        peak - (n % 2) as i32
-                    } else {
-                        peak
-                    };
-                    format!("[{peak},0,0,0,0]")
-                })
-                .collect();
+            let peak = format!("[{},0,0,0,0]", 15 - n % 2);
+            let mut frames = vec!["[0,0,0,0,0]"; 251];
+            frames[125] = &peak;
             format!(
-                r#"{{"move":{{"name":"sway","step_ms":50,"frames":[{}]}},"source":"skill:twin","priority":"skill"}}"#,
+                r#"{{"move":{{"name":"sway","step_ms":40,"frames":[{}]}},"source":"skill:twin","priority":"skill"}}"#,
                 frames.join(",")
             )
         };
@@ -5278,9 +5271,12 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         };
-        assert_eq!(n, 1 + lamp_body::moves::MOST_REPLACED);
+        // The first is kept, each change leaves one of 251 frames and the
+        // name, and none is taken past 4 MiB of them.
+        let left = 251 * 10 + "sway".len();
+        assert_eq!(n, 1 + lamp_body::moves::MOST_REPLACED_BYTES / left);
         assert_eq!(name.as_deref(), Some("sway"));
-        assert!(why.contains("changed 64 times"), "{why}");
+        assert!(why.contains("4096 KB"), "{why}");
         assert_eq!(
             asker,
             Asker {

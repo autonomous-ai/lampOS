@@ -3472,3 +3472,26 @@ def test_a_token_on_the_tls_door_is_refused_as_the_lamp_does():
             await ws.close()
 
     run(go())
+
+
+def test_a_newcomers_first_guesses_work_speak_is_say_light_has_defaults_and_ring_takes_one_colour(tmp_path):
+    async def go():
+        async with FakeLamp(grants=("light", "speak")) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                assert (await lamp.speak("hi"))["to"] == "voice"
+                await lamp.light("warm")
+                await lamp.ring("#ff0000")
+                await lamp.ring((0, 0, 255), for_ms=1_000)
+                await lamp.ring("red", for_ms=2_000)
+                named, whole, tuple_, red = fake.asked("light")
+                assert (red["colour"], red["level"], red["for_ms"]) == ("red", 3, 2_000)
+                assert (named["colour"], named["level"], named["for_ms"]) == ("warm", 3, 5_000)
+                assert (whole["rgb"], whole["for_ms"]) == ("#ff0000", 5_000)
+                assert (tuple_["rgb"], tuple_["for_ms"]) == ("#0000ff", 1_000)
+                assert fake.asked("say")[0]["text"] == "hi"
+                # Pixels still need one per pixel of the ring.
+                with pytest.raises(LampError):
+                    await lamp.ring(["#000000"] * 31)
+
+    run(go())
