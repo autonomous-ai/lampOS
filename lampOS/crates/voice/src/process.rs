@@ -2080,6 +2080,10 @@ fn worker_command(
             role,
             var(crate::privacy_gap::STALL_SWITCH).as_deref(),
         ))
+        .envs(late_told_worker_environment(
+            role,
+            var(crate::privacy_gap::LATE_TOLD_SWITCH).as_deref(),
+        ))
         .envs(noticing_by_default_worker_environment(
             role,
             var(lamp_msgs::consent::NOTICING_BY_DEFAULT).as_deref(),
@@ -2129,6 +2133,17 @@ fn rides_stall_worker_environment(
 ) -> Option<(&'static str, &'static str)> {
     (matches!(role, "privacy" | "second") && value == Some(std::ffi::OsStr::new("on")))
         .then_some((crate::privacy_gap::STALL_SWITCH, "on"))
+}
+
+// Telling a privacy reading only late (#9142, `LAMP_PRIVACY_LATE_TOLD`): the
+// exact `on`, to the privacy worker alone, which reads it itself; no other
+// gets it.
+fn late_told_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "privacy" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::privacy_gap::LATE_TOLD_SWITCH, "on"))
 }
 
 // Each worker's own scheduling (#1608, `LAMP_WORKER_SCHEDULING`): the exact
@@ -3337,6 +3352,9 @@ fn second_route_worker_environment(
         crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
         // A call is "Hey Lamp" at a line's start (the product owner, 26 Nov).
         crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
+        // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
+        // 27 Nov).
+        crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
         crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
@@ -3581,6 +3599,11 @@ fn second_route_worker_environment(
         // Only after the lamp's answer: a line over it has no print.
         crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
         crate::agent_tasks::NAMED_ASK_ENVIRONMENT,
+        // New work asked right after the lamp's news is handed over (#8701).
+        crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
+        // Work behind earlier work said so at its hand-over, and a repeat
+        // of it joined, never queued twice (#8966).
+        crate::agent_tasks::BEHIND_ENVIRONMENT,
         // A line asking to remember the person's face, with their name,
         // calls remember_my_face (the owner's try on lamp-4ace, 23 Oct).
         crate::known_faces::ASKED_ENVIRONMENT,
@@ -3860,6 +3883,7 @@ mod tests {
             crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT,
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
+            crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
@@ -3992,6 +4016,8 @@ mod tests {
             crate::said_to_me::FOLLOW_UPS,
             crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
             crate::agent_tasks::NAMED_ASK_ENVIRONMENT,
+            crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
+            crate::agent_tasks::BEHIND_ENVIRONMENT,
             crate::known_faces::ASKED_ENVIRONMENT,
             crate::known_faces::RECORD_TOLD_ENVIRONMENT,
             crate::known_faces::RENAME_ASKED_ENVIRONMENT,
@@ -4371,6 +4397,43 @@ mod tests {
                     } else {
                         ""
                     };
+                assert_eq!(
+                    output.stdout,
+                    expected.as_bytes(),
+                    "role {role}, value {value:?}"
+                );
+            }
+        }
+    }
+
+    /// #9142: telling a late reading reaches the privacy worker only, and
+    /// only as the exact `on`, in a real child's cleared environment.
+    #[test]
+    fn the_late_told_switch_reaches_only_the_privacy_worker() {
+        use std::ffi::OsStr;
+        for role in [
+            "privacy", "second", "provider", "capture", "speaker", "ring", "camera", "unknown",
+        ] {
+            for value in [
+                None,
+                Some(OsStr::new("on")),
+                Some(OsStr::new("ON")),
+                Some(OsStr::new("on ")),
+                Some(OsStr::new("1")),
+                Some(OsStr::new("")),
+            ] {
+                let output = Command::new("/usr/bin/env")
+                    .env("LAMP_TEST_UNRELATED", "synthetic")
+                    .env_clear()
+                    .envs(late_told_worker_environment(role, value))
+                    .output()
+                    .unwrap();
+                assert!(output.status.success());
+                let expected = if role == "privacy" && value == Some(OsStr::new("on")) {
+                    "LAMP_PRIVACY_LATE_TOLD=on\n"
+                } else {
+                    ""
+                };
                 assert_eq!(
                     output.stdout,
                     expected.as_bytes(),
@@ -5175,6 +5238,7 @@ mod tests {
                     || name == crate::second_provider::NEWS_REPLY_HEEDS_HELD_ENVIRONMENT
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
+                    || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
@@ -5317,6 +5381,8 @@ mod tests {
                     || name == crate::said_to_me::FOLLOW_UPS
                     || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
                     || name == crate::agent_tasks::NAMED_ASK_ENVIRONMENT
+                    || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
+                    || name == crate::agent_tasks::BEHIND_ENVIRONMENT
                     || name == crate::known_faces::ASKED_ENVIRONMENT
                     || name == crate::known_faces::RECORD_TOLD_ENVIRONMENT
                     || name == crate::known_faces::RENAME_ASKED_ENVIRONMENT
@@ -5656,6 +5722,7 @@ mod tests {
                     "LAMP_SESSION_PERSON=on",
                     "LAMP_SHORT_DONE=on",
                     "LAMP_SHORT_REPLIES_CARRY=on",
+                    "LAMP_SIMPLE_CALL=on",
                     "LAMP_SKILL_ASKED=on",
                     "LAMP_SKILL_CLAIM_CHECKED=on",
                     "LAMP_SKILL_KEYTERM=on",
@@ -5664,6 +5731,8 @@ mod tests {
                     "LAMP_SKILL_YES_CARRY=on",
                     "LAMP_SPEAKING_READ_LOOKS=on",
                     "LAMP_STOP_WORDS_KEYTERM=on",
+                    "LAMP_TASKS_AFTER_NEWS=on",
+                    "LAMP_TASKS_BEHIND=on",
                     "LAMP_TASKS_NAMED_ASK=on",
                     "LAMP_TASKS_TOLD=/var/lib/lampOS/voice/tasks-told",
                     "LAMP_TIMER_ASKS_HOW_LONG=on",

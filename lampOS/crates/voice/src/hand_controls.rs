@@ -15,7 +15,9 @@
 //!
 //! A guard from an earlier boot is a power cut, not a fault of this run
 //! (#4332): pulling the plug is how most people turn a lamp off. That restart
-//! starts with the person's own mute only ([`released_after_power_cut`]).
+//! starts with the person's own mute only ([`released_after_power_cut`]),
+//! and since #9036 a power cut ends that too, and a sleep
+//! ([`ended_by_power_cut`]): only the privacy switch stays across a replug.
 use lamp_bus::{Bus, Kind, Message, Notice, Publisher, Subscriber};
 use lamp_controls::{
     mute::MuteRecord,
@@ -187,6 +189,12 @@ pub struct Observation {
     /// ended, past the pads' short gaps), so a sleep cue still sounding is
     /// cut. Always false with the switch off.
     pub head_lifted: bool,
+    /// A 2 to 5 s hold of the button asked sleep in this poll, in a
+    /// conversation that said it may speak its cue
+    /// ([`HandControls::may_say_hold_line`], #9036): the coordinator says the
+    /// sleep line ([`lamp_msgs::SLEEP_LINE`]) and the sleep is owed to it, as
+    /// a hand's hold's is ([`HandControls::hold_line_said`]).
+    pub hold_line: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -372,6 +380,8 @@ struct OwedHold {
 const BY_HOLD: (&str, &str) = ("a hand's hold", "the hold");
 /// A sleep asked aloud's ([`HandControls::owe_sleep`]).
 const BY_ASK: (&str, &str) = ("a sleep asked aloud", "the ask");
+/// A button's 2 to 5 s hold's (#9036).
+const BY_BUTTON: (&str, &str) = ("the button's hold", "its release");
 
 /// The hand has left the head in a touch state: the head read, and no
 /// contact on it, past the pads' short gaps (#3748).
@@ -557,6 +567,20 @@ pub struct HandControls {
     /// A slide's wake asked and not yet saved ([`Self::slide_look`]): its
     /// time, for the "hm?" once the clear is committed.
     slide_woke: Option<u64>,
+    /// A short press asked a wake of a mute that is not a sleep (#9036):
+    /// once its clear is committed, the next conversation says the "hm?" a
+    /// tap's wake of a sleep says.
+    hand_woke: bool,
+    /// The conversation may say the sleep line for a button's hold at this
+    /// poll ([`Self::may_say_hold_line`]); each poll takes it.
+    hold_line_ready: bool,
+    /// A button's hold asked sleep and its line is asked of the coordinator,
+    /// not yet answered ([`Observation::hold_line`]): when its press began.
+    hold_line_asked: Option<u64>,
+    /// A replug ended a sleep at this start (#9036,
+    /// [`ended_by_power_cut`]): the first conversation says
+    /// [`lamp_msgs::BACK_LINE`], once ([`Self::take_back_line`]).
+    back_after_cut: bool,
     /// A line or a reply is open ([`Self::set_line_open`]).
     line_open: bool,
     /// When a wake by name goes back to sleep if the lamp hasn't answered by
@@ -821,6 +845,71 @@ impl HandControls {
         Ok(owner)
     }
 
+    /// A lamp whose primary button is let go `released_after_us` into the
+    /// run after a 3 s hold (#9036): one `controls/state` from Controls,
+    /// queued for the poll at that time, carrying the hold as its retained
+    /// `SoftwareMute`, the hold's wire name.
+    #[cfg(test)]
+    pub(crate) fn with_test_button_hold(
+        clock_id: &str,
+        now_us: u64,
+        released_after_us: u64,
+        record: &Path,
+    ) -> io::Result<Self> {
+        let (sender, input) = mpsc::sync_channel(QUEUE_CAPACITY);
+        let mut owner = Self::from_parts(
+            ControlsOptions {
+                head_touch: true,
+                mute_record: Some(record.to_path_buf()),
+                ..Default::default()
+            },
+            clock_id,
+            MuteRecord::new(clock_id)?,
+            input,
+            Arc::new(Shared::default()),
+            now_us,
+        )?;
+        let released_us = now_us + released_after_us;
+        let stamp = |sequence| lamp_msgs::ClockStamp {
+            clock_id: clock_id.into(),
+            at_us: released_us,
+            sequence,
+        };
+        let state = ControlsState {
+            stamp: stamp(1),
+            session_id: "0123456789abcdef".into(),
+            enabled: true,
+            ready: true,
+            fault: None,
+            buttons: vec![],
+            head_active: false,
+            base_ready: false,
+            base_held_us: None,
+            base_tier: lamp_msgs::HoldTier::None,
+            latest_stop: None,
+            latest_mute: Some(ControlGesture {
+                stamp: stamp(1),
+                session_id: "0123456789abcdef".into(),
+                source: lamp_msgs::ControlSource::Button,
+                name: "primary".into(),
+                gesture: lamp_msgs::Gesture::LongPress,
+                intent: ControlIntent::SoftwareMute,
+                duration_us: 3_000_000,
+                released_us,
+                enabled: true,
+            }),
+            event_sequence: 1,
+            rejected_inputs: 0,
+            privacy: None,
+            no_privacy_slide: false,
+        };
+        owner
+            .scheduled
+            .push((released_us, Input::State(Box::new(state))));
+        owner.scheduler = Some(sender);
+        Ok(owner)
+    }
+
     /// A lamp the person woke from a hand's sleep at `woken_us` (#1362),
     /// as the muted wait leaves it for the conversation the wake opens.
     #[cfg(test)]
@@ -1047,6 +1136,16 @@ impl HandControls {
                 "lamp-voice: the restart guard was left by an earlier boot (a power cut), so the lamp starts with its person's own mute: listening"
             );
         }
+        // A sleep or a mute of an earlier boot ends with the power (#9036).
+        let back_after_cut = match &options.mute_record {
+            Some(path) => ended_by_power_cut(path, &mut restored)?,
+            None => false,
+        };
+        if back_after_cut {
+            eprintln!(
+                "lamp-voice: a sleep of an earlier boot (a power cut) ends with it: listening, and the lamp says it is back"
+            );
+        }
         let mut controls = Self::from_parts(
             options.clone(),
             clock_id,
@@ -1066,6 +1165,7 @@ impl HandControls {
         }
         controls.restore_guard_marker(restored.stored);
         controls.restored_unreadable = restored.unreadable;
+        controls.back_after_cut = back_after_cut;
         controls.share_latch();
         Ok(controls)
     }
@@ -1079,7 +1179,7 @@ impl HandControls {
         now_us: u64,
     ) -> io::Result<Self> {
         let receiver = if options.mute_record.is_some() {
-            Receiver::with_hold_clear(record, now_us)?
+            Receiver::with_wake_clear(record, now_us)?
         } else {
             Receiver::new(record)?
         };
@@ -1121,6 +1221,10 @@ impl HandControls {
             slide_wake: crate::slide_wake::enabled_from_environment()
                 .then(crate::slide_wake::SlideWake::default),
             slide_woke: None,
+            hand_woke: false,
+            hold_line_ready: false,
+            hold_line_asked: None,
+            back_after_cut: false,
             name_wake_open: None,
             name_resleep_at: None,
             onboarding: false,
@@ -1270,6 +1374,42 @@ impl HandControls {
         self.cue_seen_us = Some(now_us);
     }
 
+    /// Said by the conversation before a poll (#9036): if a 2 to 5 s hold
+    /// of the button asks sleep in this poll, it may speak the sleep line
+    /// for it. Polls not told so (a start, the muted wait) sleep at once.
+    pub fn may_say_hold_line(&mut self) {
+        self.hold_line_ready = true;
+    }
+
+    /// The coordinator's answer to [`Observation::hold_line`], at `now_us`:
+    /// the button's sleep is owed as a hand's hold's is
+    /// ([`Self::land_owed_sleep`]), until its cue is no longer sounding. With
+    /// the line not said (not kept yet) no cue sounds, so it lands at the
+    /// next poll, through the same path.
+    pub fn hold_line_said(&mut self, said: bool, now_us: u64) {
+        let Some(began_us) = self.hold_line_asked.take() else {
+            return;
+        };
+        if !said {
+            eprintln!(
+                "lamp-voice: the button's hold: its sleep line is not kept yet, so it sleeps at once"
+            );
+        }
+        self.owe_hold(now_us, began_us);
+    }
+
+    /// The button's hold's sleep, owed from `now_us` (#9036).
+    fn owe_hold(&mut self, now_us: u64, began_us: u64) {
+        if self.hold_owed.is_none() {
+            self.hold_owed = Some(OwedHold {
+                held_at: now_us,
+                began_us,
+                who: BY_BUTTON.0,
+                since: BY_BUTTON.1,
+            });
+        }
+    }
+
     /// What [`Self::set_onboarding`] last said.
     pub fn onboarding(&self) -> bool {
         self.onboarding
@@ -1292,6 +1432,13 @@ impl HandControls {
     /// conversation, end the wait too. Nothing for any other wake.
     pub fn take_name_wake(&mut self) -> Option<u64> {
         self.name_wake_open.take()
+    }
+
+    /// Whether a replug, not a person, ended a sleep at this start
+    /// (#9036): true once, for the first conversation's "I'm back and
+    /// listening.", never on an ordinary boot.
+    pub fn take_back_line(&mut self) -> bool {
+        std::mem::take(&mut self.back_after_cut)
     }
 
     fn asleep(&self) -> bool {
@@ -1343,8 +1490,20 @@ impl HandControls {
         asked
     }
 
+    /// The replug's line goes unsaid: the switch was read closed first.
+    fn drop_back_line(&mut self) {
+        if std::mem::take(&mut self.back_after_cut) {
+            eprintln!(
+                "lamp-voice: the privacy switch is closed: the replug's \"I'm back and listening.\" is not said"
+            );
+        }
+    }
+
     /// The wait read the slide (migrate-P4, `LAMP_SLIDE_WAKES`).
     pub fn slide_said(&mut self, state: crate::privacy::PrivacyState) {
+        if state == crate::privacy::PrivacyState::Muted {
+            self.drop_back_line();
+        }
         if let Some(slide) = &mut self.slide_wake {
             slide.said(state);
         }
@@ -1553,7 +1712,8 @@ impl HandControls {
         Ok(())
     }
 
-    /// A person's own mute (the button's or the strip's hold, or sleep) was
+    /// A person's own sleep (a hold of the head, the button or the strip, or
+    /// a sleep asked aloud, #9036) was
     /// accepted: the guard's marker goes at once, after revocation and before
     /// teardown, so a crash in teardown can never leave it beside the mute
     /// for a tap to open (the reviewer's P1 on #997). Not from the urgent
@@ -1566,7 +1726,7 @@ impl HandControls {
     }
 
     fn fence_at(&mut self, now_us: u64) {
-        if self.receiver.fence_hold_clear(now_us).is_err() {
+        if self.receiver.fence_wake_clear(now_us).is_err() {
             // An exhausted/invalid optional receiver cannot clear its latch,
             // but must not turn bus loss into failure of healthy unmuted Voice.
             add(&self.shared.rejected, 1);
@@ -1588,6 +1748,12 @@ impl HandControls {
         #[cfg(test)]
         self.release_scheduled(now_us);
         self.polled_at = Some(SystemTime::now());
+        let ready_for_line = std::mem::take(&mut self.hold_line_ready);
+        // A line asked at an earlier poll and never answered: the sleep is
+        // owed now, with no cue, so it lands at this poll's end.
+        if let Some(began_us) = self.hold_line_asked.take() {
+            self.owe_hold(now_us, began_us);
+        }
         let mut observation = Observation::default();
         let generation = self.shared.discontinuities.load(Ordering::Acquire);
         if generation != self.seen_generation || generation == u64::MAX {
@@ -1617,8 +1783,18 @@ impl HandControls {
             match queued.input {
                 Input::State(state) => match self.receiver.observe(now_us, &state) {
                     Ok(effects) => {
+                        // A replug with the privacy switch closed did not
+                        // open listening: its line is not said later, at the
+                        // switch's opening (#9036).
+                        if state
+                            .privacy
+                            .as_ref()
+                            .is_some_and(|privacy| privacy.muted == Some(true))
+                        {
+                            self.drop_back_line();
+                        }
                         // The late sleep only once Controls' own state is
-                        // in, so a button's mute released in the same gap
+                        // in, so a button's hold released in the same gap
                         // is taken first and never refused behind the
                         // hold's watermark (the reviewer on #1622).
                         if let (Some(window), Some(touch)) =
@@ -1626,17 +1802,72 @@ impl HandControls {
                         {
                             touch.allow_late_sleep(window);
                         }
+                        // A short press on a muted or sleeping lamp
+                        // (#9036): the wake a head tap asks, its clear
+                        // pending for the quiescent owner to save, and the
+                        // paired computers' mutes lifted as a tap lifts them.
+                        if self.options.mute_record.is_some() && effects.wake_requested {
+                            self.control_mutes.lift_by_hand();
+                            self.hand_woke = true;
+                            if let Some(stop) = &state.latest_stop {
+                                earlier(&mut observation.acquired_at_us, stop.released_us);
+                            }
+                            eprintln!(
+                                "lamp-voice: a short press on a muted lamp: it wakes, as a head tap wakes it"
+                            );
+                        }
+                        // A press on a listening lamp cancels the button's
+                        // own sleep still waiting for its line: the person
+                        // changed their mind (#9036).
+                        if effects.stop_requested
+                            && (self.hold_line_asked.take().is_some()
+                                || self
+                                    .hold_owed
+                                    .take_if(|owed| owed.who == BY_BUTTON.0)
+                                    .is_some())
+                        {
+                            eprintln!(
+                                "lamp-voice: a short press cancels the button's hold's sleep"
+                            );
+                        }
                         if self.options.stop && effects.stop_requested {
                             observation.stop = true;
                             if let Some(stop) = state.latest_stop {
                                 earlier(&mut observation.acquired_at_us, stop.released_us);
                             }
                         }
-                        if self.options.mute_record.is_some() && effects.mute_changed {
-                            self.dirty = true;
-                            observation.mute_changed = true;
-                            if let Some(mute) = state.latest_mute {
-                                earlier(&mut observation.acquired_at_us, mute.released_us);
+                        // A 2 to 5 s hold of the button or the base asks the
+                        // sleep a hand's 3 s hold on the head asks (#9036,
+                        // the first builder's 09:36): in a conversation with
+                        // the line switch on, owed to the sleep line; else at
+                        // once. Never during the walk. Never a mute.
+                        if let Some((began_us, released_us)) = effects.sleep_asked
+                            && self.options.mute_record.is_some()
+                        {
+                            if self.onboarding {
+                                eprintln!(
+                                    "lamp-voice: the button's hold: no sleep, onboarding is under way"
+                                );
+                            } else if ready_for_line
+                                && self.sleep_line
+                                && !self.muted()
+                                && self.hold_owed.is_none()
+                            {
+                                self.hold_line_asked = Some(began_us);
+                                observation.hold_line = true;
+                            } else {
+                                match self.receiver.request_sleep(now_us, began_us, released_us) {
+                                    Ok(true) => {
+                                        self.dirty = true;
+                                        observation.mute_changed = true;
+                                        earlier(&mut observation.acquired_at_us, released_us);
+                                        eprintln!(
+                                            "lamp-voice: the button's hold puts the lamp to sleep"
+                                        );
+                                    }
+                                    Ok(false) => {}
+                                    Err(_) => add(&self.shared.rejected, 1),
+                                }
                             }
                         }
                     }
@@ -1718,6 +1949,11 @@ impl HandControls {
         // head events, so a hand that lifted it is taken first: the
         // microphones close for it as for the button's, the record as it
         // was.
+        // The app's `mic.set` (#9036): the wake a tap asks, of a sleep or
+        // any software mute; the privacy switch stays as it is.
+        if self.control_mutes.take_clear() && self.head_wake_any(now_us, now_us, now_us) {
+            eprintln!("lamp-voice: the app's mic.set clears the software mute");
+        }
         let control_held = self.control_mutes.take();
         if control_held != std::mem::replace(&mut self.control_held, control_held) {
             observation.mute_changed = true;
@@ -1842,7 +2078,11 @@ impl HandControls {
                 earlier(&mut observation.head_tap_began_us, event.began_us);
                 if let Some(released_us) = event.released_us {
                     self.control_mutes.lift_by_hand();
-                    self.head_wake(now_us, event.began_us, released_us);
+                    // Any software mute or sleep ends on a tap (#9036, the
+                    // first builder's 09:20), as on a short press.
+                    if self.head_wake_any(now_us, event.began_us, released_us) {
+                        self.hand_woke = true;
+                    }
                 }
             }
             // A hand kept a second wakes a sleeping lamp at the stroke, as a
@@ -1864,7 +2104,8 @@ impl HandControls {
 
     /// A head tap's or kept hand's wake, asked at `at_us`: of a hand's sleep,
     /// and of a mute left by the restart guard as sleep is (#960); a
-    /// person's own mute stays until their hold. Whether it is pending.
+    /// person's own mute stays until their hold or a short press of the
+    /// button (#9036, taken in [`Self::poll`]). Whether it is pending.
     fn head_wake(&mut self, now_us: u64, began_us: u64, at_us: u64) -> bool {
         if self.options.mute_record.is_none() {
             return false;
@@ -1879,6 +2120,23 @@ impl HandControls {
             add(&self.shared.rejected, 1);
             false
         })
+    }
+
+    /// A head tap's wake (#9036): of a sleep or any software mute (the
+    /// restart guard's, an older build's), as a short press wakes them
+    /// ([`Receiver::request_wake_after_fault`]'s rule, which clears any mute).
+    /// Never the privacy switch, which this record does not hold. Whether
+    /// it is pending.
+    fn head_wake_any(&mut self, now_us: u64, began_us: u64, at_us: u64) -> bool {
+        if self.options.mute_record.is_none() {
+            return false;
+        }
+        self.receiver
+            .request_wake_after_fault(now_us, began_us, at_us)
+            .unwrap_or_else(|_| {
+                add(&self.shared.rejected, 1);
+                false
+            })
     }
 
     /// Discard any queued/previous clear before an active runtime transition.
@@ -1942,6 +2200,13 @@ impl HandControls {
     ) -> io::Result<(bool, Observation)> {
         let was_asleep = self.asleep();
         let mut observation = self.poll_with_clock(&mut now)?;
+        // No conversation here to say the sleep line: owed with no cue, it
+        // lands at the next poll.
+        if let Some(began_us) = self.hold_line_asked.take() {
+            let at_us = now();
+            self.owe_hold(at_us, began_us);
+        }
+        observation.hold_line = false;
         self.persist_muted()?;
         // A computer's mute keeps the microphones closed; the person's
         // clear is still saved under it.
@@ -1956,7 +2221,7 @@ impl HandControls {
         } else {
             None
         };
-        if (was_asleep || by_slide.is_some()) && allowed && !observation.muted {
+        if (was_asleep || self.hand_woke || by_slide.is_some()) && allowed && !observation.muted {
             // A wake by name is the wake's own time, and only it is taken
             // back to sleep when no line follows (migrate-P2).
             let by_name = self.name_woke.take();
@@ -1971,6 +2236,9 @@ impl HandControls {
         if !observation.asleep {
             self.name_woke = None;
             self.hears_name = false;
+        }
+        if !observation.muted {
+            self.hand_woke = false;
         }
         self.share_latch();
         Ok((allowed, observation))
@@ -2105,7 +2373,7 @@ impl HandControls {
     /// or taken unsaved; the press queue is held from that look through the
     /// save, so none can be queued between them and written over (#1607,
     /// Jarvis on #1592). A press that comes meanwhile is queued after the
-    /// save, and the next start takes it: a button's mute by its watermark,
+    /// save, and the next start takes it: a button's hold by its watermark,
     /// a head's sleep by [`Self::allow_late_sleep`]. Whether it released.
     ///
     /// A press that comes while it looks and saves waits on the queue, and
@@ -2486,6 +2754,32 @@ fn released_after_power_cut(
     *record = listening;
     let _ = std::fs::remove_file(&marker);
     Ok(true)
+}
+
+/// At a start, after [`released_after_power_cut`] (#9036, the first
+/// builder's 09:20, which reverses #4332's keeping of the person's mute): a
+/// record still muted from an earlier boot, a sleep or an older build's mute,
+/// is ended by the power cut, saved listening, so a replugged lamp comes
+/// back listening. "Touch it, press it, or replug it, and it's back": only
+/// the privacy switch, which this record never holds, keeps its closed state
+/// across a replug. A record this build could not trust (`unreadable`)
+/// keeps reading as muted. Whether it ended a sleep, for the line that says
+/// so (the first builder's ruling: only a sleep; an older build's mute ends
+/// unsaid).
+fn ended_by_power_cut(path: &Path, restored: &mut Restored) -> io::Result<bool> {
+    let Some(stored) = &restored.stored else {
+        return Ok(false);
+    };
+    if restored.unreadable || !restored.record.muted || stored.0 == restored.record.clock_id {
+        return Ok(false);
+    }
+    let asleep = restored.record.asleep();
+    let mut listening = restored.record.clone();
+    listening.muted = false;
+    listening.reason = None;
+    listening.save(path)?;
+    restored.record = listening;
+    Ok(asleep)
 }
 
 /// What [`restored_record`] reads at a start.

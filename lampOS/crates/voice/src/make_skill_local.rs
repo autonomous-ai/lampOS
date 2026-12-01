@@ -22,8 +22,10 @@
 //! `LAMP_MAKE_SKILL_AGENT=on` (on in the product's lamp-voice) a voice make the
 //! lamp's model didn't make goes to the lamp's own agent when it is
 //! Hermes, the one engine with a namespace runner for a make today
-//! ([`crate::make_skill_agent`]): DeepSeek
-//! then gets one try and no repairs, and the agent gets them.
+//! ([`crate::make_skill_agent`]): DeepSeek's draft the check refused
+//! then gets [`REPAIRS_BEFORE_AGENT`] repairs first (#9052), and the agent
+//! gets its own. A Hermes with no AI provider in its settings is never
+//! handed one ([`crate::make_skill_agent::Agent::takes`]).
 use crate::made_skill::{self, Keeping, Made, REMINDER_INSTEAD, REMINDER_IS_TIMER, Refused};
 use crate::second_provider::net::{self, Chat, ChatEvent, Message};
 use serde_json::{Value, json};
@@ -38,6 +40,10 @@ pub const AGENT_FIRST_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_FIRST";
 /// refused (the owner, 10 Nov: "re-run it yourself until it works"; one,
 /// before: lamp-74ff's "come back to my desk" failed its one repair).
 pub const MOST_REPAIRS: usize = 3;
+/// The most times DeepSeek's refused draft is repaired before the make is
+/// handed to the lamp's agent (#9052): a repair fed the check's lines takes
+/// seconds, the agent's make a minute or more, and the agent may be down.
+pub const REPAIRS_BEFORE_AGENT: usize = 2;
 /// What a DeepSeek repair of a make judged a quick reaction is refused as
 /// when it is none ([`made_skill::quick_reaction`]): never kept and never
 /// said, as the middle form takes its place.
@@ -3666,9 +3672,9 @@ fn made_and_journaled_by(
         }
     };
     let kept = |answer: Result<String, String>| kept_by(answer, &asked);
-    // With the switch and an agent on the lamp, DeepSeek gets one try and
-    // no repairs; what it doesn't make goes to the agent, which gets the
-    // repairs. Without either, DeepSeek's repairs stay as they are; for
+    // With the switch and an agent on the lamp, DeepSeek gets
+    // [`REPAIRS_BEFORE_AGENT`] repairs (#9052); what it doesn't make goes
+    // to the agent, which gets its own. Without either, DeepSeek's repairs stay as they are; for
     // the app's MAKE IT they stay too when the agent doesn't take it.
     // Hermes alone: only it has a namespace runner for a make today.
     // One targets ask per make: the lamp's agent, and whether there is
@@ -3725,12 +3731,12 @@ fn made_and_journaled_by(
     // middle form. Never set on any other make.
     let held_to_reaction = std::cell::Cell::new(false);
     let repaired_not_reaction = std::cell::Cell::new(None::<String>);
-    let deepseek_repaired = |made: Result<Made, Refused>, skipped: Duration| {
+    let deepseek_repaired_at = |made: Result<Made, Refused>, skipped: Duration, most: usize| {
         let (made, before) = repaired(
             made,
             request,
             "",
-            MOST_REPAIRS,
+            most,
             || round_fits(began.elapsed().saturating_sub(skipped)),
             |repair| {
                 let answer = ask(Arc::clone(&chat), repair);
@@ -3746,6 +3752,9 @@ fn made_and_journaled_by(
         );
         refused_before.set(before);
         made
+    };
+    let deepseek_repaired = |made: Result<Made, Refused>, skipped: Duration| {
+        deepseek_repaired_at(made, skipped, MOST_REPAIRS)
     };
     // With a service skill made as a task for the agent
     // (`LAMP_AGENT_SERVICES` and a made skill's code on), a make whose words
@@ -3959,11 +3968,18 @@ fn made_and_journaled_by(
         let line = kept_line(&made, false, began.elapsed().as_millis());
         return (made, line);
     }
-    if engine.is_none() {
-        made = deepseek_repaired(made, Duration::ZERO);
-        if let Some(why) = repaired_away() {
-            return middle_form(&why);
-        }
+    // With an agent to hand it to, DeepSeek's draft the check refused gets
+    // [`REPAIRS_BEFORE_AGENT`] repairs fed the check's lines first (#9052,
+    // lamp-9adf 30 Nov: a draft refused on its missing trigger went to the
+    // agent at once, a round of seconds never asked); only one still
+    // refused is handed over. Without one, its [`MOST_REPAIRS`].
+    let most = match engine {
+        Some(_) => REPAIRS_BEFORE_AGENT,
+        None => MOST_REPAIRS,
+    };
+    made = deepseek_repaired_at(made, Duration::ZERO, most);
+    if let Some(why) = repaired_away() {
+        return middle_form(&why);
     }
     let made = match engine {
         // What only the internet tells (`LAMP_TASK_NET` on): never handed
@@ -4289,8 +4305,8 @@ fn plain_unless_cannot(made: Result<Made, Refused>, models_cannot: bool) -> Resu
     }
 }
 
-/// What DeepSeek did before a make was handed to the agent: its one
-/// answer, given no repairs, not kept ([`Before::Asked`]); or nothing yet,
+/// What DeepSeek did before a make was handed to the agent: its answer,
+/// after its [`REPAIRS_BEFORE_AGENT`] repairs, not kept ([`Before::Asked`]); or nothing yet,
 /// a make that asks for a linked service going straight to the agent
 /// ([`Before::NotAsked`]), with DeepSeek's one try, no repairs, for when
 /// the agent gives no answer.
@@ -4312,7 +4328,7 @@ impl Before<'_> {
     /// How the journal says what stands then.
     fn journaled(&self) -> &'static str {
         match self {
-            Self::Asked(_) => "DeepSeek's one answer, given no repairs, stands as not made",
+            Self::Asked(_) => "DeepSeek's answer, after its repairs, stands as not made",
             Self::NotAsked(_) => "DeepSeek is asked once, given no repairs",
         }
     }
@@ -8368,23 +8384,84 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// The owner, 11 Nov: with an agent on the lamp, DeepSeek gets one try
-    /// and no repairs. Its one answer refused, the make goes to the agent at
-    /// once, whose answer goes through the same checks and is kept; the
-    /// agent gets the repairs.
+    /// #9052 (lamp-9adf, 30 Nov): with an agent on the lamp, DeepSeek's
+    /// draft the check refused gets [`REPAIRS_BEFORE_AGENT`] repairs fed
+    /// the check's lines; still refused, the make goes to the agent, whose
+    /// answer goes through the same checks and is kept; the agent gets its
+    /// own repairs.
     #[test]
-    fn deepseek_refused_once_goes_to_the_agent_at_once_with_no_deepseek_repair() {
+    fn deepseek_refused_gets_its_repairs_then_goes_to_the_agent() {
         let (root, keeping) = keeping("agent-asked");
         let tasks = agent_answering(vec![Some(faces()), Some(good())]);
-        let (url, served) = service(vec![(200, faces())]);
+        let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
         let told = made_by(&keeping, url, Some(&tasks.agent()), NOW);
         assert_eq!(told["made"], "evening-dim", "{told}");
-        // DeepSeek asked once, no repair; the agent's first answer refused
-        // and repaired by the agent itself.
-        assert_eq!(served.join().unwrap(), 1);
+        // DeepSeek asked once and repaired twice; the agent's first answer
+        // refused and repaired by the agent itself.
+        assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
         assert_eq!(tasks.hand_overs(), 2);
         assert_eq!(made_skill::entries(&keeping.directory).len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #9052: DeepSeek's draft the check refused, repaired by DeepSeek with
+    /// the check's lines, is kept as its own: the agent is never asked.
+    #[test]
+    fn deepseek_repaired_before_the_agent_hands_nothing_over() {
+        let (root, keeping) = keeping("agent-repaired-first");
+        let tasks = agent_answering(vec![Some(good())]);
+        let (url, sent) = service_sent(vec![(200, faces()), (200, good())]);
+        let told = made_by(&keeping, url, Some(&tasks.agent()), NOW);
+        assert_eq!(told["made"], "evening-dim", "{told}");
+        let sent = sent.join().unwrap();
+        assert_eq!(sent.len(), 2);
+        // The repair is fed the check's refusal.
+        assert!(
+            !sent[0].contains(made_skill::REPAIR_MARK) && sent[1].contains(made_skill::REPAIR_MARK),
+            "{sent:?}"
+        );
+        assert_eq!(tasks.hand_overs(), 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// #9052 (lamp-9adf, 30 Nov, after a factory reset): a Hermes whose
+    /// settings name no AI provider is never handed a make, as each
+    /// hand-over ended `run_failed`: DeepSeek makes it alone, with all its
+    /// repairs. Its provider back, the make is handed over as before.
+    #[test]
+    fn a_hermes_with_no_provider_is_never_handed_a_make() {
+        let (root, kept_in) = keeping("agent-no-provider");
+        let settings = root.join("config.yaml");
+        std::fs::write(
+            &settings,
+            "updates:\n  check: false\nlsp:\n  enabled: false\n",
+        )
+        .unwrap();
+        crate::make_skill_agent::set_hermes_settings_here(Some(settings.clone()));
+        let tasks = agent_answering(vec![Some(good())]);
+        // Refused past the repairs it gets before an agent, kept on its last.
+        let mut replies = vec![(200, faces()); MOST_REPAIRS];
+        replies.push((200, good()));
+        let (url, served) = service(replies);
+        let told = made_by(&kept_in, url, Some(&tasks.agent()), NOW);
+        assert_eq!(told["made"], "evening-dim", "{told}");
+        assert_eq!(served.join().unwrap(), 1 + MOST_REPAIRS);
+        assert_eq!(tasks.hand_overs(), 0);
+        // With the lamp's provider merged back in: handed over again.
+        let (again_root, again_in) = keeping("agent-provider-back");
+        std::fs::write(
+            &settings,
+            "model:\n  provider: \"custom:lamp\"\n  default: \"deepseek-flash\"\n",
+        )
+        .unwrap();
+        let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
+        let told = made_by(&again_in, url, Some(&tasks.agent()), NOW);
+        crate::make_skill_agent::set_hermes_settings_here(None);
+        assert!(told["made"].is_string(), "{told}");
+        assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
+        assert_eq!(tasks.hand_overs(), 1);
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&again_root);
     }
 
     /// DeepSeek's answer for "year count" (lamp-ee17, 26 Nov): a fixed say
@@ -9507,14 +9584,15 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
         // Silent past its time: DeepSeek's failure stands, said as the
         // agent's (the audit's A3, 16 Nov), never the tip to ask for one
         // thing.
+        // DeepSeek's repairs before the agent (#9052) come first.
         let silent = agent_answering(vec![None]);
-        let (url, served) = service(vec![(200, faces())]);
+        let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
         let told = made_by(&keeping, url, Some(&silent.agent()), NOW + 1);
         assert_eq!(
             told["error"],
             format!("the skill couldn't be made: {}", made_skill::AGENT_LATE_TRY)
         );
-        assert_eq!(served.join().unwrap(), 1);
+        assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
         assert_eq!(silent.hand_overs(), 1);
         assert!(made_skill::entries(&keeping.directory).is_empty());
         let _ = std::fs::remove_dir_all(&root);
@@ -9534,7 +9612,8 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 Some(engine),
                 std::sync::Arc::new(|_: &str| Some(good())),
             );
-            let (url, served) = service(vec![(200, faces())]);
+            // DeepSeek's repairs before the agent (#9052) come first.
+            let (url, served) = service(vec![(200, faces()); 1 + REPAIRS_BEFORE_AGENT]);
             let told = made_by(&keeping, url, Some(&tasks.agent()), NOW + n);
             assert!(told.get("made").is_none(), "{told}");
             assert_eq!(
@@ -9543,7 +9622,7 @@ printf 'tar of %s' \"$name\" > \"$3/$name-1.0.0.tar\"\n",
                 "{engine}"
             );
             assert_eq!(told["next"], made_skill::not_made_in_their_language(said));
-            assert_eq!(served.join().unwrap(), 1);
+            assert_eq!(served.join().unwrap(), 1 + REPAIRS_BEFORE_AGENT);
             assert_eq!(tasks.hand_overs(), 1);
         }
         assert!(made_skill::entries(&keeping.directory).is_empty());

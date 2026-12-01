@@ -341,6 +341,13 @@ switch on:
   1.5 s from where the stall began (`STALL_RIDE_US`): the answer is cut,
   nothing is played, capture and the camera are given no authority, and a
   fresh, steady open reading reopens it and the conversation goes on. The
+  one exception is a snapshot that grants nothing (`privacy_bus::denied_only`:
+  the microphones and the camera Denied, no turn), such as a mute's or a
+  hand's revocation: it still reaches capture (`Rig::publish`,
+  `Rig::publish_hand_revocation`, #7224). It is no lease, so the hold's
+  point stands, and capture then knows the slide closed when the speaker it
+  answers ends on its own copy and refuses the reference link. A snapshot
+  with the microphone Denied but the camera Allowed or unread stays held. The
   reopen waits for the gate's 60 ms steady time (`REOPEN_STABLE_US`), and
   that wait counts inside the 1.5 s, so a stall under about 1.44 s is
   ridden; a longer one ends the voice as before, failing closed. Its
@@ -356,6 +363,22 @@ switch on:
   last keep (`GapRide::last_pass_us`) was proposed and dropped: no stall
   position (0, 2, 6, 10, 20, 40, 60, 100, 200, 400 ms) was misjudged with
   the switch on.
+- A ridden gap that ends read closed (the slide moved to mute in it) ends
+  the speaker on its denied authority, and it closes the reference link.
+  Capture, held through the gap, may then find its next send on that link
+  refused; that is a clean end, not a fault, when the speaker's own
+  `Stopped` or a denied authority is queued for capture, as it is at the
+  voice's Stop (`peer_stop.rs`, #7224), or when the last authority capture
+  took denied the microphone. In the gap the denial closes nothing, so
+  capture takes it and goes on, and on Linux the refused send drops the
+  `Stopped` queued on the link: the denial taken is what is left. A refused
+  link with none of those (the speaker crashed with the slide open) still
+  ends the voice as a fault. A speaker that crashes while the slide is
+  closed ends capture cleanly, but the coordinator still sees the speaker's
+  own exit: `running` checks each worker's process (`coordinator.rs`,
+  `Worker::check_running` in `process.rs`), and shutdown reaps the speaker
+  and takes any exit but status 0 as a failed cleanup that ends the voice
+  (`worker_exit_failed`, `Worker::exit_result`).
 
 Past that bound (a stall over about 1.44 s, whose open reading is not
 steady within 1.5 s of its start) everything ends exactly as without the
@@ -363,6 +386,46 @@ switch: the privacy worker on `privacy controller lease expired` (exit 1),
 the second worker on its heartbeat, the coordinator on the freshness lost,
 the cleanup as failed, and the voice exits for the restart guard to count.
 Not yet run on a lamp.
+
+### A reading only late (`LAMP_PRIVACY_LATE_TOLD`)
+
+With `LAMP_PRIVACY_LATE_TOLD=on` (#9142; off unless set, only exactly `on`,
+in no unit yet, passed to the privacy worker alone in its cleared
+environment), a privacy reading that is only late, its publisher, clock,
+session and order all intact, is told as the switch unreadable with why
+`privacy_late`, not as a crashed worker. The worker says
+`privacy switch unreadable: privacy_late: <what was late>` and ends cleanly.
+The voice then closes the microphones, records the cycle's `reason` as
+`privacy_late` (`coordinator/service.rs`), and reads the switch again with a
+fresh worker, as for any unreadable switch. Three cases are only late:
+
+- **A granting authority lapsed in the worker's queue** that the rides leave
+  (`LAMP_PRIVACY_RIDES_STALL` off): before, `authority snapshot has expired`,
+  a plain error, and the voice exited. Now
+  `privacy_late: authority snapshot has expired`. The lapsed authority is
+  never installed.
+- **A lease lapse the worker does not ride, or one past its 1.5 s bound**
+  (`DENIED_LAPSE_MOST_US`): before, `privacy controller lease expired`, the
+  worker's exit 1 and the voice's. Now
+  `privacy_late: privacy controller lease expired`. Nothing is published
+  from the lapsed lease either way.
+- **On the no-slide route, with `LAMP_PRIVACY_GAP_RIDE=on` and capture
+  granted, a Controls state that is 50 ms old or more when the worker reads
+  it:** before, the first one ended the worker on
+  `privacy Controls publisher/clock/order changed`, since the no-slide fence
+  never rode. Now it is ridden as the slide's aged state is (#8466): its
+  envelope kept so the order goes on, the publication not taken, the
+  worker says unavailable once, and capture's gate closes. Nothing grants
+  once the last fresh publication is 50 ms old, until a fresh one, steady
+  for the gate's 60 ms. The ride's 1 s bound (`RIDE_US`) is unchanged.
+
+Everything else is as before: a closed reading in an aged state
+(`AGED_CLOSED`), a publisher restart, another clock, a broken or
+discontinuous envelope, and a state past its 300 ms header life. Off, the
+worker's errors and the service's `privacy_unreadable` are as before, byte
+for byte. On a machine too busy for the voice (h3's sim under load, #9142),
+the late reading ends the conversation with the microphones closed, not
+the voice. Not yet run on a lamp or in the sim.
 
 The coordinator keeps renewing every worker's authority through its startup
 prologue too, from its last start-up pulse to its loop's first publish, at

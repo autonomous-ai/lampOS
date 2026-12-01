@@ -1004,7 +1004,12 @@ export class Lamp {
     const following = await this.followHand(options).start();
     try { return await body(following); } finally { await following.stop(); }
   }
-  move(frames, stepMs, { wait = false } = {}) { return this.act('move', { step_ms: stepMs, frames }, wait); }
+  // `queue`: wait for this computer's own move playing and start on the step it ends, no ease back between (the lamp's
+  // LAMP_BODY_MOVE_QUEUE; without it, or behind anything else, a move as before).
+  move(frames, stepMs, { wait = false, queue = false } = {}) {
+    // Only `true` waits: any other value (a string 'no', 1) is a move as before.
+    return this.act('move', queue === true ? { step_ms: stepMs, frames, queue: true } : { step_ms: stepMs, frames }, wait);
+  }
   // A move through `poses`, each the degrees of the joints it turns from the
   // standing pose ({ pitch: 10, yaw: -8 }), eased there and back
   // (`posesToFrames`). A LampError (code 'bad_request'), before sending, for poses a move can't make.
@@ -1022,7 +1027,9 @@ export class Lamp {
   // lamp-control sends yaw and pitch as the holder's look, so taking it ends a
   // following too (parts.rs `joints`).
   joints(lease, withinMs, targets, { wait = false } = {}) { return this.act('joints', { lease: lease.id, targets, within_ms: withinMs }, wait, () => this.#anotherLook()); }
-  light(colour, level, forMs, pattern) { return this.act('light', { colour, level, pattern, for_ms: forMs }); }
+  // A named colour ('yellow', 'red', 'green', 'blue', 'cyan', 'purple', 'orange', 'pink', 'white', 'warm') at `level` 1-5
+  // (3 by default) for `forMs` (5 s by default, 30 s at most).
+  light(colour, level = 3, forMs = 5_000, pattern) { return this.act('light', { colour, level, pattern, for_ms: forMs }); }
   // Keep a light on past the 30 s a single ask lasts: asks it now and again at half of the lamp's hold limit
   // (`limits.hold_max_ms`) until `stop()`. `ask` is one of light()'s argument lists: `holdLight('warm', 3, 'breathe')`.
   // A later ask that the lamp refuses ends the holding and is passed to `onError` (else logged), as a lease's loss.
@@ -1049,7 +1056,12 @@ export class Lamp {
   get ringPixels() { return this.limits.ring?.pixels; }
   // Light the ring pixel by pixel for `forMs` (30 s at most): one colour per pixel, from pixel 0 around the ring,
   // each '#rrggbb' or [r, g, b] from 0 to 255, exactly `ringPixels` of them, at `brightness` 0-100 (100 by default).
-  ring(pixels, { forMs, brightness, fadeMs } = {}) {
+  // One colour alone fills the whole ring: '#rrggbb' or [r, g, b] as `lightRgb`, or one of `light`'s names ('red') as `light` at level 3; `forMs` is 5 s by default.
+  ring(pixels, { forMs = 5_000, brightness, fadeMs } = {}) {
+    if (typeof pixels === 'string' && !pixels.startsWith('#')) return this.light(pixels, 3, forMs); // a named colour, as `light`
+    if (typeof pixels === 'string' || (Array.isArray(pixels) && pixels.length === 3 && pixels.every(Number.isInteger))) {
+      return this.lightRgb(pixels, { forMs, brightness, fadeMs });
+    }
     if (this.ringPixels !== undefined && pixels.length !== this.ringPixels) {
       return Promise.reject(new LampError(`pixels: ${this.ringPixels} of them, one per pixel of the ring`, { code: 'bad_request' }));
     }
@@ -1075,6 +1087,8 @@ export class Lamp {
   // Say `text` in the lamp's voice, exactly as written, once the person isn't talking; `{ rephrase: true }` lets the
   // lamp's model say it in its own words instead, as before.
   say(text, { rephrase, wait = false } = {}) { return this.act('say', { text, rephrase: rephrase ? true : undefined }, wait); }
+  // The grant is `speak`, the op is `say`: both names work.
+  speak(text, options) { return this.say(text, options); }
   // The speaker's volume, the person's own: one of `to` (0-100), `step` ('up' or 'down'), or `mute` (true or
   // false). Resolves to the level it left, `{ level, muted }`.
   async volume({ to, step, mute } = {}) {

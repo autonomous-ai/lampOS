@@ -518,6 +518,7 @@ fn every_skill_folder_says_its_kind_and_version() {
             "onboarding",
             "point-light",
             "pose",
+            "posture",
             "prepare-unplug",
             "reminders",
             "rest-your-eyes",
@@ -557,11 +558,13 @@ fn every_skill_folder_says_its_kind_and_version() {
     // its `[[while]]` on humans/doing (#6543), so the Store's package reaches
     // a lamp that has the one before. Task news is 1.1.0 for its
     // `checking`, `failed_not_started` and `start_unsure` words (#8170).
+    // Meal check is 1.2.0 and Quiet focus 1.1.0 for the owner's 27 Nov
+    // drops (no daily most, budget, rest, hours or others-in-view rule).
     for skill in &skills {
-        let version = if matches!(skill.name.as_str(), "meal-check" | "task-news") {
-            "1.1.0"
-        } else {
-            "1.0.0"
+        let version = match skill.name.as_str() {
+            "meal-check" => "1.2.0",
+            "task-news" | "quiet-focus" => "1.1.0",
+            _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
     }
@@ -3871,24 +3874,125 @@ fn sit_back_says_nothing_of_a_body_and_takes_no_picture() {
             );
         }
     }
-    // `humans/posture` (#6543) is lamp-seen's share of bad samples, never a
-    // picture or a keypoint: a better trigger, never words of the body.
+    // The eyes' leaning in alone: the cloud's posture reading
+    // (`humans/posture`) is Posture's, never Sit back's (the owner's call of
+    // 23 Nov, "split them").
     assert_eq!(
         toml["permissions"]["topics"].as_array().unwrap(),
-        &[
-            "room/activity",
-            "humans/faces/tracked",
-            "voice/state",
-            "humans/posture"
-        ]
-        .map(|topic| toml::Value::String(topic.to_owned()))
+        &["room/activity", "humans/faces/tracked", "voice/state"]
+            .map(|topic| toml::Value::String(topic.to_owned()))
     );
-    // In the wellbeing group's hour, as the other nudges: another wellbeing
-    // skill's run holds it back (`a_shared_budget_gives_its_group_its_runs_an_hour_between_them`);
-    // two words in a row unnoticed rest it, as theirs do.
-    assert_eq!(skill.budget, Some(("wellbeing".to_owned(), 1)));
-    assert_eq!(skill.rest.map(|rest| rest.after_ignored), Some(2));
+    // In no budget and with no rest (the owner, 27 Nov): another wellbeing
+    // skill's run never holds it back, and words unnoticed never rest it.
+    assert_eq!(skill.budget, None);
+    assert_eq!(skill.rest, None);
     // Core, in the product, since its played check with a person (#5208).
+    assert_eq!(skill.kind, SkillKind::Core);
+}
+
+/// Posture (#6543, the owner's call of 23 Nov: split from Sit back): V1's
+/// posture reminder from the cloud's posture reading alone, one trigger a
+/// region `humans/posture` names, each its own line with one concrete fix,
+/// and lamp-seen's minute full (`window_s` past 59, two checks) and at
+/// least 0.6 bad (`above` 0.5999, as `above` is strict: both checks). It
+/// reads no picture and no leaning in; its lines give no number and name no
+/// condition. The owner's calls of 27 Nov (#8377): a 15m cooldown for
+/// each region alone ("neck slump and back slump is two different thing"),
+/// no `[budget]` and so never the wellbeing group's hour, said with others
+/// in view and at night; still stopped as a wellbeing nudge by its own
+/// kind, through its `[stop] group`. The faces topic only for its turn
+/// to the face (`look_at = "face"` reads it).
+#[test]
+fn posture_reads_the_posture_alone_and_names_a_region_never_a_condition() {
+    let folder = skills_root().join("posture");
+    let skill = load(&folder).unwrap();
+    let toml: toml::Value =
+        toml::from_str(&fs::read_to_string(folder.join("skill.toml")).unwrap()).unwrap();
+    assert_eq!(
+        toml["permissions"]["topics"].as_array().unwrap(),
+        &["humans/posture", "humans/faces/tracked", "voice/state"]
+            .map(|topic| toml::Value::String(topic.to_owned()))
+    );
+    let triggers = toml["trigger"].as_array().unwrap();
+    let regions: Vec<&str> = triggers
+        .iter()
+        .map(|trigger| {
+            assert_eq!(trigger["topic"].as_str(), Some("humans/posture"));
+            assert_eq!(trigger["field"].as_str(), Some("region"));
+            assert!(trigger.get("rearm").is_none(), "{trigger:?}");
+            assert_eq!(trigger["cooldown"].as_str(), Some("15m"));
+            trigger["equals"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(
+        regions,
+        ["neck", "trunk", "upper_arm", "lower_arm", "general"]
+    );
+    let whiles = toml["while"].as_array().unwrap();
+    let on_posture = |field: &str| {
+        whiles
+            .iter()
+            .find(|cond| {
+                cond["topic"].as_str() == Some("humans/posture")
+                    && cond["field"].as_str() == Some(field)
+            })
+            .and_then(|cond| {
+                cond["above"]
+                    .as_float()
+                    .or(cond["above"].as_integer().map(|n| n as f64))
+            })
+    };
+    assert_eq!(on_posture("bad_share"), Some(0.5999));
+    assert_eq!(on_posture("window_s"), Some(59.0));
+    assert!(
+        whiles
+            .iter()
+            .all(|cond| cond.get("faces_at_most").is_none()),
+        "said with others in view: {whiles:?}"
+    );
+    let not_speaking = whiles
+        .iter()
+        .find(|cond| cond.get("not_equals").and_then(toml::Value::as_str) == Some("speaking"))
+        .unwrap();
+    assert_eq!(not_speaking["for"].as_str(), Some("10s"));
+    assert!(toml.get("quiet").is_none(), "at any hour");
+    assert!(
+        toml.get("present").is_none(),
+        "no wellbeing hour with the switch either"
+    );
+    let steps = toml["do"].as_array().unwrap();
+    assert_eq!(steps.len(), 5);
+    for step in steps {
+        let say = step["say"].as_str().unwrap();
+        assert!(say.contains("never a number"), "{say}");
+        assert!(say.contains("name no condition or illness"), "{say}");
+        assert!(say.contains("never mention a camera"), "{say}");
+        assert!(step.get("look").is_none(), "{step:?}");
+        let lower = say.to_lowercase();
+        for word in [
+            "slouch", "hunched", "disease", "syndrome", "spine", "posture",
+        ] {
+            assert!(
+                !lower
+                    .split(|c: char| !c.is_alphanumeric())
+                    .any(|token| token == word),
+                "{word} in {say:?}"
+            );
+        }
+    }
+    assert_eq!(skill.budget, None, "no hour of any group");
+    assert!(toml.get("budget").is_none());
+    assert_eq!(skill.stop.as_ref().unwrap().tool, "wellbeing_nudges");
+    assert_eq!(
+        skill.stop.as_ref().unwrap().group.as_deref(),
+        Some("wellbeing")
+    );
+    assert_eq!(
+        skill.stop.as_ref().unwrap().kind.as_deref(),
+        Some("posture")
+    );
+    assert_eq!(skill.most_a_day, None);
+    assert!(skill.rest.is_none());
     assert_eq!(skill.kind, SkillKind::Core);
 }
 
@@ -3955,15 +4059,25 @@ fn quiet_focus_says_nothing_of_a_body_or_a_break_and_takes_no_picture() {
     assert!(toml["permissions"].get("camera").is_none());
     assert!(toml["permissions"].get("look").is_none());
     // No function of its own, so a session's count is unchanged: only the
-    // wellbeing group's one `wellbeing_nudges`, shared within its group.
+    // wellbeing nudges' one `wellbeing_nudges`, shared by its `[stop]
+    // group`; no budget, rest or daily most (the owner, 27 Nov), a minute
+    // apart from the other nudges.
     assert!(skill.tool.is_none());
     assert_eq!(
         skill.stop.as_ref().map(|stop| stop.tool.as_str()),
         Some("wellbeing_nudges")
     );
-    assert_eq!(skill.budget, Some(("wellbeing".to_owned(), 1)));
-    assert_eq!(skill.rest.map(|rest| rest.after_ignored), Some(2));
-    assert_eq!(skill.most_a_day, Some(2));
+    assert_eq!(
+        skill.stop.as_ref().and_then(|stop| stop.group.as_deref()),
+        Some("wellbeing")
+    );
+    assert_eq!(
+        skill.stop.as_ref().map(|stop| stop.apart_us),
+        Some(60_000_000)
+    );
+    assert_eq!(skill.budget, None);
+    assert!(skill.rest.is_none());
+    assert_eq!(skill.most_a_day, None);
     assert_eq!(skill.kind, SkillKind::Installable);
 }
 
@@ -6232,6 +6346,7 @@ impl StandInBody {
                         source: source.flatten(),
                         why: by.map(|_| "dropped: busy, skill".to_owned()),
                         by: by.map(str::to_owned),
+                        mark: None,
                     },
                 );
             };
@@ -13560,26 +13675,21 @@ fn a_groups_hour_goes_to_the_member_waiting_longest_while_it_waits() {
     assert_eq!(stuffy(&mut engine, 60 * minute), ["a"]);
 }
 
-/// #1685: the four wellbeing skills and Stretch break as they are in
-/// `lampOS/skills/`, on one engine, through a five-hour sitting from 10:00
-/// with someone moving now and then (each nudge noticed): one nudge an hour
-/// between them, each in the order it came due, each with one short line
-/// (the owner, 25 Oct: "talk to the user").
-/// A sip of water at 30 minutes; Rest your eyes due at 45, waiting to 90;
-/// Stretch break due at 50, to 150; Stand up due at 100, to 210; then Rest
-/// your eyes again. Wind down is outside its hours. The four share one
-/// `[stop]`, `wellbeing_nudges`: one function in the tools file, which
-/// stops the one that came last, or with `all` every one of them.
-/// With `LAMP_NUDGES_PRESENT=on` (#5207): every wellbeing skill names two
-/// an hour, never within 30 minutes of each other, and over five hours at
-/// the desk the six product nudges come more often than one an hour, never
-/// two within 30 minutes, nor more than two in any hour.
+/// The owner, 27 Nov at lamp-06c1: "drop all the max-per-day", "drop all
+/// the other in view, no need", "drop all the share budget, there should be
+/// no shared budget", "drop all the quiet hour 8-22 or anything, user can
+/// work late". The eight wellbeing nudges in the product, Posture's too
+/// (#8377), with `LAMP_NUDGES_PRESENT` on and off alike: no budget, no daily most, no
+/// rest after ignored nudges, no quiet hours or hours (Wind down keeps its
+/// 22:00 to 23:00 window), no "nobody else in view", and the lamp's own
+/// last words 10 s back, not 30. Their one `wellbeing_nudges` is shared by
+/// their `[stop] group`, with A meal check's and Quiet focus's.
 #[test]
-fn with_the_switch_the_wellbeing_skills_share_two_an_hour_never_within_30_minutes() {
+fn the_wellbeing_nudges_have_no_budget_cap_hours_or_others_in_view() {
     let names = [
         "comfort-break",
-        "meal-check",
-        "quiet-focus",
+        // Posture too (#8377): in the wellbeing `[stop] group`, no budget.
+        "posture",
         "rest-your-eyes",
         "sip-of-water",
         "sit-back",
@@ -13588,73 +13698,154 @@ fn with_the_switch_the_wellbeing_skills_share_two_an_hour_never_within_30_minute
         "wind-down",
     ];
     for name in names {
-        let skill = lamp_skills::load_with(&skills_root().join(name), true).unwrap();
-        assert_eq!(skill.budget, Some(("wellbeing".to_owned(), 2)), "{name}");
-        assert_eq!(skill.budget_gap_us, 30 * 60_000_000, "{name}");
-        assert!(skill.enabled, "{name}");
-        // Without it, as before: one an hour, no gap.
-        let own = lamp_skills::load_with(&skills_root().join(name), false).unwrap();
-        assert_eq!(own.budget, Some(("wellbeing".to_owned(), 1)), "{name}");
-        assert_eq!(own.budget_gap_us, 0, "{name}");
-    }
-    let skills: Vec<lamp_skills::Skill> = [
-        "comfort-break",
-        "rest-your-eyes",
-        "sip-of-water",
-        "stand-up",
-        "stretch-break",
-        "wind-down",
-    ]
-    .iter()
-    .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
-    .collect();
-    let mut engine = Engine::new(skills, true);
-    // 10:00 local at 0 s.
-    engine.clock(0, 0, 36_000_000);
-    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-    let mut nudged: Vec<(u64, String)> = Vec::new();
-    for second in 0..=5 * 3_600u64 {
-        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
-        let faces = format!(
-            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-            left + 0.3
-        );
-        for run in engine.observe(
-            "humans/faces/tracked",
-            second * 1_000_000,
-            faces.as_bytes(),
-            None,
-        ) {
-            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
-                nudged.push((second / 60, run.skill));
+        for present in [true, false] {
+            let skill = lamp_skills::load_with(&skills_root().join(name), present).unwrap();
+            assert_eq!(skill.budget, None, "{name} {present}");
+            assert_eq!(skill.most_a_day, None, "{name} {present}");
+            assert_eq!(skill.rest, None, "{name} {present}");
+            if name != "stretch-break" {
+                let stop = skill.stop.as_ref().unwrap();
+                assert_eq!(stop.tool, "wellbeing_nudges", "{name}");
+                assert_eq!(stop.group.as_deref(), Some("wellbeing"), "{name}");
             }
         }
+        let file = fs::read_to_string(skills_root().join(name).join("skill.toml")).unwrap();
+        let toml: toml::Value = toml::from_str(&file).unwrap();
+        for table in [&toml, toml.get("present").unwrap_or(&toml)] {
+            for key in ["quiet", "budget", "rest", "most_a_day"] {
+                assert!(table.get(key).is_none(), "{name}: {key}");
+            }
+            assert_eq!(
+                table.get("active").is_some(),
+                name == "wind-down" && std::ptr::eq(table, &toml),
+                "{name}: active"
+            );
+        }
+        // Read the rules only, never a comment: Posture's (#8377) names
+        // `faces_at_most` to say it has none.
+        let rules: String = file
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!rules.contains("faces_at_most"), "{name}");
+        assert!(!rules.contains("for = \"30s\""), "{name}");
     }
-    let minutes: Vec<u64> = nudged.iter().map(|(minute, _)| *minute).collect();
-    assert!(
-        minutes.windows(2).all(|two| two[1] - two[0] >= 30),
-        "{nudged:?}"
-    );
-    assert!(
-        minutes.windows(3).all(|three| three[2] - three[0] >= 60),
-        "{nudged:?}"
-    );
-    // More than the five an hour's budget let through over these five
-    // hours without the switch.
-    assert!(minutes.len() > 5, "{nudged:?}");
-    let said: Vec<&str> = nudged.iter().map(|(_, skill)| skill.as_str()).collect();
-    for skill in ["comfort-break", "rest-your-eyes", "sip-of-water"] {
-        assert!(said.contains(&skill), "{nudged:?}");
+    // Every wellbeing skill loads beside the others: the nudges' `[stop]
+    // group` shares the function with A meal check's and Quiet focus's
+    // `[budget]` group of the same name.
+    let (loaded, errors) = load_all(&skills_root());
+    // (A comfort break is off in its own file, on by its `[present]`.)
+    for name in [
+        "meal-check",
+        "quiet-focus",
+        "sip-of-water",
+        "sit-back",
+        "wind-down",
+    ] {
+        assert!(
+            loaded.iter().any(|skill| skill.name == name),
+            "{name}: {errors:?}"
+        );
+    }
+    let tools = tools_file(&loaded);
+    let shared = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|tool| tool["name"] == "wellbeing_nudges")
+        .count();
+    assert_eq!(shared, 1, "{tools}");
+}
+
+/// The owner, 27 Nov: "there should be no shared budget". Two wellbeing
+/// nudges due within minutes of each other both speak, with
+/// `LAMP_NUDGES_PRESENT` on and off: Rest your eyes and A sip of water, both
+/// due at 30 minutes, both speak, and Stretch break at 50, Stand up at 70.
+/// The owner, 27 Nov (rule 8, never a machine reading out a list): two
+/// different wellbeing nudges never start within a minute of each other
+/// (`[stop] apart`), so the second due at 30 waits that minute and comes
+/// then, not dropped.
+#[test]
+fn two_wellbeing_nudges_within_minutes_both_speak() {
+    for present in [true, false] {
+        let skills: Vec<lamp_skills::Skill> = [
+            "rest-your-eyes",
+            "sip-of-water",
+            "stretch-break",
+            "stand-up",
+        ]
+        .iter()
+        .map(|name| lamp_skills::load_with(&skills_root().join(name), present).unwrap())
+        .collect();
+        let mut engine = Engine::new(skills, true);
+        // 10:00 local at 0 s.
+        engine.clock(0, 0, 36_000_000);
+        engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
+        let mut nudged: Vec<(u64, String)> = Vec::new();
+        for second in 0..=75 * 60u64 {
+            let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
+            let faces = format!(
+                r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
+                left + 0.3
+            );
+            for run in engine.observe(
+                "humans/faces/tracked",
+                second * 1_000_000,
+                faces.as_bytes(),
+                None,
+            ) {
+                if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
+                    nudged.push((second, run.skill));
+                }
+            }
+        }
+        // Never two different nudges within a minute.
+        for pair in nudged.windows(2) {
+            assert!(
+                pair[0].1 == pair[1].1 || pair[1].0 - pair[0].0 >= 60,
+                "{present}: {nudged:?}"
+            );
+        }
+        // Each skill's first: with the switch, A sip of water comes again
+        // each 30 minutes while they stay.
+        let mut first: Vec<(u64, &str)> = Vec::new();
+        for (second, skill) in &nudged {
+            if !first.iter().any(|(_, seen)| seen == skill) {
+                first.push((*second, skill.as_str()));
+            }
+        }
+        first.sort();
+        let names: Vec<&str> = first.iter().map(|(_, skill)| *skill).collect();
+        assert_eq!(
+            names,
+            [
+                "rest-your-eyes",
+                "sip-of-water",
+                "stretch-break",
+                "stand-up"
+            ],
+            "{present}: {nudged:?}"
+        );
+        // Both due at 30: the first then, the second a minute later, held
+        // that minute and no longer.
+        assert!((30 * 60..30 * 60 + 5).contains(&first[0].0), "{nudged:?}");
+        assert!(
+            (first[0].0 + 60..first[0].0 + 65).contains(&first[1].0),
+            "{present}: {nudged:?}"
+        );
+        assert_eq!(first[2].0 / 60, 50, "{nudged:?}");
+        assert_eq!(first[3].0 / 60, 70, "{nudged:?}");
     }
 }
 
-/// The lead's call (16 Nov: the owner's lamp reminded no water all day):
-/// with `LAMP_NUDGES_PRESENT=on`, as the product runs, A sip of water comes
-/// at 30 minutes at the desk, not at 29, and again 45 minutes later, not
-/// sooner, with the eyes' `sitting_s` and lamp-seen's `drank_s_ago` (no drink
-/// seen) counting the same sitting.
+/// The owner, 27 Nov: "the sip of water, make it 30m cooldown". With
+/// `LAMP_NUDGES_PRESENT=on`, as the product runs, A sip of water comes at 30
+/// minutes at the desk, not at 29, and again 30 minutes later, not sooner,
+/// with the eyes' `sitting_s` and lamp-seen's `drank_s_ago` (no drink seen)
+/// counting the same sitting.
 #[test]
-fn with_the_switch_a_sip_comes_at_30_minutes_and_again_45_minutes_later() {
+fn with_the_switch_a_sip_comes_at_30_minutes_and_again_30_minutes_later() {
     let sip = lamp_skills::load_with(&skills_root().join("sip-of-water"), true).unwrap();
     let mut engine = Engine::new(vec![sip], true);
     // 10:00 local at 0 s.
@@ -13688,75 +13879,212 @@ fn with_the_switch_a_sip_comes_at_30_minutes_and_again_45_minutes_later() {
     assert_eq!(said.len(), 2, "{said:?}");
     assert!((30 * 60..31 * 60).contains(&said[0]), "{said:?}");
     let again = said[1] - said[0];
-    assert!((45 * 60..46 * 60).contains(&again), "{said:?}");
+    assert!((30 * 60..31 * 60).contains(&again), "{said:?}");
 }
 
-/// With `LAMP_NUDGES_PRESENT=on` (#5207, Fourteen's finding on #5208): a
-/// wellbeing nudge that said nothing (its say expired unheard) gives its
-/// place in the group's hour, and its gap, back, so the next nudge due is
-/// not held back by one the person never heard. Without the switch the
-/// group gives nothing back, as before.
+/// The Reviewer-lead's P2 on #8868: Rest your eyes, in no budget since the
+/// owner's 27 Nov call, lets its 30-minute line go unsaid (the voice busy):
+/// its cooldown is given back and its chance kept, so the line comes at the
+/// trigger's next message, and again 45 minutes after that one is heard,
+/// while they stay; not only after they leave. Heard at 30, the next waits
+/// its 45 minutes, to 75. (In place of the budget's
+/// `with_the_switch_an_unsaid_nudge_gives_its_place_in_the_hour_back`.)
 #[test]
-fn with_the_switch_an_unsaid_nudge_gives_its_place_in_the_hour_back() {
-    let sitting = |present: bool, unsaid_first: bool| -> (Vec<(u64, String)>, Option<String>) {
-        let skills: Vec<lamp_skills::Skill> = ["rest-your-eyes", "sip-of-water"]
-            .iter()
-            .map(|name| lamp_skills::load_with(&skills_root().join(name), present).unwrap())
-            .collect();
-        let mut engine = Engine::new(skills, true);
+fn with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while_they_stay() {
+    for unheard in [true, false] {
+        let skill = lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
+        let mut engine = Engine::new(vec![skill], true);
         // 10:00 local at 0 s.
         engine.clock(0, 0, 36_000_000);
-        engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
-        let (mut nudged, mut given_back) = (Vec::new(), None);
-        for second in 0..=90 * 60u64 {
-            let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
-            let faces = format!(
-                r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
-                left + 0.3
-            );
+        let mut runs: Vec<u64> = Vec::new();
+        for second in 0..=100 * 60u64 {
             let now = second * 1_000_000;
-            for run in engine.observe("humans/faces/tracked", now, faces.as_bytes(), None) {
-                if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
-                    if unsaid_first && nudged.is_empty() {
-                        // Its say expired unheard: the program tells it so
-                        // when the run is done.
-                        given_back = engine.unsaid(&run.skill, now);
+            engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
+            let activity = format!(r#"{{"state":"at_desk","baseline":true,"sitting_s":{second}}}"#);
+            engine.observe("room/activity", now, activity.as_bytes(), None);
+            for run in engine.observe(
+                "humans/faces/tracked",
+                now,
+                br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
+                None,
+            ) {
+                if run
+                    .calls
+                    .iter()
+                    .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
+                {
+                    runs.push(second / 60);
+                    if unheard && runs.len() == 1 {
+                        assert_eq!(engine.unsaid(&run.skill, now), None);
                     }
-                    nudged.push((second / 60, run.skill));
                 }
             }
         }
-        (nudged, given_back)
-    };
-    // Heard: Sip of water at 30, and Rest your eyes held to the gap, at 60.
-    let (heard, _) = sitting(true, false);
-    assert_eq!(
-        heard[..2],
-        [
-            (30, "sip-of-water".to_owned()),
-            (60, "rest-your-eyes".to_owned())
-        ]
-    );
-    // Unheard: its place is given back, and Rest your eyes comes when due, at 45.
-    let (unheard, given_back) = sitting(true, true);
-    assert_eq!(given_back.as_deref(), Some("wellbeing"));
-    assert_eq!(
-        unheard[..2],
-        [
-            (30, "sip-of-water".to_owned()),
-            (45, "rest-your-eyes".to_owned())
-        ]
-    );
-    // Without the switch nothing is given back: one an hour as before.
-    let (before, given_back) = sitting(false, true);
-    assert_eq!(given_back, None);
-    assert_eq!(before[..1], [(30, "sip-of-water".to_owned())]);
-    assert!(
-        before
+        if unheard {
+            assert_eq!(runs.len(), 3, "{runs:?}");
+            assert_eq!(runs[0], 30, "{runs:?}");
+            assert!((30..=31).contains(&runs[1]), "{runs:?}");
+            assert!((75..=76).contains(&runs[2]), "{runs:?}");
+        } else {
+            assert_eq!(runs, [30, 75], "heard, it waits its 45 minutes");
+        }
+    }
+}
+
+/// The Reviewer-lead's HOLD on #8868, the owner's call (27 Nov, ~17:15:
+/// "Retry no sooner than 30 s"): a lamp muted at 30 minutes refuses each
+/// say, so each line is never heard and keeps its chance, but Rest your
+/// eyes turns to them again no sooner than 30 s after each try, never at
+/// every face message.
+#[test]
+fn a_muted_lamps_unheard_nudge_retries_no_sooner_than_30_s() {
+    let skill = lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap();
+    let mut engine = Engine::new(vec![skill], true);
+    engine.clock(0, 0, 36_000_000);
+    let mut tries: Vec<u64> = Vec::new();
+    for second in 0..=35 * 60u64 {
+        let now = second * 1_000_000;
+        engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
+        for run in engine.observe(
+            "humans/faces/tracked",
+            now,
+            br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
+            None,
+        ) {
+            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
+                tries.push(second);
+                // Muted: the say refused, never heard.
+                engine.unsaid(&run.skill, now);
+            }
+        }
+    }
+    assert_eq!(tries.first(), Some(&(30 * 60)), "{tries:?}");
+    // Five minutes muted: tried again, each 30 s at the soonest.
+    assert!(tries.len() >= 5, "{tries:?}");
+    for pair in tries.windows(2) {
+        assert!(pair[1] - pair[0] >= 30, "{tries:?}");
+        assert!(pair[1] - pair[0] <= 31, "{tries:?}");
+    }
+}
+
+/// Twelve's HOLD on #8868 (rule 8, a living thing, not a machine): a lamp
+/// muted at 30 minutes, with Rest your eyes and A sip of water due
+/// together there and Stretch break at 50. Each line is never heard and
+/// keeps its chance, with no cap on its tries (the owner: "No limit"), but
+/// two different nudges' tries are never within the owner's minute of each
+/// other, so they never fire in a burst; each still tries again, and one
+/// nudge's own tries are 30 s apart at the soonest.
+#[test]
+fn unheard_nudges_due_together_retry_a_minute_apart_and_each_retries() {
+    let skills: Vec<lamp_skills::Skill> = ["rest-your-eyes", "sip-of-water", "stretch-break"]
+        .iter()
+        .map(|name| lamp_skills::load_with(&skills_root().join(name), true).unwrap())
+        .collect();
+    let mut engine = Engine::new(skills, true);
+    // 10:00 local at 0 s.
+    engine.clock(0, 0, 36_000_000);
+    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
+    let mut tries: Vec<(u64, String)> = Vec::new();
+    for second in 0..=70 * 60u64 {
+        let now = second * 1_000_000;
+        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
+        let faces = format!(
+            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
+            left + 0.3
+        );
+        for run in engine.observe("humans/faces/tracked", now, faces.as_bytes(), None) {
+            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
+                tries.push((second, run.skill.clone()));
+                // Muted: the say refused, never heard.
+                engine.unsaid(&run.skill, now);
+            }
+        }
+    }
+    // Never two different nudges' tries within a minute.
+    for (at, (second, skill)) in tries.iter().enumerate() {
+        for (other_second, other) in &tries[at + 1..] {
+            if other != skill {
+                assert!(other_second - second >= 60, "{tries:?}");
+            }
+        }
+    }
+    // One nudge's own tries: 30 s apart at the soonest.
+    for name in ["rest-your-eyes", "sip-of-water", "stretch-break"] {
+        let mine: Vec<u64> = tries
             .iter()
-            .all(|(minute, _)| *minute == 30 || *minute >= 90),
-        "{before:?}"
+            .filter(|(_, skill)| skill == name)
+            .map(|(second, _)| *second)
+            .collect();
+        // Each tries again while they sit, unheard.
+        assert!(mine.len() >= 3, "{name}: {tries:?}");
+        for pair in mine.windows(2) {
+            assert!(pair[1] - pair[0] >= 30, "{name}: {tries:?}");
+        }
+    }
+    let first = |name: &str| tries.iter().find(|(_, skill)| skill == name).unwrap().0;
+    assert!(
+        (30 * 60..30 * 60 + 5).contains(&first("rest-your-eyes")),
+        "{tries:?}"
     );
+    assert!(
+        (31 * 60..31 * 60 + 5).contains(&first("sip-of-water")),
+        "{tries:?}"
+    );
+}
+
+/// The Reviewer-lead's P3 on #8868: a `[stop] group` member with no `apart`
+/// of its own (Posture, once #8377 lands: no nudge) is never held a minute
+/// by another member's, nor holds one. A sip of water with its `apart`
+/// taken out, due at 30 with Rest your eyes, speaks at 30 beside it.
+#[test]
+fn a_group_member_with_no_apart_of_its_own_is_never_held_a_minute() {
+    let dir = tempfile::tempdir().unwrap();
+    let sip = dir.path().join("sip-of-water");
+    copy(&skills_root().join("sip-of-water"), &sip);
+    let toml = fs::read_to_string(sip.join("skill.toml")).unwrap();
+    let line = toml
+        .lines()
+        .find(|line| line.starts_with("apart ="))
+        .unwrap()
+        .to_owned();
+    fs::write(
+        sip.join("skill.toml"),
+        toml.replace(&format!("{line}\n"), ""),
+    )
+    .unwrap();
+    let skills = vec![
+        lamp_skills::load_with(&skills_root().join("rest-your-eyes"), true).unwrap(),
+        lamp_skills::load_with(&sip, true).unwrap(),
+    ];
+    assert_eq!(skills[1].stop.as_ref().map(|stop| stop.apart_us), Some(0));
+    let mut engine = Engine::new(skills, true);
+    engine.clock(0, 0, 36_000_000);
+    engine.observe("voice/state", 0, br#"{"state":"resting"}"#, None);
+    let mut first: Vec<(u64, String)> = Vec::new();
+    for second in 0..=33 * 60u64 {
+        let left = if (second / 30) % 2 == 0 { 0.3 } else { 0.5 };
+        let faces = format!(
+            r#"{{"faces":[{{"id":"a1","xmin":{left},"ymin":0.2,"xmax":{},"ymax":0.6,"confidence":0.9}}]}}"#,
+            left + 0.3
+        );
+        for run in engine.observe(
+            "humans/faces/tracked",
+            second * 1_000_000,
+            faces.as_bytes(),
+            None,
+        ) {
+            if run.calls.iter().any(|call| matches!(call, Call::Say(_)))
+                && !first.iter().any(|(_, seen)| *seen == run.skill)
+            {
+                first.push((second, run.skill));
+            }
+        }
+    }
+    assert_eq!(first.len(), 2, "{first:?}");
+    // Both at 30, whichever went first: neither waits the minute.
+    for (second, _) in &first {
+        assert!((30 * 60..30 * 60 + 5).contains(second), "{first:?}");
+    }
 }
 
 /// #5207, Fourteen's and Thirteen's P2 on #5237: Sit back's warm word (a
@@ -13774,9 +14102,9 @@ fn with_the_switch_an_unsaid_word_after_a_heard_nudge_gives_nothing_back() {
     let mut given_back = Vec::new();
     for second in 0..=40 * 60u64 {
         let now = second * 1_000_000;
-        // Two minutes at the desk, leaned in from 2 to 20 minutes, then
-        // sat back.
-        let state = if (120..1_200).contains(&second) {
+        // Two minutes at the desk, leaned in from 2 to 12 minutes (the
+        // word at 3 since the owner's 27 Nov minute), then sat back.
+        let state = if (120..720).contains(&second) {
             "leaning_in"
         } else {
             "at_desk"
@@ -13804,7 +14132,13 @@ fn with_the_switch_an_unsaid_word_after_a_heard_nudge_gives_nothing_back() {
             }
         }
     }
-    assert_eq!(runs.len(), 2, "{runs:?}");
+    // The unheard warm word keeps its chance (a trigger held a `for`, the
+    // Reviewer-lead's P2 on #8868) and comes again while they sit back; the
+    // heard nudge is not run again.
+    assert_eq!(runs.len(), 3, "{runs:?}");
+    assert_eq!(runs[0], (3, "sit-back".to_owned()), "{runs:?}");
+    // Again no sooner than 30 s after the unheard try (the owner, 27 Nov).
+    assert!(runs[2].0 - runs[1].0 <= 1, "{runs:?}");
     assert_eq!(
         given_back,
         [None],
@@ -13912,9 +14246,16 @@ fn a_says_may_end_unsaid_needs_a_note_and_no_shipped_skill_has_it() {
     }
 }
 
+/// The wellbeing nudges through a five-hour sitting from 10:00, in no
+/// budget (the owner, 27 Nov): each when it comes due, two at once if due
+/// at once, Rest your eyes again each 45 minutes while they stay, Wind down
+/// outside its hour. Their one `wellbeing_nudges`, shared by their `[stop]
+/// group` and A meal check's `[budget]` group of the same name, stops the
+/// one that came last, or with `all` every one of them, A meal check's too.
 #[test]
-fn the_wellbeing_skills_share_one_nudge_an_hour_in_the_order_they_came_due() {
+fn the_wellbeing_nudges_each_come_when_due_and_share_one_stop() {
     let names = [
+        "meal-check",
         "rest-your-eyes",
         "sip-of-water",
         "stand-up",
@@ -13925,16 +14266,20 @@ fn the_wellbeing_skills_share_one_nudge_an_hour_in_the_order_they_came_due() {
         .iter()
         .map(|name| load(&skills_root().join(name)).unwrap())
         .collect();
+    let (loaded, errors) = load_all(&skills_root());
+    assert!(
+        loaded.iter().any(|skill| skill.name == "meal-check")
+            && loaded.iter().any(|skill| skill.name == "sip-of-water"),
+        "{errors:?}"
+    );
     for skill in &skills {
-        assert_eq!(
-            skill.budget,
-            Some(("wellbeing".to_owned(), 1)),
-            "{}",
-            skill.name
-        );
         assert!(skill.permissions.speak, "{}", skill.name);
+        if skill.name == "meal-check" {
+            continue;
+        }
+        assert_eq!(skill.budget, None, "{}", skill.name);
         if skill.name != "stretch-break" {
-            assert!(skill.most_a_day.is_some() && skill.rest.is_some());
+            assert!(skill.most_a_day.is_none() && skill.rest.is_none());
             assert_eq!(skill.stop.as_ref().unwrap().tool, "wellbeing_nudges");
         }
     }
@@ -13987,11 +14332,17 @@ fn the_wellbeing_skills_share_one_nudge_an_hour_in_the_order_they_came_due() {
     assert_eq!(
         nudged,
         [
-            (30, "sip-of-water"),
-            (90, "rest-your-eyes"),
-            (150, "stretch-break"),
-            (210, "stand-up"),
-            (270, "rest-your-eyes")
+            (30, "rest-your-eyes"),
+            // A minute after Rest your eyes, due at 30 too (`[stop] apart`).
+            (31, "sip-of-water"),
+            (50, "stretch-break"),
+            (70, "stand-up"),
+            (75, "rest-your-eyes"),
+            (120, "rest-your-eyes"),
+            (165, "rest-your-eyes"),
+            (210, "rest-your-eyes"),
+            (255, "rest-your-eyes"),
+            (300, "rest-your-eyes")
         ]
     );
     // "Not today": the one that came last of the four.
@@ -14033,11 +14384,18 @@ fn the_wellbeing_skills_share_one_nudge_an_hour_in_the_order_they_came_due() {
     assert!(all.contains("none of the wellbeing nudges"), "{all}");
     assert!(!all.contains("Only those"), "{all}");
     assert!(
-        ["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"]
-            .iter()
-            .all(|skill| engine.stopped(skill, at))
+        [
+            "meal-check",
+            "rest-your-eyes",
+            "sip-of-water",
+            "stand-up",
+            "stretch-break",
+            "wind-down"
+        ]
+        .iter()
+        .all(|skill| engine.stopped(skill, at))
     );
-    assert!(!engine.stopped("stretch-break", at));
+    // Stretch break shares the stop since the owner's 27 Nov minute apart.
     for args in [
         serde_json::json!({"how": "on", "all": "yes"}),
         serde_json::json!({"how": "on", "which": "stand-up"}),
@@ -14102,6 +14460,7 @@ fn wellbeing_nudges_takes_just_drank_for_the_water_nudge_alone() {
     let names = [
         "comfort-break",
         "meal-check",
+        "posture",
         "quiet-focus",
         "rest-your-eyes",
         "sip-of-water",
@@ -14212,8 +14571,8 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     };
     // A sitting from 10:00, "I just had water" at 10 minutes: no sip at 30,
     // its chance kept until the rest ends at 40, when it comes; away at 45,
-    // back at 50, and the next sitting's 30 minutes, at 80, are within its
-    // 45-minute cooldown.
+    // back at 50, and the next sitting's 30 minutes, at 80, are past its
+    // 30-minute cooldown (the owner, 27 Nov), so it comes again.
     let mut engine = Engine::new(skills(&["sip-of-water"]), true);
     resting(&mut engine);
     let mut nudged = sat_and_nudged(&mut engine, 0, 10, 10, 10);
@@ -14235,14 +14594,20 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     assert!(engine.stopped("sip-of-water", at + 30 * 60_000_000 - 1));
     assert!(!engine.stopped("sip-of-water", at + 30 * 60_000_000));
     nudged.extend(sat_and_nudged(&mut engine, 10, 45, 50, 120));
-    assert_eq!(nudged, [(40, "sip-of-water".to_owned())]);
+    assert_eq!(
+        nudged,
+        [
+            (40, "sip-of-water".to_owned()),
+            (80, "sip-of-water".to_owned())
+        ]
+    );
 
     // With the other wellbeing nudges, "I just had water" a minute into
     // the sitting: only the water nudge rests, with `all` too, and its
     // chance at 30 minutes comes when the rest ends, at 31, not a sitting
-    // later (before #7753's fix, no sip in the whole 100 minutes). Rest
-    // your eyes, due at 45 with the group's hour spent, comes once it is
-    // free.
+    // later (before #7753's fix, no sip in the whole 100 minutes). The
+    // others come when due, in no budget (the owner, 27 Nov): Rest your
+    // eyes at 30 and 75, Stand up at 70.
     let mut engine = Engine::new(
         skills(&["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"]),
         true,
@@ -14263,8 +14628,10 @@ fn just_drank_rests_the_water_nudge_30_minutes_and_no_other() {
     assert_eq!(
         nudged,
         [
+            (30, "rest-your-eyes".to_owned()),
             (31, "sip-of-water".to_owned()),
-            (91, "rest-your-eyes".to_owned())
+            (70, "stand-up".to_owned()),
+            (75, "rest-your-eyes".to_owned())
         ]
     );
 
@@ -14349,6 +14716,65 @@ fn kinded_stops(dir: &Path) -> Vec<lamp_skills::Skill> {
     let (loaded, errors) = load_all(dir);
     assert!(errors.is_empty(), "{errors:?}");
     loaded
+}
+
+/// #8377: a `[stop] group` named as a `[budget]` group shares that group's
+/// function from a skill in no `[budget]` (Posture's, in the wellbeing
+/// nudges' stop but not their hour): one function, a kind stops its skill
+/// alone, and `all` every one. Beside a `[budget]` it is still refused.
+#[test]
+fn a_stop_group_shares_a_budget_groups_function_from_a_skill_in_no_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let trigger = "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n[ask]\npolicy = \"nudge\"\n";
+    skill_with(
+        dir.path(),
+        "water",
+        &format!(
+            "{trigger}[budget]\ngroup = \"wellbeing\"\nper_hour = 1\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\nkind = \"water\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
+        ),
+    );
+    skill_with(
+        dir.path(),
+        "pose",
+        &format!(
+            "{trigger}[stop]\ntool = \"nudges\"\nabout = \"When.\"\ngroup = \"wellbeing\"\nkind = \"pose\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
+        ),
+    );
+    let apart = tempfile::tempdir().unwrap();
+    let own = skill_with(
+        apart.path(),
+        "own",
+        &format!(
+            "{trigger}[budget]\ngroup = \"own\"\nper_hour = 4\n[stop]\ntool = \"nudges\"\nabout = \"When.\"\ngroup = \"wellbeing\"\n[[do]]\nlight = {{ colour = \"warm\" }}\n"
+        ),
+    );
+    let refused = load(&own).unwrap_err();
+    assert!(
+        refused.contains("[stop] group is for a skill in no [budget] group"),
+        "{refused}"
+    );
+    let (loaded, errors) = load_all(dir.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    let tools = tools_file(&loaded);
+    assert_eq!(tools["tools"].as_array().unwrap().len(), 1, "{tools}");
+    assert_eq!(
+        tools["tools"][0]["parameters"]["properties"]["kind"]["enum"],
+        serde_json::json!(["pose", "water"]),
+        "{tools}"
+    );
+    let mut engine = Engine::new(loaded, true);
+    engine
+        .tool(
+            "nudges",
+            &serde_json::json!({"how": "off", "kind": "pose"}),
+            0,
+        )
+        .unwrap();
+    assert!(engine.stopped("pose", 0) && !engine.stopped("water", 0));
+    engine
+        .tool("nudges", &serde_json::json!({"how": "off", "all": true}), 0)
+        .unwrap();
+    assert!(engine.stopped("water", 0));
 }
 
 /// #7473 on #7401's `[stop] group`: skills in no `[budget]` sharing a stop
@@ -17454,7 +17880,9 @@ fn every_when_in_the_repo_is_within_its_bound() {
             stops.insert(stop.when.clone());
         }
     }
-    // Each of the eight wellbeing skills loaded, and all say one when.
+    // Each of the ten wellbeing skills loaded (Posture since #8377, Stretch
+    // break in the shared stop since the owner's 27 Nov minute apart), and
+    // all say one when.
     assert_eq!(
         loaded
             .iter()
@@ -17463,7 +17891,7 @@ fn every_when_in_the_repo_is_within_its_bound() {
                 .as_ref()
                 .is_some_and(|stop| stop.tool == "wellbeing_nudges"))
             .count(),
-        8
+        10
     );
     assert_eq!(stops.len(), 1, "{stops:?}");
     assert!(stops.iter().all(Option::is_some));
@@ -17588,4 +18016,49 @@ fn music_sway_follows_the_energy_level_and_level_one_is_as_written() {
         why.contains("twenty-minutes-of-one-playlist") && why.contains("made 1 calls, 4 expected"),
         "{why}"
     );
+}
+
+/// The Reviewer-lead's HOLD on #8377 (06c1, 27 Nov 15:49: a posture line
+/// let go unsaid, `no_audio_answer`): Posture's line never heard gives its
+/// cooldown back and keeps its chance, so it comes at the next
+/// `humans/posture` (every 30 s) while the window stays bad, not only once
+/// it has come good. Heard, the next waits its 15 minutes.
+#[test]
+fn an_unsaid_posture_line_comes_again_at_the_next_reading_while_still_bad() {
+    for unheard in [true, false] {
+        let skill = lamp_skills::load(&skills_root().join("posture")).unwrap();
+        let mut engine = Engine::new(vec![skill], true);
+        // 10:00 local at 0 s.
+        engine.clock(0, 0, 36_000_000);
+        let mut runs: Vec<u64> = Vec::new();
+        for second in 0..=20 * 60u64 {
+            let now = second * 1_000_000;
+            engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
+            if second == 0 || second % 30 != 0 {
+                continue;
+            }
+            for run in engine.observe(
+                "humans/posture",
+                now,
+                br#"{"window_s":60,"bad_share":1.0,"region":"neck"}"#,
+                None,
+            ) {
+                if run
+                    .calls
+                    .iter()
+                    .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
+                {
+                    runs.push(second);
+                    if unheard && runs.len() == 1 {
+                        assert_eq!(engine.unsaid(&run.skill, now), None);
+                    }
+                }
+            }
+        }
+        if unheard {
+            assert_eq!(runs, [30, 60, 960], "let go at 30 s, said at 60 s");
+        } else {
+            assert_eq!(runs, [30, 930], "heard, it waits its 15 minutes");
+        }
+    }
 }

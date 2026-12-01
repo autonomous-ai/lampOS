@@ -4295,6 +4295,7 @@ fn gesture_run_full(
                 asleep: false,
                 woken: false,
                 replace: false,
+                queue: false,
                 lively: false,
                 energy: 0,
                 present: false,
@@ -4431,6 +4432,7 @@ fn expression_run_with(
             asleep: false,
             woken: false,
             replace: false,
+            queue: false,
             lively: false,
             energy: 0,
             present: false,
@@ -4608,6 +4610,7 @@ fn speaking_run_with(
             asleep: false,
             woken: false,
             replace: false,
+            queue: false,
             lively: false,
             energy: 0,
             present: false,
@@ -5328,6 +5331,7 @@ fn rest_glances_watched(
             asleep: false,
             woken: false,
             replace: false,
+            queue: false,
             lively: false,
             energy: 0,
             present: false,
@@ -5340,6 +5344,114 @@ fn rest_glances_watched(
         },
     );
     (report, seen)
+}
+
+/// A computer holds the body and asks a look `down` counts below home (a degree every 200 ms from 12 s, the last one held) while
+/// Expression asks a rest glance from `GLANCE_FROM` to 18 s: each step's time, and the pitch's goal and position (#8720).
+fn rest_glance_under_a_held_look(down: f32, glance: bool) -> Vec<(Duration, u16, u16)> {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let limits = Limits::folded_with(Tuning {
+        reach: [150, 25, 1, 250],
+        speed: 120,
+        servo_speed: 1_000,
+        servo_acceleration: 60,
+    })
+    .map(|limits| Limits {
+        rest_glance: true,
+        ..limits
+    })
+    .unwrap();
+    let time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut seen = Vec::new();
+    run_alive(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Resting, 0)),
+        move || {
+            let now = time.get();
+            let looking = now >= Duration::from_secs(12);
+            let steps = ((now.as_millis() as f32 - 12_000.0) / 200.0).floor() + 1.0;
+            Asked {
+                toward: None,
+                seen: None,
+                gesture: None,
+                expression: (glance && (GLANCE_FROM..Duration::from_secs(18)).contains(&now))
+                    .then_some([40.0, 0.0, 0.0]),
+                called: false,
+                still: false,
+                paused: false,
+                stand_share: None,
+                pose: None,
+                unplug: false,
+                held_by_test: false,
+                missed_by_test: 0,
+                held: looking,
+                aim: looking.then(|| [0.0, (steps * 11.4).clamp(0.0, down)]),
+                limp: false,
+                unseat: false,
+                night: false,
+                night_woke: false,
+                aim_from_home: looking,
+                asleep: false,
+                woken: false,
+                replace: false,
+                queue: false,
+                lively: false,
+                energy: 0,
+                present: false,
+                quiet: false,
+            }
+        },
+        |glimpse| seen.push((seen_at.get(), glimpse.goals[0], glimpse.positions[0])),
+    );
+    seen
+}
+
+/// #8720: a held look is not overridden by a rest glance. The head's goal followed the glance (the rest pose) and the look was answered
+/// `there` unclamped while the head had not moved; now a glance gives way to a held look and the head goes where the look asks.
+#[test]
+fn a_rest_glance_gives_way_to_a_held_look() {
+    let seen = rest_glance_under_a_held_look(20.0, true);
+    let alone = rest_glance_under_a_held_look(20.0, false);
+    // From 14 s the look is held and the glance is still asked (until 18 s): the head goes where the look asks (an expression's own
+    // few counts laid over it, as in any other mood), not to the glance's goal 40 counts above rest (home's pitch is the look's frame).
+    // The look alone reaches what it asks (20 counts is nearly the deepest a stock reach box allows: Tuning refuses a pitch reach
+    // down of more than 25), so the glance run is held to it.
+    let at = |run: &[(Duration, u16, u16)], second: u64| {
+        run.iter()
+            .find(|s| s.0 >= Duration::from_secs(second))
+            .unwrap()
+            .1
+    };
+    assert!(
+        at(&alone, 17).abs_diff(HOME[0] + 20) <= 6,
+        "alone {}",
+        at(&alone, 17)
+    );
+    for second in 14..18u64 {
+        assert!(
+            at(&seen, second) >= HOME[0] + 20 - 6 && at(&seen, second) <= HOME[0] + 20 + 45,
+            "t={second}: with a glance the head's goal is {}, alone {}, the look asks {}",
+            at(&seen, second),
+            at(&alone, second),
+            HOME[0] + 20
+        );
+    }
 }
 
 /// A stationary hand can cross the pitch's contact floor while a glance
@@ -5782,9 +5894,11 @@ fn leaned(seen: &[Step], name: &str, rested: u16, pick: &dyn Fn(&Step) -> u16) -
 
 /// The person, 14:04 on 10 Nov: a move may take each joint 90% of its hardware range from the
 /// pose; on 75c9 the base 1,072 down and 1,127 up (its range 820..3,268 from the pose's 2,015),
-/// where the 22 degrees of `--reach` held it to 250. A sway of 1,000 either way is played whole.
+/// where the 22 degrees of `--reach` held it to 250. Since #7513's switch-on the wide reach is
+/// only for the joints the reach map holds; the base's yaw is not one yet, so a sway of 1,000 is
+/// dropped whole, as a lamp without the switch drops it, until the map covers the yaw (PR 2).
 #[test]
-fn with_the_app_reach_a_yaw_sway_of_a_thousand_counts_is_played_whole() {
+fn with_the_app_reach_a_yaw_sway_of_a_thousand_counts_is_dropped_until_the_map_covers_the_yaw() {
     static SWAY: Clip = Clip {
         name: "sway",
         step_ms: 1_000,
@@ -5811,7 +5925,7 @@ fn with_the_app_reach_a_yaw_sway_of_a_thousand_counts_is_played_whole() {
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(
         (report.gestures, report.gestures_dropped),
-        (1, 0),
+        (1, 1),
         "{report:?}"
     );
     let rested = seen
@@ -5820,20 +5934,19 @@ fn with_the_app_reach_a_yaw_sway_of_a_thousand_counts_is_played_whole() {
         .unwrap()
         .2[2];
     let (under, over) = leaned(&seen, "sway", rested, &|step| step.2[2]);
-    assert!(
-        under >= 990 && over >= 990,
-        "swayed {under} under and {over} over: cut short"
-    );
-    assert!(
-        under <= 1_010 && over <= 1_010,
-        "swayed {under} under and {over} over: past what was asked"
+    assert_eq!(
+        (under, over),
+        (0, 0),
+        "the base swayed under the app reach with no map over its yaw"
     );
 }
 
 /// The head's roll: a lamp whose `--reach` roll is 1 does not tilt in a gesture (its round head
-/// turns about its own axis, which nobody sees); an app's move may roll it, 90% of the range.
+/// turns about its own axis, which nobody sees); an app's move could roll it 90% of the range.
+/// Since #7513's switch-on the roll keeps today's reach until the map covers it (PR 2): a roll of
+/// 900 is dropped whole.
 #[test]
-fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_played_whole() {
+fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_dropped_until_the_map_covers_the_roll() {
     let lean = lean_clip!("roll", 1, 900);
     let (report, _, seen) = gesture_run_app(
         lean,
@@ -5845,7 +5958,7 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_played_whole() {
     );
     assert_eq!(
         (report.gestures, report.gestures_dropped),
-        (1, 0),
+        (1, 1),
         "{report:?}"
     );
     let rested = seen
@@ -5854,7 +5967,10 @@ fn with_the_app_reach_a_roll_of_nine_hundred_counts_is_played_whole() {
         .unwrap()
         .2[1];
     let (_, over) = leaned(&seen, "roll", rested, &|step| step.2[1]);
-    assert!(over >= 890, "rolled {over} of 900");
+    assert_eq!(
+        over, 0,
+        "the head rolled {over} under the app reach with no map over its roll"
+    );
 }
 
 /// The head's pitch up: the floor (1,670, a lamp-4ace servo's own limit) held it to 230 counts from
@@ -5966,10 +6082,13 @@ fn with_the_switch_on_and_the_ranges_unread_a_move_past_todays_reach_is_dropped_
     );
 }
 
+/// Since #7513's switch-on the base's yaw keeps today's reach until the map covers it (PR 2): the
+/// 90-degree sway below, played whole before, is dropped whole and the base does not move. The frames
+/// are kept as they were, for PR 2 to play again.
 /// A one-sided 90-degree sway as the SDK's `move_poses` makes it at a 0.4 share (50 ms frames,
 /// 1,024 counts of yaw out, held, and back; 9.3 s), as run 3 asked it of lamp-75c9 (15:34).
 #[test]
-fn with_the_app_reach_a_ninety_degree_one_sided_sway_at_50_ms_is_played() {
+fn with_the_app_reach_a_ninety_degree_sway_is_dropped_until_the_map_covers_the_yaw() {
     let mut frames = vec![[0i16; 5]];
     let ease = |from: f32, to: f32, steps: usize, frames: &mut Vec<[i16; 5]>| {
         for step in 1..=steps {
@@ -5996,20 +6115,21 @@ fn with_the_app_reach_a_ninety_degree_one_sided_sway_at_50_ms_is_played() {
         None,
         Some(LAMP_75C9_RANGES),
     );
-    let most = seen
-        .iter()
-        .filter(|step| step.1 == Some("ninety"))
-        .map(|step| step.2[2])
-        .max()
-        .unwrap_or(0);
     let rested = seen
         .iter()
         .rfind(|step| step.0 < Duration::from_secs(8))
         .unwrap()
         .2[2];
-    assert_eq!(report.gestures_dropped, 0, "{report:?}");
+    // Every step from the move's start on: the base's goal never leaves the rest.
+    let most = seen
+        .iter()
+        .filter(|step| step.0 >= Duration::from_secs(8))
+        .map(|step| step.2[2])
+        .max()
+        .unwrap();
+    assert_eq!(report.gestures_dropped, 1, "{report:?}");
     assert!(
-        most > rested + 900,
+        most <= rested + 2,
         "the base went {} counts",
         most.saturating_sub(rested)
     );
@@ -6022,11 +6142,12 @@ fn with_the_app_reach_a_ninety_degree_one_sided_sway_at_50_ms_is_played() {
 #[test]
 fn a_move_over_a_resting_lamp_wakes_a_base_that_has_gone_to_sleep() {
     let mut frames = vec![[0i16; 5]];
+    // Since #7513's switch-on the yaw keeps today's reach (250) under the app reach: the move stays inside it.
     for step in 1..=40 {
-        frames.push([0, 0, (step * 20) as i16, 0, 0]);
+        frames.push([0, 0, (step * 6) as i16, 0, 0]);
     }
     for step in (0..40).rev() {
-        frames.push([0, 0, (step * 20) as i16, 0, 0]);
+        frames.push([0, 0, (step * 6) as i16, 0, 0]);
     }
     let clip: &'static Clip = Box::leak(Box::new(Clip {
         name: "wide",
@@ -6060,7 +6181,7 @@ fn a_move_over_a_resting_lamp_wakes_a_base_that_has_gone_to_sleep() {
         .max()
         .unwrap_or(0);
     assert!(
-        most > rested + 600,
+        most > rested + 200,
         "the second move took the base's goal {} counts from {rested}",
         most.saturating_sub(rested)
     );
@@ -6075,11 +6196,12 @@ fn a_move_over_a_resting_lamp_wakes_a_base_that_has_gone_to_sleep() {
 #[test]
 fn a_move_turns_the_base_over_a_rest_glance_that_does_not() {
     let mut frames = vec![[0i16; 5]];
+    // Since #7513's switch-on the yaw keeps today's reach (250) under the app reach: the move stays inside it.
     for step in 1..=34 {
-        frames.push([0, 0, (step * 20) as i16, 0, 0]);
+        frames.push([0, 0, (step * 7) as i16, 0, 0]);
     }
     for step in (0..34).rev() {
-        frames.push([0, 0, (step * 20) as i16, 0, 0]);
+        frames.push([0, 0, (step * 7) as i16, 0, 0]);
     }
     let clip: &'static Clip = Box::leak(Box::new(Clip {
         name: "wide",
@@ -6112,7 +6234,7 @@ fn a_move_turns_the_base_over_a_rest_glance_that_does_not() {
         .max()
         .unwrap_or(0);
     assert!(
-        most > rested + 600,
+        most > rested + 200,
         "over a glance the base's goal went {} counts from {rested}",
         most.saturating_sub(rested)
     );
@@ -6133,6 +6255,132 @@ fn an_uncalibrated_head_joint_keeps_todays_reach_under_the_app_reach() {
     assert_eq!(reach.high[0], today.high[0], "{reach:?}");
     // The calibrated roll (897..3153 from a pose of 2048) is 90% of its room on each side.
     assert_eq!((reach.low[1], reach.high[1]), (1_035, 994), "{reach:?}");
+}
+
+/// #7513's switch-on: the app's reach for the joints the lamp's map holds only. On 75c9's ranges the
+/// shoulder, the elbow and the pitch take 90% of the hardware's room; the roll and the yaw keep
+/// today's reach until the map covers them.
+#[test]
+fn the_mapped_app_reach_keeps_todays_roll_and_yaw() {
+    let wide = app_reach_of(&LAMP_75C9_RANGES, None, None, 150);
+    let mapped = app_reach_mapped(&LAMP_75C9_RANGES, None, None, 150);
+    let today = crate::moves::Reach::today(150);
+    for joint in [1, 2] {
+        assert_eq!(
+            (mapped.low[joint], mapped.high[joint]),
+            (today.low[joint], today.high[joint]),
+            "{mapped:?}"
+        );
+        assert_ne!(
+            (wide.low[joint], wide.high[joint]),
+            (today.low[joint], today.high[joint]),
+            "{wide:?}"
+        );
+    }
+    for joint in [0, 3, 4] {
+        assert_eq!(
+            (mapped.low[joint], mapped.high[joint]),
+            (wide.low[joint], wide.high[joint]),
+            "{mapped:?}"
+        );
+    }
+}
+
+/// Reviewer-three's P2 on #8983: on a lamp whose configured yaw reach is below 250 (150 here), the mapped app reach keeps
+/// the yaw at 150, and a smooth move of 200 counts on the base is dropped whole before any frame plays, not taken and then
+/// played cut to 150. One within the 150 still plays whole.
+#[test]
+fn with_the_mapped_app_reach_a_yaw_move_past_a_configured_reach_below_250_is_dropped_whole_not_cut()
+{
+    static FAR: Clip = Clip {
+        name: "far-yaw",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 0, 100, 0, 0],
+            [0, 0, 200, 0, 0],
+            [0, 0, 100, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    static NEAR: Clip = Clip {
+        name: "near-yaw",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [0, 0, 70, 0, 0],
+            [0, 0, 140, 0, 0],
+            [0, 0, 70, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let knobs = || Knobs {
+        yaw: Some(150.0),
+        ranges: Some((LAMP_75C9_RANGES, true)),
+        ..Knobs::default()
+    };
+    let (report, _, steps) =
+        gesture_run_full(&FAR, Duration::from_secs(8), 16, |_| {}, None, knobs());
+    let app = report.app_reach.expect("the app reach is on");
+    assert_eq!((app.low[2], app.high[2]), (150, 150), "{app:?}");
+    assert_eq!(report.gestures_dropped, 1, "{report:?}");
+    // The base never went past the 150 the move was cut to before: dropped before any frame played.
+    let farthest = |steps: &[Step]| {
+        steps
+            .iter()
+            .map(|step| step.2[2].abs_diff(2015))
+            .max()
+            .unwrap_or(0)
+    };
+    assert!(
+        farthest(&steps) <= 10,
+        "the base moved {} for a dropped move",
+        farthest(&steps)
+    );
+    let (report, _, steps) =
+        gesture_run_full(&NEAR, Duration::from_secs(8), 16, |_| {}, None, knobs());
+    assert_eq!(
+        (report.gestures, report.gestures_dropped),
+        (1, 0),
+        "{report:?}"
+    );
+    assert!(
+        farthest(&steps) >= 120,
+        "the near move did not play whole: {}",
+        farthest(&steps)
+    );
+}
+
+/// The reviewer-lead's P1 on #8983: `LAMP_BODY_APP_REACH=on` with no map (every product lamp until its file ships) leaves the
+/// servos' own ranges off and a sent move held to today's reach as it is taken, as with the switch off; with the map read and
+/// holding, both as the app's reach needs them.
+#[test]
+fn the_app_reach_switch_without_a_map_leaves_own_ranges_off_and_moves_at_todays_reach() {
+    use crate::moves::{Reach, admission_reach};
+    assert!(
+        !own_ranges_enabled(None, Some("on"), false),
+        "APP_REACH=on without a map turned own ranges on"
+    );
+    assert_eq!(admission_reach(Some("on"), false, 250), Reach::today(250));
+    assert!(own_ranges_enabled(None, Some("on"), true));
+    assert_eq!(admission_reach(Some("on"), true, 250), Reach::ANY);
+    assert!(
+        own_ranges_enabled(Some("on"), None, false),
+        "OWN_RANGES=on alone still reads them"
+    );
+    assert!(!own_ranges_enabled(None, None, true));
+    assert_eq!(admission_reach(None, true, 250), Reach::today(250));
+}
+
+/// #7513's switch-on: the switch alone takes nothing; the body takes the app's reach only with the
+/// lamp's reach map read and holding.
+#[test]
+fn the_app_reach_needs_the_reach_map_on() {
+    use crate::moves::app_reach_enabled;
+    assert!(app_reach_enabled(Some("on"), true));
+    assert!(!app_reach_enabled(Some("on"), false));
+    assert!(!app_reach_enabled(Some("off"), true));
+    assert!(!app_reach_enabled(None, true));
 }
 
 /// The same on a body: with the base's servo storing the whole turn, a sway of 1,000 counts (played
@@ -6411,6 +6659,7 @@ fn a_lamp_is_not_stood_up_farther_back_than_v1s_line() {
             asleep: false,
             woken: false,
             replace: false,
+            queue: false,
             lively: false,
             energy: 0,
             present: false,
@@ -6489,6 +6738,7 @@ fn a_gesture_waits_for_a_lamp_that_is_rising_and_is_forgotten_by_one_that_is_not
             asleep: false,
             woken: false,
             replace: false,
+            queue: false,
             lively: false,
             energy: 0,
             present: false,
@@ -6585,6 +6835,7 @@ fn the_heads_pitch_is_never_asked_under_its_floor_whatever_adds_up() {
                 asleep: false,
                 woken: false,
                 replace: false,
+                queue: false,
                 lively: false,
                 energy: 0,
                 present: false,
@@ -7371,6 +7622,7 @@ fn it_stands_up_for_somebody_in_front_of_it_and_stays_up_while_they_are_there() 
                     asleep: false,
                     woken: false,
                     replace: false,
+                    queue: false,
                     lively: false,
                     energy: 0,
                     present: false,
@@ -7462,6 +7714,7 @@ fn paused_with_somebody_still_in_front_of_it_a_standing_lamp_folds() {
                 asleep: false,
                 woken: false,
                 replace: false,
+                queue: false,
                 lively: false,
                 energy: 0,
                 present: false,
@@ -7558,6 +7811,7 @@ fn put_to_sleep_by_the_head_with_somebody_in_front_of_it_a_standing_lamp_folds_n
                 night_woke: false,
                 aim_from_home: false,
                 replace: false,
+                queue: false,
                 lively: false,
                 energy: 0,
                 present: false,
@@ -10571,6 +10825,7 @@ fn called_run(
                 asleep: false,
                 woken: false,
                 replace: false,
+                queue: false,
                 lively: false,
                 energy: 0,
                 present: false,
@@ -12121,11 +12376,10 @@ fn a_body_with_eyes_says_why_it_does_not_look() {
     assert_eq!(at(15_000), Some("paused"));
 }
 
-/// Paused once the gesture it stood up for plays (the reviewer's 21:50 on
-/// #1080): the gesture plays to its end, and the lamp then folds instead of
-/// staying up, paused, for the rest of a 90 s awake window.
+/// Paused once the gesture it stood up for plays (the reviewer's 21:50 on #1080 had it play to its end, then fold): since the first
+/// builder's yes of 29 Nov (sim-1's pause-gap note on #7814) the pause ends it there, eased and said, and the lamp folds.
 #[test]
-fn a_pause_while_the_gesture_it_stood_up_for_plays_lets_it_end_and_folds() {
+fn a_pause_while_the_gesture_it_stood_up_for_plays_ends_it_and_folds() {
     let pause_at = Duration::from_secs(6);
     let mut asked = false;
     let (report, fates, steps) = skill_run(
@@ -12148,18 +12402,142 @@ fn a_pause_while_the_gesture_it_stood_up_for_plays_lets_it_end_and_folds() {
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.gestures, 1, "{report:?}");
-    assert_eq!(fates, [("nod", "taken: it was folded and stood up for it")]);
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", "ended: paused")
+        ]
+    );
     let nod: Vec<_> = steps.iter().filter(|s| s.2 == Some("nod")).collect();
     assert!(nod[0].0 < pause_at, "{:?}", nod[0].0);
-    let lasted = nod.last().unwrap().0 - nod[0].0;
-    let clip = Duration::from_micros(crate::clips::NOD.duration_us());
-    assert!(lasted + Duration::from_millis(100) >= clip, "{lasted:?}");
+    assert!(
+        nod.last().unwrap().0 < pause_at + Duration::from_millis(100),
+        "it played on past the pause"
+    );
     assert!(nod.iter().all(|s| s.1 == 1.0));
     assert!(
         steps
             .iter()
             .filter(|s| s.0 >= Duration::from_secs(20))
             .all(|s| s.1 == 0.0)
+    );
+}
+
+/// The first builder's yes of 29 Nov to sim-1's pause-gap note on #7814 (lamp-75c9, 01:19: a pause published while a move played, the
+/// move played on to its end and the standing lamp stayed up): a keeper pause ends a gesture already playing, eased out, and says so.
+#[test]
+fn a_keeper_pause_ends_a_playing_gesture_eased_and_says_so() {
+    // Eight seconds of a small sway of the head, from outside: still playing when the pause comes.
+    static LONG: Clip = Clip {
+        name: "long",
+        step_ms: 500,
+        frames: &[
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+            [30, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0],
+        ],
+    };
+    let pause_at = Duration::from_secs(9);
+    let mut asked = false;
+    let (report, fates, steps) = skill_run(
+        20,
+        standing(100, 90),
+        gesture_limits(),
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| {
+            if now >= pause_at {
+                return Asked::PAUSED;
+            }
+            let due = !asked && now >= Duration::from_secs(1);
+            asked |= due;
+            Asked {
+                gesture: due.then_some(&LONG),
+                ..Asked::default()
+            }
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let first = steps
+        .iter()
+        .find(|s| s.2 == Some("long"))
+        .expect("it played")
+        .0;
+    assert!(first < pause_at, "it began at {first:?}, after the pause");
+    assert!(
+        format!("{fates:?}").contains("ended: paused"),
+        "the pause did not end it: {fates:?}"
+    );
+    let last = steps
+        .iter()
+        .filter(|s| s.2 == Some("long"))
+        .map(|s| s.0)
+        .max()
+        .unwrap();
+    assert!(
+        last < pause_at + Duration::from_millis(500),
+        "it played on to {last:?} past the pause at {pause_at:?}"
+    );
+}
+
+/// The same yes: a keeper pause clears the awake window, so a standing lamp goes to rest (folds) at once, not when its window ends
+/// (before, it stayed up, paused, for up to its 90 s, or presence's 15 min).
+#[test]
+fn a_keeper_pause_folds_a_standing_lamp_at_once_not_when_its_awake_window_ends() {
+    let pause_at = Duration::from_secs(10);
+    // Spoken to from one second to three (the voice listening): up for its 90 s awake window, as 75c9 stood, with no
+    // gesture's window for the pause to give back. The moods are read once a 20 ms step.
+    let mut step = 0u32;
+    let (report, _, steps) = skill_run(
+        24,
+        standing(100, 90),
+        gesture_limits(),
+        |_| {},
+        move || {
+            step += 1;
+            Some(if (50..150).contains(&step) {
+                (Mood::Listening, 100)
+            } else {
+                (Mood::Resting, 0)
+            })
+        },
+        move |now| {
+            if now >= pause_at {
+                return Asked::PAUSED;
+            }
+            Asked::default()
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(
+        steps.iter().any(|s| s.0 < pause_at && s.1 == 1.0),
+        "it never stood before the pause"
+    );
+    // Its fold takes the stand's 4 s; by 4 s more it is down.
+    let late: Vec<_> = steps
+        .iter()
+        .filter(|s| s.0 >= pause_at + Duration::from_secs(8))
+        .collect();
+    assert!(
+        late.iter().all(|s| s.1 == 0.0),
+        "still up {:?} after the pause (stand {})",
+        late[0].0 - pause_at,
+        late[0].1
     );
 }
 
@@ -12172,8 +12550,8 @@ fn shifts_at_rest_and_the_call_are_not_from_outside() {
 }
 
 /// A second gesture taken after the first has ended (fifth's P3 on #1080):
-/// a pause while it plays still gives back the window from before both, so
-/// the lamp folds once it ends instead of staying up for the nod's window.
+/// a pause while it plays still folds the lamp, not after the nod's window;
+/// since the first builder's yes of 29 Nov the pause also ends the shy, eased.
 #[test]
 fn a_pause_during_a_second_gesture_after_the_first_ended_still_folds() {
     let mut asked = (false, false);
@@ -12208,11 +12586,14 @@ fn a_pause_during_a_second_gesture_after_the_first_ended_still_folds() {
         [
             ("nod", "taken: it was folded and stood up for it"),
             ("shy", "taken: it plays"),
+            ("shy", "ended: paused"),
         ]
     );
+    // Since the first builder's yes of 29 Nov the pause ends the shy at once (it played on to its end before).
     let shy: Vec<_> = steps.iter().filter(|s| s.2 == Some("shy")).collect();
     assert!(
-        shy.iter().any(|s| s.0 >= Duration::from_secs(14)),
+        shy.iter()
+            .all(|s| s.0 < Duration::from_secs(14) + Duration::from_millis(100)),
         "{shy:?}"
     );
     assert!(
@@ -21581,6 +21962,97 @@ fn the_follower_is_as_before_off_and_its_acceleration_slews_under_energy() {
     assert_eq!(energy.clip_ceiling(), Some(1_000.0));
 }
 
+/// `LAMP_BODY_SCURVE` with `LAMP_BODY_ENERGY`: the pose follower reaches its top speed without a corner. Today the speed is clamped
+/// at `--speed` while the pull is still at its most, so the acceleration drops from its full size to nothing in one 20 ms step (a corner in
+/// the speed); with the switch the pull eases off ahead of the cap, at `JERK` times `acceleration` a second, so no acceleration
+/// changes by more than one `JERK` slew a step, from rest to the cap and back to rest, and the joint still arrives.
+#[test]
+fn the_pose_follower_reaches_its_top_speed_without_a_corner_under_the_scurve() {
+    let limits = Limits {
+        energy: true,
+        ..Limits::folded_with(Tuning {
+            reach: [45, 15, 30, 40],
+            speed: 300,
+            servo_speed: 1_000,
+            servo_acceleration: 50,
+        })
+        .unwrap()
+    };
+    let step = TICK.as_secs_f32();
+    let slew = JERK * limits.acceleration * step;
+    // (largest change of the acceleration in one step, top speed, ticks to within a count of the goal, farthest)
+    let sweep = |limits: &Limits| {
+        let (mut at, mut velocity, mut pulled) = (0.0f32, 0.0f32, 0.0f32);
+        let (mut last_acceleration, mut corner, mut top, mut arrived, mut farthest) =
+            (0.0f32, 0.0f32, 0.0f32, None, 0.0f32);
+        for tick in 0..900 {
+            // A goal 600 counts away, which the follower takes at its top speed for a while; then back to where it began.
+            let goal = if tick < 450 { 600.0 } else { 0.0 };
+            let before = velocity;
+            velocity = follow_step(goal - at, velocity, &mut pulled, limits, step);
+            let acceleration = (velocity - before) / step;
+            corner = corner.max((acceleration - last_acceleration).abs());
+            last_acceleration = acceleration;
+            top = top.max(velocity.abs());
+            at += velocity * step;
+            farthest = farthest.max(at);
+            if tick >= 450 && arrived.is_none() && at.abs() < 1.0 && velocity.abs() < 1.0 {
+                arrived = Some(tick - 450);
+            }
+        }
+        (corner, top, arrived, farthest)
+    };
+    let (today_corner, ..) = sweep(&limits);
+    assert!(
+        today_corner > 2.0 * slew,
+        "today the speed cap is a corner: {today_corner} against a slew of {slew}"
+    );
+    let curved = Limits {
+        scurve: true,
+        ..limits
+    };
+    let (corner, top, arrived, farthest) = sweep(&curved);
+    assert!(corner <= slew * 1.05, "{corner} against a slew of {slew}");
+    assert!(top <= curved.speed + 0.01, "{top}");
+    assert!(
+        top >= curved.speed * 0.97,
+        "it still reaches its speed: {top}"
+    );
+    assert!(farthest < 612.0, "no overshoot: {farthest}");
+    let (.., today_arrived, _) = sweep(&limits);
+    assert!(arrived.is_some(), "{arrived:?}");
+    // It still gets there about as fast as before: no more than a tenth of a second longer going and returning.
+    assert!(
+        arrived.unwrap() <= today_arrived.unwrap() + 5,
+        "{arrived:?} against {today_arrived:?}"
+    );
+    // Off (no switch, or no energy), the follower is the one it was, to the bit.
+    let (mut at, mut velocity, mut pulled) = (0.0f32, 0.0f32, 0.0f32);
+    let (mut at_then, mut velocity_then, mut pulled_then) = (0.0f32, 0.0f32, 0.0f32);
+    let off = Limits {
+        energy: false,
+        scurve: true,
+        ..limits
+    };
+    let plain = Limits {
+        scurve: false,
+        ..off
+    };
+    for _ in 0..300 {
+        velocity = follow_step(600.0 - at, velocity, &mut pulled, &off, step);
+        velocity_then = follow_step(
+            600.0 - at_then,
+            velocity_then,
+            &mut pulled_then,
+            &plain,
+            step,
+        );
+        assert_eq!(velocity.to_bits(), velocity_then.to_bits());
+        at += velocity * step;
+        at_then += velocity_then * step;
+    }
+}
+
 /// A step of [`listening_at`]: when, the head's and the arm's goals, the stand.
 type Listened = (Duration, [u16; 3], [u16; 2], f32);
 
@@ -22156,6 +22628,11 @@ fn a_spoken_nod_grows_with_the_energy_level_inside_expressions_reach() {
 /// 130 counts in 100 ms (1,300 a second, `FASTEST`'s) asked at 8 s while it
 /// speaks; each step's head roll goal.
 fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
+    rolled_in_a_gesture_with(level, false)
+}
+
+/// [`rolled_in_a_gesture`], with `LAMP_BODY_SCURVE` as `scurve` says.
+fn rolled_in_a_gesture_with(level: u8, scurve: bool) -> (BodyReport, Vec<u16>) {
     static TILT: Clip = Clip {
         name: "tilt",
         step_ms: 100,
@@ -22171,6 +22648,7 @@ fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
     lamp.overload_clears = 1;
     let limits = Limits {
         energy: true,
+        scurve,
         ..Limits::folded_with(Tuning {
             reach: [150, 15, 1, 250],
             speed: 120,
@@ -22202,6 +22680,47 @@ fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
         |glimpse| rolls.push(glimpse.goals[1]),
     );
     (report, rolls)
+}
+
+/// `LAMP_BODY_SCURVE=on`: the same gesture, the same roll and the same count of gestures, still no faster than the servo's
+/// 1,000 counts a second (20 a 20 ms step, under `GESTURE_STEP`'s 34), and it comes home to where it began; the body's
+/// per-step cap sits above the servo's own speed, so no shaped clip is ever cut by it.
+#[test]
+fn a_gesture_played_through_the_scurve_is_the_same_gesture_and_is_never_cut_by_the_step_cap() {
+    let (report, straight) = rolled_in_a_gesture_with(5, false);
+    let (report_curved, curved) = rolled_in_a_gesture_with(5, true);
+    assert_eq!(report.gestures, 1, "{report:?}");
+    assert_eq!(report_curved.stop, Stop::Cancelled, "{report_curved:?}");
+    assert_eq!(report_curved.gestures, 1, "{report_curved:?}");
+    assert_eq!(report_curved.gestures_dropped, 0, "{report_curved:?}");
+    let farthest = |rolls: &[u16]| {
+        rolls
+            .iter()
+            .map(|roll| roll.abs_diff(HOME[1]))
+            .max()
+            .unwrap()
+    };
+    assert!(
+        farthest(&curved).abs_diff(farthest(&straight)) <= 1,
+        "{} {}",
+        farthest(&curved),
+        farthest(&straight)
+    );
+    assert!(farthest(&curved) <= 130, "{}", farthest(&curved));
+    for pair in curved.windows(2) {
+        assert!(pair[0].abs_diff(pair[1]) <= 21, "{pair:?}");
+    }
+    assert!(
+        curved.last().unwrap().abs_diff(HOME[1]) <= 1,
+        "{:?}",
+        curved.last()
+    );
+    for step in GESTURE_STEP {
+        assert!(
+            step / TICK.as_secs_f32() >= f32::from(Tuning::SERVO_SPEED_CAP),
+            "{step}"
+        );
+    }
 }
 
 /// Level 5 unlocks a gesture's head roll (its `stand_roll` over the unit's
@@ -22846,4 +23365,745 @@ fn a_gesture_under_way_ends_as_the_lamp_begins_to_keep_still() {
         fates.contains(&("laugh", crate::body::QUIET_HELD)),
         "{fates:?}"
     );
+}
+
+/// A paired computer's move as lamp-control sends it (`replace`, at `skill`), when, from which computer, and whether it is
+/// queued (`"queue": true`).
+type QueueAsk = (Duration, &'static Clip, &'static str, bool);
+
+/// One step of a queue run: when, the gesture it makes, whether that began on this step, and the head's goals.
+type QueueStep = (Duration, Option<&'static str>, bool, [u16; 3]);
+
+/// Two computer moves, both named as lamp-control names every one (`parts::MOVE_NAME`), each 1 s at a 50 ms step: the first
+/// lifts the head's pitch 40 counts and back, the second lowers it 40 and back, so the pitch crosses the stand at speed where
+/// they meet (the fixture's roll reach is 15 counts, too little to see); and a third, a nod of pitch.
+static QUEUE_FIRST: Clip = Clip {
+    name: "control",
+    step_ms: 50,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [-4, 0, 0, 0, 0],
+        [-8, 0, 0, 0, 0],
+        [-12, 0, 0, 0, 0],
+        [-16, 0, 0, 0, 0],
+        [-20, 0, 0, 0, 0],
+        [-24, 0, 0, 0, 0],
+        [-28, 0, 0, 0, 0],
+        [-32, 0, 0, 0, 0],
+        [-36, 0, 0, 0, 0],
+        [-40, 0, 0, 0, 0],
+        [-36, 0, 0, 0, 0],
+        [-32, 0, 0, 0, 0],
+        [-28, 0, 0, 0, 0],
+        [-24, 0, 0, 0, 0],
+        [-20, 0, 0, 0, 0],
+        [-16, 0, 0, 0, 0],
+        [-12, 0, 0, 0, 0],
+        [-8, 0, 0, 0, 0],
+        [-4, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+    ],
+};
+static QUEUE_SECOND: Clip = Clip {
+    name: "control",
+    step_ms: 50,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [4, 0, 0, 0, 0],
+        [8, 0, 0, 0, 0],
+        [12, 0, 0, 0, 0],
+        [16, 0, 0, 0, 0],
+        [20, 0, 0, 0, 0],
+        [24, 0, 0, 0, 0],
+        [28, 0, 0, 0, 0],
+        [32, 0, 0, 0, 0],
+        [36, 0, 0, 0, 0],
+        [40, 0, 0, 0, 0],
+        [36, 0, 0, 0, 0],
+        [32, 0, 0, 0, 0],
+        [28, 0, 0, 0, 0],
+        [24, 0, 0, 0, 0],
+        [20, 0, 0, 0, 0],
+        [16, 0, 0, 0, 0],
+        [12, 0, 0, 0, 0],
+        [8, 0, 0, 0, 0],
+        [4, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+    ],
+};
+static QUEUE_THIRD: Clip = Clip {
+    name: "control",
+    step_ms: 50,
+    frames: &[
+        [0, 0, 0, 0, 0],
+        [8, 0, 0, 0, 0],
+        [16, 0, 0, 0, 0],
+        [24, 0, 0, 0, 0],
+        [16, 0, 0, 0, 0],
+        [8, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [8, 0, 0, 0, 0],
+        [16, 0, 0, 0, 0],
+        [24, 0, 0, 0, 0],
+        [16, 0, 0, 0, 0],
+        [8, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [8, 0, 0, 0, 0],
+        [16, 0, 0, 0, 0],
+        [24, 0, 0, 0, 0],
+        [16, 0, 0, 0, 0],
+        [8, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+    ],
+};
+
+/// A standing lamp reading, asked `asks` with `LAMP_BODY_MOVE_QUEUE` on or off: the report, the fates said and each step.
+fn queue_run(
+    move_queue: bool,
+    asks: Vec<QueueAsk>,
+    seconds: u64,
+) -> (BodyReport, Fated, Vec<QueueStep>) {
+    queue_run_in(move_queue, |_| Mood::Reading, None, asks, seconds)
+}
+
+/// As [`queue_run`], the lamp's mood at each moment, and the keeper's pause (`Asked::paused`) from `paused_from` on.
+fn queue_run_in(
+    move_queue: bool,
+    mood_at: fn(Duration) -> Mood,
+    paused_from: Option<Duration>,
+    asks: Vec<QueueAsk>,
+    seconds: u64,
+) -> (BodyReport, Fated, Vec<QueueStep>) {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let limits = Limits {
+        move_queue,
+        ..gesture_limits()
+    };
+    let time = clock.time.clone();
+    let mood_time = clock.time.clone();
+    let seen_at = clock.time.clone();
+    let mut asks = VecDeque::from(asks);
+    let (mut fates, mut seen) = (Vec::new(), Vec::new());
+    let report = run_told(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        move || Some((mood_at(mood_time.get()), 60)),
+        move || {
+            let paused = paused_from.is_some_and(|from| time.get() >= from);
+            match asks.front() {
+                Some((at, clip, source, queue)) if time.get() >= *at => {
+                    let asked = Asked {
+                        gesture: Some(*clip),
+                        replace: true,
+                        queue: *queue,
+                        paused,
+                        ..Asked::default()
+                    };
+                    let told = (asked, Priority::Skill, Source::new(source));
+                    asks.pop_front();
+                    told
+                }
+                _ => (
+                    Asked {
+                        paused,
+                        ..Asked::default()
+                    },
+                    Priority::Conversation,
+                    None,
+                ),
+            }
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            seen.push((
+                seen_at.get(),
+                glimpse.gesture,
+                glimpse.gesture_began,
+                glimpse.goals,
+            ));
+        },
+    );
+    (report, fates, seen)
+}
+
+/// The steps a gesture began on, by when.
+fn began_at(seen: &[QueueStep]) -> Vec<Duration> {
+    seen.iter()
+        .filter(|step| step.2)
+        .map(|step| step.0)
+        .collect()
+}
+
+/// A computer's move queued behind its own move playing starts on the step that one ends: no step between them makes no
+/// gesture, nothing eases back to the stand, and the head's pitch, crossing the stand at speed where they meet, moves on every
+/// step of the join, never still and never back. Each is said begun, though both are named alike.
+#[test]
+fn a_queued_move_starts_on_the_step_the_one_before_it_ends() {
+    let ms = Duration::from_millis;
+    let asks = vec![
+        (ms(8_000), &QUEUE_FIRST, "control:c_1", false),
+        (ms(8_300), &QUEUE_SECOND, "control:c_1", true),
+    ];
+    let (report, fates, seen) = queue_run(true, asks, 14);
+    assert_eq!(report.gestures, 2, "{fates:?}");
+    assert_eq!(
+        fates,
+        [
+            ("control", "taken: it plays"),
+            ("control", "taken: it plays")
+        ]
+    );
+    let began = began_at(&seen);
+    assert_eq!(began.len(), 2, "{began:?}");
+    let (first, second) = (
+        seen.iter().position(|step| step.0 == began[0]).unwrap(),
+        seen.iter().position(|step| step.0 == began[1]).unwrap(),
+    );
+    // The second begins one second (the first's length) after the first, to the step.
+    assert!(
+        began[1] - began[0] >= ms(1_000) && began[1] - began[0] <= ms(1_000) + TICK,
+        "{began:?}"
+    );
+    assert!(
+        seen[first..second + 40]
+            .iter()
+            .all(|step| step.1 == Some("control"))
+    );
+    // Around the join the pitch's goal goes down every step (more counts): from the first's way back into the second's way
+    // down, never still and never back.
+    let pitches: Vec<u16> = seen[second - 8..second + 8]
+        .iter()
+        .map(|step| step.3[0])
+        .collect();
+    assert!(
+        pitches.windows(2).all(|pair| pair[1] > pair[0]),
+        "{pitches:?}"
+    );
+}
+
+/// The queue off, a queued move is asked as before: as a replace, it ends the move playing, which eases back to the stand,
+/// and plays after it.
+#[test]
+fn with_the_queue_off_a_queued_move_replaces_as_before() {
+    let ms = Duration::from_millis;
+    let asks = vec![
+        (ms(8_000), &QUEUE_FIRST, "control:c_1", false),
+        (ms(8_300), &QUEUE_SECOND, "control:c_1", true),
+    ];
+    let (report, fates, seen) = queue_run(false, asks, 14);
+    assert_eq!(report.gestures, 2, "{fates:?}");
+    assert!(
+        fates.contains(&("control", crate::moves::REPLACED)),
+        "{fates:?}"
+    );
+    let began = began_at(&seen);
+    let gap = seen
+        .iter()
+        .filter(|step| step.0 > began[0] && step.0 < began[1] && step.1.is_none())
+        .count();
+    assert!(gap > 0, "the first eases back with no gesture: {began:?}");
+}
+
+/// Queued behind another computer's move, a move is asked as if unqueued: as a replace, it ends that one.
+#[test]
+fn a_move_queued_behind_another_askers_move_replaces_it_as_before() {
+    let ms = Duration::from_millis;
+    let asks = vec![
+        (ms(8_000), &QUEUE_FIRST, "control:c_1", false),
+        (ms(8_300), &QUEUE_SECOND, "control:c_2", true),
+    ];
+    let (_, fates, _) = queue_run(true, asks, 14);
+    assert!(
+        fates.contains(&("control", crate::moves::REPLACED)),
+        "{fates:?}"
+    );
+}
+
+/// A move waiting for one that is ended early (here a replace from the same computer, unqueued) is dropped, said why, and
+/// never plays.
+#[test]
+fn a_queued_move_is_dropped_when_the_one_before_it_does_not_play_out() {
+    let ms = Duration::from_millis;
+    let asks = vec![
+        (ms(8_000), &QUEUE_FIRST, "control:c_1", false),
+        (ms(8_300), &QUEUE_SECOND, "control:c_1", true),
+        (ms(8_500), &QUEUE_THIRD, "control:c_1", false),
+    ];
+    let (report, fates, _) = queue_run(true, asks, 14);
+    assert!(
+        fates.contains(&("control", crate::moves::QUEUED_FIRST_ENDED)),
+        "{fates:?}"
+    );
+    assert!(
+        fates.contains(&("control", crate::moves::REPLACED)),
+        "{fates:?}"
+    );
+    // The first and the third played; the queued one never did.
+    assert_eq!(report.gestures, 2, "{fates:?}");
+}
+
+/// One move waits at a time: a second queued one takes the first's place, which is said dropped, and plays after the move
+/// playing.
+#[test]
+fn a_second_queued_move_takes_the_place_of_the_first() {
+    let ms = Duration::from_millis;
+    let asks = vec![
+        (ms(8_000), &QUEUE_FIRST, "control:c_1", false),
+        (ms(8_300), &QUEUE_SECOND, "control:c_1", true),
+        (ms(8_500), &QUEUE_THIRD, "control:c_1", true),
+    ];
+    let (report, fates, seen) = queue_run(true, asks, 14);
+    assert!(
+        fates.contains(&("control", "dropped: another was asked after it")),
+        "{fates:?}"
+    );
+    assert_eq!(report.gestures, 2, "{fates:?}");
+    let began = began_at(&seen);
+    assert!(
+        began.len() == 2 && began[1] - began[0] <= ms(1_000) + TICK,
+        "{began:?}"
+    );
+}
+
+/// The owner pauses the lamp as the first move plays (the Reviewer-lead's must-fix on #8904): the move waiting for it is
+/// dropped, said "dropped: paused", and never plays on the paused lamp; only the first was played.
+#[test]
+fn a_keeper_pause_drops_a_queued_move() {
+    let ms = Duration::from_millis;
+    let asks = vec![
+        (ms(8_000), &QUEUE_FIRST, "control:c_1", false),
+        (ms(8_300), &QUEUE_SECOND, "control:c_1", true),
+    ];
+    let (report, fates, seen) = queue_run_in(true, |_| Mood::Reading, Some(ms(8_600)), asks, 14);
+    assert!(fates.contains(&("control", "dropped: paused")), "{fates:?}");
+    assert_eq!(report.gestures, 1, "{fates:?}");
+    assert_eq!(began_at(&seen).len(), 1);
+}
+
+/// A queue ask made while the first move still waits to begin (the lamp folded, rising for it) stands behind it and never
+/// drops it (the Reviewer-lead's must-fix on #8904): both play, the second on the step the first ends.
+#[test]
+fn a_move_queued_behind_its_askers_move_still_waiting_plays_after_it() {
+    let ms = Duration::from_millis;
+    // Asked at once on the folded lamp: the first waits for it to stand, the second is queued behind that wait.
+    let asks = vec![
+        (ms(500), &QUEUE_FIRST, "control:c_1", false),
+        (ms(700), &QUEUE_SECOND, "control:c_1", true),
+    ];
+    let (report, fates, seen) = queue_run(true, asks, 16);
+    assert!(
+        !fates.iter().any(|(_, why)| why.starts_with("dropped")),
+        "{fates:?}"
+    );
+    assert_eq!(report.gestures, 2, "{fates:?}");
+    let began = began_at(&seen);
+    assert!(
+        began.len() == 2 && began[1] - began[0] <= ms(1_000) + TICK,
+        "{began:?}"
+    );
+}
+
+/// A conversation that begins as the first move plays ends it, and the move waiting for it is dropped, said why.
+#[test]
+fn a_conversation_beginning_drops_a_queued_move() {
+    let ms = Duration::from_millis;
+    let asks = vec![
+        (ms(8_000), &QUEUE_FIRST, "control:c_1", false),
+        (ms(8_300), &QUEUE_SECOND, "control:c_1", true),
+    ];
+    let listening = |at: Duration| {
+        if at >= Duration::from_millis(8_500) {
+            Mood::Listening
+        } else {
+            Mood::Reading
+        }
+    };
+    let (report, fates, _) = queue_run_in(true, listening, None, asks, 14);
+    assert!(
+        fates.contains(&("control", crate::moves::QUEUED_FIRST_ENDED)),
+        "{fates:?}"
+    );
+    assert_eq!(report.gestures, 1, "{fates:?}");
+}
+
+/// #7513, `LAMP_BODY_REACH_MAP=shadow`: with the lamp's map given, a standing lamp writes exactly the goals it writes without it (the
+/// shadow only says), and it reaches the full height where the shadow judges.
+#[test]
+fn the_reach_map_shadow_changes_no_goal() {
+    let map: &'static crate::reach_map::ReachMap = Box::leak(Box::new(
+        crate::reach_map::ReachMap::parse(include_str!(
+            "../../../../sdk/js/examples/twin/reach-map-4ace.json"
+        ))
+        .unwrap(),
+    ));
+    let run_with = |reach_map: Option<&'static crate::reach_map::ReachMap>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(25));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let seen_at = clock.time.clone();
+        let mut seen: Vec<(Duration, f32, [u16; 3])> = Vec::new();
+        run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                reach_map,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 100)),
+            Asked::default,
+            |glimpse| seen.push((seen_at.get(), glimpse.stand, glimpse.goals)),
+        );
+        seen
+    };
+    let without = run_with(None);
+    let with = run_with(Some(map));
+    assert!(
+        with.iter().any(|step| step.1 >= 1.0),
+        "the lamp never stood at full height"
+    );
+    assert_eq!(with, without, "the shadow changed a goal");
+}
+
+#[test]
+fn the_product_unit_turns_the_reach_map_on() {
+    let unit = include_str!("../../../../deploy/product/lamp-body.service");
+    assert_eq!(
+        unit.lines()
+            .filter(|line| line.contains("LAMP_BODY_REACH_MAP"))
+            .collect::<Vec<_>>(),
+        ["Environment=LAMP_BODY_REACH_MAP=on"],
+        "the product unit sets the reach map on, in one line with no comment naming it"
+    );
+    let census = include_str!("../../../../docs/switches.md");
+    let row = census
+        .lines()
+        .find(|line| line.starts_with("| `lamp-body` LAMP_BODY_REACH_MAP"))
+        .expect("docs/switches.md lists LAMP_BODY_REACH_MAP");
+    assert!(
+        row.contains("`shadow` or `on`; off unless set, on in the product"),
+        "the census says it is on in the product: {row}"
+    );
+    assert!(!row.contains("off in the product"), "{row}");
+}
+
+/// A map of one run for every shoulder and elbow: the head's pitch may be `run` (counts), 48 in from each end under the shadow's margin.
+fn flat_map(run: (f64, f64)) -> &'static crate::reach_map::ReachMap {
+    let axis = |from: f64, step: f64, count: usize| -> Vec<f64> {
+        (0..count).map(|k| from + step * k as f64).collect()
+    };
+    let (shoulder, elbow, pitch) = (
+        axis(2_400.0, 100.0, 7),
+        axis(2_400.0, 100.0, 7),
+        axis(1_500.0, 50.0, 31),
+    );
+    let row: Vec<Vec<Vec<(f64, f64)>>> = (0..shoulder.len())
+        .map(|_| (0..elbow.len()).map(|_| vec![run]).collect())
+        .collect();
+    let text = serde_json::json!({
+        "axes": {"shoulder": shoulder, "elbow": elbow, "pitch": pitch},
+        "safe_pitch_runs": row,
+    })
+    .to_string();
+    Box::leak(Box::new(crate::reach_map::ReachMap::parse(&text).unwrap()))
+}
+
+/// #7513, `LAMP_BODY_REACH_MAP=on`: a held look down past the map's edge is held at the edge the map
+/// says, 48 counts in; the same run without the refusing mode, or with the map in shadow, goes past it.
+#[test]
+fn the_reach_map_on_holds_a_look_at_the_maps_edge_and_the_shadow_does_not() {
+    // `goals` of a standing lamp: its rest before the look (at 11 s) and the highest (most down) goal it ever writes at full height.
+    let run = |reach_map: Option<&'static crate::reach_map::ReachMap>, refuse: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(25));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut seen: Vec<(Duration, f32, u16)> = Vec::new();
+        run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                reach_map,
+                reach_refuse: refuse,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 100)),
+            move || {
+                let looking = time.get() >= Duration::from_secs(12);
+                let steps = ((time.get().as_millis() as f32 - 12_000.0) / 200.0).floor() + 1.0;
+                Asked {
+                    held: looking,
+                    // 40 counts down from home, a held look: past the map's edge below.
+                    aim: looking.then(|| [0.0, (steps * 11.4).min(40.0)]),
+                    aim_from_home: looking,
+                    ..Asked::default()
+                }
+            },
+            |glimpse| seen.push((seen_at.get(), glimpse.stand, glimpse.goals[0])),
+        );
+        let rest = seen
+            .iter()
+            .rfind(|s| s.0 < Duration::from_secs(11) && s.1 >= 1.0)
+            .map(|s| s.2)
+            .expect("the lamp stands before the look");
+        (
+            rest,
+            seen.iter()
+                .filter(|s| s.1 >= 1.0)
+                .map(|s| s.2)
+                .max()
+                .unwrap(),
+        )
+    };
+    let (rest, without) = run(None, false);
+    // The map's run ends 68 counts below the rest, so its edge less the 48 count margin is 20 below the rest: inside at rest.
+    let high = f64::from(rest) + 68.0;
+    let map = flat_map((1_500.0, high));
+    let edge = (high - 48.0) as u16;
+    let (_, shadow) = run(Some(map), false);
+    let (_, refused) = run(Some(map), true);
+    assert!(
+        without > edge + 20,
+        "the look never went past the edge without the map: {without} against {edge}"
+    );
+    assert_eq!(shadow, without, "the shadow changed a goal");
+    assert!(
+        refused <= edge + 1,
+        "the refusing mode let the head to {refused}, the edge is {edge}"
+    );
+    assert!(
+        refused + 12 >= edge,
+        "the refusing mode held the head far inside the edge: {refused} against {edge}"
+    );
+}
+
+/// #8928's must-fix 1: with `LAMP_BODY_REACH_MAP=on` and a map whose edge sits just past where the lamp stands, a safety move (the
+/// owner's pause folding a standing lamp, a stop from the head) and a hand held on the head play exactly as with no map: not one goal
+/// differs, whatever the map says of the poses on the way.
+#[test]
+fn the_reach_map_on_never_holds_a_pause_fold_a_stop_or_a_hand() {
+    // A map whose pitch run ends 30 counts below the stand's pitch: inside at rest, the 48 count margin puts the stand just outside.
+    let tight = flat_map((1_500.0, f64::from(HOME[0]) + 10.0));
+    let goals_of = |reach_map: Option<&'static crate::reach_map::ReachMap>, what: u8| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(34));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut seen: Vec<(Duration, [u16; 3], [u16; 2])> = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                reach_map,
+                reach_refuse: true,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Resting, 0)),
+            move || {
+                let now = time.get();
+                let late = now >= Duration::from_secs(14);
+                Asked {
+                    // 0: the owner's pause at 14 s (folds the standing lamp); 1: the lamp asked to stop standing at 14 s; 2: a hand
+                    // held on the head from 14 s (`--hold-from`).
+                    paused: what == 0 && late,
+                    stand_share: (what == 1 && late).then_some(0.0),
+                    held_by_test: what == 2 && late,
+                    ..Asked::default()
+                }
+            },
+            |glimpse| seen.push((seen_at.get(), glimpse.goals, glimpse.arm_goals)),
+        );
+        assert!(
+            seen.iter().any(|step| step.0 > Duration::from_secs(15)),
+            "{what}: the run ended early: {report:?}"
+        );
+        seen
+    };
+    for what in 0..3u8 {
+        let off = goals_of(None, what);
+        let on = goals_of(Some(tight), what);
+        assert_eq!(
+            on.iter().map(|s| (s.1, s.2)).collect::<Vec<_>>(),
+            off.iter().map(|s| (s.1, s.2)).collect::<Vec<_>>(),
+            "case {what}: the map held something it must not"
+        );
+    }
+}
+
+/// #8939's honest limit, a guard's sit-down with `LAMP_BODY_REACH_MAP=on`: a held look down past the map's edge is held at the
+/// edge; the strain guard (a long strain of the elbow) or the heat guard (the elbow at 70) then sits the lamp down. A sit-down is a
+/// safety move, so the map lets go of the head at once. It lets go eased: the head's pitch never steps farther in one step than
+/// the same run takes without the map. Before, the held goal went the whole way past the edge in one step (114 counts, at full
+/// height) as the sit-down began.
+#[test]
+fn a_guards_sit_down_during_a_reach_map_hold_lets_the_head_go_no_faster_than_without_the_map() {
+    // Each step's time, stand, pitch goal and retreats, for a held look from 12 s and the guard's case: 0 a long strain of the
+    // elbow from 13 s (sits down at about 23 s), 1 the elbow warming to 70 from 14 s.
+    let run = |reach_map: Option<&'static crate::reach_map::ReachMap>, case: u8| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 3;
+        if case == 0 {
+            lamp.strains = vec![(Duration::from_secs(13), Duration::from_secs(40), 2, 500)];
+        } else {
+            lamp.heats = warms(Duration::from_secs(14)).collect();
+        }
+        let time = clock.time.clone();
+        let seen_at = clock.time.clone();
+        let mut seen: Vec<(Duration, f32, u16, u16)> = Vec::new();
+        run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                reach_map,
+                reach_refuse: true,
+                strain_guard: Some(StrainGuard {
+                    load: 450,
+                    seconds: 10,
+                    cools: false,
+                    rest_cools: false,
+                }),
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Listening, 100)),
+            move || {
+                let looking = time.get() >= Duration::from_secs(12);
+                let steps = ((time.get().as_millis() as f32 - 12_000.0) / 200.0).floor() + 1.0;
+                Asked {
+                    held: looking,
+                    // 40 counts down from home, a held look: past the map's edge below.
+                    aim: looking.then(|| [0.0, (steps * 11.4).min(40.0)]),
+                    aim_from_home: looking,
+                    ..Asked::default()
+                }
+            },
+            |glimpse| {
+                seen.push((
+                    seen_at.get(),
+                    glimpse.stand,
+                    glimpse.goals[0],
+                    glimpse.retreats,
+                ))
+            },
+        );
+        seen
+    };
+    // The largest step of the pitch's goal from the look on, and the most down goal at full height before the sit-down.
+    let steps = |seen: &[(Duration, f32, u16, u16)]| {
+        let from = seen
+            .iter()
+            .position(|s| s.0 >= Duration::from_secs(12))
+            .expect("the look began");
+        let largest = seen[from..]
+            .windows(2)
+            .map(|pair| pair[1].2.abs_diff(pair[0].2))
+            .max()
+            .unwrap();
+        let held = seen
+            .iter()
+            .filter(|s| s.1 >= 1.0 && s.3 == 0)
+            .map(|s| s.2)
+            .max()
+            .unwrap();
+        (largest, held)
+    };
+    for case in 0..2u8 {
+        let without = run(None, case);
+        assert!(
+            without.iter().any(|s| s.3 > 0),
+            "case {case}: the guard never sat the lamp down"
+        );
+        let rest = without
+            .iter()
+            .rfind(|s| s.0 < Duration::from_secs(11) && s.1 >= 1.0)
+            .map(|s| s.2)
+            .expect("the lamp stands before the look");
+        // The map's run ends 68 counts below the rest, so its edge less the 48 count margin is 20 below the rest.
+        let high = f64::from(rest) + 68.0;
+        let map = flat_map((1_500.0, high));
+        let edge = (high - 48.0) as u16;
+        let with = run(Some(map), case);
+        let (largest_without, went_without) = steps(&without);
+        let (largest_with, held_with) = steps(&with);
+        assert!(
+            went_without > edge + 20 && held_with <= edge + 1,
+            "case {case}: the map did not hold the look at its edge ({held_with}, edge {edge}, without {went_without})"
+        );
+        assert!(
+            with.iter().any(|s| s.3 > 0),
+            "case {case}: the guard never sat the lamp down with the map"
+        );
+        assert!(
+            largest_with <= largest_without.max(u16::from(GESTURE_STEP[0] as u8)),
+            "case {case}: the head's pitch stepped {largest_with} counts in one step with the map, {largest_without} without"
+        );
+    }
+}
+
+/// The one place the reach map's hold lets go (`reach_release`): each of the pitch, shoulder and elbow goes from where it was last
+/// written by at most a clip's own step toward its goal, a joint a hand or a stall holds takes its goal as asked, and it says
+/// whether some joint is still short.
+#[test]
+fn the_reach_maps_hold_lets_go_a_clips_step_at_a_time_and_never_holds_a_joint_in_a_hand() {
+    // The pitch 114 counts down (a sit-down after a hold at the edge), the shoulder 30 up, the elbow 5 down.
+    let (mut pitch, mut arm) = (1_974u16, [2_680u16, 2_595]);
+    assert!(reach_release(
+        &mut pitch,
+        &mut arm,
+        1_860,
+        [2_650, 2_600],
+        [true; 3]
+    ));
+    assert_eq!((pitch, arm), (1_884, [2_671, 2_595]));
+    // Within a step of every goal: as asked, and nothing short.
+    let (mut pitch, mut arm) = (1_880u16, [2_660u16, 2_590]);
+    assert!(!reach_release(
+        &mut pitch,
+        &mut arm,
+        1_860,
+        [2_650, 2_600],
+        [true; 3]
+    ));
+    assert_eq!((pitch, arm), (1_880, [2_660, 2_590]));
+    // A pitch in a hand goes where it is asked at once; the arm still eases.
+    let (mut pitch, mut arm) = (1_974u16, [2_680u16, 2_600]);
+    assert!(reach_release(
+        &mut pitch,
+        &mut arm,
+        1_860,
+        [2_650, 2_600],
+        [false, true, true]
+    ));
+    assert_eq!((pitch, arm), (1_974, [2_671, 2_600]));
+    // Up as well as down.
+    let (mut pitch, mut arm) = (1_700u16, [2_600u16, 2_600]);
+    assert!(reach_release(
+        &mut pitch,
+        &mut arm,
+        1_860,
+        [2_650, 2_600],
+        [true; 3]
+    ));
+    assert_eq!((pitch, arm), (1_836, [2_629, 2_600]));
 }

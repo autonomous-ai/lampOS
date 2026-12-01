@@ -41,7 +41,7 @@ Slice=lampos-voice.slice
 MemoryMin=256M
 WorkingDirectory=/
 UMask=0077
-ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --faint-floor-db -28 --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 60 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
+ExecStart=/opt/lampOS/voice/current/lamp-voice serve /etc/lampOS/voice/provider.json /var/lib/lampOS/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --faint-floor-db -28 --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/lampOS/voice/mute/record.json --failure-notice-dir /opt/lampOS/voice/notices --failure-notice-language en-US
 # The lines recorded in the lamp's own voice, loaded once at start (lampOS/docs/failure-notices.md): the offline line,
 # back online, the voice service's line and the Wi-Fi helper's no-Wi-Fi line, placed by lamp-update install from
 # deploy/product/models.json (#1844). With no directory or no manifest every notice stays silent, and
@@ -169,6 +169,10 @@ Environment=LAMP_NAME_FACE_OR_WORDS=on
 # the voice's own LAMP_EYES_SPEAKING. Their rows in docs/switches.md.
 # LAMP_NAME_HEY_ONLY: the product owner, 26 Nov 2026; a call is "Hey Lamp" at a line's start. Its rules are its row in docs/switches.md.
 Environment=LAMP_NAME_HEY_ONLY=on
+# LAMP_SIMPLE_CALL: the product owner, 27 Nov 2026 ("we just start with a simple 'hey lamp' + 20s renewing", "keep it
+# strictly 'Hey Lamp'"): a call is "Hey Lamp" in a line's words, a line within 20 s of the lamp's last words is answered,
+# and no sensor or other rule holds or lets out a line. Its rules are its row in docs/switches.md.
+Environment=LAMP_SIMPLE_CALL=on
 # LAMP_ONE_REPLY_WINDOW: the product owner, 26 Nov 2026; the lamp's own news gets the conversation's 20 s. Its rules are its
 # row in docs/switches.md.
 Environment=LAMP_ONE_REPLY_WINDOW=on
@@ -349,10 +353,15 @@ Environment=LAMP_START_OFFLINE=on
 Environment=LAMP_OFFLINE_VOICE=on
 # LAMP_OUTAGE_LINE_AGAIN: with LAMP_OFFLINE_VOICE, its why and rules are its row in docs/switches.md (#8235).
 Environment=LAMP_OUTAGE_LINE_AGAIN=on
+# LAMP_OFFLINE_RINGS: with no link, a due timer or reminder rings on time from its clip; read by the voice and
+# its Schedule consumer, a child with this unit's environment. Its why and rules are its row in docs/switches.md (#8632, #8708).
+Environment=LAMP_OFFLINE_RINGS=on
 Environment=LAMP_RING_ASLEEP=on
 # LAMP_LIGHT_KEEP: the person's light kept in /var/lib/lampOS/light across a restart, so sleep keeps following the
 # app's "Keep a light on while resting" switch after one (#8634, #1464); its row in docs/switches.md.
 Environment=LAMP_LIGHT_KEEP=on
+# LAMP_RING_UPDATE: its why and rules are its row in docs/switches.md (#7516); on with Auto update (#8769), nothing on the ring in the quiet hours.
+Environment=LAMP_RING_UPDATE=on
 # LAMP_HEAD_TOUCH: its why and rules are its row in docs/switches.md (#711, #1798).
 Environment=LAMP_HEAD_TOUCH=on
 # A hand's 3 s hold says "Going to sleep. Tap my head to wake me." in the owner's language before the mute (#3748,
@@ -364,11 +373,12 @@ Environment=LAMP_SLEEP_LINE=on
 Environment=LAMP_SLEEP_ASKED=on
 # LAMP_SEEN_ACTIVITY: its why and rules are its row in docs/switches.md (#6543, #6912).
 Environment=LAMP_SEEN_ACTIVITY=on
-# LAMP_SEEN_POSTURE: its why and rules are its row in docs/switches.md (#6543, #6912).
-Environment=LAMP_SEEN_POSTURE=on
 # LAMP_DESK_TIME: its why and rules are its row in docs/switches.md (#7694). The same line in lamp-skills. On after
 # row-7694s on lamp-52e6, the first builder's DEFAULT-ON given on #7694.
 Environment=LAMP_DESK_TIME=on
+# LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
+# lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
+Environment=LAMP_NOTICING_BY_DEFAULT=on
 Environment=LAMP_RESTORED_MUTE=on
 # The privacy slide is the lamp's sleep and wake (migrate-P4, #5182): closing it lays the lamp down, and open for 1 s
 # it wakes as at a tap, with no touch; a POWER mute stays. The lead's yes on 6 Nov, after lamp-e82d's row at 10441.
@@ -416,6 +426,12 @@ Environment=LAMP_TASKS_WHO=on
 # Work goes only to the agent named: one named who isn't set up is said so, never given to another (#1722; the
 # 27 Oct demo, where "have Hermes do it" went to Claude Code unsaid, #3504). Checked on lamp-75c9 on 22 Oct.
 Environment=LAMP_TASKS_NAMED_ONLY=on
+# LAMP_TASKS_AFTER_NEWS: new work asked right after the lamp's news is handed over in code, not left to the model (#8701).
+# Its why and rules are its row in docs/switches.md.
+Environment=LAMP_TASKS_AFTER_NEWS=on
+# LAMP_TASKS_BEHIND: work behind earlier work is said so at its hand-over, and a repeat joins it (#8966).
+# Its why and rules are its row in docs/switches.md.
+Environment=LAMP_TASKS_BEHIND=on
 # LAMP_TASKS_CORRECT: its why and rules are its row in docs/switches.md (#2838, #6857).
 Environment=LAMP_TASKS_CORRECT=on
 # LAMP_TASKS_SIGN_IN: its why and rules are its row in docs/switches.md (#5198, #1676).
@@ -548,6 +564,11 @@ Environment=LAMP_MADE_CODE_ON_AT_ONCE=on
 Environment=LAMP_MAKE_CORE_OFFER=on
 Environment=LAMP_SKILL_KEYTERM=on
 Environment=LAMP_SKILL_RECURRING_TOLD=on
+# #8475, docs/switches.md: the voice's call of a skill tells lamp-skills whether the owner named it (tools::SPOKEN_ASK,
+# from the heard words' own call or its record of the owner's spoken asks), so a half match runs no skill's task.
+# Passed to both routes. The same line in lamp-control, lamp-skills and lamp-services.
+# #8475's switch-on, after its part 2 (#8535, the stop that ends a run) landed; DEFAULT-ON asked of a second reader.
+Environment=LAMP_TASK_NO_YES=on
 # A due reminder is timed by the Reminders skill (lampOS/skills/reminders): the voice keeps its words and
 # its acknowledgement, and says it itself when no ask has come within 10 s, so none is lost (#939).
 Environment=LAMP_SCHEDULE_SPEAK=skill
@@ -721,6 +742,13 @@ Environment=LAMP_MEMORY_PROFILE=on
 Environment=LAMP_MEMORY_NIGHTLY=on
 Environment=LAMP_MEMORY_NIGHTLY_PATTERNS=on
 Environment=LAMP_MEMORY_NIGHTLY_FEELINGS=on
+# The tiered store's night (LAMP_MEMORY_TIERS, docs/second-voice.md "The memory's night"): 03:00 to 06:00, after 20 min
+# quiet with the privacy slide open, the voice takes lamp-memory's queued sleep jobs and asks the relay's DeepSeek, at
+# most 16 calls, 1 MiB and 200,000 tokens a night for this pass alone (the nightly pass above keeps its own); speech, a
+# line or the slide stops a call at once, and a held reply is dropped then (C143). Nothing is said or shown. The
+# owner's call of 27 Nov; a row on lamp-06c1 follows. `shadow`, as lamp-memory.service sets it: needs the memory socket
+# and the second route's relay, both above.
+Environment=LAMP_MEMORY_TIERS=shadow
 # Weekly chapters (B2, C109, docs/memory-days.md): the first night after a week ends, one short chapter of each known
 # person's week from the items the nightly pass kept, grounded in them; told only to that person's own recall of a
 # day or span, never in the session note. The owner's yes on 16 Nov; a row on lamp-06c1 comes before it trains. Needs
@@ -743,9 +771,14 @@ Environment=LAMP_SERVICE_RECORDS_REMINDERS=on
 # the person its held write is read back to, through the linked outbox, and two linked lines in the told note. Their
 # whys and rules are their rows in docs/switches.md. On in the product by the product owner's rule of 18 Nov, everything
 # on by default (#6811), beside #7960's ROW on lamp-06c1. The agent's rows need lamp-services' --run-calls
-# (lamp-services.service). The source and sdk rows stay off until their own ROWs (#7960).
+# (lamp-services.service). The source rows stay off until their own ROW (#7960).
 Environment=LAMP_SERVICE_RECORDS_AGENT=on
 Environment=LAMP_SERVICE_RECORDS_LINKED_TOLD=on
+# LAMP_SERVICE_RECORDS_SDK: its why and rules are its row in docs/switches.md. A computer paired from the owner's app
+# gets one row a day in the owner's memory, its notes changes counted, never a key or a value (C157, #7574); read by the
+# second route's worker alone, every 5 min, beside LAMP_SERVICE_RECORDS above. The owner's call of 27 Nov; a row on
+# lamp-06c1 follows. Counts only computers lamp-control's paired-by.json marks `app`, which the pairing side writes.
+Environment=LAMP_SERVICE_RECORDS_SDK=on
 # LAMP_SERVICE_RECORDS_TASKS: its why and rules are its row in docs/switches.md. Work handed to the paired computer
 # on the owner's heard yes is their linked record, its outcome followed for 12 h (#7512); on by the same rule.
 Environment=LAMP_SERVICE_RECORDS_TASKS=on

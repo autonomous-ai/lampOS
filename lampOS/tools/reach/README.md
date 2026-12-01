@@ -98,6 +98,41 @@ needs all five. Tables of up to four joints use the 2.8° grid; the shade
 against the base, the one five-joint table, 5.6° (roll 11°). 19 minutes; 35% of
 the 11M five-joint poses are safe, 51% tip, 25% collide, 2% reach the table.
 
+### The five joints in a map file (version 2, PR 2 of #7513)
+
+`python3 query5.py --export OUT.json --v1 MAP.json [--step 64]` writes a version 2 file: the version 1 export given (`query.py --export`,
+the three-joint map and the lamp's frame) plus a `turn` block: on a 64-count grid of shoulder, elbow and pitch within the map's axes,
+`safe_yaw_runs[i][j][k]` (the base's yaw runs, in counts, with the roll at the stand's home) and `safe_roll_runs[i][j][k]` (the head's
+roll runs, the yaw at home), each judged from `map5.npz` at every grid neighbour (`careful`), with `home` and a `note`. The yaw and the
+roll are judged apart: their coupling is NOT in the file (a coupling grid is PR 2b, if `report5.json`'s `vs_3d` shows it matters). A
+version 1 file still parses everywhere; a version 2 file whose runs do not fit its axes is refused whole. Readers: the page guard
+(`reach-guard.js` `turnLimits`, `turnOutside`, `restrict` for `yaw` and `roll`: the page's sliders only), `test_reach.py`'s port and the
+body's `reach_map::ReachMap::{turn_limits, turn_outside}` (read, not yet held: the body's own hold on yaw and roll goals is PR 2b, its
+own red test and lamp row). `pose-table.json`'s `turn_cases` (written by `turn_table.py` from `reach-map-4ace-v2.json`) are the
+answers all three must give. The page's own map stays version 1 (`reach-map-4ace.json`, 28 KB); `reach-map-4ace-v2.json` (337 KB, the
+same three-joint runs plus the turn block) is the version 2 one, from the five-joint study run on 29 Nov (8.6 h on four cores).
+Each exported value is conservative over the finer study samples it stands for (the Reviewer's P2 on #8997): a reader takes the
+nearest 64-count cell, so a value is safe only if the pose is safe at -32, 0 and +32 counts on shoulder, elbow, pitch and the turned
+joint together; an unsafe 32-count sample between two exported cells is never lost (`test_reach`'s fine-grid regression). The
+coverage follows the cell spacing (`--step 128` checks -64..+64 every 32), and a `--step` that is not an even number of study steps
+is refused (`query5.offsets_for`). The coarse axes reach the source axes' ends: the last value is a cell even when the steps do
+not land on it (`export_v2`), so no pose the file stands for goes unchecked; `test_reach` sweeps every allowed step (64 to 512)
+against a fine oracle with unsafe samples at both ends and between cells. The
+version 1 export (`query.py --export`, the three-joint runs) has the same root: a reader's nearest-cell lookup between its grid
+points is not conservative either, which is where 75c9's hairline gaps come from; PR 3 makes it conservative the same way.
+
+What the turn block says, read plainly: at the poses the three-joint map calls safe, the base's yaw and the head's roll are safe over
+nearly their whole spans (the stand: yaw 911..3215, roll 685..3181, the old runtime's calibrated spans less a conservative step at each end), as the march
+found (the CAD has nothing for them to hit; the cable, their likely real limit, is not modelled). So the version 2 map narrows yaw and
+roll only where the arm and head pose makes a turn tip or touch; it does not yet replace the servo spans as their limit. A per-lamp
+file lays the lamp's offset on the three mapped joints only (`frame.offset`); its yaw and roll stay lamp-4ace's counts until that
+lamp's own spans are read (registers 9 and 11, PR 3).
+
+A caution from the 1k edge runs on 29 Nov (sim-2's virtual lamp and lamp-75c9): the grid's answers are not monotonic at the margin.
+A pose safe even at 56 counts can be unsafe at 48 three counts away (a nearest-cell flip under the margin shift), and hairline unsafe
+slivers about one count wide cross some straight ways. A planner should check a pose and every point of its way robustly (each
+joint +/-8 counts), as the 1k kit does; a min-width rule or a morphological close of the map is worth doing in PR 3.
+
 ## A joint's range without a grid (`march.py`)
 
 From a safe pose, the nearest gap between two parts proves how far a joint may

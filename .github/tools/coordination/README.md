@@ -28,7 +28,7 @@ Each script keeps its dated comments. They are the history of each rule.
 | `tests/test_failed_trains.py` | Tests for #7181: a train whose only red is a cancelled job is cut again once and the second stops the bot, and a set that fails to compile or lint twice the same way goes alone, one PR a train, with the PR that fails alone left out and named on the Queue; and, from the first read of #7186, a PR that fails alone while lamp-voice's own head is red is not left out and the bot stops. The bot's own loop runs for real (not `DRY=1`) on the temporary repository, with a stand-in `gh` that opens, merges, closes and comments on PRs there only. Run with the others. |
 | `tests/test_lane_pids.py` | Tests for #7188: with two lanes, a lane is busy until its train is done with while the other lane still gets its train, the wait between rounds lasts while a train runs and ends when one ends, a stop ends each waiting lane with its `merge-when-green.sh` and lets a lane past its wait finish, a train PR left open is said at the next start, and no process but the bot's own job reads as a lane or is signalled by a stop. The bot's own loop runs for real, as in `tests/test_failed_trains.py`, with a stand-in `sleep` for the bot's own waits. Run with the others. |
 | `tests/test_behind_unrelated.py`, `tests/test_lanes.py` | Tests for `behind-unrelated.sh`, `merge-when-green.sh`, the lanes and the bot's dry round, on a temporary repository with a stand-in `gh`. Run all: `python3 -I -m pytest -q .github/tools/coordination/tests` from the repo root. |
-| `asks-for-me.sh [HH:MM]` | Prints, in full, every comment on the Queue (#3997, #4710, #5385, #6059, #6809, #6811, #7814) and the lead's channel (#1711) that names the first builder. With no time it starts 5 min before its own last run. |
+| `asks-for-me.sh [HH:MM]` | Prints, in full, every comment on the Queue (#3997, #4710, #5385, #6059, #6809, #6811, #7814, #9075) and the lead's channel (#1711) that names the first builder. With no time it starts 5 min before its own last run. |
 | `build-rows-pr.sh` | Regenerates `lampOS/docs/build-rows.md` from the review page. If it changed, it pushes a branch `first/build-rows-MMDD-HHMM` and opens a docs-only PR. |
 | `gen-build-rows.py BUILD_PY OUT_MD LABELS_JSON PRIVATE_NAMES` | The generator `build-rows-pr.sh` calls. |
 
@@ -51,6 +51,7 @@ Get a copy from the first builder and point `ROWS_SOURCE` at it.
 | `ROWS_SOURCE` | `$LAMP_COORD_STATE/review-page/build.py` | the review page |
 | `PRIVATE_NAMES` | `$LAMP_COORD_STATE/private-names.txt` | names the rows file must never hold |
 | `HOLDS_LIFTED` | `$LAMP_COORD_STATE/holds-lifted.tsv` | HOLDs lifted in words |
+| `HOLDS_HANDED` | `$LAMP_COORD_STATE/holds-handed.tsv` | HOLDs handed to a stand-in reader |
 | `PYTHON` | `python3` | running `markers.py`, `reads2.py`, `rows.py`, `qholds.py`, `gen-build-rows.py` |
 | `LAMP_COORD_WRITERS` | none | the writers file for `markers.py`, `reads2.py`, `rows.py` and `qholds.py` run by hand (the bot passes `--writers`) |
 
@@ -76,6 +77,8 @@ State never lives in the repo. It lives in `$LAMP_COORD_STATE`:
   Delete a PR's line to let it ride again on the same head.
 - `holds-lifted.tsv`: HOLDs lifted in words. See `holds-lifted.tsv.example` for the format.
   Its keys hold account logins, so it stays out of the repo. Copy the first builder's file.
+- `holds-handed.tsv`: HOLDs handed to a stand-in reader. See `holds-handed.tsv.example` for the format.
+  Its keys hold account logins, so it stays out of the repo, as `holds-lifted.tsv` does.
 - `private-names.txt`: one regex a line. See `private-names.txt.example`. `build-rows-pr.sh` stops without it.
   `gen-build-rows.py` also leaves out of the Owners column any builder label a rule matches.
   A `builder:*` label can read like a person's name: add a rule for it.
@@ -237,7 +240,7 @@ in time order with the comments (its submit time), so a later HOLD beats an earl
 A review's state (APPROVED, CHANGES_REQUESTED, ...) is never a read. A review with an empty body, not yet submitted, or dismissed counts for nothing.
 
 **Fetches fail closed.** If a PR's head, comments, reviews or body can't be fetched, that PR is not eligible.
-If any Queue issue (#4710, #5385, #6059, #6809, #6811 or #7814) can't be fetched, no PR is eligible that round.
+If any Queue issue (#4710, #5385, #6059, #6809, #6811, #7814 or #9075) can't be fetched, no PR is eligible that round.
 `still-eligible.sh` rechecks the markers, the Queue HOLDs, TWO READS and the lamp row just before a train merges.
 
 **Two readers for every PR (13 Nov, the lead).** The train bot and `still-eligible.sh` call `reads2.py --always`, so every PR needs READ-OKs from two different signed readers on its head, asked or not. A reader who restates is still one reader, and two names on one shared login are two readers. A ONE READ line no longer lowers it.
@@ -284,6 +287,29 @@ None of them counts on a quoted line or inside a fenced code block. Without one,
   A row's key is `<login>/<signed name, lowercase>`, `<login>/unsigned#<N>` (N counts the PR's comments from 0; reviews never count),
   or `<login>/unsigned-review#<submitted_at>` for an unsigned HOLD posted as a review.
   Post the reader's closing comment on the PR when you add the row.
+- A silent reader's HOLD can be handed to a stand-in reader with a row in `holds-handed.tsv` (below).
+
+**A HOLD handed to a stand-in (1 Dec, the lead).** When a reader has been silent on a PR for 12 hours since its HOLD,
+the first builder or the Reviewer-lead hands that HOLD to a stand-in reader, in a comment on the PR, and adds a row to
+`holds-handed.tsv` (`$HOLDS_HANDED`, else in `$LAMP_COORD_STATE`; see `holds-handed.tsv.example`). The stand-in reads
+the HOLD's findings at the current head.
+
+- A row is `PR  held-key  stand-in-key  link-to-the-hand-over-comment  [note]`, tab-separated; `#` lines are ignored.
+  The held key is the HOLD's, as above and as the bot's `standing:` line prints it. The stand-in key is a signed key,
+  `<login>/<signed name, lowercase>`. The link ends `#issuecomment-<id>`.
+- The stand-in's signed READ-OK naming a commit, posted after both the HOLD and the hand-over comment (in the PR's
+  comment order, reviews included), lifts the handed HOLD. Its READ-OK before the hand-over, an unsigned one, or anyone
+  else's lifts nothing. The reader's own later READ-OK still lifts it, as above.
+- The stand-in's own HOLD stands on its own key, as any HOLD does. A HOLD the reader posts after the hand-over is not
+  handed: it stands as usual.
+- The hand-over comment is found by its id among the PR's comments (`lib.sh` fetches each comment's id): a writer's
+  comment, posted after the HOLD. If it isn't there, the HOLD stands. Name the HOLD in it as another's ("Second's HOLD
+  at `<sha>`"), so the comment is no HOLD itself.
+- The file is read only for a PR on which a HOLD stands, and a row for another PR is ignored. A malformed row (fewer
+  than four fields, a held key that isn't `<login>/…`, a stand-in key that isn't signed, a link that doesn't end
+  `#issuecomment-<id>`) lifts nothing and is said on stderr (`markers: … holds-handed.tsv line N: …; the row lifts
+  nothing`). A row whose first field is no PR number (fields split by spaces, not tabs) is said for every such PR.
+- The 12 hours are for whoever adds the row to check: `markers.py` doesn't count them.
 
 **Queue HOLDs.** A Queue comment of the last 3 days, on #4710, #5385, #6059, #6809 or #6811 (lib.sh's `COORD_QUEUE_ISSUES`, the one place the Queue's issue numbers live; #4710 hit GitHub's 2,500-comment limit on 5 Nov and #5385 on 10 Nov), whose first line is `HOLD <sha>` holds the PR whose head starts with that sha.
 **When the Queue fills** (2,500 comments): open the next Queue issue and append its number to `COORD_QUEUE_ISSUES` in `lib.sh`, last.

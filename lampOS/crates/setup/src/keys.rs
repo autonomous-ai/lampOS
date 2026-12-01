@@ -41,31 +41,52 @@ pub const KEY_MOST: usize = 512;
 /// How long one check may take, its connection included.
 pub const CHECK_WITHIN: Duration = Duration::from_secs(5);
 /// DeepSeek's own API, when the person names no endpoint.
-pub const DEEPSEEK_BASE_URL: &str = "https://api.deepseek.com";
+pub const DEEPSEEK_BASE_URL: &str = lamp_msgs::own_model::DEEPSEEK_API;
 /// Deepgram's call that answers 200 for a key it takes, and nothing more.
 pub const DEEPGRAM_CHECK_URL: &str = "https://api.deepgram.com/v1/auth/token";
 /// ElevenLabs' API: the check asks `<it>/voices/<voice_id>` (#8367).
 pub const ELEVENLABS_API: &str = "https://api.elevenlabs.io/v1";
 /// OpenRouter's API (#8420): fixed, so its key goes nowhere else. The check
 /// asks `<it>/key` and then `<it>/models/<model>/endpoints`.
-pub const OPENROUTER_API: &str = "https://openrouter.ai/api/v1";
+pub const OPENROUTER_API: &str = lamp_msgs::own_model::OPENROUTER_API;
 /// Gemini's OpenAI-compatible API (#8420): fixed, so its key goes nowhere
 /// else. The check asks `<it>/models/<model>`.
-pub const GEMINI_API: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
+pub const GEMINI_API: &str = lamp_msgs::own_model::GEMINI_OPENAI_API;
 /// Anthropic's API (#8420): fixed, so its key goes nowhere else. The check
 /// asks `<it>/models/<model>` with [`ANTHROPIC_VERSION`]; the voice chats at
 /// its OpenAI-compatible `<it>/chat/completions`.
-pub const ANTHROPIC_API: &str = "https://api.anthropic.com/v1";
+pub const ANTHROPIC_API: &str = lamp_msgs::own_model::ANTHROPIC_API;
 /// The `anthropic-version` its model read is asked with.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 /// The most an OpenAI-compatible endpoint's model list is read (#8362).
 pub const MODELS_MOST: usize = 1 << 20;
+/// How long the agent's tool check may take (#8735), after the key's own
+/// check: with [`CHECK_WITHIN`] still under `lamp-cloud`'s 15 s wait.
+pub const TOOLS_WITHIN: Duration = Duration::from_secs(6);
+/// The tool check's `max_tokens`: a call to a tool with no arguments, and
+/// Gemini's minimal thinking before it.
+pub const TOOLS_MAX_TOKENS: u32 = 256;
+/// The model DeepSeek's own key is asked for, as the voice asks it
+/// (`lamp_voice::second_config::DEEPSEEK_MODEL`).
+pub const DEEPSEEK_MODEL: &str = "deepseek-flash";
 /// The longest voice ID taken: ElevenLabs' are 20 letters and digits.
 pub const VOICE_ID_MOST: usize = 64;
 /// The person's ElevenLabs voice ID, kept beside its key.
 pub const ELEVENLABS_VOICE_FILE: &str = "elevenlabs.voice";
+/// The person's Gemini voice name (#8754), kept beside its key.
+pub const GEMINI_VOICE_FILE: &str = "gemini_voice.voice";
+/// Google's native Gemini API, where a person's own Gemini voice is checked
+/// (#8754): `POST <it>/models/<`[`GEMINI_SPEECH_MODEL`]`>:generateContent`.
+pub const GEMINI_VOICE_API: &str = lamp_msgs::own_voice::GEMINI_API;
+/// The speech model the check asks, the one the voice speaks in.
+pub const GEMINI_SPEECH_MODEL: &str = lamp_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The unit the helper restarts at a quiet moment, so the voice takes it.
 pub const VOICE_UNIT: &str = "lamp-voice.service";
+/// Phonon's unit (#8754): restarted with the voice, so it starts on the
+/// person's choice (its `ConditionPathExists=` on [`lamp_msgs::phonon::CHOSEN_FILE`])
+/// and stops when it is removed. A lamp without the unit says so in the
+/// journal and is left as it is.
+pub const PHONON_UNIT: &str = "lamp-phonon.service";
 
 /// The one unit whose processes may ask the helper (Third's privacy read on
 /// #2094): `lamp-cloud`, which carries the app's request. It runs as
@@ -213,10 +234,14 @@ pub enum Service {
     /// A person's own Anthropic model, by name (#8420): a key and a model,
     /// at [`ANTHROPIC_API`] alone.
     Anthropic,
+    /// The lamp's voice in Gemini's (#8754): a key and a voice name, at
+    /// [`GEMINI_VOICE_API`] alone. Apart from [`Service::Gemini`], the
+    /// model, so neither removes the other.
+    GeminiVoice,
 }
 
 impl Service {
-    pub const ALL: [Service; 7] = [
+    pub const ALL: [Service; 8] = [
         Service::DeepSeek,
         Service::Deepgram,
         Service::ElevenLabs,
@@ -224,10 +249,13 @@ impl Service {
         Service::OpenRouter,
         Service::Gemini,
         Service::Anthropic,
+        Service::GeminiVoice,
     ];
 
     /// The services that are the lamp's model: one own key among them is
-    /// kept at a time, so the model in use is never a guess (#8362).
+    /// kept at a time, so the model in use is never a guess (#8362). In
+    /// `lamp_msgs::own_model::PRECEDENCE`'s order, which the voice and
+    /// lamp-cloud's forwarder take (a test holds them the same, #8735).
     pub const MODELS: [Service; 5] = [
         Service::OpenAiCompatible,
         Service::OpenRouter,
@@ -235,6 +263,15 @@ impl Service {
         Service::Anthropic,
         Service::DeepSeek,
     ];
+
+    /// The services that are the lamp's voice (#8754): one own voice among
+    /// them is kept at a time, as for [`Self::MODELS`].
+    pub const VOICES: [Service; 2] = [Service::ElevenLabs, Service::GeminiVoice];
+
+    /// Whether it is one of [`Self::VOICES`]: a key and a voice ID.
+    pub fn is_voice(self) -> bool {
+        Self::VOICES.contains(&self)
+    }
 
     /// The name the app and the reply use.
     pub fn id(self) -> &'static str {
@@ -246,6 +283,7 @@ impl Service {
             Self::OpenRouter => "openrouter",
             Self::Gemini => "gemini",
             Self::Anthropic => "anthropic",
+            Self::GeminiVoice => "gemini_voice",
         }
     }
 
@@ -259,6 +297,16 @@ impl Service {
             Self::OpenRouter => "OpenRouter",
             Self::Gemini => "Gemini",
             Self::Anthropic => "Anthropic",
+            Self::GeminiVoice => "Gemini",
+        }
+    }
+
+    /// The name the journal's line gives it: [`Self::name`], with Gemini's
+    /// voice told apart from Gemini's model.
+    pub fn said_name(self) -> &'static str {
+        match self {
+            Self::GeminiVoice => "Gemini voice",
+            service => service.name(),
         }
     }
 
@@ -276,6 +324,7 @@ impl Service {
             Self::OpenRouter => "openrouter.key",
             Self::Gemini => "gemini.key",
             Self::Anthropic => "anthropic.key",
+            Self::GeminiVoice => "gemini_voice.key",
         }
     }
 
@@ -288,7 +337,17 @@ impl Service {
             | Self::ElevenLabs
             | Self::OpenRouter
             | Self::Gemini
-            | Self::Anthropic => None,
+            | Self::Anthropic
+            | Self::GeminiVoice => None,
+        }
+    }
+
+    /// The voice's file beside the key, for a voice service.
+    pub fn voice_file(self) -> Option<&'static str> {
+        match self {
+            Self::ElevenLabs => Some(ELEVENLABS_VOICE_FILE),
+            Self::GeminiVoice => Some(GEMINI_VOICE_FILE),
+            _ => None,
         }
     }
 
@@ -299,7 +358,7 @@ impl Service {
             Self::OpenRouter => Some("openrouter.model"),
             Self::Gemini => Some("gemini.model"),
             Self::Anthropic => Some("anthropic.model"),
-            Self::DeepSeek | Self::Deepgram | Self::ElevenLabs => None,
+            Self::DeepSeek | Self::Deepgram | Self::ElevenLabs | Self::GeminiVoice => None,
         }
     }
 
@@ -324,22 +383,24 @@ impl Service {
             Self::OpenRouter => "openrouter.checked",
             Self::Gemini => "gemini.checked",
             Self::Anthropic => "anthropic.checked",
+            Self::GeminiVoice => "gemini_voice.checked",
         }
     }
 
     /// `keys.get`'s `offers` entry (#8362, #8367): `kind` sets the model
     /// services and the voice apart, `fields` the plain fields beside the
     /// key. No model list yet: the service's default. A named provider's
-    /// fixed `endpoint` (#8420), for the app to show as it is.
+    /// fixed `endpoint` (#8420), for the app to show as it is. Gemini's
+    /// voice also lists the `voices` it takes (#8754).
     pub fn offer(self) -> Value {
         let mut offer = json!({
             "service": self.id(),
             "name": self.name(),
-            "kind": if self == Self::ElevenLabs { "voice" } else { "model" },
+            "kind": if self.is_voice() { "voice" } else { "model" },
             "models": [],
             "base_url": self.url_file().is_some(),
             "fields": match self {
-                Self::ElevenLabs => json!(["voice_id"]),
+                Self::ElevenLabs | Self::GeminiVoice => json!(["voice_id"]),
                 Self::OpenAiCompatible | Self::OpenRouter | Self::Gemini | Self::Anthropic => {
                     json!(["model"])
                 }
@@ -348,6 +409,9 @@ impl Service {
         });
         if let Some(endpoint) = self.endpoint() {
             offer["endpoint"] = json!(endpoint);
+        }
+        if self == Self::GeminiVoice {
+            offer["voices"] = json!(lamp_msgs::own_voice::GEMINI_VOICES);
         }
         offer
     }
@@ -363,8 +427,8 @@ pub struct Given {
     pub key: String,
     /// DeepSeek's endpoint; Deepgram has none.
     pub base_url: Option<String>,
-    /// ElevenLabs' voice ID (#8367), 1 to 64 letters and digits; the
-    /// others have none.
+    /// ElevenLabs' voice ID (#8367) or Gemini's voice name (#8754), 1 to 64
+    /// letters and digits; the others have none.
     pub voice_id: Option<String>,
     /// The OpenAI-compatible or OpenRouter model (#8362, #8420); the others
     /// are given none.
@@ -388,10 +452,13 @@ impl fmt::Debug for Given {
 pub enum Asked {
     /// Check the key and keep it if it works.
     Set(Given),
-    /// ElevenLabs' voice alone, beside the key kept (#8367).
-    Voice(String),
+    /// A voice service's voice alone, beside the key kept (#8367, #8754).
+    Voice(Service, String),
     /// "Use the lamp's own again": the key removed.
     Remove(Service),
+    /// Phonon on the lamp (#8754, `docs/phonon.md`), no key: a voice
+    /// chosen, or `None` for the lamp's own voice again.
+    Phonon(Option<lamp_msgs::phonon::Voice>),
     /// Whose key each service uses.
     Which,
 }
@@ -503,6 +570,8 @@ pub fn given(service: Service, key: &str, base_url: Option<&str>) -> Result<Give
         (Service::Deepgram, Some(_)) => return Err("Deepgram takes no endpoint"),
         (Service::ElevenLabs, None) => None,
         (Service::ElevenLabs, Some(_)) => return Err("ElevenLabs takes no endpoint"),
+        (Service::GeminiVoice, None) => None,
+        (Service::GeminiVoice, Some(_)) => return Err("Gemini takes no endpoint"),
         (
             Service::OpenAiCompatible | Service::OpenRouter | Service::Gemini | Service::Anthropic,
             url,
@@ -520,7 +589,8 @@ pub fn given(service: Service, key: &str, base_url: Option<&str>) -> Result<Give
 }
 
 /// The one line `lamp-cloud` sends: `{"set": service, "key", "base_url"?,
-/// "voice_id"?}`, ElevenLabs' `{"set": "elevenlabs", "voice_id"}` alone,
+/// "voice_id"?}`, a voice service's `{"set": "elevenlabs" | "gemini_voice",
+/// "voice_id"}` alone,
 /// `{"remove": service}` or `{"which": true}`. Never echoes a key or a
 /// voice ID.
 pub fn parse(line: &str) -> Result<Asked, String> {
@@ -535,10 +605,30 @@ pub fn parse(line: &str) -> Result<Asked, String> {
             .and_then(Value::as_str)
             .and_then(Service::from_id)
             .ok_or_else(|| {
-                "the service is deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini or anthropic"
+                "the service is deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic or gemini_voice"
                     .to_owned()
             })
     };
+    // Phonon (#8754): no key, only a voice offered.
+    if object.get("set").and_then(Value::as_str) == Some(lamp_msgs::phonon::SERVICE) {
+        if object
+            .keys()
+            .any(|field| !["set", "voice_id"].contains(&field.as_str()))
+        {
+            return Err("Phonon is set with set and voice_id only: it takes no key".into());
+        }
+        return object
+            .get("voice_id")
+            .and_then(Value::as_str)
+            .and_then(lamp_msgs::phonon::voice)
+            .map(|voice| Asked::Phonon(Some(voice)))
+            .ok_or_else(|| "the voice is not one of Phonon's".into());
+    }
+    if object.len() == 1
+        && object.get("remove").and_then(Value::as_str) == Some(lamp_msgs::phonon::SERVICE)
+    {
+        return Ok(Asked::Phonon(None));
+    }
     if object.contains_key("set") {
         if object
             .keys()
@@ -552,15 +642,15 @@ pub fn parse(line: &str) -> Result<Asked, String> {
         }
         let voice_id = match (set, object.get("voice_id")) {
             (_, None | Some(Value::Null)) => None,
-            (Service::ElevenLabs, Some(Value::String(id))) => Some(fit_voice(id)?),
-            (Service::ElevenLabs, Some(_)) => {
+            (voice, Some(Value::String(id))) if voice.is_voice() => Some(fit_voice(id)?),
+            (voice, Some(_)) if voice.is_voice() => {
                 return Err("a voice ID is 1 to 64 letters and digits".into());
             }
             (_, Some(_)) => return Err("only ElevenLabs takes a voice ID".into()),
         };
-        if set == Service::ElevenLabs && !object.contains_key("key") {
+        if set.is_voice() && !object.contains_key("key") {
             return voice_id
-                .map(Asked::Voice)
+                .map(|id| Asked::Voice(set, id))
                 .ok_or_else(|| "the key must be text".into());
         }
         let key = object
@@ -605,7 +695,8 @@ pub enum Verdict {
     /// The service refused it (401 or 403): it is not kept.
     Refused,
     /// ElevenLabs took the key but has no such voice on its account (400
-    /// or 404, #8367): nothing is kept.
+    /// or 404, #8367), or Gemini answered a 400 not about the key, its
+    /// voice name not one it has (#8754): nothing is kept.
     VoiceRefused,
     /// No answer that says either: it is not kept, and nothing changes.
     Unreached,
@@ -617,6 +708,9 @@ pub enum Verdict {
     /// The OpenAI-compatible endpoint took the key but lists no model by the
     /// name given (#8362): not kept, and its list is never said back.
     NoModel,
+    /// A model service took the key, but its chat made no tool call (#8735):
+    /// kept for the voice, while the agent stays on the relay.
+    WorksNoTools,
 }
 
 impl Verdict {
@@ -625,11 +719,18 @@ impl Verdict {
     pub fn words(self, given: &Given) -> String {
         let service = given.service;
         match self {
-            Self::Works if service == Service::ElevenLabs => {
+            Self::Works if service.is_voice() => {
                 format!("that key and voice work: {}", goes_where(given))
             }
             Self::Works => format!("that key works: {}", goes_where(given)),
+            Self::WorksNoTools => format!(
+                "that key works for the lamp's voice: {}. It made no tool call, so the lamp's agent stays on the lamp's own model",
+                goes_where(given)
+            ),
             Self::Refused => "that key was refused".into(),
+            Self::VoiceRefused if service == Service::GeminiVoice => {
+                "that key works, but Gemini has no voice by that name; nothing changed".into()
+            }
             Self::VoiceRefused => {
                 "that key works, but that voice ID isn't on its ElevenLabs account; nothing changed"
                     .into()
@@ -650,10 +751,11 @@ impl Verdict {
     }
 
     /// The answer's code in the contract (#2094, El 11:1x): `works`,
-    /// `refused`, `unreached` or `not_kept`.
+    /// `refused`, `unreached` or `not_kept`; `works_no_tools` (#8735).
     pub fn code(self) -> &'static str {
         match self {
             Self::Works => "works",
+            Self::WorksNoTools => "works_no_tools",
             Self::Refused => "refused",
             Self::VoiceRefused => "voice_refused",
             Self::Unreached => "unreached",
@@ -697,6 +799,7 @@ pub fn goes_where(given: &Given) -> String {
             "your speech now goes to Deepgram under your account and its retention terms".into()
         }
         Service::ElevenLabs => "the lamp now speaks in your ElevenLabs voice, and what it says goes to ElevenLabs under your account and its terms".into(),
+        Service::GeminiVoice => "the lamp now speaks in your Gemini voice, and what it says goes to Google's Gemini API under your account and its terms".into(),
     }
 }
 
@@ -725,17 +828,24 @@ fn tls() -> Option<rustls::ClientConfig> {
 /// DeepSeek: `GET <endpoint>/models` with the key as the bearer; Deepgram:
 /// `GET` [`DEEPGRAM_CHECK_URL`] with `Token <key>`; ElevenLabs: `GET`
 /// [`ELEVENLABS_API`]`/voices/<voice_id>` with `xi-api-key`, which tries
-/// the key and the voice at once (#8367).
+/// the key and the voice at once (#8367); Gemini's voice: `POST`
+/// [`GEMINI_VOICE_API`]`/models/<model>:generateContent` with
+/// `x-goog-api-key`, one word said in that voice (#8754).
 pub struct HttpCheck {
     /// Deepgram's address, a test's local server in place of it.
     pub deepgram: String,
     /// ElevenLabs' API root, a test's local server in place of it.
     pub elevenlabs: String,
+    /// Gemini's native API root for the voice's check, a test's local
+    /// server in place of it.
+    pub gemini_voice: String,
     /// A test lamp's `LAMP_OWN_ELEVENLABS_URL`, read only under its gate
     /// (`lamp_msgs::own_voice`, #8394's P2): the check goes there, as the
     /// voice's speech will.
     pub switched: Option<String>,
     https_only: bool,
+    /// Whether a model key's check also asks for a tool call (#8735).
+    tools: bool,
 }
 
 impl Default for HttpCheck {
@@ -743,8 +853,10 @@ impl Default for HttpCheck {
         Self {
             deepgram: DEEPGRAM_CHECK_URL.to_owned(),
             elevenlabs: ELEVENLABS_API.to_owned(),
+            gemini_voice: GEMINI_VOICE_API.to_owned(),
             switched: lamp_msgs::own_voice::switched_from_environment(),
             https_only: true,
+            tools: true,
         }
     }
 }
@@ -755,20 +867,51 @@ impl HttpCheck {
     fn local(deepgram: String) -> Self {
         Self {
             elevenlabs: deepgram.clone(),
+            gemini_voice: deepgram.clone(),
             deepgram,
             switched: None,
             https_only: false,
+            tools: false,
         }
     }
 
-    async fn ask(&self, given: &Given) -> Option<Verdict> {
-        let client = reqwest::Client::builder()
+    fn client(&self) -> Option<reqwest::Client> {
+        reqwest::Client::builder()
             .tls_backend_preconfigured(tls()?)
             .https_only(self.https_only)
             .redirect(reqwest::redirect::Policy::none())
             .timeout(CHECK_WITHIN)
             .build()
+            .ok()
+    }
+
+    /// The agent's tool check (#8735): [`tools_asked`] once, with the key as
+    /// the bearer, as the voice chats. Whether a tool call came back.
+    async fn calls_tools(&self, given: &Given) -> Option<bool> {
+        let (url, body) = tools_asked(given);
+        let response = self
+            .client()?
+            .post(url)
+            .bearer_auth(&given.key)
+            .header("content-type", "application/json")
+            .body(body.to_string())
+            .send()
+            .await
             .ok()?;
+        if !response.status().is_success() {
+            return Some(false);
+        }
+        let reply: Value =
+            serde_json::from_slice(&read_within(response, MODELS_MOST).await?).ok()?;
+        Some(
+            reply["choices"][0]["message"]["tool_calls"]
+                .as_array()
+                .is_some_and(|calls| !calls.is_empty()),
+        )
+    }
+
+    async fn ask(&self, given: &Given) -> Option<Verdict> {
+        let client = self.client()?;
         let request = match given.service {
             // OpenRouter's model list is public: `/key` alone refuses a key.
             Service::OpenRouter => client
@@ -824,6 +967,16 @@ impl HttpCheck {
                 }
                 .header("xi-api-key", &given.key)
             }
+            // One word said in the person's voice, in the model the voice
+            // speaks in: the key and the voice name at once (#8754).
+            Service::GeminiVoice => client
+                .post(format!(
+                    "{}/models/{GEMINI_SPEECH_MODEL}:generateContent",
+                    self.gemini_voice
+                ))
+                .header("x-goog-api-key", &given.key)
+                .header("content-type", "application/json")
+                .body(gemini_voice_body(given.voice_id.as_deref().unwrap_or_default()).to_string()),
         };
         // The error is dropped whole: reqwest's names the URL.
         let response = tokio::time::timeout(CHECK_WITHIN, request.send())
@@ -831,6 +984,21 @@ impl HttpCheck {
             .ok()?
             .ok()?;
         let status = response.status().as_u16();
+        // Gemini's voice (#8754): a bad key is a 400 there too, told by its
+        // body; any other 400 is the voice name's. The audio of a 2xx is
+        // never read.
+        if given.service == Service::GeminiVoice {
+            if status != 400 {
+                return Some(Verdict::of_status(status));
+            }
+            let body = read_within(response, MODELS_MOST).await?;
+            let said: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            return Some(if gemini_key_invalid(&said) {
+                Verdict::Refused
+            } else {
+                Verdict::VoiceRefused
+            });
+        }
         let model = match (given.service, status, given.model.as_deref()) {
             (Service::ElevenLabs, 400 | 404, _) => return Some(Verdict::VoiceRefused),
             // The key taken, then the model (#8420): its endpoints, a public
@@ -863,14 +1031,7 @@ impl HttpCheck {
         };
         // The endpoint's own list decides the model (#8362): read within
         // the same bound and at most [`MODELS_MOST`], never said back.
-        let mut response = response;
-        let mut body = Vec::new();
-        while let Ok(Ok(Some(chunk))) = tokio::time::timeout(CHECK_WITHIN, response.chunk()).await {
-            body.extend_from_slice(&chunk);
-            if body.len() > MODELS_MOST {
-                return None;
-            }
-        }
+        let body = read_within(response, MODELS_MOST).await?;
         let listed: Value = serde_json::from_slice(&body).ok()?;
         if given.service == Service::Gemini {
             // The model's own id, `models/<id>` or `<id>`.
@@ -892,6 +1053,70 @@ impl HttpCheck {
             Verdict::NoModel
         })
     }
+}
+
+/// A response's body, each chunk within [`CHECK_WITHIN`], at most `most`
+/// bytes: `None` past it. Never said back.
+async fn read_within(mut response: reqwest::Response, most: usize) -> Option<Vec<u8>> {
+    let mut body = Vec::new();
+    while let Ok(Ok(Some(chunk))) = tokio::time::timeout(CHECK_WITHIN, response.chunk()).await {
+        body.extend_from_slice(&chunk);
+        if body.len() > most {
+            return None;
+        }
+    }
+    Some(body)
+}
+
+/// The one chat the agent's tool check asks (#8735): `<base>/chat/completions`
+/// at the endpoint and model the key was checked with, one tool with no
+/// arguments, `tool_choice: "required"` and [`TOOLS_MAX_TOKENS`]. DeepSeek
+/// thinking off, as it refuses a forced `tool_choice` while thinking, and
+/// Gemini at its minimal thinking, as the voice asks them.
+pub fn tools_asked(given: &Given) -> (String, Value) {
+    let service = given.service;
+    let base = given
+        .base_url
+        .as_deref()
+        .or(service.endpoint())
+        .unwrap_or(DEEPSEEK_BASE_URL)
+        .trim_end_matches('/');
+    let model = given.model.as_deref().unwrap_or(DEEPSEEK_MODEL);
+    let mut body = json!({
+        "model": model,
+        "messages": [{"role": "user", "content": "Call the ping tool."}],
+        "tools": [{"type": "function", "function": {
+            "name": "ping",
+            "description": "Says the lamp is here.",
+            "parameters": {"type": "object", "properties": {}},
+        }}],
+        "tool_choice": "required",
+        "max_tokens": TOOLS_MAX_TOKENS,
+        "stream": false,
+    });
+    let deepseek = service == Service::DeepSeek
+        || (service == Service::OpenAiCompatible
+            && (model.to_ascii_lowercase().starts_with("deepseek")
+                || host(base) == "api.deepseek.com"));
+    if deepseek {
+        body["thinking"] = json!({"type": "disabled"});
+    }
+    if service == Service::Gemini {
+        body["reasoning_effort"] = json!("minimal");
+    }
+    (format!("{base}/chat/completions"), body)
+}
+
+/// The check's one request body for Gemini's voice (#8754): "Hi." said in
+/// `voice`, as the voice asks for a sentence (`net::gemini_tts::body`).
+pub fn gemini_voice_body(voice: &str) -> Value {
+    json!({
+        "contents": [{"role": "user", "parts": [{"text": "Hi."}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+        },
+    })
 }
 
 /// Whether Gemini's error body refuses the key (#8420): it answers a bad key
@@ -922,11 +1147,24 @@ impl Check for HttpCheck {
             return Verdict::Unreached;
         };
         // The whole check within the bound, however many requests it asks.
-        runtime
+        let verdict = runtime
             .block_on(async { tokio::time::timeout(CHECK_WITHIN, self.ask(given)).await })
             .ok()
             .flatten()
-            .unwrap_or(Verdict::Unreached)
+            .unwrap_or(Verdict::Unreached);
+        if verdict != Verdict::Works || !self.tools || !Service::MODELS.contains(&given.service) {
+            return verdict;
+        }
+        // The agent's tool check (#8735), within its own bound: a chat with
+        // no tool call, an error or no answer in time keeps the key for the
+        // voice and leaves the agent on the relay.
+        let tools = runtime
+            .block_on(async { tokio::time::timeout(TOOLS_WITHIN, self.calls_tools(given)).await });
+        if tools == Ok(Some(true)) {
+            Verdict::Works
+        } else {
+            Verdict::WorksNoTools
+        }
     }
 }
 
@@ -953,21 +1191,32 @@ impl Store {
             remove(&self.0.join(service.key_file()))?;
             write_private(&self.0.join(file), format!("{url}\n").as_bytes())?;
         }
-        if let Some(id) = &given.voice_id {
-            write_private(
-                &self.0.join(ELEVENLABS_VOICE_FILE),
-                format!("{id}\n").as_bytes(),
-            )?;
+        if let (Some(id), Some(file)) = (&given.voice_id, service.voice_file()) {
+            write_private(&self.0.join(file), format!("{id}\n").as_bytes())?;
         }
         // An OpenAI-compatible model's name, before its key (#8362).
         if let (Some(model), Some(file)) = (&given.model, service.model_file()) {
             write_private(&self.0.join(file), format!("{model}\n").as_bytes())?;
         }
         write_private(&self.0.join(service.key_file()), given.key.as_bytes())?;
+        // One own voice at a time (#8754): the person's ElevenLabs or
+        // Gemini voice takes Phonon's place.
+        if service.is_voice() {
+            remove(&self.0.join(lamp_msgs::phonon::CHOSEN_FILE))?;
+        }
         // One own model at a time (#8362): keeping one model service's key
         // takes the other's away, so the model in use is never a guess.
         if Service::MODELS.contains(&service) {
             for other in Service::MODELS
+                .into_iter()
+                .filter(|other| *other != service)
+            {
+                self.remove(other)?;
+            }
+        }
+        // One own voice at a time (#8754), as for the models.
+        if service.is_voice() {
+            for other in Service::VOICES
                 .into_iter()
                 .filter(|other| *other != service)
             {
@@ -979,9 +1228,14 @@ impl Store {
 
     /// The last check's code for `service`, kept beside its key; best
     /// effort, as it holds nothing a voice reads (#8362). Only in a folder
-    /// already there: a refused first key leaves nothing on the lamp.
+    /// already there: a refused first key leaves nothing on the lamp. A
+    /// model key that works adds the agent's tool check on a second line
+    /// (#8735): `tools` or `no_tools`.
     pub fn checked(&self, service: Service, verdict: Verdict) {
+        let model = Service::MODELS.contains(&service);
         let code = match verdict {
+            Verdict::Works if model => "works\ntools",
+            Verdict::WorksNoTools => "works\nno_tools",
             Verdict::Works => "works",
             Verdict::Refused | Verdict::NoModel | Verdict::VoiceRefused => "refused",
             Verdict::Unreached => "unreached",
@@ -992,12 +1246,12 @@ impl Store {
         }
     }
 
-    /// ElevenLabs' kept key with `voice_id` in place of the kept voice, for
-    /// a voice changed alone; `None` with no key kept.
-    pub fn with_kept_key(&self, voice_id: String) -> Option<Given> {
-        let key = fs::read_to_string(self.0.join(Service::ElevenLabs.key_file())).ok()?;
+    /// A voice service's kept key with `voice_id` in place of the kept
+    /// voice, for a voice changed alone; `None` with no key kept.
+    pub fn with_kept_key(&self, service: Service, voice_id: String) -> Option<Given> {
+        let key = fs::read_to_string(self.0.join(service.key_file())).ok()?;
         Some(Given {
-            service: Service::ElevenLabs,
+            service,
             key,
             base_url: None,
             voice_id: Some(voice_id),
@@ -1005,9 +1259,31 @@ impl Store {
         })
     }
 
-    /// The kept ElevenLabs voice ID, if any.
-    pub fn voice_id(&self) -> Option<String> {
-        fs::read_to_string(self.0.join(ELEVENLABS_VOICE_FILE))
+    /// Phonon chosen in `voice` (#8754): kept, and the person's ElevenLabs
+    /// or Gemini voice removed, one own voice at a time, as keeping either
+    /// of those removes Phonon ([`Self::keep`]).
+    pub fn keep_phonon(&self, voice: lamp_msgs::phonon::Voice) -> io::Result<()> {
+        self.folder()?;
+        write_private(
+            &self.0.join(lamp_msgs::phonon::CHOSEN_FILE),
+            format!("{}\n", voice.name).as_bytes(),
+        )?;
+        for service in Service::VOICES {
+            self.remove(service)?;
+        }
+        Ok(())
+    }
+
+    /// The Phonon voice chosen, if any.
+    pub fn phonon(&self) -> Option<lamp_msgs::phonon::Voice> {
+        fs::read_to_string(self.0.join(lamp_msgs::phonon::CHOSEN_FILE))
+            .ok()
+            .and_then(|text| lamp_msgs::phonon::voice(text.lines().next().unwrap_or("")))
+    }
+
+    /// A voice service's kept voice ID, if any.
+    pub fn voice_id(&self, service: Service) -> Option<String> {
+        fs::read_to_string(self.0.join(service.voice_file()?))
             .ok()
             .map(|id| id.trim().to_owned())
             .filter(|id| !id.is_empty())
@@ -1017,17 +1293,29 @@ impl Store {
     /// One that is not there is removed already.
     pub fn remove(&self, service: Service) -> io::Result<()> {
         remove(&self.0.join(service.key_file()))?;
-        for file in [service.url_file(), service.model_file()]
-            .into_iter()
-            .flatten()
+        for file in [
+            service.url_file(),
+            service.model_file(),
+            service.voice_file(),
+        ]
+        .into_iter()
+        .flatten()
         {
             remove(&self.0.join(file))?;
         }
-        if service == Service::ElevenLabs {
-            remove(&self.0.join(ELEVENLABS_VOICE_FILE))?;
-        }
         remove(&self.0.join(service.checked_file()))?;
         Ok(())
+    }
+
+    /// The `.checked` record's two lines: the key's check, then a model
+    /// key's tool check (#8735). Never a key.
+    fn checked_lines(&self, service: Service) -> (Option<String>, Option<String>) {
+        let text = fs::read_to_string(self.0.join(service.checked_file())).unwrap_or_default();
+        let mut lines = text
+            .lines()
+            .map(|line| line.trim().to_owned())
+            .filter(|line| !line.is_empty());
+        (lines.next(), lines.next())
     }
 
     /// Whether the person's key is there for `service`.
@@ -1038,7 +1326,9 @@ impl Store {
     /// `{"deepseek": "own" | "lamp", "deepgram": "own" | "lamp", "since":
     /// {"deepseek", "deepgram"}, "deepseek_host"}`: whose key, since when it
     /// was kept (RFC 3339 UTC, `null` for the lamp's own) and the host
-    /// DeepSeek's goes to (`null` for the lamp's own). Never a key.
+    /// DeepSeek's goes to (`null` for the lamp's own). Never a key. #8735:
+    /// `in_use.agent` (`own` | `relay`) and `in_use.agent_why`, and each
+    /// offer's `agent`, from the tool check kept in `.checked`.
     pub fn which(&self) -> Value {
         let mut which = serde_json::Map::new();
         let mut since = serde_json::Map::new();
@@ -1068,11 +1358,11 @@ impl Store {
         which.insert("deepseek_host".into(), json!(host));
         // #8367: the voice ID in use beside its key; a voice ID isn't a
         // secret, the key never comes back.
-        let voice = self
-            .has(Service::ElevenLabs)
-            .then(|| self.voice_id())
-            .flatten();
-        which.insert("voice_id".into(), json!({"elevenlabs": voice}));
+        let voice = |service: Service| self.has(service).then(|| self.voice_id(service)).flatten();
+        which.insert(
+            "voice_id".into(),
+            json!({"elevenlabs": voice(Service::ElevenLabs), "gemini_voice": voice(Service::GeminiVoice)}),
+        );
         // #8362: the OpenAI-compatible endpoint's host, the model and the
         // last check by service, and which own model is in use. Never a key.
         let read = |service: Service, file: Option<&str>| {
@@ -1098,9 +1388,9 @@ impl Store {
                 service.id().into(),
                 json!(read(service, service.model_file())),
             );
-            let code = fs::read_to_string(self.0.join(service.checked_file()))
-                .ok()
-                .map(|code| code.trim().to_owned())
+            let code = self
+                .checked_lines(service)
+                .0
                 .filter(|code| ["works", "refused", "unreached"].contains(&code.as_str()));
             checked.insert(service.id().into(), json!(code));
         }
@@ -1108,12 +1398,51 @@ impl Store {
         which.insert("checked".into(), Value::Object(checked));
         let in_use = Service::MODELS
             .into_iter()
+            .find(|service| self.has(*service));
+        // #8754: the own voice in use, one at a time as the model is.
+        let voice_in_use = Service::VOICES
+            .into_iter()
             .find(|service| self.has(*service))
             .map(Service::id);
-        which.insert("in_use".into(), json!({ "model": in_use }));
+        // #8735: what the agent uses, `own` only for an in-use model key whose
+        // chat made a tool call, and why not, by a short code.
+        let why = match in_use.map(|service| self.checked_lines(service)) {
+            Some((Some(code), Some(tools))) if code == "works" && tools == "tools" => None,
+            Some((_, Some(tools))) if tools == "no_tools" => Some("no_tool_calls"),
+            Some((Some(code), _)) if code == "refused" => Some("refused"),
+            // Kept before the tool check was asked: set again to check it.
+            Some(_) => Some("unchecked"),
+            None if voice_in_use.is_some() => Some("tts_only"),
+            None => Some("no_model_key"),
+        };
+        which.insert(
+            "in_use".into(),
+            json!({
+                "model": in_use.map(Service::id),
+                "agent": if why.is_none() { "own" } else { "relay" },
+                "agent_why": why,
+                "voice": voice_in_use,
+            }),
+        );
         which.insert(
             "offers".into(),
-            Value::Array(Service::ALL.into_iter().map(Service::offer).collect()),
+            Value::Array(
+                Service::ALL
+                    .into_iter()
+                    .map(|service| {
+                        let mut offer = service.offer();
+                        // A model service serves the agent unless its kept
+                        // key's tool check failed (#8735).
+                        offer["agent"] = json!(
+                            Service::MODELS.contains(&service)
+                                && !(self.has(service)
+                                    && self.checked_lines(service).1.as_deref()
+                                        == Some("no_tools"))
+                        );
+                        offer
+                    })
+                    .collect(),
+            ),
         );
         Value::Object(which)
     }
@@ -1136,18 +1465,27 @@ fn remove(path: &Path) -> io::Result<()> {
 /// have removed the one kept before (`keep` takes the old key away first):
 /// so the service's key is removed as far as it can be, said as
 /// [`Verdict::NotKept`], and counted as a change, for the voice to restart.
+///
+/// The check's code is kept in `.checked` here, for setup's keys and
+/// `keys.set`'s alike, so `keys.get` says the agent's tool check (#8735).
 pub fn check_and_keep(given: &Given, store: &Store, check: &mut impl Check) -> (Verdict, bool) {
-    match check.check(given) {
-        Verdict::Works => match store.keep(given) {
-            Ok(()) => (Verdict::Works, true),
+    let (verdict, changed) = match check.check(given) {
+        verdict @ (Verdict::Works | Verdict::WorksNoTools) => match store.keep(given) {
+            Ok(()) => (verdict, true),
             Err(_) => {
                 let _ = store.remove(given.service);
                 (Verdict::NotKept, true)
             }
         },
         verdict => (verdict, false),
-    }
+    };
+    store.checked(given.service, verdict);
+    (verdict, changed)
 }
+
+/// The refusal's code for Phonon chosen on a lamp without
+/// `lamp-phonon.service` (#8754).
+pub const NOT_ON_THIS_LAMP: &str = "not_on_this_lamp";
 
 /// A refusal in the contract's shape: the person's words and its code.
 pub fn refused(why: &str, code: &str) -> Value {
@@ -1159,8 +1497,82 @@ pub fn refused(why: &str, code: &str) -> Value {
 pub struct Done {
     /// The voice must take the change at its next start.
     pub restart_voice: bool,
+    /// `lamp-cloud` must take it too: a model key changed (#8735), which
+    /// #8742's forwarder loads by `LoadCredential=`, copied only at its start.
+    pub restart_cloud: bool,
+    /// `lamp-phonon` must start or stop (#8754): Phonon was chosen or
+    /// removed, which it reads only as it starts.
+    pub restart_phonon: bool,
     /// The journal's line: which service and what happened, never a key.
     pub said: String,
+}
+
+/// How long after the voice's restart returns `lamp-cloud` restarts, when a
+/// model key changed: the reply is written and flushed to lamp-cloud before
+/// [`restart_after`] starts, and lamp-cloud publishes it on its 50 ms online
+/// tick while connected. A fixed wait, not a rest: a room with sound never
+/// gives 45 s of rest (kit-8735 runs 2 and 3, option (b) on #8741).
+pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// After a key change is answered: the voice restarted once it has rested
+/// 1 s, a turn in flight waited out ([`crate::change::KEY_CHANGE_QUIET`],
+/// #8710), and no update is at work, lamp-update's lock held through every
+/// restart. When `done.restart_phonon`, [`PHONON_UNIT`] restarts first
+/// (#8754): it starts only while the person's choice exists and reads it as
+/// it starts, so a removed choice stops it; the voice, restarted after it,
+/// says what Phonon can't until it is ready. A lamp without the unit says so
+/// here and the voice still restarts. `lamp-cloud`, when `done.restart_cloud`, restarts
+/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns, with no
+/// rest waited for, so its reply is relayed first while the link is up. With
+/// the link down at the change, the reply held in lamp-cloud's memory is lost
+/// at its restart; the key is kept and `keys.get` says so. The journal's
+/// lines.
+pub fn restart_after(
+    done: &Done,
+    ears: &mut impl crate::change::Ears,
+    records: &lamp_update::records::Records,
+    systemd: &mut impl crate::change::Systemd,
+) -> Vec<String> {
+    use crate::change;
+    let _held = match change::quiet_and_unlocked(
+        ears,
+        records,
+        change::KEY_CHANGE_QUIET,
+        change::QUIET_MOST,
+    ) {
+        Ok(lock) => lock,
+        Err(why) => {
+            return vec![format!(
+                "the lamp was not quiet with no update at work within {} min ({why}); {} at its next start",
+                change::QUIET_MOST.as_secs() / 60,
+                if done.restart_cloud {
+                    "the voice and lamp-cloud take them"
+                } else {
+                    "the voice takes them"
+                }
+            )];
+        }
+    };
+    let mut said = Vec::new();
+    if done.restart_phonon {
+        said.push(match systemd.systemctl(&["restart", PHONON_UNIT]) {
+            Ok(()) => "Phonon restarted to take the person's choice".to_owned(),
+            Err(why) => format!("Phonon could not be restarted: {why}"),
+        });
+    }
+    said.push(match systemd.systemctl(&["try-restart", VOICE_UNIT]) {
+        Ok(()) => "the voice restarted to take them, at a quiet moment".to_owned(),
+        Err(why) => format!("the voice could not be restarted: {why}"),
+    });
+    if done.restart_cloud {
+        // `listen` takes the whole wait; what it hears doesn't matter here.
+        let _ = ears.listen(CLOUD_AFTER_REPLY);
+        said.push(match systemd.systemctl(&["try-restart", ASKER_UNIT]) {
+            Ok(()) => "lamp-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
+            Err(why) => format!("lamp-cloud could not be restarted to load the person's model key: {why}"),
+        });
+    }
+    said
 }
 
 /// The helper's reply line to one request: `{"done": data}` or
@@ -1170,6 +1582,85 @@ pub fn answer(
     store: &Store,
     check: &mut impl Check,
     enabled: bool,
+) -> (Value, Option<Done>) {
+    let here = PhononHere::on_this_lamp(&UNIT_FOLDERS.map(Path::new), speaks_english());
+    answer_speaking(line, store, check, enabled, here)
+}
+
+/// Where systemd keeps units a lamp has installed: a test lamp's
+/// `lamp-phonon.service` is copied into the first (`docs/phonon.md`), and
+/// the product's install would put it in one of them.
+pub const UNIT_FOLDERS: [&str; 3] = [
+    "/etc/systemd/system",
+    "/usr/lib/systemd/system",
+    "/lib/systemd/system",
+];
+
+/// Whether Phonon can be offered on this lamp (#8754, the Reviewer-lead's
+/// HOLD on #8768): only where `lamp-phonon.service` is installed, since a
+/// choice with no service would remove the person's ElevenLabs voice and
+/// leave every sentence to the lamp's own; and only in English.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhononHere {
+    /// Installed, and the lamp speaks English: offered and taken.
+    Offered,
+    /// Installed, but the lamp speaks another language.
+    NotEnglish,
+    /// `lamp-phonon.service` is in none of the unit folders.
+    NotInstalled,
+}
+
+impl PhononHere {
+    /// From the unit `folders` to look in ([`UNIT_FOLDERS`] on a lamp) and
+    /// the lamp's language.
+    pub fn on_this_lamp(folders: &[&Path], english: bool) -> Self {
+        if !folders
+            .iter()
+            .any(|folder| folder.join(PHONON_UNIT).is_file())
+        {
+            Self::NotInstalled
+        } else if english {
+            Self::Offered
+        } else {
+            Self::NotEnglish
+        }
+    }
+}
+
+/// The owner's language, one code (`/etc/lampOS/setup/language`, #4473).
+pub const LANGUAGE_FILE: &str = "/etc/lampOS/setup/language";
+
+/// Whether the lamp speaks English ([`LANGUAGE_FILE`] missing, empty or
+/// `en`), the only language Phonon 31m speaks (#8754).
+pub fn speaks_english() -> bool {
+    fs::read_to_string(LANGUAGE_FILE).map_or(true, |text| lamp_msgs::phonon::speaks(&text))
+}
+
+/// Phonon's `keys.get` offer (#8754): a voice that runs on the lamp, with
+/// no key, its voices for a pick list.
+pub fn phonon_offer() -> Value {
+    json!({
+        "service": lamp_msgs::phonon::SERVICE,
+        "name": lamp_msgs::phonon::NAME,
+        "kind": "voice",
+        "runs": "lamp",
+        "models": [],
+        "base_url": false,
+        "fields": ["voice_id"],
+        "voices": lamp_msgs::phonon::voice_names(),
+        // A voice never serves the agent (#8735).
+        "agent": false,
+    })
+}
+
+/// [`answer`] with Phonon's place on this lamp given: only
+/// [`PhononHere::Offered`] offers Phonon and takes its choice (#8754).
+pub fn answer_speaking(
+    line: &str,
+    store: &Store,
+    check: &mut impl Check,
+    enabled: bool,
+    phonon: PhononHere,
 ) -> (Value, Option<Done>) {
     if !enabled {
         return (
@@ -1182,13 +1673,81 @@ pub fn answer(
         Err(why) => return (refused(&why, "bad_field"), None),
     };
     match asked {
-        Asked::Which => (json!({"done": store.which()}), None),
+        Asked::Which => {
+            let mut which = store.which();
+            let chosen = store.phonon();
+            which["phonon"] = json!(chosen.map(|voice| voice.name));
+            // Phonon chosen is the own voice in use where it speaks, one own
+            // voice at a time as the kept ones are (#8754).
+            if chosen.is_some() && phonon == PhononHere::Offered {
+                which["in_use"]["voice"] = json!(lamp_msgs::phonon::SERVICE);
+                if which["in_use"]["agent_why"] == "no_model_key" {
+                    which["in_use"]["agent_why"] = json!("tts_only");
+                }
+            }
+            if phonon == PhononHere::Offered
+                && let Some(offers) = which["offers"].as_array_mut()
+            {
+                offers.push(phonon_offer());
+            }
+            (json!({"done": which}), None)
+        }
+        // Nothing is kept or removed: the person's ElevenLabs voice stays.
+        Asked::Phonon(Some(_)) if phonon == PhononHere::NotInstalled => (
+            refused("Phonon is not installed on this lamp", NOT_ON_THIS_LAMP),
+            None,
+        ),
+        Asked::Phonon(Some(_)) if phonon == PhononHere::NotEnglish => (
+            refused(
+                "Phonon speaks English only, and the lamp speaks another language",
+                "unavailable",
+            ),
+            None,
+        ),
+        Asked::Phonon(Some(voice)) => match store.keep_phonon(voice) {
+            Ok(()) => (
+                json!({"done": {"service": lamp_msgs::phonon::SERVICE, "uses": "own", "code": "works", "voice_id": voice.name}}),
+                Some(Done {
+                    restart_voice: true,
+                    restart_cloud: false,
+                    restart_phonon: true,
+                    said: format!("Phonon on the lamp was chosen, voice {}", voice.name),
+                }),
+            ),
+            Err(error) => (
+                refused(
+                    &format!("the choice could not be kept: {}", error.kind()),
+                    "unavailable",
+                ),
+                None,
+            ),
+        },
+        Asked::Phonon(None) => match remove(&store.0.join(lamp_msgs::phonon::CHOSEN_FILE)) {
+            Ok(()) => (
+                json!({"done": {"service": lamp_msgs::phonon::SERVICE, "uses": "lamp"}}),
+                Some(Done {
+                    restart_voice: true,
+                    restart_cloud: false,
+                    restart_phonon: true,
+                    said: "Phonon on the lamp was removed".to_owned(),
+                }),
+            ),
+            Err(error) => (
+                refused(
+                    &format!("the choice could not be removed: {}", error.kind()),
+                    "unavailable",
+                ),
+                None,
+            ),
+        },
         Asked::Remove(service) => match store.remove(service) {
             Ok(()) => (
                 json!({"done": {"service": service.id(), "uses": "lamp"}}),
                 Some(Done {
                     restart_voice: true,
-                    said: format!("the person's {} key was removed", service.name()),
+                    restart_cloud: Service::MODELS.contains(&service),
+                    restart_phonon: false,
+                    said: format!("the person's {} key was removed", service.said_name()),
                 }),
             ),
             Err(error) => (
@@ -1199,22 +1758,33 @@ pub fn answer(
                 None,
             ),
         },
-        Asked::Voice(id) => match store.with_kept_key(id) {
+        Asked::Voice(service, id) => match store.with_kept_key(service, id) {
             Some(given) => set(given, store, check),
             None => (
                 refused(
-                    "a voice ID is changed beside a kept ElevenLabs key: give the key too",
+                    if service == Service::GeminiVoice {
+                        "a voice is changed beside a kept Gemini voice key: give the key too"
+                    } else {
+                        "a voice ID is changed beside a kept ElevenLabs key: give the key too"
+                    },
                     "bad_field",
                 ),
                 None,
             ),
         },
         Asked::Set(mut given) => {
-            if given.service == Service::ElevenLabs && given.voice_id.is_none() {
-                given.voice_id = store.voice_id();
+            if given.service.is_voice() && given.voice_id.is_none() {
+                given.voice_id = store.voice_id(given.service);
                 if given.voice_id.is_none() {
                     return (
-                        refused("ElevenLabs needs a voice ID with its key", "bad_field"),
+                        refused(
+                            if given.service == Service::GeminiVoice {
+                                "Gemini's voice needs a voice name with its key"
+                            } else {
+                                "ElevenLabs needs a voice ID with its key"
+                            },
+                            "bad_field",
+                        ),
                         None,
                     );
                 }
@@ -1226,14 +1796,17 @@ pub fn answer(
 
 /// Check `given`, keep it if it works, and the reply and the journal's line.
 fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Done>) {
-    let (verdict, changed) = check_and_keep(&given, store, check);
-    store.checked(given.service, verdict);
     let service = given.service;
+    // A voice kept in Phonon's place stops `lamp-phonon` too (#8754).
+    let had_phonon = service.is_voice() && store.phonon().is_some();
+    let (verdict, changed) = check_and_keep(&given, store, check);
     let said = format!(
         "the person's {} key: {}",
-        service.name(),
+        service.said_name(),
         match verdict {
             Verdict::Works => "it works, kept",
+            Verdict::WorksNoTools =>
+                "it works but made no tool call, kept; the agent stays on the relay",
             Verdict::Refused => "refused by the service, not kept",
             Verdict::VoiceRefused => "the voice ID was not on its account, not kept",
             Verdict::Unreached => "the check reached nothing, not kept",
@@ -1241,11 +1814,19 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
             Verdict::NoModel => "the endpoint lists no such model, not kept",
         }
     );
+    let restart_phonon = changed && had_phonon && store.phonon().is_none();
+    let said = if restart_phonon {
+        format!("{said}; Phonon on the lamp was turned off, one own voice at a time")
+    } else {
+        said
+    };
     let done = Some(Done {
         restart_voice: changed,
+        restart_cloud: changed && Service::MODELS.contains(&service),
+        restart_phonon,
         said,
     });
-    if verdict == Verdict::Works {
+    if matches!(verdict, Verdict::Works | Verdict::WorksNoTools) {
         (
             json!({"done": {"service": service.id(), "uses": "own", "code": verdict.code(), "answer": verdict.words(&given)}}),
             done,
@@ -1259,6 +1840,18 @@ fn set(given: Given, store: &Store, check: &mut impl Check) -> (Value, Option<Do
 mod tests {
     use super::*;
     use std::io::{Read, Write};
+
+    /// The model in use is the one the voice and lamp-cloud's forwarder
+    /// take (#8735): the same services in the same order.
+    #[test]
+    fn the_models_are_in_the_shared_precedence() {
+        let ours: Vec<_> = Service::MODELS.iter().map(|service| service.id()).collect();
+        let shared: Vec<_> = lamp_msgs::own_model::PRECEDENCE
+            .iter()
+            .map(|model| model.id())
+            .collect();
+        assert_eq!(ours, shared);
+    }
 
     /// A local server that answers `status` once; what it was asked.
     fn answering(status: u16) -> (String, Served) {
@@ -1501,6 +2094,82 @@ mod tests {
         }
     }
 
+    /// #8754: Gemini's voice check is one request to Google's native API,
+    /// `POST /models/<the voice's speech model>:generateContent` with the key
+    /// in `x-goog-api-key` alone and "Hi." said in the voice named: 2xx works
+    /// (its audio never read), 401 or 403 refuses the key, a 400 refuses
+    /// the key only by its body (`API_KEY_INVALID`, "valid API key") and the
+    /// voice name otherwise, and 404, 429 and 5xx are not reached. The key is
+    /// never said back.
+    #[test]
+    fn the_gemini_voice_check_says_one_word_in_the_voice_with_the_key_in_its_header() {
+        fn reply(status: u16, body: &str) -> String {
+            format!(
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        }
+        let native_400 = r#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}"#;
+        let voice_400 = r#"{"error":{"code":400,"message":"Voice name Nobody is not supported.","status":"INVALID_ARGUMENT"}}"#;
+        for (served, verdict) in [
+            (reply(200, r#"{"candidates":[]}"#), Verdict::Works),
+            (reply(401, ""), Verdict::Refused),
+            (reply(403, ""), Verdict::Refused),
+            (reply(400, native_400), Verdict::Refused),
+            (reply(400, voice_400), Verdict::VoiceRefused),
+            (reply(400, ""), Verdict::VoiceRefused),
+            (reply(404, ""), Verdict::Unreached),
+            (reply(429, ""), Verdict::Unreached),
+            (reply(503, ""), Verdict::Unreached),
+        ] {
+            let (base, server) = answering_with(&served);
+            let voice = Given {
+                voice_id: Some("Kore".into()),
+                ..given(Service::GeminiVoice, "AIza-planted-8754", None).unwrap()
+            };
+            let mut check = HttpCheck::local(format!("{base}/v1beta"));
+            assert_eq!(check.check(&voice), verdict, "{served}");
+            let asked = server.join().unwrap();
+            assert!(
+                asked.starts_with(&format!(
+                    "post /v1beta/models/{GEMINI_SPEECH_MODEL}:generatecontent http/1.1"
+                )),
+                "{asked}"
+            );
+            assert!(
+                asked.contains("x-goog-api-key: aiza-planted-8754"),
+                "{asked}"
+            );
+            assert!(!asked.contains("authorization"), "{asked}");
+            assert!(asked.contains(r#""voicename":"kore""#), "{asked}");
+            assert!(asked.contains(r#""text":"hi.""#), "{asked}");
+        }
+        // A redirect is never followed: one request, not reached.
+        let (base, server) = answering_with(
+            "HTTP/1.1 302 Found\r\nlocation: http://127.0.0.1:9/steal\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+        );
+        let voice = Given {
+            voice_id: Some("Kore".into()),
+            ..given(Service::GeminiVoice, "AIza-planted-8754", None).unwrap()
+        };
+        assert_eq!(
+            HttpCheck::local(format!("{base}/v1beta")).check(&voice),
+            Verdict::Unreached
+        );
+        server.join().unwrap();
+        // Google's own API, and the model the voice speaks in.
+        assert_eq!(
+            HttpCheck::default().gemini_voice,
+            "https://generativelanguage.googleapis.com/v1beta"
+        );
+        assert_eq!(GEMINI_SPEECH_MODEL, "gemini-3.8-flash-lite-tts");
+        assert_eq!(
+            Verdict::VoiceRefused.words(&voice),
+            "that key works, but Gemini has no voice by that name; nothing changed"
+        );
+        assert!(given(Service::GeminiVoice, "k", Some("https://x.invalid")).is_err());
+    }
+
     /// #8362 step 1b: an OpenAI-compatible key's one check is
     /// `GET <endpoint>/models` with the key as the bearer. It works only when
     /// the endpoint lists the model asked for, so a typed name can't leave
@@ -1553,6 +2222,75 @@ mod tests {
             }
             let _ = fs::remove_dir_all(&folder);
         }
+    }
+
+    /// #8735: a model key that works is asked once more, a chat forcing one
+    /// tool with the key as the bearer: a tool call back is `Works`, a chat
+    /// without one `WorksNoTools`, which is kept.
+    #[test]
+    fn a_model_check_asks_once_for_a_tool_call() {
+        const LISTED: &str = r#"{"object":"list","data":[{"id":"grok-4","object":"model"}]}"#;
+        const CALLED: &str = r#"{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"ping","arguments":"{}"}}]}}]}"#;
+        const SAID: &str = r#"{"choices":[{"message":{"role":"assistant","content":"pong"}}]}"#;
+        let ok = |body: &str| {
+            format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        for (chat, verdict) in [
+            (ok(CALLED), Verdict::Works),
+            (ok(SAID), Verdict::WorksNoTools),
+            (
+                "HTTP/1.1 400 X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".into(),
+                Verdict::WorksNoTools,
+            ),
+        ] {
+            let (base, served) = answering_each(&[&ok(LISTED), &chat]);
+            let given = Given {
+                service: Service::OpenAiCompatible,
+                key: "sk-made-up-8735".into(),
+                base_url: Some(format!("{base}/v1")),
+                voice_id: None,
+                model: Some("grok-4".into()),
+            };
+            let mut check = HttpCheck::local(String::new());
+            check.tools = true;
+            assert_eq!(check.check(&given), verdict);
+            let asked = served.join_each().unwrap();
+            assert!(asked[0].starts_with("get /v1/models http/1.1"), "{asked:?}");
+            let tools = &asked[1];
+            assert!(
+                tools.starts_with("post /v1/chat/completions http/1.1"),
+                "{tools}"
+            );
+            assert!(tools.contains("authorization: bearer sk-made-up-8735"));
+            // The body is `tools_asked`'s, pinned here; the server reads one
+            // segment of the request, which may end before the body.
+            let (url, body) = tools_asked(&given);
+            assert_eq!(url, format!("{base}/v1/chat/completions"));
+            assert_eq!(body["model"], "grok-4");
+            assert_eq!(body["tool_choice"], "required");
+            assert_eq!(body["tools"][0]["function"]["name"], "ping");
+            assert_eq!(body["max_tokens"], TOOLS_MAX_TOKENS);
+            assert!(body.get("thinking").is_none());
+        }
+        // DeepSeek thinking off, Gemini at its floor, each at its own chat.
+        let deepseek = given(Service::DeepSeek, "k", None).unwrap();
+        let (url, body) = tools_asked(&deepseek);
+        assert_eq!(url, "https://api.deepseek.com/chat/completions");
+        assert_eq!(body["model"], DEEPSEEK_MODEL);
+        assert_eq!(body["thinking"], json!({"type": "disabled"}));
+        let gemini = Given {
+            service: Service::Gemini,
+            model: Some("gemini-3.6-flash".into()),
+            base_url: None,
+            ..deepseek
+        };
+        let (url, body) = tools_asked(&gemini);
+        assert_eq!(url, format!("{GEMINI_API}/chat/completions"));
+        assert_eq!(body["reasoning_effort"], "minimal");
+        assert!(body.get("thinking").is_none());
     }
 
     /// #8420: OpenRouter's check is two requests to its fixed endpoint:

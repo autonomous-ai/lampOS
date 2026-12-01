@@ -69,6 +69,24 @@ pub(crate) fn speaks(value: Option<&str>) -> bool {
 fn speaking(value: Result<&str, &std::env::VarError>) -> bool {
     speaks(value.ok())
 }
+/// With Schedule speech off the consumer never starts, so its start never
+/// clears the reminders' clips (#8894): the voice's own start does, with
+/// `value` the speech switch as read. How many files went.
+pub(crate) fn clear_clips_without_speech(
+    value: Option<&str>,
+    clips: &crate::ring_clips::Clips,
+) -> usize {
+    if speaks(value) {
+        return 0;
+    }
+    let gone = clips.clear();
+    if gone > 0 {
+        eprintln!(
+            "lamp-voice: the offline ring clips were cleared ({gone} files): Schedule speech is off"
+        );
+    }
+    gone
+}
 pub const LEDGER_VARIABLE: &str = "LAMP_SCHEDULE_DELIVERY_DIR";
 /// `on` exactly (#5560): a delivery ledger fenced ahead of the store is
 /// re-fenced to it at the voice's start, and while one still can't be, a
@@ -96,7 +114,9 @@ pub(crate) fn cannot_ring(
     name: &str,
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Option<serde_json::Value> {
-    let sets = matches!(name, "set_timer" | "set_reminder" | "repeat_reminder");
+    // A move sets the one moved again (#8840).
+    let sets = matches!(name, "set_timer" | "set_reminder" | "repeat_reminder")
+        || name == lamp_actions::schedule::MOVE;
     let on = refence_on(var(REFENCE_VARIABLE).as_deref().and_then(|v| v.to_str()));
     let dir = var(LEDGER_VARIABLE).map(PathBuf::from)?;
     let fresh = || {
@@ -247,7 +267,8 @@ fn gives_when(heard: &str) -> bool {
 pub(crate) fn when_not_heard(name: &str, request: u64, heard: bool) -> Option<serde_json::Value> {
     let ask = match name {
         "set_timer" => "For how long?",
-        "set_reminder" => "What time?",
+        // A move's new time is the person's too (#8840), never the model's.
+        "set_reminder" | lamp_actions::schedule::MOVE => "What time?",
         _ => return None,
     };
     if !asks_how_long()
@@ -300,13 +321,17 @@ pub const LEASE_US: u64 = 750_000;
 /// twelve hours late, was never said and stayed pending).
 pub const OVERDUE_MS: u64 = 60 * 60_000;
 
-/// Someone is at the lamp, as for the news: the eyes say a face is there
-/// (`present`), or a person said something within the last two minutes. A
-/// TV's speech counts too, as it does for the news.
+/// Without eyes that say someone is there, something said this recently
+/// says it, for a reminder and a skill run's held write: two minutes, as
+/// task news had it before #8783 (its own is about 15 s now,
+/// `task_news::HEARD_WITHIN_US`).
+pub(crate) const HEARD_WITHIN_US: u64 = 120_000_000;
+
+/// Someone is at the lamp: the eyes say a face is there (`present`), or a
+/// person said something within the last two minutes
+/// ([`HEARD_WITHIN_US`]). A TV's speech counts too.
 pub(crate) fn someone_here(present: bool, said_at_us: Option<u64>, now_us: u64) -> bool {
-    present
-        || said_at_us
-            .is_some_and(|at| now_us.saturating_sub(at) < crate::task_news::HEARD_WITHIN_US)
+    present || said_at_us.is_some_and(|at| now_us.saturating_sub(at) < HEARD_WITHIN_US)
 }
 
 /// The overdue reminder last said to be waiting for someone, so the

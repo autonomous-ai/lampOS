@@ -9,6 +9,7 @@ mod chat;
 mod gemini_tts;
 pub mod history;
 pub mod key_terms;
+mod phonon_tts;
 mod public;
 pub mod routes;
 pub mod search;
@@ -23,6 +24,7 @@ pub use chat::{
     Narrow, ToolCall, cache_counts,
 };
 pub use gemini_tts::{GeminiSpeech, GeminiTts};
+pub use phonon_tts::{FIRST_WITHIN as PHONON_FIRST_WITHIN, PhononTts, Turn as PhononTurn};
 pub(crate) use public::{DOH_ENVIRONMENT, get_public_json_within};
 pub use sentences::Sentences;
 pub use stt::{
@@ -30,11 +32,14 @@ pub use stt::{
     take_sent_floor,
 };
 #[cfg(test)]
-pub(crate) use tts::{OWN_VOICE_LOST_LINE, OwnVoiceLost, SocketShape, socket_end, socket_opening};
-pub use tts::{
-    OWN_VOICE_REFUSED, PACKET_SAMPLES, TTS_SAMPLE_RATE, Tts, TtsStream, Turn, default_model,
-    voice_name, voice_told,
+pub(crate) use tts::{
+    OWN_VOICE_LOST_LINE, SocketShape, own_voice_lost_line, socket_end, socket_opening,
 };
+pub use tts::{
+    OWN_VOICE_REFUSED, OWN_VOICE_REFUSED_GEMINI, PACKET_SAMPLES, TTS_SAMPLE_RATE, Tts, TtsStream,
+    Turn, default_model, voice_name, voice_told,
+};
+pub(crate) use tts::{OwnVoiceLost, own_voice_lost};
 /// A piece of speech's request as `Tts` makes it, for `probe-cascade --wire
 /// --speech`.
 pub(crate) use tts::{

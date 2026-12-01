@@ -374,7 +374,37 @@ const GESTURE_WAIT: Duration = Duration::from_secs(3);
 /// The most a gesture's offsets change in one step: head pitch, head roll,
 /// base yaw, shoulder, elbow. A little over the fastest a clip asks, so that
 /// a clip is followed exactly and one that is dropped goes back no faster.
+/// What a gesture playing when the keeper pauses the lamp is said to have ended with (`lamp/pause`).
+const PAUSE_ENDED: &str = "ended: paused";
 const GESTURE_STEP: [f32; 5] = [24.0, 34.0, 26.0, 21.0, 21.0];
+
+/// One step of letting go of the reach map's hold (`LAMP_BODY_REACH_MAP=on`): the head's pitch and the arm's shoulder and elbow
+/// goals go from where each was last written toward this step's goal by at most a clip's own step (`GESTURE_STEP`), each joint
+/// `free` to ease (one a hand or a stall holds takes its goal as asked). True while some joint is still short of its goal.
+fn reach_release(
+    pitch: &mut u16,
+    arm: &mut [u16; 2],
+    pitch_written: u16,
+    arm_written: [u16; 2],
+    free: [bool; 3],
+) -> bool {
+    let toward = |goal: &mut u16, from: u16, step: f32, free: bool| -> bool {
+        let step = step as u16;
+        if !free || goal.abs_diff(from) <= step {
+            return false;
+        }
+        *goal = if *goal > from {
+            from + step
+        } else {
+            from - step
+        };
+        true
+    };
+    let pitch_short = toward(pitch, pitch_written, GESTURE_STEP[0], free[0]);
+    let shoulder_short = toward(&mut arm[0], arm_written[0], GESTURE_STEP[3], free[1]);
+    let elbow_short = toward(&mut arm[1], arm_written[1], GESTURE_STEP[4], free[2]);
+    pitch_short || shoulder_short || elbow_short
+}
 /// The farthest a gesture takes each of those from where the lamp has it.
 /// At least what a move may ask (`moves::FARTHEST`: 200, 200, the lamp's own
 /// yaw reach up to 250, 350, 350), so that a move the check takes is played
@@ -448,6 +478,13 @@ pub fn own_ranges_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
+/// Whether the body reads the servos' own ranges and keeps to them: `LAMP_BODY_OWN_RANGES=on`, or the app's reach taken
+/// ([`crate::moves::app_reach_enabled`], the switch with the map read and holding), which reads them for its 90%. The switch alone,
+/// with no map, leaves them off (the reviewer-lead's P1 on #8983: the product's line must change nothing on a lamp with no map).
+pub fn own_ranges_enabled(own: Option<&str>, app: Option<&str>, map_guards: bool) -> bool {
+    own_ranges_from(own) || crate::moves::app_reach_enabled(app, map_guards)
+}
+
 pub use crate::moves::{APP_REACH, app_reach_from};
 
 /// `LAMP_BODY_STRAIN_GUARD=on` (#4390, #4501): a long strain sits the arm
@@ -458,6 +495,18 @@ pub const STRAIN_GUARD: &str = "LAMP_BODY_STRAIN_GUARD";
 
 /// Whether a value of [`STRAIN_GUARD`] turns the guard on.
 pub fn strain_guard_from(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// `LAMP_BODY_SCURVE=on`, with `LAMP_BODY_ENERGY=on` (the stretch's ceiling): a gesture's recorded frames are joined by a
+/// monotone cubic instead of a straight line (`clips::Shape`), so every clip starts and ends at rest and has no jump of speed
+/// at a frame. The same frames, the same poses, none farther out than the recording; a step is lengthened only at a clip's
+/// two ends where the servo's speed leaves no room (23 ms at most at any energy level 1 to 5, sleepy), and a step in the middle that
+/// would pass the servo's speed keeps the straight line's way instead. Off: the clips as before (`Limits::scurve`).
+pub const SCURVE: &str = "LAMP_BODY_SCURVE";
+
+/// Whether a value of [`SCURVE`] turns it on.
+pub fn scurve_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
@@ -492,7 +541,8 @@ pub fn strain_rest_cools_from(value: Option<&str>) -> bool {
 /// last step's, by at most [`JERK`] times `limits.acceleration` a second,
 /// so it slews instead of stepping (an S-curve); a joint at rest starts from
 /// none, and one held at its speed eases its pull off (the speed cap itself
-/// still cuts sharply). Off, `pulled` is left alone and the step is as before.
+/// still cuts sharply, unless `LAMP_BODY_SCURVE` is on, where the pull eases off ahead of the cap). Off, `pulled` is left alone and the step
+/// is as before.
 pub fn follow_step(gap: f32, velocity: f32, pulled: &mut f32, limits: &Limits, step: f32) -> f32 {
     let mut pull = (FOLLOW * FOLLOW * gap - 2.0 * FOLLOW * velocity)
         .clamp(-limits.acceleration, limits.acceleration);
@@ -502,6 +552,17 @@ pub fn follow_step(gap: f32, velocity: f32, pulled: &mut f32, limits: &Limits, s
             *pulled = 0.0;
         }
         pull = pull.clamp(*pulled - slew, *pulled + slew);
+        // `LAMP_BODY_SCURVE`: the pull eases off ahead of the cap instead of being cut by it. Speeding up, the speed the joint
+        // still gains while its pull falls to nothing at the slew is `pull^2 / (2 x jerk)`: once that is more than the room
+        // left under `speed`, the pull falls by the slew. The speed then comes to the cap with no acceleration left, so
+        // neither the speed nor the acceleration has a corner there.
+        if limits.scurve && (velocity == 0.0 || pull.signum() == velocity.signum()) {
+            let room = limits.speed - velocity.abs();
+            let jerk = JERK * limits.acceleration;
+            if pull.abs() * pull.abs() / (2.0 * jerk) + pull.abs() * step >= room {
+                pull = pull.signum() * (pulled.abs() - slew).max(0.0);
+            }
+        }
     }
     let next = (velocity + pull * step).clamp(-limits.speed, limits.speed);
     if limits.energy {
@@ -774,6 +835,10 @@ fn held_at(held: Duration, from: [f32; 5], speed: [f32; 5]) -> ([f32; 5], Durati
 /// moved (a pace of nothing) still comes home: 5 counts a second.
 const EASE_LEAST: f32 = 0.1;
 
+/// A move waiting for the one playing (`Asked::queue`): itself, who asked
+/// it (its priority and source), and the move it waits for.
+type Queued = (&'static Clip, (Priority, Option<Source>), &'static Clip);
+
 /// An ease out under way: steps since it began, the offsets then, how far
 /// they moved in the step before, and each joint's pace, counts a step.
 type EaseOut = (u32, [f32; 5], [f32; 5], [f32; 5]);
@@ -966,6 +1031,15 @@ pub struct Asked {
     /// and is refused with [`crate::moves::PERSON_USING`] over anything
     /// higher. Without it, a gesture asked over one playing is as before.
     pub replace: bool,
+    /// The move asked waits for the one playing and starts on the step it
+    /// ends (`"queue": true` on the mood socket, sent by `lamp-control` for
+    /// a paired computer, under [`Limits::move_queue`]): honoured only
+    /// behind a move of the same asker (its priority and source), with
+    /// nothing easing out and no pause; the one playing is not ended, and
+    /// anything that ends it early drops the one waiting
+    /// ([`crate::moves::QUEUED_FIRST_ENDED`]). Otherwise it is asked as if
+    /// unqueued.
+    pub queue: bool,
     /// The gesture asked is one only an energy level above 1 starts of
     /// itself (`"lively": true` on the mood socket, #6893): the voice's fill
     /// on an answer with no gesture of its own, a `lively` skill's run. It
@@ -1027,6 +1101,7 @@ impl Asked {
         night_woke: false,
         aim_from_home: false,
         replace: false,
+        queue: false,
         lively: false,
         energy: 0,
         present: false,
@@ -1061,6 +1136,7 @@ impl Asked {
         night_woke: false,
         aim_from_home: false,
         replace: false,
+        queue: false,
         lively: false,
         energy: 0,
         present: false,
@@ -1400,10 +1476,23 @@ pub struct Limits {
     /// a move on it is admitted to `moves::YAW_REACH_DEFAULT` (`gesture_yaw_reach`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub yaw_unset: bool,
-    /// `LAMP_BODY_APP_REACH=on`: a move's reach of each joint is 90% of the
-    /// hardware's ([`APP_REACH`]); needs `own_ranges`. Off: as before.
+    /// `LAMP_BODY_APP_REACH=on` with the lamp's reach map read and holding (`reach_refuse`;
+    /// [`crate::moves::app_reach_enabled`]): a move's reach of the shoulder, the elbow and the
+    /// head's pitch is 90% of the hardware's ([`APP_REACH`], [`app_reach_mapped`]), the roll's and
+    /// the yaw's today's until the map covers them; needs `own_ranges`. Off: as before.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub app_reach: bool,
+    /// `LAMP_BODY_REACH_MAP=shadow` (#7513): the lamp's own reach map, read at start; the body only says when the pose it is about to
+    /// write is outside it ([`crate::reach_map::Shadow`]). Nothing is held. `None` is the body as before.
+    #[serde(skip)]
+    pub reach_map: Option<&'static crate::reach_map::ReachMap>,
+    /// `LAMP_BODY_REACH_MAP=on` (#7513): with the map, a goal that would put the pose outside it (every joint at its own goal) holds
+    /// the WHOLE pose where it was last written ([`crate::reach_map::ReachMap::refused`]): refuse-only, never a goal the body would not
+    /// have written, no joint frozen while the others go on; from a pose already outside only a goal no farther from the safe poses
+    /// passes (the lamp is not trapped); nothing is held for a safety move or a hand, and a hold lets go eased (`reach_release`). It is
+    /// also what lets the app's wide reach in ([`crate::moves::app_reach_enabled`]). Off: the map only says ([`Limits::reach_map`], shadow).
+    #[serde(skip)]
+    pub reach_refuse: bool,
     /// `LAMP_BODY_STRAIN_GUARD=on` (#4390, #4501), with its bounds; `None`
     /// is the body as before.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1414,6 +1503,10 @@ pub struct Limits {
     /// switch, [`crate::energy_in::enabled`], as the level is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub energy: bool,
+    /// `LAMP_BODY_SCURVE=on` ([`SCURVE`]): under `energy`, gestures play their frames through a monotone cubic, at rest at both
+    /// ends ([`crate::clips::Clip::at_shaped`]). Off, or without `energy`: as before.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub scurve: bool,
     /// `LAMP_BODY_PRESENCE=on` (#7301): someone at the lamp keeps a standing
     /// lamp up for a bounded time, its shifts at rest come every 20 to 60 s
     /// and sag its arm, livelier for a few minutes after an arrival or
@@ -1421,6 +1514,13 @@ pub struct Limits {
     /// [`crate::presence_in::enabled`], as presence is.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub presence: bool,
+    /// `LAMP_BODY_MOVE_QUEUE=on`: a paired computer's move asked with
+    /// `"queue": true` behind its own move playing starts on the step that
+    /// one ends, with no ease back to the stand between ([`Asked::queue`]).
+    /// Off: `queue` is not read, and such a move is asked as before. Off in
+    /// the product (`moves::tests`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub move_queue: bool,
     /// A load above this on `load_steps` steps in a row makes the joint give
     /// way, and ends the run if it stays or comes back too often.
     pub load: [u16; 3],
@@ -1610,9 +1710,13 @@ impl Limits {
         own_ranges: false,
         yaw_unset: false,
         app_reach: false,
+        reach_map: None,
+        reach_refuse: false,
         strain_guard: None,
         energy: false,
+        scurve: false,
         presence: false,
+        move_queue: false,
     };
 }
 
@@ -1700,6 +1804,11 @@ pub struct Glimpse {
     pub face: Option<[f32; 3]>,
     /// The gesture it is making.
     pub gesture: Option<&'static str>,
+    /// The gesture it is making began on this step: a queued move of the
+    /// same name as the one before it ([`Asked::queue`]) is a new gesture
+    /// though `gesture` reads the same, so `body/gesture` says the first
+    /// `over` and this one `began`.
+    pub gesture_began: bool,
     /// Under `--overload release`: times so far it let go, and whether its
     /// torque is off now.
     pub released: u16,
@@ -2498,6 +2607,24 @@ pub fn app_reach_of(
             reach.low[index] = today.low[index];
             reach.high[index] = today.high[index];
         }
+    }
+    reach
+}
+
+/// [`app_reach_of`] for the joints the lamp's reach map covers (#7513): the shoulder, the elbow and
+/// the head's pitch take 90% of the hardware's range; the head's roll and the base's yaw, which the
+/// map does not hold yet, keep today's reach (`yaw_reach` for the base) until it does.
+pub fn app_reach_mapped(
+    ranges: &[(u16, u16); 5],
+    home: Option<[u16; 3]>,
+    standing: Option<Standing>,
+    yaw_reach: u16,
+) -> crate::moves::Reach {
+    let mut reach = app_reach_of(ranges, home, standing, yaw_reach);
+    let today = crate::moves::Reach::today(yaw_reach);
+    for index in [1, 2] {
+        reach.low[index] = today.low[index];
+        reach.high[index] = today.high[index];
     }
     reach
 }
@@ -5540,6 +5667,7 @@ pub(crate) fn run_looking(
         night_woke: false,
         aim_from_home: false,
         replace: false,
+        queue: false,
         lively: false,
         energy: 0,
         present: false,
@@ -6025,7 +6153,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         bus.windows = ranges.map(own_window);
         bus.ranges = ranges;
         if limits.app_reach {
-            report.app_reach = Some(app_reach_of(
+            report.app_reach = Some(app_reach_mapped(
                 &ranges,
                 home,
                 standing,
@@ -6053,13 +6181,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         _ => limits,
     };
-    let (gesture_low, gesture_high): ([f32; 5], [f32; 5]) = match app {
-        Some(app) => (
-            std::array::from_fn(|index| GESTURE_REACH[index].max(f32::from(app.low[index]))),
-            std::array::from_fn(|index| GESTURE_REACH[index].max(f32::from(app.high[index]))),
-        ),
-        None => (GESTURE_REACH, GESTURE_REACH),
-    };
     // The base's reach either side that the look and a gesture laid over it
     // are held to (the Reviewer-lead's P2 on ten/move-reach): the unit's, or
     // an app's if wider.
@@ -6069,6 +6190,23 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             gesture_yaw_reach(&limits).max(f32::from(app.high[2])),
         ),
         None => (gesture_yaw_reach(&limits), gesture_yaw_reach(&limits)),
+    };
+    // With the app's reach, the whole-move check takes the base's limit from
+    // that same yaw reach the playback holds a gesture to, so a move past it
+    // is dropped whole, never taken and played cut (Reviewer-three's P2 on
+    // #8983: a configured yaw of 150 was checked against 250). Without it,
+    // `GESTURE_REACH` as before: the door holds a sent move to today's reach.
+    let (gesture_low, gesture_high): ([f32; 5], [f32; 5]) = match app {
+        Some(app) => {
+            let mut low: [f32; 5] =
+                std::array::from_fn(|index| GESTURE_REACH[index].max(f32::from(app.low[index])));
+            let mut high: [f32; 5] =
+                std::array::from_fn(|index| GESTURE_REACH[index].max(f32::from(app.high[index])));
+            low[2] = yaw_reach_low;
+            high[2] = yaw_reach_high;
+            (low, high)
+        }
+        None => (GESTURE_REACH, GESTURE_REACH),
     };
     bus.ease_reach = ARM_EASE_REACH
         + app.map_or(0, |app| {
@@ -7151,6 +7289,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // offsets it has the five joints at; and steps left of the allowance a
     // gesture is given.
     let mut playing: Option<(&'static Clip, Duration)> = None;
+    // A move waiting for the one playing (`Asked::queue`): itself, who asked
+    // it, and the move it waits for, which must still be the one playing
+    // when it ends.
+    let mut queued: Option<Queued> = None;
+    // The awake window from before a move was queued, and the one the queue
+    // opened: a keeper pause gives that one back, as for a gesture waiting.
+    let mut queued_window: Option<(Option<Duration>, Option<Duration>)> = None;
     let mut pending: Option<(&'static Clip, Duration)> = None;
     // Who asked for the gesture playing and the one waiting (weighed
     // against each other only under `Limits::arbitration`), each priority with the name its asker gave (the
@@ -7229,6 +7374,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut pulled = [0.0f32; 3];
     // Under `Limits::energy`, what a gesture's steps are stretched to.
     let stretch = limits.clip_ceiling();
+    // Under `LAMP_BODY_SCURVE` the clip is joined by a cubic (it needs the stretch's ceiling).
+    let scurved = limits.scurve && stretch.is_some();
     let mut written = found_pose;
     let mut hot = [0u8; 3];
     let mut heard: Option<(Mood, u8, Duration)> = None;
@@ -7357,6 +7504,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // glance took the head out of rest. The glance is laid on that, and
     // the head goes back to it; the base is left as it is.
     let mut glance_from: Option<[f32; 3]> = None;
+    // The reach-map shadow's memory (`LAMP_BODY_REACH_MAP=shadow`): it speaks on a change.
+    let mut reach_shadow = crate::reach_map::Shadow::default();
+    // `LAMP_BODY_REACH_MAP=on`: the map held the pose on the last step, or its hold is still being let go (`reach_release`).
+    let mut reach_releasing = false;
     // Whether Expression asked a glance on the last step.
     let mut glanced = false;
     // Steps the head has been led up while below its way without coming
@@ -7434,10 +7585,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // What its eyes saw and a gesture asked of it, since the last step.
         let (mut asked_now, asked_by, asked_source) = asked();
+        // A gesture began on this step (`Glimpse::gesture_began`).
+        let mut began_now = false;
         test_misses = test_misses.max(asked_now.missed_by_test);
         // A new energy level only once settled, so that a cap never drops
         // under a joint still moving: no gesture playing or waiting, the
-        // pose's filter still and the arm up or down.
+        // pose's filter still and the arm up or down. A queued move
+        // (`Asked::queue`) is not counted as waiting, but the move it waits
+        // for is `playing` until it starts, so a level never settles between.
         let level = crate::energy::taken(asked_now.energy);
         // #7749: a new level ends a shift at rest it finds playing, eased
         // to rest as a hand's yield eases a gesture (`easing_out`, over
@@ -7559,6 +7714,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // Only lamp-control's asks (a paired computer's) replace what
         // plays; any other asker's mark is taken as absent.
+        // Only lamp-control's asks wait for its own move, and only with the
+        // queue on (`LAMP_BODY_MOVE_QUEUE`).
+        asked_now.queue &= limits.move_queue
+            && asked_source.is_some_and(|source| crate::moves::from_control(source.as_str()));
         asked_now.replace &=
             asked_source.is_some_and(|source| crate::moves::from_control(source.as_str()));
         // A hand from the test input (`--hold-from`) holds through anything
@@ -7747,7 +7906,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             && mood == Mood::Resting
             && leaving.is_none()
             && !asked_now.quiet
-            && asked_now.expression.is_some();
+            && asked_now.expression.is_some()
+            // A computer holding the body and asking a look is the head's: a glance gave its pitch the rest pose and
+            // the look was answered `there` unmoved (#8720, lamp-75c9, 26 Nov).
+            && !(asked_now.held && asked_now.aim.is_some());
         if glance {
             // Where it rests: a rest that has lasted, or, as a glance
             // begins, a head already still at rest that has not relaxed yet
@@ -7763,7 +7925,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             asleep = [false; 3];
         }
         glanced = glance;
-        if mood != Mood::Resting || leaving.is_some() {
+        // A held look takes the head from a glance already under way too: `glance_from` would keep the pitch's goal at
+        // the glance's and the look would be answered `there` unmoved (#8720).
+        if mood != Mood::Resting || leaving.is_some() || (asked_now.held && asked_now.aim.is_some())
+        {
             glance_from = None;
         }
         // The wire is failing: nothing new is asked until it answers again.
@@ -7964,7 +8129,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     playing
                         .filter(|(clip, _)| from_outside(clip))
                         .map(|(clip, began)| {
-                            began + Duration::from_micros(clip.duration_within_us(stretch))
+                            began + Duration::from_micros(clip.duration_shaped_us(stretch, scurved))
                         });
             } else if mood != Mood::Resting || company || asked_now.woken {
                 awake_until = Some(now + up.awake);
@@ -8001,10 +8166,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 awake_until = None;
                 presence_until = None;
             }
-            // Paused after a gesture was taken: one still waiting is
-            // dropped, and the window it opened is given back (keeper.md: a
-            // paused body goes to rest). One already playing ends, and the
-            // lamp folds once it has.
+            // Paused: one still waiting is dropped, one already playing ends
+            // eased, and the awake window is cleared (keeper.md: a paused body
+            // goes to rest), so the lamp folds now.
             if asked_now.paused {
                 if let Some((clip, _)) = pending.filter(|(clip, _)| from_outside(clip)) {
                     pending = None;
@@ -8016,17 +8180,39 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         },
                     );
                 }
-                if let Some((before, opened)) = pending_window.take()
-                    && awake_until == opened
-                {
-                    let ends =
-                        playing
-                            .filter(|(clip, _)| from_outside(clip))
-                            .map(|(clip, began)| {
-                                began + Duration::from_micros(clip.duration_within_us(stretch))
-                            });
-                    awake_until = before.max(ends);
+                // A move waiting for the one playing never plays on a paused
+                // lamp (the Reviewer-lead's must-fix on #8904).
+                if let Some((clip, by, _)) = queued.take() {
+                    report.gestures_dropped += 1;
+                    gesture_fates.push_told(
+                        (clip.name, "dropped: paused"),
+                        Told {
+                            source: by.1,
+                            by: None,
+                        },
+                    );
                 }
+                // The windows a waiting gesture or a queue opened go with the whole awake window, below.
+                queued_window = None;
+                pending_window = None;
+                // The first builder's yes of 29 Nov (sim-1's pause-gap note on #7814): a pause ends a gesture already playing, eased
+                // out as a hand's end eases it, said once, and clears the awake window whatever opened it (talk, a call, company, a
+                // gesture), so the lamp goes to rest now, not when the window would have ended. Nothing stands it while paused.
+                if let Some((old, _)) = playing.take() {
+                    if from_outside(old) {
+                        gesture_fates.push_told(
+                            (old.name, PAUSE_ENDED),
+                            Told {
+                                source: playing_by.1,
+                                by: None,
+                            },
+                        );
+                    }
+                    yielding = true;
+                    easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP));
+                }
+                awake_until = None;
+                presence_until = None;
             }
             window_before_ask = awake_until;
             if asked_now.gesture.is_some()
@@ -8238,6 +8424,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     let arm_free = stalls[3..].iter().all(|stall| stall.hold.is_none());
                     let tilts = limits.stand_roll > limits.roll;
                     playing = Some((idler.pick(tilts, arm_free), now));
+                    began_now = true;
                     report.idles += 1;
                     idle_due = None;
                 }
@@ -8245,6 +8432,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         if let Some(clip) = asked_now.gesture {
+            // Queued behind this asker's own move playing, with nothing
+            // easing out and no pause: it waits for that one to end and is
+            // not weighed against it (`Asked::queue`).
+            // Behind this asker's own move still waiting to begin (the lamp
+            // rising, or behind an ease out), or playing with nothing easing
+            // out: never dropping that one (the Reviewer-lead's must-fix on
+            // #8904). The one it waits for, with when it begins or began.
+            let own = (asked_by, asked_source);
+            let waits_for = pending
+                .filter(|(old, _)| from_outside(old) && pending_by == own)
+                .or(playing.filter(|(old, _)| {
+                    from_outside(old) && playing_by == own && easing_out.is_none()
+                }));
+            let queue_behind = asked_now.queue && paused.is_none() && waits_for.is_some();
             // Why it is dropped, if it is, and who holds the body then: a
             // skill or the conversation that named itself, or nobody.
             let dropped = if asked_now.paused {
@@ -8284,6 +8485,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some((crate::moves::PERSON_USING, None))
             } else if standing.is_none() {
                 Some(("dropped: it does not stand this run", None))
+            } else if queue_behind {
+                None
             } else if !(playing.is_none() || idling) {
                 let by = playing
                     .filter(|(clip, _)| from_outside(clip))
@@ -8344,6 +8547,41 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         by,
                     },
                 ),
+                None if queue_behind => {
+                    // It waits; the one playing plays on, never ended or
+                    // eased back. One waits at a time: a newer takes the
+                    // place of the one waiting.
+                    let clip = if stretch.is_some() {
+                        crate::energy::livelier(clip, energy)
+                    } else {
+                        clip
+                    };
+                    if let Some((first, since)) = waits_for {
+                        if let Some((before, by, _)) =
+                            queued.replace((clip, (asked_by, asked_source), first))
+                        {
+                            report.gestures_dropped += 1;
+                            gesture_fates.push_told(
+                                (before.name, "dropped: another was asked after it"),
+                                Told {
+                                    source: by.1,
+                                    by: None,
+                                },
+                            );
+                        }
+                        // It stays up for both, as for a gesture waiting.
+                        let needed = since
+                            + Duration::from_micros(first.duration_shaped_us(stretch, scurved))
+                            + GESTURE_WAIT
+                            + Duration::from_micros(clip.duration_shaped_us(stretch, scurved));
+                        let before = match queued_window {
+                            Some((b, opened)) if opened == awake_until => b,
+                            _ => awake_until,
+                        };
+                        awake_until = awake_until.max(Some(needed));
+                        queued_window = Some((before, awake_until));
+                    }
+                }
                 None => {
                     // Asked over a gesture playing: it ends now and eases
                     // out at the gesture's own step, and this one waits
@@ -8415,7 +8653,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // rise, would fold it under the gesture.
                     let needed = begins
                         + GESTURE_WAIT
-                        + Duration::from_micros(clip.duration_within_us(stretch));
+                        + Duration::from_micros(clip.duration_shaped_us(stretch, scurved));
                     awake_until = awake_until.max(Some(needed));
                     // One asked while an earlier one's window still stands,
                     // played or replaced, keeps the window from before both.
@@ -8430,6 +8668,35 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let mut began_woke = None;
+        // A move queued behind the one playing takes the body on the step that
+        // one ends, with no ease back between (`Asked::queue`): begun here,
+        // before the reach and the anti-tip checks, as a gesture waiting is.
+        if let (Some((first, since)), Some((next, by, behind))) = (playing, queued)
+            && std::ptr::eq(first, behind)
+            && paused.is_none()
+            && !asked_now.paused
+            && now.saturating_sub(since)
+                >= Duration::from_micros(first.duration_shaped_us(stretch, scurved))
+        {
+            queued = None;
+            queued_window = None;
+            if upright && !yielding {
+                playing = Some((next, now));
+                playing_by = by;
+                report.gestures += 1;
+                began_woke = Some(false);
+                began_now = true;
+            } else {
+                report.gestures_dropped += 1;
+                gesture_fates.push_told(
+                    (next.name, "dropped: it did not stand when its turn came"),
+                    Told {
+                        source: by.1,
+                        by: None,
+                    },
+                );
+            }
+        }
         if let Some((clip, since)) = pending {
             if upright && !yielding {
                 playing = Some((clip, now));
@@ -8437,6 +8704,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 pending = None;
                 report.gestures += 1;
                 began_woke = Some(pending_woke);
+                began_now = true;
             } else if now.saturating_sub(since) >= GESTURE_WAIT {
                 pending = None;
                 if from_outside(clip) {
@@ -8554,7 +8822,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let elapsed = now.saturating_sub(since).as_micros();
             match (
                 paused,
-                clip.at_within(elapsed.try_into().unwrap_or(u64::MAX), stretch),
+                clip.at_shaped(elapsed.try_into().unwrap_or(u64::MAX), stretch, scurved),
             ) {
                 // Paused (#2602): eased to a hold where it is; its own clock
                 // stands still meanwhile.
@@ -8620,6 +8888,24 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 _ => playing = None,
             }
+        }
+        // A move waiting for one no longer playing (ended before it played
+        // out: a hand, a stop, a higher ask, the lease, a sit-down) never
+        // plays, and is said dropped.
+        if let Some((next, by, behind)) = queued
+            && !playing.is_some_and(|(clip, _)| std::ptr::eq(clip, behind))
+            && !pending.is_some_and(|(clip, _)| std::ptr::eq(clip, behind))
+        {
+            queued = None;
+            queued_window = None;
+            report.gestures_dropped += 1;
+            gesture_fates.push_told(
+                (next.name, crate::moves::QUEUED_FIRST_ENDED),
+                Told {
+                    source: by.1,
+                    by: None,
+                },
+            );
         }
         // Played on blind, it holds the frame it has: the arm's offsets as
         // the head's goals (below), nothing new asked until the wire answers.
@@ -9353,6 +9639,90 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if limp_base && let Some(last) = report.last {
             goals[2] = last[Joint::BaseYaw.index()].position;
         }
+        // Under `LAMP_BODY_REACH_MAP=shadow|on`: the pose about to be written is judged against the lamp's own map, once per change said
+        // in the journal (only at full height: the folded pose and the way up are not the map's, and not on a step that lets go again,
+        // which writes nothing). `on` also holds a goal that would put the pose outside where its joint was last written (the other
+        // joints at their goals, per pose), unless the lamp is outside already: `ReachMap::refused`. Shadow holds nothing.
+        // `on` never holds anything for a safety move or a hand: a joint held by a hand, a joint left relaxed, a base taken back, a stall's
+        // hold, the stand moving (a sit-down or the way up), or a fold on its way: the goals those write are not asked of the map.
+        let safety_move = held.iter().any(|joint_held| *joint_held)
+            || relaxed
+            || leaving.is_some()
+            || limp_base
+            || stand_velocity != 0.0
+            || stalls.iter().any(|stall| stall.hold.is_some())
+            || test_held;
+        // Whether the map holds the pose on this step (a goal it put back).
+        let mut reach_holds = false;
+        if let Some(map) = limits.reach_map
+            && slump_again.is_none()
+            && standing.is_some()
+            && stand >= 1.0
+        {
+            let asked = crate::reach_map::Pose {
+                shoulder: f64::from(arm_goals[0]),
+                elbow: f64::from(arm_goals[1]),
+                pitch: f64::from(goals[0]),
+            };
+            let held = (limits.reach_refuse && !safety_move).then(|| {
+                let held = crate::reach_map::Pose {
+                    shoulder: f64::from(arm_written[0]),
+                    elbow: f64::from(arm_written[1]),
+                    pitch: f64::from(written[0]),
+                };
+                map.refused(asked, held)
+            });
+            if let Some(went_outside) = reach_shadow.judge(map, asked) {
+                eprintln!(
+                    "lamp-body: step {}: reach map ({}): the pose to write (shoulder {}, elbow {}, pitch {}) is {} the lamp's map; {}",
+                    report.steps,
+                    if limits.reach_refuse { "on" } else { "shadow" },
+                    arm_goals[0],
+                    arm_goals[1],
+                    goals[0],
+                    if went_outside {
+                        "OUTSIDE"
+                    } else {
+                        "back inside"
+                    },
+                    if limits.reach_refuse && !safety_move && went_outside {
+                        "the pose is held where it was written"
+                    } else {
+                        "nothing is held"
+                    }
+                );
+            }
+            if let Some(refused) = held {
+                // The whole pose the pure rule put back (or the goals as asked): `refused` never moves a joint to a goal it was not
+                // asked or last written, and never holds one joint while the others go on.
+                let put_back = [
+                    refused.pitch as u16,
+                    refused.shoulder as u16,
+                    refused.elbow as u16,
+                ];
+                reach_holds = put_back != [goals[0], arm_goals[0], arm_goals[1]];
+                goals[0] = put_back[0];
+                arm_goals = [put_back[1], put_back[2]];
+            }
+        }
+        // The map's hold lets go eased, however it ends (the pose back inside, a safety move or a hand, the lamp no longer at
+        // full height): the pitch, shoulder and elbow go from where they were last written toward their goals no faster than a
+        // clip's own step (`GESTURE_STEP`), never the whole way at once (a sit-down during a hold snapped the head 114 counts in
+        // one step, #8939's limit). A joint a hand or a stall holds, or a relaxed head, takes its goal as asked.
+        if reach_releasing && !reach_holds {
+            reach_releasing = reach_release(
+                &mut goals[0],
+                &mut arm_goals,
+                written[0],
+                arm_written,
+                [
+                    !(held[0] || test_held || relaxed || stalls[0].hold.is_some()),
+                    stalls[3].hold.is_none(),
+                    stalls[4].hold.is_none(),
+                ],
+            );
+        }
+        reach_releasing |= reach_holds;
         still_steps = if goals != written || arm_goals != arm_written {
             0
         } else {
@@ -9571,6 +9941,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         let mut glimpse = Glimpse {
+            gesture_began: began_now && playing.is_some(),
             unplug_safe: false,
             unplug_unsafe: None,
             unplug_gap: false,

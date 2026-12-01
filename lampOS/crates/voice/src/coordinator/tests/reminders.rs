@@ -2508,6 +2508,14 @@ fn an_offline_ring_played_whole_completes_its_item_and_one_never_sounded_is_not_
     // Played whole: completed.
     let mut test = Test::new();
     test.offline_ring(vec![9; 480]);
+    // An offline timer's ring is admitted as a task's, not the lamp's own (#8988).
+    let admitted = test
+        .trace
+        .iter()
+        .find(|row| row["kind"] == "input_admitted")
+        .expect("its own turn");
+    assert_eq!(admitted["admission_basis"], "offline_ring");
+    assert_eq!(admitted["origin"], "task", "{admitted}");
     let first = test.ring_chunk();
     assert!(!first.end_of_speech);
     test.accept(&first, 240);

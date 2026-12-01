@@ -52,9 +52,9 @@ const FILE_UNDER_CONFIG: &str = "lampos/voice-keys.toml";
 /// One environment variable names another file.
 pub const FILE_ENVIRONMENT: &str = "LAMPOS_VOICE_KEYS_FILE";
 /// The file may not be larger than this (it holds four short lines).
-const MOST_FILE_BYTES: u64 = 16 * 1024;
+pub(crate) const MOST_FILE_BYTES: u64 = 16 * 1024;
 /// A key may not be longer than this; lamp-voice reads at most 4098 bytes with its newline.
-const MOST_KEY_BYTES: usize = 4096;
+pub(crate) const MOST_KEY_BYTES: usize = 4096;
 
 /// Every key: its table and name in the file, and the variable that overrides it.
 pub const KEYS: [(&str, &str, &str); 6] = [
@@ -143,7 +143,7 @@ impl Drop for Filed {
 }
 
 /// Overwrites a text with zeros and empties it (a key's copy that is no longer needed).
-fn wipe(text: &mut String) {
+pub(crate) fn wipe(text: &mut String) {
     let mut bytes = std::mem::take(text).into_bytes();
     bytes.iter_mut().for_each(|byte| *byte = 0);
     std::hint::black_box(&bytes);
@@ -209,7 +209,7 @@ pub fn path_from(environment: &dyn Fn(&str) -> Option<OsString>) -> Option<PathB
 
 /// What the file holds for each key (`None`: not in it, or empty), after it has
 /// been checked. A missing file is no keys, not an error.
-fn from_file(path: &Path) -> Result<Vec<Option<String>>, Refusal> {
+pub(crate) fn from_file(path: &Path) -> Result<Vec<Option<String>>, Refusal> {
     let none = || vec![None; KEYS.len()];
     let opened = fs::OpenOptions::new()
         .read(true)
@@ -367,7 +367,7 @@ fn parse(bytes: &[u8], path: &Path) -> Result<Vec<Option<String>>, Refusal> {
 /// One value as a key's text: the trailing line end taken off (lamp-voice does
 /// the same to a credential file), empty is none, a control character inside or
 /// too long is refused by the key's name.
-fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String>, Refusal> {
+pub(crate) fn text_of(name: &str, from: &str, raw: &str) -> Result<Option<String>, Refusal> {
     let value = raw.trim_end_matches(['\r', '\n']);
     if value.is_empty() {
         return Ok(None);

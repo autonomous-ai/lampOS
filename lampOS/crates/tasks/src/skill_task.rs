@@ -4044,6 +4044,12 @@ impl Runner for HarnessRunner {
                 crate::gateway::NOT_READY
             ));
         }
+        // A skill's start right after a Gateway start waits for the
+        // launcher's allow-list add, which the Gateway wait no longer holds
+        // for (a plain task never needs it); a make runs no launcher.
+        if engine == EngineKind::Openclaw && gateway.is_some() && !self.makes {
+            crate::gateway::skill_start_add_wait(until, &waiting);
+        }
         if stopped() || std::time::Instant::now() >= until {
             return Err("the skill run ended before hand-over".into());
         }

@@ -700,3 +700,93 @@ async fn words_told_first_in_the_grace_are_not_told_again_as_a_split() {
         "never told again as a split: {last:?}"
     );
 }
+
+/// #9070 (lamp-c0a4, 30 Nov): the three pieces of "Hey Lamp, make a skill:
+/// when I say desk check, say all good here" as speech to text wrote the
+/// first two, said about 1.0 s apart.
+const DESK_CHECK: [&str; 3] = [
+    "Hey, Lamp. Make a skill.",
+    "When I say desk check",
+    "say all good here.",
+];
+
+/// The three pieces, each in the grace of the one before, one face seen
+/// speaking them all; the route's pause join `on` or off, as `on` says.
+async fn desk_check(on: bool) -> Run {
+    lines_in_the_grace(
+        &DESK_CHECK,
+        vec![
+            vec![text("What should it do?"), Ok(ChatEvent::Done)],
+            vec![text("What should desk check do?"), Ok(ChatEvent::Done)],
+            vec![text("All right."), Ok(ChatEvent::Done)],
+        ],
+        Arc::new(|_, _| ONE_FACE),
+        move |engine| engine.joining_pauses(on),
+    )
+    .await
+}
+
+/// #9070: with the switch, three pieces each in the grace of the one
+/// before reach the model as one line carrying all three, and neither
+/// earlier piece's answer plays. Off, as the product unit runs the route
+/// today, each piece is asked alone and the first two answers play.
+#[tokio::test(start_paused = true)]
+async fn three_pieces_in_the_grace_reach_the_model_as_one_line() {
+    let off = desk_check(false).await;
+    assert_eq!(off.asked.len(), 3, "off: {:?}", off.asked);
+    assert_eq!(
+        off.asked.last().unwrap().last(),
+        Some(&Message::user(DESK_CHECK[2])),
+        "off: the tail is asked alone"
+    );
+    assert!(
+        off.labels.contains(&"audio:1".to_owned()),
+        "{:?}",
+        off.labels
+    );
+
+    let run = desk_check(true).await;
+    assert_eq!(
+        run.asked.last().unwrap().last(),
+        Some(&Message::user(DESK_CHECK.join(" "))),
+        "{:?}",
+        run.asked
+    );
+    assert!(
+        !run.labels.iter().any(|l| l == "audio:1" || l == "audio:2"),
+        "{:?}",
+        run.labels
+    );
+}
+
+/// #9070: the joined chain still carries the make to the model: its line
+/// holds "make a skill" with what the skill does, and round 1 is offered
+/// `make_skill` (`make_offered=y`), on the route's own services. The
+/// joined line has three sentences, so `LAMP_MAKE_SKILL_ASKED` does not
+/// force the call (`make_ask=n`: its rule is one sentence): whether to
+/// make it is the model's, with all the words.
+#[tokio::test(start_paused = true)]
+async fn the_joined_chain_still_carries_make_a_skill_to_the_model() {
+    let run = desk_check(true).await;
+    let last = run.asked.last().unwrap();
+    let said = last
+        .last()
+        .and_then(Message::words)
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        said.contains("Make a skill.")
+            && said.contains("desk check")
+            && said.contains("say all good here"),
+        "{said:?}"
+    );
+    let services = Script::default();
+    let line = crate::second_provider::round_one_line(
+        3,
+        last,
+        |name| services.declares(last, &[], name),
+        None,
+    );
+    assert!(line.contains("make_offered=y"), "{line}");
+    eprintln!("{line}");
+}

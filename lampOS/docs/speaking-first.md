@@ -761,7 +761,7 @@ side.
   `{"outcome":"muted"}` once the voice's loop has taken it, at the poll
   that closes the microphones (within `control_mute::TAKE_WITHIN`, 5 s, or
   it is given up and `refused`, "the voice did not take the mute in
-  time"). It closes them as the button's mute does: a conversation going
+  time"). It closes them as a sleep does: a conversation going
   on ends, a computer's turn with it, no cycle starts, and every say, a
   computer's `turn: "start"` too, is refused `the lamp is muted` while it
   holds. `voice/mute` says it (`control: true`), and the ring shows the
@@ -778,8 +778,8 @@ side.
   listen only") and the mute stays.
 - **`listen: true` on a connection holding none** is answered
   `{"outcome":"nothing_held"}` and changes nothing: it never lifts another
-  connection's mute, nor the person's switch, the button's mute, sleep or
-  the restart guard's.
+  connection's mute, nor the person's switch, sleep or the restart
+  guard's.
 - **Several at once**: the lamp stays muted until every one is lifted. At
   most 8 are held (`control_mute::MOST_HELD`); past that, `refused`. Each
   holds one of the socket's 16 connections. A lamp with no software mute

@@ -53,6 +53,9 @@ install lampOS on a blank lamp (docs/install.md): the newest build's binary of e
         nothing. As root, on the lamp itself.
 region  the name and time servers for the region lamp-cloud keeps (docs/install.md, #6256):
         China's only on a lamp placed in China. As root; lamp-region.service runs it.
+body-port starts lamp-body again when it had given up after its failed starts, and does
+        nothing otherwise (#8594). As root; lamp-body-port.service runs it each time the
+        servo port appears.
 harness-off undoes install's Harness at boot, and only that: as lampos, the Harness CLI's
         `harness service uninstall` and `harness stop`, then `loginctl disable-linger
         lampos`, then install's record of it. Harness itself, its sign-in and the
@@ -174,6 +177,7 @@ fn main() -> ExitCode {
         "check" | "once" | "serve" => return on_the_lamp(command, &options),
         "install" => install(&options),
         "region" => region(&options),
+        "body-port" => body_port(&options),
         "harness-off" => harness_off(&options),
         "harness-on" => harness_on(&options),
         "harness-install" => harness_install(&options),
@@ -449,6 +453,19 @@ fn region(options: &BTreeMap<String, String>) -> Result<(), String> {
         println!("{line}");
     }
     servers.and(sysstat).and(kept)
+}
+
+fn body_port(options: &BTreeMap<String, String>) -> Result<(), String> {
+    known(options, &[])?;
+    let said = install::body_port(&mut |argv: &[&str]| {
+        Command::new(argv[0])
+            .args(&argv[1..])
+            .status()
+            .map(|status| status.success())
+            .map_err(|error| format!("{}: {error}", argv.join(" ")))
+    })?;
+    eprintln!("lamp-update: {said}");
+    Ok(())
 }
 
 fn harness_off(options: &BTreeMap<String, String>) -> Result<(), String> {
@@ -859,6 +876,7 @@ fn config(
         image: lamp_update::image::on(std::env::var(lamp_update::image::SWITCH).ok().as_deref()),
         // Set below: the product default needs the config's root and units.
         first_update: false,
+        auto_update: false,
         writer_from: lamp_update::fixed_copy::own_bytes()
             .ok()
             .map(lamp_update::writer_swap::Running::new),
@@ -877,6 +895,17 @@ fn config(
                 &config.on(&config.units),
             ),
         lamp_update::first_update::PRODUCT_DEFAULT,
+    );
+    // The owner's Auto update (#8769): on by this build's default on a
+    // product lamp, for the same reason; LAMP_UPDATE_AUTO=off turns it off.
+    config.auto_update = lamp_update::hermes_install::wanted(
+        std::env::var(lamp_update::auto::SWITCH).ok().as_deref(),
+        config.apply
+            && lamp_update::harness_install::product::product_lamp(
+                &config.root,
+                &config.on(&config.units),
+            ),
+        lamp_update::auto::PRODUCT_DEFAULT,
     );
     Ok((
         config,
@@ -1833,6 +1862,12 @@ impl lamp_update::update_now::NowAsk for NowAsked<'_, '_> {
             telling.asked_now();
         }
     }
+
+    fn auto(&mut self) {
+        if let Some(telling) = self.telling.borrow_mut().as_mut() {
+            telling.asked_auto();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1971,6 +2006,8 @@ mod own_unit_line_tests {
             install::ZONE_PATH,
             install::HARNESS,
             install::HARNESS_HOME,
+            // Setup's first-update file goes by a unit of its own (#8874).
+            lamp_msgs::FIRST_UPDATE_FILE,
         ] {
             assert!(!writable(&SANDBOX_7071, path), "{path}");
         }

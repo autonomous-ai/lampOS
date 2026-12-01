@@ -201,12 +201,22 @@ struct Rig {
     /// Linux a send that finds it gone drops its `CaptureStopped` unread
     /// (`a_refused_send_drops_what_the_gone_peer_had_sent`, #1359).
     ending: bool,
+    /// A pause between `speaker_only`'s `worker_running()` check and its
+    /// send, spent servicing the worker in place of the tick after the send
+    /// (#8466). A worker that ends in it has closed its socket before the
+    /// send: the window a loaded runner opens by chance, opened every time.
+    send_pause: Option<Duration>,
     /// The microphone's first `configure`, when the test holds it.
     held: Option<HeldCall>,
     /// Where a gone speaker's link is bound ([`Rig::speaker_gone`]): a
     /// private session directory of its own, as the transport requires.
     /// After `speaker`, so the link's sockets go before it.
     gone: Option<SessionDirectory>,
+    /// The reopen hold, on for this rig alone ([`Rig::start_reopen_hold`]):
+    /// set after [`ONE_AT_A_TIME`] is taken and declared just before
+    /// `_alone`, so it clears before the lock is let go and no waiting
+    /// rig's worker starts with another test's switch (#8994).
+    _reopen_hold: Option<ReopenHoldOn>,
     /// Held for the rig's life ([`ONE_AT_A_TIME`]). The last field, so a
     /// rig dropped mid-test closes its channels before the next rig starts.
     _alone: std::sync::MutexGuard<'static, ()>,
@@ -272,6 +282,22 @@ impl Rig {
         rig
     }
 
+    /// [`Self::start_with`] with bounded recovery and the reopen hold on
+    /// for this rig's worker alone (#8994).
+    fn start_reopen_hold(device_name: &'static str) -> Self {
+        let mut rig = Self::spawn_holding(
+            device_name,
+            (0, lamp_audio::device::errno::BUSY),
+            ReferenceRecovery::Bounded,
+            Source::Processed,
+            false,
+            false,
+            (false, true),
+        );
+        rig.handshake();
+        rig
+    }
+
     /// The same, with the loop waiting on the microphone between passes
     /// (`LAMP_CAPTURE_WAIT=on`, #705) or ticking.
     fn start_waiting(device_name: &'static str, wait: bool) -> Self {
@@ -317,13 +343,14 @@ impl Rig {
             stop_words,
             record,
             wait,
-            false,
+            (false, false),
         )
     }
 
     /// [`Self::spawn`], with the microphone's first `configure` held when
     /// `hold_configure` (#4332): the worker sits in `prepare()` until the
-    /// test lets it go, at [`Rig::held`].
+    /// test lets it go, at [`Rig::held`], and the reopen hold on when
+    /// `reopen_hold`.
     fn spawn_holding(
         device_name: &'static str,
         (failed_opens, errno): (usize, i32),
@@ -331,13 +358,16 @@ impl Rig {
         stop_words: Source,
         record: bool,
         wait: bool,
-        hold_configure: bool,
+        (hold_configure, reopen_hold): (bool, bool),
     ) -> Self {
         // A test that failed while holding it leaves it poisoned; the next
         // one still runs alone.
         let alone = ONE_AT_A_TIME
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Inside the lock, and before the worker starts: it reads the switch
+        // once, at its start.
+        let reopen_hold = reopen_hold.then(ReopenHoldOn::on);
         let directory = SessionDirectory::create().unwrap();
         let recording = record.then(|| directory.path.join("capture-audio"));
         let diagnostics = recording.clone();
@@ -423,8 +453,10 @@ impl Rig {
             fault: None,
             refused: None,
             ending: false,
+            send_pause: None,
             held,
             gone: None,
+            _reopen_hold: reopen_hold,
             _alone: alone,
         };
         // Nothing is sent before the worker says it is ready, as the
@@ -1469,6 +1501,53 @@ fn a_speaker_held_up_ends_the_capture_worker_unless_recovery_is_bounded() {
     assert_eq!(frames.len(), 30 + 10 + 50);
 }
 
+/// #9142 R3, the product's start under load, through the real loop: the
+/// speaker's clock starts and it accepts a block every tick for 150 ms
+/// before the microphone holds its first block (the worker's start held up,
+/// or the microphone's first period late: h3's `capture_blocks=0` on
+/// #9075). With the product's bounded recovery the ring the prime filled
+/// overflows and the reference is untrusted, not ended; the first block
+/// reseeds it, and the worker hands on every block after. Expected to pass
+/// before any fix: it settles that a product lamp survives this.
+#[test]
+fn a_first_microphone_block_150_ms_after_the_clock_started_keeps_the_bounded_worker() {
+    warm_up();
+    let signal = Signal::new(200);
+    let mut rig = Rig::start_with(
+        "scripted late first block, bounded",
+        0,
+        ReferenceRecovery::Bounded,
+    );
+    // The clock has started (`handshake`); the speaker's silence flows, the
+    // microphone holding nothing, the worker given authority all along.
+    let clock_started = Instant::now();
+    for tick in 1..=15_u32 {
+        let due = clock_started + TICK * tick;
+        while Instant::now() < due {
+            rig.service();
+            sleep(Duration::from_micros(300));
+        }
+        rig.accept(vec![0; RENDER_SAMPLES]);
+        rig.service();
+    }
+    assert!(
+        rig.worker_running(),
+        "ended before its first block: {:?} {:?}",
+        rig.fault,
+        rig.worker_fault
+    );
+    assert_eq!(rig.blocks_read(), 0);
+    // Then the microphone's blocks and the speaker's, a tick apart, from now.
+    rig.origin = Instant::now();
+    rig.stream(&signal, 150);
+    rig.settle(0);
+    assert!(rig.worker_running());
+    assert_eq!(rig.frames.len(), rig.pushed_at.len());
+    rig.end_with(Control::Stop);
+    let frames = rig.finish();
+    assert_eq!(frames.len(), 150);
+}
+
 /// #1359: the worker ends on `Stop` and is gone before the controller looks
 /// again, with a renewal of its authority due. Its `CaptureStopped` is still
 /// read, because nothing is sent after what ends the worker. A renewal sent
@@ -1503,7 +1582,7 @@ fn held_in_prepare(device_name: &'static str) -> (Rig, HeldCall) {
         Source::Processed,
         false,
         false,
-        true,
+        (true, false),
     );
     let held = rig.held.take().unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -1802,8 +1881,8 @@ fn capture_wait_cost() {
     }
 }
 
-/// Turns the reopen hold on for the capture workers of one test, and off
-/// again however it ends.
+/// Turns the reopen hold on for one rig's capture worker, and off again
+/// however it ends; held by the rig ([`Rig::start_reopen_hold`]).
 struct ReopenHoldOn;
 
 impl ReopenHoldOn {
@@ -1833,12 +1912,11 @@ impl Drop for ReopenHoldOn {
 fn with_the_switch_a_reopen_holds_its_blocks_until_a_late_clock_and_goes_on() {
     warm_up();
     let signal = Signal::new(600);
-    // On before the worker starts: it reads the switch once, at its start.
-    let _on = ReopenHoldOn::on();
-    // Bounded recovery, as `stalls_in_a_row_…`: with it off the reference
-    // the speaker goes on accepting through the stall is a backlog that
-    // ends the worker before it reopens.
-    let mut rig = Rig::start_with("scripted reopen hold", 0, ReferenceRecovery::Bounded);
+    // The rig turns the switch on, inside its lock and before its worker
+    // starts. Bounded recovery, as `stalls_in_a_row_…`: with it off the
+    // reference the speaker goes on accepting through the stall is a
+    // backlog that ends the worker before it reopens.
+    let mut rig = Rig::start_reopen_hold("scripted reopen hold");
     rig.stream(&signal, 30);
     // Every block before the stall handed on, so none counts after it.
     rig.settle(0);
@@ -1875,12 +1953,11 @@ fn with_the_switch_a_reopen_holds_its_blocks_until_a_late_clock_and_goes_on() {
 fn with_the_switch_a_clock_that_never_starts_is_recovered_then_ends_capture() {
     warm_up();
     let signal = Signal::new(600);
-    // On before the worker starts: it reads the switch once, at its start.
-    let _on = ReopenHoldOn::on();
-    // Bounded recovery, as `stalls_in_a_row_…`: with it off the reference
-    // the speaker goes on accepting through the stall is a backlog that
-    // ends the worker before it reopens.
-    let mut rig = Rig::start_with("scripted reopen never", 0, ReferenceRecovery::Bounded);
+    // The rig turns the switch on, inside its lock and before its worker
+    // starts. Bounded recovery, as `stalls_in_a_row_…`: with it off the
+    // reference the speaker goes on accepting through the stall is a
+    // backlog that ends the worker before it reopens.
+    let mut rig = Rig::start_reopen_hold("scripted reopen never");
     rig.tolerate_fault = true;
     rig.stream(&signal, 30);
     // Every block before the stall handed on, so none counts after it.
@@ -1948,14 +2025,36 @@ impl Rig {
     fn speaker_only(&mut self, ms: u64) {
         let until = Instant::now() + Duration::from_millis(ms);
         while Instant::now() < until && self.worker_running() {
-            self.accept(vec![0; RENDER_SAMPLES]);
-            let next = Instant::now() + TICK;
-            while Instant::now() < next {
-                self.service();
-                sleep(Duration::from_micros(300));
+            if let Some(pause) = self.send_pause {
+                self.service_for(pause);
+            }
+            // A worker that ended after the check has closed its socket, and
+            // the send is refused (ECONNREFUSED on Linux): the run is over,
+            // as a refused receive ends `take()`. `ended()` still says how it
+            // ended (#8466).
+            match self.try_accept(vec![0; RENDER_SAMPLES]) {
+                Err(error)
+                    if self.tolerate_fault
+                        && error.kind() == std::io::ErrorKind::ConnectionRefused =>
+                {
+                    break;
+                }
+                sent => sent.unwrap(),
+            }
+            if self.send_pause.is_none() {
+                self.service_for(TICK);
             }
         }
         self.origin += Duration::from_millis(ms);
+    }
+
+    /// Service the worker for `span`, as a tick's wait does.
+    fn service_for(&mut self, span: Duration) {
+        let next = Instant::now() + span;
+        while Instant::now() < next {
+            self.service();
+            sleep(Duration::from_micros(300));
+        }
     }
 
     /// For `ms` the speaker sends nothing and the microphone holds nothing,
@@ -2058,6 +2157,7 @@ fn a_microphone_gone_mid_run_and_not_back_in_10_s_ends_the_run() {
     rig.stream(&signal, 50);
     rig.settle(0);
     rig.tolerate_fault = true;
+    rig.send_pause = Some(Duration::from_millis(20));
     let gone_at = Instant::now();
     // More failed opens than 10 s of tries at 250 ms.
     rig.microphone_gone(60);
@@ -2130,6 +2230,7 @@ fn a_microphone_gone_during_a_stalls_gap_and_not_back_in_10_s_ends_the_run() {
     rig.stream(&signal, 50);
     rig.settle(0);
     rig.tolerate_fault = true;
+    rig.send_pause = Some(Duration::from_millis(20));
     // More failed opens than 10 s of tries at 250 ms.
     for _ in 0..60 {
         rig.device.fail_next(OPEN_CALL, NODEV);
@@ -2201,4 +2302,132 @@ fn a_speaker_gone_mid_run_is_a_gap_for_capture_until_its_clock_starts_again() {
     );
     rig.end_with(Control::Stop);
     rig.finish();
+}
+
+/// lamp-c0a4, 16 Nov 14:48 (#6672 leg 2): the mute's denied authority, not
+/// the voice's Stop, reached both workers while capture had a reply owed to
+/// the speaker; the speaker took its own and closed the link
+/// (`PrivacyClosed`), capture's reply was refused (`ref.c.capture:
+/// Connection refused`) and, with no Stop queued, that was a fault: exit 1.
+/// The denied authority queued is the same clean end as a Stop.
+#[test]
+fn a_mute_sent_while_the_microphone_opens_ends_capture_cleanly_though_the_speaker_has_gone() {
+    let (mut rig, held) = held_in_prepare("scripted muted in prepare, speaker gone");
+    rig.tolerate_fault = true;
+    rig.controller
+        .set_microphone_permission(now(), Permission::Denied)
+        .unwrap();
+    let snapshot = rig.controller.snapshot(now()).unwrap();
+    rig.end_with(Control::Authority { snapshot });
+    rig.speaker_gone();
+    held.release();
+    let ended = rig.ended();
+    assert_eq!(ended, Ok(()), "fault: {:?}", rig.worker_fault);
+    assert_eq!(rig.worker_fault, None);
+}
+
+impl Rig {
+    /// The speaker re-primes on its own copy of the closing authority, ends
+    /// on it, says `Stopped`, and closes its end of the reference link, all
+    /// between two of capture's ticks (#7224, 06c1 leg 2 on 26 Nov). Its
+    /// `ClockPrimed` is valid, so capture's answer to it is a real send to
+    /// the closed peer, refused by the kernel. On Linux that refused send
+    /// also drops what capture's side of the link had queued, the
+    /// `Stopped` with it.
+    fn prime_stop_and_go(&mut self) {
+        let old = self.playback_epoch;
+        let accepted_through =
+            PRIME_FRAMES as u64 + (self.references - self.epoch_base) * RENDER_SAMPLES as u64;
+        let at = monotonic_us();
+        let prime = ClockPrimed {
+            playback_epoch: old + 1,
+            privacy_generation: self.privacy,
+            accepted_zero_frames: PRIME_FRAMES,
+            accepted_at_us: at,
+            queue_observed_at_us: at,
+            queued_frames: PRIME_FRAMES,
+            discarded: Some(lamp_audio::ownership::QueuedRange {
+                epoch: old,
+                retired_through: 0,
+                accepted_through,
+            }),
+        };
+        self.speaker
+            .control
+            .send(ReferenceControl::ClockPrimed { prime })
+            .unwrap();
+        self.speaker
+            .control
+            .send(ReferenceControl::Stopped {
+                playback_epoch: old + 1,
+                observed_at_us: monotonic_us(),
+            })
+            .unwrap();
+        self.speaker_gone();
+    }
+}
+
+/// #7224's leg 2 on lamp-06c1, 26 Nov 00:40 (#7327's row): a stall, and the
+/// slide closed inside it. Capture is in the ridden gap, its microphone
+/// already shut, when the mute's denied authority reaches it: it takes it
+/// at its next controls check (`install` closes nothing, the gap's reopen
+/// is not permitted), so nothing denied is left queued. The speaker ends on
+/// its own copy, says `ClockPrimed` and `Stopped`, and goes; capture's
+/// answer to the prime is refused (`ref.c.capture: Connection refused`).
+/// That is the voice's own end as the speaker's was, a clean one, never an
+/// exit 1 that fails the voice's cleanup. The microphone stays closed.
+#[test]
+fn a_slide_closed_in_a_ridden_gap_ends_capture_cleanly_though_its_answer_to_the_speaker_is_refused()
+{
+    warm_up();
+    let signal = Signal::new(100);
+    let mut rig = Rig::start_with("scripted gap closed", 0, ReferenceRecovery::Bounded);
+    rig.tolerate_fault = true;
+    rig.stream(&signal, 30);
+    rig.settle(0);
+    // The stall: no authority for 400 ms, the speaker going on through it.
+    rig.hold_up(400);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while rig.gaps < 1 {
+        assert!(
+            Instant::now() < deadline && rig.worker_running(),
+            "no gap: starts {:?}, fault {:?} {:?}",
+            rig.epochs,
+            rig.fault,
+            rig.worker_fault
+        );
+        rig.take();
+        sleep(Duration::from_micros(500));
+    }
+    // The microphone as the gap left it: closed. From here to the end it is
+    // never opened or started again, before the denial, under it, at the
+    // refused send or at the end.
+    let (opens, starts, _, _) = rig.device.counts();
+    // The slide closed: the denied authority, and nothing after it.
+    rig.controller
+        .set_microphone_permission(now(), Permission::Denied)
+        .unwrap();
+    let snapshot = rig.controller.snapshot(now()).unwrap();
+    rig.end_with(Control::Authority { snapshot });
+    // Capture takes it at its next check, about every 10 ms, and goes on in
+    // the gap: nothing it is sent closes it.
+    let taken = Instant::now() + Duration::from_millis(60);
+    while Instant::now() < taken {
+        assert!(rig.worker_running(), "capture ended on the denial itself");
+        rig.take();
+        sleep(Duration::from_micros(500));
+    }
+    assert_eq!(rig.epochs, [1], "the microphone opened again");
+    rig.prime_stop_and_go();
+    let ended = rig.ended();
+    assert_eq!(ended, Ok(()), "fault: {:?}", rig.worker_fault);
+    assert_eq!(rig.worker_fault, None);
+    assert!(rig.stopped, "no CaptureStopped");
+    assert_eq!(rig.epochs, [1], "the microphone opened again");
+    let (opened, started, _, _) = rig.device.counts();
+    assert_eq!(
+        (opened, started),
+        (opens, starts),
+        "the microphone was opened or started after the gap"
+    );
 }

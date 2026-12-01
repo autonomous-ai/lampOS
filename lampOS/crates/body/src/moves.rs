@@ -111,9 +111,11 @@ impl Reach {
 /// computer's move may take each joint is 90% of the joint's hardware range
 /// from its pose (`moves::Reach::of_hardware`), on each side, read at start
 /// (the servos' own stored ranges for the head and the base, the arm's window
-/// for the shoulder and the elbow), instead of the caps every lamp has. For
-/// the dev lamps (75c9, a63e) until the hardware team signs the numbers; it
-/// reads the servos' own ranges, so it turns on [`OWN_RANGES`] too. The lamp's
+/// for the shoulder and the elbow), instead of the caps every lamp has. On in
+/// the product since #7513's switch-on, behind the lamp's reach map
+/// ([`app_reach_enabled`]; the joints it holds only, `body::app_reach_mapped`); it
+/// reads the servos' own ranges, so where it is taken it turns on [`OWN_RANGES`] too (`body::own_ranges_enabled`;
+/// the switch alone, with no map, turns on nothing). The lamp's
 /// own life (its moods, its eyes, its built-in clips), the tipping rule, the
 /// heat stop and every speed and acceleration cap are as they were.
 pub const APP_REACH: &str = "LAMP_BODY_APP_REACH";
@@ -123,19 +125,43 @@ pub fn app_reach_from(value: Option<&str>) -> bool {
     value == Some("on")
 }
 
-/// What the door's pre-check (lamp-control) holds a computer's move to, from
-/// its own environment as the body reads its own: [`Reach::ANY`] with
-/// `LAMP_BODY_APP_REACH=on` (a dev lamp, whose body judges the move against
-/// its own hardware as it begins), else today's, the yaw at 250, the most any
-/// lamp had. Read once.
+/// Whether the body takes the app's reach: [`APP_REACH`] on, and the lamp's own reach map read and
+/// holding (`LAMP_BODY_REACH_MAP=on`, `map_guards`; #7513's switch-on, the first builder on #7814:
+/// the wide reach only behind a guard). Without the map every joint keeps today's reach.
+pub fn app_reach_enabled(value: Option<&str>, map_guards: bool) -> bool {
+    app_reach_from(value) && map_guards
+}
+
+/// What a sent move is held to as it is taken (`Sent::reach_besides`): [`Reach::ANY`] only where the body takes the app's reach
+/// ([`app_reach_enabled`]: the switch with the map read and holding), the body then judging the move against its own hardware and
+/// map as it begins; else today's, the base's yaw at `yaw_reach`. With the switch on and no map: today's, as with it off.
+pub fn admission_reach(value: Option<&str>, map_guards: bool, yaw_reach: u16) -> Reach {
+    if app_reach_enabled(value, map_guards) {
+        Reach::ANY
+    } else {
+        Reach::today(yaw_reach)
+    }
+}
+
+/// What the door's pre-check (lamp-control) holds a computer's move to: the SAME gate as the body's ([`app_reach_enabled`]), so a
+/// lamp whose body keeps today's reach refuses a far move at the door with the reach in the words, as before, never answers
+/// `{"to":"body"}` for one the body will not play (Twelve's P1 on #8983). [`Reach::ANY`] only with the switch and the map in place
+/// for this lamp (`map_guards`), else today's, the yaw at 250, the most any lamp had.
+pub fn door_reach_of(value: Option<&str>, map_guards: bool) -> Reach {
+    admission_reach(value, map_guards, YAW_REACH_ANY)
+}
+
+/// [`door_reach_of`] from lamp-control's own environment: `LAMP_BODY_APP_REACH`, and the map as the body would find it
+/// ([`crate::reach_map::door_map_guards`]: `LAMP_BODY_REACH_MAP=on` and the lamp's own trusted map file naming this lamp). The body's
+/// own start checks (the stand inside the map) the door cannot make: a lamp whose body refused its map keeps today's reach as the
+/// move is taken ([`admission_reach`]) and refuses a far one there, in words. Read once.
 pub fn door_reach() -> Reach {
     static DOOR: std::sync::OnceLock<Reach> = std::sync::OnceLock::new();
     *DOOR.get_or_init(|| {
-        if app_reach_from(std::env::var(APP_REACH).ok().as_deref()) {
-            Reach::ANY
-        } else {
-            Reach::today(YAW_REACH_ANY)
-        }
+        door_reach_of(
+            std::env::var(APP_REACH).ok().as_deref(),
+            crate::reach_map::door_map_guards(),
+        )
     })
 }
 
@@ -212,6 +238,21 @@ pub fn from_control(source: &str) -> bool {
     source.starts_with("control:") || source.starts_with("lamp-control/control:")
 }
 
+/// `LAMP_BODY_MOVE_QUEUE`: `on` lets a paired computer's move wait for its
+/// own move playing and start on the step it ends (`"queue": true`,
+/// [`crate::body::Limits::move_queue`]); anything else, or unset, is off.
+pub const MOVE_QUEUE: &str = "LAMP_BODY_MOVE_QUEUE";
+
+/// Whether a value of [`MOVE_QUEUE`] turns the queue on.
+pub fn move_queue_from(value: Option<&str>) -> bool {
+    value == Some("on")
+}
+
+/// Why a queued move was dropped: the move it waited for ended before it
+/// played out (a hand, a stop, a higher ask, the lease, a sit-down), or
+/// was not the one playing when its turn came.
+pub const QUEUED_FIRST_ENDED: &str = "dropped: the move it waited for did not play out";
+
 /// Why a gesture playing was ended for a `replace` one: it eases out from
 /// where it is, and the new one plays after.
 pub const REPLACED: &str = "ended: replaced by a newer motion";
@@ -280,6 +321,10 @@ pub struct Asker {
     /// `"replace": true`: ends the motion playing, if it is `skill` or
     /// lower ([`crate::body::Asked::replace`]). Absent, false.
     pub replace: bool,
+    /// `"queue": true`: waits for the motion playing, if it is this asker's,
+    /// and starts on the step it ends ([`crate::body::Asked::queue`], under
+    /// [`MOVE_QUEUE`]). Absent, false.
+    pub queue: bool,
     /// `"lively": true`: started of itself only above energy level 1,
     /// dropped while lamp-control holds the body
     /// ([`crate::body::Asked::lively`]). Absent, false.
@@ -309,6 +354,8 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
         #[serde(default)]
         replace: bool,
         #[serde(default)]
+        queue: bool,
+        #[serde(default)]
         lively: bool,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
@@ -316,24 +363,45 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
         source: message.source,
         priority: message.priority,
         replace: message.replace,
+        queue: message.queue,
         lively: message.lively,
     };
     Some((message.sent, asker))
 }
 
-/// At most this many times a run a sent move takes the place of one of the
-/// same name; past it, a changed move is refused until the body restarts.
-pub const MOST_REPLACED: usize = 64;
+/// At most this many bytes a run the sent moves replaced by changed ones of
+/// the same name leave in memory ([`left`]; #8999: about 1,650 changes of
+/// the largest move, 251 frames); past it, a changed move is refused until
+/// the body restarts.
+pub const MOST_REPLACED_BYTES: usize = 4 * 1024 * 1024;
+
+/// How lamp-body begins the journal line and the `body/gesture` why of a
+/// move it refused as it read it (#8999): lamp-control knows the refusal
+/// by it, the newest of that name sent.
+pub const REFUSED: &str = "a move this body cannot play";
+
+/// A datagram's mark, told with its refusal on `body/gesture` (`mark`) so
+/// its sender knows which of its sends of that name was refused, not only
+/// the name (Reviewer-three's P2 on #9044): FNV-1a over its bytes, as hex.
+pub fn mark(datagram: &[u8]) -> String {
+    let hash = datagram
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{hash:016x}")
+}
 
 /// Moves a skill sent whole on the mood socket, one a name: the same move
 /// sent again plays what was kept, and a changed one of the same name (a
-/// skill edited and reloaded) takes its place, at most [`MOST_REPLACED`]
-/// times a run (a replaced move stays in memory, as it may still be
-/// playing). A name a `--moves` file holds is refused ([`Sent::besides`]).
+/// skill edited and reloaded) takes its place, while the replaced ones hold
+/// at most [`MOST_REPLACED_BYTES`] a run (a replaced move stays in memory, as
+/// it may still be playing). A name a `--moves` file holds is refused
+/// ([`Sent::besides`]).
 #[derive(Debug, Default)]
 pub struct Sent {
     kept: Vec<&'static Clip>,
-    replaced: usize,
+    replaced_bytes: usize,
     files: Vec<&'static str>,
     /// The base's yaw reach a move is held to; none is [`YAW_REACH_DEFAULT`].
     yaw_reach: Option<u16>,
@@ -430,20 +498,24 @@ impl Sent {
                 sent.name
             ));
         }
-        if same_name.is_some() && self.replaced >= MOST_REPLACED {
+        if let Some(at) = same_name
+            && self.replaced_bytes + left(self.kept[at]) > MOST_REPLACED_BYTES
+        {
             return Err(format!(
-                "move {:?}: sent moves were changed {MOST_REPLACED} times already, none changed again until the body restarts",
-                sent.name
+                "move {:?}: sent moves changed already hold {} KB, none changed again until the body restarts",
+                sent.name,
+                MOST_REPLACED_BYTES / 1024
             ));
         }
         // ponytail: a replaced move stays in memory (it may still be
-        // playing; at most 7 KB each, 64 a run); own the frames (`Arc`)
-        // if skills must be edited more than that in one run.
+        // playing; at most about 2.5 KB each, 251 frames, and 4 MiB of
+        // replaced moves a run); own the frames (`Arc<Clip>`) if skills
+        // must be edited more than that in one run.
         let clip = keep(sent);
         match same_name {
             Some(at) => {
+                self.replaced_bytes += left(self.kept[at]);
                 self.kept[at] = clip;
-                self.replaced += 1;
             }
             None => self.kept.push(clip),
         }
@@ -627,6 +699,12 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
     Ok(())
 }
 
+/// What a replaced clip leaves in memory, counted against
+/// [`MOST_REPLACED_BYTES`]: its frames and its name.
+fn left(clip: &Clip) -> usize {
+    size_of_val(clip.frames) + clip.name.len()
+}
+
 /// A checked move as a clip that lasts as long as the body.
 fn keep(file: Move) -> &'static Clip {
     Box::leak(Box::new(Clip {
@@ -639,6 +717,85 @@ fn keep(file: Move) -> &'static Clip {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A refusal's mark is FNV-1a 64 of the datagram's bytes (#8999): the
+    /// published vectors, so lamp-control and a kit's own hash agree.
+    #[test]
+    fn a_datagrams_mark_is_its_fnv_1a_hash() {
+        assert_eq!(mark(b""), "cbf29ce484222325");
+        assert_eq!(mark(b"a"), "af63dc4c8601ec8c");
+        assert_eq!(mark(b"foobar"), "85944171f73967e8");
+    }
+
+    /// Twelve's P1 on #8983: with the switch on and no map (every product lamp until its file ships) an app's far move (a yaw
+    /// sway of 600) is refused at the door and as it is taken, with the reach in the words, as before the switch; with the map
+    /// in place it is let through to the body, which judges it against its hardware and map as it begins.
+    #[test]
+    fn with_the_switch_and_no_map_a_far_move_is_refused_at_the_door_and_as_it_is_taken() {
+        let mut frames = vec![[0i16; 5]];
+        for step in 1..=20 {
+            frames.push([0, 0, step * 30, 0, 0]);
+        }
+        for step in (0..20).rev() {
+            frames.push([0, 0, step * 30, 0, 0]);
+        }
+        let far = Move {
+            name: "control".to_owned(),
+            step_ms: 100,
+            frames: frames.clone(),
+        };
+        let why = check_reach(&far, &door_reach_of(Some("on"), false)).unwrap_err();
+        assert!(why.contains("farther than 250"), "{why}");
+        assert!(check_reach(&far, &door_reach_of(Some("on"), true)).is_ok());
+        assert!(check_reach(&far, &door_reach_of(None, true)).is_err());
+        let text: Vec<String> = frames
+            .iter()
+            .map(|f| format!("{f:?}").replace(' ', ""))
+            .collect();
+        let datagram = format!(
+            "{{\"move\":{{\"name\":\"control\",\"step_ms\":100,\"frames\":[{}]}}}}",
+            text.join(",")
+        );
+        let mut no_map =
+            Sent::reach_besides(admission_reach(Some("on"), false, 250), &Loaded::default());
+        let why = no_map.take(datagram.as_bytes()).unwrap().unwrap_err();
+        assert!(why.contains("farther than 250"), "{why}");
+        let mut mapped =
+            Sent::reach_besides(admission_reach(Some("on"), true, 250), &Loaded::default());
+        assert!(mapped.take(datagram.as_bytes()).unwrap().is_ok());
+    }
+
+    /// A move's `"queue": true` is read as the asker's; absent, it is false; and the product unit never turns the queue on
+    /// (off until its row, the first builder on #7814, 27 Nov).
+    #[test]
+    fn a_move_says_whether_it_waits_and_the_product_never_turns_the_queue_on() {
+        let move_of = |extra: &str| {
+            format!(
+                r#"{{"move":{{"name":"wave","step_ms":50,"frames":[[0,0,0,0,0],[40,0,0,0,0],{}[0,0,0,0,0]]}},"source":"control:c_1","replace":true{extra}}}"#,
+                "[40,0,0,0,0],".repeat(30)
+            )
+        };
+        let mut sent = Sent::default();
+        let (_, queued) = sent
+            .take_asked(move_of(r#","queue":true"#).as_bytes())
+            .unwrap();
+        assert!(queued.queue && queued.replace);
+        let (_, plain) = sent.take_asked(move_of("").as_bytes()).unwrap();
+        assert!(!plain.queue);
+        assert!(
+            sent.take_asked(move_of(r#","queue":"yes""#).as_bytes())
+                .is_none()
+        );
+        assert!(move_queue_from(Some("on")));
+        for off in [None, Some("off"), Some("1"), Some("ON")] {
+            assert!(!move_queue_from(off), "{off:?}");
+        }
+        let unit = include_str!("../../../deploy/product/lamp-body.service");
+        assert!(
+            !unit.contains(MOVE_QUEUE),
+            "the product unit sets {MOVE_QUEUE}"
+        );
+    }
 
     /// The fifth on #940: an asker's name comes off a socket, so one longer
     /// than 64 bytes, empty or with a control character is not kept.
@@ -689,6 +846,32 @@ mod tests {
             "{{\"name\":\"{name}\",\"step_ms\":50,\"frames\":[{}]}}",
             frames.join(",")
         )
+    }
+
+    /// The largest move a body takes, sent whole: 251 frames 40 ms apart
+    /// (10 s), all at nothing but the middle one, 10 or 11 counts of head
+    /// pitch by `n`, so that each `n` after another is a change.
+    fn largest(name: &str, n: usize) -> String {
+        let peak = format!("[{},0,0,0,0]", 10 + n % 2);
+        let mut frames = vec!["[0,0,0,0,0]"; 251];
+        frames[125] = &peak;
+        format!(
+            "{{\"move\":{{\"name\":\"{name}\",\"step_ms\":40,\"frames\":[{}]}}}}",
+            frames.join(",")
+        )
+    }
+
+    /// #8999's done-when: a skill's move edited and sent again 1,000 times
+    /// in one run is taken each time, even the largest move a body takes.
+    #[test]
+    fn a_thousand_changes_of_the_largest_move_are_taken() {
+        let mut sent = Sent::default();
+        sent.take(largest("edited", 0).as_bytes()).unwrap().unwrap();
+        for n in 1..=1_000 {
+            let taken = sent.take(largest("edited", n).as_bytes()).unwrap();
+            assert!(taken.is_ok(), "{n}: {taken:?}");
+        }
+        assert_eq!(sent.replaced_bytes, 1_000 * (251 * 10 + "edited".len()));
     }
 
     #[test]
@@ -1054,20 +1237,28 @@ mod tests {
         assert!(why.contains("64 moves of other names"), "{why}");
         assert!(sent.take(datagram.as_bytes()).unwrap().is_ok());
         assert_eq!(sent.kept.len(), MOST_MOVES);
-        // Changed again and again, a move is changed 64 times a run and then
-        // refused with why; what was kept last still plays.
-        let changed =
-            |n: i16| datagram.replace("[40,0,0,0,0]", &format!("[{},0,0,0,0]", 30 + n % 2));
+        // Changed again and again, a move is changed until the moves it
+        // replaced would hold more than 4 MiB, then refused with why; what was
+        // kept last still plays. The first change replaces the small wiggle
+        // kept now, each after it the largest move.
+        let held = sent.replaced_bytes;
+        let small = left(sent.take(datagram.as_bytes()).unwrap().unwrap());
         let mut n = 0;
         let why = loop {
-            match sent.take(changed(n).as_bytes()).unwrap() {
+            match sent.take(largest("wiggle", n).as_bytes()).unwrap() {
                 Ok(_) => n += 1,
                 Err(why) => break why,
             }
         };
-        assert!(why.contains("changed 64 times"), "{why}");
-        assert_eq!(sent.replaced, MOST_REPLACED);
-        assert!(sent.take(changed(n - 1).as_bytes()).unwrap().is_ok());
+        assert!(why.contains("4096 KB"), "{why}");
+        let big = 251 * 10 + "wiggle".len();
+        assert_eq!(n, 1 + (MOST_REPLACED_BYTES - held - small) / big);
+        assert!(sent.replaced_bytes <= MOST_REPLACED_BYTES);
+        assert!(
+            sent.take(largest("wiggle", n - 1).as_bytes())
+                .unwrap()
+                .is_ok()
+        );
         // A name a --moves file holds is refused with why.
         const WIGGLE: Clip = Clip {
             name: "wiggle",

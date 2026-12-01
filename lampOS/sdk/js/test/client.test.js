@@ -277,6 +277,21 @@ test('the fake refuses a move the body would drop, with its words, before the le
   });
 });
 
+test('a move may say it waits for the one playing (queue), sent only when asked; the fake refuses a queue not true or false', async () => {
+  await withLamp({}, async (lamp, fake) => {
+    await lamp.withLease(['body'], async () => {
+      await lamp.move(PLAYABLE, 500);
+      await lamp.move(PLAYABLE, 500, { queue: true });
+      await lamp.move(PLAYABLE, 500, { queue: 'no' });
+      await assert.rejects(lamp.request('move', { step_ms: 500, frames: PLAYABLE, queue: 'yes' }), (error) => error instanceof byCode.bad_request && error.why === 'queue: true or false');
+    }, { forMs: 5000 });
+    const moves = fake.asked('move');
+    assert.equal('queue' in moves[0], false);
+    assert.equal(moves[1].queue, true);
+    assert.equal('queue' in moves[2], false, "only true queues: 'no' is a move as before");
+  });
+});
+
 const LIGHT_REFUSALS = [
   [{ rgb: '#ff8000', for_ms: 1000, fade_ms: 500 }, 'fade_ms: from 1000 to 60000'],
   [{ rgb: '#ff8000', for_ms: 1000, fade_ms: 60001 }, 'fade_ms: from 1000 to 60000'],
@@ -2184,5 +2199,22 @@ test('a close the lamp explains is logged once, with its reason', async () => {
     assert.deepEqual(lines, ['lampos: the lamp closed the connection: the lamp restarts']);
     assert.equal(lamp.closeReason, 'the lamp restarts');
     await lamp.close();
+  });
+});
+
+test("a newcomer's first guesses work: speak is say, light has defaults, ring takes one colour", async () => {
+  await withLamp({ grants: ['light', 'speak'] }, async (lamp, fake) => {
+    assert.equal((await lamp.speak('hi')).to, 'voice');
+    await lamp.light('warm');
+    await lamp.ring('#ff0000');
+    await lamp.ring([0, 0, 255], { forMs: 1000 });
+    await lamp.ring('red', { forMs: 2000 });
+    const [named, whole, array, red] = fake.asked('light');
+    assert.deepEqual([red.colour, red.level, red.for_ms], ['red', 3, 2000]);
+    assert.deepEqual([named.colour, named.level, named.for_ms], ['warm', 3, 5000]);
+    assert.deepEqual([whole.rgb, whole.for_ms], ['#ff0000', 5000]);
+    assert.deepEqual([array.rgb, array.for_ms], ['#0000ff', 1000]);
+    assert.equal(fake.asked('say')[0].text, 'hi');
+    await assert.rejects(lamp.ring(Array(31).fill('#000000')), (error) => error.code === 'bad_request');
   });
 });

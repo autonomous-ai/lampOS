@@ -1335,7 +1335,13 @@ class Lamp:
         where the hand is."""
         return Following(self, for_ms, why)
 
-    async def move(self, frames: list[list[int]], step_ms: int, *, wait: bool = False) -> dict:
+    async def move(
+        self, frames: list[list[int]], step_ms: int, *, wait: bool = False, queue: bool = False
+    ) -> dict:
+        # `queue`: wait for this computer's own move playing and start on the step it ends, no ease back
+        # between (the lamp's LAMP_BODY_MOVE_QUEUE; without it, or behind anything else, a move as before).
+        if queue:
+            return await self._act("move", wait, step_ms=step_ms, frames=frames, queue=True)
         return await self._act("move", wait, step_ms=step_ms, frames=frames)
 
     async def move_poses(self, poses: list[dict], *, hold_ms: int = 400, wait: bool = False) -> dict:
@@ -1361,7 +1367,11 @@ class Lamp:
         # ends a following too (parts.rs `joints`).
         return await self._act("joints", wait, taken=self._another_look, lease=lease.id, targets=targets, within_ms=within_ms)
 
-    async def light(self, colour: str, level: int, for_ms: int, pattern: str | None = None) -> dict:
+    async def light(self, colour: str, level: int = 3, for_ms: int = 5_000, pattern: str | None = None) -> dict:
+        """Light the ring in a named colour (`yellow`, `red`, `green`, `blue`,
+        `cyan`, `purple`, `orange`, `pink`, `white`, `warm`) at `level` 1-5
+        (3 by default) for `for_ms` (5 s by default, 30 s at most), steady or
+        with a `pattern`. Under the person's own light and the conversation."""
         return await self._act("light", False, colour=colour, level=level, pattern=pattern, for_ms=for_ms)
 
 
@@ -1399,15 +1409,23 @@ class Lamp:
         self,
         pixels: list,
         *,
-        for_ms: int,
+        for_ms: int = 5_000,
         brightness: int | None = None,
         fade_ms: int | None = None,
     ) -> dict:
-        """Light the ring pixel by pixel for `for_ms` (30 s at most): one colour
+        """Light the ring pixel by pixel for `for_ms` (5 s by default, 30 s at most): one colour
         per pixel, from pixel 0 around the ring, each `"#rrggbb"` or `(r, g, b)`
         from 0 to 255, exactly `ring_pixels` of them, at `brightness` 0-100
         (100 by default). Under the person's own light and the conversation,
-        as `light` is."""
+        as `light` is. One colour alone fills the whole ring: `"#rrggbb"` or
+        `(r, g, b)` as `light_rgb`, or one of `light`'s names (`"red"`) as `light` at level 3."""
+        if isinstance(pixels, str) and not pixels.startswith("#"):
+            # A named colour (`light`'s own names), as a newcomer's first guess.
+            return await self.light(pixels, 3, for_ms)
+        if isinstance(pixels, str) or (
+            isinstance(pixels, (tuple, list)) and len(pixels) == 3 and all(isinstance(part, int) for part in pixels)
+        ):
+            return await self.light_rgb(pixels, for_ms=for_ms, brightness=brightness, fade_ms=fade_ms)
         if self.ring_pixels is not None and len(pixels) != self.ring_pixels:
             raise LampError(f"pixels: {self.ring_pixels} of them, one per pixel of the ring", code="bad_request")
         return await self._act(
@@ -1438,6 +1456,8 @@ class Lamp:
         words instead, as before. `wait=True` returns its `done` once it has
         been said (`finished`), or `dropped`/`cut_short` with the voice's why."""
         return await self._act("say", wait, text=text, rephrase=True if rephrase else None)
+
+    speak = say  # the grant is `speak`, the op is `say`: both names work
 
     # The camera (the `camera` grant): the eyes' own newest picture, never
     # while the lamp is private.

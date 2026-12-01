@@ -56,7 +56,7 @@ async function fakeStore(t) {
     if (path === '/store/apps' && req.method === 'POST') {
       if (fake.refuseWith) return fail(400, ...fake.refuseWith);
       const form = await new Response(body, { headers: { 'content-type': req.headers['content-type'] } }).formData();
-      const app = { id: String(fake.apps.size + 1), name: 'gym-coach', version: '1.0.0', title: form.get('title'), review_status: 'pending', visibility: 'hidden', public_requested: false, fields: [...form.keys()].sort(), size: (await form.get('file').arrayBuffer()).byteLength };
+      const app = { id: String(fake.apps.size + 1), name: 'gym-coach', version: '1.0.0', title: form.get('title'), review_status: 'pending', visibility: 'unlisted', public_requested: false, fields: [...form.keys()].sort(), size: (await form.get('file').arrayBuffer()).byteLength };
       fake.apps.set(app.id, app);
       return send(200, { status: 1, data: app });
     }
@@ -103,7 +103,7 @@ test('sign in with the emailed code, submit, follow the review and ask to go pub
   assert.deepEqual(app.fields, ['category', 'cover', 'file', 'icon', 'title']);
   assert.equal(app.size, APP.length);
   assert.equal((await submissions(undefined, { where })).total, 1);
-  assert.equal((await submissions('1', { where })).visibility, 'hidden');
+  assert.equal((await submissions('1', { where })).visibility, 'unlisted');
   await assert.rejects(requestPublic('1', { where }), (e) => e instanceof StoreError && e.code === 'app_not_approved' && /only an approved app/.test(e.why));
   fake.apps.get('1').review_status = 'approved';
   assert.equal((await requestPublic('1', { where })).public_requested, true);
@@ -122,6 +122,27 @@ test("the Store's refusal is said with its reason and what to do", async (t) => 
   await assert.rejects(signIn('dev@example.com', '000000', { where: fake.where }), (e) => e.code === 'authentication_error');
   await assert.rejects(submissions(undefined, { where: fake.where, token: 'stale' }), (e) => e.code === 'authentication_error' && /run `lamp login` again/.test(e.why));
 });
+
+// Each refusal the READMEs list, with the words they promise.
+const REFUSALS = {
+  skill_version_exists: 'raise `version` in app.json',
+  skill_name_exists: 'change `name` in app.json',
+  skill_name_reserved: "a lampOS built-in's: change `name` in app.json",
+  developer_app_only: '`lamp skill push`',
+  listing_invalid: 'the title or description is too long, or holds markup or a control character',
+  skill_media_invalid: 'icon 1024x1024, cover 1600x900',
+  developer_upload_in_progress: 'already sending an upload: wait for it, then try again',
+  developer_upload_disabled: 'uploads are off for now: try again later',
+  developer_upload_unavailable: 'upload is unavailable for now: try again later',
+};
+
+for (const [code, words] of Object.entries(REFUSALS)) {
+  test(`the Store's ${code} says what to do`, async (t) => {
+    const fake = await fakeStore(t);
+    fake.refuseWith = [code, 'raw words'];
+    await assert.rejects(submitApp(APP, { where: fake.where, token: TOKEN }), (e) => e instanceof StoreError && e.code === code && e.why.includes(words) && e.why.endsWith('(the Store: raw words)'));
+  });
+}
 
 test('with no sign-in, or a package that is plainly not an app, nothing is sent', async (t) => {
   const fake = await fakeStore(t);

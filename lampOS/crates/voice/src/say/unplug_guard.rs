@@ -14,7 +14,7 @@ const BODY_FRESH_US: u64 = 500_000;
 const MONITOR_FRESH_US: u64 = 100_000;
 
 /// Why an unplug say is cut or refused once its proof fails.
-pub(super) const LOST: &str = "unplug_authority_lost";
+pub(crate) const LOST: &str = "unplug_authority_lost";
 
 /// A say's authority: valid until an atomic deadline its client worker
 /// keeps renewing, and the reason it is cut or refused once that passes

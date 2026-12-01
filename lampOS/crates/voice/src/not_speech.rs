@@ -773,7 +773,7 @@ pub const UNCLEAR_FLAG: &str = "--ask-unclear";
 pub fn unclear_arguments_from_environment() -> Vec<String> {
     unclear_arguments_in(
         crate::language::from_environment(),
-        std::env::var(UNCLEAR_ENVIRONMENT).ok().as_deref(),
+        crate::second_provider::unless_simple(std::env::var(UNCLEAR_ENVIRONMENT).ok()).as_deref(),
     )
 }
 
@@ -1077,6 +1077,14 @@ fn english(word: &str) -> bool {
 /// it use: plain ASCII and the Latin supplements and extensions.
 fn latin(c: char) -> bool {
     c.is_ascii_alphabetic() || matches!(c as u32, 0x00C0..=0x024F | 0x1E00..=0x1EFF)
+}
+
+/// Whether `text` has any letter of a script other than the Latin
+/// ([`latin`]): Japanese, Chinese, Korean, Cyrillic, Arabic and the rest. A
+/// voice that speaks English only can't say it (Phonon on the lamp,
+/// #8754). Languages written in the Latin script are not told apart here.
+pub(crate) fn in_another_script(text: &str) -> bool {
+    text.chars().any(|c| c.is_alphabetic() && !latin(c))
 }
 
 /// Whether what was heard in a conversation held in English makes no sense

@@ -229,8 +229,9 @@ mod tests {
     }
 
     /// #8615: the ring's day ceiling is one value, the product unit's, raised
-    /// from 24 to 60; the hardware contract allows at most 120, and the
-    /// night stays under Actions' light cap of 24.
+    /// from 24 to 60, then eased to 30 because owners found 60 glaring; the
+    /// hardware contract allows at most 120, and the night stays under
+    /// Actions' light cap of 24.
     #[test]
     fn the_product_ring_ceiling_is_the_day_default_within_the_contract() {
         let exec = include_str!("../../../deploy/product/lamp-voice.service")
@@ -244,7 +245,7 @@ mod tests {
             .unwrap()
             .parse()
             .unwrap();
-        assert_eq!(value, 60, "{exec}");
+        assert_eq!(value, 30, "{exec}");
         assert!(value <= 120);
         assert_eq!(exec.matches("--ring-channel-ceiling").count(), 1, "{exec}");
     }
@@ -354,7 +355,9 @@ mod tests {
         // lamp's voice does not carry either (#6078).
         // A line said_to_me holds is not the reply to the lamp's news only where said_to_me runs,
         // which a moved lamp's voice does not carry either (#8383).
-        const NOT_THE_GROUP: [&str; 12] = [
+        // `LAMP_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
+        // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
+        const NOT_THE_GROUP: [&str; 13] = [
             "LAMP_FIRST_OUTPUT",
             "LAMP_HEAD_TOUCH",
             "LAMP_NAME_AS_A_SENTENCE",
@@ -365,10 +368,16 @@ mod tests {
             "LAMP_SAME_VOICE_FOR",
             "LAMP_SAME_VOICE_MODEL",
             "LAMP_SECOND_LOOK",
+            "LAMP_TASKS_AFTER_NEWS",
             "LAMP_THREAD_FILE",
             "LAMP_VOICE_ROUTE",
         ];
         let attention = include_str!("../../../docs/attention.md");
+        // The one simple rule (`LAMP_SIMPLE_CALL`) is the second route's, which a moved lamp's
+        // voice does not run (`LAMP_VOICE_ROUTE` is left out: no second.json there). On its route
+        // the switch would only lift the coordinator's floor hold, short-sound drop and talk over
+        // the lamp's own line, with no rule to judge the lines they let through (#8892).
+        const SECOND_ROUTE_ONLY: [&str; 1] = ["LAMP_SIMPLE_CALL"];
         for line in product.lines() {
             let Some(name) = line
                 .strip_prefix("Environment=")
@@ -385,7 +394,8 @@ mod tests {
                 assert!(
                     WHO_IT_ANSWERS.contains(&name)
                         || CLOCK_AND_SESSION.contains(&name)
-                        || NOT_THE_GROUP.contains(&name),
+                        || NOT_THE_GROUP.contains(&name)
+                        || SECOND_ROUTE_ONLY.contains(&name),
                     "{name} is named in attention.md and set in the product voice: add it to the group or leave it out on purpose"
                 );
             }

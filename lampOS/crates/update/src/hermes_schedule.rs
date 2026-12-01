@@ -19,7 +19,10 @@
 //!    `LAMP_HEAT_BACKOFF=on`, OpenClaw's install is frozen the same way
 //!    while lamp-health's `board/heat` reads hot ([`crate::heat`]), and goes
 //!    on once the board is no longer hot and the voice is quiet. It counts
-//!    toward [`MOST_FROZEN`] as talk does.
+//!    toward [`MOST_FROZEN`] as talk does. Talk and heat can pause npm
+//!    preparation. Once the old OpenClaw gateway has to give way to its
+//!    replacement, a new pause waits for the gateway handoff. Privacy
+//!    continues to apply throughout.
 //!
 //! Pure, every reading and every clock handed in, but for [`Watcher`]:
 //! `serve`'s thread that listens to the voice on the bus all along and
@@ -31,7 +34,11 @@ use crate::{
     quiet::{BETWEEN_TURNS, Heard, Quiet},
     world::{BusEars, Ears, Systemctl, Systemd},
 };
+use rustix::fs::{FlockOperation, Mode, OFlags};
 use std::{
+    fs::File,
+    io,
+    os::unix::fs::MetadataExt,
     path::Path,
     sync::{
         Arc,
@@ -40,6 +47,29 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+/// The installer holds this exclusively from before stopping OpenClaw until
+/// the chosen gateway has started or recovery has finished. The watcher holds
+/// a shared lock from before requesting a freeze until after thaw or stop.
+pub(crate) fn openclaw_handoff_lock(records: &Path, operation: FlockOperation) -> io::Result<File> {
+    let file = File::from(rustix::fs::open(
+        records.join("openclaw-handoff.lock"),
+        OFlags::RDWR | OFlags::CREATE | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        Mode::RUSR | Mode::WUSR,
+    )?);
+    let metadata = file.metadata()?;
+    if !metadata.is_file()
+        || metadata.mode() & 0o7777 != 0o600
+        || metadata.uid() != rustix::process::geteuid().as_raw()
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "OpenClaw handoff lock must be a private, caller-owned regular file",
+        ));
+    }
+    rustix::io::retry_on_intr(|| rustix::fs::flock(&file, operation))?;
+    Ok(file)
+}
 
 /// How long the voice has rested, nobody heard, before a frozen install
 /// goes on: a few seconds between turns, not a quiet stretch.
@@ -204,13 +234,18 @@ impl Watch {
         hot: bool,
         lease: &Lease,
     ) -> Act {
+        self.privacy_stop(lease)
+            .unwrap_or_else(|| self.quiet_or_heat(now_ms, quiet, hot))
+    }
+
+    fn privacy_stop(&mut self, lease: &Lease) -> Option<Act> {
         match (lease.read(), &self.read_from) {
             (Some(boot), Some(before)) if boot != before => {
-                return self.stop(
+                return Some(self.stop(
                     "privacy_lost",
                     "the voice's privacy lease comes from another of its boots: the reading was lost"
                         .to_owned(),
-                );
+                ));
             }
             (None, Some(_)) => {
                 let why = match lease {
@@ -222,11 +257,15 @@ impl Watch {
                         "the voice's privacy lease no longer reads the slide".to_owned()
                     }
                 };
-                return self.stop("privacy_lost", why);
+                return Some(self.stop("privacy_lost", why));
             }
             (Some(boot), _) => self.read_from = Some(boot.to_owned()),
             (None, None) => {}
         }
+        None
+    }
+
+    fn quiet_or_heat(&mut self, now_ms: u64, quiet: Result<(), String>, hot: bool) -> Act {
         match self.frozen_since_ms {
             Some(since) => {
                 let frozen = self.frozen_ms + now_ms.saturating_sub(since);
@@ -320,6 +359,97 @@ pub struct Watcher {
     frozen: Arc<AtomicBool>,
 }
 
+/// One physical cgroup serves both installers. A turn can pass from Hermes
+/// to OpenClaw between record reads, so every new freeze takes this lock.
+#[derive(Default)]
+struct WatchedInstall {
+    watch: Watch,
+    pause: Option<File>,
+    thaw_owed: bool,
+}
+
+impl WatchedInstall {
+    fn look(
+        &mut self,
+        records: &Path,
+        now: u64,
+        quiet: Result<(), String>,
+        hot: bool,
+        lease: &Lease,
+    ) -> Act {
+        if let Some(stop) = self.watch.privacy_stop(lease) {
+            return stop;
+        }
+        if self.thaw_owed {
+            return Act::Nothing;
+        }
+        // A deferred pause records no frozen time. The lease still applies.
+        if !self.watch.frozen() && (quiet.is_err() || hot) {
+            match openclaw_handoff_lock(records, FlockOperation::NonBlockingLockShared) {
+                Ok(file) => self.pause = Some(file),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Act::Nothing,
+                Err(why) => {
+                    return self.watch.stop(
+                        "interrupted",
+                        format!(
+                            "cannot coordinate a freeze with the OpenClaw gateway switch: {why}"
+                        ),
+                    );
+                }
+            }
+        }
+        self.watch.quiet_or_heat(now, quiet, hot)
+    }
+
+    /// Whether to keep watching after the action has reached the cgroup.
+    fn carry(
+        &mut self,
+        act: &Act,
+        records: &Path,
+        systemd: &mut dyn Systemd,
+        unix_ms: u64,
+        say: &mut dyn FnMut(&str),
+    ) -> bool {
+        match carry_out_turns(act, records, systemd, unix_ms, say) {
+            Carried::Done => {
+                if !self.watch.frozen() && !self.thaw_owed {
+                    self.pause.take();
+                }
+                true
+            }
+            Carried::NotRunning | Carried::Stopped => !self.finish(systemd, say),
+        }
+    }
+
+    /// A missing record or an inconclusive systemd state can end a watch.
+    /// If we requested a freeze, confirm thaw (or no cgroup) before letting
+    /// the installer take over. A failed thaw is retried on the next read.
+    fn finish(&mut self, systemd: &mut dyn Systemd, say: &mut dyn FnMut(&str)) -> bool {
+        if self.pause.is_some()
+            && let Err(why) = systemd.thaw_harness_unit()
+        {
+            // A stopped unit can already have lost its cgroup.freeze file.
+            let unit = crate::harness_install::UNIT;
+            let ended = systemd.states(&[unit.to_owned()]).is_ok_and(|states| {
+                states
+                    .iter()
+                    .any(|s| s.unit == unit && matches!(s.active.as_str(), "inactive" | "failed"))
+            });
+            if !ended {
+                if !self.thaw_owed {
+                    say(&format!(
+                        "waiting to thaw the installer before the OpenClaw gateway switch: {why}"
+                    ));
+                }
+                self.thaw_owed = true;
+                return false;
+            }
+        }
+        self.pause.take();
+        true
+    }
+}
+
 impl Watcher {
     /// Started for a `serve` with Hermes on. First a one-shot left frozen
     /// by a `serve` that ended mid-freeze is thawed, so none is left
@@ -371,7 +501,7 @@ fn watch_installs(
     let mut openclaw_turn = false;
     let mut systemd = Systemctl::default();
     let mut heard = Quiet::new(0);
-    let mut watch: Option<Watch> = None;
+    let mut watch: Option<WatchedInstall> = None;
     for look in 0u64.. {
         let said: Vec<Heard> = ears.listen(LOOK_EVERY);
         let now = began.elapsed().as_millis() as u64;
@@ -384,10 +514,14 @@ fn watch_installs(
             let hermes = hermes_install::installing(records);
             let under_way = hermes || openclaw_install::installing(records);
             openclaw_turn = !hermes && under_way;
-            if !under_way {
+            if let Some(current) = &mut watch
+                && (!under_way || current.thaw_owed)
+                && current.finish(&mut systemd, &mut say)
+            {
                 watch = None;
-            } else if watch.is_none() {
-                watch = Some(Watch::default());
+            }
+            if under_way && watch.is_none() {
+                watch = Some(WatchedInstall::default());
             }
         }
         let Some(current) = &mut watch else {
@@ -395,16 +529,18 @@ fn watch_installs(
             continue;
         };
         let hot = heat::holds(heat_in.level(), heat_on, openclaw_turn);
-        let act = current.look_with_heat(now, quiet, hot, &ears.lease());
-        if let Some(line) = current.no_lease_line(now) {
+        let act = current.look(records, now, quiet, hot, &ears.lease());
+        if let Some(line) = current.watch.no_lease_line(now) {
             say(&line);
         }
         let unix_ms = crate::records::unix_ms();
-        match carry_out_turns(&act, records, &mut systemd, unix_ms, &mut say) {
-            Carried::Done => {}
-            Carried::NotRunning | Carried::Stopped => watch = None,
+        if !current.carry(&act, records, &mut systemd, unix_ms, &mut say) {
+            watch = None;
         }
-        frozen.store(watch.as_ref().is_some_and(Watch::frozen), Ordering::Relaxed);
+        frozen.store(
+            watch.as_ref().is_some_and(|w| w.pause.is_some()),
+            Ordering::Relaxed,
+        );
     }
 }
 

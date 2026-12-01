@@ -211,6 +211,15 @@ pub struct Net {
     /// `LAMP_SECOND_SPEECH=gemini`: Gemini's voice first, the configured
     /// one when it fails.
     gemini_tts: Option<Arc<GeminiTts>>,
+    /// The person's own Gemini voice (`LAMP_OWN_KEYS`, #8754): first for
+    /// every piece, at Google's own API with their key, never the relay's;
+    /// the lamp's one voice ([`Self::gemini_tts`] or the configured one)
+    /// says what it can't, from its refusal or second failure on.
+    own_gemini: Option<(Arc<GeminiTts>, Arc<net::OwnVoiceLost>)>,
+    /// Phonon, the voice on the lamp (`own_phonon.voice`, #8754): first for
+    /// every piece, at `lamp-phonon`'s socket; the lamp's one voice says a
+    /// piece it can't (not ready, stopped, failed).
+    phonon: Option<Arc<net::PhononTts>>,
     declare: net::Declare,
     /// `LAMP_SECOND_CHAT_WARM=on`: the chat's connection is opened as a line
     /// begins ([`Chat::warm`]).
@@ -547,6 +556,8 @@ impl Net {
             chat: Arc::new(Chat::new(&config, declare.clone())?),
             tts: Arc::new(Tts::new(&config)?),
             gemini_tts: None,
+            own_gemini: None,
+            phonon: None,
             declare,
             warm_chat: false,
             warm_speech: false,
@@ -934,6 +945,85 @@ impl Net {
         .boxed()
     }
 
+    /// The person's own Gemini voice, as the configuration has it
+    /// (`hosted.own_gemini_voice`, #8754), over the lamp's one voice, which
+    /// stays for the fallback: their key at Google's own API
+    /// ([`crate::second_config::GEMINI_BASE_URL`]) in the speech model the
+    /// keys helper checked ([`crate::second_config::GEMINI_SPEECH_MODEL`]),
+    /// never the relay's address, a near one or the unit's model switch.
+    /// Whether it was there.
+    pub fn speaking_in_the_persons_gemini_voice(mut self) -> net::Result<(Self, bool)> {
+        let Some(own) = self.config.hosted.own_gemini_voice.clone() else {
+            return Ok((self, false));
+        };
+        self.own_gemini = Some((
+            Arc::new(GeminiTts::persons(
+                crate::second_config::GEMINI_BASE_URL,
+                crate::second_config::GEMINI_SPEECH_MODEL,
+                own.key.expose().trim(),
+                &own.voice,
+            )?),
+            net::own_voice_lost(),
+        ));
+        Ok((self, true))
+    }
+
+    /// [`Self::speaking_in_the_persons_gemini_voice`] at `base_url`, with
+    /// `lost` in place of the process's one: tests only.
+    #[cfg(test)]
+    fn speaking_in_the_persons_gemini_voice_at(
+        mut self,
+        base_url: &str,
+        lost: Arc<net::OwnVoiceLost>,
+    ) -> Self {
+        let own = self.config.hosted.own_gemini_voice.clone().unwrap();
+        self.own_gemini = Some((
+            Arc::new(
+                GeminiTts::persons(
+                    base_url,
+                    crate::second_config::GEMINI_SPEECH_MODEL,
+                    own.key.expose(),
+                    &own.voice,
+                )
+                .unwrap(),
+            ),
+            lost,
+        ));
+        self
+    }
+
+    /// Whether the person's own Gemini voice was taken: tests only.
+    #[cfg(test)]
+    pub(crate) fn has_the_persons_gemini_voice(&self) -> bool {
+        self.own_gemini.is_some()
+    }
+
+    /// Whether a piece asked now goes to the person's own Gemini voice.
+    fn speaks_the_persons_gemini(&self) -> bool {
+        self.own_gemini
+            .as_ref()
+            .is_some_and(|(_, lost)| !lost.is_lost())
+    }
+
+    /// Speech is Phonon's, on the lamp, in `voice` (#8754), over the lamp's
+    /// one voice, which says what Phonon can't.
+    /// `lamp-phonon` is asked at `socket` ([`lamp_msgs::phonon::SOCKET`] on
+    /// a lamp).
+    pub fn speaking_on_the_lamp(
+        mut self,
+        socket: &std::path::Path,
+        voice: lamp_msgs::phonon::Voice,
+    ) -> Self {
+        self.phonon = Some(Arc::new(net::PhononTts::new(socket, voice)));
+        self
+    }
+
+    /// [`Self::speaking_on_the_lamp`] at `socket`: tests only.
+    #[cfg(test)]
+    fn speaking_on_the_lamp_at(self, socket: &std::path::Path) -> Self {
+        self.speaking_on_the_lamp(socket, lamp_msgs::phonon::VOICES[0])
+    }
+
     /// Speech is Gemini's, in `voice` (`LAMP_SECOND_SPEECH=gemini`); a
     /// sentence it cannot say goes to the configured voice.
     pub fn speaking_with_gemini(
@@ -970,22 +1060,39 @@ async fn gemini_first(
     Ok(stream::iter([Ok(first)]).chain(rest).boxed())
 }
 
-/// The lamp's one voice ([`Net`]): Gemini's or the configured one.
+/// The lamp's one voice ([`Net`]): Gemini's or the configured one; or the
+/// person's own Gemini voice over it (#8754).
 #[derive(Clone)]
 enum Voice {
     Gemini(Arc<GeminiTts>),
     Configured(Arc<Tts>, &'static str),
+    /// The person's own Gemini voice, the lamp's own voice for what it
+    /// can't say, and the process's one refusal ([`net::OwnVoiceLost`]).
+    OwnGemini(Arc<GeminiTts>, Box<Voice>, Arc<net::OwnVoiceLost>),
+    /// Phonon on the lamp (#8754), and the lamp's one voice for a piece it
+    /// can't say.
+    Phonon(Arc<net::PhononTts>, Box<Voice>),
 }
+
+/// The person's own Gemini voice's name in its journal lines (#8754).
+const OWN_GEMINI: &str = "Gemini";
+/// Whether a piece Phonon could not say was journalled: once a process.
+static PHONON_PASSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 impl Voice {
     fn name(&self) -> &'static str {
         match self {
             Self::Gemini(_) => "Gemini",
             Self::Configured(_, name) => name,
+            Self::OwnGemini(_, lamps, lost) if lost.is_lost() => lamps.name(),
+            Self::OwnGemini(..) => "the person's Gemini voice",
+            Self::Phonon(..) => "Phonon",
         }
     }
 
     /// The speech of `text` from its first packet on, or why there is none.
+    /// Bound by the caller to [`START_WITHIN`], but for Phonon, which bounds
+    /// each of its own steps ([`Voice::times_itself`]).
     async fn first(
         &self,
         text: &str,
@@ -993,6 +1100,61 @@ impl Voice {
     ) -> net::Result<BoxStream<'static, net::Result<Vec<i16>>>> {
         match self {
             Self::Gemini(gemini) => gemini_first(gemini, text).await,
+            // #8754: a piece Google refuses for the person's key (401, 403,
+            // or a 400 its body says is the key) is said in the lamp's own
+            // voice after the one notice, and every piece after; a piece it
+            // fails to start for another reason goes back to the services,
+            // which ask once more and then give way, as for ElevenLabs.
+            Self::OwnGemini(own, lamps, lost) => {
+                if !lost.is_lost() {
+                    match gemini_first(own, text).await {
+                        Err(net::Error::Status(status @ (401 | 403))) => {
+                            lost.refused_by(status, OWN_GEMINI);
+                        }
+                        Err(net::Error::KeyInvalid) => lost.refused_by(400, OWN_GEMINI),
+                        spoken => return spoken,
+                    }
+                }
+                // The notice goes with an answer's piece only, as for
+                // ElevenLabs: never a line rendered ahead with no turn.
+                let text = match turn {
+                    Some(_) => lost.told_by(text, OWN_GEMINI),
+                    None => text.to_owned(),
+                };
+                Box::pin(lamps.first(&text, turn)).await
+            }
+            // #8754: Phonon says it if it can start; else the lamp's one
+            // voice does, with no notice (the model may still be fetching).
+            // Phonon makes one sentence at a time: a piece waits for its
+            // turn, at most PHONON_TURN_WITHIN (the Reviewer-lead's P3 1 on
+            // #8754's pull request), and its first sound is due within
+            // net::PHONON_FIRST_WITHIN of it. A failure at either step,
+            // `lamp-phonon` busy with another asker included (the speech
+            // cache's line, P2), leaves the lamp's one voice its whole
+            // START_WITHIN for the piece.
+            Self::Phonon(phonon, lamps) => {
+                let said = match tokio::time::timeout(PHONON_TURN_WITHIN, phonon.turn()).await {
+                    Ok(held) => {
+                        tokio::time::timeout(PHONON_START_WITHIN, phonon.speak_in_turn(text, held))
+                            .await
+                            .unwrap_or(Err(net::Error::Timeout("the lamp's voice's answer")))
+                    }
+                    Err(_) => Err(net::Error::Timeout("the lamp's voice's turn")),
+                };
+                match said {
+                    Ok(speech) => Ok(speech),
+                    Err(why) => {
+                        if !PHONON_PASSED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                            eprintln!(
+                                "lamp-voice second: Phonon could not say a sentence ({why}); the lamp's one voice said it (first time only)"
+                            );
+                        }
+                        tokio::time::timeout(START_WITHIN, Box::pin(lamps.first(text, turn)))
+                            .await
+                            .unwrap_or(Err(net::Error::Timeout("speech's first sound")))
+                    }
+                }
+            }
             Self::Configured(tts, _) => {
                 let mut speech = match turn {
                     Some(turn) => tts.speak_for(text, turn).await?,
@@ -1007,14 +1169,26 @@ impl Voice {
         }
     }
 
+    /// Whether [`Voice::first`] bounds each of its own steps, so the caller
+    /// adds no [`START_WITHIN`] of its own: Phonon, whose wait for its turn
+    /// and first sound come before the lamp's one voice's window.
+    fn times_itself(&self) -> bool {
+        matches!(self, Self::Phonon(..))
+    }
+
     /// [`Voice::first`] asked again after a piece failed to start (#4338):
     /// the configured voice over a connection of its own
-    /// ([`net::Tts::speak_fresh`]); Gemini as before.
+    /// ([`net::Tts::speak_fresh`]); Gemini as before. For Phonon, the
+    /// lamp's one voice alone: Phonon and the lamp's voice behind it both
+    /// failed the piece once.
     async fn first_fresh(
         &self,
         text: &str,
         turn: Option<net::Turn>,
     ) -> net::Result<BoxStream<'static, net::Result<Vec<i16>>>> {
+        if let Self::Phonon(_, lamps) = self {
+            return Box::pin(lamps.first_fresh(text, turn)).await;
+        }
         match (self, turn) {
             (Self::Configured(tts, _), Some(turn)) => {
                 let mut speech = tts.speak_fresh(text, turn).await?;
@@ -1024,6 +1198,15 @@ impl Voice {
                 });
                 Ok(stream::iter(first.map(Ok)).chain(rest).boxed())
             }
+            // The lamp's own voice, once the person's Gemini voice was
+            // refused or gave way (#8754), as that voice is asked again.
+            (Self::OwnGemini(_, lamps, lost), _) if lost.is_lost() => {
+                let text = match turn {
+                    Some(_) => lost.told_by(text, OWN_GEMINI),
+                    None => text.to_owned(),
+                };
+                Box::pin(lamps.first_fresh(&text, turn)).await
+            }
             _ => self.first(text, turn).await,
         }
     }
@@ -1032,21 +1215,31 @@ impl Voice {
     /// configured voice for a turn's piece. Gemini, and speech with no turn,
     /// are asked as the first time (El's P3 on #4345).
     fn asks_fresh(&self, turn: Option<net::Turn>) -> bool {
-        matches!((self, turn), (Self::Configured(..), Some(_)))
+        match self {
+            Self::OwnGemini(_, lamps, lost) => lost.is_lost() && lamps.asks_fresh(turn),
+            Self::Phonon(_, lamps) => lamps.asks_fresh(turn),
+            _ => matches!((self, turn), (Self::Configured(..), Some(_))),
+        }
     }
 
     /// Whether a piece asked now goes to the person's own ElevenLabs voice
     /// (#8367), which gives way to the lamp's own once it fails a piece
     /// twice ([`in_one_voice_near`], #8394's P2).
     fn speaks_the_persons(&self) -> bool {
-        matches!(self, Self::Configured(tts, _) if tts.speaks_the_persons())
+        match self {
+            Self::Configured(tts, _) => tts.speaks_the_persons(),
+            Self::OwnGemini(_, _, lost) => !lost.is_lost(),
+            Self::Gemini(_) | Self::Phonon(..) => false,
+        }
     }
 
     /// The person's own voice gives way to the lamp's own, `why` its second
     /// failure ([`net::Tts::give_way`]); nothing for any other voice.
     fn give_way(&self, why: &net::Error) {
-        if let Self::Configured(tts, _) = self {
-            tts.give_way(why);
+        match self {
+            Self::Configured(tts, _) => tts.give_way(why),
+            Self::OwnGemini(_, _, lost) => lost.failed_by(why, OWN_GEMINI),
+            Self::Gemini(_) | Self::Phonon(..) => {}
         }
     }
 }
@@ -1065,6 +1258,20 @@ pub(crate) fn unsaid(error: &net::Error) -> bool {
 /// (#1844's C): a host that never answers costs 4 s, not the connection's
 /// 10 s plus its response's.
 const START_WITHIN: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// How long a piece waits for Phonon's turn ([`net::PhononTts::turn`]) while
+/// another piece's sentence is being made (the Reviewer-lead's P3 1 on
+/// #8754's pull request): past it, the lamp's one voice says the piece, so
+/// a `lamp-phonon` sending its sound slowly holds back no piece longer.
+/// Long enough for the two sentences the reply asks ahead to be made at
+/// Phonon's measured pace (`docs/phonon.md`).
+const PHONON_TURN_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How long Phonon has for a piece's first sound once its turn comes: its
+/// own first-sound bound ([`net::PHONON_FIRST_WITHIN`]) and the connection,
+/// clearly shorter than [`START_WITHIN`] (the Reviewer-lead's P2 on #8754's
+/// pull request), and kept apart from the lamp's one voice's window.
+const PHONON_START_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// `text` in the lamp's one voice, never another's (#1712, the owner: "one
 /// voice per lamp"). A sentence the voice fails to start within
@@ -1105,6 +1312,11 @@ fn in_one_voice_near(
             let text = text.clone();
             let voice = voice.clone();
             async move {
+                // #8754: Phonon makes one sentence at a time; a piece's
+                // window starts once its turn comes, not while it waits.
+                if voice.times_itself() {
+                    return voice.first(&text, turn).await;
+                }
                 tokio::time::timeout(START_WITHIN, voice.first(&text, turn))
                     .await
                     .unwrap_or(Err(net::Error::Timeout("speech's first sound")))
@@ -1223,17 +1435,31 @@ impl Net {
         .boxed()
     }
 
-    /// The lamp's one voice: Gemini's, or the configured one.
+    /// The lamp's one voice: Gemini's, or the configured one; with the
+    /// person's own Gemini voice (#8754), theirs over it.
     fn voice(&self) -> Voice {
-        match &self.gemini_tts {
+        let lamps = match &self.gemini_tts {
             Some(gemini) => Voice::Gemini(gemini.clone()),
             None => Voice::Configured(self.tts.clone(), self.config.tts_provider.name()),
+        };
+        if let Some(phonon) = &self.phonon {
+            return Voice::Phonon(phonon.clone(), Box::new(lamps));
+        }
+        match &self.own_gemini {
+            Some((own, lost)) => Voice::OwnGemini(own.clone(), Box::new(lamps), lost.clone()),
+            None => lamps,
         }
     }
 
     /// The turn's voice, and the same at its own address when that one is
-    /// near (#2882).
+    /// near (#2882). The person's own Gemini voice is never near: their key
+    /// goes to Google alone (#8754).
     fn turn_voice(&self) -> (Voice, Option<(Voice, Taken, Service)>) {
+        // Phonon is on the lamp, and the person's own Gemini voice goes to
+        // Google alone: neither is near, nor at another address.
+        if self.own_gemini.is_some() || self.phonon.is_some() {
+            return (self.voice(), None);
+        }
         if let Some((gemini, taken)) = self.near_gemini_tts() {
             return (
                 Voice::Gemini(gemini),
@@ -1431,8 +1657,13 @@ impl Services for Net {
     }
 
     fn open_speech_ahead(&self, request: u64) {
-        // The configured voice only when it is the lamp's one voice.
-        if !self.speech_socket || self.gemini_tts.is_some() {
+        // The configured voice only when it is the lamp's one voice, and
+        // not while the person's Gemini voice or Phonon speaks (#8754).
+        if !self.speech_socket
+            || self.gemini_tts.is_some()
+            || self.speaks_the_persons_gemini()
+            || self.phonon.is_some()
+        {
             return;
         }
         let tts = self.turn_tts();
@@ -1471,17 +1702,24 @@ impl Services for Net {
     }
 
     fn warm(&self) -> BoxFuture<'static, ()> {
-        // The turn's chat and voice, near or their own (#2882).
-        let gemini = self
-            .near_gemini_tts()
-            .map(|(tts, _)| tts)
-            .or_else(|| self.gemini_tts.clone());
+        // The turn's chat and voice, near or their own (#2882); the
+        // person's own Gemini voice while it speaks (#8754), at Google.
+        let gemini = match &self.own_gemini {
+            Some((own, _)) if self.speaks_the_persons_gemini() => Some(own.clone()),
+            _ => self
+                .near_gemini_tts()
+                .map(|(tts, _)| tts)
+                .or_else(|| self.gemini_tts.clone()),
+        };
         let chat = self.warm_chat.then(|| {
             self.near_chat()
                 .map_or_else(|| self.chat.clone(), |(chat, _, _)| chat)
         });
-        // The configured voice only when it is the lamp's one voice.
-        let configured = (self.warm_speech && gemini.is_none()).then(|| self.turn_tts());
+        // The configured voice only when it is the lamp's one voice, and
+        // not while Phonon speaks (#8754, the test lamp on #8768: it was
+        // opened ahead at every line, though Phonon said every piece).
+        let configured = (self.warm_speech && gemini.is_none() && self.phonon.is_none())
+            .then(|| self.turn_tts());
         let provider = self.config.tts_provider.name();
         Box::pin(async move {
             let speech = async {
@@ -2137,6 +2375,634 @@ pub(crate) mod tests {
                 "HTTP {status}"
             );
         }
+    }
+
+    /// The person's own Gemini voice at `own` (#8754), with the lamp's own
+    /// ElevenLabs voice at `lamps` to fall back to, on a refusal state of
+    /// its own.
+    fn persons_gemini_voice(own: &str, lamps: &str, lost: &Arc<net::OwnVoiceLost>) -> Voice {
+        let lamps = Tts::with(TtsProvider::ElevenLabs, lamps, LAMPS_KEY, None).unwrap();
+        let own = GeminiTts::persons(own, "m-tts", PERSONS_GEMINI_KEY, "Puck").unwrap();
+        Voice::OwnGemini(
+            Arc::new(own),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+            lost.clone(),
+        )
+    }
+
+    const PERSONS_GEMINI_KEY: &str = "aiza-planted-8754-own";
+
+    /// #8754: the person's own Gemini voice says each sentence while Google
+    /// takes it, the lamp's voice never asked. A refusal of their key (401,
+    /// 403, or a 400 whose body says the key) gives way at once, with no
+    /// second asking; any other failure (a plain 400, a 429, a 5xx) is asked
+    /// once more and then gives way, as ElevenLabs' does. Either way the
+    /// sentence and every one after are said in the lamp's own voice, after
+    /// the one notice that names Gemini; the journal names neither the key
+    /// nor the voice.
+    #[tokio::test]
+    async fn the_persons_gemini_voice_failing_twice_or_refused_gives_way_to_the_lamps_own() {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let event = serde_json::json!({"candidates": [{"content": {"parts": [
+            {"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": STANDARD.encode(bytes(&[3, 4]))}}
+        ]}}]});
+        let sse = format!("data: {event}\r\n\r\n").into_bytes();
+        let (own_url, own_asked) = recording(
+            answer_head(200, sse.len()),
+            sse,
+            PERSONS_GEMINI_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lost = Arc::new(net::OwnVoiceLost::default());
+        let voice = persons_gemini_voice(&own_url, &lamps_url, &lost);
+        assert!(voice.speaks_the_persons());
+        assert_eq!(
+            spoken(in_one_voice(voice, "Hello there.".into(), turn_of(8754))).await,
+            Ok(vec![3, 4]),
+            "the person's Gemini voice, as it is"
+        );
+        assert_eq!(own_asked.lock().unwrap().len(), 1);
+        assert!(lamps_asked.lock().unwrap().is_empty());
+        assert!(lost.said().is_empty());
+
+        let bad_key = br#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#.to_vec();
+        let plain =
+            br#"{"error":{"code":400,"message":"no","status":"INVALID_ARGUMENT"}}"#.to_vec();
+        for (status, body, own_tries, refused) in [
+            (401, Vec::new(), 1, true),
+            (403, Vec::new(), 1, true),
+            (400, bad_key, 1, true),
+            (400, plain, 2, false),
+            (429, Vec::new(), 2, false),
+            (503, Vec::new(), 2, false),
+        ] {
+            let (own_url, own_asked) = recording(
+                answer_head(status, body.len()),
+                body,
+                PERSONS_GEMINI_KEY,
+                std::time::Duration::ZERO,
+            )
+            .await;
+            let (lamps_url, lamps_asked) = recording(
+                answer_head(200, 4),
+                bytes(&[5, 6]),
+                LAMPS_KEY,
+                std::time::Duration::ZERO,
+            )
+            .await;
+            let lost = Arc::new(net::OwnVoiceLost::default());
+            let voice = persons_gemini_voice(&own_url, &lamps_url, &lost);
+            assert_eq!(
+                spoken(in_one_voice(
+                    voice.clone(),
+                    "Hello there.".into(),
+                    turn_of(8754)
+                ))
+                .await,
+                Ok(vec![10, 12]),
+                "HTTP {status}: said, in the lamp's own voice"
+            );
+            assert!(!voice.speaks_the_persons(), "HTTP {status}");
+            assert_eq!(
+                spoken(in_one_voice(voice, "And again.".into(), turn_of(8754))).await,
+                Ok(vec![10, 12]),
+                "HTTP {status}: the next sentence too"
+            );
+            assert_eq!(own_asked.lock().unwrap().len(), own_tries, "HTTP {status}");
+            assert_eq!(
+                texts(&lamps_asked),
+                [
+                    format!("{} Hello there.", net::own_voice_lost_line("Gemini")),
+                    "And again.".to_owned()
+                ],
+                "HTTP {status}: the notice said once, with the first sentence"
+            );
+            let journal = lost.said();
+            assert_eq!(journal.len(), 2, "HTTP {status}: {journal:?}");
+            if refused {
+                assert!(
+                    journal[0].starts_with(
+                        "lamp-voice second: Gemini refused the person's own key or voice"
+                    ),
+                    "{journal:?}"
+                );
+            } else {
+                assert!(
+                    journal[0].starts_with(
+                        "lamp-voice second: the person's own Gemini voice failed a sentence twice"
+                    ),
+                    "{journal:?}"
+                );
+            }
+            for line in &journal {
+                assert!(!line.contains("ElevenLabs"), "{line}");
+                assert!(
+                    !line.contains(PERSONS_GEMINI_KEY) && !line.contains("Puck"),
+                    "{line}"
+                );
+            }
+        }
+        assert_eq!(
+            net::own_voice_lost_line("Gemini"),
+            "Your Gemini voice isn't working right now, so I'm back to my own voice."
+        );
+        assert_eq!(
+            net::own_voice_lost_line("ElevenLabs"),
+            net::OWN_VOICE_LOST_LINE
+        );
+    }
+
+    /// #8754: with the person's own Gemini voice, the turn's voice is theirs
+    /// at its own address, never a near one: their key goes to Google alone,
+    /// and the lamp's one voice is kept behind it for the fallback.
+    #[test]
+    fn the_persons_gemini_voice_is_never_near_and_keeps_the_lamps_voice_behind_it() {
+        let mut config = config_at(
+            "own-gemini-voice",
+            "k-relay",
+            "http://127.0.0.1:9",
+            "http://127.0.0.1:9",
+        );
+        config.hosted.own_gemini_voice = Some(crate::second_config::OwnGeminiVoice {
+            key: crate::second_config::Key::for_test("AIza-planted-8754"),
+            voice: "Puck".into(),
+        });
+        let lost = Arc::new(net::OwnVoiceLost::default());
+        let net = Net::new(config, Arc::new(Vec::new))
+            .unwrap()
+            .speaking_in_the_persons_gemini_voice_at("http://127.0.0.1:9", lost.clone());
+        let (voice, near) = net.turn_voice();
+        assert!(near.is_none());
+        assert!(
+            matches!(&voice, Voice::OwnGemini(_, lamps, _) if matches!(**lamps, Voice::Configured(..)))
+        );
+        assert!(voice.speaks_the_persons());
+        lost.refused_by(401, "Gemini");
+        assert!(!net.voice().speaks_the_persons());
+        assert_eq!(net.voice().name(), net.config.tts_provider.name());
+    }
+
+    /// A `lamp-phonon` of the test's own at a socket in a fresh folder,
+    /// answering each connection with `samples` then the end; what it was
+    /// asked. The folder is removed by the caller's [`PhononFolder`].
+    async fn phonon_service(samples: Vec<i16>) -> (PhononFolder, Arc<Mutex<Vec<String>>>) {
+        use tokio::io::AsyncBufReadExt;
+        let folder = PhononFolder::new();
+        let listener = tokio::net::UnixListener::bind(folder.socket()).unwrap();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let kept = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((connection, _)) = listener.accept().await {
+                let (kept, samples) = (kept.clone(), samples.clone());
+                tokio::spawn(async move {
+                    let mut connection = tokio::io::BufReader::new(connection);
+                    let mut line = String::new();
+                    connection.read_line(&mut line).await.unwrap();
+                    kept.lock().unwrap().push(line);
+                    let mut connection = connection.into_inner();
+                    let _ = connection
+                        .write_all(&lamp_msgs::phonon::frame(&samples))
+                        .await;
+                    let _ = connection.write_all(&lamp_msgs::phonon::END).await;
+                });
+            }
+        });
+        (folder, asked)
+    }
+
+    /// A folder short enough for a socket's path, removed when dropped.
+    struct PhononFolder(std::path::PathBuf);
+
+    impl PhononFolder {
+        fn new() -> Self {
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let path = std::env::temp_dir().join(format!(
+                "phs{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+
+        fn socket(&self) -> std::path::PathBuf {
+            self.0.join("p.sock")
+        }
+    }
+
+    impl Drop for PhononFolder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// #8754: with Phonon chosen, every sentence is Phonon's while its
+    /// service answers, in the chosen voice and with no tags, and the
+    /// lamp's one voice is never asked.
+    #[tokio::test]
+    async fn phonon_says_each_sentence_and_the_lamps_voice_is_not_asked() {
+        let (folder, asked) = phonon_service(vec![3, 4]).await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(
+                folder.socket(),
+                lamp_msgs::phonon::voice("Toby").unwrap(),
+            )),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        assert_eq!(voice.name(), "Phonon");
+        assert!(!voice.speaks_the_persons());
+        for text in ["Hello there.", "[warmly] And again."] {
+            assert_eq!(
+                spoken(in_one_voice(voice.clone(), text.into(), turn_of(8754))).await,
+                Ok(vec![3, 4]),
+                "{text}"
+            );
+        }
+        let asked: Vec<_> = asked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|line| lamp_msgs::phonon::parse_request(line).unwrap())
+            .map(|(text, voice)| (text, voice.name))
+            .collect();
+        assert_eq!(
+            asked,
+            [
+                ("Hello there.".to_owned(), "Toby"),
+                ("And again.".to_owned(), "Toby")
+            ]
+        );
+        assert!(lamps_asked.lock().unwrap().is_empty());
+    }
+
+    /// #8754, lamp-6377 on 26 Nov: a reply's pieces are asked together, and
+    /// `lamp-phonon` makes one sentence at a time. A second piece waiting
+    /// behind a first that takes longer than [`START_WITHIN`] to make is
+    /// still Phonon's: its window starts with its turn, so the lamp's voice
+    /// is never asked.
+    #[tokio::test]
+    async fn a_piece_waiting_for_phonons_turn_is_not_timed_out() {
+        use tokio::io::AsyncBufReadExt;
+        let folder = PhononFolder::new();
+        let listener = tokio::net::UnixListener::bind(folder.socket()).unwrap();
+        // One sentence at a time, as lamp-phonon: the first frame at once,
+        // then the rest over START_WITHIN + 1 s, then the end.
+        tokio::spawn(async move {
+            while let Ok((connection, _)) = listener.accept().await {
+                let mut connection = tokio::io::BufReader::new(connection);
+                let mut line = String::new();
+                connection.read_line(&mut line).await.unwrap();
+                let mut connection = connection.into_inner();
+                let slow = line.contains("First");
+                let first = vec![1; net::PACKET_SAMPLES];
+                let _ = connection
+                    .write_all(&lamp_msgs::phonon::frame(&first))
+                    .await;
+                // The first sentence's making runs past START_WITHIN in
+                // all, each frame well inside the read's own stall.
+                for _ in 0..if slow { 4 } else { 0 } {
+                    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                    let _ = connection.write_all(&lamp_msgs::phonon::frame(&[3])).await;
+                }
+                let _ = connection.write_all(&lamp_msgs::phonon::frame(&[2])).await;
+                let _ = connection.write_all(&lamp_msgs::phonon::END).await;
+            }
+        });
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(
+                folder.socket(),
+                lamp_msgs::phonon::voice("Freya").unwrap(),
+            )),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        let first = in_one_voice(voice.clone(), "First sentence.".into(), turn_of(8754));
+        let second = in_one_voice(voice, "Second sentence.".into(), turn_of(8754));
+        let (first, second) = tokio::join!(spoken(first), spoken(second));
+        let first_whole: Vec<i16> = [vec![1; net::PACKET_SAMPLES], vec![3; 4], vec![2]].concat();
+        let second_whole: Vec<i16> = [vec![1; net::PACKET_SAMPLES], vec![2]].concat();
+        assert_eq!(first, Ok(first_whole));
+        assert_eq!(second, Ok(second_whole));
+        assert!(lamps_asked.lock().unwrap().is_empty());
+    }
+
+    /// A `lamp-phonon` of the test's own that makes one sentence at a time
+    /// for every asker, as the service does: a sentence holding `slow` in
+    /// its text sends its first frame at once, then `frames` more of `[3]`
+    /// one every `every` ms; any other sentence `[1; PACKET_SAMPLES]` at once.
+    async fn one_at_a_time_service(slow: &'static str, frames: usize, every: u64) -> PhononFolder {
+        use tokio::io::AsyncBufReadExt;
+        let folder = PhononFolder::new();
+        let listener = tokio::net::UnixListener::bind(folder.socket()).unwrap();
+        let one_at_a_time = Arc::new(tokio::sync::Mutex::new(()));
+        tokio::spawn(async move {
+            while let Ok((connection, _)) = listener.accept().await {
+                let one_at_a_time = one_at_a_time.clone();
+                tokio::spawn(async move {
+                    let mut connection = tokio::io::BufReader::new(connection);
+                    let mut line = String::new();
+                    connection.read_line(&mut line).await.unwrap();
+                    let mut connection = connection.into_inner();
+                    let _turn = one_at_a_time.lock().await;
+                    let first = vec![1; net::PACKET_SAMPLES];
+                    if connection
+                        .write_all(&lamp_msgs::phonon::frame(&first))
+                        .await
+                        .is_err()
+                    {
+                        return;
+                    }
+                    for _ in 0..if line.contains(slow) { frames } else { 0 } {
+                        tokio::time::sleep(std::time::Duration::from_millis(every)).await;
+                        if connection
+                            .write_all(&lamp_msgs::phonon::frame(&[3]))
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    let _ = connection.write_all(&lamp_msgs::phonon::END).await;
+                });
+            }
+        });
+        folder
+    }
+
+    /// The Reviewer-lead's P2 on #8754's pull request: the speech cache asks
+    /// `lamp-phonon` for a say line on a connection of its own, apart from
+    /// the reply's turn, and `lamp-phonon` makes one sentence at a time for
+    /// every asker. A reply's piece waiting behind that line ran out its
+    /// first-sound window just as Phonon's read gave up, so the lamp's voice
+    /// was never asked, both tries failed and the piece went unsaid. Now
+    /// Phonon's first sound is due well inside the window, and the lamp's
+    /// voice says the piece, inside the window.
+    #[tokio::test]
+    async fn a_piece_is_said_in_the_lamps_voice_while_lamp_phonon_is_busy_with_another_asker() {
+        let folder = one_at_a_time_service("say line", 8, 1_000).await;
+        let freya = || lamp_msgs::phonon::voice("Freya").unwrap();
+        // The speech cache's say line, as `tts_cache::render_phonon` asks it.
+        let cache = net::PhononTts::new(folder.socket(), freya());
+        let say_line = tokio::spawn(async move {
+            let speech = cache.speak("A long say line.").await.unwrap();
+            speech
+                .map(|packet| packet.unwrap().len())
+                .collect::<Vec<_>>()
+                .await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(folder.socket(), freya())),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        let started = std::time::Instant::now();
+        assert_eq!(
+            spoken(in_one_voice(
+                voice,
+                "A reply's piece.".into(),
+                turn_of(8754)
+            ))
+            .await,
+            Ok(vec![10, 12]),
+            "said in the lamp's voice"
+        );
+        assert!(started.elapsed() < START_WITHIN, "{:?}", started.elapsed());
+        assert_eq!(texts(&lamps_asked), ["A reply's piece."]);
+        say_line.abort();
+    }
+
+    /// The Reviewer-lead's P3 1 on #8754's pull request: a piece waited for
+    /// Phonon's turn with no bound, so a `lamp-phonon` sending a sentence's
+    /// sound slowly held back every piece after it. A piece waits at most
+    /// [`PHONON_TURN_WITHIN`], then the lamp's voice says it.
+    #[tokio::test]
+    async fn a_piece_waits_for_phonons_turn_no_longer_than_its_bound() {
+        let folder = one_at_a_time_service("First", 10, 1_500).await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(
+                folder.socket(),
+                lamp_msgs::phonon::voice("Freya").unwrap(),
+            )),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        let mut first = in_one_voice(voice.clone(), "First sentence.".into(), turn_of(8754));
+        assert_eq!(
+            first.next().await.unwrap().unwrap(),
+            vec![1; net::PACKET_SAMPLES],
+            "Phonon's"
+        );
+        let started = std::time::Instant::now();
+        assert_eq!(
+            spoken(in_one_voice(
+                voice,
+                "Second sentence.".into(),
+                turn_of(8754)
+            ))
+            .await,
+            Ok(vec![10, 12]),
+            "said in the lamp's voice"
+        );
+        let waited = started.elapsed();
+        assert!(
+            waited >= PHONON_TURN_WITHIN
+                && waited < PHONON_TURN_WITHIN + std::time::Duration::from_secs(2),
+            "{waited:?}"
+        );
+        assert_eq!(texts(&lamps_asked), ["Second sentence."]);
+    }
+
+    /// #8754: with no service (not ready yet, stopped, crashed), a sentence
+    /// is said in the lamp's one voice, as it is, and the next one asks
+    /// Phonon again.
+    #[tokio::test]
+    async fn without_phonon_the_lamps_voice_says_the_sentence() {
+        let folder = PhononFolder::new();
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let lamps = Tts::with(TtsProvider::ElevenLabs, &lamps_url, LAMPS_KEY, None).unwrap();
+        let voice = Voice::Phonon(
+            Arc::new(net::PhononTts::new(
+                folder.socket(),
+                lamp_msgs::phonon::VOICES[0],
+            )),
+            Box::new(Voice::Configured(Arc::new(lamps), "ElevenLabs")),
+        );
+        assert_eq!(
+            spoken(in_one_voice(
+                voice.clone(),
+                "Hello there.".into(),
+                turn_of(8754)
+            ))
+            .await,
+            Ok(vec![10, 12])
+        );
+        assert_eq!(texts(&lamps_asked), ["Hello there."]);
+        // The service comes up: the next sentence is Phonon's.
+        drop(folder);
+        let (folder, _asked) = phonon_service(vec![7]).await;
+        let voice = match voice {
+            Voice::Phonon(_, lamps) => Voice::Phonon(
+                Arc::new(net::PhononTts::new(
+                    folder.socket(),
+                    lamp_msgs::phonon::VOICES[0],
+                )),
+                lamps,
+            ),
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            spoken(in_one_voice(voice, "Next.".into(), turn_of(8755))).await,
+            Ok(vec![7])
+        );
+        assert_eq!(lamps_asked.lock().unwrap().len(), 1);
+    }
+
+    /// The test lamp's row on #8768: with Phonon chosen ("Freya",
+    /// `LAMP_OWN_KEYS=on`) and the lamp's own ElevenLabs voice behind it,
+    /// a reply's pieces, asked of the services as the worker builds them
+    /// ([`super::super::worker::services`], with the lamp's switches to
+    /// open the voice's connection and socket ahead), are Phonon's at its
+    /// socket, and the lamp's voice is never asked: not for a piece, and
+    /// not to open its connection ahead as a line begins, which before
+    /// went to ElevenLabs at every line ("the speech connection opened
+    /// ahead in 407 ms").
+    #[tokio::test]
+    async fn a_reply_from_the_services_the_worker_builds_is_said_by_phonon_when_chosen() {
+        use std::os::unix::fs::PermissionsExt;
+        let (folder, asked) = phonon_service(vec![3, 4]).await;
+        let (lamps_url, lamps_asked) = recording(
+            answer_head(200, 4),
+            bytes(&[5, 6]),
+            LAMPS_KEY,
+            std::time::Duration::ZERO,
+        )
+        .await;
+        let config = config_at("phonon-route", LAMPS_KEY, &lamps_url, &lamps_url);
+        let unit = PhononFolder::new();
+        let private = |name: &str, text: &str| {
+            let path = unit.0.join(name);
+            std::fs::write(&path, text).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+            path
+        };
+        private(lamp_msgs::phonon::CHOSEN_CREDENTIAL, "Freya\n");
+        let llm = private("llm.key", LAMPS_KEY);
+        let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
+            r#"{{"endpoint":"wss://relay.example.invalid/ws","model":"m","voice":"Kore","credential_file":"{}"}}"#,
+            llm.display()
+        ))
+        .unwrap();
+        let route = super::super::worker::RouteFlags {
+            speech: Some(super::super::worker::SpeechRoute::ElevenLabs),
+            ..Default::default()
+        };
+        let net = super::super::worker::services_on_the_lamp(
+            config,
+            &provider,
+            route,
+            Some(unit.0.as_os_str()),
+            Arc::new(Vec::new),
+            (true, &folder.socket()),
+        )
+        .unwrap()
+        .warming_the_speech(true)
+        .speaking_on_a_socket(true);
+        net.turn_begins();
+        net.warm().await;
+        net.open_speech_ahead(8768);
+        for text in ["Here is a story.", "Once upon a time."] {
+            let turn = turn_of(8768).unwrap();
+            assert_eq!(
+                spoken(net.speak_for(text.into(), turn)).await,
+                Ok(vec![3, 4]),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            spoken(net.speak("A fixed line.".into())).await,
+            Ok(vec![3, 4])
+        );
+        let asked: Vec<_> = asked
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|line| lamp_msgs::phonon::parse_request(line).unwrap())
+            .map(|(text, voice)| (text, voice.name))
+            .collect();
+        assert_eq!(
+            asked,
+            [
+                ("Here is a story.".to_owned(), "Freya"),
+                ("Once upon a time.".to_owned(), "Freya"),
+                ("A fixed line.".to_owned(), "Freya"),
+            ]
+        );
+        assert!(lamps_asked.lock().unwrap().is_empty());
+    }
+
+    /// #8754: Phonon is the turn's voice at its own socket, never a near
+    /// one, with the lamp's one voice kept behind it.
+    #[test]
+    fn phonon_is_never_near_and_keeps_the_lamps_voice_behind_it() {
+        let config = config_at(
+            "phonon",
+            "k-relay",
+            "http://127.0.0.1:9",
+            "http://127.0.0.1:9",
+        );
+        let folder = PhononFolder::new();
+        let net = Net::new(config, Arc::new(Vec::new))
+            .unwrap()
+            .speaking_on_the_lamp_at(&folder.socket());
+        let (voice, near) = net.turn_voice();
+        assert!(near.is_none());
+        assert!(
+            matches!(&voice, Voice::Phonon(_, lamps) if matches!(**lamps, Voice::Configured(..)))
+        );
     }
 
     /// Nothing to say asks no voice at all.

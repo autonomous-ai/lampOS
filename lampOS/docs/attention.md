@@ -1393,9 +1393,9 @@ builder, #800). That is too many to hold all speech on the Policy yet, but
 an action changes the lamp and outlasts the moment.
 
 With the switch, a call that changes the lamp, any of the executive's
-functions (the volume and the light), or one of the schedule's three that
-set or take away something to come (`set_timer`, `set_reminder`,
-`cancel_reminder`: on lamp-4ace on 16 October "Yes, give me five minutes",
+functions (the volume and the light), or one of the schedule's four that
+set, move or take away something to come (`set_timer`, `set_reminder`,
+`cancel_reminder`, `move_reminder` since #8840: on lamp-4ace on 16 October "Yes, give me five minutes",
 said to someone else, set a five-minute timer; the first builder on #908),
 waits for the Policy's attention decision about its turn. The schedule's
 other three, `list_reminders`, `repeat_reminder` and `snooze_reminder`, are
@@ -1403,8 +1403,10 @@ not held (the first builder, 05:57), nor is any other call:
 - **A reply to the lamp keeps its schedule** (#1040). A `stay_quiet` whose
   `follows_lamp` answer is 0.6 or more (`policy_holds::FOLLOWS_FROM`) still
   holds the volume, the light and the executive's functions, but not the
-  schedule's two that set something to come, `set_timer` and
-  `set_reminder` (`policy_holds::SETS`). On lamp-4ace on 2026-10-16 at 11:20 "Set a timer for 1
+  schedule's four, `set_timer`, `set_reminder`, `cancel_reminder` and
+  `move_reminder` (`policy_holds::SETS`; the cancel and the move since
+  #8840, the first builder's ruling of 28 Nov: a line said back to the
+  lamp is answered). On lamp-4ace on 2026-10-16 at 11:20 "Set a timer for 1
   minute", said to the lamp in a conversation with it, was held and no
   timer was set: the fitted weights count a follow-up to the lamp against
   answering, though `follows_lamp` told the lamp's lines apart (median 0.60
@@ -1599,7 +1601,40 @@ the battery's counters read both routes alike.
   so once at its start. Live's `busy_talk` comes with going-on asks,
   which this route has not. Its rule already holds what a line let out
   only as the conversation going on would set on the schedule
-  (`Heeding::holds_call`), before the gate is asked.
+  (`Heeding::holds_call`), before the gate is asked; never a cancel or a
+  move (#8840: on lamp-52e6 on 28 Nov "Actually, cancel that.", said right
+  after the lamp set a reminder, was held there and the reminder stayed).
+  A request's change runs whole or not at all, across all its chat rounds
+  (`policy_holds::Change`): a set the rule holds runs once a cancel or a
+  move of the same request took its one away (the schedule answered it
+  cancelled or moved, never one that failed or found nothing), and a
+  cancel or a move after a held set of the same request is held too. On
+  lamp-52e6 at 16714 (Fifth's gate, 29 Nov 07:01) "Actually, make it ten."
+  listed the timers, cancelled the five-minute one and had its set held in
+  the round after, so no timer was left, and the lamp said "I swapped the
+  five-minute timer for ten." A line with no cancel or move that took
+  something away in its request still sets nothing. A set the change
+  frees is still put to the Policy's gate with the round's other calls,
+  so it runs only as the Policy lets it (Reviewer-three's HOLD on #9003).
+  A schedule call the rule holds ends its request once the round's calls
+  are answered, as a call the Policy holds does: the model is asked
+  nothing more, so no reply of its own can say the change was made, and
+  with nothing changed the lamp says nothing, as the held answer's "Say
+  nothing at all" always meant, the line perhaps not the lamp's. A set held
+  by either after a cancel of its request took its one away, with no set
+  run after that cancel to replace it, ends the request with "I cancelled
+  the old one, but didn't set the new one."
+  (`second_provider::CANCELLED_NOT_SET_LINE`, the first builder's rulings
+  on #9003). Each cancel is judged against the sets run after it, so a
+  change completed before it hides nothing; a move, which set its own one
+  again, replaces no other, and after a move alone nothing is missing and
+  the request ends in silence. A claim of a schedule change said in
+  the same round as a schedule call the rule holds (`action_claim`) waits
+  for that round's calls: said once they ran and back it, never when one
+  stays held, and never once a forget among them dropped the context it
+  was written in (Reviewer-three's P1 on #9003). Under
+  `LAMP_SIMPLE_CALL` no line is let out only as the conversation going on,
+  so the rule holds none of these.
 - **The wait is in the turn's own task.** The call looks for its decision
   every 20 ms (`policy::LOOK_EVERY`) for at most 2 s, and nothing else
   waits. A round's calls are put to the gate together, so the round waits
@@ -1711,6 +1746,50 @@ at 08:40:35 a 2-word line, 0 looks, 0 faces, was answered so 13 s after
 the news. It is judged by the rules after it, `ABOUT_ITS_WORK` included
 ([second-voice.md](second-voice.md)). Test:
 `a_line_said_to_me_held_is_no_reply_to_the_news_with_the_switch`.
+
+The rule lets the first line after the news out as `AFTER_NEWS` whatever
+it asks, and does not read whether it replies to the news or asks for new
+work. On the second route such a line is marked
+(`Attention::played_after_news`) and the model is told that a new request
+in it is handed over as any other (`worker::AFTER_NEWS_NOTE`, #8701:
+"plan a simple three-day trip to Hoi An …", right after the news, was
+answered by the lamp itself 2 times in 5; [second-voice.md](second-voice.md)).
+A first line after the news let out by another rule is marked too, and so
+gets the note and, with `LAMP_TASKS_AFTER_NEWS`, the forced round: a head
+tap, a turn a paired computer opened or a wake by the name (each a call,
+judged before the news is weighed), or `LAMP_SIMPLE_CALL`'s own verdict
+(`Attention::let_out_after_news`, First's hold on #8809). Tests:
+`a_line_another_rule_lets_out_right_after_the_news_is_marked`,
+`a_line_a_computer_opened_right_after_the_news_earns_the_after_news_note`.
+The note alone still let 2 of 5 long asks be answered by the model on
+lamp-ee17 on 27 Nov, so with `LAMP_TASKS_AFTER_NEWS=on` the second route
+decides in code: such a line whose words ask for new agent-shaped work
+(`agent_tasks::new_work_after_news`: research, compare, find and
+summarise, plan, write) has its first chat round forced to call
+`start_agent_task`; a reply or a follow-up about the news is not, and
+neither is a quick lookup the lamp answers itself (the weather, the time or
+the date, a news headline, a quick fact: "can you look up the weather in
+Hanoi tomorrow morning?", "find out what time it is in Tokyo"), unless the
+line also asks for several steps (summarise, compare, list, write, plan:
+"find this week's main AI news and summarise it in five points" is still
+forced; not "I plan to …" or "we plan …", the person's own plan, and
+"weather report" is no ask for a report). A poem, a story, a song, a
+lullaby, a joke, a haiku, a riddle, a limerick or a rhyme is the lamp's own
+to say, never forced. The rule's verdict is the same either way.
+`AFTER_NEWS` is taken on timing alone, so a colleague's line in the window
+is forced too when it asks for such work: "can you look up flights to Tokyo
+next Friday", said to someone else within 180 s of the news in a room not
+known to be busy, gets the lamp's read-back ("I'll have … look up …, shall
+I?"). Nothing starts unasked: the task starts only on a yes
+(`confirm_agent_task`), so the cost is one read-back said to nobody.
+A line of one word or none that is no reply to the news (a noise cut-in,
+`attention::noise_after_news`) does not take the news's one reply: it is
+judged as any other line, and the next line is still the first thing said
+after the news, told the note and forced as above. A one-word reply
+("Thanks.", "OK", "Why?", "Hello", "Sorry?", "Vâng", "Dạ", "Ừ"), and any one
+word said as a question ("Tokyo?"), still takes it, as since #918.
+Tests: `the_first_line_after_the_news_is_marked_whatever_it_asks`,
+`a_one_word_noise_after_the_news_leaves_its_reply_to_the_next_line`.
 
 Without it the rule holds answers only in a busy room. In a room not known
 to be busy, and in a session it trusts, every answer is played, whatever

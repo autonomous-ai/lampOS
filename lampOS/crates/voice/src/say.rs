@@ -161,7 +161,7 @@
 //! the outcome only.
 mod alone_guard;
 pub mod tts_cache;
-mod unplug_guard;
+pub(crate) mod unplug_guard;
 
 pub use alone_guard::NOT_ALONE;
 
@@ -273,6 +273,13 @@ const MOST_LINE_BYTES: u64 = 4_096;
 /// The one skill that may ask for a turn: lamp-control's door
 /// (`docs/control.md`, "Turns and listening").
 pub const TURN_SKILL: &str = "control";
+/// The app's `mic.set` through lamp-cloud (#9036): `{"skill":"app",
+/// "listen":true}` alone asks the voice's software mute or sleep cleared
+/// ([`crate::control_mute::ControlMutes::ask_clear`]), answered `lifted` at
+/// once. It never opens the privacy switch and never holds a mute.
+pub const APP_SKILL: &str = "app";
+/// Why the app's clear is answered `lifted`.
+pub const APP_CLEAR: &str = "asked by the app";
 /// How long a `turn: "end"`, which names no expiry, may wait to be taken.
 pub const TURN_END_EXPIRY_MS: u64 = 10_000;
 /// Why a turn start still waiting is dropped when its connection closed:
@@ -861,8 +868,25 @@ pub enum Caller {
     /// that may ask for a [`RECORDINGS`] line, and the shutdown
     /// (`lamp-setup shutdown-now`, #3697), for a cached `text`.
     WifiHelper,
+    /// lamp-cloud (#9036): a peer whose process runs in the systemd unit
+    /// [`CLOUD_UNIT`], by its cgroup, the one caller that may ask the app's
+    /// clear ([`APP_SKILL`]). Its user, `lampos`, is the skills' and the
+    /// add-ons' too, so the user alone cannot tell it.
+    Cloud,
     /// Any other: a skill, a part, or a peer whose credentials are unknown.
     Other,
+}
+
+/// lamp-cloud's unit, the last part of its process's cgroup path.
+pub const CLOUD_UNIT: &str = "lamp-cloud.service";
+
+/// Whether the cgroup file text of a process (`/proc/<pid>/cgroup`) puts it
+/// in [`CLOUD_UNIT`]: a line whose path ends in `/lamp-cloud.service`.
+pub fn in_cloud_unit(cgroup: &str) -> bool {
+    cgroup
+        .lines()
+        .filter_map(|line| line.rsplit(':').next())
+        .any(|path| path.rsplit('/').next() == Some(CLOUD_UNIT))
 }
 
 /// The caller at `stream`'s other end: the Wi-Fi helper when its user is
@@ -870,10 +894,15 @@ pub enum Caller {
 /// only; elsewhere every caller is [`Caller::Other`].
 fn caller_of(stream: &UnixStream, helper_uid: u32) -> Caller {
     #[cfg(target_os = "linux")]
-    if rustix::net::sockopt::socket_peercred(stream)
-        .is_ok_and(|peer| peer.uid.as_raw() == helper_uid)
-    {
-        return Caller::WifiHelper;
+    if let Ok(peer) = rustix::net::sockopt::socket_peercred(stream) {
+        if peer.uid.as_raw() == helper_uid {
+            return Caller::WifiHelper;
+        }
+        let cgroup =
+            std::fs::read_to_string(format!("/proc/{}/cgroup", peer.pid.as_raw_pid())).ok();
+        if cgroup.as_deref().is_some_and(in_cloud_unit) {
+            return Caller::Cloud;
+        }
     }
     #[cfg(not(target_os = "linux"))]
     let _ = (stream, helper_uid);
@@ -908,6 +937,9 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     }
     if skill == SHUTDOWN_SKILL && caller != Caller::WifiHelper {
         return Err("skill shutdown is asked by root only".into());
+    }
+    if skill == APP_SKILL && caller != Caller::Cloud {
+        return Err("skill app is asked by lamp-cloud only".into());
     }
     if let Some(on) = wire.listen.take() {
         return parse_listen(skill, on, &wire);
@@ -1370,7 +1402,10 @@ fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, Stri
 /// A `listen` ask, checked: lamp-control's alone, with nothing else in its
 /// line, not even an expiry: it is taken on the client's thread at once.
 fn parse_listen(skill: String, on: bool, wire: &Wire) -> Result<Request, String> {
-    if skill != TURN_SKILL {
+    if skill == APP_SKILL && !on {
+        return Err("the app may only clear the mute".into());
+    }
+    if skill != TURN_SKILL && skill != APP_SKILL {
         return Err("listen is lamp-control's only".into());
     }
     if asks_for_more(wire) || wire.expires_in_ms.is_some() {
@@ -3252,6 +3287,18 @@ fn serve_client(
             Ok(request)
         }) {
             Err(why) => Outcome::Refused(why),
+            // The app's clear (#9036): taken at the hand controls' next poll.
+            Ok(Request {
+                words: Words::Listen(true),
+                skill,
+                ..
+            }) if skill == APP_SKILL => {
+                if mutes.ask_clear() {
+                    Outcome::Lifted(APP_CLEAR.into())
+                } else {
+                    Outcome::Refused("the lamp has no software mute to clear".into())
+                }
+            }
             Ok(Request {
                 words: Words::Listen(on),
                 ..
@@ -7485,6 +7532,31 @@ mod tests {
             words(r#"{"skill":"control","listen":true}"#),
             Ok(Words::Listen(true))
         );
+        // The app's mic.set (#9036): lamp-cloud's only, by its unit's
+        // cgroup, and a clear only, never a mute.
+        assert_eq!(
+            parse_from(r#"{"skill":"app","listen":true}"#, Caller::Cloud)
+                .map(|request| request.words),
+            Ok(Words::Listen(true))
+        );
+        for caller in [Caller::Other, Caller::WifiHelper] {
+            assert_eq!(
+                parse_from(r#"{"skill":"app","listen":true}"#, caller).map(|request| request.words),
+                Err("skill app is asked by lamp-cloud only".into())
+            );
+        }
+        assert_eq!(
+            parse_from(r#"{"skill":"app","listen":false}"#, Caller::Cloud)
+                .map(|request| request.words),
+            Err("the app may only clear the mute".into())
+        );
+        assert!(in_cloud_unit(
+            "0::/lampos.slice/lampos-parts.slice/lamp-cloud.service\n"
+        ));
+        assert!(!in_cloud_unit(
+            "0::/lampos.slice/lampos-parts.slice/lamp-skills.service\n"
+        ));
+        assert!(!in_cloud_unit("0::/lamp-cloud.service/extra\n"));
         for caller in [Caller::Other, Caller::WifiHelper] {
             assert_eq!(
                 parse_from(r#"{"skill":"pomodoro","listen":false}"#, caller),

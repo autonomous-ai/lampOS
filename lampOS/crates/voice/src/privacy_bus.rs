@@ -250,6 +250,10 @@ pub struct SwitchFence {
     /// What was said when a state without a header `clock` was first
     /// accepted ([`unclocked_line`]): once a fence, not with every state.
     unclocked: Option<String>,
+    /// `LAMP_PRIVACY_LATE_TOLD=on` (#9142): with no slide, a ridden read
+    /// takes a state aged by its age alone as [`Reading::Stale`], as the
+    /// slide's ([`SwitchFence::telling_late`]).
+    late: bool,
 }
 
 /// The journal's line for a Controls state whose header says no `clock`:
@@ -275,7 +279,19 @@ impl SwitchFence {
             last: None,
             resync: false,
             unclocked: None,
+            late: false,
         }
+    }
+
+    /// With `LAMP_PRIVACY_LATE_TOLD=on` (#9142): on the no-slide route a
+    /// ridden read ([`SwitchFence::observe_riding`]) rides a state whose
+    /// only fault is its age, as the slide's aged state is ridden (#8466):
+    /// its envelope kept so the order goes on, the publication not taken as
+    /// an observation, capture's gate closed by the caller. Off, a no-slide
+    /// fence never rides, as before.
+    pub fn telling_late(mut self, on: bool) -> Self {
+        self.late = on;
+        self
     }
 
     /// What this fence said of a state without a header `clock`, if it
@@ -352,6 +368,14 @@ impl SwitchFence {
         now_us: u64,
         unix_ms: u64,
     ) -> io::Result<Reading> {
+        if self.no_slide && self.late {
+            let (stamp, aged) = self.take_no_slide(message, now_us, unix_ms, true)?;
+            return Ok(if aged {
+                Reading::Stale
+            } else {
+                Reading::Observed(Some(Observation::NoSlide(stamp)))
+            });
+        }
         if self.no_slide {
             return self
                 .observe(message, now_us, unix_ms)
@@ -487,10 +511,24 @@ impl SwitchFence {
         now_us: u64,
         unix_ms: u64,
     ) -> io::Result<ClockStamp> {
+        self.take_no_slide(message, now_us, unix_ms, false)
+            .map(|(stamp, _)| stamp)
+    }
+
+    /// [`SwitchFence::accept_no_slide`], and with `ride` a state whose only
+    /// fault is its age comes back with `true` ([`SwitchFence::publication`]),
+    /// its envelope kept all the same.
+    fn take_no_slide(
+        &mut self,
+        message: &Message,
+        now_us: u64,
+        unix_ms: u64,
+        ride: bool,
+    ) -> io::Result<(ClockStamp, bool)> {
         if !self.no_slide {
             return Err(invalid("a slide privacy fence reads the slide"));
         }
-        let (h, state, _) = self.publication(message, now_us, unix_ms, false)?;
+        let (h, state, aged) = self.publication(message, now_us, unix_ms, ride)?;
         if !state.no_privacy_slide || state.privacy.is_some() {
             return Err(invalid(
                 "Controls does not say this lamp has no slide (LAMP_PRIVACY_CONTROLS=no-slide)",
@@ -501,7 +539,7 @@ impl SwitchFence {
         self.header_sequence = h;
         self.publication = Some(state.stamp.clone());
         self.resync = false;
-        Ok(state.stamp)
+        Ok((state.stamp, aged))
     }
 
     /// A Controls state whose envelope, publisher, clock, order and freshness
@@ -671,6 +709,12 @@ fn drain_authority(
                             lapse.granted_lapse |= lapse.granting && !denied_only(held);
                         }
                     }
+                    // With `LAMP_PRIVACY_LATE_TOLD=on` (#9142) a granting one
+                    // the rides leave is only late: told so, the microphones
+                    // closed and a fresh worker, not a crashed one.
+                    Err(error @ lamp_turn_owner::Error::ExpiredState) if lapse.late => {
+                        return Err(told_late(error));
+                    }
                     Err(error) => return Err(error.into()),
                 }
             }
@@ -737,6 +781,9 @@ pub(crate) struct DeniedLapse {
     granting: bool,
     /// The lapse ridden now is of a lease that granted, for its line.
     granted_lapse: bool,
+    /// `LAMP_PRIVACY_LATE_TOLD=on` (#9142): a lapse this does not ride, or
+    /// past its bound, is told late ([`DeniedLapse::telling_late`]).
+    late: bool,
 }
 
 impl DeniedLapse {
@@ -747,7 +794,21 @@ impl DeniedLapse {
             since_us: None,
             granting,
             granted_lapse: false,
+            late: false,
         }
+    }
+
+    /// With `LAMP_PRIVACY_LATE_TOLD=on` (#9142,
+    /// [`crate::privacy_gap::LATE_TOLD_SWITCH`]) a lapse that ends the
+    /// worker, one not ridden or one past [`DENIED_LAPSE_MOST_US`], is only
+    /// late: the controller's next authority not yet in. It is told as the
+    /// switch unreadable with why [`PRIVACY_LATE`], so the voice closes the
+    /// microphones and reads the switch again with a fresh worker rather
+    /// than taking it as a crashed one. Nothing is published from the lapsed
+    /// lease either way. Off, the same plain error as before.
+    pub(crate) fn telling_late(mut self, on: bool) -> Self {
+        self.late = on;
+        self
     }
 
     /// A lease lapsed at `expired_us`: the lapse began then, unless an
@@ -768,7 +829,15 @@ impl DeniedLapse {
         began_us: u64,
         now_us: u64,
     ) -> Result<Held, Box<dyn std::error::Error + Send + Sync>> {
-        let expired = || invalid("privacy controller lease expired").into();
+        let late = self.late;
+        let expired = move || -> Box<dyn std::error::Error + Send + Sync> {
+            let why = "privacy controller lease expired";
+            if late {
+                told_late(why)
+            } else {
+                invalid(why).into()
+            }
+        };
         match state {
             Some(state) if now_us < state.expires_at().as_micros() => {
                 Ok(match self.since_us.take() {
@@ -1069,6 +1138,17 @@ fn unreadable(why: impl std::fmt::Display) -> Box<dyn std::error::Error + Send +
     Box::new(Unreadable(why.to_string()))
 }
 
+/// Why the switch is said unreadable when its reading is only late, its
+/// publisher, clock, session and order intact (#9142,
+/// `LAMP_PRIVACY_LATE_TOLD=on`): the worker's fault code then begins
+/// [`UNREADABLE`] and this, and the service records it as its reason.
+pub const PRIVACY_LATE: &str = "privacy_late";
+
+/// The switch unreadable because a reading is only late ([`PRIVACY_LATE`]).
+fn told_late(why: impl std::fmt::Display) -> Box<dyn std::error::Error + Send + Sync> {
+    unreadable(format!("{PRIVACY_LATE}: {why}"))
+}
+
 /// The worker's bounded expiry episode. A delayed observation never extends
 /// it: the bound begins when the last acquisition actually expired, and only
 /// a stable open gate (or a physical mute) finishes it. Used by the real bus
@@ -1291,7 +1371,13 @@ fn serve(
         &MicrophonePrivacy::declaration(),
         "voice",
     )?;
-    let mut fence = SwitchFence::for_route(clock.clone(), route);
+    // A reading only late is told so with the switch (#9142): it reaches
+    // this worker in its cleared environment (`worker_command`).
+    let late = crate::privacy_gap::late_told_from_environment();
+    // A test can turn it on for its own worker ([`tests::LATE_TOLD`]).
+    #[cfg(test)]
+    let late = late || tests::late_told();
+    let mut fence = SwitchFence::for_route(clock.clone(), route).telling_late(late);
     let mut guard = BoundaryGuard::new(controller, MonoTime::from_micros(lamp_ipc::monotonic_us()));
     let mut gate = CaptureLeaseGate::default();
     let mut gap = SourceGap::new(ride);
@@ -1303,7 +1389,8 @@ fn serve(
     // A granting lease's lapse is ridden too with the switch (#5611): it
     // reaches this worker in its cleared environment (`worker_command`).
     let mut lapse =
-        DeniedLapse::riding_granting(crate::privacy_gap::rides_stall_from_environment());
+        DeniedLapse::riding_granting(crate::privacy_gap::rides_stall_from_environment())
+            .telling_late(late);
     // A test can make the worker's own setup slow ([`tests::SETUP_TAKES`]).
     #[cfg(test)]
     tests::pause_setup();
@@ -1541,6 +1628,20 @@ pub(crate) mod tests {
         /// between two such moments.
         static WORKER_SEEN: std::cell::Cell<(Option<u64>, u64)> =
             const { std::cell::Cell::new((None, 0)) };
+        /// The route [`ride_once`] runs its worker and its Controls on, for
+        /// the test on this thread: the slide unless it says no slide
+        /// (#9142, the sim's route).
+        static RIDE_ROUTE: std::cell::Cell<Route> = const { std::cell::Cell::new(Route::Slide) };
+        /// `LAMP_PRIVACY_LATE_TOLD` for the worker run on this thread, and
+        /// for the one [`ride_once`] starts from it: off unless a test says
+        /// so. Per thread, as the process's environment is shared by every
+        /// test (#9142).
+        pub(super) static LATE_TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Whether this thread's worker tells a late reading ([`LATE_TOLD`]).
+    pub(super) fn late_told() -> bool {
+        LATE_TOLD.with(std::cell::Cell::get)
     }
 
     /// The worker's own setup taking [`SETUP_TAKES`].
@@ -2796,7 +2897,10 @@ pub(crate) mod tests {
         started_us: u64,
         events: Vec<(u64, WorkerEvent)>,
         receive_errors: Vec<String>,
+        /// Whether `run` had not returned before the fixture sent its Stop.
         running_at_end: bool,
+        /// Separate from the real worker: its enclosing test thread may be held.
+        thread_running_at_end: bool,
         ended: Option<Result<(), String>>,
         /// Each `voice/privacy` lease the worker published: its stamp's
         /// time, whether it permitted capture, and its physical level.
@@ -2865,7 +2969,9 @@ pub(crate) mod tests {
 
         fn said(&self) -> String {
             format!(
-                "ended {:?}, receive errors {:?}, refused send {:?}, queue full {}, held up {} us (Controls) and {} us (worker), events {:?}",
+                "worker running {}, thread running {}, ended {:?}, receive errors {:?}, refused send {:?}, queue full {}, held up {} us (Controls) and {} us (worker), events {:?}",
+                self.running_at_end,
+                self.thread_running_at_end,
                 self.ended,
                 self.receive_errors,
                 self.refused_send,
@@ -2899,6 +3005,8 @@ pub(crate) mod tests {
     struct WorkerTakes {
         setup: Duration,
         after_ready: Duration,
+        /// Keep the enclosing thread alive after `run` returns, until sampled.
+        hold_after_return: bool,
     }
 
     /// The real privacy worker, [`run`], on a real Bus, with `ride`, the
@@ -3050,25 +3158,50 @@ pub(crate) mod tests {
         let started = lamp_ipc::monotonic_us();
         let (mut controller, boot) = controller(started, Permission::Allowed, Permission::Denied);
         let bus_root = root.0.clone();
+        let route = RIDE_ROUTE.with(std::cell::Cell::get);
+        let late = late_told();
+        let (worker_returned, returned) = std::sync::mpsc::sync_channel(1);
+        let (release_exit, exit_released) = std::sync::mpsc::sync_channel(1);
         let worker = thread::spawn(move || {
+            LATE_TOLD.with(|told| told.set(late));
             SETUP_TAKES.with(|setup| setup.set(takes.setup));
             STALL_AFTER_READY.with(|stall| stall.set(takes.after_ready));
-            let ended =
-                run(child, boot, &bus_root, Route::Slide, ride).map_err(|error| error.to_string());
-            (ended, worker_held_us())
+            let ended = run(child, boot, &bus_root, route, ride).map_err(|error| error.to_string());
+            let held_us = worker_held_us();
+            let _ = worker_returned.send(());
+            if takes.hold_after_return {
+                // The fixture releases this after observing completion. Dropping
+                // its sender also releases an enclosing thread during unwinding.
+                let _ = exit_released.recv();
+            }
+            (ended, held_us)
         });
         let mut ridden = Ridden {
             started_us: started,
             ..Ridden::default()
         };
+        let closed_control = |error: &io::Error| {
+            matches!(
+                error.kind(),
+                io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionRefused
+                    | io::ErrorKind::NotConnected
+                    | io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::NotFound
+            )
+        };
         let take = |voice: &mut WorkerChannels, lease: &mut Subscriber, ridden: &mut Ridden| {
+            let mut closed = false;
             // A refused datagram is consumed: read on past it (a bounded
             // number of times), so an event behind it is still seen.
             for _ in 0..256 {
                 match voice.control.receive::<WorkerEvent>() {
                     Ok(Some(event)) => ridden.events.push((lamp_ipc::monotonic_us(), event)),
                     Ok(None) => break,
-                    Err(error) => ridden.receive_errors.push(error.to_string()),
+                    Err(error) => {
+                        closed |= closed_control(&error);
+                        ridden.receive_errors.push(error.to_string());
+                    }
                 }
             }
             while let Ok(Some(message)) = lease.recv(Duration::ZERO) {
@@ -3077,6 +3210,7 @@ pub(crate) mod tests {
                     .leases
                     .push((value.stamp.at_us, value.permitted, value.physical_muted));
             }
+            closed
         };
         let (mut sequence, mut read) = (0, (started, 0));
         let mut phase = (1, started);
@@ -3087,32 +3221,54 @@ pub(crate) mod tests {
         // [`crate::coordinator::AUTHORITY_RENEW_US`], not every 5 ms pass,
         // so the ride drives the worker as the coordinator does (#8466).
         let mut authorised: Option<u64> = None;
+        let mut worker_ended = false;
         loop {
-            take(&mut voice, &mut lease, &mut ridden);
+            let closed = take(&mut voice, &mut lease, &mut ridden);
             let now = lamp_ipc::monotonic_us();
             // Held up since the last state stamped, at Controls' 5 ms pace.
             ridden.controls_held_us = ridden.controls_held_us.max(now.saturating_sub(paced));
+            if returned.try_recv().is_ok() {
+                worker_ended = true;
+                break;
+            }
+            if closed {
+                // On macOS a receive can consume the peer's one reset; a
+                // later send then has no destination. Observe that close at
+                // either operation, still requiring the real return signal.
+                worker_ended = returned
+                    .recv_timeout(Duration::from_micros(PHASE_MOST_US))
+                    .is_ok();
+                break;
+            }
             if worker.is_finished() || now.saturating_sub(phase.1) >= PHASE_MOST_US {
                 break;
             }
-            let muted = match phase.0 {
-                1 if ridden.granted_before_lapse() => {
-                    phase = (2, now);
-                    ridden.lapsed_us = Some(now);
-                    None
-                }
-                1 => Some(false),
-                2 if lapse_done(&ridden, now) => match after {
-                    Some(muted) => {
-                        phase = (3, now);
-                        ridden.back_us = Some(now);
-                        Some(muted)
+            let muted = if ridden.fault().is_some() {
+                // A terminal fault is not yet the return. Keep renewing the
+                // controller and publishing the lapse until the completion
+                // signal, so a lost authority cannot end a still-running worker
+                // and make the expiry assertion pass for the wrong reason.
+                lapse_level
+            } else {
+                match phase.0 {
+                    1 if ridden.granted_before_lapse() => {
+                        phase = (2, now);
+                        ridden.lapsed_us = Some(now);
+                        None
                     }
-                    None => break,
-                },
-                2 => lapse_level,
-                _ if done(&ridden, now) => break,
-                _ => after,
+                    1 => Some(false),
+                    2 if lapse_done(&ridden, now) => match after {
+                        Some(muted) => {
+                            phase = (3, now);
+                            ridden.back_us = Some(now);
+                            Some(muted)
+                        }
+                        None => break,
+                    },
+                    2 => lapse_level,
+                    _ if done(&ridden, now) => break,
+                    _ => after,
+                }
             };
             sequence += 1;
             // No authority before the worker's Ready, as the voice sends none
@@ -3132,17 +3288,13 @@ pub(crate) mod tests {
                     Ok(()) => {}
                     // The worker closed its end as it ended, its thread not
                     // yet seen finished: as the voice reads such a refusal.
-                    Err(error)
-                        if matches!(
-                            error.kind(),
-                            io::ErrorKind::ConnectionReset
-                                | io::ErrorKind::ConnectionRefused
-                                | io::ErrorKind::NotConnected
-                                | io::ErrorKind::BrokenPipe
-                                | io::ErrorKind::NotFound
-                        ) =>
-                    {
+                    Err(error) if closed_control(&error) => {
                         ridden.refused_send = Some(error.to_string());
+                        // Its control socket is already closed, so no authority
+                        // can be renewed. Still require `run` itself to return.
+                        worker_ended = returned
+                            .recv_timeout(Duration::from_micros(PHASE_MOST_US))
+                            .is_ok();
                         break;
                     }
                     // The worker held up past its control queue (about 118
@@ -3179,7 +3331,13 @@ pub(crate) mod tests {
             if now.saturating_sub(at) >= PRIVACY_FRESH_US {
                 ridden.aged_published += 1;
             }
-            let state = slide_state(controls.boot(), &clock, at, sequence, physical);
+            let mut state = slide_state(controls.boot(), &clock, at, sequence, physical);
+            // With no slide Controls says so in each state and carries no
+            // slide evidence (`LAMP_PRIVACY_CONTROLS=no-slide`).
+            if route == Route::NoSlide {
+                state.privacy = None;
+                state.no_privacy_slide = true;
+            }
             controls.publish_json(at, &state).unwrap();
             // Held up between stamping this state and sending it.
             ridden.controls_held_us = ridden
@@ -3189,7 +3347,11 @@ pub(crate) mod tests {
             // Controls' own pace, not a wait for the worker.
             thread::sleep(Duration::from_millis(5));
         }
-        ridden.running_at_end = ridden.refused_send.is_none() && !worker.is_finished();
+        // Only the real return before cleanup proves it ended. In particular,
+        // the Stop below must not make a missing completion count as success.
+        ridden.running_at_end = !(worker_ended || returned.try_recv().is_ok());
+        ridden.thread_running_at_end = !worker.is_finished();
+        let _ = release_exit.send(());
         let _ = voice.control.send(Control::Stop);
         let (ended, worker_held_us) = worker.join().unwrap();
         ridden.ended = Some(ended);
@@ -3307,6 +3469,30 @@ pub(crate) mod tests {
             None,
             |_, _| true,
         );
+        assert_stale_readings_ended_the_real_worker(&ridden);
+    }
+
+    /// #9167: delay the enclosing thread's exit until after the observation,
+    /// rather than relying on the host to expose the gap after `run` returns.
+    #[test]
+    fn a_returned_privacy_worker_is_ended_while_its_test_thread_is_held() {
+        let ridden = ride_attempts(
+            WorkerTakes {
+                hold_after_return: true,
+                ..WorkerTakes::default()
+            },
+            true,
+            false,
+            None,
+            |ridden, _| ridden.fault().is_some(),
+            None,
+            |_, _| true,
+        );
+        assert_stale_readings_ended_the_real_worker(&ridden);
+        assert!(ridden.thread_running_at_end, "{}", ridden.said());
+    }
+
+    fn assert_stale_readings_ended_the_real_worker(ridden: &Ridden) {
         let unavailable = ridden.unavailable();
         assert_eq!(unavailable.len(), 1, "{}", ridden.said());
         let (at, code) = ridden
@@ -3319,7 +3505,7 @@ pub(crate) mod tests {
             "ended {} ms into the ride",
             at.saturating_sub(since) / 1_000
         );
-        assert!(!ridden.running_at_end);
+        assert!(!ridden.running_at_end, "{}", ridden.said());
         assert_eq!(ridden.ended, Some(Ok(())));
     }
 
@@ -3412,6 +3598,173 @@ pub(crate) mod tests {
             .map(|(at, _, _)| *at)
             .collect();
         assert!(granted.is_empty(), "granted after the close: {granted:?}");
+    }
+
+    /// #9142 P1 (h3's sim on #9075, after `listening_ready`): on the
+    /// no-slide route, the sim's, Controls' loop ran late and the worker
+    /// found its queued states 60 ms old. Off, `observe_riding` does not
+    /// ride on that route, so with the ride on (`LAMP_PRIVACY_GAP_RIDE`, the
+    /// product's) the first aged state still ends the worker, "publisher/
+    /// clock/order changed", and the session with it. It is lateness alone:
+    /// publisher, clock, session and order all hold. With
+    /// `LAMP_PRIVACY_LATE_TOLD=on` it is ridden as the slide's aged state
+    /// is: the worker goes on and says unavailable once, nothing is granted
+    /// once the last fresh publication is 50 ms old, and only a fresh one,
+    /// steady for the gate's time, grants again.
+    #[test]
+    fn states_queued_past_fifty_ms_with_no_slide_are_ridden_and_nothing_is_granted_meanwhile() {
+        RIDE_ROUTE.with(|route| route.set(Route::NoSlide));
+        LATE_TOLD.with(|told| told.set(true));
+        let ridden = ride_run_aging(
+            true,
+            true,
+            None,
+            |ridden, now| {
+                ridden.aged_published >= 3
+                    && ridden
+                        .lapsed_us
+                        .is_some_and(|lapsed| now >= lapsed + 120_000)
+            },
+            Some(false),
+            |ridden, _| {
+                ridden.back_us.is_some_and(|back| {
+                    ridden
+                        .leases
+                        .iter()
+                        .any(|(at, permitted, _)| *permitted && *at >= back)
+                })
+            },
+        );
+        RIDE_ROUTE.with(|route| route.set(Route::Slide));
+        LATE_TOLD.with(|told| told.set(false));
+        assert!(ridden.aged_published >= 3, "{}", ridden.said());
+        assert!(ridden.fault().is_none(), "{}", ridden.said());
+        assert!(ridden.running_at_end, "{}", ridden.said());
+        assert_eq!(ridden.ended, Some(Ok(())));
+        assert_eq!(ridden.unavailable().len(), 1, "{}", ridden.said());
+        // No slide: no physical level is ever said.
+        assert!(
+            ridden
+                .leases
+                .iter()
+                .all(|(_, _, physical)| physical.is_none()),
+            "{:?}",
+            ridden.leases
+        );
+        let (lapsed, back) = (ridden.lapsed_us.unwrap(), ridden.back_us.unwrap());
+        // With no slide the publication is the observation: the lapse's
+        // states, stamped from the lapse on, are fresh for their first
+        // 50 ms and may grant until then, as any lease may.
+        let read_by = lapsed + PRIVACY_FRESH_US + 1_000;
+        let early: Vec<u64> = ridden
+            .leases
+            .iter()
+            .filter(|(at, permitted, _)| {
+                *permitted && *at >= read_by && *at < back + crate::privacy::REOPEN_STABLE_US
+            })
+            .map(|(at, _, _)| *at)
+            .collect();
+        assert!(early.is_empty(), "granted while late: {early:?}");
+        assert!(
+            ridden
+                .leases
+                .iter()
+                .any(|(at, permitted, _)| *permitted && *at >= back),
+            "granted again once fresh: {}",
+            ridden.said()
+        );
+    }
+
+    /// #9142 P2, under the product's ride (`LAMP_PRIVACY_RIDES_STALL=on`):
+    /// a granting lease's lapse is ridden closed up to 1.5 s, as today.
+    /// Past that bound it is still lateness alone, the controller's next
+    /// authority not yet in, and today the worker ends on a plain "privacy
+    /// controller lease expired", which the voice takes as a crashed worker
+    /// and exits. With `LAMP_PRIVACY_LATE_TOLD=on` it is told: the switch
+    /// unreadable, why `privacy_late`, so the worker says it and ends
+    /// cleanly and the voice closes the microphones and reads the switch
+    /// again. Nothing is published from the lapsed lease either way, and
+    /// off it is as before.
+    #[test]
+    fn a_granting_lapse_past_its_ride_is_told_late_with_the_switch() {
+        let began = 10_000_000;
+        let (mut controller, boot) = controller(began, Permission::Allowed, Permission::Denied);
+        let held = controller.snapshot(MonoTime::from_micros(began)).unwrap();
+        assert!(!denied_only(held));
+        let expired = held.expires_at().as_micros();
+        let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(began));
+        guard.install(MonoTime::from_micros(began), held).unwrap();
+        // Within the ride: ridden, nothing published, as today.
+        let mut lapse = DeniedLapse::riding_granting(true).telling_late(true);
+        let within = expired + 300_000;
+        assert_eq!(
+            lapse.look(guard.state(), began, within).unwrap(),
+            Held::Waiting
+        );
+        assert_eq!(
+            publishing(&mut lapse, guard.state(), began, within).unwrap(),
+            None
+        );
+        // Past it: told late, at the first look and at the second.
+        for at in [expired + DENIED_LAPSE_MOST_US, expired + 1_800_000] {
+            let mut lapse = DeniedLapse::riding_granting(true).telling_late(true);
+            let error = lapse.look(guard.state(), began, at).unwrap_err();
+            assert!(error.is::<Unreadable>(), "a plain fault: {error}");
+            assert!(error.to_string().starts_with("privacy_late"), "{error}");
+            let mut lapse = DeniedLapse::riding_granting(true).telling_late(true);
+            let error = publishing(&mut lapse, guard.state(), began, at).unwrap_err();
+            assert!(error.is::<Unreadable>(), "a plain fault: {error}");
+            assert!(error.to_string().starts_with("privacy_late"), "{error}");
+        }
+        // Off: as before.
+        let mut off = DeniedLapse::riding_granting(true).telling_late(false);
+        let error = off
+            .look(guard.state(), began, expired + DENIED_LAPSE_MOST_US)
+            .unwrap_err();
+        assert!(!error.is::<Unreadable>());
+        assert_eq!(error.to_string(), "privacy controller lease expired");
+    }
+
+    /// #9142 P2, h3's own line ("authority snapshot has expired"), with the
+    /// rides off as the sim runs them: a granting authority that lapsed in
+    /// the worker's queue. Today a plain fault, the voice's exit; with
+    /// `LAMP_PRIVACY_LATE_TOLD=on`, told late as above, and the lapsed
+    /// authority never installed. With the product's ride on it is ridden
+    /// (`a_granting_authority_lapsed_in_the_queue_is_skipped_and_ridden_with_the_switch`).
+    #[test]
+    fn a_granting_authority_lapsed_in_the_queue_is_told_late_with_the_switch() {
+        let directory = crate::process::SessionDirectory::create().unwrap();
+        let (mut coordinator, mut worker, _input) =
+            crate::process::Worker::cooperative_fixture(&directory.path, "privacy");
+        let stalled = lamp_ipc::monotonic_us().saturating_sub(600_000);
+        let (mut granting, boot) = controller(stalled, Permission::Allowed, Permission::Allowed);
+        let held = granting.snapshot(MonoTime::from_micros(stalled)).unwrap();
+        for told in [false, true] {
+            let mut guard = BoundaryGuard::new(boot, MonoTime::from_micros(stalled));
+            guard.install(MonoTime::from_micros(stalled), held).unwrap();
+            let queued = granting
+                .snapshot(MonoTime::from_micros(stalled + 100_000))
+                .unwrap();
+            coordinator
+                .channels
+                .control
+                .send(Control::Authority { snapshot: queued })
+                .unwrap();
+            let mut lapse = DeniedLapse::riding_granting(false).telling_late(told);
+            let error = authority(&mut worker, &mut guard, &mut lapse).unwrap_err();
+            assert_eq!(guard.state(), Some(held), "a lapsed one is never installed");
+            if !told {
+                assert!(!error.is::<Unreadable>());
+                assert_eq!(error.to_string(), "authority snapshot has expired");
+                continue;
+            }
+            assert!(error.is::<Unreadable>(), "a plain fault: {error}");
+            assert!(error.to_string().starts_with("privacy_late"), "{error}");
+        }
+        let _ = coordinator.channels.control.send(Control::Stop);
+        drop(_input);
+        let _ = coordinator.shutdown();
+        let _ = std::fs::remove_dir(&directory.path);
     }
 
     /// Heron's P2 on #8013: the lease itself. A lapsed reading carries the

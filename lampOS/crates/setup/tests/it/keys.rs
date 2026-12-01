@@ -47,13 +47,19 @@ fn never_said(reply: &Value, done: &Option<keys::Done>) {
 fn a_key_absent_present_and_removed() {
     let store = Store(folder("cycle"));
     let mut works = Told(Verdict::Works, vec![]);
-    let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
-    // With #8367's and #8362's fields beside today's (`offers` is pinned
-    // below).
-    let none = json!({"deepseek": null, "deepgram": null, "elevenlabs": null, "openai_compatible": null, "openrouter": null, "gemini": null, "anthropic": null});
+    let (reply, _) = keys::answer_speaking(
+        r#"{"which":true}"#,
+        &store,
+        &mut works,
+        true,
+        keys::PhononHere::Offered,
+    );
+    // With #8367's, #8362's and #8754's fields beside today's (`offers` is
+    // pinned below).
+    let none = json!({"deepseek": null, "deepgram": null, "elevenlabs": null, "openai_compatible": null, "openrouter": null, "gemini": null, "anthropic": null, "gemini_voice": null});
     assert_eq!(
         reply,
-        json!({"done": {"deepseek": "lamp", "deepgram": "lamp", "elevenlabs": "lamp", "openai_compatible": "lamp", "openrouter": "lamp", "gemini": "lamp", "anthropic": "lamp", "since": none, "deepseek_host": null, "voice_id": {"elevenlabs": null}, "openai_compatible_host": null, "model": none, "checked": none, "in_use": {"model": null}, "offers": reply["done"]["offers"]}})
+        json!({"done": {"deepseek": "lamp", "deepgram": "lamp", "elevenlabs": "lamp", "openai_compatible": "lamp", "openrouter": "lamp", "gemini": "lamp", "anthropic": "lamp", "gemini_voice": "lamp", "since": none, "deepseek_host": null, "voice_id": {"elevenlabs": null, "gemini_voice": null}, "openai_compatible_host": null, "model": none, "checked": none, "in_use": {"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null}, "offers": reply["done"]["offers"], "phonon": null}})
     );
     for service in ["deepseek", "deepgram"] {
         let (reply, done) = keys::answer(&set(service, ""), &store, &mut works, true);
@@ -459,22 +465,34 @@ const VOICE: &str = "PersonVoice8367abcdef";
 fn elevenlabs_is_offered_beside_the_model_services() {
     let store = Store(folder("offers"));
     let mut works = Told(Verdict::Works, vec![]);
-    let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+    let (reply, _) = keys::answer_speaking(
+        r#"{"which":true}"#,
+        &store,
+        &mut works,
+        true,
+        keys::PhononHere::Offered,
+    );
     let which = &reply["done"];
     assert_eq!(
         which["offers"],
         json!([
-            {"service": "deepseek", "name": "DeepSeek", "kind": "model", "models": [], "base_url": true, "fields": []},
-            {"service": "deepgram", "name": "Deepgram", "kind": "model", "models": [], "base_url": false, "fields": []},
-            {"service": "elevenlabs", "name": "ElevenLabs", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"]},
-            {"service": "openai_compatible", "name": "OpenAI-compatible", "kind": "model", "models": [], "base_url": true, "fields": ["model"]},
-            {"service": "openrouter", "name": "OpenRouter", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://openrouter.ai/api/v1"},
-            {"service": "gemini", "name": "Gemini", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai"},
-            {"service": "anthropic", "name": "Anthropic", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://api.anthropic.com/v1"},
+            {"service": "deepseek", "name": "DeepSeek", "kind": "model", "models": [], "base_url": true, "fields": [], "agent": true},
+            {"service": "deepgram", "name": "Deepgram", "kind": "model", "models": [], "base_url": false, "fields": [], "agent": false},
+            {"service": "elevenlabs", "name": "ElevenLabs", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"], "agent": false},
+            {"service": "openai_compatible", "name": "OpenAI-compatible", "kind": "model", "models": [], "base_url": true, "fields": ["model"], "agent": true},
+            {"service": "openrouter", "name": "OpenRouter", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://openrouter.ai/api/v1", "agent": true},
+            {"service": "gemini", "name": "Gemini", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai", "agent": true},
+            {"service": "anthropic", "name": "Anthropic", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://api.anthropic.com/v1", "agent": true},
+            {"service": "gemini_voice", "name": "Gemini", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"], "voices": keys_voices(), "agent": false},
+            {"service": "phonon", "name": "On this lamp", "kind": "voice", "runs": "lamp", "models": [], "base_url": false, "fields": ["voice_id"], "voices": lamp_msgs::phonon::voice_names(), "agent": false},
         ])
     );
     assert_eq!(which["elevenlabs"], "lamp");
-    assert_eq!(which["voice_id"], json!({"elevenlabs": null}));
+    assert_eq!(which["gemini_voice"], "lamp");
+    assert_eq!(
+        which["voice_id"],
+        json!({"elevenlabs": null, "gemini_voice": null})
+    );
     // Today's fields stay as they are, for an older app.
     assert_eq!(which["deepseek"], "lamp");
     assert_eq!(which["deepgram"], "lamp");
@@ -518,7 +536,14 @@ fn an_elevenlabs_key_and_voice_are_checked_kept_and_never_said() {
     let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
     never_said(&reply, &None);
     assert_eq!(reply["done"]["elevenlabs"], "own");
-    assert_eq!(reply["done"]["voice_id"], json!({"elevenlabs": VOICE}));
+    assert_eq!(
+        reply["done"]["voice_id"],
+        json!({"elevenlabs": VOICE, "gemini_voice": null})
+    );
+    assert_eq!(
+        reply["done"]["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "tts_only", "voice": "elevenlabs"})
+    );
     // "Use the lamp's own again": both files gone, the lamp's voice back.
     let (reply, done) = keys::answer(r#"{"remove":"elevenlabs"}"#, &store, &mut works, true);
     assert_eq!(
@@ -585,6 +610,360 @@ fn with_the_switch_off_an_elevenlabs_key_changes_nothing() {
     assert!(!store.0.exists());
 }
 
+/// The Gemini voices `keys.get` offers (#8754), as Google's guide lists
+/// them: pinned here by name, so a change to the list is seen.
+fn keys_voices() -> Value {
+    json!([
+        "Zephyr",
+        "Puck",
+        "Charon",
+        "Kore",
+        "Fenrir",
+        "Leda",
+        "Orus",
+        "Aoede",
+        "Callirrhoe",
+        "Autonoe",
+        "Enceladus",
+        "Iapetus",
+        "Umbriel",
+        "Algieba",
+        "Despina",
+        "Erinome",
+        "Algenib",
+        "Rasalgethi",
+        "Laomedeia",
+        "Achernar",
+        "Alnilam",
+        "Schedar",
+        "Gacrux",
+        "Pulcherrima",
+        "Achird",
+        "Zubenelgenubi",
+        "Vindemiatrix",
+        "Sadachbia",
+        "Sadaltager",
+        "Sulafat"
+    ])
+}
+
+/// #8754: a Gemini key and voice name that Google takes are kept beside the
+/// others as `gemini_voice.*`, 0600, said in the lamp's own words, and the
+/// voice restarts to speak in it; neither the reply nor the journal's line
+/// holds the key, and "use the lamp's own again" removes every file of it.
+#[test]
+fn a_gemini_voice_key_and_voice_are_checked_kept_and_never_said() {
+    let store = Store(folder("gemini-voice"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let line = set("gemini_voice", r#","voice_id":"Kore""#);
+    let (reply, done) = keys::answer(&line, &store, &mut works, true);
+    never_said(&reply, &done);
+    assert_eq!(
+        reply,
+        json!({"done": {"service": "gemini_voice", "uses": "own", "code": "works", "answer":
+            "that key and voice work: the lamp now speaks in your Gemini voice, and what it says goes to Google's Gemini API under your account and its terms"}})
+    );
+    let done = done.unwrap();
+    assert!(done.restart_voice);
+    assert_eq!(done.said, "the person's Gemini voice key: it works, kept");
+    assert_eq!(works.1.len(), 1, "one check");
+    assert_eq!(works.1[0].service, Service::GeminiVoice);
+    assert_eq!(works.1[0].voice_id.as_deref(), Some("Kore"));
+    assert_eq!(works.1[0].base_url, None);
+    assert_eq!(
+        fs::read_to_string(store.0.join("gemini_voice.key")).unwrap(),
+        PLANTED
+    );
+    assert_eq!(
+        fs::read_to_string(store.0.join("gemini_voice.voice")).unwrap(),
+        "Kore\n"
+    );
+    for file in [
+        "gemini_voice.key",
+        "gemini_voice.voice",
+        "gemini_voice.checked",
+    ] {
+        let mode = fs::metadata(store.0.join(file))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600, "{file}");
+    }
+    assert_eq!(
+        fs::metadata(&store.0).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+    never_said(&reply, &None);
+    assert_eq!(reply["done"]["gemini_voice"], "own");
+    assert_eq!(reply["done"]["gemini"], "lamp");
+    assert_eq!(
+        reply["done"]["voice_id"],
+        json!({"elevenlabs": null, "gemini_voice": "Kore"})
+    );
+    assert_eq!(reply["done"]["checked"]["gemini_voice"], "works");
+    assert_eq!(
+        reply["done"]["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "tts_only", "voice": "gemini_voice"})
+    );
+    let (reply, done) = keys::answer(r#"{"remove":"gemini_voice"}"#, &store, &mut works, true);
+    assert_eq!(
+        reply,
+        json!({"done": {"service": "gemini_voice", "uses": "lamp"}})
+    );
+    let done = done.unwrap();
+    assert!(done.restart_voice);
+    assert_eq!(done.said, "the person's Gemini voice key was removed");
+    for file in [
+        "gemini_voice.key",
+        "gemini_voice.voice",
+        "gemini_voice.checked",
+    ] {
+        assert!(!store.0.join(file).exists(), "{file}");
+    }
+}
+
+/// #8754: with no `key`, `keys.set` for Gemini's voice changes only the
+/// voice, checked with the kept key, and only when one is kept; ElevenLabs'
+/// kept key is never used for it.
+#[test]
+fn a_gemini_voice_alone_changes_only_the_voice_beside_a_kept_key() {
+    let store = Store(folder("gemini-voice-alone"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let alone = r#"{"set":"gemini_voice","voice_id":"Puck"}"#;
+    let (reply, done) = keys::answer(alone, &store, &mut works, true);
+    assert_eq!(
+        reply,
+        json!({"refused": "a voice is changed beside a kept Gemini voice key: give the key too", "code": "bad_field"})
+    );
+    assert!(done.is_none());
+    assert!(works.1.is_empty(), "nothing checked");
+    // A key with no voice, none kept: refused before any check.
+    let (reply, _) = keys::answer(&set("gemini_voice", ""), &store, &mut works, true);
+    assert_eq!(
+        reply,
+        json!({"refused": "Gemini's voice needs a voice name with its key", "code": "bad_field"})
+    );
+    assert!(works.1.is_empty(), "nothing checked");
+    let (reply, _) = keys::answer(
+        &set("gemini_voice", r#","voice_id":"Kore""#),
+        &store,
+        &mut works,
+        true,
+    );
+    assert_eq!(reply["done"]["code"], "works", "{reply}");
+    let (reply, done) = keys::answer(alone, &store, &mut works, true);
+    never_said(&reply, &done);
+    assert_eq!(reply["done"]["code"], "works", "{reply}");
+    assert!(done.unwrap().restart_voice);
+    assert_eq!(works.1.len(), 2, "the new voice checked with the kept key");
+    assert_eq!(works.1[1].service, Service::GeminiVoice);
+    assert_eq!(works.1[1].key, PLANTED);
+    assert_eq!(
+        fs::read_to_string(store.0.join("gemini_voice.voice")).unwrap(),
+        "Puck\n"
+    );
+    // A key alone keeps the kept voice.
+    let (reply, _) = keys::answer(&set("gemini_voice", ""), &store, &mut works, true);
+    assert_eq!(reply["done"]["code"], "works", "{reply}");
+    assert_eq!(works.1[2].voice_id.as_deref(), Some("Puck"));
+    // A voice name is letters and digits only, never quoted back; no
+    // endpoint and no model are taken.
+    for bad in [
+        r#","voice_id":"../x""#,
+        r#","base_url":"https://x.invalid""#,
+        r#","voice_id":"Kore","model":"m""#,
+    ] {
+        let (reply, _) = keys::answer(&set("gemini_voice", bad), &store, &mut works, true);
+        assert_eq!(reply["code"], "bad_field", "{bad}: {reply}");
+        assert!(!reply.to_string().contains("../x"), "{reply}");
+        never_said(&reply, &None);
+    }
+    assert_eq!(works.1.len(), 3, "none of those checked");
+}
+
+/// #8754: a voice Google refuses by name leaves the kept voice as it was,
+/// said plainly; a key it refuses is not kept.
+#[test]
+fn a_refused_gemini_voice_or_key_is_not_kept() {
+    let store = Store(folder("gemini-voice-refused"));
+    let line = set("gemini_voice", r#","voice_id":"Nobody""#);
+    let (reply, done) = keys::answer(
+        &line,
+        &store,
+        &mut Told(Verdict::VoiceRefused, vec![]),
+        true,
+    );
+    never_said(&reply, &done);
+    assert_eq!(
+        reply,
+        json!({"refused": "that key works, but Gemini has no voice by that name; nothing changed", "code": "voice_refused"})
+    );
+    assert!(!done.unwrap().restart_voice);
+    assert!(!store.0.join("gemini_voice.key").exists());
+    let (reply, _) = keys::answer(&line, &store, &mut Told(Verdict::Refused, vec![]), true);
+    assert_eq!(
+        reply,
+        json!({"refused": "that key was refused", "code": "refused"})
+    );
+    assert!(!store.0.join("gemini_voice.key").exists());
+}
+
+/// #8754: one own voice at a time, as one own model: keeping Gemini's
+/// voice takes ElevenLabs' away, key and voice ID, and keeping ElevenLabs'
+/// takes Gemini's away, so the voice in use is never a guess.
+#[test]
+fn keeping_one_own_voice_removes_the_other() {
+    let store = Store(folder("one-voice"));
+    let mut works = Told(Verdict::Works, vec![]);
+    keys::answer(
+        &set("elevenlabs", &format!(r#","voice_id":"{VOICE}""#)),
+        &store,
+        &mut works,
+        true,
+    );
+    assert!(store.0.join("elevenlabs.key").is_file());
+    let (reply, _) = keys::answer(
+        &set("gemini_voice", r#","voice_id":"Kore""#),
+        &store,
+        &mut works,
+        true,
+    );
+    assert_eq!(reply["done"]["code"], "works", "{reply}");
+    for file in ["elevenlabs.key", "elevenlabs.voice", "elevenlabs.checked"] {
+        assert!(!store.0.join(file).exists(), "{file}");
+    }
+    assert!(store.0.join("gemini_voice.key").is_file());
+    let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+    assert_eq!(
+        (&reply["done"]["elevenlabs"], &reply["done"]["gemini_voice"]),
+        (&json!("lamp"), &json!("own"))
+    );
+    keys::answer(
+        &set("elevenlabs", &format!(r#","voice_id":"{VOICE}""#)),
+        &store,
+        &mut works,
+        true,
+    );
+    for file in [
+        "gemini_voice.key",
+        "gemini_voice.voice",
+        "gemini_voice.checked",
+    ] {
+        assert!(!store.0.join(file).exists(), "{file}");
+    }
+    let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+    assert_eq!(
+        reply["done"]["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "tts_only", "voice": "elevenlabs"})
+    );
+}
+
+/// #8754: Gemini's model and Gemini's voice are two services: a key for
+/// each lives side by side, and removing one leaves the other.
+#[test]
+fn a_gemini_chat_key_and_a_gemini_voice_key_live_side_by_side() {
+    let store = Store(folder("gemini-both"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let chat = json!({"set": "gemini", "key": PLANTED, "model": "gemini-2.5-flash"}).to_string();
+    keys::answer(&chat, &store, &mut works, true);
+    keys::answer(
+        &set("gemini_voice", r#","voice_id":"Kore""#),
+        &store,
+        &mut works,
+        true,
+    );
+    for file in [
+        "gemini.key",
+        "gemini.model",
+        "gemini_voice.key",
+        "gemini_voice.voice",
+    ] {
+        assert!(store.0.join(file).is_file(), "{file}");
+    }
+    let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
+    assert_eq!(
+        reply["done"]["in_use"],
+        json!({"model": "gemini", "agent": "own", "agent_why": null, "voice": "gemini_voice"})
+    );
+    keys::answer(r#"{"remove":"gemini"}"#, &store, &mut works, true);
+    assert!(!store.0.join("gemini.key").exists());
+    assert!(store.0.join("gemini_voice.key").is_file());
+    keys::answer(&chat, &store, &mut works, true);
+    keys::answer(r#"{"remove":"gemini_voice"}"#, &store, &mut works, true);
+    assert!(store.0.join("gemini.key").is_file());
+    assert!(!store.0.join("gemini_voice.key").exists());
+}
+
+/// #8754: off, a Gemini voice line changes nothing, as every other.
+#[test]
+fn with_the_switch_off_a_gemini_voice_key_changes_nothing() {
+    let store = Store(folder("gemini-voice-off"));
+    let mut check = Told(Verdict::Works, vec![]);
+    let line = set("gemini_voice", r#","voice_id":"Kore""#);
+    let (reply, done) = keys::answer(&line, &store, &mut check, false);
+    assert_eq!(
+        reply,
+        json!({"refused": "own keys are off on this lamp", "code": "unavailable"})
+    );
+    assert!(done.is_none());
+    assert!(check.1.is_empty());
+    assert!(!store.0.exists());
+}
+
+/// #8754 (the first builder's rule on #7814): a person's own voice keys,
+/// ElevenLabs' and Gemini's, live only in root's 0700 folder, which only
+/// the voice loads whole (`LoadCredential=own:`) and only root's keys helper
+/// writes: no other product unit loads the folder whole or names a voice's
+/// file, so no agent runtime and no other part running as `lampos`
+/// (`lamp-cloud`, `lamp-tasks`, the skills) can read them. Another unit may
+/// load a model service's own files one by one (#8742, lamp-cloud), never a
+/// voice's.
+#[test]
+fn the_own_voice_keys_are_read_by_the_voice_alone() {
+    for service in Service::VOICES {
+        assert!(!service.key_file().contains('/'), "{service:?}");
+        assert!(!service.voice_file().unwrap().contains('/'), "{service:?}");
+    }
+    assert_eq!(keys::FOLDER, "/etc/lampOS/voice/own");
+    let product = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
+    let mut naming = Vec::new();
+    for entry in fs::read_dir(&product).unwrap() {
+        let path = entry.unwrap().path();
+        if !matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("service" | "socket" | "conf")
+        ) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let voice_files = Service::VOICES.iter().flat_map(|service| {
+            [
+                service.key_file(),
+                service.voice_file().unwrap(),
+                service.checked_file(),
+            ]
+        });
+        if voice_files.into_iter().any(|file| text.contains(file))
+            || text.contains(&format!("own:{}", keys::FOLDER))
+        {
+            naming.push(name.clone());
+        }
+        if text.contains("LoadCredential=own:") {
+            assert!(
+                ["lamp-voice.service", "own-keys-voice.conf"].contains(&name.as_str()),
+                "{name} loads the own keys"
+            );
+        }
+    }
+    naming.sort();
+    assert_eq!(naming, ["lamp-voice.service", "own-keys-voice.conf"]);
+    let keys_unit = include_str!("../../../../deploy/product/lamp-setup-keys@.service");
+    assert!(keys_unit.contains("User=root\n"));
+    assert!(keys_unit.contains("ConfigurationDirectoryMode=0700\n"));
+}
+
 /// #8362 step 1b: a person's own model at an OpenAI-compatible endpoint (Grok
 /// and the like), on the same `keys.*` path. `offers` names it with
 /// `base_url: true` and `fields: ["model"]` (#8367's shape); its key, endpoint and model are kept as three private
@@ -604,11 +983,14 @@ fn an_openai_compatible_model_is_kept_with_its_endpoint_and_model() {
         .expect("openai_compatible offered");
     assert_eq!(
         compatible,
-        &json!({"service": "openai_compatible", "name": "OpenAI-compatible", "kind": "model", "models": [], "base_url": true, "fields": ["model"]})
+        &json!({"service": "openai_compatible", "name": "OpenAI-compatible", "kind": "model", "models": [], "base_url": true, "fields": ["model"], "agent": true})
     );
     assert_eq!(which["openai_compatible"], "lamp");
     assert_eq!(which["model"]["openai_compatible"], Value::Null);
-    assert_eq!(which["in_use"], json!({"model": null}));
+    assert_eq!(
+        which["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null})
+    );
 
     // DeepSeek's own first, then the OpenAI-compatible one over it.
     keys::answer(&set("deepseek", ""), &store, &mut works, true);
@@ -658,7 +1040,10 @@ fn an_openai_compatible_model_is_kept_with_its_endpoint_and_model() {
     assert_eq!(which["openai_compatible_host"], "api.compatible.invalid");
     assert_eq!(which["model"]["openai_compatible"], "grok-4");
     assert_eq!(which["checked"]["openai_compatible"], "works");
-    assert_eq!(which["in_use"], json!({"model": "openai_compatible"}));
+    assert_eq!(
+        which["in_use"],
+        json!({"model": "openai_compatible", "agent": "own", "agent_why": null, "voice": null})
+    );
     // Removed: the lamp's own model again, and nothing of it left.
     let (reply, done) = keys::answer(
         r#"{"remove":"openai_compatible"}"#,
@@ -679,7 +1064,10 @@ fn an_openai_compatible_model_is_kept_with_its_endpoint_and_model() {
         assert!(!store.0.join(file).exists(), "{file}");
     }
     let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
-    assert_eq!(reply["done"]["in_use"], json!({"model": null}));
+    assert_eq!(
+        reply["done"]["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null})
+    );
 }
 
 /// An OpenAI-compatible key needs its https endpoint and a model, each
@@ -749,7 +1137,7 @@ fn an_openrouter_model_is_kept_with_its_model_at_openrouters_own_endpoint() {
         .clone();
     assert_eq!(
         offer,
-        json!({"service": "openrouter", "name": "OpenRouter", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://openrouter.ai/api/v1"})
+        json!({"service": "openrouter", "name": "OpenRouter", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://openrouter.ai/api/v1", "agent": true})
     );
     assert_eq!(which["openrouter"], "lamp");
     assert_eq!(which["model"]["openrouter"], Value::Null);
@@ -838,7 +1226,10 @@ fn an_openrouter_model_is_kept_with_its_model_at_openrouters_own_endpoint() {
     );
     assert_eq!(which["model"]["openrouter"], "openai/gpt-4o-mini");
     assert_eq!(which["checked"]["openrouter"], "works");
-    assert_eq!(which["in_use"], json!({"model": "openrouter"}));
+    assert_eq!(
+        which["in_use"],
+        json!({"model": "openrouter", "agent": "own", "agent_why": null, "voice": null})
+    );
     // An OpenAI-compatible one over it takes OpenRouter's away in turn.
     keys::answer(&compatible, &store, &mut works, true);
     for file in ["openrouter.key", "openrouter.model", "openrouter.checked"] {
@@ -847,7 +1238,7 @@ fn an_openrouter_model_is_kept_with_its_model_at_openrouters_own_endpoint() {
     let (reply, _) = keys::answer(r#"{"which":true}"#, &store, &mut works, true);
     assert_eq!(
         reply["done"]["in_use"],
-        json!({"model": "openai_compatible"})
+        json!({"model": "openai_compatible", "agent": "own", "agent_why": null, "voice": null})
     );
     // Removed: nothing of it left.
     keys::answer(&line, &store, &mut works, true);
@@ -883,7 +1274,7 @@ fn a_gemini_model_is_kept_with_its_model_at_geminis_own_endpoint() {
         .clone();
     assert_eq!(
         offer,
-        json!({"service": "gemini", "name": "Gemini", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai"})
+        json!({"service": "gemini", "name": "Gemini", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://generativelanguage.googleapis.com/v1beta/openai", "agent": true})
     );
     assert_eq!(which["gemini"], "lamp");
     assert_eq!(which["model"]["gemini"], Value::Null);
@@ -955,7 +1346,10 @@ fn a_gemini_model_is_kept_with_its_model_at_geminis_own_endpoint() {
     assert_eq!(which["openrouter"], "lamp");
     assert_eq!(which["model"]["gemini"], "gemini-2.5-flash");
     assert_eq!(which["checked"]["gemini"], "works");
-    assert_eq!(which["in_use"], json!({"model": "gemini"}));
+    assert_eq!(
+        which["in_use"],
+        json!({"model": "gemini", "agent": "own", "agent_why": null, "voice": null})
+    );
     // OpenRouter's over it takes Gemini's away in turn.
     keys::answer(&openrouter, &store, &mut works, true);
     for file in ["gemini.key", "gemini.model", "gemini.checked"] {
@@ -994,7 +1388,7 @@ fn an_anthropic_model_is_kept_with_its_model_at_anthropics_own_endpoint() {
         .clone();
     assert_eq!(
         offer,
-        json!({"service": "anthropic", "name": "Anthropic", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://api.anthropic.com/v1"})
+        json!({"service": "anthropic", "name": "Anthropic", "kind": "model", "models": [], "base_url": false, "fields": ["model"], "endpoint": "https://api.anthropic.com/v1", "agent": true})
     );
     assert_eq!(which["anthropic"], "lamp");
     assert_eq!(which["model"]["anthropic"], Value::Null);
@@ -1066,7 +1460,10 @@ fn an_anthropic_model_is_kept_with_its_model_at_anthropics_own_endpoint() {
     assert_eq!(which["gemini"], "lamp");
     assert_eq!(which["model"]["anthropic"], "claude-sonnet-4-5");
     assert_eq!(which["checked"]["anthropic"], "works");
-    assert_eq!(which["in_use"], json!({"model": "anthropic"}));
+    assert_eq!(
+        which["in_use"],
+        json!({"model": "anthropic", "agent": "own", "agent_why": null, "voice": null})
+    );
     // Gemini's over it takes Anthropic's away in turn.
     keys::answer(&gemini, &store, &mut works, true);
     for file in ["anthropic.key", "anthropic.model", "anthropic.checked"] {
@@ -1083,4 +1480,464 @@ fn an_anthropic_model_is_kept_with_its_model_at_anthropics_own_endpoint() {
     for file in ["anthropic.key", "anthropic.model", "anthropic.checked"] {
         assert!(!store.0.join(file).exists(), "{file}");
     }
+}
+
+/// #8735: what the agent uses, from the tool check at `keys.set`. A model
+/// key whose chat made a tool call serves the agent; one whose chat made
+/// none is kept for the voice, while the agent stays on the relay and says
+/// why; a voice key alone, and no key, leave it on the relay too.
+#[test]
+fn the_agent_uses_an_own_model_key_only_once_it_made_a_tool_call() {
+    let store = Store(folder("agent"));
+    let which = |store: &Store| {
+        let (reply, _) = keys::answer(
+            r#"{"which":true}"#,
+            store,
+            &mut Told(Verdict::Works, vec![]),
+            true,
+        );
+        never_said(&reply, &None);
+        // Under the 4 096 bytes lamp-cloud reads of a reply.
+        assert!(
+            reply.to_string().len() < 4_096,
+            "{}",
+            reply.to_string().len()
+        );
+        reply["done"].clone()
+    };
+    let offer = |which: &Value, service: &str| {
+        which["offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|offer| offer["service"] == service)
+            .unwrap()["agent"]
+            .clone()
+    };
+    let gemini = json!({"set": "gemini", "key": PLANTED, "model": "gemini-3.6-flash"}).to_string();
+
+    // Tools work: the agent's own.
+    let (reply, done) = keys::answer(&gemini, &store, &mut Told(Verdict::Works, vec![]), true);
+    never_said(&reply, &done);
+    assert_eq!(reply["done"]["code"], "works");
+    let now = which(&store);
+    assert_eq!(
+        now["in_use"],
+        json!({"model": "gemini", "agent": "own", "agent_why": null, "voice": null})
+    );
+    assert_eq!(offer(&now, "gemini"), true);
+
+    // A chat with no tool call: kept, the voice on it, the agent on the relay.
+    let (reply, done) = keys::answer(
+        &gemini,
+        &store,
+        &mut Told(Verdict::WorksNoTools, vec![]),
+        true,
+    );
+    never_said(&reply, &done);
+    assert_eq!(reply["done"]["uses"], "own");
+    assert_eq!(reply["done"]["code"], "works_no_tools");
+    let answer = reply["done"]["answer"].as_str().unwrap();
+    assert!(
+        answer.starts_with("that key works for the lamp's voice: your conversations now go to"),
+        "{answer}"
+    );
+    assert!(
+        answer.ends_with("so the lamp's agent stays on the lamp's own model"),
+        "{answer}"
+    );
+    let done = done.unwrap();
+    assert!(done.restart_voice);
+    assert!(
+        done.said.contains("made no tool call, kept"),
+        "{}",
+        done.said
+    );
+    assert!(store.0.join("gemini.key").is_file());
+    let now = which(&store);
+    assert_eq!(now["gemini"], "own");
+    assert_eq!(now["checked"]["gemini"], "works");
+    assert_eq!(
+        now["in_use"],
+        json!({"model": "gemini", "agent": "relay", "agent_why": "no_tool_calls", "voice": null})
+    );
+    assert_eq!(offer(&now, "gemini"), false);
+    assert_eq!(offer(&now, "openrouter"), true);
+
+    // Removed: no model key, the relay.
+    keys::answer(
+        r#"{"remove":"gemini"}"#,
+        &store,
+        &mut Told(Verdict::Works, vec![]),
+        true,
+    );
+    let now = which(&store);
+    assert_eq!(
+        now["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null})
+    );
+    assert_eq!(offer(&now, "gemini"), true);
+
+    // An ElevenLabs key alone: the voice, never the agent.
+    let voice = json!({"set": "elevenlabs", "key": PLANTED, "voice_id": "Voice8735"}).to_string();
+    let (reply, _) = keys::answer(&voice, &store, &mut Told(Verdict::Works, vec![]), true);
+    assert_eq!(reply["done"]["code"], "works");
+    let now = which(&store);
+    assert_eq!(
+        now["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "tts_only", "voice": "elevenlabs"})
+    );
+    assert_eq!(offer(&now, "elevenlabs"), false);
+    assert_eq!(offer(&now, "deepgram"), false);
+
+    // A model key kept before the tool check: the relay until set again.
+    fs::write(store.0.join("deepseek.key"), PLANTED).unwrap();
+    fs::write(store.0.join("deepseek.checked"), "works").unwrap();
+    assert_eq!(
+        which(&store)["in_use"],
+        json!({"model": "deepseek", "agent": "relay", "agent_why": "unchecked", "voice": "elevenlabs"})
+    );
+    let _ = fs::remove_dir_all(store.0.parent().unwrap());
+}
+
+/// #8754: Phonon is offered only while the lamp speaks English, with its
+/// voices and no key; choosing a voice keeps only its name (0600), removes
+/// the person's ElevenLabs voice (one own voice at a time) and restarts the
+/// voice; removing it brings the lamp's own voice back. A key, another
+/// field, a voice not offered or a lamp in another language is refused, and
+/// nothing is kept.
+#[test]
+fn phonon_is_chosen_without_a_key_while_the_lamp_speaks_english() {
+    let store = Store(folder("phonon"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let offered = |here: keys::PhononHere| {
+        let mut works = Told(Verdict::Works, vec![]);
+        let (reply, _) = keys::answer_speaking(r#"{"which":true}"#, &store, &mut works, true, here);
+        reply["done"]["offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|offer| offer["service"] == "phonon")
+    };
+    assert!(offered(keys::PhononHere::Offered));
+    assert!(!offered(keys::PhononHere::NotEnglish));
+    assert!(!offered(keys::PhononHere::NotInstalled));
+
+    // An own ElevenLabs voice, then Phonon in its place.
+    let line = set("elevenlabs", &format!(r#","voice_id":"{VOICE}""#));
+    keys::answer_speaking(&line, &store, &mut works, true, keys::PhononHere::Offered);
+    assert!(store.has(Service::ElevenLabs));
+    let (reply, done) = keys::answer_speaking(
+        r#"{"set":"phonon","voice_id":"toby"}"#,
+        &store,
+        &mut works,
+        true,
+        keys::PhononHere::Offered,
+    );
+    assert_eq!(
+        reply,
+        json!({"done": {"service": "phonon", "uses": "own", "code": "works", "voice_id": "Toby"}})
+    );
+    let done = done.unwrap();
+    assert!(done.restart_voice && done.restart_phonon && !done.restart_cloud);
+    let kept = store.0.join("phonon.voice");
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "Toby\n");
+    assert_eq!(
+        fs::metadata(&kept).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(!store.has(Service::ElevenLabs));
+    assert_eq!(store.phonon().map(|voice| voice.name), Some("Toby"));
+    let (reply, _) = keys::answer_speaking(
+        r#"{"which":true}"#,
+        &store,
+        &mut works,
+        true,
+        keys::PhononHere::Offered,
+    );
+    assert_eq!(reply["done"]["phonon"], "Toby");
+
+    // An own ElevenLabs voice again takes Phonon's place.
+    keys::answer_speaking(&line, &store, &mut works, true, keys::PhononHere::Offered);
+    assert!(store.has(Service::ElevenLabs) && store.phonon().is_none());
+
+    // Refused, and nothing kept.
+    let (offered, not_english) = (keys::PhononHere::Offered, keys::PhononHere::NotEnglish);
+    for (line, here, code) in [
+        (
+            r#"{"set":"phonon","voice_id":"Freya"}"#,
+            not_english,
+            "unavailable",
+        ),
+        (
+            r#"{"set":"phonon","voice_id":"Kore"}"#,
+            offered,
+            "bad_field",
+        ),
+        (r#"{"set":"phonon"}"#, offered, "bad_field"),
+        (
+            r#"{"set":"phonon","voice_id":"Freya","key":"sk-x"}"#,
+            offered,
+            "bad_field",
+        ),
+    ] {
+        let (reply, done) = keys::answer_speaking(line, &store, &mut works, true, here);
+        assert_eq!(reply["code"], code, "{line}");
+        assert!(done.is_none(), "{line}");
+        assert!(store.phonon().is_none(), "{line}");
+    }
+
+    // Chosen, then removed: the lamp's own voice again.
+    keys::answer_speaking(
+        r#"{"set":"phonon","voice_id":"Freya"}"#,
+        &store,
+        &mut works,
+        true,
+        keys::PhononHere::Offered,
+    );
+    let (reply, done) = keys::answer_speaking(
+        r#"{"remove":"phonon"}"#,
+        &store,
+        &mut works,
+        true,
+        keys::PhononHere::Offered,
+    );
+    assert_eq!(
+        reply,
+        json!({"done": {"service": "phonon", "uses": "lamp"}})
+    );
+    let done = done.unwrap();
+    assert!(done.restart_voice && done.restart_phonon && !done.restart_cloud);
+    assert!(store.phonon().is_none() && !kept.exists());
+    // Phonon is never checked against a service.
+    assert!(
+        works
+            .1
+            .iter()
+            .all(|given| given.service == Service::ElevenLabs)
+    );
+}
+
+/// The Reviewer-lead's must-fix on #8754: one own voice at a time between
+/// Gemini and Phonon too. With a Gemini voice kept, choosing Phonon
+/// removes its key, voice name and check and restarts `lamp-phonon` and the
+/// voice; `in_use.voice` says `phonon` where it speaks (`tts_only` with no
+/// model key), and nothing on a lamp where it doesn't.
+#[test]
+fn choosing_phonon_turns_off_a_kept_gemini_voice() {
+    let store = Store(folder("phonon-over-gemini"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let gemini = set("gemini_voice", r#","voice_id":"Kore""#);
+    keys::answer_speaking(&gemini, &store, &mut works, true, keys::PhononHere::Offered);
+    assert!(store.has(Service::GeminiVoice));
+    let (reply, done) = keys::answer_speaking(
+        r#"{"set":"phonon","voice_id":"Freya"}"#,
+        &store,
+        &mut works,
+        true,
+        keys::PhononHere::Offered,
+    );
+    assert_eq!(reply["done"]["code"], "works");
+    let done = done.unwrap();
+    assert!(done.restart_voice && done.restart_phonon && !done.restart_cloud);
+    assert_eq!(store.phonon().map(|voice| voice.name), Some("Freya"));
+    assert!(!store.has(Service::GeminiVoice));
+    for file in [
+        "gemini_voice.key",
+        "gemini_voice.voice",
+        "gemini_voice.checked",
+    ] {
+        assert!(!store.0.join(file).exists(), "{file}");
+    }
+    let which = |here| {
+        let mut works = Told(Verdict::Works, vec![]);
+        keys::answer_speaking(r#"{"which":true}"#, &store, &mut works, true, here).0["done"].clone()
+    };
+    let offered = which(keys::PhononHere::Offered);
+    assert_eq!(offered["gemini_voice"], "lamp");
+    assert_eq!(
+        offered["voice_id"],
+        json!({"elevenlabs": null, "gemini_voice": null})
+    );
+    assert_eq!(
+        offered["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "tts_only", "voice": "phonon"})
+    );
+    // A lamp in another language speaks in its own voice, not Phonon.
+    assert_eq!(
+        which(keys::PhononHere::NotEnglish)["in_use"],
+        json!({"model": null, "agent": "relay", "agent_why": "no_model_key", "voice": null})
+    );
+}
+
+/// The Reviewer-lead's must-fix on #8754, the other way: with Phonon
+/// chosen, a Gemini voice that works is kept in its place, Phonon's choice
+/// removed and `lamp-phonon` restarted so it stops, and `in_use.voice` says
+/// `gemini_voice`. A Gemini key Google refuses keeps Phonon. Saving Gemini
+/// again with Phonon already off restarts only the voice.
+#[test]
+fn saving_a_gemini_voice_turns_off_phonon() {
+    let store = Store(folder("gemini-over-phonon"));
+    let choose = r#"{"set":"phonon","voice_id":"Freya"}"#;
+    let gemini = set("gemini_voice", r#","voice_id":"Kore""#);
+    let mut works = Told(Verdict::Works, vec![]);
+    keys::answer_speaking(choose, &store, &mut works, true, keys::PhononHere::Offered);
+    assert!(store.phonon().is_some());
+
+    // Refused: Phonon stays, nothing restarts for it.
+    let mut refuses = Told(Verdict::Refused, vec![]);
+    let (_, done) = keys::answer_speaking(
+        &gemini,
+        &store,
+        &mut refuses,
+        true,
+        keys::PhononHere::Offered,
+    );
+    assert!(!done.unwrap().restart_phonon);
+    assert_eq!(store.phonon().map(|voice| voice.name), Some("Freya"));
+    assert!(!store.has(Service::GeminiVoice));
+
+    let (reply, done) =
+        keys::answer_speaking(&gemini, &store, &mut works, true, keys::PhononHere::Offered);
+    never_said(&reply, &done);
+    assert_eq!(reply["done"]["code"], "works");
+    let done = done.unwrap();
+    assert!(done.restart_voice && done.restart_phonon && !done.restart_cloud);
+    assert!(
+        done.said.contains("Phonon on the lamp was turned off"),
+        "{}",
+        done.said
+    );
+    assert!(store.has(Service::GeminiVoice));
+    assert!(store.phonon().is_none());
+    assert!(!store.0.join("phonon.voice").exists());
+    let (reply, _) = keys::answer_speaking(
+        r#"{"which":true}"#,
+        &store,
+        &mut works,
+        true,
+        keys::PhononHere::Offered,
+    );
+    assert_eq!(reply["done"]["phonon"], Value::Null);
+    assert_eq!(reply["done"]["in_use"]["voice"], "gemini_voice");
+
+    let (_, done) =
+        keys::answer_speaking(&gemini, &store, &mut works, true, keys::PhononHere::Offered);
+    let done = done.unwrap();
+    assert!(done.restart_voice && !done.restart_phonon);
+}
+
+/// Phonon is offered and taken only where `lamp-phonon.service` is
+/// installed (the Reviewer-lead's HOLD on #8768): on a lamp without it,
+/// `keys.get` has no Phonon offer and `which` is as before, and
+/// `keys.set` is refused `not_on_this_lamp` with the person's ElevenLabs
+/// key and voice untouched and nothing restarted.
+#[test]
+fn phonon_is_offered_and_kept_only_where_its_unit_is_installed() {
+    use keys::PhononHere;
+    let units = folder("phonon-units");
+    let (etc, lib) = (units.join("etc"), units.join("lib"));
+    fs::create_dir_all(&etc).unwrap();
+    fs::create_dir_all(&lib).unwrap();
+    let folders = [etc.as_path(), lib.as_path()];
+    assert_eq!(
+        PhononHere::on_this_lamp(&folders, true),
+        PhononHere::NotInstalled
+    );
+    assert_eq!(
+        PhononHere::on_this_lamp(&folders, false),
+        PhononHere::NotInstalled
+    );
+    // A folder named as the unit is not the unit.
+    fs::create_dir_all(lib.join(keys::PHONON_UNIT)).unwrap();
+    assert_eq!(
+        PhononHere::on_this_lamp(&folders, true),
+        PhononHere::NotInstalled
+    );
+    // Installed in any of the folders, as docs/phonon.md has a tester do.
+    fs::write(etc.join(keys::PHONON_UNIT), "[Unit]\n").unwrap();
+    assert_eq!(
+        PhononHere::on_this_lamp(&folders, true),
+        PhononHere::Offered
+    );
+    assert_eq!(
+        PhononHere::on_this_lamp(&folders, false),
+        PhononHere::NotEnglish
+    );
+    assert_eq!(
+        PhononHere::on_this_lamp(&[lib.as_path()], true),
+        PhononHere::NotInstalled
+    );
+
+    // Not installed: an own ElevenLabs voice stays, Phonon is neither
+    // offered nor kept.
+    let store = Store(folder("phonon-not-installed"));
+    let mut works = Told(Verdict::Works, vec![]);
+    let line = set("elevenlabs", &format!(r#","voice_id":"{VOICE}""#));
+    keys::answer_speaking(&line, &store, &mut works, true, PhononHere::Offered);
+    assert!(store.has(Service::ElevenLabs));
+    let before: Vec<_> = {
+        let mut files: Vec<_> = fs::read_dir(&store.0)
+            .unwrap()
+            .flatten()
+            .map(|entry| (entry.file_name(), fs::read(entry.path()).unwrap()))
+            .collect();
+        files.sort();
+        files
+    };
+    let which = |here| {
+        let mut works = Told(Verdict::Works, vec![]);
+        keys::answer_speaking(r#"{"which":true}"#, &store, &mut works, true, here).0
+    };
+    let (installed, not) = (which(PhononHere::Offered), which(PhononHere::NotInstalled));
+    assert!(
+        !not["done"]["offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|offer| offer["service"] == "phonon")
+    );
+    // `which` is otherwise as it was: only the offer differs.
+    let mut without = installed.clone();
+    without["done"]["offers"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|offer| offer["service"] != "phonon");
+    assert_eq!(without, not);
+    assert_eq!(not["done"]["phonon"], Value::Null);
+
+    let (reply, done) = keys::answer_speaking(
+        r#"{"set":"phonon","voice_id":"Freya"}"#,
+        &store,
+        &mut works,
+        true,
+        PhononHere::NotInstalled,
+    );
+    assert_eq!(reply["code"], keys::NOT_ON_THIS_LAMP);
+    assert!(reply["refused"].is_string());
+    assert!(done.is_none());
+    assert!(store.has(Service::ElevenLabs) && store.phonon().is_none());
+    let after: Vec<_> = {
+        let mut files: Vec<_> = fs::read_dir(&store.0)
+            .unwrap()
+            .flatten()
+            .map(|entry| (entry.file_name(), fs::read(entry.path()).unwrap()))
+            .collect();
+        files.sort();
+        files
+    };
+    assert_eq!(before, after);
+
+    // Installed: offered and kept, in the ElevenLabs voice's place.
+    let (reply, done) = keys::answer_speaking(
+        r#"{"set":"phonon","voice_id":"Freya"}"#,
+        &store,
+        &mut works,
+        true,
+        PhononHere::Offered,
+    );
+    assert_eq!(reply["done"]["code"], "works");
+    assert!(done.unwrap().restart_voice);
+    assert_eq!(store.phonon().map(|voice| voice.name), Some("Freya"));
+    assert!(!store.has(Service::ElevenLabs));
 }

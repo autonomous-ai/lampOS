@@ -30,7 +30,7 @@ unit, so it is off on every lamp; the switch-on, #8602 (it replaces the closed #
 
 What the Lamp Doctor app is told of a turn and may send out, as types with no field for a word: `lamp_msgs::doctor`. Nothing publishes or reads them yet; the grants an app holds for them (`turns`, `report`) and what they do come in the next piece.
 
-- **`TurnRecord`:** one finished turn without its words: the times (heard to first sound), the outcome (answered, stuck, refused, held, asked again, error, no answer, lost answer, cancelled), the counts (cut-ins, tool calls, timeouts, errors, words heard and said), yes/no signals the voice works out of the words (heard wrongly, name missed, held then repeated), each failed call as a case (what it was to, how it failed, the HTTP status or the voice's fault category, the milliseconds waited, at most two minutes (a longer wait is told as two minutes), its request number: the voice's own, which grows for as long as the lamp runs, so a report numbers its cases 1 to N afresh and does not copy it), a yes/no proof for a call that has one (the skill ran, the memory saved), the route and the build. Every string in it is a name from a fixed list, so it has no field for a word anyone said, a name or a speaker.
+- **`TurnRecord`:** one finished turn without its words: the times (heard to first sound), the outcome (answered, stuck, refused, held, asked again, error, no answer, lost answer, cancelled), the counts (cut-ins, tool calls, timeouts, errors, words heard and said), yes/no signals the voice works out of the words (heard wrongly, name missed, held then repeated), each failed call as a case (what it was to, how it failed, the HTTP status or the voice's fault category, the milliseconds waited, at most two minutes (a longer wait is told as two minutes), its request number: the voice's own, which grows for as long as the lamp runs, so a report numbers its cases 1 to N afresh and does not copy it), a yes/no proof for a call that has one (the skill ran, the memory saved), the route and the build. Every string in it is a name from a fixed list, so it has no field for a word anyone said, a name or a speaker. An app is told version 1's fields only: version 2's (the record's epoch and sequence, the software terminal, the write evidence, the build id, the clock's trust) are for the lamp's recorder (#8830, [bus.md](bus.md)).
 - **`Report`:** the one body an app may send out, a flat body in a fixed schema, read whole or refused whole (`Report::from_value`): the lamp's own `day` (`YYYY-MM-DD`) and `build`; the day's numbers (turns, answered within 5 s in percent, heard to first sound median and p90 in milliseconds, asked again, held, cut-ins, tool timeouts, stuck); the tier 1 to 4 (the v6 score's T1 to T4); the score 0.0 to 10.0 in steps of 0.1 and its band (`green` from 8, `amber` from 6, else `red`); failure categories, the 12 kinds of the v6 score, each once with a count of 1 or more; up to 50 `cases` (each failed or timed-out call: its time `HH:MM`, what it was to, how it failed, the HTTP status and the fault category if any, the milliseconds waited, the request's number) and `cases_dropped` for the rest; the route (`first`, `second` or `unknown`); and the diagnosis's version. No field takes free text: every string is on a list or is a time or a date, and every number is held to what it can be (a count at most 100,000 and the cases left out at most the turns, a request's number at most 100,000, a wait at most two minutes, a version at most 100). A refusal never repeats what was in the report.
 
 ## Lamp Doctor's grants (#8726)
@@ -152,7 +152,23 @@ The Python SDK checks and packs an app, and submits it to the Store
 `src/`, `assets/` and `skills/`; `pack` adds those three and writes the tar
 unsigned, and the Store signs it at approval. The SDK READMEs' "Publish your
 app" has the commands and the Store's refusals. Staged: tested against a fake
-Store only so far.
+Store only until 20 Nov; **live on production** since then (#7415): the CLI's
+default hosts are production's
+(`apiv2.autonomous.ai` for the sign-in, `campaign-api.autonomous.ai` for the
+Store), and apps have been submitted from it. Every SDK app goes to the Store
+this way: `lamp login` (the developer's Autonomous account, an emailed code;
+the token kept 0600 in `~/.config/lampos/store.json`), `lamp app check`,
+`lamp app pack`, `lamp app submit`, `lamp app status`,
+`lamp app request-public`. A first version waits for review, unlisted (a
+new version of a public app keeps its listing and still waits for review); a
+reviewer approves it and the Store signs it then; it goes public only when
+staff say yes to the developer's ask, after a test on a lamp. A new version
+raises `version`: the Store refuses a version it already has with different
+bytes, and a lamp installs only a newer version than it has. `min_build`
+(above) is the lowest lamp build it installs on. The Python SDK README's
+[Publish your app](../sdk/python/README.md#publish-your-app) has every
+command, the review states, the Store's refusals with what to do about each,
+and a first app's walkthrough from `lamp app pack` to listed.
 
 ## An app from your own computer (`app.push`, #8351)
 

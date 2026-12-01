@@ -841,6 +841,7 @@ pub(crate) fn gateway_wait(
     let Some(next) = next.filter(|next| {
         asking != Asking::No
             && next.target.engine == EngineKind::Openclaw
+            && next.target.project != MACHINES_PROJECT
             && crate::direct::not_default_for(next).is_none()
     }) else {
         if let Some((name, _)) = held.take() {
@@ -1856,18 +1857,25 @@ pub fn app_caller_may(caller: Option<&Caller>, own_uid: u32) -> bool {
     })
 }
 
-/// The one unit that may read the lamp's default engine on the app's
-/// socket besides lamp-cloud (#8105): lamp-update, which keeps OpenClaw's
-/// gateway to the lamp's agent.
-pub const UPDATE_CALLER_UNIT: &str = "lamp-update.service";
+/// The units that may read the lamp's default engine on the app's socket
+/// besides lamp-cloud (#8105): lamp-update, which keeps OpenClaw's gateway
+/// to the lamp's agent, and its install one-shot (lamp-update-harness),
+/// whose OpenClaw cutover asks the same before it swaps the package tree
+/// under a running gateway.
+pub const UPDATE_CALLER_UNITS: [&str; 2] = ["lamp-update.service", "lamp-update-harness.service"];
 
-/// Whether a caller the kernel named is lamp-update (#8105): root, and
-/// [`UPDATE_CALLER_UNIT`]. Such a caller gets only the read of the lamp's
-/// default engine (`app_engine_default_state`), never the app's sign-in or
-/// its choice; any other caller stays refused.
+/// Whether a caller the kernel named is lamp-update (#8105): root, and one
+/// of [`UPDATE_CALLER_UNITS`]. Such a caller gets only the read of the
+/// lamp's default engine (`app_engine_default_state`), never the app's
+/// sign-in or its choice; any other caller stays refused.
 pub fn update_caller_may(caller: Option<&Caller>) -> bool {
-    caller
-        .is_some_and(|caller| caller.uid == 0 && caller.unit.as_deref() == Some(UPDATE_CALLER_UNIT))
+    caller.is_some_and(|caller| {
+        caller.uid == 0
+            && caller
+                .unit
+                .as_deref()
+                .is_some_and(|unit| UPDATE_CALLER_UNITS.contains(&unit))
+    })
 }
 
 /// What a request on the read-only route may be (#8105): the lamp's
@@ -4048,8 +4056,20 @@ fn from_machines(
 /// Hermes or OpenClaw, its `AGENTS.md`
 /// ([`crate::hermes_config::write_guidance`],
 /// [`crate::openclaw_config::write_guidance`]), is written in it when what
-/// is there differs, with one journal line.
+/// is there differs, with one journal line. OpenClaw's names `web_search`
+/// only while its search is on ([`openclaw_search_off`]).
 fn make_lamp_folder(home: &Path, engine: EngineKind) {
+    make_lamp_folder_with(
+        home,
+        engine,
+        Path::new(crate::hermes_config::SEARCH_TOKEN_PATH),
+        Path::new(lamp_update::openclaw_install::SEARXNG_DIR),
+    );
+}
+
+/// [`make_lamp_folder`] with OpenClaw's search read from `search_token`
+/// and `searxng_dir`, as [`set_up_openclaw`] reads them.
+fn make_lamp_folder_with(home: &Path, engine: EngineKind, search_token: &Path, searxng_dir: &Path) {
     let folder = lamp_folder(home);
     if !folder.is_dir() {
         let made = fs::DirBuilder::new()
@@ -4062,7 +4082,13 @@ fn make_lamp_folder(home: &Path, engine: EngineKind) {
         }
     }
     let (name, written) = match engine {
-        EngineKind::Openclaw => ("OpenClaw", crate::openclaw_config::write_guidance(&folder)),
+        EngineKind::Openclaw => (
+            "OpenClaw",
+            crate::openclaw_config::write_guidance(
+                &folder,
+                openclaw_search_off(search_token, searxng_dir).is_none(),
+            ),
+        ),
         EngineKind::Hermes => ("Hermes", crate::hermes_config::write_guidance(&folder)),
         // Another engine Harness runs on the lamp (#6492): the folder only.
         // The guidance files are Hermes's and OpenClaw's own settings
@@ -4090,29 +4116,152 @@ fn lamp_folder(home: &Path) -> PathBuf {
 /// user, at every start (on a thread of its own: it waits for OpenClaw's
 /// gateway to check the text, minutes at most, #7268), so an existing
 /// lamp's file is brought up to date on its next start or update. One
-/// journal line, and one per wait; no token is in the file.
-pub fn set_up_openclaw(state_dir: &Path, home: &Path, skills: bool, v1: bool) -> String {
+/// journal line, and one per wait; no token is in the file. `web_search`
+/// through lamp-cloud only while its search token (`search_token`) is
+/// there and not empty and the SearXNG plugin's folder (`searxng_dir`,
+/// `lamp_update::openclaw_install::SEARXNG_DIR`, put in by an install
+/// with it) is there; without either the line says which.
+pub fn set_up_openclaw(
+    state_dir: &Path,
+    home: &Path,
+    skills: bool,
+    v1: bool,
+    search_token: &Path,
+    searxng_dir: &Path,
+) -> String {
     let workspace = lamp_folder(home);
-    match crate::openclaw_config::write(state_dir, HERMES_FORWARDER_PORT, &workspace, skills, v1) {
+    let search_off = openclaw_search_off(search_token, searxng_dir);
+    let search = search_off.is_none();
+    match crate::openclaw_config::write(
+        state_dir,
+        HERMES_FORWARDER_PORT,
+        &workspace,
+        skills,
+        v1,
+        search,
+    ) {
         Ok(changed) => format!(
-            "tasks: OpenClaw's settings for the lamp's DeepSeek: config {}{}{}",
+            "tasks: OpenClaw's settings for the lamp's DeepSeek: config {}{}{}{}",
             if changed { "written" } else { "unchanged" },
             if skills {
                 ""
             } else {
                 ", the lamp's skills off"
             },
-            if v1 { "" } else { ", V1's tools off" }
+            if v1 { "" } else { ", V1's tools off" },
+            search_off.unwrap_or_default()
         ),
         Err(error) => format!("tasks: OpenClaw's settings not written: {error}"),
     }
 }
 
+/// Why OpenClaw's `web_search` through lamp-cloud is off, as the start's
+/// line ends, or `None` when it is on: both lamp-cloud's search token and
+/// the SearXNG plugin's folder there, so `plugins.load.paths` never names
+/// a folder an install left out.
+fn openclaw_search_off(search_token: &Path, searxng_dir: &Path) -> Option<&'static str> {
+    if !search_token_there(search_token) {
+        Some(", web search off: no search token")
+    } else if !searxng_dir.is_dir() {
+        Some(", web search off: no SearXNG plugin")
+    } else {
+        None
+    }
+}
+
+/// How long, after the agents' settings are written at the part's start
+/// without lamp-cloud's search token, lamp-tasks looks for it to write them
+/// again with web search ([`write_settings`]): lamp-cloud makes it as its
+/// forwarder starts, and lamp-tasks may start first (no unit order between
+/// them; a round restarts the parts one by one).
+pub const SEARCH_TOKEN_WAIT: Duration = Duration::from_secs(120);
+/// How often that wait looks.
+pub const SEARCH_TOKEN_LOOK: Duration = Duration::from_secs(2);
+/// How often, past that wait, lamp-tasks still looks for lamp-cloud's
+/// forwarder token while Hermes' settings are unwritten for want of it
+/// ([`write_settings`], #9083): after a factory reset lamp-cloud may come up
+/// later than the wait, and Hermes has no provider until they are written.
+pub const FORWARDER_TOKEN_LOOK: Duration = Duration::from_secs(30);
+
+/// Whether `search_token` is there and not empty.
+fn search_token_there(search_token: &Path) -> bool {
+    fs::metadata(search_token).is_ok_and(|file| file.is_file() && file.len() > 0)
+}
+
+/// Whether `search_token` is there and not empty, looked at every `every`
+/// for up to `wait`.
+pub fn wait_for_search_token(search_token: &Path, wait: Duration, every: Duration) -> bool {
+    let until = Instant::now() + wait;
+    loop {
+        if search_token_there(search_token) {
+            return true;
+        }
+        if Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(every);
+    }
+}
+
+/// The agents' settings written by `write` at once, with or without
+/// lamp-cloud's search token, so nothing else in them waits for it; with
+/// none there yet, written once more if it comes within `wait` (looked at
+/// every `every`), then with web search. With `owed`, lamp-cloud's forwarder
+/// token Hermes' settings need, not there at the last write (still missing,
+/// or come during the wait with no search token after it: Seventh's P2 on
+/// #9089): looked for every `late` for as long as it takes and written once
+/// more as it comes, then,
+/// its search token not there yet, once more if it comes within `wait`
+/// (#9083: after a factory reset,
+/// lamp-cloud's forwarder may start past `wait`, and Hermes would have no
+/// provider until lamp-tasks restarted). How many writes ran.
+pub fn write_settings(
+    search_token: &Path,
+    owed: Option<&Path>,
+    wait: Duration,
+    every: Duration,
+    late: Duration,
+    mut write: impl FnMut(),
+) -> usize {
+    // Whether the last write had the forwarder token: looked at before it,
+    // so one that comes during a write is written again, never missed.
+    let mut owed_in = owed.is_none_or(search_token_there);
+    let had = search_token_there(search_token);
+    write();
+    let mut writes = 1;
+    if !had && wait_for_search_token(search_token, wait, every) {
+        owed_in = owed.is_none_or(search_token_there);
+        write();
+        writes += 1;
+    }
+    // ponytail: one file looked at every `late` until it comes, forever on a
+    // lamp whose lamp-cloud never makes it; a stat a look.
+    if let Some(owed) = owed
+        && !owed_in
+    {
+        while !search_token_there(owed) {
+            std::thread::sleep(late);
+        }
+        write();
+        writes += 1;
+        // Its search token comes a moment after it, as at the start: the
+        // same wait, then once more with web search (the Reviewer-lead's P3
+        // on #9089).
+        if !search_token_there(search_token) && wait_for_search_token(search_token, wait, every) {
+            write();
+            writes += 1;
+        }
+    }
+    writes
+}
+
 /// `LAMP_HERMES_ON_LAMP` (#5978): Hermes' settings written at the part's
 /// start ([`crate::hermes_config::write`]) under `hermes_home`, for
-/// lamp-cloud's forwarder, with its local token read from `token_path`.
+/// lamp-cloud's forwarder, with its local token read from `token_path` and
+/// its search-only token from `search_token_path` (web search through the
+/// lamp first; none yet, Hermes's keyless pool alone, said in the line).
 /// Run as `lampos`, Hermes' own user (`hermes_config`). One journal line, never the token: a missing token skips it.
-pub fn set_up_hermes(hermes_home: &Path, token_path: &Path) -> String {
+pub fn set_up_hermes(hermes_home: &Path, token_path: &Path, search_token_path: &Path) -> String {
     let token = match fs::read_to_string(token_path) {
         Ok(token) => token,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -4122,9 +4271,18 @@ pub fn set_up_hermes(hermes_home: &Path, token_path: &Path) -> String {
             return format!("tasks: Hermes' settings not written: the token not read ({error})");
         }
     };
-    match crate::hermes_config::write(hermes_home, HERMES_FORWARDER_PORT, token.trim()) {
+    let search = fs::read_to_string(search_token_path)
+        .ok()
+        .map(|search| search.trim().to_owned())
+        .filter(|search| crate::hermes_config::token_is_plain(search));
+    match crate::hermes_config::write(
+        hermes_home,
+        HERMES_FORWARDER_PORT,
+        token.trim(),
+        search.as_deref(),
+    ) {
         Ok(written) => format!(
-            "tasks: Hermes' settings for the lamp's DeepSeek: config {}, env {}",
+            "tasks: Hermes' settings for the lamp's DeepSeek: config {}, env {}, web search {}",
             if written.config_changed {
                 "written"
             } else {
@@ -4134,6 +4292,11 @@ pub fn set_up_hermes(hermes_home: &Path, token_path: &Path) -> String {
                 "written"
             } else {
                 "unchanged"
+            },
+            if search.is_some() {
+                "through the lamp first"
+            } else {
+                "keyless only (no search token)"
             }
         ),
         Err(error) => format!("tasks: Hermes' settings not written: {error}"),
@@ -5621,16 +5784,13 @@ pub fn serve<C: Clock>(
     {
         set_no_harness(&no_harness, &config, lamp_side.clone(), absent, home);
     }
-    if hermes_on {
-        eprintln!(
-            "{}",
-            set_up_hermes(
-                Path::new(HERMES_HOME),
-                Path::new(crate::hermes_config::TOKEN_PATH)
-            )
-        );
-    }
-    if let Some(side) = lamp_side.as_ref().filter(|_| openclaw_on) {
+    // The agents' settings, beside the start, written at once: lamp-cloud
+    // makes the search token as its forwarder starts, and the parts start
+    // in no set order (a round restarts them one by one), so without it
+    // they are written again if it comes within `SEARCH_TOKEN_WAIT`
+    // (`write_settings`); OpenClaw's write waits for its gateway to check
+    // the text, minutes at most (`openclaw_config::GATEWAY_WAITS`, #7268).
+    let openclaw = lamp_side.as_ref().filter(|_| openclaw_on).map(|side| {
         let skills = crate::openclaw_config::skills_on(
             std::env::var(crate::openclaw_config::SKILLS_SWITCH)
                 .ok()
@@ -5641,14 +5801,38 @@ pub fn serve<C: Clock>(
                 .ok()
                 .as_deref(),
         );
-        // Beside the start: the write waits for OpenClaw's gateway to check
-        // it, minutes at most (`openclaw_config::GATEWAY_WAITS`, #7268).
-        let home = side.home.clone();
+        (side.home.clone(), skills, v1)
+    });
+    if hermes_on || openclaw.is_some() {
         std::thread::spawn(move || {
-            eprintln!(
-                "{}",
-                set_up_openclaw(Path::new(OPENCLAW_STATE_DIR), &home, skills, v1)
-            )
+            let search = Path::new(crate::hermes_config::SEARCH_TOKEN_PATH);
+            let owed = hermes_on.then(|| Path::new(crate::hermes_config::TOKEN_PATH));
+            let (wait, every, late) = (SEARCH_TOKEN_WAIT, SEARCH_TOKEN_LOOK, FORWARDER_TOKEN_LOOK);
+            write_settings(search, owed, wait, every, late, || {
+                if hermes_on {
+                    eprintln!(
+                        "{}",
+                        set_up_hermes(
+                            Path::new(HERMES_HOME),
+                            Path::new(crate::hermes_config::TOKEN_PATH),
+                            search
+                        )
+                    );
+                }
+                if let Some((home, skills, v1)) = &openclaw {
+                    eprintln!(
+                        "{}",
+                        set_up_openclaw(
+                            Path::new(OPENCLAW_STATE_DIR),
+                            home,
+                            *skills,
+                            *v1,
+                            search,
+                            Path::new(lamp_update::openclaw_install::SEARXNG_DIR)
+                        )
+                    );
+                }
+            });
         });
     }
     let served = serve_with_adapter(config, clock, stop, move |session| {
@@ -6414,7 +6598,10 @@ fn with_sign_in(
     answer: Result<Value, EngineError>,
     sign_in: Option<SignIn>,
 ) -> Result<Value, EngineError> {
-    let (Request::Status {} | Request::AppSignInState {}, Some(sign_in)) = (request, sign_in)
+    // `targets` too (the owner, 25 Nov): the voice says why an agent no
+    // computer can take isn't available (Harness signed out).
+    let (Request::Status {} | Request::AppSignInState {} | Request::Targets {}, Some(sign_in)) =
+        (request, sign_in)
     else {
         return answer;
     };
@@ -6531,7 +6718,7 @@ mod tests {
     }
 
     /// #5488: `status` says Harness's sign-in once it was read, and nothing
-    /// else changes.
+    /// else changes; `targets` says it too (rule 2b, 25 Nov).
     #[test]
     fn status_says_harness_signed_in_once_read() {
         use super::{Request, SignIn, with_sign_in};
@@ -6547,7 +6734,20 @@ mod tests {
         let unread = with_sign_in(&Request::Status {}, body(), None).unwrap();
         assert_eq!(unread, serde_json::json!({"summary": {}}));
         let targets = with_sign_in(&Request::Targets {}, body(), Some(SignIn::Out)).unwrap();
-        assert_eq!(targets, serde_json::json!({"summary": {}}));
+        assert_eq!(
+            targets,
+            serde_json::json!({"summary": {}, "signed_in": "no"})
+        );
+        let list = with_sign_in(
+            &Request::List {
+                after_id: 0,
+                limit: 1,
+            },
+            body(),
+            Some(SignIn::Out),
+        )
+        .unwrap();
+        assert_eq!(list, serde_json::json!({"summary": {}}));
     }
 
     /// #5524: the app's state says Harness's sign-in once it was read,
@@ -6676,6 +6876,33 @@ mod tests {
         ] {
             assert!(!update_read_may(&Request::parse(refused).unwrap()));
         }
+    }
+
+    /// lamp-update's install one-shot (lamp-update-harness.service) runs
+    /// OpenClaw's package cutover, which asks the lamp's default engine
+    /// before it swaps the tree under a running gateway. Refused here, its
+    /// selection stayed unknown and a running OpenClaw lamp never took a new
+    /// pinned tree (the searxng plugin, #8976). Root in that unit gets the
+    /// same read and nothing more; the unit as another user does not.
+    #[test]
+    fn lamp_update_harness_may_read_the_lamps_default_engine_too() {
+        let caller = |unit: Option<&str>, uid| Caller {
+            pid: 7,
+            uid,
+            unit: unit.map(str::to_owned),
+        };
+        assert!(update_caller_may(Some(&caller(
+            Some("lamp-update-harness.service"),
+            0
+        ))));
+        assert!(!update_caller_may(Some(&caller(
+            Some("lamp-update-harness.service"),
+            990
+        ))));
+        assert!(!update_caller_may(Some(&caller(
+            Some("lamp-update-harness-1.service"),
+            0
+        ))));
     }
 
     /// #5379: only lamp-cloud's unit, run as the part's own user, may use
@@ -7490,6 +7717,221 @@ mod tests {
         );
     }
 
+    /// OpenClaw searches through lamp-cloud only with both the search
+    /// token and the SearXNG plugin's folder there.
+    #[test]
+    fn openclaw_search_needs_the_token_and_the_plugin() {
+        let dir = tempfile::tempdir().unwrap();
+        let token = dir.path().join("search-token");
+        let plugin = dir.path().join("searxng-plugin");
+        let no_token = Some(", web search off: no search token");
+        assert_eq!(openclaw_search_off(&token, &plugin), no_token);
+        fs::create_dir_all(&plugin).unwrap();
+        assert_eq!(openclaw_search_off(&token, &plugin), no_token);
+        fs::write(&token, "").unwrap();
+        assert_eq!(openclaw_search_off(&token, &plugin), no_token);
+        fs::write(&token, "srch").unwrap();
+        assert_eq!(openclaw_search_off(&token, &plugin), None);
+        fs::remove_dir(&plugin).unwrap();
+        fs::write(&plugin, "").unwrap();
+        assert_eq!(
+            openclaw_search_off(&token, &plugin),
+            Some(", web search off: no SearXNG plugin")
+        );
+    }
+
+    /// The settings are written at once without a search token, not after
+    /// the wait; a token made a moment after the start (no unit order
+    /// between lamp-cloud and lamp-tasks) gets them written once more, so
+    /// Hermes searches through the lamp first without lamp-tasks started
+    /// again; with one there at the start, one write.
+    #[test]
+    fn the_settings_are_written_at_once_and_again_when_the_token_comes() {
+        let dir = tempfile::tempdir().unwrap();
+        let search = dir.path().join("search-token");
+        let started = Instant::now();
+        let mut first = None;
+        let writes = write_settings(
+            &search,
+            None,
+            Duration::from_millis(400),
+            Duration::from_millis(20),
+            Duration::from_millis(20),
+            || {
+                first.get_or_insert(started.elapsed());
+            },
+        );
+        assert_eq!(writes, 1);
+        assert!(first.unwrap() < Duration::from_millis(100), "{first:?}");
+        let later = search.clone();
+        let cloud = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            fs::write(later, "fedcba9876543210".repeat(4)).unwrap();
+        });
+        let mut seen = Vec::new();
+        let writes = write_settings(
+            &search,
+            None,
+            Duration::from_secs(10),
+            Duration::from_millis(20),
+            Duration::from_millis(20),
+            || {
+                seen.push(search_token_there(&search));
+            },
+        );
+        cloud.join().unwrap();
+        assert_eq!((writes, seen), (2, vec![false, true]));
+        assert_eq!(
+            write_settings(
+                &search,
+                None,
+                Duration::from_secs(10),
+                Duration::from_millis(20),
+                Duration::from_millis(20),
+                || {}
+            ),
+            1
+        );
+    }
+
+    /// #9083: a factory reset, then setup: lamp-tasks starts with Hermes'
+    /// settings cut to the install's keys and neither of lamp-cloud's tokens,
+    /// and lamp-cloud's forwarder comes up past the search token's wait. The
+    /// settings are still written as its token comes, provider and web search
+    /// in, with no restart; a token there all along writes nothing more.
+    #[test]
+    fn hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let hermes = dir.path().join(".hermes");
+        let token = dir.path().join("hermes-token");
+        let search = dir.path().join("search-token");
+        fs::create_dir_all(&hermes).unwrap();
+        fs::write(
+            hermes.join("config.yaml"),
+            "hooks:\n  on_session_start: harness\n",
+        )
+        .unwrap();
+        let (home, owed, look) = (hermes.clone(), token.clone(), search.clone());
+        let tasks = std::thread::spawn(move || {
+            let mut said = Vec::new();
+            let writes = write_settings(
+                &look,
+                Some(&owed),
+                Duration::from_millis(300),
+                Duration::from_millis(10),
+                Duration::from_millis(20),
+                || said.push(set_up_hermes(&home, &owed, &look)),
+            );
+            (writes, said)
+        });
+        // lamp-cloud past the wait: its forwarder token, then its search
+        // token a little later (inside the wait that follows).
+        std::thread::sleep(Duration::from_millis(500));
+        fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        fs::write(&search, "fedcba9876543210".repeat(4)).unwrap();
+        let (writes, said) = tasks.join().unwrap();
+        assert_eq!(writes, 3, "{said:?}");
+        assert_eq!(
+            said[0],
+            "tasks: Hermes' settings not written: no forwarder token yet"
+        );
+        assert!(said[1].contains("config written"), "{said:?}");
+        assert!(
+            said[2].ends_with("web search through the lamp first"),
+            "{said:?}"
+        );
+        let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
+        assert!(config.contains("provider: \"custom:lamp\""), "{config}");
+        assert!(
+            config.contains("hooks:\n  on_session_start: harness"),
+            "{config}"
+        );
+        assert!(hermes.join(".env").exists());
+        let none = || {};
+        assert_eq!(
+            write_settings(
+                &search,
+                Some(&token),
+                Duration::from_secs(10),
+                Duration::from_millis(10),
+                Duration::from_millis(20),
+                none
+            ),
+            1
+        );
+    }
+
+    /// Seventh's P2 on #9089: the forwarder token comes inside the search
+    /// token's wait and the search token never does. The wait ends with no
+    /// write, and the late look still writes the provider in, with no restart.
+    #[test]
+    fn hermes_gets_its_provider_from_a_forwarder_token_made_inside_the_wait() {
+        let dir = tempfile::tempdir().unwrap();
+        let hermes = dir.path().join(".hermes");
+        let token = dir.path().join("hermes-token");
+        let search = dir.path().join("search-token");
+        fs::create_dir_all(&hermes).unwrap();
+        let (home, owed, look) = (hermes.clone(), token.clone(), search.clone());
+        let tasks = std::thread::spawn(move || {
+            let mut said = Vec::new();
+            let writes = write_settings(
+                &look,
+                Some(&owed),
+                Duration::from_millis(300),
+                Duration::from_millis(10),
+                Duration::from_millis(20),
+                || said.push(set_up_hermes(&home, &owed, &look)),
+            );
+            (writes, said)
+        });
+        std::thread::sleep(Duration::from_millis(150));
+        fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        let (writes, said) = tasks.join().unwrap();
+        assert_eq!(writes, 2, "{said:?}");
+        assert_eq!(
+            said[0],
+            "tasks: Hermes' settings not written: no forwarder token yet"
+        );
+        assert!(said[1].contains("config written"), "{said:?}");
+        let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
+        assert!(config.contains("provider: \"custom:lamp\""), "{config}");
+    }
+
+    /// lamp-cloud's search token made a moment after lamp-tasks' start: the
+    /// wait sees it, so Hermes searches through the lamp first; with none,
+    /// the wait ends at its bound.
+    #[test]
+    fn the_settings_wait_for_a_search_token_made_after_the_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let hermes = dir.path().join(".hermes");
+        let token = dir.path().join("hermes-token");
+        let search = dir.path().join("search-token");
+        fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        let later = search.clone();
+        let cloud = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            fs::write(later, "fedcba9876543210".repeat(4)).unwrap();
+        });
+        assert!(wait_for_search_token(
+            &search,
+            Duration::from_secs(10),
+            Duration::from_millis(20)
+        ));
+        cloud.join().unwrap();
+        assert!(
+            set_up_hermes(&hermes, &token, &search).ends_with("web search through the lamp first")
+        );
+        let none = dir.path().join("none");
+        let started = Instant::now();
+        assert!(!wait_for_search_token(
+            &none,
+            Duration::from_millis(200),
+            Duration::from_millis(20)
+        ));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
     /// #5978: Hermes' settings at the part's start: skipped with one line
     /// while lamp-cloud has no token, written for the forwarder once it has,
     /// Harness's hooks kept, and the token never in the line.
@@ -7498,7 +7940,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let hermes = dir.path().join(".hermes");
         let token = dir.path().join("hermes-token");
-        let said = set_up_hermes(&hermes, &token);
+        let search = dir.path().join("search-token");
+        let said = set_up_hermes(&hermes, &token, &search);
         assert_eq!(
             said,
             "tasks: Hermes' settings not written: no forwarder token yet"
@@ -7512,10 +7955,10 @@ mod tests {
             "hooks:\n  on_session_start: harness\n",
         )
         .unwrap();
-        let said = set_up_hermes(&hermes, &token);
+        let said = set_up_hermes(&hermes, &token, &search);
         assert_eq!(
             said,
-            "tasks: Hermes' settings for the lamp's DeepSeek: config written, env written"
+            "tasks: Hermes' settings for the lamp's DeepSeek: config written, env written, web search keyless only (no search token)"
         );
         assert!(!said.contains(&secret));
         let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
@@ -7533,7 +7976,31 @@ mod tests {
                 .unwrap()
                 .contains(&secret)
         );
-        assert!(set_up_hermes(&hermes, &token).ends_with("config unchanged, env unchanged"));
+        assert!(
+            set_up_hermes(&hermes, &token, &search).contains("config unchanged, env unchanged")
+        );
+        // lamp-cloud's search token later: search through the lamp first,
+        // on the same start's write, and never the token in the line.
+        let found = "fedcba9876543210".repeat(4);
+        fs::write(&search, format!("{found}\n")).unwrap();
+        let said = set_up_hermes(&hermes, &token, &search);
+        assert_eq!(
+            said,
+            "tasks: Hermes' settings for the lamp's DeepSeek: config written, env written, web search through the lamp first"
+        );
+        assert!(!said.contains(&found));
+        let env = fs::read_to_string(hermes.join(".env")).unwrap();
+        assert!(
+            env.contains(&format!(
+                "SEARXNG_URL=http://127.0.0.1:7741/v1/search/{found}\n"
+            )),
+            "{env}"
+        );
+        let config = fs::read_to_string(hermes.join("config.yaml")).unwrap();
+        assert!(
+            config.contains("  search_backend: \"searxng\"\n"),
+            "{config}"
+        );
     }
 
     #[test]
@@ -7553,11 +8020,44 @@ mod tests {
         assert_eq!(fs::read_to_string(&guidance).unwrap(), written);
         assert!(!crate::hermes_config::write_guidance(&folder).unwrap());
         // #6226: the lamp's engine OpenClaw, its own guidance in its place.
-        make_lamp_folder(home.path(), EngineKind::Openclaw);
+        let none = home.path().join("none");
+        make_lamp_folder_with(home.path(), EngineKind::Openclaw, &none, &none);
         assert_eq!(
             fs::read_to_string(&guidance).unwrap(),
-            crate::openclaw_config::guidance()
+            crate::openclaw_config::guidance(false)
         );
+    }
+
+    /// OpenClaw's guidance says to search with `web_search` only while its
+    /// search is on: lamp-cloud's search token there and not empty, and the
+    /// SearXNG plugin's folder there; with either missing, no web tool.
+    #[test]
+    fn openclaws_guidance_names_web_search_only_with_the_token_and_the_plugin() {
+        let home = tempfile::tempdir().unwrap();
+        let token = home.path().join("search-token");
+        let plugin = home.path().join("searxng-plugin");
+        let guidance = home
+            .path()
+            .join("harnesses/lamp-tasks/lamp")
+            .join(crate::hermes_config::GUIDANCE_FILE);
+        let written = |token: &Path, plugin: &Path| {
+            make_lamp_folder_with(home.path(), EngineKind::Openclaw, token, plugin);
+            fs::read_to_string(&guidance).unwrap()
+        };
+        let off = crate::openclaw_config::guidance(false);
+        assert!(!off.contains("web_search"));
+        assert_eq!(written(&token, &plugin), off, "neither");
+        fs::write(&token, "").unwrap();
+        fs::create_dir(&plugin).unwrap();
+        assert_eq!(written(&token, &plugin), off, "an empty token");
+        fs::write(&token, "abc\n").unwrap();
+        assert_eq!(written(&token, &home.path().join("gone")), off, "no plugin");
+        let on = written(&token, &plugin);
+        assert_eq!(on, crate::openclaw_config::guidance(true));
+        assert!(on.contains("For anything current (news, prices, weather, scores"));
+        // The token gone again, the guidance goes back without it.
+        fs::remove_file(&token).unwrap();
+        assert_eq!(written(&token, &plugin), off);
     }
 
     /// #6498 (#6226's order turned back): the lamp's engines in order:
@@ -8004,8 +8504,12 @@ mod tests {
         )
         .unwrap();
         let home = dir.path().join("home");
+        let search = dir.path().join("search-token");
+        fs::write(&search, "srch-secret-123\n").unwrap();
+        let plugin = dir.path().join("searxng-plugin");
+        fs::create_dir_all(&plugin).unwrap();
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true),
+            set_up_openclaw(&state, &home, true, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config written"
         );
         let config: Value =
@@ -8035,13 +8539,49 @@ mod tests {
             config["tools"]["deny"],
             json!(["ask_user", "secrets", "suggest_task", "skill_workshop"])
         );
+        // lamp-cloud's search token there: `web_search` through it, the
+        // token never in the file, only its variable.
+        assert_eq!(config["tools"]["web"]["search"]["provider"], "searxng");
+        let text = fs::read_to_string(state.join("openclaw.json")).unwrap();
+        assert!(!text.contains("srch-secret-123"), "{text}");
+        assert!(text.contains("/v1/search/${LAMP_SEARCH_TOKEN}"), "{text}");
         assert_eq!(
-            set_up_openclaw(&state, &home, true, true),
+            set_up_openclaw(&state, &home, true, true, &search, &plugin),
             "tasks: OpenClaw's settings for the lamp's DeepSeek: config unchanged"
         );
+        // The token there but no SearXNG plugin installed: no search, so
+        // no load path to a missing folder, said in the one line.
+        let missing = dir.path().join("no-plugin");
+        assert_eq!(
+            set_up_openclaw(&state, &home, true, true, &search, &missing),
+            "tasks: OpenClaw's settings for the lamp's DeepSeek: config written, web search off: no SearXNG plugin"
+        );
+        let config: Value =
+            serde_json::from_str(&fs::read_to_string(state.join("openclaw.json")).unwrap())
+                .unwrap();
+        assert_eq!(config["tools"].get("web"), None);
+        assert_eq!(config["plugins"].get("load"), None);
+        assert_eq!(
+            config["plugins"]["allow"],
+            json!(["openai", "memory-core", "web-readability"])
+        );
+        assert_eq!(
+            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            "tasks: OpenClaw's settings for the lamp's DeepSeek: config written"
+        );
+        // No token (or an empty one): no search, said in the one line.
+        fs::write(&search, "").unwrap();
+        assert_eq!(
+            set_up_openclaw(&state, &home, true, true, &search, &plugin),
+            "tasks: OpenClaw's settings for the lamp's DeepSeek: config written, web search off: no search token"
+        );
+        let config: Value =
+            serde_json::from_str(&fs::read_to_string(state.join("openclaw.json")).unwrap())
+                .unwrap();
+        assert_eq!(config["tools"].get("web"), None);
         fs::write(state.join("openclaw.json"), "{\"models\": []}").unwrap();
         assert!(
-            set_up_openclaw(&state, &home, true, true)
+            set_up_openclaw(&state, &home, true, true, &search, &plugin)
                 .starts_with("tasks: OpenClaw's settings not written:")
         );
     }

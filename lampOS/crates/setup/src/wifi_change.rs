@@ -541,7 +541,7 @@ pub const SAY_BACK: &str = "I couldn't join that one, so I've gone back to the o
 /// never asked of it: it is [`RECORDING_LOST`], recorded at build time in
 /// the lamp's own voice and played by the voice (`docs/setup.md`). This is
 /// its transcript, and the one place its words are kept in code (#3743): it
-/// names the reset, not the main button (whose 5 s hold only mutes), and
+/// names the reset, not the main button (whose hold only puts it to sleep), and
 /// where it is: the pinhole labelled RESET on the back of the base, beside
 /// the round POWER button, pushed with a paperclip or SIM pin and held 5 s
 /// (the hardware lead on #3743). It says the hold erases, and asks for it
