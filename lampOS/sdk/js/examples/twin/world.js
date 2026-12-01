@@ -33,19 +33,6 @@ export const diffRoom = (before, after) => {
   };
 };
 
-// Where the camera must look so the lamp and a person standing in the room are both in the frame: the point between them, and a distance
-// that fits the farther one, and which way the camera sits from there. `lampAt` is where the camera looks now (the lamp), `now` the distance it has; it never moves closer than `now`.
-export const roomFraming = ({ lampAt, now, person, reach = 0.35 }) => {
-  if (!person) return null;
-  const between = [(lampAt[0] + person.x) / 2, Math.max(lampAt[1], person.height * 0.4), (lampAt[2] + person.z) / 2];
-  const far = Math.hypot(person.x - lampAt[0], person.z - lampAt[2]) / 2 + Math.max(reach, person.height * 0.45);
-  // From the side of the line between them (so the person is not in front of the lamp), a little above.
-  const along = [person.x - lampAt[0], person.z - lampAt[2]]; const length = Math.hypot(...along) || 1;
-  const side = [-along[1] / length, along[0] / length]; const sign = side[0] >= 0 ? 1 : -1;
-  const away = [sign * side[0], 0.3, sign * side[1]]; const unit = Math.hypot(...away);
-  return { target: between, distance: Math.max(now, far * 2.4), away: away.map((a) => a / unit) };
-};
-
 // The socket: newest frame wins, a lost socket is retried slowly and says nothing (the lamp alone is a fine view).
 export const connectWorld = (url, onFrame, { WebSocketImpl = globalThis.WebSocket, later = setTimeout, wait = [1000, 2000, 5000, 10000] } = {}) => {
   let socket; let stopped = false; let tries = 0; let timer;
@@ -62,41 +49,79 @@ export const connectWorld = (url, onFrame, { WebSocketImpl = globalThis.WebSocke
   return { stop() { stopped = true; clearTimeout(timer); try { socket?.close(); } catch { /* already closed */ } } };
 };
 
-// The desk is the page's own look (a round of wood under the lamp): the body's `desk` box is not drawn on top of it, but what stands on it is, y = 0 being its top.
-const PAGES_OWN = new Set(['desk']);
+// The room. The stream is in the lamp-base frame (x to the lamp's right, y up, z to its front, desk top y = 0); the twin's lamp faces +x of its own
+// scene (the rigged CAD's front), so a stream point (x, y, z) is drawn at (z, y, x): a mirror, as the stream's axes are left-handed. A frame's yaw turns the other way.
+export const toScene = ({ x = 0, y = 0, z = 0, yaw = 0 }) => ({ x: z, y, z: x, yaw: -yaw });
+const FLOOR = -0.75; const CEILING = 2.05; const SIDE = 2.1; const BACK = -0.75; const FRONT = 3.0;
 
-// The drawing: a plain capsule for the person, primitives for objects. A frame with no person takes it away.
-export const createWorld = ({ THREE, scene }) => {
+// What stands in the room, and where the camera sits to see it like the pilot's film (the lamp the subject, the person behind it): over the
+// shoulder, a little above, from behind the lamp's left.
+export const CAMERA = { from: [-0.7, 0.85, 0.9], at: [0.9, 0.2, 0.2], fov: 55 };
+
+export const createWorld = ({ THREE, scene, screen = false }) => {
   const group = new THREE.Group(); group.name = 'room'; scene.add(group);
+  const std = (color, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const slab = (w, h, d, x, y, z, material, shadow = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; group.add(m); return m; };
+  const wall = std(0xdcd9d2, 1);
+  // The page's own desk round is put away: the table is the room's.
+  scene.traverse((o) => { if (o.name === 'desk-disc') o.visible = false; });
+  const lights = [new THREE.HemisphereLight(0xe8eef8, 0x6b5a48, 0.9), new THREE.DirectionalLight(0xbfd2ff, 0.4)];
+  lights[1].position.set(0.6, 0.6, -0.8);
+  const key = new THREE.DirectionalLight(0xfff0dc, 1.8); key.position.set(1.6, 2.6, -0.5); key.target.position.set(0.3, 0, 0); key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 9 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.002;
+  group.add(...lights, key, key.target);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * SIDE + 1, FRONT - BACK + 1), std(0x9b9488, 0.95));
+  floor.rotation.x = -Math.PI / 2; floor.position.set((FRONT + BACK) / 2, FLOOR, 0); floor.receiveShadow = true; group.add(floor);
+  slab(0.04, CEILING - FLOOR, 2 * SIDE, BACK, (CEILING + FLOOR) / 2, 0, wall);
+  slab(FRONT - BACK, CEILING - FLOOR, 0.04, (FRONT + BACK) / 2, (CEILING + FLOOR) / 2, SIDE, wall);
+  slab(FRONT - BACK, CEILING - FLOOR, 0.04, (FRONT + BACK) / 2, (CEILING + FLOOR) / 2, -SIDE, wall);
+  slab(FRONT - BACK, 0.04, 2 * SIDE, (FRONT + BACK) / 2, CEILING, 0, wall, false);
+  // The front wall is the screen: dark, and it shows the laptop's camera only when it was asked to (`screen`), from frames this page gets and keeps in no file.
+  const feed = new THREE.Texture(); feed.colorSpace = THREE.SRGBColorSpace; feed.minFilter = THREE.LinearFilter; feed.generateMipmaps = false;
+  const display = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), new THREE.MeshBasicMaterial({ color: screen ? 0xffffff : 0x111214, map: screen ? feed : null, toneMapped: false }));
+  display.position.set(FRONT - 0.03, 0.9, 0); display.rotation.y = -Math.PI / 2; group.add(display);
+  slab(0.04, CEILING - FLOOR, 2 * SIDE, FRONT, (CEILING + FLOOR) / 2, 0, std(0x0a0a0b, 1));
   const made = new Map(); let person = null; let last = null;
-  const material = (hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.8, metalness: 0 });
+  const drop = (mesh) => { mesh.parent?.remove(mesh); mesh.traverse?.((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); };
   const shape = (o) => {
     const [w, h, d] = o.size;
-    const geometry = o.kind === 'box' ? new THREE.BoxGeometry(w, h, d) : o.kind === 'sphere' ? new THREE.SphereGeometry(w / 2, 20, 14) : new THREE.CylinderGeometry(w / 2, w / 2, h, 24);
-    const mesh = new THREE.Mesh(geometry, material(o.color)); mesh.castShadow = true; mesh.receiveShadow = true;
+    if (o.id === 'desk') { // a table: the top and four legs to the floor
+      const top = new THREE.Group(); const wood = std(o.color, 0.6);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), wood); board.castShadow = board.receiveShadow = true; top.add(board);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const long = o.y - h / 2 - FLOOR; const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, long, 0.06), wood); leg.position.set(sx * (d / 2 - 0.05), -h / 2 - long / 2, sz * (w / 2 - 0.05)); leg.castShadow = true; top.add(leg); }
+      return top;
+    }
+    const geometry = o.kind === 'box' ? new THREE.BoxGeometry(d, h, w) : o.kind === 'sphere' ? new THREE.SphereGeometry(w / 2, 24, 16) : new THREE.CylinderGeometry(w / 2, w / 2, h, 32);
+    const mesh = new THREE.Mesh(geometry, std(o.color, o.kind === 'cylinder' ? 0.35 : 0.7)); mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   };
-  const place = (mesh, o) => { mesh.position.set(o.x, o.y, o.z); mesh.rotation.y = (o.yaw * Math.PI) / 180; };
-  const drop = (mesh) => { group.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); };
+  const place = (mesh, o) => { const s = toScene(o); mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = (s.yaw * Math.PI) / 180; };
+  const person3d = (height) => {
+    const stand = new THREE.Group(); const cloth = std(0x5a8066, 0.9);
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, Math.max(0.1, height - 0.2 - 0.32), 8, 24), cloth); body.position.y = (height - 0.2) / 2;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), std(0xb98e72, 0.8)); head.position.y = height - 0.11;
+    for (const m of [body, head]) { m.castShadow = true; stand.add(m); }
+    return stand;
+  };
   return {
-    apply(whole) {
-      const frame = { ...whole, objects: whole.objects.filter((o) => !PAGES_OWN.has(o.id)) };
+    apply(frame) {
       const change = diffRoom(last, frame);
       for (const id of change.remove) { drop(made.get(id)); made.delete(id); }
       for (const o of change.add) { if (made.has(o.id)) drop(made.get(o.id)); const mesh = shape(o); made.set(o.id, mesh); group.add(mesh); place(mesh, o); }
       for (const o of change.move) place(made.get(o.id), o);
       if (!frame.person && person) { drop(person); person = null; }
       if (frame.person) {
-        if (!person || last?.person?.height !== frame.person.height) {
-          if (person) drop(person);
-          const h = frame.person.height;
-          person = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, Math.max(0.1, h - 0.44), 6, 16), material('#7d8a99'));
-          person.castShadow = true; group.add(person);
-        }
-        person.position.set(frame.person.x, frame.person.height / 2, frame.person.z); person.rotation.y = (frame.person.yaw * Math.PI) / 180;
+        if (!person || last?.person?.height !== frame.person.height) { if (person) drop(person); person = person3d(frame.person.height); group.add(person); }
+        const s = toScene(frame.person); person.position.set(s.x, FLOOR, s.z); person.rotation.y = (s.yaw * Math.PI) / 180;
       }
       last = frame;
     },
+    // The camera, once: where the film has it. Not after the viewer moved it.
+    frame(camera, controls) {
+      controls.target.set(...CAMERA.at); camera.position.set(...CAMERA.from); camera.fov = CAMERA.fov; camera.updateProjectionMatrix(); controls.update();
+    },
+    // One picture of the laptop's camera on the screen wall. Drawn, never kept.
+    show(bitmap) { feed.image = bitmap; feed.needsUpdate = true; },
     clear() { this.apply({ person: null, objects: [] }); },
     group,
   };

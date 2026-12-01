@@ -347,22 +347,24 @@ document.getElementById('copy').addEventListener('click', async () => {
       (await import(withToken('/corner.js'))).createCorner({ view, table, ask });
       // The room around the lamp, when a MuJoCo body sends one: it draws on the scene and goes quietly when the stream is not there.
       if (table.world) {
-        const { createWorld, connectWorld, roomFraming } = await import(withToken('/world.js'));
-        const room = createWorld({ THREE, scene });
-        // When a person first comes into the room the camera steps back to take them in, once, and not after the viewer has moved it.
-        let framed = false; let moved = false;
-        controls.addEventListener('start', () => { moved = true; });
-        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
-          room.apply(frame);
-          if (frame.person && !framed && !moved) {
-            framed = true;
-            const to = roomFraming({ lampAt: [controls.target.x, controls.target.y, controls.target.z], now: camera.position.distanceTo(controls.target), person: frame.person });
-            controls.target.set(...to.target);
-            camera.position.copy(controls.target).add(new THREE.Vector3(...to.away).multiplyScalar(to.distance));
-            controls.update();
-          }
-          if (!frame.person) framed = false;
-        });
+        const { createWorld, connectWorld } = await import(withToken('/world.js'));
+        const room = createWorld({ THREE, scene, screen: Boolean(table.screenCamera) });
+        // The camera takes the room in once, like the film, and not after the viewer has moved it.
+        room.frame(camera, controls);
+        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => room.apply(frame));
+        // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
+        if (table.screenCamera && table.camera) {
+          let n = 0;
+          const next = async () => {
+            try {
+              window.twinSend?.({ type: 'camera_on' });
+              const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+              if (response.ok) room.show(await createImageBitmap(await response.blob()));
+            } catch { /* the wall stays as it was */ }
+            setTimeout(next, 250);
+          };
+          next();
+        }
       }
     })
     .catch(() => {});

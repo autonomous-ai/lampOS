@@ -1,7 +1,7 @@
 // The room drawn from a MuJoCo body's frames (examples/twin/world.js): what a frame means, what changes, and a socket that retries quietly.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { connectWorld, diffRoom, parseFrame, roomFraming } from '../examples/twin/world.js';
+import { connectWorld, diffRoom, parseFrame, toScene } from '../examples/twin/world.js';
 
 const frame = (extra = {}) => JSON.stringify({ v: 1, t: 1, person: { x: 0.6, z: 0.9, yaw: 200, height: 1.7 }, objects: [{ id: 'cup', kind: 'cylinder', size: [0.08, 0.1, 0.08], x: 0.2, y: 0, z: 0.3, yaw: 0, color: '#c0a080' }], ...extra });
 
@@ -55,12 +55,7 @@ test('the two lines mujoco_body.py really sent are read: no person, then a perso
   assert.deepEqual(diffRoom(before, after), { add: [], move: [], remove: [] }, 'the person alone arriving changes no object');
 });
 
-test('the camera is moved back and aside only when a person is in the room, and never closer than it was', () => {
-  assert.equal(roomFraming({ lampAt: [0, 0.1, 0], now: 0.6, person: null }), null);
-  const framing = roomFraming({ lampAt: [0, 0.1, 0], now: 0.6, person: { x: 0.55, z: 1.6, yaw: 199, height: 1.56 } });
-  assert.ok(framing.distance > 0.6, 'further back');
-  assert.ok(framing.target[2] > 0.5 && framing.target[2] < 1.6, 'looking between them');
-  assert.ok(Math.abs(framing.away[0] * 0.55 + framing.away[2] * 1.6) < 1e-6, 'sideways to the line from the lamp to the person');
-  assert.ok(framing.away[1] > 0, 'a little above');
-  assert.equal(roomFraming({ lampAt: [0, 0.1, 0], now: 9, person: { x: 0.2, z: 0.3, height: 1.5 } }).distance, 9, 'never closer');
+test('a point in the lamp-base frame is drawn where the lamp\'s front is: in front is +x of the scene, the lamp\'s right is +z', () => {
+  assert.deepEqual(toScene({ x: 0.55, y: 0, z: 1.6, yaw: 199 }), { x: 1.6, y: 0, z: 0.55, yaw: -199 });
+  assert.equal(toScene({}).x, 0);
 });

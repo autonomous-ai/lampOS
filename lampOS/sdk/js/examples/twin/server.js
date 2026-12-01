@@ -371,6 +371,8 @@ const files = {
     camera: lamp.grants.includes('camera') && (!real || Boolean(options.camera)),
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     world: Boolean(stimDir),
+    // The room's screen wall shows the camera's picture only when the twin was started with --screen-camera (and the lamp has the camera).
+    screenCamera: Boolean(options['screen-camera']) && lamp.grants.includes('camera'),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
   ...(tryPanel ? { '/corner.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./corner.js'))] } : {}),
