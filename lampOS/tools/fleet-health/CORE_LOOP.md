@@ -1,8 +1,11 @@
 # Core loop A/B scoreboard
 
-Open `core-loop.html` from the scorecard. R0 is the instrumented integration
-build with the loop off, **not installed stable**. R uses the same manifest
-with the loop on. No device, model or network collection runs here.
+Open `core-loop.html` from the scorecard. R0 has the loop off; R has it on.
+Both arms use the same verified build. An integration cohort uses the
+instrumented integration build, **not installed stable**. An installed cohort
+uses an attested installed release with R0/R test settings, not the untouched
+shipped configuration. The selector and description distinguish the modes;
+they never pool. No device, model or network collection runs here.
 [Tiếng Việt](CORE_LOOP_vi.md).
 
 ## Import local reports
@@ -42,7 +45,9 @@ Do not serve raw reports. The importer projects counts, derived durations,
 synthetic scene/attempt keys, hashes, closed states, dates and lamp aliases.
 It drops content, names, device request/boot IDs, prints and recordings. Hashes
 are checked; identical hashes count once, conflicting metadata or reserialized
-duplicate contents are refused. Synthetic/not-field-evidence inputs are refused.
+duplicate contents are refused. Inputs marked `synthetic`, `not_field_evidence`
+or the installed producer's `synthetic_fixture` are refused whenever the marker
+is present, even if its value is false or null.
 No example measurements ship in the data folder.
 
 ## Measurement contract
@@ -68,11 +73,45 @@ Source SHA-256 and status remain visible. Timing joins use pair + scene/index/
 role/turn index/attempt, never device IDs. Missing, unreliable attempts and
 integrity obligations remain unresolved.
 
-The final installed-product restoration receipt is required and checked separately
+For integration reports, the final installed-product restoration receipt is required and checked separately
 from the integration-arm receipts. Its producer schema has no manifest hash:
 phase/arm, restoration marker, matching build identities, staged hashes and
 installed running-binary proof are checked instead. Missing or refused restoration
 excludes the session; no receipt is discarded to make a session pass.
+
+Installed R0/R reports instead carry `builds.installed_pair`: exactly schema
+`installed-core-loop-build/1`, build sequence/commit matching `builds.installed`,
+the four voice/policy/skills/world SHA-256 values, and capability `core-loop-r0-r/1`.
+Mixed integration/installed/candidate identities are refused. Every block and
+receipt must retain the same attestation and manifest hash.
+
+The installed proof stream is checked in block order: `before_transition`,
+`before_playback`, optional `before_diagnostics` when diagnostics are present,
+then `after_block`. It begins with observed state `initial`, follows R0/R
+alternation, and ends with exactly one `after_restore` marked
+`initial_installed_configuration_and_world_state`. Both `measurement_failure`
+and `restoration_failure` must explicitly be null. Missing proof, a refused
+receipt or failed cleanup excludes the whole session. A restore-only success
+cannot override a cleanup failure.
+
+Checks require the updater lock, stable boot/controller/show hashes, installed
+hashes for all five processes including lamp-name, valid process identity and
+start time, expected arm flags, and matching `core-loop-show/1` observations
+from the pinned show script (`c62258cd…`). Each observation checks its own
+process/show binding; the producer does not prove PID continuity across playback.
+The first and last receipts must agree on the initial flags and world active
+state; restored processes may have new PIDs/start times. Raw unit configuration,
+owned drop-ins, resolved-path hashes and final lock release are verified by the
+producer but not exported as independent receipts: the importer relies on the
+producer's verified status and explicit successful cleanup for those facts.
+This is a consistency check of saved evidence, not a cryptographic attestation.
+
+Installed cohort identity also retains the name-model hash, preserved
+`LAMP_ENDPOINT_CALLED_QUESTION` setting, and controller/show hashes so different
+settings do not silently pool. Only a closed `build_mode` label reaches the
+browser alongside the cohort hash; process details and configuration stay out
+of served data. Older scoreboard files without this label remain integration
+cohorts.
 
 Select a lamp/build cohort, then a night or all nights. The combined view pools
 counts and timing samples, never averages nightly quantiles or mixes lamps/builds.
@@ -124,3 +163,12 @@ consumed block fields are preserved; unused aggregates are omitted. The fixture
 is marked synthetic/not-field-evidence and the live importer rejects it. Tests
 cover successful two-pair restoration, failed/missing restoration, absent/partial
 R0 clock evidence, and unapplied zero-sample reviews through the actual page code.
+
+`fixtures/core-loop-installed-synthetic.json` preserves the consumed block fields
+and complete receipt stream from Tests' installed-mode real-method fixture at
+#9199 comment 7318933329 (source SHA-256
+`3574569b790442e6eb54a3f2581dc12b12882bf7add8b310ee46834f2e917284`).
+Fake processes, binaries and measurements produced four blocks/two pairs;
+this is not a run. Tests cover attestation, ordered evidence, process/show
+agreement, initial-state restoration, cleanup failure, optional diagnostics,
+cohort separation, both page labels, and refusal of its native synthetic marker.

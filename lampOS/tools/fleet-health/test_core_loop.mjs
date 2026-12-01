@@ -12,6 +12,7 @@ const sha = s=>createHash('sha256').update(s).digest('hex');
 const clone = x=>JSON.parse(JSON.stringify(x));
 // Real producer methods with device/subprocess I/O mocked by Tests. Never field evidence.
 const producerFixture=JSON.parse(await readFile(new URL('./fixtures/core-loop-producer-synthetic.json',import.meta.url),'utf8'));
+const installedFixture=JSON.parse(await readFile(new URL('./fixtures/core-loop-installed-synthetic.json',import.meta.url),'utf8'));
 const builds = {installed:{sequence:17097,commit:'a'.repeat(40)},integration:{commit:'b'.repeat(40),base:{sequence:17097}}};
 function report() {
   const blocks=['baseline','new'].map((arm,block)=>({pair:0,block,arm,builds,
@@ -151,7 +152,7 @@ test('headline updates remain local and quick over 100 nights',()=>{
 });
 test('local page has navigation, explicit boundaries and no inline executable content',async()=>{
   const html=await readFile(new URL('./core-loop.html',import.meta.url),'utf8');
-  assert.match(html,/same instrumented integration build/);assert.match(html,/id="night"/);
+  assert.match(html,/attested installed releases stay separate/);assert.match(html,/id="night"/);
   assert.match(html,/scope="col"/);assert.ok(!/<script(?![^>]*src=)/.test(html));
   assert.match(await readFile(new URL('./index.html',import.meta.url),'utf8'),/href="core-loop.html"/);
 });
@@ -166,7 +167,7 @@ test('actual page renders rows, changes nights, rejects invalid loads and ignore
     replaceChildren(...children){this._text='';this.children=children;if(this.tag==='select')this.value=children[0]?.value||'';}
     addEventListener(type,fn){this.listeners[type]=fn;}
   }
-  const ids=['notice','cohort','night','reload','period','coverage','warnings','rows','sources','updated'];
+  const ids=['notice','cohort','night','reload','period','coverage','warnings','rows','sources','updated','build-description'];
   const nodes=Object.fromEntries(ids.map(id=>[id,new Element(['night','cohort'].includes(id)?'select':'div')]));
   nodes.night.value='all';
   const requests=[];
@@ -180,6 +181,7 @@ test('actual page renders rows, changes nights, rejects invalid loads and ignore
   const refresh=nodes.reload.listeners.click();
   requests[1]({ok:true,json:async()=>data});await refresh;
   assert.match(nodes.coverage.textContent,/2 pairs so far/);assert.match(nodes.rows.textContent,/not yet sure/);
+  assert.match(nodes['build-description'].textContent,/integration build, not installed stable/);
   assert.match(nodes.warnings.textContent,/regressed/);
   requests[0]({ok:false,status:404});await flush();
   assert.match(nodes.notice.textContent,/saved interleave reports/);
@@ -197,6 +199,11 @@ test('actual page renders rows, changes nights, rejects invalid loads and ignore
   for(const row of nodes.rows.children) assert.equal(row.children[3].children[0].textContent,'not yet sure');
   assert.match(nodes.rows.textContent,/Recorded review \(not applied\)/);
   assert.match(nodes.rows.textContent,/Supported measurement unavailable/);
+  const loadInstalled=nodes.reload.listeners.click();
+  requests[4]({ok:true,json:async()=>({...data,reports:[normalized(installedFixture)]})});await loadInstalled;
+  assert.match(nodes.coverage.textContent,/2 pairs so far/);
+  assert.match(nodes['build-description'].textContent,/attested installed release, with R0\/R test settings/);
+  assert.match(nodes.cohort.textContent,/installed release/);
   console.log(`Actual page startup, data load and selection in DOM double: ${(performance.now()-start).toFixed(1)} ms; no browser paint`);
 });
 
@@ -263,4 +270,164 @@ test('producer-derived synthetic fixture cannot enter the live importer',async()
   await writeFile(file,JSON.stringify({version:'core-loop-scoreboard-input/1',reports:[{
     file:'report.json',sha256:sha(bytes),night:'2026-12-01',lamp:'lamp-dbda'}]}));
   await assert.rejects(importManifest(file),/Synthetic examples/);
+});
+
+test('installed producer preserves two verified pairs and separate build provenance',()=>{
+  const n=normalized(installedFixture), summary=summarize([n]);
+  assert.equal(n.build_mode,'installed');assert.equal(summary.pairs,2);assert.equal(summary.excluded,0);
+  validateScoreboard({version:'core-loop-scoreboard/1',imported_at:'2026-12-02T00:00:00Z',reports:[n],reviews:[]});
+  const integration=normalized(producerFixture);
+  assert.equal(integration.build_mode,'integration');assert.notEqual(integration.cohort,n.cohort);
+  assert.throws(()=>summarize([integration,n]),/one lamp and build cohort/);
+  const legacy={...integration};delete legacy.build_mode;
+  validateScoreboard({version:'core-loop-scoreboard/1',imported_at:'2026-12-02T00:00:00Z',reports:[legacy],reviews:[]});
+  for(const metric of Object.values(summary.metrics)) assert.equal(metric.verdict,'not yet sure');
+  const projected=JSON.stringify(n);
+  for(const privateField of ['running','starttime','flags','/opt/lampOS','installed_pair','boot_sha256'])
+    assert.ok(!projected.includes(privateField),'raw proof must not enter served data: '+privateField);
+});
+
+test('installed schema refuses missing attestation, mixed modes and changed block identity',()=>{
+  const controls=[
+    r=>delete r.blocks[0].builds.installed_pair.capability,
+    r=>r.blocks[0].builds.installed_pair.capability='unreviewed',
+    r=>r.blocks[0].builds.installed_pair.schema='installed-core-loop-build/2',
+    r=>r.blocks[0].builds.installed_pair.build.sequence=0,
+    r=>r.blocks[0].builds.installed_pair.build.commit='bad',
+    r=>r.blocks[0].builds.installed_pair.sha256['lamp-voice']='bad',
+    r=>delete r.blocks[0].builds.installed_pair.sha256['lamp-world'],
+    r=>r.blocks[0].builds.installed_pair.sha256.extra='a'.repeat(64),
+    r=>r.blocks[0].builds.integration=clone(builds.integration),
+    r=>r.blocks[0].builds.candidate={},
+    r=>r.blocks[0].builds.installed.sequence++,
+    r=>r.blocks[1].manifest_sha256='f'.repeat(64),
+  ];
+  for(const mutate of controls) {const r=clone(installedFixture);mutate(r);assert.throws(()=>normalized(r));}
+});
+
+test('installed proof failures exclude every pair instead of relaxing the guard',()=>{
+  const controls={
+    missing_initial:r=>r.build_checks.shift(),
+    missing_before:r=>r.build_checks.splice(1,1),
+    missing_after:r=>r.build_checks.splice(2,1),
+    reordered:r=>r.build_checks.reverse(),
+    duplicate:r=>r.build_checks.splice(2,0,clone(r.build_checks[1])),
+    missing_restore:r=>r.build_checks.pop(),
+    extra_after_restore:r=>r.build_checks.push(clone(r.build_checks[0])),
+    odd_complete_plan:r=>{r.blocks.pop();r.build_checks.splice(9,3);},
+    refused:r=>r.build_checks[1].status='refused',
+    missing_manifest:r=>delete r.build_checks[1].manifest_sha256,
+    changed_manifest:r=>r.build_checks[1].manifest_sha256='f'.repeat(64),
+    missing_attestation:r=>delete r.build_checks[1].installed_pair,
+    changed_attestation:r=>r.build_checks[1].installed_pair.sha256['lamp-policy']='f'.repeat(64),
+    mixed_receipt:r=>r.build_checks[1].integration={},
+    wrong_arm:r=>r.build_checks[1].arm='new',
+    wrong_observed:r=>r.build_checks[1].observed_arm='R',
+    missing_lock:r=>delete r.build_checks[1].updater_lock,
+    released_lock:r=>r.build_checks.at(-1).updater_lock=false,
+    missing_boot:r=>delete r.build_checks[0].boot_sha256,
+    changed_boot:r=>r.build_checks[2].boot_sha256='f'.repeat(64),
+    missing_controller:r=>delete r.build_checks[1].controller_sha256,
+    changed_controller:r=>r.build_checks[2].controller_sha256='f'.repeat(64),
+    missing_disk:r=>delete r.build_checks[1].installed_sha256['lamp-policy'],
+    changed_disk:r=>r.build_checks[1].installed_sha256['lamp-policy']='f'.repeat(64),
+    changed_name:r=>r.build_checks[1].installed_sha256['lamp-name']='f'.repeat(64),
+    missing_process:r=>delete r.build_checks[1].running['lamp-skills'],
+    inactive_voice:r=>r.build_checks[1].running['lamp-voice'].active=false,
+    wrong_source:r=>r.build_checks[1].running['lamp-voice'].source='integration',
+    wrong_pid:r=>r.build_checks[1].running['lamp-voice'].pid=0,
+    no_start:r=>delete r.build_checks[1].running['lamp-voice'].starttime,
+    malformed_start:r=>r.build_checks[2].running['lamp-voice'].starttime=-1,
+    gate_conflict:r=>r.build_checks[1].running['lamp-voice'].gate_by_rule=true,
+    missing_endpoint:r=>delete r.build_checks[1].running['lamp-voice'].flags.LAMP_ENDPOINT_CALLED_QUESTION,
+    changed_endpoint:r=>r.build_checks[1].running['lamp-voice'].flags.LAMP_ENDPOINT_CALLED_QUESTION='off',
+    wrong_policy:r=>r.build_checks[1].running['lamp-voice'].flags.LAMP_VOICE_ASK_POLICY='on',
+    wrong_skills:r=>r.build_checks[4].running['lamp-skills'].flags.LAMP_SKILLS_ASK='skip',
+    wrong_world:r=>r.build_checks[4].running['lamp-world'].active=false,
+    no_show:r=>delete r.build_checks[1].arm_verification.show,
+    no_show_hash:r=>delete r.build_checks[1].arm_verification.show_script_sha256,
+    wrong_show_hash:r=>r.build_checks[1].arm_verification.show_script_sha256='f'.repeat(64),
+    unrecognized_show_producer:r=>{for(const c of r.build_checks)c.arm_verification.show_script_sha256='f'.repeat(64);},
+    wrong_show_count:r=>r.build_checks[1].arm_verification.show.switch_count=10,
+    wrong_show_pid:r=>r.build_checks[1].arm_verification.show.units['lamp-voice'].pid++,
+    wrong_show_path:r=>r.build_checks[1].arm_verification.show.units['lamp-voice'].path='/tmp/lamp-voice',
+    wrong_show_flag:r=>r.build_checks[1].arm_verification.show.units['lamp-voice'].switches.LAMP_SIMPLE_CALL='off',
+    unproved_block:r=>delete r.blocks[0].arm_verification.show,
+    wrong_restore_marker:r=>r.build_checks.at(-1).restoration='installed_product',
+    changed_restore_flags:r=>r.build_checks.at(-1).running['lamp-voice'].flags.LAMP_SIMPLE_CALL='on',
+    missing_measurement_status:r=>delete r.measurement_failure,
+    measurement_failed:r=>r.measurement_failure='block_failed',
+    missing_cleanup_status:r=>delete r.restoration_failure,
+    cleanup_failed:r=>r.restoration_failure='installed_loop_controller_cleanup_unverified',
+    incomplete:r=>r.status='in_progress',
+  };
+  for(const [label,mutate] of Object.entries(controls)) {
+    const r=clone(installedFixture);mutate(r);const s=summarize([normalized(r)]);
+    assert.equal(s.pairs,0,label);assert.equal(s.excluded,2,label);
+  }
+  console.log(`Installed proof refusal controls: ${Object.keys(controls).length}`);
+});
+
+test('installed diagnostics receipts are required in order when diagnostics are present',()=>{
+  const raw=clone(installedFixture), checks=[];
+  for(const b of raw.blocks) {
+    b.diagnostics={};
+    const start=b.block*3;
+    checks.push(...raw.build_checks.slice(start,start+2),{...clone(raw.build_checks[start+1]),phase:'before_diagnostics'},raw.build_checks[start+2]);
+  }
+  raw.build_checks=[...checks,raw.build_checks.at(-1)];
+  assert.equal(summarize([normalized(raw)]).pairs,2);
+  raw.build_checks.splice(2,1);assert.equal(summarize([normalized(raw)]).pairs,0);
+});
+
+test('installed cohorts preserve endpoint and name-model differences',()=>{
+  const base=normalized(installedFixture);
+  for(const kind of ['endpoint','name']) {
+    const r=clone(installedFixture);
+    for(const c of r.build_checks) {
+      if(kind==='endpoint') c.running['lamp-voice'].flags.LAMP_ENDPOINT_CALLED_QUESTION='off';
+      else {c.installed_sha256['lamp-name']='f'.repeat(64);c.running['lamp-name'].sha256='f'.repeat(64);}
+    }
+    const changed=normalized(r);assert.equal(summarize([changed]).pairs,2);
+    assert.notEqual(base.cohort,changed.cohort);
+    assert.throws(()=>summarize([base,changed]),/one lamp and build cohort/);
+  }
+});
+
+test('installed synthetic producer marker alone is refused by the live importer',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'scoreboard-installed-synthetic-'));
+  const raw=clone(installedFixture);delete raw.synthetic;delete raw.not_field_evidence;
+  const file=join(dir,'manifest.json');
+  for(const marker of [true,false,'false',null]) {
+    raw.synthetic_fixture=marker;const bytes=JSON.stringify(raw);
+    await writeFile(join(dir,'report.json'),bytes);
+    await writeFile(file,JSON.stringify({version:'core-loop-scoreboard-input/1',reports:[{
+      file:'report.json',sha256:sha(bytes),night:'2026-12-02',lamp:'lamp-dbda'}]}));
+    await assert.rejects(importManifest(file),/Synthetic examples/);
+  }
+});
+
+test('installed restoration preserves an initially active world and allows evidenced process restarts',()=>{
+  const raw=clone(installedFixture);
+  for(const c of [raw.build_checks[0],raw.build_checks.at(-1)]) {
+    c.running['lamp-world']=clone(raw.build_checks[4].running['lamp-world']);
+    c.arm_verification.show.units['lamp-world']=clone(raw.build_checks[4].arm_verification.show.units['lamp-world']);
+  }
+  assert.equal(summarize([normalized(raw)]).pairs,2);
+  // A process may restart between observations; its own show must match.
+  raw.build_checks[2].running['lamp-voice'].pid=900;
+  raw.build_checks[2].running['lamp-voice'].starttime=90000;
+  raw.build_checks[2].arm_verification.show.units['lamp-voice'].pid=900;
+  assert.equal(summarize([normalized(raw)]).pairs,2);
+  raw.build_checks.at(-1).running['lamp-world']=clone(installedFixture.build_checks.at(-1).running['lamp-world']);
+  raw.build_checks.at(-1).arm_verification.show.units['lamp-world']=clone(installedFixture.build_checks.at(-1).arm_verification.show.units['lamp-world']);
+  assert.equal(summarize([normalized(raw)]).pairs,0);
+});
+
+test('installed receipt validation keeps the local 100-report computation budget',()=>{
+  const start=performance.now();
+  for(let i=0;i<100;i++) assert.equal(normalized(installedFixture).pairs.length,2);
+  const elapsed=performance.now()-start;
+  console.log(`100 installed report validations: ${elapsed.toFixed(1)} ms; no browser paint`);
+  assert.ok(elapsed<2000);
 });

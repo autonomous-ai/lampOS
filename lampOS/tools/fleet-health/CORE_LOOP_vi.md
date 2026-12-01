@@ -1,8 +1,11 @@
 # Bảng A/B vòng lặp lõi
 
-Mở `core-loop.html` từ scorecard. R0 là bản tích hợp có đo đạc với vòng lặp tắt,
-**không phải stable đang cài**. R dùng cùng manifest, bật vòng lặp. Không kết nối
-đèn, gọi mô hình hay thu thập qua mạng. [English](CORE_LOOP.md).
+Mở `core-loop.html` từ scorecard. R0 tắt vòng lặp, R bật vòng lặp; hai nhánh dùng
+cùng build đã xác minh. Nhóm integration dùng bản tích hợp có đo đạc,
+**không phải stable đang cài**. Nhóm installed dùng release đã cài có chứng nhận
+khả năng R0/R và cấu hình thử nghiệm, không phải cấu hình xuất xưởng nguyên trạng.
+Bộ chọn và phần mô tả phân biệt hai chế độ; không gộp chúng. Không kết nối đèn,
+gọi mô hình hay thu thập qua mạng. [English](CORE_LOOP.md).
 
 ## Nhập báo cáo cục bộ
 
@@ -40,7 +43,9 @@ Không phục vụ báo cáo gốc qua web. Công cụ chỉ chuyển số đế
 khóa cảnh/lần thử tổng hợp, hash, trạng thái đóng, ngày và bí danh đèn. Loại nội
 dung, tên, ID yêu cầu/boot của thiết bị, dấu giọng và bản ghi. Kiểm tra hash;
 hash trùng chỉ tính một lần, metadata mâu thuẫn hoặc nội dung trùng được định
-dạng lại bị từ chối. Đầu vào synthetic/not-field-evidence bị từ chối. Không đưa
+dạng lại bị từ chối. Đầu vào có dấu `synthetic`, `not_field_evidence` hoặc
+`synthetic_fixture` của producer installed bị từ chối khi trường tồn tại, kể cả
+giá trị false hoặc null. Không đưa
 số đo mẫu vào thư mục dữ liệu.
 
 ## Hợp đồng đo
@@ -66,11 +71,43 @@ tổng và đếm riêng. SHA-256 nguồn và trạng thái vẫn hiển thị. 
 cặp + cảnh/chỉ số/role/chỉ số lượt/lần thử, không theo ID đèn. Lần thiếu, không
 tin cậy và lỗi toàn vẹn vẫn là chưa rõ.
 
-Bắt buộc có bằng chứng khôi phục sản phẩm đã cài ở cuối phiên, kiểm tra riêng
+Với báo cáo integration, bắt buộc có bằng chứng khôi phục sản phẩm đã cài ở cuối phiên, kiểm tra riêng
 với bằng chứng các nhánh tích hợp. Schema khôi phục không có hash manifest:
 kiểm tra phase/arm, dấu khôi phục, định danh build khớp, hash staged và bằng chứng
 binary đang chạy từ bản đã cài. Thiếu hoặc bị từ chối khôi phục sẽ loại phiên;
 không bỏ bằng chứng để làm phiên đạt.
+
+Báo cáo installed R0/R dùng `builds.installed_pair`: đúng schema
+`installed-core-loop-build/1`, sequence/commit khớp `builds.installed`, bốn
+SHA-256 voice/policy/skills/world và capability `core-loop-r0-r/1`.
+Từ chối định danh trộn integration/installed/candidate. Mọi khối và bằng chứng
+phải giữ nguyên chứng nhận và hash manifest.
+
+Kiểm tra bằng chứng installed theo thứ tự khối: `before_transition`,
+`before_playback`, `before_diagnostics` nếu khối có diagnostics, rồi
+`after_block`. Bắt đầu với trạng thái quan sát `initial`, luân phiên R0/R,
+kết thúc bằng đúng một `after_restore` có dấu
+`initial_installed_configuration_and_world_state`. `measurement_failure` và
+`restoration_failure` đều phải có giá trị null rõ ràng. Thiếu bằng chứng, bị từ
+chối hoặc lỗi dọn dẹp sẽ loại toàn phiên.
+Khôi phục thành công riêng lẻ không ghi đè được lỗi dọn dẹp.
+
+Yêu cầu khóa updater, hash boot/controller/show ổn định, hash đã cài của cả năm
+tiến trình gồm lamp-name, định danh và thời điểm bắt đầu hợp lệ, cờ đúng nhánh,
+và quan sát `core-loop-show/1` khớp từ script show đã ghim (`c62258cd…`). Mỗi quan
+sát kiểm tra tiến trình/show của chính nó; producer không chứng minh PID liên
+tục suốt khối phát. Bằng chứng đầu/cuối phải khớp cờ ban đầu và
+trạng thái active của world; tiến trình khôi phục được phép đổi PID/start time.
+Producer xác minh cấu hình unit gốc, drop-in sở hữu, hash đường dẫn đã phân giải
+và việc nhả khóa cuối, nhưng không xuất bằng chứng độc lập cho các phần đó:
+importer dựa vào trạng thái verified và dọn dẹp thành công rõ ràng của producer.
+Đây là kiểm tra tính nhất quán bằng chứng đã lưu, không phải chứng nhận mật mã.
+
+Định danh nhóm installed còn giữ hash mô hình tên, cờ được bảo toàn
+`LAMP_ENDPOINT_CALLED_QUESTION`, hash controller/show để không gộp các cấu hình
+khác nhau. Chỉ nhãn `build_mode` thuộc tập giá trị đóng và hash nhóm được đưa ra
+trình duyệt; chi tiết tiến trình/cấu hình không vào dữ liệu phục vụ. File
+scoreboard cũ thiếu nhãn này vẫn được xem là nhóm integration.
 
 Chọn đèn/bộ build rồi chọn một đêm hoặc mọi đêm. Tổng gộp số đếm và mẫu thời gian,
 không lấy trung bình phân vị từng đêm hay trộn đèn/build. Phân vị nội suy tuyến
@@ -120,3 +157,12 @@ Giữ nguyên build checks và trường khối được đọc, bỏ tổng h�
 Fixture đánh dấu synthetic/not-field-evidence và bị công cụ nhập thật từ chối.
 Test bao phủ khôi phục hai cặp thành công, thiếu/lỗi khôi phục, thiếu một phần
 hoặc toàn bộ đồng hồ R0, và kết luận không áp dụng khi không có mẫu qua mã trang.
+
+`fixtures/core-loop-installed-synthetic.json` giữ các trường khối được đọc và
+toàn bộ chuỗi bằng chứng từ fixture chạy phương thức thật của Tests cho chế độ
+installed, #9199 bình luận 7318933329; SHA-256 nguồn:
+`3574569b790442e6eb54a3f2581dc12b12882bf7add8b310ee46834f2e917284`.
+Tiến trình, binary và số đo đều giả, tạo bốn khối/hai cặp; đây không phải lần
+chạy đèn. Test bao phủ chứng nhận, thứ tự bằng chứng, tiến trình/show khớp,
+khôi phục trạng thái ban đầu, lỗi dọn dẹp, diagnostics tùy chọn, tách nhóm, nhãn
+trang của cả hai chế độ và từ chối dấu synthetic gốc của producer.

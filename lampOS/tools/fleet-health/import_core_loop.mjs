@@ -25,7 +25,8 @@ export async function importManifest(manifestPath) {
       continue;
     }
     const raw = JSON.parse(bytes);
-    if (raw.synthetic || raw.not_field_evidence) throw Error('Synthetic examples are not field evidence');
+    if (['synthetic','not_field_evidence','synthetic_fixture'].some(k=>Object.hasOwn(raw,k)))
+      throw Error('Synthetic examples are not field evidence');
     const canonical = digest(stableStringify(raw));
     if (contents.has(canonical)) throw Error('Duplicate report content under different file hashes');
     contents.add(canonical);

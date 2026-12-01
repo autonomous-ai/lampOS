@@ -26,6 +26,11 @@ function selectedReports() {
 }
 function render() {
   const reports=selectedReports(), summary=summarize(reports,data.reviews);
+  $('build-description').textContent=!reports.length ?
+    'Select a build cohort. Both arms use the same verified build; integration builds and attested installed releases stay separate.' :
+    reports[0].build_mode === 'installed' ?
+      'Both arms use the same attested installed release, with R0/R test settings. Only pairs with verified restoration of the initial installed configuration are counted.' :
+      'Both arms use the same instrumented integration build, not installed stable. Only pairs with verified restoration of the installed product are counted.';
   $('period').textContent=$('night').value === 'all' ? 'All nights together' : $('night').value;
   $('coverage').textContent=`${summary.pairs} pairs so far · ${summary.reports} reports · ${summary.excluded} unmatched or unverified pairs excluded`;
   if (summary.incomplete) $('coverage').textContent+=` · ${summary.incomplete} incomplete sessions`;
@@ -69,7 +74,11 @@ async function load() {
     if (token!==generation) return;
     const previous=$('cohort').value;data=next;
     const groups=[...new Set(data.reports.map(r=>r.lamp+'/'+r.cohort))];
-    $('cohort').replaceChildren(...groups.map(key=>{const o=text('option',key.split('/')[0]+' · builds '+key.split('/')[1].slice(0,12));o.value=key;return o;}));
+    $('cohort').replaceChildren(...groups.map(key=>{
+      const report=data.reports.find(r=>r.lamp+'/'+r.cohort===key);
+      const label=report.build_mode === 'installed' ? 'installed release' : 'integration build';
+      const o=text('option',key.split('/')[0]+' · '+label+' '+key.split('/')[1].slice(0,12));o.value=key;return o;
+    }));
     if (groups.includes(previous)) $('cohort').value=previous;
     $('notice').textContent=groups.length ? 'Counts and times from saved interleave reports. No lamp connection.' : 'No reports imported yet.';
     $('updated').textContent='Imported '+data.imported_at+' · local files only';nights();

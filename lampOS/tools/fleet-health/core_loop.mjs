@@ -1,4 +1,5 @@
 // Pure, local report adapter. Never copy transcript, identity or device fields.
+import {installedIdentity,installedReceiptsValid} from './core_loop_installed.mjs';
 export const measures = [
   ['calls', 'Calls answered', 'More is better · scene A'],
   ['questions', 'Questions answered', 'More is better · B questions, C follow-ups and E'],
@@ -69,7 +70,9 @@ function timings(block, arm) {
 function identity(block) {
   const builds = block.builds;
   // A voice-only candidate is not a core-loop comparison.
-  if (!builds?.installed || !builds.integration || builds.candidate) throw Error('Not a core-loop report');
+  if (!builds?.installed || builds.candidate ||
+      (Object.hasOwn(builds,'installed_pair') ? !installedIdentity(builds) : !builds.integration))
+    throw Error('Not a core-loop report');
   // Caller hashes this object; it never reaches the browser as source text.
   return {builds,manifest_sha256:block.manifest_sha256};
 }
@@ -103,8 +106,10 @@ export function normalizeReport(report, meta, identityHash) {
   const pairs = []; let excluded = 0;
   const manifests = new Set(report.blocks.map(b=>b.manifest_sha256));
   const checks = report.build_checks || [];
+  const installedMode=Object.hasOwn(report.blocks[0]?.builds || {},'installed_pair');
   const restores=checks.filter(c=>c.phase==='after_restore');
-  const receiptsValid = manifests.size === 1 && [...manifests].every(hash) && checks.length > 0 &&
+  const receiptsValid = installedMode ? installedReceiptsValid(report) :
+    manifests.size === 1 && [...manifests].every(hash) && checks.length > 0 &&
     restores.length===1 && checks.at(-1)===restores[0] && restoredInstalledProduct(restores[0]) &&
     checks.every(c=>c.status==='verified' &&
       (c.phase==='after_restore' ? (c.manifest_sha256===undefined || c.manifest_sha256===[...manifests][0]) :
@@ -136,6 +141,7 @@ export function normalizeReport(report, meta, identityHash) {
   }
   const regressions = report.architecture?.observed_quality_regressions || [];
   return {sha256:meta.sha256, night:meta.night, lamp:meta.lamp, cohort:identityHash,
+    build_mode:installedMode ? 'installed' : 'integration',
     capture_gaps:report.blocks.filter(b=>b.evaluation?.measurement_complete!==true || b.evaluation?.journal_capture_complete!==true).length,
     regressions:regressions.filter(r=>/^[ABCE]_(right|wrong|missed)_regressed$/.test(r)),
     status:report.status, pairs, excluded};
@@ -143,6 +149,16 @@ export function normalizeReport(report, meta, identityHash) {
 export function reportIdentity(report) {
   const identities = report.blocks.map(identity).map(stableStringify);
   if (new Set(identities).size !== 1) throw Error('Build identity changed within report');
+  if (Object.hasOwn(report.blocks[0].builds,'installed_pair')) {
+    // The producer preserves this endpoint flag and the initial name binary
+    // across both arms; different values must not pool as the same experiment.
+    const initial=report.build_checks?.[0];
+    return stableStringify({builds:identities[0],
+      name_sha256:initial?.installed_sha256?.['lamp-name'] ?? null,
+      endpoint:initial?.running?.['lamp-voice']?.flags?.LAMP_ENDPOINT_CALLED_QUESTION ?? null,
+      controller_sha256:initial?.controller_sha256 ?? null,
+      show_sha256:initial?.arm_verification?.show_script_sha256 ?? null});
+  }
   return identities[0];
 }
 export function stableStringify(value) {
@@ -167,7 +183,8 @@ export function normalizeReviews(reviews = []) {
 export function summarize(reports, reviews = []) {
   const unique = new Map(reports.map(r=>[r.sha256,r]));
   const selected = [...unique.values()];
-  if (new Set(selected.map(r=>r.lamp+'/'+r.cohort)).size > 1) throw Error('Select one lamp and build cohort');
+  if (new Set(selected.map(r=>r.lamp+'/'+r.cohort+'/'+(r.build_mode || 'integration'))).size > 1)
+    throw Error('Select one lamp and build cohort');
   const pairs = selected.flatMap(r=>r.pairs), keys = [...unique.keys()].sort();
   const matchingReviews = reviews.filter(r=>JSON.stringify(r.reports)===JSON.stringify(keys));
   const metrics = {};
@@ -232,6 +249,7 @@ export function validateScoreboard(data) {
   for (const r of data.reports) {
     if (!hash(r.sha256) || seen.has(r.sha256) || !hash(r.cohort) || !/^lamp-[a-z0-9-]{1,40}$/.test(r.lamp) ||
         !/^\d{4}-\d{2}-\d{2}$/.test(r.night) || !['complete','failed','in_progress'].includes(r.status) ||
+        (r.build_mode !== undefined && !['installed','integration'].includes(r.build_mode)) ||
         !count(r.excluded) || !count(r.capture_gaps) || !Array.isArray(r.pairs) ||
         !Array.isArray(r.regressions) || !r.regressions.every(s=>/^[ABCE]_(right|wrong|missed)_regressed$/.test(s)))
       throw Error('Invalid scoreboard report');
