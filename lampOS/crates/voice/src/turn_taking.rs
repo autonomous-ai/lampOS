@@ -216,6 +216,28 @@ pub fn cut_in_stale_onset() -> bool {
         == Some("on")
 }
 
+/// The voice's environment switch for a run heard over the reply to duck it
+/// for this many milliseconds before it yields ([`PlaybackMask::cut_in_duck`],
+/// #9247): a whole number from [`DUCK_MS_LEAST`] to [`DUCK_MS_MOST`]; off
+/// unless set, and off for any other value.
+pub const CUT_IN_DUCK_MS_ENVIRONMENT: &str = "LAMP_CUT_IN_DUCK_MS";
+/// The shortest duck [`CUT_IN_DUCK_MS_ENVIRONMENT`] takes.
+pub const DUCK_MS_LEAST: u16 = 50;
+/// The longest: past a second a real cut-in waits too long.
+pub const DUCK_MS_MOST: u16 = 1_000;
+
+/// The duck's milliseconds from the voice's environment, when
+/// [`CUT_IN_DUCK_MS_ENVIRONMENT`] is a whole number in range.
+pub fn cut_in_duck_ms() -> Option<u16> {
+    duck_ms(std::env::var(CUT_IN_DUCK_MS_ENVIRONMENT).ok().as_deref())
+}
+
+fn duck_ms(value: Option<&str>) -> Option<u16> {
+    value
+        .and_then(|value| value.parse::<u16>().ok())
+        .filter(|ms| (DUCK_MS_LEAST..=DUCK_MS_MOST).contains(ms))
+}
+
 /// The voice's environment switch, with `on`, for a yield to commit a
 /// cut-in only when it is spoken to the lamp: its name heard over the
 /// reply, a stop word, or talk near the level of the person being answered
@@ -632,6 +654,17 @@ impl PlaybackMask {
     pub fn cut_in_near_asker(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.near_asker = true;
+        }
+    }
+    /// `LAMP_CUT_IN_DUCK_MS` (#9247): a run heard over the reply ducks it,
+    /// with the onset fade (on with it), for `ms` before it yields; a voice
+    /// gone within them leaves the reply playing, lowered for a moment, not
+    /// paused. Only with ears.
+    pub fn cut_in_duck(&mut self, ms: u16) {
+        if let Some(duplex) = self.duplex.as_mut() {
+            let blocks = (ms / 10).min(u16::from(u8::MAX));
+            duplex.interruption.duck_before_yield(blocks as u8);
+            self.onset_fade.get_or_insert(1.0);
         }
     }
     /// `LAMP_CUT_IN_ADDRESSED=on` (#9247): talk in the clear in a yield
@@ -2712,6 +2745,25 @@ mod tests {
             cut_in(false, Some(-12.0), Some(true)),
             [Step::Yield, Step::Commit]
         );
+    }
+
+    /// #9247 (`LAMP_CUT_IN_DUCK_MS`): a whole number of ms in range, or off.
+    #[test]
+    fn the_duck_switch_takes_a_whole_number_of_milliseconds_in_range() {
+        assert_eq!(duck_ms(Some("300")), Some(300));
+        assert_eq!(duck_ms(Some("50")), Some(50));
+        assert_eq!(duck_ms(Some("1000")), Some(1000));
+        for off in [
+            None,
+            Some(""),
+            Some("on"),
+            Some("49"),
+            Some("1001"),
+            Some("-300"),
+            Some("3e2"),
+        ] {
+            assert_eq!(duck_ms(off), None, "{off:?}");
+        }
     }
 
     /// #9247: the name heard over one yield does not carry to the next.

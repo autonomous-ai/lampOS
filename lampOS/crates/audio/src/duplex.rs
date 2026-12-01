@@ -328,6 +328,8 @@ pub struct Interruption {
     commits_late: bool,
     /// `LAMP_CUT_IN_STALE_ONSET=on`: see [`Self::count_unknown_onsets`].
     unknown_onsets: bool,
+    /// `LAMP_CUT_IN_DUCK_MS`: see [`Self::duck_before_yield`].
+    duck_blocks: u8,
     /// Blocks since the lamp's sound last fell still ([`Heard::Still`])
     /// while it had something to yield: a pause in the reply.
     since_still: u16,
@@ -406,6 +408,7 @@ impl Interruption {
             over_bed: false,
             commits_late: false,
             unknown_onsets: false,
+            duck_blocks: 0,
             since_still: u16::MAX,
             over_window: [0; 3],
             over_at: 0,
@@ -455,6 +458,16 @@ impl Interruption {
     /// "Wait, hold on." that followed was never yielded to.
     pub fn count_unknown_onsets(&mut self) {
         self.unknown_onsets = true;
+    }
+
+    /// `LAMP_CUT_IN_DUCK_MS` (#9247): a run heard over the lamp yields only
+    /// once it has gone on `blocks` more than [`Self::onset_needed`]. Until
+    /// then the reply plays on, lowered by the onset fade, so a short voice
+    /// over it is a dip, not a pause; a voice still over it after them
+    /// yields as before. A forced yield (a stop word, the lamp's name with
+    /// `LAMP_CUT_IN_ADDRESSED`) does not wait.
+    pub fn duck_before_yield(&mut self, blocks: u8) {
+        self.duck_blocks = blocks;
     }
 
     /// The yield in force, or the last one, was made late in a person's
@@ -673,7 +686,7 @@ impl Interruption {
                     *over = 0;
                     *seen = 0;
                 }
-                if *over < needed && !forced {
+                if *over < needed.saturating_add(self.duck_blocks) && !forced {
                     return Step::Carry;
                 }
                 self.state = State::Yielded {
@@ -1097,6 +1110,46 @@ mod tests {
         assert_eq!(steps, [(39 + ONSET, Step::Yield), (84, Step::Commit)]);
         assert!(!interruption.yielded());
         assert_eq!(interruption.counts(), (1, 1, 0));
+    }
+
+    /// #9247 (`LAMP_CUT_IN_DUCK_MS`): with a 300 ms duck, a voice over the
+    /// lamp for 200 ms makes no yield (the reply only ducks), one that goes
+    /// on yields 30 blocks later than without it, and a forced yield (a stop
+    /// word) does not wait for the duck.
+    #[test]
+    fn a_duck_lets_a_short_voice_pass_and_yields_to_a_long_one_later() {
+        let ducked = || {
+            let mut interruption = Interruption::new(Confirmation::EVALUATED);
+            interruption.duck_before_yield(30);
+            interruption
+        };
+        // 200 ms over the lamp, then its own voice again: no yield at all.
+        let mut short = ducked();
+        assert_eq!(
+            run(
+                &mut short,
+                &[(Heard::Own, 200), (Heard::Over, 20), (Heard::Own, 40)]
+            ),
+            []
+        );
+        assert_eq!(short.counts(), (0, 0, 0));
+        // Without the duck the same 200 ms yields at its seventh block.
+        let mut plain = Interruption::new(Confirmation::EVALUATED);
+        assert_eq!(
+            run(&mut plain, &[(Heard::Own, 200), (Heard::Over, 20)]),
+            [(199 + LATE, Step::Yield)]
+        );
+        // A voice that goes on yields 30 blocks after the bar.
+        let mut long = ducked();
+        assert_eq!(
+            run(&mut long, &[(Heard::Own, 200), (Heard::Over, 60)]),
+            [(199 + LATE + 30, Step::Yield)]
+        );
+        // A stop word forces the yield at once, the duck or not.
+        let mut stop = ducked();
+        run(&mut stop, &[(Heard::Own, 200)]);
+        assert!(stop.force_yield());
+        assert_eq!(run(&mut stop, &[(Heard::Over, 1)]), [(0, Step::Yield)]);
     }
 
     /// #3967 (`LAMP_CUT_IN_NEAR_ASKER`): talk in the clear well under the

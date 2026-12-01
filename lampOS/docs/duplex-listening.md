@@ -496,6 +496,18 @@ lamp-52e6 on 29 Oct (8474) two people talking with office noise 7 dB under
 the asker cut a long answer within about 40 s (`duplex_commit` 343 ms
 after its yield, `hearing_margin_db` 3.9).
 
+**With `LAMP_CUT_IN_DUCK_MS=N` (#9247, 50 to 1000, off unless set), a
+short voice over the answer is a dip, not a pause.** A run heard over the
+lamp yields only once it has gone on N ms past the yield's own bar
+(`Interruption::duck_before_yield`). Until then the answer plays on,
+lowered by the onset fade, which is on with it, and a voice gone within N
+brings it back over 50 ms. A voice still over it then yields, and commits
+or resumes as before. A stop word's forced yield does not wait, and nor
+does the lamp's name with `LAMP_CUT_IN_ADDRESSED`. What it costs: a real
+cut-in heard by sound alone stops the answer N ms later. Why: on
+lamp-52e6 on 1 Dec, room talk over an answer paused it about 750 ms (20 of
+86 yields), because any voice over the lamp for 70 ms made it stop.
+
 **With `LAMP_CUT_IN_ADDRESSED=on` (#9247, off unless set), only talk
 spoken to the lamp ends its answer.** Once a yield has silenced the lamp,
 its talk in the clear commits a cut-in only when one of these says it is
@@ -1556,6 +1568,7 @@ functions:
 | `with_keeps_listening_the_lamps_own_voice_is_never_a_cut_in` | With the switch: 3,000 blocks of the lamp's own voice, a 25-block word, and 1,000 blocks of voice unexplained before the lamp's sound is found again after a third aside, none a yield |
 | `with_keeps_listening_a_voice_that_is_never_a_line_pauses_the_story_twice_more` | With the switch: four tries that resume cost two more yields, then none |
 | `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
+| `a_duck_lets_a_short_voice_pass_and_yields_to_a_long_one_later` (`duplex.rs`) | `LAMP_CUT_IN_DUCK_MS=300`: 200 ms over the lamp makes no yield; a voice that goes on yields 30 blocks after the bar; a stop word yields at once |
 | `with_addressed_cut_ins_only_talk_to_the_lamp_stops_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: talk with no asker's level, or 8 dB under it, resumes; 2 dB under, or the name heard in the yield or before it, commits; the switch off commits as before |
 | `an_addressed_yield_does_not_carry_its_name_to_the_next` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: a yield committed on the name, then a second yield with no name resumes |
 | `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `LAMP_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |

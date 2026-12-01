@@ -8230,6 +8230,15 @@ fn conversation_with_gate_inner(
     // The reply lowered from the first block heard over it until the yield
     // is decided (#5076, `LAMP_ONSET_FADE=on`). Off unless set.
     let onset_fade = duplex && crate::turn_taking::onset_fade();
+    // A run heard over the reply ducks it before it yields
+    // (`LAMP_CUT_IN_DUCK_MS`, #9247): room talk over an answer paused it
+    // ~750 ms or cut it on lamp-52e6 (1 Dec). Off unless set.
+    let duck_ms = crate::turn_taking::cut_in_duck_ms().filter(|_| duplex);
+    if let Some(ms) = duck_ms {
+        eprintln!(
+            "lamp-voice: duck before a yield: a voice over the answer lowers it for {ms} ms before the lamp stops for it; the onset fade is on with it"
+        );
+    }
     // A resume counts as fruitless only when its yield's evidence window
     // points at the lamp's own voice (#2602, `LAMP_CUT_IN_COUNTS_REAL=on`).
     // Off unless set.
@@ -8536,6 +8545,9 @@ fn conversation_with_gate_inner(
         }
         if onset_fade {
             mask.fade_at_onset();
+        }
+        if let Some(ms) = duck_ms {
+            mask.cut_in_duck(ms);
         }
         if counts_real {
             mask.count_real_cut_ins();
