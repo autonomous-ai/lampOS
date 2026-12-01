@@ -25620,6 +25620,7 @@ impl Queue<'_> {
             self.walk_said.1 += text.split_whitespace().count();
             text
         };
+        crate::onboarding::walk_v2::lamp_said(&text);
         // The face is asked, never announced before the yes (run 10).
         if !walks_own && crate::onboarding::walk_v2::face_announced(&text) {
             eprintln!(

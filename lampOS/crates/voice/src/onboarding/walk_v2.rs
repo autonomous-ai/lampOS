@@ -1542,6 +1542,23 @@ pub(crate) fn holds_answer(other_voice: bool) -> bool {
     !other_voice && on() && state().is_some_and(|lines| lines.waits && !lines.paused)
 }
 
+/// Lamp's words `text` said in this process: a face question there opens
+/// the moment a plain no to it is the walk's ([`talk_words`]; run 49 on
+/// lamp-9adf); any other words of Lamp's close it.
+pub(crate) fn lamp_said(text: &str) {
+    if !on() || text.trim().is_empty() {
+        return;
+    }
+    let asks = crate::known_faces::asks_for_the_face(text);
+    with_said(|memory| {
+        if asks {
+            memory.face_asked = Some(std::time::Instant::now());
+        } else if text.contains('?') {
+            memory.face_asked = None;
+        }
+    });
+}
+
 /// Whether a wordless cut-in is left quiet, never asked "did anyone say
 /// something?" (run 32 on lamp-9adf): the switch on and the walk under
 /// way, or its state still held (its done line playing).
@@ -2107,6 +2124,22 @@ pub struct TalkLines {
     /// A hold asked ("wait"; run 32 on lamp-9adf): "Sure, take your time."
     #[serde(default)]
     pub hold: String,
+    /// A no to the face question (run 49 on lamp-9adf): "That's fine. I'll
+    /// just remember your name."
+    #[serde(default)]
+    pub face_no: String,
+}
+
+/// [`TalkLines::face_no`] in `language`.
+fn face_no_line(language: Option<Language>) -> &'static str {
+    match language {
+        None => "That's fine. I'll just remember your name.",
+        Some(Language::Vietnamese) => "Không sao. Mình chỉ nhớ tên bạn thôi.",
+        Some(Language::Japanese) => "大丈夫です。お名前だけ覚えておきますね。",
+        Some(Language::Chinese) => "没关系。我只记住你的名字。",
+        Some(Language::Korean) => "괜찮아요. 이름만 기억할게요.",
+        Some(Language::French) => "Pas de souci. Je retiens juste votre prénom.",
+    }
 }
 
 /// [`TalkLines::hold`] in `language`.
@@ -2210,6 +2243,7 @@ pub(crate) fn talk_lines(step: Step, left: usize, language: Option<Language>) ->
         carry_on: own(carry_on),
         friend: own(friend_line(language).to_owned()),
         hold: own(hold_line(language).to_owned()),
+        face_no: own(face_no_line(language).to_owned()),
     }
 }
 
@@ -2500,6 +2534,10 @@ struct Said {
     /// The face question asked after a declined name: its yes keeps the
     /// face under [`friend_name`] ([`friend_face_yes`]).
     friend_face: Option<std::time::Instant>,
+    /// When Lamp last asked the face question in this process, its words
+    /// said (run 49 on lamp-9adf): a plain no just after it ends the step
+    /// with the name only ([`talk_words`]).
+    face_asked: Option<std::time::Instant>,
     /// A hold ("wait") asked, when: "let's continue" then carries on.
     held: Option<std::time::Instant>,
 }
@@ -2577,6 +2615,24 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
     if lines.paused && crate::services::plain_yes(said) {
         post(&json!({"walk": "resume"}));
         return own(&talk.carry_on);
+    }
+    // A no to the face question just asked (run 49 on lamp-9adf: "No." got
+    // the name asked again and then the face again): the name only, the
+    // step closed, no second face ask.
+    let face_asked = with_said(|memory| {
+        memory
+            .face_asked
+            .take()
+            .is_some_and(|at| at.elapsed() <= CONFIRM_FOR)
+    });
+    if face_asked
+        && !lines.paused
+        && lines.step == Step::WhoYouAre.name()
+        && crate::services::plain_no(said)
+        && !talk.face_no.is_empty()
+    {
+        post(&json!({"walk": "face_no"}));
+        return own(&talk.face_no);
     }
     // A clear decline of the name, while "who you are" asks it (the
     // owner's call, 29 Nov): taken at once.
@@ -4331,6 +4387,41 @@ mod tests {
         ));
         set_state(Some(state_lines(Step::Touch, 4, 7, None)));
         assert!(!face_yes_due("Yes. Sure.", before(&[(false, ask)])));
+        set_state(None);
+        set_on_for_test(false);
+    }
+
+    /// Run 49 on lamp-9adf (1 Dec): "Tom it is — can I remember your
+    /// face? …" then "No." got the name asked again, then the face again.
+    /// A plain no right after the face question is the walk's: the name
+    /// only, said so, the runner told; "Yes. Sure." after it still calls
+    /// the save.
+    #[test]
+    fn run_49s_no_to_the_face_keeps_the_name_only() {
+        set_on_for_test(true);
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        let ask =
+            "Tom it is — can I remember your face? Then I'll know it's you. It stays on this lamp.";
+        for piece in ask.split_inclusive(". ") {
+            lamp_said(piece);
+        }
+        let mut posted = Vec::new();
+        let said = talk_words("No.", |line| posted.push(line.clone()));
+        assert_eq!(
+            said.as_deref(),
+            Some("That's fine. I'll just remember your name.")
+        );
+        assert_eq!(posted, [json!({"walk": "face_no"})]);
+        // Once: a later "No." is the model's.
+        assert_eq!(talk_words("No.", |_| panic!("posted")), None);
+        // After another question of Lamp's, a no is not the face's.
+        lamp_said("John, can I remember your face?");
+        lamp_said("What should I call you?");
+        assert_eq!(talk_words("No.", |_| panic!("posted")), None);
+        assert!(face_yes_due(
+            "Yes. Sure.",
+            vec![(false, ask.to_owned())].into_iter()
+        ));
         set_state(None);
         set_on_for_test(false);
     }

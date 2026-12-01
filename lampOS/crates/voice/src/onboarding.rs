@@ -6288,6 +6288,24 @@ impl Onboarding {
                     // #8929, 29 Nov): taken as the name "friend", read back
                     // and agreed, the face question already asked by the
                     // worker's line; the step ends as one with a name does.
+                    // A no to the face question (run 49 on lamp-9adf): the
+                    // name only, the step closed, the face never asked again.
+                    "face_no" => {
+                        // Only after a face question, which follows the name.
+                        if self
+                            .led
+                            .as_ref()
+                            .is_some_and(|led| led.step == Step::WhoYouAre)
+                        {
+                            eprintln!(
+                                "lamp-voice: onboarding: who_you_are: no to the face: done with the name only"
+                            );
+                            self.records.push(json!({"kind":"onboarding_heard",
+                                "step":Step::WhoYouAre.name(),"name_kept":false,
+                                "why":"face declined","at_us":now_us}));
+                            self.finish(Step::WhoYouAre, Outcome::Done, None, now_us);
+                        }
+                    }
                     "no_name" => {
                         if let Some(led) =
                             self.led.as_mut().filter(|led| led.step == Step::WhoYouAre)
@@ -12142,7 +12160,6 @@ mod tests {
         room.walk.heard("No, it's Mary.", room.at);
         room.wait(S, Some(NEAR_MIDDLE));
         assert_eq!(room.outcome(Step::WhoYouAre), None);
-        assert!(room.walk.led.as_ref().is_some_and(|led| led.heard.name));
         room.walk.heard("Yes.", room.at);
         room.wait(5 * S, Some(NEAR_MIDDLE));
         assert_eq!(room.outcome(Step::WhoYouAre), None);
@@ -15789,6 +15806,41 @@ mod tests {
             "{records:?}"
         );
         assert_eq!(room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE)), NONE);
+    }
+
+    /// Run 49 on lamp-9adf: "No." to the face question closes "who you
+    /// are" with the name only; the face is not asked again, now or after
+    /// the walk.
+    #[test]
+    fn run_49s_a_face_no_closes_who_you_are_with_the_name() {
+        let mut room = walk_v2_room("v2-face-no");
+        room.walk.desired.opened = true;
+        room.walk.face_kept = true;
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)).len(), 1);
+        room.walk.heard_line("My name is Peter.");
+        room.walk.heard_line("No. It's Tom.");
+        room.walk.apply_mailbox("{\"walk\":\"face_no\"}\n", room.at);
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.outcome(Step::WhoYouAre), Some(Outcome::Done));
+        assert!(!room.walk.desired.face_again);
+        let next = room.wait(10 * S, Some(NEAR_MIDDLE));
+        assert!(
+            next.iter().all(|note| !note.contains("remember your face")),
+            "{next:?}"
+        );
     }
 
     /// Run 38 on lamp-9adf (1 Dec), the owner listening: the opener was

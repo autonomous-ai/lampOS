@@ -1267,7 +1267,12 @@ Another voice than the
   model's first round call `remember_my_face` (`walk_v2::face_yes_force`),
   so the face is kept on the first yes (run 44: "Yes. Sure." was answered
   "Step 3 of 7: tell me what to call you." twice, no call, and the
-  question went out three times). A wordless cut-in during the walk goes
+  question went out three times). A plain no right after the face
+  question (the worker notes every face question Lamp says,
+  `walk_v2::lamp_said`) is the walk's: "That's fine. I'll just remember
+  your name.", and `{"walk":"face_no"}` closes "who you are" done with the
+  name only; the face is not asked again, then or after the walk (run 49:
+  "No." got the name asked again, then the face). A wordless cut-in during the walk goes
   on with the cut line's rest alone, no "Oops, cut off again. Anyway,"
   before it.
 - **A loud room (run 39 on lamp-9adf).** When the room talks over more
