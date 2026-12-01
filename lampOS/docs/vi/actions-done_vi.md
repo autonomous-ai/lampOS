@@ -79,6 +79,14 @@ topic cố định trong `left-out.json`. Không xuất trường payload nào v
 tạo replay biên nhận, kể cả khi bản ghi có trường bổ sung.
 
 `ActionServer::operation` là danh mục hữu hạn dùng chung.
+Với Tasks, danh mục có `remote_default` và `remote_default_clear`: các mã yêu
+cầu đã nhận diện nhưng owner từ chối trên tuyến công khai `request.sock` bằng
+`untrusted`, được ghi nhận là `refused/not_allowed` sau lần thử ghi phản hồi
+cuối. Hai tên cố định này không thêm nội dung yêu cầu hay quyền; các tuyến
+Voice tin cậy, app và update vẫn không phát biên nhận. Lỗi ghi phản hồi cuối
+vẫn được ưu tiên thành `failed/io`. Bộ kiểm tra nghiệm thu cũ có thể từ chối
+an toàn các tên mới nhận diện này là không hợp lệ; khi nghiệm thu, dùng bộ
+kiểm tra được biên dịch từ head đã duyệt, không nới lỏng kiểm tra.
 `ActionDone::check` từ chối cặp máy chủ/thao tác không biết và cặp outcome/reason
 sai. `from_message` còn kiểm tra type, topic, kind, encoding, kích thước và
 source. Không đoán giá trị enum mới. Bộ đọc runtime bỏ qua trường bổ sung để

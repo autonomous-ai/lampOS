@@ -91,6 +91,8 @@ impl ActionServer {
                 "app_sign_in_relay",
                 "app_engine_default",
                 "app_engine_default_state",
+                "remote_default",
+                "remote_default_clear",
             ],
             Self::Say => &[
                 "note",
@@ -326,6 +328,27 @@ mod tests {
                 .any(|(topic, _)| *topic == ActionDone::TOPIC)
         );
         assert!(serde_json::to_vec(&value).unwrap().len() <= ActionDone::MAX_BYTES);
+    }
+
+    #[test]
+    fn tasks_remote_default_refusals_use_only_fixed_operation_codes() {
+        let mut event = receipt();
+        event.server = ActionServer::Tasks;
+        event.outcome = ActionOutcome::Refused;
+        event.reason = Some(ActionReason::NotAllowed);
+        for operation in ["remote_default", "remote_default_clear"] {
+            assert_eq!(ActionServer::Tasks.operation(operation), Some(operation));
+            event.operation = operation.into();
+            assert!(event.check().is_ok());
+        }
+        for operation in [
+            "remote_default_private-marker",
+            "private-marker",
+            "RemoteDefault",
+        ] {
+            event.operation = operation.into();
+            assert!(event.check().is_err());
+        }
     }
 
     #[test]
