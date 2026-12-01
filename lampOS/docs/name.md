@@ -531,27 +531,9 @@ how long a step takes it, and how much sound was lost on the way. With
 worked out), and the start after a rest counts in the next steps'
 `ms_a_step`: read it beside the minute line's `rested`.
 
-## The model the lamps run
-
-**Since 1 Dec 2026: heylamp-7** (#8907), placed by `deploy/product/models.json` from the release `models-2026-12-01` (`name.onnx`, SHA-256 `d09ea533…`, 124,135 bytes). Its source and its attribution and credit lines are beside it in that release (`name.SOURCE.md`, `name.NOTICE.txt`).
-- **What it hears:** "Hey Lamp", "Hi Lamp" and "Hello Lamp", alone or with an ask. "OK Lamp", a bare "Lamp" and the look-alikes aren't calls (the product owner, 30 Nov).
-- **The bar is unchanged:** `--least 0.9`, with near hearings from 0.5 (`--near 0.5`).
-- It replaces the October model (`models-2026-10-16`, `1d238ca7…`). On the evidence below it wakes far less on what isn't a call, and hears far more voices it never heard in training.
-
-| | October model | heylamp-7 |
-|---|---:|---:|
-| 300 held-out calls, voices no model trained on (lamp-52e6's recording, 30 Nov, bar 0.9) | 193 | 269 |
-| "Hi Lamp" / "Hello Lamp", mixed set (Backend's held-out set) | 34 % / 24 % | about 97 % / 95 % |
-| Woken by "OK Lamp", of 303 (52e6's recording, 0.9) | 215 | 21 |
-| Woken by other speech, of 1,297 (52e6's recording, 0.9) | 365 | 105 |
-| Greetings like the name and room talk, of 12 (52e6, 1 Dec) | 4 | 0 |
-| One person's own voice, near, of 10 (52e6, 1 Dec) | — | 10 |
-
-**Still open on 1 Dec:** quiet calls from across the room. Played at a low level from a loudspeaker, heylamp-7 caught 7 and then 4 of 10, against the October model's 8 and 9 of 10, in different head poses. A same-pose run of both models, and the release's gate (calls near and far at 1–1.5 m, quiet, false wakes), decide whether it ships.
-
 ## Measured
 
-Below is the first model, on what lamp-4ace's own microphone recorded on 2026-10-14
+On what lamp-4ace's own microphone recorded on 2026-10-14
 ([attention.md](attention.md), "Hearing its name in its own sound"): six
 recordings of 86 s, 44 lines played from a loudspeaker in eleven
 synthetic voices with nobody in the office. This program was run over
