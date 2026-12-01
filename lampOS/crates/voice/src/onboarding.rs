@@ -106,6 +106,8 @@ pub const REDO_ALL: &str = "all";
 
 /// A step begins after this much quiet.
 const START_QUIET_US: u64 = 3_000_000;
+/// A line heard this soon after a hold was posted is the hold's own.
+const HOLD_OWN_LINE_US: u64 = 2_000_000;
 /// Under the walk V2, a step's first ask owed this long is asked without
 /// waiting for [`START_QUIET_US`] (run 31 on lamp-9adf: a TV on in the
 /// room held step 3's ask back for four minutes).
@@ -1280,6 +1282,9 @@ pub struct Onboarding {
     /// until they carry on. Since when nobody has been in view while
     /// paused, and whether the one offer to carry on was made since.
     voice_paused: bool,
+    /// A hold asked by voice ("wait", run 32 on lamp-9adf), when: no ask
+    /// or re-ask until they speak again or [`walk_v2::HOLD_FOR`] passes.
+    held_us: Option<u64>,
     /// [`Self::let_through`] is ending a step `later`: not asked again.
     letting_through: bool,
     /// The walk v2's done line, cut, was handed out again (once a walk).
@@ -1929,6 +1934,7 @@ impl Onboarding {
             words_turn: None,
             playing_words: String::new(),
             voice_paused: false,
+            held_us: None,
             letting_through: false,
             closing_said_again: false,
             last_own: None,
@@ -3846,6 +3852,14 @@ impl Onboarding {
     /// a step the model ends (the skill's nudge) being led.
     pub fn heard_line(&mut self, text: &str) {
         self.heard_words(text);
+        // Words after a hold end it (the hold's own "Wait" came before it).
+        if text.chars().any(char::is_alphanumeric)
+            && self
+                .held_us
+                .is_some_and(|at| lamp_ipc::monotonic_us().saturating_sub(at) > HOLD_OWN_LINE_US)
+        {
+            self.held_us = None;
+        }
         if let Some(led) = self.led.as_mut().filter(|led| led.asked_us.is_some())
             && text.chars().any(char::is_alphanumeric)
         {
@@ -4007,8 +4021,14 @@ impl Onboarding {
     /// net, 30 Nov): its words, kept to be checked once any step it ended
     /// has come through the mailbox ([`MODEL_TURN_SETTLE_US`]). The walk's
     /// own lines are not the model's.
+    /// Whether a hold asked by voice still holds the walk's asks.
+    fn held(&self, now_us: u64) -> bool {
+        self.held_us
+            .is_some_and(|at| now_us.saturating_sub(at) < walk_v2::HOLD_FOR.as_micros() as u64)
+    }
+
     pub fn lamp_turn_ended(&mut self, words: &str, now_us: u64) {
-        if !self.walk_v2 || words.trim().is_empty() {
+        if !self.walk_v2 || words.trim().is_empty() || self.held(now_us) {
             return;
         }
         let own = self.last_own.take().is_some_and(|own| {
@@ -4590,6 +4610,7 @@ impl Onboarding {
         } else {
             None
         };
+        let held = self.held(now_us);
         let led = self.led.as_mut()?;
         let Some(asked_us) = led.asked_us else {
             // With the nudge on, the walk's first ask waits for someone
@@ -4610,7 +4631,7 @@ impl Onboarding {
             };
             let owed_since = *led.owed_since_us.get_or_insert(now_us);
             let owed_long = self.walk_v2 && now_us.saturating_sub(owed_since) >= OWED_ASK_US;
-            if can_speak && there && (quiet_us >= START_QUIET_US || owed_long) {
+            if can_speak && there && !held && (quiet_us >= START_QUIET_US || owed_long) {
                 if quiet_us < START_QUIET_US {
                     eprintln!(
                         "lamp-voice: onboarding: {}: owed {} s with talk going on: asked without the quiet",
@@ -4683,6 +4704,7 @@ impl Onboarding {
         // measured from Lamp's last words. A make the person asked for may
         // still be running, unseen here, so "make a skill" waits on words.
         if self.walk_v2
+            && !held
             && walk_v2::WALK.contains(&step)
             && (!led.words || step != Step::MakeSkill)
             && !led.touched
@@ -6139,6 +6161,18 @@ impl Onboarding {
                     "resume" => {
                         eprintln!("lamp-voice: onboarding: carried on by voice");
                         self.voice_paused = false;
+                        // On from a hold, its line asks the step.
+                        if self.held_us.take().is_some()
+                            && let Some(led) = self.led.as_mut()
+                        {
+                            led.guided_us = Some(now_us);
+                        }
+                    }
+                    "hold" => {
+                        eprintln!(
+                            "lamp-voice: onboarding: held by voice: nothing asked until they speak again"
+                        );
+                        self.held_us = Some(now_us);
                     }
                     _ => {}
                 }
@@ -17337,6 +17371,30 @@ mod tests {
         );
         room.walk.apply_mailbox("{\"walk\":\"resume\"}\n", room.at);
         assert_eq!(room.wait(6 * S, Some(NEAR_MIDDLE)), [walk_v2::TRY_FIRST]);
+    }
+
+    /// Run 32 on lamp-9adf (1 Dec): "Wait." at step 7 got "What is it?"
+    /// and, 1.3 s later, "We're on step 7 of 7". A hold now keeps every
+    /// ask back, re-asks and the safety net's too, until they speak again
+    /// or a minute passes.
+    #[test]
+    fn run_32s_wait_holds_the_walk_until_they_speak() {
+        let mut room = walk_v2_room("v2-hold");
+        walked_to_try(&mut room, Outcome::Done);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)), [walk_v2::TRY_FIRST]);
+        room.walk.heard_line("Wait.");
+        room.walk.apply_mailbox("{\"walk\":\"hold\"}\n", room.at);
+        // No "no step n of N" re-ask for the hold's own line.
+        room.walk.lamp_turn_ended("Sure, take your time.", room.at);
+        assert_eq!(room.wait(50 * S, Some(NEAR_MIDDLE)), NONE);
+        // They speak again: the hold ends, the walk goes on as before.
+        room.at += 3 * S;
+        room.walk.heard_line("Okay, I'm back.");
+        assert!(!room.walk.held(room.at));
+        // A minute ends a hold nobody ended.
+        room.walk.apply_mailbox("{\"walk\":\"hold\"}\n", room.at);
+        assert!(room.walk.held(room.at + 59 * S));
+        assert!(!room.walk.held(room.at + 61 * S));
     }
 
     /// lamp-9adf at 16443: "Hey Lamp, redo the whole setup, from the

@@ -1380,6 +1380,43 @@ pub(crate) fn face_saved_now() {
     }
 }
 
+/// The most words a model's answer runs to mid-walk past its first
+/// sentence (run 32 on lamp-9adf: "What's the weather like today?" got a
+/// 21.7 s report, though the note asks for one short sentence).
+pub(crate) const MOST_ANSWER_WORDS: usize = 20;
+
+/// What the model's answer mid-walk is cut to (`said`: its pieces so far
+/// and their words): None to say `text`; Some(ask) to say nothing more of
+/// it but the walk's way back to its step, `ask` (once; empty after).
+/// Nothing while paused, between steps, or after a make refused (its why
+/// and example are the step's own).
+pub(crate) fn answer_capped(text: &str, said: (usize, usize)) -> Option<String> {
+    if !on() || !super::under_way_now() || make_refused() {
+        return None;
+    }
+    let lines = state()?;
+    if lines.paused || lines.just_done {
+        return None;
+    }
+    let (pieces, words) = said;
+    let more = text.split_whitespace().count();
+    if pieces == 0 || words + more <= MOST_ANSWER_WORDS {
+        return None;
+    }
+    Some(
+        super::own_words(&lines.talk.keep_going)
+            .unwrap_or_default()
+            .to_owned(),
+    )
+}
+
+/// Whether a wordless cut-in is left quiet, never asked "did anyone say
+/// something?" (run 32 on lamp-9adf): the switch on and the walk under
+/// way, or its state still held (its done line playing).
+pub(crate) fn wordless_quiet() -> bool {
+    on() && (super::under_way_now() || state().is_some())
+}
+
 /// The walk's own line `text` said by this process, the second route's
 /// worker. The walk's runner lives in another process, so what it knows
 /// (a later step asked, the name told) reaches this one only through the
@@ -1394,6 +1431,7 @@ pub(crate) fn own_line_said(text: &str) {
     if !on() {
         return;
     }
+    set_read_back_owed(false);
     let Some(lines) = state() else {
         return;
     };
@@ -1488,6 +1526,41 @@ thread_local! {
     static MAKE_REFUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// A plain make read back by the walk itself (run 32 on lamp-9adf: the
+/// model said "It's made." before the walk's "I made hourly stand up"):
+/// the model's own words are not said until the walk's line is, for
+/// [`READ_BACK_WAITS_US`] at most. When it was owed, on the monotonic
+/// clock; 0 for none.
+#[cfg(not(test))]
+static READ_BACK_OWED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
+thread_local! {
+    static READ_BACK_OWED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How long the model's words wait for the walk's read-back at most.
+const READ_BACK_WAITS_US: u64 = 20_000_000;
+
+pub(crate) fn set_read_back_owed(value: bool) {
+    let at = if value {
+        lamp_ipc::monotonic_us().max(1)
+    } else {
+        0
+    };
+    #[cfg(not(test))]
+    READ_BACK_OWED.store(at, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    READ_BACK_OWED.set(at);
+}
+
+pub(crate) fn read_back_owed() -> bool {
+    #[cfg(not(test))]
+    let at = READ_BACK_OWED.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    let at = READ_BACK_OWED.get();
+    at != 0 && lamp_ipc::monotonic_us().saturating_sub(at) < READ_BACK_WAITS_US
+}
+
 fn set_make_refused(value: bool) {
     #[cfg(not(test))]
     MAKE_REFUSED.store(value, std::sync::atomic::Ordering::Relaxed);
@@ -1549,6 +1622,10 @@ pub(crate) fn after_its_step_in(
 ) -> Option<Option<String>> {
     if !on() {
         return None;
+    }
+    // The walk reads a plain make back itself: the model's words wait.
+    if read_back_owed() {
+        return Some(None);
     }
     let lines = state()?;
     if lines.paused {
@@ -1895,6 +1972,21 @@ pub struct TalkLines {
     /// I'll call you friend." and the face question.
     #[serde(default)]
     pub friend: String,
+    /// A hold asked ("wait"; run 32 on lamp-9adf): "Sure, take your time."
+    #[serde(default)]
+    pub hold: String,
+}
+
+/// [`TalkLines::hold`] in `language`.
+fn hold_line(language: Option<Language>) -> &'static str {
+    match language {
+        None => "Sure, take your time.",
+        Some(Language::Vietnamese) => "Được, cứ từ từ nhé.",
+        Some(Language::Japanese) => "はい、ゆっくりどうぞ。",
+        Some(Language::Chinese) => "好的，不着急。",
+        Some(Language::Korean) => "네, 천천히 하세요.",
+        Some(Language::French) => "Bien sûr, prenez votre temps.",
+    }
 }
 
 /// [`TalkLines`] for `step`, with `left` steps left (it counted), in
@@ -1985,6 +2077,7 @@ pub(crate) fn talk_lines(step: Step, left: usize, language: Option<Language>) ->
         over: own(over),
         carry_on: own(carry_on),
         friend: own(friend_line(language).to_owned()),
+        hold: own(hold_line(language).to_owned()),
     }
 }
 
@@ -2061,7 +2154,34 @@ pub(crate) enum Talk {
     Pause,
     CarryOn,
     StartOver,
+    /// "Wait", "hold on", "one sec", the whole line (run 32 on lamp-9adf):
+    /// the walk holds its asks quietly until they speak again or
+    /// [`HOLD_FOR`] passes.
+    Hold,
 }
+
+/// A hold asked, the whole line, after "hey lamp" at most.
+const HOLD_ALONE: [&str; 16] = [
+    "wait",
+    "wait a sec",
+    "wait a second",
+    "wait a minute",
+    "hold on",
+    "hang on",
+    "one sec",
+    "one second",
+    "just a sec",
+    "just a second",
+    "give me a sec",
+    "give me a second",
+    "a moment",
+    "one moment",
+    "đợi chút",
+    "chờ chút",
+];
+
+/// How long a hold ("wait") keeps the walk's asks back at most.
+pub(crate) const HOLD_FOR: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Impatience, the whole line: "How long?" (not "how long the pasta cooks").
 const IMPATIENT_ALONE: [&str; 6] = [
@@ -2188,8 +2308,21 @@ pub(crate) fn talk_asked(text: &str, paused: bool) -> Option<Talk> {
                     .is_some_and(|at| opened[..at].split_whitespace().count() <= 2)
             })
     };
+    let bare = [" hey lamp", " lamp"]
+        .iter()
+        .find_map(|lead| text.strip_prefix(lead).filter(|rest| rest.starts_with(' ')))
+        .unwrap_or(&text);
+    let bare = bare
+        .strip_suffix(" please ")
+        .map_or(bare.to_owned(), |rest| format!("{rest} "));
     if has(&START_OVER) {
         Some(Talk::StartOver)
+    } else if !paused
+        && HOLD_ALONE
+            .iter()
+            .any(|phrase| bare == format!(" {phrase} "))
+    {
+        Some(Talk::Hold)
     } else if paused {
         has(&CARRY_ON).then_some(Talk::CarryOn)
     } else if has(&PAUSE) {
@@ -2235,6 +2368,8 @@ struct Said {
     /// The face question asked after a declined name: its yes keeps the
     /// face under [`friend_name`] ([`friend_face_yes`]).
     friend_face: Option<std::time::Instant>,
+    /// A hold ("wait") asked, when: "let's continue" then carries on.
+    held: Option<std::time::Instant>,
 }
 
 /// Whether `said` is a yes to the face question asked after a declined
@@ -2318,6 +2453,16 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
         with_said(|memory| memory.friend_face = Some(std::time::Instant::now()));
         return own(&talk.friend);
     }
+    let held = with_said(|memory| {
+        memory.held = memory.held.filter(|at| at.elapsed() <= HOLD_FOR);
+        memory.held.is_some()
+    });
+    if held && !lines.paused && talk_asked(said, true) == Some(Talk::CarryOn) {
+        // On from a hold: one short ask.
+        with_said(|memory| memory.held = None);
+        post(&json!({"walk": "resume"}));
+        return own(&talk.keep_going);
+    }
     match talk_asked(said, lines.paused)? {
         Talk::Impatient => {
             let at = with_said(|memory| {
@@ -2345,6 +2490,11 @@ pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String
         Talk::CarryOn => {
             post(&json!({"walk": "resume"}));
             own(&talk.carry_on)
+        }
+        Talk::Hold => {
+            with_said(|memory| memory.held = Some(std::time::Instant::now()));
+            post(&json!({"walk": "hold"}));
+            own(&talk.hold)
         }
     }
 }
@@ -2655,6 +2805,7 @@ pub(crate) fn tool_ran(
         let does = told["description"].as_str().unwrap_or_default().to_owned();
         if post_made(file, made, &does, !plain) && plain && leading {
             told["next"] = json!(MAKE_READ_BACK_NEXT);
+            set_read_back_owed(true);
         }
     } else if leading
         && told.get("error").is_some()
@@ -3966,5 +4117,50 @@ mod tests {
             &mut refused,
         );
         assert_eq!(refused["next"], "Tell them why.");
+    }
+
+    /// Run 32 on lamp-9adf (1 Dec), its lines: "Wait." holds quietly,
+    /// "Let's continue." goes on with one short ask; the weather answer
+    /// stops after its first sentence for the step's ask; the model's
+    /// "It's made." waits for the walk's read-back; an empty line gets no
+    /// "did anyone say something?".
+    #[test]
+    fn run_32s_hold_answer_cap_read_back_and_wordless() {
+        set_on_for_test(true);
+        super::super::set_under_way(true);
+        set_state(Some(state_lines(Step::MakeSkill, 7, 7, None)));
+        let mut posted = Vec::new();
+        let hold = talk_words("Wait.", |line| posted.push(line.clone()));
+        assert_eq!(hold.as_deref(), Some("Sure, take your time."));
+        assert_eq!(posted, [json!({"walk": "hold"})]);
+        assert_eq!(talk_asked("Hang on. Turn blue.", false), None);
+        assert_eq!(
+            talk_asked("Hey Lamp, one sec please", false),
+            Some(Talk::Hold)
+        );
+        posted.clear();
+        let on = talk_words("Let's continue.", |line| posted.push(line.clone())).unwrap();
+        assert!(on.starts_with("Great, let's keep going. "), "{on}");
+        assert!(on.contains("skill") || on.contains("remind"), "{on}");
+        assert_eq!(posted, [json!({"walk": "resume"})]);
+        // Carried on: "continue" is no longer the walk's.
+        assert_eq!(talk_words("Let's continue.", |_| panic!("posted")), None);
+        // The weather: its first sentence, then the ask instead of the rest.
+        let first = "In Duc Nhuan, Ho Chi Minh City it's 29°C now, mainly clear and feeling like 35°C; today runs 26 to 32°C with drizzle and a 49% chance of rain.";
+        assert_eq!(answer_capped(first, (0, 0)), None);
+        let words = first.split_whitespace().count();
+        let back = answer_capped("Also, for the setup, say something.", (1, words)).unwrap();
+        assert!(back.starts_with("Great, let's keep going. "), "{back}");
+        assert_eq!(answer_capped("Sure.", (1, 3)), None);
+        // "It's made." before the read-back: not said; the read-back clears it.
+        set_read_back_owed(true);
+        assert_eq!(after_its_step_in("It's made.", |_| false), Some(None));
+        own_line_said("I made hourly stand up. Change it any time in the app.");
+        assert_eq!(after_its_step_in("It's made.", |_| false), None);
+        assert!(wordless_quiet());
+        set_state(None);
+        super::super::set_under_way(false);
+        assert!(!wordless_quiet());
+        set_on_for_test(false);
     }
 }

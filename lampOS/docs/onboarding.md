@@ -1238,6 +1238,23 @@ Another voice than the
   "I'm here." as stand-up-reminder was put on) still posts `made`, so the
   step closes done, the walk reads it back and says the done line
   (`tools::made_on`); every other cut call is still no evidence.
+- **Wait, off-topic, the make's read-back, noise (run 32 on lamp-9adf).**
+  "Wait", "hold on", "hang on", "one sec" and the like, the whole line
+  (`walk_v2::HOLD_ALONE`, after "Hey Lamp" at most; "Hang on. Turn blue."
+  is not one), are answered "Sure, take your time." and post
+  `{"walk":"hold"}`: the runner asks nothing, no first ask, re-ask or
+  "no step n of N" re-ask, until the person speaks again or
+  `walk_v2::HOLD_FOR` (60 s) passes. "Let's continue" within it posts
+  `{"walk":"resume"}` and says "Great, let's keep going." with the step's
+  ask. Mid-walk the model's answer stops after its first sentence once
+  it runs past `MOST_ANSWER_WORDS` (20) words, and the walk's "Great,
+  let's keep going." with the ask is said instead of the rest
+  (`walk_v2::answer_capped`; not while paused, between steps, or after a
+  make refused). A plain make the walk reads back keeps the model's own
+  words ("It's made.") unsaid until the walk's "I made …" line, 20 s at
+  most (`walk_v2::read_back_owed`). A wordless cut-in is left quiet
+  while the walk is under way or its state held, never "Um, excuse me,
+  did anyone say something?" (`walk_v2::wordless_quiet`).
 - **A TV on in the room (run 31 on lamp-9adf).** Under the walk V2 a
   step's first ask owed `OWED_ASK_US` (10 s) is asked though the room was
   never 3 s quiet, and a re-ask waits at most twice its gap for quiet

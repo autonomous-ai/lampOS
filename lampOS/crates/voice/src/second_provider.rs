@@ -5040,6 +5040,11 @@ async fn wordless_cut(
     let line = match chosen.line() {
         Some((crate::cut_in_wordless::LINE, _)) if !shared.wordless_asks => None,
         Some((crate::cut_in_wordless::LINE, _)) if shared.quiet_for_a_make(request) => None,
+        // The walk V2 under way: a noise gets no line (run 32 on
+        // lamp-9adf: an empty line got "did anyone say something?").
+        Some((crate::cut_in_wordless::LINE, _)) if crate::onboarding::walk_v2::wordless_quiet() => {
+            None
+        }
         line => line,
     };
     eprintln!(
@@ -19722,6 +19727,8 @@ async fn answer(
         heard_line: heard.then(|| said.clone()),
         claimed_stop: crate::seen_yes::ClaimWatch::default(),
         after_its_step: false,
+        walk_said: (0, 0),
+        walk_capped: false,
         own_words: false,
     };
     let began = Instant::now();
@@ -25479,6 +25486,11 @@ struct Queue<'a> {
     /// (run 10 on lamp-9adf, [`crate::onboarding::walk_v2::after_its_step`]):
     /// the rest of its pieces are not said.
     after_its_step: bool,
+    /// The model's pieces said this request mid-walk, and their words
+    /// ([`crate::onboarding::walk_v2::answer_capped`]).
+    walk_said: (usize, usize),
+    /// The model's answer was cut short mid-walk: nothing more of it.
+    walk_capped: bool,
     /// The walk's or a made skill's own words, said as they are: the
     /// walk's guards on the model's words do not apply.
     own_words: bool,
@@ -25570,6 +25582,28 @@ impl Queue<'_> {
                 }
                 None => text,
             }
+        };
+        // A long answer mid-walk is cut after its first sentence, then
+        // the walk's way back to the step (run 32 on lamp-9adf).
+        let text = if walks_own {
+            text
+        } else if self.walk_capped {
+            return Ok(());
+        } else if let Some(back) = crate::onboarding::walk_v2::answer_capped(&text, self.walk_said)
+        {
+            self.walk_capped = true;
+            eprintln!(
+                "lamp-voice second: request {}: its answer runs long mid-walk: the rest not said, the step's ask instead",
+                self.request
+            );
+            if back.is_empty() {
+                return Ok(());
+            }
+            back
+        } else {
+            self.walk_said.0 += 1;
+            self.walk_said.1 += text.split_whitespace().count();
+            text
         };
         // The face is asked, never announced before the yes (run 10).
         if !walks_own && crate::onboarding::walk_v2::face_announced(&text) {
