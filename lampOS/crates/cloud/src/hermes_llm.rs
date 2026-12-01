@@ -431,20 +431,57 @@ pub struct Forwarder {
     next_flight: std::sync::atomic::AtomicU64,
     stopping: std::sync::atomic::AtomicBool,
     search: Option<search::Search>,
+    /// Where their count is told, for root's keys helper (#8942,
+    /// [`own_model::CHATS_IN_FLIGHT_FILE`] in the state folder); none, not
+    /// told.
+    flights_told: Option<Arc<PathBuf>>,
 }
 
 /// A chat in flight, taken off [`Forwarder::flights`] when it ends.
 struct Flight {
     flights: Arc<Mutex<Vec<(u64, Instant)>>>,
     number: u64,
+    told: Option<Arc<PathBuf>>,
 }
 
 impl Drop for Flight {
     fn drop(&mut self) {
-        self.flights
+        let mut flights = self
+            .flights
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .retain(|(number, _)| *number != self.number);
+            .unwrap_or_else(|poison| poison.into_inner());
+        flights.retain(|(number, _)| *number != self.number);
+        // Under the lock, so the count last written is the newest.
+        tell_flights(self.told.as_deref(), flights.len());
+    }
+}
+
+/// The chats in flight's file in the state folder `state` (#8942).
+pub fn flights_file(state: &Path) -> PathBuf {
+    state.join(
+        Path::new(own_model::CHATS_IN_FLIGHT_FILE)
+            .file_name()
+            .unwrap_or_default(),
+    )
+}
+
+/// `count` written to `file`, beside it and renamed over, for root's keys
+/// helper; a failure is left to its bound (an older lamp-cloud tells none).
+fn tell_flights(file: Option<&PathBuf>, count: usize) {
+    let Some(file) = file else {
+        return;
+    };
+    let beside = file.with_extension("new");
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&beside)
+        .and_then(|mut out| io::Write::write_all(&mut out, format!("{count}\n").as_bytes()))
+        .and_then(|()| std::fs::rename(&beside, file));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&beside);
     }
 }
 
@@ -705,7 +742,15 @@ impl Forwarder {
             next_flight: Default::default(),
             stopping: Default::default(),
             search: None,
+            flights_told: None,
         })
+    }
+
+    /// The chats in flight's count told at `file` (#8942), none at first.
+    pub fn telling_flights_at(mut self, file: PathBuf) -> Self {
+        tell_flights(Some(&file), 0);
+        self.flights_told = Some(Arc::new(file));
+        self
     }
 
     /// The web search served too, on `token` (the [`SEARCH_TOKEN_FILE`]'s,
@@ -889,13 +934,16 @@ impl Forwarder {
         let number = self
             .next_flight
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        self.flights
+        let mut flights = self
+            .flights
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner())
-            .push((number, Instant::now()));
+            .unwrap_or_else(|poison| poison.into_inner());
+        flights.push((number, Instant::now()));
+        tell_flights(self.flights_told.as_deref(), flights.len());
         Some(Flight {
             flights: self.flights.clone(),
             number,
+            told: self.flights_told.clone(),
         })
     }
 
@@ -1225,13 +1273,22 @@ pub async fn serve_when(
     stop: impl std::future::Future<Output = ()>,
     say: &mut dyn FnMut(&str),
 ) {
+    // No forwarder: no chats in flight, and none told from an earlier run
+    // (#8942).
+    let untold = || {
+        if let Some(state) = state {
+            let _ = std::fs::remove_file(flights_file(state));
+        }
+    };
     let Some(port) = port else {
+        untold();
         return stop.await;
     };
     let started = async {
         let state = state.ok_or("no state folder for the local token")?;
         let token = token(state).map_err(|_| "the local token can't be kept")?;
-        let mut forwarder = Forwarder::new(&relay_base(second_json), key, &token)?;
+        let mut forwarder = Forwarder::new(&relay_base(second_json), key, &token)?
+            .telling_flights_at(flights_file(state));
         if lamp_skills::relay_share::on() {
             forwarder = forwarder.with_meter(state);
         }
@@ -1271,6 +1328,7 @@ pub async fn serve_when(
             }
         }
         Err(why) => {
+            untold();
             say(&format!("no Hermes forwarder: {why}"));
             stop.await
         }

@@ -914,6 +914,9 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
         &mut keys::HttpCheck::default(),
         enabled,
     );
+    // lamp-cloud's mark of an acked reply as it is before this reply is
+    // written, so the restart waits for this one's (#8942).
+    let mut cloud = keys::CloudFiles::product();
     {
         let mut out = io::stdout().lock();
         writeln!(out, "{reply}")?;
@@ -939,7 +942,13 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
     // to the end: a round puts its build back when the voice it restarted
     // changes process in its watch.
     let records = lamp_update::records::Records::new(PathBuf::from(lamp_update::install::RECORDS));
-    for line in keys::restart_after(&done, &mut ears, &records, &mut change::Systemctl) {
+    for line in keys::restart_after(
+        &done,
+        &mut ears,
+        &records,
+        &mut change::Systemctl,
+        &mut cloud,
+    ) {
         eprintln!("lamp-setup: keys: {line}");
     }
     Ok(true)

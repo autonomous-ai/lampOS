@@ -1507,12 +1507,79 @@ pub struct Done {
     pub said: String,
 }
 
-/// How long after the voice's restart returns `lamp-cloud` restarts, when a
-/// model key changed: the reply is written and flushed to lamp-cloud before
-/// [`restart_after`] starts, and lamp-cloud publishes it on its 50 ms online
-/// tick while connected. A fixed wait, not a rest: a room with sound never
-/// gives 45 s of rest (kit-8735 runs 2 and 3, option (b) on #8741).
-pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_secs(5);
+/// The longest wait, from the voice's restart, for lamp-cloud's mark that
+/// the broker acked the reply ([`lamp_msgs::own_model::KEYS_REPLY_ACKED_FILE`],
+/// #8942). With the link up the ack comes within a second; this bound is
+/// reached only when none can come: the link down (the reply held in
+/// lamp-cloud's memory, which a link back within it still says), or an
+/// older lamp-cloud that writes no mark. Then lamp-cloud restarts anyway,
+/// so the key change still takes effect.
+pub const CLOUD_ACK_MOST: std::time::Duration = std::time::Duration::from_secs(45);
+
+/// The longest wait, from the same start, for lamp-cloud's forwarder to
+/// have no agent chat in flight ([`lamp_msgs::own_model::CHATS_IN_FLIGHT_FILE`],
+/// #8942), so a stuck chat never holds a key change back. A chat still in
+/// flight then has the forwarder's own drain at the stop (10 s, #8742).
+pub const CLOUD_CHATS_MOST: std::time::Duration = std::time::Duration::from_secs(45);
+
+/// How often lamp-cloud's two files are looked at while it is waited for.
+pub const CLOUD_LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// What the keys helper reads of lamp-cloud before it restarts it (#8942).
+pub trait Cloud {
+    /// Whether lamp-cloud marked the broker's ack of a keys result since
+    /// this helper's reply was written.
+    fn reply_acked(&mut self) -> bool;
+    /// The agent's chats lamp-cloud's forwarder has in flight: none when it
+    /// tells no count (no forwarder, or an older lamp-cloud).
+    fn chats_in_flight(&mut self) -> u64;
+}
+
+/// lamp-cloud's files as root's keys helper reads them: the ack's mark as
+/// it was before the reply was written, to tell a new one from it.
+#[derive(Debug, Clone)]
+pub struct CloudFiles {
+    pub acked: PathBuf,
+    pub flights: PathBuf,
+    before: Option<String>,
+}
+
+impl CloudFiles {
+    /// The files at `acked` and `flights`, the mark read now: called before
+    /// the reply is written, so its ack's mark is never taken for an older.
+    pub fn before_the_reply(acked: impl Into<PathBuf>, flights: impl Into<PathBuf>) -> Self {
+        let acked = acked.into();
+        let before = fs::read_to_string(&acked).ok();
+        Self {
+            acked,
+            flights: flights.into(),
+            before,
+        }
+    }
+
+    /// The product's, in lamp-cloud's state folder.
+    pub fn product() -> Self {
+        Self::before_the_reply(
+            lamp_msgs::own_model::KEYS_REPLY_ACKED_FILE,
+            lamp_msgs::own_model::CHATS_IN_FLIGHT_FILE,
+        )
+    }
+}
+
+impl Cloud for CloudFiles {
+    fn reply_acked(&mut self) -> bool {
+        fs::read_to_string(&self.acked)
+            .ok()
+            .is_some_and(|now| self.before.as_ref() != Some(&now))
+    }
+
+    fn chats_in_flight(&mut self) -> u64 {
+        fs::read_to_string(&self.flights)
+            .ok()
+            .and_then(|count| count.trim().parse().ok())
+            .unwrap_or(0)
+    }
+}
 
 /// After a key change is answered: the voice restarted once it has rested
 /// 1 s, a turn in flight waited out ([`crate::change::KEY_CHANGE_QUIET`],
@@ -1521,17 +1588,21 @@ pub const CLOUD_AFTER_REPLY: std::time::Duration = std::time::Duration::from_sec
 /// (#8754): it starts only while the person's choice exists and reads it as
 /// it starts, so a removed choice stops it; the voice, restarted after it,
 /// says what Phonon can't until it is ready. A lamp without the unit says so
-/// here and the voice still restarts. `lamp-cloud`, when `done.restart_cloud`, restarts
-/// [`CLOUD_AFTER_REPLY`] (5 s) after the voice's restart returns, with no
-/// rest waited for, so its reply is relayed first while the link is up. With
-/// the link down at the change, the reply held in lamp-cloud's memory is lost
-/// at its restart; the key is kept and `keys.get` says so. The journal's
-/// lines.
+/// here and the voice still restarts. `lamp-cloud`, when
+/// `done.restart_cloud`, restarts once `cloud` says the broker acked the
+/// reply and its forwarder has no agent chat in flight (#8942), with no
+/// rest waited for: the ack waited for at most [`CLOUD_ACK_MOST`] and the
+/// chats at most [`CLOUD_CHATS_MOST`], both from the voice's restart. The
+/// ack's bound is reached only when no ack can come (the link down, or an
+/// older lamp-cloud with no mark); a reply still held in lamp-cloud's
+/// memory then is lost at its restart, the key is kept and `keys.get` says
+/// so. The journal's lines.
 pub fn restart_after(
     done: &Done,
     ears: &mut impl crate::change::Ears,
     records: &lamp_update::records::Records,
     systemd: &mut impl crate::change::Systemd,
+    cloud: &mut impl Cloud,
 ) -> Vec<String> {
     use crate::change;
     let _held = match change::quiet_and_unlocked(
@@ -1565,14 +1636,50 @@ pub fn restart_after(
         Err(why) => format!("the voice could not be restarted: {why}"),
     });
     if done.restart_cloud {
-        // `listen` takes the whole wait; what it hears doesn't matter here.
-        let _ = ears.listen(CLOUD_AFTER_REPLY);
+        let why = cloud_ready(ears, cloud);
         said.push(match systemd.systemctl(&["try-restart", ASKER_UNIT]) {
-            Ok(()) => "lamp-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742)".to_owned(),
-            Err(why) => format!("lamp-cloud could not be restarted to load the person's model key: {why}"),
+            Ok(()) => format!("lamp-cloud restarted to load the person's model key for the agent (its LoadCredential= is copied only at its start, #8742), {why}"),
+            Err(error) => format!("lamp-cloud could not be restarted to load the person's model key: {error}"),
         });
     }
     said
+}
+
+/// Waits until `cloud` says the reply acked and no chat in flight, each at
+/// most its bound from now, looked at every [`CLOUD_LOOK_EVERY`]; `listen`
+/// is the clock, what it hears doesn't matter here. Why it went on, for the
+/// journal.
+fn cloud_ready(ears: &mut impl crate::change::Ears, cloud: &mut impl Cloud) -> String {
+    let start = ears.now_ms();
+    let mut acked = false;
+    loop {
+        let waited = std::time::Duration::from_millis(ears.now_ms().saturating_sub(start));
+        acked = acked || cloud.reply_acked();
+        let flying = cloud.chats_in_flight();
+        let ack_given_up = !acked && waited >= CLOUD_ACK_MOST;
+        let chats_given_up = flying > 0 && waited >= CLOUD_CHATS_MOST;
+        if (acked || ack_given_up) && (flying == 0 || chats_given_up) {
+            let ms = waited.as_millis();
+            let ack = if acked {
+                "its reply acked".to_owned()
+            } else {
+                format!(
+                    "no ack of its reply within {} s (the link down, or no mark from this lamp-cloud)",
+                    CLOUD_ACK_MOST.as_secs()
+                )
+            };
+            let chats = if flying == 0 {
+                "no agent chat in flight".to_owned()
+            } else {
+                format!(
+                    "{flying} agent chats still in flight after {} s, left to its drain",
+                    CLOUD_CHATS_MOST.as_secs()
+                )
+            };
+            return format!("{ack}, {chats}, {ms} ms after the voice");
+        }
+        let _ = ears.listen(CLOUD_LOOK_EVERY);
+    }
 }
 
 /// The helper's reply line to one request: `{"done": data}` or

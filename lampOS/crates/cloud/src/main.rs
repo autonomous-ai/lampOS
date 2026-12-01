@@ -313,6 +313,12 @@ fn main() -> ExitCode {
             )
             .taking_the_place(lamp_cloud::settings::place_on_from_environment())
             .taking_the_voice(lamp_cloud::settings::voice_on_from_environment())
+            // A keys result acked, marked in this part's own state folder for
+            // the keys helper, which restarts lamp-cloud on it (#8942).
+            .marking_keys_acked_at(
+                lamp_cloud::settings::keys_on_from_environment()
+                    .then(|| lamp_msgs::own_model::KEYS_REPLY_ACKED_FILE.into()),
+            )
         }),
         // A face from the app's photo (#1968): only with LAMP_PHOTO_FACES=on.
         photos: lamp_cloud::photos::Place::from_environment(),

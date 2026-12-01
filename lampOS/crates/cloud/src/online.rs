@@ -467,6 +467,16 @@ impl Handed {
         !self.in_order.is_empty() || !self.unacked.is_empty()
     }
 
+    /// Whether a `keys.set` or `keys.remove` result is handed to the client
+    /// and not yet acknowledged (#8942): the mark for the keys helper waits
+    /// for the last one.
+    fn keys_unsaid(&self) -> bool {
+        self.by_packet
+            .values()
+            .chain(self.in_order.iter())
+            .any(|tag| matches!(tag, Tagged::Change(outcome) if crate::settings::changes_keys(&outcome.kind)))
+    }
+
     /// The client sent the next one as packet `pkid`.
     fn sent(&mut self, pkid: u16) {
         self.unacked.insert(pkid);
@@ -1165,9 +1175,15 @@ async fn session(
                 if let (Some(seq), Some(shared)) = (handed.acked(ack.pkid), &reports) {
                     shared.with(|reports| reports.acked(seq));
                 }
+                // A keys result acked is marked for the keys helper, which
+                // restarts lamp-cloud on it (#8942), once none is left.
+                let keys_unsaid = handed.keys_unsaid();
                 for outcome in std::mem::take(&mut handed.changes_acked) {
                     if let Some(changes) = &changes {
                         changes.acked(&outcome);
+                        if let Some(line) = changes.mark_keys_acked(&outcome, keys_unsaid) {
+                            say.line(&line);
+                        }
                     }
                 }
                 if let Some(at) = handed.onboarding_done_acked.take()
@@ -1377,6 +1393,9 @@ mod tests {
         /// Takes every connection, but closes the first on its first
         /// `update.ended`, unacknowledged (#6284).
         DropsEndUnacked,
+        /// Takes every connection, but never acknowledges a `keys.set`
+        /// publish: the link went quiet under the reply (#8942).
+        NeverAcksKeys,
     }
 
     /// How long [`Broker::HoldsFirstAck`] holds the first PUBACK back.
@@ -1552,6 +1571,8 @@ mod tests {
                                     && payload.contains("\"kind\":\"onboarding.done\""))
                                     || (behaves == Broker::DropsEndUnacked
                                         && payload.contains("\"kind\":\"update.ended\"")));
+                            let never_ack = behaves == Broker::NeverAcksKeys
+                                && payload.contains("\"kind\":\"keys.set\"");
                             if behaves == Broker::StaleFirstLateAck
                                 && payload.contains("\"kind\":\"wifi.joined\"")
                             {
@@ -1566,6 +1587,9 @@ mod tests {
                             }
                             if behaves == Broker::HoldsFirstAck && replies == 0 {
                                 tokio::time::sleep(HELD_ACK).await;
+                            }
+                            if never_ack {
+                                continue;
                             }
                             Packet::PubAck(PubAck::new(publish.pkid, None))
                                 .write(&mut out, None)
@@ -2215,6 +2239,107 @@ mod tests {
             assert!(!reply.to_string().contains("sk-planted"), "{reply}");
         }
         let _ = std::fs::remove_file(&socket);
+    }
+
+    /// #8942: a key change's result is marked for the keys helper only once
+    /// the broker acks its publish, so the helper's restart of lamp-cloud
+    /// never comes before the app has the answer. Not acked: no mark.
+    #[tokio::test]
+    async fn a_key_changes_result_is_marked_only_once_the_broker_acks_it() {
+        for behaves in [Broker::Takes, Broker::NeverAcksKeys] {
+            let folder = std::env::temp_dir().join(format!(
+                "lco-{}-keys-mark-{}",
+                std::process::id(),
+                behaves == Broker::Takes
+            ));
+            let _ = std::fs::remove_dir_all(&folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            let socket = folder.join("keys.sock");
+            let mark = folder.join("keys-reply-acked");
+            let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+            let helper = std::thread::spawn(move || {
+                use std::io::{BufRead, Write};
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                std::io::BufReader::new(stream.try_clone().unwrap())
+                    .read_line(&mut line)
+                    .unwrap();
+                stream
+                    .write_all(b"{\"done\":{\"service\":\"deepseek\",\"kept\":true}}\n")
+                    .unwrap();
+            });
+            let (port, seen) = broker(
+                behaves,
+                vec![
+                    r#"{"cmd":"data","kind":"keys.set","data":{"service":"deepseek","key":"sk-planted-8942-cloud","request_id":"r-8"}}"#,
+                ],
+            )
+            .await;
+            let (accounts_tx, accounts) = watch::channel(Some(account(port)));
+            let (_identity_tx, me) = watch::channel(identity());
+            let changes = crate::settings::Changes::with_helpers(
+                folder.join("no-change.sock"),
+                Duration::from_secs(5),
+                None,
+                Some((socket.clone(), Duration::from_secs(5))),
+            )
+            .marking_keys_acked_at(Some(mark.clone()));
+            let said = Arc::new(Mutex::new(Vec::<String>::new()));
+            let lines = said.clone();
+            let lamp = tokio::spawn(async move {
+                let mut lamp = Fake {
+                    changes: Some(changes),
+                    ..Fake::default()
+                };
+                let mut say = |line: &str| lines.lock().unwrap().push(line.to_owned());
+                run(
+                    accounts,
+                    me,
+                    no_wss(),
+                    &mut lamp,
+                    &mut say,
+                    Duration::from_millis(50),
+                )
+                .await;
+            });
+            let results = |seen: &[Seen]| {
+                publishes(seen)
+                    .into_iter()
+                    .filter(|(_, reply)| {
+                        reply["kind"] == "keys.set" && reply["status"] == "success"
+                    })
+                    .count()
+            };
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            while tokio::time::Instant::now() < deadline
+                && !(results(&seen.lock().unwrap()) == 1
+                    && (mark.exists() || behaves == Broker::NeverAcksKeys))
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            // Time for a mark that should not come.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            drop(accounts_tx);
+            lamp.await.unwrap();
+            helper.join().unwrap();
+            assert_eq!(results(&seen.lock().unwrap()), 1);
+            let marked = std::fs::read_to_string(&mark).ok();
+            let said = said.lock().unwrap().clone();
+            if behaves == Broker::Takes {
+                let marked = marked.expect("marked once acked");
+                assert!(marked.ends_with(" keys.set\n"), "{marked}");
+                assert!(!marked.contains("sk-planted"), "{marked}");
+                assert!(
+                    said.iter().any(|line| line.contains(
+                        "keys.set success, request_id r-8: acked, marked for the keys helper"
+                    )),
+                    "{said:?}"
+                );
+            } else {
+                assert_eq!(marked, None, "{said:?}");
+            }
+            let _ = std::fs::remove_dir_all(folder);
+        }
     }
 
     /// #1959: the Wi-Fi changed under the connection. The ack goes out on

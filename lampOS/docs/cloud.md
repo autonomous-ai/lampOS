@@ -3796,7 +3796,12 @@ adds the key itself (`lamp_cloud::hermes_llm`).
     once, at lamp-cloud's start, and says the route then. After a model
     key's `keys.set` or `keys.remove`, the keys helper restarts lamp-cloud
     (#8741), so the change takes effect then. **The cloud link drops for a
-    few seconds on purpose** while lamp-cloud restarts.
+    few seconds on purpose** while lamp-cloud restarts. The helper restarts
+    it once the broker acked the reply and no agent chat is in flight
+    (#8942): lamp-cloud marks the PUBACK of a `keys.set` or `keys.remove`
+    result in `keys-reply-acked` and the forwarder tells its chats in
+    flight in `chats-in-flight`, both in its state folder; each wait is
+    bounded at 45 s (docs/own-keys.md, "lamp-cloud restarted").
   - **A chat in flight at the stop:** on systemd's stop (SIGTERM), the
     forwarder stops taking connections and new chats (a 503, "the lamp's
     link is restarting") and gives the chats in flight up to 10 s

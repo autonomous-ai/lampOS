@@ -1123,13 +1123,93 @@ fn a_key_change_restarts_the_voice_after_one_second_of_quiet() {
     let _ = fs::remove_dir_all(folder);
 }
 
-/// #8735: a key change is answered first, then the voice restarts once the
-/// lamp is quiet and no update is at work, under lamp-update's lock; a model
-/// key's change restarts lamp-cloud 5 s after it, which #8742's forwarder needs
-/// to load the key, and the journal says why. Never for ElevenLabs or
-/// Deepgram.
+/// lamp-cloud as the keys helper reads it (#8942), on the test's clock: the
+/// reply acked from `acked_at` ms on (never, with none), and `flying` agent
+/// chats in flight until `idle_at` ms.
+struct Cloud {
+    clock: std::rc::Rc<std::cell::Cell<u64>>,
+    acked_at: Option<u64>,
+    flying: u64,
+    idle_at: u64,
+}
+
+impl Cloud {
+    /// Acked from `acked_at`, no chat in flight.
+    fn acked_at(clock: &std::rc::Rc<std::cell::Cell<u64>>, acked_at: Option<u64>) -> Self {
+        Self {
+            clock: clock.clone(),
+            acked_at,
+            flying: 0,
+            idle_at: 0,
+        }
+    }
+}
+
+impl lamp_setup::keys::Cloud for Cloud {
+    fn reply_acked(&mut self) -> bool {
+        self.acked_at.is_some_and(|at| self.clock.get() >= at)
+    }
+    fn chats_in_flight(&mut self) -> u64 {
+        if self.clock.get() < self.idle_at {
+            self.flying
+        } else {
+            0
+        }
+    }
+}
+
+/// A resting voice, its time kept in `clock` for [`Cloud`].
+fn resting_on(clock: &std::rc::Rc<std::cell::Cell<u64>>) -> Box<dyn Fn(u64) -> Vec<Heard>> {
+    let clock = clock.clone();
+    Box::new(move |now| {
+        clock.set(now);
+        vec![Heard::State(Voice::Resting)]
+    })
+}
+
+/// systemd as the test sees it, with each call's time on the clock.
+struct Timed<'a> {
+    clock: std::rc::Rc<std::cell::Cell<u64>>,
+    records: &'a lamp_update::records::Records,
+    calls: Vec<(String, u64, bool)>,
+}
+
+impl change::Systemd for Timed<'_> {
+    fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+        let held = self.records.lock().is_err();
+        self.calls.push((args.join(" "), self.clock.get(), held));
+        Ok(())
+    }
+}
+
+/// A deepseek key kept, its `Done` for the restart.
+fn model_key_done(store: &lamp_setup::keys::Store) -> lamp_setup::keys::Done {
+    use lamp_setup::keys::{self, Check, Given, Verdict};
+    struct Works;
+    impl Check for Works {
+        fn check(&mut self, _: &Given) -> Verdict {
+            Verdict::Works
+        }
+    }
+    let (_, done) = keys::answer(
+        r#"{"set":"deepseek","key":"sk-planted-8942-aaaaaaaaaaaaaaaa"}"#,
+        store,
+        &mut Works,
+        true,
+    );
+    let done = done.unwrap();
+    assert!(done.restart_cloud);
+    done
+}
+
+/// #8735, #8942: a key change is answered first, then the voice restarts
+/// once the lamp is quiet and no update is at work, under lamp-update's
+/// lock; a model key's change restarts lamp-cloud, which #8742's forwarder
+/// needs to load the key, as soon as lamp-cloud says the reply acked, with
+/// no fixed wait after the voice, and the journal says why. Never for
+/// ElevenLabs or Deepgram.
 #[test]
-fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
+fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_its_reply_is_acked() {
     use lamp_setup::keys::{self, Check, Given, Store, Verdict};
     struct Works;
     impl Check for Works {
@@ -1150,56 +1230,65 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
         ),
         (r#"{"remove":"elevenlabs"}"#.to_owned(), false),
     ] {
-        let (reply, done) = keys::answer(&line, &store, &mut Works, true);
-        assert!(reply.get("done").is_some(), "{reply}");
-        let done = done.unwrap();
-        assert!(done.restart_voice, "{line}");
-        assert_eq!(done.restart_cloud, cloud, "{line}");
-        let mut ears = Script {
-            now: 0,
-            at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
-        };
-        let mut units = Units {
-            records: &records,
-            calls: Vec::new(),
-            stop_fails: false,
-        };
-        let said = keys::restart_after(&done, &mut ears, &records, &mut units);
-        // The voice after 1 s of quiet (#8710); lamp-cloud 5 s after it, its
-        // reply relayed by then (#8741, option b).
-        assert_eq!(ears.now, if cloud { 6 * S } else { S }, "{line}");
-        let mut want = vec![("try-restart lamp-voice.service".to_owned(), true)];
-        if cloud {
-            want.push(("try-restart lamp-cloud.service".to_owned(), true));
+        // Acked before the voice's restart, or 400 ms after it.
+        for acked_at in [0, 1_400] {
+            let (reply, done) = keys::answer(&line, &store, &mut Works, true);
+            assert!(reply.get("done").is_some(), "{reply}");
+            let done = done.unwrap();
+            assert!(done.restart_voice, "{line}");
+            assert_eq!(done.restart_cloud, cloud, "{line}");
+            let clock = std::rc::Rc::new(std::cell::Cell::new(0));
+            let mut ears = Script {
+                now: 0,
+                at: resting_on(&clock),
+            };
+            let mut units = Units {
+                records: &records,
+                calls: Vec::new(),
+                stop_fails: false,
+            };
+            let mut lamp_cloud = Cloud::acked_at(&clock, Some(acked_at));
+            let said = keys::restart_after(&done, &mut ears, &records, &mut units, &mut lamp_cloud);
+            // The voice after 1 s of quiet (#8710); lamp-cloud at its reply's
+            // ack, no fixed wait after the voice (#8942).
+            let want_now = if cloud { acked_at.max(S) } else { S };
+            assert_eq!(ears.now, want_now, "{line} acked at {acked_at}");
+            let mut want = vec![("try-restart lamp-voice.service".to_owned(), true)];
+            if cloud {
+                want.push(("try-restart lamp-cloud.service".to_owned(), true));
+            }
+            assert_eq!(units.calls, want, "{line}");
+            assert_eq!(said.len(), want.len(), "{said:?}");
+            if cloud {
+                assert!(
+                    said[1].starts_with("lamp-cloud restarted to load the person's model key")
+                        && said[1].contains("its reply acked, no agent chat in flight"),
+                    "{said:?}"
+                );
+            }
+            assert!(!said.concat().contains(key));
         }
-        assert_eq!(units.calls, want, "{line}");
-        assert_eq!(said.len(), want.len(), "{said:?}");
-        if cloud {
-            assert!(
-                said[1].starts_with("lamp-cloud restarted to load the person's model key"),
-                "{said:?}"
-            );
-        }
-        assert!(!said.concat().contains(key));
     }
     // An update holding the lock all along: nothing restarted, said why.
-    let (_, done) = keys::answer(
-        &format!(r#"{{"set":"deepseek","key":"{key}"}}"#),
-        &store,
-        &mut Works,
-        true,
-    );
+    let done = model_key_done(&store);
     let update = records.lock().unwrap();
+    let clock = std::rc::Rc::new(std::cell::Cell::new(0));
     let mut ears = Script {
         now: 0,
-        at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
+        at: resting_on(&clock),
     };
     let mut units = Units {
         records: &records,
         calls: Vec::new(),
         stop_fails: false,
     };
-    let said = keys::restart_after(&done.unwrap(), &mut ears, &records, &mut units);
+    let said = keys::restart_after(
+        &done,
+        &mut ears,
+        &records,
+        &mut units,
+        &mut Cloud::acked_at(&clock, Some(0)),
+    );
     assert!(units.calls.is_empty());
     assert!(
         said[0].contains("the voice and lamp-cloud take them at its next start"),
@@ -1209,48 +1298,43 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
     let _ = fs::remove_dir_all(folder);
 }
 
-/// Option (b) on #8741: lamp-cloud restarts a fixed `CLOUD_AFTER_REPLY`
-/// (5 s) after the voice's restart returns, under the same lock, with no
-/// rest waited for: a room with sound (a 0-word line every ~40 s, kit-8735
-/// runs 2 and 3) never gives 45 s of rest, and lamp-cloud must still load
-/// the person's model key. The voice still restarts after 1 s of rest.
+/// #8942 (option a, in place of #8741's fixed 5 s): lamp-cloud restarts
+/// once its mark in its state folder says the broker acked the reply,
+/// under the same lock, with no rest waited for: a room with sound (a
+/// 0-word line every ~40 s, kit-8735 runs 2 and 3) never gives 45 s of
+/// rest. The mark as it was before the reply was written is never taken
+/// for the reply's. The voice still restarts after 1 s of rest.
 #[test]
-fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() {
-    use lamp_setup::keys::{self, Check, Given, Store, Verdict};
-    use std::{cell::Cell, rc::Rc};
-    struct Works;
-    impl Check for Works {
-        fn check(&mut self, _: &Given) -> Verdict {
-            Verdict::Works
-        }
-    }
-    struct Timed<'a> {
-        clock: Rc<Cell<u64>>,
-        records: &'a lamp_update::records::Records,
-        calls: Vec<(String, u64, bool)>,
-    }
-    impl change::Systemd for Timed<'_> {
-        fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
-            let held = self.records.lock().is_err();
-            self.calls.push((args.join(" "), self.clock.get(), held));
-            Ok(())
-        }
-    }
-    for busy in [true, false] {
-        let (folder, records) = records_folder("keys-cloud-after-reply");
+fn lamp_cloud_restarts_on_its_marked_reply_ack_even_while_the_room_keeps_sounding() {
+    use lamp_setup::keys::{self, CloudFiles, Store};
+    for (busy, earlier_mark) in [(true, false), (false, false), (true, true)] {
+        let (folder, records) = records_folder("keys-cloud-on-ack");
         let store = Store(folder.join("own"));
-        let (_, done) = keys::answer(
-            r#"{"set":"deepseek","key":"sk-planted-8741-aaaaaaaaaaaaaaaa"}"#,
-            &store,
-            &mut Works,
-            true,
-        );
-        let clock = Rc::new(Cell::new(0));
+        fs::create_dir_all(&folder).unwrap();
+        let acked = folder.join("keys-reply-acked");
+        let flights = folder.join("chats-in-flight");
+        if earlier_mark {
+            fs::write(&acked, "100 0 7 keys.set\n").unwrap();
+        }
+        fs::write(&flights, "0\n").unwrap();
+        let done = model_key_done(&store);
+        // Read before the reply is written, as the helper does.
+        let mut lamp_cloud = CloudFiles::before_the_reply(&acked, &flights);
+        let clock = std::rc::Rc::new(std::cell::Cell::new(0));
         let seen = clock.clone();
+        let mark = acked.clone();
         let mut ears = Script {
             now: 0,
             at: Box::new(move |now| {
                 seen.set(now);
+                // lamp-cloud marks the ack 3 s in.
+                if now >= 3 * S
+                    && !fs::read_to_string(&mark)
+                        .unwrap_or_default()
+                        .contains("200 ")
+                {
+                    fs::write(&mark, "200 1 7 keys.set\n").unwrap();
+                }
                 // A 0-word line every 40 s from 2 s on, as the office's faint
                 // sound gave on 52e6.
                 if busy && now >= 2 * S && (now - 2 * S).is_multiple_of(40 * S) {
@@ -1265,21 +1349,163 @@ fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() 
             records: &records,
             calls: Vec::new(),
         };
-        let said = keys::restart_after(&done.unwrap(), &mut ears, &records, &mut units);
+        let said = keys::restart_after(&done, &mut ears, &records, &mut units, &mut lamp_cloud);
         assert_eq!(
             units.calls,
             vec![
                 ("try-restart lamp-voice.service".to_owned(), S, true),
-                ("try-restart lamp-cloud.service".to_owned(), 6 * S, true),
+                ("try-restart lamp-cloud.service".to_owned(), 3 * S, true),
             ],
-            "busy {busy}: {said:?}"
+            "busy {busy}, earlier mark {earlier_mark}: {said:?}"
         );
         assert!(
-            said[1].starts_with("lamp-cloud restarted to load the person's model key"),
+            said[1].starts_with("lamp-cloud restarted to load the person's model key")
+                && said[1].contains("its reply acked"),
             "{said:?}"
         );
         let _ = fs::remove_dir_all(folder);
     }
+}
+
+/// #8942: an agent chat in flight in lamp-cloud's forwarder holds its
+/// restart until the chat ends, so no chat is cut; a stuck chat holds it at
+/// most `CLOUD_CHATS_MOST` (45 s) from the voice's restart, then the
+/// forwarder's own 10 s drain has it, said in the journal.
+#[test]
+fn a_chat_in_flight_holds_lamp_clouds_restart_until_it_ends_or_45_s() {
+    use lamp_setup::keys::{self, CLOUD_CHATS_MOST, Store};
+    assert_eq!(CLOUD_CHATS_MOST, Duration::from_secs(45));
+    for (idle_at, restart_at) in [(20 * S, 20 * S), (u64::MAX, S + 45 * S)] {
+        let (folder, records) = records_folder("keys-cloud-chats");
+        let store = Store(folder.join("own"));
+        let done = model_key_done(&store);
+        let clock = std::rc::Rc::new(std::cell::Cell::new(0));
+        let mut ears = Script {
+            now: 0,
+            at: resting_on(&clock),
+        };
+        let mut units = Timed {
+            clock: clock.clone(),
+            records: &records,
+            calls: Vec::new(),
+        };
+        let mut lamp_cloud = Cloud {
+            clock: clock.clone(),
+            acked_at: Some(1_200),
+            flying: 1,
+            idle_at,
+        };
+        let said = keys::restart_after(&done, &mut ears, &records, &mut units, &mut lamp_cloud);
+        assert_eq!(
+            units.calls,
+            vec![
+                ("try-restart lamp-voice.service".to_owned(), S, true),
+                (
+                    "try-restart lamp-cloud.service".to_owned(),
+                    restart_at,
+                    true
+                ),
+            ],
+            "{said:?}"
+        );
+        if idle_at == u64::MAX {
+            assert!(
+                said[1].contains("its reply acked, 1 agent chats still in flight after 45 s"),
+                "{said:?}"
+            );
+        } else {
+            assert!(
+                said[1].contains("its reply acked, no agent chat in flight"),
+                "{said:?}"
+            );
+        }
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+
+/// #8942: with no ack to come (the link down at the change, or an older
+/// lamp-cloud that writes no mark), lamp-cloud still restarts, at the
+/// `CLOUD_ACK_MOST` (45 s) bound from the voice's restart, so the key change
+/// takes effect; an unchanged mark from before the reply is no ack.
+#[test]
+fn with_no_ack_lamp_cloud_restarts_at_the_45_s_bound() {
+    use lamp_setup::keys::{self, CLOUD_ACK_MOST, CloudFiles, Store};
+    assert_eq!(CLOUD_ACK_MOST, Duration::from_secs(45));
+    for earlier_mark in [false, true] {
+        let (folder, records) = records_folder("keys-cloud-no-ack");
+        let store = Store(folder.join("own"));
+        fs::create_dir_all(&folder).unwrap();
+        let acked = folder.join("keys-reply-acked");
+        if earlier_mark {
+            fs::write(&acked, "100 0 7 keys.set\n").unwrap();
+        }
+        // No forwarder's count: none in flight.
+        let mut lamp_cloud = CloudFiles::before_the_reply(&acked, folder.join("chats-in-flight"));
+        let done = model_key_done(&store);
+        let clock = std::rc::Rc::new(std::cell::Cell::new(0));
+        let mut ears = Script {
+            now: 0,
+            at: resting_on(&clock),
+        };
+        let mut units = Timed {
+            clock: clock.clone(),
+            records: &records,
+            calls: Vec::new(),
+        };
+        let said = keys::restart_after(&done, &mut ears, &records, &mut units, &mut lamp_cloud);
+        assert_eq!(
+            units.calls,
+            vec![
+                ("try-restart lamp-voice.service".to_owned(), S, true),
+                (
+                    "try-restart lamp-cloud.service".to_owned(),
+                    S + 45 * S,
+                    true
+                ),
+            ],
+            "earlier mark {earlier_mark}: {said:?}"
+        );
+        assert!(
+            said[1].contains("no ack of its reply within 45 s"),
+            "{said:?}"
+        );
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+
+/// #8942: lamp-cloud's files as the keys helper reads them: a mark is an
+/// ack only once it differs from the one read before the reply; the chats
+/// in flight are the forwarder's number, none when there is no count.
+#[test]
+fn the_keys_helper_reads_lamp_clouds_mark_and_chats_in_flight() {
+    use lamp_setup::keys::{Cloud as _, CloudFiles};
+    let (folder, _) = records_folder("keys-cloud-files");
+    fs::create_dir_all(&folder).unwrap();
+    let acked = folder.join("keys-reply-acked");
+    let flights = folder.join("chats-in-flight");
+    let mut files = CloudFiles::before_the_reply(&acked, &flights);
+    assert!(!files.reply_acked());
+    assert_eq!(files.chats_in_flight(), 0, "no count: none");
+    fs::write(&acked, "1 0 7 keys.set\n").unwrap();
+    assert!(files.reply_acked(), "a mark where none was");
+    let mut files = CloudFiles::before_the_reply(&acked, &flights);
+    assert!(!files.reply_acked(), "the mark from before the reply");
+    fs::write(&acked, "2 1 7 keys.remove\n").unwrap();
+    assert!(files.reply_acked(), "a new mark");
+    for (count, want) in [("2\n", 2), ("0\n", 0), ("junk", 0)] {
+        fs::write(&flights, count).unwrap();
+        assert_eq!(files.chats_in_flight(), want, "{count:?}");
+    }
+    // The product's files are lamp-cloud's own state folder's.
+    assert_eq!(
+        lamp_msgs::own_model::KEYS_REPLY_ACKED_FILE,
+        "/var/lib/lampos-cloud/keys-reply-acked"
+    );
+    assert_eq!(
+        lamp_msgs::own_model::CHATS_IN_FLIGHT_FILE,
+        "/var/lib/lampos-cloud/chats-in-flight"
+    );
+    let _ = fs::remove_dir_all(folder);
 }
 
 /// #8754: Phonon chosen or removed restarts lamp-phonon before the voice,
@@ -1307,7 +1533,14 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
             calls: Vec::new(),
             stop_fails: missing,
         };
-        let said = keys::restart_after(&done, &mut ears, &records, &mut units);
+        let clock = std::rc::Rc::new(std::cell::Cell::new(0));
+        let said = keys::restart_after(
+            &done,
+            &mut ears,
+            &records,
+            &mut units,
+            &mut Cloud::acked_at(&clock, None),
+        );
         assert_eq!(ears.now, S, "missing {missing}");
         assert_eq!(
             units.calls,
@@ -1343,7 +1576,14 @@ fn a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet() {
         calls: Vec::new(),
         stop_fails: false,
     };
-    keys::restart_after(&done, &mut ears, &records, &mut units);
+    let clock = std::rc::Rc::new(std::cell::Cell::new(0));
+    keys::restart_after(
+        &done,
+        &mut ears,
+        &records,
+        &mut units,
+        &mut Cloud::acked_at(&clock, None),
+    );
     assert_eq!(
         units.calls,
         vec![("try-restart lamp-voice.service".to_owned(), true)]

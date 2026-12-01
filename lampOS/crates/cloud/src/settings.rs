@@ -1106,6 +1106,13 @@ pub struct Changes {
     /// the link is made again: [`WIFI_RESULT_ACK_WAIT`], shorter only in
     /// this file's tests (#1806).
     result_ack_wait: Duration,
+    /// Where the broker's ack of a `keys.set` or `keys.remove` result is
+    /// marked for root's keys helper (#8942,
+    /// `lamp_msgs::own_model::KEYS_REPLY_ACKED_FILE` on a lamp); none, no
+    /// mark.
+    keys_mark: Option<PathBuf>,
+    /// The marks written, so each one's line differs.
+    keys_marked: std::sync::atomic::AtomicU64,
 }
 
 impl Changes {
@@ -1145,6 +1152,8 @@ impl Changes {
             preview_busy: Arc::default(),
             done: Arc::default(),
             result_ack_wait: WIFI_RESULT_ACK_WAIT,
+            keys_mark: None,
+            keys_marked: Default::default(),
         })
     }
 
@@ -1181,6 +1190,52 @@ impl Changes {
             changes.place = on;
         }
         self
+    }
+
+    /// The same, marking the broker's ack of a keys result at `file`
+    /// (#8942), as [`Changes::taking_the_place`].
+    pub fn marking_keys_acked_at(mut self: Arc<Self>, file: Option<PathBuf>) -> Arc<Self> {
+        if let Some(changes) = Arc::get_mut(&mut self) {
+            changes.keys_mark = file;
+        }
+        self
+    }
+
+    /// The broker's loop, at a PUBACK of a change's result (#8942): a
+    /// `keys.set` or `keys.remove` result acked, with no other one still to
+    /// be said here or, as `others_unsaid` says, handed to the client and
+    /// not acked, is marked for root's keys helper, which then restarts
+    /// lamp-cloud for a model key's change. The journal's line, or none.
+    pub fn mark_keys_acked(&self, outcome: &Outcome, others_unsaid: bool) -> Option<String> {
+        let file = self.keys_mark.as_ref()?;
+        if !changes_keys(&outcome.kind) {
+            return None;
+        }
+        let waiting = self
+            .done
+            .lock()
+            .map(|done| done.iter().any(|other| changes_keys(&other.kind)))
+            .unwrap_or(false);
+        if others_unsaid || waiting {
+            return Some(format!(
+                "{}: acked, not marked yet: another key change's result is still to be said",
+                outcome.journal()
+            ));
+        }
+        let count = self
+            .keys_marked
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        let line = format!("{at} {count} {} {}\n", std::process::id(), outcome.kind);
+        Some(match write_mark(file, &line) {
+            Ok(()) => format!("{}: acked, marked for the keys helper", outcome.journal()),
+            Err(_) => format!(
+                "{}: acked, but the mark for the keys helper can't be written",
+                outcome.journal()
+            ),
+        })
     }
 
     /// Whether [`PLACE_KINDS`] are taken.
@@ -1485,6 +1540,26 @@ impl Changes {
         *done = wifi;
         rest
     }
+}
+
+/// Whether a change of `kind` changes the lamp's keys: `keys.set` or
+/// `keys.remove`, whose acked result is marked for the keys helper (#8942).
+pub fn changes_keys(kind: &str) -> bool {
+    matches!(kind, "keys.set" | "keys.remove")
+}
+
+/// `line` written beside `file` and renamed over it, 0600.
+fn write_mark(file: &std::path::Path, line: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let beside = file.with_extension("new");
+    let _ = std::fs::remove_file(&beside);
+    let mut out = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&beside)?;
+    out.write_all(line.as_bytes())?;
+    std::fs::rename(&beside, file)
 }
 
 /// The languages the voice speaks (#4473), as setup writes them.
@@ -3396,5 +3471,70 @@ mod tests {
                 "{why}"
             );
         }
+    }
+
+    /// #8942: a `keys.set` or `keys.remove` result the broker acked is
+    /// marked for the keys helper, a line that differs at each mark; never
+    /// while another keys result is still to be said (here, or handed and
+    /// not acked), never for another kind, never without a place for it.
+    #[test]
+    fn an_acked_keys_result_is_marked_once_none_is_left_to_say() {
+        let folder = std::env::temp_dir().join(format!(
+            "lcs-keys-mark-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("keys-reply-acked");
+        let outcome = |kind: &str| Outcome {
+            kind: kind.into(),
+            result: Ok(None),
+            request_id: Some("k-1".into()),
+            code: None,
+        };
+        let changes = Changes::with_helpers(
+            folder.join("no-change.sock"),
+            Duration::from_secs(1),
+            None,
+            Some((folder.join("no-keys.sock"), Duration::from_secs(1))),
+        )
+        .marking_keys_acked_at(Some(file.clone()));
+        let read = || std::fs::read_to_string(&file).ok();
+        // Another kind, or a keys result with another still handed: no mark.
+        assert_eq!(
+            changes.mark_keys_acked(&outcome("timezone.set"), false),
+            None
+        );
+        assert_eq!(changes.mark_keys_acked(&outcome("keys.get"), false), None);
+        let line = changes.mark_keys_acked(&outcome("keys.set"), true).unwrap();
+        assert!(line.contains("not marked yet"), "{line}");
+        assert_eq!(read(), None);
+        // One waiting here to be said: no mark either.
+        changes.owe(vec![outcome("keys.remove")]);
+        let line = changes
+            .mark_keys_acked(&outcome("keys.set"), false)
+            .unwrap();
+        assert!(line.contains("not marked yet"), "{line}");
+        assert_eq!(read(), None);
+        assert_eq!(changes.take().len(), 1);
+        // None left: marked, and marked again differently.
+        let line = changes
+            .mark_keys_acked(&outcome("keys.set"), false)
+            .unwrap();
+        assert!(line.contains("marked for the keys helper"), "{line}");
+        let first = read().unwrap();
+        assert!(first.ends_with(" keys.set\n"), "{first}");
+        changes.mark_keys_acked(&outcome("keys.remove"), false);
+        let second = read().unwrap();
+        assert_ne!(first, second);
+        assert!(second.ends_with(" keys.remove\n"), "{second}");
+        assert!(!first.contains("k-1"), "no request's id in the mark");
+        // No place for the mark: nothing written, nothing said.
+        let unmarked = Changes::new(folder.join("no-change.sock"), Duration::from_secs(1));
+        assert_eq!(unmarked.mark_keys_acked(&outcome("keys.set"), false), None);
+        let _ = std::fs::remove_dir_all(folder);
     }
 }

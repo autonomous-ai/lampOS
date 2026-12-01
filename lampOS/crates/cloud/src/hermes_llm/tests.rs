@@ -1063,3 +1063,68 @@ async fn a_chat_past_the_drain_is_cut_and_said() {
         cut[1]
     );
 }
+
+/// #8942: the forwarder tells its chats in flight in the state folder for
+/// root's keys helper, which restarts lamp-cloud only once none is: none at
+/// its start, one while a streamed chat runs, none again once it ends.
+#[tokio::test]
+async fn the_chats_in_flight_are_told_for_the_keys_helper() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = flights_file(dir.path());
+    assert_eq!(file.file_name().unwrap(), "chats-in-flight");
+    let told = || std::fs::read_to_string(&file).ok();
+    let base = slow_relay(Duration::from_millis(300)).await;
+    let listener = Forwarder::bind(0).await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let forwarder = Arc::new(
+        Forwarder::new(&base, KEY, TOKEN)
+            .unwrap()
+            .telling_flights_at(file.clone()),
+    );
+    assert_eq!(told().as_deref(), Some("0\n"));
+    let serving = tokio::spawn(forwarder.clone().serve(listener));
+    let asking = tokio::spawn(async move {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        stream.write_all(&chat(Some(TOKEN), ASKED)).await.unwrap();
+        let mut bytes = Vec::new();
+        let _ = stream.read_to_end(&mut bytes).await;
+        bytes
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while told().as_deref() != Some("1\n") && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(told().as_deref(), Some("1\n"), "one chat in flight");
+    let answer = tokio::time::timeout(Duration::from_secs(5), asking)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(String::from_utf8_lossy(&answer).contains("[DONE]"));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while told().as_deref() != Some("0\n") && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(told().as_deref(), Some("0\n"), "none once it ended");
+    serving.abort();
+}
+
+/// #8942: with no forwarder, a count told by an earlier run is removed, so
+/// the keys helper never waits on a chat that isn't there.
+#[tokio::test]
+async fn with_no_forwarder_no_chats_are_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = flights_file(dir.path());
+    std::fs::write(&file, "3\n").unwrap();
+    let mut say = |_: &str| {};
+    serve_when(
+        None,
+        Some(dir.path()),
+        None,
+        KEY,
+        None,
+        std::future::ready(()),
+        &mut say,
+    )
+    .await;
+    assert!(!file.exists());
+}
