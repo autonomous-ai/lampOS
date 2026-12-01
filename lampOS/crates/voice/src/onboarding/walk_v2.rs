@@ -24,6 +24,12 @@
 //! real state ([`StateLines`]), with the step's ask in it: the second
 //! route's worker says it as is, no chat asked ([`state_words`]). The model
 //! is never told the steps.
+mod bench_guards;
+pub(crate) use bench_guards::{
+    after_its_step, blue_try_words, face_announced, make_refused_note, note_make_refused,
+    try_force, try_words, walk_quote_holds,
+};
+
 use super::{Step, skill::StepWords};
 use crate::language::Language;
 use serde::{Deserialize, Serialize};
@@ -117,13 +123,12 @@ pub(crate) fn extend(definition: &mut super::skill::Definition) {
 }
 
 // Exact owner-approved lines, #8971, 29 November 07:39 and 08:26.
-pub(crate) const SIT_FIRST: &str = "(Say only this, nothing before or after it: \"Hi! I'm your lamp. Let's get to know each other. It takes about five minutes. First, sit where you usually sit, and look at me.\")";
+pub(crate) const SIT_FIRST: &str = "(Say only this, nothing before or after it: \"Hi! I'm your lamp. Let's get to know each other. Step one, Wi-Fi, is already done. It takes about five minutes. Sit where you usually sit, and look at me.\")";
 pub(crate) const SIT_DONE: &str =
     "(Say only this, nothing before or after it: \"There you are. I can see you.\")";
 pub(crate) const NAME_FIRST: &str =
     "(Say only this, nothing before or after it: \"What should I call you?\")";
-pub(crate) const TOUCH_FIRST: &str =
-    "(Say only this, nothing before or after it: \"Now, pet the top of my head.\")";
+pub(crate) const TOUCH_FIRST: &str = "(Say only this, nothing before or after it: \"Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.\")";
 pub(crate) const TOUCH_DONE: &str =
     "(Say only this, nothing before or after it: \"Mmm, that feels nice.\")";
 /// Required-face notice; the name is retained for source compatibility.
@@ -143,6 +148,8 @@ const TRY_LATER: &str = "(Say only this, nothing before or after it: \"Earlier w
 // "Make a skill".
 pub(crate) const MAKE_FIRST: &str = "(Say only this, nothing before or after it: \"Now let's make one together. Tell me something you'd like, like 'Hey Lamp, remind me to drink water every 30 minutes.'\")";
 pub(crate) const MAKE_IDEAS: &str = MAKE_FIRST;
+/// Run 19: after a refusal, only the alternate example is offered.
+pub(crate) const MAKE_FALLBACK: &str = "(Say only this, nothing before or after it: \"Let's try another one, like: tell me to stand up every hour.\")";
 /// The read-back, the walk's own once the skill is on: `{skill}` is its
 /// name and what it does ([`read_back`]).
 pub(crate) const MAKE_DONE: &str = "(Say only this, nothing before or after it: \"I made {skill}. You can change it any time in the app.\")";
@@ -290,6 +297,7 @@ pub(crate) fn coached_notes() -> Vec<&'static str> {
         TOUCH_FIRST,
         TRY_REMIND,
         MAKE_FIRST,
+        MAKE_FALLBACK,
         TOUCH_NOT_AVAILABLE,
         SIT_NOT_AVAILABLE,
         NEAR_FIRST,
@@ -352,9 +360,9 @@ pub(crate) fn read_back(name: &str, does: &str, language: Option<Language>) -> O
 }
 
 const DONE_OPENING: &str = "(Say only this, nothing before or after it: \"All done! ";
-const STORE: &str = "Try asking me anything. There are more skills in the Store, in the app.";
+const STORE: &str = "Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!";
 #[cfg(test)]
-const DONE_STORE: &str = "(Say only this, nothing before or after it: \"All done! Try asking me anything. There are more skills in the Store, in the app.\")";
+const DONE_STORE: &str = "(Say only this, nothing before or after it: \"All done! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!\")";
 
 /// The most characters of a name the done line says (#8871: the name only
 /// if it is short to say), one word.
@@ -373,15 +381,19 @@ fn store_sentence(language: Option<Language>) -> &'static str {
     match language {
         None => STORE,
         Some(Language::Vietnamese) => {
-            "Cảm ơn bạn đã kiên nhẫn. Mở app để tìm thêm kỹ năng trong Store nhé."
+            "Cảm ơn bạn đã kiên nhẫn. Có nhiều kỹ năng trong Store ở trong app. Giờ đến lượt bạn: nói 'Hey Lamp' rồi hỏi mình bất cứ điều gì. Nói chuyện với mình thường xuyên nhé, càng trò chuyện mình càng hiểu bạn hơn. Chúc bạn vui!"
         }
         Some(Language::Japanese) => {
-            "お付き合いありがとうございました。アプリのStoreで、もっとスキルを見つけてください。"
+            "お付き合いありがとうございました。アプリのStoreにはたくさんのスキルがあります。今度はあなたの番です。「Hey Lamp」と呼んで何でも聞いてください。たくさん話しかけてくださいね。話すほど、あなたのことがわかってきます。楽しんでください！"
         }
-        Some(Language::Chinese) => "谢谢你的耐心。在 App 的 Store 里找更多技能吧。",
-        Some(Language::Korean) => "기다려 줘서 고마워요. 앱의 Store에서 스킬을 더 찾아보세요.",
+        Some(Language::Chinese) => {
+            "谢谢你的耐心。App 的 Store 里有很多技能。现在轮到你了：说“Hey Lamp”，问我任何问题。常和我聊天吧，聊得越多，我就越了解你。玩得开心！"
+        }
+        Some(Language::Korean) => {
+            "기다려 줘서 고마워요. 앱의 Store에는 많은 스킬이 있어요. 이제 당신 차례예요. 'Hey Lamp'라고 말하고 무엇이든 물어보세요. 자주 이야기해 주세요. 대화할수록 당신을 더 잘 알게 돼요. 즐겁게 지내요!"
+        }
         Some(Language::French) => {
-            "Merci de votre patience. Trouvez d'autres compétences dans le Store, dans l'app."
+            "Merci de votre patience. Il y a plein de compétences dans le Store, dans l'app. À vous maintenant : dites « Hey Lamp » et demandez-moi ce que vous voulez. Parlez-moi souvent : plus on discute, mieux je vous connais. Amusez-vous bien !"
         }
     }
 }
@@ -558,6 +570,16 @@ pub(crate) enum Asked {
 /// state (`ProviderInput::WalkUnderWay`'s `state`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StateLines {
+    #[serde(default)]
+    pub step: String,
+    #[serde(default)]
+    pub step_closed: bool,
+    #[serde(default)]
+    pub setup_done: bool,
+    #[serde(default)]
+    pub closed_steps: Vec<String>,
+    #[serde(default)]
+    pub make_refused: bool,
     pub which: String,
     pub how_many: String,
     pub done: String,
@@ -672,6 +694,182 @@ pub(crate) fn holds_answer(other_voice: bool) -> bool {
         })
 }
 
+/// The words a model's turn must hold to have asked `step` (the owner, 30
+/// Nov: a wrong ask is unacceptable), any one of them, in every language
+/// the walk speaks, read lowercased.
+fn ask_keys(step: Step) -> &'static [&'static str] {
+    match step {
+        Step::WhereYouSit => &[
+            "sit",
+            "seat",
+            "look at me",
+            "ngồi",
+            "nhìn",
+            "座",
+            "見て",
+            "坐",
+            "看",
+            "앉",
+            "봐",
+            "assey",
+            "regard",
+        ],
+        Step::WhoYouAre => &[
+            "name", "face", "call you", "tên", "mặt", "gọi", "名前", "顔", "呼", "名字", "脸",
+            "叫", "이름", "얼굴", "부르", "nom", "visage", "appelle",
+        ],
+        Step::Touch => &[
+            "pet",
+            "touch",
+            "tap",
+            "head",
+            "vuốt",
+            "chạm",
+            "đầu",
+            "なで",
+            "触",
+            "頭",
+            "摸",
+            "头",
+            "碰",
+            "쓰다듬",
+            "만져",
+            "머리",
+            "caress",
+            "touchez",
+            "tête",
+        ],
+        Step::HowYouSound => &["hey lamp"],
+        Step::TrySkill => &[
+            "turn blue",
+            "blue",
+            "colour",
+            "color",
+            "light",
+            "xanh",
+            "màu",
+            "đèn",
+            "青",
+            "色",
+            "光",
+            "蓝",
+            "颜色",
+            "灯",
+            "파란",
+            "색",
+            "불빛",
+            "bleu",
+            "couleur",
+            "lumière",
+        ],
+        Step::MakeSkill => &[
+            "teach",
+            "remind",
+            "skill",
+            "make",
+            "tạo",
+            "dạy",
+            "nhắc",
+            "kỹ năng",
+            "教",
+            "作",
+            "做",
+            "リマインド",
+            "知らせ",
+            "スキル",
+            "提醒",
+            "技能",
+            "알려",
+            "가르",
+            "만들",
+            "스킬",
+            "apprenez",
+            "créons",
+            "rappel",
+            "compétence",
+        ],
+        _ => &[],
+    }
+}
+
+/// Words that claim setup done, finished or skipped, which only the lamp
+/// may say ([`model_turn_misses`]).
+const DONE_CLAIMS: [&str; 22] = [
+    "all set",
+    "setup is done",
+    "setup is finished",
+    "setup is complete",
+    "setup's done",
+    "onboarding is done",
+    "onboarding is finished",
+    "onboarding is complete",
+    "we're done with setup",
+    "we're all done",
+    "skip this step",
+    "skipped",
+    "let's skip",
+    "cài đặt xong",
+    "xong rồi",
+    "bỏ qua",
+    "完了",
+    "スキップ",
+    "完成",
+    "跳过",
+    "완료",
+    "terminé",
+];
+
+/// What a model's turn while `step` waits got wrong (the owner's safety
+/// net, 30 Nov), if anything: its words hold none of the step's ask, or
+/// claim setup done or skipped, or (`first`, the step's first ask) do not
+/// open with its place, "Step n of N". None when the turn is fine.
+pub(crate) fn model_turn_misses(
+    step: Step,
+    words: &str,
+    first: Option<(usize, usize)>,
+) -> Option<&'static str> {
+    let text = words.to_lowercase();
+    if DONE_CLAIMS.iter().any(|claim| text.contains(claim)) {
+        return Some("claimed setup done or skipped");
+    }
+    let keys = ask_keys(step);
+    if !keys.is_empty() && !keys.iter().any(|key| text.contains(key)) {
+        return Some("missed the ask");
+    }
+    if let Some((at, of)) = first {
+        // The step's own number, parsed: run 11 on lamp-9adf took "Step 6
+        // of 7: try a skill" for make a skill's first ask ("skill" one of
+        // its keys, and "7" in "of 7").
+        match step_number_at(&text) {
+            Some((_, _, said)) if said == format!("step {at} of {of}") => {}
+            Some(_) => return Some("another step's number"),
+            None if text.contains(&at.to_string()) && text.contains(&of.to_string()) => {}
+            None => return Some("no step n of N"),
+        }
+    }
+    None
+}
+
+fn step_number_at(lower: &str) -> Option<(usize, usize, String)> {
+    let mut from = 0;
+    while let Some(found) = lower[from..].find("step ") {
+        let start = from + found;
+        let rest = &lower[start + 5..];
+        let at: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        if !at.is_empty()
+            && let Some(after) = rest[at.len()..].strip_prefix(" of ")
+        {
+            let of: String = after.chars().take_while(char::is_ascii_digit).collect();
+            if !of.is_empty() {
+                let end = start + 5 + at.len() + 4 + of.len();
+                return Some((start, end, format!("step {at} of {of}")));
+            }
+        }
+        from = start + 5;
+    }
+    None
+}
+
 /// The state lines for `step`, at place `at` of `of` (Wi-Fi counted as the
 /// first), in `language`.
 pub(crate) fn state_lines(
@@ -695,6 +893,11 @@ pub(crate) fn state_lines(
     let done = which.clone();
     let own = |words: String| super::said_as_is(&words).unwrap_or_default();
     StateLines {
+        step: step.name().to_owned(),
+        step_closed: false,
+        setup_done: false,
+        closed_steps: Vec::new(),
+        make_refused: false,
         which: own(which),
         how_many: own(how_many),
         done: own(done),

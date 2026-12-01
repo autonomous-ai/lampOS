@@ -60,6 +60,8 @@ struct Trace {
     notes: Vec<String>,
     near_ended: Option<u64>,
     cut_once: Option<String>,
+    cut_always: Option<String>,
+    deliveries: Vec<Delivery>,
     permitted: bool,
     light_ready: bool,
     face_hold_samples: usize,
@@ -113,6 +115,8 @@ impl Trace {
             notes: Vec::new(),
             near_ended: None,
             cut_once: None,
+            cut_always: None,
+            deliveries: Vec::new(),
             permitted: true,
             light_ready: true,
             face_hold_samples: 0,
@@ -203,10 +207,11 @@ impl Trace {
     fn play(&mut self, note: String, invitation: Option<u64>) {
         self.turn += 1;
         let (boot, turn, at) = (self.boot, self.turn, self.at);
-        let cut = self.cut_once.as_ref() == Some(&note);
-        if cut {
+        let cut_once = self.cut_once.as_ref() == Some(&note);
+        if cut_once {
             self.cut_once = None;
         }
+        let cut = cut_once || self.cut_always.as_ref() == Some(&note);
         let delivery = if cut { Delivery::Cut } else { Delivery::Whole };
         let walk = self.walk_mut();
         let bound = match invitation {
@@ -224,6 +229,7 @@ impl Trace {
         if invitation.is_some() && delivery == Delivery::Whole {
             self.near_ended = Some(at);
         }
+        self.deliveries.push(delivery);
         self.notes.push(note);
         self.last_spoken = at;
     }
@@ -336,9 +342,9 @@ impl Trace {
         self.until(walk_v2::MAKE_FIRST);
         self.evidence(true);
         let done = if named {
-            "All done, rowan! Try asking me anything. There are more skills in the Store, in the app."
+            "All done, rowan! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!"
         } else {
-            "All done! Try asking me anything. There are more skills in the Store, in the app."
+            "All done! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!"
         };
         self.until(&instruction(done));
         for step in walk_v2::WALK {
@@ -368,8 +374,8 @@ impl Trace {
             own_line(walk_v2::NEAR_FIRST.to_owned()), own_line(walk_v2::NEAR_DONE.to_owned()),
             walk_v2::TRY_FIRST.into(), walk_v2::TRY_DONE.into(), walk_v2::MAKE_FIRST.into(),
             instruction("I made water reminder: it reminds you to drink water every 30 minutes. You can change it any time in the app."),
-            instruction(if named { "All done, rowan! Try asking me anything. There are more skills in the Store, in the app." }
-                else { "All done! Try asking me anything. There are more skills in the Store, in the app." })]);
+            instruction(if named { "All done, rowan! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!" }
+                else { "All done! Thanks for your patience. There are lots of skills in the Store, in the app. Now it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often, the more we chat, the better I get to know you. Have fun!" })]);
         lines
     }
 
@@ -581,11 +587,29 @@ fn unanswered_whole_name_prompt_continues_anonymously_without_claiming_decline()
 #[test]
 fn cut_name_prompt_starts_no_anonymous_timeout_or_face_capture() {
     let mut trace = Trace::new();
-    trace.cut_once = Some(walk_v2::NAME_FIRST.to_owned());
+    // Every retry is cut: a later whole retry would correctly arm the
+    // optional-name timer, so cutting only the first cannot test silence.
+    trace.cut_always = Some(walk_v2::NAME_FIRST.to_owned());
     trace.until(walk_v2::NAME_FIRST);
     for _ in 0..160 {
         trace.step();
     }
+    let attempts: Vec<_> = trace
+        .notes
+        .iter()
+        .zip(&trace.deliveries)
+        .filter(|(note, _)| note.as_str() == walk_v2::NAME_FIRST)
+        .collect();
+    assert!(
+        attempts.len() >= 2,
+        "the cut first ask must be offered again"
+    );
+    assert!(
+        attempts
+            .iter()
+            .all(|(_, delivery)| **delivery == Delivery::Cut)
+    );
+    assert!(trace.walk().name_answer_since_us.is_none());
     assert!(!trace.walk().committed.walk_v2_name_decided);
     assert!(!trace.notes.iter().any(|n| n == &exact(NOTICE)));
     assert!(
@@ -604,4 +628,44 @@ fn cut_name_prompt_starts_no_anonymous_timeout_or_face_capture() {
             .iter()
             .any(|r| r["kind"] == "onboarding_name_unanswered")
     );
+}
+
+#[test]
+fn one_cut_name_prompt_reoffers_whole_before_starting_anonymous_timer() {
+    let mut trace = Trace::new();
+    trace.cut_once = Some(walk_v2::NAME_FIRST.to_owned());
+    trace.until(walk_v2::NAME_FIRST);
+    assert_eq!(trace.deliveries.last(), Some(&Delivery::Cut));
+    assert!(trace.walk().name_answer_since_us.is_none());
+    assert!(!trace.walk().committed.walk_v2_name_decided);
+    for _ in 0..160 {
+        trace.step();
+        if trace.walk().name_answer_since_us.is_some() {
+            break;
+        }
+    }
+    let since = trace
+        .walk()
+        .name_answer_since_us
+        .expect("whole retry arms name timer");
+    assert_eq!(since, trace.at);
+    let attempts: Vec<_> = trace
+        .notes
+        .iter()
+        .zip(&trace.deliveries)
+        .filter(|(note, _)| note.as_str() == walk_v2::NAME_FIRST)
+        .map(|(_, delivery)| *delivery)
+        .collect();
+    assert_eq!(attempts, [Delivery::Cut, Delivery::Whole]);
+    for _ in 0..80 {
+        trace.step();
+    }
+    assert!(
+        !trace.walk().committed.walk_v2_name_decided,
+        "twenty seconds is short of the thirty-second window"
+    );
+    assert!(!trace.notes.iter().any(|note| note == &exact(NOTICE)));
+    trace.until(&exact(NOTICE));
+    assert!(trace.walk().committed.walk_v2_name_decided);
+    assert!(trace.at.saturating_sub(since) >= 30 * S);
 }

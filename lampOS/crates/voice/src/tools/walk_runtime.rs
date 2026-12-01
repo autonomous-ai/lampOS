@@ -229,38 +229,7 @@ fn blue_args(call: &ToolCall) -> bool {
             .is_some_and(|a| a.len() == 1 && a.get("colour") == Some(&json!("blue")))
 }
 fn blue_asked(words: &str) -> bool {
-    if words.len() > 256 || words.chars().any(char::is_control) {
-        return false;
-    }
-    let mut text = words
-        .trim()
-        .trim_end_matches(['.', '!', '?'])
-        .to_ascii_lowercase();
-    for prefix in ["hey lamp, ", "hey lamp ", "lamp, ", "lamp "] {
-        if let Some(rest) = text.strip_prefix(prefix) {
-            text = rest.to_owned();
-            break;
-        }
-    }
-    for prefix in ["please ", "can you ", "could you ", "would you "] {
-        if let Some(rest) = text.strip_prefix(prefix) {
-            text = rest.to_owned();
-            break;
-        }
-    }
-    let text = text.strip_suffix(" please").unwrap_or(&text);
-    matches!(
-        text,
-        "turn blue"
-            | "turn your light blue"
-            | "turn the light blue"
-            | "turn it blue"
-            | "make it blue"
-            | "make your light blue"
-            | "make the light blue"
-            | "change your light to blue"
-            | "change the light to blue"
-    )
+    walk_v2::blue_try_words(words)
 }
 fn begin_in(c: Current, call: &ToolCall, words: Option<&str>) -> Option<Ticket> {
     if !c.heard
@@ -515,6 +484,169 @@ fn publish_failure(
     failure_posted(ticket, c, posted);
     posted
 }
+/// Proof that an exact producer-bound package was observed installed while
+/// the original request was still current. A later speech cut cannot undo
+/// that durable action; this receipt grants no further tool execution.
+pub(crate) struct CommittedMake {
+    ticket: Ticket,
+    current: Current,
+    line: Value,
+    package: ReadyPackage,
+    original: (RequestKey, String),
+}
+
+fn commit_in(
+    ticket: &Ticket,
+    c: &Current,
+    told: &Value,
+    package: ReadyPackage,
+    still_current: impl FnOnce() -> bool,
+) -> Option<CommittedMake> {
+    if !matches!(ticket.kind, Kind::Original) {
+        return None;
+    }
+    if !with_record(|slot| {
+        slot.as_ref().is_some_and(|r| {
+            r.original == ticket.current
+                && r.call_id == ticket.call_id
+                && r.package.as_deref() == Some(&package.sha)
+        })
+    }) {
+        return None;
+    }
+    let line = observe_with_package(ticket, c, told, true, Some(&package))?;
+    if line["made"] != package.name || !still_current() {
+        ack(ticket, c, false);
+        return None;
+    }
+    let original = with_record(|slot| {
+        slot.as_ref()
+            .filter(|r| {
+                r.original == ticket.current
+                    && r.call_id == ticket.call_id
+                    && r.package.as_deref() == Some(&package.sha)
+                    && r.posting
+            })
+            .map(|r| (r.original.key, r.call_id.clone()))
+    })?;
+    Some(CommittedMake {
+        original,
+        ticket: ticket.clone(),
+        current: c.clone(),
+        line,
+        package,
+    })
+}
+
+/// Called at the native maker's return boundary, before postprocessing or
+/// the final reply fence. An already revoked result cannot create a receipt.
+pub(crate) fn committed_make(
+    ticket: Option<&Ticket>,
+    request: u64,
+    heard: bool,
+    lease: Option<&ScopeLease>,
+    told: &Value,
+) -> Option<CommittedMake> {
+    let ticket = ticket?;
+    if !matches!(ticket.kind, Kind::Original) {
+        return None;
+    }
+    let c = current(request, heard, lease)?;
+    let package = installed_package_ready(&c)?;
+    commit_in(ticket, &c, told, package, || {
+        current(request, heard, lease).as_ref() == Some(&c)
+    })
+}
+
+fn committed_record(receipt: &CommittedMake) -> bool {
+    with_record(|slot| {
+        slot.as_ref().is_some_and(|r| {
+            r.original.same_walk_person(&receipt.current)
+                && (r.original.key, r.call_id.clone()) == receipt.original
+                && r.package.as_deref() == Some(&receipt.package.sha)
+                && r.posting
+        })
+    })
+}
+
+fn publish_committed(
+    receipt: CommittedMake,
+    told: &mut Value,
+    still_same_walk: impl FnOnce() -> bool,
+    post: impl FnOnce(&Value) -> bool,
+) -> bool {
+    let allowed = still_same_walk() && committed_record(&receipt);
+    publish(
+        &receipt.ticket,
+        &receipt.current,
+        told,
+        &receipt.line,
+        || allowed,
+        post,
+    )
+}
+
+fn same_committed_walk(c: &Current, state: &StateLines, exercise: &walk_v2::Exercise) -> bool {
+    !state.explicit_start_required
+        && !state.setup_done
+        && !state.step_closed
+        && state.step == c.step.name()
+        && exercise.matches_state(state)
+        && exercise.walk_id == c.walk_id
+        && exercise.generation == c.generation
+        && exercise.face_target == c.face_target
+        && exercise.step == c.step
+        && state.which == c.which
+}
+
+/// Revalidate the durable owner/walk generation, package and cancellation
+/// fences. Ordinary speech cancellation is irrelevant to the past action;
+/// pause, forget, privacy, redo or a changed enrollment invalidate its walk.
+pub(crate) fn finish_committed(receipt: CommittedMake, told: &mut Value) -> bool {
+    let c = receipt.current.clone();
+    let sha = receipt.package.sha.clone();
+    publish_committed(
+        receipt,
+        told,
+        || {
+            let Some(state) = walk_v2::state() else {
+                return false;
+            };
+            let Some(file) = onboarding::file_from_environment() else {
+                return false;
+            };
+            let Some(exercise) = walk_v2::exercise_now(&file, onboarding::installed_order()) else {
+                return false;
+            };
+            same_committed_walk(&c, &state, &exercise)
+                && installed_package_ready(&c).is_some_and(|p| p.sha == sha)
+                // Package verification can read storage; compare the latest
+                // desired state again after it, not only persisted progress.
+                && walk_v2::state().is_some_and(|latest| same_committed_walk(&c, &latest, &exercise))
+        },
+        |line| walk_v2::post_evidence(line).is_ok(),
+    )
+}
+
+fn make_refused(told: &Value) -> bool {
+    told.get("error").is_some()
+        || (told["on"] == false && told["not_on"].as_str().is_some_and(|why| !why.is_empty()))
+}
+
+fn refused_example(ticket: &Ticket, c: &Current, told: &Value, answered: bool) -> Option<Value> {
+    (answered
+        && ticket.current == *c
+        && matches!(ticket.kind, Kind::Original)
+        && c.step == Step::MakeSkill
+        && make_refused(told))
+    .then(|| {
+        completion(
+            json!({"step":walk_v2::MAKE_SKILL,"by":crate::made_skill::MAKE,"example_refused":true}),
+            c,
+        )
+    })
+}
+
 /// Recheck immediately before the mailbox append, not just before slow tools.
 /// The runner also rejects a row from an obsolete persisted walk generation.
 pub(crate) fn finish(
@@ -534,6 +666,32 @@ pub(crate) fn finish(
     let Some(c) = current(request, heard, lease) else {
         return;
     };
+    if let Some(example) = refused_example(&ticket, &c, told, answered) {
+        if !final_check() || current(request, heard, lease).as_ref() != Some(&c) {
+            return;
+        }
+        walk_v2::note_make_refused(c.walk_id, c.generation);
+        // This round's context was built before the refusal. Put the
+        // fallback on the result too, while preserving its own explanation.
+        told["next"] = json!(walk_v2::make_refused_note(
+            told["next"].as_str().unwrap_or_default().to_owned(),
+        ));
+        // Metadata only: no outcome and no failure-budget debit. The
+        // runner validates this same walk generation and enrolled face.
+        let _ = walk_v2::post_evidence(&example);
+        if let Some(line) = failed_attempt(&ticket, &c, told, answered) {
+            publish_failure(
+                &ticket,
+                &c,
+                &line,
+                || current(request, heard, lease).as_ref() == Some(&c),
+                |line| walk_v2::post_evidence(line).is_ok(),
+            );
+        } else {
+            let _ = observe_with_package(&ticket, &c, told, answered, None);
+        }
+        return;
+    }
     if let Some(line) = failed_attempt(&ticket, &c, told, answered) {
         publish_failure(
             &ticket,
@@ -573,6 +731,22 @@ fn publish(
 ) -> bool {
     let posted = final_check() && post(line);
     ack(ticket, c, posted);
+    if posted {
+        // Close the worker's view at validated evidence publication, before
+        // the runner's next state update. The reply cannot re-ask this step.
+        if let Some(mut state) = walk_v2::state()
+            && !state.paused
+            && state.walk_id == Some(c.walk_id)
+            && state.evidence_generation == c.generation
+            && state.step == c.step.name()
+        {
+            state.step_closed = true;
+            if !state.closed_steps.iter().any(|step| step == c.step.name()) {
+                state.closed_steps.push(c.step.name().to_owned());
+            }
+            walk_v2::set_state(Some(state));
+        }
+    }
     if posted && !matches!(ticket.kind, Kind::Blue) {
         told["next"] = json!(walk_v2::MAKE_READ_BACK_NEXT);
     }
@@ -918,6 +1092,267 @@ mod tests {
         .unwrap();
         (later, ticket)
     }
+    #[test]
+    fn refused_example_metadata_never_grants_completion_or_debits_attempts() {
+        let (c, _, ticket) = make();
+        let refused = json!({"error":"could not make it", "next":"Please try again."});
+        let line = refused_example(&ticket, &c, &refused, true).unwrap();
+        assert_eq!(
+            line,
+            json!({"step":"make_skill","by":"make_skill","example_refused":true,
+            "walk_id":c.walk_id,"evidence_generation":c.generation,"face_target":c.face_target})
+        );
+        assert!(line.get("outcome").is_none());
+        assert!(line.get("call_key").is_none());
+        assert!(failed_attempt(&ticket, &c, &refused, true).is_none());
+        assert!(refused_example(&ticket, &c, &refused, false).is_none());
+        assert!(
+            refused_example(
+                &ticket,
+                &Current {
+                    generation: c.generation + 1,
+                    ..c.clone()
+                },
+                &refused,
+                true
+            )
+            .is_none()
+        );
+        for pending in [
+            json!({"approve_id":"a","on":false}),
+            json!({"needs_link":["calendar"]}),
+            json!({"making":true}),
+            json!({"made":"stand-up-reminder","on":true}),
+        ] {
+            assert!(refused_example(&ticket, &c, &pending, true).is_none());
+        }
+    }
+
+    #[test]
+    fn committed_make_needs_latest_desired_and_durable_owner_generation() {
+        let c = c(Step::MakeSkill, 1);
+        let s = StateLines {
+            step: c.step.name().into(),
+            which: c.which.clone(),
+            walk_id: Some(c.walk_id),
+            evidence_generation: c.generation,
+            ..Default::default()
+        };
+        let e = walk_v2::Exercise {
+            walk_id: c.walk_id,
+            generation: c.generation,
+            face_target: c.face_target,
+            step: c.step,
+        };
+        assert!(same_committed_walk(&c, &s, &e));
+        for changed in [
+            StateLines {
+                evidence_generation: c.generation + 1,
+                ..s.clone()
+            },
+            StateLines {
+                walk_id: Some(c.walk_id + 1),
+                ..s.clone()
+            },
+            StateLines {
+                paused: true,
+                ..s.clone()
+            },
+            StateLines {
+                explicit_start_required: true,
+                ..s.clone()
+            },
+            StateLines {
+                step_closed: true,
+                ..s.clone()
+            },
+            StateLines {
+                setup_done: true,
+                ..s.clone()
+            },
+        ] {
+            assert!(!same_committed_walk(&c, &changed, &e));
+        }
+        for changed in [
+            walk_v2::Exercise {
+                generation: c.generation + 1,
+                ..e.clone()
+            },
+            walk_v2::Exercise {
+                face_target: [8; 32],
+                ..e.clone()
+            },
+            walk_v2::Exercise {
+                step: Step::TrySkill,
+                ..e.clone()
+            },
+        ] {
+            assert!(!same_committed_walk(&c, &s, &changed));
+        }
+    }
+
+    #[test]
+    fn validated_blue_success_closes_worker_state_before_runner_update() {
+        let c = c(Step::TrySkill, 1);
+        walk_v2::set_on_for_test(true);
+        walk_v2::set_state(Some(StateLines {
+            step: Step::TrySkill.name().into(),
+            walk_id: Some(c.walk_id),
+            evidence_generation: c.generation,
+            which: c.which.clone(),
+            ..Default::default()
+        }));
+        let t = begin_in(
+            c.clone(),
+            &call("light_colour", json!({"colour":"blue"})),
+            Some("Hang on. Turn blue."),
+        )
+        .unwrap();
+        let mut told = json!({"ok":true});
+        let line = observe_in(&t, &c, &told, true).unwrap();
+        assert!(publish(&t, &c, &mut told, &line, || true, |_| true));
+        assert!(walk_v2::state().unwrap().step_closed);
+        assert!(!walk_v2::try_words("Hang on. Turn blue."));
+        assert_eq!(walk_v2::after_its_step("Let's try a skill."), Some(None));
+        walk_v2::set_state(None);
+        walk_v2::set_on_for_test(false);
+    }
+
+    #[test]
+    fn run_19_only_actual_refusal_selects_fallback_not_pending_or_success() {
+        assert!(make_refused(
+            &json!({"error":"The lamp's agent couldn't make it just now; try again."})
+        ));
+        assert!(make_refused(
+            &json!({"made":"water-reminder", "on":false, "not_on":"install failed"})
+        ));
+        for told in [
+            json!({"made":"stand-up-reminder", "on":true}),
+            json!({"making":true}),
+            json!({"approve_id":"a", "on":false}),
+            json!({"needs_link":["calendar"], "on":false}),
+            json!({"queued":true}),
+            json!({"dropped":true}),
+        ] {
+            assert!(!make_refused(&told), "{told}");
+        }
+    }
+
+    #[test]
+    fn run_19_committed_stand_up_skill_survives_later_im_here_cut() {
+        let (c, _, t) = make();
+        let sha = "a".repeat(64);
+        with_record(|r| r.as_mut().unwrap().package = Some(sha.clone()));
+        let owner = crate::memory_scope::RequestScope::new(
+            c.key,
+            crate::memory_scope::ScopeSnapshot::of(ASKER),
+        );
+        let lease = owner.lease();
+        let mut told = json!({"made":"stand-up-reminder", "on":true,
+            "description":"Tells you to stand up every hour."});
+        let receipt = commit_in(
+            &t,
+            &c,
+            &told,
+            ReadyPackage {
+                sha,
+                name: "stand-up-reminder".into(),
+            },
+            || lease.is_current(),
+        )
+        .unwrap();
+        // Run 19's stray "I'm here." cuts playback after the durable result.
+        owner.revoke();
+        assert!(!lease.is_current());
+        let mut rows = Vec::new();
+        assert!(publish_committed(
+            receipt,
+            &mut told,
+            || true,
+            |line| {
+                rows.push(line.clone());
+                true
+            }
+        ));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["made"], "stand-up-reminder");
+        assert_eq!(rows[0]["walk_id"], c.walk_id);
+        assert_eq!(rows[0]["face_target"], json!(c.face_target));
+        assert!(observe_in(&t, &c, &told, true).is_none());
+    }
+
+    #[test]
+    fn run_19_stale_success_and_changed_owner_walk_never_make_receipts() {
+        for stale in [false, true] {
+            let (c, _, t) = make();
+            let sha = "a".repeat(64);
+            with_record(|r| r.as_mut().unwrap().package = Some(sha.clone()));
+            let mut told = json!({"made":"stand-up-reminder", "on":true});
+            let receipt = commit_in(
+                &t,
+                &c,
+                &told,
+                ReadyPackage {
+                    sha,
+                    name: "stand-up-reminder".into(),
+                },
+                || !stale,
+            );
+            if stale {
+                assert!(receipt.is_none());
+            } else {
+                assert!(!publish_committed(
+                    receipt.unwrap(),
+                    &mut told,
+                    || false,
+                    |_| panic!("changed owner/walk appended")
+                ));
+                assert!(told.get("next").is_none());
+            }
+        }
+        let (c, _, t) = make();
+        let sha = "a".repeat(64);
+        with_record(|r| r.as_mut().unwrap().package = Some(sha.clone()));
+        let mut told = json!({"made":"stand-up-reminder", "on":true});
+        let receipt = commit_in(
+            &t,
+            &c,
+            &told,
+            ReadyPackage {
+                sha,
+                name: "stand-up-reminder".into(),
+            },
+            || true,
+        )
+        .unwrap();
+        invalidate();
+        assert!(!publish_committed(
+            receipt,
+            &mut told,
+            || true,
+            |_| panic!("invalidated receipt appended")
+        ));
+    }
+
+    #[test]
+    fn run_17_misheard_blue_admission_keeps_exact_arguments_and_owner_ticket() {
+        let c = c(Step::TrySkill, 1);
+        for words in [
+            "Hang on. Turn blue.",
+            "Hey, ma'am. Turn blue.",
+            "Hang on. Turn blue. What do you feel about the office?",
+        ] {
+            let call = call("light_colour", json!({"colour":"blue"}));
+            let ticket = begin_in(c.clone(), &call, Some(words)).unwrap();
+            let other = Current {
+                person: "p-0000000000000002".into(),
+                ..c.clone()
+            };
+            assert!(observe_in(&ticket, &other, &json!({"ok":true}), true).is_none());
+            assert!(observe_in(&ticket, &c, &json!({"ok":true}), true).is_some());
+        }
+    }
+
     #[test]
     fn news_carries_only_immutable_original_scope_for_exact_package_and_generation() {
         let (c, _, t) = make();

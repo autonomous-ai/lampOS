@@ -2495,3 +2495,17 @@ Sterling and Toby.
 Measured on a Mac only (`docs/phonon.md`); the lamp's figures are still to
 come.
 
+
+
+## #9013: carry over the measured setup-walk repairs
+
+Compared Mobile's exact `ea656385433c429abef175815b2ecca33f861d0e` source and
+run-line regressions with #9013 `b6c2f2801e37bccf3f6ec100b7d6c237bfe936aa`.
+Reuse its asked-on-playback contract, bounded blue-try recognition, fixed-line
+pass-through and premature/closed-step reply regressions. Adapt retry and
+cut-make evidence to #9013's persisted budgets and producer-bound receipts.
+Keep the existing V1 off-switch serialization, stop, privacy and calibration
+paths. Do not port the optional face/name-only exit: the owner's required-face
+rule remains. Do not copy per-reply-piece filesystem reads or the optional
+face-save acknowledgement cache; bounded owner snapshots and required-face
+playback already supply stronger boundaries. See the [item-by-item record](setup-benchmark-carryover.md).

@@ -157,16 +157,19 @@ struct Prompt {
 
 /// The step offers a prompt; its budget commits; it becomes ready.
 fn offer(walk: &mut Onboarding, now: u64) -> u64 {
-    walk.drain_storage_for_test(now);
-    assert_eq!(
-        walk.tick(now, START_QUIET_US, true, false, face(), true),
-        None
-    );
-    walk.drain_storage_for_test(now);
-    assert_eq!(
-        walk.tick(now, START_QUIET_US, true, false, face(), true),
-        None
-    );
+    // The v2 opportunity start and the invitation reservation are separate
+    // durable writes. Drive their acknowledgements without advancing time;
+    // neither an uncommitted reservation nor a fixed poll count is readiness.
+    for _ in 0..8 {
+        walk.drain_storage_for_test(now);
+        assert_eq!(
+            walk.tick(now, START_QUIET_US, true, false, face(), true),
+            None
+        );
+        if walk.pending().invitations.iter().any(|offer| offer.ready) {
+            break;
+        }
+    }
     let pending = walk.pending();
     let invitation = &pending.invitations[0];
     assert_eq!(invitation.step, lamp_msgs::OnboardingStep::HowYouSound);
@@ -2537,41 +2540,42 @@ fn play_v2_as(
 }
 
 fn v2_cycle(store: &Store, now: u64) -> Onboarding {
-    let mut walk = store.cycle(now);
+    set_clock(1_760_000_000_000 + now / 1_000);
+    // Configure v2 before the first storage load, as production does, so
+    // migration creates the durable generation required by confirmed redo.
+    let mut walk = Onboarding::with_storage(store.path.join("progress.json"), store.owner.client());
+    walk.unix_clock = clock;
+    walk.set_near_available(true);
+    walk.counted = false;
     walk.set_walk_v2();
+    walk.drain_storage_for_test(now);
+    v2_prerequisites(&mut walk, now);
+    walk
+}
+
+fn v2_prerequisites(walk: &mut Onboarding, now: u64) {
     // This isolated near-call fixture starts after required-face success. A
     // legacy who-you-are outcome alone is intentionally reopened by migration.
     walk.desired.walk_v2_name_decided = true;
     walk.desired.walk_v2_face_receipt = Some(BootId::new([77; 16]).unwrap());
-    walk.desired
-        .steps
-        .entry(Step::WhoYouAre.name().into())
-        .or_insert(Kept {
-            outcome: Outcome::Done,
-            at_unix_s: 1,
-            framing: None,
-            offered_at_unix_s: None,
-            later_offers: 0,
-            ended_at_unix_ms: None,
-        });
-    walk.desired
-        .steps
-        .entry(Step::Touch.name().into())
-        .or_insert(Kept {
-            outcome: Outcome::Done,
-            at_unix_s: 1,
-            framing: None,
-            offered_at_unix_s: None,
-            later_offers: 0,
-            ended_at_unix_ms: None,
-        });
+    for step in [Step::WhereYouSit, Step::WhoYouAre, Step::Touch] {
+        walk.desired
+            .steps
+            .entry(step.name().into())
+            .or_insert(Kept {
+                outcome: Outcome::Done,
+                at_unix_s: 1,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: None,
+            });
+    }
     walk.save();
     walk.drain_storage_for_test(now);
     for at in [now, now + 2 * S, now + 4 * S] {
-        walk.tick(at, START_QUIET_US, true, false, face(), true);
-        walk.drain_storage_for_test(at);
+        settle(walk, at);
     }
-    walk
 }
 
 fn v2_call(walk: &mut Onboarding, prompt: &Prompt, after_us: u64) -> Result<u64, &'static str> {
@@ -2808,7 +2812,7 @@ fn v2_accepted_progress_restores_without_another_call_or_bar_write() {
 }
 
 #[test]
-fn v2_incomplete_playback_has_one_durable_replacement_not_a_completed_window() {
+fn v2_incomplete_playback_retries_across_restart_without_spending_a_window() {
     for delivery in [Delivery::Cut, Delivery::Gapped, Delivery::Unsaid] {
         let mut store = Store::new(None);
         std::fs::write(store.near_file(), b"existing calibration").unwrap();
@@ -2829,9 +2833,15 @@ fn v2_incomplete_playback_has_one_durable_replacement_not_a_completed_window() {
         store.restart();
         let mut walk = v2_cycle(&store, 100 * S);
         play_v2_as(&mut walk, 120 * S, 1_760_000_120_000, 2, delivery);
-        let notes = settle(&mut walk, 121 * S);
-        assert_eq!(outcome(&walk), Some(Outcome::NotAvailable));
-        assert!(has_v2_line(&notes, walk_v2::NEAR_FALLBACK), "{notes:?}");
+        walk.drain_storage_for_test(120 * S);
+        assert_eq!(walk.kept().near_call_prompts, 0);
+        assert_eq!(walk.kept().near_call_unheard, 0);
+        settle(&mut walk, 121 * S);
+        assert_eq!(outcome(&walk), None);
+        // At the retry boundary the replacement may already be reserved;
+        // that unheard reservation is not a spent listening window.
+        assert_eq!(walk.kept().near_call_prompts, walk.kept().near_call_unheard);
+        assert!(walk.kept().near_call_prompts <= 1);
         assert!(!walk.kept().walk_v2_call_accepted);
         assert_eq!(
             std::fs::read(store.near_file()).unwrap(),
@@ -2899,4 +2909,199 @@ fn switch_off_keeps_legacy_detector_call_behavior() {
     assert_eq!(outcome(&walk), Some(Outcome::Done));
     assert!(!walk.kept().walk_v2_call_accepted);
     assert_eq!(walk.kept().near_call_tries.len(), 1);
+}
+
+/// Mobile run 22: repeated dropped own asks must not mark Call Lamp unavailable.
+#[test]
+fn run_22_unsaid_call_prompts_retry_six_times_then_the_opportunity_expires() {
+    let store = Store::new(None);
+    let mut walk = v2_cycle(&store, S);
+    let started = walk.desired.walk_v2_call_started_unix_ms;
+    assert_ne!(started, 0);
+    for turn in 1..=6 {
+        let at = (10 + turn * 6) * S;
+        play_v2_as(
+            &mut walk,
+            at,
+            1_760_000_000_000 + at / 1_000,
+            turn,
+            Delivery::Unsaid,
+        );
+        walk.drain_storage_for_test(at);
+        assert_eq!(walk.kept().near_call_prompts, 0, "returned try {turn}");
+        assert_eq!(walk.kept().near_call_unheard, 0);
+        let tries: Vec<_> = walk
+            .take_records()
+            .into_iter()
+            .filter(|row| row["kind"] == "onboarding_near_try")
+            .collect();
+        assert!(!tries.is_empty());
+        assert!(tries.iter().all(|row| row["completed_window"] == false));
+        settle(&mut walk, at + S);
+        assert_eq!(outcome(&walk), None, "unsaid {turn}");
+        assert!(!walk.kept().walk_v2_call_accepted);
+        assert_eq!(walk.kept().near_call_prompts, walk.kept().near_call_unheard);
+        assert!(walk.kept().near_call_prompts <= 1);
+    }
+    set_clock(started + 179_999);
+    walk.near_tick(179 * S, START_QUIET_US, true, true);
+    assert_eq!(outcome(&walk), None);
+    set_clock(started + 180_000);
+    walk.near_tick(181 * S, START_QUIET_US, true, true);
+    settle(&mut walk, 182 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Later));
+    assert!(!walk.kept().walk_v2_call_accepted);
+}
+
+#[test]
+fn call_opportunity_survives_restart_and_clock_regression_never_means_success() {
+    for back in [false, true] {
+        let mut store = Store::new(None);
+        let mut walk = v2_cycle(&store, S);
+        let start = walk.desired.walk_v2_call_started_unix_ms;
+        walk.drain_storage_for_test(6 * S);
+        drop(walk);
+        store.restart();
+        let mut walk = v2_cycle(&store, 100 * S);
+        assert_eq!(walk.desired.walk_v2_call_started_unix_ms, start);
+        set_clock(if back { start - 1 } else { start + 180_000 });
+        walk.near_tick(101 * S, START_QUIET_US, true, true);
+        settle(&mut walk, 102 * S);
+        assert_eq!(outcome(&walk), Some(Outcome::Later));
+        assert!(!walk.kept().walk_v2_call_accepted);
+    }
+}
+
+#[test]
+fn unavailable_call_source_waits_for_the_bound_without_not_available() {
+    let store = Store::new(None);
+    let mut walk = v2_cycle(&store, S);
+    walk.set_near_available(false);
+    assert!(walk.step_available(Step::HowYouSound));
+    walk.near_tick(10 * S, START_QUIET_US, true, true);
+    assert_eq!(outcome(&walk), None);
+    let start = walk.desired.walk_v2_call_started_unix_ms;
+    set_clock(start + 180_000);
+    walk.near_tick(181 * S, START_QUIET_US, true, true);
+    settle(&mut walk, 182 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Later));
+    assert!(!walk.kept().walk_v2_call_accepted);
+}
+
+#[test]
+fn confirmed_full_redo_gets_a_fresh_call_opportunity_in_the_same_process() {
+    let store = Store::new(None);
+    let mut walk = v2_cycle(&store, S);
+    let old_start = walk.near.v2_started_us.expect("first opportunity");
+    let redo_at = old_start + 200 * S;
+    set_clock(1_760_000_000_000 + redo_at / 1_000);
+    let redo = json!({"redo":true,"walk_confirmed":true,
+        "walk_id":walk.committed.walk_id,
+        "evidence_generation":walk.committed.walk_v2_evidence_generation});
+    walk.apply_mailbox(&redo.to_string(), redo_at);
+    walk.drain_storage_for_test(redo_at);
+    assert!(walk.start_gate.explicitly_started, "confirmed redo applied");
+    assert_eq!(walk.near.v2_started_us, None);
+    assert_eq!(walk.kept().walk_v2_call_started_unix_ms, 0);
+
+    // This fixture supplies the already-tested seat/name/face/touch outcomes;
+    // the real mailbox redo above must give Call Lamp a new opportunity.
+    v2_prerequisites(&mut walk, redo_at);
+    let fresh_start = walk.near.v2_started_us.expect("new opportunity");
+    assert!(fresh_start >= redo_at);
+    let token = offer(&mut walk, redo_at + 5 * S);
+    assert!(walk.take_invitation(token, redo_at + 5 * S).is_some());
+    assert_eq!(outcome(&walk), None);
+    let started_ms = walk.kept().walk_v2_call_started_unix_ms;
+    set_clock(started_ms + 179_999);
+    settle(&mut walk, fresh_start + 179 * S);
+    assert_eq!(outcome(&walk), None);
+    set_clock(started_ms + 180_000);
+    settle(&mut walk, fresh_start + 180 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Later));
+    assert!(!walk.kept().walk_v2_call_accepted);
+}
+
+#[test]
+fn pause_and_storage_fence_keep_the_call_deadline_with_a_stalled_wall_clock() {
+    let store = Store::new(None);
+    let mut walk = v2_cycle(&store, S);
+    let started_us = walk.near.v2_started_us.expect("opportunity started");
+    let started_ms = walk.kept().walk_v2_call_started_unix_ms;
+    walk.tick(10 * S, 0, false, true, face(), true);
+    walk.drain_storage_for_test(10 * S);
+    assert_eq!(walk.near.v2_started_us, Some(started_us));
+    assert_eq!(walk.kept().walk_v2_call_started_unix_ms, started_ms);
+    walk.fence_storage();
+    walk.drain_storage_for_test(11 * S);
+    assert_eq!(walk.near.v2_started_us, Some(started_us));
+    assert_eq!(walk.kept().walk_v2_call_started_unix_ms, started_ms);
+    set_clock(started_ms);
+    settle(&mut walk, started_us + 180 * S);
+    assert_eq!(outcome(&walk), Some(Outcome::Later));
+    assert!(!walk.kept().walk_v2_call_accepted);
+}
+
+#[test]
+fn restart_returns_a_second_unheard_reservation_only_when_v2_is_currently_on() {
+    for enabled in [false, true] {
+        let mut store = Store::new(None);
+        std::fs::write(store.near_file(), b"existing calibration").unwrap();
+        let mut walk = v2_cycle(&store, S);
+        assert_ne!(walk.desired.walk_v2_call_started_unix_ms, 0);
+        walk.desired.near_call_prompts = 1;
+        walk.desired.near_call_unheard = 1;
+        walk.desired.near_call_given_back = true;
+        walk.save();
+        walk.drain_storage_for_test(6 * S);
+        drop(walk);
+        store.restart();
+
+        // Inspect the load acknowledgement before ticking can reserve a
+        // replacement. Persisted v2 fields alone cannot enable v2 behavior.
+        let mut resumed =
+            Onboarding::with_storage(store.path.join("progress.json"), store.owner.client());
+        resumed.unix_clock = clock;
+        if enabled {
+            resumed.set_walk_v2();
+        }
+        resumed.drain_storage_for_test(100 * S);
+        assert_eq!(resumed.kept().near_call_prompts, u8::from(!enabled));
+        assert_eq!(resumed.kept().near_call_unheard, 0);
+        assert!(resumed.kept().near_call_given_back);
+        assert_ne!(resumed.kept().walk_v2_call_started_unix_ms, 0);
+        assert_eq!(
+            std::fs::read(store.near_file()).unwrap(),
+            b"existing calibration"
+        );
+    }
+}
+
+#[test]
+fn fresh_zero_wall_clock_ends_incomplete_and_restart_cannot_renew_the_opportunity() {
+    for restarted_wall in [0, 1_760_000_100_000] {
+        let mut store = Store::new(None);
+        std::fs::write(store.near_file(), b"existing calibration").unwrap();
+        for (now, wall) in [(S, 0), (100 * S, restarted_wall)] {
+            set_clock(wall);
+            let mut walk =
+                Onboarding::with_storage(store.path.join("progress.json"), store.owner.client());
+            walk.unix_clock = clock;
+            walk.set_near_available(true);
+            walk.set_walk_v2();
+            walk.drain_storage_for_test(now);
+            v2_prerequisites(&mut walk, now);
+            assert_eq!(outcome(&walk), Some(Outcome::Later));
+            assert_eq!(walk.kept().walk_v2_call_started_unix_ms, 0);
+            assert_eq!(walk.kept().near_call_prompts, 0);
+            assert!(!walk.kept().walk_v2_call_accepted);
+            assert!(walk.pending().invitations.is_empty());
+            assert_eq!(
+                std::fs::read(store.near_file()).unwrap(),
+                b"existing calibration"
+            );
+            drop(walk);
+            store.restart();
+        }
+    }
 }
