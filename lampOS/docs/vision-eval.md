@@ -120,24 +120,58 @@ or with a window behind the person.
 - Participants are enrolled in the recording's own people file, never in
   the lamp's.
 
-## Tools (being built)
+## Tools
 
-- **Recording mode for the eyes**, off unless set: each look's camera
-  frame, and one log line per look with the faces (box, size, detector
-  score), the face print's best and runner-up matches with their
-  likeness, and the name held with why it was held, kept, switched or
-  cleared.
-- **Session runner**: shows the script, stamps each step, asks the eyes
-  to enrol.
-- **Replay and scoring**: runs recorded frames through the same detection,
-  recognition and identity code on a Mac and prints the rubric. It is
-  trusted only once it agrees with the lamp's own decisions on at least
-  99 % of seconds of the same session.
+- **The eyes' recording mode** (`lamp-eyes --record on`, built): each
+  look's camera frame, and one line per look with the faces (box, detector
+  score), the near face, a recognition check's likeness to each known
+  person, the path the check took, and the name held after the look. See
+  [eyes.md](eyes.md), "Recording looks for measuring".
+- **`lamp-vision-eval`** (`crates/vision-eval`, built):
+  - `session --people P1:enrolled:glasses,P2:enrolled,S1:stranger
+    [--remember] [--day 2] [--who-socket PATH]` runs the script on the
+    lamp beside a recording: it shows each step, waits its seconds or for
+    Enter when someone sits down or leaves, asks the eyes to remember
+    enrolled people with `--remember`, and writes `timeline.jsonl` into
+    the newest recording's folder.
+  - `score SESSION_DIR...` prints the rubric for the sessions together.
+  - `bands SESSION_DIR...` prints the same-person and impostor likeness
+    bands, and the true and false accepts at each bar from 0.250 to 0.500.
+- **The lamp's answer**, as scored, is the name held after the last look in
+  each second, none while the last check left it unsure (the voice takes
+  no name then). A look line during enrolment says no name.
+- **Replay** (not built): runs recorded frames through changed detection,
+  recognition and identity code on a Mac. It needs the identity decision,
+  now spread through the eyes' look loop, made one function both use. It
+  is trusted only once its decisions agree with the lamp's recorded ones
+  on at least 99 % of seconds of the same session.
+
+## Running a session on a lamp
+
+1. Install the test builds under `/opt/lampOS/eyes/<sha256>/` and
+   `/opt/lampOS/vision-eval/<sha256>/`, then `sudo sync`.
+2. Point `lamp-eyes.service` at the test build with a drop-in that keeps
+   the product's arguments and environment and changes three: `--record
+   on` added, `--people /var/lib/lampos-eyes/eval-people.json` and
+   `--who-socket /run/lampos-eyes/eval-who.sock` in place of the lamp's
+   own, and `--known-file` left out so the voice is told no participant's
+   name. `systemctl daemon-reload`, restart the eyes, and check the
+   journal says it is recording.
+3. Run the session as the eyes' user, so it can reach the socket and the
+   folder: `sudo -u lampos lamp-vision-eval session --people … --who-socket
+   /run/lampos-eyes/eval-who.sock` (with `--remember` on day 1).
+4. Remove the drop-in, `systemctl daemon-reload`, restart the eyes: the
+   product build is back.
+5. Copy the session's folder off the lamp to the vision lead's machine,
+   check its counts, and delete it on the lamp. Delete
+   `eval-people.json` when the evaluation ends.
 
 ## What was not shown
 
-Nothing here has run. The bars are targets agreed with the vision lead,
-not measurements; the script's durations are a first guess and will
-change after the dry run; whether 4 to 6 people are enough for the
-wrong-name gate to mean anything is not known until the score bands are
-read.
+Nothing here has run on a lamp yet. The recording mode's own tests and the
+scorer's tests ran on a Mac, both crates passed Clippy for Linux ARM64 and
+were built for it; the eyes' loop hooks are Linux-only and have not run.
+The bars are targets agreed with the vision lead, not measurements; the
+script's durations are a first guess and will change after the dry run;
+whether 4 to 6 people are enough for the wrong-name gate to mean anything
+is not known until the score bands are read.
