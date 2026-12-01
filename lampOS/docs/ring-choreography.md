@@ -733,6 +733,33 @@ worst). Not behind a switch: wherever the voice runs with a bus. With no voice
 there is no red, and the reset still runs (setup.md). Tests:
 `reset_warning_tests` (`ring_worker.rs`). Not shown on a lamp.
 
+### The button's sleep cue (#9208)
+
+A release of the primary button from 2 s to 5 s puts the lamp to sleep
+(#9036). While the button is held in that window, the face shows it
+(`ring_face::button_sleep`, `Face::button`):
+
+- **At 2 s:** one slow blink. The face dips to `BLINK_LOW` of itself and
+  comes back over 300 ms, like heavy eyes. This marks the moment a person
+  may let go, and it can be seen in daylight.
+- **From 2 s to 5 s:** the face dims on the head hold's countdown curve, to
+  `COUNTDOWN_LOW` of itself by 5 s. The button and the head fall asleep the
+  same way. It starts from the face as it is, and is never brighter.
+- **Let go in the window:** the lamp sleeps, as before, and its asleep face
+  follows.
+- **Past 5 s:** the hold no longer sleeps, and the face is back at once. With
+  `LAMP_SHUTDOWN=on`, the shutdown's amber shows from 5 s to 15 s (shutdown.md).
+
+The ring worker reads the button's held time from Controls'
+`controls/touch_state`, whether or not `LAMP_SHUTDOWN` is on, because the
+sleep hold has no switch. It carries that time on from Controls' stamp to the
+frame (`RingHead::tick_now`), so the blink starts within a frame of 2 s.
+Tests:
+- `the_button_sleep_share_blinks_at_two_seconds_then_dims_to_five`
+- `a_button_held_two_to_five_seconds_blinks_then_dims_the_face_and_past_five_it_is_back`
+
+Both are in `ring_face.rs`. Not yet shown on a lamp.
+
 ### The setup light (#806)
 
 While a lamp is not set up, no voice runs, so the ring belongs to

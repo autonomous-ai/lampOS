@@ -1977,6 +1977,39 @@ fn with_the_sleep_line_a_hold_and_its_letting_go_in_one_poll_still_sleep() {
     assert!(seen.mute_changed && seen.asleep, "{seen:?}");
 }
 
+/// #9212: the head at rest is no let-go. With `LAMP_SLEEP_LINE=on` and
+/// the head read with no hand all along (as while the power button is held
+/// for its sleep, whose line is a `SleepBreath` too), no poll says the head
+/// was lifted, so the coordinator cuts no sleep line.
+#[test]
+fn with_the_sleep_line_the_head_at_rest_is_never_a_let_go() {
+    let directory = Directory::new();
+    let (mut owner, sender) = fixture(head_options(Some(&directory)));
+    owner.set_sleep_line(true);
+    let mut head = TestHead::new(CLOCK, START);
+    let ticks = head.run(START + 3_000_000, false);
+    assert!(ticks.iter().any(|(_, state, _)| head_lifted(state)), "the head reads at rest");
+    let seen = feed(&mut owner, &sender, ticks, false);
+    assert!(seen.iter().all(|(_, seen, _)| !seen.head_lifted), "{seen:?}");
+}
+
+/// #9212, the other way: a hand kept on the head and let go before its
+/// Hold is still a let-go, once, so the head's own sleep cue is still cut.
+#[test]
+fn with_the_sleep_line_a_hand_leaving_the_head_before_its_hold_is_a_let_go() {
+    let directory = Directory::new();
+    let (mut owner, sender) = fixture(head_options(Some(&directory)));
+    owner.set_sleep_line(true);
+    let mut head = TestHead::new(CLOCK, START);
+    feed(&mut owner, &sender, head.run(START + 500_000, false), false);
+    // A hand kept 2 s (under the Hold's 3 s), then gone.
+    let mut ticks = head.run(START + 2_500_000, true);
+    ticks.extend(head.run(START + 3_500_000, false));
+    let seen = feed(&mut owner, &sender, ticks, false);
+    let lifts = seen.iter().filter(|(_, seen, _)| seen.head_lifted).count();
+    assert_eq!(lifts, 1, "one let-go, at the hand's leaving: {seen:?}");
+}
+
 /// #960, `LAMP_RESTORED_MUTE=on`: a lamp brought up muted by its restart
 /// guard after a crash wakes by a head tap, as sleep does; and since #9036
 /// (the first builder's 09:20) a tap wakes a person's own mute too, with or
