@@ -43,6 +43,7 @@ await lamp.close?.();
 process.exit(0);
 " || fail "the host SDK could not drive the lamp"
 # The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach lamp-sim, not die in the entrypoint (Reviewer-four's P2).
+# (`lamp-sim keys` with no subcommand prints the usage, or since the relay keys the keys file's place; either one means it got to lamp-sim.)
 keys_out=$(docker run --rm --user 4242:4242 --tmpfs "/lamp:rw,mode=0700,uid=4242,gid=4242,size=16m" "$IMAGE" keys 2>&1) || true
-case "$keys_out" in *usage:*lamp-sim*) echo "smoke: keys reaches lamp-sim as uid 4242";; *) fail "keys as uid 4242 did not reach lamp-sim: $keys_out";; esac
+case "$keys_out" in *usage:*lamp-sim*|*"keys file:"*) echo "smoke: keys reaches lamp-sim as uid 4242";; *) fail "keys as uid 4242 did not reach lamp-sim: $keys_out";; esac
 echo "smoke: OK"
