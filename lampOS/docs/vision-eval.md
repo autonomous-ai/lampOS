@@ -150,18 +150,20 @@ or with a window behind the person.
 
 1. Install the test builds under `/opt/lampOS/eyes/<sha256>/` and
    `/opt/lampOS/vision-eval/<sha256>/`, then `sudo sync`.
-2. Point `lamp-eyes.service` at the test build with a drop-in that keeps
+2. `sudo tools/vision-session.sh start /opt/lampOS/eyes/<sha256>/lamp-eyes`
+   points `lamp-eyes.service` at the test build with a drop-in that keeps
    the product's arguments and environment and changes three: `--record
    on` added, `--people /var/lib/lampos-eyes/eval-people.json` and
    `--who-socket /run/lampos-eyes/eval-who.sock` in place of the lamp's
    own, and `--known-file` left out so the voice is told no participant's
-   name. `systemctl daemon-reload`, restart the eyes, and check the
-   journal says it is recording.
+   name. It restarts the eyes and waits for the journal to say they are
+   recording (`vision-session-test.sh` checks it with stand-ins).
 3. Run the session as the eyes' user, so it can reach the socket and the
    folder: `sudo -u lampos lamp-vision-eval session --people … --who-socket
    /run/lampos-eyes/eval-who.sock` (with `--remember` on day 1).
-4. Remove the drop-in, `systemctl daemon-reload`, restart the eyes: the
-   product build is back.
+4. `sudo tools/vision-session.sh stop` removes the drop-in and restarts the
+   eyes: the product build is back. `status` says which runs and the
+   newest recording's counts.
 5. Copy the session's folder off the lamp to the vision lead's machine,
    check its counts, and delete it on the lamp. Delete
    `eval-people.json` when the evaluation ends.
