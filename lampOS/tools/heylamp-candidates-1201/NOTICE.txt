@@ -157,6 +157,8 @@ musan/noise/sound-bible/noise-sound-bible-0085.wav	License: Attribution 3.0
 
 Each recording's title, its author and its source are in MUSAN's own LICENSE file for its folder, which follows verbatim for every folder above.
 
+Added credit, which MUSAN's LICENSE leaves out: musan/music/jamendo/music-jamendo-0138.wav, "Open", is by Melanie Ungar, from the album "What Is Love" (https://www.jamendo.com/album/144705/what-is-love), under CC BY 3.0.
+
 ==============================================================================
 MUSAN music/fma/LICENSE (verbatim)
 ==============================================================================
