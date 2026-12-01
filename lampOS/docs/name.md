@@ -105,6 +105,11 @@ holds the newest 2.11 s of samples in its memory, to start the models on
 when a sound comes. Nothing is written down and there is no option to.
 Its log holds counts, times, scores and levels.
 
+
+### Offline input gain experiment
+
+`LAMP_NAME_INPUT_GAIN=plus2.25` and `plus6` apply a fixed +2.25 dB and +6 dB respectively to the name process’s 16 kHz PCM copy before feature extraction. `slow` increases gain up to +6 dB toward −22 dBFS RMS on 20 ms blocks above −45 dBFS. Gain rises with a 1.5 s time constant and returns toward unity in 250 ms on louder input or below-floor noise. All three modes saturate signed 16-bit samples. Unset or other values use the original samples. A source gap or a new check file resets gain to unity. The same switch applies to `lamp-name check` and the service. The shared microphone stream and capture mixer keep their original levels. [Paired replay measurements](verification/name-input-gain/README.md)
+
 ## Where the sound comes from
 
 The voice owns the microphone. With `LAMP_BUS_AUDIO=on` in its unit, as

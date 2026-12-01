@@ -1,5 +1,7 @@
 //! `lamp-name`: listen to what the microphone hears, on the bus, for the
 //! lamp's name, and say when it was heard. See `docs/name.md`.
+mod input_gain;
+
 use lamp_bus::{Bus, Notice, Publisher};
 use lamp_msgs::{
     Audio, BodyGesture, Diagnostic, GestureState, Level, NameHeard, StopHeard, Voice, VoiceState,
@@ -535,6 +537,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     // The start's silence worked out once, copied back at each forget
     // (#6462).
     let models = models.with_lead(quiet::LEAD).map_err(io::Error::other)?;
+    let mut input_gain = input_gain::InputGain::configured();
     let mut hearer = Quiet::new(models, arguments.quiet_below);
     // `--wake`'s counts at the last minute line, to say the minute's.
     let mut woken_before = (0u64, 0u64, 0u64);
@@ -736,6 +739,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     if follows != Follows::On {
                         counted.lost += u64::from(lost);
                         hearer.forget();
+                        input_gain.reset();
                         if let Some(rescue) = rescue.as_mut() {
                             rescue.forget();
                         }
@@ -746,11 +750,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         }
                     }
                     last_sound = Some(now);
-                    let block: Vec<i16> = samples
+                    let mut block: Vec<i16> = samples
                         .chunks_exact(2)
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
                     loudness.add(&block);
+                    input_gain.apply(&mut block);
                     let rested_before = hearer.rested_steps;
                     let began = Instant::now();
                     match hearer.hear(&block) {
@@ -1111,10 +1116,12 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
             .map_err(io::Error::other)?;
     }
     let loaded = loaded.with_lead(quiet::LEAD).map_err(io::Error::other)?;
+    let mut input_gain = input_gain::InputGain::configured();
     let mut hearer = Quiet::new(loaded, *quiet_below);
     let (mut steps, mut worked, mut busy) = (0u64, 0u64, Duration::ZERO);
     for file in *files {
-        let samples = samples_of(&std::fs::read(file)?);
+        let mut samples = samples_of(&std::fs::read(file)?);
+        input_gain.reset();
         hearer.forget();
         let mut rescue = given.as_ref().map(|given| Rescue::new(given.gate));
         let mut hearings = Hearings::new(DEFAULT_LEAST);
@@ -1132,7 +1139,8 @@ fn check(models: &str, options: &CheckOptions<'_>) -> io::Result<()> {
                 println!("{file}\theard\t{began_s:.2}\t{:.4}", heard.score);
             }
         };
-        for block in samples.chunks(320) {
+        for block in samples.chunks_mut(320) {
+            input_gain.apply(block);
             let began = Instant::now();
             let heard = hearer.hear(block).map_err(io::Error::other)?;
             busy += began.elapsed();
