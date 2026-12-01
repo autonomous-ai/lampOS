@@ -719,6 +719,8 @@ said, would be exported: add a field only when its values come from code.
 A left-out bus message is counted under its topic only when the topic is one
 of lampOS's (`BUS_TOPICS`, held to every `TOPIC` in `crates/msgs` by a test),
 else as `other`; anything beside a payload's `faces` is left out and counted.
+The goal topics `goals/set` and `goals/state` are counted by name in
+`left-out.json`; their payloads are not exported into events or replay cases.
 
 ## What a played test's arms cost: `cost`
 

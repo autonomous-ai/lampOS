@@ -1186,3 +1186,174 @@ fn simple_call_a_line_let_go_from_memory_never_revives_its_hearing() {
     assert_eq!(calls.forgotten_us, Some(11 * S));
     assert_eq!(calls.placed_before(10 * S + S / 10), None);
 }
+
+/// The policy's decision on a line heard (`policy/decisions`, `attention`),
+/// published on the bus at `root` as `lamp-policy` publishes it.
+fn the_policy_decides(root: &std::path::Path, request: u64, choice: &str) {
+    let bus = lamp_bus::Bus::new(root).unwrap();
+    let mut out = bus
+        .publisher_declared(
+            lamp_msgs::Decision::TOPIC,
+            &lamp_msgs::Decision::declaration(),
+            "policy",
+        )
+        .unwrap();
+    let decision = lamp_msgs::Decision {
+        about: crate::policy_ask::ATTENTION.into(),
+        choice: choice.into(),
+        probability: 0.5,
+        answers: Default::default(),
+        by: "rule".into(),
+        took_ms: 2,
+        shadow: true,
+        request: Some(request),
+        task: None,
+        arrival: None,
+        ask: None,
+        proposal: None,
+    };
+    let published = out.publish_json(monotonic_us(), &decision).unwrap();
+    assert!(published.delivered >= 1, "{published:?}");
+}
+
+/// `LAMP_VOICE_ASK_POLICY` (#9152 step 4): with each line's verdict put
+/// beside the policy's decision on it, every verdict is the one the simple
+/// call gives without it, even when the policy chose the opposite and its
+/// decision came first. A call, the lines in the 20 s window, a line with
+/// no words, a line past the window and a question with no call: nothing
+/// the person hears changes, and each line is put side by side all the
+/// same.
+#[test]
+fn simple_call_the_policy_beside_it_changes_no_verdict() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::room_told::Room;
+    let root = std::path::PathBuf::from(format!("/tmp/sc-beside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    // Each line: when the lamp's words ended, what was heard, whether
+    // lamp-name heard the call in it, and the room.
+    let lines = [
+        (None, "Hey Lamp, what's the weather?", true, Room::Unknown),
+        (Some(5), "And what about tomorrow?", false, Room::Unknown),
+        (Some(5), "Yes.", false, Room::Busy),
+        (Some(5), "", false, Room::Unknown),
+        (Some(25), "And what about tomorrow?", false, Room::Unknown),
+        (None, "What time is it?", false, Room::Quiet),
+    ];
+    let judge = |heeding: &mut Heeding, heard: &str, call: bool, room: Room| {
+        let began = monotonic_us();
+        let signs = if call {
+            call_at(began)
+        } else {
+            signs(None, room, vec![])
+        };
+        judged(heeding, 9, began, heard, signs)
+    };
+    let alone: Vec<_> = lines
+        .iter()
+        .map(|&(ended_ago_s, heard, call, room)| {
+            judge(&mut heeding(true, ended_ago_s), heard, call, room)
+        })
+        .collect();
+    assert_eq!(alone[1], None, "a line in the window is answered");
+    assert_eq!(
+        alone[4],
+        Some(crate::second_provider::SIMPLE_HELD),
+        "a line past the window is held"
+    );
+    for (&(ended_ago_s, heard, call, room), alone) in lines.iter().zip(&alone) {
+        let mut heeding = heeding(true, ended_ago_s);
+        assert!(heeding.beside_the_policy(&root));
+        // The policy chose the opposite of the voice, before it judged.
+        the_policy_decides(
+            &root,
+            9,
+            if alone.is_none() {
+                "stay_quiet"
+            } else {
+                "answer"
+            },
+        );
+        assert_eq!(judge(&mut heeding, heard, call, room), *alone, "{heard:?}");
+        let beside = heeding.policy_ask.as_ref().unwrap();
+        let began = Instant::now();
+        while beside.counts() != (1, 0) && began.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            beside.counts(),
+            (1, 0),
+            "{heard:?}: side by side, and they differ"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Lamp-name heard "Hey Lamp." at 12 960 with no line of its own, and the
+/// next line with words, request 29 "What is eight minus two?" from 16 210,
+/// is that call's question (scene B4, as in
+/// [`simple_call_a_call_heard_with_no_line_of_its_own_takes_the_question_after_its_pause`]).
+/// With `beside_the_policy` on, request 29 is judged once, and the shadow's
+/// counts after that one line are returned.
+fn b4_beside_the_policy(
+    heard_call_takes_next: bool,
+    choice: &str,
+    dir: &str,
+) -> (Option<&'static str>, (u32, u32)) {
+    use crate::room_told::Room;
+    let root = std::path::PathBuf::from(format!("/tmp/{dir}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let base = monotonic_us().saturating_sub(60 * S);
+    let at = |ms: u64| base + ms * 1_000;
+    let mut heeding = heeding(true, None);
+    if heard_call_takes_next {
+        heeding.taking_the_line_after_a_heard_call();
+    }
+    assert!(heeding.beside_the_policy(&root));
+    the_policy_decides(&root, 29, choice);
+    let verdict = judged_over(
+        &mut heeding,
+        29,
+        (at(16_210), at(17_580)),
+        "What is eight minus two?",
+        signs(None, Room::Quiet, vec![(at(12_960), 0.902)]),
+    );
+    let beside = heeding.policy_ask.as_ref().unwrap();
+    let began = Instant::now();
+    while beside.counts().0 < 1 && began.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let counts = beside.counts();
+    let _ = std::fs::remove_dir_all(&root);
+    (verdict, counts)
+}
+
+/// `LAMP_VOICE_ASK_POLICY` with `LAMP_HEARD_CALL_TAKES_NEXT_LINE`: the verdict
+/// put beside the policy's is the final one, after the heard call let the
+/// line out, never the one rule's own hold before it (the Reviewer on #9164
+/// and #9166). The policy chose to answer: they agree only if the shadow saw
+/// the line let out. Before the override it would have been held, and they
+/// would differ.
+#[test]
+fn simple_call_the_policy_is_put_beside_the_final_verdict_after_a_heard_call() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let (verdict, counts) = b4_beside_the_policy(true, "answer", "sc-beside-final");
+    assert_eq!(verdict, None, "the heard call's question is let out");
+    assert_eq!(counts, (1, 1), "the shadow saw the final verdict, let out");
+}
+
+/// `LAMP_VOICE_ASK_POLICY` alone, with `LAMP_HEARD_CALL_TAKES_NEXT_LINE` off:
+/// the same line stays held by the one rule, and that hold is what the policy
+/// is put beside. Nothing else about the line changes.
+#[test]
+fn simple_call_the_policy_beside_a_held_line_without_the_heard_call() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let (verdict, counts) = b4_beside_the_policy(false, "stay_quiet", "sc-beside-plain");
+    assert_eq!(
+        verdict,
+        Some(crate::second_provider::SIMPLE_HELD),
+        "without the switch the line is held"
+    );
+    assert_eq!(counts, (1, 1), "the shadow saw the hold");
+}

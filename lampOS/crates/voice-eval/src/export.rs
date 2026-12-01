@@ -1543,6 +1543,8 @@ mod tests {
             line("output/caps", 3, json!({"source": "excluded_output_cap_payload", "light_channel_max": 17})),
             line("expression/rest_request", 3, json!({"skill": "excluded_rest_request_payload", "op": "rest"})),
             line("expression/rest_state", 3, json!({"skill": "excluded_rest_state_payload", "state": "resting"})),
+            line("goals/set", 3, json!({"kind": "excluded_goal_set_payload"})),
+            line("goals/state", 3, json!({"set_by": "excluded_goal_state_payload"})),
         ];
         let path = dir.join("bus.jsonl");
         fs::write(&path, lines.join("\n") + "\n").unwrap();
@@ -2019,7 +2021,7 @@ mod tests {
     }
 
     #[test]
-    fn routine_and_output_cap_bus_payloads_are_omitted_and_counted_by_topic() {
+    fn routine_output_cap_and_goal_bus_payloads_are_omitted_and_counted_by_topic() {
         let dir = temp("routine-topics");
         let (sessions, journal) = fixture(&dir.0);
         let mut given = options(&dir.0, sessions, Some(journal));
@@ -2033,6 +2035,8 @@ mod tests {
             ("output/caps", "excluded_output_cap_payload"),
             ("expression/rest_request", "excluded_rest_request_payload"),
             ("expression/rest_state", "excluded_rest_state_payload"),
+            ("goals/set", "excluded_goal_set_payload"),
+            ("goals/state", "excluded_goal_state_payload"),
         ] {
             assert_eq!(left["bus_messages_by_topic"][topic], 1, "{left}");
             assert!(left["bus_fields_by_topic"].get(topic).is_none());
@@ -2050,6 +2054,8 @@ mod tests {
                 "output/caps",
                 "expression/rest_request",
                 "expression/rest_state",
+                "goals/set",
+                "goals/state",
             ] {
                 assert!(!kept.contains(topic), "{topic} exported in {name}");
             }
