@@ -5908,6 +5908,29 @@ pub fn note(name: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Mobile run 18's yes must not reopen the legacy enrollment path:
+    /// #9013 still requires the durable Eyes receipt and explicit setup proof.
+    #[test]
+    fn run_18_yes_after_stray_line_cannot_bypass_required_face_receipt() {
+        crate::onboarding::walk_v2::set_on_for_test(true);
+        let call = ToolCall {
+            id: "1".into(),
+            name: REMEMBER.into(),
+            args: json!({"name":"Tom"}),
+        };
+        let said = Said {
+            this: "Yes. Sure.".into(),
+            before: vec![
+                ("My name is Tom.".into(), "Tom, can I remember your face? Then I'll know it's you. It stays on this lamp.".into()),
+                ("".into(), "Um, excuse me, did anyone say something?".into()),
+            ],
+        };
+        let (told, answered) = run_at_setup(Path::new("/no-required-face-bypass"), &call, &said);
+        assert!(answered);
+        assert_eq!(told, json!({"error":REQUIRED_ENROLLMENT}));
+        crate::onboarding::walk_v2::set_on_for_test(false);
+    }
+
     /// lamp-06c1, 5 Nov, S4: "Yes, please keep that." is a yes to a held
     /// keep, never a plain yes to anything else; the rest still fails both.
     #[test]

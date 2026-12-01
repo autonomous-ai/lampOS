@@ -10386,6 +10386,9 @@ fn conversation_with_gate_inner(
                             onboarding_said.push_str(&text);
                         }
                         walk.lamp_words(&onboarding_said);
+                        if let Some(turn) = request {
+                            walk.turn_words(turn, &onboarding_said);
+                        }
                         if finished {
                             onboarding_said.clear();
                         }
@@ -15177,6 +15180,13 @@ fn conversation_with_gate_inner(
             // a restart (#3754).
             if onboarding_invitation_audio && let Some((boot, turn)) = onboarding_invitation_turn {
                 walk.invitation_sounded(boot, turn);
+            }
+            // A step is told asked only once its turn's own audio reached
+            // accepted playback, never while its ask is merely queued.
+            if let Some(current) = reply.as_ref()
+                && current.invitation_reached_speaker()
+            {
+                walk.turn_sounded(current.owner.boot(), current.owner.turn());
             }
             if let Some((boot, turn)) = walk.invitation_binding()
                 && reply

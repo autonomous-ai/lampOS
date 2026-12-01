@@ -3034,19 +3034,23 @@ As each step of the setup walk ends, the app is told, once. Behind
   says `onboarding.step: <step> handed to the client, walk <walk_id>`, or
   `not handed to the client, not tried again`.
 - **The step asked** (#8871, only with the voice's
-  `LAMP_ONBOARDING_WALK_V2` on). The step Lamp asks is told too, once, as
-  soon as it is on the heartbeat (`onboarding/pending`'s `asking`):
-  `outcome` `asked` and `at` when it was first asked, the same four keys
-  (`onboarding_step::with_asked`). The voice holds the walk's first line
-  1.5 s after it is on the heartbeat (`ASKED_LEAD_US`, one look of
-  lamp-cloud's and a half), so the phone leaves "updating" before Lamp
-  speaks (lamp-9adf, 16492: 16 s with the opening said and the phone
-  still waiting). Kept in `onboarding-step` with `"asked": "asked"`, so an
-  ask and an end at the same moment are two events. For `how_you_sound`
-  (#8971) the event also has `tries_ok` and `tries_need`: accepted calls
-  are 0 or 1, needed is 1. The first accepted strict product call ends the
-  step, with at most three attempts. Attempts and acceptances are separate;
-  these added fields do not change the product call/window decision.
+  `LAMP_ONBOARDING_WALK_V2` on). The owner publishes `asking` only when the
+  current ask first reaches accepted speaker playback, never when queued or
+  merely bound. Cloud forwards it on the existing heartbeat look (at most
+  once a second), best effort. `at` is the owner's playback-observation Unix
+  timestamp. The initial 1.5-second mailbox/save settling bound is not an app
+  readiness signal. An ask and an end at the same timestamp remain separate
+  records. Every v2 `onboarding.step`, asked or ended, also carries
+  `onboarding_walk_version: 2` and `onboarding_walk_steps` in the six-ID order.
+  An empty/off walk adds neither field; legacy serialization is unchanged.
+  A terminal step suppresses its cached ask, including on the first look or
+  after reconnect, so a delayed heartbeat cannot reopen a closed app page.
+  `system.info` uses the same switch-gated contract. `how_you_sound` keeps
+  `tries_ok` 0 or 1 and `tries_need` 1; only the first accepted strict product
+  call qualifies. Three completed misses or a three-minute opportunity end
+  incomplete; unsaid prompts retry and never count as accepted calls.
+  This changes no product call/window decision and proves no acoustic or
+  phone-render latency.
 - **Will it come.** `system.info`'s `onboarding_step_supported: true` beside
   `onboarding_done_supported`, with the switch on.
 

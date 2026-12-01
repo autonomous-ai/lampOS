@@ -2332,6 +2332,7 @@ fn run_call_with_scope(
     let walk_ticket = matches!(route, Route::Executive(_) | Route::MakeLocal(_))
         .then(|| walk_runtime::begin(call, request, heard, lease))
         .flatten();
+    let mut committed_make = None;
     let mut result = match route {
         Route::Memory(socket, faces, reminders, tasks) => {
             if crate::remember::is_forget(&call.name) {
@@ -2840,6 +2841,8 @@ fn run_call_with_scope(
             let mut told = walk_runtime::with_make(walk_ticket.as_ref(), || {
                 crate::make_skill_local::answer(call, request, heard, lease, skills.as_deref())
             });
+            committed_make =
+                walk_runtime::committed_make(walk_ticket.as_ref(), request, heard, lease, &told);
             // A question about their skills that came to the made ones
             // (`LAMP_SKILL_STATE_TOLD`, #7335's row): the answer carries
             // every skill's line too. A make's is untouched; off, as before.
@@ -3174,15 +3177,21 @@ fn run_call_with_scope(
         | Route::DeskTime
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
+    // The native action's receipt was frozen while its request was current.
+    // A later speech cut keeps completion, but never receives reply content.
+    let committed = committed_make
+        .is_some_and(|receipt| walk_runtime::finish_committed(receipt, &mut result.1.0));
     if scope_current(lease, request) {
-        walk_runtime::finish(
-            walk_ticket,
-            call,
-            (request, heard, lease),
-            &mut result.1.0,
-            result.1.1,
-            || scope_current(lease, request),
-        );
+        if !committed {
+            walk_runtime::finish(
+                walk_ticket,
+                call,
+                (request, heard, lease),
+                &mut result.1.0,
+                result.1.1,
+                || scope_current(lease, request),
+            );
+        }
         result
     } else {
         (result.0, (unavailable(), false))

@@ -3571,6 +3571,12 @@ pub fn serve(
         crate::live_fact::force_when(crate::live_fact::on()),
         task_yes,
     );
+    // The walk's bounded blue try must call the light even when the
+    // transcription is imperfect (lamp-9adf run 17).
+    let task_yes = first_force(
+        crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::try_force),
+        task_yes,
+    );
     // The first line after the lamp's own news that asks for new
     // agent-shaped work is handed over: its first round must call
     // start_agent_task (#8701). Last of all: a plainer force wins.

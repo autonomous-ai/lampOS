@@ -2013,6 +2013,49 @@ pub mod tests {
         }
     }
 
+    /// The voice heartbeat is the walk switch's authority: app support
+    /// alone does not advertise v2, and the fields vanish when it turns off.
+    #[test]
+    fn system_info_walk_contract_follows_the_voice_walk_switch() {
+        let mut lamp = Fake {
+            onboarding_done: Some("/nonexistent/onboarding-done".into()),
+            ..Fake::default()
+        };
+        let off = answer(&mut lamp, "system.info", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert!(off.get("onboarding_walk_version").is_none());
+        assert!(off.get("onboarding_walk_steps").is_none());
+        lamp.onboarding_walk = [
+            "where_you_sit",
+            "who_you_are",
+            "touch",
+            "how_you_sound",
+            "try_skill",
+            "make_skill",
+        ]
+        .map(String::from)
+        .to_vec();
+        let mut on = answer(&mut lamp, "system.info", &Value::Null)
+            .unwrap()
+            .unwrap();
+        assert_eq!(on["onboarding_walk_version"], 2);
+        assert_eq!(on["onboarding_walk_steps"], json!(lamp.onboarding_walk));
+        on.as_object_mut()
+            .unwrap()
+            .remove("onboarding_walk_version");
+        on.as_object_mut().unwrap().remove("onboarding_walk_steps");
+        assert_eq!(on, off, "only the public walk fields are added");
+        lamp.onboarding_walk.clear();
+        assert_eq!(
+            answer(&mut lamp, "system.info", &Value::Null)
+                .unwrap()
+                .unwrap(),
+            off,
+            "switch off restores the old system.info shape"
+        );
+    }
+
     #[test]
     fn the_kinds_this_lamp_has_are_answered_by_its_parts() {
         let mut lamp = lamp();

@@ -1,0 +1,63 @@
+# Setup benchmark carry-over into #9013
+
+Source: Mobile's [ten-item record](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7296639011),
+with exact source `ea656385433c429abef175815b2ecca33f861d0e` from #8929.
+Target begins at `b6c2f2801e37bccf3f6ec100b7d6c237bfe936aa`.
+The [unattended benchmark](https://github.com/autonomous-ai/lampOS/issues/8871#issuecomment-7296630033)
+reports 60/61 and 56/61 provable points on that source. Those scores are not
+measurements of this candidate. No lamp was accessed by this change.
+
+| Item | Carry-over and verification boundary |
+|---|---|
+| 1: app version and asked timing | Cloud's `onboarding_step` adds version 2 and the six IDs to asked and ended events only with a nonempty v2 walk. `system.info` was already gated correctly. `the_app_is_told_a_step_asked_when_its_ask_starts_playing` ports run 12's queue/bind/play boundary; the model-turn regression rejects run 11's wrong-step words. Off and repeated polls are covered. |
+| 2: closed asks and numbers | `bench_guards` covers runs 10/11/12. The runner owns completion; fixed prompts remain unnumbered. Worker snapshots include closed steps, and an accepted tool result marks its step closed before any following model words. |
+| 3: premature completion | The model guard rejects the run-12 completion phrases until setup ends. The first-update playback regression now exercises v2 too: it says only that its software update finished, never "All set!". |
+| 4: interrupted first ask and fixed-line guards | The run-11 first-ask regression covers dropped and cut playback after person words; the full current ask is reoffered within its existing cap. Runs 21/22 exercise trusted own asks passing the reply guards. |
+| 5: optional face/name-only close | **Deliberately not carried.** The owner's 28 November required-face rule, reaffirmed by the first builder on 1 December, has no name-only close or timed escape. Required-face tests retain durable gallery receipt, Voice checkpoint, whole success playback, current person, original imported anchors, privacy and absence fences. The optional name is independent. |
+| 6: stale face-save acknowledgement | #9013 never uses the optional model-save acknowledgement cache. Its receipt-bound success playback finishes before advancing. Runs 21/22 verify that the next fixed ask cannot become a stale acknowledgement. Legacy model face saves stay refused during required-face setup. |
+| 7: Call Lamp unavailable after dropped prompts | The run-22 retry regression sends six unsaid prompts without completing a window. Cut/gapped/unsaid prompts return their reservation; the three-minute opportunity survives restart. Timeout, clock uncertainty (including a fresh zero clock) and missing source end incomplete, never successful or `not_available`. The existing three completed-miss limit and single accepted product call remain. |
+| 8: misheard blue try | Run 17's lines route to bounded blue light calls, still under original person/walk/tool authority. Negative, quoted and translated non-command forms are excluded. A model's tool name is not completion. |
+| 9: make completed before a cut; refused examples | At the native original-make return boundary, a still-current request can capture the exact installed, ready package and original face/walk/generation. A later speech cut preserves that receipt; a result first observed after cancellation remains unproved. Current matched refusal metadata selects only the fallback example without completing the step or spending its failure budget. Pending links, approval and queued work are not refusal. |
+| 10: owner-selected lines | The opener says Wi-Fi is already done; touch explains tap and touch; the closing thanks the person, names the Store, invites frequent conversation and wishes fun. Fixed-line and five-language tests cover these texts. |
+
+The make receipt is captured after the native maker returns and after the exact
+producer-bound package is verified installed, on and dependency-ready, with the
+original request still current. It is not inferred from `on: true` alone or from
+the time a make began. If cancellation happens before that observation, the
+worker cannot prove the ordering and accepts no receipt, even if an earlier
+installation might have succeeded. Publishing a captured receipt rechecks the
+retained original call/package, current desired state, durable walk generation,
+enrolled face and installed package. Pause, privacy, person-loss, redo and
+changed enrollment keep their existing invalidation fences. The existing
+approval and delayed-make paths retain their own authority checks; this receipt
+does not authorize new work after cancellation or survive a worker restart.
+
+A refused original make preserves its error and explanation. Its immediate
+`next` instruction and later worker note offer only “tell me to stand up every
+hour”, replacing the failed water-reminder example. The bounded mailbox metadata
+is `{step: make_skill, by: make_skill, example_refused: true, walk_id,
+evidence_generation, face_target}`. Only a current matched original make ticket
+may post it through the normal evidence validation. It has no `outcome` or
+`call_key`: the runner persists `walk_v2_make_refused` and publishes
+`StateLines.make_refused` so later fixed reasks use the fallback. A real native
+install failure can independently consume the existing failure allowance;
+metadata alone cannot. A pending approval, missing link, queued make or success
+does not choose the fallback. None of this changes item 5: a name or a model's
+legacy face-save answer cannot complete required-face enrollment.
+
+Validation is per tested head. The [PR EVAL record](https://github.com/autonomous-ai/lampOS/pull/9013)
+provides the exact commands, pass/fail counts, source manifest and current CI
+status. Source tests alone do not qualify a lamp run.
+
+The interaction path adds bounded in-memory checks; no model-piece filesystem
+read or network wait is added. Target: less than 1 ms host p95 for reply guards
+and app playback bookkeeping. The reply benchmark times the closed-step guard
+and blue-try predicate together on first use and over 1,000 host debug samples.
+It does not time native tool I/O or a slow dependency; those receipt checks stay
+on the tool worker, outside per-piece speech checks. Cloud retains its existing
+one-second look.
+Host checks do not prove acoustic onset, phone rendering, ARM64 timing or face
+qualification. Exact commands, results and retained source hashes belong in
+the PR's EVAL record after validation. Keep draft/default-off; no merge or train.
+
+[Vietnamese](vi/setup-benchmark-carryover_vi.md)

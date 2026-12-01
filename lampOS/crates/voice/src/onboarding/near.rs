@@ -47,9 +47,9 @@
 //! touch an existing near-call file. A whole prompt and the current coordinator
 //! request's speech interval authorize the call; detector hits and room levels
 //! do not. The first accepted call is persisted immediately, and only its
-//! committed progress may finish the step. Cut/gapped/unheard prompts share one
-//! durable replacement allowance (`near_call_given_back`), including restart.
-//! A second incomplete delivery ends unavailable, never a completed attempt.
+//! committed progress may finish the step. Cut/gapped/unheard prompts return
+//! their reservation and retry, bounded by a persisted three-minute opportunity.
+//! A timeout ends later, never unavailable or a fabricated accepted call.
 #[cfg(test)]
 pub use super::legacy_words::{
     NEAR_DONE, NEAR_FAILED, SENTENCE_AGAIN, SENTENCE_CLOSER, SENTENCE_DONE, SENTENCE_FAILED,
@@ -131,6 +131,7 @@ const TEACH_PROMPTS: u8 = 2;
 /// A restart may conservatively spend a partly played reservation, but cannot
 /// reset the budget. One never-heard reservation may be returned by Progress.
 const V2_PROMPTS: u8 = 3;
+const V2_LET_THROUGH_US: u64 = 180_000_000;
 
 /// Why a gapped prompt with nothing said after it is given back.
 const GAPPED: &str = "the prompt was played with a gap";
@@ -335,6 +336,8 @@ pub(crate) struct NearFlow {
     /// V2 teaches one strict product call, without acoustic calibration or a
     /// sentence. Its three-attempt budget is the persisted prompt count.
     pub(super) v2: bool,
+    /// Monotonic bound within this process, alongside the persisted wall start.
+    pub(super) v2_started_us: Option<u64>,
     /// The calls missed in this step, memory only ([`walk_v2::near_coach`]).
     pub(super) missed: u8,
     /// Why the last call try was missed.
@@ -855,7 +858,9 @@ impl Onboarding {
     }
 
     /// Memory only: what a storage fence or failure leaves of this step. The
-    /// kept prompts and tries come back from storage.
+    /// kept prompts and tries come back from storage. Keep the opportunity's
+    /// monotonic start: pause and storage fences must not renew its deadline.
+    /// An explicit redo resets that start at its own boundary.
     pub(super) fn forget_near(&mut self) {
         self.near.offer = None;
         self.near.listening = None;
@@ -1606,23 +1611,52 @@ impl Onboarding {
         self.owed_after = self.owed.replace(super::own_line(line.to_owned()));
     }
 
-    /// One durable replacement of incomplete playback for the whole setup/redo,
-    /// shared with the existing restart return. It is not a completed window.
+    /// Run 22: an incomplete prompt did not ask anything. Return its
+    /// reservation, retry with bounded spacing, and retain the first start
+    /// across restart. Only a completed listening window spends an attempt.
     fn v2_incomplete_prompt(&mut self, prompt: u8, why: &'static str, now_us: u64) {
-        let again = !self.desired.near_call_given_back && self.desired.near_call_prompts == prompt;
+        let again = self.desired.near_call_prompts == prompt && prompt != 0;
         self.desired.near_call_unheard = 0;
         if again {
             self.desired.near_call_given_back = true;
             self.desired.near_call_prompts = prompt.saturating_sub(1);
-            self.near.retry_after_us = now_us.saturating_add(1_000_000);
+            self.near.unsaid = self.near.unsaid.saturating_add(1);
+            let gap = if self.near.unsaid > MOST_UNSAID {
+                5_000_000
+            } else {
+                1_000_000
+            };
+            self.near.retry_after_us = now_us.saturating_add(gap);
         }
         self.save();
         self.note_try(json!({"kind":"onboarding_near_try","prompt":prompt,
             "accepted":false,"completed_window":false,"why":why,
             "offered_again":again,"at_us":now_us}));
         if !again {
-            self.v2_near_finished(Outcome::NotAvailable, now_us);
+            self.v2_near_finished(Outcome::Later, now_us);
         }
+    }
+
+    /// Neither missing playback nor a restart may keep Call Lamp indefinitely.
+    /// A backwards wall clock makes the old opportunity unknown, never success.
+    fn v2_call_expired(&mut self, now_us: u64) -> bool {
+        let started_us = *self.near.v2_started_us.get_or_insert(now_us);
+        let wall_ms = (self.unix_clock)();
+        // Without a usable persisted clock, a restart could renew the local
+        // bound indefinitely. End incomplete instead of inventing a start.
+        if wall_ms == 0 {
+            return true;
+        }
+        let started_ms = self.desired.walk_v2_call_started_unix_ms;
+        if started_ms == 0 {
+            self.desired.walk_v2_call_started_unix_ms = wall_ms;
+            self.save();
+        }
+        now_us < started_us
+            || now_us.saturating_sub(started_us) >= V2_LET_THROUGH_US
+            || (started_ms != 0
+                && (wall_ms < started_ms
+                    || wall_ms.saturating_sub(started_ms) >= V2_LET_THROUGH_US / 1_000))
     }
 
     /// The step being led, with storage idle.
@@ -1638,6 +1672,17 @@ impl Onboarding {
             }
             self.invalidate_near();
             self.drop_led();
+            return;
+        }
+        if self.near.v2 && !self.desired.walk_v2_call_accepted && self.v2_call_expired(now_us) {
+            if self.storage_idle() {
+                self.note_try(json!({"kind":"onboarding_near_try","accepted":false,
+                    "completed_window":false,"why":"three minute opportunity ended","at_us":now_us}));
+                self.v2_near_finished(Outcome::Later, now_us);
+            }
+            return;
+        }
+        if self.near.v2 && !self.near.available {
             return;
         }
         if self.near.flight.is_some() || self.near.listening.is_some() {
