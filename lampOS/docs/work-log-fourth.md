@@ -1,3 +1,13 @@
+## 2026-12-01 11:44 ICT — Primary 17097 room-talk failures attributed
+
+Ready for lamp-voice: no product change; diagnosis delivered
+
+First's 11:23 task is complete in [the 38-case table on #9154](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7301051996). Asked Fifth through V2 and reconciled its [amended sanitized extract](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7300931991): all 38 primary audible failures are final window admissions. The 48-case primary denominator includes eight explicit holds and two other silent outcomes. The separate repeat set has 34 window, three misheard-call and one unresolved multi-answer failure, plus ten silent outcomes. Earlier preliminary denominator/count statements were corrected explicitly.
+
+Fifth confirms audio-only synthetic playback with nobody in view. #9214 intentionally preserves unavailable attention and cannot be credited with any prevented reply here; #9183 supplies world state, not a voice veto. Source inspection at f6d4899940 confirms simple-call's final override and own-speech renewal. The report recommends a separate physical attention qualification and a proposed audio/conversation admission candidate for the audio-only gap, preserving the lone-person window. Five seed speech origins remain requested, not assumed false; they do not change final admission attribution.
+
+Verification: parsed all 48 primary and 48 repeat sanitized rows and asserted the 38 primary failed/audible/window/join-ok entries and amended totals. Joins, audibility and raw-file SHA pins are Fifth's audit, not an independent raw-journal scorer rerun. Tests received the reason/precedence contract and completed its reusable scorer separately. Counts/times/closed reasons only; no words, identities, raw journal, recording, product change or lamp access. Prior log bytes preserved.
+
 ## 2026-12-01 10:41 ICT — World attention rebased and ready for assigned reads
 
 Ready for lamp-voice: for review, default-off; new-head CI and reads pending
