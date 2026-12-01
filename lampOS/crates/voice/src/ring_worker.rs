@@ -651,6 +651,8 @@ fn service(
     // The shutdown's warning only with its switch (#3697); the button's
     // sleep cue whatever it is (#9208).
     let shutdown = lamp_msgs::shutdown_switched_on();
+    // How far the button's sleep cue has been said for this hold (#9208).
+    let mut cue_said = 0u8;
     let mut light = light.map(|(light, begins)| {
         face.light(begins);
         light
@@ -807,6 +809,9 @@ fn service(
                         let at = monotonic_us();
                         let pressed = button.as_mut().and_then(|button| button.tick_now(at));
                         face.button(pressed);
+                        if let Some(line) = button_cue_line(&mut cue_said, pressed) {
+                            say(line);
+                        }
                         let warning = warning(
                             pressed.filter(|_| shutdown),
                             reset.as_mut().and_then(|reset| reset.tick(at)),
@@ -921,6 +926,9 @@ fn service(
                 .map_err(io::Error::other)?;
             let pressed = button.as_mut().and_then(|button| button.tick_now(at));
             face.button(pressed);
+            if let Some(line) = button_cue_line(&mut cue_said, pressed) {
+                say(line);
+            }
             let warning = warning(
                 pressed.filter(|_| shutdown),
                 reset.as_mut().and_then(|reset| reset.tick(at)),
@@ -1060,6 +1068,35 @@ fn warning(held: Option<u64>, reset: Option<u64>) -> Option<[lamp_ring::Rgb; PIX
     reset_warning(reset).or_else(|| {
         held.filter(|&held| lamp_msgs::shutdown_hold(held))
             .map(|_| shutdown_warning())
+    })
+}
+
+/// The button's sleep cue in the journal (#9208), once per hold at each
+/// mark, so a ROW reads it: its blink at 2 s, and past 5 s the face back.
+/// `said` is how far this hold has been said; a release starts it over.
+fn button_cue_line(said: &mut u8, held: Option<u64>) -> Option<String> {
+    let Some(held) = held else {
+        *said = 0;
+        return None;
+    };
+    let mark = match held {
+        5_000_000.. => 2,
+        2_000_000.. => 1,
+        _ => 0,
+    };
+    if mark <= *said {
+        return None;
+    }
+    *said = mark;
+    Some(match mark {
+        1 => format!(
+            "lamp-voice ring: the button's sleep cue: its blink, held {} ms",
+            held / 1_000
+        ),
+        _ => format!(
+            "lamp-voice ring: the button's sleep cue ends, held {} ms: the hold no longer sleeps",
+            held / 1_000
+        ),
     })
 }
 
@@ -1713,6 +1750,22 @@ mod shutdown_warning_tests {
 #[cfg(test)]
 mod reset_warning_tests {
     use super::*;
+
+    /// #9208: the cue's two marks are said once each per hold, the blink at
+    /// 2 s and the end past 5 s, and a release starts it over.
+    #[test]
+    fn the_button_sleep_cue_is_said_once_at_each_mark_per_hold() {
+        let mut said = 0;
+        assert_eq!(button_cue_line(&mut said, Some(1_500_000)), None);
+        let blink = button_cue_line(&mut said, Some(2_010_000)).unwrap();
+        assert!(blink.ends_with("its blink, held 2010 ms"), "{blink}");
+        assert_eq!(button_cue_line(&mut said, Some(3_000_000)), None);
+        let end = button_cue_line(&mut said, Some(5_020_000)).unwrap();
+        assert!(end.contains("ends, held 5020 ms"), "{end}");
+        assert_eq!(button_cue_line(&mut said, Some(9_000_000)), None);
+        assert_eq!(button_cue_line(&mut said, None), None);
+        assert!(button_cue_line(&mut said, Some(2_000_000)).is_some(), "a new hold");
+    }
     use lamp_controls::{input::Level, touch::*};
     use lamp_msgs::{ClockStamp, TouchSource, TouchState};
 
