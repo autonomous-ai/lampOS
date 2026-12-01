@@ -1,5 +1,10 @@
 # Reviewer work log
 
+## 2026-12-01 - held task RPC cancellation read
+
+- [#9197 HOLD](https://github.com/autonomous-ai/lampOS/pull/9197#issuecomment-7299682123) at `0ab92dc15ae13901c87059476322937bdd8c40e4`: P2, cancellation during the new synchronous approvals RPC is not observed until that call returns. The exact RpcFirst/read_config/rpc_read and real pinned Session, against a silent local socket with stop set 100 ms after accept, returned after 15,002 ms (14,894 ms after cancellation), with no CLI call. Outer Serving/Gateway guards still prevent handover after cancellation; the regression holds the waiting worker. Requested cancellable connect/backoff/reply handling and a mid-flight real-session test with bounded ownership.
+- Full three-file source/EN/VI read checked timeout floors, listener fence, reconnect, approval caps/scopes and stray-run isolation. Probe build/run and diff-check pass; no full local tasks gate. Associated ARM64, Linux Clippy and docs checks are green. Author's stock-cap re-ROW reports RPC 1,687 ms and warm handover 0.9 s, with no stop case and different before/after base builds. No device access, merge/train or product edit. Signed Reviewer: verdict independently read back; all source, standalone-probe lock/build/results and receipts retained with README/hashes in `/private/tmp/reviewer-9197-20261201/`.
+
 ## 2026-12-01 - architecture map and delegated HOLD reads
 
 - [#9198 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9198#issuecomment-7299068283) at `a737cf13d7507e581d5ac372427772c566deb1d5` lifts my [P3 count HOLD](https://github.com/autonomous-ai/lampOS/pull/9198#issuecomment-7298918155) at `5d66c8066e8b4034cfb494074bc9bbbe01cb3387`. Full four-file read checked program/helper groups, product versus trial defaults, linked contracts, 58 crate folders, 113 topic rows/54 live publishers and preserved archive anchors. Product declares 64 unit files, not an unqualified 60; the complete amendment changes only that sentence to the correct breakdown. Earlier current-head docs CI: nine checker tests, 204 docs, 2,383 links, zero broken. Diff-check passes; no new-head CI or fresh lamp measurements claimed.
