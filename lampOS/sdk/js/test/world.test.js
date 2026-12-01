@@ -74,10 +74,11 @@ test('the browser camera on the wall: asked for once, drawn and sent as JPEGs, a
   assert.deepEqual(stopped, ['track']); assert.equal(drawn.at(-1), 'plain');
 });
 
-test('a mirrored source is flipped across x on the wall, and an ordinary one is not', () => {
-  const u = (t, at) => at * t.repeat.x + t.offset.x;
+test('a source that arrives upside down is flipped across y on the wall (not across x), and an ordinary one is not', () => {
+  const v = (t, at) => at * t.repeat.y + t.offset.y;
   const t = mirrorFeed(new THREE.Texture(), true);
-  assert.equal(u(t, 0), 1); assert.equal(u(t, 1), 0); assert.equal(u(t, 0.25), 0.75);
+  assert.equal(v(t, 0), 1); assert.equal(v(t, 1), 0); assert.equal(v(t, 0.25), 0.75);
+  assert.equal(t.repeat.x, 1); assert.equal(t.offset.x, 0, 'x is left alone: a flip across x as well is a half turn');
   mirrorFeed(t, false);
-  assert.equal(u(t, 0), 0); assert.equal(u(t, 1), 1);
+  assert.equal(v(t, 0), 0); assert.equal(v(t, 1), 1);
 });
