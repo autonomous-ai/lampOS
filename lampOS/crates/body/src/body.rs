@@ -9227,8 +9227,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // kept down (tired, a heat or tracking rest, unable to lift, seated,
         // a rest that ends folded): a lamp resting from load or heat drives
         // no joint for it and keeps none awake. The reach and the speed
-        // bounds below hold it as they hold the rest.
-        let wandering = gestures.wander(now_us, asked_now.quiet || kept_down);
+        // bounds below hold it as they hold the rest. Its steps lead only on
+        // an axis the bounds leave room to move (the first builder's answer
+        // on #8678, 1 Dec: never still past `WANDER_STILL_MOST_S`, at every
+        // energy level): one whose bounds cut its wander, around the pose it
+        // is laid on, to less than its least move has none (the head's roll
+        // at levels 1 and 2, a count of reach at the product's `--reach`; a
+        // pitch at its bound), and a step it led would be a hold.
+        let pose = [
+            head_pitch,
+            roll * roll_reach + extra[1],
+            yaw * limits.yaw + look[0] + extra[2] + aim,
+        ];
+        let wandering = gestures.wander_with_room(now_us, asked_now.quiet || kept_down, || {
+            std::array::from_fn(|index| {
+                let at = home_now[index] + kept[index] + pose[index];
+                let reach = crate::gesture::WANDER_DEGREES[index] * lease::COUNTS_PER_DEGREE;
+                (at + reach).clamp(low[index], high[index])
+                    - (at - reach).clamp(low[index], high[index])
+                    >= crate::gesture::WANDER_LEAST_MOVE_DEGREES * lease::COUNTS_PER_DEGREE
+            })
+        });
         let wander = wandering
             .degrees
             .map(|degrees| degrees * lease::COUNTS_PER_DEGREE);
@@ -9243,11 +9262,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let offsets = if unplug_latched {
             [0.0; 3]
         } else {
-            [
-                head_pitch + wander[0],
-                roll * roll_reach + extra[1] + wander[1],
-                yaw * limits.yaw + look[0] + extra[2] + aim + wander[2],
-            ]
+            std::array::from_fn(|index| pose[index] + wander[index])
         };
         // A joint that met resistance is asked nothing for now, at rest or not.
         let held = easing.map(|left| left > 0);
