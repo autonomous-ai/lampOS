@@ -785,3 +785,219 @@ fn simple_call_a_spoken_stop_in_the_window_is_judged_as_a_line() {
         None
     );
 }
+
+/// These are deterministic printer stand-ins, not the acoustic 0/10 eval.
+struct WindowVoices(std::collections::VecDeque<(u64, Result<Vec<f32>, String>)>);
+impl crate::same_voice::Printer for WindowVoices {
+    fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
+        self.0.push_back((
+            request,
+            Ok(if samples[0] == 1 {
+                vec![1.0, 0.0]
+            } else {
+                vec![0.0, 1.0]
+            }),
+        ));
+        true
+    }
+    fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
+        self.0.pop_front()
+    }
+}
+fn window_line(rule: &mut Heeding, request: u64, voice: i16, length: usize) {
+    use crate::second_provider::Heard;
+    rule.hear(
+        request,
+        Heard::Began {
+            over_the_lamps_voice: false,
+        },
+    );
+    rule.hear(request, Heard::Samples(&vec![voice; length]));
+    rule.hear(request, Heard::Ended);
+}
+// Distinct synthetic line intervals: sharing a wall-clock instant would
+// make the opening detector event belong to every later line as well.
+fn voice_at(request: u64) -> u64 {
+    monotonic_us() + request * 3 * S
+}
+fn voice_window(on: bool) -> Heeding {
+    let mut rule = heeding(true, None);
+    if on {
+        rule.window_same_voice = Some(crate::window_same_voice::Window::new(Box::new(
+            WindowVoices(Default::default()),
+        )));
+    }
+    let now = voice_at(1);
+    window_line(&mut rule, 1, 1, crate::same_voice::ASKED_AT);
+    assert_eq!(
+        judged(&mut rule, 1, now, "An opening question.", call_at(now)),
+        None
+    );
+    rule.lamp_did(crate::second_provider::Did::Said(
+        1,
+        voice_at(1) + 2_200_000,
+    ));
+    rule
+}
+#[test]
+fn window_same_voice_alternating_is_held_but_ten_own_followups_are_answered() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut rule = voice_window(true);
+    for i in 0..10 {
+        let a = 2 + i * 2;
+        let b = a + 1;
+        window_line(&mut rule, a, 1, crate::same_voice::ASKED_AT);
+        assert_eq!(
+            judged(
+                &mut rule,
+                a,
+                voice_at(a),
+                "A follow up.",
+                signs(None, crate::room_told::Room::Unknown, vec![])
+            ),
+            None
+        );
+        rule.lamp_did(crate::second_provider::Did::Said(
+            a,
+            voice_at(a) + 2_200_000,
+        ));
+        window_line(&mut rule, b, 2, crate::same_voice::ASKED_AT);
+        assert_eq!(
+            judged(
+                &mut rule,
+                b,
+                voice_at(b),
+                "Room talk.",
+                signs(None, crate::room_told::Room::Unknown, vec![])
+            ),
+            Some(crate::window_same_voice::HELD)
+        );
+        assert!(
+            !rule.simple_lets_out(b, (voice_at(b), voice_at(b) + S), "Room talk."),
+            "kept lines and call carry cannot bypass"
+        );
+    }
+}
+#[test]
+fn window_same_voice_short_missing_off_named_and_privacy_keep_their_contracts() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut rule = voice_window(true);
+    window_line(&mut rule, 2, 2, 100);
+    assert_eq!(
+        judged(
+            &mut rule,
+            2,
+            voice_at(2),
+            "Yes.",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        None
+    );
+    window_line(&mut rule, 3, 2, crate::same_voice::ASKED_AT);
+    let now = voice_at(3);
+    assert_eq!(
+        judged(&mut rule, 3, now, "New named call.", call_at(now)),
+        None
+    );
+    rule.lamp_did(crate::second_provider::Did::Said(
+        3,
+        voice_at(3) + 2_200_000,
+    ));
+    window_line(&mut rule, 4, 1, crate::same_voice::ASKED_AT);
+    assert_eq!(
+        judged(
+            &mut rule,
+            4,
+            voice_at(4),
+            "Former caller.",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        Some(crate::window_same_voice::HELD)
+    );
+    rule.privacy_changed();
+    window_line(&mut rule, 5, 1, crate::same_voice::ASKED_AT);
+    assert_eq!(
+        judged(
+            &mut rule,
+            5,
+            voice_at(5),
+            "Unknown now.",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        None
+    );
+    let mut off = voice_window(false);
+    window_line(&mut off, 2, 2, crate::same_voice::ASKED_AT);
+    assert_eq!(
+        judged(
+            &mut off,
+            2,
+            voice_at(2),
+            "Different but off.",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        None
+    );
+}
+
+#[test]
+fn window_same_voice_stop_retires_the_reference_but_keeps_the_window() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut rule = voice_window(true);
+    rule.lamp_did(crate::second_provider::Did::Stopped);
+    window_line(&mut rule, 2, 2, crate::same_voice::ASKED_AT);
+    assert_eq!(
+        judged(
+            &mut rule,
+            2,
+            voice_at(2),
+            "Unknown after stop.",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        None
+    );
+}
+
+#[test]
+fn window_same_voice_kept_own_turn_skips_only_the_new_voice_hold() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut rule = voice_window(true);
+    window_line(&mut rule, 2, 2, crate::same_voice::ASKED_AT);
+    let bounds = (voice_at(2), voice_at(2) + S);
+    let held = !rule.simple_lets_out(2, bounds, "Different voice.");
+    let owner = crate::attention::own_request();
+    let old = owner.swap(2, std::sync::atomic::Ordering::AcqRel);
+    let allowed = rule.simple_lets_out(2, bounds, "Own turn.");
+    let empty = rule.simple_lets_out(2, bounds, "");
+    owner.store(old, std::sync::atomic::Ordering::Release);
+    assert!(held && allowed && !empty);
+}
+
+#[test]
+fn window_same_voice_tool_work_does_not_reapply_the_previous_conversations_expiry() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut rule = voice_window(true);
+    rule.said_until_us = Some(monotonic_us().saturating_sub(30 * S));
+    window_line(&mut rule, 3, 2, crate::same_voice::ASKED_AT);
+    let now = voice_at(3);
+    assert_eq!(
+        judged(&mut rule, 3, now, "A new call needing work.", call_at(now)),
+        None
+    );
+    rule.lamp_did(crate::second_provider::Did::Worked(monotonic_us()));
+    rule.lamp_did(crate::second_provider::Did::Said(
+        3,
+        voice_at(3) + 2_200_000,
+    ));
+    window_line(&mut rule, 4, 1, crate::same_voice::ASKED_AT);
+    assert_eq!(
+        judged(
+            &mut rule,
+            4,
+            voice_at(4),
+            "Former voice.",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        Some(crate::window_same_voice::HELD)
+    );
+}

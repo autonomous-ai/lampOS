@@ -1,5 +1,20 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Conversation-local opening voice (2026-12-01)
+
+Reuse the maintained Rust CAM++ child, asynchronous `same_voice::Printer`,
+cosine and `DIFFERENT_BELOW=0.30`; keep inference away from capture and
+admission. V1's `hal/routes/speaker.py` returns identity/voiceprint hashes,
+and `speaker_recognizer.py` persists stranger clusters. Those identity,
+storage and remote-recognition paths do not fit this conversation-only
+rule. The V2 `Voices` cache can adopt admitted follow-ups and serve other
+consumers, so it is not reused as the reference or lifetime owner. A bounded
+independent cache pins only the opening caller, expires with the window,
+and cannot populate enrollment or services. Existing short/overlap/busy
+failure semantics remain unknown. Compare host synthetic accuracy and
+local comparison cost separately from the required lamp A/B; no V1 or
+hardware parity is claimed. See [opening voice](window-same-voice.md).
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before

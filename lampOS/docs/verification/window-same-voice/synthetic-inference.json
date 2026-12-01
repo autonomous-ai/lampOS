@@ -1,0 +1,473 @@
+{
+  "kind": "real local tract CAM++ inference on Mac say synthetic files, no mocks",
+  "host": "macOS-26.6.2-x86_64-i386-64bit-Mach-O",
+  "threshold": 0.3,
+  "rule": "hold strictly below 0.30; admit >=0.30 or unavailable; opening reference never updated",
+  "voices": [
+    "Daniel",
+    "Samantha"
+  ],
+  "utterances_per_voice": 11,
+  "say_rate_wpm": 185,
+  "model": {
+    "path": "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+    "sha256": "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b",
+    "bytes": 29596978
+  },
+  "executables": {
+    "lamp-same-voice": "fb4df0731f32ce9ce0a4d0c48817196c2265bf9d860730f0c3e3ccf2bdeb68b2",
+    "same_voice_pairs": "3da753a811ec3647d2a310d5d74a7e19360119393155bf75aca75bf9e40cefc5",
+    "say": "a0c75425dfcaaf5316fe255f9d7be0748a1a24041dccaf50cfc73dbe02e18016"
+  },
+  "sources": {
+    "crates/same-voice/src/lib.rs": "2b5ede0988398b3887e8ce0992de29dcca303138956b335968262b7fa5b1fbaa",
+    "crates/same-voice/src/main.rs": "62dac7728db674b4ac586ee227e2c4df051dc287a0e19ab91eaa3b0ba31fe6e1",
+    "crates/same-voice/Cargo.toml": "156eaaf0b32f316690d229b66a2b4f02d9ee0790527205bdc3f72a3b17b142f3",
+    "crates/voice/src/activity.rs": "20ffda75f1ddfb65b3c2fc2e9d6bee124105cce93c804bd9437f32776eaac579",
+    "crates/voice/src/same_voice.rs": "972fa8ea4965278066cd34df4cb904f803917c2f269af74fcdfa27ec2a06fde6",
+    "crates/voice-eval/examples/same_voice_pairs.rs": "8735328db65d8a1a153aa031605945f849e80fc1499a67491607daf1b662a860",
+    "docs/same-voice.md": "dc00d84da7c32b0782ec9a9fb410d7cc23e035f56a3ae31fc78bcc9628ce1449",
+    "Cargo.lock": "33033ded2b0e1ad26ad434d89c187a828e68267db2868daead711fc1b0f831a1"
+  },
+  "audio_sha256": {
+    "0_0/full": "129ca2fde9e74089af71ce32c9b1f5de324b4645b0a5610ef5cf4d4938a42953",
+    "0_0/early": "af10ca6c572be14507b42254960714ac69b00a843c39d63020f289a3d3b89e70",
+    "0_1/full": "4889ba651a776ae09446d827e55c5bbe9c1c5cc8e372d9d3c758411a69ad4fb1",
+    "0_1/early": "ada341f790d66e0bd611e43d89236b72bc6c671b67094fc5a2aab85e06e28785",
+    "0_2/full": "5675348f9fe02d7b471ab912b1eae5592061bd75c0f8ce42a31d973d702413a3",
+    "0_2/early": "7d37e49d8116d042a2b6501c34f7e4c697958075fca4173109ee125a20ee43a5",
+    "0_3/full": "cb0c5928ab9c6db68df1041aa8c323afbcaf3560b88c9601f1b49c3f3e2ad416",
+    "0_3/early": "1248453ce6b6fb3bb934e5116691a3faab11502b75f4cf5d27c5ca92609a55cf",
+    "0_4/full": "bc279eb27b3d269021945adfc11b1d8b5a0ef687b45858876d9295c99fda465b",
+    "0_4/early": "ff82a0ccb67e7cecdbb8c8dd06e04f94d66e153e7fabff142437ea145b2d397a",
+    "0_5/full": "df473fd7f90744c83aeb70d3e79ad917092ebf0a224b2028d88957e386964576",
+    "0_5/early": "cf342807ce03ba56d9096628140d27bf1f91569e77c525cd3d3b0adea87baff0",
+    "0_6/full": "d5f9b450c20400188c6e2aac983ebd20cb81b8dca9091b27a595571823f24c3b",
+    "0_6/early": "86eeca5b6a5a746073ca0bf76e4eed8407790811d8d3be86e528a1bbbd092fdc",
+    "0_7/full": "27886561054ba0342fe3aea35182875e792117750975777d84cbea82fb66ab99",
+    "0_7/early": "eb872004ec814fb6a94f475cbddab7de87f965a9e2101aecd0d49ab69f7f6693",
+    "0_8/full": "9de7f679cd4ef184d67570924ce338e023f080f75ca099e936c5b1922c27a626",
+    "0_8/early": "e976ec58696a190eb9960f2dab8bdf5fff049329bf9f5b0f68127a5d2f4d71e7",
+    "0_9/full": "063f135f7b9093735c0ca5c53724d1ee98b76c141ab618703602ca916dc9bb86",
+    "0_9/early": "bf8235d17fcc4ea351eb503bae1c4b4f4e09eace44599bf951303898a8da514f",
+    "0_10/full": "7a88c1f50bfa3dbe5ab5530672a95f5c894b4b7009270ad5229f650fa4fe90f8",
+    "0_10/early": "babb2f75989f1ed21f905b7643d35c7846bb0b6c96b77d2f9eb0074735a8f4be",
+    "1_0/full": "35c887b1f437c404a38a67ec412fc454a75f4657c8e5bdee7eca354f2884e44c",
+    "1_0/early": "9560f05809384189f6e6c3c150987f1d34293f38671c665dd033fecbd8f2f8c0",
+    "1_1/full": "cd345ac3a95ed25141d8711f333005f9ab5e09bb33455c6106c629192fc6c02e",
+    "1_1/early": "2ca2231e5ca8944fd207613f1ed64d4e6475061a3aed4e48eeb020a6e60fe0d0",
+    "1_2/full": "43ea24e9bd2a90dc791d3c2306672da71828ab40b85dc4ecf497bb79e329fd52",
+    "1_2/early": "0a9daf5f72a2e4f2ec26087a8da612722a63b344dabd70eb16d5313cd405ac60",
+    "1_3/full": "7d27151fb497b4400f4b8c26c25d30918e7d5d42efc4b4e746b4389ed66c45df",
+    "1_3/early": "d5fdbe940e10173a23091a1d9a4eb5d3bf7c11fc718a7e73853e194688b9f513",
+    "1_4/full": "55ca699e1207534834e4b400e7fcef76830d8eb3807de6119ea82c91cb91d4ef",
+    "1_4/early": "9f9f5f5775972850fd223db6e8c005d2e0ce180912df99e8c392bfbe2d40ecef",
+    "1_5/full": "f4ddd3c2abe44139b2e584f4ee3aefc08864b527e44894e7115885dce038b5dd",
+    "1_5/early": "666a8b0625d34a23dc434b6dc938d6ed6bbf01de235da4a30f18f87e168e01ec",
+    "1_6/full": "3d85491435f00197f61a8abc7b6bf53890d4a27e470150cf8c8c4767af7de9d7",
+    "1_6/early": "03b2812bbac95eae67d0ef4d59f34b28e2620e6a2255a82698567dd47d62624d",
+    "1_7/full": "166074de890655f37755339fab5411fffd11e46ac5c45111729d0dd67914256b",
+    "1_7/early": "a3ccbb620eac85967d88d6f5fc8e3d544bcb62e06db2502da56493dfa60c48da",
+    "1_8/full": "1b5ce55b09430480ac7bc6fa8f8d0b61ed041566661431b6920a41c7f2df523b",
+    "1_8/early": "4144b72930c3151736a933def65378aa1109dfdc39a8aefaa681ec95fb89072d",
+    "1_9/full": "3b393d0a6f602790fdbd1e4587d3aedac934a977c53569f8d7ca3a0bd71061aa",
+    "1_9/early": "2bad663c79e84f168c840cf332cea055342f1c929a43367d41c57bf22da261b9",
+    "1_10/full": "e6258c8438d1d052fe5c355d6c663e442a8a5b0f3b0b96e4f588a9ff59031d0b",
+    "1_10/early": "be701a88c51855badfdf2fec855f9f7965c3db304e437d41977b90c2ff60eea5"
+  },
+  "runs": {
+    "early": {
+      "procedure": "300 ms zero pre-roll + first 1500 ms of rendered file",
+      "wall_s": 3.989,
+      "load_ms": 1801,
+      "inference_ms": {
+        "count": 22,
+        "min": 72,
+        "median": 93.5,
+        "max": 141
+      },
+      "pairs": 231,
+      "results": [
+        {
+          "voice": "Daniel",
+          "same_scores": [
+            0.5781,
+            0.7022,
+            0.5955,
+            0.6553,
+            0.5393,
+            0.6532,
+            0.7439,
+            0.65,
+            0.6615,
+            0.722
+          ],
+          "false_different": 0,
+          "same": {
+            "count": 10,
+            "min": 0.5393,
+            "median": 0.65425,
+            "max": 0.7439
+          },
+          "other_voice_sequence": [
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha"
+          ],
+          "other_scores": [
+            0.1839,
+            0.0996,
+            0.1366,
+            0.1449,
+            0.1861,
+            0.1366,
+            0.1174,
+            0.1025,
+            0.0799,
+            0.1472
+          ],
+          "other_held": 10,
+          "other_admitted": 0,
+          "other": {
+            "count": 10,
+            "min": 0.0799,
+            "median": 0.1366,
+            "max": 0.1861
+          }
+        },
+        {
+          "voice": "Samantha",
+          "same_scores": [
+            0.653,
+            0.6969,
+            0.6903,
+            0.7428,
+            0.6949,
+            0.6051,
+            0.7783,
+            0.7496,
+            0.6281,
+            0.6143
+          ],
+          "false_different": 0,
+          "same": {
+            "count": 10,
+            "min": 0.6051,
+            "median": 0.6926,
+            "max": 0.7783
+          },
+          "other_voice_sequence": [
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel"
+          ],
+          "other_scores": [
+            0.1855,
+            0.1864,
+            0.2095,
+            0.2089,
+            0.2297,
+            0.2656,
+            0.1394,
+            0.2554,
+            0.1401,
+            0.1206
+          ],
+          "other_held": 10,
+          "other_admitted": 0,
+          "other": {
+            "count": 10,
+            "min": 0.1206,
+            "median": 0.19765,
+            "max": 0.2656
+          }
+        }
+      ]
+    },
+    "full": {
+      "procedure": "entire rendered file",
+      "wall_s": 5.205,
+      "load_ms": 1810,
+      "inference_ms": {
+        "count": 22,
+        "min": 116,
+        "median": 144.5,
+        "max": 221
+      },
+      "pairs": 231,
+      "results": [
+        {
+          "voice": "Daniel",
+          "same_scores": [
+            0.7567,
+            0.8256,
+            0.7651,
+            0.7836,
+            0.7235,
+            0.8218,
+            0.8698,
+            0.7935,
+            0.8112,
+            0.7652
+          ],
+          "false_different": 0,
+          "same": {
+            "count": 10,
+            "min": 0.7235,
+            "median": 0.78855,
+            "max": 0.8698
+          },
+          "other_voice_sequence": [
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha"
+          ],
+          "other_scores": [
+            0.1983,
+            0.1381,
+            0.1727,
+            0.1634,
+            0.1894,
+            0.1999,
+            0.1119,
+            0.1432,
+            0.155,
+            0.1363
+          ],
+          "other_held": 10,
+          "other_admitted": 0,
+          "other": {
+            "count": 10,
+            "min": 0.1119,
+            "median": 0.1592,
+            "max": 0.1999
+          }
+        },
+        {
+          "voice": "Samantha",
+          "same_scores": [
+            0.7594,
+            0.7903,
+            0.7912,
+            0.8332,
+            0.7993,
+            0.7112,
+            0.8089,
+            0.8193,
+            0.771,
+            0.7753
+          ],
+          "false_different": 0,
+          "same": {
+            "count": 10,
+            "min": 0.7112,
+            "median": 0.7907500000000001,
+            "max": 0.8332
+          },
+          "other_voice_sequence": [
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel"
+          ],
+          "other_scores": [
+            0.1969,
+            0.1825,
+            0.1851,
+            0.1725,
+            0.2323,
+            0.2223,
+            0.1436,
+            0.2042,
+            0.1454,
+            0.1512
+          ],
+          "other_held": 10,
+          "other_admitted": 0,
+          "other": {
+            "count": 10,
+            "min": 0.1436,
+            "median": 0.1838,
+            "max": 0.2323
+          }
+        }
+      ]
+    },
+    "turn_detector": {
+      "procedure": "repo same_voice_pairs: TurnDetector, 600ms end silence, deterministic -63dBFS noise, 600ms lead, 2.5s tail; first ASKED_AT samples from detected start including pre-roll",
+      "wall_s": 47.427,
+      "results": [
+        {
+          "voice": "Daniel",
+          "same_scores": [
+            0.6058,
+            0.7362,
+            0.6334,
+            0.6966,
+            0.5943,
+            0.6771,
+            0.7522,
+            0.662,
+            0.6735,
+            0.7022
+          ],
+          "false_different": 0,
+          "same": {
+            "count": 10,
+            "min": 0.5943,
+            "median": 0.6753,
+            "max": 0.7522
+          },
+          "other_voice_sequence": [
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha",
+            "Samantha"
+          ],
+          "other_scores": [
+            0.1579,
+            0.1316,
+            0.1495,
+            0.134,
+            0.1982,
+            0.1462,
+            0.1183,
+            0.1667,
+            0.0891,
+            0.1454
+          ],
+          "other_held": 10,
+          "other_admitted": 0,
+          "other": {
+            "count": 10,
+            "min": 0.0891,
+            "median": 0.14579999999999999,
+            "max": 0.1982
+          }
+        },
+        {
+          "voice": "Samantha",
+          "same_scores": [
+            0.6947,
+            0.7122,
+            0.7316,
+            0.7614,
+            0.7123,
+            0.6274,
+            0.7692,
+            0.7181,
+            0.6586,
+            0.6576
+          ],
+          "false_different": 0,
+          "same": {
+            "count": 10,
+            "min": 0.6274,
+            "median": 0.71225,
+            "max": 0.7692
+          },
+          "other_voice_sequence": [
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel",
+            "Daniel"
+          ],
+          "other_scores": [
+            0.2082,
+            0.2273,
+            0.2167,
+            0.2578,
+            0.2798,
+            0.2678,
+            0.1665,
+            0.2315,
+            0.1876,
+            0.156
+          ],
+          "other_held": 10,
+          "other_admitted": 0,
+          "other": {
+            "count": 10,
+            "min": 0.156,
+            "median": 0.222,
+            "max": 0.2798
+          }
+        }
+      ],
+      "summary": [
+        "clips 22, with no line heard 0, lines printed 22 (2 voices), too short to print 0; end silence 600 ms; blocks lost inside the clips 0; plays with no sound recorded 0",
+        "same voice, one clip (pieces of one line): n 0",
+        "same voice, two clips:                     n 110  min 0.59  p05 0.62  median 0.73  p95 0.81  max 0.84",
+        "another voice:                             n 121  min 0.02  p05 0.05  median 0.17  p95 0.24  max 0.28",
+        "DIFFERENT_BELOW 0.30: same voice under it 0 of 110, another voice at or over it 0 of 121",
+        "SAME_FROM 0.70: pieces of one line reaching it 0 of 0, another voice reaching it 0 of 121",
+        "fewest on the wrong side: a bar of 0.28, same voice under it 0, another voice at or over it 0"
+      ],
+      "pairs": 231
+    }
+  },
+  "source_check": "Archived inference and detector sources, matching the initial requested snapshot; existing binary reused, no rebuild.",
+  "scope": "Primary gate voices Daniel en_GB and Samantha en_US, local say rate 185; new synthetic expansion, not exact Fifth waveform replay. Karen is exploratory in parent receipt only.",
+  "denominators": {
+    "own_followups_per_voice": 10,
+    "other_followups_per_voice": 10,
+    "unavailable_prints": 0,
+    "unavailable_in_false_different_denominator": false
+  },
+  "eligibility_limit": "All rendered clips exceed 1.5 seconds; no new integration test of the 1.5s speech gate. Fixed early cut is 0.3s pre-roll plus first 1.5s rendered audio; legacy detector example has LEAST_SAMPLES=24000 total audio, not the new speech-only gate.",
+  "synthesis_wall_s": 21.222,
+  "utterance_duration_s": {
+    "count": 22,
+    "min": 2.418125,
+    "median": 2.74425,
+    "max": 3.4856875
+  },
+  "total_wall_s": 78.206,
+  "script_sha256": "5ae0855983ff6d6d9784887e3e84eb5ae12fde410c1816929ca9af35c8b41d07",
+  "limits": [
+    "Clean synthetic files only: no lamp, acoustic room, human audio or playback.",
+    "Evaluates real model scores and specified strict threshold only; does not execute new LAMP_WINDOW_SAME_VOICE integration.",
+    "No unavailable prints in inference dataset; unavailable-admit/default-off are policy requirements, not inference evidence.",
+    "Pair tools round scores to 4 decimals; report minimum distance to threshold to expose ambiguity."
+  ],
+  "nearest_score_to_threshold": 0.020199999999999996
+}

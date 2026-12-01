@@ -5643,9 +5643,20 @@ pub fn serve(
             Box::pin(super::link::any_answers(targets.clone()))
         }));
     }
+    let window_same_voice = (route.only_voice
+        && files.attention
+        && crate::second_provider::simple_call_on()
+        && std::env::var(crate::window_same_voice::ENVIRONMENT).is_ok_and(|v| v == "on"))
+    .then(|| files.same_voice.clone())
+    .flatten()
+    .and_then(|model| crate::same_voice::Prints::beside_voice(model).ok())
+    .map(|printer| {
+        crate::window_same_voice::Window::new(Box::new(printer))
+            .forgetting_on(files.bus_root.as_deref())
+    });
     // As the lamp's only voice this route keeps the room itself (#1712).
     if route.only_voice {
-        engine = engine.keeping_room(keeping_room(
+        let mut room_tick = keeping_room(
             files.attention && files.spoken_to,
             files.cut_ins_not_talk,
             std::env::var(crate::second_provider::BUSY_ENDS_SOONER_ENVIRONMENT)
@@ -5653,7 +5664,14 @@ pub fn serve(
             files.room_file.as_deref(),
             files.bus_root.as_deref(),
             Some((another_voice_tracked.clone(), another_voice.clone())),
-        ));
+        );
+        let window = window_same_voice.clone();
+        engine = engine.keeping_room(Box::new(move |now| {
+            if let Some(window) = &window {
+                window.tick(now);
+            }
+            room_tick(now);
+        }));
     }
     // The rule's own, for `voice/remarked` below (#4175).
     let mut remarked_by: Option<Arc<Mutex<Heeding>>> = None;
@@ -5666,6 +5684,7 @@ pub fn serve(
         )));
         if let Ok(mut heeding) = heeding.lock() {
             heeding.telling_another_voice(another_voice.clone());
+            heeding.window_same_voice = window_same_voice.clone();
         }
         // The connected services ask whose voice a line is in
         // (`crate::services::VoiceAsk`): a read in full only in the
@@ -5855,9 +5874,15 @@ pub fn serve(
         if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
             .is_ok_and(|value| value == "on")
         {
-            eprintln!(
-                "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
-            );
+            if window_same_voice.is_some() {
+                eprintln!(
+                    "lamp-voice second: simple calls keep priority; the following window holds only a clearly different opening voice, and unknown prints keep admission (LAMP_WINDOW_SAME_VOICE)"
+                );
+            } else {
+                eprintln!(
+                    "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
+                );
+            }
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.taking_simple_calls();
             }
@@ -6111,7 +6136,10 @@ pub fn serve(
         if let Some(hook) = hearing_hook(
             &heeding,
             hears,
-            files.others_answer || files.spoken_stop_ends || declines,
+            files.others_answer
+                || files.spoken_stop_ends
+                || declines
+                || window_same_voice.is_some(),
             matches!(printing, Printing::ForServices | Printing::ForTheJoin),
         ) {
             engine = engine.hearing(hook);
@@ -9197,6 +9225,7 @@ pub(crate) struct Heeding {
     name_or_follow_up: bool,
     /// `LAMP_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
     simple_call: bool,
+    window_same_voice: Option<crate::window_same_voice::Window>,
     /// `LAMP_TWO_FACES_HELD=on` ([`Self::holding_two_faces`]): the eyes'
     /// last looks, so two faces make the room busy only when they stay.
     faces_held: Option<Arc<Mutex<FacesHeld>>>,
@@ -10494,6 +10523,7 @@ impl Heeding {
             face_not_speaking: None,
             name_or_follow_up: false,
             simple_call: false,
+            window_same_voice: None,
             faces_held: None,
             name_stays: false,
             from_start: false,
@@ -11015,7 +11045,8 @@ impl Heeding {
     /// With [`Self::taking_simple_calls`], whether the one rule lets out a
     /// line kept and never judged as the line in hand (a name waiting for
     /// the line after it, `LAMP_SECOND_NAME_CARRIES`), by its request,
-    /// window and words, judged now and changing nothing.
+    /// window and words. The optional voice cache records an explicit kept
+    /// caller, but admission alone never renews the speech window.
     pub(crate) fn simple_lets_out(
         &self,
         request: u64,
@@ -11025,12 +11056,29 @@ impl Heeding {
         if !self.simple_call {
             return true;
         }
-        // As [`Self::simple_verdict`] judges a line, a call first.
-        self.attention
+        // As [`Self::simple_verdict`] judges a line, a call first. A kept
+        // explicit call is a new opening voice too, even without a print.
+        if self
+            .attention
             .simple_called_over(request, began_us, ended_us)
-            || (heard.chars().any(char::is_alphanumeric)
-                && (crate::follows_on::due(true, false, self.said_until_us, began_us)
-                    || Self::after_the_call(self.called_at, began_us)))
+        {
+            if let Some(window) = &self.window_same_voice {
+                window.opened(request, monotonic_us());
+            }
+            return true;
+        }
+        let own = request != 0
+            && crate::attention::own_request().load(std::sync::atomic::Ordering::Acquire)
+                == request;
+        heard.chars().any(char::is_alphanumeric)
+            && if crate::follows_on::due(true, false, self.said_until_us, began_us) {
+                own || !self
+                    .window_same_voice
+                    .as_ref()
+                    .is_some_and(|window| window.different(request, monotonic_us()))
+            } else {
+                Self::after_the_call(self.called_at, began_us)
+            }
     }
 
     /// Whether a line begun at `began_us` began within [`CALL_CARRIES_FOR`]
@@ -12013,6 +12061,9 @@ impl Heeding {
 
     /// A line's sound to the kept same-voice check ([`Self::kept_voices`]).
     fn printing(&mut self, request: u64, heard: crate::second_provider::Heard<'_>) {
+        if let Some(window) = &self.window_same_voice {
+            window.hear(request, &heard, monotonic_us());
+        }
         use crate::second_provider::Heard;
         if matches!(heard, Heard::Began { .. })
             && let Some(linked) = &self.services_linked
@@ -12281,6 +12332,9 @@ impl Heeding {
     /// unmuted ([`Gate::install`]): the caller's face ids and the eyes'
     /// looks go, so no passing id outlives a privacy change.
     pub(crate) fn privacy_changed(&mut self) {
+        if let Some(window) = &self.window_same_voice {
+            window.clear();
+        }
         self.caller_faces.clear();
         self.caller_faces_from_call = false;
         // No line's words are kept past it for a repeat
@@ -12584,7 +12638,12 @@ impl Heeding {
     pub(crate) fn lamp_did(&mut self, did: crate::second_provider::Did) {
         match did {
             crate::second_provider::Did::Worked(at_us) => self.attention.worked(at_us),
-            crate::second_provider::Did::Spoke(at_us) => self.attention.news_told(at_us),
+            crate::second_provider::Did::Spoke(at_us) => {
+                if let Some(window) = &self.window_same_voice {
+                    window.clear();
+                }
+                self.attention.news_told(at_us);
+            }
             crate::second_provider::Did::Said(request, until_us) => {
                 // `LAMP_ONE_REPLY_WINDOW`: its news's reply window from its end.
                 self.attention.lamp_words_until(until_us);
@@ -12592,6 +12651,9 @@ impl Heeding {
                     self.carry_window.answered(request, until_us);
                 }
                 self.said_until_us = self.said_until_us.max(Some(until_us));
+                if let Some(window) = &self.window_same_voice {
+                    window.words_until(self.said_until_us, monotonic_us());
+                }
                 // Sent now, it plays from now at the soonest.
                 self.played_over((monotonic_us(), until_us));
                 if !self.chain.contains(&request) {
@@ -12618,6 +12680,9 @@ impl Heeding {
             // conversation with the lamp (#3945). An older one, with a newer
             // let out since, is left as it stands.
             crate::second_provider::Did::Declined(request) => {
+                if let Some(window) = &self.window_same_voice {
+                    window.clear();
+                }
                 if let Some(before) = self
                     .before_let_out
                     .take_if(|before| self.decline_silent && before.request == request)
@@ -12647,11 +12712,17 @@ impl Heeding {
             crate::second_provider::Did::WentQuiet(at_us) => {
                 if self.simple_call {
                     self.said_until_us = self.said_until_us.map(|until_us| until_us.min(at_us));
+                    if let Some(window) = &self.window_same_voice {
+                        window.words_until(self.said_until_us, monotonic_us());
+                    }
                 }
             }
             // `LAMP_SAME_SPEAKER_CARRIES`: a stop ends the conversation
             // carried.
             crate::second_provider::Did::Stopped => {
+                if let Some(window) = &self.window_same_voice {
+                    window.clear();
+                }
                 // `LAMP_SIMPLE_CALL`: a stop keeps the window (the product
                 // owner, 27 Nov 2026: "any conversation has a 20s window so
                 // reminder, proactive, chatting, etc."). The lamp's words end
@@ -12683,6 +12754,9 @@ impl Heeding {
     fn words_cut_now(&mut self) {
         let now_us = monotonic_us();
         self.said_until_us = self.said_until_us.map(|until_us| until_us.min(now_us));
+        if let Some(window) = &self.window_same_voice {
+            window.words_until(self.said_until_us, now_us);
+        }
     }
 
     /// The call let out `by` longer ago, as time passes in a test. On a
@@ -14538,6 +14612,25 @@ impl Heeding {
                 seen.began_us,
                 &seen.heard,
             ));
+            if let Some(window) = &self.window_same_voice {
+                if matches!(
+                    verdict,
+                    Some(crate::attention::Verdict::Play(SIMPLE_GOING_ON))
+                ) && window.different(request, monotonic_us())
+                {
+                    verdict = Some(crate::attention::Verdict::Hold(
+                        crate::window_same_voice::HELD,
+                    ));
+                }
+                if matches!(verdict, Some(crate::attention::Verdict::Play(_))) {
+                    if attention.judged_own() {
+                        window.clear();
+                    } else if attention.simple_called() {
+                        window.opened(request, monotonic_us());
+                    }
+                }
+                window.decided(request);
+            }
         }
         let alone = alone && !simple;
         let someone_else = someone_else && !simple;

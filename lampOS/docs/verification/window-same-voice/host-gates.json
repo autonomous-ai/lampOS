@@ -1,0 +1,215 @@
+{
+  "status": "Focused host gates, standalone builds and four isolated reruns passed; broad library run failed four timeout tests (retained), so not a clean full native gate",
+  "base": "084800dd9f0fe536524428c2b885337adc8eff6c",
+  "host": "Intel macOS; Rust 1.96.0",
+  "target_dir": "/Volumes/LampSSD/targets/fourth/attention-9157",
+  "environment": {
+    "TMPDIR": "/tmp",
+    "CARGO_BUILD_JOBS": "2"
+  },
+  "source_sha256": {
+    "crates/voice/src/lib.rs": "a354741430c7678a2ff56501b18af3559e60c0a87d3ece585d398e71bdb4827b",
+    "crates/voice/src/process.rs": "5a8f39e8b3c57eca6135b09998181035dae28eb60d3af8c888d6a7f1a9458971",
+    "crates/voice/src/second_provider/worker.rs": "5006ce7089e1725e89362958c29e859667ed9b76ac3e70ae1ffb423b119362a7",
+    "crates/voice/src/second_provider/worker/simple_call_tests.rs": "f13c46d17737b0f9df5e33ce1f2dbf9155affb049e03e57b5ccf03986a100323",
+    "crates/voice/src/window_same_voice.rs": "50b163359e28cbfbf20db093450e256a13343e874d32ab09d0445018caadbbaa"
+  },
+  "earlier_attempts": [
+    {
+      "stage": "manifest path from parent",
+      "result": "failed: camera build requires lampOS workspace cwd; corrected"
+    },
+    {
+      "stage": "borrowed audio hook",
+      "result": "compile error E0382; changed new hook to borrow Heard"
+    },
+    {
+      "stage": "initial fixture",
+      "passed": 9,
+      "failed": 2,
+      "result": "overlapping simulated line times reused detector call; corrected to separated intervals"
+    },
+    {
+      "stage": "pre-audit new tests",
+      "passed": 13,
+      "failed": 0
+    },
+    {
+      "stage": "pre-audit regressions",
+      "simple_call": 34,
+      "same_voice": 51,
+      "name_carries": 27,
+      "environment": {
+        "passed": 0,
+        "failed": 1,
+        "reason": "missing new switch in explicit worker environment allowlist; corrected"
+      }
+    },
+    {
+      "stage": "pre-audit strict workspace all-target Clippy",
+      "result": "pass"
+    },
+    {
+      "stage": "read-only audit",
+      "result": "one confirmed P2: Worked re-applied old speech deadline; corrected and regression added. No other findings; final fix not re-reviewed by helper."
+    },
+    {
+      "stage": "first final process census fixture",
+      "result": "failed expected environment ordering after forwarding was fixed; moved expected new key into alphabetical order"
+    }
+  ],
+  "final_gates": [
+    {
+      "command": "cargo fmt --all --check",
+      "cwd": "lampOS",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib window_same_voice -- --nocapture",
+      "cwd": "lampOS",
+      "exit_code": 0,
+      "log_sha256": "a9c5a4a543493833ebeb487bafa6dd8125d1e38a49a5002a9b825ed213722626",
+      "passed": 14,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib simple_call",
+      "cwd": "lampOS",
+      "exit_code": 0,
+      "log_sha256": "55d875f4107d92f9ad7f042923dcbbb671624dc9b7ce3b2afd7c30b8c11f9599",
+      "passed": 35,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib same_voice",
+      "cwd": "lampOS",
+      "exit_code": 0,
+      "log_sha256": "15b0d5fa25ccb4a193fb54956e197d2f328b04f7f7fe1456473084b971d92e0e",
+      "passed": 52,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib name_carries",
+      "cwd": "lampOS",
+      "exit_code": 0,
+      "log_sha256": "18b073b1ef6db7c4612abeeb3e8ea2a975e2fd377642422736479fce7a15bf3d",
+      "passed": 27,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib a_started_worker_gets_its_roles_switches_and_nothing_else",
+      "cwd": "lampOS",
+      "exit_code": 0,
+      "log_sha256": "9e85d8db4a891d8555a2bf28785ed9c43e0c2b1f602f6ece5d8d415d0715729e",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "command": "cargo clippy -q --workspace --all-targets --message-format=short -- -D warnings",
+      "cwd": "lampOS",
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "cargo build -q -p lamp-voice",
+      "cwd": "standalone source-only lampOS copy",
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "node .github/scripts/docs-links/check.mjs lampOS",
+      "cwd": "repository root",
+      "exit_code": 0,
+      "top_level_docs": 205,
+      "local_links": 2390,
+      "broken": 0
+    },
+    {
+      "command": "cargo test -q -p lamp-voice",
+      "cwd": "standalone source-only lampOS copy",
+      "exit_code": 101,
+      "library": {
+        "passed": 8469,
+        "failed": 4,
+        "ignored": 25,
+        "seconds": 620.03,
+        "failures": [
+          "coordinator::motor::tests::motor_crash_preserves_actual_voice_owner_and_next_audio_dispatch",
+          "coordinator::motor::tests::privacy_does_not_hide_actual_discard_or_close_failure",
+          "coordinator::motor::tests::unresolved_cleanup_removes_the_service_mute_restart_token",
+          "privacy_bus::tests::a_worker_stalled_past_its_control_queue_is_a_held_up_attempt"
+        ]
+      },
+      "detail": "Motor tests timed out waiting for an owned child; privacy-bus fixture exceeded its one-second freshness bound. Each of the four passed in its single exact isolated rerun below. The failed broad result is retained. Integration and doc tests were not reached after the library failure.",
+      "log_sha256": "bbbfebd907a4f586432ff9c1b746ca0daff9b1dec974ed73906260c29401d05e"
+    },
+    {
+      "command": "parseDocument local target checks for new VI doc and evidence README",
+      "exit_code": 0,
+      "nested_documents": 2,
+      "local_targets": 6,
+      "missing": 0
+    },
+    {
+      "command": "cargo build -q --workspace",
+      "cwd": "standalone source-only lampOS copy",
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib coordinator::motor::tests::motor_crash_preserves_actual_voice_owner_and_next_audio_dispatch -- --exact --test-threads=1",
+      "cwd": "standalone source-only lampOS copy",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "log_sha256": "cf3cb5f21ad7c13def716e7be3f31777168494da52dea501ca6f0e5577322d52"
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib coordinator::motor::tests::privacy_does_not_hide_actual_discard_or_close_failure -- --exact --test-threads=1",
+      "cwd": "standalone source-only lampOS copy",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "log_sha256": "7ad061bb8081b513d202a585430c7b2c670a70562e7539691834470df252c3e2"
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib coordinator::motor::tests::unresolved_cleanup_removes_the_service_mute_restart_token -- --exact --test-threads=1",
+      "cwd": "standalone source-only lampOS copy",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "log_sha256": "dcbcac7bd1e850fbe617c520dfd918969707ee4737958d1fcdf679394181ec0b"
+    },
+    {
+      "command": "cargo test -q -p lamp-voice --lib privacy_bus::tests::a_worker_stalled_past_its_control_queue_is_a_held_up_attempt -- --exact --test-threads=1",
+      "cwd": "standalone source-only lampOS copy",
+      "exit_code": 0,
+      "passed": 1,
+      "failed": 0,
+      "log_sha256": "c49d1171e84e2aa014057ca326e3de755c6ab1eed5495b49b10b6335be7ffd43"
+    }
+  ],
+  "limits": [
+    "No lamp/device access or measured acoustic latency, CPU or RSS.",
+    "Synthetic pair inference is separate from mocked runtime tests.",
+    "Not on a train; dbda A/B and owner approval required.",
+    "Full native library run had four timing failures; isolated passes do not erase that result.",
+    "Native integration/doc tests were not reached after the full library failure; full Linux ARM64 CI remains required."
+  ],
+  "test_counts_note": "Filter selections overlap; do not sum them as unique tests.",
+  "cached_comparison_us": {
+    "boundary": "192-dimensional cached comparison; no inference, bus or contended lock; debug host test",
+    "first": 140.588,
+    "repeated_n": 1000,
+    "p50": 9.31,
+    "p95": 10.499,
+    "max": 31.748,
+    "target": 1000
+  },
+  "standalone_source_copy": "Source-only lampOS directory outside parent repository; all five changed Rust source fingerprints match."
+}

@@ -1,0 +1,23 @@
+{
+  "voices": [
+    "Daniel",
+    "Samantha"
+  ],
+  "say_rate_wpm": 185,
+  "format": "WAVE LEI16@16000 mono",
+  "opener": "Hey Lamp, can you help me plan a quiet weekend away?",
+  "followups": [
+    "And what would you suggest if it rains all afternoon?",
+    "Could we take the early train instead of driving there?",
+    "I would like somewhere peaceful with a view of the water.",
+    "How much time should we leave for the walk from the station?",
+    "Please include a small museum that we could visit on Sunday.",
+    "Would it be better to book a room before we leave home?",
+    "Can you compare that idea with a day trip to the countryside?",
+    "We will need a place for lunch that serves warm vegetarian food.",
+    "What should I pack if the temperature drops in the evening?",
+    "Thanks, could you put those suggestions in a simple order?"
+  ],
+  "source": "New synthetic expansion, not an exact replay of Fifth recordings",
+  "script_sha256": "5ae0855983ff6d6d9784887e3e84eb5ae12fde410c1816929ca9af35c8b41d07"
+}
