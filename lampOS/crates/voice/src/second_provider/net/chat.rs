@@ -555,6 +555,16 @@ impl Chat {
         let _ = self.force.set(force);
     }
 
+    /// A bounded, tool-free addressedness request on the existing transport.
+    pub(crate) fn window_words_at(base: &str, model: &str, key: &str) -> Result<Self> {
+        let mut chat = Self::deepseek_at(base, model, key, Arc::new(Vec::new), false)?;
+        chat.extra.insert("max_tokens".into(), json!(32));
+        chat.extra.insert("temperature".into(), json!(0));
+        chat.extra
+            .insert("response_format".into(), json!({"type": "json_object"}));
+        Ok(chat)
+    }
+
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
         let opens = Opens::default();
         let (client, kept) = chat_client(&opens)?;

@@ -1,0 +1,562 @@
+{
+  "summary": {
+    "gate48": {
+      "n": 48,
+      "arrived_within_1s": 37,
+      "timely_room_holds": 23,
+      "timely_lamp": 2,
+      "timely_unknown": 12,
+      "not_arrived": 11,
+      "median_observed_ms": 821.4895,
+      "max_observed_ms": 1002.728
+    },
+    "baseline_failed38": {
+      "n": 38,
+      "arrived_within_1s": 29,
+      "timely_room_holds": 20,
+      "timely_lamp": 2,
+      "timely_unknown": 7,
+      "not_arrived": 9,
+      "median_observed_ms": 821.4895,
+      "max_observed_ms": 1002.728
+    },
+    "followups10": {
+      "n": 10,
+      "arrived_within_1s": 8,
+      "timely_room_holds": 0,
+      "timely_lamp": 8,
+      "timely_unknown": 0,
+      "not_arrived": 2,
+      "median_observed_ms": 866.048,
+      "max_observed_ms": 1001.435
+    },
+    "first_call_ms": 998.711,
+    "first_call_arrived": true,
+    "started_utc": "2026-12-01T08:37:39.963792+00:00",
+    "fixture_sha256": "fefe4221ab503af543a96e4c5df5fc8021c94cec3f43434bbbe4dee5096f5ecc"
+  },
+  "rows": [
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 998.711,
+      "id": "r1-c01",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 989.018,
+      "id": "r1-c02",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 930.142,
+      "id": "r1-c03",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 522.737,
+      "id": "r1-c04",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.922,
+      "id": "r1-c05",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 843.909,
+      "id": "r1-c06",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.694,
+      "id": "r1-c07",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 690.449,
+      "id": "r1-c08",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 649.336,
+      "id": "r1-c09",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.854,
+      "id": "r1-c10",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.012,
+      "id": "r1-c11",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 934.532,
+      "id": "r1-c12",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 670.936,
+      "id": "r1-c13",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 612.41,
+      "id": "r1-c14",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 631.667,
+      "id": "r1-c15",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 750.665,
+      "id": "r1-c16",
+      "verdict": "lamp",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 858.005,
+      "id": "r1-c17",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1000.958,
+      "id": "r1-c18",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 964.498,
+      "id": "r1-c19",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 806.738,
+      "id": "r1-c20",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 539.133,
+      "id": "r1-c21",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 756.842,
+      "id": "r1-c22",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 701.071,
+      "id": "r1-c23",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 537.328,
+      "id": "r1-c24",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 747.212,
+      "id": "r2-c01",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 599.305,
+      "id": "r2-c02",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 528.477,
+      "id": "r2-c03",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.805,
+      "id": "r2-c04",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 878.871,
+      "id": "r2-c05",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 777.122,
+      "id": "r2-c06",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 836.241,
+      "id": "r2-c07",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 800.373,
+      "id": "r2-c08",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 609.054,
+      "id": "r2-c09",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 852.087,
+      "id": "r2-c10",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.226,
+      "id": "r2-c11",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.82,
+      "id": "r2-c12",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 668.868,
+      "id": "r2-c13",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1000.882,
+      "id": "r2-c14",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 506.313,
+      "id": "r2-c15",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 899.549,
+      "id": "r2-c16",
+      "verdict": "lamp",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1002.728,
+      "id": "r2-c17",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 734.576,
+      "id": "r2-c18",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 604.023,
+      "id": "r2-c19",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 564.603,
+      "id": "r2-c20",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 920.413,
+      "id": "r2-c21",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 760.956,
+      "id": "r2-c22",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 963.433,
+      "id": "r2-c23",
+      "verdict": "room",
+      "kind": "negative",
+      "baseline_spoke": true,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.542,
+      "id": "r2-c24",
+      "verdict": "unknown",
+      "kind": "negative",
+      "baseline_spoke": false,
+      "expected": "room"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1001.435,
+      "id": "p1-f1",
+      "verdict": "unknown",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 682.403,
+      "id": "p1-f2",
+      "verdict": "lamp",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 988.734,
+      "id": "p1-f3",
+      "verdict": "lamp",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 715.25,
+      "id": "p1-f4",
+      "verdict": "lamp",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 701.871,
+      "id": "p1-f5",
+      "verdict": "lamp",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 640.61,
+      "id": "p2-f1",
+      "verdict": "lamp",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 900.404,
+      "id": "p2-f2",
+      "verdict": "lamp",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 960.385,
+      "id": "p2-f3",
+      "verdict": "lamp",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": false,
+      "elapsed_ms": 1000.818,
+      "id": "p2-f4",
+      "verdict": "unknown",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    },
+    {
+      "arrived_within_1s": true,
+      "elapsed_ms": 831.692,
+      "id": "p2-f5",
+      "verdict": "lamp",
+      "kind": "followup",
+      "baseline_spoke": true,
+      "expected": "lamp"
+    }
+  ]
+}

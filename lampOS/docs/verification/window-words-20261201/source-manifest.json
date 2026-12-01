@@ -1,0 +1,50 @@
+{
+  "base": "d7551fd672055210c06e46c90eddcf2834c708b0",
+  "files": [
+    {
+      "path": "crates/voice/src/lib.rs",
+      "sha256": "de15fea986928f891dfe98dc6d87ff1f9d3964888bae49e6869fb30a3b940fe8"
+    },
+    {
+      "path": "crates/voice/src/process.rs",
+      "sha256": "468d4ae2ed366ad1c4dc629bc8ead46f3edf2a1d655447bc1882e9aba30fa002"
+    },
+    {
+      "path": "crates/voice/src/second_provider.rs",
+      "sha256": "27ff9a56ecbd734af20fc9570dc4cc3bd27b56a2b588517ad9b147bf7cefc60a"
+    },
+    {
+      "path": "crates/voice/src/second_provider/net/chat.rs",
+      "sha256": "eb76266f1b2ee7d7bde37b31c680ee3377b40e29e2dcb865a9922a1e4def88a6"
+    },
+    {
+      "path": "crates/voice/src/second_provider/tests.rs",
+      "sha256": "a9354885e87660d19ac841750dcd44f11452fa469e00f71009f440289edf8d2b"
+    },
+    {
+      "path": "crates/voice/src/second_provider/worker.rs",
+      "sha256": "2158938abc91decfdac9b4919f5c387b6b33841f0d5bacce69ddafd604f6a7b2"
+    },
+    {
+      "path": "crates/voice/src/second_provider/worker/simple_call_tests.rs",
+      "sha256": "997854501bb60204db742e35c35489315a2e882137f28656850d7b98e3ffed42"
+    },
+    {
+      "path": "crates/voice/examples/window_words_replay.rs",
+      "sha256": "9f77646fd4d0bce2f5cab0bfae41a91ca6dbf010a96174e2865a0367ab568bad"
+    },
+    {
+      "path": "crates/voice/src/second_provider/tests/window_words.rs",
+      "sha256": "6ead9475aa0137c4da68b9b57ef12a9dba546d1e65ebf8e7b84c17d315cf9ac4"
+    },
+    {
+      "path": "crates/voice/src/window_words.rs",
+      "sha256": "b540d66ecce1f2400d7a79e3d15580d61cf134d383d53a589883757f50c68a31"
+    },
+    {
+      "path": "crates/voice/src/window_words/prompt.txt",
+      "sha256": "1548672917ddc3998e446bc632dc9a7e4a173a0bee44ae4163df889cf51ed06a"
+    }
+  ],
+  "replay_binary_sha256": "5e8c042cbab9be53d268c9ef5588dc7c4a5f2815d9d406027b3cf891068922e7"
+}

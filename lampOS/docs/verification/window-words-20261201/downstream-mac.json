@@ -1,0 +1,281 @@
+{
+  "status": "interrupted_after_observed_failures",
+  "exit": 130,
+  "scope": "voice and 18 transitive downstream crates, including test dependencies",
+  "reason": "Mac platform/process/filesystem failures already made the sweep non-passing; ended during long unrelated persistent-store tests to run the complete changed-crate voice gate directly. Linux CI remains required.",
+  "completed_binary_results": [
+    {
+      "status": "ok",
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "FAILED",
+      "passed": 149,
+      "failed": 5,
+      "ignored": 0
+    },
+    {
+      "status": "FAILED",
+      "passed": 769,
+      "failed": 10,
+      "ignored": 1
+    },
+    {
+      "status": "ok",
+      "passed": 51,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 125,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 579,
+      "failed": 0,
+      "ignored": 2
+    },
+    {
+      "status": "ok",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 47,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 0,
+      "failed": 0,
+      "ignored": 2
+    },
+    {
+      "status": "FAILED",
+      "passed": 419,
+      "failed": 1,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 75,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 35,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 299,
+      "failed": 0,
+      "ignored": 1
+    },
+    {
+      "status": "ok",
+      "passed": 31,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "FAILED",
+      "passed": 39,
+      "failed": 1,
+      "ignored": 1
+    },
+    {
+      "status": "ok",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 10,
+      "failed": 0,
+      "ignored": 0
+    },
+    {
+      "status": "ok",
+      "passed": 51,
+      "failed": 0,
+      "ignored": 2
+    }
+  ],
+  "totals_for_completed_binaries_only": {
+    "passed": 2714,
+    "failed": 17,
+    "ignored": 9
+  },
+  "observed_panics": [
+    {
+      "test": "ask::the_peer_is_read_from_the_connection_with_its_start_time_held",
+      "location": "crates/apps/tests/it/ask.rs:357:28",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "ask::a_silent_caller_is_cut_by_the_read_timeout",
+      "location": "crates/apps/tests/it/ask.rs:373:65",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "ask::a_gone_socket_is_a_no",
+      "location": "crates/apps/tests/it/ask.rs:318:61",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "ask::an_answer_from_another_peer_than_lamp_control_is_refused",
+      "location": "crates/apps/tests/it/ask.rs:350:5",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "ask::the_real_yes_asks_lamp_control_one_line_and_reads_one_line",
+      "location": "crates/apps/tests/it/ask.rs:318:61",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::audit_failed_privacy_send_inhibits_supervisor_immediately",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::hung_owned_child_is_killed_and_reaped_after_missing_inhibit",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::malformed_peer_cannot_bypass_expired_watch_or_keep_child_alive",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::no_peer_cleanup_before_observed_reap_even_after_owned_kill",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::actual_child_uses_same_worker_loop_and_stop_reaps_before_clean_replacement",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::qualification_rejects_wrong_supervisor_before_any_channel_dispatch",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::replacing_directory_does_not_remove_original_or_replacement_contents",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::serial_cleanup_failure_and_stalled_teardown_never_become_clean_exit",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::socket_replacement_is_retained_and_cleanup_failure_blocks_replacement",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "runtime::supervisor::tests::dropping_reaped_predecessor_does_not_remove_active_successor_sockets",
+      "location": "crates/body/src/runtime/supervisor/tests.rs:167:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "camera::tests::fps_now_is_the_eyes_rate_whoever_streams_and_however_slowly",
+      "location": "crates/control/src/camera.rs:954:9",
+      "file_unchanged_from_base": true
+    },
+    {
+      "test": "package::tests::the_bus_root_is_root_s_with_the_parts_group_and_set_group_id",
+      "location": "crates/keeper/src/package.rs:518:13",
+      "file_unchanged_from_base": true
+    }
+  ],
+  "limitations": [
+    "Linux-only peer checks report not linux / peers are read on Linux only",
+    "Body motor-supervisor process fixtures time out; not attributed to this feature",
+    "Control camera rate assertion observed 4.9",
+    "Keeper expected group id 1528, observed 504",
+    "Remaining sweep coverage, including unfinished memory tests, is not claimed"
+  ]
+}

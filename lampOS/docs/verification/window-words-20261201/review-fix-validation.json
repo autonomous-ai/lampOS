@@ -1,0 +1,97 @@
+{
+  "reviewed_parent": "e9e16ba4f984fd9306cb12735f941133d5730520",
+  "hold": "https://github.com/autonomous-ai/lampOS/pull/9279#issuecomment-7308280198",
+  "changes": [
+    "Retain admitted lines and eligible in-window speech only; ignored idle room speech never becomes classifier context.",
+    "Fix the switch row from 6 to 9 columns.",
+    "Name last forwarded packet in diagnostics and align English/Vietnamese disclosures.",
+    "Test and document, without changing policy, that an in-window bare-call continuation can be wrongly held."
+  ],
+  "earlier_fixture_failure": {
+    "passed": 18,
+    "failed": 1,
+    "cause": "New continuation fixture reused the original call interval and was correctly treated as an explicit call; the fixture now starts 4 seconds later.",
+    "production_fix_for_this_failure": false
+  },
+  "commands": [
+    {
+      "stage": "focused",
+      "command": "cargo test -q -p lamp-voice --lib window_words -- --test-threads=1",
+      "exit_code": 101,
+      "seconds": 210.28
+    },
+    {
+      "stage": "focused",
+      "command": "cargo test -q -p lamp-voice --lib window_words -- --test-threads=1",
+      "exit_code": 0,
+      "seconds": 125.9
+    },
+    {
+      "stage": "census",
+      "command": "cargo test -q -p lamp-voice-eval --test it switches:: -- --test-threads=1",
+      "exit_code": 0,
+      "seconds": 186.88
+    },
+    {
+      "stage": "clippy",
+      "command": "cargo clippy -q -p lamp-voice -p lamp-voice-eval --all-targets -- -D warnings",
+      "exit_code": 0,
+      "seconds": 92.29
+    },
+    {
+      "stage": "workspace-build",
+      "command": "cargo build -q --workspace",
+      "exit_code": 0,
+      "seconds": 121.07
+    },
+    {
+      "stage": "fmt",
+      "command": "cargo fmt --all --check",
+      "exit_code": 0,
+      "seconds": 32.02
+    }
+  ],
+  "test_summaries": {
+    "focused": [
+      "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 8541 filtered out; finished in 0.05s"
+    ],
+    "census": [
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 236 filtered out; finished in 0.01s"
+    ]
+  },
+  "validated_rust_files": [
+    {
+      "path": "crates/voice/src/second_provider.rs",
+      "sha256": "2846eae1fdb5e0e40ad0dd187c5a6dd75c0479f8e11eaa6b5a49256eb73d29fc"
+    },
+    {
+      "path": "crates/voice/src/second_provider/tests/window_words.rs",
+      "sha256": "89fb91eb3f554cc1b39667c73c241d0bc5f523988f66e741b43cd2b8b3234221"
+    },
+    {
+      "path": "crates/voice/src/second_provider/worker.rs",
+      "sha256": "293fedf2883b6305a4ddaea2aab43e7b0c8973744d82deab37ce7968fa6c29a1"
+    },
+    {
+      "path": "crates/voice/src/second_provider/worker/simple_call_tests.rs",
+      "sha256": "0a2cb971841c9998ecccc96e54770535aac0afef5d57157ef536ab10c14df9f2"
+    },
+    {
+      "path": "crates/voice/src/window_words.rs",
+      "sha256": "dfb07ebfe146e07de0d4633326913731fa15251336697827c70cbaa0bc4cc7a2"
+    }
+  ],
+  "limitations": [
+    "No model relay remeasurement: prior frozen-context numbers are historical, not a score of revised runtime context.",
+    "No full native test suite rerun; original native failures and old ARM64 census failure remain recorded.",
+    "Fresh head Linux CI, both reads and a new verified artifact remain required; switch off, draft, train-hold.",
+    "No device access or activation."
+  ],
+  "logs": {
+    "focused": "8a0073786b18e087b50ec8d2ec1fa02fad846e364637b6ce804c718e096dadf3",
+    "census": "1c8ce6b96caada736a13b613365297381769fd85679e71caa8339d3b35fbd927",
+    "clippy": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "workspace-build": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "fmt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

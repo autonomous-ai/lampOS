@@ -1,0 +1,78 @@
+[
+  {
+    "repository_fixture": ".github/workflows/lampos-clippy.yml",
+    "sha256": "94eee99b8b6b1e57bdf5b9b518a04852bd6a46d561b0d726230a36056e46b8c7"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-state-pair.yml",
+    "sha256": "03d2a70aa21e9ce1206a54eddf5ac5c34ca4c362b95536d13d3db2d9845b1179"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-studio-watchdog.yml",
+    "sha256": "7e690efb75e42edb384862230106f57940131aa8ea50ffd65e48772d492511dc"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-cdn-probe.yml",
+    "sha256": "4cb65cda447c923f5176491278214db445bc25754ed7e2839bd51c00edffd695"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-caps-state-pair.yml",
+    "sha256": "beb9bdd1103732c9eef8ec0a3a244e39fde7a6440862ea736491a1fb6b39f4e2"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-routine-state-pair.yml",
+    "sha256": "d835ed7d50ac3ab46fd95c555b6d4e672a0d4e8eeba7e1aec85a5e9208ca6f89"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-sim.yml",
+    "sha256": "01ca09fa0acf8e95164644032b20a6405626fa63889efd8f48678745b0a830f9"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-sdk.yml",
+    "sha256": "2d519055632c04b77e96476b1fe2e352071cf3617d35d06e7110cd048d14de39"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-harness-pin.yml",
+    "sha256": "34dd43694a569f3223406ec3f17b80f445f5abe7956509cb01a704a11bbd9849"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-coordination.yml",
+    "sha256": "27709ab1656bf1993149f49306e85c0e752cb439043c2026351843e06400ac8e"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-doc-links.yml",
+    "sha256": "75729c3871a188614184ca21cb175beae8233f28c6437191d42900ecf4067fe6"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-settings-pair.yml",
+    "sha256": "5e56a9b8e600bea8c513c8cbd9f5ba3cf27974d47c20a4d07b8ce7dc24934d15"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-controls-pair.yml",
+    "sha256": "b7f5927a124fe78dda1c16c3baab98145bc2ba7dff64efa7fd3c22c9eec0c414"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-records-pair.yml",
+    "sha256": "482a879188c21a6562933c9bf3dbc3911b7459e3730df9a67a1a797d9e81442e"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-surround-candidate-pair.yml",
+    "sha256": "30d5a8e3a7da1e4b3ceb69553510a5f559a4bcbd34a0ad20554e1da0d541a5b5"
+  },
+  {
+    "repository_fixture": ".github/workflows/publish-skills.yml",
+    "sha256": "9d4572d45733287e1853cca6419e4cd7d1a30d042ed58043763fee5447da63f4"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-cloud-provenance-pair.yml",
+    "sha256": "7036ab52be6bfa8040882cf0661fba2988aedc9d8061b3ec20db533f184145c1"
+  },
+  {
+    "repository_fixture": ".github/workflows/ci.yml",
+    "sha256": "b552e831175a9033100ca4786d392f28d0ddd8e63fe60bfdd81d3f509059ced0"
+  },
+  {
+    "repository_fixture": ".github/workflows/lampos-arm64.yml",
+    "sha256": "d778986a13fcb9a984fe08f96257ab1568e23fe68f66382eeeca2f4d8370accd"
+  }
+]

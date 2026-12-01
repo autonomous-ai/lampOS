@@ -1,0 +1,101 @@
+[
+  {
+    "test": "coordinator::motor::tests::motor_crash_preserves_actual_voice_owner_and_next_audio_dispatch",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --lib coordinator::motor::tests::motor_crash_preserves_actual_voice_owner_and_next_audio_dispatch -- --exact",
+    "exit_code": 0,
+    "seconds": 164.783,
+    "log": "rerun-0.log",
+    "test_summaries": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8556 filtered out; finished in 2.99s"
+    ],
+    "log_sha256": "a0273a3810067450cd62f2605804177e334cb6b1bddcc6e720d23951a57a0e4f"
+  },
+  {
+    "test": "coordinator::motor::tests::crash_and_stalled_control_never_allow_replacement_or_false_cleanup",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --lib coordinator::motor::tests::crash_and_stalled_control_never_allow_replacement_or_false_cleanup -- --exact",
+    "exit_code": 0,
+    "seconds": 7.41,
+    "log": "rerun-1.log",
+    "test_summaries": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8556 filtered out; finished in 4.32s"
+    ],
+    "log_sha256": "3f3e5dce198ef4707b416f2d56d0d2b1ae458f35f99d4657c5b2b25f6d2820e7"
+  },
+  {
+    "test": "coordinator::motor::tests::privacy_does_not_hide_actual_discard_or_close_failure",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --lib coordinator::motor::tests::privacy_does_not_hide_actual_discard_or_close_failure -- --exact",
+    "exit_code": 0,
+    "seconds": 8.072,
+    "log": "rerun-2.log",
+    "test_summaries": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8556 filtered out; finished in 5.25s"
+    ],
+    "log_sha256": "76db3fee65d81e49b9d0a8fd32216f63e5890d7ad9a4eabef42022db3e0e261b"
+  },
+  {
+    "test": "coordinator::motor::tests::unresolved_cleanup_removes_the_service_mute_restart_token",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --lib coordinator::motor::tests::unresolved_cleanup_removes_the_service_mute_restart_token -- --exact",
+    "exit_code": 0,
+    "seconds": 4.689,
+    "log": "rerun-3.log",
+    "test_summaries": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8556 filtered out; finished in 2.25s"
+    ],
+    "log_sha256": "dad582332bd16da226adec7b1b1111d2af720f72066c9bb5a62781d4a9bdb988"
+  },
+  {
+    "test": "make_skill_local::tests::a_hermes_with_no_provider_is_never_handed_a_make",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --lib make_skill_local::tests::a_hermes_with_no_provider_is_never_handed_a_make -- --exact",
+    "exit_code": 0,
+    "seconds": 4.664,
+    "log": "rerun-4.log",
+    "test_summaries": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8556 filtered out; finished in 1.84s"
+    ],
+    "log_sha256": "cefbf8666c3174606ac97611e567d37ef5413003b62ad687402e93ce9f1c939b"
+  },
+  {
+    "test": "privacy_indicator::tests::the_indicator_follows_a_look_written_while_it_shows",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --lib privacy_indicator::tests::the_indicator_follows_a_look_written_while_it_shows -- --exact",
+    "exit_code": 0,
+    "seconds": 3.045,
+    "log": "rerun-5.log",
+    "test_summaries": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8556 filtered out; finished in 0.31s"
+    ],
+    "log_sha256": "0d11961105732d99fb1fa2b870c776845247cd6a4c6a0b24687341ec66498e63"
+  },
+  {
+    "test": "privacy_bus::tests::a_worker_stalled_past_its_control_queue_is_a_held_up_attempt",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --lib privacy_bus::tests::a_worker_stalled_past_its_control_queue_is_a_held_up_attempt -- --exact",
+    "exit_code": 0,
+    "seconds": 8.869,
+    "log": "rerun-6.log",
+    "test_summaries": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8556 filtered out; finished in 6.31s"
+    ],
+    "log_sha256": "736505b49ac4a451c5b9c8a18f73a5a9f9727737b1f2cc1da5ebcd92efb51d88"
+  },
+  {
+    "test": "reminders::transport::tests::lost_wait_ownership_drop_retains_claim_until_fixture_exit",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --lib reminders::transport::tests::lost_wait_ownership_drop_retains_claim_until_fixture_exit -- --exact",
+    "exit_code": 0,
+    "seconds": 5.651,
+    "log": "rerun-7.log",
+    "test_summaries": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8556 filtered out; finished in 3.12s"
+    ],
+    "log_sha256": "30e7b10407af3826eb613dc1ee3a087a771daf592ffe71729d2ac5973defef25"
+  },
+  {
+    "test": "memory_probe_absent",
+    "command": "/Users/autonomous/.cargo/bin/cargo test -q -p lamp-voice --test memory_probe_absent",
+    "exit_code": 0,
+    "seconds": 53.029,
+    "log": "rerun-8.log",
+    "test_summaries": [
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s"
+    ],
+    "log_sha256": "f9f11531d99d9ebc3ac30b8b129b78d5589af0c5427e53d21b6eb94948749e55"
+  }
+]

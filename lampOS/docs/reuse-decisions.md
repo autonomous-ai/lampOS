@@ -2419,3 +2419,16 @@ Sterling and Toby.
 Measured on a Mac only (`docs/phonon.md`); the lamp's figures are still to
 come.
 
+
+## Window words candidate (1 December 2026)
+
+V1 `hal/drivers/voice/_internal/wakeword_focus.py::is_addressed` uses wake/focus
+state to decide whether a sentence is addressed; it is not a contextual model
+verdict. Keep the current Rust simple-call priority, window timestamps and
+explicit-call protection. Reuse `second_provider::net::Chat` for the same
+DeepSeek route, TLS, streaming parsing and bounded cancellation; do not build
+a second HTTP protocol or import V1 callback ownership. Add a separate
+conversation-only exact-text cache, fixed speech-end deadline and closed JSON
+verdict. Existing main-chat mandatory answering stays unchanged. The new
+[words-window sensor](window-words.md) is off and train-held pending owner
+measurement; the offline classifier numbers are not behavioral parity.
