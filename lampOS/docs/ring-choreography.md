@@ -737,11 +737,13 @@ there is no red, and the reset still runs (setup.md). Tests:
 
 A release of the primary button from 2 s to 5 s puts the lamp to sleep (#9036).
 While the button is held in that window, the whole ring shows a clear blue,
-`SLEEP_CUE` `(15, 45, 120)`, steady, in place of the face
+`SLEEP_CUE` `(8, 24, 64)`, steady, in place of the face
 (`ring_worker::sleep_cue`). It is drawn under the ring's hard cap only (120 on
 lamp-52e6), past the ambient ceiling (30 there), so it can be seen in room
-light. A dimmed face, shown on lamp-52e6 first, was too faint to see (Leo,
-1 Dec). The colour is V2's `(20, 60, 160)` scaled to that cap.
+light. Leo tried the earlier versions on lamp-52e6 (1 Dec):
+- a dimmed face was too faint to see;
+- `(15, 45, 120)` was seen, but was too bright;
+- the cue is now half of that.
 - **Let go in the window:** the lamp sleeps, as before.
 - **Past 5 s:** the blue goes, because the hold no longer sleeps. With
   `LAMP_SHUTDOWN=on`, the shutdown's amber shows from 5 s to 15 s
