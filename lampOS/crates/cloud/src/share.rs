@@ -355,11 +355,120 @@ fn plain(why: String) -> String {
     }
 }
 
-/// A preview's `pack_refused` in the owner's `language`. A stub for
-/// #8629's tests first: it changes nothing yet, and the fix gives it its
-/// Vietnamese.
-fn pack_refused_in(why: String, _language: &str) -> String {
-    why
+/// The packer's refusals (`lamp_skills::package::pack`, as a preview's copy
+/// meets them) that have words of the packer's own, in those words and in
+/// Vietnamese (Twelve's P3 on #8670); the first that fits is taken. `{}`
+/// stands for what a line names, kept as the packer said it: a skill's
+/// name, a path, or words that are not the packer's (the loader's reason,
+/// the system's error, the reader's reason). The loader's reasons keep
+/// their own words, but for the two a copy meets because a shared skill is
+/// made here no more (`made: here` taken out): a skill started by its own
+/// words. The four made rules are `lamp_skills::Skill::made_refuses`'s. The
+/// told-only refusal is not here: it refuses the preview itself
+/// ([`SPEAKS_ON_ITS_OWN_VI`]).
+const PACK_REFUSED_VI: [(&str, &str); 16] = [
+    (
+        "not packed: skill.toml needs a trigger or a tool, and at least one [[do]]",
+        "chưa đóng gói được: skill.toml cần một trigger hoặc một tool, và ít nhất một [[do]]",
+    ),
+    (
+        "not packed: asks are the phrases that call the skill's tool with nothing: a skill with a tool and no choice or flag",
+        "chưa đóng gói được: asks là những câu gọi tool của kỹ năng mà không kèm gì: chỉ dành cho kỹ năng có tool, không có choice hay flag",
+    ),
+    (
+        "not packed: read: query is only words to search for, never an order or \"latest\": files and mail come newest first, so leave query out to read the latest",
+        "chưa đóng gói được: read: query chỉ là những từ để tìm, không bao giờ là một yêu cầu sắp xếp hay \"latest\": tệp và thư luôn đến theo thứ tự mới nhất trước, nên hãy bỏ query để đọc những mục mới nhất",
+    ),
+    (
+        "not packed: a {field} is filled in a note only: say = { note = \"... {field} ...\" }",
+        "chưa đóng gói được: một {field} chỉ được điền trong note: say = { note = \"... {field} ...\" }",
+    ),
+    (
+        "not packed: a note's braces are one {field} that every trigger running it tests as a number with above, below or rise; any other brace is said as written",
+        "chưa đóng gói được: dấu ngoặc nhọn trong note chỉ là một {field} mà mọi trigger chạy nó đều kiểm tra như một số bằng above, below hoặc rise; mọi dấu ngoặc nhọn khác được nói nguyên văn",
+    ),
+    (
+        "not packed: a task's words: one plain sentence of at most 120 characters, read back whole to the owner for their yes",
+        "chưa đóng gói được: lời của một task: một câu đơn giản, tối đa 120 ký tự, được đọc lại trọn vẹn cho chủ đèn để họ đồng ý",
+    ),
+    (
+        "not packed: {} is a core skill: it comes with the lamp (lamp-update install), never as a package",
+        "chưa đóng gói được: {} là kỹ năng lõi: nó đi kèm với đèn (lamp-update install), không bao giờ là một gói",
+    ),
+    (
+        "not packed: {}'s skill.toml says no version: a package carries one, as version = \"1.0.0\"",
+        "chưa đóng gói được: skill.toml của {} không ghi phiên bản: một gói phải có phiên bản, như version = \"1.0.0\"",
+    ),
+    // The loader's other reasons, and skill.toml unread: their words kept.
+    ("not packed: {}", "chưa đóng gói được: {}"),
+    // Before the lines that end as a path's do: the reader's reason after
+    // it may end the same way.
+    (
+        "{}: packed, then not read back: {}",
+        "{}: đã đóng gói, rồi không đọc lại được: {}",
+    ),
+    ("{}: a name that is not UTF-8", "{}: tên không phải UTF-8"),
+    (
+        "{}: a link: a skill is plain files and folders",
+        "{}: là một liên kết: kỹ năng chỉ gồm tệp và thư mục thường",
+    ),
+    (
+        "{}: a skill's paths are at most 4 parts of letters, digits, -, _ and ., none beginning with a dot",
+        "{}: đường dẫn trong kỹ năng có tối đa 4 phần, gồm chữ cái, chữ số, -, _ và ., không phần nào bắt đầu bằng dấu chấm",
+    ),
+    ("{}: not a plain file", "{}: không phải tệp thường"),
+    (
+        "{}: changed while it was read: not the file its folder listed",
+        "{}: đã thay đổi trong lúc đọc: không còn là tệp mà thư mục của nó đã liệt kê",
+    ),
+    (
+        "more than 512 files or 16777216 bytes: too big for a skill",
+        "hơn 512 tệp hoặc 16777216 byte: quá lớn cho một kỹ năng",
+    ),
+];
+
+/// `line` in Vietnamese when it is in the words of `english`: each `{}`
+/// there stands for what the line names, put in the same place of
+/// `vietnamese`. None when the line is in other words.
+fn reworded(line: &str, english: &str, vietnamese: &str) -> Option<String> {
+    let mut words = english.split("{}");
+    let mut rest = line.strip_prefix(words.next()?)?;
+    let mut named = Vec::new();
+    let mut words = words.peekable();
+    while let Some(fixed) = words.next() {
+        if words.peek().is_some() {
+            let (part, after) = rest.split_once(fixed)?;
+            named.push(part);
+            rest = after;
+        } else {
+            named.push(rest.strip_suffix(fixed)?);
+            rest = "";
+        }
+    }
+    if !rest.is_empty() {
+        return None;
+    }
+    let mut said = vietnamese.split("{}");
+    let mut line = said.next()?.to_owned();
+    for (part, fixed) in named.into_iter().zip(said) {
+        line.push_str(part);
+        line.push_str(fixed);
+    }
+    Some(line)
+}
+
+/// A preview's `pack_refused` in the owner's `language`, as [`in_language`]
+/// gives share's own lines: for `vi`, the packer's refusal in Vietnamese
+/// ([`PACK_REFUSED_VI`]); for any other language, or a line in none of its
+/// words, as the packer said it.
+fn pack_refused_in(why: String, language: &str) -> String {
+    if language != "vi" {
+        return why;
+    }
+    PACK_REFUSED_VI
+        .iter()
+        .find_map(|(english, vietnamese)| reworded(&why, english, vietnamese))
+        .unwrap_or(why)
 }
 
 /// The package `pack` wrote at `tar`, read whole, or why not: an error of
@@ -727,8 +836,9 @@ pub const CHANGED: &str = "the skill changed since you looked: look again before
 /// package it would be, both from one copy of the skill, for the app to
 /// show before Send. The files are read as they are (#8629): a skill the
 /// Store's packer refuses still shows them, with `"sha256": null` and the
-/// refusal in `pack_refused`; a package it wrote that can't be read back
-/// fails the preview, as it fails a send. A send must name
+/// refusal in `pack_refused`, in the owner's language
+/// ([`pack_refused_in`]); a package it wrote that can't be read back fails
+/// the preview, as it fails a send. A send must name
 /// that same SHA-256, so the lamp sends only the bytes the owner saw: none,
 /// [`NOT_SEEN`]; another, as when the skill was made again since,
 /// [`CHANGED`] (the Reviewer-lead's P2 on #4948). The package carries no

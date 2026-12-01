@@ -1335,6 +1335,13 @@ fn refusals(at: &str) -> Vec<(String, &'static str, &'static str)> {
             "/tmp/lamp-seen-1/out/water-1.0.0.tar: packed, then not read back: not a tar: unexpected end of file",
             "/tmp/lamp-seen-1/out/water-1.0.0.tar: đã đóng gói, rồi không đọc lại được: not a tar: unexpected end of file",
         ),
+        // Kept too when it ends as a path's line does (`read_package`'s
+        // own "not a plain file"): the read back is told first.
+        (
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: packed, then not read back: not a plain file".to_owned(),
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: packed, then not read back: not a plain file",
+            "/tmp/lamp-seen-1/out/water-1.0.0.tar: đã đóng gói, rồi không đọc lại được: not a plain file",
+        ),
         // A path and the system's error, or the system's error alone: no
         // words of the packer's, so the same in every language.
         (
@@ -1383,4 +1390,23 @@ fn every_pack_refusal_is_in_vietnamese_for_vi_with_what_it_names_kept() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Each Vietnamese refusal names what its English names, as many times
+/// (`{}`), and each is met by one of the packer's refusals above.
+#[test]
+fn each_vietnamese_pack_refusal_keeps_what_its_english_names_and_is_met() {
+    let met = refusals("refusals-met");
+    for (english, vietnamese) in PACK_REFUSED_VI {
+        assert_eq!(
+            english.matches("{}").count(),
+            vietnamese.matches("{}").count(),
+            "{english}"
+        );
+        assert!(
+            met.iter()
+                .any(|(line, _, _)| reworded(line, english, vietnamese).is_some()),
+            "no refusal meets {english:?}"
+        );
+    }
 }
