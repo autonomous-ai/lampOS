@@ -1238,6 +1238,15 @@ Another voice than the
   "I'm here." as stand-up-reminder was put on) still posts `made`, so the
   step closes done, the walk reads it back and says the done line
   (`tools::made_on`); every other cut call is still no evidence.
+- **Walked away (run 34 on lamp-9adf).** Under the walk V2 a re-ask,
+  touch's guide and the walk's reminder need a face seen in the last
+  `REASK_SEEN_US` (10 s): nothing is said to a room about to be left.
+  Once the walk stops with nobody there, its state tells the worker
+  `away`, and room talk without Lamp's name is held as not said to the
+  lamp (`walk_v2::away_now` in `said_to_me::judge`) until a face is back.
+  On their return the step's first ask is a short welcome back ("Welcome
+  back. Pet my head when you're ready.", `walk_v2::welcome_back`), said
+  again whole if cut, never the step's whole first line.
 - **Wait, off-topic, the make's read-back, noise (run 32 on lamp-9adf).**
   "Wait", "hold on", "hang on", "one sec" and the like, the whole line
   (`walk_v2::HOLD_ALONE`, after "Hey Lamp" at most; "Hang on. Turn blue."

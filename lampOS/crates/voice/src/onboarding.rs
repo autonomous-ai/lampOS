@@ -106,6 +106,8 @@ pub const REDO_ALL: &str = "all";
 
 /// A step begins after this much quiet.
 const START_QUIET_US: u64 = 3_000_000;
+/// A walk re-ask needs a face seen this lately (run 34 on lamp-9adf).
+const REASK_SEEN_US: u64 = 10_000_000;
 /// A line heard this soon after a hold was posted is the hold's own.
 const HOLD_OWN_LINE_US: u64 = 2_000_000;
 /// Under the walk V2, a step's first ask owed this long is asked without
@@ -1285,6 +1287,15 @@ pub struct Onboarding {
     /// A hold asked by voice ("wait", run 32 on lamp-9adf), when: no ask
     /// or re-ask until they speak again or [`walk_v2::HOLD_FOR`] passes.
     held_us: Option<u64>,
+    /// The walk stopped with nobody there (run 34 on lamp-9adf): told to
+    /// the worker, which then answers only "Hey Lamp", until a face is
+    /// back; and the step's reminder on their return is short.
+    walk_away: bool,
+    /// [`Self::walk_away`] as last told to the worker.
+    published_away: bool,
+    /// The walk stopped with nobody there and the step not asked since:
+    /// its next first ask is the short welcome back, said whole.
+    came_back: bool,
     /// [`Self::let_through`] is ending a step `later`: not asked again.
     letting_through: bool,
     /// The walk v2's done line, cut, was handed out again (once a walk).
@@ -1935,6 +1946,9 @@ impl Onboarding {
             playing_words: String::new(),
             voice_paused: false,
             held_us: None,
+            walk_away: false,
+            published_away: false,
+            came_back: false,
             letting_through: false,
             closing_said_again: false,
             last_own: None,
@@ -3187,6 +3201,11 @@ impl Onboarding {
     /// with "Nobody has spoken" (the Reviewer-lead's P3 on #5532). One
     /// partly played is not said again.
     fn first_note_finished(&mut self, then: Asking, delivery: Delivery, now_us: u64) {
+        // Heard whole, the welcome back is said (cut or unsaid, it is said
+        // again below).
+        if matches!(delivery, Delivery::Whole | Delivery::Gapped) {
+            self.came_back = false;
+        }
         // Under the walk V2 a step's first ask cut short is said again whole
         // too (run 31 on lamp-9adf: a TV's talk cut the opener after 2 s).
         let cut_v2 = self.walk_v2 && delivery == Delivery::Cut;
@@ -4300,16 +4319,19 @@ impl Onboarding {
                 just_done,
             ))
         });
-        if key == self.state_key {
+        if key == self.state_key && self.walk_away == self.published_away {
             return;
         }
         self.state_key = key;
+        self.published_away = self.walk_away;
+        let away = self.walk_away;
         walk_v2::set_state(key.map(|(step, at, of, waits, paused, just_done)| {
             walk_v2::StateLines {
                 waits,
                 paused,
                 note: self.walk_note(step, at, of),
                 just_done,
+                away,
                 ..walk_v2::state_lines(step, at, of, self.language)
             }
         }));
@@ -4398,6 +4420,8 @@ impl Onboarding {
         }
         if face.is_some() {
             self.seen_us = Some(now_us);
+            // Away ends as soon as a face is in view again.
+            self.walk_away = false;
         }
         if face.is_some_and(|face| face.size >= NEAR) {
             self.near_since.get_or_insert(now_us);
@@ -4661,6 +4685,14 @@ impl Onboarding {
                 // Bound to its turn, so one never said is asked again at
                 // once ([`Self::first_note_finished`]).
                 self.opener_said = true;
+                // Back after the walk stopped with nobody there (run 34 on
+                // lamp-9adf): a short reminder, never the whole first line.
+                if self.came_back
+                    && self.desired.opened
+                    && let Some(back) = walk_v2::welcome_back(step)
+                {
+                    return Some(own_line(back.to_owned()));
+                }
                 let note = self.step_note(step, opened, false);
                 // Under the walk V2 an intro never heard rides on the next
                 // step's first ask (run 31 on lamp-9adf).
@@ -4688,6 +4720,8 @@ impl Onboarding {
         if gone {
             self.nudge_record(false, now_us);
             self.drop_led();
+            self.walk_away = self.walk_v2;
+            self.came_back = self.walk_v2;
             self.records.push(
                 json!({"kind":"onboarding_stopped","why":"nobody_there","step":step.name(),"at_us":now_us}),
             );
@@ -4703,8 +4737,15 @@ impl Onboarding {
         // the model's turns no re-ask came, then the old 90 s give-up):
         // measured from Lamp's last words. A make the person asked for may
         // still be running, unseen here, so "make a skill" waits on words.
+        // Nobody seen lately: no re-ask to a room about to be left (run 34
+        // on lamp-9adf: "Pet the top of my head" said 0.3 s before the walk
+        // stopped with nobody there).
+        let seen_lately = self
+            .seen_us
+            .is_some_and(|seen| now_us.saturating_sub(seen) < REASK_SEEN_US);
         if self.walk_v2
             && !held
+            && seen_lately
             && walk_v2::WALK.contains(&step)
             && (!led.words || step != Step::MakeSkill)
             && !led.touched
@@ -4792,6 +4833,7 @@ impl Onboarding {
                     self.owed = self.definition.words.touch_failed.clone();
                 }
             } else if can_speak
+                && (!self.walk_v2 || seen_lately)
                 && (quiet_us >= GUIDE_EVERY_US
                     || (now_us.saturating_sub(asked_us) >= TOUCH_REMIND_BY_US
                         && quiet_us >= START_QUIET_US))
@@ -4909,6 +4951,7 @@ impl Onboarding {
             if !led.words
                 && led.guided_us == Some(asked_us)
                 && can_speak
+                && (!self.walk_v2 || seen_lately)
                 && quiet_us >= walk_v2::REMIND_QUIET_US
                 && now_us.saturating_sub(asked_us) >= walk_v2::REMIND_QUIET_US
                 && !self.coached.contains_key(&step)
@@ -17249,6 +17292,83 @@ mod tests {
         let (answer, _) = answer(&file, &call(Some("touch")), None);
         assert!(answer.get("error").is_none(), "{answer}");
         let _ = std::fs::remove_file(file);
+    }
+
+    /// Run 34 on lamp-9adf (1 Dec), walked away at step 4 for two minutes:
+    /// no re-ask once nobody is seen, room talk is not said to Lamp while
+    /// nobody is there, and the return gets a short welcome back, said
+    /// again whole when "I'm back" cuts it.
+    #[test]
+    fn run_34s_walked_away_quiet_then_a_short_welcome_back() {
+        use lamp_msgs::TouchEvent;
+        let root = PathBuf::from(format!("/tmp/lvon-v2away-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = lamp_bus::Bus::new(&root).unwrap();
+        walk_v2::set_on_for_test(true);
+        let mut room = walk_v2_room("v2-away");
+        room.walk.desired.opened = true;
+        room.walk.touches = Some(
+            bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)
+                .unwrap(),
+        );
+        let _says = bus
+            .publisher_declared(TouchEvent::TOPIC, &TouchEvent::declaration(), "controls")
+            .unwrap();
+        walked_to_touch(&mut room);
+        let asked = room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        // Its guide while they are there (09:54:57 in the run).
+        let guide = room.wait(8 * S, Some(NEAR_MIDDLE));
+        assert_eq!(guide.len(), 1, "{guide:?}");
+        // The face gone for two minutes: nothing said to the empty room,
+        // its coached re-ask (09:55:25, 0.3 s before the stop) included.
+        let away = room.wait(117 * S, None);
+        assert!(away.is_empty(), "said to nobody: {away:?}");
+        assert!(walk_v2::away_now());
+        let line = crate::said_to_me::Line {
+            heard: "Okay.",
+            ..Default::default()
+        };
+        assert_eq!(
+            crate::said_to_me::judge(line),
+            crate::said_to_me::Said::Held(crate::said_to_me::Held::NotSeenSpeaking)
+        );
+        // Back: one short reminder, not the whole step-4 line.
+        let mut back = None;
+        let from = room.at;
+        while back.is_none() && room.at < from + 10 * S {
+            room.walk.drain_storage_for_test(room.at);
+            back = room.walk.tick(
+                room.at,
+                START_QUIET_US + S,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            );
+            room.at += S / 4;
+        }
+        let back = back.expect("a reminder on their return");
+        assert!(
+            back.contains("Welcome back. Pet my head when you're ready."),
+            "{back}"
+        );
+        assert!(!back.contains("Step 4 of"), "{back}");
+        // "I'm back" cut it at 1.1 s: said again whole, still short.
+        let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at);
+        assert!(room.walk.bind_opener(boot, turn));
+        room.walk.heard_line("I'm back.");
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Cut, room.at);
+        room.said = room.at;
+        let again = room.wait(8 * S, Some(NEAR_MIDDLE));
+        assert_eq!(again.len(), 1, "{again:?}");
+        assert!(again[0].contains("Welcome back. Pet my head"), "{again:?}");
+        room.walk.publish_state(false);
+        assert!(!walk_v2::away_now());
+        walk_v2::set_state(None);
+        walk_v2::set_on_for_test(false);
     }
 
     /// #8871 phase 2, the owner: touch never ends later or failed with the

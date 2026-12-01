@@ -317,6 +317,30 @@ const MAKE_COACH: [&str; 3] = [
 /// fallback example.
 pub(crate) const MAKE_COACH_AFTER_REFUSED: &str = "(Say only this, nothing before or after it: \"Let's try another one, like: tell me to stand up every hour.\")";
 
+/// The step's short reminder when the person is back after the walk
+/// stopped with nobody there (run 34 on lamp-9adf: the whole step-4 line
+/// was said again and cut at 1.1 s by "I'm back").
+const SIT_BACK: &str = "(Say only this, nothing before or after it: \"Welcome back. Just look at me from your seat.\")";
+const WHO_BACK: &str =
+    "(Say only this, nothing before or after it: \"Welcome back. What should I call you?\")";
+const TOUCH_BACK: &str =
+    "(Say only this, nothing before or after it: \"Welcome back. Pet my head when you're ready.\")";
+const TRY_BACK: &str = "(Say only this, nothing before or after it: \"Welcome back. Say 'Hey Lamp, turn blue' when you're ready.\")";
+const MAKE_BACK: &str = "(Say only this, nothing before or after it: \"Welcome back. Tell me a reminder to make when you're ready.\")";
+
+/// [`SIT_BACK`] and the rest for `step`; none for Call Lamp, whose
+/// prompts are its own.
+pub(crate) fn welcome_back(step: Step) -> Option<&'static str> {
+    match step {
+        Step::WhereYouSit => Some(SIT_BACK),
+        Step::WhoYouAre => Some(WHO_BACK),
+        Step::Touch => Some(TOUCH_BACK),
+        Step::TrySkill => Some(TRY_BACK),
+        Step::MakeSkill => Some(MAKE_BACK),
+        _ => None,
+    }
+}
+
 /// The coached line for `step` asked again the `times`th time.
 pub(crate) fn coach(step: Step, times: u8) -> Option<&'static str> {
     let lines = match step {
@@ -637,6 +661,7 @@ pub(crate) fn coached_notes() -> Vec<&'static str> {
         .chain(&MAKE_COACH)
         .copied()
         .chain([TOUCH_NOT_AVAILABLE, SIT_NOT_AVAILABLE])
+        .chain([SIT_BACK, WHO_BACK, TOUCH_BACK, TRY_BACK, MAKE_BACK])
         .chain([
             NEAR_FIRST,
             NEAR_TWO_MORE,
@@ -1007,6 +1032,10 @@ pub struct StateLines {
     /// the turn going on only confirms ([`JUST_DONE_NOTE`]).
     #[serde(default)]
     pub just_done: bool,
+    /// The walk stopped with nobody in view (run 34 on lamp-9adf): room
+    /// talk without "Hey Lamp" is not answered ([`away_now`]).
+    #[serde(default)]
+    pub away: bool,
     /// The face save's short ack in the walk's language (run 10 on
     /// lamp-9adf, [`after_its_step`]): said once in place of a reply that
     /// asks a closed step again, or before the first words after a save
@@ -1318,6 +1347,7 @@ pub(crate) fn state_lines(
     StateLines {
         note: String::new(),
         just_done: false,
+        away: false,
         step: step.name().to_owned(),
         which: own(which),
         how_many: own(how_many),
@@ -1408,6 +1438,13 @@ pub(crate) fn answer_capped(text: &str, said: (usize, usize)) -> Option<String> 
             .unwrap_or_default()
             .to_owned(),
     )
+}
+
+/// Whether the walk stopped with nobody in view (run 34 on lamp-9adf:
+/// "So", "Okay." and an office's talk were answered to an empty room):
+/// only a line naming Lamp is said to it then.
+pub(crate) fn away_now() -> bool {
+    on() && state().is_some_and(|lines| lines.away && !lines.paused)
 }
 
 /// Whether a wordless cut-in is left quiet, never asked "did anyone say

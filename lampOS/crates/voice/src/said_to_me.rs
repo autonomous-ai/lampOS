@@ -439,7 +439,15 @@ pub fn judge(line: Line<'_>) -> Said {
     let words = line.heard.split_whitespace().count();
     // The walk's asks are Lamp's own words in the conversation: their
     // answers go by the follow-up rule below, as any (the owner, 30 Nov).
-    if named(line) || yes_awaited() {
+    if named(line) {
+        return Said::Stands;
+    }
+    // The walk stopped with nobody in view (run 34 on lamp-9adf): room
+    // talk without the name is not said to the lamp.
+    if crate::onboarding::walk_v2::away_now() {
+        return Said::Held(Held::NotSeenSpeaking);
+    }
+    if yes_awaited() {
         return Said::Stands;
     }
     if line.going_on {
