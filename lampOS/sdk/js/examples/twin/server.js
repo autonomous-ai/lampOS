@@ -372,7 +372,7 @@ const files = {
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     world: Boolean(stimDir),
     // The room's screen wall shows the camera's picture only when the twin was started with --screen-camera (and the lamp has the camera).
-    screenCamera: Boolean(options['screen-camera']) && lamp.grants.includes('camera'),
+    screenCamera: Boolean(options['screen-camera']) && (lamp.grants.includes('camera') || Boolean(options['screen-file'])),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
   ...(tryPanel ? { '/corner.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./corner.js'))] } : {}),
@@ -449,7 +449,9 @@ const server = createServer((request, response) => {
       response.writeHead(403, { 'x-reason': encodeURIComponent('the camera is shown only while a page has it on') }).end();
       return;
     }
-    snapshot().then(
+    // --screen-file FILE (the MuJoCo body's --screen-camera): the wall's picture is that file's newest, written by the body in its private folder, not the lamp's own camera.
+    const picture = options['screen-file'] ? Promise.resolve().then(() => readFileSync(options['screen-file'])) : snapshot();
+    picture.then(
       (jpeg) => response.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(jpeg),
       (why) => response.writeHead(503, { 'content-type': 'text/plain', 'x-reason': encodeURIComponent(String(why.message ?? why)) }).end(),
     );

@@ -214,8 +214,10 @@ class Camera:
     def __init__(self, device):
         self.newest, self.lock = None, threading.Lock()
         size = SCREEN_W * SCREEN_H * 3
+        # `lavfi:SOURCE` is an ffmpeg test source (a synthetic picture for a check, no camera); anything else is a camera device.
+        source = ["-f", "lavfi", "-i", device[6:]] if device.startswith("lavfi:") else ["-f", "v4l2", "-video_size", "1280x720", "-framerate", "15", "-i", device]
         self.ff = subprocess.Popen(
-            ["ffmpeg", "-loglevel", "error", "-f", "v4l2", "-framerate", "15", "-i", device,
+            ["ffmpeg", "-loglevel", "error", *source,
              "-vf", f"scale={SCREEN_W}:{SCREEN_H}", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
             stdout=subprocess.PIPE)
         threading.Thread(target=self._read, args=(size,), daemon=True, name="screen-camera").start()
@@ -227,6 +229,13 @@ class Camera:
                 return
             with self.lock:
                 self.newest = frame
+            out = os.environ.get("SCREEN_FILE")
+            if out:
+                # The twin page's wall (server.js --screen-file): the newest picture only, in the lamp's private folder, replaced each time.
+                from PIL import Image
+                tmp = out + ".tmp"
+                Image.fromarray(np.frombuffer(frame, dtype=np.uint8).reshape(SCREEN_H, SCREEN_W, 3)).save(tmp, format="JPEG", quality=80)
+                os.replace(tmp, out)
 
     def frame(self):
         with self.lock:
