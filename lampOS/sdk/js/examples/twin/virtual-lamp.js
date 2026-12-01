@@ -150,6 +150,9 @@ export async function start(options, log = console.log) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
   const tryApp = options.flags.includes('--try');
+  // The camera wall draws the picture the page asks the twin for, which the twin gives to a lamp that has the camera grant: with the MuJoCo body that
+  // camera is the body's own head camera (lamp-sim opens no host camera), so asking for it adds nothing a page could not see.
+  if (options.body === 'mujoco' && options['screen-camera'] && !options.flags.some((f) => f === '--camera' || f.startsWith('--camera='))) options.flags.push('--camera=always');
   if (options.body !== undefined && options.body !== 'sim' && options.body !== 'mujoco') throw new Error(`--body is sim or mujoco, not ${options.body}`);
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
