@@ -350,6 +350,7 @@ document.getElementById('copy').addEventListener('click', async () => {
         const { createWorld, connectWorld } = await import(withToken('/world.js'));
         const room = createWorld({ THREE, scene, screen: Boolean(table.screenCamera) });
         // The camera takes the room in once, like the film, and not after the viewer has moved it.
+        window.twinRoom = room; // for a developer's console (and a test card in a screenshot)
         room.frame(camera, controls);
         connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => room.apply(frame));
         // The wall camera from this browser (a computer that cannot give the body a camera device): a button, the browser asks, and it can be stopped.
@@ -371,6 +372,7 @@ document.getElementById('copy').addEventListener('click', async () => {
         }
         // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
         if (table.screenCamera && table.camera) {
+          room.mirrored(true); // the body's screen file arrives mirrored
           let n = 0;
           const next = async () => {
             try {

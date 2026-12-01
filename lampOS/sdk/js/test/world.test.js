@@ -1,7 +1,8 @@
 // The room drawn from a MuJoCo body's frames (examples/twin/world.js): what a frame means, what changes, and a socket that retries quietly.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { connectWorld, diffRoom, parseFrame, startWallCamera, toScene } from '../examples/twin/world.js';
+import * as THREE from '../examples/twin/vendor/three/three.module.min.js';
+import { connectWorld, diffRoom, parseFrame, mirrorFeed, startWallCamera, toScene } from '../examples/twin/world.js';
 
 const frame = (extra = {}) => JSON.stringify({ v: 1, t: 1, person: { x: 0.6, z: 0.9, yaw: 200, height: 1.7 }, objects: [{ id: 'cup', kind: 'cylinder', size: [0.08, 0.1, 0.08], x: 0.2, y: 0, z: 0.3, yaw: 0, color: '#c0a080' }], ...extra });
 
@@ -71,4 +72,12 @@ test('the browser camera on the wall: asked for once, drawn and sent as JPEGs, a
   assert.equal(calls.length, 1); assert.equal(sent.length, 1); assert.equal(timers, 1, 'the next picture is scheduled');
   wall.stop();
   assert.deepEqual(stopped, ['track']); assert.equal(drawn.at(-1), 'plain');
+});
+
+test('a mirrored source is flipped across x on the wall, and an ordinary one is not', () => {
+  const u = (t, at) => at * t.repeat.x + t.offset.x;
+  const t = mirrorFeed(new THREE.Texture(), true);
+  assert.equal(u(t, 0), 1); assert.equal(u(t, 1), 0); assert.equal(u(t, 0.25), 0.75);
+  mirrorFeed(t, false);
+  assert.equal(u(t, 0), 0); assert.equal(u(t, 1), 1);
 });
