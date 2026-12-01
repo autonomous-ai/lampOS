@@ -59,9 +59,9 @@ const FLOOR = -0.75; const CEILING = 2.05; const SIDE = 2.1; const BACK = -0.75;
 export const CAMERA = { from: [-0.7, 0.85, 0.9], at: [0.9, 0.2, 0.2], fov: 55 };
 
 // The wall plane faces the lamp and is seen from inside the room: a picture put on it unturned reads the right way round (checked with a text card), which is
-// what the browser's camera gives. The body's own screen file (the Linux `--screen-camera` path) is written already turned for MuJoCo's texture, so on the page
-// it reads mirrored (sim-2's test card): that source is flipped across x here.
-export const mirrorFeed = (texture, on) => { texture.repeat.x = on ? -1 : 1; texture.offset.x = on ? 1 : 0; return texture; };
+// what the browser's camera gives. The body's own screen file (the Linux `--screen-camera` path, /camera.jpg) arrives upside down (sim-2's test card: a vertical
+// flip, and a flip across x made it a half turn), so that source is flipped across y here, and not across x.
+export const mirrorFeed = (texture, on) => { texture.repeat.y = on ? -1 : 1; texture.offset.y = on ? 1 : 0; return texture; };
 
 export const createWorld = ({ THREE, scene, screen = false }) => {
   const group = new THREE.Group(); group.name = 'room'; scene.add(group);
@@ -131,7 +131,7 @@ export const createWorld = ({ THREE, scene, screen = false }) => {
     },
     // One picture of the laptop's camera on the screen wall. Drawn, never kept.
     show(bitmap) { feed.image = bitmap; feed.needsUpdate = true; setScreen(true); },
-    // `on`: the next pictures come from a source that is already mirrored (the body's screen file).
+    // `on`: the next pictures come from a source that arrives upside down (the body's screen file).
     mirrored(on) { mirrorFeed(feed, on); },
     // Plain wall again.
     hideScreen() { setScreen(false); feed.image = null; },

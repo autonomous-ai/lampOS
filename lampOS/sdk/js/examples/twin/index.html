@@ -372,7 +372,7 @@ document.getElementById('copy').addEventListener('click', async () => {
         }
         // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
         if (table.screenCamera && table.camera) {
-          room.mirrored(true); // the body's screen file arrives mirrored
+          room.mirrored(true); // the body's screen file arrives upside down
           let n = 0;
           const next = async () => {
             try {
