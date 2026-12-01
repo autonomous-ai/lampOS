@@ -7382,14 +7382,17 @@ async fn with_the_switch_off_the_mouth_still_gates_forgets_and_corrections() {
     assert!(!held_told(&got, HELD), "off: nothing held");
 }
 
-/// A second face in view at the yes, silent or seen speaking it: each held
-/// call is dropped and none runs. The ask itself was held.
+/// A second face in view at the yes: seen speaking it, each held call is
+/// dropped and none runs. Silent, the line stays theirs and the held call
+/// runs once (the memory owner's call Q2 of 1 Dec on #8654: two faces,
+/// nobody seen speaking, "Yes, it's mine"); before, it ran nothing. The ask
+/// itself was held.
 #[tokio::test]
-async fn a_second_face_at_the_yes_still_runs_nothing() {
+async fn a_second_face_at_the_yes_runs_the_held_call_only_while_it_is_silent() {
     for (case, words, args, asks) in held_cases() {
-        for (at, in_view) in [
-            ("silent", vec![("f1", false), ("f2", false)]),
-            ("speaking", vec![("f1", false), ("f2", true)]),
+        for (at, in_view, runs) in [
+            ("silent", vec![("f1", false), ("f2", false)], 1),
+            ("speaking", vec![("f1", false), ("f2", true)], 0),
         ] {
             let got = face_yes_chats(
                 &format!("face-yes-two-{case}-{at}"),
@@ -7411,9 +7414,10 @@ async fn a_second_face_at_the_yes_still_runs_nothing() {
                 held_told(&got, "waits for their yes")
             };
             assert!(held, "{case} {at}: held first: {:?}", got.rounds);
-            assert!(
-                ran_named(&got, held_call(case)).is_empty(),
-                "{case} {at}: nothing runs: {:?}",
+            assert_eq!(
+                ran_named(&got, held_call(case)).len(),
+                runs,
+                "{case} {at}: runs {runs}: {:?}",
                 got.ran
             );
         }
@@ -8879,14 +8883,17 @@ async fn with_no_sight_a_bare_forget_after_their_keep_runs_on_yes() {
     );
 }
 
-/// The voice's copy off, a second face in view at the yes, silent or seen
-/// speaking it: each held call is dropped and none runs.
+/// The voice's copy off, a second face in view at the yes: seen speaking
+/// it, each held call is dropped and none runs. Silent, the line stays
+/// theirs and the held call runs once (the memory owner's call Q2 of 1 Dec
+/// on #8654: two faces, nobody seen speaking, "Yes, it's mine"); before,
+/// it ran nothing.
 #[tokio::test]
-async fn with_no_sight_a_second_face_at_the_yes_runs_nothing() {
+async fn with_no_sight_a_second_face_at_the_yes_runs_only_while_it_is_silent() {
     for (case, words, args, asks) in held_cases() {
-        for (at, in_view) in [
-            ("silent", vec![("f1", false), ("f2", false)]),
-            ("speaking", vec![("f1", false), ("f2", true)]),
+        for (at, in_view, runs) in [
+            ("silent", vec![("f1", false), ("f2", false)], 1),
+            ("speaking", vec![("f1", false), ("f2", true)], 0),
         ] {
             let got = face_yes_unsighted(
                 &format!("face-yes-unsighted-two-{case}-{at}"),
@@ -8901,9 +8908,10 @@ async fn with_no_sight_a_second_face_at_the_yes_runs_nothing() {
                 },
             )
             .await;
-            assert!(
-                ran_named(&got, held_call(case)).is_empty(),
-                "{case} {at}: nothing runs: {:?}",
+            assert_eq!(
+                ran_named(&got, held_call(case)).len(),
+                runs,
+                "{case} {at}: runs {runs}: {:?}",
                 got.ran
             );
         }
@@ -9416,5 +9424,117 @@ async fn q1_with_the_switch_off_a_hold_whose_answer_asks_nothing_drops() {
         ran_named(&got, crate::remember::FORGET).is_empty(),
         "nothing forgotten: {:?}",
         got.ran
+    );
+}
+
+// The memory owner's call Q2, 1 Dec on #8654 (option (a)): with
+// `LAMP_ONE_FACE_FORGETS_ON_YES` on, a line with their face and another in
+// view and nobody seen speaking it is not narrowed to the room: it stays
+// the known person's for recall, keep and forget. Only a face not theirs
+// seen speaking it (`speaking_faces::someone_elses`) makes it another's.
+// The switch off: the room's, as before.
+
+/// Two faces in view, neither seen speaking.
+fn two_faces_silent() -> Vec<(&'static str, bool)> {
+    vec![("f1", false), ("f2", false)]
+}
+
+/// Q2: a keep said with a second, silent face in view is A's.
+#[tokio::test]
+async fn q2_a_keep_with_two_faces_and_nobody_seen_speaking_is_theirs() {
+    let a = crate::remember::person_id("A");
+    let args = json!({"text": "Parking spot is B12."});
+    let got = face_yes_unsighted(
+        "q2-keep-two-silent",
+        vec![line(
+            "Remember my parking spot is B twelve.",
+            two_faces_silent(),
+            0,
+        )],
+        one_call(crate::remember::REMEMBER, args.clone()),
+    )
+    .await;
+    assert_eq!(
+        ran_named(&got, crate::remember::REMEMBER),
+        std::slice::from_ref(&args),
+        "kept: {:?}",
+        got.ran
+    );
+    assert_eq!(got.calls, [Some(a)], "in A's scope, not the room's");
+}
+
+/// Q2: "Forget that." with a second, silent face in view is held and asked
+/// once; their "Yes.", the second face still silent, runs it in A's scope.
+#[tokio::test]
+async fn q2_a_forget_with_two_faces_and_nobody_seen_speaking_runs_on_their_yes() {
+    let a = crate::remember::person_id("A");
+    let got = face_yes_unsighted(
+        "q2-forget-two-silent",
+        vec![
+            line("Forget that.", two_faces_silent(), 0),
+            line("Yes.", two_faces_silent(), 5),
+        ],
+        asks_then(
+            crate::remember::FORGET,
+            json!({}),
+            "Shall I forget that?",
+            1,
+        ),
+    )
+    .await;
+    assert!(held_told(&got, HELD), "held and asked: {:?}", got.rounds);
+    assert_eq!(
+        ran_named(&got, crate::remember::FORGET),
+        [json!({})],
+        "run once, on the yes: {:?}",
+        got.ran
+    );
+    assert_eq!(got.calls, [Some(a)], "in A's scope");
+}
+
+/// Q2: the second face seen speaking the keep: not theirs, never A's.
+#[tokio::test]
+async fn q2_a_keep_a_second_face_is_seen_speaking_is_never_theirs() {
+    let a = crate::remember::person_id("A");
+    let got = face_yes_unsighted(
+        "q2-keep-stranger-speaks",
+        vec![line(
+            "Remember my parking spot is B twelve.",
+            vec![("f1", false), ("f2", true)],
+            0,
+        )],
+        one_call(
+            crate::remember::REMEMBER,
+            json!({"text": "Parking spot is B12."}),
+        ),
+    )
+    .await;
+    assert!(!got.calls.contains(&Some(a)), "never A's: {:?}", got.calls);
+}
+
+/// Q2, the switch off: a keep with a second, silent face in view is the
+/// room's, as before.
+#[tokio::test]
+async fn q2_with_the_switch_off_a_keep_with_two_silent_faces_is_not_theirs() {
+    let a = crate::remember::person_id("A");
+    NO_SIGHT.with(|off| off.set(true));
+    let got = face_yes_chats(
+        "q2-off-keep-two-silent",
+        vec![line(
+            "Remember my parking spot is B twelve.",
+            two_faces_silent(),
+            0,
+        )],
+        one_call(
+            crate::remember::REMEMBER,
+            json!({"text": "Parking spot is B12."}),
+        ),
+        false,
+    )
+    .await;
+    assert!(
+        !got.calls.contains(&Some(a)),
+        "off: the room's: {:?}",
+        got.calls
     );
 }
