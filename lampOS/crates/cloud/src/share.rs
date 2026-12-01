@@ -355,6 +355,23 @@ fn plain(why: String) -> String {
     }
 }
 
+/// A preview's `pack_refused` in the owner's `language`. A stub for
+/// #8629's tests first: it changes nothing yet, and the fix gives it its
+/// Vietnamese.
+fn pack_refused_in(why: String, _language: &str) -> String {
+    why
+}
+
+/// The package `pack` wrote at `tar`, read whole, or why not.
+fn packed_bytes(tar: &Path) -> Result<Vec<u8>, String> {
+    // A test's seam (`tests::TAR_GONE`): the package gone before it is read.
+    #[cfg(test)]
+    if tests::TAR_GONE.with(std::cell::Cell::get) {
+        let _ = fs::remove_file(tar);
+    }
+    fs::read(tar).map_err(|error| format!("the package: {error}"))
+}
+
 /// The package of the skill in `folder`, as the Store takes it: its own
 /// files, `made: here` taken out, packed unsigned in a fresh folder under
 /// `scratch` that is removed after, whatever happens. Its file name and
@@ -365,7 +382,7 @@ pub fn pack(folder: &Path, scratch: &Path) -> Result<(String, Vec<u8>), String> 
     let packed = (|| {
         let copy = prepared(folder, &work)?;
         let tar = lamp_skills::package::pack(&copy, &work.join("out")).map_err(plain)?;
-        let bytes = fs::read(&tar).map_err(|error| format!("the package: {error}"))?;
+        let bytes = packed_bytes(&tar)?;
         let file_name = tar
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -463,7 +480,7 @@ pub(crate) fn seen(
         let files = shown(&copy)?;
         let packed = lamp_skills::package::pack(&copy, &work.join("out"))
             .map_err(plain)
-            .and_then(|tar| fs::read(&tar).map_err(|error| format!("the package: {error}")))
+            .and_then(|tar| packed_bytes(&tar))
             .map(|bytes| lamp_skills::package::sha256_hex(&bytes));
         Ok((packed, files))
     })();
@@ -737,7 +754,7 @@ pub fn share(
             Err(why) if why == SPEAKS_ON_ITS_OWN => return Err(in_language(why, language)),
             Err(why) => {
                 preview["sha256"] = Value::Null;
-                preview["pack_refused"] = json!(why);
+                preview["pack_refused"] = json!(pack_refused_in(why, language));
             }
         }
         // The mode the owner named, and the lamp's line for it in the
