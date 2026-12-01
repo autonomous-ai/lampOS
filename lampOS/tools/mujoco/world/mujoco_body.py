@@ -282,7 +282,11 @@ class Feed:
                     if head is None:
                         break
                     n = int.from_bytes(head, "big")
-                    if n == 0 or n > self.CAP:
+                    if n == 0:      # the page switched the wall off: plain wall at once
+                        with self.lock:
+                            self.newest = None
+                        continue
+                    if n > self.CAP:
                         break           # not a picture of ours: drop the sender
                     jpeg = self._read(conn, n)
                     if jpeg is None:

@@ -228,6 +228,21 @@ class WorldTest(unittest.TestCase):
                         break
                     time.sleep(0.02)
                 self.assertEqual(feed.frame(), mb.Feed.PLAIN, "plain when the sender closes")
+                again = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                again.connect(str(path))
+                data = jpeg((0, 0, 250))
+                again.sendall(len(data).to_bytes(4, "big") + data)
+                for _ in range(100):
+                    if feed.frame() != mb.Feed.PLAIN:
+                        break
+                    time.sleep(0.02)
+                again.sendall((0).to_bytes(4, "big"))         # length 0: the screen is off, dropped at once
+                for _ in range(100):
+                    if feed.frame() == mb.Feed.PLAIN:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN)
+                again.close()
                 bad = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 bad.connect(str(path))
                 bad.sendall((10_000_000).to_bytes(4, "big"))     # over the cap: the sender is dropped, nothing shown
