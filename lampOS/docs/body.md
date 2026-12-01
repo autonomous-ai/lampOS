@@ -686,8 +686,8 @@ steps:
 | Amplitude | pitch ±3.5°, roll ±2.5°, the base's yaw ±4° (`WANDER_DEGREES`; pitch and roll were 3 and 2) | big enough to see across a room, small enough to stay thinking |
 | Steps | each an eased move (smootherstep) to a new point, then a hold; 2 to 6 s each (`WANDER_STEP_S`), the length drawn anew each step | slow, with no beat to it |
 | Hold | a quarter of the step, 0.5 to 1.5 s (`WANDER_HOLD_SHARE`) | the look drifts and rests, as a person's does |
-| Longest still | 6 s (`WANDER_STILL_MOST_S`) | the first builder's "no stillness past about 6 s"; the holds and the moves' eased ends stay well under it |
-| Lead | one axis leads each step, drawn anew, and crosses to the other side of the deep pose, to at least 0.8 of its degrees (`WANDER_LEAD_SHARE`); the others go anywhere inside theirs | every step is a move the eye can see, and the joint starts for (2° or more, over 20 counts) |
+| Longest still | 6 s (`WANDER_STILL_MOST_S`), at every energy level | the first builder's "no stillness past about 6 s", kept at every energy level by their answer on #8678 (1 Dec); the holds and the moves' eased ends stay under it |
+| Lead | one axis leads each step, drawn anew among the axes the bounds leave room to move (`Gestures::wander_with_room`), and crosses to the other side of the deep pose, to at least 0.8 of its degrees (`WANDER_LEAD_SHARE`); the others go anywhere inside theirs | every step is a move the eye can see, and the joint starts for (2° or more, over 20 counts) |
 | Least move | an axis that would move under 2° in a step stays where it is (`WANDER_LEAST_MOVE_DEGREES`; 23 counts) | every move is one its joint starts for, over `WAKE_COUNTS`, never one it rests behind |
 | Speed | at most 3° a second at a move's middle (`WANDER_PEAK_DEGREES_S`): a move that would go faster takes longer | drifts, never jerks; inside the body's own speed bounds (`FOLDED`'s 50 counts, 4.4°, a second), which still apply |
 | Variety | the lead, the points and the lengths are drawn from the exchange count and the step (splitmix64), no chance | no two long thinkings drift alike, and the same time gives the same pose |
@@ -706,11 +706,26 @@ bound isn't kept awake. At the product unit's `--reach 150,15,1,250` the
 head's roll reach is 1 count at levels 1 and 2 (`stand_roll` 0), so the
 roll wander shows only at levels 3 to 5 (106 to 200 counts). Giving the
 wander a roll of its own at levels 1 and 2 is the owner's call, and it
-isn't made here. Tests: `gesture.rs`'s
-`a_long_thinking_wanders_around_its_deep_pose_and_a_short_one_never` and
-`a_long_thinking_moves_the_heads_pitch_and_roll_and_is_never_still_for_long`,
-and `body/tests.rs`'s `a_long_thinkings_joints_are_kept_awake_through_its_wander`
-and `a_kept_down_lamps_long_thinking_moves_nothing`.
+isn't made here.
+
+An axis has room to move when its bounds leave its wander, around the pose
+it is laid on, at least its least move (2°); no step leads on one that
+hasn't (the first builder's answer on #8678, 1 Dec: never still past 6 s,
+at every energy level). On lamp-06c1 at level 1 (1 Dec, 28.8 s of a make's
+wander) the head's pitch moved 0.18°, its roll 0.00° and the base 7.82°,
+and the lamp was still for 8.6 s once: a step the roll or the pitch (at its
+bound) led was a hold. The body finds the room as the wander begins and
+keeps it for that wander, so that a step never changes under the head;
+with room everywhere the wander is as before. With room on the base alone,
+every step leads on the base's yaw, a slow turn of up to 8° (at most 3° a
+second) to the other side and a hold, which the camera leg judges by rule
+8. Tests: `gesture.rs`'s
+`a_long_thinking_wanders_around_its_deep_pose_and_a_short_one_never`,
+`a_long_thinking_moves_the_heads_pitch_and_roll_and_is_never_still_for_long`
+and `a_long_thinking_leads_on_the_axes_with_room_and_is_never_still_for_long`,
+and `body/tests.rs`'s `a_long_thinkings_joints_are_kept_awake_through_its_wander`,
+`a_long_thinking_whose_base_alone_can_wander_is_never_still_for_long` and
+`a_kept_down_lamps_long_thinking_moves_nothing`.
 The numbers wait on a camera rerun of the long thinking, judged by a
 person: if it reads as fidgeting, the amplitudes are halved first.
 

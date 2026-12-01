@@ -7882,8 +7882,9 @@ the same code for both writers.
   turn, the person's included, takes over at once. Each end is in the
   trace as `make_held_ended` with its `why`, the bound's as `"bound"`.
   Past its deep pose the head wanders slowly around it in pitch, roll and
-  the base's yaw, never still more than about 6 s ([body.md](body.md), "A
-  long thinking wanders"), so a long one never reads as a machine stuck;
+  the base's yaw, never still more than about 6 s at any energy level, each
+  step led by an axis the body's bounds leave room to move ([body.md](body.md),
+  "A long thinking wanders"), so a long one never reads as a machine stuck;
   a lamp kept down (resting from a load or heat, seated) doesn't wander.
   Tests: `a_make_cut_by_a_gap_keeps_thinking_with_no_turn_until_its_line`,
   `a_capture_gap_keeps_a_makes_thinking_with_no_turn`,
@@ -7896,7 +7897,9 @@ the same code for both writers.
   `the_second_worker_tells_the_makes_under_way_only_on_the_one_path`, with
   `a_long_thinking_wanders_around_its_deep_pose_and_a_short_one_never`,
   `a_long_thinking_moves_the_heads_pitch_and_roll_and_is_never_still_for_long`,
-  `a_long_thinkings_joints_are_kept_awake_through_its_wander` and
+  `a_long_thinking_leads_on_the_axes_with_room_and_is_never_still_for_long`,
+  `a_long_thinkings_joints_are_kept_awake_through_its_wander`,
+  `a_long_thinking_whose_base_alone_can_wander_is_never_still_for_long` and
   `a_kept_down_lamps_long_thinking_moves_nothing`. Off: today's line,
   and no second. Tests: `the_one_path_waiting_line_says_how_long`,
   `a_one_path_makes_waiting_line_says_how_long_and_a_long_one_says_one_more`,
