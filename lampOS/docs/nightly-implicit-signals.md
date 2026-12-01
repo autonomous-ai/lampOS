@@ -3,7 +3,8 @@
 [#9158](https://github.com/autonomous-ai/lampOS/issues/9158) extends the
 [nightly collector](nightly-scorecard.md) behind
 `LAMP_SCORECARD_IMPLICIT=on`. It is **off unless explicitly set**, absent from
-product units, and still requires the outer scorecard, reporting, privacy and
+product units. The outer scorecard is also off in its product unit; enabling
+the extension still requires that collector, reporting, privacy and
 quiet gates. No new subscriptions, live event recorder, voice callback or
 network connection are added.
 
