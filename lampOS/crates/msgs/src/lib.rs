@@ -101,6 +101,9 @@ mod attachments;
 pub use attachments::*;
 mod skill_ask;
 pub use skill_ask::*;
+// The core loop's goals (#9152): quiet hours, focus windows, the nudge budget.
+mod goals;
+pub use goals::*;
 mod addon;
 pub use addon::*;
 mod arbitration;
@@ -136,6 +139,8 @@ mod requested_audio;
 pub use requested_audio::*;
 mod speaker_state;
 pub use speaker_state::*;
+mod world;
+pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
@@ -2840,6 +2845,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(tone_topics())
         .chain(line_topics())
         .chain(skill_ask_topics())
+        .chain(goals_topics())
         .chain(addon_topics())
         .chain(privacy_topics())
         .chain(sound_class_topics())
@@ -2862,6 +2868,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(devices_topics())
         .chain(attachments_topics())
         .chain(speaker_state_topics())
+        .chain(world_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
 }
 

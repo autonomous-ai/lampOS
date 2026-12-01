@@ -1,0 +1,131 @@
+{
+  "platform": "Mac Intel, Rust 1.96.0",
+  "parent_tip": "05923bfab9d1221d33bcf6e5474e6661665fb30c",
+  "scope": "Two product environment settings and docs; no runtime source changes",
+  "checks": [
+    {
+      "stage": "format",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 35.522
+    },
+    {
+      "stage": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "-q",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 585.026
+    },
+    {
+      "stage": "world",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-world"
+      ],
+      "exit_code": 0,
+      "seconds": 35.606
+    },
+    {
+      "stage": "world-told",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "world_told::"
+      ],
+      "exit_code": 0,
+      "seconds": 533.067
+    },
+    {
+      "stage": "voice-process",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "second_route_worker_environment"
+      ],
+      "exit_code": 0,
+      "seconds": 2.204
+    },
+    {
+      "stage": "install-product",
+      "command": [
+        "cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-update",
+        "--test",
+        "install",
+        "the_product_"
+      ],
+      "exit_code": 0,
+      "seconds": 242.601
+    },
+    {
+      "stage": "voice-process-correct-selector",
+      "command": [
+        "/Users/autonomous/.cargo/bin/cargo",
+        "test",
+        "-q",
+        "--offline",
+        "--locked",
+        "-p",
+        "lamp-voice",
+        "--lib",
+        "a_started_worker_gets_its_roles_switches_and_nothing_else"
+      ],
+      "exit_code": 0,
+      "seconds": 1.781
+    }
+  ],
+  "test_counts": {
+    "world": 16,
+    "world_told": 11,
+    "product_install": 111,
+    "forwarding_census_corrected": 1
+  },
+  "zero_match": "second_route_worker_environment selected zero; corrected selector ran one test",
+  "docs_links": {
+    "documents": 204,
+    "links": 2330,
+    "broken": 0
+  },
+  "not_run": [
+    "full native test workspace",
+    "candidate Linux/ARM64 CI before PR creation",
+    "candidate hardware/latency/bad-moments trial"
+  ]
+}

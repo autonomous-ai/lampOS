@@ -91,6 +91,9 @@ Environment=LAMP_ONBOARDING_FIRST_TRIES=on
 # when a newer build is read, one when it has switched. With setup's and lamp-update's.
 Environment=LAMP_FIRST_UPDATE=on
 Environment=LAMP_BUS=on
+# Counts and closed states from world/state; conditional rollout and rollback:
+# docs/verification/world-context-switch-on/README.md. No policy or goals switch is enabled here.
+Environment=LAMP_VOICE_WORLD_CONTEXT=on
 # LAMP_PRIVACY_CONTROLS: its why and rules are its row in docs/switches.md (#1711).
 Environment=LAMP_PRIVACY_CONTROLS=on
 # LAMP_PRIVACY_RIDES_STALL: its why and rules are its row in docs/switches.md (#5611, #5224).
