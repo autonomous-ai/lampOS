@@ -1,6 +1,6 @@
 # lamp-06c1, set up the way a home is
 
-lamp-06c1, shared by el and jarvis ([LAMP.md](LAMP.md)), brought
+lamp-06c1, unheld until Leo's 2 Dec split ([LAMP.md](LAMP.md)), brought
 from V1 to lampOS by el on 2026-10-16 with #811's one install, then setup
 with a phone (#806), as the first builder asked on #705 at 11:52. Its units
 are the product's (`deploy/product/`), written by `lamp-update install`; this

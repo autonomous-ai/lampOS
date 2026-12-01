@@ -482,7 +482,8 @@ Migrate's part.
 
 ## Gym Coach 2.0, the first app on it
 
-App Only's part. Gym Coach 1.2.4 ships first with no voice setup: the plan
+Unowned (#7570); it was App Only's part. Gym Coach 1.2.4 ships first with
+no voice setup: the plan
 is set in the phone's app, and "start workout" asks one exact-phrase
 question. 2.0 moves every open-ended part to tools:
 
@@ -510,7 +511,7 @@ phrase.
 
 From the first builder's 18:14 on #8386; P1, a multi-day piece.
 
-1. **The design (this page): App Only.** Readers: Heron for the voice and
+1. **The design (this page): unowned (#7570)** (it was App Only's). Readers: Heron for the voice and
    safety, Eighth for lamp-control.
 2. **Heron, in this order:** #7689's (b) first (care safety, small, P1); then
    tonight's stopgap (an app's spoken line in the turn history, behind
@@ -523,7 +524,7 @@ From the first builder's 18:14 on #8386; P1, a multi-day piece.
    beside app views piece 2, and the package reader's `tools` field.
 4. **Migrate:** `@app.tool` writing the tools file from type hints, the JS
    equivalent, and `lamp fake`.
-5. **App Only:** Gym Coach 2.0, the first app on it.
+5. **Unowned (#7570):** Gym Coach 2.0, the first app on it (it was App Only's).
 
 ## Open questions
 
