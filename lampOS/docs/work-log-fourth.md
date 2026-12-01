@@ -1,3 +1,9 @@
+## 2026-12-01 — KR4 options and negative same-voice disposition
+
+Ready for lamp-voice: no product change; all sensor choices remain the owner's.
+
+First's 13:30 request: #9246 explicitly records a negative result and remains open/draft/off/held at the same code head. The [four-option table](verification/kr4-options-20261201/options.md) separates primary 17097's 10/48 from skill-seeded 17183's 3/48. Reaching 90% needs 34 recovered failures without regression. [Source-fixture audit](verification/kr4-options-20261201/audit.json) accounts for all 48 IDs: ten silent; among 38 audible window failures, manual topic annotation gives 14 clear shifts, four same-topic and 20 ambiguous. These are not classifier results or measured gains. All three fixture source SHA-256 pins verified; actual deployed fixture bytes and generated-reply context are unverified. Visual unknown preserves this audio-only gate. Words-based decline needs the owner's approval. Asked V2/Fifth for saved closed origin/timing labels and fixture confirmation; pending at publication. No lamp, playback, model call, runtime edit, activation or threshold change. Numeric assertions and git diff --check passed; no code tests needed. Prior log bytes preserved.
+
 ## 2026-12-01 13:26 ICT — Real-speaker same-voice qualification fails
 
 Ready for lamp-voice: no (same code head, off; real-speaker error gate fails)

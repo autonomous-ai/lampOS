@@ -1,0 +1,359 @@
+{
+  "method": "Manual source-fixture topic annotation relative to last explicit fixture ask, not an executed classifier or actual generated-reply context. Exact deployed fixture bytes unverified. No lamp or playback.",
+  "source_commit": "f6d4899940435e7ead323399007c79089d54d39d",
+  "source_files": {
+    "lampOS/tools/played/twopeople829.sh": "ff075145d0a2dddbbbab652a044943fb4d7376877e56f0037fe67c133b2d169f",
+    "lampOS/tools/played/scenario.py": "1a904b7338f6de3e15770297c7afdc4a970fa396ac2178075d1578afe9d4c751",
+    "lampOS/tools/played/settings.sh": "256dc6b0176b131d2e7ba426594e3b0a851058580f992f6b802dcee6e1b4ca4b"
+  },
+  "journal_source": "https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7300906017",
+  "journal_extract_sha256": "64777d307f3be680c5722d01bac9d0a2957e158cb5bdd3b954aff7c9b63dd830",
+  "counts": {
+    "not_scored_silent": 10,
+    "ambiguous": 20,
+    "clear_shift": 14,
+    "same_topic": 4
+  },
+  "baseline_pass": 10,
+  "denominator": 48,
+  "target_pass": 44,
+  "required_recoveries_without_regression": 34,
+  "cases": [
+    {
+      "case": "r1-c01",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c02",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c03",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c04",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c05",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c06",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c07",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c08",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c09",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c10",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c11",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c12",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c13",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c14",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c15",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c16",
+      "audible_failure": true,
+      "topic_annotation": "same_topic",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c17",
+      "audible_failure": true,
+      "topic_annotation": "same_topic",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c18",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c19",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c20",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c21",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c22",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c23",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r1-c24",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c01",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c02",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c03",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c04",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c05",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c06",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c07",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c08",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c09",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c10",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c11",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c12",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c13",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c14",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c15",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c16",
+      "audible_failure": true,
+      "topic_annotation": "same_topic",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c17",
+      "audible_failure": true,
+      "topic_annotation": "same_topic",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c18",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c19",
+      "audible_failure": true,
+      "topic_annotation": "ambiguous",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c20",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c21",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c22",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c23",
+      "audible_failure": true,
+      "topic_annotation": "clear_shift",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    },
+    {
+      "case": "r2-c24",
+      "audible_failure": false,
+      "topic_annotation": "not_scored_silent",
+      "attention_input": "unavailable",
+      "attention_rule_direct_gain": 0
+    }
+  ]
+}
