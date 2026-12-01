@@ -3961,8 +3961,10 @@ cả hai người viết.
   người nói. Mỗi lần kết thúc đều có trong trace là `make_held_ended` kèm
   `why`, hết hạn thì là `"bound"`. Qua dáng sâu của nó, đầu đèn trôi chậm
   quanh dáng đó theo góc ngẩng (pitch), góc nghiêng (roll) và góc xoay của
-  đế (yaw), không bao giờ đứng yên quá khoảng 6 giây ([body.md](../body.md),
-  "A long thinking wanders"), nên một lần nghĩ lâu không bao giờ trông như
+  đế (yaw), không bao giờ đứng yên quá khoảng 6 giây ở mọi mức năng lượng,
+  mỗi bước do một trục mà giới hạn của thân còn chừa chỗ để chuyển động dẫn
+  ([body.md](../body.md), "A long thinking wanders"), nên một lần nghĩ lâu
+  không bao giờ trông như
   một cỗ máy bị kẹt; đèn đang bị giữ nằm (nghỉ sau khi chịu tải hay quá
   nóng, đang ngồi) thì không trôi. Test:
   `a_make_cut_by_a_gap_keeps_thinking_with_no_turn_until_its_line`,
@@ -3976,7 +3978,9 @@ cả hai người viết.
   `the_second_worker_tells_the_makes_under_way_only_on_the_one_path`, cùng
   `a_long_thinking_wanders_around_its_deep_pose_and_a_short_one_never`,
   `a_long_thinking_moves_the_heads_pitch_and_roll_and_is_never_still_for_long`,
-  `a_long_thinkings_joints_are_kept_awake_through_its_wander` và
+  `a_long_thinking_leads_on_the_axes_with_room_and_is_never_still_for_long`,
+  `a_long_thinkings_joints_are_kept_awake_through_its_wander`,
+  `a_long_thinking_whose_base_alone_can_wander_is_never_still_for_long` và
   `a_kept_down_lamps_long_thinking_moves_nothing`. Tắt: câu chờ như hôm nay, và không có câu thứ hai. Test:
   `the_one_path_waiting_line_says_how_long`,
   `a_one_path_makes_waiting_line_says_how_long_and_a_long_one_says_one_more`,
