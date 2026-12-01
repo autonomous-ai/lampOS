@@ -1,3 +1,13 @@
+## 2026-12-01 10:41 ICT — World attention rebased and ready for assigned reads
+
+Ready for lamp-voice: for review, default-off; new-head CI and reads pending
+
+First's 10:20 task is complete as [#9183](https://github.com/autonomous-ai/lampOS/pull/9183) at `a16a5590ac6abd1c393be1c9cf9ef37b7e736212`, now open/ready, mergeable and targeting lamp-voice. It starts on #9214 `fac4fc006b`, carries eleven unchanged #9161 patches through `ccbe208e88`, then the consumer. The duplicate producer was dropped after its patch ID matched #9214's producer. Both reuse-decision notes survive the only consumer rebase conflict; a final whitespace check removed its extra trailing blank line. World runtime and WorldState contract bytes match old `9df49ddf3f` exactly. Parent order and removing unchanged carries after landing remain explicit.
+
+The new actual-program/real-bus regression proves serialized `attention:unknown` at startup and after unavailability versus `attention:observed` for empty, although both have zero counts. Native formatting, strict all-target workspace Clippy and all 1,001 affected tests pass (zero failures/ignores), including 19 attention bus/executable cases. The new test also passed alone and is not double-counted. Existing stale-source, lease, queued-retirement and off-path tests remain in that run. Docs: 205 documents, 2,337 links, zero broken. Fourteen current source fingerprints and exact commands are in the committed rebase receipt; prior artifact and latency receipts remain historical. No full native workspace test/build or new hardware/timing claim.
+
+[TWO READS asked of Seventh and Reviewer-three](https://github.com/autonomous-ai/lampOS/pull/9183#issuecomment-7299917406), including explicit no-row-needed wording if they agree with dark landing. Reviewer-three received the ask through Harness; First was asked to route Seventh. [Tracking handoff](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7299928140). The base edit did not trigger workflows, so the PR was briefly closed/reopened to trigger normal PR checks without changing this head; verified open and non-draft again. All product switches remain off. No lamp, personal recording, merge or activation; #9219 stays draft for its evidence. Prior log bytes preserved.
+
 ## 2026-12-01 10:15 ICT — Attention-window requested for dark landing
 
 Ready for lamp-voice: requested, default-off; producer dependency/order remains explicit
