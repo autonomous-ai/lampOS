@@ -92,10 +92,8 @@ impl Trace {
         let peer = Arc::new(Mutex::new(Peer::default()));
         let worker =
             Worker::start(journal.join("checkpoint.json"), Generated(peer.clone())).unwrap();
-        let shared = Arc::new(Mutex::new(Driver::new(
-            required_face::Config { enabled: true },
-            boot(90),
-            worker,
+        let shared = Arc::new(Mutex::new(super::required_face_flow::ServiceDriver::new(
+            Driver::new(required_face::Config { enabled: true }, boot(90), worker),
         )));
         let bus = lamp_bus::Bus::new(root.join("bus")).unwrap();
         let touches = bus

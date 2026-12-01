@@ -96,6 +96,15 @@ pub(super) fn storage_failed(trace: &mut SessionState, error: impl std::fmt::Dis
     );
     trace.onboarding_privacy_disabled = true;
 }
+pub(super) fn maintain_face_idle(trace: &mut SessionState) {
+    if let (Some(face), Some(storage)) = (&trace.required_face, &trace.onboarding_storage) {
+        crate::onboarding::required_face_flow::maintain_idle(
+            face,
+            &storage.client(),
+            monotonic_us(),
+        );
+    }
+}
 pub(super) fn poll_storage(trace: &mut SessionState) {
     let result = trace
         .onboarding_storage
@@ -206,6 +215,7 @@ fn run_service_loop(
 ) -> Result<()> {
     let mut cycle = 0u64;
     loop {
+        maintain_face_idle(trace);
         poll_storage(trace);
         if termination.signal_name().is_some() {
             return Ok(());

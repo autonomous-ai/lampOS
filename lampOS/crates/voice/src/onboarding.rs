@@ -27,6 +27,7 @@ pub(crate) mod learn_later;
 pub(crate) mod legacy_words;
 pub(crate) mod near;
 pub(crate) mod privacy;
+pub(crate) mod reconcile;
 pub mod required_face;
 pub(crate) mod required_face_flow;
 pub mod skill;
@@ -546,6 +547,9 @@ pub struct Progress {
     /// Private stable-target digest paired with that receipt, never a display name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walk_v2_face_target: Option<[u8; 32]>,
+    /// Non-identifying token held only while both private stores are scrubbed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_v2_face_scrub: Option<BootId>,
     /// Confirmed redo is durable before the old face transaction is released
     /// or cancelled. The face worker clears it only after that exact handoff.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -3626,11 +3630,20 @@ impl Onboarding {
     /// Start authority is separate from saved walk progress. Marker I/O never
     /// runs here; only the startup probe or a current confirmed redo grants it.
     pub(crate) fn walk_start_allowed(&self) -> bool {
-        !self.walk_v2 || self.start_gate.allowed()
+        !self.walk_v2
+            || (self.start_gate.allowed()
+                && self.desired.walk_v2_face_scrub.is_none()
+                && self.face_flow.shared_ready())
     }
 
     fn prepare_start_control(&mut self) {
-        if self.walk_start_allowed() || !self.initialized || self.start_gate.control_fenced {
+        // Loading or briefly contending on the face worker is not a new
+        // product-start decision and must not invalidate setup generations.
+        if !self.walk_v2
+            || self.start_gate.allowed()
+            || !self.initialized
+            || self.start_gate.control_fenced
+        {
             return;
         }
         self.start_gate.control_fenced = true;
@@ -6350,6 +6363,24 @@ impl Onboarding {
                 }
                 continue;
             }
+            // Legacy name-only rows cannot bind an association to a v2 face.
+            // A qualified producer captured this exact identity before its work.
+            if self.walk_v2
+                && (told.get("owner_linked").is_some() || told.get("owner_renamed").is_some())
+                && (!self.face_flow.shared_ready()
+                    || !self.current_walk_control(&told)
+                    || self.committed.walk_v2_face_target.is_none()
+                    || self.committed.walk_v2_face_target != self.desired.walk_v2_face_target
+                    || !walk_v2::same_face_target(&told, self.committed.walk_v2_face_target)
+                    || self.committed.walk_v2_face_receipt.is_none()
+                    || self.committed.walk_v2_face_receipt != self.desired.walk_v2_face_receipt
+                    || told
+                        .get("face_receipt")
+                        .and_then(|v| serde_json::from_value::<BootId>(v.clone()).ok())
+                        != self.committed.walk_v2_face_receipt)
+            {
+                continue;
+            }
             // The owner's face renamed ([`owner_renamed`]): the owner is
             // the new name, only while it is still the old one, bounded as
             // a saved name is.
@@ -6394,7 +6425,8 @@ impl Onboarding {
             if told.get("redo").and_then(Value::as_bool) == Some(true) {
                 if self.walk_v2
                     && (told.get("walk_confirmed").and_then(Value::as_bool) != Some(true)
-                        || !self.current_walk_control(&told))
+                        || !self.current_walk_control(&told)
+                        || !self.face_flow.confirm_erased_redo())
                 {
                     self.records.push(json!({"kind":"onboarding_redo_refused",
                         "why":"confirmation_missing","at_us":now_us}));
@@ -8125,6 +8157,9 @@ pub fn owner_gone(file: &Path, owner: &str) {
 /// lamp on 3 Nov: a face saved at setup under a misheard name, renamed,
 /// then dropped as forgotten). The rest of the file is kept as it is.
 pub fn owner_renamed(file: &Path, from: &str, to: &str) {
+    if walk_v2::on() {
+        return;
+    }
     if let Err(error) = post(file, &json!({"owner_renamed": {"from": from, "to": to}})) {
         eprintln!("lamp-voice: onboarding: the owner's face renamed, not noted: {error}");
     }
@@ -8135,6 +8170,9 @@ pub fn owner_renamed(file: &Path, from: &str, to: &str) {
 /// #7501): the walk keeps `name` as the owner only while it keeps none, so
 /// it is set once and never over one. The rest of the file is kept as it is.
 pub fn owner_linked(file: &Path, name: &str) {
+    if walk_v2::on() {
+        return;
+    }
     if let Err(error) = post(file, &json!({"owner_linked": name})) {
         eprintln!("lamp-voice: onboarding: the owner's face linked, not noted: {error}");
     }
@@ -8148,7 +8186,23 @@ fn same_owner(one: &str, other: &str) -> bool {
 
 /// One line for the runner, appended to the mailbox, at most 16 KiB in all.
 fn post(file: &Path, line: &Value) -> io::Result<()> {
+    let v2 = walk_v2::on();
+    let _guard = v2.then(|| reconcile::mailbox_guard(file)).transpose()?;
+    if v2
+        && let Some(value) = line.get("required_face_forgotten")
+        && !serde_json::from_value::<forget::Effect>(value.clone())
+            .is_ok_and(|effect| effect.producer_current(file))
+    {
+        return Ok(());
+    }
+    post_locked(file, line, v2)
+}
+
+/// Caller owns the v2 mailbox lock and has performed its final ticket check.
+fn post_locked(file: &Path, line: &Value, v2: bool) -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
+        .mode(if v2 { 0o600 } else { 0o666 })
         .append(true)
         .create(true)
         .open(mailbox_of(file))

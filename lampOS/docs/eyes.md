@@ -928,10 +928,24 @@ the namespace for newly generated identities. Older strict readers refuse a
 pending erasure field. Old per-person tombstone sidecars remain refused without
 automatic migration. Unrelated source drift is still refused.
 
-**Switch-on blocker:** an app forget does not yet clear Voice's v2 setup
-owner/receipt checkpoint. Its receipt-bound notification guard stays intact.
-Authenticated checkpoint reconciliation requires a separate correction and
-read before this trial can be switched on.
+The private typed `inspect_target` operation reads the full durable inventory
+by the saved target digest. It runs on the existing writer, with no camera
+grant or face observation, and includes pending reservations and retained
+receipts as well as live identities. The reply echoes a fresh query token and
+target with current authority, revision and presence. A released reservation
+does not imply an erased identity. Canonical/sidecar drift, a pending erasure,
+uncertain storage, stale generation or exhausted queue returns unavailable,
+never absence. A fresh generation permit follows storage inspection and the
+foreground checks it again before delivery. This uses the same authenticated
+Voice endpoint and four-pending-socket limit; it adds no public event, model
+tool, camera access or deletion ledger.
+
+Voice uses the authenticated target read to reconcile its retained v2 setup
+owner/receipt checkpoint. Its receipt-bound notification guard stays intact;
+neither a legacy mailbox message nor a name lookup can authorize cleanup.
+The [checkpoint transaction](onboarding.md#required-face-checkpoint-erasure)
+has its own crash recovery and two exact-head privacy reads. The trial stays
+off pending those reads and the existing run approval.
 
 External retained copies and opaque identifying root metadata are outside the
 store's scoped erasure. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),

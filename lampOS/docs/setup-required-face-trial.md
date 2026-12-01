@@ -124,8 +124,9 @@ playback timestamps where available, and these checkpoints:
    records. Interrupted erasure remains journaled and unavailable until durable
    recovery completes; unrelated source drift is refused. Success removes the
    transient matching hashes. External retained copies still require the
-   approved operator erasure procedure below. App erasure does not yet clear
-   Voice's v2 setup checkpoint; that remains a switch-on blocker.
+   approved operator erasure procedure below. App erasure is followed by
+   authenticated, exact-target Voice checkpoint reconciliation. This separate
+   correction needs both privacy reads before any switch-on decision.
 
 Recognition against the complete v2 gallery uses SFace score at least **0.395**,
 including imported identities, per First's [29 November setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663).
@@ -201,19 +202,41 @@ receipts, logs and additive metadata as well as descriptors. The product
 operation preserves opaque root additive metadata and does not search external
 copies; the holder must inspect those explicitly.
 
+The privacy reads at `0bcd7c0279` also identify existing scope limits: the
+trial does not open the separate pre-trial unconfirmed-photo store or run its
+expiry, and face removal does not erase the independent owner voice print.
+Those records need the approved broader erasure procedure. Never turn the
+trial off to recover from a pending v2 erasure: the legacy reader does not
+honour that journal and could expose records whose removal reported failure.
+Finish the erasure under the corrected v2 writer before considering rollback.
+
 The app's existing face-removal request now reaches the same erasure writer,
 only through the authenticated Cloud service. It needs no fresh face or camera
 grant, while Voice's typed forget retains its existing proof rules. Neither a
 queued erase nor a storage failure is a successful removal. Unsearchable
 set-aside records leave a pending obligation and withhold readiness.
 
-**Switch-on blocker:** Eyes erasure does not yet clear Voice's v2 setup
-owner/receipt checkpoint. Legacy `owner_gone` cannot bypass that checkpoint's
-receipt-bound guard. Authenticated checkpoint reconciliation is the next
-separate correction and requires its own red test and exact-head read. Until
-then the holder must include that checkpoint in the approved erasure procedure;
-the product stays off and app removal must not be described as forgetting
-everywhere.
+Voice reconciles its saved setup target through an authenticated, complete
+Eyes inventory read, including anonymous setup and a closed camera. A missing
+name, timeout or absent reservation is not proof of erasure. The query and
+target must match, authority/revision cannot regress, and local setup,
+cancellation generation, receipt and checkpoint must remain unchanged. Legacy
+`owner_gone` cannot bypass the receipt-bound guard. The existing service worker
+checks on a 10-second cadence with a 500 ms socket deadline; app acknowledgement
+does not mean that this later Voice transaction has already finished.
+
+Checkpoint cleanup holds setup, clears its face-derived owner/names, target,
+receipt and WhoYouAre completion, and leaves it paused. A transient schema-2
+marker binds crash recovery to the exact before/after setup digests. Those
+digests and the progress token are retired after durable cleanup; the final
+marker contains no face identity or proof. Conflicts or failed writes keep the
+hold. Older readers refuse this marker. The independent typed name and owner
+voice print remain outside this face-target operation. See
+[the runtime contract](onboarding.md#required-face-checkpoint-erasure).
+
+The product stays off pending the correction's separate red/green evidence and
+two exact-head privacy reads. The holder must still complete the approved
+broader erasure procedure; app removal is not a claim of forgetting everywhere.
 
 The pending erasure journal contains only sanitized surviving canonical data
 and hashed matching obligations, purged after successful completion. Recovery

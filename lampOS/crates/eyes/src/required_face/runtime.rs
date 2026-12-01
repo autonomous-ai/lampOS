@@ -1130,6 +1130,11 @@ impl Runtime {
                 },
             ));
         }
+        // This read grants no capture and is independent of old enrollment
+        // authority and the foreground recognition snapshot.
+        if matches!(request, Request::InspectTarget { .. }) {
+            return self.queue(request);
+        }
         let Some(snapshot) = self.current().cloned() else {
             // Reconcile an original exact-binding commit while publication is
             // held. Only the writer can decide whether its authority/digests
@@ -1148,7 +1153,7 @@ impl Runtime {
             | Request::Cancel { binding }
             | Request::Release { binding, .. } => binding.authority,
             Request::CueFinished { ticket, .. } => ticket.binding.authority,
-            Request::State => unreachable!(),
+            Request::State | Request::InspectTarget { .. } => unreachable!(),
         };
         if authority != snapshot.authority {
             return Dispatch::Immediate(unavailable_request(&request, Unavailable::Authority));
@@ -1479,6 +1484,12 @@ impl Runtime {
 pub fn unavailable_request(request: &Request, reason: Unavailable) -> Reply {
     let attempt = match request {
         Request::State => return Reply::StateUnavailable { reason },
+        Request::InspectTarget { query, .. } => {
+            return Reply::TargetUnavailable {
+                query: *query,
+                reason,
+            };
+        }
         Request::Forget { person, .. } => {
             return Reply::ForgetUnavailable {
                 person: person.clone(),
@@ -1497,6 +1508,12 @@ pub fn unavailable_request(request: &Request, reason: Unavailable) -> Reply {
 
 fn stale_reply(reply: &Reply) -> Reply {
     match reply {
+        Reply::TargetState { query, .. } | Reply::TargetUnavailable { query, .. } => {
+            Reply::TargetUnavailable {
+                query: *query,
+                reason: Unavailable::Authority,
+            }
+        }
         Reply::Reserved { binding }
         | Reply::Absent { binding }
         | Reply::Cancelled { binding }
@@ -1734,6 +1751,28 @@ fn writer(
         let reply = match kind {
             WorkKind::Request(request) => {
                 let result = match &request {
+                    Request::InspectTarget { query, target } => {
+                        if authority_pending {
+                            Err(gallery::Error::Authority)
+                        } else {
+                            current_store.inspect_target(*target, current).and_then(
+                                |(revision, present)| {
+                                    // Filesystem inspection stays off the foreground
+                                    // lock; take a fresh generation permit afterward.
+                                    let _permit = fence
+                                        .permit(generation, None, false)
+                                        .ok_or(gallery::Error::Authority)?;
+                                    Ok(Reply::TargetState {
+                                        query: *query,
+                                        target: *target,
+                                        authority: current,
+                                        revision,
+                                        present,
+                                    })
+                                },
+                            )
+                        }
+                    }
                     Request::Reserve { .. } => random_boot()
                         .map_err(|_| gallery::Error::Read)
                         .and_then(|entropy| {
@@ -1865,6 +1904,7 @@ fn publish(
         Reply::Unavailable { .. }
             | Reply::StateUnavailable { .. }
             | Reply::ForgetUnavailable { .. }
+            | Reply::TargetUnavailable { .. }
             | Reply::Conflict { .. }
     );
     let snapshot = success
@@ -2432,6 +2472,130 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         (runtime, root)
+    }
+
+    fn finish_target_dispatch(runtime: &mut Runtime, dispatch: Dispatch) -> Reply {
+        let Dispatch::Pending(id) = dispatch else {
+            let Dispatch::Immediate(reply) = dispatch else {
+                unreachable!()
+            };
+            return reply;
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some((_, reply)) = runtime
+                .poll(lamp_ipc::monotonic_us())
+                .into_iter()
+                .find(|(found, _)| *found == id)
+            {
+                return reply;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "inventory reply deadline"
+            );
+            std::thread::park_timeout(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn target_inspection_with_camera_closed_checks_storage_after_app_erasure() {
+        let (mut runtime, root) = app_forget_runtime();
+        let person = PersonId::new("p-0123456789abcdef").unwrap();
+        let target = person.target_digest();
+        let request = Request::InspectTarget {
+            query: boot(41),
+            target,
+        };
+        let mut admissions = Vec::new();
+        for _ in 0..20 {
+            let began = std::time::Instant::now();
+            let dispatch = runtime.dispatch(request.clone(), lamp_ipc::monotonic_us());
+            admissions.push(began.elapsed().as_nanos());
+            assert!(matches!(
+                finish_target_dispatch(&mut runtime, dispatch),
+                Reply::TargetState { present: true, .. }
+            ));
+        }
+        let first = admissions[0];
+        admissions.sort_unstable();
+        eprintln!(
+            "target-inspection closed-camera admission first_ns={first} p95_ns={} max_ns={}",
+            admissions[18], admissions[19]
+        );
+        let (dispatch, _) = runtime
+            .forget_named(person.as_str(), lamp_ipc::monotonic_us())
+            .unwrap();
+        assert!(matches!(
+            finish_target_dispatch(&mut runtime, dispatch),
+            Reply::Forgotten { .. }
+        ));
+        let dispatch = runtime.dispatch(request.clone(), lamp_ipc::monotonic_us());
+        let Reply::TargetState {
+            query,
+            target: actual,
+            present,
+            ..
+        } = finish_target_dispatch(&mut runtime, dispatch)
+        else {
+            panic!("no complete inventory")
+        };
+        assert_eq!(query, boot(41));
+        assert_eq!(actual, target);
+        assert!(!present);
+        // A cached empty foreground inventory cannot authorize erasure after
+        // a new canonical file appears outside the writer's pinned source.
+        std::fs::write(root.join("people.json"), b"{}").unwrap();
+        let dispatch = runtime.dispatch(request, lamp_ipc::monotonic_us());
+        assert!(
+            matches!(finish_target_dispatch(&mut runtime, dispatch), Reply::TargetUnavailable { query, reason: Unavailable::Storage } if query == boot(41))
+        );
+        drop(runtime);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn target_inspection_generation_change_rejects_queued_or_finished_proof() {
+        let (mut runtime, root) = app_forget_runtime();
+        let request = Request::InspectTarget {
+            query: boot(42),
+            target: [9; 32],
+        };
+        let fence = Arc::clone(&runtime.fence);
+        let guard = fence.write.lock().unwrap();
+        let dispatch = runtime.dispatch(request.clone(), lamp_ipc::monotonic_us());
+        assert!(matches!(dispatch, Dispatch::Pending(_)));
+        fence.advance_generation().unwrap();
+        drop(guard);
+        assert_eq!(
+            finish_target_dispatch(&mut runtime, dispatch),
+            Reply::TargetUnavailable {
+                query: boot(42),
+                reason: Unavailable::Authority
+            }
+        );
+        assert_eq!(
+            stale_reply(&Reply::TargetState {
+                query: boot(42),
+                target: [9; 32],
+                authority: binding().authority,
+                revision: 0,
+                present: false
+            }),
+            Reply::TargetUnavailable {
+                query: boot(42),
+                reason: Unavailable::Authority
+            }
+        );
+        assert_eq!(
+            unavailable_request(&request, Unavailable::Busy),
+            Reply::TargetUnavailable {
+                query: boot(42),
+                reason: Unavailable::Busy
+            }
+        );
+        drop(runtime);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
