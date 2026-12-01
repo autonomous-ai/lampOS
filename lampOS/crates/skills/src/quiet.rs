@@ -11,7 +11,11 @@
 //!   `{ after = "quiet_end", for = "5h" }`: the trigger may hold from the
 //!   window's start, or its end, for that long, whether the window is on
 //!   or off ([`Follows`]). Off lifts the ceilings only; the evening glow
-//!   and the morning hum keep their hours.
+//!   and the morning hum keep their hours. Only a night-like window moves
+//!   them ([`night_like`]: a start from 18:00 to 02:59 and an end from
+//!   04:00 to 11:59); any other, a nap in the afternoon say, leaves them at
+//!   the default window's start and end, 21:00 and 06:00, while the
+//!   ceilings still follow it.
 //!
 //! The old `{ from = "HH:MM", to = "HH:MM" }` form is unchanged and never
 //! follows the window. With no window heard yet, the window is the lamp's
@@ -71,8 +75,11 @@ impl Follows {
         })
     }
 
-    /// The hours these make with `quiet`, on or off.
+    /// The hours these make with `quiet`, on or off: from its start or
+    /// end when it is [`night_like`], else from the default window's.
     pub fn window(&self, quiet: &QuietWindow) -> Window {
+        let default = QuietWindow::default();
+        let quiet = if night_like(quiet) { quiet } else { &default };
         let from = match self.after {
             Anchor::Start => quiet.start,
             Anchor::End => quiet.end,
@@ -80,6 +87,26 @@ impl Follows {
         Window::of_minutes(from, (from + self.minutes) % MINUTES_A_DAY)
             .expect("a checked length below a day makes a window")
     }
+}
+
+/// Earliest and latest start, and earliest and latest end, of a window the
+/// evening glow and the morning hum follow, in minutes of the local day: a
+/// start from 18:00 through midnight to 02:59, an end from 04:00 to 11:59.
+pub const NIGHT_STARTS: (u16, u16) = (18 * 60, 3 * 60);
+pub const NIGHT_ENDS: (u16, u16) = (4 * 60, 12 * 60);
+
+/// Whether `quiet` is a night: it starts in the evening or the small hours
+/// ([`NIGHT_STARTS`]) and ends in the morning ([`NIGHT_ENDS`]). Only such a
+/// window moves the evening glow and the morning hum; a window in the day
+/// (13:00 to 15:00) or one that ends before midnight (22:00 to 23:00) would
+/// put the glow at noon or the hum at night, so they keep the default
+/// window's hours. The ceilings follow any window.
+pub fn night_like(quiet: &QuietWindow) -> bool {
+    let (late, early) = NIGHT_STARTS;
+    let (morning, noon) = NIGHT_ENDS;
+    quiet.check().is_ok()
+        && (quiet.start >= late || quiet.start < early)
+        && (morning..noon).contains(&quiet.end)
 }
 
 /// The night ceilings' hours: the window while it is on, none while off.
@@ -191,6 +218,54 @@ mod tests {
             90,
             "minutes too"
         );
+    }
+
+    /// A window that is not a night leaves the glow and the hum at the
+    /// default hours; the ceilings still follow it.
+    #[test]
+    fn only_a_night_moves_the_glow_and_the_hum() {
+        let evening = Follows::parse("quiet_start", "2h").unwrap();
+        let morning = Follows::parse("quiet_end", "5h").unwrap();
+        let at = |start: u16, end: u16| QuietWindow {
+            on: true,
+            start,
+            end,
+        };
+        let default = (
+            Window::parse("21:00", "23:00").unwrap(),
+            Window::parse("06:00", "11:00").unwrap(),
+        );
+        // A nap, an evening that ends before midnight, a day shift's
+        // sleep, a start in the morning.
+        for quiet in [
+            at(13 * 60, 15 * 60),
+            at(22 * 60, 23 * 60),
+            at(8 * 60, 16 * 60),
+            at(3 * 60, 9 * 60),
+            at(17 * 60 + 59, 6 * 60),
+            at(22 * 60, 12 * 60),
+            at(22 * 60, 3 * 60 + 59),
+        ] {
+            assert!(!night_like(&quiet), "{quiet:?}");
+            assert_eq!(
+                (evening.window(&quiet), morning.window(&quiet)),
+                default,
+                "{quiet:?}"
+            );
+            assert_eq!(night(&quiet), Window::of_minutes(quiet.start, quiet.end));
+        }
+        // The bounds themselves are nights.
+        for quiet in [
+            at(18 * 60, 4 * 60),
+            at(2 * 60 + 59, 11 * 60 + 59),
+            at(0, 7 * 60),
+        ] {
+            assert!(night_like(&quiet), "{quiet:?}");
+            assert_eq!(
+                evening.window(&quiet),
+                Window::of_minutes(quiet.start, (quiet.start + 120) % MINUTES_A_DAY).unwrap()
+            );
+        }
     }
 
     #[test]

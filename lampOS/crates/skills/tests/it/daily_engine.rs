@@ -1801,6 +1801,35 @@ fn bedtimes_glow_and_hum_follow_the_quiet_hours() {
     );
 }
 
+/// #8866: quiet hours that are not a night (a nap 13:00 to 15:00, an
+/// evening to 23:00) leave the glow and the hum at 21:00 and 06:00; only
+/// the ceilings follow them.
+#[test]
+fn a_daytime_window_leaves_the_glow_and_the_hum_at_their_default_hours() {
+    let root = private_root();
+    let mut engine = Engine::new(vec![bedtime_morning(root.path())], true);
+    let window = |engine: &Engine, name: &str| hours(&engine.skills()[0], name);
+    let parse = |from, to| lamp_skills::daily::Window::parse(from, to).unwrap();
+    for (start, end) in [(13 * 60, 15 * 60), (22 * 60, 23 * 60)] {
+        let quiet = lamp_msgs::QuietWindow {
+            on: true,
+            start,
+            end,
+        };
+        engine.set_quiet(quiet);
+        assert_eq!(window(&engine, "evening"), parse("21:00", "23:00"));
+        assert_eq!(window(&engine, "morning"), parse("06:00", "11:00"));
+        let limits = engine.skills()[0].limits.as_ref().unwrap();
+        assert_eq!(
+            limits.window(&quiet),
+            lamp_skills::daily::Window::of_minutes(start, end)
+        );
+    }
+    // A night again moves them.
+    engine.set_quiet(LATE);
+    assert_eq!(window(&engine, "evening"), parse("22:00", "00:00"));
+}
+
 /// #8866: with quiet hours to 07:00 the morning greeting waits for 07:00:
 /// a face at 06:30 is not greeted, one at 07:10 is.
 #[test]

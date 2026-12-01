@@ -30,7 +30,8 @@ for = "30s"
 wait = "1m"
 rearm = "ends"
 # The two hours from the quiet hours' start, on or off (21:00 to 23:00 by
-# default).
+# default), when they are a night: a start from 18:00 to 02:59 and an end
+# from 04:00 to 11:59. Any other quiet hours leave it at 21:00 to 23:00.
 during = { after = "quiet_start", for = "2h" }
 once_per_day = true
 
@@ -43,7 +44,7 @@ for = "3s"
 wait = "1m"
 rearm = "ends"
 # The five hours from the quiet hours' end, on or off (06:00 to 11:00 by
-# default).
+# default), when they are a night, as above; else 06:00 to 11:00.
 during = { after = "quiet_end", for = "5h" }
 once_per_day = true
 # Spoken to since the window opened (06:00 by default): already greeted,
