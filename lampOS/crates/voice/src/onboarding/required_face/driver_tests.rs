@@ -1111,3 +1111,59 @@ fn lost_cue_reply_queries_then_replays_exact_durable_whole() {
     );
     assert!(matches!(task(&restored), Task::Rpc(request) if request == original));
 }
+
+#[test]
+fn inspection_reply_binds_query_target_and_strict_frame_without_legacy_fallback() {
+    struct Inspect(Vec<u8>);
+    impl Transport for Inspect {
+        fn exchange(
+            &mut self,
+            _: &[u8],
+            _: &mut [u8],
+            _: Duration,
+        ) -> Result<usize, TransportFault> {
+            panic!("inspection fell back to unauthenticated transport")
+        }
+        fn inspect(
+            &mut self,
+            _: &[u8],
+            reply: &mut [u8],
+            deadline: Duration,
+        ) -> Result<usize, TransportFault> {
+            assert_eq!(deadline, RPC_DEADLINE);
+            let n = self.0.len().min(reply.len());
+            reply[..n].copy_from_slice(&self.0[..n]);
+            Ok(self.0.len())
+        }
+    }
+    let query = BootId::new([81; 16]).unwrap();
+    let target = [82; 32];
+    for (q, t, ok) in [
+        (query, target, true),
+        (BootId::new([83; 16]).unwrap(), target, false),
+        (query, [84; 32], false),
+    ] {
+        let reply = Reply::TargetState {
+            query: q,
+            target: t,
+            authority: Authority {
+                privacy_epoch: 1,
+                reset_generation: 1,
+            },
+            revision: 0,
+            present: false,
+        };
+        let mut transport = Inspect(wire::encode_reply(&reply).unwrap());
+        assert_eq!(inspect(&mut transport, query, target).is_ok(), ok);
+    }
+    for bytes in [
+        b"{}".to_vec(),
+        b"{\"required_face_v1\":".to_vec(),
+        vec![b'x'; wire::MAX_REPLY_BYTES + 1],
+    ] {
+        assert_eq!(
+            inspect(&mut Inspect(bytes), query, target),
+            Err(TransportFault::Protocol)
+        );
+    }
+}

@@ -81,6 +81,8 @@ thread-priority = "=3.1.1"
 workspace = true
 
 [dev-dependencies]
+# Exercise the actual app erase writer in setup privacy regressions.
+lamp-eyes = { path = "../eyes" }
 lamp-ears = { path = "../ears" }
 # The early-end fixture shares its acquisition clock with the scripted service.
 lamp-gemini = { path = "../gemini", features = ["fixture-clock"] }

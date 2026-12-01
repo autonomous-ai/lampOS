@@ -3129,6 +3129,7 @@ dependencies = [
  "lamp-controls",
  "lamp-ears",
  "lamp-expression",
+ "lamp-eyes",
  "lamp-gemini",
  "lamp-health",
  "lamp-ipc",

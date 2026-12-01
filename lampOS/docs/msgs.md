@@ -766,6 +766,7 @@ slots; full queues return typed unavailability.
 | `release` | `binding`, `receipt` (the exact durable `receipt_id`, a `BootId`); release a completed reservation without changing its identity, bank or retained proof |
 | `cue_finished` | `ticket`, `playback`; acknowledge the exact whole actual playback for an Eyes-issued cue |
 | `forget` | `person`, `authority`; invalidate capture before the writer's scoped durable erasure |
+| `inspect_target` | fresh `query` (`BootId`), nonzero 32-byte `target`; read the complete durable identity inventory without capture |
 
 `Attempt` is `{boot, number}`, with a nonzero number and validated `BootId`.
 `Authority` is `{privacy_epoch, reset_generation}`, owned and persisted by
@@ -809,13 +810,28 @@ is rejected. Captures must be newer than the applicable playback.
 
 Replies are `authority`, `state_unavailable`, `reserved`, `progress`,
 `verified`, `absent`, `cancelled`, `released`, `unavailable`, `conflict`, `cue_needed`,
-`cue_accepted`, `forgotten` or `forget_unavailable`, with the fields in the
+`cue_accepted`, `forgotten`, `forget_unavailable`, `target_state` or
+`target_unavailable`, with the fields in the
 shared Rust types. Unavailability uses fixed reasons: `disabled`,
 `unsupported`, `authority`, `quality`, `confirmation`, `classification`,
 `camera`, `gallery`, `storage` or `busy`. A timeout is never `absent`.
 After accepted notice and before `Begin`, `absent` means capture has not
 started for that exact reserved binding; it does not allocate another
 attempt.
+
+`target_state` echoes the exact `query` and `target`, and carries the current
+`authority`, gallery `revision` and `present` boolean. Zero is a valid revision;
+it does not mean absence. This is an exclusive-writer read after canonical and
+sidecar checks, with no uncertain write or pending erasure. Presence includes
+live identities, pending reservations and retained receipts, even after a
+reservation is released. Only `present: false` from that complete inventory
+can support local checkpoint reconciliation. `target_unavailable` echoes the
+query with a fixed refusal reason. A timeout, old peer, missing name, absent
+reservation or changed authority never substitutes for this result. Voice must
+authenticate the connected Eyes UID and service and bind the response to its
+unchanged local setup state; the query token is correlation, not authentication.
+This read uses the existing private typed endpoint and bounded writer queue,
+works with the camera closed and adds no public topic or model tool.
 
 Voice retains `forgotten` as a typed private erasure effect outside the model
 answer. Its setup mailbox also binds the original walk ID, cancellation

@@ -595,6 +595,11 @@ impl WholePlayback {
 #[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     State,
+    /// Read a complete durable target inventory, not a reservation lookup.
+    InspectTarget {
+        query: BootId,
+        target: [u8; 32],
+    },
     Forget {
         person: PersonId,
         authority: Authority,
@@ -629,6 +634,11 @@ impl Request {
     pub fn validate(&self) -> Result<(), WireError> {
         match self {
             Self::State | Self::Forget { .. } => {}
+            Self::InspectTarget { target, .. } => {
+                if *target == [0; 32] {
+                    return Err(WireError::Value);
+                }
+            }
             Self::Reserve {
                 attempt, recipe, ..
             } => {
@@ -683,6 +693,18 @@ pub enum Unavailable {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Reply {
+    /// Meaningful only from an authenticated writer and for this exact query.
+    TargetState {
+        query: BootId,
+        target: [u8; 32],
+        authority: Authority,
+        revision: u64,
+        present: bool,
+    },
+    TargetUnavailable {
+        query: BootId,
+        reason: Unavailable,
+    },
     Authority {
         authority: Authority,
     },
@@ -739,9 +761,15 @@ impl Reply {
     pub fn validate(&self) -> Result<(), WireError> {
         match self {
             Self::Authority { .. }
+            | Self::TargetUnavailable { .. }
             | Self::StateUnavailable { .. }
             | Self::Forgotten { .. }
             | Self::ForgetUnavailable { .. } => {}
+            Self::TargetState { target, .. } => {
+                if *target == [0; 32] {
+                    return Err(WireError::Value);
+                }
+            }
             Self::Reserved { binding }
             | Self::Absent { binding }
             | Self::Cancelled { binding }
@@ -877,6 +905,80 @@ mod wire_tests {
             recipe: RECIPE_VERSION,
             target: Target::New { display_name },
         }
+    }
+
+    #[test]
+    fn exact_target_inspection_is_a_separate_read_from_reservation_query() {
+        let frame = serde_json::json!({"required_face_v1": {
+            "operation": "inspect_target",
+            "query": binding().attempt.boot,
+            "target": binding().target,
+        }});
+        assert!(decode_request(&serde_json::to_vec(&frame).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn target_inspection_frames_are_strict_and_zero_revision_is_valid() {
+        let b = binding();
+        let request = Request::InspectTarget {
+            query: b.attempt.boot,
+            target: b.target,
+        };
+        let request_bytes = encode_request(&request).unwrap();
+        assert_eq!(decode_request(&request_bytes).unwrap(), request);
+        assert_eq!(
+            encode_request(&Request::InspectTarget {
+                query: b.attempt.boot,
+                target: [0; 32]
+            }),
+            Err(WireError::Value)
+        );
+        for present in [true, false] {
+            let reply = Reply::TargetState {
+                query: b.attempt.boot,
+                target: b.target,
+                authority: b.authority,
+                revision: 0,
+                present,
+            };
+            let bytes = encode_reply(&reply).unwrap();
+            assert_eq!(decode_reply(&bytes).unwrap(), reply);
+            let mut value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            value["required_face_v1"]["name"] = "Generated Person".into();
+            assert_eq!(
+                decode_reply(&serde_json::to_vec(&value).unwrap()),
+                Err(WireError::Encoding)
+            );
+            assert!(decode_reply(&bytes[..bytes.len() - 1]).is_err());
+        }
+        assert_eq!(
+            encode_reply(&Reply::TargetState {
+                query: b.attempt.boot,
+                target: [0; 32],
+                authority: b.authority,
+                revision: 1,
+                present: false
+            }),
+            Err(WireError::Value)
+        );
+        let unavailable = Reply::TargetUnavailable {
+            query: b.attempt.boot,
+            reason: Unavailable::Storage,
+        };
+        assert_eq!(
+            decode_reply(&encode_reply(&unavailable).unwrap()).unwrap(),
+            unavailable
+        );
+        let mut value: serde_json::Value = serde_json::from_slice(&request_bytes).unwrap();
+        value["required_face_v1"]["present"] = false.into();
+        assert_eq!(
+            decode_request(&serde_json::to_vec(&value).unwrap()),
+            Err(WireError::Encoding)
+        );
+        assert_eq!(
+            decode_reply(&vec![b' '; MAX_REPLY_BYTES + 1]),
+            Err(WireError::Size)
+        );
     }
 
     #[test]

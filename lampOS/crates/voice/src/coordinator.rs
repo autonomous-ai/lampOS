@@ -2399,6 +2399,7 @@ fn muted_wait_pulsing<
         // a refused renewal says (#4332): on lamp-06c1's cold boot they
         // took past its 250 ms lease in all and the voice ended.
         &mut |keep| {
+            service::maintain_face_idle(&mut trace.borrow_mut());
             let mut calls = calls.borrow_mut();
             #[cfg(test)]
             test_wait_check()?;
@@ -8760,6 +8761,9 @@ fn conversation_with_gate_inner(
             }
         }
         service::poll_storage(trace);
+        if onboarding.is_none() {
+            service::maintain_face_idle(trace);
+        }
         let onboarding_location = trace
             .onboarding_storage
             .as_ref()

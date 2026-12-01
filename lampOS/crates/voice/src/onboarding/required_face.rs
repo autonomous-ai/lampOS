@@ -235,6 +235,15 @@ impl Checkpoint {
         self.receipt.as_ref().map(|receipt| receipt.receipt_id)
     }
 
+    pub(crate) fn inventory_version(&self) -> (Authority, u64) {
+        (
+            self.binding.authority,
+            self.receipt
+                .as_ref()
+                .map_or(self.binding.gallery_revision, |r| r.committed_revision),
+        )
+    }
+
     pub fn redo_pending(&self) -> bool {
         self.redo
     }
@@ -597,6 +606,19 @@ impl Controller {
             fault_token: None,
             cue_pending: None,
         }
+    }
+
+    /// Only the driver's existing explicit-start admission may open an erased
+    /// marker. The next checkpoint write still CAS-binds that exact marker.
+    pub(crate) fn after_erasure(
+        config: Config,
+        boot: BootId,
+        authority: Authority,
+        expected: store::Digest,
+    ) -> Self {
+        let mut this = Self::new(config, boot, authority);
+        this.disk = Disk::Known(store::Expected::Digest(expected));
+        this
     }
 
     /// Restoration is deliberately held. The caller must first establish current
