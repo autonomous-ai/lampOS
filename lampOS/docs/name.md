@@ -646,8 +646,8 @@ With it the lamp's health has six parts reporting.
 
 `LAMP_NAME_LINEAR_PLAYBACK=on` opts both lamp-voice and lamp-name into
 the heylamp-7 experiment. Both product units leave it unset. The listener
-checks the SHA-256 of the name head bytes it actually loads
-(`d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35`).
+checks the name head bytes it actually loads against the heylamp-7 digest
+in the [product model manifest](../deploy/product/models.json).
 It requires awake mic2 with the 0.90 bar, continuous inference and no rescue
 model. An incompatible setup logs that ordinary listening is active.
 

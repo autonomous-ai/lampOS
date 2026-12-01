@@ -23,10 +23,10 @@ lamp-msgs = { path = "../msgs" }
 tract-onnx = { version = "=0.23.8", default-features = false }
 # The stop model's pinned SHA-256, checked as it loads (`hear::STOP_SHA256`).
 sha2.workspace = true
+# Read the shipped head pin only for the optional playback listener.
+serde_json.workspace = true
 
 [dev-dependencies]
-# `stop_words_replay` reads a replay's `operations.jsonl`.
-serde_json.workspace = true
 # `moving::AT_REST` is checked against the body's own shifts at rest.
 lamp-body = { path = "../body" }
 

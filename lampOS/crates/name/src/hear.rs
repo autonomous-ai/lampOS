@@ -79,6 +79,30 @@ pub fn has_sha256(bytes: &[u8], expected: &str, whose: &str) -> Result<(), Strin
     }
 }
 
+/// The product manifest owns the digest. A different model release at the
+/// same installation path needs a fresh overlap evaluation.
+fn is_playback_head(manifest: &str, bytes: &[u8]) -> bool {
+    const SEVEN_RELEASE: &str =
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/name.onnx";
+    let Ok(manifest) = serde_json::from_str::<serde_json::Value>(manifest) else {
+        return false;
+    };
+    let Some(models) = manifest["models"].as_array() else {
+        return false;
+    };
+    let mut heads = models
+        .iter()
+        .filter(|m| m["path"] == "/opt/lampOS/name/models/name.onnx");
+    let Some(head) = heads.next() else {
+        return false;
+    };
+    heads.next().is_none()
+        && head["url"] == SEVEN_RELEASE
+        && head["sha256"]
+            .as_str()
+            .is_some_and(|pin| has_sha256(bytes, pin, "the product's heylamp-7").is_ok())
+}
+
 /// One step's scores: the name's, and the stop and rescue models' when
 /// they are loaded.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -761,11 +785,11 @@ impl Hearer {
         directory: &Path,
         requested: bool,
     ) -> Result<(Self, Option<Self>), String> {
-        const SEVEN: &str = "d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35";
         let [mel, embedding, name] = FILES;
         let path = directory.join(name);
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let seven = requested && has_sha256(&bytes, SEVEN, "heylamp-7").is_ok();
+        let seven = requested
+            && is_playback_head(include_str!("../../../deploy/product/models.json"), &bytes);
         let models = Models {
             mel: load(&directory.join(mel), &[1, CHUNK])?,
             embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
@@ -1071,6 +1095,32 @@ mod tests {
     /// later grid's for the step before; the first step after a start has
     /// the first grid's alone, and a later grid's score given late goes
     /// into the next step.
+    #[test]
+    fn playback_head_needs_one_matching_product_pin_from_the_qualified_release() {
+        let head = serde_json::json!({
+            "path": "/opt/lampOS/name/models/name.onnx",
+            "url": "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/name.onnx",
+            "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        });
+        let manifest =
+            |heads: Vec<serde_json::Value>| serde_json::json!({"models": heads}).to_string();
+        assert!(super::is_playback_head(
+            &manifest(vec![head.clone()]),
+            b"abc"
+        ));
+        assert!(!super::is_playback_head(
+            &manifest(vec![head.clone()]),
+            b"different"
+        ));
+        assert!(!super::is_playback_head(
+            &manifest(vec![head.clone(), head.clone()]),
+            b"abc"
+        ));
+        let mut newer = head;
+        newer["url"] = "https://example.org/models-newer/name.onnx".into();
+        assert!(!super::is_playback_head(&manifest(vec![newer]), b"abc"));
+    }
+
     #[test]
     fn a_step_takes_the_highest_of_its_grids() {
         let mut grids = Grids::new(2);
