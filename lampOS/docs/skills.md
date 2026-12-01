@@ -7843,6 +7843,22 @@ the same code for both writers.
   internet, `NO_NET_SAID` is said at most once per skill in any 24 hours
   for a run nobody asked by voice (`task::refusal_said_today`, kept in
   `task-refusals-said.json`); a run asked by voice now is always answered.
+  **Both lists stay readable (Reviewer-four's P3 on #8706):**
+  `task-watch-told.json` and `task-refusals-said.json` are the two lists
+  `task::ledger_change` keeps, read up to 64 KiB
+  (`task::MOST_LEDGER_BYTES`). Each keeps its newest 256 records
+  (`task::MOST_LEDGER_RECORDS`), the oldest dropped first: 256 marks of the
+  longest name a skill may have (64 bytes, `MOST_NAME_BYTES`, the loader's
+  `plain_name`) with a sha256 are 34,817 bytes, and as many refusals 23,041
+  (`a_ledger_at_its_bound_is_always_read_whole`). Before, a mark was kept
+  for every skill ever marked: 800 marks of ten-character names were
+  65,601 bytes, past the read, so every holding run was told. A list that
+  can't be parsed, or a file past 64 KiB (an older build's), starts again
+  empty and is written back (journal `lamp-skills: <file>: … : started
+  again empty`): a watch already told is told once more at its next
+  holding run, then marked again, and a no-net refusal may be said once
+  more that day (`the_told_ledger_stays_readable_past_the_reviewers_size`,
+  `a_ledger_past_its_read_heals`).
   With `LAMP_MADE_SKILL_LOOSE` on, as the product runs, no `most_a_day` or
   `[budget]` caps it, and its 90-minute floor keeps it within
   `task::PER_SKILL` all day (lamp-skills'

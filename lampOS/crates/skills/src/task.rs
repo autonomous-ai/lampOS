@@ -1506,10 +1506,27 @@ pub fn watch_told(state: &Path, skill: &str, sha256: &str) {
     }
 }
 
+/// The most bytes of a list `ledger_change` reads ([`WATCH_TOLD_FILE`],
+/// [`REFUSALS_SAID_FILE`]).
+pub const MOST_LEDGER_BYTES: u64 = 64 * 1024;
+
+/// The most records `ledger_change` keeps in a list, its newest: past
+/// them, the oldest go first. So many, each of the longest name a skill
+/// may have ([`crate::MOST_NAME_BYTES`]) with a sha256's 64 hex digits (a
+/// told mark) or the largest time (a refusal said), are written in at
+/// most [`MOST_LEDGER_BYTES`], so the list is always read whole
+/// (`a_ledger_at_its_bound_is_always_read_whole`; Reviewer-four's P3 on
+/// #8706: with one told mark kept for every skill ever marked, 800 marks
+/// of ten-character names were 65,601 bytes, and every read after failed).
+pub const MOST_LEDGER_RECORDS: usize = 256;
+
 /// A small list in `state`'s `file`, read, changed by `change` and written
 /// back whole when it changed, under one lock so no other change is lost
-/// between the read and the write; `change`'s answer back. A list that
-/// can't be parsed starts again empty, so it heals.
+/// between the read and the write; `change`'s answer back. It keeps its
+/// newest [`MOST_LEDGER_RECORDS`] alone, so written it is always read
+/// whole. A list that can't be parsed, or a file past
+/// [`MOST_LEDGER_BYTES`] (an older build's), starts again empty and is
+/// written back, so it heals.
 fn ledger_change<T, R>(
     state: &Path,
     file: &str,
@@ -1521,16 +1538,29 @@ where
     static LEDGERS: Mutex<()> = Mutex::new(());
     let _held = LEDGERS.lock().unwrap_or_else(|poison| poison.into_inner());
     let path = state.join(file);
-    let (mut kept, unparsed): (Vec<T>, bool) = match read_small(&path, 64 * 1024) {
-        Ok(Some(bytes)) => {
-            serde_json::from_slice(&bytes).map_or_else(|_| (Vec::new(), true), |kept| (kept, false))
-        }
-        Ok(None) => (Vec::new(), false),
+    let past_its_read = || {
+        fs::symlink_metadata(&path)
+            .is_ok_and(|meta| meta.is_file() && meta.len() > MOST_LEDGER_BYTES)
+    };
+    let (mut kept, healed): (Vec<T>, Option<String>) = match read_small(&path, MOST_LEDGER_BYTES) {
+        Ok(Some(bytes)) => serde_json::from_slice(&bytes).map_or_else(
+            |_| (Vec::new(), Some("it can't be parsed".to_owned())),
+            |kept| (kept, None),
+        ),
+        Ok(None) => (Vec::new(), None),
+        Err(_) if past_its_read() => (
+            Vec::new(),
+            Some(format!("it is more than {MOST_LEDGER_BYTES} bytes")),
+        ),
         Err(_) => return Err(format!("{file} can't be read")),
     };
+    if let Some(why) = &healed {
+        eprintln!("lamp-skills: {file}: {why}: started again empty");
+    }
     let before = kept.clone();
     let answer = change(&mut kept);
-    if kept != before || unparsed {
+    kept.drain(..kept.len().saturating_sub(MOST_LEDGER_RECORDS));
+    if kept != before || healed.is_some() {
         let json = serde_json::to_vec(&kept).map_err(|error| error.to_string())?;
         lamp_update::records::write_whole(&path, &json, 0o644)
             .map_err(|error| format!("{file}: {error}"))?;
@@ -2518,6 +2548,49 @@ mod tests {
         let said = |at: u64| refusal_said_today(Some(state), "bitcoin-watch", &no_net, false, at);
         assert_eq!(said(2_000), Some(NO_NET_SAID));
         assert_eq!(said(3_000), None, "healed: said once a day again");
+    }
+
+    /// The bound on what [`ledger_change`] keeps (Reviewer-four's P3 on
+    /// #8706): written, a list is always read whole. [`MOST_LEDGER_RECORDS`]
+    /// told marks, each of the longest name a skill may have
+    /// ([`crate::MOST_NAME_BYTES`], the loader's) with a sha256's 64 hex
+    /// digits, are 34,817 bytes; as many refusals said, each with the
+    /// largest time, 23,041; both within [`MOST_LEDGER_BYTES`]. Kept through
+    /// [`ledger_change`], one more drops the oldest, and what is written is
+    /// read whole.
+    #[test]
+    fn a_ledger_at_its_bound_is_always_read_whole() {
+        let longest = |at: usize| format!("{at:0>width$}", width = crate::MOST_NAME_BYTES);
+        assert_eq!(longest(7).len(), crate::MOST_NAME_BYTES);
+        let marks: Vec<(String, String)> = (0..=MOST_LEDGER_RECORDS)
+            .map(|at| (longest(at), "f".repeat(64)))
+            .collect();
+        let bytes = serde_json::to_vec(&marks[..MOST_LEDGER_RECORDS])
+            .unwrap()
+            .len();
+        assert_eq!(bytes, 34_817);
+        assert!(bytes as u64 <= MOST_LEDGER_BYTES);
+        let said: Vec<(String, u64)> = (0..MOST_LEDGER_RECORDS)
+            .map(|at| (longest(at), u64::MAX))
+            .collect();
+        let bytes = serde_json::to_vec(&said).unwrap().len();
+        assert_eq!(bytes, 23_041);
+        assert!(bytes as u64 <= MOST_LEDGER_BYTES);
+        let dir = tempfile::tempdir().unwrap();
+        for mark in &marks {
+            ledger_change(
+                dir.path(),
+                WATCH_TOLD_FILE,
+                |told: &mut Vec<(String, String)>| {
+                    told.push(mark.clone());
+                },
+            )
+            .unwrap();
+        }
+        let written = fs::read(dir.path().join(WATCH_TOLD_FILE)).unwrap();
+        assert!(written.len() as u64 <= MOST_LEDGER_BYTES);
+        let kept: Vec<(String, String)> = serde_json::from_slice(&written).unwrap();
+        assert_eq!(kept, marks[1..], "the oldest dropped first");
     }
 
     /// A told answer still waiting when lamp-skills stops is found once at

@@ -4110,7 +4110,24 @@ cả hai người viết.
   đèn mà agent không tới được internet, `NO_NET_SAID` được nói nhiều nhất
   một lần cho mỗi skill trong 24 giờ với lần chạy không ai hỏi bằng giọng
   nói (`task::refusal_said_today`, giữ trong `task-refusals-said.json`);
-  lần chạy vừa được hỏi bằng giọng nói luôn được trả lời. Khi
+  lần chạy vừa được hỏi bằng giọng nói luôn được trả lời. **Cả hai danh
+  sách luôn đọc được (P3 của Reviewer-four trên #8706):**
+  `task-watch-told.json` và `task-refusals-said.json` là hai danh sách
+  `task::ledger_change` giữ, đọc tối đa 64 KiB
+  (`task::MOST_LEDGER_BYTES`). Mỗi danh sách giữ 256 mục mới nhất
+  (`task::MOST_LEDGER_RECORDS`), mục cũ nhất bị bỏ trước: 256 dấu với tên
+  dài nhất một skill được có (64 byte, `MOST_NAME_BYTES`, `plain_name`
+  của bộ tải) cùng một sha256 là 34.817 byte, và từng ấy lời từ chối là
+  23.041 byte (`a_ledger_at_its_bound_is_always_read_whole`). Trước đây,
+  mỗi skill từng được đánh dấu đều giữ dấu của nó: 800 dấu với tên mười
+  ký tự là 65.601 byte, quá mức đọc, nên mọi lần chạy điều kiện đúng đều
+  được nói. Danh sách không phân tích được, hoặc tệp quá 64 KiB (của một
+  bản dựng cũ hơn), bắt đầu lại rỗng và được ghi lại (nhật ký
+  `lamp-skills: <file>: … : started again empty`): việc theo dõi đã nói
+  được nói thêm một lần ở lần chạy điều kiện đúng tiếp theo, rồi được
+  đánh dấu lại, và lời từ chối không có mạng có thể được nói thêm một lần
+  trong ngày đó (`the_told_ledger_stays_readable_past_the_reviewers_size`,
+  `a_ledger_past_its_read_heals`). Khi
   `LAMP_MADE_SKILL_LOOSE` bật, như sản phẩm chạy, không `most_a_day` hay
   `[budget]` nào giới hạn nó, và mức sàn 90 phút giữ nó trong
   `task::PER_SKILL` cả ngày (test `a_made_watch_fits_the_task_runs_a_day`
