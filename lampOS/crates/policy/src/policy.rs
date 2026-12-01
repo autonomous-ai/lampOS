@@ -148,6 +148,8 @@ pub enum Note {
         hold: &'static str,
         by_rule: bool,
         shadow: bool,
+        /// Decisions alike folded since the last line ([`MomentLines`]).
+        alike: u64,
     },
     /// Numeric answers from the opt-in judges; never speech or a key.
     Judge(judges::Notice),
@@ -420,11 +422,18 @@ impl fmt::Display for Note {
                 hold,
                 by_rule,
                 shadow,
-            } => write!(
-                f,
-                "moment decision ask={ask} about={about} act={act} choice={choice} hold={hold} by={} shadow={shadow}",
-                if by_rule { "rule" } else { "model" }
-            ),
+                alike,
+            } => {
+                write!(
+                    f,
+                    "moment decision ask={ask} about={about} act={act} choice={choice} hold={hold} by={} shadow={shadow}",
+                    if by_rule { "rule" } else { "model" }
+                )?;
+                if alike > 0 {
+                    write!(f, " after {alike} alike")?;
+                }
+                Ok(())
+            }
             Self::Unreadable { topic } => write!(
                 f,
                 "a message on {topic} is not of its type: such messages are passed over"
@@ -874,9 +883,47 @@ fn unix_ms() -> u64 {
 }
 
 /// Everything the loop holds between two turns.
+/// How long alike moment decisions in a row are folded into one journal
+/// line: at least one line this often while they go on.
+const MOMENT_LINE_EVERY: Duration = Duration::from_secs(30);
+
+/// The moment decisions said in the journal: each that differs from the last
+/// in what it is about, its act, its choice or its hold is said, and alike
+/// ones in a row are folded, one line at least every [`MOMENT_LINE_EVERY`].
+#[derive(Default)]
+struct MomentLines {
+    last: Option<(&'static str, &'static str, &'static str, &'static str)>,
+    said_at: Option<Instant>,
+    folded: u64,
+}
+
+impl MomentLines {
+    /// A decision of `kind` at `now`: how many alike were folded since the
+    /// last line, if this one is said, or none if it is folded.
+    fn line(
+        &mut self,
+        kind: (&'static str, &'static str, &'static str, &'static str),
+        now: Instant,
+    ) -> Option<u64> {
+        let alike = self.last == Some(kind)
+            && self
+                .said_at
+                .is_some_and(|at| now.saturating_duration_since(at) < MOMENT_LINE_EVERY);
+        if alike {
+            self.folded += 1;
+            return None;
+        }
+        self.last = Some(kind);
+        self.said_at = Some(now);
+        Some(std::mem::take(&mut self.folded))
+    }
+}
+
 struct Policy<'a> {
     bus: &'a Bus,
     say: &'a mut dyn FnMut(Note),
+    /// The moment decisions said in the journal, alike ones folded.
+    moment_lines: MomentLines,
     started: Instant,
     /// What the judge that is asked is called.
     judge_name: String,
@@ -1377,22 +1424,33 @@ impl Policy<'_> {
         // Published first: the skill is waiting for it.
         self.publish(&decided.decision);
         let line = &decided.line;
-        // One journal line for each, with its act and its hold, so a run can
-        // see what the gate decided (the first builder, 1 Dec 2026).
-        (self.say)(Note::MomentDecided {
-            ask: line.context.ask,
-            about: line.about,
-            act: match line.context.act.as_str() {
-                "news" => "news",
-                "reminder" => "reminder",
-                "unprompted" => "unprompted",
-                _ => "other",
-            },
-            choice: line.judgement.choice.as_str(),
-            hold: line.guard.map_or("none", crate::hello::Hold::as_str),
-            by_rule: line.judgement.from_rule,
-            shadow: line.shadow,
-        });
+        // A journal line with its act and its hold, so a run can see what
+        // the gate decided (the first builder, 1 Dec 2026); alike ones in a
+        // row are folded, as a reminder asked again every 2 s while held
+        // would fill it (Seventh's P3 on #9186).
+        let act = match line.context.act.as_str() {
+            "news" => "news",
+            "reminder" => "reminder",
+            "unprompted" => "unprompted",
+            _ => "other",
+        };
+        let choice = line.judgement.choice.as_str();
+        let hold = line.guard.map_or("none", crate::hello::Hold::as_str);
+        if let Some(alike) = self
+            .moment_lines
+            .line((line.about, act, choice, hold), Instant::now())
+        {
+            (self.say)(Note::MomentDecided {
+                ask: line.context.ask,
+                about: line.about,
+                act,
+                choice,
+                hold,
+                by_rule: line.judgement.from_rule,
+                shadow: line.shadow,
+                alike,
+            });
+        }
         match self.record.write(line.at_unix_ms, line) {
             Ok(()) => {
                 if let Some(missing) = self.log.right() {
@@ -1963,6 +2021,7 @@ fn run_inner<D: Decider + Send + 'static>(
     let mut policy = Policy {
         bus,
         say,
+        moment_lines: MomentLines::default(),
         started: Instant::now(),
         judge_name,
         asker: Asker::start(decider, options.deadline)?,
@@ -2370,6 +2429,7 @@ mod moment_journal_tests {
             hold: "talking",
             by_rule: true,
             shadow: false,
+            alike: 0,
         };
         assert_eq!(
             held.to_string(),
@@ -2383,10 +2443,35 @@ mod moment_journal_tests {
             hold: "none",
             by_rule: false,
             shadow: true,
+            alike: 29,
         };
         assert_eq!(
             said.to_string(),
-            "moment decision ask=43 about=addon act=unprompted choice=say_now hold=none by=model shadow=true"
+            "moment decision ask=43 about=addon act=unprompted choice=say_now hold=none by=model shadow=true after 29 alike"
         );
+    }
+
+    /// Seventh's P3 on #9186: a reminder asked again every 2 s while held is
+    /// one line, then folded; a change is said at once with how many were
+    /// folded, and alike ones still get a line every 30 s.
+    #[test]
+    fn alike_moment_decisions_in_a_row_are_folded() {
+        let mut lines = MomentLines::default();
+        let start = Instant::now();
+        let held = ("moment", "reminder", "wait", "talking");
+        let said = ("moment", "reminder", "say_now", "none");
+        let at = |s: u64| start + Duration::from_secs(s);
+        assert_eq!(lines.line(held, at(0)), Some(0));
+        for s in [2, 4, 6, 8] {
+            assert_eq!(lines.line(held, at(s)), None, "{s}");
+        }
+        assert_eq!(
+            lines.line(said, at(10)),
+            Some(4),
+            "a change, with the folded"
+        );
+        assert_eq!(lines.line(held, at(12)), Some(0));
+        assert_eq!(lines.line(held, at(14)), None);
+        assert_eq!(lines.line(held, at(42)), Some(1), "30 s on, a line again");
     }
 }
