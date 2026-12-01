@@ -3,6 +3,46 @@
 The vision builder's log ([role file](../builders/scholes.md)). Newest
 first. Times are GMT+7.
 
+## 2026-12-02, identity eval tools (scholes-P1, draft #9325)
+
+- Branch `scholes/identity-eval`, draft pull request #9325 (Part of #9113):
+  - `docs/vision-eval.md`: the identity rubric's exact definitions (the
+    scored face, per-second labels, the 5 s grace after a seat change,
+    each row), the tuning/test split, the 12-step session script, consent
+    and storage, and how to run a session on a lamp.
+  - `lamp-eyes --record on` (`crates/eyes/src/record.rs`): each look's
+    frame and one JSON line per look, under `/var/lib/lampos-eyes/record`
+    only, owner-only, a bounded writer that drops and counts, stopping at
+    90 min, 8 GB or a failed write. A test flag; a test fails if anything
+    under `deploy/` passes it.
+  - `crates/vision-eval`: `session` (the script, stamping
+    `timeline.jsonl`), `score` (the rubric) and `bands` (same-person and
+    impostor likeness, accepts at each bar).
+  - `tools/vision-session.sh`: start and stop a session on a lamp through a
+    drop-in on `lamp-eyes.service`; its test with stand-ins, 16 checks.
+- Gate, Mac: `lamp-eyes` library 579 passed, other targets 7, 1 and 1;
+  the binary's own 16 passed and 1 failed (below); `lamp-vision-eval` 15
+  passed; Clippy clean on macOS and Linux ARM64 (`cargo zigbuild`); fmt
+  clean; shellcheck clean. The eyes' loop hooks are Linux-only and have
+  not run.
+- Installed on lamp-6baf, not running: `/opt/lampOS/eyes/1acefb80…/` and
+  `/opt/lampOS/vision-eval/b46959af…/` (with `vision-session.sh`). The
+  test build is lamp-voice's head, newer than the lamp's own eyes
+  (`ba3d5516…`): the dry run also checks it works with the lamp's other
+  parts.
+- Next: the dry run with its person at the lamp; then the replay (the
+  identity decision made one function), then the recording days.
+
+### Found, not mine (or not this change's)
+
+- `tests::app_forget_trial_socket_regression` (`crates/eyes`, binary
+  tests) fails on a Mac before and after this change: it binds a Unix
+  socket under macOS's long temporary folder, over the 104-byte limit.
+  Linux is unaffected.
+- `required_face::runtime::tests::app_forget_socket_first_repeated_and_delayed_storage`
+  failed once in a full run on a loaded Mac and passed 5 of 5 alone: its
+  p95 under 1 ms is a timing bound.
+
 ## 2026-12-02, first session
 
 - Started as `scholes` by [joining.md](joining.md), "Starting a session".
