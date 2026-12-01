@@ -39,6 +39,13 @@ export function grantsFor(flags, tryApp) {
   return [TRY_GRANTS, ...(camera ? ['camera'] : []), ...(flags.includes('--microphone') ? ['microphone'] : [])].join(',');
 }
 
+/** What `lamp-sim` is started with: the lamp's folder, where its parts are, its door, the MuJoCo world's socket when the body is MuJoCo's (`--mujoco SOCK`: the world, tools/mujoco, is started first), and the flags that are the lamp's. */
+export function runArguments(options, dir, port) {
+  const binDir = options['bin-dir'] ? ['--bin-dir', options['bin-dir']] : [];
+  const world = options.mujoco ? ['--mujoco', options.mujoco] : [];
+  return ['run', dir, ...binDir, '--listen', `127.0.0.1:${port}`, ...world, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try')];
+}
+
 export function parseArguments(args) {
   const out = { flags: [] };
   for (let i = 0; i < args.length; i++) {
@@ -143,7 +150,7 @@ export async function start(options, log = console.log) {
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
   try {
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `127.0.0.1:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try')], { stdio: ['ignore', 'inherit', 'inherit'] });
+    const lamp = spawn(lampSim, runArguments(options, dir, port), { stdio: ['ignore', 'inherit', 'inherit'] });
     children.push(lamp);
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});

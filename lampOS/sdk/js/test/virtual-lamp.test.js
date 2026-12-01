@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { appCommands, parseArguments, pairingFrom, portFree, riggedCad, start } from '../examples/twin/virtual-lamp.js';
+import { appCommands, parseArguments, runArguments, pairingFrom, portFree, riggedCad, start } from '../examples/twin/virtual-lamp.js';
 import { freePort, onFreePort } from './free-port.js';
 
 const testing = new URL('../src/testing.js', import.meta.url).href;
@@ -44,6 +44,11 @@ test('the launcher reads its arguments and the pairing code it is given', () => 
   // The real voice and its controls go to lamp-sim run as flags, in the order given; any other --real-voice= value is not one.
   assert.deepEqual(parseArguments(['--page-audio', '--controls', '--real-voice=second']).flags, ['--page-audio', '--controls', '--real-voice=second']);
   assert.throws(() => parseArguments(['--real-voice=first']), /unknown argument/);
+  // The MuJoCo body: its world's socket goes to lamp-sim run as `--mujoco SOCK`, after the door, and only when given.
+  const mujoco = parseArguments(['--mujoco', '/w/world.sock', '--bin-dir', '/b', '--page-audio', '--no-open']);
+  assert.equal(mujoco.mujoco, '/w/world.sock');
+  assert.deepEqual(runArguments(mujoco, '/d', 7731), ['run', '/d', '--bin-dir', '/b', '--listen', '127.0.0.1:7731', '--mujoco', '/w/world.sock', '--page-audio']);
+  assert.deepEqual(runArguments(parseArguments([]), '/d', 7731), ['run', '/d', '--listen', '127.0.0.1:7731']);
   assert.throws(() => parseArguments(['--wat']), /unknown argument/);
   assert.deepEqual(pairingFrom('words\n{"code":"12345678","pin":"ab"}\n'), { code: '12345678', pin: 'ab' });
   assert.throws(() => pairingFrom('{"nope":1}'), /no pairing code/);
