@@ -496,6 +496,34 @@ lamp-52e6 on 29 Oct (8474) two people talking with office noise 7 dB under
 the asker cut a long answer within about 40 s (`duplex_commit` 343 ms
 after its yield, `hearing_margin_db` 3.9).
 
+**With `LAMP_CUT_IN_ADDRESSED=on` (#9247, off unless set), only talk
+spoken to the lamp ends its answer.** Once a yield has silenced the lamp,
+its talk in the clear commits a cut-in only when one of these says it is
+for the lamp:
+
+- the lamp's name heard over the answer (`name/heard` or `name/rising`,
+  needs `LAMP_SECOND_LOOK` or the call wait), in the yield or just before
+  it: before any yield it begins one at the next block, as a stop word
+  does (`PlaybackMask::heard_addressed`), and the journal says
+  `its name heard over the answer` or `its name rising over the answer`;
+- the talk near the asker's level, as with `LAMP_CUT_IN_NEAR_ASKER` (no
+  more than 6 dB under, from the sixth block in the clear);
+- a stop word heard by the words' listener (`LAMP_STOP_WORDS`, off in the
+  product), or a forced yield.
+
+Anything else is the room's: the yield resumes at stillness or its 1.1 s
+deadline as one that came to nothing, and `nobody cut in` is said. Unlike
+`LAMP_CUT_IN_NEAR_ASKER`, a reply with no asker's level known counts its
+talk as the room's, not as a cut-in. The name heard over one yield does not
+carry to the next. What it costs: a bare "Stop" or "Wait" from farther
+back than the asker, with no name, only pauses the answer; "Stop, Lamp",
+"Hey Lamp, wait", a head tap or the button still stop it. Why: on
+lamp-52e6 on 1 Dec, two voices from a speaker near the lamp, even about a
+quarter of the asker's level, cut 8 of 9 answers 2 to 4 s in, and the
+lamp then answered their line (#9247, #9154). The line's level after the
+capture's processing told them from the asker by only 1.3 dB, so the
+level is judged before cancellation, as above.
+
 **With `LAMP_CUT_IN_OVER_BED=on` (#4868, off unless set), over a room
 busy as the answer began, sound alone ends nothing.** A television or two
 people talking are speech-like all the time, so once the lamp has yielded
@@ -1524,6 +1552,8 @@ functions:
 | `with_keeps_listening_the_lamps_own_voice_is_never_a_cut_in` | With the switch: 3,000 blocks of the lamp's own voice, a 25-block word, and 1,000 blocks of voice unexplained before the lamp's sound is found again after a third aside, none a yield |
 | `with_keeps_listening_a_voice_that_is_never_a_line_pauses_the_story_twice_more` | With the switch: four tries that resume cost two more yields, then none |
 | `talk_well_under_the_asker_is_the_rooms_and_resumes_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_NEAR_ASKER=on`: talk 8 dB under the asker resumes the answer, 2 dB under commits; no asker's level, or the switch off, commits |
+| `with_addressed_cut_ins_only_talk_to_the_lamp_stops_the_answer` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: talk with no asker's level, or 8 dB under it, resumes; 2 dB under, or the name heard in the yield or before it, commits; the switch off commits as before |
+| `an_addressed_yield_does_not_carry_its_name_to_the_next` (`turn_taking.rs`) | `LAMP_CUT_IN_ADDRESSED=on`: a yield committed on the name, then a second yield with no name resumes |
 | `over_a_room_busy_before_the_reply_a_bed_of_talk_commits_nothing` | `LAMP_CUT_IN_OVER_BED=on`, the room busy: a bed of talk after a yield resumes at the deadline, no commit |
 | `the_lamps_own_tail_under_a_fallen_render_resumes_the_yield` | #5032: a late seven-block yield, then 12 blocks of tail under a render fallen 7 dB, then stillness: resume, not commit |
 | `a_person_over_a_held_render_is_still_over_it_and_commits` | #5032's guard: the same blocks over a render that holds (1 dB) are `Over` and plain, and stillness after them commits |

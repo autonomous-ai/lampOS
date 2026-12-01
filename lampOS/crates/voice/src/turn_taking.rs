@@ -211,6 +211,18 @@ pub fn cut_in_stale_onset() -> bool {
         == Some("on")
 }
 
+/// The voice's environment switch, with `on`, for a yield to commit a
+/// cut-in only when it is spoken to the lamp: its name heard over the
+/// reply, a stop word, or talk near the level of the person being answered
+/// ([`PlaybackMask::cut_in_addressed`], #9247); off unless set.
+pub const CUT_IN_ADDRESSED_ENVIRONMENT: &str = "LAMP_CUT_IN_ADDRESSED";
+
+/// Whether the voice's environment says `on` for
+/// [`CUT_IN_ADDRESSED_ENVIRONMENT`].
+pub fn cut_in_addressed() -> bool {
+    std::env::var(CUT_IN_ADDRESSED_ENVIRONMENT).ok().as_deref() == Some("on")
+}
+
 /// What one yield's evidence window held, with `LAMP_CUT_IN_COUNTS_REAL=on`.
 /// The window is bounded: the consecutive `Over` blocks that made the yield
 /// (its onset run, 7 or 10 blocks) and every block heard while the yield is
@@ -382,6 +394,12 @@ struct Duplex {
     room_talk: bool,
     /// `LAMP_CUT_IN_NEAR_ASKER=on`: see [`NEAR_ASKER_DB`].
     near_asker: bool,
+    /// `LAMP_CUT_IN_ADDRESSED=on` (#9247): a yield commits only when
+    /// spoken to the lamp ([`PlaybackMask::cut_in_addressed`]).
+    addressed_only: bool,
+    /// The lamp's name was heard over the reply for the yield in force, or
+    /// for the forced one about to begin.
+    addressed: bool,
     /// The level of the person the reply answers, in dBFS before
     /// cancellation, when it is known ([`PlaybackMask::asker_level_db`]).
     asker_db: Option<f32>,
@@ -499,6 +517,8 @@ impl PlaybackMask {
                 keeps_listening: false,
                 room_talk: false,
                 near_asker: false,
+                addressed_only: false,
+                addressed: false,
                 asker_db: None,
                 yield_clear_db: Vec::new(),
                 under_asker_db: None,
@@ -604,6 +624,32 @@ impl PlaybackMask {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.near_asker = true;
         }
+    }
+    /// `LAMP_CUT_IN_ADDRESSED=on` (#9247): talk in the clear in a yield
+    /// commits a cut-in only when it is spoken to the lamp: its name heard
+    /// over the reply ([`Self::heard_addressed`]), or the talk near the
+    /// level of the person being answered ([`NEAR_ASKER_DB`]). Any other
+    /// talk is the room's, and the yield resumes on stillness or at its
+    /// deadline as one that came to nothing. A stop word heard by the
+    /// words' listener still commits. Only with ears.
+    pub fn cut_in_addressed(&mut self) {
+        if let Some(duplex) = self.duplex.as_mut() {
+            duplex.addressed_only = true;
+        }
+    }
+    /// The lamp's name heard while the reply sounds, with
+    /// [`Self::cut_in_addressed`]: the yield in force may commit; with none
+    /// in force, the next block begins one, as a stop word does
+    /// ([`Self::force_yield`]), which may commit. Whether it was taken.
+    pub fn heard_addressed(&mut self, sounding: bool) -> bool {
+        let Some(duplex) = self.duplex.as_mut().filter(|duplex| duplex.addressed_only) else {
+            return false;
+        };
+        let taken = duplex.interruption.yielded()
+            || duplex.interruption.force_pending()
+            || (sounding && duplex.interruption.force_yield());
+        duplex.addressed |= taken;
+        taken
     }
     /// `LAMP_CUT_IN_LATE_YIELD=on`: a yield made late in a person's speech
     /// over the lamp commits on stillness. See
@@ -876,17 +922,28 @@ impl PlaybackMask {
         // The talk in the clear in a yield against the asker (#3967).
         if !was_yielded {
             duplex.yield_clear_db.clear();
-        } else if duplex.near_asker && heard == Heard::Clear {
+        } else if (duplex.near_asker || duplex.addressed_only) && heard == Heard::Clear {
             duplex
                 .yield_clear_db
                 .push(f32::from(evidence.capture_level.tenths_of_db()) / 10.0);
         }
-        let under = duplex
+        let below = duplex
             .asker_db
-            .filter(|_| duplex.near_asker && duplex.yield_clear_db.len() >= NEAR_ASKER_BLOCKS)
-            .map(|asker| asker - middle_db(&duplex.yield_clear_db))
+            .filter(|_| duplex.yield_clear_db.len() >= NEAR_ASKER_BLOCKS)
+            .map(|asker| asker - middle_db(&duplex.yield_clear_db));
+        let under = below
+            .filter(|_| duplex.near_asker)
             .filter(|under| *under > NEAR_ASKER_DB);
-        duplex.interruption.quiet_talk(under.is_some());
+        // `LAMP_CUT_IN_ADDRESSED` (#9247): only talk spoken to the lamp
+        // commits; the rest is the room's, the answer resumes.
+        let room = if duplex.addressed_only {
+            !duplex.addressed
+                && !duplex.interruption.yield_was_forced()
+                && !below.is_some_and(|under| under <= NEAR_ASKER_DB)
+        } else {
+            under.is_some()
+        };
+        duplex.interruption.quiet_talk(room);
         if under.is_some() {
             duplex.under_asker_db = under;
         }
@@ -900,6 +957,9 @@ impl PlaybackMask {
         );
         if step == Step::Yield {
             duplex.under_asker_db = None;
+        }
+        if !duplex.interruption.yielded() && !duplex.interruption.force_pending() {
+            duplex.addressed = false;
         }
         // The yield's evidence window: its onset run, then every block
         // heard while it is in force, through the one that settles it.
@@ -2551,6 +2611,81 @@ mod tests {
         // No asker's level known, or the switch off: as before.
         assert_eq!(cut_in(true, None).0, [Step::Yield, Step::Commit]);
         assert_eq!(cut_in(false, Some(-12.0)).0, [Step::Yield, Step::Commit]);
+    }
+
+    /// #9247 (`LAMP_CUT_IN_ADDRESSED=on`): talk in the clear in a yield
+    /// commits only when spoken to the lamp. With no asker's level, or 8 dB
+    /// under it, it is the room's and the answer resumes; near the asker's
+    /// level, or with the lamp's name heard in the yield or just before it,
+    /// it commits; without the switch nothing changes.
+    #[test]
+    fn with_addressed_cut_ins_only_talk_to_the_lamp_stops_the_answer() {
+        // The talk at -20 dBFS (`evidence`'s level). `named` is when the
+        // lamp's name is heard: before the yield, in it, or never.
+        let cut_in = |switch: bool, asker: Option<f32>, named: Option<bool>| {
+            let mut mask = PlaybackMask::duplex();
+            if switch {
+                mask.cut_in_addressed();
+            }
+            mask.assume_matched();
+            mask.asker_level_db(asker);
+            let mut sequence = 1;
+            if named == Some(false) {
+                assert_eq!(mask.heard_addressed(true), switch);
+            }
+            let mut steps = hear(
+                &mut mask,
+                &mut sequence,
+                ONSET,
+                0.9,
+                &evidence(0, OVER),
+                true,
+            );
+            if named == Some(true) {
+                assert_eq!(mask.heard_addressed(true), switch);
+            }
+            hear(&mut mask, &mut sequence, 30, 0.1, &evidence(10, None), true);
+            steps.extend(hear(
+                &mut mask,
+                &mut sequence,
+                120,
+                0.9,
+                &evidence(40, None),
+                true,
+            ));
+            steps.into_iter().map(|(_, step)| step).collect::<Vec<_>>()
+        };
+        // Room talk: no asker's level known, or 8 dB under it.
+        assert_eq!(cut_in(true, None, None), [Step::Yield, Step::Resume]);
+        assert_eq!(cut_in(true, Some(-12.0), None), [Step::Yield, Step::Resume]);
+        // Near the asker's level, or the name heard: a cut-in.
+        assert_eq!(cut_in(true, Some(-18.0), None), [Step::Yield, Step::Commit]);
+        assert_eq!(cut_in(true, None, Some(true)), [Step::Yield, Step::Commit]);
+        assert_eq!(cut_in(true, Some(-12.0), Some(false)), [Step::Yield, Step::Commit]);
+        // Without the switch: as before, and the name changes nothing.
+        assert_eq!(cut_in(false, None, None), [Step::Yield, Step::Commit]);
+        assert_eq!(cut_in(false, Some(-12.0), Some(true)), [Step::Yield, Step::Commit]);
+    }
+
+    /// #9247: the name heard over one yield does not carry to the next.
+    #[test]
+    fn an_addressed_yield_does_not_carry_its_name_to_the_next() {
+        let mut mask = PlaybackMask::duplex();
+        mask.cut_in_addressed();
+        mask.assume_matched();
+        let mut sequence = 1;
+        let talk = |mask: &mut PlaybackMask, sequence: &mut u64, named: bool| {
+            let mut steps = hear(mask, sequence, ONSET, 0.9, &evidence(0, OVER), true);
+            if named {
+                assert!(mask.heard_addressed(true));
+            }
+            hear(mask, sequence, 30, 0.1, &evidence(10, None), true);
+            steps.extend(hear(mask, sequence, 120, 0.9, &evidence(40, None), true));
+            steps.into_iter().map(|(_, step)| step).collect::<Vec<_>>()
+        };
+        assert_eq!(talk(&mut mask, &mut sequence, true), [Step::Yield, Step::Commit]);
+        hear(&mut mask, &mut sequence, 60, 0.1, &evidence(0, None), true);
+        assert_eq!(talk(&mut mask, &mut sequence, false), [Step::Yield, Step::Resume]);
     }
 
     /// #4868 (`LAMP_CUT_IN_OVER_BED=on`): the mask hands the switch and the

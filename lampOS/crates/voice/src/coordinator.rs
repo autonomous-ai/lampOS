@@ -766,6 +766,28 @@ struct AnswerWait {
 /// block: reply audio waiting to be handed over, or the lamp's sound still
 /// accepted, queued or within its tail. While it has, the mask scores a
 /// person's speech 0.0 until it has matched the lamp's own sound.
+/// The lamp's name heard (`name/heard` or `name/rising`) while its reply
+/// sounds, with `LAMP_CUT_IN_ADDRESSED` (#9247): a yield over it may commit
+/// a cut-in. One journal line when it was taken.
+fn hear_addressed(
+    mask: &mut PlaybackMask,
+    reply: &Option<Reply>,
+    at_us: u64,
+    on: bool,
+    how: &str,
+) {
+    if !on {
+        return;
+    }
+    let sounding = reply_sounding(mask, reply, at_us);
+    if mask.heard_addressed(sounding) {
+        eprintln!(
+            "lamp-voice: request {}: its name {how} over the answer: a cut-in may stop it (LAMP_CUT_IN_ADDRESSED)",
+            reply.as_ref().map_or(0, |current| current.owner.turn())
+        );
+    }
+}
+
 fn reply_sounding(mask: &PlaybackMask, reply: &Option<Reply>, at_us: u64) -> bool {
     !mask.available(at_us)
         || reply.as_ref().is_some_and(|current| {
@@ -8238,6 +8260,28 @@ fn conversation_with_gate_inner(
     // stillness instead of resuming (`LAMP_CUT_IN_LATE_YIELD=on`): a
     // question mostly heard as under the lamp yields only as it ends
     // (lamp-c0a4, 31 Oct). Off unless set.
+    // A yield commits a cut-in only when spoken to the lamp
+    // (`LAMP_CUT_IN_ADDRESSED=on`, #9247): its name heard over the reply,
+    // a stop word, or talk near the asker's level. Room talk over a reply,
+    // even a quarter of the asker's level, cut 8 of 9 replies on lamp-52e6
+    // (1 Dec) and was then answered. Off unless set.
+    let addressed_cut_ins = duplex && crate::turn_taking::cut_in_addressed();
+    if addressed_cut_ins {
+        eprintln!(
+            "lamp-voice: addressed cut-ins: talk over an answer stops it only with the lamp's name, a stop word or near the asker's level ({:.0} dB){}{}",
+            crate::turn_taking::NEAR_ASKER_DB,
+            if rig.asker_first.applies() {
+                ""
+            } else {
+                "; LAMP_ASKER_FIRST is off, so no asker's level is known"
+            },
+            if name_in.is_some() || rising_in.is_some() {
+                ""
+            } else {
+                "; no name hearing (LAMP_SECOND_LOOK and the call wait are off), so only a stop word or the asker's level stops it"
+            }
+        );
+    }
     let late_yield = duplex && crate::turn_taking::cut_in_late_yield();
     if late_yield {
         eprintln!(
@@ -8504,6 +8548,9 @@ fn conversation_with_gate_inner(
         }
         if near_asker {
             mask.cut_in_near_asker();
+        }
+        if addressed_cut_ins {
+            mask.cut_in_addressed();
         }
         if late_yield {
             mask.cut_in_late_yield();
@@ -14190,6 +14237,7 @@ fn conversation_with_gate_inner(
             }
             second_look.name_heard(began, score);
             name_began_us = name_began_us.max(Some(began));
+            hear_addressed(&mut playback_mask, reply, clock, addressed_cut_ins, "heard");
         }
         if let (Some(rule), Some(names)) = (asker_first.as_mut(), asker_named.as_mut())
             && let Some((began, _)) = names.newest_scored(clock)
@@ -14206,6 +14254,7 @@ fn conversation_with_gate_inner(
             )?
         {
             name_began_us = name_began_us.max(Some(began));
+            hear_addressed(&mut playback_mask, reply, clock, addressed_cut_ins, "rising");
         }
         if fixture_due_us.is_some() {
             let at_rest = reply.is_none()
