@@ -74,9 +74,9 @@
     },
     {
       "path": "/opt/lampOS/name/models/name.onnx",
-      "url": "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/name.onnx",
-      "bytes": 609394,
-      "sha256": "1d238ca7c468bc3b22d6de94155abaec422f7433693e0696302f20157e9af50f"
+      "url": "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/name.onnx",
+      "bytes": 124135,
+      "sha256": "d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35"
     },
     {
       "path": "/opt/lampOS/voice/notices/manifest.json",
