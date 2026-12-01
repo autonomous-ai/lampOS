@@ -176,6 +176,7 @@ const PARTS: &[&str] = &[
     "lamp-update-back",
     "lamp-voice",
     "lamp-waking",
+    "lamp-world",
 ];
 
 /// How far a session's last event may be from its files' modification time
@@ -724,6 +725,7 @@ const BUS_TOPICS: &[&str] = &[
     "expression/state",
     "expression/unplug_state",
     "eyes/camera_closed",
+    "humans/attention",
     "humans/doing",
     "humans/doing_more",
     "humans/doing_seen",
@@ -804,6 +806,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/turn_record",
     "voice/turn_accounting",
     "voice/turn_time",
+    "world/state",
 ];
 
 /// Standard base64, as `lamp-bus record` writes payloads.
@@ -1539,6 +1542,7 @@ mod tests {
             line("output/caps", 3, json!({"source": "excluded_output_cap_payload", "light_channel_max": 17})),
             line("expression/rest_request", 3, json!({"skill": "excluded_rest_request_payload", "op": "rest"})),
             line("expression/rest_state", 3, json!({"skill": "excluded_rest_state_payload", "state": "resting"})),
+            line("humans/attention", 3, json!({"observed": true, "faces": [{"id": "excluded_attention_track", "facing_lamp": true, "mouth_moving": true, "known": true}]})),
         ];
         let path = dir.join("bus.jsonl");
         fs::write(&path, lines.join("\n") + "\n").unwrap();
@@ -2029,6 +2033,7 @@ mod tests {
             ("output/caps", "excluded_output_cap_payload"),
             ("expression/rest_request", "excluded_rest_request_payload"),
             ("expression/rest_state", "excluded_rest_state_payload"),
+            ("humans/attention", "excluded_attention_track"),
         ] {
             assert_eq!(left["bus_messages_by_topic"][topic], 1, "{left}");
             assert!(left["bus_fields_by_topic"].get(topic).is_none());
@@ -2046,6 +2051,7 @@ mod tests {
                 "output/caps",
                 "expression/rest_request",
                 "expression/rest_state",
+                "humans/attention",
             ] {
                 assert!(!kept.contains(topic), "{topic} exported in {name}");
             }

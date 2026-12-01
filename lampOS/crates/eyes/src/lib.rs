@@ -24,6 +24,7 @@
 //! answer begins, for the body to turn to while it lasts (#1810).
 pub mod activity;
 pub mod answered;
+pub mod attention;
 pub mod away;
 pub mod blendshapes;
 pub mod bus_out;

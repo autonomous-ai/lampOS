@@ -1,0 +1,145 @@
+{
+  "platform": "Darwin x86_64, Mac 2; host only",
+  "rustc": "1.96.0 (ac68faa20 2026-05-25)",
+  "reducer": {
+    "boundary": "validate envelope and payload, reduce 16 synthetic tracks, construct World snapshot; preparation and bus excluded",
+    "unit": "nanoseconds",
+    "samples": [
+      {
+        "attention": false,
+        "faces": 16,
+        "n": 10000,
+        "first_ns": 5040,
+        "median_ns": 48,
+        "p95_ns": 49,
+        "max_ns": 5040,
+        "accepted": 0
+      },
+      {
+        "attention": true,
+        "faces": 16,
+        "n": 10000,
+        "first_ns": 27821,
+        "median_ns": 4952,
+        "p95_ns": 5355,
+        "max_ns": 41033,
+        "accepted": 10000
+      }
+    ]
+  },
+  "bus": {
+    "boundary": "timestamp immediately before synthetic attention publication, through receipt of matching world/state, with synthetic voice/heard; first after startup then rapid repeated inputs",
+    "unit": "microseconds",
+    "first": 56094,
+    "repeated": [
+      676,
+      561,
+      526,
+      386,
+      346,
+      382,
+      50595,
+      670,
+      472,
+      377,
+      379
+    ],
+    "median_all": 499.0,
+    "p95_nearest_rank_all": 56094,
+    "max_all": 56094
+  },
+  "host_binaries": {
+    "attention_cost_sha256": "7c17cfa384f7534cde15956e53ef87cd95cfb8c7c9ac86c05964eb690a3795e0",
+    "lamp_world_sha256": "a0ead340c9dfec2c6d59a55bb820164bb99930b0ba8783e2c7069f794637edc4"
+  },
+  "not_measured": [
+    "physical classification",
+    "lamp CPU/NPU",
+    "camera or acoustic latency",
+    "sustained 2 Hz input cadence",
+    "hard scheduling bound"
+  ],
+  "renamed_probe": {
+    "name": "world_attention_cost",
+    "source_body_unchanged": true,
+    "samples": [
+      {
+        "attention": false,
+        "faces": 16,
+        "n": 10000,
+        "first_ns": 9047,
+        "median_ns": 54,
+        "p95_ns": 70,
+        "max_ns": 10512,
+        "accepted": 0
+      },
+      {
+        "attention": true,
+        "faces": 16,
+        "n": 10000,
+        "first_ns": 78090,
+        "median_ns": 5140,
+        "p95_ns": 9310,
+        "max_ns": 82085,
+        "accepted": 10000
+      }
+    ],
+    "sha256": "3cd169623a45273e2370196992339974018c8a081a653643968f0bc60b889ff0",
+    "lamp_world_sha256_unchanged": "a0ead340c9dfec2c6d59a55bb820164bb99930b0ba8783e2c7069f794637edc4"
+  },
+  "retirement_fix": {
+    "source_fingerprints": "source-sha256.json",
+    "reducer": {
+      "boundary": "validate envelope and payload, reduce 16 synthetic tracks, construct World snapshot; preparation and bus excluded",
+      "unit": "nanoseconds",
+      "samples": [
+        {
+          "attention": false,
+          "faces": 16,
+          "n": 10000,
+          "first_ns": 7341,
+          "median_ns": 48,
+          "p95_ns": 65,
+          "max_ns": 7341,
+          "accepted": 0
+        },
+        {
+          "attention": true,
+          "faces": 16,
+          "n": 10000,
+          "first_ns": 37974,
+          "median_ns": 4992,
+          "p95_ns": 5445,
+          "max_ns": 38863,
+          "accepted": 10000
+        }
+      ]
+    },
+    "bus": {
+      "boundary": "timestamp immediately before synthetic attention publication, through receipt of matching world/state, with synthetic voice/heard; first after startup then rapid repeated inputs",
+      "unit": "microseconds",
+      "first": 53772,
+      "repeated": [
+        544,
+        420,
+        385,
+        492,
+        56720,
+        485,
+        386,
+        384,
+        346,
+        355,
+        57548
+      ],
+      "median_all": 452.5,
+      "p95_nearest_rank_all": 57548,
+      "max_all": 57548
+    },
+    "host_binaries": {
+      "world_attention_cost_sha256": "8413cd9e678246ea0e918728bd4ff580a2a7d8ac30f62ecb42cc9911ec7adb6a",
+      "lamp_world_sha256": "634cca8b0d7676b24c08cc3df42c10e25930d96013c45dc3e37dea666fc6055d"
+    },
+    "prior_measurements": "The top-level reducer, bus, host_binaries and renamed_probe entries precede the retirement fixes and remain historical."
+  }
+}

@@ -17,6 +17,7 @@
 //! voice's lines on `voice/heard`, said once a second while the eyes look.
 use crate::{
     activity::{Judge, Look},
+    attention,
     away::{Away, Seen},
     faces, facing,
     sitting::{self, Keeper, Sitting},
@@ -24,8 +25,8 @@ use crate::{
 };
 use lamp_bus::{Bus, Publisher, Subscriber};
 use lamp_msgs::{
-    CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanFamiliar, HumanSeems, Level,
-    RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
+    CameraClosed, Diagnostic, Face, Faces, FamiliarLevel, HumanAttention, HumanFamiliar,
+    HumanSeems, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
 };
 use serde::Serialize;
 use std::{io, time::Duration};
@@ -445,6 +446,33 @@ pub struct BusOut {
     /// With `LAMP_ACTIVITY=on` or `place` (the product's): what the person
     /// at the desk is doing.
     activity: Option<ActivityOut>,
+    /// An optional projection for the shared world state; no additional
+    /// inference is enabled by it.
+    attention: Option<AttentionOut>,
+}
+
+struct AttentionOut {
+    out: Publisher,
+    judge: attention::Attention,
+    monotonic: bool,
+}
+
+impl AttentionOut {
+    fn publish(&mut self, next: Option<(u64, HumanAttention)>, now_us: u64) {
+        if let Some((at_us, value)) = next {
+            // Linux judges the capture's monotonic stamp. Hosts without a
+            // kernel boot id use the publication's wall clock, so subtract
+            // time already spent processing instead of renewing the look.
+            let remaining = if self.monotonic {
+                HumanAttention::LASTS
+            } else {
+                HumanAttention::LASTS
+                    .saturating_sub(Duration::from_micros(now_us.saturating_sub(at_us)))
+            };
+            self.out.expires_after(Some(remaining));
+            let _ = self.out.publish_json(at_us, &value);
+        }
+    }
 }
 
 /// `room/activity` and `room/stood_up`, and what they are judged from.
@@ -509,6 +537,11 @@ impl BusOut {
         if seems && let Err(error) = out.say_seems(&bus) {
             eprintln!("lamp-eyes: how the person at the lamp seems is not said: {error}");
         }
+        if attention::enabled(std::env::var(attention::ENVIRONMENT).ok().as_deref())
+            && let Err(error) = out.say_attention(&bus)
+        {
+            eprintln!("lamp-eyes: attention is not said: {error}");
+        }
         // What this process says, so a trial can tell a build or a switch
         // that didn't take from a behaviour that didn't come (#1722, 20 Oct
         // 01:11: a lamp-eyes without activity said nothing of it).
@@ -534,6 +567,9 @@ impl BusOut {
         }
         if self.seems.is_some() {
             topics.push(HumanSeems::TOPIC);
+        }
+        if self.attention.is_some() {
+            topics.push(HumanAttention::TOPIC);
         }
         let mut line = format!("said on the bus: {}", topics.join(", "));
         if !off.is_empty() {
@@ -566,7 +602,70 @@ impl BusOut {
             familiar: None,
             activity: None,
             seems: None,
+            attention: None,
         })
+    }
+
+    /// Enable only the new topic. Existing facing/mouth/recognition switches
+    /// retain their own meanings, including unknown when they are off.
+    pub fn say_attention(&mut self, bus: &Bus) -> io::Result<()> {
+        let mut out = bus.publisher_declared(
+            HumanAttention::TOPIC,
+            &HumanAttention::declaration(),
+            SOURCE,
+        )?;
+        out.expires_after(Some(HumanAttention::LASTS));
+        let monotonic = out.stamp_monotonic_clock();
+        self.attention = Some(AttentionOut {
+            out,
+            judge: attention::Attention::default(),
+            monotonic,
+        });
+        Ok(())
+    }
+
+    pub fn attention_enabled(&self) -> bool {
+        self.attention.is_some()
+    }
+
+    /// A full-bar result before identity holds/rematches; no name enters
+    /// the attention state. `index` belongs to this detector look only.
+    pub fn attention_matched(
+        &mut self,
+        index: usize,
+        matched: bool,
+        frame_us: u64,
+        captured: Option<u64>,
+    ) {
+        if let Some(attention) = self.attention.as_mut()
+            && let Some(id) = self.ids.last.get(index)
+        {
+            attention
+                .judge
+                .matched(&format!("f{id}"), matched, frame_us, captured);
+        }
+    }
+
+    /// Final capture-age and grant check after recognition and any other
+    /// slow work. A cancelled look cannot become fresh attention evidence.
+    pub fn attention_finish(
+        &mut self,
+        frame_us: u64,
+        now_us: u64,
+        captured: Option<u64>,
+        held: Option<u64>,
+    ) {
+        if let Some(attention) = self.attention.as_mut() {
+            let next = attention.judge.finish(frame_us, now_us, captured, held);
+            attention.publish(next, now_us);
+        }
+    }
+
+    pub fn attention_unavailable(&mut self, now_us: u64) {
+        if let Some(attention) = self.attention.as_mut() {
+            let next = attention.judge.unavailable(now_us);
+            attention.publish(next, now_us);
+        }
     }
 
     /// Also say what the person at the desk is doing, on `room/activity`,
@@ -761,6 +860,9 @@ impl BusOut {
         );
         self.alive_at_us = now_us;
         let _ = self.faces.publish_json(now_us, &seen);
+        if let Some(attention) = self.attention.as_mut() {
+            attention.judge.observe(&seen);
+        }
         if let Some(presence) = self.presence.as_mut() {
             // The faces as published, clamped to the picture, so the
             // journal's height matches `humans/faces/tracked`.
@@ -879,6 +981,9 @@ impl BusOut {
         // its entry outlived the lease and the voice saw no receipt-giving
         // eyes (lamp-52e6, 21 October). Costs nothing until it is due.
         let _ = self.closed.alive();
+        if let Some(attention) = self.attention.as_mut() {
+            let _ = attention.out.alive();
+        }
         if let Some(presence) = self.presence.as_mut() {
             // When the voice heard the words, by the host's monotonic clock,
             // never later than now: lines that waited are as old as they are.
@@ -946,6 +1051,9 @@ impl BusOut {
     /// the camera is doing: it is said a little more often than once a
     /// second, as the topic promises, and no more.
     pub fn report(&mut self, camera: Camera, set_aside: usize, resets: u32, now_us: u64) {
+        if camera != Camera::Open {
+            self.attention_unavailable(now_us);
+        }
         if self
             .reported_at_us
             .is_some_and(|at| now_us.saturating_sub(at) < 950_000)

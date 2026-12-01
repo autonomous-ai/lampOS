@@ -123,6 +123,8 @@ mod reports;
 pub use reports::*;
 mod familiar;
 pub use familiar::*;
+mod human_attention;
+pub use human_attention::*;
 mod seems;
 pub use seems::*;
 mod doing;
@@ -136,6 +138,8 @@ mod requested_audio;
 pub use requested_audio::*;
 mod speaker_state;
 pub use speaker_state::*;
+mod world;
+pub use world::*;
 
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
@@ -2856,12 +2860,14 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(account_topics())
         .chain(energy_topics())
         .chain(familiar_topics())
+        .chain(human_attention_topics())
         .chain(activity_topics())
         .chain(seems_topics())
         .chain(doing_topics())
         .chain(devices_topics())
         .chain(attachments_topics())
         .chain(speaker_state_topics())
+        .chain(world_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
 }
 

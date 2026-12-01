@@ -1,0 +1,49 @@
+{
+  "world_parent": "799deda6e2b2b4dc89041de6427c3dd21cb96ddd",
+  "attention_parent": "bf99ca7d929e7196aaf98eba65ee746e8ad03132",
+  "source_root": "lampOS",
+  "files": [
+    {
+      "path": "crates/msgs/src/world.rs",
+      "sha256": "5d14afc26f598bb2541774d9a77844e5cfef35796bae22cd90479a1f09b51890"
+    },
+    {
+      "path": "crates/msgs/src/human_attention.rs",
+      "sha256": "41994c16e1c2cc30c065cba961179402787e0d3d19aea10c2170dcb023b35477"
+    },
+    {
+      "path": "crates/world/Cargo.toml",
+      "sha256": "4ccd358703601b4d0df0fe7c30923094fffca746f3dc263bf5318ca7a374e9f1"
+    },
+    {
+      "path": "crates/world/src/attention.rs",
+      "sha256": "63c8a263113b739cf8047784ddc0504936f7041c08ce2a2be67cd07c3bc67605"
+    },
+    {
+      "path": "crates/world/src/attention/tests.rs",
+      "sha256": "6f0922b4a7895b39d535953f7b6e0737a43c4e3ac5fbdcd485a89568198b9a93"
+    },
+    {
+      "path": "crates/world/src/lib.rs",
+      "sha256": "45ab5d2693519a63b7737ac50cbd4392a17fdacdf4cdd71567216512900deed1"
+    },
+    {
+      "path": "crates/world/src/main.rs",
+      "sha256": "4f4bf12860ea31805bcaf60eb77e001a3d3cf76eb2f967bf0237bc4e578622a7"
+    },
+    {
+      "path": "crates/world/src/read.rs",
+      "sha256": "6b78be9c7e18d822a06cf005f5894d7f1bde58021c0aad0a35d1fe54bdb70617"
+    },
+    {
+      "path": "crates/world/tests/attention.rs",
+      "sha256": "99a86b41989bc530b323bc6d71aaccc96d86fef149453d569fa9b531cc9fbe14"
+    },
+    {
+      "path": "crates/world/examples/world_attention_cost.rs",
+      "sha256": "16fedef6e774a3064d53dd1891975b270c40b10ad812f564db74cdc5ef80abec"
+    }
+  ],
+  "attention_carry": "43f68accf27e1847bb3858076003792625b363ef",
+  "attention_patch_id": "389363afd9a7bf57bf5d135d0dc0c0ae0e9e9d00"
+}

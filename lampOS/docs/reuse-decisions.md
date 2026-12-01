@@ -1,5 +1,18 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## Project existing eyes judgments for the local world (#9157, 2026-11-30)
+
+Reuse the existing per-face facing and mouth judgments, passing IDs and
+full-bar recognition result before any held-name fallback. V1's
+`hal/drivers/tracking/gaze.py` uses the same yaw geometry with different
+gates; keep lampOS's present gates and optional gaze switch unchanged. Do
+not add another model or lower the mouth judge's sample cadence to make a
+2 Hz topic. Existing latest-value bus semantics supply sequence, source,
+boot and expiry, with capture age retained through slow work. Unknown and
+an observed empty room remain distinct. The saved lamp-52e6 numeric mouth
+trial verifies projection only; it lacks the labelled turned/two-person
+scenes needed for physical acceptance. See [attention](eyes-attention.md).
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before
@@ -2419,3 +2432,56 @@ Sterling and Toby.
 Measured on a Mac only (`docs/phonon.md`); the lamp's figures are still to
 come.
 
+
+
+## Use existing attention only for multi-person window replies (2026-12-01)
+
+Reuse the existing simple-call twenty-second window and #9172's bounded
+HumanAttention observations. V1's `voice_service.py` exposes its wake-word
+focus through `conversation_focus_active` and `grant_wakeword_focus`; those
+are interaction authorization, not audio-to-face association. Keep the
+current lampOS detector/tap/computer calls and stop/window behavior rather
+than restoring older facing or voice-print admission rules.
+
+Add one default-off visual overlap guard for two or more observed tracks:
+one explicitly away-facing moving mouth, all other mouths observed still.
+No audio identity is inferred. A lone person and unavailable or ambiguous
+attention retain today's window. Reuse bus envelope/clock/declaration
+semantics and the existing voice rule, with bounded reads and no model,
+thread or network dependency. The kept-line path must apply the same
+window hold. Host correctness and decision cost are separate from the
+owner's eventual bad-moments-per-hour comparison on a lamp.
+
+## World consumes local attention (#9154, 2026-12-01)
+
+Reuse #9161's world reducer, bus subscriptions, bounded drain and 50 ms
+idle poll, and #9172's closed `HumanAttention` contract. No dependency,
+detector or person store is added. Both exact parent commits and validation
+are in [the verification record](verification/world-attention-9154/README.md).
+
+An optional closed availability field preserves unknown versus observed
+empty. With `LAMP_WORLD_ATTENTION=on`, one observation supplies all three
+face counts; one track must have both facing and mouth motion, with fresh
+`voice/heard` evidence, to say `lamp`. Two away faces cannot prove that
+they face each other: First agreed to retain Unknown until a separately
+reviewed relational signal exists. Off retains #9161's behavior.
+
+Reuse bus kernel-clock stamps and source notices, but check capture age
+independently: a publisher heartbeat or an unrelated publisher must not
+renew evidence. Shorten the output envelope to that evidence and renew
+unchanged counts when genuinely newer input extends its life. The legacy
+unstamped voice event is accepted only with both fresh wall and monotonic
+ages; it marks provider text arrival, not acoustic capture. No words or
+face IDs are exported. Proof uses synthetic events over the real bus and
+the actual executable, including stopped publishers and stopped world;
+host timing is separate from the still-required lamp ROWs.
+
+Keep the bounded drain but apply retirement effects from every attention
+message before publishing its final state. Coalescing to only the last
+positive loses an intervening empty/unavailable observation. Retire heard
+evidence through valid capture boundaries, and through trusted local read
+time when input is rejected or the drain cannot finish. A sequence gap
+cannot prove that no retirement was missed, so its next complete capture
+supplies counts but requires a new heard line. These checks retain time
+barriers rather than face IDs or words; rejected timestamps cannot poison
+recovery.

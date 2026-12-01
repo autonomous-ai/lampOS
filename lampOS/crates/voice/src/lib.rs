@@ -68,6 +68,7 @@ pub mod did_voice;
 pub mod history_forget;
 pub mod history_privacy;
 pub mod watches;
+pub(crate) mod window_attention;
 // A developer's computer reads the microphone off the bus (`--microphone-device bus:mic1`).
 #[cfg(unix)]
 pub mod bus_capture;

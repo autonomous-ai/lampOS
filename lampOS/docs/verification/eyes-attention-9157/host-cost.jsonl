@@ -1,0 +1,6 @@
+{"boundary":"projection_and_json","bytes":91,"enable_us":660.657,"faces":1,"looks":2000,"timing":{"first_us":7.765,"max_us":7.765,"median_us":0.394,"p95_us":0.45699999999999996}}
+{"boundary":"projection_json_and_local_bus","bytes":91,"enable_us":660.657,"faces":1,"looks":2000,"timing":{"first_us":469.272,"max_us":51771.935,"median_us":344.947,"p95_us":584.995}}
+{"boundary":"projection_and_json","bytes":157,"enable_us":660.657,"faces":2,"looks":2000,"timing":{"first_us":5.743,"max_us":42.376999999999995,"median_us":0.6940000000000001,"p95_us":0.843}}
+{"boundary":"projection_json_and_local_bus","bytes":157,"enable_us":660.657,"faces":2,"looks":2000,"timing":{"first_us":590.806,"max_us":3958.1319999999996,"median_us":321.348,"p95_us":505.56500000000005}}
+{"boundary":"projection_and_json","bytes":1081,"enable_us":660.657,"faces":16,"looks":2000,"timing":{"first_us":9.524999999999999,"max_us":58.532000000000004,"median_us":5.011,"p95_us":7.885}}
+{"boundary":"projection_json_and_local_bus","bytes":1081,"enable_us":660.657,"faces":16,"looks":2000,"timing":{"first_us":519.093,"max_us":1269.535,"median_us":364.362,"p95_us":617.314}}

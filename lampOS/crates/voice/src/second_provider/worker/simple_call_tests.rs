@@ -482,8 +482,9 @@ fn simple_call_a_stop_keeps_the_window_from_the_lamps_last_words() {
                 &heeding.attention,
                 heeding.said_until_us,
                 heeding.called_at,
-                now,
-                heard
+                (now, now + 2_200_000),
+                heard,
+                None
             ),
             Verdict::Play(SIMPLE_GOING_ON),
             "5 s after, acknowledged {acknowledged}"
@@ -784,4 +785,273 @@ fn simple_call_a_spoken_stop_in_the_window_is_judged_as_a_line() {
         ),
         None
     );
+}
+
+/// Use the real bus reader and capture clock, so both admission paths see
+/// the same evidence without a synthetic decision hook.
+fn window_evidence(
+    rule: &mut Heeding,
+    value: Option<&str>,
+    evidence: lamp_msgs::HumanAttention,
+) -> (
+    crate::process::SessionDirectory,
+    lamp_bus::Publisher,
+    (u64, u64),
+) {
+    use lamp_msgs::HumanAttention;
+    let directory = crate::process::SessionDirectory::create().unwrap();
+    let bus = lamp_bus::Bus::new(&directory.path).unwrap();
+    rule.needing_window_attention(value, Some(&directory.path));
+    assert_eq!(
+        rule.window_attention.is_some(),
+        value == Some("on") && rule.simple_call
+    );
+    let mut publisher = bus
+        .publisher_declared(
+            HumanAttention::TOPIC,
+            &HumanAttention::declaration(),
+            HumanAttention::SOURCE,
+        )
+        .unwrap();
+    assert!(publisher.stamp_monotonic_clock());
+    let captured = monotonic_us();
+    publisher.publish_json(captured, &evidence).unwrap();
+    (
+        directory,
+        publisher,
+        (captured.saturating_sub(500_000), captured),
+    )
+}
+
+fn judged_line(
+    rule: &mut Heeding,
+    request: u64,
+    line: (u64, u64),
+    heard: &str,
+    signs: Signs,
+) -> Option<&'static str> {
+    let verdict = rule.heed_signs(request, line, heard, signs);
+    *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
+    verdict
+}
+
+fn away_speaker(mouths: &[Option<bool>]) -> lamp_msgs::HumanAttention {
+    lamp_msgs::HumanAttention {
+        observed: true,
+        faces: mouths
+            .iter()
+            .enumerate()
+            .map(|(index, mouth)| lamp_msgs::FaceAttention {
+                id: format!("f{}", index + 1),
+                facing_lamp: Some(false),
+                mouth_moving: *mouth,
+                known: false,
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn window_attention_one_person_and_unknown_stay_answered_two_unique_away_are_held() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let held = Some("following window held (LAMP_WINDOW_NEEDS_ATTENTION)");
+    let mut ambiguous_pose = away_speaker(&[Some(true), Some(false)]);
+    ambiguous_pose.faces[0].facing_lamp = None;
+    for (evidence, expected) in [
+        (away_speaker(&[Some(true)]), None),
+        (away_speaker(&[Some(true), Some(false)]), held),
+        (away_speaker(&[Some(false), Some(true)]), held),
+        (lamp_msgs::HumanAttention::default(), None),
+        (away_speaker(&[Some(true), None]), None),
+        (away_speaker(&[Some(true), Some(true)]), None),
+        (ambiguous_pose, None),
+    ] {
+        let mut rule = heeding(true, Some(5));
+        let (_directory, _publisher, line) = window_evidence(&mut rule, Some("on"), evidence);
+        assert_eq!(
+            rule.simple_lets_out(9, line, "And tomorrow?"),
+            expected.is_none(),
+            "kept line"
+        );
+        assert_eq!(
+            judged_line(
+                &mut rule,
+                9,
+                line,
+                "And tomorrow?",
+                signs(None, crate::room_told::Room::Unknown, vec![])
+            ),
+            expected,
+            "line in hand"
+        );
+    }
+}
+
+#[test]
+fn window_attention_off_or_without_simple_call_has_no_reader_or_bus_side_effects() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for (simple, value) in [
+        (true, None),
+        (true, Some("off")),
+        (true, Some("ON")),
+        (true, Some("true")),
+        (false, Some("on")),
+    ] {
+        let mut rule = heeding(simple, Some(5));
+        let directory = crate::process::SessionDirectory::create().unwrap();
+        let absent = directory.path.join("not-created");
+        rule.needing_window_attention(value, Some(&absent));
+        assert!(rule.window_attention.is_none());
+        assert!(!absent.exists(), "off must not even create the bus root");
+        let bus = lamp_bus::Bus::new(&directory.path).unwrap();
+        rule.needing_window_attention(value, Some(&directory.path));
+        assert!(
+            bus.subscribers(lamp_msgs::HumanAttention::TOPIC)
+                .unwrap()
+                .is_empty()
+        );
+    }
+    let mut rule = heeding(true, Some(5));
+    let (_directory, _publisher, line) =
+        window_evidence(&mut rule, None, away_speaker(&[Some(true), Some(false)]));
+    assert!(rule.simple_lets_out(9, line, "And tomorrow?"));
+    assert_eq!(
+        judged_line(
+            &mut rule,
+            9,
+            line,
+            "And tomorrow?",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        None
+    );
+    let mut rule = heeding(true, Some(5));
+    rule.needing_window_attention(Some("on"), None);
+    assert!(rule.window_attention.is_none());
+    let now = monotonic_us();
+    assert!(rule.simple_lets_out(9, (now, now), "And tomorrow?"));
+}
+
+#[test]
+fn window_attention_explicit_calls_and_lamp_owned_turn_bypass_the_hold() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for call in ["name", "tap", "computer", "own"] {
+        let mut rule = heeding(true, Some(5));
+        let (_directory, _publisher, line) = window_evidence(
+            &mut rule,
+            Some("on"),
+            away_speaker(&[Some(true), Some(false)]),
+        );
+        let mut signs = signs(None, crate::room_told::Room::Unknown, vec![]);
+        match call {
+            "name" => {
+                rule.attention.name_heard_scored(line.0 + 100_000, 0.99);
+                signs.names.push((line.0 + 100_000, 0.99));
+            }
+            "tap" => rule.attention.head_tapped(line.0.saturating_sub(100_000)),
+            "computer" => rule.attention.turn_opened(9),
+            "own" => crate::attention::own_request().store(9, std::sync::atomic::Ordering::Release),
+            _ => unreachable!(),
+        }
+        let kept = rule.simple_lets_out(9, line, "What time is it?");
+        let verdict = judged_line(&mut rule, 9, line, "What time is it?", signs);
+        crate::attention::own_request().store(0, std::sync::atomic::Ordering::Release);
+        assert!(kept, "kept {call}");
+        assert_eq!(verdict, None, "line in hand {call}");
+    }
+}
+
+#[test]
+fn window_attention_call_carry_cannot_bypass_either_admission_path() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut rule = heeding(true, Some(5));
+    rule.called_at = Some(Instant::now() - Duration::from_secs(5));
+    let (_directory, _publisher, line) = window_evidence(
+        &mut rule,
+        Some("on"),
+        away_speaker(&[Some(true), Some(false)]),
+    );
+    assert!(Heeding::after_the_call(rule.called_at, line.0));
+    assert!(
+        !rule.simple_lets_out(0, line, "And tomorrow?"),
+        "no owner is not request zero"
+    );
+    assert!(!rule.simple_lets_out(9, line, "And tomorrow?"));
+    assert_eq!(
+        judged_line(
+            &mut rule,
+            9,
+            line,
+            "And tomorrow?",
+            signs(None, crate::room_told::Room::Unknown, vec![])
+        ),
+        Some("following window held (LAMP_WINDOW_NEEDS_ATTENTION)")
+    );
+    // Outside the following window, the existing call carry is unchanged.
+    rule.said_until_us = None;
+    assert!(rule.simple_lets_out(10, line, "And tomorrow?"));
+}
+
+/// Host-only timing of the kept-line decision, including the reader's bus
+/// I/O. This records its cost; target-lamp latency still needs measurement.
+#[test]
+fn window_attention_host_decision_cost() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let mut rule = heeding(true, Some(5));
+    let (_directory, _publisher, line) = window_evidence(
+        &mut rule,
+        Some("on"),
+        away_speaker(&[Some(true), Some(false)]),
+    );
+    let reader = rule.window_attention.take();
+    let off_start = Instant::now();
+    for _ in 0..100 {
+        assert!(std::hint::black_box(&rule).simple_lets_out(9, line, "And tomorrow?"));
+    }
+    let off_average = off_start.elapsed() / 100;
+    rule.window_attention = reader;
+    let first_start = Instant::now();
+    assert!(!rule.simple_lets_out(9, line, "And tomorrow?"));
+    let first = first_start.elapsed();
+    let mut repeated_max = Duration::ZERO;
+    let repeated_start = Instant::now();
+    for _ in 0..100 {
+        let start = Instant::now();
+        assert!(!std::hint::black_box(&rule).simple_lets_out(9, line, "And tomorrow?"));
+        repeated_max = repeated_max.max(start.elapsed());
+    }
+    let repeated_average = repeated_start.elapsed() / 100;
+    eprintln!(
+        "window attention host kept-line decision including bus I/O: off average {off_average:?}, on first {first:?}, on repeated average {repeated_average:?}, max {repeated_max:?}"
+    );
+}
+
+/// Owning a kept line skips only the added visual hold, never the old
+/// admission rule. One person and unknown evidence must remain unchanged.
+#[test]
+fn window_attention_owned_kept_lines_keep_the_old_admission_boundaries() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for evidence in [
+        away_speaker(&[Some(true)]),
+        lamp_msgs::HumanAttention::default(),
+        away_speaker(&[Some(true), Some(false)]),
+    ] {
+        for (ended_ago_s, heard, expected) in [
+            (None, "And tomorrow?", false),
+            (Some(25), "And tomorrow?", false),
+            (Some(5), "", false),
+            (Some(5), "And tomorrow?", true),
+        ] {
+            let mut rule = heeding(true, ended_ago_s);
+            let (_directory, _publisher, line) =
+                window_evidence(&mut rule, Some("on"), evidence.clone());
+            crate::attention::own_request().store(9, std::sync::atomic::Ordering::Release);
+            let enabled = rule.simple_lets_out(9, line, heard);
+            let _reader = rule.window_attention.take();
+            let disabled = rule.simple_lets_out(9, line, heard);
+            crate::attention::own_request().store(0, std::sync::atomic::Ordering::Release);
+            assert_eq!(disabled, expected, "existing kept-line admission");
+            assert_eq!(enabled, disabled, "attention cannot add an admission");
+        }
+    }
 }

@@ -159,6 +159,7 @@ pub const UNITS: &[&str] = &[
     "lamp-update.service",
     "lamp-voice.service",
     "lamp-waking.service",
+    "lamp-world.service",
 ];
 
 /// The signals a crash may name.
