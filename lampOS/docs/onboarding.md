@@ -1021,6 +1021,10 @@ first microphone-read completion in the original capture proof must follow
 that playback receipt; later transcript delivery alone is insufficient. The receipt is local to this process and the
 current walk generation, face attempt and spent allowance. Cut/unsaid playback,
 a new fault offer, restart, decline, privacy or face-loss fencing revoke it.
+These input gates still revoke the receipt after the second fault has paused
+further offers, including when ring readiness is lost. A later face or reopened
+privacy gate cannot revive the old receipt; an explicit new retry request
+still needs the existing capture proof and durable allowance reset.
 Silence leaves the required step waiting with its ring held; the lamp never
 treats its own promised retry as person input. This follows the first builder's
 [13:43 ruling](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)

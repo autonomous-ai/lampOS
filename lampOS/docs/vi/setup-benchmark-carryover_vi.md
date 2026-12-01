@@ -46,9 +46,12 @@ hoàn tất đăng ký khuôn mặt bắt buộc.
 
 Các sửa lỗi sau review giữ nguyên `Echo::Held` dù câu giống lệnh thử màu
 xanh. Chỉ kết quả Stripped còn lời của người mới được dùng ngoại lệ tiếng vọng
-riêng của luồng thiết lập, với cùng kiểm tra người và quyền công cụ gốc. Ngoại lệ cho câu hỏi cố định
-chỉ đọc ghi chú tin cậy của worker, không đọc chuỗi `Say exactly this` do người
-gõ hoặc nói.
+riêng của luồng thiết lập, với cùng kiểm tra người và quyền công cụ gốc. Ngoại lệ
+cho câu hỏi cố định đọc ghi chú của worker thay vì câu người trực tiếp gõ hoặc
+nói. Ghi chú vẫn có thể chứa lời nói gốc trước đó hoặc ngữ cảnh từ app; chuỗi
+`Say exactly this` được mang vào đó vẫn có thể cấp ngoại lệ. Việc coi mọi ghi
+chú là tin cậy vẫn là một P3 cần xử lý tiếp; sửa đường nhập trực tiếp chưa giải
+quyết điểm này.
 
 Thử học mặt lại vẫn cần lời của người. Sau khi toàn bộ câu báo lỗi hiện tại
 đã phát (kể cả phát có khoảng hở nhưng đã đủ), “okay”, “sure”, “yes” hoặc
@@ -57,9 +60,14 @@ chứng cứ thu âm gốc phải sau biên nhận phát; chỉ nhận bản ch�
 chưa đủ. Coordinator kiểm tra riêng rằng toàn bộ từng khoảng đọc gốc nằm ngoài
 lúc phát và phần đuôi tiếng vọng. Câu bị cắt/chưa
 phát, biên nhận cũ, từ chối, chốt riêng tư, mất khuôn mặt hoặc khởi động lại
-không cấp quyền đó. Im lặng giữ bước chờ và vòng đèn tắt; vẫn có tối đa hai lần
+không cấp quyền đó. Sau câu báo lỗi thứ hai đã tạm dừng các lời mời tiếp theo,
+biên nhận vẫn phải tuân theo các điều kiện nhận đầu vào hiện tại. Mất khuôn mặt,
+chốt riêng tư hoặc mất xác nhận vòng đèn sẵn sàng hủy biên nhận ngay trong lần
+poll đó; khôi phục các điều kiện không làm biên nhận sống lại. Yêu cầu thử lại
+tường minh mới vẫn dùng được với kiểm tra chứng cứ và đặt lại bộ đếm bền vững
+như trước. Im lặng giữ bước chờ và vòng đèn tắt; vẫn có tối đa hai lần
 mời báo lỗi đã lưu bền vững, và phải hủy lần cũ trước khi bắt đầu lần mới.
-Trưởng nhóm xác nhận các quyết định chỉ thử lại theo lời người lúc
+Builder thứ nhất xác nhận các quyết định chỉ thử lại theo lời người lúc
 [13:43](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
 và [16:20](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
 ngày 30 tháng 11 thay thế đề xuất tự thử lại trước đó.
