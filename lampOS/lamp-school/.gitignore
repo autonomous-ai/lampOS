@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+# the free AI's key: this computer's own, never in the repository
+data/deepseek.key
+# the lamp's model, 22 MB: put here by scripts/model.mjs, kept once in the repository's large-file store
+public/lamp.glb

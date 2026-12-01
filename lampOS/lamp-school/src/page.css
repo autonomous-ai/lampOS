@@ -1,0 +1,62 @@
+/* The page's one screen (App.tsx): the world over the whole window, the lamp on its desk in it; on the world,
+   on dark glass, the name at the top left, the row of moves in the middle of the foot, where it stays put, and the
+   chat on the right when one is open, ending over the row. No blur over the live world: pieces
+   drawn with one drop out for a frame over a running 3D scene, so the glass is a little thicker instead. */
+
+.cpage { position: relative; height: 100dvh; min-height: 0; overflow: hidden;
+  --cpage-glass: color-mix(in srgb, var(--bg) 90%, transparent); --cpage-edge: 16px; --cpage-chat-wide: 400px; --cpage-foot: 136px; }
+
+/* The world: a room at night until the lamp is drawn, so that nothing flashes; the picture comes in once it is up. */
+.cpage-world { position: absolute; inset: 0; z-index: 0; overflow: hidden;
+  background: radial-gradient(120% 90% at 34% 58%, #17203c 0%, var(--bg-2) 46%, var(--bg) 100%); }
+.cpage-world canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .7s ease; touch-action: none; cursor: grab; outline: none; }
+.cpage-world canvas:active { cursor: grabbing; }
+.cpage-up .cpage-world canvas { opacity: 1; }
+/* (the words at the top read on whatever is behind them) */
+.cpage-world::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 150px; pointer-events: none; z-index: 2;
+  background: linear-gradient(color-mix(in srgb, var(--bg) 62%, transparent), transparent); }
+/* The one sentence in the world's middle when the lamp could not be drawn. */
+.cpage-says { position: absolute; z-index: 3; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: min(44ch, calc(100% - 48px)); padding: 16px 20px; border-radius: 18px;
+  background: var(--cpage-glass); border: 1px solid var(--line); text-align: center; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.cpage-says b { display: block; margin-bottom: 4px; font-family: var(--display); font-size: 17px; font-weight: 650; color: var(--ink); }
+
+/* The top left: the mark and the name. The top right: the sound. */
+.cpage-top { position: absolute; z-index: 21; top: 14px; left: var(--cpage-edge); display: flex; align-items: center; gap: 12px; pointer-events: none; }
+.cpage-mark { display: grid; place-items: center; width: 46px; height: 46px; flex: none; border-radius: 50%; background: var(--cpage-glass); border: 1px solid var(--line); color: var(--ink); }
+.cpage-title h1 { font-size: 22px; line-height: 1.1; white-space: nowrap; text-shadow: 0 2px 14px rgba(0, 0, 0, .7); }
+.cpage-right { position: absolute; z-index: 21; top: 14px; right: var(--cpage-edge); display: flex; gap: 8px; }
+.c3d-round { display: grid; place-items: center; flex: none; width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong);
+  background: var(--c3d-control); color: var(--ink); box-shadow: 0 6px 18px rgba(0, 0, 0, .3); transition: border-color .15s, background .15s; }
+.c3d-round:hover { border-color: rgba(255, 255, 255, .34); background: var(--c3d-control-up); }
+.c3d-round:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* The foot's middle: the row of moves, and over it for a few seconds how to look round. */
+.c3d-dock { position: absolute; z-index: 5; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content;
+  max-width: calc(100vw - 24px); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.c3d-dock > * { pointer-events: auto; }
+.c3d-tip { display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--ink);
+  font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; animation: c3d-tip 10s forwards; }
+@keyframes c3d-tip { 0%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+.c3d-tip-touch { display: none; }
+@media (pointer: coarse) { .c3d-tip-keys { display: none; } .c3d-tip-touch { display: inline; } }      /* (a phone has no number keys) */
+.c3d-dock:has(.mrow-all-moves) .c3d-tip { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .c3d-tip { animation: none; } .cpage-world canvas { transition: none; } }
+
+@media (min-width: 901px) and (max-width: 1180px) {      /* (a small laptop: a narrower chat, as an arena's) */
+  .cpage { --cpage-chat-wide: 340px; }
+}
+@media (min-width: 1181px) {
+  .cpage-title h1 { font-size: 26px; }
+}
+/* A phone: the world keeps the screen, the row scrolls across its foot, and the chat is a sheet over the foot, under
+   which nothing of the foot is to be pressed. */
+@media (max-width: 900px) {
+  .cpage { --cpage-foot: 112px; }
+  .cpage-title h1 { font-size: 20px; }
+  .c3d-dock { width: calc(100vw - 24px); }
+  .c3d-dock .mrow { width: 100%; }
+  .c3d-dock .mrow-slots { max-width: 100%; }
+  .cpage-over .c3d-dock { visibility: hidden; }
+  .cpage-veil { position: fixed; inset: 0; z-index: 55; background: rgba(4, 6, 12, .35); }
+}
+@media (min-width: 901px) { .cpage-veil { display: none; } }
