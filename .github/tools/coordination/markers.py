@@ -194,16 +194,58 @@ def is_writer(c, writers):
     return (c.get("login") or "").lower() in writers
 
 
-def read_markers(comments, writers, pr=None, lifted_path=None):
+# 1 Dec (holds-handed.tsv, standing_holds below): a held key is any reader's HOLD key, "<login>/…" (never the bot's
+# "bot"); a stand-in's key is signed, "<login>/<name>", the name as signer() reads one (lowercase in a key; any case here).
+HELD_KEY_RE = re.compile(r"[^/\s]+/\S.*")
+SIGNED_KEY_RE = re.compile(r"[^/\s]+/[A-Za-z][A-Za-z0-9-]+(?: [Bb]uilder)?")
+HANDOVER_RE = re.compile(r"#issuecomment-([0-9]+)\Z")
+
+
+def handed_rows(pr, path):
+    """holds-handed.tsv's rows for PR `pr`, as (held key, stand-in key in lowercase, hand-over comment id). Another PR's
+    row is skipped. A malformed row, or one whose first field is no PR number, lifts nothing and is said on stderr, as
+    is a file that can't be read. No file: no rows."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError) as e:
+        print("markers: %s can't be read (%s): it lifts nothing" % (path, e), file=sys.stderr)
+        return []
+    rows = []
+    for no, line in enumerate(lines, 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        f = [x.strip() for x in line.split("\t")]
+        number = re.fullmatch(r"[0-9]+", f[0])
+        if number and f[0] != str(pr):
+            continue
+        why = ("its first field is no PR number" if not number
+               else "fewer than 4 tab-separated fields" if len(f) < 4
+               else "the held key %r is no HOLD's key <login>/..." % f[1] if not HELD_KEY_RE.fullmatch(f[1])
+               else "the stand-in key %r is no signed key <login>/<name>" % f[2] if not SIGNED_KEY_RE.fullmatch(f[2])
+               else "the link doesn't end #issuecomment-<id>" if not HANDOVER_RE.search(f[3]) else "")
+        if why:
+            print("markers: %s line %d: %s; the row lifts nothing" % (path, no, why), file=sys.stderr)
+        else:
+            rows.append((f[1], f[2].lower(), HANDOVER_RE.search(f[3]).group(1)))
+    return rows
+
+
+def read_markers(comments, writers, pr=None, lifted_path=None, handed_path=None):
     """comments: dicts {login, body} in posting order. Returns "HELD", "READ-OK <sha>" or ""."""
-    holds, ok = standing_holds(comments, writers, pr, lifted_path)
+    holds, ok = standing_holds(comments, writers, pr, lifted_path, handed_path)
     return "HELD" if holds else ("READ-OK " + ok if ok else "")
 
 
-def standing_holds(comments, writers, pr=None, lifted_path=None):
+def standing_holds(comments, writers, pr=None, lifted_path=None, handed_path=None):
     """The HOLDs still standing ({key: commit}) and the newest READ-OK's commit ("" if none)."""
     holds = {}; ok = ""; n = -1
-    for c in comments:
+    # 1 Dec (holds-handed.tsv, below): where in comments each standing HOLD was posted, and each signed READ-OK naming a
+    # commit, as (where, its signer's key in lowercase).
+    at = {}; reads = []
+    for i, c in enumerate(comments):
         # The index n counts every comment, a skipped one too, so holds-lifted.tsv's "unsigned#N" keys stay put.
         # 4 Nov (#5212 part 1): reviews merged in (merge_reviews) don't count, so a review never shifts a comment's N.
         if not c.get("review"): n += 1
@@ -217,14 +259,16 @@ def standing_holds(comments, writers, pr=None, lifted_path=None):
         name = signer(body)
         who = c["login"] + "/" + name.lower()
         if kind == "HOLD":
-            if rest.startswith("train "): holds["bot"] = sha
+            if rest.startswith("train "): key = "bot"
             # Unsigned: nobody's later READ-OK can be told to be its reader's, so it stands (fail closed).
             # An unsigned review HOLD is keyed on its submit time: "<login>/unsigned-review#<submitted_at>".
-            elif name: holds[who] = sha
-            elif c.get("review"): holds[c["login"] + "/unsigned-review#" + (c.get("created_at") or "")] = sha
-            else: holds[c["login"] + "/unsigned#" + str(n)] = sha
+            elif name: key = who
+            elif c.get("review"): key = c["login"] + "/unsigned-review#" + (c.get("created_at") or "")
+            else: key = c["login"] + "/unsigned#" + str(n)
+            holds[key] = sha; at[key] = i
         else:
             ok = sha; holds.pop(who, None)
+            if name and sha: reads.append((i, who.lower()))
             # 3 Nov 15:4x: the bot's own "HOLD train N" clears only on a READ-OK marker for a commit; a quoted,
             # bracketed or possessive READ-OK never parses as a marker above.
             if sha: holds.pop("bot", None)
@@ -254,13 +298,30 @@ def standing_holds(comments, writers, pr=None, lifted_path=None):
                     f = row.rstrip("\n").split("\t")
                     if len(f) >= 4 and f[0] == str(pr) and holds.get(f[1], "").startswith(f[2]): holds.pop(f[1])
         except FileNotFoundError: pass
+    # 1 Dec (the lead): a reader silent on a PR for 12 hours since its HOLD has that HOLD handed, by the first builder or
+    # the Reviewer-lead, to a stand-in reader, who reads its findings at the current head. A row in holds-handed.tsv
+    # (handed_rows) names the PR, the HOLD's key, the stand-in's signed key and the hand-over comment. The HOLD is then
+    # lifted also by the stand-in's signed READ-OK naming a commit, posted after the hand-over comment, which is found by
+    # its id among the writers' comments (lib.sh fetches the ids) and was posted after the HOLD. Fail closed: no such
+    # comment hands nothing, a READ-OK before it or anyone else's lifts nothing, and a HOLD its reader posts after the
+    # hand-over is a new HOLD, not handed, that stands as usual. The stand-in's own HOLD is keyed on its own name above.
+    # The file is state, as holds-lifted.tsv is: $HOLDS_HANDED, else holds-handed.tsv in $LAMP_COORD_STATE (default
+    # ~/.lamp-coordination); the repo ships holds-handed.tsv.example. It is read only while a HOLD stands.
+    if pr is not None and holds:
+        handed = handed_path or os.environ.get("HOLDS_HANDED") or os.path.join(
+            os.environ.get("LAMP_COORD_STATE") or os.path.expanduser("~/.lamp-coordination"), "holds-handed.tsv")
+        for key, to, cid in handed_rows(pr, handed):
+            h = next((i for i, c in enumerate(comments)
+                      if not c.get("review") and str(c.get("id")) == cid and is_writer(c, writers)), None)
+            if key in holds and h is not None and at[key] < h and any(i > h and who == to for i, who in reads):
+                holds.pop(key)
     return holds, ok
 
 
-def held_note(comments, writers, pr=None, lifted_path=None):
+def held_note(comments, writers, pr=None, lifted_path=None, handed_path=None):
     """6 Nov (#5534): for a held PR, "<READ-OK commit> <key>=<commit> ..." (the newest READ-OK, then each standing
     HOLD), so the train bot can say why a PR with a READ-OK sits out; "" when nothing is held or there is no READ-OK."""
-    holds, ok = standing_holds(comments, writers, pr, lifted_path)
+    holds, ok = standing_holds(comments, writers, pr, lifted_path, handed_path)
     if not holds or not ok:
         return ""
     return " ".join([ok] + ["%s=%s" % (k, v[:10] or "-") for k, v in sorted(holds.items())])

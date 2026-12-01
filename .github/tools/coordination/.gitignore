@@ -1,5 +1,6 @@
 # State belongs in $LAMP_COORD_STATE, never here; these keep a stray copy out of the public repo.
 holds-lifted.tsv
+holds-handed.tsv
 private-names.txt
 accounts.tsv
 writers.txt

@@ -1,10 +1,10 @@
 # Tests for markers.py, reads2.py and qholds.py: plain python3, no dependencies.
 # Run from .github/tools/coordination: python3 tests/test_markers.py
-import json, os, shutil, subprocess, sys, tempfile, unittest
+import contextlib, io, json, os, shutil, subprocess, sys, tempfile, unittest
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from markers import read_markers, parse_marker, signer, merge_reviews, lifted_commits, held_note, ignored_reads
+from markers import read_markers, parse_marker, signer, merge_reviews, lifted_commits, held_note, ignored_reads, standing_holds
 from reads2 import two_reads, body_names_unasked
 from qholds import standing
 
@@ -375,6 +375,175 @@ class HoldsLifted(unittest.TestCase):
         finally:
             os.unlink(path)
 
+
+class HoldsHanded(unittest.TestCase):
+    """1 Dec (the lead): a reader silent on a PR for 12 hours since its HOLD has that HOLD handed to a stand-in reader
+    (holds-handed.tsv). The stand-in's signed READ-OK, after both the HOLD and the hand-over comment, lifts it."""
+    OLD = "1d3d9711f8ce871e21483fd840f57b3a5570d174"
+    LINK = "https://github.com/autonomous-ai/lampOS/pull/1234#issuecomment-"
+    ROW = "1234\twriter-a/second\twriter-b/heron\t" + LINK + "501\thanded by the first builder\n"
+    HOLD = c("writer-a", "HOLD " + OLD + "\n\nSecond, 10:00: one P2.")
+    # The hand-over names the HOLD as another's, so it is no HOLD itself.
+    HANDOVER = dict(c("bot-account", "The first builder, 22:10: Second's HOLD at " + OLD[:10] + " has had no word for 12 "
+                                     "hours; Heron reads its findings at the head."), id=501)
+    STANDIN = c("writer-b", "READ-OK " + HEAD + "\n\nHeron, 23:00: Second's P2 is fixed at the head.")
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def handed(self, rows):
+        path = os.path.join(self.tmp, "holds-handed.tsv")
+        with open(path, "w") as f:
+            f.write(rows)
+        return path
+
+    def read(self, cs, rows=None, pr="1234"):
+        """read_markers on PR `pr`, with holds-handed.tsv holding `rows` (ROW by default) and no holds-lifted.tsv."""
+        return read_markers(cs, W, pr=pr, lifted_path=os.devnull, handed_path=self.handed(self.ROW if rows is None else rows))
+
+    def test_the_stand_ins_later_read_ok_lifts_the_handed_hold(self):
+        cs = [self.HOLD, self.HANDOVER, self.STANDIN]
+        self.assertEqual(self.read(cs, rows=""), "HELD", "no row: nothing is handed")
+        self.assertEqual(self.read(cs), "READ-OK " + HEAD)
+        # Its READ-OK posted as a review counts as a comment's does.
+        rv = r("writer-b", self.STANDIN["body"], self.STANDIN["created_at"])
+        self.assertEqual(self.read(merge_reviews(cs[:2], [rv])), "READ-OK " + HEAD)
+        # A login is one account in any case, as on GitHub, and a key's name is lowercase: the row may say either.
+        self.assertEqual(self.read(cs[:2] + [dict(self.STANDIN, login="Writer-B")]), "READ-OK " + HEAD)
+        self.assertEqual(self.read(cs, rows=self.ROW.replace("writer-b/heron", "Writer-B/Heron")), "READ-OK " + HEAD)
+
+    def test_a_stand_in_read_ok_before_the_hand_over_lifts_nothing(self):
+        cs = [self.HOLD, self.STANDIN, self.HANDOVER]
+        self.assertEqual(self.read(cs), "HELD")
+        self.assertEqual(self.read(cs + [self.STANDIN]), "READ-OK " + HEAD, "posted again after it, it lifts")
+
+    def test_anyone_elses_read_ok_lifts_nothing(self):
+        for login, sig in (("writer-b", "Fourth, 23:00"), ("writer-a", "Heron, 23:00"), ("writer-b", "looks right"),
+                           ("stranger", "Heron, 23:00")):
+            cs = [self.HOLD, self.HANDOVER, c(login, "READ-OK " + HEAD + "\n\n" + sig)]
+            self.assertEqual(self.read(cs), "HELD", (login, sig))
+        # Nor does the stand-in's READ-OK naming no commit.
+        self.assertEqual(self.read([self.HOLD, self.HANDOVER, c("writer-b", "READ-OK\n\nHeron, 23:00")]), "HELD")
+        # The reader's own later READ-OK still lifts its HOLD, as before.
+        own = c("writer-a", "READ-OK " + HEAD + "\n\nSecond, 23:30: fixed.")
+        self.assertEqual(self.read([self.HOLD, self.HANDOVER, own]), "READ-OK " + HEAD)
+
+    def test_the_stand_ins_own_hold_stands_on_its_own_key(self):
+        mine = c("writer-b", "HOLD " + HEAD + "\n\nHeron, 23:00: a second P2, at the head.")
+        handed = self.handed(self.ROW)
+        holds, _ = standing_holds([self.HOLD, self.HANDOVER, mine], W, "1234", os.devnull, handed)
+        self.assertEqual(holds, {"writer-a/second": self.OLD, "writer-b/heron": HEAD})
+        # Its later READ-OK lifts both: its own HOLD, as any reader's does, and the handed one.
+        self.assertEqual(self.read([self.HOLD, self.HANDOVER, mine, self.STANDIN]), "READ-OK " + HEAD)
+        # Its HOLD after its READ-OK stands alone, on its own key.
+        cs = [self.HOLD, self.HANDOVER, self.STANDIN, mine]
+        self.assertEqual(self.read(cs), "HELD")
+        self.assertEqual(held_note(cs, W, pr="1234", lifted_path=os.devnull, handed_path=handed),
+                         HEAD + " writer-b/heron=" + HEAD[:10])
+
+    def test_a_row_for_another_pr_lifts_nothing(self):
+        cs = [self.HOLD, self.HANDOVER, self.STANDIN]
+        other = self.ROW.replace("1234", "999", 1)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(self.read(cs, rows=other), "HELD")
+        self.assertEqual(err.getvalue(), "", "another PR's row is ignored, not said")
+        self.assertEqual(self.read(cs, rows=other, pr="999"), "READ-OK " + HEAD)
+
+    def test_a_malformed_row_lifts_nothing_and_is_said_on_stderr(self):
+        cs = [self.HOLD, self.HANDOVER, self.STANDIN]
+        link = self.LINK + "501"
+        for row in ("1234\twriter-a/second\twriter-b/heron",                          # three fields
+                    "1234\twriter-a/second\twriter-b/unsigned#3\t" + link,            # an unsigned stand-in
+                    "1234\twriter-a/second\twriter-b\t" + link,                       # a login, no name
+                    "1234\twriter-a/second\twriter-b/heron\t" + link.split("#")[0],   # no comment id
+                    "1234\twriter-a/second\twriter-b/heron\t" + link + ").",          # not at the link's end
+                    "1234\tbot\twriter-b/heron\t" + link,                             # the bot's HOLD is no reader's
+                    "1234 writer-a/second writer-b/heron " + link):                   # spaces, not tabs
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(self.read(cs, rows="# a comment\n\n" + row + "\n"), "HELD", row)
+            self.assertRegex(err.getvalue(), r"\Amarkers: \S*holds-handed\.tsv line 3: .*; the row lifts nothing\n\Z", row)
+        # A malformed row lifts nothing; a good one beside it still lifts, and only the malformed one is said.
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(self.read(cs, rows="1234\twriter-a/second\twriter-b\t" + link + "\n" + self.ROW), "READ-OK " + HEAD)
+        self.assertEqual(err.getvalue().count("\n"), 1, err.getvalue())
+
+    def test_a_missing_hand_over_comment_leaves_the_hold_standing(self):
+        self.assertEqual(self.read([self.HOLD, self.STANDIN]), "HELD")
+        # Another comment's id; a comment with no id (lib.sh fetched none before 1 Dec); a non-writer's; the HOLD itself.
+        no_id = {k: v for k, v in self.HANDOVER.items() if k != "id"}
+        for cs in ([self.HOLD, dict(self.HANDOVER, id=502), self.STANDIN], [self.HOLD, no_id, self.STANDIN],
+                   [self.HOLD, dict(self.HANDOVER, login="stranger"), self.STANDIN], [dict(self.HOLD, id=501), self.STANDIN]):
+            self.assertEqual(self.read(cs), "HELD", cs)
+
+    def test_the_readers_new_hold_after_the_lift_stands(self):
+        again = c("writer-a", "HOLD " + HEAD + "\n\nSecond, 08:00: the P2 is back at the head.")
+        cs = [self.HOLD, self.HANDOVER, self.STANDIN, again]
+        self.assertEqual(self.read(cs), "HELD")
+        self.assertEqual(held_note(cs, W, pr="1234", lifted_path=os.devnull, handed_path=self.handed(self.ROW)),
+                         HEAD + " writer-a/second=" + HEAD[:10])
+        # The stand-in's next READ-OK doesn't lift it; the reader's own does, as usual.
+        self.assertEqual(self.read(cs + [self.STANDIN]), "HELD")
+        self.assertEqual(self.read(cs + [c("writer-a", "READ-OK " + HEAD + "\n\nSecond, 09:00")]), "READ-OK " + HEAD)
+        # Nor is a HOLD the reader posts after the hand-over, before the stand-in's READ-OK, handed.
+        self.assertEqual(self.read([self.HOLD, self.HANDOVER, again, self.STANDIN]), "HELD")
+
+    def test_an_unsigned_hold_is_handed_by_its_unsigned_key(self):
+        cs = [c("writer-b", "READ-OK " + HEAD + "\n\nFourth, 09:00"), c("writer-a", "HOLD " + self.OLD + "  Read at the author's ask."),
+              self.HANDOVER, self.STANDIN]
+        self.assertEqual(self.read(cs, rows=self.ROW.replace("writer-a/second", "writer-a/unsigned#1")), "READ-OK " + HEAD)
+        self.assertEqual(self.read(cs, rows=self.ROW.replace("writer-a/second", "writer-a/unsigned#0")), "HELD")
+        self.assertEqual(self.read(cs), "HELD", "the signed key names no HOLD here")
+
+    def test_the_cli_reads_the_rows_where_the_bot_keeps_them(self):
+        # The bot gives markers.py the PR and exports LAMP_COORD_STATE; $HOLDS_HANDED comes first.
+        state = os.path.join(self.tmp, "state"); os.mkdir(state)
+        with open(os.path.join(state, "holds-handed.tsv"), "w") as f:
+            f.write(self.ROW)
+        wf = os.path.join(self.tmp, "writers.txt")
+        with open(wf, "w") as f:
+            f.write("\n".join(sorted(W)) + "\n")
+        env = {k: v for k, v in os.environ.items() if k not in ("HOLDS_LIFTED", "HOLDS_HANDED")}
+        env["LAMP_COORD_STATE"] = state
+        lines = "".join(json.dumps(x) + "\n" for x in (self.HOLD, self.HANDOVER, self.STANDIN))
+        def run(*args, **more):
+            return subprocess.run([sys.executable, "-I", os.path.join(HERE, "markers.py"), "--writers", wf, *args],
+                                  input=lines, capture_output=True, text=True, env=dict(env, **more)).stdout.strip()
+        self.assertEqual(run("1234"), "READ-OK " + HEAD)
+        self.assertEqual(run("1234", HOLDS_HANDED=os.devnull), "HELD")
+        self.assertEqual(run("--held", "1234", HOLDS_HANDED=os.devnull), HEAD + " writer-a/second=" + self.OLD[:10])
+        self.assertEqual(run(), "HELD", "no PR given: no row is read")
+
+    @unittest.skipUnless(shutil.which("zsh") and shutil.which("jq"), "needs zsh and jq")
+    def test_lib_sh_gives_each_comment_its_id(self):
+        """lib.sh's coord_pr_comments with a stand-in gh that runs its --jq over an API answer, as gh does: the
+        comments markers.py gets carry their ids, so the hand-over comment is found."""
+        api = [{"id": i, "user": {"login": x["login"]}, "body": x["body"], "created_at": t, "html_url": self.LINK + str(i)}
+               for i, x, t in ((101, self.HOLD, "2026-11-30T03:00:00Z"), (501, self.HANDOVER, "2026-11-30T15:10:00Z"),
+                               (502, self.STANDIN, "2026-11-30T16:00:00Z"))]
+        for name, rows in (("comments.json", api), ("reviews.json", [])):
+            with open(os.path.join(self.tmp, name), "w") as f:
+                json.dump(rows, f)
+        gh = os.path.join(self.tmp, "gh")
+        with open(gh, "w") as f:
+            f.write('#!/bin/sh\np=$2; q=\nwhile [ $# -gt 0 ]; do [ "$1" = --jq ] && q=$2; shift; done\n'
+                    'case "$p" in\n*/comments*) jq -c "$q" "$STUB/comments.json";;\n'
+                    '*/reviews*) jq -c "$q" "$STUB/reviews.json";;\n*) exit 1;;\nesac\n')
+        os.chmod(gh, 0o755)
+        env = dict(os.environ, PATH=self.tmp + os.pathsep + os.environ["PATH"], STUB=self.tmp, TOOLS_DIR=HERE, SP=self.tmp,
+                   PYTHON=sys.executable)
+        out = os.path.join(self.tmp, "out")
+        cmd = ["zsh", "-c", 'source $TOOLS_DIR/lib.sh; coord_pr_comments 1234 "$1"', "x", out]
+        self.assertEqual(subprocess.run(cmd, env=env).returncode, 0)
+        with open(out) as f:
+            items = [json.loads(line) for line in f if line.strip()]
+        self.assertEqual([x.get("id") for x in items], [101, 501, 502])
+        self.assertEqual(self.read(items), "READ-OK " + HEAD)
 
 
 class BodyAsks(unittest.TestCase):
