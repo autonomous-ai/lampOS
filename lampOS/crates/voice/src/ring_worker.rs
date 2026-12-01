@@ -126,6 +126,25 @@ pub fn reset_warning(held: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]>
     })
 }
 
+/// The power button's sleep hold (#9036, #9208): released from 2 s to 5 s,
+/// it puts the lamp to sleep. While it is held there, the whole ring shows
+/// a soft blue, steady, as bright as the setup light and so plainly seen in
+/// room light (Leo, 1 Dec): let go now and the lamp sleeps. Blue is no
+/// colour of the reset's red or the shutdown's amber. Past 5 s it goes: the
+/// hold no longer sleeps (the shutdown's amber, with its switch, from 5 s).
+pub const SLEEP_CUE: lamp_ring::Rgb =
+    lamp_ring::Rgb::new(6, 12, lamp_ring::setup::PEAK_CHANNEL);
+const SLEEP_CUE_FROM_US: u64 = 2_000_000;
+const SLEEP_CUE_TO_US: u64 = 5_000_000;
+
+/// [`SLEEP_CUE`] over the whole ring while the primary button is held
+/// `held` in the sleep hold's window, else `None`.
+pub fn sleep_cue(held: u64) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+    (SLEEP_CUE_FROM_US..SLEEP_CUE_TO_US)
+        .contains(&held)
+        .then_some([SLEEP_CUE; PIXEL_COUNT])
+}
+
 /// Startup Ready is emitted only after the sink accepted its initial black frame.
 /// The caller owns process supervision; a kernel SPI write cannot be preempted.
 pub fn run_with_sink(
@@ -808,14 +827,14 @@ fn service(
                         face.accent(frame.accent, frame.accent_at_us);
                         let at = monotonic_us();
                         let pressed = button.as_mut().and_then(|button| button.tick_now(at));
-                        face.button(pressed);
                         if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                             say(line);
                         }
                         let warning = warning(
                             pressed.filter(|_| shutdown),
                             reset.as_mut().and_then(|reset| reset.tick(at)),
-                        );
+                        )
+                        .or_else(|| pressed.and_then(sleep_cue));
                         let presentation = unplug
                             .as_ref()
                             .filter(|_| face.lit().on && warning.is_none())
@@ -925,14 +944,14 @@ fn service(
             let ceiling = ChannelCeiling::new(u16::from(ceiling.get()).min(cap_ceiling))
                 .map_err(io::Error::other)?;
             let pressed = button.as_mut().and_then(|button| button.tick_now(at));
-            face.button(pressed);
             if let Some(line) = button_cue_line(&mut cue_said, pressed) {
                 say(line);
             }
             let warning = warning(
                 pressed.filter(|_| shutdown),
                 reset.as_mut().and_then(|reset| reset.tick(at)),
-            );
+            )
+            .or_else(|| pressed.and_then(sleep_cue));
             let presentation = unplug
                 .as_ref()
                 .filter(|_| face.lit().on && warning.is_none())
@@ -1072,7 +1091,7 @@ fn warning(held: Option<u64>, reset: Option<u64>) -> Option<[lamp_ring::Rgb; PIX
 }
 
 /// The button's sleep cue in the journal (#9208), once per hold at each
-/// mark, so a ROW reads it: its blink at 2 s, and past 5 s the face back.
+/// mark, so a ROW reads it: its blue from 2 s, and past 5 s its end.
 /// `said` is how far this hold has been said; a release starts it over.
 fn button_cue_line(said: &mut u8, held: Option<u64>) -> Option<String> {
     let Some(held) = held else {
@@ -1090,7 +1109,7 @@ fn button_cue_line(said: &mut u8, held: Option<u64>) -> Option<String> {
     *said = mark;
     Some(match mark {
         1 => format!(
-            "lamp-voice ring: the button's sleep cue: its blink, held {} ms",
+            "lamp-voice ring: the button's sleep cue: blue, held {} ms",
             held / 1_000
         ),
         _ => format!(
@@ -1751,14 +1770,38 @@ mod shutdown_warning_tests {
 mod reset_warning_tests {
     use super::*;
 
-    /// #9208: the cue's two marks are said once each per hold, the blink at
+    /// #9208: the sleep cue is the whole ring in a soft blue from 2 s to
+    /// 5 s; the reset's red still wins, and from 5 s the shutdown's amber.
+    #[test]
+    fn the_button_sleep_cue_is_blue_from_two_seconds_to_five_and_under_the_reset() {
+        assert_eq!(sleep_cue(1_999_999), None);
+        assert_eq!(sleep_cue(2_000_000), Some([SLEEP_CUE; PIXEL_COUNT]));
+        assert_eq!(sleep_cue(4_999_999), Some([SLEEP_CUE; PIXEL_COUNT]));
+        assert_eq!(sleep_cue(5_000_000), None, "past 5 s the hold no longer sleeps");
+        let blue = SLEEP_CUE;
+        assert!(blue.blue > blue.red && blue.blue > blue.green, "blue");
+        assert_eq!(blue.blue, lamp_ring::setup::PEAK_CHANNEL, "as bright as the setup light");
+        // As the loop takes them: the reset's red first, then the sleep cue.
+        let reset = warning(None, Some(5_000_000));
+        assert_eq!(
+            warning(None, Some(5_000_000)).or_else(|| sleep_cue(3_000_000)),
+            reset
+        );
+        // With the shutdown's switch, 5 s and on is its amber, not blue.
+        assert_eq!(
+            warning(Some(6_000_000), None).or_else(|| sleep_cue(6_000_000)),
+            Some(shutdown_warning())
+        );
+    }
+
+    /// #9208: the cue's two marks are said once each per hold, the blue at
     /// 2 s and the end past 5 s, and a release starts it over.
     #[test]
     fn the_button_sleep_cue_is_said_once_at_each_mark_per_hold() {
         let mut said = 0;
         assert_eq!(button_cue_line(&mut said, Some(1_500_000)), None);
         let blink = button_cue_line(&mut said, Some(2_010_000)).unwrap();
-        assert!(blink.ends_with("its blink, held 2010 ms"), "{blink}");
+        assert!(blink.ends_with("blue, held 2010 ms"), "{blink}");
         assert_eq!(button_cue_line(&mut said, Some(3_000_000)), None);
         let end = button_cue_line(&mut said, Some(5_020_000)).unwrap();
         assert!(end.contains("ends, held 5020 ms"), "{end}");
