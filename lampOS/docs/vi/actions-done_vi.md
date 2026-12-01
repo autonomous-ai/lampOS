@@ -300,7 +300,16 @@ không tạo watermark đóng sai. Ticket bị bỏ tính là rejected. Checkpoi
 im lặng về sau đóng cả phần đuôi sau sự kiện cuối đã nhận. Lỗi phát, mất hàng
 đợi, quan sát bị từ chối và mất quan sát nguồn là các bộ đếm riêng. Nguồn bắt
 đầu ở unknown; mất nguồn đã biết tăng `unknown_intervals`, kể cả khi phục hồi
-trước lúc phát. Hết miền bộ đếm thì không đóng tiếp, không quay vòng định danh.
+trước lúc phát. Trạng thái nguồn và thế hệ mất nguồn tăng đơn điệu nằm chung
+trong một từ nguyên tử; bước đóng đọc cùng từ đó trước và sau `end_us`, rồi
+từ chối nếu có thay đổi. Vì vậy, mất nguồn bị tạm dừng qua mốc kết thúc, hoặc
+mất rồi phục hồi trước lần kiểm tra lại, không thể phát tiền tố đã biết và
+không mất dữ liệu của trạng thái cũ. Cập nhật nguồn thử compare/exchange tối
+đa **8 lần**, không khóa, không I/O và không đợi worker. Tranh chấp vượt giới
+hạn đó hoặc chạm thế hệ mất nguồn dành riêng **2^63 - 1** sẽ vô hiệu hóa đóng
+độ phủ vĩnh viễn cho reporter đó; phục hồi, kể cả cập nhật đang chờ hoàn tất,
+không thể xóa trạng thái này. Hết miền bộ đếm khác cũng ngăn đóng tiếp, không
+quay vòng định danh. Báo cáo quan sát tiếp tục với các giới hạn hiện có.
 
 Collector cần capability tương thích, clock/epoch liên tục, lịch sử nhận và
 chống trùng của chính nó, cùng checkpoint đóng hết đuôi khoảng. Nó so chênh
