@@ -89,6 +89,7 @@ fn script(heard: &[&str]) -> Arc<Script> {
 /// A line's sound, first read at `at_us`.
 fn audio_at(request: u64, at_us: u64) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: 1,
         sequence: 1,

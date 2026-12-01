@@ -714,6 +714,7 @@ mod tests {
                     authority: owner.snapshot(now()).unwrap(),
                 };
                 let audio = ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: base + sequence,
                     samples: [1; 160],
@@ -752,6 +753,7 @@ mod tests {
                     ));
                     reply.as_mut().unwrap().cloud = submitted_request(false);
                     queue.push_back(ProviderInput::Audio {
+                        capture_span_us: None,
                         request: original.turn(),
                         privacy_generation: capture.privacy_generation,
                         sequence: 1,

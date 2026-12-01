@@ -188,8 +188,19 @@ pub struct StateUpdate {
     pub closed: bool,
 }
 
+/// Inclusive monotonic capture bounds for one block in one PCM epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SampleSpan {
+    pub epoch: u64,
+    pub sequence: u64,
+    pub from_us: u64,
+    pub to_us: u64,
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct ReadTiming {
+    /// Conservative monotonic bounds on capture of the block.
+    pub capture_span_us: Option<SampleSpan>,
     /// First successful host read that contributed to this frame.
     pub first_read_started_at_us: u64,
     pub last_read_started_at_us: u64,
@@ -213,6 +224,71 @@ pub struct CapturedFrame {
     pub timing: ReadTiming,
 }
 
+/// Validate the actual ALSA report, since the kernel may substitute a DMA
+/// estimate even when the application asked for a delay-compensated LINK.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn qualified_link(raw: [u64; 6]) -> Option<[u64; 4]> {
+    let [app, link, monotonic, accuracy, delay, report] = raw;
+    let actual_type = (report >> 1) & 15;
+    if report & 1 == 0 || report & (1 << 5) == 0 || actual_type != 2 || link == 0 || monotonic == 0
+    {
+        return None;
+    }
+    let cursor_ns = app
+        .checked_add(delay)?
+        .checked_mul(1_000_000_000 / u64::from(CAPTURE_RATE))?;
+    (link.abs_diff(cursor_ns) <= accuracy).then_some([app, link, monotonic, accuracy])
+}
+
+/// Bracket actual sample positions by hardware observations on either side.
+/// No time is extrapolated from when the host read a buffered block.
+#[derive(Default)]
+struct CaptureClock(std::collections::VecDeque<(u64, u64, u64)>);
+
+impl CaptureClock {
+    fn block(
+        &mut self,
+        sequence: u64,
+        observation: Option<[u64; 4]>,
+        now_us: u64,
+    ) -> Option<(u64, u64)> {
+        let end = sequence.checked_mul(CAPTURE_SAMPLES as u64)?;
+        let start = end.checked_sub(CAPTURE_SAMPLES as u64)?;
+        let Some([app, link_ns, host_ns, error_ns]) = observation else {
+            self.0.clear();
+            return None;
+        };
+        // LINK is a reset-on-start sample or wall clock. Require its position
+        // to agree with the PCM application's cursor and capture delay before
+        // using it. A restart, wrap or unsupported report gives no interval.
+        if app != end
+            || host_ns / 1000 > now_us
+            || host_ns <= error_ns
+            || self.0.back().is_some_and(|&(last_link, _, last_host)| {
+                link_ns <= last_link || host_ns <= last_host
+            })
+        {
+            self.0.clear();
+            return None;
+        }
+        let start_ns = start.checked_mul(1_000_000_000)? / u64::from(CAPTURE_RATE);
+        let end_ns = end.checked_mul(1_000_000_000)? / u64::from(CAPTURE_RATE);
+        let lower = self
+            .0
+            .iter()
+            .rev()
+            .find(|&&(link, err, _)| link.saturating_add(err) <= start_ns)
+            .map(|&(_, err, host)| host.saturating_sub(err) / 1000);
+        // Bounded history. Excess backlog or a missing bracket simply declines.
+        if self.0.len() == 64 {
+            self.0.pop_front();
+        }
+        self.0.push_back((link_ns, error_ns, host_ns));
+        (link_ns.checked_sub(error_ns)? >= end_ns)
+            .then_some((lower?, host_ns.checked_add(error_ns)?.div_ceil(1000)))
+    }
+}
+
 /// The microphone boundary over the board's ALSA device.
 #[cfg(target_os = "linux")]
 pub type Microphone = MicrophoneOn<crate::alsa_device::AlsaCapture>;
@@ -226,6 +302,7 @@ pub struct MicrophoneOn<D: CaptureDevice> {
     pcm: Option<D>,
     format: Option<CaptureFormat>,
     partial: Assembler,
+    link: CaptureClock,
     epoch: u64,
     sequence: u64,
     reset_required: Option<Discontinuity>,
@@ -258,6 +335,7 @@ impl<D: CaptureDevice> MicrophoneOn<D> {
             partial: Assembler::default(),
             epoch: 0,
             sequence: 0,
+            link: CaptureClock::default(),
             reset_required: None,
             prepared: None,
             running: false,
@@ -349,6 +427,7 @@ impl<D: CaptureDevice> MicrophoneOn<D> {
         self.require_permission()?;
         self.epoch = epoch;
         self.sequence = 0;
+        self.link = CaptureClock::default();
         self.partial.clear();
         let report = PrepareReport {
             epoch,
@@ -474,6 +553,19 @@ impl<D: CaptureDevice> MicrophoneOn<D> {
                 .expect("permission checked")
                 .microphone_generation(),
             timing: ReadTiming {
+                capture_span_us: self
+                    .link
+                    .block(
+                        sequence,
+                        driver_time.and(status.link),
+                        status_observed_at_us,
+                    )
+                    .map(|(from_us, to_us)| SampleSpan {
+                        epoch: self.epoch,
+                        sequence,
+                        from_us,
+                        to_us,
+                    }),
                 first_read_started_at_us: self.partial.first_read_started_at_us,
                 last_read_started_at_us: read_started_at_us,
                 read_completed_at_us,
@@ -751,6 +843,46 @@ impl Assembler {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn capture_clock_requires_a_measured_link_accurate_at_the_adc_sample_cursor() {
+        let raw = [160, 12_000_000, 234_000_000, 500, 32, 0x25];
+        assert!(super::qualified_link(raw).is_some());
+        for (i, bad) in [
+            (5, 0x23),
+            (5, 0x05),
+            (5, 0x24),
+            (4, 0),
+            (0, u64::MAX),
+            (2, 0),
+        ] {
+            let mut changed = raw;
+            changed[i] = bad;
+            assert!(super::qualified_link(changed).is_none());
+        }
+    }
+
+    #[test]
+    fn capture_clock_brackets_buffered_samples_and_rejects_unknown_or_restarted_clocks() {
+        let mut clock = super::CaptureClock::default();
+        let tick = |n: u64| {
+            [
+                n * 160,
+                n * 10_000_000 + 2_000_000,
+                1_000_000_000 + n * 10_000_000,
+                500,
+            ]
+        };
+        assert_eq!(clock.block(1, Some(tick(1)), 1_090_000), None);
+        assert_eq!(clock.block(2, Some(tick(2)), 1_090_000), None);
+        assert_eq!(
+            clock.block(3, Some(tick(3)), 1_090_000),
+            Some((1_009_999, 1_030_001))
+        );
+        assert_eq!(clock.block(4, None, 1_100_000), None);
+        assert_eq!(clock.block(5, Some(tick(4)), 1_100_000), None);
+        assert_eq!(clock.block(6, Some(tick(6)), 900_000), None);
+    }
+
     use super::*;
     use crate::{
         device::timestamp_us,

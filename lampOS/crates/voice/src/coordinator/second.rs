@@ -1016,6 +1016,7 @@ mod tests {
 
     fn audio(request: u64, sequence: u64, samples: usize) -> ProviderInput {
         ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation: 1,
             sequence,
@@ -2001,6 +2002,7 @@ mod tests {
         let blocks = (now - first) / 10_000;
         let mut queue = VecDeque::from([start(turn)]);
         queue.extend((1..=blocks).map(|sequence| ProviderInput::Audio {
+            capture_span_us: None,
             request: turn,
             privacy_generation: 1,
             sequence,

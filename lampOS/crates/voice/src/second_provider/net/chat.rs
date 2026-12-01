@@ -682,6 +682,16 @@ impl Chat {
         (body.to_string().len(), tools)
     }
 
+    pub(crate) fn offered_tools(
+        &self,
+        messages: &[Message],
+        only: Option<&[&str]>,
+        without: &[&str],
+    ) -> (Value, Value) {
+        let mut body = self.body_without(messages, only, without);
+        (body["tools"].take(), body["tool_choice"].take())
+    }
+
     /// The request as [`Self::send`] makes it, for a probe that makes it
     /// by hand (`probe-cascade --wire`): its URL, its authorization and
     /// its body.
@@ -746,6 +756,12 @@ impl Chat {
             .ok()
             .and_then(|mut last| if second { *last } else { last.replace(prefix) });
         let opened_before = opens.began();
+        // A verified personal request rechecks its lease on every transport attempt,
+        // including a fallback from the near address or a refused key.
+        if watch.is_some_and(|watch| !watch.allows_send(&body)) {
+            return Err(Error::Protocol("prepared speaker authorization"));
+        }
+        let attempt = super::super::called_question::chat_attempt(&self.model);
         let mut going = std::pin::pin!(post_reading_the_key(
             client,
             &self.url,
@@ -790,6 +806,7 @@ impl Chat {
             if second { "; the second try" } else { "" }
         );
         Ok(ChatStream {
+            attempt,
             response,
             lines: Lines::default(),
             deltas: Deltas::default(),
@@ -925,6 +942,7 @@ fn answer_told(
 }
 
 pub struct ChatStream {
+    attempt: Option<u64>,
     response: reqwest::Response,
     lines: Lines,
     deltas: Deltas,
@@ -939,6 +957,19 @@ pub struct ChatStream {
     last_ended: Option<LastEnded>,
     /// The model asked, for the day's tally ([`crate::day_tally`], #7347).
     model: String,
+}
+
+impl Drop for ChatStream {
+    fn drop(&mut self) {
+        if let Some(id) = self.attempt
+            && !self.done
+        {
+            // Some providers send usage before the terminal chunk. Preserve a
+            // receipt already received even if local admission cancels the stream.
+            let summary = answer_told(self.deltas.usage.as_ref(), self.first, self.asked.elapsed());
+            eprintln!("lamp-voice second: interrupted chat attempt={id}; {summary}");
+        }
+    }
 }
 
 impl ChatStream {
@@ -989,10 +1020,13 @@ impl ChatStream {
                 if let Some(last_ended) = &self.last_ended {
                     told_ended(last_ended);
                 }
-                eprintln!(
-                    "lamp-voice second: {}",
-                    answer_told(self.deltas.usage.as_ref(), self.first, self.asked.elapsed())
-                );
+                let summary =
+                    answer_told(self.deltas.usage.as_ref(), self.first, self.asked.elapsed());
+                if let Some(id) = self.attempt {
+                    eprintln!("lamp-voice second: {summary}; chat attempt={id}");
+                } else {
+                    eprintln!("lamp-voice second: {summary}");
+                }
                 // Counted for the day, with LAMP_VOICE_DAY_TALLY=on (#7347).
                 crate::day_tally::answered(&self.model, self.deltas.usage.as_ref());
             }
@@ -2364,5 +2398,29 @@ data: [DONE]
         assert!(request.starts_with("post /v1/chat/completions http/1.1"));
         assert!(request.contains("authorization: bearer secret"));
         assert!(!request.contains("\"tools\""));
+    }
+    #[tokio::test]
+    async fn prepared_speaker_denied_at_the_transport_sends_no_request() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let chat = Chat::with(
+            &format!("http://{}/v1/", listener.local_addr().unwrap()),
+            "model",
+            "fixture",
+            Arc::new(Vec::new),
+        )
+        .unwrap();
+        let watch = Watch::default().guard_send(Arc::new(|_| false));
+        let reply = chat
+            .send_watched(&[Message::user("private canary")], None, &[], Some(&watch))
+            .await;
+        assert!(matches!(
+            reply,
+            Err(Error::Protocol("prepared speaker authorization"))
+        ));
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(20), listener.accept())
+                .await
+                .is_err()
+        );
     }
 }

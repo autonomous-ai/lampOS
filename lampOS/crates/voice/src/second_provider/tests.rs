@@ -44,6 +44,7 @@ mod nudge_claim;
 mod opens_further;
 mod pause_join;
 mod person_scope_seen;
+mod prepared_speaker;
 mod read_back_words;
 mod remember_speaker;
 mod remove_words;
@@ -80,6 +81,7 @@ struct Script {
     samples_heard: Arc<AtomicUsize>,
     chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
     asked: Mutex<Vec<Vec<Message>>>,
+    offer: Mutex<(Value, Value)>,
     /// The functions each chat was told without (`Services::chat_without`),
     /// none for a plain chat.
     withheld: Mutex<Vec<&'static [&'static str]>>,
@@ -126,6 +128,7 @@ struct Script {
     warmed: Arc<AtomicUsize>,
     /// Each listener's early words, given as its line ends.
     early: Mutex<VecDeque<Vec<net::Early>>>,
+    live_early: Mutex<Option<mpsc::UnboundedReceiver<net::Early>>>,
     /// The final words come this long after the line's end, as `Finalize`'s
     /// answer does.
     finish_after: Option<Duration>,
@@ -164,6 +167,7 @@ struct ScriptListener {
     heard: net::Result<String>,
     samples: Arc<AtomicUsize>,
     early: Vec<net::Early>,
+    live_early: Option<mpsc::UnboundedReceiver<net::Early>>,
     finish_after: Option<Duration>,
     finish_gate: Option<Arc<FinishGate>>,
     closed: Arc<AtomicBool>,
@@ -173,6 +177,10 @@ struct ScriptListener {
     said: Vec<String>,
 }
 impl Listener for ScriptListener {
+    fn watch_called_question(&self, _: bool) -> Option<Arc<std::sync::atomic::AtomicU64>> {
+        Some(Arc::default())
+    }
+
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         let (words, said) = mpsc::unbounded_channel();
         for each in std::mem::take(&mut self.said) {
@@ -180,7 +188,7 @@ impl Listener for ScriptListener {
         }
         Some(said)
     }
-    fn flush(&self) -> net::Result<()> {
+    fn flush(&self, _called_question: bool) -> net::Result<()> {
         self.flushed.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
@@ -208,6 +216,9 @@ impl Listener for ScriptListener {
         })
     }
     fn early(&mut self) -> Option<mpsc::UnboundedReceiver<net::Early>> {
+        if self.live_early.is_some() {
+            return self.live_early.take();
+        }
         let (said, early) = mpsc::unbounded_channel();
         for words in std::mem::take(&mut self.early) {
             let _ = said.send(words);
@@ -243,6 +254,7 @@ impl Services for Script {
                     .unwrap_or_else(|| Ok(String::new())),
                 samples: self.samples_heard.clone(),
                 early: self.early.lock().unwrap().pop_front().unwrap_or_default(),
+                live_early: self.live_early.lock().unwrap().take(),
                 finish_after: self.finish_after,
                 finish_gate: self.finish_gate.clone(),
                 closed: self.closed.clone(),
@@ -265,6 +277,27 @@ impl Services for Script {
         // `chat` records an empty withheld list for itself: drop it.
         self.withheld.lock().unwrap().pop();
         stream
+    }
+
+    fn offered_tools(&self, _messages: &[Message], _told: ChatTold) -> Option<(Value, Value)> {
+        Some(self.offer.lock().unwrap().clone())
+    }
+
+    fn chat_watched(
+        &self,
+        messages: Vec<Message>,
+        told: ChatTold,
+        watch: net::Watch,
+    ) -> BoxStream<'static, net::Result<ChatEvent>> {
+        let offer = self.offer.lock().unwrap().clone();
+        if !watch.allows_send(&json!({"tools":offer.0,"tool_choice":offer.1})) {
+            return stream::empty().boxed();
+        }
+        match told {
+            ChatTold::Every => self.chat(messages),
+            ChatTold::Only(only) => self.chat_only(messages, only),
+            ChatTold::Without(without) => self.chat_without(messages, without),
+        }
     }
 
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
@@ -464,6 +497,7 @@ fn start(request: u64) -> ProviderInput {
 }
 fn audio(request: u64, sequence: u64) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: 1,
         sequence,
@@ -483,6 +517,7 @@ fn paused(request: u64) -> ProviderInput {
     ProviderInput::Paused {
         request,
         privacy_generation: 1,
+        called_question: false,
     }
 }
 fn written(request: u64, words: &str) -> ProviderInput {
@@ -3547,6 +3582,7 @@ async fn words_the_heed_holds_end_the_turn_unanswered() {
             unreachable!()
         };
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 1,
             privacy_generation: 1,
             sequence,
@@ -4551,6 +4587,97 @@ async fn a_chat_begun_on_the_early_words_is_kept_when_they_are_the_lines() {
     }
 }
 
+/// A covered Nova final comes 500 ms into a 1500 ms quiet tail. The socket
+/// test exercises the offer and cancellation; here the route consumes them.
+#[tokio::test(start_paused = true)]
+async fn called_question_prepares_once_and_only_the_committed_answer_plays() {
+    const PREFIX: &str = "Hey Lamp, what time is it?";
+    const FULL: &str = "Hey Lamp, what time is it in Tokyo?";
+    let ms = Duration::from_millis;
+    let mut baseline_ms = None;
+    for (on, resumed, busy) in [
+        (false, false, false),
+        (true, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
+        let matched = on && !resumed && !busy;
+        let words = if resumed { FULL } else { PREFIX };
+        let mut early = vec![net::Early::Words(PREFIX.into())];
+        if resumed {
+            early.push(net::Early::Resumed);
+        }
+        let answer = vec![text("It is noon."), Ok(ChatEvent::Done)];
+        let chats = if resumed {
+            vec![vec![text("Discard this."), Ok(ChatEvent::Done)], answer]
+        } else {
+            vec![answer]
+        };
+        let script = Arc::new(Script {
+            heard: Mutex::new([Ok(words.into())].into()),
+            early: Mutex::new([early].into()),
+            finish_after: Some(ms(if on && !resumed { 0 } else { 250 })),
+            first_event_after: Some(ms(700)),
+
+            chats: Mutex::new(chats.into()),
+            ..Default::default()
+        });
+        let (engine, tools, _) = scripted(script.clone());
+        let mut engine = engine.announcing(false);
+        Arc::get_mut(&mut engine.shared).unwrap().called_question = on;
+        let slot = engine.shared.preparation_slot.clone();
+        let _other = busy.then(|| slot.clone().try_acquire_owned().unwrap());
+        engine.submit(start(1));
+        engine.submit(audio(1, 1));
+        let arrival = tokio::time::Instant::now();
+        tokio::time::sleep(ms(1000)).await;
+        assert_eq!(script.asked.lock().unwrap().len(), usize::from(on && !busy));
+        assert!(tools.lock().unwrap().is_empty());
+        assert!(script.spoken.lock().unwrap().is_empty());
+        while let Some(output) = engine.try_output() {
+            assert!(!matches!(
+                output,
+                ProviderOutput::Audio { .. } | ProviderOutput::RequestedAudio { .. }
+            ));
+        }
+        if matched {
+            assert!(slot.clone().try_acquire_owned().is_err());
+        }
+        engine.submit(end(1));
+        let mut first = None;
+        loop {
+            match tokio::time::timeout(ms(5000), engine.next()).await.unwrap() {
+                ProviderOutput::Audio { .. } => {
+                    first.get_or_insert(arrival.elapsed());
+                }
+                ProviderOutput::TurnComplete { .. } => break,
+                _ => {}
+            }
+        }
+        let asked = script.asked.lock().unwrap();
+        assert_eq!(asked.len(), 1 + usize::from(resumed));
+        assert_eq!(asked.last().unwrap().last(), Some(&Message::user(words)));
+        let first = first.unwrap().as_millis();
+        assert_eq!(*script.spoken.lock().unwrap(), ["It is noon."]);
+        assert!(first >= 1000, "reply before commit");
+        let baseline = *baseline_ms.get_or_insert(first);
+        if matched {
+            assert!(baseline >= first + 650, "off {baseline} ms, on {first} ms");
+        }
+        if resumed {
+            assert!(
+                first.abs_diff(baseline) <= 20,
+                "a fresh round after a continuation"
+            );
+        }
+        eprintln!(
+            "called-question replay on={on} resumed={resumed} busy={busy} speech_end_to_first_audio_ms={} calls={}",
+            first + 500,
+            asked.len()
+        );
+    }
+}
+
 /// #2510, `LAMP_MEMORY_REPLACES` (`Engine::noting_turn_tools`): each turn
 /// has one journal line, whether `remember` was among the functions its
 /// chat was given, how many calls of each function it made in any round,
@@ -4828,6 +4955,9 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
     let (early, done) = mpsc::unbounded_channel();
     drop(early);
     let prepared = Prepared {
+        account_request: None,
+        _slot: None,
+        speaker: None,
         words: "lamp what time is it".to_owned(),
         notes: Vec::new(),
         remembered: None,
@@ -6708,6 +6838,7 @@ async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_t
         let request = 2;
         engine.submit(start(request));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation: 1,
             sequence: 1,
@@ -15925,6 +16056,7 @@ async fn a_line_begun_while_a_join_waits_for_a_print_still_carries_the_words() {
 /// A frame of the line's sound read at `at_us`.
 fn audio_at(request: u64, sequence: u64, at_us: u64) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: 1,
         sequence,
@@ -17090,6 +17222,7 @@ async fn room_line_after_a_hand_stop(
     let began = stopped_at + after_s * S;
     engine.submit(start_marked(2, false, told, false));
     engine.submit(ProviderInput::Audio {
+        capture_span_us: None,
         request: 2,
         privacy_generation: 1,
         sequence: 1,
@@ -17237,6 +17370,7 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
         }
         engine.submit(start_marked(1, over, false, false));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 1,
             privacy_generation: 1,
             sequence: 1,
@@ -22119,6 +22253,7 @@ fn warm_start(request: u64, session: u64, generation: u64) -> ProviderInput {
 
 fn warm_audio(request: u64, generation: u64, marker: i16) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: generation,
         sequence: 1,
@@ -23240,6 +23375,7 @@ async fn the_lamps_own_send_phrase_heard_back_never_agrees_for_the_person() {
             .store(BEGAN_US - ended_ago_us, Ordering::Relaxed);
         engine.submit(start(2));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 2,
             privacy_generation: 1,
             sequence: 1,
@@ -23399,6 +23535,7 @@ async fn a_read_backs_own_words_in_its_tail_are_held_and_never_sent() {
             .store(BEGAN_US - 300_000, Ordering::Relaxed);
         engine.submit(start(2));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 2,
             privacy_generation: 1,
             sequence: 1,

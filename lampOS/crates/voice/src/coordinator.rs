@@ -4544,7 +4544,7 @@ fn observe_provider_output(
         | ProviderOutput::ReminderDeferred { .. }
         | ProviderOutput::InputDiscarded { .. } => {}
         // About the line still heard, for the detector, taken by the loop.
-        ProviderOutput::WordsEnd { .. } => {}
+        ProviderOutput::WordsEnd { .. } | ProviderOutput::CalledQuestion { .. } => {}
         // Only a provider configured to take a silent earlier response as
         // over reports this. It grants nothing here: the request still needs
         // its own Started before any of its output is usable.
@@ -9716,6 +9716,18 @@ fn conversation_with_gate_inner(
                         "first_answer_audio_ms":audio_ms}),
                     )?;
                 }
+                ProviderOutput::CalledQuestion {
+                    request,
+                    through_us,
+                } => {
+                    if crate::second_provider::called_question::enabled()
+                        && reply
+                            .as_ref()
+                            .is_some_and(|current| current.owner.turn() == request)
+                    {
+                        detector.called_question_through(through_us);
+                    }
+                }
                 // The second route's words so far end unfinished, or no
                 // longer do: a due end of the line in hand waits a little
                 // longer while they do (`LAMP_SECOND_UNFINISHED_WAIT`).
@@ -10880,6 +10892,7 @@ fn conversation_with_gate_inner(
             // words, when they asked; otherwise they hear `samples`.
             let words_block = stop_words_block(&mut frame);
             let observation = ObservedAudio {
+                capture_span_us: frame.timing.capture_span_us,
                 sequence: frame.frame_sequence,
                 captured_at_us: frame.read_completed_at_us,
                 samples: frame
@@ -12029,15 +12042,24 @@ fn conversation_with_gate_inner(
                             audio,
                             provider_queue_bound,
                         )?;
-                        if let Some(early_finalize) = early_finalize.as_mut()
-                            && early_finalize.heard(turn, detector.pause_blocks())
-                        {
-                            queue_input_paused(
+                        let called_flush = detector.take_called_question_flush();
+                        let ordinary_flush = early_finalize
+                            .as_mut()
+                            .is_some_and(|early| early.heard(turn, detector.pause_blocks()));
+                        let queued = (called_flush || ordinary_flush)
+                            && queue_input_paused(
                                 &mut provider_queue,
                                 current,
                                 snapshot.microphone_generation(),
                                 provider_queue_bound,
+                                called_flush,
                             );
+                        if called_flush && queued {
+                            record(
+                                trace,
+                                json!({"kind":"called_question_flush", "turn":turn,
+                                "at_us":monotonic_us(), "silence_ms":u64::from(detector.pause_blocks()) * 10}),
+                            )?;
                         }
                         // The end sent early, after a short quiet. Not for
                         // what would be thrown out as a sound if the quiet
@@ -19097,6 +19119,7 @@ fn queue_input(
     }
     reply.input_sequence += 1;
     queue.push_back(ProviderInput::Audio {
+        capture_span_us: audio.capture_span_us,
         request: reply.owner.turn(),
         privacy_generation,
         sequence: reply.input_sequence,
@@ -19115,14 +19138,17 @@ fn queue_input_paused(
     reply: &Reply,
     privacy_generation: u64,
     bound: usize,
-) {
+    called_question: bool,
+) -> bool {
     if reply.local_only.is_some() || queue.len() >= bound {
-        return;
+        return false;
     }
     queue.push_back(ProviderInput::Paused {
         request: reply.owner.turn(),
         privacy_generation,
+        called_question,
     });
+    true
 }
 
 /// What tells the model that the request ending now was only the lamp's
@@ -20114,6 +20140,7 @@ mod tests {
         let blocks = |read_at: &dyn Fn(u64) -> u64| {
             (1..=(SOFT_START_LEAD_BLOCKS + PRE_ROLL_BLOCKS) as u64)
                 .map(|sequence| ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: read_at(sequence),
                     samples: [0; 160],
@@ -20797,6 +20824,7 @@ mod tests {
             reference: Default::default(),
             samples: vec![3; 160],
             timing: CaptureTiming {
+                capture_span_us: None,
                 first_read_started_at_us: 1,
                 last_read_started_at_us: 1,
                 successful_reads: 1,
@@ -20873,6 +20901,7 @@ mod tests {
                 reference: Default::default(),
                 samples: vec![123; 160],
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,
@@ -21172,6 +21201,7 @@ mod tests {
                 reference: Default::default(),
                 samples: vec![123; 160],
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,
@@ -24032,6 +24062,7 @@ mod tests {
             };
             let activity = detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: base + sequence,
                     samples: [sequence as i16; 160],
@@ -24235,6 +24266,7 @@ mod tests {
                 Activity::Start(
                     (1..=6)
                         .map(|sequence| ObservedAudio {
+                            capture_span_us: None,
                             sequence,
                             captured_at_us: at - 7 + sequence,
                             samples: [123; 160],

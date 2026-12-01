@@ -12,6 +12,7 @@ use futures_util::{
     future::BoxFuture,
     stream::{self, BoxStream},
 };
+use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
@@ -103,6 +104,10 @@ pub trait Services: Send + Sync + 'static {
         let _ = (messages, without);
         None
     }
+    /// The full declarations and forced choice the final round would send now.
+    fn offered_tools(&self, _messages: &[Message], _told: ChatTold) -> Option<(Value, Value)> {
+        None
+    }
     /// A chat request's bytes and tool count on `messages`, told as `told`
     /// says, as it would be sent now, for a debug journal block
     /// (`LAMP_CUT_IN_PROMPT_LOG`, #6218). None, from services that cannot say.
@@ -170,6 +175,13 @@ pub trait Listener: Send {
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         None
     }
+    /// Nova can report how many samples a spontaneous, punctuated called question covers.
+    fn watch_called_question(
+        &self,
+        _legacy_early: bool,
+    ) -> Option<Arc<std::sync::atomic::AtomicU64>> {
+        None
+    }
     /// Whether it can still take a line: one kept ready whose socket has
     /// closed since cannot ([`crate::second_provider::Engine::keeping_a_listener_ready`]).
     fn open(&self) -> bool {
@@ -177,12 +189,18 @@ pub trait Listener: Send {
     }
     /// Ask for the words so far and keep the line open, at a pause
     /// (`LAMP_SECOND_EARLY_FINALIZE`); nothing for a listener that can't.
-    fn flush(&self) -> net::Result<()> {
+    fn flush(&self, _called_question: bool) -> net::Result<()> {
         Ok(())
     }
 }
 
 impl Listener for SttStream {
+    fn watch_called_question(
+        &self,
+        legacy_early: bool,
+    ) -> Option<Arc<std::sync::atomic::AtomicU64>> {
+        self.called_question_vote(legacy_early)
+    }
     fn open(&self) -> bool {
         SttStream::still_open(self)
     }
@@ -195,8 +213,8 @@ impl Listener for SttStream {
     fn said(&mut self) -> Option<mpsc::UnboundedReceiver<String>> {
         self.take_words()
     }
-    fn flush(&self) -> net::Result<()> {
-        SttStream::paused(self)
+    fn flush(&self, called_question: bool) -> net::Result<()> {
+        self.pause_for(called_question)
     }
     fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>> {
         Box::pin(SttStream::finish(*self, request))
@@ -1615,6 +1633,14 @@ impl Services for Net {
 
     fn forced(&self, messages: &[Message], without: &[&str]) -> Option<Option<&'static str>> {
         Some(self.chat.forced(messages, without))
+    }
+
+    fn offered_tools(&self, messages: &[Message], told: ChatTold) -> Option<(Value, Value)> {
+        Some(match told {
+            ChatTold::Every => self.chat.offered_tools(messages, None, &[]),
+            ChatTold::Only(only) => self.chat.offered_tools(messages, Some(only), &[]),
+            ChatTold::Without(without) => self.chat.offered_tools(messages, None, without),
+        })
     }
 
     fn measured(&self, messages: &[Message], told: ChatTold) -> Option<(usize, usize)> {

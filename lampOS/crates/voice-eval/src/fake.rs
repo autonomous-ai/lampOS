@@ -353,6 +353,7 @@ impl FakeRuntime {
         }
         self.sequence += 1;
         let frame = ObservedAudio {
+            capture_span_us: None,
             sequence: self.sequence,
             captured_at_us: self.now_us,
             samples,

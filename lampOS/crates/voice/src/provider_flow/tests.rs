@@ -515,6 +515,7 @@ fn zero_credit_pause_does_not_age_unsent_audio_or_block_reverse_input_and_contro
     // provider_worker; this test exercises the real transport routes only.
     channels.parent.control.send(Control::Stop).unwrap();
     let input = ProviderInput::Audio {
+        capture_span_us: None,
         request: 8,
         privacy_generation: 1,
         sequence: 1,

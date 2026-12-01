@@ -1135,6 +1135,7 @@ fn offline_with_no_recording_is_silent_and_a_local_turn_sends_nothing() {
     let current = reply.as_mut().unwrap();
     let mut queue = VecDeque::new();
     let audio = ObservedAudio {
+        capture_span_us: None,
         sequence: 1,
         captured_at_us: monotonic_us(),
         samples: [0; lamp_audio::CAPTURE_SAMPLES],

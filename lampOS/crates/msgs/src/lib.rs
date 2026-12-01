@@ -609,6 +609,16 @@ pub struct Faces {
     pub faces: Vec<Face>,
 }
 
+/// Optional sample provenance on the tracked-faces wire topic. Older eyes
+/// supply only the flattened face list. The clock is host CLOCK_MONOTONIC.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct CapturedFaces<T> {
+    #[serde(flatten)]
+    pub tracked: T,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_capture_monotonic_us: Option<u64>,
+}
+
 impl Faces {
     pub const TYPE: &str = "lamp_msgs/Faces";
     pub const VERSION: u32 = 1;

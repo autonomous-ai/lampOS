@@ -86,6 +86,7 @@ impl CaptureDevice for SilentCapture {
     fn status(&mut self) -> Result<CaptureStatus, DeviceFault> {
         let owed = self.owed();
         Ok(CaptureStatus {
+            link: None,
             state: DeviceState::Running,
             monotonic_us: None,
             available: owed,

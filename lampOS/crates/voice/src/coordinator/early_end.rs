@@ -201,6 +201,7 @@ mod tests {
 
     fn block(sequence: u64) -> ObservedAudio {
         ObservedAudio {
+            capture_span_us: None,
             sequence,
             captured_at_us: sequence * 10_000,
             samples: [sequence as i16; 160],

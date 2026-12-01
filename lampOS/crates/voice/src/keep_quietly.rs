@@ -240,7 +240,16 @@ pub fn own_seen_in(
 /// switch on, the scope a known person's own and the line seen said by them
 /// ([`own_seen`]); `None` otherwise.
 pub fn note_for(lease: Option<&crate::memory_scope::ScopeLease>, request: u64) -> Option<String> {
-    (on() && own_seen(lease, request).is_some())
+    note_for_speaker(lease, |person| seen_saying(request, person))
+}
+
+/// Describe the same quiet-keep rule from a verified speaker without marking a turn
+/// for writes. The final judgment alone records who spoke it.
+pub(crate) fn note_for_speaker(
+    lease: Option<&crate::memory_scope::ScopeLease>,
+    seen: impl FnOnce(&str) -> bool,
+) -> Option<String> {
+    (on() && own_for(lease).is_some_and(seen))
         .then(|| quiet_note(crate::remember::doubted::unsure_not_kept_on()).to_owned())
 }
 
