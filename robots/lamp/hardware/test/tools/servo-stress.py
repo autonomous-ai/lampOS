@@ -25,6 +25,10 @@ import os, re, select, sys, termios, time
 MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 else 25
 TEMP_MAX, LOAD_MAX, LOAD_SECS, MOVE_TIMEOUT, VOLT_MIN = 60, 500, 1.0, 12.0, 10.5
 SPEED, ACCEL, HOLD = 600, 40, 4.0
+# How near its goal a joint counts as there: the shoulder and elbow carry the
+# arm and sag under gravity, most at the 30 % rise (lamp-6baf, 30 Nov: 32 and
+# 33 counts short at 28 % load, a healthy arm); 20 short is usual standing.
+NEAR = {1: 30, 2: 60, 3: 60, 4: 30, 5: 30}
 YAW_SWING = 250
 PORT = os.environ.get("SERVO_PORT", "/dev/ttyACM0")
 ENV_FILE = "/etc/lampOS/body/lamp.env"
@@ -140,14 +144,14 @@ def watch(goals, timeout):
             if p is not None and now - pt < 0.5 and abs(pos - p) > 400:
                 return f"servo {sid}: position jumped {p} to {pos} in {now - pt:.2f} s (load {load})"
             prev_pos[sid] = (pos, now); last_pos[sid] = pos
-            if abs(pos - g) > 30:
+            if abs(pos - g) > NEAR[sid]:
                 done = False
         if done:
             return None
         if now > end:
             return "goal not reached: " + ", ".join(
                 f"servo {sid} at {last_pos.get(sid)} for {g}" for sid, g in goals.items()
-                if abs(last_pos.get(sid, -999) - g) > 30)
+                if abs(last_pos.get(sid, -999) - g) > NEAR[sid])
 
 
 def hold(goals, secs):
