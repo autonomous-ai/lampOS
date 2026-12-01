@@ -1,5 +1,27 @@
 # Reuse decisions: V1, ROS 2 and existing Rust systems
 
+## One lifetime camera explanation (#9114, 2026-11-30)
+
+V1 inspected at local `origin/main` `40fce18cd95f104829c994a0bb9032d30e07a873`:
+`hal/config.py` and `hal/test/test_cloud_perception.py` require an actual saved
+boolean per cloud-perception feature; `hal/privacy.py` closes gates before slow
+teardown and checks camera privacy around capture; the web privacy settings
+(`system/web/src/pages/settings/PrivacySection.tsx`) disclose uploads and purpose.
+No lifetime spoken-once mechanism was found on that path. Keep truthful cloud
+wording, unknown/off privacy handling and final output checks. Do not port V1's
+opt-in: the owner authorized default-on noticing and an informational line,
+with existing spoken stop/start controls.
+
+Reuse Voice's bounded storage executor, effective-consent reader, presence and
+room evidence, shared quiet hours, exact-words TTS route, and boot/turn-bound
+speaker retirement. A private sibling lifetime record is necessary: older Voice
+rewrites `Progress`, redo resets it, and offered/closing flags do not prove
+audibility. Seen's per-consent said-back state uses admission and resets with
+consent, so it cannot provide this guarantee. No service, dependency, protocol
+field, consent or updater hook is added. The accepted tradeoff is durable
+at-most-once reservation: an interrupted/crashed attempt can be lost but is
+never retold. Details: [camera explanation](camera-disclosure.md).
+
 ## Keep retirement before requested music; distinguish cues (2026-11-10)
 
 V1 `hal/drivers/voice/music_service.py` waits while TTS is speaking before

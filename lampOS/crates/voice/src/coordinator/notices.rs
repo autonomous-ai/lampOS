@@ -765,7 +765,7 @@ pub(super) fn select_failure_notice_in(
     };
     // An autonomous reminder that cannot be delivered stays pending silently.
     // A local failure recording cannot stand in for the intended reminder.
-    if current.reminder.is_some() {
+    if current.reminder.is_some() || current.camera_disclosure.is_some() {
         return Ok(());
     }
     if !matches!(current.notice, NoticeDelivery::Unselected)

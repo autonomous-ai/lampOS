@@ -69,6 +69,7 @@ use motor::{OptionalMotor, PreparedMotor};
 mod cleanup;
 mod cloud;
 use cleanup::{Failures as ShutdownFailures, Stage as CleanupStage};
+mod camera_disclosure;
 mod early_end;
 pub mod early_finalize;
 mod endpoint;
@@ -1348,6 +1349,7 @@ struct Reply {
     /// playing, so it thinks between that line and the make's answer.
     /// Never set with the switch off.
     make_waiting: bool,
+    camera_disclosure: Option<crate::onboarding::camera_disclosure::Permit>,
 }
 impl Reply {
     /// Whether a mark for this turn can still be sent: its input still
@@ -8167,6 +8169,7 @@ fn conversation_with_gate_inner(
         }
         termination.check()?;
         let clock = monotonic_us();
+        camera_disclosure::poll(trace, clock);
         // A pass long after the last followed the voice's own stall: with
         // `LAMP_PRIVACY_RIDES_STALL=on` a lapse seen in it is ridden (#5611).
         gap_ride.pass(clock);
@@ -9373,6 +9376,7 @@ fn conversation_with_gate_inner(
             // re-offer is (the Reviewer-lead's P2 on #4279).
             if let ProviderOutput::OwnWordsSaid { request } = &event {
                 own_words_turn = Some(*request);
+                camera_disclosure::own_words(reply, *request);
             }
             let fixed_line = matches!(
                 &event,
@@ -12692,6 +12696,34 @@ fn conversation_with_gate_inner(
             outage.follow(reply, monotonic_us());
         }
         signed_out.note_delivery(reply, monotonic_us());
+        // The optional explanation expires quietly, including while storage
+        // or speech preparation is slow. Renew evidence before EACH handoff.
+        let disclosure_local = crate::onboarding::camera_disclosure::Local {
+            now_us: monotonic_us(),
+            allowed: !unasked_paused
+                && !care_holds
+                && !day_sheds
+                && rig.provider.role == "second"
+                && !admission.owns_stream()
+                && reminder_quiet(
+                    monotonic_us(),
+                    reminder_cycle_started_us,
+                    last_speech_us,
+                    last_capture,
+                )
+                && snapshot.camera_allowed(now())
+                && snapshot.listening_ready(now()),
+            idle: false,
+            quiet_us: 0,
+        };
+        if camera_disclosure::refresh(trace, reply.as_mut(), disclosure_local) {
+            cancel_reply(owner, reply, trace, "camera_disclosure_no_longer_eligible")?;
+            provider_queue.clear();
+            speaker_pending = None;
+            snapshot = owner.snapshot(now())?;
+            rig.publish(snapshot)?;
+            last_publish = monotonic_us();
+        }
         select_failure_notice_in(notices, reply, &speaker_pending, &mut outage, trace)?;
         if let Some((request, why)) = reply.as_ref().and_then(|current| {
             current
@@ -12833,6 +12865,7 @@ fn conversation_with_gate_inner(
             last_publish = monotonic_us();
             current.complete_reminder(&speaker_pending, snapshot);
             current.answer_say(&speaker_pending, snapshot);
+            camera_disclosure::finished(trace, current, &speaker_pending, snapshot);
             sleep_owed.turn_ended(current, &speaker_pending, snapshot);
             if onboarding_invitation_turn == Some((current.owner.boot(), turn)) {
                 if let Some(walk) = onboarding.as_mut() {
@@ -14641,6 +14674,13 @@ fn conversation_with_gate_inner(
                     model_refusing.holds(clock) || signed_out.holds(),
                 );
             }
+            walk.hold_camera_disclosure(
+                rig.provider.role == "second"
+                    && trace
+                        .camera_disclosure
+                        .as_ref()
+                        .is_some_and(|runner| runner.wants_setup()),
+            );
             let note = walk.tick_line(
                 clock,
                 clock.saturating_sub(last_turn_us),
@@ -14748,6 +14788,54 @@ fn conversation_with_gate_inner(
                     }
                 }
             }
+        }
+        let disclosure_now = monotonic_us();
+        let disclosure_local = crate::onboarding::camera_disclosure::Local {
+            now_us: disclosure_now,
+            allowed: !unasked_paused
+                && !care_holds
+                && !day_sheds
+                && rig.provider.role == "second"
+                && !admission.owns_stream()
+                && reminder_quiet(
+                    disclosure_now,
+                    reminder_cycle_started_us,
+                    last_speech_us,
+                    last_capture,
+                )
+                && snapshot.camera_allowed(now())
+                && snapshot.listening_ready(now()),
+            idle: reply.is_none()
+                && speaker_pending.is_none()
+                && provider_queue.is_empty()
+                && admission.idle_for_reminder()
+                && !submission_draining
+                && playback_mask.available(disclosure_now)
+                && unasked_session(&cloud, unasked_paused).is_some(),
+            quiet_us: disclosure_now.saturating_sub(last_turn_us),
+        };
+        let new_setup = trace
+            .camera_disclosure
+            .as_ref()
+            .is_some_and(|runner| runner.new_setup());
+        let (setup_due, setup_allowed, upgrade_allowed) =
+            camera_disclosure::context(onboarding.as_ref(), new_setup);
+        if let Some(state) = camera_disclosure::begin(
+            trace,
+            owner,
+            reply,
+            &mut provider_queue,
+            disclosure_local,
+            setup_due,
+            setup_allowed,
+            upgrade_allowed,
+            unasked_session(&cloud, unasked_paused),
+            rig.playout_start_now(),
+            |state| rig.publish(state),
+        )? {
+            snapshot = state;
+            last_publish = monotonic_us();
+            lamp_began = reply.as_ref().map(|current| current.owner.turn());
         }
         // A tap on the head of a quiet lamp (#711): a soft "hm?" of its own,
         // as its own turn, rarely; the tap is a call either way.
@@ -17657,6 +17745,7 @@ fn commit_written_turn(
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
+        camera_disclosure: None,
         make_waiting: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -17907,6 +17996,7 @@ fn commit_admitted_input(
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
+        camera_disclosure: None,
         make_waiting: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -18021,6 +18111,7 @@ fn commit_offline_input(
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
+        camera_disclosure: None,
         make_waiting: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -18200,6 +18291,7 @@ fn commit_own_line(
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
+        camera_disclosure: None,
         make_waiting: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -18318,6 +18410,7 @@ fn continue_after_early_end(
         news: Vec::new(),
         news_not_heard: None,
         down_line_said: false,
+        camera_disclosure: None,
         make_waiting: false,
         last_provider_audio_at_us: None,
         start: playout_start.gate(),
@@ -18519,6 +18612,14 @@ fn dispatch_speaker_chunk(
     let Some(current) = reply.as_mut() else {
         return Ok(None);
     };
+    if let Some(permit) = current.camera_disclosure
+        && (!permit.allows(current.owner, owner.snapshot(now())?, monotonic_us())
+            || current.notice.origin() != SpeechOrigin::Provider
+            || current.down_line_said
+            || matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. })))
+    {
+        return Ok(None);
+    }
     // Recheck at the final handoff as well as the cancellation pass. A guard
     // revoked between them cannot enqueue a first or subsequent audio chunk.
     if current
@@ -19324,6 +19425,7 @@ fn record_cancelled_reply(
     cancelled_at_us: u64,
 ) -> Result<()> {
     let mut current = current;
+    camera_disclosure::cancelled(trace, &current);
     if let Some(say) = current.say.take() {
         // A turn its asker cancelled is told so in the asker's words.
         let why = if reason == crate::say::ASKER_STOPPED {
@@ -21040,6 +21142,7 @@ mod tests {
                 news: Vec::new(),
                 news_not_heard: None,
                 down_line_said: false,
+                camera_disclosure: None,
                 make_waiting: false,
                 last_provider_audio_at_us: None,
                 start: StartGate::new(0),
@@ -22761,6 +22864,7 @@ mod tests {
             news: Vec::new(),
             news_not_heard: None,
             down_line_said: false,
+            camera_disclosure: None,
             make_waiting: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
@@ -23113,6 +23217,7 @@ mod tests {
             news: Vec::new(),
             news_not_heard: None,
             down_line_said: false,
+            camera_disclosure: None,
             make_waiting: false,
             last_provider_audio_at_us: None,
             start: StartGate::new(0),
