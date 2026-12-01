@@ -152,12 +152,14 @@ impl AudioCoverage {
         let Some(block) = block else {
             return false;
         };
-        if block.epoch == 0
+        if block.boot.is_none()
+            || block.epoch == 0
             || block.sequence == 0
             || block.from_us == 0
             || block.from_us >= block.to_us
             || self.last.is_some_and(|last| {
-                last.epoch != block.epoch
+                last.boot != block.boot
+                    || last.epoch != block.epoch
                     || last.sequence.checked_add(1) != Some(block.sequence)
                     || block.from_us < last.from_us
                     || block.to_us <= last.to_us

@@ -38,18 +38,20 @@ pub struct AlsaCapture {
     pcm: PCM,
     avail_min: i64,
     measure_link: bool,
+    mic2: Option<crate::mic2_clock::Mic2Clock>,
     clock_fd: Option<i32>,
 }
 
 #[allow(unsafe_code)]
-fn link_clock(fd: i32) -> Option<[u64; 4]> {
+fn link_clock(fd: i32) -> Option<([u64; 6], u64)> {
     unsafe extern "C" {
         fn lamp_capture_link(fd: i32, out: *mut u64) -> i32;
     }
-    let mut observation = [0; 6];
-    // The PCM owns this descriptor for the call. The helper writes six u64s.
+    let mut observation = [0; 7];
+    // The PCM owns this descriptor for the call. The helper writes seven u64s.
     if unsafe { lamp_capture_link(fd, observation.as_mut_ptr()) } == 1 {
-        crate::capture::qualified_link(observation)
+        let [app, link, host, error, delay, report, trigger] = observation;
+        Some(([app, link, host, error, delay, report], trigger))
     } else {
         None
     }
@@ -61,7 +63,8 @@ impl CaptureDevice for AlsaCapture {
             .map(|pcm| Self {
                 pcm,
                 avail_min: 1,
-                measure_link: name.starts_with("hw:")
+                mic2: (name == "plug:device_micro2").then(Default::default),
+                measure_link: (name.starts_with("hw:") || name == "plug:device_micro2")
                     && std::env::var("LAMP_SECOND_PREPARED_SEEN").as_deref() == Ok("on"),
                 clock_fd: None,
             })
@@ -116,8 +119,18 @@ impl CaptureDevice for AlsaCapture {
             && installed.get_tstamp_type().map_err(failed)? == TstampType::Monotonic;
         self.clock_fd = if self.measure_link
             && format.monotonic_status_timestamps
-            && current.supports_audio_ts_type(alsa::pcm::AudioTstampType::Link)
-        {
+            && if self.mic2.is_some() {
+                // A plug's advertised capabilities need not match its slave.
+                // Inspect the actual chain and ask the slave descriptor itself.
+                alsa::Output::buffer_open().ok().is_some_and(|mut out| {
+                    pcm.dump(&mut out).is_ok()
+                        && out.buffer_string(|bytes| {
+                            std::str::from_utf8(bytes).is_ok_and(crate::mic2_clock::supported_chain)
+                        })
+                })
+            } else {
+                current.supports_audio_ts_type(alsa::pcm::AudioTstampType::Link)
+            } {
             use alsa::poll::Descriptors;
             pcm.get().ok().and_then(|fds| match fds.as_slice() {
                 [one] => Some(one.fd),
@@ -130,6 +143,9 @@ impl CaptureDevice for AlsaCapture {
     }
 
     fn start(&mut self) -> Result<(), DeviceFault> {
+        if let Some(clock) = self.mic2.as_mut() {
+            *clock = Default::default();
+        }
         self.pcm.start().map_err(fault)
     }
 
@@ -144,7 +160,13 @@ impl CaptureDevice for AlsaCapture {
         let status = self.pcm.status().map_err(fault)?;
         let stamp = status.get_htstamp();
         Ok(CaptureStatus {
-            link: self.clock_fd.and_then(link_clock),
+            link: self
+                .clock_fd
+                .and_then(link_clock)
+                .and_then(|(raw, trigger)| match &mut self.mic2 {
+                    Some(clock) => clock.observe(raw, trigger, status.get_avail()),
+                    None => crate::capture::qualified_link(raw),
+                }),
             state: state(status.get_state()),
             monotonic_us: timestamp_us(stamp.tv_sec, stamp.tv_nsec),
             available: status.get_avail(),

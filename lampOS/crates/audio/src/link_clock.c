@@ -12,7 +12,7 @@ static uint64_t nanos(struct timespec t) {
     return (uint64_t)t.tv_sec * 1000000000 + (uint64_t)t.tv_nsec;
 }
 
-int lamp_capture_link(int fd, uint64_t out[6]) {
+int lamp_capture_link(int fd, uint64_t out[7]) {
     struct snd_pcm_status s = {0};
     // Linux snd_pcm_unpack_audio_tstamp_config: low nibble is type,
     // bit 4 requests inclusion of the device-reported delay to the ADC.
@@ -28,5 +28,6 @@ int lamp_capture_link(int fd, uint64_t out[6]) {
     out[3] = s.audio_tstamp_accuracy;
     out[4] = (uint64_t)s.delay;
     out[5] = s.audio_tstamp_data >> 16;
+    out[6] = nanos(s.trigger_tstamp);
     return 1;
 }

@@ -18,6 +18,10 @@ pub mod drift;
 pub mod duplex;
 pub mod evidence;
 #[cfg(unix)]
+mod mic2_clock;
+#[cfg(unix)]
+pub use mic2_clock::bench_mic2_mapping;
+#[cfg(unix)]
 pub mod notice;
 pub mod ownership;
 #[cfg(unix)]

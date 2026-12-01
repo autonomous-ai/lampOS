@@ -2410,8 +2410,20 @@ order is kept. A written turn is the same from the chat on.
   sequence through replay. Missing bounds, data from a plugin or replay
   without timestamps, or a discontinuity sends the turn through Finalize.
   The product’s mic2 runs through `plug:device_micro2` (48 kHz to 16 kHz).
-  Its resampler provides no per-output-sample capture mapping, so stock
-  mic2 turns currently skip named preparation even with the switch enabled.
+  For the negotiated mono S16 linear ALSA converter with a 480-frame hardware
+  period and 160-frame output period, Voice maps the committed input cursor
+  and unread output backlog to the emitted block. It keeps the existing
+  samples. Each block needs a measured hardware link timestamp paired with
+  host monotonic time. A DMA estimate, another converter, or an unverified
+  cursor leaves the block’s time unknown. A changed hardware trigger requires
+  a fresh capture epoch. One line cannot join blocks from different controller
+  boots. Qualification on a particular USB microphone must be measured.
+  The isolated board check is `tools/mic2-clock-cost.py LAMP_VOICE SHA256`.
+  It measures a synthetic metadata replay first, then two 500-block arms in
+  each condition under the existing Voice privacy lease. It stops if mic2 is
+  busy or permission lapses. Only counts and CPU times leave the process.
+  At 100 blocks per second, one percent of a core is 100,000 CPU ns/block.
+  Report positive capture spans alongside CPU cost.
   While Nova-3 finalizes, consecutive eyes frames must bracket the microphone
   audio, show the same single track and positively identify its mouth as the
   speaker. The fresh matched identity must agree with the admitted person.

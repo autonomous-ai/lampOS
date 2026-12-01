@@ -191,6 +191,9 @@ pub struct StateUpdate {
 /// Inclusive monotonic capture bounds for one block in one PCM epoch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SampleSpan {
+    /// Identity of the supervising capture session. Older spans have no identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<BootId>,
     pub epoch: u64,
     pub sequence: u64,
     pub from_us: u64,
@@ -226,27 +229,30 @@ pub struct CapturedFrame {
 
 /// Validate the actual ALSA report, since the kernel may substitute a DMA
 /// estimate even when the application asked for a delay-compensated LINK.
-#[cfg(any(target_os = "linux", test))]
-pub(crate) fn qualified_link(raw: [u64; 6]) -> Option<[u64; 4]> {
+pub(crate) fn qualified_link_at(raw: [u64; 6], rate: u32) -> Option<[u64; 4]> {
     let [app, link, monotonic, accuracy, delay, report] = raw;
     let actual_type = (report >> 1) & 15;
     if report & 1 == 0 || report & (1 << 5) == 0 || actual_type != 2 || link == 0 || monotonic == 0
     {
         return None;
     }
-    let cursor_ns = app
-        .checked_add(delay)?
-        .checked_mul(1_000_000_000 / u64::from(CAPTURE_RATE))?;
+    let frames = app.checked_add(delay)?;
+    let cursor_ns = u64::try_from(u128::from(frames) * 1_000_000_000 / u128::from(rate)).ok()?;
     (link.abs_diff(cursor_ns) <= accuracy).then_some([app, link, monotonic, accuracy])
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn qualified_link(raw: [u64; 6]) -> Option<[u64; 4]> {
+    qualified_link_at(raw, CAPTURE_RATE)
 }
 
 /// Bracket actual sample positions by hardware observations on either side.
 /// No time is extrapolated from when the host read a buffered block.
 #[derive(Default)]
-struct CaptureClock(std::collections::VecDeque<(u64, u64, u64)>);
+pub(super) struct CaptureClock(std::collections::VecDeque<(u64, u64, u64)>);
 
 impl CaptureClock {
-    fn block(
+    pub(super) fn block(
         &mut self,
         sequence: u64,
         observation: Option<[u64; 4]>,
@@ -561,6 +567,7 @@ impl<D: CaptureDevice> MicrophoneOn<D> {
                         status_observed_at_us,
                     )
                     .map(|(from_us, to_us)| SampleSpan {
+                        boot: self.guard.state().map(Snapshot::boot),
                         epoch: self.epoch,
                         sequence,
                         from_us,
@@ -913,6 +920,43 @@ mod tests {
         match error.kind {
             ErrorKind::Discontinuity(reason) => reason,
             other => panic!("expected a discontinuity, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn mapped_and_ordinary_capture_deliver_the_same_pcm() {
+        let base = monotonic_us() - 100_000;
+        for enabled in [false, true] {
+            let (mut mic, device, _) = permitted(if enabled {
+                "clocked-pcm"
+            } else {
+                "ordinary-pcm"
+            });
+            device.set_format(CaptureFormat {
+                rate: 16_000,
+                channels: 1,
+                period_frames: 160,
+                buffer_frames: 640,
+                monotonic_status_timestamps: true,
+            });
+            mic.start().unwrap();
+            let mut mapper = crate::mic2_clock::Mic2Clock::default();
+            for seq in 1..=6_u64 {
+                let pcm = std::array::from_fn::<_, CAPTURE_SAMPLES, _>(|i| {
+                    ((seq * 160 + i as u64) * 37) as i16
+                });
+                let host = (base + seq * 10_000) * 1000;
+                let raw = [seq * 480, seq * 10_000_000 + 2_000_000, host, 1_000, 96, 37];
+                device.set_link(if enabled {
+                    mapper.observe(raw, 10, 0)
+                } else {
+                    None
+                });
+                device.push(&pcm);
+                let frame = mic.try_read().unwrap().unwrap();
+                assert_eq!(frame.samples, pcm);
+                assert_eq!(frame.timing.capture_span_us.is_some(), enabled && seq >= 3);
+            }
         }
     }
 

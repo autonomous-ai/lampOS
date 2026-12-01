@@ -182,6 +182,7 @@ impl Desk {
             let capture_end = monotonic_us() - self.audio_lag_us;
             self.engine.submit(ProviderInput::Audio {
                 capture_span_us: self.audio_known.then_some(lamp_audio::capture::SampleSpan {
+                    boot: Some(lamp_turn_owner::BootId::new([7; 16]).unwrap()),
                     epoch: 1,
                     sequence: seq,
                     from_us: capture_end - 10_000,
@@ -613,6 +614,7 @@ fn prepared_speaker_rejects_spliced_capture_epochs_and_skipped_source_blocks() {
     use lamp_audio::capture::SampleSpan;
 
     let first = SampleSpan {
+        boot: Some(lamp_turn_owner::BootId::new([7; 16]).unwrap()),
         epoch: 1,
         sequence: 7,
         from_us: 1000,
@@ -627,6 +629,11 @@ fn prepared_speaker_rejects_spliced_capture_epochs_and_skipped_source_blocks() {
     for invalid in [
         None,
         Some(SampleSpan { epoch: 2, ..next }),
+        Some(SampleSpan { boot: None, ..next }),
+        Some(SampleSpan {
+            boot: Some(lamp_turn_owner::BootId::new([8; 16]).unwrap()),
+            ..next
+        }),
         Some(SampleSpan {
             sequence: 9,
             ..next
