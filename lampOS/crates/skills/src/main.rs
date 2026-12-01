@@ -11109,4 +11109,133 @@ mod tests {
         );
         assert_eq!(asked, (holds(), None));
     }
+
+    /// A watch's folder at `folder` written as one version of the skill
+    /// (`under`, its words) and the sha256 it is then handed over with
+    /// (`lamp_skills::task::hand`'s pin): replacing the skill writes the
+    /// same path again (`package.rs`' swap).
+    fn watch_version(folder: &Path, under: &str) -> String {
+        std::fs::create_dir_all(folder).unwrap();
+        std::fs::write(
+            folder.join("skill.toml"),
+            format!("kind = \"installable\"\n# tell me if Bitcoin goes under {under}\n"),
+        )
+        .unwrap();
+        lamp_skills::task::folder_sha256(folder).unwrap()
+    }
+
+    /// Reviewer-four's P2 on #8706 (their HOLD at 0086361422), in their
+    /// probe's order: a watch's run is handed over with its folder as it is
+    /// (A); the skill is replaced at the same path (B) while it runs; the
+    /// old run returns holding and its telling is told. It marks nothing
+    /// for B, so the replacement's first holding run is told.
+    #[test]
+    fn an_old_run_of_a_replaced_watch_marks_nothing_for_the_replacement() {
+        use lamp_skills::task::Ran;
+        let dir = tempfile::tempdir().unwrap();
+        let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
+        std::fs::create_dir_all(&state).unwrap();
+        let holds = || Some(vec!["Bitcoin is under 90,000 dollars.".to_owned()]);
+        // A run of the version handed over as `_ran_as`: 0086361422's
+        // `watch_found` carries no version, only the folder as it is now.
+        let run = |_ran_as: &str| {
+            watch_found(
+                "bitcoin-watch",
+                (&folder, true),
+                Some(&state),
+                holds(),
+                Some(Ran::Words),
+                None,
+            )
+        };
+        let a = watch_version(&folder, "90k");
+        let b = watch_version(&folder, "80k");
+        assert_ne!(a, b);
+        // The old run (A) returns holding after the replacement: its words
+        // are said, as before, and its telling is told.
+        let (said, mark) = run(&a);
+        assert_eq!(said, holds());
+        if let Some(mark) = mark {
+            watch_told_once("bitcoin-watch", &state, &mark, Some("told"));
+        }
+        // The replacement's first holding run is told, and marked once told.
+        let (said, mark) = run(&b);
+        assert_eq!(said, holds(), "the replacement's first holding run");
+        watch_told_once("bitcoin-watch", &state, &mark.unwrap(), Some("told"));
+        assert_eq!(run(&b), (None, None), "told: not said again");
+    }
+
+    /// Reviewer-four's P2 on #8706, its silent run: the replacement (B)
+    /// told and marked, a run of the old version (A) returning silent (its
+    /// agent's lone dash) clears nothing of B's mark, so B's next holding
+    /// run is not said again.
+    #[test]
+    fn a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark() {
+        use lamp_skills::task::Ran;
+        let dir = tempfile::tempdir().unwrap();
+        let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
+        std::fs::create_dir_all(&state).unwrap();
+        let holds = || Some(vec!["Bitcoin is under 80,000 dollars.".to_owned()]);
+        // 0086361422's `watch_found` carries no version (`_ran_as`).
+        let run = |_ran_as: &str, found: Option<Vec<String>>, ran: Ran| {
+            watch_found(
+                "bitcoin-watch",
+                (&folder, true),
+                Some(&state),
+                found,
+                Some(ran),
+                None,
+            )
+        };
+        let a = watch_version(&folder, "90k");
+        let b = watch_version(&folder, "80k");
+        let (said, mark) = run(&b, holds(), Ran::Words);
+        assert_eq!(said, holds());
+        watch_told_once("bitcoin-watch", &state, &mark.unwrap(), Some("told"));
+        // The old run (A), handed over before the replacement, returns
+        // silent: nothing said, and B's mark stands.
+        assert_eq!(run(&a, None, Ran::Silent), (None, None));
+        assert_eq!(
+            run(&b, holds(), Ran::Words),
+            (None, None),
+            "B's mark stands: not said again"
+        );
+    }
+
+    /// The same for a telling (Reviewer-four's P2 on #8706): a watch's run
+    /// that returned holding before its skill was replaced, its telling
+    /// told only after the replacement's run was told and marked (a telling
+    /// waits up to its hour), leaves the replacement's mark as it is.
+    #[test]
+    fn an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark() {
+        use lamp_skills::task::Ran;
+        let dir = tempfile::tempdir().unwrap();
+        let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
+        std::fs::create_dir_all(&state).unwrap();
+        let holds = || Some(vec!["Bitcoin is under 90,000 dollars.".to_owned()]);
+        // 0086361422's `watch_found` carries no version (`_ran_as`).
+        let run = |_ran_as: &str| {
+            watch_found(
+                "bitcoin-watch",
+                (&folder, true),
+                Some(&state),
+                holds(),
+                Some(Ran::Words),
+                None,
+            )
+        };
+        let a = watch_version(&folder, "90k");
+        // The old run (A) returns holding; its telling waits.
+        let (said, old_mark) = run(&a);
+        assert_eq!(said, holds());
+        let old_mark = old_mark.expect("a holding run of the folder as it is has a mark");
+        // Replaced (B): its first holding run is told and marked.
+        let b = watch_version(&folder, "80k");
+        let (said, mark) = run(&b);
+        assert_eq!(said, holds());
+        watch_told_once("bitcoin-watch", &state, &mark.unwrap(), Some("told"));
+        // The old telling is told at last: B's mark stands.
+        watch_told_once("bitcoin-watch", &state, &old_mark, Some("told"));
+        assert_eq!(run(&b), (None, None), "B's mark stands: not said again");
+    }
 }

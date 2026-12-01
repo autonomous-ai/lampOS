@@ -2453,6 +2453,73 @@ mod tests {
         );
     }
 
+    /// `count` told marks of ten-character names (`watch-0000`, …), each
+    /// with a sha256's 64 hex digits, as 0086361422 kept them: one per
+    /// skill ever marked, never dropped.
+    fn ten_character_marks(count: usize) -> Vec<u8> {
+        let marks: Vec<(String, String)> = (0..count)
+            .map(|at| (format!("watch-{at:04}"), "a".repeat(64)))
+            .collect();
+        serde_json::to_vec(&marks).unwrap()
+    }
+
+    /// Reviewer-four's P3 on #8706: the told ledger never grows past what
+    /// it reads. 799 marks of ten-character names are 65,519 bytes, read
+    /// whole; one more mark, and the next holding run still reads its told
+    /// mark right (told already: not said again), a watch with none is
+    /// told, and the ledger written is within its read.
+    #[test]
+    fn the_told_ledger_stays_readable_past_the_reviewers_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path();
+        let kept = ten_character_marks(799);
+        assert_eq!(kept.len(), 65_519);
+        fs::write(state.join(WATCH_TOLD_FILE), &kept).unwrap();
+        let sha256 = "b".repeat(64);
+        watch_told(state, "watch-0799", &sha256);
+        assert!(
+            !watch_tells(state, "watch-0799", &sha256, Ran::Words),
+            "told already: not said again"
+        );
+        assert!(watch_tells(state, "rain-watch", &sha256, Ran::Words));
+        let written = fs::metadata(state.join(WATCH_TOLD_FILE)).unwrap().len();
+        assert!(written <= 64 * 1024, "{written} bytes");
+    }
+
+    /// Reviewer-four's P3 on #8706: a ledger past its read (800 such
+    /// marks, 65,601 bytes, as 0086361422 wrote one) heals: started again
+    /// empty and written back, never failing every read. Its watch is told
+    /// once more and marked again. The no-net refusals' ledger, kept the
+    /// same way, heals too.
+    #[test]
+    fn a_ledger_past_its_read_heals() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path();
+        let over = ten_character_marks(800);
+        assert_eq!(over.len(), 65_601);
+        fs::write(state.join(WATCH_TOLD_FILE), &over).unwrap();
+        let sha256 = "a".repeat(64);
+        // Its mark can't be read: told, never silent for the lamp's fault.
+        assert!(watch_tells(state, "watch-0001", &sha256, Ran::Words));
+        watch_told(state, "watch-0001", &sha256);
+        assert!(
+            !watch_tells(state, "watch-0001", &sha256, Ran::Words),
+            "healed: marked again, not said again"
+        );
+        let written = fs::metadata(state.join(WATCH_TOLD_FILE)).unwrap().len();
+        assert!(written < 1_024, "{written} bytes");
+        let said: Vec<(String, u64)> = (0..4_000)
+            .map(|at| (format!("skill-{at:05}"), 1_000))
+            .collect();
+        let over = serde_json::to_vec(&said).unwrap();
+        assert!(over.len() > 64 * 1024, "{}", over.len());
+        fs::write(state.join(REFUSALS_SAID_FILE), &over).unwrap();
+        let no_net = json!({"ok": false, "error": NO_NET, "message": "no way out"}).to_string();
+        let said = |at: u64| refusal_said_today(Some(state), "bitcoin-watch", &no_net, false, at);
+        assert_eq!(said(2_000), Some(NO_NET_SAID));
+        assert_eq!(said(3_000), None, "healed: said once a day again");
+    }
+
     /// A told answer still waiting when lamp-skills stops is found once at
     /// the next start (#7180); one whose wait ended is not; a list that
     /// can't be read is started again empty, so it heals.
