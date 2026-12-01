@@ -2680,6 +2680,11 @@ sản phẩm) (`Days::maintain`); điều của gia đình không bao giờ hế
 trước. Lời đính chính của khách (`remember` có `replaces`, đánh dấu `guest`)
 chỉ thay điều của khách: điều gia đình đã giữ vẫn còn hiệu lực, và lời của
 khách được giữ bên cạnh như của khách (P2 của Reviewer-lead trên #8903).
+Điều gia đình nhờ giữ không bao giờ dùng lại một mục có dấu khách: `once`
+của gia đình với lời của khách, kể cả một lời đính chính đúng những chữ đó
+(`Days::restates`), là một mục mới, không dấu, bên cạnh mục của khách, và
+còn lại khi mục của khách hết hạn (P2 của Reviewer-four trên #8903,
+`Days::kept_already`); `once` của khách vẫn tìm thấy điều của gia đình.
 `adopt` xoá dấu khi câu được chuyển cho một người. Ghi chú cuộc trò chuyện và
 quan sát theo luật của phòng, như trước, và không được đánh dấu: một cuộc trò
 chuyện của phòng có lời khách vẫn có thể tạo ghi chú cuộc trò chuyện của phòng
@@ -2714,8 +2719,8 @@ không có nó. Tắt công tắc, không có gì được đánh dấu và mọ
 
 | Giới hạn | Giá trị | Ở đâu |
 |---|---|---|
-| Khuôn mặt trong khung hình để là khách | ít nhất 2 ở lần làm mới gần nhất, một là khuôn mặt quen vừa nhận ra | `FaceCache::guest` |
-| Khoảng thời gian cho khách | không có: chỉ khung hình hiện tại | `FaceCache::guest` |
+| Khuôn mặt để là khách | khuôn mặt của chính người quen trong các lần nhìn suốt câu, và một khuôn mặt không phải của họ được thấy đang nói câu đó | `second_provider::guest_seen` |
+| Khoảng thời gian cho khách | chính khoảng của câu, từ đầu đến cuối; không có khoảng nào khác | `SpeakingFaces::face_followed_between`, `speaking_faces::someone_elses` |
 | Câu khách giữ theo mã yêu cầu | 16 câu mới nhất | `remember::guest::LINES_HELD` |
 | Lượt trao đổi của khách | 30 ngày | `--keep-days 30`, `lamp-memory.service` |
 | Điều khách nhờ giữ | 30 ngày, cùng ngày với lượt trao đổi | `Days::maintain` |
