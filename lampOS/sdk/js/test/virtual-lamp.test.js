@@ -190,6 +190,7 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
     const given = JSON.parse(readFileSync(join(dir, 'body-started'), 'utf8'));
     assert.equal(given[given.indexOf('--screen-camera') + 1], 'lavfi:testsrc');
     assert.ok(!readFileSync(join(dir, 'sim-args.json'), 'utf8').includes('screen-camera'), 'lamp-sim is not given it');
+    assert.ok(readFileSync(join(dir, 'sim-args.json'), 'utf8').includes('--camera=always'), 'the page may ask for the wall\'s picture');
   } finally {
     running.stop();
   }
