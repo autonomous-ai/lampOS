@@ -1057,6 +1057,28 @@ Two of the voice's start-up failures, found on lamp-52e6 and lamp-4ace on
   Off, nothing changes. Owed: the same forced-gap leg on lamp-c0a4, then a
   count of gaps over the hour.
 
+- **A late privacy reading ended the voice under load (#9142).** On h3's
+  sim (`lamp-sim run --real-voice=second` on a 20-core laptop at load
+  3.5-5.8, the no-slide route, both privacy rides off, #9075 30 Nov 20:52),
+  after `listening_ready` the voice ended on "authority snapshot has
+  expired": `lamp-controls`' loop had not run for 130-250 ms, and a
+  granting authority lapsed in the privacy worker's queue, a plain error.
+  From the code, two more such cases end it the same way: a lease lapse
+  past its 1.5 s ride ("privacy controller lease expired"), and a no-slide
+  Controls state 50 ms old ("privacy Controls publisher/clock/order
+  changed"), since that fence never rode, even with
+  `LAMP_PRIVACY_GAP_RIDE=on`. Each is lateness alone, the publisher, clock,
+  session and order intact. With `LAMP_PRIVACY_LATE_TOLD=on` (dark, in no
+  unit) the first two are the switch unreadable with why `privacy_late`.
+  The microphones close, the cycle's `reason` is `privacy_late`, and a fresh
+  worker reads again. The third is ridden as the slide's aged state is,
+  with nothing granted until a fresh, steady reading
+  ([privacy-switch.md](privacy-switch.md), "A reading only late"). A closed
+  aged reading, a publisher restart, another clock and a broken envelope
+  still end the worker as before. Off, nothing changes. Owed: the sim's
+  10 of 10 under load, and a lamp round that restarts lamp-voice and
+  lamp-controls together under load.
+
 Not found yet: the power cut's first exit (exit 1 at 19.8 s, with no message
 of its own) and the provider's "Connection refused" at 24.7 s; that boot's
 journal is gone, and both need a second power cut with this build to see.

@@ -250,6 +250,10 @@ pub struct SwitchFence {
     /// What was said when a state without a header `clock` was first
     /// accepted ([`unclocked_line`]): once a fence, not with every state.
     unclocked: Option<String>,
+    /// `LAMP_PRIVACY_LATE_TOLD=on` (#9142): with no slide, a ridden read
+    /// takes a state aged by its age alone as [`Reading::Stale`], as the
+    /// slide's ([`SwitchFence::telling_late`]).
+    late: bool,
 }
 
 /// The journal's line for a Controls state whose header says no `clock`:
@@ -275,7 +279,19 @@ impl SwitchFence {
             last: None,
             resync: false,
             unclocked: None,
+            late: false,
         }
+    }
+
+    /// With `LAMP_PRIVACY_LATE_TOLD=on` (#9142): on the no-slide route a
+    /// ridden read ([`SwitchFence::observe_riding`]) rides a state whose
+    /// only fault is its age, as the slide's aged state is ridden (#8466):
+    /// its envelope kept so the order goes on, the publication not taken as
+    /// an observation, capture's gate closed by the caller. Off, a no-slide
+    /// fence never rides, as before.
+    pub fn telling_late(mut self, on: bool) -> Self {
+        self.late = on;
+        self
     }
 
     /// What this fence said of a state without a header `clock`, if it
@@ -352,6 +368,14 @@ impl SwitchFence {
         now_us: u64,
         unix_ms: u64,
     ) -> io::Result<Reading> {
+        if self.no_slide && self.late {
+            let (stamp, aged) = self.take_no_slide(message, now_us, unix_ms, true)?;
+            return Ok(if aged {
+                Reading::Stale
+            } else {
+                Reading::Observed(Some(Observation::NoSlide(stamp)))
+            });
+        }
         if self.no_slide {
             return self
                 .observe(message, now_us, unix_ms)
@@ -487,10 +511,24 @@ impl SwitchFence {
         now_us: u64,
         unix_ms: u64,
     ) -> io::Result<ClockStamp> {
+        self.take_no_slide(message, now_us, unix_ms, false)
+            .map(|(stamp, _)| stamp)
+    }
+
+    /// [`SwitchFence::accept_no_slide`], and with `ride` a state whose only
+    /// fault is its age comes back with `true` ([`SwitchFence::publication`]),
+    /// its envelope kept all the same.
+    fn take_no_slide(
+        &mut self,
+        message: &Message,
+        now_us: u64,
+        unix_ms: u64,
+        ride: bool,
+    ) -> io::Result<(ClockStamp, bool)> {
         if !self.no_slide {
             return Err(invalid("a slide privacy fence reads the slide"));
         }
-        let (h, state, _) = self.publication(message, now_us, unix_ms, false)?;
+        let (h, state, aged) = self.publication(message, now_us, unix_ms, ride)?;
         if !state.no_privacy_slide || state.privacy.is_some() {
             return Err(invalid(
                 "Controls does not say this lamp has no slide (LAMP_PRIVACY_CONTROLS=no-slide)",
@@ -501,7 +539,7 @@ impl SwitchFence {
         self.header_sequence = h;
         self.publication = Some(state.stamp.clone());
         self.resync = false;
-        Ok(state.stamp)
+        Ok((state.stamp, aged))
     }
 
     /// A Controls state whose envelope, publisher, clock, order and freshness
@@ -671,6 +709,12 @@ fn drain_authority(
                             lapse.granted_lapse |= lapse.granting && !denied_only(held);
                         }
                     }
+                    // With `LAMP_PRIVACY_LATE_TOLD=on` (#9142) a granting one
+                    // the rides leave is only late: told so, the microphones
+                    // closed and a fresh worker, not a crashed one.
+                    Err(error @ lamp_turn_owner::Error::ExpiredState) if lapse.late => {
+                        return Err(told_late(error));
+                    }
                     Err(error) => return Err(error.into()),
                 }
             }
@@ -737,6 +781,9 @@ pub(crate) struct DeniedLapse {
     granting: bool,
     /// The lapse ridden now is of a lease that granted, for its line.
     granted_lapse: bool,
+    /// `LAMP_PRIVACY_LATE_TOLD=on` (#9142): a lapse this does not ride, or
+    /// past its bound, is told late ([`DeniedLapse::telling_late`]).
+    late: bool,
 }
 
 impl DeniedLapse {
@@ -747,15 +794,20 @@ impl DeniedLapse {
             since_us: None,
             granting,
             granted_lapse: false,
+            late: false,
         }
     }
 
     /// With `LAMP_PRIVACY_LATE_TOLD=on` (#9142,
-    /// [`crate::privacy_gap::LATE_TOLD_SWITCH`]) a lapse that is only late
-    /// is to be told as `privacy_late`. A stub for #9142's tests first: it
-    /// changes nothing yet, and the fix gives it its effect.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn telling_late(self, _on: bool) -> Self {
+    /// [`crate::privacy_gap::LATE_TOLD_SWITCH`]) a lapse that ends the
+    /// worker, one not ridden or one past [`DENIED_LAPSE_MOST_US`], is only
+    /// late: the controller's next authority not yet in. It is told as the
+    /// switch unreadable with why [`PRIVACY_LATE`], so the voice closes the
+    /// microphones and reads the switch again with a fresh worker rather
+    /// than taking it as a crashed one. Nothing is published from the lapsed
+    /// lease either way. Off, the same plain error as before.
+    pub(crate) fn telling_late(mut self, on: bool) -> Self {
+        self.late = on;
         self
     }
 
@@ -777,7 +829,15 @@ impl DeniedLapse {
         began_us: u64,
         now_us: u64,
     ) -> Result<Held, Box<dyn std::error::Error + Send + Sync>> {
-        let expired = || invalid("privacy controller lease expired").into();
+        let late = self.late;
+        let expired = move || -> Box<dyn std::error::Error + Send + Sync> {
+            let why = "privacy controller lease expired";
+            if late {
+                told_late(why)
+            } else {
+                invalid(why).into()
+            }
+        };
         match state {
             Some(state) if now_us < state.expires_at().as_micros() => {
                 Ok(match self.since_us.take() {
@@ -1078,6 +1138,17 @@ fn unreadable(why: impl std::fmt::Display) -> Box<dyn std::error::Error + Send +
     Box::new(Unreadable(why.to_string()))
 }
 
+/// Why the switch is said unreadable when its reading is only late, its
+/// publisher, clock, session and order intact (#9142,
+/// `LAMP_PRIVACY_LATE_TOLD=on`): the worker's fault code then begins
+/// [`UNREADABLE`] and this, and the service records it as its reason.
+pub const PRIVACY_LATE: &str = "privacy_late";
+
+/// The switch unreadable because a reading is only late ([`PRIVACY_LATE`]).
+fn told_late(why: impl std::fmt::Display) -> Box<dyn std::error::Error + Send + Sync> {
+    unreadable(format!("{PRIVACY_LATE}: {why}"))
+}
+
 /// The worker's bounded expiry episode. A delayed observation never extends
 /// it: the bound begins when the last acquisition actually expired, and only
 /// a stable open gate (or a physical mute) finishes it. Used by the real bus
@@ -1300,7 +1371,13 @@ fn serve(
         &MicrophonePrivacy::declaration(),
         "voice",
     )?;
-    let mut fence = SwitchFence::for_route(clock.clone(), route);
+    // A reading only late is told so with the switch (#9142): it reaches
+    // this worker in its cleared environment (`worker_command`).
+    let late = crate::privacy_gap::late_told_from_environment();
+    // A test can turn it on for its own worker ([`tests::LATE_TOLD`]).
+    #[cfg(test)]
+    let late = late || tests::late_told();
+    let mut fence = SwitchFence::for_route(clock.clone(), route).telling_late(late);
     let mut guard = BoundaryGuard::new(controller, MonoTime::from_micros(lamp_ipc::monotonic_us()));
     let mut gate = CaptureLeaseGate::default();
     let mut gap = SourceGap::new(ride);
@@ -1312,7 +1389,8 @@ fn serve(
     // A granting lease's lapse is ridden too with the switch (#5611): it
     // reaches this worker in its cleared environment (`worker_command`).
     let mut lapse =
-        DeniedLapse::riding_granting(crate::privacy_gap::rides_stall_from_environment());
+        DeniedLapse::riding_granting(crate::privacy_gap::rides_stall_from_environment())
+            .telling_late(late);
     // A test can make the worker's own setup slow ([`tests::SETUP_TAKES`]).
     #[cfg(test)]
     tests::pause_setup();
@@ -1554,6 +1632,16 @@ pub(crate) mod tests {
         /// the test on this thread: the slide unless it says no slide
         /// (#9142, the sim's route).
         static RIDE_ROUTE: std::cell::Cell<Route> = const { std::cell::Cell::new(Route::Slide) };
+        /// `LAMP_PRIVACY_LATE_TOLD` for the worker run on this thread, and
+        /// for the one [`ride_once`] starts from it: off unless a test says
+        /// so. Per thread, as the process's environment is shared by every
+        /// test (#9142).
+        pub(super) static LATE_TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    /// Whether this thread's worker tells a late reading ([`LATE_TOLD`]).
+    pub(super) fn late_told() -> bool {
+        LATE_TOLD.with(std::cell::Cell::get)
     }
 
     /// The worker's own setup taking [`SETUP_TAKES`].
@@ -3071,9 +3159,11 @@ pub(crate) mod tests {
         let (mut controller, boot) = controller(started, Permission::Allowed, Permission::Denied);
         let bus_root = root.0.clone();
         let route = RIDE_ROUTE.with(std::cell::Cell::get);
+        let late = late_told();
         let (worker_returned, returned) = std::sync::mpsc::sync_channel(1);
         let (release_exit, exit_released) = std::sync::mpsc::sync_channel(1);
         let worker = thread::spawn(move || {
+            LATE_TOLD.with(|told| told.set(late));
             SETUP_TAKES.with(|setup| setup.set(takes.setup));
             STALL_AFTER_READY.with(|stall| stall.set(takes.after_ready));
             let ended = run(child, boot, &bus_root, route, ride).map_err(|error| error.to_string());
@@ -3512,17 +3602,19 @@ pub(crate) mod tests {
 
     /// #9142 P1 (h3's sim on #9075, after `listening_ready`): on the
     /// no-slide route, the sim's, Controls' loop ran late and the worker
-    /// found its queued states 60 ms old. `observe_riding` does not ride on
-    /// that route, so with the ride on (`LAMP_PRIVACY_GAP_RIDE`, the
+    /// found its queued states 60 ms old. Off, `observe_riding` does not
+    /// ride on that route, so with the ride on (`LAMP_PRIVACY_GAP_RIDE`, the
     /// product's) the first aged state still ends the worker, "publisher/
     /// clock/order changed", and the session with it. It is lateness alone:
-    /// publisher, clock, session and order all hold. Ridden as the slide's
-    /// aged state is, the worker goes on and says unavailable once, nothing
-    /// is granted once the last fresh publication is 50 ms old, and only a
-    /// fresh one, steady for the gate's time, grants again.
+    /// publisher, clock, session and order all hold. With
+    /// `LAMP_PRIVACY_LATE_TOLD=on` it is ridden as the slide's aged state
+    /// is: the worker goes on and says unavailable once, nothing is granted
+    /// once the last fresh publication is 50 ms old, and only a fresh one,
+    /// steady for the gate's time, grants again.
     #[test]
     fn states_queued_past_fifty_ms_with_no_slide_are_ridden_and_nothing_is_granted_meanwhile() {
         RIDE_ROUTE.with(|route| route.set(Route::NoSlide));
+        LATE_TOLD.with(|told| told.set(true));
         let ridden = ride_run_aging(
             true,
             true,
@@ -3544,6 +3636,7 @@ pub(crate) mod tests {
             },
         );
         RIDE_ROUTE.with(|route| route.set(Route::Slide));
+        LATE_TOLD.with(|told| told.set(false));
         assert!(ridden.aged_published >= 3, "{}", ridden.said());
         assert!(ridden.fault().is_none(), "{}", ridden.said());
         assert!(ridden.running_at_end, "{}", ridden.said());
