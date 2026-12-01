@@ -926,19 +926,32 @@ fn owned_group(child: &std::process::Child) -> Option<rustix::process::Pid> {
     Pid::from_raw(child.id() as i32).filter(|pid| getpgid(Some(*pid)).ok() == Some(*pid))
 }
 
-/// Ends every process still in `group`: TERM, a short wait for them to go, then KILL for what ignored it. The group's leader may
-/// be reaped already: a process group lives as long as any member does.
-fn end_group(group: rustix::process::Pid) {
-    use rustix::process::{Signal, kill_process_group, test_kill_process_group};
-    if test_kill_process_group(group).is_err() {
-        return;
+/// Ends every process still in `group`: TERM, a short wait for them to go, then KILL for what ignored it, then a bounded wait for
+/// the group to be gone. True only when the group is CONFIRMED gone (`kill(-pgid, 0)` says no such process); false when something is
+/// still in it (or it cannot be told). The group's leader may be reaped already: a process group lives as long as any member does.
+fn end_group(group: rustix::process::Pid) -> bool {
+    use rustix::{
+        io::Errno,
+        process::{Signal, kill_process_group, test_kill_process_group},
+    };
+    let gone = || matches!(test_kill_process_group(group), Err(Errno::SRCH));
+    let wait = |ms: u64| {
+        let until = std::time::Instant::now() + std::time::Duration::from_millis(ms);
+        while !gone() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    if gone() {
+        return true;
     }
     let _ = kill_process_group(group, Signal::TERM);
-    let until = std::time::Instant::now() + std::time::Duration::from_millis(300);
-    while test_kill_process_group(group).is_ok() && std::time::Instant::now() < until {
-        std::thread::sleep(std::time::Duration::from_millis(10));
+    wait(300);
+    if !gone() {
+        // What ignored the TERM and outlived the shell.
+        let _ = kill_process_group(group, Signal::KILL);
+        wait(500);
     }
-    let _ = kill_process_group(group, Signal::KILL);
+    gone()
 }
 
 /// How many times the real voice is started in all when it ends right after its start.
@@ -972,6 +985,10 @@ pub struct Voice<'a> {
     /// This attempt's process group (the watcher shell's own, with the real voice as its background child), kept past the
     /// shell's reaping: what the watcher left running is ended through it before another attempt starts.
     group: Option<rustix::process::Pid>,
+    /// An old attempt's group that is not confirmed gone: the replacement waits for it (it is said once, then retried by `poll`).
+    stuck: Option<rustix::process::Pid>,
+    /// Ends a group and says whether it is confirmed gone ([`end_group`]; a test's can be told otherwise).
+    end: fn(rustix::process::Pid) -> bool,
     /// When a voice that ended late is started again.
     restart_at: Option<std::time::Instant>,
     /// Late ends in a row that were not steady runs: the wait doubles with each.
@@ -1027,6 +1044,8 @@ impl<'a> Voice<'a> {
             last: Default::default(),
             reader: None,
             group: None,
+            stuck: None,
+            end: end_group,
             spawn: Box::new(spawn),
         };
         voice.launch()?;
@@ -1072,10 +1091,10 @@ impl<'a> Voice<'a> {
 
     /// Ends what the attempt that has just ended left running in its group: the watcher is gone (killed, or ended by itself) and the
     /// real voice, its background child, may not be. Nothing of an old attempt runs when another begins, or when none does.
-    fn end_group(&mut self) {
-        if let Some(group) = self.group.take() {
-            end_group(group);
-        }
+    /// It returns the group when it is NOT confirmed gone (a bounded wait after TERM and KILL): no replacement may start beside it.
+    fn end_group(&mut self) -> Option<rustix::process::Pid> {
+        let group = self.group.take()?;
+        if (self.end)(group) { None } else { Some(group) }
     }
 
     /// The child, for a caller that ends the lamp (to end its process group).
@@ -1103,6 +1122,25 @@ impl<'a> Voice<'a> {
 
     /// Looks at it: still running, started again after an early end, or gone.
     pub fn poll(&mut self) -> Poll {
+        if let Some(group) = self.stuck {
+            // A replacement waits for the old attempt's group to be confirmed gone; it was said once, so this is quiet.
+            if !(self.end)(group) {
+                return Poll::Running;
+            }
+            self.stuck = None;
+            if self.restart_at.is_none() {
+                return match self.launch() {
+                    Ok(()) => Poll::Again(
+                        "the real voice's old process group is gone; it is started again"
+                            .to_owned(),
+                    ),
+                    Err(error) => Poll::Gone(format!(
+                        "the real voice could not be started again: {error}"
+                    )),
+                };
+            }
+            // A late end's planned wait still stands: the restart below happens when it is over.
+        }
         if let Some(at) = self.restart_at
             && std::time::Instant::now() >= at
         {
@@ -1122,12 +1160,17 @@ impl<'a> Voice<'a> {
             return Poll::Running;
         };
         self.child = None;
-        self.end_group();
+        let unconfirmed = self.end_group();
         let fault = self.fault();
         let said = if fault.is_empty() {
             "no fault line".to_owned()
         } else {
             fault
+        };
+        let left = if unconfirmed.is_some() {
+            "; its old process group could not be confirmed gone"
+        } else {
+            ""
         };
         if self.started.elapsed() >= self.early {
             let ran = self.started.elapsed();
@@ -1139,15 +1182,22 @@ impl<'a> Voice<'a> {
             let wait = (self.restart_after * 2u32.saturating_pow(self.late_ends.saturating_sub(1)))
                 .min(RESTART_MOST.max(self.restart_after));
             self.restart_at = Some(std::time::Instant::now() + wait);
+            // Not confirmed gone: the restart waits for it as well (`stuck`), said here once.
+            self.stuck = unconfirmed;
             return Poll::Again(format!(
-                "the real voice ended ({status}) after running {} s (last: {said}); its say and volume stand-ins serve meanwhile, and it is started again in {} s",
+                "the real voice ended ({status}) after running {} s (last: {said}){left}; its say and volume stand-ins serve meanwhile, and it is started again in {} s{}",
                 ran.as_secs(),
-                wait.as_secs()
+                wait.as_secs(),
+                if unconfirmed.is_some() {
+                    " at the earliest"
+                } else {
+                    ""
+                }
             ));
         }
         if self.tries >= TRIES {
             return Poll::Gone(format!(
-                "the real voice did not start after {TRIES} tries (last: {said}). This lamp stays up WITHOUT the real voice: its stand-ins say words but do not listen or answer. A desktop is not real-time, so the voice's start can fail by luck; try again, or on a quieter or faster machine"
+                "the real voice did not start after {TRIES} tries (last: {said}){left}. This lamp stays up WITHOUT the real voice: its stand-ins say words but do not listen or answer. A desktop is not real-time, so the voice's start can fail by luck; try again, or on a quieter or faster machine"
             ));
         }
         self.tries += 1;
@@ -1155,6 +1205,13 @@ impl<'a> Voice<'a> {
             "the real voice did not start (try {} of {TRIES}): {said}",
             self.tries - 1
         );
+        if let Some(group) = unconfirmed {
+            // Never a second voice beside an old one: the replacement waits, this is said once, `poll` looks again.
+            self.stuck = Some(group);
+            return Poll::Again(format!(
+                "{line}; its old process group could not be confirmed gone, so the real voice is not started again until it is"
+            ));
+        }
         match self.launch() {
             Ok(()) => Poll::Again(line),
             Err(error) => Poll::Gone(format!(
@@ -2783,15 +2840,11 @@ mod tests {
         let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&run));
     }
 
-    /// Whether `pid` is a process that still runs (a zombie waiting to be reaped is gone).
+    /// Whether `pid` is a process that still runs: `kill(pid, 0)`, portable (no `/proc`, so it runs on a Mac too). A zombie still
+    /// answers it, but these tests ask after the whole group is confirmed gone (`end_group`), which has no zombie in it.
     fn runs(pid: i32) -> bool {
-        match fs::read_to_string(format!("/proc/{pid}/stat")) {
-            Ok(stat) => stat
-                .rsplit_once(')')
-                .and_then(|(_, rest)| rest.trim_start().chars().next())
-                .is_some_and(|state| state != 'Z'),
-            Err(_) => false,
-        }
+        rustix::process::Pid::from_raw(pid)
+            .is_some_and(|pid| rustix::process::test_kill_process(pid).is_ok())
     }
 
     #[test]
@@ -2888,6 +2941,96 @@ mod tests {
         .unwrap();
         assert!(matches!(until_poll(&mut voice), Poll::Again(_)));
         assert!(!runs(background), "the old voice outlived its watcher");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A watcher-shaped shell in its own group (so `Voice` owns the group), running `script`.
+    fn grouped(script: &str, argument: &Path) -> io::Result<std::process::Child> {
+        let mut shell = std::process::Command::new("sh");
+        shell
+            .args(["-c", script, "lamp-part"])
+            .arg(argument)
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .process_group(0);
+        shell.spawn()
+    }
+
+    #[test]
+    fn a_group_is_confirmed_gone_even_when_its_members_ignore_the_term() {
+        // The leader is killed and reaped; what is left in its group ignores TERM (and so do its children): only KILL ends it,
+        // and `end_group` says true only once `kill(-pgid, 0)` says there is nothing left.
+        let dir = folder("end-group-confirm");
+        let pidfile = dir.join("pid");
+        let mut child =
+            grouped("trap '' TERM; sleep 60 & echo $! > \"$1\"; wait", &pidfile).unwrap();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !pidfile.exists() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let background: i32 = fs::read_to_string(&pidfile)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let group = owned_group(&child).expect("the shell leads its own group");
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(runs(background), "the member ignoring TERM runs before");
+        assert!(end_group(group), "the group was not confirmed gone");
+        assert!(!runs(background), "a member of the group is still running");
+        assert!(end_group(group), "an empty group is gone at once");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_replacement_is_not_started_while_the_old_group_is_not_confirmed_gone_and_it_is_said_once()
+    {
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        // The first two looks say the group is still there; the third says it is gone.
+        fn third_time(_: rustix::process::Pid) -> bool {
+            CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 2
+        }
+        let dir = folder("unconfirmed");
+        let starts = std::cell::Cell::new(0);
+        let mut voice = Voice::start(|| {
+            starts.set(starts.get() + 1);
+            if starts.get() == 1 {
+                grouped("echo 'lamp-voice: test fault' >&2; exit 1", &dir)
+            } else {
+                fake("sleep 30")
+            }
+        })
+        .unwrap();
+        voice.end = third_time;
+        // The first end: said once, and nothing new is started.
+        let Poll::Again(line) = until_poll(&mut voice) else {
+            panic!("the end of the first attempt was not said");
+        };
+        assert!(line.contains("could not be confirmed gone"), "{line}");
+        assert!(line.contains("not started again until it is"), "{line}");
+        assert_eq!(
+            starts.get(),
+            1,
+            "a replacement started beside the old group"
+        );
+        // The second look still finds it: quiet, and still nothing new.
+        assert_eq!(voice.poll(), Poll::Running);
+        assert_eq!(
+            starts.get(),
+            1,
+            "a replacement started beside the old group"
+        );
+        // The third finds it gone: now the replacement starts, and says so.
+        let Poll::Again(line) = voice.poll() else {
+            panic!("the replacement was not started once the group was gone");
+        };
+        assert!(line.contains("is gone"), "{line}");
+        assert_eq!(starts.get(), 2);
+        if let Some(mut child) = voice.take_child() {
+            end_owned(&mut child);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }
