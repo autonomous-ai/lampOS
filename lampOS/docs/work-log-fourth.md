@@ -1,3 +1,11 @@
+## 2026-12-01 13:26 ICT — Real-speaker same-voice qualification fails
+
+Ready for lamp-voice: no (same code head, off; real-speaker error gate fails)
+
+First’s 13:02 extension to #9246 is measured offline on AMI EN2002b. [Report](verification/window-same-voice/ami-20261201.md) and [numeric evidence](verification/window-same-voice/ami-20261201.json) contain the per-speaker table, method, exact pins and limitations. On natural 1–2 s headset utterances against the fixed opening print: A 8/9, B 6/21, C 5/16, D 11/18 are falsely different below 0.30, total 30/64 (46.875%). Another 125 lines are too short and unscored, not counted as matches. All four slots contain one corpus speaker each; PCM durations agree with metadata within 0.113 ms. First-ten results also fail: A 8/9 available, B 4/10, C 3/10, D 5/10. The preplanned longer-opening diagnostic still fails 12/64. Synthetic 0/10 remains true only for its own fixtures and does not qualify real speech.
+
+Builder #2’s original SDM WAV and PCM hashes match exactly. SDM produces 26/32 low scores, but 31/32 input intervals have annotated other-speaker overlap; only B has one clean comparison, 0/1. It is not a lone-person rate. Original headset URLs returned 503, so the university’s public mirror supplied cropped IHM utterances; all 955 meeting metadata rows were considered before scoring. Zero pre-roll and annotation-based bounds differ from runtime VAD/capture. Headset cross-talk and a single meeting limit generalization. No lamp, playback, model training, threshold change or runtime source edit. No generated clips or embeddings saved; report contains no words, names or personal speaker identifiers. Public source files stay in local scratch; numeric evidence is committed here so #9246’s reader head remains unchanged. Keep the candidate off and improve reference/print-quality handling before proposing activation; longer opening alone is not a validated fix. Prior log bytes preserved.
+
 ## 2026-12-01 13:03 ICT — Same-voice window candidate drafted; dashboard archive prepared
 
 Ready for lamp-voice: no (draft; two reads, Linux CI, measured dbda A/B and owner approval remain)

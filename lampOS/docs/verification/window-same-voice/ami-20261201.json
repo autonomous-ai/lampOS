@@ -1,0 +1,1401 @@
+{
+  "schema": "lamp-window-same-voice-ami-evidence/1",
+  "evaluated_code_head": "1f6caee8c803378a617cab345c357e0c509ad675",
+  "result": "FAIL real-speaker false-different qualification; do not enable this candidate",
+  "date": "2026-12-01",
+  "threshold": 0.3,
+  "meeting": "EN2002b",
+  "attribution": "AMI Consortium, CC BY 4.0",
+  "sources": [
+    "https://groups.inf.ed.ac.uk/ami/download/",
+    "https://huggingface.co/datasets/edinburghcstr/ami",
+    "https://github.com/autonomous-ai/lampOS/blob/94dd487e85/lampOS/docs/verification/name-input-gain/README.md#detector-and-inputs"
+  ],
+  "model_sha256": "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b",
+  "executable_sha256": "fb4df0731f32ce9ce0a4d0c48817196c2265bf9d860730f0c3e3ccf2bdeb68b2",
+  "headset_plan": {
+    "schema": "fourth-ami-headset-plan/1",
+    "meeting": "EN2002b",
+    "source": "https://huggingface.co/datasets/edinburghcstr/ami",
+    "config": "ihm",
+    "split": "test",
+    "channels": {
+      "A": "H00",
+      "B": "H01",
+      "C": "H02",
+      "D": "H03"
+    },
+    "threshold": 0.3,
+    "selection": "All 955 EN2002b rows, grouped by annotated headset slot. First >=3s utterance per slot is fixed opener; all later natural 1\u20132s dataset utterances. Select before scoring. Actual decoded PCM length decides >=1.5s eligibility.",
+    "input": "Mirror float32 WAV is quantized to signed16 with no gain/resampling. 300ms zero pre-roll + first 1500ms speech from each cropped headset utterance; not live pre-roll. Additional 3s total opener is diagnostic only.",
+    "model_sha256": "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b",
+    "executable_sha256": "fb4df0731f32ce9ce0a4d0c48817196c2265bf9d860730f0c3e3ccf2bdeb68b2"
+  },
+  "headset_summary": [
+    {
+      "speaker": "A",
+      "channel": "H00",
+      "natural_short_lines": 26,
+      "too_short_unavailable": 17,
+      "scored": 9,
+      "inference_unavailable": 0,
+      "false_different": 8,
+      "false_different_percent": 88.88888888888889,
+      "score_min": 0.12633994221687317,
+      "score_median": 0.1966729462146759,
+      "longer_reference_false_different": 0,
+      "opener": {
+        "row_index": 2245,
+        "start": 24.799999237060547,
+        "end": 28.510000228881836,
+        "duration_metadata": 3.710000991821289
+      },
+      "opener_audio_pin": {
+        "wav_sha256": "bb4d1e64d5e7f6421a5cca1fbb97c1c32a7a66376e31ac2241bd93fd604b37b3",
+        "pcm_sha256": "dcb9fc0899167878bd590ca2baff7c167ea33386b578dcc4c0c861fd092202b6",
+        "samples": 59360,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "channel": "H01",
+      "natural_short_lines": 44,
+      "too_short_unavailable": 23,
+      "scored": 21,
+      "inference_unavailable": 0,
+      "false_different": 6,
+      "false_different_percent": 28.571428571428573,
+      "score_min": 0.15567471086978912,
+      "score_median": 0.31642502546310425,
+      "longer_reference_false_different": 6,
+      "opener": {
+        "row_index": 1560,
+        "start": 167.4199981689453,
+        "end": 175.25999450683594,
+        "duration_metadata": 7.839996337890625
+      },
+      "opener_audio_pin": {
+        "wav_sha256": "28ecf8e7f1fceb0596b2fa9ff935dcad18294693ce5fcd6879e3cc7c227f1fef",
+        "pcm_sha256": "4d5647594821d796a12ceee82ab549a4502cf53616882715b9eace6e765ee4b9",
+        "samples": 125440,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "channel": "H02",
+      "natural_short_lines": 56,
+      "too_short_unavailable": 40,
+      "scored": 16,
+      "inference_unavailable": 0,
+      "false_different": 5,
+      "false_different_percent": 31.25,
+      "score_min": 0.20020447671413422,
+      "score_median": 0.3907053619623184,
+      "longer_reference_false_different": 2,
+      "opener": {
+        "row_index": 1794,
+        "start": 144.3699951171875,
+        "end": 148.5,
+        "duration_metadata": 4.1300048828125
+      },
+      "opener_audio_pin": {
+        "wav_sha256": "c25c5be4dfa7aa487cd4b324bfffd8f25baf76254dfc4269fe6a3e6700f5a336",
+        "pcm_sha256": "da45a06ee641aa7038839659b608930960963a46cdaa3df8857d307a8a74b587",
+        "samples": 66080,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "channel": "H03",
+      "natural_short_lines": 63,
+      "too_short_unavailable": 45,
+      "scored": 18,
+      "inference_unavailable": 0,
+      "false_different": 11,
+      "false_different_percent": 61.111111111111114,
+      "score_min": 0.13398773968219757,
+      "score_median": 0.2810020297765732,
+      "longer_reference_false_different": 4,
+      "opener": {
+        "row_index": 1830,
+        "start": 47.45000076293945,
+        "end": 59.540000915527344,
+        "duration_metadata": 12.09000015258789
+      },
+      "opener_audio_pin": {
+        "wav_sha256": "1bf67e9ef3a39ded76d601cddd532de2a666012982d493216de168f76e2bf9b6",
+        "pcm_sha256": "61d06e9811d3f504381744f7f57fa7b75d98b0c5df90fe8df4cb33efaf8e2e1e",
+        "samples": 193440,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    }
+  ],
+  "headset_pairs": [
+    {
+      "speaker": "A",
+      "row_index": 1683,
+      "start": 141.47000122070312,
+      "end": 143.1199951171875,
+      "duration_metadata": 1.649993896484375,
+      "samples": 26400,
+      "eligible": true,
+      "score": 0.1966729462146759,
+      "false_different": true,
+      "longer_reference_score": 0.387229859828949,
+      "audio_pin": {
+        "wav_sha256": "fedbd5344cbca2ae26fc3181d28d067e3fa108a360f19dc63abcfc02cdc4a065",
+        "pcm_sha256": "48913573c51d567f927c25e2bbf282b6c30210208c6116d3c98a5d61f2ca69bf",
+        "samples": 26400,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "A",
+      "row_index": 1869,
+      "start": 294.1000061035156,
+      "end": 295.95001220703125,
+      "duration_metadata": 1.850006103515625,
+      "samples": 29600,
+      "eligible": true,
+      "score": 0.17079833149909973,
+      "false_different": true,
+      "longer_reference_score": 0.40919971466064453,
+      "audio_pin": {
+        "wav_sha256": "c48b6f40c0b76a1557e9bac85896220023ba2ad4d99ef4ad1ab9a0ea9a56454a",
+        "pcm_sha256": "ffc6ee9332101080ba2c8c9e41c54709b53662251c0dfa4b6dd32a8e2745a507",
+        "samples": 29600,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "A",
+      "row_index": 1511,
+      "start": 417.510009765625,
+      "end": 419.3800048828125,
+      "duration_metadata": 1.8699951171875,
+      "samples": 29920,
+      "eligible": true,
+      "score": 0.16956524550914764,
+      "false_different": true,
+      "longer_reference_score": 0.36985689401626587,
+      "audio_pin": {
+        "wav_sha256": "48217c0bb6d14c3028f3aebd3b98ca75abe593da038fccb39a692fc74a26d118",
+        "pcm_sha256": "d9e0cbb0d784ac021f65bb307b0628d81885859e27ce106f98e3be30ccf63fe9",
+        "samples": 29920,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "A",
+      "row_index": 2170,
+      "start": 581.97998046875,
+      "end": 583.9600219726562,
+      "duration_metadata": 1.98004150390625,
+      "samples": 31680,
+      "eligible": true,
+      "score": 0.37428879737854004,
+      "false_different": false,
+      "longer_reference_score": 0.4844728112220764,
+      "audio_pin": {
+        "wav_sha256": "9770ada6c4c17827772fae62bdafd211b4c40964dbec0f9b8487d0dec76c3839",
+        "pcm_sha256": "58fbee861f2539e7c48a19d034a98ce637a025ebd07c1e8c9f2107724dabb872",
+        "samples": 31680,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "A",
+      "row_index": 1893,
+      "start": 583.9600219726562,
+      "end": 585.9299926757812,
+      "duration_metadata": 1.969970703125,
+      "samples": 31520,
+      "eligible": true,
+      "score": 0.28669434785842896,
+      "false_different": true,
+      "longer_reference_score": 0.3516215682029724,
+      "audio_pin": {
+        "wav_sha256": "4df4a3c89295c067f23ca2a5477fe7d89a5ad1efd82aab736a40868b38a17f41",
+        "pcm_sha256": "41b7eec39053d4c99f083f492db8f91b649e45d6c6b483941dbbfd418b560fe1",
+        "samples": 31520,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "A",
+      "row_index": 1500,
+      "start": 595.6500244140625,
+      "end": 597.5,
+      "duration_metadata": 1.8499755859375,
+      "samples": 29600,
+      "eligible": true,
+      "score": 0.2976773679256439,
+      "false_different": true,
+      "longer_reference_score": 0.47465917468070984,
+      "audio_pin": {
+        "wav_sha256": "5ffec0c954dfdb71467d6999a9ee0cde9f82f0c461dee96a87aff06b013144f7",
+        "pcm_sha256": "08d5fd3db8fe2bb3bf70a53647695fd252efeb1c6fbee0c97e95e64f65b78c27",
+        "samples": 29600,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "A",
+      "row_index": 1828,
+      "start": 1286.43994140625,
+      "end": 1288.1600341796875,
+      "duration_metadata": 1.7200927734375,
+      "samples": 27520,
+      "eligible": true,
+      "score": 0.2924412488937378,
+      "false_different": true,
+      "longer_reference_score": 0.519299328327179,
+      "audio_pin": {
+        "wav_sha256": "f9575cf04a252dc2fa30b20f93ba300e0b73cc0c77b900f9c28aa5b22dfc56bc",
+        "pcm_sha256": "3effffe43b0aa82c27759bd8a89543fd7cb6f1a90770a3eb5956838573e8b497",
+        "samples": 27520,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "A",
+      "row_index": 2140,
+      "start": 1538.550048828125,
+      "end": 1540.3199462890625,
+      "duration_metadata": 1.7698974609375,
+      "samples": 28320,
+      "eligible": true,
+      "score": 0.13713066279888153,
+      "false_different": true,
+      "longer_reference_score": 0.334286093711853,
+      "audio_pin": {
+        "wav_sha256": "277c78a1b06f482c19dd5422ca8116e4f2af6db3e9ee2a0fe6d0b90cdb18254f",
+        "pcm_sha256": "d9b36215d42036e9c4b162bcf1392d5b989e3c395367c12f2d01990ec6a0c7d0",
+        "samples": 28320,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "A",
+      "row_index": 1465,
+      "start": 1741.989990234375,
+      "end": 1743.81005859375,
+      "duration_metadata": 1.820068359375,
+      "samples": 29120,
+      "eligible": true,
+      "score": 0.12633994221687317,
+      "false_different": true,
+      "longer_reference_score": 0.33144769072532654,
+      "audio_pin": {
+        "wav_sha256": "0c10b3e636329ee0c12a1057a278a56dfa246e9aa2384202204671498170c04b",
+        "pcm_sha256": "a20da1ba93f5f8aa8a771d36877175fd60ec5a1d7d2ab06940da9a2615930023",
+        "samples": 29120,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 2148,
+      "start": 183.61000061035156,
+      "end": 185.35000610351562,
+      "duration_metadata": 1.7400054931640625,
+      "samples": 27840,
+      "eligible": true,
+      "score": 0.30717548727989197,
+      "false_different": false,
+      "longer_reference_score": 0.31479522585868835,
+      "audio_pin": {
+        "wav_sha256": "c8a61418277d0111e429b4629246faa2976b5036a96f100c0ae25eafe9753b65",
+        "pcm_sha256": "6f1794b648e8611e00270f599143b019fb3731acdba2694553e58ece70ed8c51",
+        "samples": 27840,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1968,
+      "start": 392.95001220703125,
+      "end": 394.67999267578125,
+      "duration_metadata": 1.72998046875,
+      "samples": 27680,
+      "eligible": true,
+      "score": 0.3363308906555176,
+      "false_different": false,
+      "longer_reference_score": 0.41278812289237976,
+      "audio_pin": {
+        "wav_sha256": "dec6d4bed7aadc9f20ce4043c8a64540fe81f001d0736bda995afe84b0cee48b",
+        "pcm_sha256": "a6066070af2a2724989a073f869386e7de19ea46c8c0fc6ffe4e0e19d5e4c76c",
+        "samples": 27680,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1769,
+      "start": 416.2699890136719,
+      "end": 417.8399963378906,
+      "duration_metadata": 1.57000732421875,
+      "samples": 25120,
+      "eligible": true,
+      "score": 0.40603333711624146,
+      "false_different": false,
+      "longer_reference_score": 0.525353193283081,
+      "audio_pin": {
+        "wav_sha256": "a3833f97e5a28cdb686067c983c6676b4a6d47e45ccca69b4ad41b9e7aa132fe",
+        "pcm_sha256": "7f7ae0d1e339ad5c1e78bdd1c984cabc591ab6bcbc55dc61f44937f21ff9b6cd",
+        "samples": 25120,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1649,
+      "start": 499.2099914550781,
+      "end": 500.95001220703125,
+      "duration_metadata": 1.740020751953125,
+      "samples": 27840,
+      "eligible": true,
+      "score": 0.2841409742832184,
+      "false_different": true,
+      "longer_reference_score": 0.30005282163619995,
+      "audio_pin": {
+        "wav_sha256": "5f7eac7c6c5b6b0367e8e747bb89f6ae8fdbc857219d56507cec57988ffe599c",
+        "pcm_sha256": "3e3b916794c683c3e31fa4dc5aa944680ad901aa519f7904823263540edc3c39",
+        "samples": 27840,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1847,
+      "start": 672.3900146484375,
+      "end": 673.9000244140625,
+      "duration_metadata": 1.510009765625,
+      "samples": 24160,
+      "eligible": true,
+      "score": 0.26906833052635193,
+      "false_different": true,
+      "longer_reference_score": 0.256955623626709,
+      "audio_pin": {
+        "wav_sha256": "2ae8f68ddbbb76ea101e610e35c879022d65186c5c5017d1b25802c925625b64",
+        "pcm_sha256": "b9af36c80e45c3eca8ebe35f1b775c29593f080702bae80122e2ab5f9f22f128",
+        "samples": 24160,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1494,
+      "start": 1185.68994140625,
+      "end": 1187.6600341796875,
+      "duration_metadata": 1.9700927734375,
+      "samples": 31520,
+      "eligible": true,
+      "score": 0.3405878245830536,
+      "false_different": false,
+      "longer_reference_score": 0.41192418336868286,
+      "audio_pin": {
+        "wav_sha256": "80f4db3af25c333a18a63bcd02dce37bfb051bbe806384c24414e4b6fa3fafdc",
+        "pcm_sha256": "981236c76d9484aedd5aed6f637a2c729506b6b783722ddf78ae2e4057573c47",
+        "samples": 31520,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1866,
+      "start": 1198.2900390625,
+      "end": 1199.7900390625,
+      "duration_metadata": 1.5,
+      "samples": 24000,
+      "eligible": true,
+      "score": 0.24929890036582947,
+      "false_different": true,
+      "longer_reference_score": 0.21090446412563324,
+      "audio_pin": {
+        "wav_sha256": "2684972bfba73782d2e53bd5696746da801c48035f60c94c5d0b1b4ab5235c81",
+        "pcm_sha256": "11212b7c6dcab7b8d1a4ee7ec96a987ecc78fe06bbc16572daba6a0a91cb6e4a",
+        "samples": 24000,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1725,
+      "start": 1244.5799560546875,
+      "end": 1246.1700439453125,
+      "duration_metadata": 1.590087890625,
+      "samples": 25440,
+      "eligible": true,
+      "score": 0.15567471086978912,
+      "false_different": true,
+      "longer_reference_score": 0.11437462270259857,
+      "audio_pin": {
+        "wav_sha256": "925b5f140c2ae38ccc4e139ca1ea09ad74d6302f5bf02ff005c699722975560a",
+        "pcm_sha256": "c0f35fca736fcd4422fcc8a87360129090bf4d21edd1d26044753e1efea4a505",
+        "samples": 25440,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1396,
+      "start": 1257.8900146484375,
+      "end": 1259.4200439453125,
+      "duration_metadata": 1.530029296875,
+      "samples": 24480,
+      "eligible": true,
+      "score": 0.40676939487457275,
+      "false_different": false,
+      "longer_reference_score": 0.43850842118263245,
+      "audio_pin": {
+        "wav_sha256": "b7573f5eb019bd3562e8c88708bb030d338c713ceb859ee3527f445b7e01b45a",
+        "pcm_sha256": "a4f36ef4cbd9082b9ce0b797e3647ba22905f32b08f6cf6a5ba015988b52f60b",
+        "samples": 24480,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1566,
+      "start": 1259.4200439453125,
+      "end": 1261.199951171875,
+      "duration_metadata": 1.7799072265625,
+      "samples": 28480,
+      "eligible": true,
+      "score": 0.31363627314567566,
+      "false_different": false,
+      "longer_reference_score": 0.36161473393440247,
+      "audio_pin": {
+        "wav_sha256": "1c53ae3928fdb01cd65c041a39dc9758a3464aeff8e70bf36f9e7ca1879008ed",
+        "pcm_sha256": "e4893767ce14cb587716a6e7799b5089f3748c4b99aff1ad11f280615705deac",
+        "samples": 28480,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1417,
+      "start": 1303.010009765625,
+      "end": 1304.72998046875,
+      "duration_metadata": 1.719970703125,
+      "samples": 27520,
+      "eligible": true,
+      "score": 0.40978750586509705,
+      "false_different": false,
+      "longer_reference_score": 0.5158553123474121,
+      "audio_pin": {
+        "wav_sha256": "3a3641d542ce15d316a1f180eeba60fd1bbdd6acaef7f8b1266d75e85f22cb51",
+        "pcm_sha256": "58dda43108de1edea00b1e40058ee51bcd6527608eed6f3d17a3375f2f6aa9b8",
+        "samples": 27520,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1921,
+      "start": 1341.8299560546875,
+      "end": 1343.3699951171875,
+      "duration_metadata": 1.5400390625,
+      "samples": 24640,
+      "eligible": true,
+      "score": 0.30874794721603394,
+      "false_different": false,
+      "longer_reference_score": 0.4154669940471649,
+      "audio_pin": {
+        "wav_sha256": "ee97da798eb955a231a49d672f939812a4caefc3094c0172660d6ffbc2706184",
+        "pcm_sha256": "72c5a31fb572345e65ea827e1823bf8f8a1940bdd19cd28096c6c7514d80f1a9",
+        "samples": 24640,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1399,
+      "start": 1365.97998046875,
+      "end": 1367.8900146484375,
+      "duration_metadata": 1.9100341796875,
+      "samples": 30560,
+      "eligible": true,
+      "score": 0.3138575553894043,
+      "false_different": false,
+      "longer_reference_score": 0.3602375388145447,
+      "audio_pin": {
+        "wav_sha256": "7a96ad99d22b43e8c9b17b2f60ea9a2174af64164cad3467546e465a97e390ed",
+        "pcm_sha256": "6a7b3f83cebf5b670c5f26caae587b31cc4b20384b19f3edd6322ef41a3ff401",
+        "samples": 30560,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1406,
+      "start": 1367.8900146484375,
+      "end": 1369.550048828125,
+      "duration_metadata": 1.6600341796875,
+      "samples": 26560,
+      "eligible": true,
+      "score": 0.424378365278244,
+      "false_different": false,
+      "longer_reference_score": 0.4746708273887634,
+      "audio_pin": {
+        "wav_sha256": "d5729e4652543bf6003d91da3b7981eda16775948d5992022276df18566b94de",
+        "pcm_sha256": "1dd6d353446fbf3872bcd6cc1970892449164eb4bbbc836bbd34861f95f458e2",
+        "samples": 26560,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1480,
+      "start": 1369.550048828125,
+      "end": 1371.27001953125,
+      "duration_metadata": 1.719970703125,
+      "samples": 27520,
+      "eligible": true,
+      "score": 0.3377946615219116,
+      "false_different": false,
+      "longer_reference_score": 0.35369786620140076,
+      "audio_pin": {
+        "wav_sha256": "52897f06c2e958d48c42432ef6b7311d013d65d13c885f07da94ea60f822c4e0",
+        "pcm_sha256": "590dcafe368ed5965172b079b0e14938f5a5770e3e79fcefdbee8e010204daec",
+        "samples": 27520,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 2119,
+      "start": 1405.3599853515625,
+      "end": 1406.9599609375,
+      "duration_metadata": 1.5999755859375,
+      "samples": 25600,
+      "eligible": true,
+      "score": 0.4580768942832947,
+      "false_different": false,
+      "longer_reference_score": 0.4294208884239197,
+      "audio_pin": {
+        "wav_sha256": "0acc90398ec0986b3b3568a4aa636432f1bd2ac5f54aa77c0db98b89bdf99d30",
+        "pcm_sha256": "f576ad65d71d634c5eaeea6683946795962fb6d34dfb17a539a2f22b3c80647f",
+        "samples": 25600,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1567,
+      "start": 1589.0799560546875,
+      "end": 1590.8499755859375,
+      "duration_metadata": 1.77001953125,
+      "samples": 28320,
+      "eligible": true,
+      "score": 0.4692593216896057,
+      "false_different": false,
+      "longer_reference_score": 0.4457298815250397,
+      "audio_pin": {
+        "wav_sha256": "b18e763cf878cbee34a7002c2bb0d481f65f5657bc160faa0943e1b3706ea1f6",
+        "pcm_sha256": "e37c2430aaeaab2fd9f36d922afd14ac49d3b45ac4a7e638900d3725b0ccf1fa",
+        "samples": 28320,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1469,
+      "start": 1592.3699951171875,
+      "end": 1594.0,
+      "duration_metadata": 1.6300048828125,
+      "samples": 26080,
+      "eligible": true,
+      "score": 0.4162609279155731,
+      "false_different": false,
+      "longer_reference_score": 0.39892107248306274,
+      "audio_pin": {
+        "wav_sha256": "bed7768ecee2db267fe23788bf3ab60be8b6c136d36152d4ca0bac1581b897fa",
+        "pcm_sha256": "7a103eb43b1329cc3f32f48d918c3d93f510217c0623d5aff7a443d935b09923",
+        "samples": 26080,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1747,
+      "start": 1625.5999755859375,
+      "end": 1627.5999755859375,
+      "duration_metadata": 2.0,
+      "samples": 32000,
+      "eligible": true,
+      "score": 0.27512478828430176,
+      "false_different": true,
+      "longer_reference_score": 0.2981920838356018,
+      "audio_pin": {
+        "wav_sha256": "62574af61eb86e53a2ccd3d69e538b19093a655b9d30079df7dbb8bdd761804c",
+        "pcm_sha256": "2d7da0dcc5c86d58aa93ab6d2ab33ab47b4c70008c85d73e1e88235fca35af7b",
+        "samples": 32000,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 1599,
+      "start": 1685.219970703125,
+      "end": 1686.75,
+      "duration_metadata": 1.530029296875,
+      "samples": 24480,
+      "eligible": true,
+      "score": 0.31642502546310425,
+      "false_different": false,
+      "longer_reference_score": 0.287306010723114,
+      "audio_pin": {
+        "wav_sha256": "7fa56a0d1e1eafb14835dc08001ad27c3280d018399aa0e99fc05e4d5f92b3b0",
+        "pcm_sha256": "2bed39f27efe2bd4bfdf1e353d53c63facdc87073f1bd1d5fd2da11a8daf429f",
+        "samples": 24480,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "B",
+      "row_index": 2079,
+      "start": 1744.9300537109375,
+      "end": 1746.68994140625,
+      "duration_metadata": 1.7598876953125,
+      "samples": 28160,
+      "eligible": true,
+      "score": 0.1616518497467041,
+      "false_different": true,
+      "longer_reference_score": 0.21604043245315552,
+      "audio_pin": {
+        "wav_sha256": "f03c53edd0c089367cec8741ba1fe93f5d48dab83ba942880d01115e8cd367e2",
+        "pcm_sha256": "6bf0d016cd44f104d5ed6412113bcf94592b1b4f7275aee3d25c08d661e61f8a",
+        "samples": 28160,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1508,
+      "start": 284.3599853515625,
+      "end": 285.9200134277344,
+      "duration_metadata": 1.560028076171875,
+      "samples": 24960,
+      "eligible": true,
+      "score": 0.20020447671413422,
+      "false_different": true,
+      "longer_reference_score": 0.14964540302753448,
+      "audio_pin": {
+        "wav_sha256": "5309d94d74de0bf3e0b95986642b7a9e1b614229383aa2f710c817fe3d8c6f4e",
+        "pcm_sha256": "327b152721f2234df711b165fea934e2e1034c23946f5e77c4ccd89f6467da9e",
+        "samples": 24960,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1937,
+      "start": 288.6499938964844,
+      "end": 290.45001220703125,
+      "duration_metadata": 1.800018310546875,
+      "samples": 28800,
+      "eligible": true,
+      "score": 0.3556399643421173,
+      "false_different": false,
+      "longer_reference_score": 0.3463434875011444,
+      "audio_pin": {
+        "wav_sha256": "b56cfd38a7e0fb94bf486de27153e05938cb2a22b441768ec31ef773fee9e710",
+        "pcm_sha256": "4f525affbd7b9d7cd624e1aa0622d02d723730d94229982430974bc1b81364b7",
+        "samples": 28800,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1645,
+      "start": 326.3599853515625,
+      "end": 328.1000061035156,
+      "duration_metadata": 1.740020751953125,
+      "samples": 27840,
+      "eligible": true,
+      "score": 0.4549555480480194,
+      "false_different": false,
+      "longer_reference_score": 0.4345502555370331,
+      "audio_pin": {
+        "wav_sha256": "93e0d10d4f53e8cd5813d397ba2b7d9ace64376dfc4097178c6f4df33c5876c4",
+        "pcm_sha256": "5d85e13bbb76408645c367525e4b1e1b7c8a225120910201bd996e6149c07c78",
+        "samples": 27840,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 2121,
+      "start": 350.6000061035156,
+      "end": 352.4700012207031,
+      "duration_metadata": 1.8699951171875,
+      "samples": 29920,
+      "eligible": true,
+      "score": 0.2776299715042114,
+      "false_different": true,
+      "longer_reference_score": 0.33157551288604736,
+      "audio_pin": {
+        "wav_sha256": "80177422d2fd584dc4c923a47ccd89bbe8a9a3504d66b5816a24afd55ca5f699",
+        "pcm_sha256": "084a699b32cc289d297181910c9c81e2ecbaa55be3e6cb9917fdf266b0ebadef",
+        "samples": 29920,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1538,
+      "start": 417.5799865722656,
+      "end": 419.20001220703125,
+      "duration_metadata": 1.620025634765625,
+      "samples": 25920,
+      "eligible": true,
+      "score": 0.43094727396965027,
+      "false_different": false,
+      "longer_reference_score": 0.45047223567962646,
+      "audio_pin": {
+        "wav_sha256": "d30817b86eca7db776c179b6407a8982af4ac342fd6911699e84aeeb76240f3b",
+        "pcm_sha256": "f3ded60a08f35a0570b8923de52e123e71de81c03d40c3bc2032fc91386125e8",
+        "samples": 25920,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1946,
+      "start": 493.6600036621094,
+      "end": 495.2300109863281,
+      "duration_metadata": 1.57000732421875,
+      "samples": 25120,
+      "eligible": true,
+      "score": 0.2767530679702759,
+      "false_different": true,
+      "longer_reference_score": 0.46099165081977844,
+      "audio_pin": {
+        "wav_sha256": "9b0a35e1a729e3d541a77292ac517c3285849da7ed5c61520ba030bfaedd7930",
+        "pcm_sha256": "252918db42bffb9828ca2c1f662a82cbaf90ae59ca2521728d8552f0fcf6caec",
+        "samples": 25120,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1448,
+      "start": 916.530029296875,
+      "end": 918.3099975585938,
+      "duration_metadata": 1.77996826171875,
+      "samples": 28480,
+      "eligible": true,
+      "score": 0.3775041103363037,
+      "false_different": false,
+      "longer_reference_score": 0.5155239701271057,
+      "audio_pin": {
+        "wav_sha256": "dbfe051d0ee6858f79b569164bcf19351abb5f7d95b3865230a44a7d81b7c2b7",
+        "pcm_sha256": "1fbc77dab2719c00446cee74520e8bd8785f308344a56b7e64c0c7bd675f465d",
+        "samples": 28480,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1661,
+      "start": 944.969970703125,
+      "end": 946.5900268554688,
+      "duration_metadata": 1.62005615234375,
+      "samples": 25920,
+      "eligible": true,
+      "score": 0.42889612913131714,
+      "false_different": false,
+      "longer_reference_score": 0.4668945074081421,
+      "audio_pin": {
+        "wav_sha256": "45e6c0e37a4933ee6de66411369bc46dd44316c3e4f657a76968e9608253cf5a",
+        "pcm_sha256": "d505490b3f3ff714858933ea7f0194db67dc62d27db5284ec2ca1d8bddc63ba7",
+        "samples": 25920,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 2149,
+      "start": 1063.5799560546875,
+      "end": 1065.449951171875,
+      "duration_metadata": 1.8699951171875,
+      "samples": 29920,
+      "eligible": true,
+      "score": 0.4698692560195923,
+      "false_different": false,
+      "longer_reference_score": 0.47086238861083984,
+      "audio_pin": {
+        "wav_sha256": "64e033215c2154d71ce41b17ea1ecdee640639fc594bf7b677e0873cc57a8576",
+        "pcm_sha256": "302669de2cc916a3f628c68f9eae4a4e4de6ee42917497916356b851ef2c6355",
+        "samples": 29920,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 2294,
+      "start": 1114.800048828125,
+      "end": 1116.760009765625,
+      "duration_metadata": 1.9599609375,
+      "samples": 31360,
+      "eligible": true,
+      "score": 0.5335761308670044,
+      "false_different": false,
+      "longer_reference_score": 0.5190329551696777,
+      "audio_pin": {
+        "wav_sha256": "c7a434365e296e309525ee9baa50c0cdc93cbeec8cfd0815cafdda17d9ca1fff",
+        "pcm_sha256": "d7e988585526d20c376334cf77f5966a657e31501084868c8f0f4975525d70c6",
+        "samples": 31360,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1781,
+      "start": 1155.469970703125,
+      "end": 1157.18994140625,
+      "duration_metadata": 1.719970703125,
+      "samples": 27520,
+      "eligible": true,
+      "score": 0.26009029150009155,
+      "false_different": true,
+      "longer_reference_score": 0.2484598606824875,
+      "audio_pin": {
+        "wav_sha256": "725333e46976c20c72e099a9b972a0d42d76eb20d659bec1f3aecb2ef00ac2b7",
+        "pcm_sha256": "106a68b4f202c8bfd372861add3f74a2c77f51c9f0a9135f04174cdb0366f045",
+        "samples": 27520,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 2040,
+      "start": 1231.1300048828125,
+      "end": 1233.030029296875,
+      "duration_metadata": 1.9000244140625,
+      "samples": 30400,
+      "eligible": true,
+      "score": 0.41781914234161377,
+      "false_different": false,
+      "longer_reference_score": 0.41030222177505493,
+      "audio_pin": {
+        "wav_sha256": "a84b04e0be73a0a60d7f76a47c2224c78d814bbc387e527f7f16939f7e0d3868",
+        "pcm_sha256": "7aaae1513e5084fe54d9d8fefd497e77b7681f90612628c4f89159b9ce0c8b59",
+        "samples": 30400,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 2053,
+      "start": 1243.1300048828125,
+      "end": 1244.8499755859375,
+      "duration_metadata": 1.719970703125,
+      "samples": 27520,
+      "eligible": true,
+      "score": 0.40390661358833313,
+      "false_different": false,
+      "longer_reference_score": 0.45008015632629395,
+      "audio_pin": {
+        "wav_sha256": "59a9130fbe6a391a7ee2ef85b2246aa5849f9793821651df10bdcd481f3d2abd",
+        "pcm_sha256": "7c289d11e7e0248e580108d626d462dd015fbdf5ca91a3656eafa03ba30bccdb",
+        "samples": 27520,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1754,
+      "start": 1548.0999755859375,
+      "end": 1549.699951171875,
+      "duration_metadata": 1.5999755859375,
+      "samples": 25600,
+      "eligible": true,
+      "score": 0.42883363366127014,
+      "false_different": false,
+      "longer_reference_score": 0.4929956793785095,
+      "audio_pin": {
+        "wav_sha256": "fc04b5bdd10fc2b082050b3d846e43c96ee27d5f57d3787fc41b4bf2c68bbc7e",
+        "pcm_sha256": "0609adba5f64c36103d2038c86c55b66eb2b0bba46ac8ed310a36589573cc739",
+        "samples": 25600,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1690,
+      "start": 1586.4300537109375,
+      "end": 1587.949951171875,
+      "duration_metadata": 1.5198974609375,
+      "samples": 24320,
+      "eligible": true,
+      "score": 0.263060986995697,
+      "false_different": true,
+      "longer_reference_score": 0.332109272480011,
+      "audio_pin": {
+        "wav_sha256": "6d57faf2c9d9ff3fb0c25b05aaccf803604022085d521eea0feaa6dd45141ea4",
+        "pcm_sha256": "a206fc4e13e3b5428146203046d97736b150be52b4ce6379ade52ac448c19516",
+        "samples": 24320,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "C",
+      "row_index": 1515,
+      "start": 1615.219970703125,
+      "end": 1616.81005859375,
+      "duration_metadata": 1.590087890625,
+      "samples": 25440,
+      "eligible": true,
+      "score": 0.3052389323711395,
+      "false_different": false,
+      "longer_reference_score": 0.44475674629211426,
+      "audio_pin": {
+        "wav_sha256": "3ca791cf6bbc5b243229b5562064893004359e8410d516d1ee3daf7770d9f8b3",
+        "pcm_sha256": "84f616581e5fc1e74459062af4df31c50140dae1c72cb11d8ab176276a9c77d9",
+        "samples": 25440,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1825,
+      "start": 150.0399932861328,
+      "end": 151.83999633789062,
+      "duration_metadata": 1.8000030517578125,
+      "samples": 28800,
+      "eligible": true,
+      "score": 0.2790319323539734,
+      "false_different": true,
+      "longer_reference_score": 0.6968467831611633,
+      "audio_pin": {
+        "wav_sha256": "753316d4b8ee84b48f863ba4a54deec421e0f4c61c7b1be7e27b10aec67d8125",
+        "pcm_sha256": "b90ab9e58f4289960f9d131c3db4520199ae758a2ae1f71569b5b1189918fbc8",
+        "samples": 28800,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1533,
+      "start": 157.07000732421875,
+      "end": 158.97000122070312,
+      "duration_metadata": 1.899993896484375,
+      "samples": 30400,
+      "eligible": true,
+      "score": 0.27362915873527527,
+      "false_different": true,
+      "longer_reference_score": 0.27961546182632446,
+      "audio_pin": {
+        "wav_sha256": "f0755a25f794a8e3e79c9a56afcb70a444bf0d7c31ebf0badd2931a0fed7e4ae",
+        "pcm_sha256": "9753602726601a1809697e4f23efe52bb925055aef2508f24e9ec54f13d63a7a",
+        "samples": 30400,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1421,
+      "start": 189.36000061035156,
+      "end": 191.11000061035156,
+      "duration_metadata": 1.75,
+      "samples": 28000,
+      "eligible": true,
+      "score": 0.39570125937461853,
+      "false_different": false,
+      "longer_reference_score": 0.5477654337882996,
+      "audio_pin": {
+        "wav_sha256": "832504170fd000c191c2b5fee372ada4246eb6d24a024b4315741a58f3d111be",
+        "pcm_sha256": "26a6f70a927d9e0b36f38fb4c344bf9e159a3e265a430571464eb685cc67eff6",
+        "samples": 28000,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1985,
+      "start": 365.94000244140625,
+      "end": 367.8800048828125,
+      "duration_metadata": 1.94000244140625,
+      "samples": 31040,
+      "eligible": true,
+      "score": 0.3303370475769043,
+      "false_different": false,
+      "longer_reference_score": 0.21267536282539368,
+      "audio_pin": {
+        "wav_sha256": "a8f1fed0df44d00a065872b223ab148eb2bbaf068156560f9417660bab51e574",
+        "pcm_sha256": "acaa83c76482d77d5728b67fd89717782d22ac7e9421f7be021d4f8394409713",
+        "samples": 31040,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 2055,
+      "start": 433.510009765625,
+      "end": 435.04998779296875,
+      "duration_metadata": 1.53997802734375,
+      "samples": 24640,
+      "eligible": true,
+      "score": 0.22199535369873047,
+      "false_different": true,
+      "longer_reference_score": 0.44081687927246094,
+      "audio_pin": {
+        "wav_sha256": "7c4529ae8f146d696138a7de56b72f09b1bbeea3644a9a171bba531c4d14de0b",
+        "pcm_sha256": "590ea828af372a86d88f8230f4b4304984babfade1bb8f9a9abd66d34e2884bb",
+        "samples": 24640,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1786,
+      "start": 483.2099914550781,
+      "end": 484.8399963378906,
+      "duration_metadata": 1.6300048828125,
+      "samples": 26080,
+      "eligible": true,
+      "score": 0.13398773968219757,
+      "false_different": true,
+      "longer_reference_score": -0.0034515406005084515,
+      "audio_pin": {
+        "wav_sha256": "6f3837b50f67f3c648f38bdfc814c5a169b32e4b3ce63a5c4d78e6b65751f152",
+        "pcm_sha256": "c1cae0c24a18fad6f16a4f1191757dbcb4cb66a7d18fed8133cae1cb881e68cd",
+        "samples": 26080,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1654,
+      "start": 513.6300048828125,
+      "end": 515.510009765625,
+      "duration_metadata": 1.8800048828125,
+      "samples": 30080,
+      "eligible": true,
+      "score": 0.3215387761592865,
+      "false_different": false,
+      "longer_reference_score": 0.3906082510948181,
+      "audio_pin": {
+        "wav_sha256": "7ae3fd6d7f96dfcdf26d340450f5c60e1ffb073b0288949108b819e4201ace3d",
+        "pcm_sha256": "7baa8f1053d15ebedbbdb3a1c5d6b484f3d89e65337ee7db8790c8a771413564",
+        "samples": 30080,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 2228,
+      "start": 593.8300170898438,
+      "end": 595.4500122070312,
+      "duration_metadata": 1.6199951171875,
+      "samples": 25920,
+      "eligible": true,
+      "score": 0.3291354477405548,
+      "false_different": false,
+      "longer_reference_score": 0.7214884757995605,
+      "audio_pin": {
+        "wav_sha256": "a4e7494b611af0adb71822d0948e68b30121199a4b32c5d58c343580e5e45d76",
+        "pcm_sha256": "d2f2130f01278c2618156be42ea431796b0f8e06051bd62524518bc0c8e02e6f",
+        "samples": 25920,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1596,
+      "start": 799.6900024414062,
+      "end": 801.4199829101562,
+      "duration_metadata": 1.72998046875,
+      "samples": 27680,
+      "eligible": true,
+      "score": 0.3234598934650421,
+      "false_different": false,
+      "longer_reference_score": 0.3353566527366638,
+      "audio_pin": {
+        "wav_sha256": "b400e70f0fac9535ce95433e707939e5b2448c37532842ebe44b39c46f8040ea",
+        "pcm_sha256": "bb0d0239f7c53c5f808135b811a8c82f32b7169d25e779cd7b98f870c801ec13",
+        "samples": 27680,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 2169,
+      "start": 959.5900268554688,
+      "end": 961.3400268554688,
+      "duration_metadata": 1.75,
+      "samples": 28000,
+      "eligible": true,
+      "score": 0.2536434829235077,
+      "false_different": true,
+      "longer_reference_score": 0.18381096422672272,
+      "audio_pin": {
+        "wav_sha256": "4712edcea73bf597fb9dc57829c31ebca7888e4266a3f3d9f976e2d11b62a1d0",
+        "pcm_sha256": "5b5024843c12e8a3fbad78c3253925d23dafaf5f2b008b7da0fcb8702c62df5b",
+        "samples": 28000,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 2196,
+      "start": 1086.010009765625,
+      "end": 1087.6300048828125,
+      "duration_metadata": 1.6199951171875,
+      "samples": 25920,
+      "eligible": true,
+      "score": 0.23928716778755188,
+      "false_different": true,
+      "longer_reference_score": 0.5557175278663635,
+      "audio_pin": {
+        "wav_sha256": "d9a756cf73c998f2d5f3e6fab3297463e616b9cc1ab1543bb71d8a7c5e9a5554",
+        "pcm_sha256": "2453af723c1d6647d486df606c0d001206669f5f1ba3e9fcfab3f2a1ed8b4ec7",
+        "samples": 25920,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1367,
+      "start": 1157.0400390625,
+      "end": 1158.7099609375,
+      "duration_metadata": 1.669921875,
+      "samples": 26720,
+      "eligible": true,
+      "score": 0.45482417941093445,
+      "false_different": false,
+      "longer_reference_score": 0.57906574010849,
+      "audio_pin": {
+        "wav_sha256": "b0daf9cb14b9e9cb627023b50dd696f1c732502424f5c1a0725cafb18a153bf9",
+        "pcm_sha256": "0c56ea0f5d9020071e069c78fe0a7b860a3911a2a1cff463124f36f95e991997",
+        "samples": 26720,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1477,
+      "start": 1447.31005859375,
+      "end": 1448.9000244140625,
+      "duration_metadata": 1.5899658203125,
+      "samples": 25440,
+      "eligible": true,
+      "score": 0.2467980831861496,
+      "false_different": true,
+      "longer_reference_score": 0.3778320550918579,
+      "audio_pin": {
+        "wav_sha256": "486992ae88014c6ad2782dd752d7ef53062c270916adc052979fba70d011b091",
+        "pcm_sha256": "88c9ef3da9cd0f54db95e9c01294abf845967bbb71aaf5eb54238900a6cfb433",
+        "samples": 25440,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1849,
+      "start": 1564.300048828125,
+      "end": 1565.8199462890625,
+      "duration_metadata": 1.5198974609375,
+      "samples": 24320,
+      "eligible": true,
+      "score": 0.282972127199173,
+      "false_different": true,
+      "longer_reference_score": 0.640950620174408,
+      "audio_pin": {
+        "wav_sha256": "ce842a3b18c81813d65815a613fe440fa3500e1bf4c596f97353b9bbc38d7126",
+        "pcm_sha256": "a8e25caebfd3dcaad813a055560a54821fa2524bcce77f2e8e5e41bcce74adad",
+        "samples": 24320,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1646,
+      "start": 1633.719970703125,
+      "end": 1635.3699951171875,
+      "duration_metadata": 1.6500244140625,
+      "samples": 26400,
+      "eligible": true,
+      "score": 0.3216375410556793,
+      "false_different": false,
+      "longer_reference_score": 0.6062308549880981,
+      "audio_pin": {
+        "wav_sha256": "5fe70ee7a2d2c936628ffd013f2f8a9d306245a0a4e8ec4b1a5bdf8dd4e6816d",
+        "pcm_sha256": "e00319fc1a05bd7ce7ba31678c1fe56a287051047b365fdfb4401fdd609423cc",
+        "samples": 26400,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 2304,
+      "start": 1640.1800537109375,
+      "end": 1641.9200439453125,
+      "duration_metadata": 1.739990234375,
+      "samples": 27840,
+      "eligible": true,
+      "score": 0.22576956450939178,
+      "false_different": true,
+      "longer_reference_score": 0.3881080150604248,
+      "audio_pin": {
+        "wav_sha256": "50b8b4c2fb7be1bf39ef2c210f3c40aa60fc9cfd709558c7c1ae89dfd58db69b",
+        "pcm_sha256": "d794c4593c49d081318ef1d77f67f157c385b39d6411d8ac377e02567f9d93ff",
+        "samples": 27840,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1983,
+      "start": 1740.989990234375,
+      "end": 1742.9000244140625,
+      "duration_metadata": 1.9100341796875,
+      "samples": 30560,
+      "eligible": true,
+      "score": 0.28680962324142456,
+      "false_different": true,
+      "longer_reference_score": 0.3391612470149994,
+      "audio_pin": {
+        "wav_sha256": "000942a29f071cb90f4fce9e7c5e4c52d8711cb30f745e630dbfc201a04de91b",
+        "pcm_sha256": "26c074c7c9d1dbfbd29eee703592bc0c65eda623d554df9c34b5c0efe98bc50a",
+        "samples": 30560,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    },
+    {
+      "speaker": "D",
+      "row_index": 1540,
+      "start": 1763.6400146484375,
+      "end": 1765.4300537109375,
+      "duration_metadata": 1.7900390625,
+      "samples": 28640,
+      "eligible": true,
+      "score": 0.27298906445503235,
+      "false_different": true,
+      "longer_reference_score": 0.4547084867954254,
+      "audio_pin": {
+        "wav_sha256": "5d852281e664c14d27506f0fcb0671f4fcf930d6455c6289fdbd26be5f0c6a69",
+        "pcm_sha256": "58a5905b1604043d8ed19bccd2d834eae313ae2498e2b98964d1ff2ac08eed72",
+        "samples": 28640,
+        "source_format": "16kHz mono float32 WAV; nearest signed16 quantization, no gain/resampling"
+      }
+    }
+  ],
+  "headset_totals": {
+    "false_different": 30,
+    "scored": 64,
+    "percent": 46.875,
+    "too_short_unavailable": 125,
+    "inference_unavailable": 0,
+    "longer_opener_diagnostic_false_different": 12
+  },
+  "distant_channel": {
+    "wav_sha256": "e3650cc84250caa0992ac0398f4a3127a8c14ed2c93edc10535245335cc41077",
+    "pcm_sha256": "d4471e74aa8e921ddc4373fd51a61ec9d0f7df3ee83171973d4eb031969672d2",
+    "annotations_zip_sha256": "b56e5babb2496b8795deeeda7e71178d7fbc9963f94276cf2a3f4b56ebbc9f9d",
+    "rows": [
+      {
+        "speaker": "A",
+        "false_different": 7,
+        "scored": 7,
+        "annotated_overlap_scored": 7,
+        "clean_scored": 0,
+        "clean_false_different": 0,
+        "short_unavailable": 8
+      },
+      {
+        "speaker": "B",
+        "false_different": 4,
+        "scored": 7,
+        "annotated_overlap_scored": 6,
+        "clean_scored": 1,
+        "clean_false_different": 0,
+        "short_unavailable": 13
+      },
+      {
+        "speaker": "C",
+        "false_different": 5,
+        "scored": 7,
+        "annotated_overlap_scored": 7,
+        "clean_scored": 0,
+        "clean_false_different": 0,
+        "short_unavailable": 8
+      },
+      {
+        "speaker": "D",
+        "false_different": 10,
+        "scored": 11,
+        "annotated_overlap_scored": 11,
+        "clean_scored": 0,
+        "clean_false_different": 0,
+        "short_unavailable": 4
+      }
+    ]
+  },
+  "validation": {
+    "schema": "fourth-ami-evaluation-validation/1",
+    "checks": [
+      {
+        "speaker": "A",
+        "unique_corpus_speakers": 1,
+        "maximum_duration_error_seconds": 0.00010253906250001776,
+        "first_ten_false_different": 8,
+        "first_ten_available": 9
+      },
+      {
+        "speaker": "B",
+        "unique_corpus_speakers": 1,
+        "maximum_duration_error_seconds": 0.00011230468750000888,
+        "first_ten_false_different": 4,
+        "first_ten_available": 10
+      },
+      {
+        "speaker": "C",
+        "unique_corpus_speakers": 1,
+        "maximum_duration_error_seconds": 0.00010253906250001776,
+        "first_ten_false_different": 3,
+        "first_ten_available": 10
+      },
+      {
+        "speaker": "D",
+        "unique_corpus_speakers": 1,
+        "maximum_duration_error_seconds": 0.00010253906250001776,
+        "first_ten_false_different": 5,
+        "first_ten_available": 10
+      }
+    ],
+    "headset_false_different": 30,
+    "headset_scored": 64,
+    "short_unavailable": 125,
+    "no_inference_failure": true,
+    "result_sha256": "be1e5255cdf2077ecc5f5f8ed78207e2e8b340011be20da20139a568a39ae978"
+  },
+  "local_receipt_sha256": {
+    "plan.json": "8ee0ca04980dc431ad5e27d965b519e0a9db6a08d195c143d1dc2a7774f47f38",
+    "results.json": "b52afa9dd410fd64695c885690333327fcdb9855454309d233beb9eeaa3ea45c",
+    "headset-plan.json": "a854496dc69e3cbca29655ae6b9a435bf47aafa1922b7afc2e688bd2de0bb9d3",
+    "headset-results.json": "be1e5255cdf2077ecc5f5f8ed78207e2e8b340011be20da20139a568a39ae978",
+    "validation.json": "77f0a987ad24acbecf2e561165f1d0fff7cf8bbbd4b4c8eda75633ebdc4403f7",
+    "evaluate.py": "0c27151a3ac055e55cce537b3230d1868df82cc213e168e258bc4c632fc67f80",
+    "evaluate_headsets.py": "6be846ac32581b86d78069b15dc0f5ddd9a6833cc87d2a5a97e30aa37321f0d4"
+  },
+  "limits": [
+    "One public meeting, four anonymous headset slots; not customer/lamp microphone or a person alone at a desk.",
+    "This university mirror segments utterances differently from the manual segment groups used for the SDM table; counts are not paired A/B denominators.",
+    "Zero pre-roll because clips do not include preceding headset audio; no claim of actual VAD, overlap gating or async inference coverage.",
+    "Fixed opener across later meeting segments; no actual 20s interaction replay or model training.",
+    "Shorter than 1.5s follows pass-through policy and is excluded from score-error denominator.",
+    "Headsets reduce other-speaker contamination but do not prove zero cross-talk.",
+    "No derived clips, embeddings, words or personal speaker IDs are retained in the result.",
+    "Original server headset requests returned HTTP 503; the university public dataset mirror supplied the cropped headset utterances.",
+    "The initial headset run stopped before inference because the mirror supplies float32 WAV. Corrected to nearest signed16 quantization, no gain or resampling; no scores selected or discarded from that failed attempt.",
+    "Neither table is a measured lamp false-hold rate. Synthetic 0/10 results remain true for their own fixtures but do not qualify real speech.",
+    "A 3s-total opener diagnostic still fails 12/64; it is not a validated fix. No threshold or product code was tuned."
+  ]
+}
