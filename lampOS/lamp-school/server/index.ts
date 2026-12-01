@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Ai, ChatEvent, Health } from '../src/lamp/wire.ts';
 import { EFFORT, answeredBy, claude, ready, type Agent, type Turn } from './agent.ts';
 import { OVER, chosen, deepseek, free, offered, takeFree, usual } from './ais.ts';
-import { chatOf, chatOfToken, howMany, noted, open } from './chats.ts';
+import { chatOf, chatOfToken, noted, open } from './chats.ts';
 import { json, sent } from './http.ts';
 import { relay } from './llm.ts';
 import { LARGEST, answer } from './mcp.ts';
@@ -82,11 +82,23 @@ async function ais(): Promise<Ai[]> {
   });
 }
 
+// The turns running at this moment, counted as each begins and ends, and by nothing else: the chats the backend holds
+// come and go (chats.ts lets the least lately used go to make room), and a turn is a Claude Code of its own whether its
+// chat is still held or not.
+let running = 0;
+/** How many turns are running now: the tests' own. */
+export const turnsRunning = (): number => running;
+const GONE = 'This chat is gone: the lamp\'s backend was started again, or the chat was left too long. Start a new one.';
+
 /** A turn of a chat, said to the page as it happens: one `data:` line an event, `done` last. */
 async function say(agent: Agent, id: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
   const chat = chatOf(id);
-  if (!chat) { json(response, 404, { error: 'This chat is gone: the lamp\'s backend was started again. Start a new one.' }); return; }
+  if (!chat) { json(response, 404, { error: GONE }); return; }
   const body = await sent(request, BODY_MOST);
+  // While its message was on its way, a chat nobody was using can have been let go to make room for others: it is
+  // looked up again, and a turn begins only for the chat that is still held. (Before this a message sent slowly kept
+  // its chat past that, and began a turn nothing counted.)
+  if (chatOf(id) !== chat) { json(response, 404, { error: GONE }); return; }
   let text = '', asked: unknown;
   try {
     const read = JSON.parse(body ? body.toString('utf8') : 'null') as { text?: unknown; ai?: unknown } | null;
@@ -98,31 +110,34 @@ async function say(agent: Agent, id: string, request: IncomingMessage, response:
   if (!body || !text) { json(response, 400, { error: 'A message is {"text": "..."} with something in it.' }); return; }
   if (text.length > SAID_MOST) { json(response, 413, { error: `A message is ${SAID_MOST} letters at most.` }); return; }
   if (chat.busy) { json(response, 409, { error: 'I am still answering your last message.' }); return; }
-  if (howMany().busy >= AT_ONCE) { json(response, 429, { error: 'Too many lamps are thinking at once on this computer. Try again in a moment.' }); return; }
+  if (running >= AT_ONCE) { json(response, 429, { error: 'Too many lamps are thinking at once on this computer. Try again in a moment.' }); return; }
   // Which AI answers: the person's choice where it is offered, else the usual one. A free message is counted last,
   // once nothing else stands in the turn's way.
   const ai = chosen(asked);
   if (ai.kind === 'deepseek' && !takeFree(request.socket.remoteAddress || 'here')) { json(response, 429, { error: OVER() }); return; }
   answeredBy(chat, ai);
+  // (from here to the turn's end nothing waits: the turn is counted in the same breath it is let in)
   chat.busy = true;
+  running += 1;
   chat.touched = Date.now();
-  response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-  response.flushHeaders();
   let heard = true;                    // the page is still listening
   const write = (event: ChatEvent) => { if (heard && !response.writableEnded) response.write(`data: ${JSON.stringify(event)}\n\n`); };
   const beat = setInterval(() => { if (heard && !response.writableEnded) response.write(': still here\n\n'); }, 15_000);
-  chat.send = write;
-  noted(chat, 'person', text);
   let turn: Turn | null = null;
-  // (the page hung up, by closing the chat or the tab: the lamp's turn ends with it)
-  response.on('close', () => { if (!response.writableFinished) { heard = false; turn?.stop(); } });
   try {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    response.flushHeaders();
+    chat.send = write;
+    noted(chat, 'person', text);
+    // (the page hung up, by closing the chat or the tab: the lamp's turn ends with it)
+    response.on('close', () => { if (!response.writableFinished) { heard = false; turn?.stop(); } });
     turn = agent(chat, text, write);
     chat.stop = turn.stop;
     await turn.done;
   } catch (error) {
     write({ type: 'error', message: `I could not answer just now. Send your message again. (${error instanceof Error ? error.message : String(error)})` });
   } finally {
+    running -= 1;
     clearInterval(beat);
     chat.busy = false;
     chat.send = null;

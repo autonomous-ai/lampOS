@@ -6,6 +6,8 @@
 // so. What keeps that way safe:
 // - a request is let through only with the token made for one turn, and only while that turn runs. It is never the
 //   tools' token, which is on Claude Code's command line for anyone on this computer to read;
+// - when the turn ends, its work here ends with it: a request of its own still coming in is refused once it has come,
+//   and is never sent on, and one already sent on is broken off where it was asked;
 // - the model is this backend's choice, whatever the request names (a small one for a title included);
 // - a request is 16 MB at most, and a turn has three running at once at most.
 // An answer of its own is in Anthropic's form for an error, which Claude Code understands and reports. So is the
@@ -22,18 +24,27 @@ import { json, sent } from './http.ts';
 export const LARGEST = 16_000_000;
 export const AT_ONCE = 3;
 
-const turns = new Map<string, { chat: string; running: number }>();
+/** One turn's way through: whose it is, how many of its requests are running, and what stops each one that has gone on
+    to where the free AI is asked. */
+type Way = { chat: string; running: number; asked: Set<AbortController> };
+const turns = new Map<string, Way>();
 
 /** A way through for one turn of a chat on the free AI: its token, good until it is `shut`. */
 export function opened(chat: string): string {
   const token = randomBytes(24).toString('base64url');
-  turns.set(token, { chat, running: 0 });
+  turns.set(token, { chat, running: 0, asked: new Set() });
   return token;
 }
-/** The turn is over: its token opens nothing any more. */
-export function shut(token: string): void { turns.delete(token); }
-/** Every way through shut: the tests' own. */
-export function shutAll(): void { turns.clear(); }
+/** The turn is over: its token opens nothing any more, and what it had asked and not yet been answered ends with it.
+    Nothing of an ended turn goes on where the free AI is asked: a request of its own still on its way in is refused
+    when it has come (relay), and one already sent on is broken off here. */
+export function shut(token: string): void {
+  const way = turns.get(token);
+  turns.delete(token);
+  if (way) for (const one of [...way.asked]) one.abort();
+}
+/** Every way through shut, and what each had asked ended: the tests' own. */
+export function shutAll(): void { for (const token of [...turns.keys()]) shut(token); }
 
 const refuse = (response: ServerResponse, status: number, kind: string, message: string) => json(response, status, { type: 'error', error: { type: kind, message } });
 
@@ -57,10 +68,14 @@ export async function relay(request: IncomingMessage, response: ServerResponse, 
   const auth = String(request.headers.authorization || '');
   const token = /^bearer /i.test(auth) ? auth.slice(7).trim() : String(request.headers['x-api-key'] || '');
   const turn = token ? turns.get(token) : undefined;
-  if (!turn) { request.resume(); refuse(response, 401, 'authentication_error', 'This is open only to a lamp\'s turn that is running.'); return; }
+  const closed = 'This is open only to a lamp\'s turn that is running.';
+  if (!turn) { request.resume(); refuse(response, 401, 'authentication_error', closed); return; }
+  // (a request takes time to come in: the turn it was let in for can end meanwhile, and then it is let no further)
+  const over = () => turns.get(token) !== turn;
   const whole = `A request is a JSON object of at most ${LARGEST / 1_000_000} MB.`;
   if (path === '/v1/messages/count_tokens') {
     const raw = await sent(request, LARGEST);
+    if (over()) { refuse(response, 401, 'authentication_error', closed); return; }
     if (!raw) { refuse(response, 400, 'invalid_request_error', whole); return; }
     json(response, 200, { input_tokens: Math.max(1, Math.floor(raw.length / 4)) });
     return;
@@ -68,8 +83,12 @@ export async function relay(request: IncomingMessage, response: ServerResponse, 
   if (path !== '/v1/messages') { request.resume(); refuse(response, 404, 'not_found_error', 'The lamp\'s model has nothing at that address.'); return; }
   if (turn.running >= AT_ONCE) { request.resume(); refuse(response, 429, 'rate_limit_error', 'Too many requests at once from this turn.'); return; }
   turn.running += 1;
+  // (what ends this request where the free AI is asked: the page or Claude Code hanging up, and the turn's own end)
+  const stop = new AbortController();
   try {
     const raw = await sent(request, LARGEST);
+    // The turn ended while this was on its way in: it goes no further, and the free AI is never asked.
+    if (over()) { refuse(response, 401, 'authentication_error', closed); return; }
     let body: Record<string, unknown> | null = null;
     try {
       const read: unknown = raw ? JSON.parse(raw.toString('utf8') || 'null') : null;
@@ -80,9 +99,10 @@ export async function relay(request: IncomingMessage, response: ServerResponse, 
     if (!body) { refuse(response, 400, 'invalid_request_error', whole); return; }
     if (!deepseek.key) { refuse(response, 503, 'api_error', 'This Lamp School has no DeepSeek key.'); return; }
     body.model = deepseek.model;
-    // (the page hung up, or the turn was ended: the request to DeepSeek ends with it)
-    const stop = new AbortController();
+    // (whoever asked hung up: the request to the free AI ends with it. The turn's end does the same, through `shut`,
+    // which finds this request among the turn's own)
     response.on('close', () => { if (!response.writableFinished) stop.abort(); });
+    turn.asked.add(stop);
     let upstream: Response;
     try {
       upstream = await fetch(`${deepseek.url}/v1/messages`, { method: 'POST', signal: stop.signal,
@@ -91,7 +111,16 @@ export async function relay(request: IncomingMessage, response: ServerResponse, 
       if (!stop.signal.aborted) {
         console.warn(`[lamp-school] the free AI's model was not reached: ${error instanceof Error ? error.message : String(error)}`);
         refuse(response, 502, 'api_error', 'The lamp\'s model could not be reached.');
+      } else if (over() && !response.headersSent && !response.destroyed) {
+        // (broken off because its turn ended, with whoever asked still there: they are told, and do not wait)
+        refuse(response, 401, 'authentication_error', closed);
       }
+      return;
+    }
+    // (answered in the moment its turn ended: nothing of the answer is passed on)
+    if (over()) {
+      await upstream.body?.cancel().catch(() => undefined);
+      refuse(response, 401, 'authentication_error', closed);
       return;
     }
     // What was asked said no to the backend's own key: said in Anthropic's form, in words agent.ts (plainly) knows, and
@@ -119,5 +148,6 @@ export async function relay(request: IncomingMessage, response: ServerResponse, 
     if (!response.writableEnded) response.end();
   } finally {
     turn.running -= 1;
+    turn.asked.delete(stop);
   }
 }
