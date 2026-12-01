@@ -14408,6 +14408,56 @@ fn two_hours_at_the_desk_give_at_most_two_wellbeing_lines_an_hour_apart() {
     }
 }
 
+/// Thirteen's P2-1 on #9062: Sit back's warm word (a `follows` word, never
+/// counted) never heard does not free Sit back from the wellbeing lines'
+/// hour. Its nudge at 3 minutes heard; sat back at 12, its thanks at 13
+/// let go unheard and its retry heard; leaned in again from 35, past its
+/// 30-minute cooldown: no line until the hour from 3 is over, at 63.
+#[test]
+fn an_unheard_thanks_does_not_free_sit_back_from_the_hour() {
+    let skill = lamp_skills::load_with(&skills_root().join("sit-back"), true).unwrap();
+    let mut engine = Engine::new(vec![skill], true);
+    // 10:00 local at 0 s.
+    engine.clock(0, 0, 36_000_000);
+    let mut lines: Vec<u64> = Vec::new();
+    for second in 0..=80 * 60u64 {
+        let now = second * 1_000_000;
+        let state = if (120..720).contains(&second) || second >= 35 * 60 {
+            "leaning_in"
+        } else {
+            "at_desk"
+        };
+        engine.observe("voice/state", now, br#"{"state":"resting"}"#, None);
+        engine.observe(
+            "humans/faces/tracked",
+            now,
+            br#"{"faces":[{"id":"a1","xmin":0.3,"ymin":0.2,"xmax":0.6,"ymax":0.6,"confidence":0.9}]}"#,
+            None,
+        );
+        let activity = format!(r#"{{"state":"{state}","baseline":true,"sitting_s":{second}}}"#);
+        for run in engine.observe("room/activity", now, activity.as_bytes(), None) {
+            if run
+                .calls
+                .iter()
+                .any(|call| matches!(call, Call::Say(_) | Call::Words(_)))
+            {
+                lines.push(second / 60);
+                // The second line, the thanks, is never heard.
+                if lines.len() == 2 {
+                    engine.unsaid(&run.skill, now);
+                }
+            }
+        }
+    }
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert_eq!(lines[0], 3, "{lines:?}");
+    assert!(
+        (13..=14).contains(&lines[1]) && (13..=14).contains(&lines[2]),
+        "{lines:?}"
+    );
+    assert!((63..=64).contains(&lines[3]), "{lines:?}");
+}
+
 /// #5207, Fourteen's and Thirteen's P2 on #5237: Sit back's warm word (a
 /// `follows` run, which spends no hour) said nothing; the leaned-in nudge
 /// before it was heard and keeps its place in the hour and its gap. Only

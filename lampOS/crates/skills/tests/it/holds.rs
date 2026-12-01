@@ -524,7 +524,8 @@ fn a_kept_folders_tools_list_is_written_again_at_the_start() {
 }
 
 /// A wellbeing-shaped nudge on stuffy air in the wellbeing `[stop]`, 10
-/// minutes apart from another member's line (#9053), after `for_m` minutes.
+/// minutes apart from any member's line, its own included (#9053), after
+/// `for_m` minutes.
 fn apart_member(dir: &Path, name: &str, for_m: u32) -> lamp_skills::Skill {
     let folder = dir.join(name);
     fs::create_dir_all(&folder).unwrap();
