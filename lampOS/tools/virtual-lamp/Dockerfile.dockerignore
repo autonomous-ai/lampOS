@@ -1,0 +1,11 @@
+# The build context is the repository root; only the lamp's workspace, the SDK and the rigged CAD go in.
+*
+!lampOS/
+!robots/lamp/hardware/cad/glb/lamp.glb
+lampOS/target
+lampOS/fixtures
+lampOS/docs/verification
+lampOS/**/node_modules
+**/.git
+lampOS/tools/mujoco/lamp/build
+lampOS/**/__pycache__

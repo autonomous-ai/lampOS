@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# smoke.sh IMAGE: the container end to end (sim-2, 30 Nov): the image comes up with the ports on 127.0.0.1 only, the page answers with
+# its token, the pairing for a program on this computer lands in the mounted folder, and the host's own SDK (node, sdk/js) drives
+# the lamp through the published door: a gesture and a move of poses, each answered by the body. Exit 0 when all of it held.
+#   needs: docker, node 20.11 or newer, curl, python3. Two free ports on 127.0.0.1 (LAMPOS_DOOR_PORT / LAMPOS_PAGE_PORT, else the kernel's).
+set -u
+IMAGE=${1:?usage: smoke.sh IMAGE}
+HERE=$(cd "$(dirname "$0")/../.." && pwd)               # .../lampOS
+NAME=lampos-virtual-smoke-$$
+FOLDER=$(mktemp -d)
+freeport() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+DOOR=${LAMPOS_DOOR_PORT:-$(freeport)}; PAGE=${LAMPOS_PAGE_PORT:-$(freeport)}
+user=(); uid=1000; gid=1000
+if [ "$(uname -s)" = Linux ]; then uid="$(id -u)"; gid="$(id -g)"; user=(--user "$uid:$gid"); fi
+tmp=(--tmpfs "/lamp:rw,mode=0700,uid=$uid,gid=$gid,size=128m")
+fail() { echo "smoke: FAIL: $*" >&2; docker logs "$NAME" 2>&1 | tail -n 25 >&2; exit 1; }
+trap 'docker rm -f "$NAME" >/dev/null 2>&1; rm -rf "$FOLDER"' EXIT
+chmod 700 "$FOLDER"
+docker run -d --init --name "$NAME" ${user[@]+"${user[@]}"} "${tmp[@]}" -e "LAMP_DOOR_PORT=$DOOR" -e "LAMP_PAGE_PORT=$PAGE" -p "127.0.0.1:$DOOR:$DOOR" -p "127.0.0.1:$PAGE:$PAGE" -v "$FOLDER:/pairing" "$IMAGE" >/dev/null || fail "docker run"
+for _ in $(seq 1 150); do [ -s "$FOLDER/pair.json" ] && break; sleep 0.5; done
+[ -s "$FOLDER/pair.json" ] || fail "no pair.json in the mounted folder after 75 s"
+echo "smoke: pairing written: $(tr -d '\n' < "$FOLDER/pair.json")"
+url=$(docker logs "$NAME" 2>&1 | grep -oE 'http://127\.0\.0\.1:'$PAGE'/\?t=[^ ]+' | head -n 1)
+[ -n "$url" ] || fail "the page address was not printed"
+code=$(curl -s -o /dev/null -w '%{http_code}' "$url") ; [ "$code" = 200 ] || fail "the page answered $code"
+bad=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PAGE/") ; [ "$bad" != 200 ] || fail "the page answered without its token"
+echo "smoke: the page answers with its token ($code) and not without ($bad)"
+# Not on the network: the door and the page are published on the host's loopback only.
+published=$(docker port "$NAME" | tr '\n' ' ')
+case "$published" in *0.0.0.0*|*'[::]'*) fail "a port is published beyond 127.0.0.1: $published";; esac
+echo "smoke: published on loopback only: $published"
+# The host's own SDK, with nothing but LAMPOS_HOME pointing at the mounted folder's keyring.
+[ -d "$HERE/sdk/js/node_modules/ws" ] || (cd "$HERE/sdk/js" && npm install --omit=dev --omit=optional --no-audit --no-fund >/dev/null 2>&1) || fail "npm install in sdk/js"
+LAMPOS_HOME="$FOLDER/sdk" node --input-type=module -e "
+import { Lamp } from '$HERE/sdk/js/src/index.js';
+const lamp = await Lamp.connect();
+console.log('smoke: connected, grants:', [...(lamp.grants ?? [])].join(',') || '(listed by hello)');
+await lamp.gesture('nod', { wait: true });
+console.log('smoke: gesture nod played');
+await lamp.withLease(['body'], () => lamp.movePoses([{ pitch: 6, yaw: 8 }, { pitch: 4, roll: 8 }], { wait: true }));
+console.log('smoke: movePoses played');
+await lamp.close?.();
+process.exit(0);
+" || fail "the host SDK could not drive the lamp"
+# The keys path as a user that is not 1000 (the image's home belongs to 1000): it must reach lamp-sim, not die in the entrypoint (Reviewer-four's P2).
+keys_out=$(docker run --rm --user 4242:4242 --tmpfs "/lamp:rw,mode=0700,uid=4242,gid=4242,size=16m" "$IMAGE" keys 2>&1) || true
+case "$keys_out" in *usage:*lamp-sim*) echo "smoke: keys reaches lamp-sim as uid 4242";; *) fail "keys as uid 4242 did not reach lamp-sim: $keys_out";; esac
+echo "smoke: OK"
