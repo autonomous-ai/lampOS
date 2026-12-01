@@ -127,6 +127,9 @@ builder measures board CPU and reads the actual event stream before approval.
 
 ## Holder's one-hour check and CPU record
 
+This procedure qualifies the v1 receipt shape on its pinned artifact. It does
+not qualify the v2 observation/coverage extension described below.
+
 These commands are for the first builder on lamp-dbda after staging the exact
 reviewed head and enabling the switch in the five owning processes. This
 builder performs no lamp install, restart, SSH or device action. Keep the
@@ -204,3 +207,142 @@ workload and duration, record both, and state the difference. Do not call an
 unmatched process-CPU difference instrumentation overhead. Attach counts,
 coverage, invalid/lost events, mean/peak CPU and any restarts to the EVAL;
 no lamp measurements are claimed by host tests.
+
+
+## V2 owner observations and coverage
+
+The default-off v2 slice is stacked on the v1 work in #9168. V1 command
+receipts keep their exact shape and meaning. A second, explicitly tagged
+record on `actions/done` reports an observation made by the component that
+owns the effect. It does not invent a socket call for a physical input,
+automatic volume cap or startup restoration. The topic declaration remains
+`lamp_msgs/ActionDone` v1 so old/new publishers can coexist. The `record`/`v2`
+shape is read by `ActionDoneV2`; the original `ActionDone` reader refuses this
+new shape safely, while new readers still accept old command receipts.
+The 512-byte payload bound and no-latch Event semantics stay unchanged.
+
+```json
+{"record":"observation","server":"actions","v2":{"observation_seq":7,"observed_us":123456789,"origin":"automatic","effect_kind":"volume","effect_result":"no_change","volume_direction":"unchanged","speaker_mute":"unchanged","speech_context":"unknown","stop_phase":"unknown"}}
+```
+
+The schema is [action_evidence.rs](../crates/msgs/src/action_evidence.rs).
+Only fixed enums, bounded numbers and publisher identity are carried; no raw
+volume, command arguments, words, names, client identifiers or error text.
+Unknown additive fields are ignored and never reserialized by the typed
+reader; a successful decode does not certify an arbitrary peer's raw packet.
+Source labels are agreement checks, not authentication.
+
+| Evidence | Contract |
+|---|---|
+| `observation_seq` | Positive sequence allocated before the lossy queue, scoped to the observation header's `(source, boot)`; separate from v1 request counts and bus publication sequence |
+| `observed_us` | Owner observation time, also the event header's `at_us`; both observation and coverage publishers stamp the shared host monotonic `clock` identity |
+| `origin` | `physical`, `voice`, `app`, `skill`, `computer`, `automatic`, `unknown`; a fixed path label, not person identification |
+| `effect_kind` | `volume`, `microphone_mute`, `microphone_unmute`, `privacy_close`, `privacy_open`, `tap`, `playback_tap`, `touch`, `button_stop`, `strip_slide`, `stop` |
+| `effect_result` | `applied`, `no_change`, `unknown`; independent of a command receipt's outcome |
+| `volume_direction` | `up`, `down`, `unchanged`, `unknown`, from fresh raw mixer readings, never requested direction or displayed percentage |
+| `speaker_mute` | `muted`, `unmuted`, `unchanged`, `unknown`, from raw zero/nonzero transitions |
+| `speech_context` | `speaking`, `ended_within_30s`, `outside_window`, `unknown`; only Voice can assert known playback context |
+| `stop_phase` | `recognized`, `cancellation_accepted`, `output_stopped`, `unknown`; accepting cancellation does not prove output stopped or acoustic silence |
+
+### Owners and deduplication
+
+- **Actions** alone reports `volume`, including no-ops and automatic changes.
+  Control's forwarded `volume` call still has its own v1 command receipt, but
+  never another mixer-effect record. Count the Actions observation once; do
+  not deduplicate legitimate calls by private IDs, matching text or proximity.
+- **Controls** reports accepted physical input recognition: button gestures,
+  head Touch/Tap, strip gestures and privacy-slide transitions, in separately
+  declared capability scopes. A heartbeat, retained replay, first privacy
+  sample or recovery sample is not another physical movement. `button_stop`
+  is recognition, not Voice cancellation or microphone permission.
+- **Voice** owns `stop` and the distinct `playback_tap` context record, plus
+  any supported microphone-mute observations. The physical `tap` and a Voice
+  `playback_tap` are different stages, never two physical taps to add together.
+  A head Touch followed by Tap must not create two accepted cancellations.
+  This slice emits physical stop and head-tap observations only. Spoken
+  stops, Control-socket stops, microphone-mute paths and muted waits are not
+  covered. The schema vocabulary is broader than the implemented emitters.
+
+Voice marks `speaking` only after validated speaker acceptance of PCM, not
+acoustic onset. `ended_within_30s` includes exactly 30,000,000 microseconds
+after an observed drained speech segment. Final reply retirement does not
+move that segment's end; a later accepted segment starts speaking again.
+Startup, missing or inconsistent receipts, clock faults and invalidated
+playback remain unknown. Physical cancellation reports
+`cancellation_accepted`, never proof of acoustic cessation. Voice declares
+`playback_stop` and `speech_context` capabilities but keeps
+`source_known=false`: even a clean sequence closure cannot qualify a complete
+Voice interval. These observations support positive counts only; missing
+events cannot establish that no stop or tap occurred.
+
+Mixer evidence survives a later reply failure: a failed command does not
+prove no mutation. Absolute setters and startup restoration need a fresh
+baseline when no existing read provides it. Only with reporting on, the
+production diagnostic `amixer` baseline probe uses a **20 ms timeout**;
+process startup, scheduling and reap can add time. A failed probe yields
+unknown evidence and does not fail or retry the original command. Relative
+changes reuse existing reads. A cap can make an “up” request actually lower
+raw volume; the observation reports what the owner read. Stale caches and
+permission-filtered values cannot substitute for the before/after pair.
+No extra probe occurs with the switch off. The optional startup probe adds
+at most its configured 20 ms wait to the existing five-second restoration
+envelope (5.02 seconds total), plus process startup, scheduling and reap.
+Board cost remains unmeasured.
+
+### Closing coverage without inventing exposure
+
+`actions/coverage` is optional `lamp_msgs/ActionCoverage` v1, JSON Event,
+no latch, at most **768 bytes**. Its payload `version=2` describes this
+observation contract. Each owner reporter has one **64-entry** queue and one
+worker for observation and coverage publication; no bus/filesystem I/O is
+added to the caller. The worker attempts a checkpoint about once a second,
+and after draining on orderly reporter drop. It never waits in the caller.
+
+A checkpoint contains fixed `server` and `capabilities`, the observation
+`producer_boot` (not the coverage header's own boot), `start_us`, `end_us`,
+`terminal_sequence`, cumulative `published`, `queue_dropped`,
+`publish_failed`, `rejected`, `coverage_failed`, `source_known` and
+`unknown_intervals`. Capability codes are `volume`, `button_gestures`,
+`head_gestures`, `strip_gestures`, `privacy_slide`, `playback_stop`,
+`speech_context`, `microphone_mute`; only the owning server can declare them.
+
+A closed prefix requires:
+
+```
+terminal_sequence = published + queue_dropped + publish_failed + rejected
+```
+
+Open tickets and undrained queue items prevent that equality and therefore
+prevent a false closing watermark. An abandoned ticket counts as rejected.
+A later quiet checkpoint closes the tail after the last received event.
+Publication failure, queue loss, rejected observations and source-observation
+loss are separate counters. Source knowledge starts false; losing a known
+source increments `unknown_intervals`, even if it recovers before publication.
+Counter exhaustion prevents further closures, rather than wrapping identities.
+
+A collector needs compatible producer capabilities, clock/epoch continuity,
+its own receipt/deduplication history, and a closing checkpoint that covers
+the interval's tail. It compares cumulative counter deltas between anchors.
+Late subscription, gaps or rejected transport, missing closure, restart,
+unsupported capability, source loss or invalid clocks keep the affected
+interval unknown. A healthy topic alone proves none of this. These are local
+identifiers; exports omit them. Coverage concerns observations through the
+named owner paths, not out-of-band actuator changes or unrecognized inputs.
+
+This slice provides **coverage, not an eligible exposure denominator**.
+Neither source uptime, command latency nor `end_us - start_us` is exposure.
+Consumers must keep `durationSeconds: null` and rate rows unknown until an
+independent eligible interval/count is supplied by its owner. Missing v2
+records mean unknown, never false or zero. There is no reward or training.
+
+The host reporting-path target remains p99 below **100 microseconds** for
+bounded bookkeeping and enqueue. The optional mixer probe is a separate
+latency boundary; no acoustic, motor, board CPU or end-to-end latency result
+is established by host tests. The v1 `action_receipts` audit below intentionally
+refuses v2 observation records; it cannot qualify this extension. Tests'
+#9184 consumer owns the counts-only integration and interval qualification.
+
+Both `actions/done` and `actions/coverage` are counted as omitted topics by
+`lamp-voice-eval export`; no payload, observation ID, coverage identity,
+extra field or replay artifact is exported. Generic raw bus recording is a
+separate local opt-in and retains raw packets.

@@ -572,6 +572,7 @@ fn check_privacy_from(
 }
 
 fn privacy_source(
+    bus: &Bus,
     pins: &lamp_controls::privacy::Pins,
     clock: &str,
     from: Option<&std::path::Path>,
@@ -594,7 +595,15 @@ fn privacy_source(
         }
         None => lamp_controls::privacy::open(pins, clock, &session)?,
     };
-    Ok(lamp_controls::privacy::Source::new(reader, clock))
+    let mut source = lamp_controls::privacy::Source::new(reader, clock);
+    source.monitor.attach_action_evidence(
+        lamp_ipc::action_evidence::Reporter::from_environment_at(
+            lamp_msgs::ActionServer::Controls,
+            &[lamp_msgs::ActionCapability::PrivacySlide],
+            Some(bus.root()),
+        ),
+    );
+    Ok(source)
 }
 
 fn serve(
@@ -618,9 +627,12 @@ fn serve(
     check_privacy_from(args.privacy_from.as_deref(), &privacy)?;
     say_privacy(&privacy);
     match privacy {
-        PrivacyRoute::Slide(pins) => {
-            service.attach_privacy(privacy_source(&pins, clock, args.privacy_from.as_deref())?)
-        }
+        PrivacyRoute::Slide(pins) => service.attach_privacy(privacy_source(
+            &bus,
+            &pins,
+            clock,
+            args.privacy_from.as_deref(),
+        )?),
         PrivacyRoute::NoSlide => service.mark_no_slide()?,
         PrivacyRoute::None => {}
     }
@@ -899,7 +911,7 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
     match privacy {
         PrivacyRoute::Slide(pins) => service.attach_privacy(
             &bus,
-            privacy_source(&pins, clock, args.privacy_from.as_deref())?,
+            privacy_source(&bus, &pins, clock, args.privacy_from.as_deref())?,
         )?,
         PrivacyRoute::NoSlide => service.mark_no_slide(&bus, clock)?,
         PrivacyRoute::None => {}

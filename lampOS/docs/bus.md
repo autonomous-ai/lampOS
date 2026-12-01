@@ -915,3 +915,14 @@ a 64-entry queue after their existing reply/intake decision; the queue worker
 uses this bus, with no command-path publication I/O. A full queue loses a
 receipt, never a command. [The contract and read-only audit](actions-done.md)
 name the fixed metadata, drop limits and the holder’s one-hour check.
+
+V2 adds a distinct `record=observation` shape on the same wire declaration;
+it does not reinterpret a command reply or invent commands for physical and
+automatic events. `actions/coverage` (`lamp_msgs/ActionCoverage` v1 Event,
+768 bytes) names supported owner paths and closes a sequence prefix, including
+the quiet tail, with cumulative queue/publication/rejection losses. Both
+publishers stamp the host monotonic clock; their header boots are distinct, so
+the coverage payload names the observation publisher's boot. Old readers
+refuse an unknown observation shape safely. The [v2 contract](actions-done.md#v2-owner-observations-and-coverage)
+defines authoritative owners, deduplication, unknown intervals and why source
+uptime is not exposure. The switch remains off.

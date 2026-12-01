@@ -1147,6 +1147,7 @@ enum Clocking {
 }
 
 thread_local! {
+    static RIG_ACTION_EVIDENCE: RefCell<Option<crate::action_evidence::Evidence>> = const { RefCell::new(None) };
     /// Until when, on the scenario clock, the stepped privacy worker says
     /// the switch is open every 5 ms, so a loop runs past the privacy
     /// freshness that otherwise ends it at 50 ms. Unset, it says nothing,
@@ -1869,6 +1870,7 @@ fn run_loop_ringed(
             .collect::<Vec<_>>();
     }
     let mut trace = SessionState::default();
+    trace.action_evidence = RIG_ACTION_EVIDENCE.with(|slot| slot.borrow_mut().take());
     if let Some((storage, file)) = RIG_ONBOARDING.with(|walk| walk.borrow_mut().take()) {
         trace.onboarding_storage = Some(storage);
         trace.onboarding_test_file = Some(file);
@@ -4905,4 +4907,67 @@ fn a_boot_session_stall_under_the_product_unit_is_ridden_not_an_exit() {
         ran.error
     );
     assert_eq!(gap_marks(&ran, "began").len(), 1, "{}", ran.error);
+}
+
+#[test]
+fn action_evidence_real_bus_coordinator_head_stop_is_one_acceptance_and_off_is_empty() {
+    use lamp_msgs::{
+        ActionDone, ActionDoneV2, ActionEffectKind, ActionServer, ActionSpeechContext,
+        ActionStopPhase,
+    };
+    for enabled in [false, true] {
+        let directory = SessionDirectory::create().unwrap();
+        let bus = lamp_bus::Bus::new(directory.path.join("observations")).unwrap();
+        let mut hears = bus
+            .subscribe_typed(ActionDone::TOPIC, "test", ActionDone::TYPE)
+            .unwrap();
+        if enabled {
+            let reporter = lamp_ipc::action_evidence::Reporter::new(
+                &bus,
+                ActionServer::Voice,
+                crate::action_evidence::CAPABILITIES,
+            )
+            .unwrap();
+            RIG_ACTION_EVIDENCE.with(|slot| {
+                *slot.borrow_mut() = Some(crate::action_evidence::Evidence {
+                    reporter,
+                    ledger: crate::action_evidence::Ledger::default(),
+                })
+            });
+        }
+        let (trace, left, told) = run_until_fault(head_controls, || {
+            let (owner, reply, _) = active_reply();
+            (owner, Some(reply))
+        });
+        assert!(left.is_none());
+        assert!(told.last().unwrap().owner().is_none());
+        assert!(trace.iter().any(|row| row["kind"] == "hand_control_cancel"));
+        if enabled {
+            let message = hears.recv(Duration::from_secs(2)).unwrap().unwrap();
+            let ActionDoneV2::Observation(row) = ActionDoneV2::from_message(&message).unwrap()
+            else {
+                panic!("observation");
+            };
+            assert_eq!(row.v2.effect.effect_kind, ActionEffectKind::Stop);
+            assert_eq!(
+                row.v2.effect.stop_phase,
+                ActionStopPhase::CancellationAccepted
+            );
+            // The fixture's had_audio/playback flag is no accepted-PCM proof.
+            assert_eq!(row.v2.effect.speech_context, ActionSpeechContext::Unknown);
+            assert_eq!(
+                trace
+                    .action_evidence
+                    .as_ref()
+                    .unwrap()
+                    .reporter
+                    .totals()
+                    .reserved,
+                1
+            );
+        } else {
+            assert!(trace.action_evidence.is_none());
+        }
+        assert!(hears.recv(Duration::from_millis(40)).unwrap().is_none());
+    }
 }
