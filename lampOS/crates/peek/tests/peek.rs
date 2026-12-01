@@ -2802,6 +2802,66 @@ fn handed_card(agent: Option<timeline::Agent>) -> timeline::Entry {
     }
 }
 
+/// Request `request` at `at`, handing task 9 to OpenClaw at `stage`, its
+/// agent having replied.
+fn staged_card(request: u64, at: u64, stage: lamp_msgs::HandStage) -> timeline::Entry {
+    timeline::Entry {
+        request,
+        steps: vec![
+            (at, timeline::Step::Heard(None)),
+            (
+                at + 100,
+                timeline::Step::Decided(lamp_msgs::VoiceDecision::handed(
+                    request,
+                    9,
+                    Some("openclaw"),
+                    stage,
+                )),
+            ),
+        ],
+        ended_at: Some(at + 500),
+        agent: Some(timeline::Agent {
+            steps: vec![task_step(1, lamp_msgs::StepKind::Reply, 9_000)],
+            ..timeline::Agent::default()
+        }),
+        skill_run: None,
+        own_task: None,
+    }
+}
+
+/// #9211, lamp-52e6: task 108's reply showed on both its prepared card
+/// (request 14) and its started one (request 18). Its steps show on the
+/// card that started it only, the prepared one pointing there; with no
+/// started card, on the newest naming it.
+#[test]
+fn a_tasks_steps_show_on_its_started_card_only() {
+    use lamp_msgs::HandStage;
+    let reply = "<span class=\"lbl\">REPLY</span>";
+    let entries = [
+        staged_card(18, 5_000, HandStage::Started),
+        staged_card(14, 1_000, HandStage::Prepared),
+    ];
+    let html = page::timeline(&entries, &current(Vec::new()), true);
+    assert_eq!(html.matches(reply).count(), 1, "{html}");
+    in_order(
+        &html,
+        &[
+            "request 18 ·",
+            reply,
+            "request 14 ·",
+            "<span class=\"lbl\">STEPS</span> on <a href=\"#turn-18-5000\">request 18</a>'s card",
+        ],
+    );
+    // No started card: the newest naming the task has them.
+    let entries = [
+        staged_card(16, 3_000, HandStage::Prepared),
+        staged_card(14, 1_000, HandStage::Prepared),
+    ];
+    let html = page::timeline(&entries, &current(Vec::new()), true);
+    assert_eq!(html.matches(reply).count(), 1, "{html}");
+    in_order(&html, &["request 16 ·", reply, "request 14 ·"]);
+}
+
 /// One step of task 9 at `at`.
 fn task_step(n: u32, kind: lamp_msgs::StepKind, at: u64) -> lamp_msgs::TaskStep {
     lamp_msgs::TaskStep {
