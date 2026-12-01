@@ -3551,7 +3551,10 @@ pub(crate) mod tests {
         assert_eq!(ridden.unavailable().len(), 1, "{}", ridden.said());
         // No slide: no physical level is ever said.
         assert!(
-            ridden.leases.iter().all(|(_, _, physical)| physical.is_none()),
+            ridden
+                .leases
+                .iter()
+                .all(|(_, _, physical)| physical.is_none()),
             "{:?}",
             ridden.leases
         );
