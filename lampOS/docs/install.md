@@ -3622,10 +3622,12 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   pinned release archive with `tar`. Each is written under a temporary name
   and renamed into place only when it matches; the voice's two go beside
   its binary through `current/`, and a round carries them to the next
-  build. Every model, the name part's own `name.onnx` among them
-  (`1d238ca7…`, the model lamp-4ace and lamp-52e6 run), is in one release of
-  ours, `models-2026-10-16`, with each model's licence beside it (the first
-  builder on #811, 2026-10-16 13:58; the fifth made it). The same-voice
+  build. Every model is in one release of ours, `models-2026-10-16`, with
+  each model's licence beside it (the first builder on #811, 2026-10-16
+  13:58; the fifth made it), except the name part's own `name.onnx`: since
+  1 Dec 2026 it is heylamp-7 (`d09ea533…`, 124,135 bytes), from its own
+  release `models-2026-12-01` with its source and credit lines beside it
+  (#8907, #9226); the October one was `1d238ca7…`. The same-voice
   check's CAM++ (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
   `357a834f…`, 29,596,978 bytes, Apache-2.0) is in `models-2026-11-04`
   with its licence beside it, placed beside the voice through `current/`;
