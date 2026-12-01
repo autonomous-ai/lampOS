@@ -74,6 +74,7 @@ export async function buildScene({ view, model, loadLamp, loadGhost, headCircle,
     return new THREE.CanvasTexture(c);
   })();
   const floor = new THREE.Mesh(new THREE.CircleGeometry(0.5, 96), new THREE.MeshStandardMaterial({ color: 0x4a3f34, roughness: 0.72, metalness: 0.05, transparent: true, alphaMap: fade }));
+  floor.name = 'desk-disc';
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);

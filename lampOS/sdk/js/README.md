@@ -101,6 +101,13 @@ slider is a joint's degrees from its home, the same `body.state`,
 panel sets each joint's zero and direction against the real lamp, for
 lamp.model.json.
 
+The room: with the MuJoCo virtual lamp (`lamp-sim run DIR --mujoco ...`, its body `tools/mujoco/world/mujoco_body.py`), the twin started with `--stim-dir DIR`
+reads the room's frames from `DIR/world-stream.sock` (one JSON line per frame: a person stand-in and a few objects, in metres from the lamp's base) and
+sends them to the page on `/world.ws` (the page's token and origin, as `/live`; nothing the page says on it is read). The page draws a table, walls, the
+person and the objects round the lamp; with no such socket it shows the lamp alone and stays quiet. `--screen-camera` (a flag, no value) makes the room's
+front wall a screen showing the lamp's own camera (`/camera.jpg`); on a real lamp with `--camera` that is the real lamp's camera, a few pictures a second,
+so the camera's window stays open for as long as the page is. It is off unless asked for.
+
 On a real lamp (`examples/twin/try.js --real`) the shoulder's and the elbow's slider range is what the body takes, from its fold to its
 stand (`get('body')`: `stands`, `folded_counts`, `stand_counts`), not the servos' span: a holder's pose above the stand is cut to the stand
 today, so the page draws it "not yet" and says the cut on every step. Letting the arm go above the stand is #7513, part 4.

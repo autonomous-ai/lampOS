@@ -346,7 +346,31 @@ document.getElementById('copy').addEventListener('click', async () => {
     return response.ok ? { blob: await response.blob() } : { reason: decodeURIComponent(response.headers.get('x-reason') ?? 'no picture') };
   };
   fetch(withToken('/try.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-    .then(async (table) => { if (table) (await import(withToken('/corner.js'))).createCorner({ view, table, ask }); })
+    .then(async (table) => {
+      if (!table) return;
+      (await import(withToken('/corner.js'))).createCorner({ view, table, ask });
+      // The room around the lamp, when a MuJoCo body sends one: it draws on the scene and goes quietly when the stream is not there.
+      if (table.world) {
+        const { createWorld, connectWorld } = await import(withToken('/world.js'));
+        const room = createWorld({ THREE, scene, screen: Boolean(table.screenCamera) });
+        // The camera takes the room in once, like the film, and not after the viewer has moved it.
+        room.frame(camera, controls);
+        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => room.apply(frame));
+        // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
+        if (table.screenCamera && table.camera) {
+          let n = 0;
+          const next = async () => {
+            try {
+              window.twinSend?.({ type: 'camera_on' });
+              const response = await fetch(withToken('/camera.jpg') + `&n=${n++}`);
+              if (response.ok) room.show(await createImageBitmap(await response.blob()));
+            } catch { /* the wall stays as it was */ }
+            setTimeout(next, 250);
+          };
+          next();
+        }
+      }
+    })
     .catch(() => {});
 }
 

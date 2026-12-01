@@ -24,6 +24,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { parse } from './args.js';
+import { createWorldBridge } from './worldbridge.js';
 import { Keyring, Lamp, LampError, SPEAKER_EVENTS, model, schema } from 'lampos';
 import { FakeLamp } from 'lampos/testing';
 import { limitsOf } from './reach.js';
@@ -363,12 +365,17 @@ const files = {
   '/scene.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./scene.js'))],
   '/pick.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./pick.js'))],
   '/voice-look.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./voice-look.js'))],
+  ...(stimDir ? { '/world.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./world.js'))] } : {}),
   // `lamp` and `mode` name the checklist's key: the lamp's own id and name from hello, and what this page is driving; `grants`
   // are hello's; each row says if it is `disabled` (describe). `camera`/`microphone` say the picture or the sound may show.
   ...(tryPanel ? { '/try.json': ['application/json', () => JSON.stringify({
     ...describe(mode, { grants: lamp.grants, flags: runFlags }),
     camera: lamp.grants.includes('camera') && (!real || Boolean(options.camera)),
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
+    world: Boolean(stimDir),
+    // The room's screen wall shows the LAMP's camera (/camera.jpg: with --real --camera, the real lamp's own, a few pictures a second, and the camera's
+    // window stays open for the LAN page) only when the twin was started with --screen-camera, and the lamp has the camera grant.
+    screenCamera: Boolean(options['screen-camera']) && lamp.grants.includes('camera'),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
   ...(tryPanel ? { '/corner.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./corner.js'))] } : {}),
@@ -468,12 +475,27 @@ server.on('clientError', dropBadClient);
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 server.on('upgrade', (request, socket, head) => {
   const path = parseUrl(request.url)?.pathname;
-  if (path !== '/live' || !tokenOk(request.url, token) || !originOk(request.headers.origin, port, lanHost) || (lan && !hostOk(request.headers.host, port, lanHost))) {
+  if ((path !== '/live' && !(path === '/world.ws' && stimDir)) || !tokenOk(request.url, token) || !originOk(request.headers.origin, port, lanHost) || (lan && !hostOk(request.headers.host, port, lanHost))) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  if (path === '/world.ws') {
+    // The room from a MuJoCo body: frames only go out, nothing the page says is read. The newest one is sent at once.
+    worldWss.handleUpgrade(request, socket, head, (page) => {
+      worldPages.add(page);
+      page.on('error', () => page.terminate());
+      page.on('close', () => worldPages.delete(page));
+      page.on('message', () => {});
+      const newest = worldBridge?.newest();
+      if (newest) page.send(newest);
+    });
     return;
   }
   wss.handleUpgrade(request, socket, head, (page) => wss.emit('connection', page, request));
 });
+const worldWss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+const worldPages = new Set();
+const worldBridge = stimDir ? createWorldBridge({ path: `${stimDir}/world-stream.sock`, send: (line) => { for (const page of worldPages) if (page.readyState === 1) page.send(line); } }) : null;
 wss.on('connection', (page) => {
   pages.add(page);
   readLimits();
@@ -566,16 +588,6 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     await fakeLamp?.stop();
     process.exit(0);
   });
-}
-
-function parse(args) {
-  const out = {};
-  for (let i = 0; i < args.length; i++) {
-    const key = args[i].replace(/^--/, '');
-    if (['fake', 'lan', 'real', 'camera', 'microphone'].includes(key)) out[key] = true;
-    else out[key] = args[++i];
-  }
-  return out;
 }
 
 // A fake lamp with every grant, paired in a keyring of its own, and a body
