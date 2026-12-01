@@ -10687,6 +10687,14 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
     that `toolCallId` is read, with the start of its text as `result` and
     `ok` (false when `isError`). The latest step for a `(task, n)` is the
     one that counts.
+  - A result OpenClaw wrapped as external content (a fetched page, a
+    search's results: its warning, `<<<EXTERNAL_UNTRUSTED_CONTENT id="…">>>`,
+    a `Source: …` header to a `---` line, the data, then
+    `<<<END_EXTERNAL_UNTRUSTED_CONTENT id="…">>>`) has the wrapper taken off
+    before it is redacted and cut: `(external content) ` and the data
+    (`steps::unwrapped`, #9211: on lamp-52e6 task 109's results showed only
+    the warning). It is matched by the markers, not the warning's words,
+    which differ between OpenClaw versions.
   - An assistant message's text becomes a `reply` step, with `tool` empty.
   - An assistant message with `stopReason: "error"` or an `errorMessage`
     becomes an `error` step.
@@ -10803,6 +10811,7 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 - `overlapping_direct_runs_take_no_event_without_a_run_id` (#9211)
 - `steps_are_read_only_while_peeks_monitor_flag_is_there` (#9211)
 - `back_to_back_direct_runs_never_give_the_next_ones_event_to_the_first` (#9211)
+- `a_fetched_pages_result_shows_its_data_not_openclaws_wrapper` (#9211)
 
 In `lamp-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
 refuses a skill that lists `tasks/step`. Not tried on a lamp.

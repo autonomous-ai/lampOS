@@ -6041,6 +6041,14 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
     chạy). `args` là `arguments.command`, hoặc JSON gọn của các tham số.
   - Khi đọc thấy `toolResult`, cùng số bước đó được đăng lại với `result`
     và `ok`. Bản mới nhất của mỗi `(task, n)` là bản có hiệu lực.
+  - Kết quả mà OpenClaw bọc là nội dung bên ngoài (trang đã tải, kết quả
+    tìm kiếm: lời cảnh báo, `<<<EXTERNAL_UNTRUSTED_CONTENT id="…">>>`, phần
+    đầu `Source: …` tới dòng `---`, dữ liệu, rồi
+    `<<<END_EXTERNAL_UNTRUSTED_CONTENT id="…">>>`) được bỏ lớp bọc trước khi
+    ẩn bí mật và cắt: `(external content) ` rồi dữ liệu (`steps::unwrapped`,
+    #9211: trên lamp-52e6 kết quả của việc 109 chỉ hiện lời cảnh báo). Nhận
+    ra bằng các marker, không bằng lời cảnh báo, vì lời này khác nhau giữa
+    các phiên bản OpenClaw.
   - Lời trả lời của agent thành `reply`, với `tool` trống. Từ #9211
     `result` của `reply` (câu trả lời của agent) được giữ trọn tới 4.096
     byte (trước là 120); `result` của `call` hay `error` và `args` vẫn cắt
