@@ -399,7 +399,7 @@ flowchart LR
   - health and crash reports hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default, and the person's no stops them ([Health](#health-crash-reports-and-the-self-test));
   - a task's words go to its agent and the agent's model ([tasks.md](tasks.md));
   - developer access, which the owner turns on, gives a paired computer on the local network the camera's pictures, and the microphone only with `LAMP_CONTROL_MICROPHONE=on`, off by default ([control.md](control.md));
-  - lamp-peek's development monitor, when the owner turns it on, shows the lamp's log to a browser on the local network; nothing goes past it ([peek.md](peek.md));
+  - lamp-peek's development monitor, when the owner turns it on, shows the lamp's log and each answered turn's words to a browser on the local network; nothing goes past it ([peek.md](peek.md));
   - lamp-services sends the services the person linked in the app (Gmail, Calendar, Drive, Slack, GitHub and others) the requests their words ask for: reading the calendar, sending a mail;
   - on the own-keys route, with the person's own provider keys, the voice reaches the speech, chat and voice providers directly instead of through the relay. What it sends is the same as on the relay's line above.
 - **The private room** (`LAMP_PRIVATE_ROOM=on` in lamp-voice and lamp-skills): the lamp is a private room between it and its owner, so whoever speaks to it is taken as the owner. The linked services read and write for any spoken line, and each line hears and changes every reminder. Memory's scopes don't change, and the owner's typed name is still told only to the owner's own known face ([switches.md](switches.md)).
