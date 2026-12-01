@@ -1988,9 +1988,15 @@ fn with_the_sleep_line_the_head_at_rest_is_never_a_let_go() {
     owner.set_sleep_line(true);
     let mut head = TestHead::new(CLOCK, START);
     let ticks = head.run(START + 3_000_000, false);
-    assert!(ticks.iter().any(|(_, state, _)| head_lifted(state)), "the head reads at rest");
+    assert!(
+        ticks.iter().any(|(_, state, _)| head_lifted(state)),
+        "the head reads at rest"
+    );
     let seen = feed(&mut owner, &sender, ticks, false);
-    assert!(seen.iter().all(|(_, seen, _)| !seen.head_lifted), "{seen:?}");
+    assert!(
+        seen.iter().all(|(_, seen, _)| !seen.head_lifted),
+        "{seen:?}"
+    );
 }
 
 /// #9212, the other way: a hand kept on the head and let go before its
