@@ -127,7 +127,7 @@ flowchart TB
         senses["SENSES<br/>lamp-name · lamp-ears · lamp-eyes<br/>lamp-controls · lamp-seen · lamp-air<br/>lamp-npu · lamp-voice's capture half"]
         bus{{"THE BUS<br/>/run/lampos-bus"}}
         deciding["WORLD AND DECIDING<br/>lamp-policy · lamp-mood<br/>lamp-world, in review"]
-        acting["ACTING<br/>lamp-voice · lamp-actions · lamp-body<br/>lamp-expression · lamp-waking · lamp-play<br/>lamp-schedule · lamp-skills · lamp-apps<br/>lamp-addons · lamp-tasks · lamp-services"]
+        acting["ACTING<br/>lamp-voice · lamp-actions · lamp-body<br/>lamp-expression · lamp-waking · lamp-play<br/>lamp-schedule · lamp-skills · apps (lamp-app@, one per app)<br/>lamp-addons · lamp-tasks · lamp-services"]
         memory["MEMORY AND IDENTITY<br/>lamp-memory<br/>known faces, in lamp-eyes<br/>voice prints, in lamp-voice"]
         life["THE LAMP'S OWN LIFE<br/>lamp-setup · lamp-cloud · lamp-update<br/>lamp-health · lamp-selftest · lamp-records<br/>lamp-control · lamp-peek<br/>systemd keeps them all: lampos.target"]
     end
@@ -370,8 +370,11 @@ flowchart LR
         cloud["lamp-cloud"]
         tasks["lamp-tasks"]
         control["lamp-control"]
+        services["lamp-services"]
     end
     relay(["The company relay"])
+    providers(["The speech and chat providers,<br/>with the person's own keys"])
+    linked(["The person's linked services<br/>(Gmail, Calendar and others)"])
     perception(["The company's<br/>perception service"])
     broker(["The company broker"])
     agent(["An agent and its model"])
@@ -382,6 +385,8 @@ flowchart LR
     cloud -- "health and crash reports:<br/>numbers from fixed lists" --> broker
     tasks -- "a task's words" --> agent
     control -- "camera pictures,<br/>with developer access on" --> computer
+    voice -.->|"the same as to the relay,<br/>on the own-keys route"| providers
+    services -- "a request the person's words need" --> linked
 ```
 
 - **Never leaves the lamp:** known faces (names and face prints, no pictures), voice prints, and memory's store (lamp-memory runs with no network).
@@ -392,7 +397,9 @@ flowchart LR
   - lamp-seen sends a desk frame, encrypted, for activity labels (eating, drinking, a break). Noticing is on by default, and "stop looking at my desk" keeps a no. The ring shows its mark before any frame goes out, as it does for a paired computer's camera ([seen.md](seen.md));
   - health and crash reports hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default, and the person's no stops them ([Health](#health-crash-reports-and-the-self-test));
   - a task's words go to its agent and the agent's model ([tasks.md](tasks.md));
-  - developer access, which the owner turns on, gives a paired computer on the local network the camera's pictures, and the microphone only with `LAMP_CONTROL_MICROPHONE=on`, off by default ([control.md](control.md)).
+  - developer access, which the owner turns on, gives a paired computer on the local network the camera's pictures, and the microphone only with `LAMP_CONTROL_MICROPHONE=on`, off by default ([control.md](control.md));
+  - lamp-services sends the services the person linked in the app (Gmail, Calendar, Drive, Slack, GitHub and others) the requests their words ask for: reading the calendar, sending a mail;
+  - on the own-keys route, with the person's own provider keys, the voice reaches the speech, chat and voice providers directly instead of through the relay. What it sends is the same as on the relay's line above.
 - **The private room** (`LAMP_PRIVATE_ROOM=on` in lamp-voice and lamp-skills): the lamp is a private room between it and its owner, so whoever speaks to it is taken as the owner. The linked services read and write for any spoken line, and each line hears and changes every reminder. Memory's scopes don't change, and the owner's typed name is still told only to the owner's own known face ([switches.md](switches.md)).
 
 ## The core loop
