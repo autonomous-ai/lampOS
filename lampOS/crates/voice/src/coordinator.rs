@@ -16607,14 +16607,18 @@ fn hear_capture_block(
         let paused_ms = trace.yield_interval.as_ref().map_or(0, |interval| {
             at_us.saturating_sub(interval.started_at_us) / 1_000
         });
+        // A cut made late in a person's speech is said so: with
+        // `LAMP_CUT_IN_ADDRESSED` those commit as before (#9247's readers).
+        let late = listened.step == DuplexStep::Commit && mask.yield_was_late();
         eprintln!(
-            "lamp-voice: request {}: {} {paused_ms} ms after it yielded",
+            "lamp-voice: request {}: {} {paused_ms} ms after it yielded{}",
             owner.map_or(0, |owner| owner.turn()),
             if listened.step == DuplexStep::Resume {
                 "the reply went on after a sound over it: nobody cut in,"
             } else {
                 "the reply was cut: someone cut in,"
-            }
+            },
+            if late { ", a late yield" } else { "" }
         );
     }
     match listened.step {

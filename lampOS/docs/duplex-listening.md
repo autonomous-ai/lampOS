@@ -967,7 +967,7 @@ yield's end is now said in the journal, beside events.jsonl's
 `duplex_resume` / `duplex_commit`:
 
 - `lamp-voice: request N: the reply went on after a sound over it: nobody cut in, M ms after it yielded`
-- `lamp-voice: request N: the reply was cut: someone cut in, M ms after it yielded`
+- `lamp-voice: request N: the reply was cut: someone cut in, M ms after it yielded`, with `, a late yield` after it when the yield was made late in a person's speech (`LAMP_CUT_IN_LATE_YIELD`), which commits as before under `LAMP_CUT_IN_ADDRESSED`
 
 ## Stopping the speaker
 
