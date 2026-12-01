@@ -139,7 +139,7 @@ Added in draft 2, to keep the plan inside rulings already made:
   alone.
 - **The no-asks rule (first builder, 18 Nov 18:41)** applies: nothing here
   adds a question to the person.
-- **Memory changes are read by the memory owner, Leo's team (split 2 Dec)**,
+- **Memory changes are read by the memory owner, the lead's team (split 2 Dec)**,
   since they own lamp-memory.
 
 ## 3. Target behaviour
@@ -187,7 +187,7 @@ on only when exactly `on`, until its row passes.
   rule**.
 - **Its own switch** (for example `LAMP_FACE_HOLD_CONVERSATION`), or a
   widening of `LAMP_FACE_GAP_HOLD` named in the PR. A read by the memory
-  owner, Leo's team (split 2 Dec), is needed.
+  owner, the lead's team (split 2 Dec), is needed.
 - **Tests:**
   - (a) the person matched, then `known` gone for 25 s mid-conversation:
     recall and the journal stay theirs;
@@ -249,7 +249,7 @@ on only when exactly `on`, until its row passes.
 - Under the single-user decision, consider also moving a room-started
   conversation's lines when the person is first matched alone in view, with
   no other voice in that conversation.
-- The memory owner, Leo's team (split 2 Dec), decides, since it changes
+- The memory owner, the lead's team (split 2 Dec), decides, since it changes
   lamp-memory's `adopt` use. Propose on the PR before building.
 - **Tests:** a room conversation, then a lone match after 2 exchanges:
   those exchanges move to the person.
@@ -292,7 +292,7 @@ on only when exactly `on`, until its row passes.
   cadence.
 - Each bullet can be its own PR.
 
-### T9. Journal carried lines as the person's (after T0; the memory owner's call, Leo's team (split 2 Dec))
+### T9. Journal carried lines as the person's (after T0; the memory owner's call, the lead's team (split 2 Dec))
 
 - Lines carried as a known person's conversation (`CONVERSATION_CARRIES`,
   `_CARRIED_MEMORY`) read their memory but are never journalled
