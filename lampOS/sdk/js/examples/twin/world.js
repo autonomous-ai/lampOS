@@ -54,34 +54,58 @@ export const connectWorld = (url, onFrame, { WebSocketImpl = globalThis.WebSocke
 export const toScene = ({ x = 0, y = 0, z = 0, yaw = 0 }) => ({ x: z, y, z: x, yaw: -yaw });
 const FLOOR = -0.75; const CEILING = 2.05; const SIDE = 2.1; const BACK = -0.75; const FRONT = 3.0;
 
-// What stands in the room, and where the camera sits to see it like the pilot's film (the lamp the subject, the person behind it): over the
-// shoulder, a little above, from behind the lamp's left.
-export const CAMERA = { from: [-0.7, 0.85, 0.9], at: [0.9, 0.2, 0.2], fov: 55 };
+// Where the camera sits: lamp-school's framing (the lamp the subject, a 32 degree lens, a little above the desk), in front of the lamp and to its left (the twin
+// scene's lamp faces +x). A person who walks in is out of that picture, to the lamp's right: orbit to see them.
+export const CAMERA = { from: [1.25, 0.52, -0.5], at: [0.12, 0.17, 0.05], fov: 32 };
 
 // The wall plane faces the lamp and is seen from inside the room: a picture put on it unturned reads the right way round (checked with a text card), which is
 // what the browser's camera gives. The body's own screen file (the Linux `--screen-camera` path, /camera.jpg) arrives upside down (sim-2's test card: a vertical
 // flip, and a flip across x made it a half turn), so that source is flipped across y here, and not across x.
 export const mirrorFeed = (texture, on) => { texture.repeat.y = on ? -1 : 1; texture.offset.y = on ? 1 : 0; return texture; };
 
-export const createWorld = ({ THREE, scene, screen = false }) => {
+// The room's look is lamp-school's stage (lampOS/lamp-school/src/lamp/stage.ts, PR #9256, the teammate's example the person asked us to follow): a night room,
+// a blue wall that is never a black hole, a wood desk with grain, cool moonlight and the lamp's own ring as the warm light. The colours, materials and the
+// grain are theirs; the room's size and what stands in it come from the MuJoCo body's frames.
+const grain = (THREE) => {
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 512;
+  const pen = canvas.getContext('2d');
+  if (pen) {
+    pen.fillStyle = '#c9a88a'; pen.fillRect(0, 0, canvas.width, canvas.height);
+    let seed = 91; const next = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 520; i += 1) {
+      const y = next() * canvas.height; const high = 0.6 + next() * 2.6; const shade = next();
+      pen.fillStyle = shade > 0.5 ? `rgba(255, 236, 214, ${0.03 + next() * 0.07})` : `rgba(74, 44, 24, ${0.03 + next() * 0.09})`;
+      pen.fillRect(0, y, canvas.width, high);
+    }
+    for (let i = 0; i < 26; i += 1) {
+      pen.strokeStyle = `rgba(66, 38, 20, ${0.06 + next() * 0.08})`; pen.lineWidth = 0.8 + next() * 1.4;
+      const y = next() * canvas.height; const bend = (next() - 0.5) * 18;
+      pen.beginPath(); pen.moveTo(0, y); pen.bezierCurveTo(canvas.width * 0.3, y + bend, canvas.width * 0.7, y - bend, canvas.width, y + bend * 0.4); pen.stroke();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+  return texture;
+};
+
+export const createWorld = ({ THREE, scene, renderer = null, screen = false }) => {
   const group = new THREE.Group(); group.name = 'room'; scene.add(group);
   const std = (color, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const slab = (w, h, d, x, y, z, material, shadow = true) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; group.add(m); return m; };
-  const wall = std(0xdcd9d2, 1);
-  // The page's own desk round is put away: the table is the room's.
-  scene.traverse((o) => { if (o.name === 'desk-disc') o.visible = false; });
-  const lights = [new THREE.HemisphereLight(0xe8eef8, 0x6b5a48, 0.9), new THREE.DirectionalLight(0xbfd2ff, 0.4)];
-  lights[1].position.set(0.6, 0.6, -0.8);
-  const key = new THREE.DirectionalLight(0xfff0dc, 1.8); key.position.set(1.6, 2.6, -0.5); key.target.position.set(0.3, 0, 0); key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 0.5, far: 9 }); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.002;
-  group.add(...lights, key, key.target);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * SIDE + 1, FRONT - BACK + 1), std(0x9b9488, 0.95));
+  const wall = new THREE.MeshStandardMaterial({ color: '#2b3668', roughness: 0.96, emissive: '#0d1326', emissiveIntensity: 1 });
+  // The page's own desk round is put away: the table is the room's. Its dim sun gives way to the night's moon.
+  scene.traverse((o) => { if (o.name === 'desk-disc') o.visible = false; if (o.isDirectionalLight && o.castShadow) { o.color.set('#c3ccff'); o.intensity = 0.45; } });
+  scene.background = new THREE.Color('#080b16'); scene.fog = new THREE.FogExp2('#080b16', 0.2);
+  if (renderer) renderer.toneMappingExposure = 1.12;
+  const night = [new THREE.HemisphereLight('#b4bde0', '#14121c', 0.5), new THREE.DirectionalLight('#d9dcee', 0.24)];
+  night[1].position.set(2, 0.8, -0.9);
+  group.add(...night);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * SIDE + 1, FRONT - BACK + 1), std('#0d1122', 0.9));
   floor.rotation.x = -Math.PI / 2; floor.position.set((FRONT + BACK) / 2, FLOOR, 0); floor.receiveShadow = true; group.add(floor);
   slab(0.04, CEILING - FLOOR, 2 * SIDE, BACK, (CEILING + FLOOR) / 2, 0, wall);
   slab(FRONT - BACK, CEILING - FLOOR, 0.04, (FRONT + BACK) / 2, (CEILING + FLOOR) / 2, SIDE, wall);
   slab(FRONT - BACK, CEILING - FLOOR, 0.04, (FRONT + BACK) / 2, (CEILING + FLOOR) / 2, -SIDE, wall);
-  slab(FRONT - BACK, 0.04, 2 * SIDE, (FRONT + BACK) / 2, CEILING, 0, wall, false);
-  // The front wall is the screen only when it was asked to be (`screen`): then dark, showing the laptop's camera, from frames this page gets and keeps in no file.
+  slab(FRONT - BACK, 0.04, 2 * SIDE, (FRONT + BACK) / 2, CEILING, 0, std('#0d1122', 0.9), false);
+  // The front wall is the screen only when it was asked to be (`screen`): then dark, showing a picture from frames this page gets and keeps in no file.
   const feed = new THREE.Texture(); feed.colorSpace = THREE.SRGBColorSpace; feed.minFilter = THREE.LinearFilter; feed.generateMipmaps = false;
   // Off, the front wall is plain wall like the others; on, it is dark with the picture on it.
   const display = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), new THREE.MeshBasicMaterial({ color: 0xffffff, map: feed, toneMapped: false }));
@@ -94,10 +118,11 @@ export const createWorld = ({ THREE, scene, screen = false }) => {
   const drop = (mesh) => { mesh.parent?.remove(mesh); mesh.traverse?.((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); };
   const shape = (o) => {
     const [w, h, d] = o.size;
-    if (o.id === 'desk') { // a table: the top and four legs to the floor
-      const top = new THREE.Group(); const wood = std(o.color, 0.6);
+    if (o.id === 'desk') { // a desk: a wood top with grain, and two dark side panels to the floor
+      const top = new THREE.Group(); const wood = new THREE.MeshStandardMaterial({ map: grain(THREE), color: '#8a6a52', roughness: 0.62, metalness: 0 });
       const board = new THREE.Mesh(new THREE.BoxGeometry(d, h, w), wood); board.castShadow = board.receiveShadow = true; top.add(board);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const long = o.y - h / 2 - FLOOR; const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, long, 0.06), wood); leg.position.set(sx * (d / 2 - 0.05), -h / 2 - long / 2, sz * (w / 2 - 0.05)); leg.castShadow = true; top.add(leg); }
+      const side = std('#1b2036', 0.8); const long = o.y - h / 2 - FLOOR;
+      for (const sz of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(d - 0.1, long, 0.04), side); leg.position.set(0, -h / 2 - long / 2, sz * (w / 2 - 0.06)); leg.receiveShadow = true; top.add(leg); }
       return top;
     }
     const geometry = o.kind === 'box' ? new THREE.BoxGeometry(d, h, w) : o.kind === 'sphere' ? new THREE.SphereGeometry(w / 2, 24, 16) : new THREE.CylinderGeometry(w / 2, w / 2, h, 32);

@@ -348,7 +348,7 @@ document.getElementById('copy').addEventListener('click', async () => {
       // The room around the lamp, when a MuJoCo body sends one: it draws on the scene and goes quietly when the stream is not there.
       if (table.world) {
         const { createWorld, connectWorld } = await import(withToken('/world.js'));
-        const room = createWorld({ THREE, scene, screen: Boolean(table.screenCamera) });
+        const room = createWorld({ THREE, scene, renderer, screen: Boolean(table.screenCamera) });
         // The camera takes the room in once, like the film, and not after the viewer has moved it.
         window.twinRoom = room; // for a developer's console (and a test card in a screenshot)
         room.frame(camera, controls);
