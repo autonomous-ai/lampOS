@@ -4,26 +4,24 @@
 //! several times a second as the eyes do, so that the room counts as seen.
 //!
 //! It also says `room/presence` as lamp-eyes does on a lamp (#7301,
-//! docs/presence.md), so the real lamp-body's own idle runs: someone is there
-//! while the file says one or more, or the voice is in a turn, and for
-//! `RoomPresence::SOMEONE_WITHIN_S` after.
-use lamp_bus::{Bus, Publisher};
-use lamp_msgs::{Face, Faces, RoomPresence, SeenBy, Voice, VoiceState};
-use std::{
-    io,
-    path::Path,
-    time::{Duration, Instant},
-};
+//! docs/presence.md, `eyes/src/away.rs`): someone while the file says one or
+//! more, or a line was heard on `voice/heard` (each counted from when the
+//! voice heard it, as the eyes count it), and for
+//! `RoomPresence::SOMEONE_WITHIN_S` after. Heard lines are events: a voice that
+//! has stopped renews nothing (the Reviewer's P2 on #9288).
+use lamp_bus::{Bus, Publisher, Subscriber};
+use lamp_msgs::{Face, Faces, RoomPresence, SeenBy, Speech};
+use std::{io, path::Path, time::Duration};
 
 pub struct People {
     faces: Publisher,
     file: std::path::PathBuf,
-    bus: Bus,
     presence: Publisher,
-    /// Since the stand-in began looking, and when someone was last there and by what.
-    began: Instant,
-    last: Option<(Instant, SeenBy)>,
-    said: Option<(Instant, bool)>,
+    heard: Subscriber,
+    /// When the stand-in began looking, and when someone was last there and by what, by this boot's monotonic clock (us).
+    began_us: u64,
+    last: Option<(u64, SeenBy)>,
+    said: Option<(u64, bool)>,
 }
 
 impl People {
@@ -34,42 +32,38 @@ impl People {
         Ok(People {
             faces: bus.publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")?,
             file: dir.join("people"),
-            bus: bus.clone(),
             presence,
-            began: Instant::now(),
+            heard: bus.subscribe_typed(Speech::TOPICS[0], "sim_presence", Speech::TYPE)?,
+            began_us: lamp_ipc::monotonic_us(),
             last: None,
             said: None,
         })
     }
 
-    /// Whether the voice is in a turn now (listening, thinking or speaking), from its kept `voice/state`.
-    fn voice_in_a_turn(&self) -> bool {
-        let Ok(Some(message)) = self.bus.latest(VoiceState::TOPIC) else {
-            return false;
-        };
-        !message.expired
-            && serde_json::from_slice::<VoiceState>(&message.payload)
-                .is_ok_and(|voice| voice.state != Voice::Resting)
-    }
-
     /// Says `room/presence` once a second, and at once when someone comes or goes.
     pub fn say_presence(&mut self) -> io::Result<()> {
-        let now = Instant::now();
-        if self.count() > 0 {
-            self.last = Some((now, SeenBy::Face));
-        } else if self.voice_in_a_turn() {
-            self.last = Some((now, SeenBy::Voice));
+        let now_us = lamp_ipc::monotonic_us();
+        // Each line heard counts from when the voice heard it, never later than now: lines that waited are as old as
+        // they are, as the eyes take them (`eyes/src/bus_out.rs`).
+        while let Some(line) = self.heard.recv(Duration::ZERO)? {
+            let at_us = line.header.at_us.min(now_us);
+            if self.last.is_none_or(|(last, _)| at_us >= last) {
+                self.last = Some((at_us, SeenBy::Voice));
+            }
         }
-        let value = presence_at(now, self.began, self.last);
-        let due = self.said.is_none_or(|(at, someone)| {
-            someone != value.someone || now.duration_since(at) >= RoomPresence::EVERY
+        if self.count() > 0 {
+            self.last = Some((now_us, SeenBy::Face));
+        }
+        let value = presence_at(now_us, self.began_us, self.last);
+        let due = self.said.is_none_or(|(at_us, someone)| {
+            someone != value.someone
+                || now_us.saturating_sub(at_us) >= RoomPresence::EVERY.as_micros() as u64
         });
         if !due {
             return Ok(());
         }
-        self.presence
-            .publish_json(lamp_ipc::monotonic_us(), &value)?;
-        self.said = Some((now, value.someone));
+        self.presence.publish_json(now_us, &value)?;
+        self.said = Some((now_us, value.someone));
         Ok(())
     }
 
@@ -106,21 +100,22 @@ impl People {
     }
 }
 
-/// `room/presence` at `now`: someone while last seen or heard within `RoomPresence::SOMEONE_WITHIN_S`, else nobody for
-/// as long as since then (or since the stand-in began, with nobody yet).
-pub fn presence_at(now: Instant, began: Instant, last: Option<(Instant, SeenBy)>) -> RoomPresence {
-    let within = Duration::from_secs(u64::from(RoomPresence::SOMEONE_WITHIN_S));
+/// `room/presence` at `now_us`: someone while last seen or heard within `RoomPresence::SOMEONE_WITHIN_S`, else nobody
+/// for as long as since then (or since the stand-in began, with nobody yet). Times by this boot's monotonic clock, in us.
+pub fn presence_at(now_us: u64, began_us: u64, last: Option<(u64, SeenBy)>) -> RoomPresence {
+    let within_us = u64::from(RoomPresence::SOMEONE_WITHIN_S) * 1_000_000;
     match last {
-        Some((at, by)) if now.duration_since(at) < within => RoomPresence {
+        Some((at_us, by)) if now_us.saturating_sub(at_us) < within_us => RoomPresence {
             someone: true,
             nobody_s: 0,
             by: Some(by),
         },
         _ => {
-            let from = last.map_or(began, |(at, _)| at);
+            let from_us = last.map_or(began_us, |(at_us, _)| at_us);
             RoomPresence {
                 someone: false,
-                nobody_s: u32::try_from(now.duration_since(from).as_secs()).unwrap_or(u32::MAX),
+                nobody_s: u32::try_from(now_us.saturating_sub(from_us) / 1_000_000)
+                    .unwrap_or(u32::MAX),
                 by: None,
             }
         }
@@ -130,23 +125,16 @@ pub fn presence_at(now: Instant, began: Instant, last: Option<(Instant, SeenBy)>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lamp_msgs::{Voice, VoiceState};
+
+    const S: u64 = 1_000_000;
 
     #[test]
     fn someone_seen_stays_someone_for_twenty_seconds_then_nobody_counts_from_then() {
-        let began = Instant::now();
-        let seen = began + Duration::from_secs(5);
-        let at = |s: u64| {
-            presence_at(
-                began + Duration::from_secs(s),
-                began,
-                Some((seen, SeenBy::Voice)),
-            )
-        };
-        assert_eq!(
-            presence_at(began + Duration::from_secs(3), began, None).nobody_s,
-            3
-        );
-        assert!(!presence_at(began + Duration::from_secs(3), began, None).someone);
+        let began = 1_000 * S;
+        let at = |s: u64| presence_at(began + s * S, began, Some((began + 5 * S, SeenBy::Voice)));
+        assert_eq!(presence_at(began + 3 * S, began, None).nobody_s, 3);
+        assert!(!presence_at(began + 3 * S, began, None).someone);
         assert_eq!(
             at(6),
             RoomPresence {
@@ -164,5 +152,75 @@ mod tests {
                 by: None
             }
         );
+    }
+
+    fn heard(text: &str) -> Speech {
+        Speech {
+            text: text.into(),
+            finished: true,
+            locale: None,
+            request: None,
+        }
+    }
+
+    /// The Reviewer's P2 on #9288: a voice that said it was speaking and then stopped (its publisher gone) keeps no
+    /// one there: `voice/state` is not read, and a heard line counts from when it was heard, not when it was read.
+    /// A line heard now is someone, by voice; once the voice stops, presence runs out 20 s after its last line.
+    #[test]
+    fn a_stopped_voice_renews_nothing_and_a_heard_line_counts_from_when_it_was_heard() {
+        let root = crate::test_root().join(format!("lsm-presence-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("lamp");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("people"), "0\n").unwrap();
+        let bus = Bus::new(root.join("bus")).unwrap();
+        let mut people = People::on(&bus, &dir).unwrap();
+        let reader = bus.clone();
+        let said = || {
+            let message = reader.latest(RoomPresence::TOPIC).unwrap().unwrap();
+            serde_json::from_slice::<RoomPresence>(&message.payload).unwrap()
+        };
+        // A voice says it is speaking, once, and goes away: nobody.
+        {
+            let mut voice = bus
+                .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+                .unwrap();
+            voice
+                .publish_json(
+                    lamp_ipc::monotonic_us(),
+                    &VoiceState {
+                        state: Voice::Speaking,
+                    },
+                )
+                .unwrap();
+        }
+        people.say_presence().unwrap();
+        assert!(
+            !said().someone,
+            "a voice state alone, from a voice now gone"
+        );
+        // A line heard 30 s ago, read only now: it counts from when it was heard, so it is nobody already.
+        let mut lines = bus
+            .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+            .unwrap();
+        let now = lamp_ipc::monotonic_us();
+        lines
+            .publish_json(now.saturating_sub(30 * S), &heard("an old line"))
+            .unwrap();
+        people.said = None;
+        people.say_presence().unwrap();
+        let old = said();
+        assert!(!old.someone, "{old:?}");
+        assert!(old.nobody_s >= 29, "{old:?}");
+        // A line heard now: someone, by voice, and still with no further line until 20 s after it.
+        lines
+            .publish_json(lamp_ipc::monotonic_us(), &heard("hello lamp"))
+            .unwrap();
+        people.said = None;
+        people.say_presence().unwrap();
+        assert_eq!(said().by, Some(SeenBy::Voice));
+        let (at_us, _) = people.last.unwrap();
+        assert!(!presence_at(at_us + 21 * S, people.began_us, people.last).someone);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

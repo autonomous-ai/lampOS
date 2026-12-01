@@ -45,13 +45,16 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   or plays the clip, publishes `voice/state`, `speaker/volume`); `camera/image` + frames
   from the host webcam; `mic1/audio` from the host mic; fakes for presence/hand topics
   (`humans/faces/tracked`, `humans/hands/tracked`) from the twin's buttons in v1.
-  It also says `room/presence` as lamp-eyes does (once a second; someone while `DIR/people` is 1 or more or the
-  voice is in a turn, and for 20 s after), and lamp-body runs with the product's `LAMP_BODY_PRESENCE=on`: a
+  It also says `room/presence` as lamp-eyes does (once a second; someone while `DIR/people` is 1 or more or a line was
+  heard on `voice/heard`, each counted from when it was heard, and for 20 s after; a voice that stopped renews
+  nothing), and lamp-body runs with the product's `LAMP_BODY_PRESENCE=on`: a
   standing lamp stays up while someone is there and makes its own small shifts every 20-60 s, instead of folding
   90 s after the last request. lamp-body also gets `--gaze-socket DIR/gaze.sock --gaze 428,341` (the MuJoCo head
   camera's turn) and `LAMP_BODY_GAZE_DEFAULT=on`: only the MuJoCo world sends faces there, and the body turns to one
-  only while the lamp listens or speaks. With `--real-voice`, the voice runs with the product's `LAMP_RING_EYE=strong`
-  (the ring's breath and blink).
+  only while the lamp listens or speaks. With `--real-voice`, the voice gets `LAMP_BODY_MOOD_SOCKET=DIR/mood.sock`
+  (as the product routes it), so the body listens and speaks with it and the gaze can turn. The voice's ring eye (its
+  breath and blink) is not in the sim: its worker writes only to the ring's SPI device, so lamp-sim never starts it
+  (no `--ring-channel-ceiling`, no `LAMP_RING_EYE`).
   The 3D view needs no feed of its own: it is the JS SDK's twin, a program paired like any other (section 3). Real eyes/ears (face, hand, sound-class models
   in `models/`) can run on the host feeds later; v1 does not need them for the protocol.
 - A MuJoCo body (`lamp-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
