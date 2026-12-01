@@ -24,6 +24,8 @@ use std::{
     process::Command,
 };
 
+#[cfg(test)]
+mod capacity_tests;
 pub(crate) mod query;
 #[cfg(test)]
 mod skill_reset_tests;
@@ -32,6 +34,10 @@ mod skill_staging;
 /// The product plan's journal, read by Wi-Fi's restore of an old network
 /// ([`wifi_restore_allowed`]).
 pub const PRODUCT_JOURNAL: &str = "/var/lib/lampos-setup/reset.json";
+
+/// Land this reader capacity before adding the scorecard's 65th product path
+/// (#9115). The previous 64-path plan remains unchanged by this prerequisite.
+pub const MOST_WIPE_PATHS: usize = 65;
 
 /// The Wi-Fi file whose rollback and staging copies beside it are wiped with
 /// it, matched by name so that a plan installed before them wipes them too.
@@ -231,8 +237,8 @@ impl Plan {
         if !plain(&self.marker) || !plain(&self.journal) {
             return Err("the marker and the journal are absolute, plain paths".into());
         }
-        if self.wipe.is_empty() || self.wipe.len() > 64 {
-            return Err("a plan wipes 1 to 64 paths".into());
+        if self.wipe.is_empty() || self.wipe.len() > MOST_WIPE_PATHS {
+            return Err(format!("a plan wipes 1 to {MOST_WIPE_PATHS} paths"));
         }
         for path in &self.wipe {
             if !plain(path) || path.components().count() < 4 {
@@ -443,7 +449,7 @@ pub struct AgentFolder {
 /// its sessions, memories, keys, databases, pastes and caches under names
 /// that change between its releases, and a name the reset does not know is
 /// the person's, so it is removed. Not plan paths: a plan empties a path
-/// and keeps it, and a plan of 64 paths at most has no room for each.
+/// and keeps it, and a bounded plan has no room for each.
 /// Kept, and why:
 /// - Hermes's home (its `HOME`, where its terminal tool runs): `.hermes`
 ///   (below), `.local` (below), and the shell's `.bashrc` and `.profile`,
