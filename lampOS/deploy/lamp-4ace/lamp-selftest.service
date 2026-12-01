@@ -13,8 +13,8 @@ Type=oneshot
 User=orangepi
 Group=orangepi
 ExecStart=/opt/lampOS/selftest/39364926cf2670315d6264539ccee2c13a4cd6d7a6b59cf0fd47db8a0ca733f7/lamp-selftest --occasion on-demand --bus-root /run/lampos-bus --dir /var/lib/lamp-selftest
-# Exit 3 is "some items not checked" (lampOS/docs/selftest.md), not a failure, as in deploy/product/lamp-selftest.service.
-SuccessExitStatus=3
+# Exit 3 is "some items not checked" and 1 a fail verdict (lampOS/docs/selftest.md): neither ends the unit failed, as in deploy/product/lamp-selftest.service.
+SuccessExitStatus=1 3
 AmbientCapabilities=CAP_SYSLOG
 CapabilityBoundingSet=CAP_SYSLOG
 NoNewPrivileges=yes
