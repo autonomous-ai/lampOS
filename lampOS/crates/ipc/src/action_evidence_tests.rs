@@ -2,6 +2,39 @@ use super::*;
 use lamp_msgs::{ActionEffectResult, SpeakerMuteChange, VolumeDirection};
 use std::path::PathBuf;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Step {
+    BeforeSourceCas,
+    SourceLost,
+    BeforeEnd,
+    SourceChecked,
+}
+
+type Hook = Box<dyn Fn(Step)>;
+thread_local! {
+    static HOOK: std::cell::RefCell<Option<Hook>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) fn at(step: Step) {
+    HOOK.with_borrow(|hook| {
+        if let Some(hook) = hook {
+            hook(step);
+        }
+    });
+}
+
+fn with_hook(hook: impl Fn(Step) + 'static, run: impl FnOnce()) {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            HOOK.with_borrow_mut(|hook| *hook = None);
+        }
+    }
+    HOOK.with_borrow_mut(|slot| *slot = Some(Box::new(hook)));
+    let _reset = Reset;
+    run();
+}
+
 fn effect() -> ActionEffect {
     ActionEffect {
         effect_result: ActionEffectResult::NoChange,
@@ -139,6 +172,175 @@ fn source_loss_and_recovery_cannot_look_like_continuous_known_coverage() {
 }
 
 #[test]
+fn source_loss_paused_across_end_time_then_recovered_cannot_close_lossless() {
+    let (reporter, _receive) = paused();
+    reporter.source_known(true);
+    let before = checkpoint(&reporter).unwrap();
+    let (start, started) = mpsc::channel();
+    let (lost, loss_seen) = mpsc::channel();
+    let (resume, resumed) = mpsc::channel();
+    let (recovered, recovery_seen) = mpsc::channel();
+    let deadline = Duration::from_secs(5);
+    std::thread::scope(|scope| {
+        let writer = reporter.clone();
+        scope.spawn(move || {
+            started.recv_timeout(deadline).unwrap();
+            with_hook(
+                move |step| {
+                    if step == Step::SourceLost {
+                        lost.send(()).unwrap();
+                        resumed.recv_timeout(deadline).unwrap();
+                    }
+                },
+                || {
+                    writer.source_known(false);
+                    writer.source_known(true);
+                    recovered.send(()).unwrap();
+                },
+            );
+        });
+        with_hook(
+            move |step| match step {
+                Step::BeforeEnd => {
+                    // Pause the producer just after it makes the source unknown.
+                    start.send(()).unwrap();
+                    loss_seen.recv_timeout(deadline).unwrap();
+                }
+                Step::SourceChecked => {
+                    // end_us and the loss recheck precede recovery. In the old
+                    // split state the count is still zero here; the final flag
+                    // read then sees true again and incorrectly closes lossless.
+                    resume.send(()).unwrap();
+                    recovery_seen.recv_timeout(deadline).unwrap();
+                }
+                Step::SourceLost | Step::BeforeSourceCas => unreachable!(),
+            },
+            || {
+                let closed = checkpoint(&reporter);
+                eprintln!("end-time pause/recovery checkpoint: {closed:?}");
+                assert!(closed.is_none(), "source changed across end_us: {closed:?}");
+            },
+        );
+    });
+    let after = checkpoint(&reporter).unwrap();
+    assert!(after.source_known);
+    assert_eq!(after.unknown_intervals - before.unknown_intervals, 1);
+}
+
+#[test]
+fn recovery_before_end_recheck_cannot_hide_a_source_generation_change() {
+    let (reporter, _receive) = paused();
+    reporter.source_known(true);
+    let writer = reporter.clone();
+    with_hook(
+        move |step| {
+            if step == Step::BeforeEnd {
+                let writer = writer.clone();
+                std::thread::spawn(move || {
+                    writer.source_known(false);
+                    writer.source_known(true);
+                })
+                .join()
+                .unwrap();
+            }
+        },
+        || assert!(checkpoint(&reporter).is_none()),
+    );
+    let after = checkpoint(&reporter).unwrap();
+    assert!(after.source_known);
+    assert_eq!(after.unknown_intervals, 1);
+}
+
+#[test]
+fn source_generation_exhaustion_during_closure_is_sticky_and_cannot_wrap() {
+    let (reporter, _receive) = paused();
+    let counts = &reporter.0.as_ref().unwrap().counts;
+    counts.source_state.store(SOURCE_EXHAUSTED - 1, SeqCst);
+    let before = checkpoint(&reporter).unwrap();
+    assert!(before.source_known);
+    let writer = reporter.clone();
+    with_hook(
+        move |step| {
+            if step == Step::BeforeEnd {
+                writer.source_known(false);
+                writer.source_known(true);
+            }
+        },
+        || assert!(checkpoint(&reporter).is_none()),
+    );
+    assert_eq!(counts.source_state.load(SeqCst), SOURCE_EXHAUSTED);
+    assert_eq!(reporter.totals().unknown_intervals, (1_u64 << 63) - 1);
+    for known in [false, true, false, true] {
+        reporter.source_known(known);
+        assert!(checkpoint(&reporter).is_none());
+        assert_eq!(counts.source_state.load(SeqCst), SOURCE_EXHAUSTED);
+    }
+}
+
+#[test]
+fn source_update_contention_has_a_fixed_budget_and_fails_closed() {
+    let (reporter, _receive) = paused();
+    reporter.source_known(true);
+    let attempts = Arc::new(AtomicU64::new(0));
+    let tried = attempts.clone();
+    let writer = reporter.clone();
+    with_hook(
+        move |step| {
+            if step == Step::BeforeSourceCas {
+                tried.fetch_add(1, SeqCst);
+                let writer = writer.clone();
+                // Force a distinct generation before every compare/exchange,
+                // using real competing updates rather than a fake CAS result.
+                std::thread::spawn(move || {
+                    writer.source_known(false);
+                    writer.source_known(true);
+                })
+                .join()
+                .unwrap();
+            }
+        },
+        || reporter.source_known(false),
+    );
+    assert_eq!(attempts.load(SeqCst), SOURCE_UPDATE_ATTEMPTS as u64);
+    reporter.source_known(true);
+    assert_eq!(
+        reporter
+            .0
+            .as_ref()
+            .unwrap()
+            .counts
+            .source_state
+            .load(SeqCst),
+        SOURCE_EXHAUSTED
+    );
+    assert!(checkpoint(&reporter).is_none());
+}
+
+#[test]
+fn recovery_already_in_flight_cannot_clear_source_exhaustion() {
+    let (reporter, _receive) = paused();
+    let counts = &reporter.0.as_ref().unwrap().counts;
+    counts.source_state.store(SOURCE_EXHAUSTED - 2, SeqCst);
+    let writer = reporter.clone();
+    with_hook(
+        move |step| {
+            if step == Step::BeforeSourceCas {
+                let writer = writer.clone();
+                std::thread::spawn(move || {
+                    writer.source_known(true);
+                    writer.source_known(false);
+                })
+                .join()
+                .unwrap();
+            }
+        },
+        || reporter.source_known(true),
+    );
+    assert_eq!(counts.source_state.load(SeqCst), SOURCE_EXHAUSTED);
+    assert!(checkpoint(&reporter).is_none());
+}
+
+#[test]
 fn off_has_no_ticket_or_clock_and_identity_exhaustion_cannot_close() {
     let off = Reporter::default();
     assert!(!off.enabled());
@@ -240,6 +442,33 @@ fn real_bus_restart_changes_the_epoch_and_late_subscription_is_no_event_replay()
         panic!("observation");
     };
     assert_eq!(observed.v2.observation_seq, 1);
+}
+
+#[test]
+#[ignore = "explicit host latency measurement, with no competing builds"]
+fn source_knowledge_update_latency() {
+    let (reporter, _receive) = paused();
+    let before = Instant::now();
+    reporter.source_known(true);
+    let first = before.elapsed().as_nanos();
+    let mut times = Vec::with_capacity(10_000);
+    for _ in 0..10_000 {
+        let before = Instant::now();
+        reporter.source_known(false);
+        reporter.source_known(true);
+        times.push(before.elapsed().as_nanos());
+    }
+    times.sort_unstable();
+    let p99 = times[times.len() * 99 / 100];
+    eprintln!(
+        "action_evidence source first_known_ns={first} loss_recovery_pair_p99_ns={p99} max_ns={}",
+        times.last().unwrap()
+    );
+    assert!(
+        p99 < 100_000,
+        "host source update p99 target is 100 microseconds"
+    );
+    assert_eq!(reporter.totals().unknown_intervals, 10_000);
 }
 
 #[test]

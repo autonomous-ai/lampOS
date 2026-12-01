@@ -20,6 +20,12 @@ use std::{
 pub const ENVIRONMENT: &str = crate::actions_done::ENVIRONMENT;
 pub const QUEUE_CAPACITY: usize = 64;
 const CHECKPOINT_EVERY: Duration = Duration::from_secs(1);
+const SOURCE_KNOWN: u64 = 1;
+// Low bit: known. Upper 63 bits: monotone loss generation. Reserve the
+// largest generation as a sticky unknown state: neither overflow nor bounded
+// CAS contention may erase a loss or let recovery reuse an earlier state.
+const SOURCE_EXHAUSTED: u64 = u64::MAX - 1;
+const SOURCE_UPDATE_ATTEMPTS: usize = 8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Totals {
@@ -40,8 +46,7 @@ struct Counts {
     publish_failed: AtomicU64,
     rejected: AtomicU64,
     coverage_failed: AtomicU64,
-    unknown_intervals: AtomicU64,
-    source_known: AtomicBool,
+    source_state: AtomicU64,
     exhausted: AtomicBool,
 }
 
@@ -63,7 +68,7 @@ impl Counts {
             publish_failed: self.publish_failed.load(SeqCst),
             rejected: self.rejected.load(SeqCst),
             coverage_failed: self.coverage_failed.load(SeqCst),
-            unknown_intervals: self.unknown_intervals.load(SeqCst),
+            unknown_intervals: self.source_state.load(SeqCst) >> 1,
         }
     }
 }
@@ -205,9 +210,35 @@ impl Reporter {
         let Some(queue) = &self.0 else {
             return;
         };
-        if queue.counts.source_known.swap(known, SeqCst) && !known {
-            queue.counts.add(&queue.counts.unknown_intervals);
+        let source = &queue.counts.source_state;
+        let mut state = source.load(SeqCst);
+        for _ in 0..SOURCE_UPDATE_ATTEMPTS {
+            if state == SOURCE_EXHAUSTED || (state & SOURCE_KNOWN != 0) == known {
+                return;
+            }
+            let next = if known {
+                state | SOURCE_KNOWN
+            } else {
+                // An odd known state becomes the next even unknown state,
+                // atomically recording the loss before any recovery can run.
+                state + 1
+            };
+            #[cfg(test)]
+            tests::at(tests::Step::BeforeSourceCas);
+            match source.compare_exchange(state, next, SeqCst, SeqCst) {
+                Ok(_) => {
+                    #[cfg(test)]
+                    if !known {
+                        tests::at(tests::Step::SourceLost);
+                    }
+                    return;
+                }
+                Err(current) => state = current,
+            }
         }
+        // Never spin indefinitely on an owner/input path. Concurrent writers
+        // can only keep this sentinel: a stale CAS cannot recover from it.
+        source.store(SOURCE_EXHAUSTED, SeqCst);
     }
 
     pub fn totals(&self) -> Totals {
@@ -313,11 +344,20 @@ fn closure(
     }
     let before = counts.next.load(SeqCst);
     let totals = counts.totals();
-    let known = counts.source_known.load(SeqCst);
+    let source = counts.source_state.load(SeqCst);
+    #[cfg(test)]
+    tests::at(tests::Step::BeforeEnd);
     let end_us = crate::monotonic_us();
+    let source_after = counts.source_state.load(SeqCst);
+    #[cfg(test)]
+    tests::at(tests::Step::SourceChecked);
+    // One word supplies both wire fields, and the same word brackets end_us.
+    // A loss/recovery cycle changes its generation even when known is true
+    // again. Exhaustion is sticky and cannot be recovered into a valid prefix.
     if counts.next.load(SeqCst) != before
-        || counts.unknown_intervals.load(SeqCst) != totals.unknown_intervals
-        || counts.source_known.load(SeqCst) != known
+        || source != source_after
+        || source == SOURCE_EXHAUSTED
+        || counts.exhausted.load(SeqCst)
     {
         return None;
     }
@@ -334,8 +374,8 @@ fn closure(
         publish_failed: totals.publish_failed,
         rejected: totals.rejected,
         coverage_failed: totals.coverage_failed,
-        source_known: known,
-        unknown_intervals: totals.unknown_intervals,
+        source_known: source & SOURCE_KNOWN != 0,
+        unknown_intervals: source >> 1,
     };
     // Unequal totals mean an open ticket or an undrained queue. No false tail.
     value.check().ok().map(|()| value)
