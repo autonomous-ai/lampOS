@@ -10,6 +10,8 @@ import {normalizeReport,normalizeReviews,reportIdentity,summarize,quantile,measu
 import {importManifest} from './import_core_loop.mjs';
 const sha = s=>createHash('sha256').update(s).digest('hex');
 const clone = x=>JSON.parse(JSON.stringify(x));
+// Real producer methods with device/subprocess I/O mocked by Tests. Never field evidence.
+const producerFixture=JSON.parse(await readFile(new URL('./fixtures/core-loop-producer-synthetic.json',import.meta.url),'utf8'));
 const builds = {installed:{sequence:17097,commit:'a'.repeat(40)},integration:{commit:'b'.repeat(40),base:{sequence:17097}}};
 function report() {
   const blocks=['baseline','new'].map((arm,block)=>({pair:0,block,arm,builds,
@@ -25,6 +27,13 @@ function report() {
           ask_to_grant_ms:block?3:null,ask_to_grant_status:block?'measured':'not_applicable'}]}}}));
   const build_checks=blocks.flatMap(b=>['before_playback','after_block'].map(phase=>({arm:b.arm,phase,
     status:'verified',manifest_sha256:b.manifest_sha256,...builds})));
+  const restoration=clone(producerFixture.build_checks.at(-1));
+  restoration.installed=clone(builds.installed);
+  restoration.integration={...clone(builds.integration),sha256:restoration.staged_sha256};
+  // Keep all fixtures' build identities aligned with the restored receipt.
+  for(const b of blocks) b.builds={...builds,integration:restoration.integration};
+  for(const c of build_checks) c.integration=restoration.integration;
+  build_checks.push(restoration);
   return {version:'interleaved-eval/1',status:'complete',blocks,build_checks,
     architecture:{observed_quality_regressions:['C_missed_regressed']}};
 }
@@ -179,5 +188,79 @@ test('actual page renders rows, changes nights, rejects invalid loads and ignore
   const bad=nodes.reload.listeners.click();const corrupt=clone(data);delete corrupt.reports[0].regressions;
   requests[2]({ok:true,json:async()=>corrupt});await bad;
   assert.equal(nodes.rows.textContent,good);assert.match(nodes.notice.textContent,/Keeping the previous data/);
+  const absent=report();for(const b of absent.blocks) delete b.evaluation.local_timing;
+  const absentReport=normalized(absent), unavailable={...data,reports:[absentReport],reviews:[{
+    by:'Tests',reports:[absentReport.sha256],source:'https://github.com/autonomous-ai/lampOS/pull/9291#issuecomment-123',
+    verdicts:{delay_p50:'better',grant_p50:'better'}}]};
+  const loadAbsent=nodes.reload.listeners.click();requests[3]({ok:true,json:async()=>unavailable});await loadAbsent;
+  assert.doesNotMatch(nodes.rows.textContent,/Not applicable/);
+  for(const row of nodes.rows.children) assert.equal(row.children[3].children[0].textContent,'not yet sure');
+  assert.match(nodes.rows.textContent,/Recorded review \(not applied\)/);
+  assert.match(nodes.rows.textContent,/Supported measurement unavailable/);
   console.log(`Actual page startup, data load and selection in DOM double: ${(performance.now()-start).toFixed(1)} ms; no browser paint`);
+});
+
+test('real producer receipt shape imports two pairs and rejects restoration failures or omission',()=>{
+  assert.equal(producerFixture.synthetic,true);assert.equal(producerFixture.not_field_evidence,true);
+  assert.equal(producerFixture.build_checks.at(-1).manifest_sha256,undefined);
+  assert.equal(summarize([normalized(producerFixture)]).pairs,2);
+  for(const mutate of [r=>r.build_checks.pop(),r=>r.build_checks.at(-1).status='refused',
+    r=>r.build_checks.at(-1).restoration='integration',r=>r.build_checks.at(-1).arm='new',
+    r=>r.build_checks.at(-1).running['lamp-voice'].source='integration',
+    r=>delete r.build_checks.at(-1).running,
+    r=>r.build_checks.at(-1).staged_sha256['lamp-policy']='0'.repeat(64),
+    r=>r.build_checks.at(-1).manifest_sha256='0'.repeat(64),
+    r=>r.build_checks.find(c=>c.phase==='before_playback').manifest_sha256=undefined]) {
+    const raw=clone(producerFixture);mutate(raw);const summary=summarize([normalized(raw)]);
+    assert.equal(summary.pairs,0);assert.equal(summary.excluded,2);
+  }
+});
+
+test('R0 grant applicability requires explicit valid off/not-applicable clocks',()=>{
+  const raw=clone(producerFixture);
+  let summary=summarize([normalized(raw)]);
+  assert.equal(summary.metrics.grant_p50.baseline.kind,'na');
+  for(const b of raw.blocks) if(b.arm==='baseline') delete b.evaluation.local_timing;
+  summary=summarize([normalized(raw)]);
+  assert.equal(summary.metrics.grant_p50.baseline.kind,'ms');
+  assert.equal(summary.metrics.grant_p50.baseline.value,null);
+  assert.ok(summary.metrics.grant_p50.baseline.unknown>0);
+  assert.equal(summary.metrics.grant_p50.new.value,3);
+  for(const mutate of [t=>delete t.turns[0].ask_to_grant_status,
+    t=>t.turns[0].status='not_measured',t=>t.turns[0].loop='on',
+    t=>t.turns[0].pairing_reliable=false,t=>t.capture_integrity=false]) {
+    const partial=clone(producerFixture);mutate(partial.blocks[0].evaluation.local_timing);
+    const metric=summarize([normalized(partial)]).metrics.grant_p90;
+    assert.equal(metric.baseline.kind,'ms');assert.ok(metric.baseline.unknown>0);
+    assert.ok(metric.baseline.structural_na>=1,'the other pair retains its explicit off-path evidence');
+  }
+  assert.equal(summarize([]).metrics.grant_p50.baseline.kind,'ms');
+});
+
+test('unavailable metric reviews remain uncertain with provenance retained',()=>{
+  for(const kind of ['all_timing','off_timing','all_calls']) {
+    const raw=clone(producerFixture);
+    for(const b of raw.blocks) {
+      if(kind==='all_timing'||(kind==='off_timing'&&b.arm==='baseline')) delete b.evaluation.local_timing;
+      if(kind==='all_calls') for(const r of b.evaluation.lines) if(r.scene==='A') r.outcome='unknown';
+    }
+    const n=normalized(raw), source='https://github.com/autonomous-ai/lampOS/pull/9291#issuecomment-123';
+    const reviews=normalizeReviews([{by:'Tests',reports:[n.sha256],source,
+      verdicts:Object.fromEntries(measures.map(([key])=>[key,'better']))}]);
+    const m=summarize([n],reviews).metrics;
+    const keys=kind==='all_calls' ? ['calls'] : ['delay_p50','delay_p90','grant_p50','grant_p90'];
+    for(const key of keys) {
+      assert.equal(m[key].verdict,'not yet sure');assert.deepEqual(m[key].sources,[]);
+      assert.deepEqual(m[key].review_sources,[source]);assert.equal(m[key].review_reason,'unavailable');
+    }
+  }
+});
+
+test('producer-derived synthetic fixture cannot enter the live importer',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'scoreboard-synthetic-'));
+  const bytes=JSON.stringify(producerFixture);await writeFile(join(dir,'report.json'),bytes);
+  const file=join(dir,'manifest.json');
+  await writeFile(file,JSON.stringify({version:'core-loop-scoreboard-input/1',reports:[{
+    file:'report.json',sha256:sha(bytes),night:'2026-12-01',lamp:'lamp-dbda'}]}));
+  await assert.rejects(importManifest(file),/Synthetic examples/);
 });

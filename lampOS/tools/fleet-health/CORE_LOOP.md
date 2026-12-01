@@ -54,7 +54,7 @@ No example measurements ship in the data folder.
 | Side lines held | Unavailable: current interleaved snapshots omit D. Never complement room answers to infer holds. |
 | Lines spoken over the lamp's answer | Unavailable: the report's overlap is lamp-over-person, the opposite direction. |
 | Added delay p50 / p90 | `final_to_request_ms` = `request_ns − final_ns`, over matched reliable turn attempts. Local processing, not acoustic latency. |
-| Grant time p50 / p90 | R `ask_to_grant_ms` = `grant_ns − ask_ns`, after the policy join. R0 is structurally not applicable, not measured zero. |
+| Grant time p50 / p90 | R `ask_to_grant_ms` = `grant_ns − ask_ns`, after the policy join. R0 is not applicable only with explicit valid off/not-applicable clock evidence; missing clocks stay Not measured. Neither is measured zero. |
 
 Late, held, not-heard and unknown outcomes remain separate. In incomplete
 capture, not-heard also counts as unresolved; it does not prove a hold. A direct
@@ -67,6 +67,12 @@ contribute pairs. Failed, partial, unverified or unmatched pairs count as exclud
 Source SHA-256 and status remain visible. Timing joins use pair + scene/index/
 role/turn index/attempt, never device IDs. Missing, unreliable attempts and
 integrity obligations remain unresolved.
+
+The final installed-product restoration receipt is required and checked separately
+from the integration-arm receipts. Its producer schema has no manifest hash:
+phase/arm, restoration marker, matching build identities, staged hashes and
+installed running-binary proof are checked instead. Missing or refused restoration
+excludes the session; no receipt is discarded to make a session pass.
 
 Select a lamp/build cohort, then a night or all nights. The combined view pools
 counts and timing samples, never averages nightly quantiles or mixes lamps/builds.
@@ -97,6 +103,9 @@ Keys: `calls`, `questions`, `side_lines`, `over_answer`, `delay_p50`, `delay_p90
 The review must cover exactly the selected report-hash set. Conflicts stay
 uncertain; unavailable rows cannot receive a positive verdict. The all-night
 view needs its own review over that complete set; nightly verdicts never pool.
+This guard applies to every metric: zero-sample timings or entirely unknown
+counts stay uncertain even with an exact-hash review. Grant comparisons also need
+explicit R0 absent-path evidence. Unapplied review links remain visible separately.
 
 ## Validation
 
@@ -106,3 +115,12 @@ The host computation budget is under two seconds for 100 summaries of 100 nights
 (under 20 ms per summary), not a browser paint or device latency claim. No lamp
 access is needed. Tonight's actual #9199 report still needs an import compatibility
 check when it arrives. No device or product changes are part of this page.
+
+`fixtures/core-loop-producer-synthetic.json` is a projection of Tests' producer
+probe from #9291 comment 7311492738 (source SHA-256
+`bb5c3390c601212ce47cf4698af616a72b5ff3fb20950365ed4a6d083015ab51`).
+Real producer methods ran with device/subprocess I/O mocked. Build checks and
+consumed block fields are preserved; unused aggregates are omitted. The fixture
+is marked synthetic/not-field-evidence and the live importer rejects it. Tests
+cover successful two-pair restoration, failed/missing restoration, absent/partial
+R0 clock evidence, and unapplied zero-sample reviews through the actual page code.

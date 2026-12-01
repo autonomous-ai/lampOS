@@ -52,7 +52,7 @@ số đo mẫu vào thư mục dữ liệu.
 | Side lines held | Chưa có: snapshot bỏ D. Không lấy phần bù câu trả lời phòng làm số câu bị giữ. |
 | Lines spoken over the lamp's answer | Chưa có: dữ liệu là đèn nói đè người, ngược chiều cần đo. |
 | Added delay p50 / p90 | `final_to_request_ms` = `request_ns − final_ns`, trên lần thử ghép tin cậy. Xử lý cục bộ, không phải độ trễ âm thanh. |
-| Grant time p50 / p90 | `ask_to_grant_ms` của R = `grant_ns − ask_ns`, sau ghép policy. R0 không áp dụng, không phải số 0 đo được. |
+| Grant time p50 / p90 | `ask_to_grant_ms` của R = `grant_ns − ask_ns`, sau ghép policy. R0 chỉ không áp dụng khi có bản ghi off/not-applicable hợp lệ; thiếu bản ghi thì Not measured. Cả hai đều không phải số 0 đo được. |
 
 Kết quả muộn, giữ, không nghe và chưa rõ được giữ riêng. Thu thập thiếu thì
 không nghe cũng tính là chưa rõ; không chứng minh đã giữ. Trả lời trực tiếp
@@ -65,6 +65,12 @@ sát được, khối baseline/new liền nhau và cơ hội duy nhất khớp t
 tổng và đếm riêng. SHA-256 nguồn và trạng thái vẫn hiển thị. Ghép thời gian theo
 cặp + cảnh/chỉ số/role/chỉ số lượt/lần thử, không theo ID đèn. Lần thiếu, không
 tin cậy và lỗi toàn vẹn vẫn là chưa rõ.
+
+Bắt buộc có bằng chứng khôi phục sản phẩm đã cài ở cuối phiên, kiểm tra riêng
+với bằng chứng các nhánh tích hợp. Schema khôi phục không có hash manifest:
+kiểm tra phase/arm, dấu khôi phục, định danh build khớp, hash staged và bằng chứng
+binary đang chạy từ bản đã cài. Thiếu hoặc bị từ chối khôi phục sẽ loại phiên;
+không bỏ bằng chứng để làm phiên đạt.
 
 Chọn đèn/bộ build rồi chọn một đêm hoặc mọi đêm. Tổng gộp số đếm và mẫu thời gian,
 không lấy trung bình phân vị từng đêm hay trộn đèn/build. Phân vị nội suy tuyến
@@ -94,6 +100,9 @@ khóa: `calls`, `questions`, `side_lines`, `over_answer`, `delay_p50`, `delay_p9
 Tập hash phải khớp chính xác báo cáo đang chọn. Kết luận mâu thuẫn giữ chưa chắc;
 hàng chưa có dữ liệu không nhận kết luận tốt. Tổng mọi đêm cần kết luận riêng
 cho toàn tập, không gộp kết luận từng đêm.
+Quy tắc này áp dụng cho mọi hàng: thời gian không có mẫu hoặc số đếm hoàn toàn
+chưa rõ vẫn chưa chắc dù kết luận khớp hash. So sánh grant còn cần bằng chứng
+đường R0 thực sự không áp dụng. Link kết luận không áp dụng vẫn hiển thị riêng.
 
 ## Kiểm tra
 
@@ -102,3 +111,12 @@ lọc riêng tư, nguồn kết luận, tách cohort và phân vị gộp. Mục
 máy chủ dưới 2 giây cho 100 lần tổng hợp 100 đêm (dưới 20 ms/lần), không thay thế
 đo thời gian vẽ trình duyệt hoặc độ trễ đèn. Không cần truy cập đèn. Cần thử nhập
 báo cáo thật khi #9199 cung cấp. Trang này không thay đổi sản phẩm hay thiết bị.
+
+`fixtures/core-loop-producer-synthetic.json` được trích từ probe của Tests ở
+bình luận #9291 số 7311492738; SHA-256 nguồn là
+`bb5c3390c601212ce47cf4698af616a72b5ff3fb20950365ed4a6d083015ab51`.
+Probe chạy phương thức producer thật với I/O thiết bị/subprocess được giả lập.
+Giữ nguyên build checks và trường khối được đọc, bỏ tổng hợp không dùng.
+Fixture đánh dấu synthetic/not-field-evidence và bị công cụ nhập thật từ chối.
+Test bao phủ khôi phục hai cặp thành công, thiếu/lỗi khôi phục, thiếu một phần
+hoặc toàn bộ đồng hồ R0, và kết luận không áp dụng khi không có mẫu qua mã trang.

@@ -60,6 +60,7 @@ function timings(block, arm) {
     const valid = r.status === 'measured' && r.loop === (arm === 'baseline' ? 'off' : 'on');
     samples.push({key, reliable:r.pairing_reliable !== false,
       delay:valid && finite(r.final_to_request_ms) ? r.final_to_request_ms : null,
+      grant_na:valid && arm === 'baseline' && r.ask_to_grant_status === 'not_applicable' && r.ask_to_grant_ms === null,
       grant:valid && arm === 'new' && r.ask_to_grant_status === 'measured' && finite(r.ask_to_grant_ms) ? r.ask_to_grant_ms : null});
   }
   if (!samples.length) missing += rows(block).length || 1;
@@ -71,6 +72,20 @@ function identity(block) {
   if (!builds?.installed || !builds.integration || builds.candidate) throw Error('Not a core-loop report');
   // Caller hashes this object; it never reaches the browser as source text.
   return {builds,manifest_sha256:block.manifest_sha256};
+}
+function restoredInstalledProduct(receipt) {
+  if (receipt.phase !== 'after_restore' || receipt.arm !== 'baseline' ||
+      receipt.restoration !== 'installed_product') return false;
+  // Session.restore uses verify_snapshot, not the integration-arm verifier.
+  // Its successful receipt has binary proof but no manifest_sha256 field.
+  return ['lamp-voice','lamp-policy','lamp-skills','lamp-world'].every(name=>{
+    const running=receipt.running?.[name], staged=receipt.staged_sha256?.[name];
+    if (!hash(staged) || staged!==receipt.integration?.sha256?.[name] || !running) return false;
+    if (name==='lamp-world' && running.active===false && running.pid===0)
+      return running.source==='none' && running.sha256===null && receipt.observed_running_sha256?.[name]===null;
+    return running.active===true && count(running.pid) && running.pid>0 && running.source==='installed' &&
+      hash(running.sha256) && receipt.observed_running_sha256?.[name]===running.sha256;
+  });
 }
 export function normalizeReport(report, meta, identityHash) {
   if (report.version !== 'interleaved-eval/1' || !['complete','failed','in_progress'].includes(report.status) ||
@@ -88,8 +103,12 @@ export function normalizeReport(report, meta, identityHash) {
   const pairs = []; let excluded = 0;
   const manifests = new Set(report.blocks.map(b=>b.manifest_sha256));
   const checks = report.build_checks || [];
+  const restores=checks.filter(c=>c.phase==='after_restore');
   const receiptsValid = manifests.size === 1 && [...manifests].every(hash) && checks.length > 0 &&
-    checks.every(c=>c.status==='verified' && c.manifest_sha256 === [...manifests][0] &&
+    restores.length===1 && checks.at(-1)===restores[0] && restoredInstalledProduct(restores[0]) &&
+    checks.every(c=>c.status==='verified' &&
+      (c.phase==='after_restore' ? (c.manifest_sha256===undefined || c.manifest_sha256===[...manifests][0]) :
+        c.manifest_sha256 === [...manifests][0]) &&
       stableStringify(c.installed)===stableStringify(report.blocks[0]?.builds.installed) &&
       stableStringify(c.integration)===stableStringify(report.blocks[0]?.builds.integration)) &&
     ['baseline','new'].every(arm=>['before_playback','after_block'].every(phase=>
@@ -153,11 +172,7 @@ export function summarize(reports, reviews = []) {
   const matchingReviews = reviews.filter(r=>JSON.stringify(r.reports)===JSON.stringify(keys));
   const metrics = {};
   for (const [key] of measures) {
-    const candidates = matchingReviews.filter(r=>r.verdicts[key] && pairs.length &&
-      !['side_lines','over_answer'].includes(key));
-    const consistent = new Set(candidates.map(r=>r.verdicts[key])).size === 1;
-    metrics[key] = {verdict:consistent ? candidates[0].verdicts[key] : 'not yet sure',
-      sources:consistent ? candidates.map(r=>r.source) : [], baseline:null, new:null};
+    metrics[key] = {verdict:'not yet sure',sources:[],review_sources:[],baseline:null,new:null};
   }
   for (const arm of ['baseline','new']) {
     for (const key of ['calls','questions','side_lines','over_answer']) {
@@ -166,11 +181,16 @@ export function summarize(reports, reviews = []) {
       metrics[key][arm] = {...sum,kind:'count'};
     }
   }
-  const delay = {baseline:[],new:[]}, grant = [], missing = {delay:0,grant:0};
+  const delay = {baseline:[],new:[]}, grant = [], missing = {delay:0,grant:0,baselineGrant:0};
+  let baselineGrantNA=0;
   for (const p of pairs) {
     const maps = ['baseline','new'].map(a=>new Map(p[a].timing.samples.map(r=>[r.key,r])));
     missing.delay += p.baseline.timing.missing+p.new.timing.missing;
     missing.grant += p.new.timing.missing;
+    missing.baselineGrant += p.baseline.timing.missing;
+    for (const r of p.baseline.timing.samples) {
+      if (r.reliable && r.grant_na===true) baselineGrantNA++; else missing.baselineGrant++;
+    }
     for (const key of new Set([...maps[0].keys(),...maps[1].keys()])) {
       const [a,b] = maps.map(m=>m.get(key));
       if (a?.reliable && b?.reliable && finite(a.delay) && finite(b.delay)) {
@@ -184,8 +204,21 @@ export function summarize(reports, reviews = []) {
   for (const q of [50,90]) {
     for (const arm of ['baseline','new']) metrics['delay_p'+q][arm] = {
       kind:'ms',value:quantile(delay[arm],q/100),n:delay[arm].length,unknown:missing.delay};
-    metrics['grant_p'+q].baseline = {kind:'na'};
+    metrics['grant_p'+q].baseline = baselineGrantNA>0 && !missing.baselineGrant ?
+      {kind:'na',n:baselineGrantNA} : {kind:'ms',value:null,n:0,unknown:missing.baselineGrant,structural_na:baselineGrantNA};
     metrics['grant_p'+q].new = {kind:'ms',value:quantile(grant,q/100),n:grant.length,unknown:missing.grant};
+  }
+  for (const [key] of measures) {
+    const metric=metrics[key], candidates=matchingReviews.filter(r=>r.verdicts[key]);
+    const supported = value=>value.kind==='na' ? value.n>0 : value.kind==='ms' ?
+      value.n>0 && finite(value.value) : value.total>value.unknown;
+    const available=pairs.length>0 && supported(metric.baseline) && supported(metric.new);
+    const consistent=new Set(candidates.map(r=>r.verdicts[key])).size===1;
+    metric.review_sources=[...new Set(candidates.map(r=>r.source))];
+    metric.review_reason=!candidates.length ? 'no_review' : !available ? 'unavailable' : !consistent ? 'conflict' : 'applied';
+    if (available && consistent) {
+      metric.verdict=candidates[0].verdicts[key];metric.sources=metric.review_sources;
+    }
   }
   return {metrics,pairs:pairs.length,excluded:selected.reduce((n,r)=>n+r.excluded,0),
     incomplete:selected.filter(r=>r.status!=='complete').length,reports:keys.length};
@@ -212,6 +245,7 @@ export function validateScoreboard(data) {
       const timing=p[arm].timing;
       if (!timing || !count(timing.missing) || !Array.isArray(timing.samples) || timing.samples.some(s=>
         typeof s.key !== 'string' || !/^[ABCDE]\/\d+\/(line|question|legacy_b|unknown)\/\d+\/\d+$/.test(s.key) || typeof s.reliable !== 'boolean' ||
+        (s.grant_na!==undefined && typeof s.grant_na!=='boolean') ||
         (s.delay !== null && !finite(s.delay)) || (s.grant !== null && !finite(s.grant)))) throw Error('Invalid scoreboard timing');
     }
   }

@@ -8,7 +8,7 @@ function text(tag,value,css) {
 }
 function cell(value) {
   const td = document.createElement('td');
-  if (value.kind === 'na') {td.textContent='Not applicable'; return td;}
+  if (value.kind === 'na') {td.append(text('span','Not applicable'),text('small',`${value.n} explicit off-path records`)); return td;}
   if (value.kind === 'count') {
     td.append(text('span',value.total ? `${value.yes} / ${value.total}` : 'Not measured'));
     td.append(text('small',value.total ? `${value.unknown} unknown${value.missing ? ` · ${value.missing} blocks missing` : ''}` : 'No supported observations'));
@@ -16,6 +16,7 @@ function cell(value) {
   } else {
     td.append(text('span',value.value === null ? 'Not measured' : `${value.value.toFixed(1)} ms`));
     td.append(text('small',`${value.n} samples · ${value.unknown} unresolved`));
+    if (value.structural_na) td.append(text('small',`${value.structural_na} other records explicitly not applicable`));
   }
   return td;
 }
@@ -36,11 +37,13 @@ function render() {
     const tr=document.createElement('tr'), th=text('th',label); th.scope='row'; th.append(text('small',note));
     const metric=summary.metrics[key], verdict=document.createElement('td');
     verdict.append(text('span',metric.verdict,'verdict '+metric.verdict.replaceAll(' ','-')));
-    for (const source of metric.sources) {
-      const link=text('a','Tests review');link.href=source;link.rel='noreferrer';
+    for (const source of metric.review_sources) {
+      const link=text('a',metric.sources.length ? 'Tests review' : 'Recorded review (not applied)');link.href=source;link.rel='noreferrer';
       const line=document.createElement('small');line.append(link);verdict.append(line);
     }
-    if (!metric.sources.length) verdict.append(text('small','No matching Tests review'));
+    if (!metric.sources.length) verdict.append(text('small',{
+      no_review:'No matching Tests review',unavailable:'Supported measurement unavailable',conflict:'Conflicting Tests reviews',
+    }[metric.review_reason]));
     tr.append(th,cell(metric.baseline),cell(metric.new),verdict); return tr;
   }));
   $('sources').replaceChildren(...reports.flatMap(r=>[
