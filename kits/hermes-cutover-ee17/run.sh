@@ -100,7 +100,16 @@ try:
         s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect(p)
         s.sendall(b"{\"op\":\"app_engine_default_state\"}\n"); r=s.makefile().readline()
     j=json.loads(r); print((j.get("default") or "none") if j.get("ok") is True else "refused")
-except Exception: print("unread")' "$R/run/lampos-tasks/app.sock")"
+except Exception:
+    # The app route takes only lamp-cloud (lampos in its cgroup): from here the lamp engine is read from
+    # request.sock targets instead (the lamp alias), the agent the lamp runs now.
+    try:
+        q=os.path.join(os.path.dirname(p),"request.sock")
+        s=socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect(q)
+        s.sendall(b"{\"op\":\"targets\"}\n"); j=json.loads(s.makefile().readline())
+        e=[t.get("engine") for t in j.get("targets") or [] if isinstance(t,dict) and t.get("alias")=="lamp"]
+        print(e[0] if e and e[0] else "unread")
+    except Exception: print("unread")' "$R/run/lampos-tasks/app.sock")"
 echo "PRE gw $(st lamp-hermes-gateway.service)"
 echo "PRE oc $(st lamp-openclaw-gateway.service)"
 echo "PRE oneshot $(st lamp-update-harness.service)"
