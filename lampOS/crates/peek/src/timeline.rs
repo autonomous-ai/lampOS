@@ -20,12 +20,19 @@
 //! #9211: in monitor mode each turn, once over, is also sent to the kept
 //! history ([`crate::history`]), and the turns kept there are read back at
 //! start ([`Timeline::keep_history`]), so a restart keeps them.
+//!
+//! #9211 adds each turn's exchange with the second voice's model
+//! (`voice/exchange`: its calls in order and its stages' times) and a
+//! task's prompt as its step 0, the agent's reply as its whole answer. The
+//! bus carries none of their words: those come only to lamp-peek's own
+//! words socket in monitor mode ([`crate::words`], [`Timeline::take_words`]),
+//! and are kept only with words on.
 use crate::{history::Counts, watch::plain};
 use lamp_bus::Message;
 use lamp_msgs::{
     AgentState, DecisionKind, HandStage, Light, LineBy, SaidLine, SkillEvent, SkillStage,
-    SkillTask, SkillTaskStage, Speech, StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision,
-    VoiceTurn, cut_whole_chars,
+    SkillTask, SkillTaskStage, Speech, StepKind, TASK_STEP_MOST_ANSWER_BYTES, TaskStatus, TaskStep,
+    TurnVerdict, VoiceDecision, VoiceExchange, VoiceTurn, cut_whole_chars,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -50,8 +57,9 @@ pub const TURN_LASTS_MS: u64 = 60_000;
 /// The topics only the timeline reads: not on `/bus`. One nobody
 /// publishes (an older lamp) only leaves its part of a card empty.
 /// `voice/line` is the lamp's whole reply to a request (#9211): its words,
-/// with words on, are the card's OUT.
-pub const TOPICS: [&str; 7] = [
+/// with words on, are the card's OUT. `voice/exchange` is the turn's
+/// exchange with the model, with no words on the bus (#9211).
+pub const TOPICS: [&str; 8] = [
     Light::TOPICS[0],
     SkillEvent::TOPIC,
     VoiceDecision::TOPIC,
@@ -59,6 +67,7 @@ pub const TOPICS: [&str; 7] = [
     TaskStatus::TOPIC,
     SkillTask::TOPIC,
     SaidLine::TOPIC,
+    VoiceExchange::TOPIC,
 ];
 /// The most requests whose reply pieces (`voice/said`, not finished) are
 /// gathered at once, with words on (#9211); the oldest goes first.
@@ -71,7 +80,8 @@ pub const MOST_STEPS: usize = 50;
 /// The most bytes kept of a tool's or a code's name.
 pub const NAME_BYTES: usize = 40;
 /// The most bytes kept of a step's arguments or result, cut on a whole
-/// character.
+/// character; a reply's text and a prompt are kept to
+/// [`TASK_STEP_MOST_ANSWER_BYTES`] (#9211).
 pub const STEP_WORD_BYTES: usize = 120;
 /// The most tools kept of one decision.
 pub const MOST_TOOLS: usize = 8;
@@ -102,9 +112,10 @@ impl Agent {
         self.steps.iter().chain(&self.end)
     }
 
-    /// Whether the agent is done: it replied, failed, or settled.
+    /// Whether the agent is done: it replied, failed, or settled. Its
+    /// prompt (step 0) is no end.
     pub fn ended(&self) -> bool {
-        self.settled.is_some() || self.all().any(|step| step.kind != StepKind::Call)
+        self.settled.is_some() || self.all().any(ends)
     }
 
     /// Whether it failed: an error step, or settled `failed`.
@@ -116,7 +127,7 @@ impl Agent {
     /// When it ended: its last reply or error, or its settling.
     pub fn ended_at(&self) -> Option<u64> {
         self.all()
-            .filter(|step| step.kind != StepKind::Call)
+            .filter(|step| ends(step))
             .map(|step| step.at_unix_ms)
             .chain(self.settled.map(|(_, at)| at))
             .max()
@@ -129,6 +140,11 @@ impl Agent {
             .chain(self.settled.map(|(_, at)| at))
             .fold(self.seen_unix_ms, u64::max)
     }
+}
+
+/// Whether `step` ends its agent's work: a reply or an error.
+fn ends(step: &TaskStep) -> bool {
+    matches!(step.kind, StepKind::Reply | StepKind::Error)
 }
 
 /// A skill's `do.task` run, or a skill's answer at its gate, as
@@ -166,6 +182,10 @@ pub enum Step {
     Did(String),
     /// The words said, finished; the words only with words on.
     Said(Option<String>),
+    /// The turn's exchange with the model (#9211): its calls and stages'
+    /// times; its words (sent, reply, each call's arguments and result)
+    /// only with words on.
+    Exchanged(VoiceExchange),
 }
 
 /// One turn, as far as the bus has told it: in monitor mode, also one
@@ -616,8 +636,12 @@ impl Timeline {
         step.tool = cut_whole_chars(&step.tool, NAME_BYTES).to_owned();
         step.engine = plain(&step.engine);
         if self.words {
+            let most = match step.kind {
+                StepKind::Reply | StepKind::Prompt => TASK_STEP_MOST_ANSWER_BYTES,
+                StepKind::Call | StepKind::Error => STEP_WORD_BYTES,
+            };
             step.args = cut_whole_chars(&step.args, STEP_WORD_BYTES).to_owned();
-            step.result = cut_whole_chars(&step.result, STEP_WORD_BYTES).to_owned();
+            step.result = cut_whole_chars(&step.result, most).to_owned();
         } else {
             step.args.clear();
             step.result.clear();
@@ -630,7 +654,20 @@ impl Timeline {
             agent.engine.clone_from(&step.engine);
         }
         match agent.steps.binary_search_by_key(&step.n, |kept| kept.n) {
-            Ok(at) => agent.steps[at] = step,
+            // The bus's copy has no words (#9211): one that comes after
+            // the words socket's keeps the words it had.
+            Ok(at) => {
+                let kept = &agent.steps[at];
+                if step.kind == kept.kind {
+                    if step.args.is_empty() {
+                        step.args.clone_from(&kept.args);
+                    }
+                    if step.result.is_empty() {
+                        step.result.clone_from(&kept.result);
+                    }
+                }
+                agent.steps[at] = step;
+            }
             Err(at) if agent.steps.len() < MOST_STEPS => agent.steps.insert(at, step),
             Err(_) if step.kind == StepKind::Call => agent.more += 1,
             Err(_) => {
@@ -735,6 +772,11 @@ impl Timeline {
             if let Ok(step) = message.parse::<TaskStep>() {
                 self.step(step);
             }
+        } else if topic == VoiceExchange::TOPIC {
+            // The bus never carries its words; none are taken from it.
+            if let Ok(exchange) = message.parse::<VoiceExchange>() {
+                self.exchanged(exchange.without_words(), at);
+            }
         } else if topic == TaskStatus::TOPIC {
             if let Ok(status) = message.parse::<TaskStatus>() {
                 self.task_status(status, at);
@@ -773,6 +815,69 @@ impl Timeline {
                 (SkillStage::Done, _) => "done",
             };
             self.did(at, format!("skill {} {stage}", plain(&event.skill)));
+        }
+    }
+
+    /// A line from lamp-peek's words socket (#9211, [`crate::words`]): a
+    /// turn's exchange or a task's step with its words, as
+    /// `{"topic":…,"message":…}`. Taken only with words on, and only when
+    /// its message checks; anything else is dropped.
+    pub fn take_words(&mut self, line: &[u8], at: u64) {
+        if !self.words {
+            return;
+        }
+        let Ok(line) = serde_json::from_slice::<serde_json::Value>(line) else {
+            return;
+        };
+        let message = line["message"].clone();
+        match line["topic"].as_str() {
+            Some(VoiceExchange::TOPIC) => {
+                if let Ok(exchange) = serde_json::from_value::<VoiceExchange>(message)
+                    && exchange.check().is_ok()
+                {
+                    self.exchanged(exchange, at);
+                }
+            }
+            Some(TaskStep::TOPIC) => {
+                if let Ok(step) = serde_json::from_value::<TaskStep>(message)
+                    && step.check().is_ok()
+                {
+                    self.step(step);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A turn's exchange at `at` (#9211): its calls' names cut, its words
+    /// dropped unless words are on. It comes twice in monitor mode, from
+    /// the bus with no words and from the words socket with them, in
+    /// either order: the one with words stays.
+    pub fn exchanged(&mut self, mut exchange: VoiceExchange, at: u64) {
+        exchange.calls.truncate(lamp_msgs::EXCHANGE_MOST_CALLS);
+        for call in &mut exchange.calls {
+            call.name = plain(&call.name);
+        }
+        if !self.words {
+            exchange = exchange.without_words();
+        }
+        let request = exchange.request;
+        let worded = exchange != exchange.clone().without_words();
+        let kept = self
+            .entries
+            .iter_mut()
+            .rev()
+            .find(|entry| entry.request == request && at.abs_diff(entry.start()) < TURN_LASTS_MS)
+            .and_then(|entry| {
+                entry.steps.iter_mut().find_map(|(_, step)| match step {
+                    Step::Exchanged(kept) => Some(kept),
+                    _ => None,
+                })
+            });
+        match kept {
+            Some(kept) if worded => *kept = exchange,
+            Some(_) => {}
+            None => self.add(request, at, Step::Exchanged(exchange)),
         }
     }
 
@@ -1255,6 +1360,115 @@ mod tests {
         let agent = first.and_then(|entry| entry.agent).expect("its kept agent");
         assert!(agent.ended());
         assert_eq!(agent.ended_at(), Some(9_000));
+    }
+
+    fn exchange(request: u64, words: bool) -> VoiceExchange {
+        let of = lamp_msgs::ExchangeWords::of;
+        let exchange = VoiceExchange {
+            request,
+            calls: vec![lamp_msgs::ExchangeCall {
+                name: "weather".into(),
+                args: Some(of("{}")),
+                result: Some(of("Warm")),
+            }],
+            words_ms: Some(300),
+            cue_ms: None,
+            chat_first_ms: Some(900),
+            first_answer_audio_ms: Some(1_400),
+            sent: Some(of("Weather?")),
+            reply: Some(of("Warm today.")),
+        };
+        if words {
+            exchange
+        } else {
+            exchange.without_words()
+        }
+    }
+
+    fn exchanged(timeline: &Timeline) -> Option<VoiceExchange> {
+        timeline.newest().first().and_then(|entry| {
+            entry.steps.iter().find_map(|(_, step)| match step {
+                Step::Exchanged(exchange) => Some(exchange.clone()),
+                _ => None,
+            })
+        })
+    }
+
+    /// #9211: an exchange comes from the bus with no words and from the
+    /// words socket with them, in either order; the words stay, once.
+    /// Without words on, none are kept even from the socket.
+    #[test]
+    fn an_exchanges_words_stay_whichever_copy_comes_first() {
+        for socket_first in [true, false] {
+            let mut timeline = Timeline::new(true);
+            timeline.add(3, 1_000, Step::Heard(None));
+            let line = format!(
+                "{{\"topic\":\"voice/exchange\",\"message\":{}}}",
+                serde_json::to_string(&exchange(3, true)).unwrap()
+            );
+            if socket_first {
+                timeline.take_words(line.as_bytes(), 1_500);
+                timeline.exchanged(exchange(3, false), 1_510);
+            } else {
+                timeline.exchanged(exchange(3, false), 1_500);
+                timeline.take_words(line.as_bytes(), 1_510);
+            }
+            assert_eq!(exchanged(&timeline), Some(exchange(3, true)));
+            let count = timeline.newest()[0]
+                .steps
+                .iter()
+                .filter(|(_, step)| matches!(step, Step::Exchanged(_)))
+                .count();
+            assert_eq!(count, 1);
+        }
+        let mut timeline = Timeline::new(false);
+        let line = format!(
+            "{{\"topic\":\"voice/exchange\",\"message\":{}}}",
+            serde_json::to_string(&exchange(4, true)).unwrap()
+        );
+        timeline.take_words(line.as_bytes(), 1_500);
+        timeline.exchanged(exchange(4, true), 1_510);
+        assert_eq!(exchanged(&timeline), Some(exchange(4, false)));
+    }
+
+    fn step(n: u32, kind: StepKind, result: &str) -> TaskStep {
+        TaskStep {
+            task: 5,
+            engine: "openclaw".into(),
+            n,
+            at_unix_ms: 2_000 + u64::from(n),
+            kind,
+            tool: if kind == StepKind::Call {
+                "exec".into()
+            } else {
+                String::new()
+            },
+            args: String::new(),
+            result: result.into(),
+            ok: None,
+        }
+    }
+
+    /// #9211: a task's prompt (step 0) is shown but ends nothing; a reply
+    /// is kept to 4 KB, not 120 bytes; a step's words stay when its bus
+    /// copy, with none, comes after the words socket's.
+    #[test]
+    fn a_prompt_ends_nothing_and_a_reply_keeps_its_answer() {
+        let mut timeline = Timeline::new(true);
+        timeline.step(step(0, StepKind::Prompt, "Find three papers."));
+        let agent = &timeline.tasks[&5];
+        assert!(!agent.ended());
+        assert_eq!(agent.ended_at(), None);
+        let answer = "\u{e9}".repeat(1_000);
+        timeline.step(step(1, StepKind::Reply, &answer));
+        timeline.step(step(1, StepKind::Reply, ""));
+        let agent = &timeline.tasks[&5];
+        assert_eq!(agent.steps[0].result, "Find three papers.");
+        assert_eq!(agent.steps[1].result, answer);
+        assert!(agent.ended());
+        // A call's result stays cut at 120 bytes.
+        timeline.step(step(2, StepKind::Call, &"x".repeat(500)));
+        assert_eq!(timeline.tasks[&5].steps[2].result.len(), STEP_WORD_BYTES);
     }
 
     #[test]

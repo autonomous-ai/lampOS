@@ -723,6 +723,7 @@ fn the_steps_thread_publishes_and_stops() {
     let thread = spawn(
         lamp.steps(),
         || watched(None),
+        |_| None,
         move |step| {
             let _ = sent.send(step.clone());
         },
@@ -824,9 +825,11 @@ fn a_work_record_gets_its_step_and_the_bus_the_whole_step() {
     assert!(!steps.is_empty());
     let mut published: Vec<TaskStep> = Vec::new();
     let mut publish = |step: &TaskStep| published.push(step.clone());
+    let mut handed: Vec<TaskStep> = Vec::new();
+    let mut words = |step: &TaskStep| handed.push(step.clone());
     for step in &steps {
         let mut record = |task: u64, n: u64, tool: &str| board.step(task, n, tool, WALL);
-        deliver(step, &mut record, &mut publish);
+        deliver(step, &mut record, &mut publish, &mut words);
     }
     let work = board.get(&TASK.to_string(), WALL).unwrap();
     let last_call = steps
@@ -845,5 +848,65 @@ fn a_work_record_gets_its_step_and_the_bus_the_whole_step() {
         !said.contains("SECRET") && !said.contains("command"),
         "{said}"
     );
-    assert_eq!(published, steps);
+    // #9211: the bus gets each step with no words; the words go to
+    // lamp-peek's words socket alone, whole.
+    let bare: Vec<TaskStep> = steps.iter().map(TaskStep::without_words).collect();
+    assert_eq!(published, bare);
+    assert!(
+        published
+            .iter()
+            .all(|step| step.args.is_empty() && step.result.is_empty())
+    );
+    assert!(handed.iter().any(|step| step.result == "SECRET RESULT"));
+    assert!(handed.iter().all(|step| steps.contains(step)));
+}
+
+/// #9211: a watched task's prompt is its step 0, once a run, timed at its
+/// hand-over, cut at 4 KB on a whole character and redacted; none for a
+/// task with no words, and a task watched again in a new run has it again.
+#[test]
+fn a_tasks_prompt_is_its_step_0_once() {
+    let lamp = Lamp::with("");
+    let mut reader = lamp.steps();
+    let long = format!(
+        "Find papers. token ghp_0123456789abcdefABCDEF0123456789abcd {}",
+        "\u{e9}".repeat(3_000)
+    );
+    let prompt = |task: u64| (task == TASK).then(|| long.clone());
+    let both = [task(TASK, Some(5_000)), task(8, None)];
+    let begun = reader.prompts(&both, &prompt, WALL);
+    assert_eq!(begun.len(), 1);
+    let step = &begun[0];
+    assert_eq!((step.task, step.n, step.kind), (TASK, 0, StepKind::Prompt));
+    assert_eq!(step.at_unix_ms, WALL - 5_000);
+    assert!(step.result.starts_with("Find papers. token ***"));
+    assert!(step.result.len() <= TASK_STEP_MOST_ANSWER_BYTES);
+    assert!(step.result.len() > TASK_STEP_MOST_ANSWER_BYTES - 2);
+    step.check().unwrap();
+    // Once a run.
+    assert!(reader.prompts(&both, &prompt, WALL).is_empty());
+    // Gone from the watch and back: again.
+    assert!(reader.prompts(&[], &prompt, WALL).is_empty());
+    assert_eq!(reader.prompts(&both, &prompt, WALL).len(), 1);
+}
+
+/// #9211: the agent's answer (a reply) goes whole up to 4 KB, not cut at
+/// 120 bytes as a call's result is.
+#[test]
+fn a_reply_is_the_whole_answer_up_to_4_kb() {
+    let answer = "\u{e9}".repeat(1_500);
+    let line = format!(
+        r#"{{"type":"message","message":{{"role":"assistant","content":[{{"type":"text","text":"{answer}"}}],"stopReason":"stop","timestamp":3}}}}"#
+    ) + "\n";
+    let steps = own(&line);
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].kind, StepKind::Reply);
+    assert_eq!(steps[0].result, answer);
+    let longer = "\u{e9}".repeat(2_100);
+    let line = format!(
+        r#"{{"type":"message","message":{{"role":"assistant","content":[{{"type":"text","text":"{longer}"}}],"stopReason":"stop","timestamp":3}}}}"#
+    ) + "\n";
+    let steps = own(&line);
+    assert_eq!(steps[0].result, "\u{e9}".repeat(2_048));
+    steps[0].check().unwrap();
 }

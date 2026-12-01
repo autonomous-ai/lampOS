@@ -778,6 +778,13 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"voice/decision\"]",
             "[permissions] topics: voice/decision is never a skill's to read",
         ),
+        // A turn's exchange with the model: the same (#9211).
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"voice/exchange\"]",
+            "[permissions] topics: voice/exchange is never a skill's to read",
+        ),
         // What the lamp did, and why, is told on lamp/did and read by the
         // voice's keeper alone (#7757): a skill that read it would be
         // triggered by its own runs.
