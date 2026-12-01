@@ -17544,6 +17544,11 @@ fn cut_for_last_words(
     trace: &mut SessionState,
     mut publish: impl FnMut(Snapshot) -> io::Result<()>,
 ) -> Result<(bool, Snapshot)> {
+    // The authority cut invalidates even a retained drained segment, before
+    // cancellation or publication can fail and before any speaker receipt.
+    if let Some(evidence) = &mut trace.action_evidence {
+        evidence.invalidate();
+    }
     cancel_reply(owner, reply, trace, crate::receipt_history::LAST_WORDS)?;
     provider_queue.clear();
     *speaker_pending = None;
