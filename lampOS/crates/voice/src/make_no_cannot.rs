@@ -155,6 +155,18 @@ own tools and only the skill's grants; then tell the owner in a sentence or two 
 did, or, when the task is only for when something holds and it doesn't now, answer only a dash \
 (-), never words.\")\n";
 
+/// [`SCRIPT`]'s text before #8079 changed it, byte for byte as lamp-voice
+/// had it from #7234 to c6e59f704a: a task for the lamp's agent made then
+/// carries it as its [`RUN`], in a package the voice still keeps (to put
+/// on, or to put back) and in its folder on the lamp. It is the lamp's own
+/// script too (`made_skill::agent_script_only`), these exact bytes and
+/// nothing looser, so such a task granted `net` still goes on with
+/// `LAMP_MAKE_NO_CANNOT` and `LAMP_TASK_NET_GATEWAY` off, never refused as
+/// code of its own (Reviewer-four's P2 on #8706). No make writes it now.
+pub const SCRIPT_BEFORE_8079: &str = "print(\"This skill's task is for the lamp's agent to do itself, with its \
+own tools and only the skill's grants; then tell the owner in a sentence or two what it found or \
+did.\")\n";
+
 /// What the make is refused as when the lamp's agent answered `cannot:`
 /// with the switch on: never its words, and always made a task
 /// (`make_skill_local`), so never said.
@@ -2338,15 +2350,10 @@ mod tests {
         all(None);
     }
 
-    /// [`SCRIPT`]'s text before #8079 changed it, as lamp-voice had it from
-    /// #7234 to c6e59f704a (`git show c6e59f704a:lampOS/crates/voice/src/make_no_cannot.rs`).
-    const SCRIPT_AT_C6E59F704A: &str = "print(\"This skill's task is for the lamp's agent to do itself, with its \
-own tools and only the skill's grants; then tell the owner in a sentence or two what it found or \
-did.\")\n";
-
     /// Reviewer-four's P2 on #8706: a task for the lamp's agent kept before
-    /// #8079 (a daily task granted `net`, its `scripts/agent.py` that
-    /// build's text, in a package the voice still keeps, to put on or put
+    /// #8079 (a daily task granted `net`, its `scripts/agent.py`
+    /// [`SCRIPT_BEFORE_8079`], `SCRIPT` as lamp-voice had it from #7234 to
+    /// c6e59f704a, in a package the voice still keeps, to put on or put
     /// back) goes on after the update. The manage helper's check
     /// (`put_on_cap`, `put_on_scripts`, as lamp-skills' `install_made` runs
     /// them, on a thread of its own with its unit's switches) lets it on on
@@ -2356,6 +2363,7 @@ did.\")\n";
     /// either text is the model's own code there: refused `net`.
     #[test]
     fn a_task_for_the_agent_kept_before_8079_still_goes_on_with_net() {
+        use sha2::Digest;
         let all = |on: Option<bool>| {
             crate::skill_task_yes::set_net_here(on);
             made_skill::set_scripts_here(on);
@@ -2371,12 +2379,17 @@ did.\")\n";
         // The package as the build before #8079 kept it: today's form, its
         // script that build's.
         let today = skill_text("bitcoin-daily", &kept, &block, &words);
-        let before = today.replace(SCRIPT, SCRIPT_AT_C6E59F704A);
+        // Its bytes as git has them at c6e59f704a, 176 of them.
+        assert_eq!(
+            format!("{:x}", sha2::Sha256::digest(SCRIPT_BEFORE_8079)),
+            "7c9e385d851daca3ed7048122c316df8195604a1640c12ac5efa700061232b9b"
+        );
+        let before = today.replace(SCRIPT, SCRIPT_BEFORE_8079);
         assert_ne!(before, today);
         let files = made_skill::files(&before).unwrap();
         assert_eq!(
             files.scripts,
-            [(RUN.to_owned(), SCRIPT_AT_C6E59F704A.to_owned())]
+            [(RUN.to_owned(), SCRIPT_BEFORE_8079.to_owned())]
         );
         all(None);
         // The manage helper puts `script` on with `files`' skill.toml and
@@ -2412,20 +2425,25 @@ did.\")\n";
             .unwrap()
         };
         // The net-only path: on, never code of its own.
-        assert_eq!(put_on(SCRIPT_AT_C6E59F704A, false, false), Ok(()));
+        assert!(made_skill::agent_script_only(&files.scripts));
+        assert_eq!(put_on(SCRIPT_BEFORE_8079, false, false), Ok(()));
         // Both switches on: as before.
-        assert_eq!(put_on(SCRIPT_AT_C6E59F704A, true, true), Ok(()));
+        assert_eq!(put_on(SCRIPT_BEFORE_8079, true, true), Ok(()));
         // Today's text, as before.
         assert_eq!(put_on(SCRIPT, false, false), Ok(()));
         // One byte off either text: the model's own code, never `net`.
         for one_off in [
-            SCRIPT_AT_C6E59F704A.replace("did.", "did!"),
-            SCRIPT_AT_C6E59F704A.trim_end().to_owned(),
+            SCRIPT_BEFORE_8079.replace("did.", "did!"),
+            SCRIPT_BEFORE_8079.trim_end().to_owned(),
             SCRIPT.replace("never words.", "never words!"),
             format!("{SCRIPT} "),
         ] {
             assert_ne!(one_off, SCRIPT);
-            assert_ne!(one_off, SCRIPT_AT_C6E59F704A);
+            assert_ne!(one_off, SCRIPT_BEFORE_8079);
+            assert!(!made_skill::agent_script_only(&[(
+                RUN.to_owned(),
+                one_off.clone()
+            )]));
             let refused = put_on(&one_off, false, false).unwrap_err();
             assert!(
                 refused.contains("the internet for code of its own"),

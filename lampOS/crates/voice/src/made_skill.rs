@@ -3448,14 +3448,18 @@ thread_local! {
 
 /// Whether a made skill's `scripts` are exactly the lamp's own
 /// [`crate::make_no_cannot::RUN`], byte for byte its
-/// [`crate::make_no_cannot::SCRIPT`]: only then is a `do.task` running it a
-/// task for the lamp's agent; real code the model wrote at that path is
-/// the model's code (El's P2 on #7261).
+/// [`crate::make_no_cannot::SCRIPT`], or the text it had before #8079
+/// ([`crate::make_no_cannot::SCRIPT_BEFORE_8079`]), which a task kept
+/// before then still carries (Reviewer-four's P2 on #8706): only then is a
+/// `do.task` running it a task for the lamp's agent; real code the model
+/// wrote at that path, one byte off both, is the model's code (El's P2 on
+/// #7261).
 pub(crate) fn agent_script_only(scripts: &[(String, String)]) -> bool {
     matches!(
         scripts,
         [(path, text)] if path == crate::make_no_cannot::RUN
-            && text == crate::make_no_cannot::SCRIPT
+            && (text == crate::make_no_cannot::SCRIPT
+                || text == crate::make_no_cannot::SCRIPT_BEFORE_8079)
     )
 }
 

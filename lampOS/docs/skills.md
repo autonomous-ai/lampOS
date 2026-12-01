@@ -7374,8 +7374,10 @@ the same code for both writers.
     topics and `[trigger]`, `[ask]` a nudge, and one `do.task` whose `run`
     is the lamp's own `scripts/agent.py`, which only tells the agent the task
     is its to do, only while that file is the lamp's own script byte for
-    byte (`made_skill::agent_script_only`; model-written code at that path
-    is said and kept as the model's code). It goes through the same checks, keeping and packing as
+    byte (`made_skill::agent_script_only`: `make_no_cannot::SCRIPT`, or the
+    text it had before #8079, `SCRIPT_BEFORE_8079`, which a task kept
+    before then still carries; model-written code at that path is said and
+    kept as the model's code). It goes through the same checks, keeping and packing as
     any made skill with code (`LAMP_MADE_SCRIPTS` and `LAMP_SKILL_TASKS`
     needed), and is said back at once, never as made: "I can have the
     lamp's agent do that, as plant check: every day at 08:00, it hands one
@@ -7806,7 +7808,18 @@ the same code for both writers.
   (`make_no_cannot::SCRIPT`, `scripts/agent.py`) now ends "…, or, when the
   task is only for when something holds and it doesn't now, answer only a
   dash (-), never words", which says nothing (words such as "No rain now."
-  would be read as holding). **Told once until it stops holding
+  would be read as holding). A task made before this change keeps the
+  older text, without the dash (`make_no_cannot::SCRIPT_BEFORE_8079`,
+  `SCRIPT` as lamp-voice had it from #7234 to c6e59f704a), and its runs
+  say every run's words as before. It is still the lamp's own script:
+  `made_skill::agent_script_only` knows both texts byte for byte and
+  nothing looser, so a package the voice kept before the update (to put
+  on, or to put back) granted `net` still goes on with
+  `LAMP_MAKE_NO_CANNOT` and `LAMP_TASK_NET_GATEWAY` off, never refused as
+  code of its own (Reviewer-four's P2 on #8706); a script one byte off
+  both is the model's code there, refused `net`
+  (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
+  **Told once until it stops holding
   (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
   as words, silent (a lone dash or none) or failed (`task::ran`). Only a
   watch made to speak when something holds is told once (the second

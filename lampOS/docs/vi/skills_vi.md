@@ -3612,8 +3612,12 @@ cả hai người viết.
   - **Theo trigger**: đèn tự viết thành một việc agent được tạo
     (`make_no_cannot::skill_text`): `grants`, topics trong `[permissions]` và
     `[trigger]` của model, `[ask]` là nudge, và một `do.task` có `run` là
-    `scripts/agent.py` của chính đèn, chỉ báo agent rằng việc đó là của nó.
-    Nó qua cùng các phép kiểm tra, lưu và đóng gói như mọi kỹ năng được tạo
+    `scripts/agent.py` của chính đèn, chỉ báo agent rằng việc đó là của nó,
+    chỉ khi tệp đó đúng từng byte là script của chính đèn
+    (`made_skill::agent_script_only`: `make_no_cannot::SCRIPT`, hoặc nội
+    dung nó có trước #8079, `SCRIPT_BEFORE_8079`, mà một task được giữ từ
+    trước đó vẫn mang; code model viết ở đường dẫn đó được nói và giữ là
+    code của model). Nó qua cùng các phép kiểm tra, lưu và đóng gói như mọi kỹ năng được tạo
     có code (cần `LAMP_MADE_SCRIPTS` và `LAMP_SKILL_TASKS`), và được đọc lại
     ngay, không bao giờ nói là đã tạo: "I can have the lamp's agent do that,
     as plant check: every day at 08:00, it hands one task to the lamp's agent:
@@ -4070,7 +4074,19 @@ cả hai người viết.
   (`make_no_cannot::SCRIPT`, `scripts/agent.py`) giờ kết thúc "…, or, when
   the task is only for when something holds and it doesn't now, answer
   only a dash (-), never words", và câu đó không nói gì (lời như "No rain
-  now." sẽ bị đọc là điều kiện đúng). **Nói một lần cho tới khi điều
+  now." sẽ bị đọc là điều kiện đúng). Task được tạo trước thay đổi này
+  giữ nội dung cũ hơn, không có câu về dấu gạch
+  (`make_no_cannot::SCRIPT_BEFORE_8079`, `SCRIPT` như lamp-voice có từ
+  #7234 tới c6e59f704a), và các lần chạy của nó vẫn nói lời của mọi lần
+  chạy như trước. Nó vẫn là script của chính đèn:
+  `made_skill::agent_script_only` nhận cả hai nội dung đúng từng byte và
+  không gì lỏng hơn, nên một gói mà voice đã giữ trước bản cập nhật (để
+  bật lên, hay để đặt lại) được cấp `net` vẫn được bật khi
+  `LAMP_MAKE_NO_CANNOT` và `LAMP_TASK_NET_GATEWAY` tắt, không bao giờ bị
+  từ chối là code riêng của nó (P2 của Reviewer-four trên #8706); script
+  lệch một byte so với cả hai là code của model ở đó, bị từ chối `net`
+  (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
+  **Nói một lần cho tới khi điều
   kiện thôi đúng (#8089, P2 của một người đọc trong HOLD):** lamp-skills
   đọc câu trả lời của lần chạy là có lời, im lặng (chỉ một gạch hoặc
   không có gì) hay lỗi (`task::ran`). Chỉ việc theo dõi được làm để nói
