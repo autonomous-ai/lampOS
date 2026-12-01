@@ -210,16 +210,20 @@ def measure(mic_pcm, mic_rate, ask_pcm, ask_rate, answer_window, *, attributed):
     # can change the first syllable substantially while preserving later ones.
     sample = onset * 40
     votes = []
+    past = mic[: max(0, sample - 80)]
+    energy_past = np.r_[0.0, np.cumsum(past**2)]
+    # Each index is a possible onset in the earlier recording. Count support
+    # across disjoint 80 ms probes, including secondary correlation peaks.
+    # Different pitch cycles can maximize each probe in a real delayed copy.
+    support = np.zeros(len(past), dtype=np.uint8)
     for advance in (0, 320, 640, 960, 1280):
         probe = residual[sample + advance : min(sample + advance + 640, hi)]
-        past = mic[: max(0, sample - 80)]
         if (
             len(past) < len(probe)
             or len(probe) < 640
             or np.linalg.norm(probe) < 3 * floor * len(probe) ** 0.5
         ):
             continue
-        energy_past = np.r_[0.0, np.cumsum(past**2)]
         norm = np.sqrt(
             np.maximum(0, energy_past[len(probe) :] - energy_past[: -len(probe)])
             * np.dot(probe, probe)
@@ -227,6 +231,14 @@ def measure(mic_pcm, mic_rate, ask_pcm, ask_rate, answer_window, *, attributed):
         copies = np.abs(
             signal.correlate(past, probe, mode="valid", method="fft")
         ) / np.maximum(norm, 1e-12)
+        if advance % 640 == 0 and len(copies) > advance:
+            by_onset = copies[advance:]
+            cutoff = np.where(
+                np.arange(advance, len(copies)) > sample - 2400, 0.65, 0.55
+            )
+            support[: len(by_onset)] += by_onset >= cutoff
+            if np.any(support >= 2):
+                return miss("repeated_room_audio")
         best = int(np.argmax(copies))
         threshold = 0.65 if best > sample - 2400 else 0.55
         if copies[best] >= threshold:
