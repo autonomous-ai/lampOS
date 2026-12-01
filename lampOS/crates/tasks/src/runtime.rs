@@ -6176,7 +6176,10 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
         std::env::var(crate::steps::SWITCH).ok().as_deref(),
         std::env::var(crate::steps::STATE_SETTING).ok().as_deref(),
     );
-    let mut out = bus.publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")?;
+    // `tasks/step` is declared at its first step, so a lamp whose steps are
+    // never read (no peek flag, no switch) never makes the topic.
+    let step_bus = bus.clone();
+    let mut out: Option<Publisher> = None;
     let report = current.clone();
     let prompted = current.clone();
     let mut errors = 0u64;
@@ -6206,7 +6209,15 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                 step,
                 &mut record,
                 &mut |step: &TaskStep| {
-                    publish(&mut out, step, &mut errors);
+                    if out.is_none() {
+                        out = step_bus
+                            .publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")
+                            .ok();
+                    }
+                    match out.as_mut() {
+                        Some(out) => publish(out, step, &mut errors),
+                        None => errors = errors.saturating_add(1),
+                    }
                 },
                 &mut |step: &TaskStep| {
                     lamp_ipc::monitor::send_words(TaskStep::TOPIC, || {

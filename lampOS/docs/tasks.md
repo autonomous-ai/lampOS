@@ -10566,7 +10566,7 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   neither, nothing is read, the store's owner does not hand the watched
   tasks over, the steps' thread lets every task go, and a work record's
   `step` stays empty ("Work records" above, #7930). The topic is declared
-  at start either way.
+  at its first step, so a lamp whose steps are never read never makes it.
 - **Where the transcript is:** OpenClaw 2026.11 keeps transcripts in SQLite,
   not in files. This was read on lamp-52e6 on 16 Nov, which had no
   `sessions.json` and no `*.jsonl`.
