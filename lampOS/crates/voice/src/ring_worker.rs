@@ -75,9 +75,10 @@ pub struct Senses {
     /// An update's breath and its one look after (#7516): only with
     /// `LAMP_RING_UPDATE=on` ([`crate::ring_update`]).
     pub update: Option<crate::ring_update::RingUpdate>,
-    /// The primary button held, for the shutdown's warning (#3697): with
-    /// `LAMP_SHUTDOWN=on`, held 5 to 15 s ([`lamp_msgs::shutdown_hold`]),
-    /// the ring shows [`shutdown_warning`] in place of its face.
+    /// The primary button held: from 2 s to 5 s the face's sleep cue
+    /// ([`crate::ring_face::Face::button`], #9208); with `LAMP_SHUTDOWN=on`,
+    /// held 5 to 15 s ([`lamp_msgs::shutdown_hold`]), the ring shows
+    /// [`shutdown_warning`] in place of its face (#3697).
     pub button: Option<crate::ring_head::RingHead>,
     /// The reset button held, for the reset's red (#5929): from 2 s it
     /// blinks, from 5 s it stays ([`reset_warning`]), in place of the face.
@@ -314,9 +315,10 @@ pub fn run_continuous(
         .filter(|_| crate::ring_update::enabled())
         .map(crate::ring_update::RingUpdate::on)
         .transpose()?;
-    // Only with the switch on, which the voice hands this worker (#3697).
+    // Whenever there is a bus: the button's sleep hold has no switch
+    // (#9036), so its cue reads the button whatever the shutdown's (#9208);
+    // the shutdown's warning stays behind its switch (#3697), in the loop.
     let button = bus_root
-        .filter(|_| lamp_msgs::shutdown_switched_on())
         .map(|root| crate::ring_head::RingHead::on_source(root, lamp_msgs::TouchSource::Primary))
         .transpose()?;
     // Whenever there is a bus: the reset button is on wherever it is wired.
@@ -646,6 +648,9 @@ fn service(
         mut reset,
         mut marks,
     } = senses;
+    // The shutdown's warning only with its switch (#3697); the button's
+    // sleep cue whatever it is (#9208).
+    let shutdown = lamp_msgs::shutdown_switched_on();
     let mut light = light.map(|(light, begins)| {
         face.light(begins);
         light
@@ -800,8 +805,10 @@ fn service(
                         }
                         face.accent(frame.accent, frame.accent_at_us);
                         let at = monotonic_us();
+                        let pressed = button.as_mut().and_then(|button| button.tick_now(at));
+                        face.button(pressed);
                         let warning = warning(
-                            button.as_mut().and_then(|button| button.tick(at)),
+                            pressed.filter(|_| shutdown),
                             reset.as_mut().and_then(|reset| reset.tick(at)),
                         );
                         let presentation = unplug
@@ -912,8 +919,10 @@ fn service(
             rested_at = at;
             let ceiling = ChannelCeiling::new(u16::from(ceiling.get()).min(cap_ceiling))
                 .map_err(io::Error::other)?;
+            let pressed = button.as_mut().and_then(|button| button.tick_now(at));
+            face.button(pressed);
             let warning = warning(
-                button.as_mut().and_then(|button| button.tick(at)),
+                pressed.filter(|_| shutdown),
                 reset.as_mut().and_then(|reset| reset.tick(at)),
             );
             let presentation = unplug
