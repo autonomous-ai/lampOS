@@ -5,10 +5,10 @@
 # the ring and read the speaker, and are started by hand. CAP_SYSLOG, and only that, so that its storage part can
 # read /dev/kmsg. It never begins inside a conversation: it waits up to two minutes for voice/state to rest five
 # seconds in a row (420 s of timeout covers that, its own two, and checking a failed part again half a minute
-# later). Exit 3 (a part not checked, as a passive run often has) and 1 (a part failed, or the run could not be
-# made) end the unit succeeded: a fail verdict is the self-test's answer, not a crash of the unit, and it reaches
-# the company in every health report (selftest.verdict). 2 (the arguments were wrong), a signal, the timeout and
-# the watchdog end it failed and are reported as a crash. Its runs are kept in its own /var/lib/lamp-selftest:
+# later). Exit 3 (a part not checked, as a passive run often has) and 1 (a finished run whose verdict is fail) end the
+# unit succeeded: a fail verdict is the self-test's answer, not a crash of the unit, and it reaches the company in
+# every health report (selftest.verdict). 2 (the run could not be made: wrong arguments, or the bus could not be
+# opened), a signal, the timeout and the watchdog end it failed and are reported as a crash. Its runs are kept in its own /var/lib/lamp-selftest:
 # /var/lib/lampOS is root's alone, and lampos could not reach a directory made inside it (lampOS/docs/selftest.md,
 # as on lamp-4ace).
 [Unit]
