@@ -158,6 +158,12 @@ software, its releases, the update key, the touch calibration and other
 per-lamp facts (the servos' daily load and temperature peaks in
 `/var/lib/lampos-body/peaks`, #4501, among them), and physical privacy.
 
+The [nightly scorecard](nightly-scorecard.md) (#9115) is wiped as the whole
+`/var/lib/lampos-scorecard` store: Backend's `identity.json` and `uploads/`,
+the collector's `days/`, nightly claims and unfinished writes. The reset stops
+and verifies `lamp-scorecard.service` with `lampos.target` before wiping; it
+keeps the empty directory and its 0700 mode.
+
 Onboarding uses `/var/lib/lampOS/voice/onboarding/progress.json`; the privacy
 checkpoint and transient handoff files share its root-owned 0700 directory.
 The room sounds yes (#1722 item 1) is `/var/lib/lampOS/consent/room-sounds.json`,

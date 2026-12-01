@@ -1,0 +1,21 @@
+[package]
+name = "lamp-scorecard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+lamp-bus = { path = "../bus" }
+lamp-ipc = { path = "../ipc" }
+lamp-msgs = { path = "../msgs" }
+lamp-local-time = { path = "../local-time" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+regex = "1"
+jiff = "0.2"
+rustix = { version = "=1.1.5", features = ["fs", "process"] }
+
+[lints]
+workspace = true
