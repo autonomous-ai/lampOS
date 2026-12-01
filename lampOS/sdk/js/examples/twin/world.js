@@ -76,11 +76,14 @@ export const createWorld = ({ THREE, scene, screen = false }) => {
   slab(FRONT - BACK, CEILING - FLOOR, 0.04, (FRONT + BACK) / 2, (CEILING + FLOOR) / 2, SIDE, wall);
   slab(FRONT - BACK, CEILING - FLOOR, 0.04, (FRONT + BACK) / 2, (CEILING + FLOOR) / 2, -SIDE, wall);
   slab(FRONT - BACK, 0.04, 2 * SIDE, (FRONT + BACK) / 2, CEILING, 0, wall, false);
-  // The front wall is the screen: dark, and it shows the laptop's camera only when it was asked to (`screen`), from frames this page gets and keeps in no file.
+  // The front wall is the screen only when it was asked to be (`screen`): then dark, showing the laptop's camera, from frames this page gets and keeps in no file.
   const feed = new THREE.Texture(); feed.colorSpace = THREE.SRGBColorSpace; feed.minFilter = THREE.LinearFilter; feed.generateMipmaps = false;
-  const display = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), new THREE.MeshBasicMaterial({ color: screen ? 0xffffff : 0x111214, map: screen ? feed : null, toneMapped: false }));
-  display.position.set(FRONT - 0.03, 0.9, 0); display.rotation.y = -Math.PI / 2; group.add(display);
-  slab(0.04, CEILING - FLOOR, 2 * SIDE, FRONT, (CEILING + FLOOR) / 2, 0, std(0x0a0a0b, 1));
+  // Off, the front wall is plain wall like the others; on, it is dark with the picture on it.
+  if (screen) {
+    const display = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), new THREE.MeshBasicMaterial({ color: 0xffffff, map: feed, toneMapped: false }));
+    display.position.set(FRONT - 0.03, 0.9, 0); display.rotation.y = -Math.PI / 2; group.add(display);
+  }
+  slab(0.04, CEILING - FLOOR, 2 * SIDE, FRONT, (CEILING + FLOOR) / 2, 0, screen ? std(0x0a0a0b, 1) : wall);
   const made = new Map(); let person = null; let last = null;
   const drop = (mesh) => { mesh.parent?.remove(mesh); mesh.traverse?.((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); };
   const shape = (o) => {
