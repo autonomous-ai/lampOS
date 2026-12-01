@@ -309,6 +309,36 @@ pub(crate) fn begin(
     }
     Some(ticket)
 }
+
+/// Second-route integration fixture: replace only the installed walk snapshot
+/// and mailbox I/O, retaining person admission, blue recognition and publication.
+#[cfg(test)]
+pub(crate) fn blue_completion_for_test(
+    call: &ToolCall,
+    (request, heard, lease): (u64, bool, &ScopeLease),
+    exercise: walk_v2::Exercise,
+    before_finish: impl FnOnce(),
+) -> Option<Value> {
+    let first = current_in(request, heard, lease, walk_v2::state()?, exercise.clone())?;
+    let words = crate::thread::THREAD
+        .lock()
+        .ok()?
+        .heard_for(request, Instant::now());
+    let ticket = begin_in(first, call, words.as_deref())?;
+    before_finish();
+    let current = current_in(request, heard, lease, walk_v2::state()?, exercise)?;
+    let mut told = json!({"ok": true});
+    let line = observe_in(&ticket, &current, &told, true)?;
+    publish(
+        &ticket,
+        &current,
+        &mut told,
+        &line,
+        || lease.is_current(),
+        |_| true,
+    )
+    .then_some(line)
+}
 fn completion(mut line: Value, c: &Current) -> Value {
     line["walk_id"] = json!(c.walk_id);
     line["evidence_generation"] = json!(c.generation);

@@ -86,9 +86,10 @@ pub(crate) fn try_force() -> crate::second_provider::net::Force {
 }
 
 /// A quoted own ask must pass unchanged, including when split into clauses.
-/// Quotes come from the trusted turn note, never from the model's answer.
-pub(crate) fn walk_quote_holds(line: &str, text: &str) -> bool {
-    if !on() || line.len() > MAX_PIECE || text.len() > MAX_PIECE {
+/// The caller supplies trusted turn notes alone, never the person's words
+/// or the model's answer as the source of this exemption.
+pub(crate) fn walk_quote_holds(notes: &str, text: &str) -> bool {
+    if !on() || notes.len() > MAX_PIECE || text.len() > MAX_PIECE {
         return false;
     }
     let said = fold(text).replace('"', "");
@@ -97,7 +98,7 @@ pub(crate) fn walk_quote_holds(line: &str, text: &str) -> bool {
     }
     ["Say exactly this: \"", "nothing before or after it: \""]
         .iter()
-        .filter_map(|lead| line.split_once(lead).map(|(_, rest)| rest))
+        .filter_map(|lead| notes.split_once(lead).map(|(_, rest)| rest))
         .any(|rest| {
             let quote = rest.rsplit_once("\")").map_or(rest, |(quote, _)| quote);
             let quote = quote.split_once("\" ").map_or(quote, |(quote, _)| quote);

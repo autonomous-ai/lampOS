@@ -220,6 +220,10 @@ pub(super) struct Flow {
     finished: Option<(BootId, u64, Delivery, u64)>,
     pub(super) bindable: bool,
     fault_said: bool,
+    /// One current, fully played fault can be answered with a natural yes.
+    /// Its first microphone read completion must follow this receipt. The
+    /// coordinator separately proves whole read intervals clear of playback.
+    finished_fault: Option<(FaultBudget, u64)>,
     fault_fenced: bool,
     failed: bool,
     retryable: bool,
@@ -243,15 +247,20 @@ impl Flow {
     fn require_retry(&mut self) {
         if !self.retryable {
             self.fault_said = false;
+            self.finished_fault = None;
         }
         self.retryable = true;
     }
 
-    /// Only this process's last durably reserved fault may finish after the
-    /// attempt is paused. A new process has no presentation allowance.
+    /// Only this process's last reserved fault or proved retry may cross a
+    /// paused budget. A retry still waits for its durable reset before work;
+    /// a new process has neither this presentation allowance nor input proof.
     fn fault_presentation_pending(&self) -> bool {
         self.fault_budget.is_some()
-            || matches!(self.recovery, Recovery::Offered | Recovery::Playing { .. })
+            || matches!(
+                self.recovery,
+                Recovery::Offered | Recovery::Playing { .. } | Recovery::RetryPending
+            )
     }
 
     pub(super) fn forget_target(&self) -> Option<([u8; 32], Option<BootId>)> {
@@ -279,6 +288,7 @@ impl Flow {
         self.playing = None;
         self.finished = None;
         self.fault_budget = None;
+        self.finished_fault = None;
         self.bindable = false;
         self.started = false;
         self.wanted_attempt = None;
@@ -427,6 +437,7 @@ impl Onboarding {
             self.face_flow.retryable = false;
             self.face_flow.recovery = Recovery::None;
             self.face_flow.fault_budget = None;
+            self.face_flow.finished_fault = None;
             // Parent confirmation must reach its matching durable progress
             // acknowledgement before any release/cancel handshake begins.
             if !context.eligible || !self.committed.walk_v2_face_redo {
@@ -605,6 +616,7 @@ impl Onboarding {
             return false;
         }
         self.desired.walk_v2_face_fault_lines += 1;
+        self.face_flow.finished_fault = None;
         self.face_flow.fault_budget = Some(FaultBudget {
             generation: self.desired.walk_v2_evidence_generation,
             attempt: self.desired.walk_v2_face_attempts,
@@ -765,9 +777,23 @@ impl Onboarding {
         {
             return;
         }
+        let finished_fault = (matches!(self.face_flow.recovery, Recovery::Playing { .. })
+            && matches!(delivery, Delivery::Whole | Delivery::Gapped)
+            && now_us != 0)
+            .then_some((
+                FaultBudget {
+                    generation: self.desired.walk_v2_evidence_generation,
+                    attempt: self.desired.walk_v2_face_attempts,
+                    count: self.desired.walk_v2_face_fault_lines,
+                },
+                now_us,
+            ));
         if !self.face_flow.eligible {
             if self.face_flow.gate_eligible {
                 self.face_flow.finished.get_or_insert(completion);
+                // A busy owner lock may defer receipt processing, but it must
+                // not make a subsequent proved person reply disappear.
+                self.face_flow.finished_fault = finished_fault;
             }
             return;
         }
@@ -778,6 +804,7 @@ impl Onboarding {
             if self.desired.walk_v2_face_fault_lines >= 2 {
                 self.pause_face_faults(now_us);
             }
+            self.face_flow.finished_fault = finished_fault;
             return;
         }
         let Some((_, _, token, intent)) = self.face_flow.playing else {
@@ -826,20 +853,25 @@ impl Onboarding {
     }
 
     pub(super) fn required_face_retry_heard(&mut self, words: &str, now_us: u64) -> bool {
-        self.required_face_recovery_heard(words, now_us, false)
+        self.required_face_recovery_heard(words, now_us, None)
     }
 
     /// Called only after the coordinator joins a correlated person transcript
     /// to current original capture intervals wholly outside lamp playback.
-    pub(crate) fn required_face_retry_person(&mut self, words: &str, now_us: u64) -> bool {
-        self.required_face_recovery_heard(words, now_us, true)
+    pub(crate) fn required_face_retry_person(
+        &mut self,
+        words: &str,
+        capture_first_read_us: u64,
+        now_us: u64,
+    ) -> bool {
+        self.required_face_recovery_heard(words, now_us, Some(capture_first_read_us))
     }
 
     fn required_face_recovery_heard(
         &mut self,
         words: &str,
         now_us: u64,
-        person_input: bool,
+        person_capture: Option<u64>,
     ) -> bool {
         if !self.walk_v2 || !self.face_light_hold() {
             return false;
@@ -875,12 +907,29 @@ impl Onboarding {
             self.face_flow.recovery = Recovery::Declined;
             return false;
         }
-        if !person_input
+        let explicit_retry = matches!(words.as_str(), "try again" | "let's try again" | "retry");
+        let natural_reply = matches!(words.as_str(), "okay" | "sure" | "yes" | "alright")
+            && self.face_flow.face_present
+            && !self.desired.walk_v2_face_redo
+            && !self.committed.walk_v2_face_redo
+            && self
+                .face_flow
+                .finished_fault
+                .is_some_and(|(fault, finished_us)| {
+                    person_capture.is_some_and(|captured_us| captured_us > finished_us)
+                        && fault.generation == self.desired.walk_v2_evidence_generation
+                        && fault.generation == self.committed.walk_v2_evidence_generation
+                        && fault.attempt == self.desired.walk_v2_face_attempts
+                        && fault.attempt == self.committed.walk_v2_face_attempts
+                        && fault.count == self.desired.walk_v2_face_fault_lines
+                        && fault.count == self.committed.walk_v2_face_fault_lines
+                });
+        if !person_capture.is_some_and(|captured_us| captured_us != 0 && captured_us <= now_us)
             || !(self.face_flow.failed
                 || self.face_flow.retryable
                 || self.desired.walk_v2_face_fault_paused
                 || self.committed.walk_v2_face_fault_paused)
-            || !matches!(words.as_str(), "try again" | "let's try again" | "retry")
+            || !(explicit_retry || natural_reply)
         {
             return false;
         }
@@ -892,6 +941,7 @@ impl Onboarding {
         self.face_flow.finished = None;
         self.face_flow.bindable = false;
         self.face_flow.fault_budget = None;
+        self.face_flow.finished_fault = None;
         self.desired.walk_v2_face_fault_lines = 0;
         self.desired.walk_v2_face_fault_paused = false;
         self.save();
@@ -1477,12 +1527,11 @@ pub(super) mod tests {
         assert_eq!(f.reserves(), 1);
         assert!(f.walk.as_ref().unwrap().face_flow.retryable);
         assert_eq!(Some(f.fault_line()), super::super::said_as_is(FAULT));
-        assert!(
-            f.walk
-                .as_mut()
-                .unwrap()
-                .required_face_retry_person("Hey Lamp, try again.", f.now)
-        );
+        assert!(f.walk.as_mut().unwrap().required_face_retry_person(
+            "Hey Lamp, try again.",
+            f.now,
+            f.now
+        ));
         f.wait(Intent::Notice);
         assert_eq!(f.reserves(), 2);
     }
@@ -1549,10 +1598,11 @@ pub(super) mod tests {
                         .required_face_line(true, f.now)
                         .is_none()
                 );
-                f.walk
-                    .as_mut()
-                    .unwrap()
-                    .required_face_retry_person("Hey Lamp, try again.", f.now);
+                f.walk.as_mut().unwrap().required_face_retry_person(
+                    "Hey Lamp, try again.",
+                    f.now,
+                    f.now,
+                );
                 f.wait(Intent::Notice);
                 assert_eq!(f.reserves(), attempt + 1);
             }
@@ -1594,12 +1644,11 @@ pub(super) mod tests {
             }
             assert_eq!(f.reserves(), 1);
             assert!(f.walk.as_ref().unwrap().face_flow.retryable);
-            assert!(
-                f.walk
-                    .as_mut()
-                    .unwrap()
-                    .required_face_retry_person("Hey Lamp, try again.", f.now)
-            );
+            assert!(f.walk.as_mut().unwrap().required_face_retry_person(
+                "Hey Lamp, try again.",
+                f.now,
+                f.now
+            ));
             let elapsed = f.wait_real(Intent::Notice, Duration::from_secs(2));
             eprintln!(
                 "person-retry {delivery:?} verified-input-return-to-fresh-notice-host-us={}",
@@ -1679,12 +1728,11 @@ pub(super) mod tests {
                     .unwrap()
                     .invitation_finished(f.boot, turn, Delivery::Whole, f.now);
                 if fresh_started {
-                    assert!(
-                        f.walk
-                            .as_mut()
-                            .unwrap()
-                            .required_face_retry_person("try again", f.now)
-                    );
+                    assert!(f.walk.as_mut().unwrap().required_face_retry_person(
+                        "try again",
+                        f.now,
+                        f.now
+                    ));
                     f.wait_real(Intent::Notice, Duration::from_secs(2));
                 }
                 let reserves = f.reserves();
@@ -1713,12 +1761,11 @@ pub(super) mod tests {
                     .as_mut()
                     .unwrap()
                     .invitation_finished(f.boot, turn, Delivery::Whole, f.now);
-                assert!(
-                    f.walk
-                        .as_mut()
-                        .unwrap()
-                        .required_face_retry_person("try again", f.now)
-                );
+                assert!(f.walk.as_mut().unwrap().required_face_retry_person(
+                    "try again",
+                    f.now,
+                    f.now
+                ));
             }
             f.tick(false, true);
             f.walk
@@ -1750,12 +1797,11 @@ pub(super) mod tests {
                 walk.invitation_finished(f.boot, turn, Delivery::Whole, f.now);
                 assert!(walk.face_flow.finished.is_some());
             }
-            assert!(
-                f.walk
-                    .as_mut()
-                    .unwrap()
-                    .required_face_retry_person("Hey Lamp, try again.", f.now)
-            );
+            assert!(f.walk.as_mut().unwrap().required_face_retry_person(
+                "Hey Lamp, try again.",
+                f.now,
+                f.now
+            ));
             assert!(f.walk.as_ref().unwrap().face_flow.finished.is_none());
             f.tick(true, true);
             assert_eq!(f.reserves(), 1);
@@ -1782,7 +1828,7 @@ pub(super) mod tests {
             f.walk
                 .as_mut()
                 .unwrap()
-                .required_face_retry_person("try again", f.now)
+                .required_face_retry_person("try again", f.now, f.now)
         );
         f.wait_real(Intent::Notice, Duration::from_secs(2));
         let cancelled_before = f
@@ -1834,7 +1880,7 @@ pub(super) mod tests {
             f.walk
                 .as_mut()
                 .unwrap()
-                .required_face_retry_person("try again", f.now)
+                .required_face_retry_person("try again", f.now, f.now)
         );
         f.wait_real(Intent::Notice, Duration::from_secs(2));
         assert_eq!(f.reserves(), 3);
@@ -1878,6 +1924,183 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn natural_face_retry_needs_whole_fault_then_current_person_capture() {
+        for delivery in [Delivery::Whole, Delivery::Gapped] {
+            for words in ["Okay.", "Sure!", "Hey Lamp, yes.", "Alright, please."] {
+                let mut f = Fixture::new();
+                f.interrupted();
+                let turn = f.bind_recovery();
+                let finished_us = f.now;
+                let walk = f.walk.as_mut().unwrap();
+                assert!(!walk.required_face_retry_person(words, f.now, f.now));
+                walk.invitation_finished(f.boot, turn + 1, delivery, finished_us);
+                assert!(!walk.required_face_retry_person(words, f.now, f.now));
+                walk.invitation_finished(f.boot, turn, delivery, finished_us);
+                f.now += 1;
+                assert!(!walk.required_face_retry_heard(words, f.now));
+                // A transcript delivered after the line is insufficient when
+                // its original capture predates, overlaps or lacks that end.
+                for captured_us in [0, finished_us - 1, finished_us, f.now + 1] {
+                    assert!(!walk.required_face_retry_person(words, captured_us, f.now));
+                }
+                assert!(walk.required_face_retry_person(words, f.now, f.now));
+                assert!(!walk.required_face_retry_person(words, f.now, f.now));
+                let elapsed = f.wait_real(Intent::Notice, Duration::from_secs(2));
+                eprintln!(
+                    "natural-face-retry {delivery:?} words={words:?} verified-input-return-to-fresh-notice-host-us={}",
+                    elapsed.as_micros()
+                );
+                assert_eq!(f.reserves(), 2);
+                assert!(!f.walk.as_ref().unwrap().required_face_complete);
+                let peer = f.peer.lock().unwrap();
+                let cancelled = peer
+                    .requests
+                    .iter()
+                    .position(|request| matches!(request, Request::Cancel { .. }))
+                    .unwrap();
+                let fresh = peer
+                    .requests
+                    .iter()
+                    .rposition(|request| matches!(request, Request::Reserve { .. }))
+                    .unwrap();
+                assert!(cancelled < fresh);
+            }
+        }
+    }
+
+    #[test]
+    fn natural_face_retry_keeps_one_person_reply_across_driver_contention() {
+        for previously_spent in [0, 1] {
+            let mut f = Fixture::new();
+            f.interrupted();
+            let walk = f.walk.as_mut().unwrap();
+            walk.desired.walk_v2_face_fault_lines = previously_spent;
+            walk.save();
+            walk.drain_storage_for_test(f.now);
+            let turn = f.bind_recovery();
+            let shared = f.shared.clone().unwrap();
+            let guard = shared.lock().unwrap();
+            let walk = f.walk.as_mut().unwrap();
+            walk.poll_required_face(f.now, true, true, true);
+            assert!(!walk.face_flow.eligible && walk.face_flow.gate_eligible);
+            walk.invitation_finished(f.boot, turn, Delivery::Whole, f.now);
+            f.now += 1;
+            assert!(walk.required_face_retry_person("okay", f.now, f.now));
+            assert!(walk.face_flow.finished.is_none());
+            assert!(matches!(walk.face_flow.recovery, Recovery::RetryPending));
+            drop(guard);
+            // Poll without consuming the async storage acknowledgement. The
+            // final offer's committed pause must not discard the proved reply.
+            walk.poll_required_face(f.now, true, true, true);
+            assert_eq!(
+                walk.committed.walk_v2_face_fault_lines,
+                previously_spent + 1
+            );
+            assert!(matches!(walk.face_flow.recovery, Recovery::RetryPending));
+            assert_eq!(f.reserves(), 1, "no work before durable budget reset");
+            f.wait_real(Intent::Notice, Duration::from_secs(2));
+            assert_eq!(f.reserves(), 2);
+        }
+    }
+
+    #[test]
+    fn natural_face_retry_refuses_incomplete_fault_and_revoked_receipts() {
+        for delivery in [Delivery::Cut, Delivery::Unsaid] {
+            let mut f = Fixture::new();
+            f.interrupted();
+            let turn = f.bind_recovery();
+            let walk = f.walk.as_mut().unwrap();
+            walk.invitation_finished(f.boot, turn, delivery, f.now);
+            // A later conflicting receipt cannot upgrade an incomplete line.
+            walk.invitation_finished(f.boot, turn, Delivery::Whole, f.now + 1);
+            f.now += 2;
+            assert!(!walk.required_face_retry_person("okay", f.now, f.now));
+            assert_eq!(f.reserves(), 1);
+        }
+        for fence in [
+            "privacy",
+            "absence",
+            "decline",
+            "restart",
+            "generation",
+            "attempt",
+        ] {
+            let mut f = Fixture::new();
+            f.interrupted();
+            let turn = f.bind_recovery();
+            f.walk
+                .as_mut()
+                .unwrap()
+                .invitation_finished(f.boot, turn, Delivery::Whole, f.now);
+            f.now += 1;
+            match fence {
+                "privacy" => f.tick(false, true),
+                "absence" => f
+                    .walk
+                    .as_mut()
+                    .unwrap()
+                    .poll_required_face(f.now, true, true, false),
+                "decline" => {
+                    f.walk.as_mut().unwrap().heard("no thanks", f.now);
+                }
+                "restart" => {
+                    drop(f.walk.take());
+                    f.new_walk();
+                }
+                "generation" => {
+                    f.walk.as_mut().unwrap().desired.walk_v2_evidence_generation += 1;
+                }
+                "attempt" => {
+                    f.walk.as_mut().unwrap().desired.walk_v2_face_attempts += 1;
+                }
+                _ => unreachable!(),
+            }
+            assert!(
+                !f.walk
+                    .as_mut()
+                    .unwrap()
+                    .required_face_retry_person("sure", f.now, f.now),
+                "{fence}"
+            );
+            assert_eq!(f.reserves(), 1, "{fence}");
+        }
+    }
+
+    #[test]
+    fn natural_face_retry_after_final_fault_still_needs_person_and_durable_reset() {
+        let mut f = Fixture::new();
+        f.interrupted();
+        // Model one previously spent allowance in the durable progress state.
+        let walk = f.walk.as_mut().unwrap();
+        walk.desired.walk_v2_face_fault_lines = 1;
+        walk.save();
+        walk.drain_storage_for_test(f.now);
+        let turn = f.bind_recovery();
+        f.walk
+            .as_mut()
+            .unwrap()
+            .invitation_finished(f.boot, turn, Delivery::Whole, f.now);
+        for _ in 0..20 {
+            f.tick(true, true);
+            assert_eq!(f.reserves(), 1, "silence must never restart capture");
+        }
+        let walk = f.walk.as_mut().unwrap();
+        assert_eq!(walk.committed.walk_v2_face_fault_lines, 2);
+        assert!(walk.committed.walk_v2_face_fault_paused);
+        assert!(walk.face_light_hold());
+        assert!(!walk.required_face_retry_heard("yes", f.now));
+        assert!(walk.required_face_retry_person("yes", f.now, f.now));
+        assert_eq!(walk.desired.walk_v2_face_fault_lines, 0);
+        assert_eq!(walk.committed.walk_v2_face_fault_lines, 2);
+        f.wait_real(Intent::Notice, Duration::from_secs(2));
+        assert_eq!(f.reserves(), 2);
+        assert_eq!(
+            f.walk.as_ref().unwrap().committed.walk_v2_face_fault_lines,
+            0
+        );
+    }
+
+    #[test]
     fn face_retry_accepts_only_bounded_complete_commands_while_v2_is_incomplete() {
         for words in [
             "try again",
@@ -1888,9 +2111,12 @@ pub(super) mod tests {
         ] {
             let mut f = Fixture::new();
             let walk = f.walk.as_mut().unwrap();
-            assert!(!walk.required_face_retry_person(words, f.now));
+            assert!(!walk.required_face_retry_person(words, f.now, f.now));
             walk.face_flow.failed = true;
-            assert!(walk.required_face_retry_person(words, f.now), "{words}");
+            assert!(
+                walk.required_face_retry_person(words, f.now, f.now),
+                "{words}"
+            );
         }
         let mut f = Fixture::new();
         let walk = f.walk.as_mut().unwrap();
@@ -1903,10 +2129,13 @@ pub(super) mod tests {
             "try\0 again",
             &" ".repeat(257),
         ] {
-            assert!(!walk.required_face_retry_person(words, f.now), "{words:?}");
+            assert!(
+                !walk.required_face_retry_person(words, f.now, f.now),
+                "{words:?}"
+            );
         }
         walk.walk_v2 = false;
-        assert!(!walk.required_face_retry_person("Hey Lamp, retry", f.now));
+        assert!(!walk.required_face_retry_person("Hey Lamp, retry", f.now, f.now));
     }
 
     #[test]
@@ -2105,7 +2334,7 @@ pub(super) mod tests {
         assert!(walk.committed.walk_v2_face_fault_paused);
         assert!(!walk.required_face_complete);
         assert!(!walk.required_face_retry_heard("try again", f.now));
-        assert!(walk.required_face_retry_person("try again", f.now));
+        assert!(walk.required_face_retry_person("try again", f.now, f.now));
         walk.drain_storage_for_test(f.now);
         assert_eq!(walk.committed.walk_v2_face_fault_lines, 0);
         assert!(!walk.committed.walk_v2_face_fault_paused);
@@ -2182,7 +2411,7 @@ pub(super) mod tests {
             f.walk
                 .as_mut()
                 .unwrap()
-                .required_face_retry_person("try again", f.now)
+                .required_face_retry_person("try again", f.now, f.now)
         );
         f.wait(Intent::Notice);
         assert_eq!(f.reserves(), 2);

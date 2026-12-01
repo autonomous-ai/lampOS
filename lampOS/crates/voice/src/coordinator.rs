@@ -10266,7 +10266,7 @@ fn conversation_with_gate_inner(
                     {
                         let at_us = monotonic_us();
                         if walk.face_now(at_us).is_some() {
-                            walk.required_face_retry_person(&text, at_us);
+                            walk.required_face_retry_person(&text, capture.first_read_us, at_us);
                         }
                     }
                 }
