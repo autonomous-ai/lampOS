@@ -3379,6 +3379,14 @@ pub fn serve(
         crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::try_force),
         task_yes,
     );
+    // A plain yes to the walk's own face question calls remember_my_face,
+    // so the face is kept on the first yes (#8871, run 44 on lamp-9adf:
+    // two "Yes. Sure." were answered "Step 3 of 7: tell me what to call
+    // you." with no call, the question said three times).
+    let task_yes = first_force(
+        crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::face_yes_force),
+        task_yes,
+    );
     let net = match first_force(
         task_yes,
         first_force(
@@ -16247,6 +16255,7 @@ pub(super) fn keep_heard(
         crate::sign_in::scrub_piece(&said)
     };
     thread.heard_only(cut.request, &said);
+    crate::onboarding::walk_v2::played_posted(&said);
     eprintln!(
         "lamp-voice second: request {}: {} of its answer's {sent} words were played, {} ms of it, before it was cut; request {request} is asked with only those as the lamp's",
         cut.request,

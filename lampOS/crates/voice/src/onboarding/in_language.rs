@@ -1304,6 +1304,20 @@ pub(super) const LINES: &[Line] = &[
         "다시 오셨네요. 준비되면 만들 알림을 말해 주세요.",
         "Bon retour. Dites-moi un rappel à créer quand vous êtes prêt.",
     ]),
+    ("I'm here when you're ready. Just say 'Hey Lamp'.", [
+        "Khi nào bạn sẵn sàng thì mình ở đây. Cứ nói 'Hey Lamp' nhé.",
+        "準備ができたら、ここにいます。「Hey Lamp」と言ってください。",
+        "你准备好了我就在这儿。说“Hey Lamp”就行。",
+        "준비되면 여기 있을게요. 'Hey Lamp'라고만 말해 주세요.",
+        "Je suis là quand vous êtes prêt. Dites simplement « Hey Lamp ».",
+    ]),
+    ("It's a bit loud here. Could you turn the TV down?", [
+        "Ở đây hơi ồn. Bạn vặn nhỏ TV giúp mình được không?",
+        "ちょっとうるさいですね。テレビの音を下げてもらえますか？",
+        "这里有点吵。可以把电视声音调小一点吗？",
+        "여기 좀 시끄럽네요. TV 소리를 줄여 주실래요?",
+        "C'est un peu bruyant ici. Vous pouvez baisser la télé ?",
+    ]),
     ("What's your name?", [
         "Bạn tên là gì?",
         "お名前は？",
@@ -2536,6 +2550,40 @@ fn wifi_step(at: usize, of: usize, language: Option<Language>) -> String {
         (Some(Language::French), false) => format!("Étape {at} sur {of} : "),
         (Some(Language::French), true) => format!("Étape {at} sur {of}, la dernière : "),
     }
+}
+
+/// The walk opening's part that is said once (run 38 on lamp-9adf): "Hi!
+/// … you've already finished step one, Wi-Fi.", `of` steps in all, in
+/// `language`; the step part after it is said again when cut.
+pub(crate) fn intro_part(of: usize, language: Option<Language>) -> String {
+    let opening = wifi_opening(2, of, language);
+    let marker = match language {
+        None => " Now step ",
+        Some(Language::Vietnamese) => " Giờ là bước ",
+        Some(Language::Japanese) => "では、",
+        Some(Language::Chinese) => "现在第",
+        Some(Language::Korean) => " 이제 ",
+        Some(Language::French) => " Maintenant, étape ",
+    };
+    opening
+        .split_once(marker)
+        .map_or(opening.clone(), |(intro, _)| intro.to_owned())
+}
+
+/// A line's length in words as played: whitespace words, each CJK
+/// character one, so a count covers every language alike.
+pub(crate) fn measure(text: &str) -> usize {
+    text.split_whitespace()
+        .map(|word| {
+            let cjk = word
+                .chars()
+                .filter(
+                    |c| matches!(*c as u32, 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xAC00..=0xD7AF),
+                )
+                .count();
+            cjk.max(1)
+        })
+        .sum()
 }
 
 /// The walk's opening with Wi-Fi counted (#8871, the owner's words), `of`

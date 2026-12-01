@@ -354,6 +354,29 @@ pub(crate) fn coach(step: Step, times: u8) -> Option<&'static str> {
     Some(lines[usize::from(times.saturating_sub(1)) % lines.len()])
 }
 
+/// The coached re-asks of a step: past them, one closing line
+/// ([`WAIT_CLOSE`]), then soft reminders two minutes apart, up to
+/// [`MOST_REASKS`] in all (run 38 on lamp-9adf).
+pub(crate) const COACHED_REASKS: u8 = 3;
+pub(crate) const MOST_REASKS: u8 = COACHED_REASKS + 1 + 3;
+const WAIT_CLOSE: &str = "(Say only this, nothing before or after it: \"I'm here when you're ready. Just say 'Hey Lamp'.\")";
+
+/// The `times`th re-ask past the coached ones: the closing line, then the
+/// step's coached lines again as soft reminders. None while coaching.
+pub(crate) fn past_coaching(step: Step, times: u8) -> Option<&'static str> {
+    if times <= COACHED_REASKS {
+        return None;
+    }
+    if times == COACHED_REASKS + 1 {
+        return Some(WAIT_CLOSE);
+    }
+    coach(step, times - COACHED_REASKS - 1)
+}
+
+/// Said once a walk when the room talks over most of the last 30 s (run 39
+/// on lamp-9adf).
+pub(crate) const LOUD_ROOM: &str = "(Say only this, nothing before or after it: \"It's a bit loud here. Could you turn the TV down?\")";
+
 /// The quiet before a step is asked again the `times`th time: 15 s, then
 /// 25, 40 and at most 60 s (the owner: never stuck more than ~30 s at
 /// first, spaced so Lamp never talks on alone).
@@ -362,7 +385,8 @@ pub(crate) fn reask_gap_us(times: u8) -> u64 {
         0 | 1 => 15_000_000,
         2 => 25_000_000,
         3 => 40_000_000,
-        _ => 60_000_000,
+        4 => 60_000_000,
+        _ => 120_000_000,
     }
 }
 
@@ -615,6 +639,54 @@ pub(crate) fn try_words(text: &str) -> bool {
     })
 }
 
+/// What makes the model's first round call `remember_my_face` while "who
+/// you are" is the step, the person's line a plain yes, and the lamp's
+/// line before it (past at most two of no words) the walk's face question
+/// (run 44 on lamp-9adf: the yes went unkept twice).
+pub(crate) fn face_yes_force() -> crate::second_provider::net::Force {
+    std::sync::Arc::new(|messages: &[crate::second_provider::net::Message]| {
+        let last = messages.last().filter(|message| message.role == "user")?;
+        face_yes_due(
+            last.words()?,
+            messages[..messages.len() - 1]
+                .iter()
+                .rev()
+                .map(|m| (m.role == "user", m.words().unwrap_or_default().to_owned())),
+        )
+        .then_some(crate::second_provider::net::Forced {
+            name: crate::known_faces::REMEMBER,
+            only: None,
+            fields: None,
+        })
+    })
+}
+
+/// [`face_yes_force`]'s rule on the person's line `said` and the lines
+/// before it, newest first (whether the person's, the words).
+pub(crate) fn face_yes_due(said: &str, before: impl Iterator<Item = (bool, String)>) -> bool {
+    if !state().is_some_and(|lines| !lines.paused && lines.step == Step::WhoYouAre.name())
+        || said.trim_end().ends_with('?')
+        || !crate::services::plain_yes(said)
+    {
+        return false;
+    }
+    let mut empty = 0;
+    for (person, words) in before {
+        if person {
+            if !words.trim().is_empty() || empty == 2 {
+                return false;
+            }
+            empty += 1;
+            continue;
+        }
+        if words.trim().is_empty() {
+            continue;
+        }
+        return crate::known_faces::asks_for_the_face(&words);
+    }
+    false
+}
+
 /// The colour the try's force pins.
 pub(crate) const TRY_COLOUR: &str = "blue";
 
@@ -662,6 +734,7 @@ pub(crate) fn coached_notes() -> Vec<&'static str> {
         .copied()
         .chain([TOUCH_NOT_AVAILABLE, SIT_NOT_AVAILABLE])
         .chain([SIT_BACK, WHO_BACK, TOUCH_BACK, TRY_BACK, MAKE_BACK])
+        .chain([WAIT_CLOSE, LOUD_ROOM])
         .chain([
             NEAR_FIRST,
             NEAR_TWO_MORE,
@@ -1445,6 +1518,28 @@ pub(crate) fn answer_capped(text: &str, said: (usize, usize)) -> Option<String> 
 /// only a line naming Lamp is said to it then.
 pub(crate) fn away_now() -> bool {
     on() && state().is_some_and(|lines| lines.away && !lines.paused)
+}
+
+/// The words a cut line played, told to the walk's runner while the walk
+/// is under way (run 38 on lamp-9adf): a part of a walk line that must not
+/// repeat is not said again once they cover it.
+pub(crate) fn played_posted(said: &str) {
+    if !on() || !super::under_way_now() {
+        return;
+    }
+    let said: String = said.chars().take(2_000).collect();
+    if let Some(file) = super::file_from_environment()
+        && let Err(error) = super::post(&file, &json!({"walk": "played", "said": said}))
+    {
+        eprintln!("lamp-voice: onboarding: the words a cut line played, not told: {error}");
+    }
+}
+
+/// Whether a person's line now answers the walk's open step ask (run 38
+/// on lamp-9adf): the switch on, the ask waiting with a face in view
+/// ([`StateLines::waits`]), not paused, and not another voice's.
+pub(crate) fn holds_answer(other_voice: bool) -> bool {
+    !other_voice && on() && state().is_some_and(|lines| lines.waits && !lines.paused)
 }
 
 /// Whether a wordless cut-in is left quiet, never asked "did anyone say
@@ -3783,7 +3878,9 @@ mod tests {
         assert_eq!(reask_gap_us(1), 15_000_000);
         assert_eq!(reask_gap_us(2), 25_000_000);
         assert_eq!(reask_gap_us(3), 40_000_000);
-        assert_eq!(reask_gap_us(9), 60_000_000);
+        assert_eq!(reask_gap_us(4), 60_000_000);
+        // Past the closing line, soft reminders two minutes apart (run 38).
+        assert_eq!(reask_gap_us(9), 120_000_000);
         for line in coached_notes() {
             assert!(
                 line.starts_with("(Say only this, nothing before or after it: \""),
@@ -4198,6 +4295,43 @@ mod tests {
         set_state(None);
         super::super::set_under_way(false);
         assert!(!wordless_quiet());
+        set_on_for_test(false);
+    }
+
+    /// Run 44 on lamp-9adf (1 Dec), its lines: after "My name is John."
+    /// and the walk's own "John, can I remember your face? …", "Yes. Sure."
+    /// went unkept twice. A plain yes to the walk's face question now must
+    /// call remember_my_face; not a question back, not past a line of theirs.
+    #[test]
+    fn run_44s_a_yes_to_the_face_question_calls_the_save() {
+        set_on_for_test(true);
+        set_state(Some(state_lines(Step::WhoYouAre, 3, 7, None)));
+        let ask = "John, can I remember your face? Then I'll know it's you. It stays on this lamp.";
+        let before = |lines: &[(bool, &str)]| {
+            lines
+                .iter()
+                .map(|(person, words)| (*person, (*words).to_owned()))
+                .collect::<Vec<_>>()
+                .into_iter()
+        };
+        assert!(face_yes_due("Yes. Sure.", before(&[(false, ask)])));
+        // The empty line before the third ask (11:22:10) between them.
+        assert!(face_yes_due(
+            "Yes. Sure.",
+            before(&[(true, ""), (false, ask)])
+        ));
+        assert!(!face_yes_due("Is it safe?", before(&[(false, ask)])));
+        assert!(!face_yes_due(
+            "Yes. Sure.",
+            before(&[(true, "What time is it?"), (false, ask)])
+        ));
+        assert!(!face_yes_due(
+            "Yes. Sure.",
+            before(&[(false, "Step 3 of 7: tell me what to call you.")])
+        ));
+        set_state(Some(state_lines(Step::Touch, 4, 7, None)));
+        assert!(!face_yes_due("Yes. Sure.", before(&[(false, ask)])));
+        set_state(None);
         set_on_for_test(false);
     }
 }

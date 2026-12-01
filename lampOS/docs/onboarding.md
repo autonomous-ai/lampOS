@@ -1240,10 +1240,43 @@ Another voice than the
   (`tools::made_on`); every other cut call is still no evidence.
 - **The intro said once (run 38 on lamp-9adf).** The opener no longer
   praises Wi-Fi ("… step one, Wi-Fi. Now step two: …", in all five
-  languages). An opener cut once it has played `INTRO_PLAYED_US` (10 s,
-  past "… step one, Wi-Fi.") counts as heard: the step's own counted
-  line follows at once, and no later ask carries the intro again (run
-  38: cut at 38 of 52 words, then "… Wi-Fi" came again with step three).
+  languages). A cut opener waits (3 s at most) for the words it played,
+  which the worker posts as `{"walk":"played","said":…}` from its
+  said-as-heard count; once they cover the intro's words
+  (`in_language::intro_part`, measured alike in every language by
+  `in_language::measure`, a CJK character one word) the intro counts as
+  heard: the step's own counted line follows at once, and no later ask
+  carries it again (run 38: cut at 38 of 52 words, then "… Wi-Fi" came
+  again with step three). Played words short of it, or no count, say the
+  intro again.
+- **A step never goes dead (run 38 on lamp-9adf).** A step is asked again
+  three times coached (15, 25, 40 s), then once "I'm here when you're
+  ready. Just say 'Hey Lamp'." (60 s), then its coached lines as soft
+  reminders two minutes apart, `walk_v2::MOST_REASKS` (7) in all, each
+  with a face in view. "Make a skill" with words heard (a make may be
+  running) is asked again after two minutes of quiet, never left silent.
+  While a step's ask is open and a face is in view (`waits`), the
+  person's line is its answer in `said_to_me::judge`, with or without the
+  name and however long the silence (run 38: "We remind me to drink water
+  …" after 90 s was held as said to nobody); not another voice's. A hold
+  ("Hold on") is taken only from a line let through as said to Lamp:
+  a line the gate holds never reaches the walk's talk.
+- **A yes to the face question always saves (run 44 on lamp-9adf).**
+  While "who you are" is the step, a plain yes (no question) right after
+  the walk's face question, past at most two lines of no words, makes the
+  model's first round call `remember_my_face` (`walk_v2::face_yes_force`),
+  so the face is kept on the first yes (run 44: "Yes. Sure." was answered
+  "Step 3 of 7: tell me what to call you." twice, no call, and the
+  question went out three times). A wordless cut-in during the walk goes
+  on with the cut line's rest alone, no "Oops, cut off again. Anyway,"
+  before it.
+- **A loud room (run 39 on lamp-9adf).** When the room talks over more
+  than half of the last 30 s while Lamp is quiet, Lamp says once a walk
+  "It's a bit loud here. Could you turn the TV down?" and carries on.
+  Out of the walk's reach: talk cutting a walk line within a second is the
+  voice's barge-in, which commits on any speech; letting only the name, a
+  stop word, a tap or the button cut an answer in a busy room is the
+  voice's `LAMP_CUT_IN_OVER_BED` with `LAMP_STOP_WORDS=heard-always`.
 - **Walked away (run 34 on lamp-9adf).** Under the walk V2 a re-ask,
   touch's guide and the walk's reminder need a face seen in the last
   `REASK_SEEN_US` (10 s): nothing is said to a room about to be left.

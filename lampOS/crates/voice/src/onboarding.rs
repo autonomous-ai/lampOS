@@ -106,9 +106,14 @@ pub const REDO_ALL: &str = "all";
 
 /// A step begins after this much quiet.
 const START_QUIET_US: u64 = 3_000_000;
-/// How long the walk's intro plays before its step part ("Hi! … step one,
-/// Wi-Fi.", 31 words at about 3 a second; run 38 on lamp-9adf).
-const INTRO_PLAYED_US: u64 = 10_000_000;
+/// "Make a skill" with words heard is asked again after this much quiet.
+const MAKE_WORDS_QUIET_US: u64 = 120_000_000;
+/// The window a loud room is judged over (run 39 on lamp-9adf: a TV).
+const LOUD_WINDOW_US: u64 = 30_000_000;
+/// Talk this recent counts as the room talking now.
+const LOUD_TALK_US: u64 = 1_000_000;
+/// How long a cut intro waits for the words it played at most.
+const INTRO_PLAYED_WAIT_US: u64 = 3_000_000;
 /// A walk re-ask needs a face seen this lately (run 34 on lamp-9adf).
 const REASK_SEEN_US: u64 = 10_000_000;
 /// A line heard this soon after a hold was posted is the hold's own.
@@ -1301,7 +1306,14 @@ pub struct Onboarding {
     came_back: bool,
     /// When the opener's turn began playing (run 38 on lamp-9adf): a cut
     /// past [`INTRO_PLAYED_US`] heard the intro, never said again.
-    opener_sounded_us: Option<u64>,
+    /// A cut intro waiting for the words it played (the asking, its step,
+    /// when it was cut): [`Self::intro_cut_played`].
+    intro_wait: Option<(Asking, Option<Step>, u64)>,
+    /// The room's talk while Lamp is quiet, the last [`LOUD_WINDOW_US`]:
+    /// (when, how long, talk going on), for the one "a bit loud" line.
+    room_talk: std::collections::VecDeque<(u64, u64, bool)>,
+    /// "It's a bit loud here" said this walk (once only).
+    loud_said: bool,
     /// [`Self::let_through`] is ending a step `later`: not asked again.
     letting_through: bool,
     /// The walk v2's done line, cut, was handed out again (once a walk).
@@ -1955,7 +1967,9 @@ impl Onboarding {
             walk_away: false,
             published_away: false,
             came_back: false,
-            opener_sounded_us: None,
+            intro_wait: None,
+            room_talk: std::collections::VecDeque::new(),
+            loud_said: false,
             letting_through: false,
             closing_said_again: false,
             last_own: None,
@@ -3099,7 +3113,6 @@ impl Onboarding {
         }
         self.opener_turn = Some((voice_boot, turn));
         self.opener_asking = self.asking();
-        self.opener_sounded_us = None;
         true
     }
 
@@ -3134,15 +3147,94 @@ impl Onboarding {
             self.first_note_finished(then, delivery, now_us);
             return;
         }
-        // Under the walk V2 an intro cut once it was played past its Wi-Fi
-        // part was heard (run 38 on lamp-9adf: cut at 38 of 52 words, then
-        // "… Wi-Fi" said again with step three's ask): never said twice.
-        let intro_played = self.walk_v2
-            && delivery == Delivery::Cut
-            && self
-                .opener_sounded_us
-                .take()
-                .is_some_and(|at| now_us.saturating_sub(at) >= INTRO_PLAYED_US);
+        // Under the walk V2 a cut intro waits for the words it played (the
+        // worker's `{"walk":"played"}`, [`Self::intro_cut_played`]): run 38
+        // on lamp-9adf, cut at 38 of 52 words, then "… Wi-Fi" was said
+        // again with step three's ask.
+        if self.walk_v2 && delivery == Delivery::Cut {
+            self.intro_wait = Some((then, intro_step, now_us));
+            return;
+        }
+        self.intro_finished(then, intro_step, delivery, false, now_us);
+    }
+
+    /// A room talking over more than half of the last [`LOUD_WINDOW_US`]
+    /// while Lamp was quiet (run 39 on lamp-9adf: a TV cut every walk line
+    /// within a second): once a walk, as a person would, "It's a bit loud
+    /// here. Could you turn the TV down?", then the walk carries on.
+    fn loud_room(&mut self, now_us: u64, quiet_us: u64, can_speak: bool) -> Option<String> {
+        let last = self.room_talk.back().map_or(now_us, |(at, ..)| *at);
+        let step_us = now_us.saturating_sub(last).min(LOUD_TALK_US);
+        if can_speak && step_us > 0 {
+            self.room_talk
+                .push_back((now_us, step_us, quiet_us < LOUD_TALK_US));
+        } else if self.room_talk.is_empty() {
+            self.room_talk.push_back((now_us, 0, false));
+        }
+        while self
+            .room_talk
+            .front()
+            .is_some_and(|(at, ..)| now_us.saturating_sub(*at) > LOUD_WINDOW_US)
+        {
+            self.room_talk.pop_front();
+        }
+        if self.loud_said || !can_speak || self.under_way() != Some(true) {
+            return None;
+        }
+        let heard: u64 = self.room_talk.iter().map(|(_, us, _)| us).sum();
+        let talk: u64 = self
+            .room_talk
+            .iter()
+            .filter(|(.., talking)| *talking)
+            .map(|(_, us, _)| us)
+            .sum();
+        if heard < LOUD_WINDOW_US * 9 / 10 || talk * 2 <= heard {
+            return None;
+        }
+        self.loud_said = true;
+        self.records
+            .push(json!({"kind":"onboarding_loud_room","at_us":now_us}));
+        eprintln!(
+            "lamp-voice: onboarding: the room talked {} of the last {} s: asked to turn it down, once",
+            talk / 1_000_000,
+            heard / 1_000_000
+        );
+        Some(own_line(walk_v2::LOUD_ROOM.to_owned()))
+    }
+
+    /// The words a cut walk line played (`played`, the worker's count; None
+    /// when it never came): a part of it that must not repeat (the intro,
+    /// "Hi! … step one, Wi-Fi.") is heard once the words played cover it,
+    /// in the same measure in every language ([`in_language::measure`]).
+    fn intro_cut_played(&mut self, played: Option<&str>, now_us: u64) {
+        let Some((then, intro_step, _)) = self.intro_wait.take() else {
+            return;
+        };
+        let of = self.walk_steps().len() + 1;
+        let part = in_language::intro_part(of, self.language);
+        let intro_played = played
+            .is_some_and(|played| in_language::measure(played) >= in_language::measure(&part));
+        eprintln!(
+            "lamp-voice: onboarding: the intro was cut: {} of its {} words played: {}",
+            played.map_or(0, in_language::measure),
+            in_language::measure(&part),
+            if intro_played {
+                "heard, not said again"
+            } else {
+                "said again"
+            }
+        );
+        self.intro_finished(then, intro_step, Delivery::Cut, intro_played, now_us);
+    }
+
+    fn intro_finished(
+        &mut self,
+        then: Asking,
+        intro_step: Option<Step>,
+        delivery: Delivery,
+        intro_played: bool,
+        now_us: u64,
+    ) {
         let heard = matches!(delivery, Delivery::Whole | Delivery::Gapped) || intro_played;
         if intro_played {
             // The step's own line again, at once, from "Step 2 of 7".
@@ -3276,9 +3368,6 @@ impl Onboarding {
     /// every poll while it plays): if it asks the step led, the app is told
     /// that step asked now ([`Self::ask_playing`]).
     pub(crate) fn turn_sounded(&mut self, voice_boot: BootId, turn: u64) {
-        if self.opener_turn == Some((voice_boot, turn)) && self.opener_sounded_us.is_none() {
-            self.opener_sounded_us = Some(lamp_ipc::monotonic_us());
-        }
         self.playing = Some((voice_boot, turn));
         self.ask_playing(voice_boot, turn);
     }
@@ -4229,13 +4318,27 @@ impl Onboarding {
         face: Option<Framing>,
         still: bool,
     ) -> Option<String> {
+        if self
+            .intro_wait
+            .is_some_and(|(_, _, at)| now_us.saturating_sub(at) >= INTRO_PLAYED_WAIT_US)
+        {
+            self.intro_cut_played(None, now_us);
+        }
+        if self.walk_v2
+            && let Some(line) = self.loud_room(now_us, quiet_us, can_speak)
+        {
+            return Some(line);
+        }
         if self.walk_v2 {
             // A step just asked again says no failed or later line.
             if self.reasked.take().is_some() {
                 self.owed = None;
                 self.owed_after = None;
             }
-            self.publish_state(paused || self.voice_paused);
+            let face_lately = self
+                .seen_us
+                .is_some_and(|seen| now_us.saturating_sub(seen) < REASK_SEEN_US);
+            self.publish_state(paused || self.voice_paused, face_lately);
             if self.voice_paused {
                 return self.tick_voice_paused(now_us, quiet_us, can_speak, face);
             }
@@ -4293,7 +4396,7 @@ impl Onboarding {
     /// The state lines for where the walk stands now (#8871), set for the
     /// second route's worker as they change: the step led, else the next
     /// one, while the walk is under way; none once it is over.
-    fn publish_state(&mut self, paused: bool) {
+    fn publish_state(&mut self, paused: bool, face_lately: bool) {
         // A step just done on its evidence, the next not asked yet (run 5
         // on lamp-9adf: the turn that saved the face went on to "Step 3 of
         // 7" and the walk's "Step 4 of 7" followed it).
@@ -4309,7 +4412,9 @@ impl Onboarding {
             && self
                 .reask
                 .is_some_and(|(step, _)| walk_v2::WALK.contains(&step));
+        // Only with a face in view: room talk to nobody is no answer.
         let waits = !paused
+            && face_lately
             && (reask_owed
                 || self.led.as_ref().is_some_and(|led| {
                     walk_v2::WALK.contains(&led.step) && led.asked_us.is_some()
@@ -4769,11 +4874,20 @@ impl Onboarding {
         let seen_lately = self
             .seen_us
             .is_some_and(|seen| now_us.saturating_sub(seen) < REASK_SEEN_US);
+        // Every re-ask said: the step waits for the person's line, asked
+        // no more and never given up (run 38 on lamp-9adf).
+        let reasks_out = self.walk_v2
+            && walk_v2::WALK.contains(&step)
+            && self.coached.get(&step).copied().unwrap_or(0) >= walk_v2::MOST_REASKS;
         if self.walk_v2
             && !held
             && seen_lately
             && walk_v2::WALK.contains(&step)
-            && (!led.words || step != Step::MakeSkill)
+            // A make asked for may still be running, unseen here: with
+            // words heard, "make a skill" waits two minutes of quiet (run
+            // 38 on lamp-9adf: it waited forever, six minutes silent).
+            && (!led.words || step != Step::MakeSkill || quiet_us >= MAKE_WORDS_QUIET_US)
+            && self.coached.get(&step).copied().unwrap_or(0) < walk_v2::MOST_REASKS
             && !led.touched
             && !touched
             && can_speak
@@ -4813,6 +4927,11 @@ impl Onboarding {
                     step.name(),
                     gap / 1_000_000
                 );
+                // The re-asks run out: one closing line, then soft reminders
+                // (run 38 on lamp-9adf: six minutes of silence after them).
+                if let Some(line) = walk_v2::past_coaching(step, times) {
+                    return Some(line.to_owned());
+                }
                 if step == Step::MakeSkill && led.makes_refused > 0 {
                     return Some(walk_v2::MAKE_COACH_AFTER_REFUSED.to_owned());
                 }
@@ -4999,6 +5118,7 @@ impl Onboarding {
             // No 90 s give-up with the walk v2: its re-asks run instead,
             // except while a make may be running.
             if (!self.walk_v2 || step == Step::MakeSkill)
+                && !reasks_out
                 && now_us.saturating_sub(since) >= give_up
                 && quiet_us >= TIMED_OUT_QUIET_US
             {
@@ -5026,6 +5146,7 @@ impl Onboarding {
             if now_us.saturating_sub(asked_us) >= STEP_GIVE_UP_US
                 && quiet_us >= TIMED_OUT_QUIET_US
                 && !save_held
+                && !reasks_out
             {
                 // A name heard and never taken back is known, call or not;
                 // one read back with no yes is not (#5669).
@@ -6236,6 +6357,10 @@ impl Onboarding {
                         {
                             led.guided_us = Some(now_us);
                         }
+                    }
+                    "played" => {
+                        let played = told["said"].as_str().unwrap_or_default().to_owned();
+                        self.intro_cut_played(Some(&played), now_us);
                     }
                     "hold" => {
                         eprintln!(
@@ -15702,10 +15827,22 @@ mod tests {
         assert!(!opener.contains("Nice"), "{opener}");
         let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at);
         assert!(room.walk.bind_opener(boot, turn));
-        room.walk.opener_sounded_us = Some(room.at);
         room.at += 12_600_000;
         room.walk
             .invitation_finished(boot, turn, Delivery::Cut, room.at);
+        // The worker's count: 38 of its 52 words played, past the intro.
+        let words = fixed_words(&opener).unwrap_or(&opener).to_owned();
+        // Six steps here (no touch pads): 51 words, 38 played.
+        assert_eq!(words.split_whitespace().count(), 51, "{words}");
+        let played: Vec<&str> = words.split_whitespace().take(38).collect();
+        assert!(
+            in_language::measure(&in_language::intro_part(6, None)) <= 38,
+            "the intro is the first N words"
+        );
+        room.walk.apply_mailbox(
+            &format!("{}\n", json!({"walk": "played", "said": played.join(" ")})),
+            room.at,
+        );
         room.said = room.at;
         let again = tick(&mut room);
         assert!(!again.contains("Wi-Fi"), "{again}");
@@ -15726,6 +15863,122 @@ mod tests {
         let three = tick(&mut room);
         assert!(!three.contains("Wi-Fi"), "{three}");
         assert!(three.contains("what should I call you?"), "{three}");
+    }
+
+    /// Run 38's rule the other way: an opener cut before its intro was all
+    /// played (20 of 52 words) says the intro again, whole.
+    #[test]
+    fn an_intro_cut_before_its_wifi_part_is_said_again() {
+        let mut room = walk_v2_room("v2-intro-short");
+        room.walk.counted = true;
+        room.walk.set_near_available(true);
+        room.walk.face_kept = true;
+        let mut opener = None;
+        while opener.is_none() && room.at < 30 * S {
+            room.walk.drain_storage_for_test(room.at);
+            opener = room.walk.tick(
+                room.at,
+                START_QUIET_US + S,
+                true,
+                false,
+                Some(NEAR_MIDDLE),
+                room.still,
+            );
+            room.at += S / 4;
+        }
+        let opener = opener.unwrap();
+        let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at);
+        assert!(room.walk.bind_opener(boot, turn));
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Cut, room.at);
+        let words = fixed_words(&opener).unwrap_or(&opener).to_owned();
+        let played: Vec<&str> = words.split_whitespace().take(20).collect();
+        room.walk.apply_mailbox(
+            &format!("{}\n", json!({"walk": "played", "said": played.join(" ")})),
+            room.at,
+        );
+        assert!(!room.walk.desired.opened);
+    }
+
+    /// Run 38 on lamp-9adf, step 7 after 90 s of silence: words heard in
+    /// the step kept "make a skill" from ever being asked again (six
+    /// minutes silent), and the answer that came was held as said to
+    /// nobody. Now the re-asks go on: three coached, one closing line,
+    /// then soft reminders two minutes apart, seven in all; and while the
+    /// ask is open with a face in view, the line is its answer.
+    #[test]
+    fn run_38s_step_seven_never_goes_dead_and_takes_the_late_answer() {
+        walk_v2::set_on_for_test(true);
+        let mut room = walk_v2_room("v2-make-dead");
+        walked_to_try(&mut room, Outcome::Done);
+        room.walk.desired.steps.insert(
+            Step::TrySkill.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        let asked = room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        room.walk.heard_line("Hold on. What time is it?");
+        let said = room.wait(20 * 60 * S, Some(NEAR_MIDDLE));
+        assert_eq!(said.len(), usize::from(walk_v2::MOST_REASKS), "{said:?}");
+        assert!(
+            said[3].contains("I'm here when you're ready. Just say 'Hey Lamp'."),
+            "{said:?}"
+        );
+        assert!(walk_v2::holds_answer(false));
+        let line = crate::said_to_me::Line {
+            heard: "We remind me to drink water every thirty minutes.",
+            ..Default::default()
+        };
+        assert_eq!(
+            crate::said_to_me::judge(line),
+            crate::said_to_me::Said::Stands
+        );
+        walk_v2::set_state(None);
+        walk_v2::set_on_for_test(false);
+    }
+
+    /// Run 39 on lamp-9adf (1 Dec), a TV talking through the walk: once
+    /// the room has talked over most of 30 s, Lamp says once "It's a bit
+    /// loud here. Could you turn the TV down?" and carries on.
+    #[test]
+    fn run_39s_a_loud_room_is_asked_once_to_turn_the_tv_down() {
+        let mut room = walk_v2_room("v2-loud");
+        room.walk.desired.opened = true;
+        walked_to_touch(&mut room);
+        let mut said = Vec::new();
+        while room.at < 120 * S {
+            room.walk.drain_storage_for_test(room.at);
+            if let Some(note) =
+                room.walk
+                    .tick(room.at, S / 2, true, false, Some(NEAR_MIDDLE), room.still)
+            {
+                said.push(note);
+            }
+            room.at += S / 4;
+        }
+        let loud: Vec<_> = said
+            .iter()
+            .filter(|note| note.contains("It's a bit loud here. Could you turn the TV down?"))
+            .collect();
+        assert_eq!(loud.len(), 1, "{said:?}");
+        // A quiet room never hears it.
+        let mut quiet = walk_v2_room("v2-not-loud");
+        quiet.walk.desired.opened = true;
+        walked_to_touch(&mut quiet);
+        let said = quiet.wait(120 * S, Some(NEAR_MIDDLE));
+        assert!(
+            !said.iter().any(|note| note.contains("bit loud")),
+            "{said:?}"
+        );
     }
 
     /// Run 31 on lamp-9adf (1 Dec), a TV talking through the walk: the
@@ -17165,7 +17418,8 @@ mod tests {
         let gaps: Vec<u64> = said.windows(2).map(|two| two[1].0 - two[0].0).collect();
         // The first gaps are short; none is ever over a minute, and they grow.
         assert!(gaps[0] <= 16 && gaps[1] <= 26, "{gaps:?} {said:?}");
-        assert!(gaps.iter().all(|gap| *gap <= 61), "{gaps:?}");
+        // Two minutes apart past the closing line (run 38), never more.
+        assert!(gaps.iter().all(|gap| *gap <= 121), "{gaps:?}");
         assert!(gaps.windows(2).all(|two| two[1] + 1 >= two[0]), "{gaps:?}");
         assert_eq!(room.outcome(Step::TrySkill), None);
         assert!(!lines.contains(&room.walk.later_line(Step::TrySkill).as_str()));
@@ -17453,7 +17707,7 @@ mod tests {
         let again = room.wait(8 * S, Some(NEAR_MIDDLE));
         assert_eq!(again.len(), 1, "{again:?}");
         assert!(again[0].contains("Welcome back. Pet my head"), "{again:?}");
-        room.walk.publish_state(false);
+        room.walk.publish_state(false, true);
         assert!(!walk_v2::away_now());
         walk_v2::set_state(None);
         walk_v2::set_on_for_test(false);
@@ -17494,7 +17748,7 @@ mod tests {
         assert!(timed[0].0 - asked_at <= 16, "{asked_at} {timed:?}");
         let gaps: Vec<u64> = timed.windows(2).map(|two| two[1].0 - two[0].0).collect();
         assert!(
-            gaps[0] <= 26 && gaps.iter().all(|gap| *gap <= 61),
+            gaps[0] <= 26 && gaps.iter().all(|gap| *gap <= 121),
             "{gaps:?}"
         );
         let first = walk_v2::coach(Step::Touch, 1).unwrap().to_owned();

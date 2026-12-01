@@ -5095,7 +5095,15 @@ async fn say_wordless(
             }
         }
         (Some((line, false)), _) => say_fixed(shared, request, line, WHY).await,
-        (Some((line, true)), CutRest::Rest(rest)) => say_resumed(shared, request, line, rest).await,
+        // The walk under way: its own line goes on with no bridge before it
+        // (run 44 on lamp-9adf: "Oops, cut off again. Anyway, One more
+        // time: 'Hey Lamp'." for "One more time: 'Hey Lamp'.").
+        (Some((_, true)), CutRest::Rest(rest)) if crate::onboarding::walk_v2::wordless_quiet() => {
+            say_resumed(shared, request, None, rest).await
+        }
+        (Some((line, true)), CutRest::Rest(rest)) => {
+            say_resumed(shared, request, Some(line), rest).await
+        }
         (Some((line, true)), _) => {
             if !play_fixed(shared, (request, Instant::now()), line, WHY, false).await {
                 return;
@@ -5131,7 +5139,12 @@ async fn say_wordless(
 /// the line plays, from its clip rendered ahead, so the rest follows it with
 /// no wait; each next piece's begins as the one before it is sent. The
 /// journal says when the line's and the rest's first audio went.
-async fn say_resumed(shared: &Shared, request: u64, english: &'static str, rest: Vec<String>) {
+async fn say_resumed(
+    shared: &Shared,
+    request: u64,
+    english: Option<&'static str>,
+    rest: Vec<String>,
+) {
     const WHY: &str = "LAMP_CUT_IN_WORDLESS_RESUMES";
     let heard_at = Instant::now();
     // All of it known before it plays: a cut in it keeps what it has not
@@ -5147,7 +5160,9 @@ async fn say_resumed(shared: &Shared, request: u64, english: &'static str, rest:
         })
     };
     let mut next = begin(&mut speech, pieces.next());
-    if !play_fixed(shared, (request, heard_at), english, WHY, false).await {
+    if let Some(english) = english
+        && !play_fixed(shared, (request, heard_at), english, WHY, false).await
+    {
         return;
     }
     let mut first = true;

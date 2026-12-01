@@ -447,6 +447,13 @@ pub fn judge(line: Line<'_>) -> Said {
     if crate::onboarding::walk_v2::away_now() {
         return Said::Held(Held::NotSeenSpeaking);
     }
+    // The walk's step ask open, a face in view (run 38 on lamp-9adf: "We
+    // remind me to drink water every thirty minutes." after 90 s of
+    // silence was held as no conversation): the line is its answer,
+    // however long the silence; not another voice's.
+    if crate::onboarding::walk_v2::holds_answer(line.second_voice) {
+        return Said::Stands;
+    }
     if yes_awaited() {
         return Said::Stands;
     }
