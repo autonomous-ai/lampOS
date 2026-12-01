@@ -1,7 +1,7 @@
 // The room drawn from a MuJoCo body's frames (examples/twin/world.js): what a frame means, what changes, and a socket that retries quietly.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { connectWorld, diffRoom, parseFrame, toScene } from '../examples/twin/world.js';
+import { connectWorld, diffRoom, parseFrame, startWallCamera, toScene } from '../examples/twin/world.js';
 
 const frame = (extra = {}) => JSON.stringify({ v: 1, t: 1, person: { x: 0.6, z: 0.9, yaw: 200, height: 1.7 }, objects: [{ id: 'cup', kind: 'cylinder', size: [0.08, 0.1, 0.08], x: 0.2, y: 0, z: 0.3, yaw: 0, color: '#c0a080' }], ...extra });
 
@@ -58,4 +58,17 @@ test('the two lines mujoco_body.py really sent are read: no person, then a perso
 test('a point in the lamp-base frame is drawn where the lamp\'s front is: in front is +x of the scene, the lamp\'s right is +z', () => {
   assert.deepEqual(toScene({ x: 0.55, y: 0, z: 1.6, yaw: 199 }), { x: 1.6, y: 0, z: 0.55, yaw: -199 });
   assert.equal(toScene({}).x, 0);
+});
+
+test('the browser camera on the wall: asked for once, drawn and sent as JPEGs, and Stop gives the camera back and puts the plain wall back', async () => {
+  const stopped = []; const drawn = []; const sent = []; let timers = 0; const calls = [];
+  const stream = { getTracks: () => [{ stop: () => stopped.push('track') }] };
+  const doc = { createElement: (tag) => (tag === 'video' ? { play: async () => {} } : { getContext: () => ({ drawImage: () => calls.push('draw') }), toBlob: (cb) => cb(Buffer.from('jpeg')) }) };
+  const room = { show: (c) => drawn.push(c), hideScreen: () => drawn.push('plain') };
+  const asked = [];
+  const wall = await startWallCamera({ mediaDevices: { getUserMedia: async (o) => { asked.push(o); return stream; } }, room, send: (b) => sent.push(b), document: doc, later: () => { timers++; return 1; } });
+  assert.equal(asked.length, 1); assert.equal(asked[0].audio, false);
+  assert.equal(calls.length, 1); assert.equal(sent.length, 1); assert.equal(timers, 1, 'the next picture is scheduled');
+  wall.stop();
+  assert.deepEqual(stopped, ['track']); assert.equal(drawn.at(-1), 'plain');
 });

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
-import { createWorldBridge } from '../examples/twin/worldbridge.js';
+import { createScreenFeed, createWorldBridge } from '../examples/twin/worldbridge.js';
 
 const harness = () => {
   const sockets = []; const timers = []; const sent = [];
@@ -40,4 +40,22 @@ test('no socket is no noise: it errors, closes, and is tried again every two sec
   timers[1].fn();
   assert.equal(sockets.length, 2, 'stopped means no new try');
   assert.ok(sockets[1].destroyed);
+});
+
+test('the wall camera: a JPEG goes on with its length, nothing else does, and "screen off" is a length of 0', () => {
+  const wrote = []; const sockets = [];
+  const connect = () => { const s = new EventEmitter(); s.writableLength = 0; s.write = (b) => wrote.push(Buffer.from(b)); s.destroy = () => {}; sockets.push(s); return s; };
+  const feed = createScreenFeed({ path: '/d/screen-feed.sock', connect, later: () => 1 });
+  const jpeg = Buffer.from([0xff, 0xd8, 1, 2, 3]);
+  assert.equal(feed.send(jpeg), false, 'nobody listens yet: dropped, not queued');
+  assert.equal(feed.clear(), false);
+  sockets[0].emit('connect');
+  assert.equal(feed.send(jpeg), true);
+  assert.deepEqual([...wrote[0]], [0, 0, 0, 5, 0xff, 0xd8, 1, 2, 3]);
+  assert.equal(feed.send(Buffer.from('not a jpeg')), false);
+  assert.equal(feed.send(Buffer.alloc(400 * 1024, 0xff)), false, 'too big');
+  assert.equal(feed.clear(), true);
+  assert.deepEqual([...wrote[1]], [0, 0, 0, 0]);
+  sockets[0].emit('close');
+  assert.equal(feed.send(jpeg), false, 'a closed socket drops it');
 });

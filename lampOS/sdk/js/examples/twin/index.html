@@ -352,6 +352,23 @@ document.getElementById('copy').addEventListener('click', async () => {
         // The camera takes the room in once, like the film, and not after the viewer has moved it.
         room.frame(camera, controls);
         connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => room.apply(frame));
+        // The wall camera from this browser (a computer that cannot give the body a camera device): a button, the browser asks, and it can be stopped.
+        if (!table.screenCamera && navigator.mediaDevices?.getUserMedia) {
+          const { startWallCamera } = await import(withToken('/world.js'));
+          const button = document.createElement('button');
+          button.id = 'wallbtn'; button.textContent = 'camera wall';
+          button.style.cssText = 'position:fixed;left:12px;bottom:44px;z-index:5;font:12px system-ui;padding:4px 10px;border-radius:12px;border:1px solid #888;background:#222c;color:#eee;cursor:pointer';
+          document.body.append(button);
+          let wall = null; let sender = null;
+          button.addEventListener('click', async () => {
+            if (wall) { wall.stop(); wall = null; if (sender?.readyState === 1) sender.send('off'); sender?.close(); sender = null; button.textContent = 'camera wall'; return; }
+            try {
+              sender = new WebSocket(`ws://${location.host}${withToken('/screen.ws')}`);
+              wall = await startWallCamera({ mediaDevices: navigator.mediaDevices, room, send: (blob) => { if (sender?.readyState === 1 && sender.bufferedAmount < 600000) sender.send(blob); } });
+              button.textContent = 'camera wall: on (stop)';
+            } catch { wall = null; sender?.close(); sender = null; button.textContent = 'camera wall (no camera)'; }
+          });
+        }
         // The screen wall: the laptop's camera, a picture at a time, only when asked for at start; drawn on the wall and kept nowhere.
         if (table.screenCamera && table.camera) {
           let n = 0;

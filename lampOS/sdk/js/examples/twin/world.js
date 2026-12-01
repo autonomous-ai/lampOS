@@ -79,11 +79,12 @@ export const createWorld = ({ THREE, scene, screen = false }) => {
   // The front wall is the screen only when it was asked to be (`screen`): then dark, showing the laptop's camera, from frames this page gets and keeps in no file.
   const feed = new THREE.Texture(); feed.colorSpace = THREE.SRGBColorSpace; feed.minFilter = THREE.LinearFilter; feed.generateMipmaps = false;
   // Off, the front wall is plain wall like the others; on, it is dark with the picture on it.
-  if (screen) {
-    const display = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), new THREE.MeshBasicMaterial({ color: 0xffffff, map: feed, toneMapped: false }));
-    display.position.set(FRONT - 0.03, 0.9, 0); display.rotation.y = -Math.PI / 2; group.add(display);
-  }
-  slab(0.04, CEILING - FLOOR, 2 * SIDE, FRONT, (CEILING + FLOOR) / 2, 0, screen ? std(0x0a0a0b, 1) : wall);
+  const display = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.8), new THREE.MeshBasicMaterial({ color: 0xffffff, map: feed, toneMapped: false }));
+  display.position.set(FRONT - 0.03, 0.9, 0); display.rotation.y = -Math.PI / 2; group.add(display);
+  const dark = std(0x0a0a0b, 1);
+  const front = slab(0.04, CEILING - FLOOR, 2 * SIDE, FRONT, (CEILING + FLOOR) / 2, 0, wall);
+  const setScreen = (on) => { display.visible = on; front.material = on ? dark : wall; };
+  setScreen(screen);
   const made = new Map(); let person = null; let last = null;
   const drop = (mesh) => { mesh.parent?.remove(mesh); mesh.traverse?.((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); };
   const shape = (o) => {
@@ -124,8 +125,27 @@ export const createWorld = ({ THREE, scene, screen = false }) => {
       controls.target.set(...CAMERA.at); camera.position.set(...CAMERA.from); camera.fov = CAMERA.fov; camera.updateProjectionMatrix(); controls.update();
     },
     // One picture of the laptop's camera on the screen wall. Drawn, never kept.
-    show(bitmap) { feed.image = bitmap; feed.needsUpdate = true; },
+    show(bitmap) { feed.image = bitmap; feed.needsUpdate = true; setScreen(true); },
+    // Plain wall again.
+    hideScreen() { setScreen(false); feed.image = null; },
     clear() { this.apply({ person: null, objects: [] }); },
     group,
   };
+};
+
+// The wall camera on a computer that cannot hand the body a camera device (a Mac's Docker): the browser's own camera, asked for here, drawn on the wall
+// and sent to the body as small JPEGs while it is on. Nothing is kept: a picture is drawn, sent, and let go. `stop()` gives the camera back.
+export const startWallCamera = async ({ mediaDevices, room, send, document: doc = globalThis.document, every = 200, later = setTimeout, width = 640, height = 360 }) => {
+  const stream = await mediaDevices.getUserMedia({ video: { width, height }, audio: false });
+  const video = doc.createElement('video'); video.muted = true; video.playsInline = true; video.srcObject = stream; await video.play();
+  const canvas = doc.createElement('canvas'); canvas.width = width; canvas.height = height; const g = canvas.getContext('2d');
+  let on = true; let timer;
+  const tick = () => {
+    if (!on) return;
+    g.drawImage(video, 0, 0, width, height); room.show(canvas);
+    canvas.toBlob((blob) => { if (blob && on) send(blob); }, 'image/jpeg', 0.6);
+    timer = later(tick, every);
+  };
+  tick();
+  return { stop() { on = false; clearTimeout(timer); for (const t of stream.getTracks()) t.stop(); video.srcObject = null; room.hideScreen(); } };
 };
