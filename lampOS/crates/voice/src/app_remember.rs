@@ -38,11 +38,13 @@ pub fn remember_line(fact: &AppRemember, person: &str) -> Option<Value> {
 /// id the person's own memory is kept under once their face is), then the
 /// typed name's and any other (`person::owner_ids`), each once.
 pub fn owners_face_first() -> Vec<String> {
-    let mut ids: Vec<String> = crate::known_faces::owner_now()
-        .map(|name| crate::known_faces::memory_person(&name))
+    let face = crate::known_faces::owner_snapshot();
+    let mut ids: Vec<String> = face
+        .as_ref()
+        .and_then(|face| face.person.clone())
         .into_iter()
         .collect();
-    for id in crate::person::owner_ids() {
+    for id in crate::person::owner_ids_with_face(face.as_ref()) {
         if !ids.contains(&id) {
             ids.push(id);
         }

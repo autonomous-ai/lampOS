@@ -1116,6 +1116,10 @@ are checked and cleaned; ambiguous copies, stale state and storage failures
 keep the hold. Older checkpoint readers refuse the marker. Independent typed
 name, owner voice print, pre-trial unconfirmed photos and external trial copies
 remain subject to the broader approved erasure procedure.
+An inventory query failure can retry on the next maintenance cadence. Once a
+scrub, fresh-setup activation or final acknowledgement fails, this process
+keeps the setup lease held until Voice restarts. Restart retries durable
+recovery; it does not waive an unresolved storage conflict or authorize redo.
 
 A later setup requires the existing confirmed-redo path. Its durable redo
 state authorizes a CAS transition from the erased marker to a non-identifying
@@ -1124,24 +1128,50 @@ interval keeps the new setup separate from recovery of the old erasure; it
 cannot restore the erased receipt or silently erase a newly confirmed name.
 Older checkpoint readers refuse both marker schemas without falling back to
 automatic enrollment.
-An authenticated present-target reply may refresh the owner association only
-while its captured setup state and forget counter still match. Mailbox
-producers validate their final forget ticket under the same lock as cleanup,
+Each reply process refreshes its own read-only owner cache on the existing
+background thread. Bound v2 setup requires a matching checkpoint and an
+authenticated present-target reply; captured progress/checkpoint, forget and
+rename state must still match. Unbound older setup may use the legacy name
+list for presence, including a missing or legacy checkpoint. That path never
+writes setup, posts a forget or supplies erasure authority. It cannot detect
+erase-and-readd under the same legacy alias between polls.
+
+Face-derived consumers retain the owner name and memory ID in one cache
+snapshot. A bound owner needs an observed stable ID matching its target; a cold
+or conflicting alias cannot fall back to a name-derived ID. Unknown owner
+state also cannot authorize the no-kept-face attachment fallback. Independent
+typed-name identity retains its existing rules. Reply reads perform no disk
+or socket I/O. Presence runs first on the background thread, with a 500 ms
+authenticated RPC deadline or a 3 s legacy-list deadline. The thread sleeps
+10 s after its queries; two existing auxiliary name-list queries can add up to
+6 s, so the socket-only cycle can reach 16.5 s bound or 19 s unbound. Filesystem
+stalls remain outside these deadlines. These are host software bounds, not
+device freshness or end-to-end response measurements.
+
+Mailbox producers validate their final forget ticket under the same lock as cleanup,
 so a delayed producer cannot append erased identity data after completion.
+Lock acquisition uses nonblocking attempts for at most 500 ms of contention;
+a timeout refuses the append or cleanup rather than bypassing the lock.
+This is a lock-wait budget, not a bound on filesystem open or fsync stalls.
 Owner-link and rename producers also capture the exact setup before their
 work, then require the same private progress digest when appending under that
 lock. V2 consumers require the current target, receipt, walk and generation;
 an old association cannot attach its name to a later setup.
 
 An explicit mailbox target takes precedence over display names: another
-target's link, rename or forget row survives even when names match. A matching
-legacy name-only row has insufficient attribution and holds cleanup instead
-of deleting it by name. Nonblank malformed rows, including interrupted appends,
+target's link, rename or forget row survives even when names match. Every
+unbound identity row, including an earlier alias or receipt-only row, holds
+cleanup; a different current name or anonymous setup cannot prove another
+person owns it. Nonblank malformed rows, including interrupted appends,
 also remain intact and withhold completion on disk and in RAM.
 Pending-marker recovery repeats mailbox cleanup while
 the old progress remains hash-bound; once that attribution is gone, retained
 identity-bearing rows withhold completion. Producers also reject the pending
 marker, including the interval before old progress has been replaced.
+While an erased marker awaits confirmed redo, setup also refuses a typed
+forget notification about a different person. That conservative mailbox fence
+does not undo Eyes' erase or the separate memory forget; the notification has
+no authority to change this setup's target.
 
 The trial remains draft/default-off. This correction needs its own two
 exact-head privacy reads. Mac source tests and scheduling measurements do not

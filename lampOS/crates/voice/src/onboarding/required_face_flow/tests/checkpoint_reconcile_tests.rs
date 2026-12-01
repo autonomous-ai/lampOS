@@ -138,7 +138,13 @@ fn app_erased_owner_refresh(named: bool, idle: bool) {
                         .set_read_timeout(Some(Duration::from_millis(500)))
                         .unwrap();
                     let mut line = String::new();
-                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    if BufReader::new(&stream).read_line(&mut line).unwrap() == 0 {
+                        // The real presence reader connects, rejects this
+                        // unqualified host peer, and closes before sending.
+                        // Only a later authenticated fixture request can
+                        // drive the inventory proof below.
+                        continue;
+                    }
                     let request = wire::decode_request(line.trim().as_bytes()).unwrap();
                     let dispatch = eyes.dispatch(request, lamp_ipc::monotonic_us());
                     let reply = match dispatch {
@@ -1131,6 +1137,7 @@ fn scrub_attributes_stale_generation_identity_rows_without_executing_them() {
 #[test]
 fn authenticated_present_target_populates_owner_alias_and_late_present_is_fenced() {
     let mut f = Fixture::new();
+    f.known_source(0);
     f.success();
     f.speak(Delivery::Whole);
     let walk = f.walk.as_mut().unwrap();
@@ -1139,7 +1146,30 @@ fn authenticated_present_target_populates_owner_alias_and_late_present_is_fenced
     walk.desired.owner = Some("Generated Face Alias".into());
     walk.save();
     walk.drain_storage_for_test(f.now);
+    assert_eq!(
+        walk.committed.walk_v2_face_target,
+        Some(
+            wire::PersonId::new("p-0123456789abcdef")
+                .unwrap()
+                .target_digest()
+        )
+    );
     f.tick(false, false);
+    // A display alias alone cannot identify a bound owner. Populate the
+    // observed stable ID through the real typed-known reader, as the reply
+    // worker's face refresher does, rather than publishing an owner directly.
+    f.known_source(0);
+    let mut known_path = f.known.as_os_str().to_owned();
+    known_path.push("-required-face-v2");
+    let known_path = PathBuf::from(known_path);
+    let mut known: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&known_path).unwrap()).unwrap();
+    known["required_face_known_v2"]["display_name"] = json!("Generated Face Alias");
+    std::fs::write(&known_path, serde_json::to_vec(&known).unwrap()).unwrap();
+    crate::onboarding::walk_v2::set_on_for_test(true);
+    let observed = crate::known_faces::FaceObservation::read_required(&f.known).unwrap();
+    crate::onboarding::walk_v2::set_on_for_test(false);
+    assert_eq!(observed.person(), "p-0123456789abcdef");
     let path = f.root.join("present.sock");
     let listener = UnixListener::bind(&path).unwrap();
     f.peer.lock().unwrap().inspection_socket = Some(path);
@@ -1181,7 +1211,11 @@ fn authenticated_present_target_populates_owner_alias_and_late_present_is_fenced
     std::fs::write(&typed, "Generated Typed Name\n").unwrap();
     crate::person::set_for_test(Some(typed.clone()));
     let ids = crate::person::owner_ids();
-    let face = crate::known_faces::memory_person("Generated Face Alias");
+    let face = crate::known_faces::owner_snapshot()
+        .unwrap()
+        .person
+        .expect("authenticated owner stable ID");
+    assert_eq!(face, "p-0123456789abcdef");
     assert!(ids.contains(&face));
     assert!(ids.contains(&crate::known_faces::memory_person("Generated Typed Name")));
     let result =
@@ -1193,7 +1227,8 @@ fn authenticated_present_target_populates_owner_alias_and_late_present_is_fenced
     crate::known_faces::owner_forgotten();
     assert!(!crate::known_faces::publish_owner_present(
         Some("Generated Face Alias"),
-        old
+        old,
+        None,
     ));
     assert_eq!(crate::known_faces::owner_now(), None);
     assert!(

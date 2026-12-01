@@ -209,6 +209,13 @@ Those records need the approved broader erasure procedure. Never turn the
 trial off to recover from a pending v2 erasure: the legacy reader does not
 honour that journal and could expose records whose removal reported failure.
 Finish the erasure under the corrected v2 writer before considering rollback.
+If Voice's scrub, fresh-setup activation or final acknowledgement fails, its
+setup lease remains held until Voice restarts. A restart retries the durable
+recovery; an unresolved storage conflict still blocks completion. A failed
+inventory query alone retries on the normal maintenance cadence.
+Mailbox lock acquisition waits at most 500 ms for contention, then refuses
+work without bypassing the lock. This does not bound filesystem open/fsync
+stalls; those operations remain on the blocking workers.
 
 The app's existing face-removal request now reaches the same erasure writer,
 only through the authenticated Cloud service. It needs no fresh face or camera
@@ -224,6 +231,19 @@ cancellation generation, receipt and checkpoint must remain unchanged. Legacy
 `owner_gone` cannot bypass the receipt-bound guard. The existing service worker
 checks on a 10-second cadence with a 500 ms socket deadline; app acknowledgement
 does not mean that this later Voice transaction has already finished.
+
+Reply workers maintain separate read-only presence caches on their existing
+background thread. Bound v2 owners need authenticated exact-target presence,
+a matching checkpoint and an observed stable ID matching that target. Older
+unbound setups may use the legacy name list, even without a v2 checkpoint;
+that path has no erasure authority. Name and ID travel together to face-owner
+consumers. Unknown/cold/conflicting owner state cannot authorize anonymous
+attachment fallback. Independent typed-name trust is unchanged. Presence
+comes before auxiliary list calls, then the thread sleeps 10 s: the 500 ms
+bound or 3 s legacy exchange plus two possible 3 s auxiliary calls means a
+socket-only cycle up to 16.5 s or 19 s. Disk stalls remain off the reply loop
+but are not time-bounded. Measure freshness and contention on the lamp before
+switch-on; host tests do not qualify that behavior.
 
 Checkpoint cleanup holds setup, clears its face-derived owner/names, target,
 receipt and WhoYouAre completion, and leaves it paused. A transient schema-2
@@ -263,8 +283,12 @@ For rollback, the lamp holder restores the saved settings/build and turns off
 `LAMP_ONBOARDING_WALK_V2` for both services. Retain the v2 sidecar and checkpoints
 locally as evidence; never feed them into the legacy writer or delete them as
 cleanup. The explicit forget exception above takes precedence; ordinary restore
-is prohibited when it would reinstate erased data. No rollback command is
-executed by this branch.
+is prohibited when it would reinstate erased data. If the legacy walk writes
+an owner while the final erased checkpoint marker remains, re-enabling v2
+holds with an erased-marker setup conflict on every boot. Leave v2 off until
+an explicit recovery procedure is reviewed; deleting the marker or restoring
+erased identity is not a workaround. No rollback command is executed by this
+branch.
 
 The [operator kit](setup-walk-trial-kit.md) prepares private backups and a
 runtime-only trial using explicitly supplied reviewed binaries. Its restore

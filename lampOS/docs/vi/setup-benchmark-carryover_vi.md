@@ -86,9 +86,22 @@ Marker tạm ràng buộc phục hồi sau sự cố với đúng các phiên b�
 lưu trữ vẫn giữ chốt. Tên, timeout và thông báo mailbox cũ không phải chứng cứ.
 Redo đã xác nhận tạo bền vững trạng thái checkpoint mới không chứa danh tính
 trước khi nhận tên mới; khởi động lại không được áp dụng việc xóa cũ lên setup
-mới đó. Liên kết chủ sở hữu chỉ được làm mới từ kết quả hiện diện đã xác thực
-còn đúng trạng thái; kiểm tra cuối của bên ghi mailbox dùng chung khóa với
-việc dọn dữ liệu. Bên tạo liên kết/đổi tên chủ sở hữu chụp đúng setup ban đầu
+mới đó. Mỗi tiến trình trả lời làm mới bộ đệm chủ sở hữu chỉ đọc của riêng mình.
+Setup v2 đã ràng buộc cần kết quả hiện diện đúng target qua kết nối đã xác thực
+và checkpoint khớp. Setup cũ chưa ràng buộc, kể cả thiếu checkpoint hoặc còn
+checkpoint cũ, chỉ dùng danh sách tên để kiểm tra hiện diện; không ghi setup
+hay chứng minh việc xóa. Bên dùng danh tính từ khuôn mặt giữ tên và ID ổn định
+trong cùng một bản chụp. ID v2 chưa quan sát được hoặc xung đột, cũng như trạng
+thái chủ sở hữu chưa rõ, không được cho phép gửi tệp đính kèm theo nhánh ẩn danh.
+Danh tính từ tên nhập độc lập giữ nguyên quy tắc. Nhánh cũ chưa ràng buộc vẫn
+không phân biệt được việc xóa rồi dùng lại cùng tên giữa hai lần kiểm tra.
+Luồng nền hiện có kiểm tra hiện diện trước: RPC đã xác thực có hạn 500 ms,
+RPC danh sách cũ có hạn 3 giây, sau đó tối đa hai truy vấn danh sách phụ hiện
+có, mỗi truy vấn 3 giây, rồi nghỉ 10 giây. Chỉ tính socket, chu kỳ có thể tới
+16,5 giây với setup đã ràng buộc hoặc 19 giây với setup chưa ràng buộc; thời
+gian treo của hệ thống tệp không có giới hạn thời gian thực. Luồng trả lời chỉ
+đọc bộ nhớ. Kiểm tra cuối của bên ghi mailbox dùng chung khóa với việc dọn
+dữ liệu. Bên tạo liên kết/đổi tên chủ sở hữu chụp đúng setup ban đầu
 trước khi xử lý; thông báo tên đến muộn không được gắn vào target hoặc biên
 nhận của setup sau.
 Việc dọn dữ liệu giữ nguyên các dòng đã ràng buộc rõ với target khác dù tên
@@ -97,6 +110,12 @@ biên nhận), hay dòng sai định dạng, vẫn giữ chốt dọn dữ liệ
 hoặc setup ẩn danh không chứng minh dòng cũ thuộc người khác.
 Phục hồi marker đang chờ lặp lại việc dọn có ràng buộc danh tính
 và từ chối bên ghi đến muộn trước khi thay thế progress.
+Lỗi truy vấn được thử lại theo chu kỳ bảo trì. Lỗi dọn dữ liệu, kích hoạt setup
+mới hoặc xác nhận cuối giữ chốt setup cho đến khi Voice khởi động lại. Khởi
+động lại thử phục hồi nhưng không bỏ qua xung đột lưu trữ còn tồn tại.
+Việc chờ khóa mailbox có ngân sách 500 ms. Hết hạn thì từ chối thao tác,
+không ghi thêm khi chưa giữ khóa. Thời gian treo khi mở hoặc fsync tệp nằm
+ngoài ngân sách chờ khóa này và không chạy trên vòng lặp tương tác.
 **Vẫn chặn bật sản phẩm cho đến khi bản sửa riêng này có hai lượt đọc đúng
 commit về riêng tư.** Chốt kiểm tra biên nhận hiện tại vẫn giữ nguyên. Bộ kit chạy trên đèn,
 áp dụng drop-in tạm thời dưới `/run` và gỡ chúng khi khôi phục. Nếu đồng hồ
@@ -107,7 +126,10 @@ Phạm vi xóa khuôn mặt không gồm kho ảnh chưa được xác nhận t�
 nghiệm, mẫu giọng nói độc lập của chủ sở hữu hoặc các bản sao thử nghiệm bên
 ngoài. Các dữ liệu đó vẫn thuộc quy trình xóa rộng hơn đã được duyệt. Phải
 hoàn tất nghĩa vụ xóa v2 đang chờ trước khi quay lui: bộ đọc cũ không kiểm tra
-nhật ký xóa này.
+nhật ký xóa này. Nếu setup cũ ghi chủ sở hữu khi marker đã xóa cuối cùng vẫn
+được giữ, bật lại v2 sẽ giữ chốt do xung đột setup với marker sau mỗi lần khởi
+động lại. Không xóa marker hay khôi phục danh tính đã xóa để bỏ qua chốt; giữ
+v2 tắt cho đến khi có quy trình phục hồi xung đột được duyệt rõ ràng.
 
 Xác minh gắn với từng commit đã thử. [Bản ghi EVAL của PR](https://github.com/autonomous-ai/lampOS/pull/9013)
 ghi chính xác lệnh chạy, số đạt/thất bại, manifest mã nguồn và trạng thái CI

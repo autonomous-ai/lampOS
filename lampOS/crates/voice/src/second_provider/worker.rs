@@ -3978,8 +3978,7 @@ pub fn serve(
                     // they may go by, and a forget clears it at once.
                     let typed = crate::person::now();
                     let from_setup = typed.is_some();
-                    let owner =
-                        crate::person::by_default_owner(typed, crate::known_faces::owner_now());
+                    let owner = crate::person::by_default_snapshot(typed);
                     if let Some(line) = no_owner.line(owner.is_some()) {
                         eprintln!("{line}");
                     }
@@ -4009,7 +4008,7 @@ pub fn serve(
                     // is the only voice (`LAMP_FACES_AT_DESK_ONLY`).
                     let speaking_not_at_desk = bus.is_some()
                         && crate::known_faces::spoke_not_at_desk_lately();
-                    match crate::person::someone_else_now(
+                    match crate::person::someone_else_by_ids(
                         &owners,
                         faces,
                         known_now.as_deref(),
@@ -4044,7 +4043,7 @@ pub fn serve(
                             // and where it came from and why (B5186).
                             eprintln!(
                                 "lamp-voice second: the owner is named by default to this reply: {}, their name {} (LAMP_PERSON_NAME_BY_DEFAULT)",
-                                crate::person::named_by_default_because(
+                                crate::person::named_by_default_because_ids(
                                     &owners,
                                     known_now.as_deref()
                                 ),
