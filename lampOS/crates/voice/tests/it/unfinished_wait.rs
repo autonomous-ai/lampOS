@@ -8,6 +8,7 @@ use lamp_voice::unfinished_words::{Trailing, WAIT_BLOCKS, trailing};
 
 fn frame(sequence: u64) -> ObservedAudio {
     ObservedAudio {
+        capture_span_us: None,
         sequence,
         captured_at_us: sequence * 10_000,
         samples: [0; 160],

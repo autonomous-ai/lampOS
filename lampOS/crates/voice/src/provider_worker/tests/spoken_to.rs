@@ -1009,6 +1009,7 @@ async fn voice_line_over(
     let deadline = Instant::now() + Duration::from_secs(5);
     for sequence in 1..=blocks {
         let audio = ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation,
             sequence,

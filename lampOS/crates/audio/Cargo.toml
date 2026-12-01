@@ -20,5 +20,8 @@ lamp-ipc = { path = "../ipc" }
 [target.'cfg(target_os = "linux")'.dependencies]
 alsa = "=0.12.1"
 
+[build-dependencies]
+cc = "1"
+
 [lints]
 workspace = true

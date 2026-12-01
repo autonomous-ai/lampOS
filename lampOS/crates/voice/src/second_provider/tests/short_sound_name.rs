@@ -56,6 +56,7 @@ async fn heard_near_the_lamp(
     }
     engine.submit(if over { start_over(1) } else { start(1) });
     engine.submit(ProviderInput::Audio {
+        capture_span_us: None,
         request: 1,
         privacy_generation: 1,
         sequence: 1,

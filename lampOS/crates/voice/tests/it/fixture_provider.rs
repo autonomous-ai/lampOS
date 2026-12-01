@@ -134,6 +134,7 @@ impl Rig {
     }
     fn audio(&mut self) {
         self.command(ProviderInput::Audio {
+            capture_span_us: None,
             request: self.turn.turn(),
             privacy_generation: self.privacy,
             sequence: 1,
@@ -500,6 +501,7 @@ fn bad_audio_order_privacy_shape_and_time_fail_closed() {
                 .submit(
                     AT + 2,
                     ProviderInput::Audio {
+                        capture_span_us: None,
                         request: 1,
                         privacy_generation: rig.privacy + privacy_delta,
                         sequence,
@@ -826,6 +828,7 @@ fn real_fixture_worker_exchanges_exact_pcm_and_stops_without_devices_or_cloud() 
             language: None,
         },
         ProviderInput::Audio {
+            capture_span_us: None,
             request: 1,
             privacy_generation: state.microphone_generation(),
             sequence: 1,
@@ -1181,6 +1184,7 @@ fn full_second_control_slice_retains_only_original_input_and_suppresses_output()
                             language: None,
                         })?;
                         parent.data.send(ProviderInput::Audio {
+                            capture_span_us: None,
                             request: 2,
                             privacy_generation: rig.privacy,
                             sequence: 1,

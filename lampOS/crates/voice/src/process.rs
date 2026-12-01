@@ -1902,6 +1902,10 @@ fn worker_command(
             role,
             var(crate::quiet_pace::EVIDENCE_ENVIRONMENT).as_deref(),
         ))
+        .envs(capture_clock_worker_environment(
+            role,
+            var(crate::second_provider::PREPARED_SEEN_ENVIRONMENT).as_deref(),
+        ))
         .envs(capture_wait_worker_environment(
             role,
             var(crate::quiet_pace::CAPTURE_WAIT_ENVIRONMENT).as_deref(),
@@ -3153,6 +3157,14 @@ fn quiet_evidence_worker_environment(
 }
 
 // The capture loop's wait (#705), to the capture worker only.
+fn capture_clock_worker_environment(
+    role: &str,
+    value: Option<&std::ffi::OsStr>,
+) -> Option<(&'static str, &'static str)> {
+    (role == "capture" && value == Some(std::ffi::OsStr::new("on")))
+        .then_some((crate::second_provider::PREPARED_SEEN_ENVIRONMENT, "on"))
+}
+
 fn capture_wait_worker_environment(
     role: &str,
     value: Option<&std::ffi::OsStr>,
@@ -4790,6 +4802,11 @@ mod tests {
                     ),
                     // The capture loop's wait, the capture worker's.
                     (
+                        capture_clock_worker_environment,
+                        crate::second_provider::PREPARED_SEEN_ENVIRONMENT,
+                        ["capture"].as_slice(),
+                    ),
+                    (
                         capture_wait_worker_environment,
                         "LAMP_CAPTURE_WAIT",
                         ["capture"].as_slice(),
@@ -5694,6 +5711,7 @@ mod tests {
                 vec![
                     "LAMP_CAPTURE_CORES=6-7",
                     "LAMP_QUIET_EVIDENCE=on",
+                    "LAMP_SECOND_PREPARED_SEEN=on",
                     "LAMP_VAD_INPUT=linear",
                 ],
             ),

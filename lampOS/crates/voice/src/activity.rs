@@ -252,6 +252,7 @@ impl SpeechProbability {
 
 #[derive(Clone, Debug)]
 pub struct ObservedAudio {
+    pub capture_span_us: Option<lamp_audio::capture::SampleSpan>,
     pub sequence: u64,
     pub captured_at_us: u64,
     pub samples: CaptureBlock,
@@ -1647,6 +1648,7 @@ mod tests {
             sequence += 1;
             detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: sequence * 10_000,
                     samples: [0; CAPTURE_SAMPLES],
@@ -1698,6 +1700,7 @@ mod tests {
             sequence += 1;
             let activity = detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: sequence * 10_000,
                     samples: [0; CAPTURE_SAMPLES],
@@ -1743,6 +1746,7 @@ mod tests {
             sequence += 1;
             detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: sequence * 10_000,
                     samples: [0; CAPTURE_SAMPLES],

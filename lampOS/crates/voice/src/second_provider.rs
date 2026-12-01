@@ -5349,7 +5349,11 @@ fn soft(mut clip: Vec<i16>) -> Vec<i16> {
 /// `LAMP_SECOND_EARLY_FINALIZE`).
 enum LinePart {
     /// Fresh input carries its sequence and microphone timestamp. Older carried audio has neither.
-    Sound(Vec<i16>, Option<(u64, u64)>),
+    Sound(
+        Vec<i16>,
+        Option<(u64, u64)>,
+        Option<lamp_audio::capture::SampleSpan>,
+    ),
     Pause,
 }
 
@@ -9165,7 +9169,7 @@ impl Engine {
                         call.request,
                         call.samples.len() / 16
                     );
-                    let _ = audio.try_send(LinePart::Sound(call.samples.into(), None));
+                    let _ = audio.try_send(LinePart::Sound(call.samples.into(), None, None));
                 }
                 self.kept = Some(match carried {
                     Some(kept) => {
@@ -9196,6 +9200,7 @@ impl Engine {
                             );
                             let _ = audio.try_send(LinePart::Sound(
                                 kept.samples.iter().copied().collect(),
+                                None,
                                 None,
                             ));
                         }
@@ -9283,6 +9288,7 @@ impl Engine {
                 request,
                 samples,
                 sequence,
+                capture_span_us,
                 read_completed_at_us,
                 ..
             } => {
@@ -9312,6 +9318,7 @@ impl Engine {
                 match audio.try_send(LinePart::Sound(
                     samples,
                     Some((sequence, read_completed_at_us)),
+                    capture_span_us,
                 )) {
                     Ok(()) => {}
                     // The task already failed the turn itself.
@@ -10988,6 +10995,7 @@ async fn spoken(
     let mut line_words: Vec<String> = Vec::new();
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
+    let mut coverage = prepared_speaker::AudioCoverage::default();
     let mut previous_sequence: Option<u64> = None;
     let mut complete_audio = before.is_none() && continues_from.is_none();
     loop {
@@ -11007,16 +11015,17 @@ async fn spoken(
             }
             part = heard.recv() => match part {
                 None => break,
-                Some(LinePart::Sound(samples, source)) => {
+                Some(LinePart::Sound(samples, source, span)) => {
                     let fresh = source.is_some();
                     let read_completed_at_us = source.map_or(0, |(_, us)| us);
                     if named_candidate {
                         let sequence = source.map(|(seq, _)| seq);
                         complete_audio &= sequence.is_some() && previous_sequence.is_none_or(|last| last.checked_add(1) == sequence);
                         previous_sequence = sequence;
+                        complete_audio &= samples.len() == lamp_audio::CAPTURE_SAMPLES && coverage.add(span);
                     }
                     turn.captured |= fresh && !samples.is_empty();
-                    if shared.remember_speaker || named_candidate {
+                    if shared.remember_speaker {
                         // The microphone clock, not STT's delayed queue:
                         // 16 kHz samples, timestamped when the read ended.
                         let duration_us = (samples.len() as u64).saturating_mul(1_000_000)
@@ -11091,7 +11100,7 @@ async fn spoken(
             shared: &shared,
             marks: &marks,
             scope: scope.as_ref(),
-            audio: enrollment_audio.filter(|_| enrollment_audio_valid && complete_audio),
+            audio: coverage.interval.filter(|_| complete_audio),
             call_span,
             spoken: (begun, finishing),
         }
@@ -26443,6 +26452,7 @@ mod requested_audio_tests {
                     language: None,
                 });
                 engine.submit(ProviderInput::Audio {
+                    capture_span_us: None,
                     request: 7,
                     privacy_generation: 5,
                     sequence: 1,
@@ -26646,6 +26656,7 @@ mod requested_audio_tests {
                 });
                 if mode != "empty-input" {
                     engine.submit(ProviderInput::Audio {
+                        capture_span_us: None,
                         request: 7,
                         privacy_generation: 5,
                         sequence: 1,
@@ -26780,6 +26791,7 @@ mod requested_audio_tests {
                 language: None,
             });
             engine.submit(ProviderInput::Audio {
+                capture_span_us: None,
                 request: 7,
                 privacy_generation: 5,
                 sequence: 1,

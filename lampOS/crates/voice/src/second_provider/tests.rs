@@ -487,6 +487,7 @@ fn start(request: u64) -> ProviderInput {
 }
 fn audio(request: u64, sequence: u64) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: 1,
         sequence,
@@ -3570,6 +3571,7 @@ async fn words_the_heed_holds_end_the_turn_unanswered() {
             unreachable!()
         };
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 1,
             privacy_generation: 1,
             sequence,
@@ -6732,6 +6734,7 @@ async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_t
         let request = 2;
         engine.submit(start(request));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation: 1,
             sequence: 1,
@@ -15949,6 +15952,7 @@ async fn a_line_begun_while_a_join_waits_for_a_print_still_carries_the_words() {
 /// A frame of the line's sound read at `at_us`.
 fn audio_at(request: u64, sequence: u64, at_us: u64) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: 1,
         sequence,
@@ -17114,6 +17118,7 @@ async fn room_line_after_a_hand_stop(
     let began = stopped_at + after_s * S;
     engine.submit(start_marked(2, false, told, false));
     engine.submit(ProviderInput::Audio {
+        capture_span_us: None,
         request: 2,
         privacy_generation: 1,
         sequence: 1,
@@ -17261,6 +17266,7 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
         }
         engine.submit(start_marked(1, over, false, false));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 1,
             privacy_generation: 1,
             sequence: 1,
@@ -22143,6 +22149,7 @@ fn warm_start(request: u64, session: u64, generation: u64) -> ProviderInput {
 
 fn warm_audio(request: u64, generation: u64, marker: i16) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: generation,
         sequence: 1,
@@ -23264,6 +23271,7 @@ async fn the_lamps_own_send_phrase_heard_back_never_agrees_for_the_person() {
             .store(BEGAN_US - ended_ago_us, Ordering::Relaxed);
         engine.submit(start(2));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 2,
             privacy_generation: 1,
             sequence: 1,
@@ -23423,6 +23431,7 @@ async fn a_read_backs_own_words_in_its_tail_are_held_and_never_sent() {
             .store(BEGAN_US - 300_000, Ordering::Relaxed);
         engine.submit(start(2));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 2,
             privacy_generation: 1,
             sequence: 1,

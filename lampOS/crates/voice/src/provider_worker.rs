@@ -826,6 +826,8 @@ pub enum ProviderInput {
         request: u64,
         privacy_generation: u64,
         sequence: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        capture_span_us: Option<lamp_audio::capture::SampleSpan>,
         read_completed_at_us: u64,
         samples: Vec<i16>,
     },
@@ -9003,6 +9005,7 @@ pub(crate) mod tests {
             .submit(start(request, &handoff), NOW, &sink)
             .unwrap();
         let block = |sequence, read_completed_at_us, handoff: &InputHandoff| ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation: generation(handoff),
             sequence,
@@ -9053,6 +9056,7 @@ pub(crate) mod tests {
         handoff.submit(start(old, &handoff), NOW, &sink).unwrap();
         let block = |request, sequence, read_completed_at_us, handoff: &InputHandoff| {
             ProviderInput::Audio {
+                capture_span_us: None,
                 request,
                 privacy_generation: generation(handoff),
                 sequence,
@@ -9122,6 +9126,7 @@ pub(crate) mod tests {
         // to seed this legal prior state and a delayed current clock sample.
         let result = handoff.submit(
             ProviderInput::Audio {
+                capture_span_us: None,
                 request,
                 privacy_generation: generation(&handoff),
                 sequence: 2,
@@ -9203,6 +9208,7 @@ pub(crate) mod tests {
     }
     fn audio(request: u64, sequence: u64, sample: i16, handoff: &InputHandoff) -> ProviderInput {
         ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation: generation(handoff),
             sequence,
@@ -9396,6 +9402,7 @@ pub(crate) mod tests {
         rig.parent
             .data
             .send(ProviderInput::Audio {
+                capture_span_us: None,
                 request: 1,
                 privacy_generation: state.microphone_generation(),
                 sequence: u64::MAX,
@@ -9433,6 +9440,7 @@ pub(crate) mod tests {
                                     language: None,
                                 },
                                 ProviderInput::Audio {
+                                    capture_span_us: None,
                                     request: new.turn(),
                                     privacy_generation: state.microphone_generation(),
                                     sequence: 1,
@@ -9584,6 +9592,7 @@ pub(crate) mod tests {
             rig.parent
                 .data
                 .send(ProviderInput::Audio {
+                    capture_span_us: None,
                     request: 2,
                     privacy_generation: privacy,
                     sequence: 1,
@@ -9819,6 +9828,7 @@ pub(crate) mod tests {
                 language: None,
             },
             ProviderInput::Audio {
+                capture_span_us: None,
                 request: next.turn(),
                 privacy_generation,
                 sequence: 1,
@@ -11073,6 +11083,7 @@ pub(crate) mod tests {
             self.parent
                 .data
                 .send(ProviderInput::Audio {
+                    capture_span_us: None,
                     request,
                     privacy_generation,
                     sequence: 1,
@@ -11260,6 +11271,7 @@ pub(crate) mod tests {
         rig.parent
             .data
             .send(ProviderInput::Audio {
+                capture_span_us: None,
                 request,
                 privacy_generation: rig.snapshot.microphone_generation(),
                 sequence: 2,
@@ -13864,6 +13876,7 @@ pub(crate) mod tests {
         rig.parent
             .data
             .send(ProviderInput::Audio {
+                capture_span_us: None,
                 request: newer.turn(),
                 privacy_generation,
                 sequence: 1,
@@ -14275,6 +14288,7 @@ pub(crate) mod tests {
         rig.parent
             .data
             .send(ProviderInput::Audio {
+                capture_span_us: None,
                 request: next.turn(),
                 privacy_generation,
                 sequence: 1,
@@ -15038,6 +15052,7 @@ pub(crate) mod tests {
         rig.parent
             .data
             .send(ProviderInput::Audio {
+                capture_span_us: None,
                 request: new,
                 privacy_generation,
                 sequence: 1,
@@ -15526,6 +15541,7 @@ pub(crate) mod tests {
                 sequence += 1;
                 // Once the request has failed the worker discards the rest.
                 let _ = rig.parent.data.send(ProviderInput::Audio {
+                    capture_span_us: None,
                     request,
                     privacy_generation,
                     sequence,
@@ -15623,6 +15639,7 @@ pub(crate) mod tests {
             for _ in 0..2 {
                 if next <= BLOCKS {
                     pending.push_back(ProviderInput::Audio {
+                        capture_span_us: None,
                         request,
                         privacy_generation,
                         sequence: next,
@@ -15718,6 +15735,7 @@ pub(crate) mod tests {
                 sequence += 1;
                 // A full socket keeps the rest at the source, as the coordinator does.
                 let _ = rig.parent.data.send(ProviderInput::Audio {
+                    capture_span_us: None,
                     request,
                     privacy_generation,
                     sequence,
@@ -15774,6 +15792,7 @@ pub(crate) mod tests {
                 language: None,
             },
             ProviderInput::Audio {
+                capture_span_us: None,
                 request: next,
                 privacy_generation,
                 sequence: 1,
@@ -15838,6 +15857,7 @@ pub(crate) mod tests {
             while sequence < 1 + started.elapsed().as_millis() as u64 {
                 sequence += 1;
                 let _ = rig.parent.data.send(ProviderInput::Audio {
+                    capture_span_us: None,
                     request,
                     privacy_generation,
                     sequence,
@@ -15932,6 +15952,7 @@ pub(crate) mod tests {
             rig.parent
                 .data
                 .send(ProviderInput::Audio {
+                    capture_span_us: None,
                     request,
                     privacy_generation,
                     sequence,
@@ -16138,6 +16159,7 @@ pub(crate) mod tests {
                     self.parent
                         .data
                         .send(ProviderInput::Audio {
+                            capture_span_us: None,
                             request,
                             privacy_generation: self.snapshot.microphone_generation(),
                             sequence,

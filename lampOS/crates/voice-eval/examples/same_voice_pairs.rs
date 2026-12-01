@@ -100,6 +100,7 @@ fn lines_of(samples: &[i16], end_silence_blocks: u16) -> Result<Vec<(i64, Vec<i1
         }
         let probability = vad.analyze(&block);
         let frame = ObservedAudio {
+            capture_span_us: None,
             sequence: index as u64 + 1,
             captured_at_us: index as u64 * BLOCK_US,
             samples: block,

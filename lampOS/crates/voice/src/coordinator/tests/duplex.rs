@@ -293,6 +293,7 @@ impl Harness {
         )
         .unwrap();
         let observation = ObservedAudio {
+            capture_span_us: None,
             sequence: self.sequence,
             captured_at_us: at,
             samples: self
@@ -1216,6 +1217,7 @@ fn a_soft_lead_is_counted_only_for_an_ordinary_start() {
     let frames = |first: u64, count: u64| -> Vec<ObservedAudio> {
         (first..first + count)
             .map(|sequence| ObservedAudio {
+                capture_span_us: None,
                 sequence,
                 captured_at_us: sequence * 10_000,
                 samples: [0; 160],
@@ -3249,6 +3251,7 @@ fn corrected_prefix_after_duplex_hold(
             .listen(sequence, probability, echo.as_ref(), sequence >= 31, at)
             .unwrap();
         let observation = ObservedAudio {
+            capture_span_us: None,
             sequence,
             captured_at_us: at,
             samples: [sequence as i16; 160],
@@ -3296,6 +3299,7 @@ fn corrected_prefix_after_duplex_hold(
                 let update = admission
                     .observe(
                         Activity::Continue(ObservedAudio {
+                            capture_span_us: None,
                             sequence: last_sequence + 1,
                             captured_at_us: at + 1,
                             samples: [0; 160],
@@ -3535,6 +3539,7 @@ fn provider_pcm_threshold_keeps_exactly_one_terminal_allowance_in_both_modes() {
                 &mut current,
                 privacy,
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence: n as u64,
                     captured_at_us: n as u64,
                     samples: [0; 160],
@@ -3551,6 +3556,7 @@ fn provider_pcm_threshold_keeps_exactly_one_terminal_allowance_in_both_modes() {
                 &mut current,
                 privacy,
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence: bound as u64,
                     captured_at_us: bound as u64,
                     samples: [0; 160]
@@ -3623,6 +3629,7 @@ fn invalid_capture_ingress_cannot_take_the_history_loss_recovery_path() {
                 &mut h.admission,
                 context,
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: completed,
                     samples: [0; 160]

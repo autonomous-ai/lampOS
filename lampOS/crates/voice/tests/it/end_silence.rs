@@ -3,6 +3,7 @@ use lamp_voice::activity::{Activity, ObservedAudio, TurnDetector};
 
 fn frame(sequence: u64) -> ObservedAudio {
     ObservedAudio {
+        capture_span_us: None,
         sequence,
         captured_at_us: sequence * 10_000,
         samples: [0; 160],

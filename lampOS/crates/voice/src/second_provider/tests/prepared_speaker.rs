@@ -24,6 +24,9 @@ struct Desk {
     lookup_gate: Arc<Mutex<Option<LookupGate>>>,
     request: u64,
     seq: u64,
+    camera_lag_us: u64,
+    audio_lag_us: u64,
+    audio_known: bool,
 }
 
 impl Drop for Desk {
@@ -123,10 +126,17 @@ impl Desk {
             lookup_gate,
             request,
             seq: 0,
+            camera_lag_us: 0,
+            audio_lag_us: 0,
+            audio_known: true,
         }
     }
 
     fn frame(&mut self, ids: &[(&str, bool)]) {
+        self.frame_at(ids, monotonic_us().checked_sub(self.camera_lag_us));
+    }
+
+    fn frame_at(&mut self, ids: &[(&str, bool)], captured: Option<u64>) {
         self.seq += 1;
         let faces = lamp_msgs::Faces {
             faces: ids
@@ -155,11 +165,11 @@ impl Desk {
                 })
                 .collect(),
         };
-        self.eyes.look_published(
+        self.eyes.look_captured(
             Instant::now(),
             Some((("eyes", self.seq), &faces)),
             false,
-            Some(monotonic_us()),
+            captured,
         );
     }
 
@@ -169,7 +179,14 @@ impl Desk {
         for seq in 1..=6 {
             tokio::time::sleep(Duration::from_millis(10)).await;
             self.frame(ids);
+            let capture_end = monotonic_us() - self.audio_lag_us;
             self.engine.submit(ProviderInput::Audio {
+                capture_span_us: self.audio_known.then_some(lamp_audio::capture::SampleSpan {
+                    epoch: 1,
+                    sequence: seq,
+                    from_us: capture_end - 10_000,
+                    to_us: capture_end,
+                }),
                 request: self.request,
                 privacy_generation: 1,
                 sequence: seq,
@@ -507,4 +524,123 @@ async fn prepared_speaker_another_heard_voice_vetoes_the_lone_visible_speaker() 
     desk.no_early_request().await;
     assert!(desk.lookups.lock().unwrap().is_empty());
     desk.done().await;
+}
+
+#[tokio::test]
+async fn prepared_speaker_publication_after_audio_cannot_cover_an_uncaptured_tail() {
+    let mut desk = Desk::new(9_179_101, FINAL, true, true);
+    let base = monotonic_us() - 800_000;
+    let root = tempfile::Builder::new()
+        .prefix("fc")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = lamp_bus::Bus::new(root.path()).unwrap();
+    let mut publisher = bus
+        .publisher_declared(
+            lamp_msgs::Faces::TOPIC,
+            &lamp_msgs::Faces::declaration(),
+            "eyes",
+        )
+        .unwrap();
+    let legacy = lamp_msgs::Faces { faces: vec![] };
+    let get = || {
+        let msg = bus.latest(lamp_msgs::Faces::TOPIC).unwrap().unwrap();
+        crate::speaking_faces::captured_frame_time(&msg, monotonic_us())
+    };
+    publisher.publish_json(base, &legacy).unwrap();
+    assert_eq!(get(), None);
+    for publish in [100, 250, 350, 450, 650] {
+        let at = base + publish * 1000;
+        publisher
+            .publish_json(
+                at,
+                &lamp_msgs::CapturedFaces {
+                    tracked: &legacy,
+                    frame_capture_monotonic_us: Some(at - 200_000),
+                },
+            )
+            .unwrap();
+        desk.frame_at(&[("f1", true)], get());
+    }
+    assert!(
+        tokio::time::timeout(
+            Duration::from_millis(20),
+            desk.eyes.completed_speaker(base + 200_000, base + 600_000)
+        )
+        .await
+        .is_err()
+    );
+    desk.frame_at(&[("f1", false), ("f2", true)], Some(base + 600_000));
+    assert!(
+        desk.eyes
+            .completed_speaker(base + 200_000, base + 600_000)
+            .await
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn prepared_speaker_missing_audio_capture_or_delayed_eyes_never_starts_a_personal_lookup() {
+    for (case, known, lag) in [(102, false, 0), (103, true, 200_000)] {
+        let mut desk = Desk::new(9_179_000 + case, FINAL, true, true);
+        desk.audio_known = known;
+        desk.camera_lag_us = lag;
+        desk.end(&[("f1", true)]).await;
+        desk.frame(&[("f1", true)]);
+        desk.no_early_request().await;
+        assert!(desk.lookups.lock().unwrap().is_empty());
+        desk.done().await;
+    }
+}
+
+#[tokio::test]
+async fn prepared_speaker_joins_buffered_audio_by_capture_even_when_the_host_read_is_later() {
+    let mut desk = Desk::new(9_179_104, FINAL, true, true);
+    desk.audio_lag_us = 300_000;
+    desk.camera_lag_us = 300_000;
+    desk.end(&[("f1", true)]).await;
+    desk.frame(&[("f1", true)]);
+    tokio::time::timeout(Duration::from_millis(500), desk.chat.notified())
+        .await
+        .unwrap();
+    assert_eq!(desk.lookups.lock().unwrap().len(), 1);
+    desk.done().await;
+}
+
+#[test]
+fn prepared_speaker_rejects_spliced_capture_epochs_and_skipped_source_blocks() {
+    use crate::second_provider::prepared_speaker::AudioCoverage;
+    use lamp_audio::capture::SampleSpan;
+
+    let first = SampleSpan {
+        epoch: 1,
+        sequence: 7,
+        from_us: 1000,
+        to_us: 15000,
+    };
+    let next = SampleSpan {
+        sequence: 8,
+        from_us: 11000,
+        to_us: 25000,
+        ..first
+    };
+    for invalid in [
+        None,
+        Some(SampleSpan { epoch: 2, ..next }),
+        Some(SampleSpan {
+            sequence: 9,
+            ..next
+        }),
+        Some(SampleSpan {
+            from_us: 500,
+            ..next
+        }),
+    ] {
+        let mut audio = AudioCoverage::default();
+        assert!(audio.add(Some(first)));
+        assert!(!audio.add(invalid));
+    }
+    let mut valid = AudioCoverage::default();
+    assert!(valid.add(Some(first)) && valid.add(Some(next)));
+    assert_eq!(valid.interval, Some((1000, 25000)));
 }

@@ -271,6 +271,7 @@ impl CaptureDevice for ScriptedCapture {
         self.failing("status")?;
         let script = self.0.script();
         Ok(CaptureStatus {
+            link: None,
             state: script.state,
             monotonic_us: None,
             available: script.queued.len() as i64,

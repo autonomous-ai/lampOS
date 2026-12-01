@@ -25564,6 +25564,7 @@ mod tests {
                     language: None,
                 },
                 ProviderInput::Audio {
+ capture_span_us: None,
                     request, privacy_generation, sequence:1,
                     read_completed_at_us:monotonic_us(), samples:vec![1;160],
                 },
@@ -31087,8 +31088,11 @@ mod tests {
     #[test]
     fn prepared_speaker_peeks_at_the_called_utterance_and_leaves_its_final_hearing_queued() {
         use lamp_msgs::NameHeard;
-        let dir = std::path::PathBuf::from(format!("/tmp/lp9179-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
+        let root = tempfile::Builder::new()
+            .prefix("lp9179")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let dir = root.path().to_owned();
         let bus = lamp_bus::Bus::new(&dir).unwrap();
         let mut name = bus
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
@@ -31118,7 +31122,6 @@ mod tests {
         rule.attention.turn_opened(92);
         assert!(rule.called_before_words(92, (now + 5_000_000, now + 6_000_000)));
         drop((rule, name, bus));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// The first builder at 09:12 on #1722 (b0802): `lamp-name` says a

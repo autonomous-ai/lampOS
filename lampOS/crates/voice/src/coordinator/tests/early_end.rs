@@ -411,6 +411,7 @@ impl CapturePeer {
                 reference: Default::default(),
                 samples: vec![sequence as i16; 160],
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,
@@ -977,6 +978,7 @@ mod fixture_policy_tests {
         let origin_us = 1_000_000;
         let mut schedule = CaptureSchedule::new(origin_us);
         let observed = |(sequence, captured_at_us)| ObservedAudio {
+            capture_span_us: None,
             sequence,
             captured_at_us,
             samples: [sequence as i16; 160],

@@ -2401,6 +2401,17 @@ order is kept. A written turn is the same from the chat on.
   attribution, seen-speaker scoping and simple calls. A hardware call must
   already admit the utterance independently of its words. A follow-up relying
   only on the conversation window goes through final judgment.
+  The tracked-face message carries the driver’s frame capture time on the
+  host monotonic clock. An older eyes message supplies no timing proof.
+  For a direct 16 kHz ALSA hardware input, the microphone requires a measured,
+  reset-on-start link timestamp paired with that clock, a reported accuracy,
+  and agreement with the ADC sample cursor. The worker brackets each block
+  between observations on either side of its samples and carries its epoch and
+  sequence through replay. Missing bounds, data from a plugin or replay
+  without timestamps, or a discontinuity sends the turn through Finalize.
+  The product’s mic2 runs through `plug:device_micro2` (48 kHz to 16 kHz).
+  Its resampler provides no per-output-sample capture mapping, so stock
+  mic2 turns currently skip named preparation even with the switch enabled.
   While Nova-3 finalizes, consecutive eyes frames must bracket the microphone
   audio, show the same single track and positively identify its mouth as the
   speaker. The fresh matched identity must agree with the admitted person.

@@ -222,8 +222,8 @@ pub type Speakers = Vec<String>;
 
 struct Look {
     at: Instant,
-    /// Publisher's monotonic microseconds and sequence, when supplied by lamp-eyes.
-    published: Option<(u64, u64)>,
+    /// Frame capture in host monotonic microseconds and publication sequence, when supplied by lamp-eyes.
+    captured: Option<(u64, u64)>,
     /// The eyes' boot its frame was published under; empty for none.
     boot: String,
     /// The passing ids that read speaking in this look.
@@ -385,15 +385,15 @@ impl SpeakingFaces {
     /// ([`crate::known_faces::at_desk`]) is still tracked and still read
     /// speaking, but is no other person in view.
     pub fn look_at_desk(&self, at: Instant, frame: Option<((&str, u64), &Faces)>, desk_only: bool) {
-        self.look_published(at, frame, desk_only, None);
+        self.look_captured(at, frame, desk_only, None);
     }
 
-    pub(crate) fn look_published(
+    pub(crate) fn look_captured(
         &self,
         at: Instant,
         frame: Option<((&str, u64), &Faces)>,
         desk_only: bool,
-        published_us: Option<u64>,
+        captured_us: Option<u64>,
     ) {
         let Ok(mut looks) = self.looks.lock() else {
             return;
@@ -556,7 +556,7 @@ impl SpeakingFaces {
         }
         kept.push_back(Look {
             at,
-            published: frame.and_then(|((_, seq), _)| Some((published_us?, seq))),
+            captured: frame.and_then(|((_, seq), _)| Some((captured_us?, seq))),
             boot,
             speaking,
             tracked,
@@ -595,13 +595,13 @@ impl SpeakingFaces {
                 if looks
                     .kept
                     .back()
-                    .and_then(|l| l.published)
+                    .and_then(|l| l.captured)
                     .is_some_and(|(us, _)| us >= to)
                 {
                     let start = looks
                         .kept
                         .iter()
-                        .rposition(|l| l.published.is_some_and(|(us, _)| us <= from))?;
+                        .rposition(|l| l.captured.is_some_and(|(us, _)| us <= from))?;
                     let first = &looks.kept[start];
                     let [face] = first.tracked.as_slice() else {
                         return None;
@@ -610,7 +610,7 @@ impl SpeakingFaces {
                     let mut samples = 0;
                     let mut positive = 0;
                     for look in looks.kept.iter().skip(start) {
-                        let (us, seq) = look.published?;
+                        let (us, seq) = look.captured?;
                         if look.boot != first.boot
                             || look.boot.is_empty()
                             || look.tracked != first.tracked
@@ -1551,6 +1551,18 @@ impl Drop for Reader {
     }
 }
 
+/// Accept only camera-origin capture stamps on this host's monotonic clock.
+pub(crate) fn captured_frame_time(message: &lamp_bus::Message, now: u64) -> Option<u64> {
+    if message.expired || message.header.source != "eyes" || message.header.at_us > now {
+        return None;
+    }
+    let at = message
+        .parse::<lamp_msgs::CapturedFaces<serde::de::IgnoredAny>>()
+        .ok()?
+        .frame_capture_monotonic_us?;
+    (at > 0 && at <= message.header.at_us).then_some(at)
+}
+
 /// The reader of `humans/faces/tracked` on the bus at `root`, feeding `eyes`;
 /// `None` when the bus cannot be opened.
 pub fn read_from(eyes: std::sync::Arc<SpeakingFaces>, root: &Path) -> Option<Reader> {
@@ -1572,19 +1584,20 @@ pub fn read_from(eyes: std::sync::Arc<SpeakingFaces>, root: &Path) -> Option<Rea
                     .filter(|message| !message.expired)
                     .and_then(|message| {
                         let faces = message.parse::<Faces>().ok()?;
-                        let published = (stamped
-                            && message.header.source == "eyes"
-                            && message.header.at_us <= lamp_ipc::monotonic_us())
-                        .then_some(message.header.at_us);
-                        Some((message.header.boot, message.header.seq, faces, published))
+                        let captured = if stamped {
+                            captured_frame_time(&message, lamp_ipc::monotonic_us())
+                        } else {
+                            None
+                        };
+                        Some((message.header.boot, message.header.seq, faces, captured))
                     });
-                eyes.look_published(
+                eyes.look_captured(
                     Instant::now(),
                     frame
                         .as_ref()
                         .map(|(boot, seq, faces, _)| ((boot.as_str(), *seq), faces)),
                     crate::known_faces::at_desk_only(),
-                    frame.as_ref().and_then(|(_, _, _, published)| *published),
+                    frame.as_ref().and_then(|(_, _, _, captured)| *captured),
                 );
             }
         })

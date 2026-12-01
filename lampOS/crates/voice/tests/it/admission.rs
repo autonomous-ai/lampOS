@@ -113,6 +113,7 @@ impl Playing {
 
 fn audio(sequence: u64, captured_at_us: u64) -> ObservedAudio {
     ObservedAudio {
+        capture_span_us: None,
         sequence,
         captured_at_us,
         samples: std::array::from_fn(|sample| {

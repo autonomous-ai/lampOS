@@ -274,6 +274,7 @@ impl Paired {
             language: None,
         });
         self.queue.push_back(ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation,
             sequence: 1,
@@ -455,6 +456,7 @@ async fn paired_checked_start_refusal_is_not_replayed_and_consumer_accepts_not_d
             Activity::Start(
                 (1..=6)
                     .map(|sequence| ObservedAudio {
+                        capture_span_us: None,
                         sequence,
                         captured_at_us: at - 6 + sequence,
                         samples: [73; 160],
@@ -511,6 +513,7 @@ async fn paired_checked_start_refusal_is_not_replayed_and_consumer_accepts_not_d
     for (sequence, ended) in [(7, false), (8, true)] {
         let at = monotonic_us();
         let frame = ObservedAudio {
+            capture_span_us: None,
             sequence,
             captured_at_us: at,
             samples: [91; 160],
@@ -547,6 +550,7 @@ async fn paired_checked_start_refusal_is_not_replayed_and_consumer_accepts_not_d
         .admission
         .observe(
             Activity::Start(vec![ObservedAudio {
+                capture_span_us: None,
                 sequence: 9,
                 captured_at_us: at,
                 samples: [17; 160],
@@ -850,6 +854,7 @@ mod continuation_or_discard {
                 let privacy_generation =
                     self.owner.snapshot(now()).unwrap().microphone_generation();
                 self.queue.push_back(ProviderInput::Audio {
+                    capture_span_us: None,
                     request,
                     privacy_generation,
                     sequence,
@@ -1654,6 +1659,7 @@ mod duplex_through_the_worker {
                 language: None,
             },
             ProviderInput::Audio {
+                capture_span_us: None,
                 request: old,
                 privacy_generation,
                 sequence: 1,

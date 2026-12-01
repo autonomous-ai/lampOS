@@ -494,6 +494,7 @@ pub(crate) mod tests {
             .iter()
             .enumerate()
             .map(|(index, &value)| ObservedAudio {
+                capture_span_us: None,
                 sequence: index as u64 + 1,
                 captured_at_us: index as u64 * 10_000,
                 samples: [value; 160],

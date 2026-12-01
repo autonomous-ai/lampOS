@@ -195,6 +195,7 @@ async fn begin(rig: &mut LiveRig, dial: &Dial) -> u64 {
     rig.parent
         .data
         .send(ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation,
             sequence: 1,

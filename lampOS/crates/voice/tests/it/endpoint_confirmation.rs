@@ -127,6 +127,7 @@ impl Rig {
     fn push(&mut self, probability: f32) -> Activity {
         self.sequence += 1;
         let audio = ObservedAudio {
+            capture_span_us: None,
             sequence: self.sequence,
             captured_at_us: 1_000_000 + self.sequence * 10_000,
             samples: [(self.sequence % 30_000) as i16; 160],
@@ -876,6 +877,7 @@ fn ends(detector: &mut TurnDetector, probabilities: &[f32]) -> Vec<usize> {
         .enumerate()
         .filter_map(|(index, &probability)| {
             let audio = ObservedAudio {
+                capture_span_us: None,
                 sequence: index as u64 + 1,
                 captured_at_us: 1_000_000 + index as u64 * 10_000,
                 samples: [7; 160],
@@ -1086,6 +1088,7 @@ fn without_confirmation_the_baseline_records_its_silence_endpoint() {
         sequence += 1;
         detector.push(
             ObservedAudio {
+                capture_span_us: None,
                 sequence,
                 captured_at_us: sequence * 10_000,
                 samples: [0; 160],

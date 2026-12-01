@@ -140,6 +140,38 @@ pub(super) fn words(event: net::Early) -> Option<String> {
     }
 }
 
+/// Capture bounds of exactly the source blocks handed to this listener.
+#[derive(Default)]
+pub(super) struct AudioCoverage {
+    last: Option<lamp_audio::capture::SampleSpan>,
+    pub(super) interval: Option<(u64, u64)>,
+}
+
+impl AudioCoverage {
+    pub(super) fn add(&mut self, block: Option<lamp_audio::capture::SampleSpan>) -> bool {
+        let Some(block) = block else {
+            return false;
+        };
+        if block.epoch == 0
+            || block.sequence == 0
+            || block.from_us == 0
+            || block.from_us >= block.to_us
+            || self.last.is_some_and(|last| {
+                last.epoch != block.epoch
+                    || last.sequence.checked_add(1) != Some(block.sequence)
+                    || block.from_us < last.from_us
+                    || block.to_us <= last.to_us
+            })
+        {
+            return false;
+        }
+        let first = self.interval.map_or(block.from_us, |(first, _)| first);
+        self.interval = Some((first, block.to_us));
+        self.last = Some(block);
+        true
+    }
+}
+
 pub(super) struct Line<'a> {
     pub(super) shared: &'a Arc<Shared>,
     pub(super) marks: &'a Arc<Marks>,

@@ -356,6 +356,7 @@ impl Test {
             },
             basis: AcceptanceBasis::DirectedSessionVadOnly,
             audio: vec![ObservedAudio {
+                capture_span_us: None,
                 sequence: 1,
                 captured_at_us: at,
                 samples: [100; lamp_audio::CAPTURE_SAMPLES],

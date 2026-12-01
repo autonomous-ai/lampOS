@@ -341,6 +341,7 @@ fn replay(
         }
         // The detector takes sequence 0 for a missing one: blocks count from 1.
         let frame = ObservedAudio {
+            capture_span_us: None,
             sequence: index as u64 + 1,
             captured_at_us: at_us,
             samples: block,

@@ -78,6 +78,7 @@ async fn asked_in_language(
     }
     engine.submit(start(1));
     engine.submit(ProviderInput::Audio {
+        capture_span_us: None,
         request: 1,
         privacy_generation: 1,
         sequence: 1,
@@ -451,6 +452,7 @@ async fn told_not_the_name(heard: &str, near: Option<f32>, turned: bool) -> Vec<
         }));
     engine.submit(start(1));
     engine.submit(ProviderInput::Audio {
+        capture_span_us: None,
         request: 1,
         privacy_generation: 1,
         sequence: 1,
