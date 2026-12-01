@@ -4901,6 +4901,9 @@ pub fn names_known(socket: &Path) -> Option<Vec<String>> {
 /// reached that gave no answer within [`LIST_WITHIN`] (the Reviewer-lead's
 /// P2 on #4325).
 pub fn names_reached(socket: &Path) -> Option<Option<Vec<String>>> {
+    if crate::onboarding::walk_v2::on() {
+        return owner_presence::names(socket).map(Some);
+    }
     let answer = crate::tools::reached(socket, &serde_json::json!({"list": true}), LIST_WITHIN)?;
     Some(answer.and_then(|answer| {
         answer["people"].as_array().map(|people| {
@@ -4943,7 +4946,23 @@ pub const OWNER_EVERY: Duration = Duration::from_secs(10);
 /// The owner as [`keep_owner_fresh`] last found them, and how many forgets
 /// there have been, so a refresh begun before a forget never brings back
 /// the name it cleared.
-static OWNER_NOW: std::sync::Mutex<(Option<String>, u64)> = std::sync::Mutex::new((None, 0));
+// The optional target fences a v2 owner's display alias against SeenIds.
+struct OwnerCache {
+    name: Option<String>,
+    revision: u64,
+    target: Option<[u8; 32]>,
+    present: bool,
+    absence_known: bool,
+}
+static OWNER_NOW: std::sync::Mutex<OwnerCache> = std::sync::Mutex::new(OwnerCache {
+    name: None,
+    revision: 0,
+    target: None,
+    present: false,
+    absence_known: false,
+});
+
+mod owner_presence;
 
 #[cfg(test)]
 thread_local! {
@@ -4962,15 +4981,77 @@ pub(crate) fn owner_for_test(owner: Option<Option<String>>) {
 /// The owner kept at setup while the eyes still know them, as last found:
 /// no reply waits on the eyes (Reviewer-two's P3 on #4290).
 pub fn owner_now() -> Option<String> {
+    owner_snapshot()
+        .filter(|owner| owner.person.is_some())
+        .map(|owner| owner.name)
+}
+
+/// One cache read binds the display name to its memory identity. A bound v2
+/// owner with no matching observed stable ID stays unavailable, not anonymous.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnerSnapshot {
+    pub name: String,
+    pub person: Option<String>,
+}
+
+/// Unknown is distinct from a saved setup affirming there is no face owner.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OwnerState {
+    Unknown,
+    NoFace,
+    Known(OwnerSnapshot),
+}
+
+pub fn owner_snapshot() -> Option<OwnerSnapshot> {
+    match owner_state() {
+        OwnerState::Known(owner) => Some(owner),
+        OwnerState::Unknown | OwnerState::NoFace => None,
+    }
+}
+
+pub fn owner_state() -> OwnerState {
     #[cfg(test)]
     if let Some(owner) = OWNER_FOR_TEST.with(|cell| cell.borrow().clone()) {
-        return owner;
+        return owner
+            .map(|name| {
+                OwnerState::Known(OwnerSnapshot {
+                    person: Some(memory_person(&name)),
+                    name,
+                })
+            })
+            .unwrap_or(OwnerState::NoFace);
     }
-    OWNER_NOW
+    let now = OWNER_NOW
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .0
-        .clone()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(name) = now.name.clone() else {
+        return if now.absence_known || !crate::onboarding::walk_v2::on() {
+            OwnerState::NoFace
+        } else {
+            OwnerState::Unknown
+        };
+    };
+    let seen = SEEN_IDS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let person = if !now.present {
+        None
+    } else if let Some(target) = now.target {
+        // A cold alias table is not a stable ID, and another live person's
+        // identical display name must never acquire this owner's role.
+        let key = SeenIds::key(&name);
+        seen.0
+            .iter()
+            .find(|(seen, _)| *seen == key)
+            .filter(|(_, id)| {
+                lamp_msgs::required_face::PersonId::new(id)
+                    .is_ok_and(|id| id.target_digest() == target)
+            })
+            .map(|(_, id)| id.clone())
+    } else {
+        Some(seen.person(&name, crate::onboarding::walk_v2::on() || stable_ids()))
+    };
+    OwnerState::Known(OwnerSnapshot { name, person })
 }
 
 /// A face forgotten, whoever's: the owner is named no more from now, and
@@ -4979,22 +5060,35 @@ pub fn owner_forgotten() {
     let mut now = OWNER_NOW
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    *now = (None, now.1.wrapping_add(1));
+    *now = OwnerCache {
+        name: None,
+        revision: now.revision.wrapping_add(1),
+        target: None,
+        present: false,
+        absence_known: false,
+    };
 }
 
 /// V2 presence publication is bound to the same forget counter as erasure.
 /// Contention refuses publication rather than blocking the interaction loop.
 pub(crate) fn owner_revision() -> Option<u64> {
-    OWNER_NOW.try_lock().ok().map(|now| now.1)
+    OWNER_NOW.try_lock().ok().map(|now| now.revision)
 }
-pub(crate) fn publish_owner_present(owner: Option<&str>, revision: u64) -> bool {
+pub(crate) fn publish_owner_present(
+    owner: Option<&str>,
+    revision: u64,
+    target: Option<[u8; 32]>,
+) -> bool {
     let Ok(mut now) = OWNER_NOW.try_lock() else {
         return false;
     };
-    if now.1 != revision {
+    if now.revision != revision {
         return false;
     }
-    now.0 = owner.map(str::to_owned);
+    now.name = owner.map(str::to_owned);
+    now.target = target;
+    now.present = true;
+    now.absence_known = false;
     true
 }
 
@@ -5102,8 +5196,8 @@ impl OwnerRename {
         let mut now = OWNER_NOW
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !self.v2 || self.owner_revision == Some(now.1) {
-            renamed_in(&mut now.0, &self.owner, to);
+        if !self.v2 || self.owner_revision == Some(now.revision) {
+            renamed_in(&mut now.name, &self.owner, to);
         }
     }
 }
@@ -5184,6 +5278,12 @@ fn keep_owner_fresh_now(file: Option<PathBuf>, socket: Option<PathBuf>) {
         let mut count_tries = 0;
         let mut tick: u32 = 0;
         loop {
+            let v2 = crate::onboarding::walk_v2::on();
+            if v2 {
+                // Presence gets the first bounded exchange at startup, before
+                // optional inventory/logging work. Replies only read RAM.
+                refresh_owner(file.as_deref(), socket.as_deref());
+            }
             // The faces' names for `LAMP_NAME_NOT_ANOTHERS`, about once a
             // minute; eyes that don't answer keep the last read.
             if crate::second_provider::not_anothers_on()
@@ -5202,7 +5302,9 @@ fn keep_owner_fresh_now(file: Option<PathBuf>, socket: Option<PathBuf>) {
                     count_tries + 1
                 };
             }
-            refresh_owner(file.as_deref(), socket.as_deref());
+            if !v2 {
+                refresh_owner(file.as_deref(), socket.as_deref());
+            }
             std::thread::sleep(OWNER_EVERY);
         }
     });
@@ -5222,7 +5324,13 @@ fn owner_counted(file: Option<&Path>, socket: Option<&Path>) -> bool {
     let Some(Some(names)) = names_reached(socket) else {
         return false;
     };
-    let kept = file.and_then(crate::onboarding::owner_of);
+    let kept = file.and_then(|file| {
+        if crate::onboarding::walk_v2::on() {
+            owner_presence::saved_owner(file)
+        } else {
+            crate::onboarding::owner_of(file)
+        }
+    });
     if let Some(line) =
         crate::owner_link::startup_line(crate::person::now().as_deref(), kept.as_deref(), &names)
     {
@@ -5247,16 +5355,16 @@ fn owner_counted(file: Option<&Path>, socket: Option<&Path>) -> bool {
 // ponytail: a forget and a save of the same name within one OWNER_EVERY
 // keeps the mark; the eyes would need to say when a face was added.
 fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
-    // v2 cleanup is authenticated exact-target maintenance on the existing
-    // service worker, including anonymous/closed-camera setup. Names cannot
-    // revoke or recreate its owner cache. Legacy switch-off stays unchanged.
+    // Each reply process needs its own read-only presence cache. Only main
+    // service maintenance may erase setup on authenticated exact-target proof.
     if crate::onboarding::walk_v2::on() {
+        owner_presence::refresh(file, socket);
         return;
     }
     let forgets = OWNER_NOW
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .1;
+        .revision;
     let renames = file.map(renames_of);
     let owner = file.and_then(crate::onboarding::owner_of);
     let names = owner.as_ref().and(socket).and_then(names_reached);
@@ -5285,8 +5393,11 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
     let mut now = OWNER_NOW
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if now.1 == forgets {
-        now.0 = found;
+    if now.revision == forgets {
+        now.name = found;
+        now.target = None;
+        now.present = true;
+        now.absence_known = now.name.is_none();
     }
 }
 
@@ -11154,3 +11265,7 @@ mod tests {
 pub(crate) fn refresh_owner_for_test(file: &Path, socket: &Path) {
     refresh_owner(Some(file), Some(socket));
 }
+
+#[cfg(test)]
+#[path = "known_faces/owner_presence_tests.rs"]
+mod owner_presence_tests;
