@@ -697,7 +697,9 @@ fn legacy(store: &mut Days, request: Request) -> Result<Value> {
         // ([`Days::restates`]) is that kept thing said again, as `once`
         // answers it below: no new version (C81 on lamp-06c1, 5 Nov: "gym
         // locker code 441" said twice came back as `replaces` of itself and
-        // was kept as a new id, never marked said again).
+        // was kept as a new id, never marked said again). A guest's kept
+        // thing said so by the household is the household's own, new and
+        // unmarked, as `once` keeps it (Reviewer-four's P2 on #8903).
         Request::Remember {
             person,
             at_unix_ms,
