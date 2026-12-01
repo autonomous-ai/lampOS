@@ -1,3 +1,9 @@
+## 2026-12-01 10:15 ICT — Attention-window requested for dark landing
+
+Ready for lamp-voice: requested, default-off; producer dependency/order remains explicit
+
+At First's 10:11 direction, [#9214](https://github.com/autonomous-ai/lampOS/pull/9214) is now ready (not draft), unchanged head `fac4fc006bb127c56e03635c08a611d3ff9f1640`, with live GitHub reporting CLEAN/MERGEABLE and exact-head CI green. [NEXT TRAIN on current Queue #9075](https://github.com/autonomous-ai/lampOS/issues/9075#issuecomment-7299475256) asks for the train after #8974's and states the unchanged #9172 producer carry/dependency. The PR body now separates dark landing from the measured activation trial. Reviewer-three was asked on [the PR](https://github.com/autonomous-ai/lampOS/pull/9214#issuecomment-7299444400) and via Harness to restate the assigned approval with `no row needed`, if agreed; Reviewer-four already supplied that exact wording. No code or head changed after the reads. No merge, device access or product activation performed. #9219 was separately verified still draft at `20f6a00a66`, pending the owner's blind room-context check and the isolated comparison after tonight's run. Prior log bytes preserved.
+
 ## 2026-12-01 10:10 ICT — World/context switch-on prepared as draft #9219
 
 Ready for lamp-voice: no (draft, no reads requested; blind and isolated matched trials pending)
