@@ -56,7 +56,9 @@ const FLOOR = -0.75; const CEILING = 2.05; const SIDE = 2.1; const BACK = -0.75;
 
 // Where the camera sits: lamp-school's framing (the lamp the subject, a 32 degree lens, a little above the desk), in front of the lamp and to its left (the twin
 // scene's lamp faces +x). A person who walks in is out of that picture, to the lamp's right: orbit to see them.
-export const CAMERA = { from: [1.3, 0.5, 0.45], at: [0.15, 0.15, -0.25], fov: 32 };
+export const CAMERA = { from: [1.3, 0.5, 0.45], at: [0.2, 0.15, -0.1], fov: 36 };
+// When a person walks in the camera steps back to take them in with the lamp (and goes back when they leave).
+export const CAMERA_WIDE = { from: [-0.72, 1.12, -1.1], at: [0.9, 0.22, 0.15], fov: 58 };
 
 // The wall plane faces the lamp and is seen from inside the room: a picture put on it unturned reads the right way round (checked with a text card), which is
 // what the browser's camera gives. The body's own screen file (the Linux `--screen-camera` path, /camera.jpg) arrives upside down (sim-2's test card: a vertical
@@ -170,8 +172,19 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
       last = frame;
     },
     // The camera, once: where the film has it. Not after the viewer moved it.
-    frame(camera, controls) {
-      controls.target.set(...CAMERA.at); camera.position.set(...CAMERA.from); camera.fov = CAMERA.fov; camera.updateProjectionMatrix(); controls.update();
+    frame(camera, controls, shot = CAMERA) {
+      controls.target.set(...shot.at); camera.position.set(...shot.from); camera.fov = shot.fov; camera.updateProjectionMatrix(); controls.update();
+    },
+    // The same, eased over `seconds`: one step per call to the returned function (given the time since the last), true when it has arrived.
+    glide(camera, controls, shot, seconds = 1.6) {
+      const from = { pos: camera.position.clone(), at: controls.target.clone(), fov: camera.fov }; let t = 0;
+      const to = { pos: new THREE.Vector3(...shot.from), at: new THREE.Vector3(...shot.at) };
+      return (dt) => {
+        t = Math.min(1, t + dt / seconds); const k = t * t * (3 - 2 * t);
+        camera.position.lerpVectors(from.pos, to.pos, k); controls.target.lerpVectors(from.at, to.at, k);
+        camera.fov = from.fov + (shot.fov - from.fov) * k; camera.updateProjectionMatrix(); controls.update();
+        return t >= 1;
+      };
     },
     // One picture of the laptop's camera on the screen wall. Drawn, never kept.
     show(bitmap) { feed.image = bitmap; feed.needsUpdate = true; setScreen(true); },

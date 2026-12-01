@@ -348,12 +348,20 @@ document.getElementById('copy').addEventListener('click', async () => {
       (await import(withToken('/corner.js'))).createCorner({ view, table, ask });
       // The room around the lamp, when a MuJoCo body sends one: it draws on the scene and goes quietly when the stream is not there.
       if (table.world) {
-        const { createWorld, connectWorld } = await import(withToken('/world.js'));
+        const { createWorld, connectWorld, CAMERA, CAMERA_WIDE } = await import(withToken('/world.js'));
         const room = createWorld({ THREE, scene, renderer, screen: Boolean(table.screenCamera) });
         // The camera takes the room in once, like the film, and not after the viewer has moved it.
         window.twinRoom = room; // for a developer's console (and a test card in a screenshot)
         room.frame(camera, controls);
-        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => room.apply(frame));
+        // When a person walks in, the camera glides back to take them in with the lamp; when they leave, it glides home. Not after the viewer moved it.
+        let moved = false; let wide = false; let gliding = null; let last = performance.now();
+        controls.addEventListener('start', () => { moved = true; gliding = null; });
+        setInterval(() => { const now = performance.now(); if (gliding && gliding((now - last) / 1000)) gliding = null; last = now; }, 33);
+        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
+          room.apply(frame);
+          const here = Boolean(frame.person);
+          if (!moved && here !== wide) { wide = here; gliding = room.glide(camera, controls, wide ? CAMERA_WIDE : CAMERA); }
+        });
         // The wall camera from this browser (a computer that cannot give the body a camera device): a button, the browser asks, and it can be stopped.
         if (!table.screenCamera && navigator.mediaDevices?.getUserMedia) {
           const { startWallCamera } = await import(withToken('/world.js'));
@@ -690,13 +698,13 @@ function connect() {
     // A room with a MuJoCo body: until an app has turned the light on, the lamp is drawn ON in its warm white (as lamp-school's stage has it), so the desk is lit;
     // once an app has set a light, what it says (colour, pixels, off) is obeyed.
     const reported = lamp.light ?? {};
-    if (reported.on === true || reported.shows?.pixels) lightSet = true;
+    if (reported.on === true || (Array.isArray(reported.shows?.pixels) && reported.shows.pixels.some((hex) => String(hex).toLowerCase() !== '#000000'))) lightSet = true;
     const light = (window.twinRoom && !lightSet) ? { on: true, colour: 'warm', level: 4 } : reported;
     const on = light.on === true && TINTS[light.colour];
     const share = on ? Math.min(5, Math.max(1, light.level ?? 3)) / 5 : 0;
     const tint = new THREE.Color(...(on ? TINTS[light.colour] : [0.13, 0.13, 0.13]));
     disc.material.color.copy(on ? tint.clone().multiplyScalar(0.4 + 0.6 * share) : tint);
-    const pixels = Array.isArray(lamp.light?.shows?.pixels) && lamp.light.shows.pixels.length === RING.pixels && lamp.light.shows.pixels.every((hex) => /^#[0-9a-f]{6}$/i.test(hex)) ? lamp.light.shows.pixels : null;
+    const pixels = Array.isArray(light.shows?.pixels) && light.shows.pixels.length === RING.pixels && light.shows.pixels.every((hex) => /^#[0-9a-f]{6}$/i.test(hex)) ? light.shows.pixels : null;
     // The ring's pixels are capped (120 of 255) as the real ring's are, and a flat dot has no bloom, so
     // the dots are drawn brighter than the lamp says (display only, like the glow).
     pixelDots.forEach((dot, i) => { dot.material.color.set(pixels ? pixels[i] : disc.material.color); dot.material.color.multiplyScalar(DOT_GAIN); });
