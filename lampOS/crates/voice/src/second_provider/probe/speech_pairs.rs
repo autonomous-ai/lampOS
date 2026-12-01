@@ -10,8 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const QUESTIONS: &str =
-    include_str!("speech_pairs.tsv");
+const QUESTIONS: &str = include_str!("speech_pairs.tsv");
 const MODELS: [&str; 2] = ["eleven_v4_turbo", "eleven_flash_v2_5"];
 const LISTEN: [&str; 4] = ["A1", "A13", "A17", "C1.3"];
 
@@ -77,8 +76,11 @@ async fn synthesize(tts: &Tts, text: &str, request: u64, wav: Option<&Path>) -> 
 pub async fn run(provider: &Path, second: &Path, output: &Path) -> io::Result<()> {
     fs::create_dir(output)?;
     let provider = crate::config::ProviderConfig::load(provider)?;
-    let character =
-        super::super::worker::spoken_character(&provider.instruction_without_person(false)?, false, false);
+    let character = super::super::worker::spoken_character(
+        &provider.instruction_without_person(false)?,
+        false,
+        false,
+    );
     let mut config =
         second_config::load_from_path(second)?.with_environment(|k| std::env::var_os(k))?;
     if config.tts_provider != TtsProvider::ElevenLabs {
