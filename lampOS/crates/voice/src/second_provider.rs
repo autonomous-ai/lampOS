@@ -20154,13 +20154,10 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Op
     let Ok(mut hold) = shared.held_forget.lock() else {
         return None;
     };
-    let Some(held) = hold
+    let held = hold
         .held
         .as_mut()
-        .filter(|held| held.request == request && !held.asked)
-    else {
-        return None;
-    };
+        .filter(|held| held.request == request && !held.asked)?;
     let why = match answer {
         Some(answer)
             if if held.call.name == crate::remember::REMEMBER {
