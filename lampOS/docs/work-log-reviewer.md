@@ -1,5 +1,11 @@
 # Reviewer work log
 
+## 2026-12-01 - one-command virtual lamp review
+
+- [#9124 HOLD](https://github.com/autonomous-ai/lampOS/pull/9124#issuecomment-7301462236) at `e31c8aa9bbef5e4af79198f3929d767ec1e245c2`, signed Reviewer:. Two P2s reproduced with the unchanged launcher and isolated shell fixtures: a checkout between tree-key and commit reads installs B under A's cache key and later serves B for A; a supplied --glb path is blocked by the unconditional missing-default-model check. Asked h2 to pin one commit before resolving its tree and to validate the effective model path before building.
+- Full six-file diff/startup context read. bash -n passes; focused JS tests 17 pass, 2 Linux-only skips. All relevant CI green. Mocked uname/flock/Cargo/Node around real git fixture worktrees: this is no Linux cold/warm product run. No Mac one-command readiness: the launcher rejects macOS even in prebuilt mode. Broader tree key addresses Reviewer-four's old input coverage concern, but another reader's HOLD is not lifted here.
+- Source/probes/fixtures/logs/publication readback retained with README/hashes in `/private/tmp/reviewer-9124-20261201/`; 131 source files match pinned git objects. Team lead notified with actionable fixes for h2 before deadline. No product edit, merge, train, audio, camera, microphone or device action.
+
 ## 2026-12-01 - macOS stream peer read
 
 - [#9228 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9228#issuecomment-7301009824) at `58657cfb1f442937db666dccee1a8a613e4ef2cc`, signed Reviewer:. Full two-file change and all stream-caller consumers read. Failed UID lookup remains no caller; PID fallback cannot authorize a lease. Explicit simulator extra UID works without fabricating a service identity. Task/app/skill/frame-link unit checks remain closed on macOS; eyes tap keeps its existing root allowance. Linux and macOS datagram paths unchanged.
