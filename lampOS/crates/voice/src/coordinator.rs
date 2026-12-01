@@ -13347,11 +13347,14 @@ fn conversation_with_gate_inner(
             false
         };
         if absent_face {
-            cancel_reply(owner, reply, trace, "onboarding_face_absent")?;
-            provider_queue.clear();
-            speaker_pending = None;
-            snapshot = owner.snapshot(now())?;
-            rig.publish(snapshot)?;
+            snapshot = cut_for_required_face(
+                owner,
+                reply,
+                &mut provider_queue,
+                &mut speaker_pending,
+                trace,
+                |state| rig.publish(state),
+            )?;
             last_publish = monotonic_us();
         }
         let notice_attempt = if hold_for_line.is_some() {
@@ -19601,6 +19604,28 @@ pub(crate) fn required_face_output_allowed(
     }
     walk.fence_required_face(now_us);
     false
+}
+
+/// Revoke playback for a fenced required-face attempt.
+fn cut_for_required_face(
+    owner: &mut Controller,
+    reply: &mut Option<Reply>,
+    provider_queue: &mut VecDeque<ProviderInput>,
+    speaker_pending: &mut Option<PendingSpeaker>,
+    trace: &mut SessionState,
+    mut publish: impl FnMut(Snapshot) -> io::Result<()>,
+) -> Result<Snapshot> {
+    // The face authority cut makes retained playback context unknown before
+    // cancellation or publication can fail, without waiting for a receipt.
+    if let Some(evidence) = &mut trace.action_evidence {
+        evidence.invalidate();
+    }
+    cancel_reply(owner, reply, trace, "onboarding_face_absent")?;
+    provider_queue.clear();
+    *speaker_pending = None;
+    let snapshot = owner.snapshot(now())?;
+    publish(snapshot)?;
+    Ok(snapshot)
 }
 
 /// Whether the provider worker is told the walk's state `now` (its turn in

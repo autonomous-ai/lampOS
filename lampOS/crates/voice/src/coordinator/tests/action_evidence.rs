@@ -889,3 +889,212 @@ fn last_words_cut_host_latency_with_reporting_off_and_on() {
         }
     }
 }
+
+fn required_face_cut_context(drained: bool) {
+    let (directory, bus) = bus();
+    let mut hears = bus
+        .subscribe_typed(ActionDone::TOPIC, "test", ActionDone::TYPE)
+        .unwrap();
+    let mut fixture = LastWordsEvidence::new(&bus, drained, false);
+    let current = fixture.reply.as_ref().unwrap().owner;
+    let bound = (current.boot(), current.turn());
+    let mut walk = crate::onboarding::Onboarding::at(directory.path.join("progress.json"));
+    walk.set_walk_v2();
+    // The coordinator retains this turn identity after the face flow is fenced.
+    assert!(!required_face_output_allowed(
+        &mut walk,
+        bound,
+        Some(bound),
+        monotonic_us(),
+    ));
+    let (mut speaker, mut peer) = pair(&directory, "speaker");
+    cut_for_required_face(
+        &mut fixture.owner,
+        &mut fixture.reply,
+        &mut VecDeque::new(),
+        &mut fixture.pending,
+        &mut fixture.trace,
+        |snapshot| {
+            assert!(snapshot.owner().is_none());
+            speaker.control.send(Control::Authority { snapshot })
+        },
+    )
+    .unwrap();
+    assert!(fixture.reply.is_none() && fixture.pending.is_none());
+    assert!(matches!(
+        peer.control.receive().unwrap(),
+        Some(Control::Authority { .. })
+    ));
+    // No discard/reset receipt arrives between the production authority cut
+    // and either real-bus observation. This composes helpers, not a full loop.
+    fixture.tap();
+    let stop_directory = SessionDirectory::create().unwrap();
+    fixture.stop(&stop_directory);
+    let tap = next_effect(&mut hears);
+    let stop = next_effect(&mut hears);
+    assert_eq!(tap.effect_kind, ActionEffectKind::PlaybackTap);
+    assert_eq!(stop.stop_phase, ActionStopPhase::CancellationAccepted);
+    assert_eq!(tap.speech_context, Context::Unknown);
+    assert_eq!(stop.speech_context, Context::Unknown);
+}
+
+#[test]
+fn required_face_cut_accepted_pcm_is_unknown_before_any_speaker_receipt() {
+    required_face_cut_context(false);
+}
+
+#[test]
+fn required_face_cut_drained_segment_is_unknown_before_any_speaker_receipt() {
+    required_face_cut_context(true);
+}
+
+fn required_face_cut_error_context(stale_owner: bool) {
+    let (_directory, bus) = bus();
+    let mut hears = bus
+        .subscribe_typed(ActionDone::TOPIC, "test", ActionDone::TYPE)
+        .unwrap();
+    let mut fixture = LastWordsEvidence::new(&bus, true, false);
+    if stale_owner {
+        fixture
+            .owner
+            .cancel_turn(now(), fixture.reply.as_ref().unwrap().owner)
+            .unwrap();
+    }
+    let mut published = false;
+    let error = cut_for_required_face(
+        &mut fixture.owner,
+        &mut fixture.reply,
+        &mut VecDeque::new(),
+        &mut fixture.pending,
+        &mut fixture.trace,
+        |_| {
+            published = true;
+            Err(io::Error::other("test face-cut publish failure"))
+        },
+    )
+    .unwrap_err();
+    assert_eq!(published, !stale_owner);
+    assert_eq!(
+        error.to_string(),
+        if stale_owner {
+            "turn ownership has been revoked or superseded"
+        } else {
+            "test face-cut publish failure"
+        }
+    );
+    fixture.tap();
+    assert_eq!(next_effect(&mut hears).speech_context, Context::Unknown);
+}
+
+#[test]
+fn required_face_cut_cancel_error_cannot_leave_known_context() {
+    required_face_cut_error_context(true);
+}
+
+#[test]
+fn required_face_cut_publish_error_cannot_leave_known_context() {
+    required_face_cut_error_context(false);
+}
+
+#[test]
+fn required_face_cut_late_pcm_stays_unknown_until_supervised_restart() {
+    let (_directory, bus) = bus();
+    let mut hears = bus
+        .subscribe_typed(ActionDone::TOPIC, "test", ActionDone::TYPE)
+        .unwrap();
+    let mut fixture = LastWordsEvidence::new(&bus, true, false);
+    cut_for_required_face(
+        &mut fixture.owner,
+        &mut fixture.reply,
+        &mut VecDeque::new(),
+        &mut fixture.pending,
+        &mut fixture.trace,
+        |_| Ok(()),
+    )
+    .unwrap();
+    let (_, current, _) = active_reply();
+    let at = monotonic_us();
+    fixture.evidence().ledger.accepted(
+        current.owner,
+        1,
+        cursor(240),
+        cursor(480),
+        240,
+        240,
+        at,
+        at,
+        at,
+    );
+    fixture.tap();
+    assert_eq!(next_effect(&mut hears).speech_context, Context::Unknown);
+    fixture.evidence().restart();
+    assert_eq!(
+        fixture.evidence().ledger.context(monotonic_us()),
+        Context::Unknown
+    );
+    accepted(
+        &mut fixture.evidence().ledger,
+        current.owner,
+        monotonic_us(),
+    );
+    fixture.tap();
+    assert_eq!(next_effect(&mut hears).speech_context, Context::Speaking);
+}
+
+#[test]
+fn required_face_cut_reporting_off_preserves_authority_revocation() {
+    let (_directory, bus) = bus();
+    let mut fixture = LastWordsEvidence::new(&bus, false, false);
+    fixture.trace.action_evidence = None;
+    let mut published = false;
+    let snapshot = cut_for_required_face(
+        &mut fixture.owner,
+        &mut fixture.reply,
+        &mut VecDeque::new(),
+        &mut fixture.pending,
+        &mut fixture.trace,
+        |snapshot| {
+            assert!(snapshot.owner().is_none());
+            published = true;
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(published && snapshot.owner().is_none());
+    assert!(fixture.reply.is_none() && fixture.pending.is_none());
+    assert!(fixture.trace.action_evidence.is_none());
+}
+
+#[test]
+fn required_face_cut_host_latency_with_reporting_off_and_on() {
+    for enabled in [false, true] {
+        let (_directory, bus) = bus();
+        let mut owner = Controller::new(new_boot().unwrap(), now());
+        let mut trace = SessionState::default();
+        trace.action_evidence = enabled.then(|| evidence(&bus));
+        let mut times = Vec::with_capacity(10_000);
+        for _ in 0..10_000 {
+            let started = Instant::now();
+            cut_for_required_face(
+                &mut owner,
+                &mut None,
+                &mut VecDeque::new(),
+                &mut None,
+                &mut trace,
+                |_| Ok(()),
+            )
+            .unwrap();
+            times.push(started.elapsed().as_nanos());
+        }
+        let first = times[0];
+        times.sort_unstable();
+        eprintln!(
+            "required face cut host ns: enabled={enabled} first={first} p50={} p99={} max={} target_p99=100000; idle helper entry to return, no-op authority publisher, no speaker receipt or device boundary",
+            times[5_000], times[9_900], times[9_999]
+        );
+        assert_eq!(trace.action_evidence.is_some(), enabled);
+        if let Some(evidence) = trace.action_evidence.as_ref() {
+            assert_eq!(evidence.reporter.totals().reserved, 0);
+        }
+    }
+}
