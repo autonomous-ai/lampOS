@@ -19,6 +19,7 @@
 //! # Ok::<(), std::io::Error>(())
 //! ```
 
+pub mod action_evidence;
 pub mod actions_done;
 pub mod caller;
 pub mod camera_authority;

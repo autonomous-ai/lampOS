@@ -674,6 +674,7 @@ const VOICE_STATES: [&str; 4] = ["resting", "listening", "thinking", "speaking"]
 /// name in their own code. Any other topic is counted as `other`, so a topic
 /// name never carries anything else into `left-out.json`.
 const BUS_TOPICS: &[&str] = &[
+    "actions/coverage",
     "actions/done",
     "addon/ask",
     "addon/decision",
@@ -1547,6 +1548,8 @@ mod tests {
             line("goals/set", 3, json!({"kind": "excluded_goal_set_payload"})),
             line("goals/state", 3, json!({"set_by": "excluded_goal_state_payload"})),
             line("actions/done", 3, json!({"server": "say", "caller": "skill", "operation": "text", "outcome": "refused", "reason": "uncertain", "elapsed_us": 80, "request_id": 234, "private_extra": "excluded_action_receipt_payload"})),
+            line("actions/done", 4, json!({"record": "observation", "server": "actions", "v2": {"observation_seq": 481, "observed_us": 987654321, "origin": "automatic", "effect_kind": "volume", "effect_result": "no_change", "volume_direction": "unchanged", "private_extra": "excluded_action_observation_payload"}})),
+            line("actions/coverage", 5, json!({"version": 2, "server": "actions", "producer_boot": "123456789abcdef0", "terminal_sequence": 481, "private_extra": "excluded_action_coverage_payload"})),
         ];
         let path = dir.join("bus.jsonl");
         fs::write(&path, lines.join("\n") + "\n").unwrap();
@@ -2033,15 +2036,21 @@ mod tests {
         let left: Value =
             serde_json::from_str(&fs::read_to_string(out.join("left-out.json")).unwrap()).unwrap();
         let text = all_output(&out);
-        for (topic, payload) in [
-            ("output/caps", "excluded_output_cap_payload"),
-            ("expression/rest_request", "excluded_rest_request_payload"),
-            ("expression/rest_state", "excluded_rest_state_payload"),
-            ("goals/set", "excluded_goal_set_payload"),
-            ("goals/state", "excluded_goal_state_payload"),
-            ("actions/done", "excluded_action_receipt_payload"),
+        for (topic, payload, count) in [
+            ("output/caps", "excluded_output_cap_payload", 1),
+            (
+                "expression/rest_request",
+                "excluded_rest_request_payload",
+                1,
+            ),
+            ("expression/rest_state", "excluded_rest_state_payload", 1),
+            ("goals/set", "excluded_goal_set_payload", 1),
+            ("goals/state", "excluded_goal_state_payload", 1),
+            ("actions/done", "excluded_action_receipt_payload", 2),
+            ("actions/done", "excluded_action_observation_payload", 2),
+            ("actions/coverage", "excluded_action_coverage_payload", 1),
         ] {
-            assert_eq!(left["bus_messages_by_topic"][topic], 1, "{left}");
+            assert_eq!(left["bus_messages_by_topic"][topic], count, "{left}");
             assert!(left["bus_fields_by_topic"].get(topic).is_none());
             assert!(!text.contains(payload), "{topic} payload leaked: {text}");
         }
@@ -2060,6 +2069,7 @@ mod tests {
                 "goals/set",
                 "goals/state",
                 "actions/done",
+                "actions/coverage",
             ] {
                 assert!(!kept.contains(topic), "{topic} exported in {name}");
             }
