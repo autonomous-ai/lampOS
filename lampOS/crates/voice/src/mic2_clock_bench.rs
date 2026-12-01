@@ -31,6 +31,60 @@ fn cpu_ns() -> u64 {
     ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
 }
 
+// Exercise the real wire codecs for both hops with synthetic PCM. The
+// benchmark cannot send the microphone's samples to a provider or to disk.
+fn wire_cost(
+    frame: &lamp_audio::capture::CapturedFrame,
+    boot: lamp_turn_owner::BootId,
+) -> super::Result<()> {
+    use lamp_voice::{
+        provider_worker::ProviderInput,
+        wire::{self, CaptureTiming, MicrophoneFrame},
+    };
+    let timing = frame.timing;
+    let packet = MicrophoneFrame {
+        epoch: frame.epoch,
+        dsp_epoch: 1,
+        privacy_generation: frame.microphone_generation,
+        frame_sequence: frame.sequence,
+        read_completed_at_us: timing.read_completed_at_us,
+        timing: CaptureTiming {
+            capture_span_us: timing.capture_span_us,
+            first_read_started_at_us: timing.first_read_started_at_us,
+            last_read_started_at_us: timing.last_read_started_at_us,
+            successful_reads: timing.successful_reads,
+            alsa_status_monotonic_us: timing.alsa_status_monotonic_us,
+            status_observed_at_us: timing.status_observed_at_us,
+            available_frames: timing.available_frames,
+            delayed_frames: timing.delayed_frames,
+            processing_completed_at_us: timing.status_observed_at_us,
+            aec_queue_delay_ms: 0,
+            reference: Default::default(),
+        },
+        probability: 1.0,
+        echo: None,
+        reference: Default::default(),
+        samples: vec![1234; lamp_audio::CAPTURE_SAMPLES],
+        raw: None,
+        linear: None,
+    };
+    let received: MicrophoneFrame = wire::decode(&wire::encode(&packet)?)?;
+    let span = received
+        .timing
+        .capture_span_us
+        .filter(|s| s.belongs_to(boot, received.epoch, received.frame_sequence));
+    let input = ProviderInput::Audio {
+        request: 1,
+        privacy_generation: frame.microphone_generation,
+        sequence: received.frame_sequence,
+        read_completed_at_us: received.read_completed_at_us,
+        samples: received.samples,
+        capture_span_us: span,
+    };
+    std::hint::black_box(wire::decode::<ProviderInput>(&wire::encode(&input)?)?);
+    Ok(())
+}
+
 pub(super) fn run(blocks: usize) -> super::Result<()> {
     if !(200..=6000).contains(&blocks) {
         return Err(io::Error::other("expected 200..6000 blocks").into());
@@ -78,6 +132,9 @@ pub(super) fn run(blocks: usize) -> super::Result<()> {
         calls += 1;
         if let Some(frame) = frame {
             check()?;
+            let before = cpu_ns();
+            wire_cost(&frame, boot)?;
+            cpu += cpu_ns() - before;
             seen += 1;
             stamped += usize::from(frame.timing.capture_span_us.is_some());
         } else {

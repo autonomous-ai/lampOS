@@ -10763,7 +10763,9 @@ fn conversation_with_gate_inner(
             // words, when they asked; otherwise they hear `samples`.
             let words_block = stop_words_block(&mut frame);
             let observation = ObservedAudio {
-                capture_span_us: frame.timing.capture_span_us,
+                capture_span_us: frame.timing.capture_span_us.filter(|span| {
+                    span.belongs_to(snapshot.boot(), frame.epoch, frame.frame_sequence)
+                }),
                 sequence: frame.frame_sequence,
                 captured_at_us: frame.read_completed_at_us,
                 samples: frame

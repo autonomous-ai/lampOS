@@ -2420,7 +2420,8 @@ order is kept. A written turn is the same from the chat on.
   boots. Qualification on a particular USB microphone must be measured.
   The isolated board check is `tools/mic2-clock-cost.py LAMP_VOICE SHA256`.
   It measures a synthetic metadata replay first, then two 500-block arms in
-  each condition under the existing Voice privacy lease. It stops if mic2 is
+  each condition under the existing Voice privacy lease. CPU time includes the
+  two worker message encodes and decodes using synthetic PCM. It stops if mic2 is
   busy or permission lapses. Only counts and CPU times leave the process.
   At 100 blocks per second, one percent of a core is 100,000 CPU ns/block.
   Report positive capture spans alongside CPU cost.

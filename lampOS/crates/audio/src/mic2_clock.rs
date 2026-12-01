@@ -56,6 +56,7 @@ pub(super) fn supported_chain(dump: &str) -> bool {
 #[derive(Default)]
 pub(super) struct Mic2Clock {
     trigger: Option<u64>,
+    committed: u64,
     restarted: bool,
 }
 impl Mic2Clock {
@@ -67,12 +68,14 @@ impl Mic2Clock {
             .trigger
             .replace(trigger)
             .is_some_and(|previous| previous != trigger)
+            || raw[0] < self.committed
         {
             // A new trigger invalidates the phase of the converter relative to
             // the hardware. Only a coordinated prepare starts a new mapping.
             self.restarted = true;
             return None;
         }
+        self.committed = raw[0];
         let [source, link, host, accuracy] = qualified_link_at(raw, CAPTURE_RATE * RATIO as u32)?;
         if !source.is_multiple_of(PERIOD) {
             return None;
@@ -210,5 +213,9 @@ mod tests {
         assert!(map.observe(report, 42, 0).is_none());
         assert!(map.observe(raw(2, 1_020_000_000), 42, 0).is_none());
         assert!(Mic2Clock::default().observe(report, 42, 0).is_some());
+        let mut same_trigger = Mic2Clock::default();
+        assert!(same_trigger.observe(raw(2, 1_020_000_000), 42, 0).is_some());
+        assert!(same_trigger.observe(report, 42, 0).is_none());
+        assert!(same_trigger.observe(raw(3, 1_030_000_000), 42, 0).is_none());
     }
 }

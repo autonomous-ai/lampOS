@@ -200,6 +200,13 @@ pub struct SampleSpan {
     pub to_us: u64,
 }
 
+impl SampleSpan {
+    /// Bind a received stamp to the active controller and this exact PCM block.
+    pub fn belongs_to(self, boot: BootId, epoch: u64, sequence: u64) -> bool {
+        self.boot == Some(boot) && self.epoch == epoch && self.sequence == sequence
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct ReadTiming {
     /// Conservative monotonic bounds on capture of the block.
@@ -921,6 +928,22 @@ mod tests {
             ErrorKind::Discontinuity(reason) => reason,
             other => panic!("expected a discontinuity, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn even_a_whole_stale_line_cannot_pass_on_another_capture_boot() {
+        let boot = BootId::new([8; 16]).unwrap();
+        let span = SampleSpan {
+            boot: Some(boot),
+            epoch: 3,
+            sequence: 5,
+            from_us: 1,
+            to_us: 10_001,
+        };
+        assert!(span.belongs_to(boot, 3, 5));
+        assert!(!span.belongs_to(BootId::new([9; 16]).unwrap(), 3, 5));
+        assert!(!span.belongs_to(boot, 4, 5));
+        assert!(!span.belongs_to(boot, 3, 6));
     }
 
     #[test]
