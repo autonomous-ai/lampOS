@@ -47,6 +47,18 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   (`humans/faces/tracked`, `humans/hands/tracked`) from the twin's buttons in v1.
   The 3D view needs no feed of its own: it is the JS SDK's twin, a program paired like any other (section 3). Real eyes/ears (face, hand, sound-class models
   in `models/`) can run on the host feeds later; v1 does not need them for the protocol.
+- A MuJoCo body (`lamp-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
+  simulated servos keep their registers, goals and speed caps, and after each step take their present position
+  and load from a MuJoCo world (`tools/mujoco`) listening on SOCKET. So the real `lamp-body` reads what the
+  physics did: a joint held by the desk or a hand shows as one. One JSON line each way, about 50 a second, in
+  servo order (ids 1 to 5: base yaw, shoulder, elbow, head roll, head pitch):
+  - lamp-sim sends `{"goals": [5 counts], "torque": [5 bools], "camera": bool}`;
+  - the world answers `{"positions": [5 counts], "loads": [5, 0.1% of the drive]}`.
+  - `camera` says whether the eyes want a picture. With `--mujoco`, lamp-sim does not open the host's camera; the
+    world writes its head camera's render to `DIR/sight.jpg` (lamp-control's `--sight-file`) while it is wanted.
+  - With no answer for 200 ms (`mujoco::FRESH`), the servos follow lamp-sim's own model again, and lamp-sim says
+    so once in its log. It tries the socket again every second, and says once when the world answers.
+  - Product lamps never see this: it is lamp-sim's flag, and no product unit runs lamp-sim.
 - Real `lamp-voice` (Gemini, turn logic) is NOT in v1: 280k lines, needs keys and the audio
   stack; the virtual lamp acts as a lamp with a developer's program driving it, `say` goes
   to a TTS stand-in. Later: run the real voice against host audio.
