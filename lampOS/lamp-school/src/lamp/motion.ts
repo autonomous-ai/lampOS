@@ -1,7 +1,9 @@
 // A motion, and how one is made. A motion is what the lamp plays: poses a fixed time apart (degrees from standing,
 // body.ts), the ring's light over them, and small sounds. Under a name it is a move (moves.ts). A draft is how one is
 // written, by the agent in a chat: parts in order, each one of the lamp's own clips (bent: slower, bigger, mirrored, a
-// piece of it), key poses, or a hold. `made` turns a draft into a motion and holds it to what the lamp holds a move to
+// piece of it), key poses, or a hold. A draft comes from a model, so it is read whole before anything is made of it
+// (`sound`, BOUNDS), and how long it lasts is worked out before a pose is laid: what a draft says never decides how
+// much work is done. `made` turns a draft into a motion and holds it to what the lamp holds a move to
 // (crates/body/src/moves.rs check_reach, cog.rs): it begins and ends standing, lasts 1.5 to 10 s, takes no joint past
 // its reach or faster than it may go, and never leans the body past its tip-over bound. What it answers is what the
 // agent reads. A motion is made at the wide reach (body.ts WIDE) and `fitted` to the reach of the lamp it goes to, so
@@ -9,7 +11,7 @@
 // is the lamp's own check of that, mirrored, so that the tests can hold every move the page makes to it. Nothing here
 // draws or plays.
 
-import { FASTEST, FPS, HOME, JOINTS, LONGEST as LONGEST_S, MAX_COG_MM, SHORTEST, TODAY, WIDE, FASTEST_DPS, clamped, cogOffset, fromCounts, hurry, limitsOf,
+import { FASTEST, FPS, HOME, JOINTS, LIMITS, LONGEST as LONGEST_S, MAX_COG_MM, SHORTEST, TODAY, WIDE, FASTEST_DPS, clamped, cogOffset, fromCounts, hurry, limitsOf,
   resampled, said, speedBetween, stretched, toCounts, worstFrame, type Joint, type Pose, type Reach } from './body.ts';
 import { EFFECTS, RESTING, isHex, type Effect, type LightKey } from './led.ts';
 import clips from './clips.json' with { type: 'json' };
@@ -78,66 +80,199 @@ export type Report = {
   reads: string[];
 };
 
-/** A draft's parts laid end to end, 25 poses a second, from the lamp standing: the times and the poses, as written. */
-function laid(draft: Draft, problems: string[]): { times: number[]; frames: Pose[] } {
-  const step = 1 / FPS;
-  const times = [0], frames: Pose[] = [[...HOME]];
-  const now = () => frames[frames.length - 1];
-  const add = (pose: Pose, after = step) => { times.push(times[times.length - 1] + after); frames.push(pose); };
-  // (from where the lamp is to a pose, eased, in a time its distance asks for; `over` when the draft gives the time)
-  const go = (to: Pose, ease: Ease = 'smooth', over?: number) => {
-    const from = now();
-    if (near(from, to, 0.05) && !over) return;
-    const took = over ?? timeFor(from, to);
-    const count = Math.max(1, Math.round(took / step));
-    for (let k = 1; k <= count; k += 1) {
-      const u = EASE[ease](k / count);
-      add(from.map((value, i) => value + (to[i] - value) * u), took / count);
-    }
-  };
-  (draft.parts || []).forEach((part, n) => {
-    const kinds = ['clip', 'keys', 'hold'].filter((kind) => part[kind as keyof Part] !== undefined);
-    if (kinds.length !== 1) { problems.push(`Part ${n + 1} must be exactly one of: a clip, keys, or a hold. It has ${kinds.length ? kinds.join(' and ') : 'none'}.`); return; }
+// ---------------------------------------------------------------------------- a draft, read before anything is made of it
+/** What a draft may hold at the most, and how far its numbers may go. A draft is written by a model and comes in over
+    the tools' door (server/mcp.ts), so nothing here loops, allocates or grows by one of its numbers until `sound` has
+    passed the whole of it. The counts leave room: of the moves taught at the school the largest has 20 parts, 12 keys
+    in one part, 6 lights and 8 sounds, and a move is ten seconds at most. A joint's angle past its reach is still
+    flattened there, and that is said (`made`); past a whole turn it is no angle. A clip's speed, size and repeat are
+    the ones the lamp is told (server/prompt.ts). The tools' schemas say the same numbers; these are the ones that count. */
+export const BOUNDS = { parts: 32, keys: 60, lights: 12, sounds: 12, degrees: 360, speed: [0.25, 3], size: [0, 4], repeat: 8 } as const;
+/** The poses a draft may be laid out as before it is put on the lamp's own clock, a last guard that a sound draft never
+    meets: a move is 251 poses on the lamp (moves.rs), a clip may be played three times as fast as it was made, and each
+    part's easing adds a few. */
+const LAID_MOST = 251 * 4;
+const SAID_MOST = 8;                   // problems said of one draft: one wrong in a thousand places is wrong in the first few
+
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const from0 = (value: unknown, most: number): value is number => finite(value) && value >= 0 && value <= most;
+const thing = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+/** A value of the draft's own, as it is said back: short, whatever it was. */
+const shown = (value: unknown): string => (typeof value === 'string' ? JSON.stringify(value.slice(0, 32)) : String(value).slice(0, 32));
+
+/** What is wrong with a draft as it is written, found by reading it and making nothing of it: its shape, how much it
+    holds, and every number in it (a number, finite, and inside what a move can be; one given as nothing at all, null,
+    is one left out, as it is to everything below). None: the draft is sound, and what is made of it below is bounded
+    by BOUNDS and the longest move, whatever it says. */
+export function sound(draft: unknown): string[] {
+  if (!thing(draft) || !Array.isArray(draft.parts) || !draft.parts.length) return ['A move needs parts: a list with at least one clip, keys or hold.'];
+  const parts = draft.parts as unknown[];
+  if (parts.length > BOUNDS.parts) return [`A move is ${BOUNDS.parts} parts at most, and this has ${parts.length}. Say it in fewer: a move is one idea.`];
+  const problems: string[] = [];
+  const no = (text: string) => { if (problems.length < SAID_MOST) problems.push(text); };
+  for (let n = 0; n < parts.length && problems.length < SAID_MOST; n += 1) {
+    const part = parts[n], at = `Part ${n + 1}`;
+    if (!thing(part)) { no(`${at} is not a part: each is an object with a clip, keys or a hold.`); continue; }
+    const kinds = ['clip', 'keys', 'hold'].filter((kind) => part[kind] !== undefined);
+    if (kinds.length !== 1) { no(`${at} must be exactly one of: a clip, keys, or a hold. It has ${kinds.length ? kinds.join(' and ') : 'none'}.`); continue; }
     if (part.hold !== undefined) {
-      if (!(part.hold > 0)) { problems.push(`Part ${n + 1}: a hold is a number of seconds above 0.`); return; }
-      add([...now()], part.hold);
-      return;
+      if (!finite(part.hold) || !(part.hold > 0)) no(`${at}: a hold is a number of seconds above 0.`);
+      else if (part.hold > LONGEST) no(`${at}: a hold of ${shown(part.hold)} s is longer than a whole move, which is ${LONGEST} s at most.`);
+      continue;
     }
     if (part.clip !== undefined) {
-      const clip = CLIPS[part.clip];
-      if (!clip) { problems.push(`Part ${n + 1}: the lamp has no clip called "${part.clip}". It has: ${Object.keys(CLIPS).join(', ')}.`); return; }
-      const hz = clip.hz, whole = clipSeconds(part.clip);
-      const from = Math.max(0, part.from ?? 0), to = Math.min(whole, part.to ?? whole);
-      if (!(to - from >= 0.2)) { problems.push(`Part ${n + 1}: "${part.clip}" is ${round2(whole)} s long; from ${from} to ${to} leaves nothing to play.`); return; }
-      const speed = Math.min(3, Math.max(0.25, part.speed ?? 1)), size = Math.min(4, Math.max(0, part.size ?? 1));
-      const first = Math.round(from * hz), last = Math.min(clip.frames.length - 1, Math.round(to * hz));
-      const start = clip.frames[first];
-      const bent = clip.frames.slice(first, last + 1).map((frame) => {
-        const pose = frame.map((value, i) => start[i] + (value - start[i]) * size);
-        if (part.mirror) { pose[1] = -pose[1]; pose[2] = -pose[2]; }      // (the other way round: its turn and its roll)
-        return pose;
-      });
-      for (let again = 0; again < Math.min(8, Math.max(1, Math.round(part.repeat ?? 1))); again += 1) {
-        go(bent[0]);
-        for (let k = 1; k < bent.length; k += 1) add(bent[k], 1 / hz / speed);
+      if (typeof part.clip !== 'string' || !Object.hasOwn(CLIPS, part.clip)) { no(`${at}: the lamp has no clip called ${shown(part.clip)}. It has: ${Object.keys(CLIPS).join(', ')}.`); continue; }
+      const whole = clipSeconds(part.clip);
+      let whens = true;
+      for (const name of ['from', 'to'] as const) {
+        if (part[name] != null && !from0(part[name], LONGEST)) { whens = false; no(`${at}: ${name} is a number of seconds into the clip, which is ${round2(whole)} s long.`); }
       }
-      return;
+      if (part.speed != null && !(finite(part.speed) && part.speed >= BOUNDS.speed[0] && part.speed <= BOUNDS.speed[1])) no(`${at}: speed is from ${BOUNDS.speed[0]} to ${BOUNDS.speed[1]} (1 is as it is).`);
+      if (part.size != null && !(finite(part.size) && part.size >= BOUNDS.size[0] && part.size <= BOUNDS.size[1])) no(`${at}: size is from ${BOUNDS.size[0]} to ${BOUNDS.size[1]} (1 is as it is).`);
+      if (part.repeat != null && !(Number.isInteger(part.repeat) && (part.repeat as number) >= 1 && (part.repeat as number) <= BOUNDS.repeat)) no(`${at}: repeat is a whole number from 1 to ${BOUNDS.repeat}.`);
+      if (part.mirror != null && typeof part.mirror !== 'boolean') no(`${at}: mirror is true or false.`);
+      if (whens) {
+        const from = Math.max(0, (part.from as number | undefined) ?? 0), to = Math.min(whole, (part.to as number | undefined) ?? whole);
+        if (!(to - from >= 0.2)) no(`${at}: "${part.clip}" is ${round2(whole)} s long; from ${from} to ${to} leaves nothing to play.`);
+      }
+      continue;
     }
-    const keys = [...(part.keys || [])].sort((a, b) => (a.at || 0) - (b.at || 0));
-    if (!keys.length) { problems.push(`Part ${n + 1}: keys is empty.`); return; }
+    const keys = part.keys;
+    if (!Array.isArray(keys) || !keys.length) { no(`${at}: keys is empty.`); continue; }
+    if (keys.length > BOUNDS.keys) { no(`${at} has ${keys.length} keys. A part is ${BOUNDS.keys} keys at most.`); continue; }
     let before = 0;
-    keys.forEach((key, k) => {
-      const unknown = Object.keys(key).filter((name) => name !== 'at' && name !== 'ease' && !JOINTS.includes(name as Joint));
-      if (unknown.length) problems.push(`Part ${n + 1}, key ${k + 1}: ${unknown.join(', ')} is not a joint. The joints are ${JOINTS.join(', ')}.`);
-      if (key.ease && !EASES.includes(key.ease)) problems.push(`Part ${n + 1}, key ${k + 1}: ease is one of ${EASES.join(', ')}.`);
-      const to = now().map((value, i) => (typeof key[JOINTS[i]] === 'number' && Number.isFinite(key[JOINTS[i]]) ? (key[JOINTS[i]] as number) : value));
-      const at = Math.max(0, Number(key.at) || 0), took = at - before;
+    for (let k = 0; k < keys.length && problems.length < SAID_MOST; k += 1) {
+      const key = keys[k] as unknown, where = `${at}, key ${k + 1}`;
+      if (!thing(key)) { no(`${where} is not a key: each is an object with its time (at) and the joints it moves.`); continue; }
+      const names = Object.keys(key);
+      // (a key names its time, its ease and up to five joints: one that names more is not gone through name by name)
+      if (names.length > JOINTS.length + 2) { no(`${where} names ${names.length} things. A key is its time (at), its ease, and the joints it moves: ${JOINTS.join(', ')}.`); continue; }
+      const unknown = names.filter((name) => name !== 'at' && name !== 'ease' && !JOINTS.includes(name as Joint));
+      if (unknown.length) no(`${where}: ${unknown.map((name) => name.slice(0, 32)).join(', ')} is not a joint. The joints are ${JOINTS.join(', ')}.`);
+      if (key.ease != null && !EASES.includes(key.ease as Ease)) no(`${where}: ease is one of ${EASES.join(', ')}.`);
+      // (a key with no time is gone to in the time its distance asks for; one with a time has it inside a move, in order)
+      if (key.at != null) {
+        if (!from0(key.at, LONGEST)) no(`${where}: at is its time in seconds from the start of the part, from 0 to ${LONGEST}.`);
+        else if (key.at < before) no(`${where}: its time, ${key.at} s, is before the key before it. Keys go in the order of their times.`);
+        else before = key.at;
+      }
+      for (const joint of JOINTS) {
+        const value = key[joint];
+        if (value != null && !(finite(value) && Math.abs(value) <= BOUNDS.degrees)) no(`${where}: ${joint} is a number of degrees from standing (it reaches ${LIMITS[joint][0]} to ${LIMITS[joint][1]}).`);
+      }
+    }
+  }
+  for (const [name, one, most] of [['light', 'Light', BOUNDS.lights], ['sounds', 'Sound', BOUNDS.sounds]] as const) {
+    const list = draft[name];
+    if (list === undefined || list === null) continue;
+    if (!Array.isArray(list)) { no(`${name} is a list.`); continue; }
+    if (list.length > most) { no(`A move has ${most} ${name === 'light' ? 'lights' : 'sounds'} at most, and this has ${list.length}.`); continue; }
+    for (let n = 0; n < list.length && problems.length < SAID_MOST; n += 1) {
+      const item = list[n] as unknown;
+      if (!thing(item)) { no(`${one} ${n + 1} is not one: it is an object with its time (at) and ${name === 'light' ? 'a color' : 'a sound'}.`); continue; }
+      if (item.at != null && !from0(item.at, LONGEST)) no(`${one} ${n + 1}: at is its time in seconds into the move, from 0 to ${LONGEST}.`);
+      if (name === 'light' && item.speed != null && !(finite(item.speed) && item.speed > 0)) no(`${one} ${n + 1}: speed is a number above 0 (0.05 to 3).`);
+    }
+  }
+  return problems;
+}
+
+/** One thing the lamp does on the way through a draft: goes to a pose, eased, in a time; stays as it is; or plays a
+    piece of one of its own clips, frame after frame. */
+type Step = { kind: 'go'; to: Pose; ease: Ease; took: number } | { kind: 'hold'; took: number }
+  | { kind: 'clip'; clip: Clip; first: number; last: number; size: number; mirror: boolean; dt: number };
+/** A frame of a clip's piece as the draft bends it: as far from the piece's first frame as its size says, and the other
+    way round (its turn and its roll) where it is mirrored. */
+function bent(piece: Extract<Step, { kind: 'clip' }>, k: number): Pose {
+  const start = piece.clip.frames[piece.first];
+  const pose = piece.clip.frames[k].map((value, i) => start[i] + (value - start[i]) * piece.size);
+  if (piece.mirror) { pose[1] = -pose[1]; pose[2] = -pose[2]; }
+  return pose;
+}
+
+/** A sound draft as the steps the lamp takes, in order, from standing and back to standing (the lamp takes no move that
+    ends anywhere else). No pose between two keys is made here, and no frame of a clip but its piece's first and last:
+    there is a step for each key and a few for each clip, however long the draft says anything takes. */
+function steps(draft: Draft): Step[] {
+  const step = 1 / FPS;
+  const out: Step[] = [];
+  let pose: Pose = [...HOME];
+  // (from where the lamp is to a pose, eased, in the time its distance asks for; `over` when the draft gives the time)
+  const go = (to: Pose, ease: Ease = 'smooth', over?: number) => {
+    if (near(pose, to, 0.05) && !over) return;
+    out.push({ kind: 'go', to, ease, took: over ?? timeFor(pose, to) });
+    pose = to;
+  };
+  for (const part of draft.parts) {
+    if (part.hold !== undefined) { out.push({ kind: 'hold', took: part.hold }); continue; }
+    if (part.clip !== undefined) {
+      const clip = CLIPS[part.clip], whole = clipSeconds(part.clip);
+      const from = Math.max(0, part.from ?? 0), to = Math.min(whole, part.to ?? whole);
+      const piece: Extract<Step, { kind: 'clip' }> = { kind: 'clip', clip, first: Math.round(from * clip.hz), last: Math.min(clip.frames.length - 1, Math.round(to * clip.hz)),
+        size: part.size ?? 1, mirror: part.mirror === true, dt: 1 / clip.hz / (part.speed ?? 1) };
+      for (let again = 0; again < (part.repeat ?? 1); again += 1) {
+        go(bent(piece, piece.first));
+        out.push(piece);
+        pose = bent(piece, piece.last);
+      }
+      continue;
+    }
+    let before = 0;
+    for (const key of part.keys || []) {
+      const to = pose.map((value, i) => key[JOINTS[i]] ?? value);
+      const at = key.at ?? before, took = at - before;
       before = Math.max(before, at);
       // (no time given to get there: the time its distance asks for)
-      if (took < step) go(to, EASES.includes(key.ease as Ease) ? key.ease : 'smooth');
-      else go(to, EASES.includes(key.ease as Ease) ? key.ease : 'smooth', took);
-    });
-  });
+      if (took < step) go(to, key.ease ?? 'smooth');
+      else go(to, key.ease ?? 'smooth', took);
+    }
+  }
+  if (!near(pose, HOME, 0.05)) out.push({ kind: 'go', to: [...HOME], ease: 'smooth', took: timeFor(pose, HOME) });
+  return out;
+}
+
+/** The least a move laid out from these steps can last once no joint goes faster than it may: each step's own time, or
+    the time its furthest joint needs at its top speed between the two poses as the reach leaves them, whichever is
+    longer (the poses in between can only add to it). Worked out from the steps alone, before a pose is made, so that a
+    draft too long for the lamp costs nothing. */
+function least(plan: Step[], limits: Record<Joint, readonly [number, number]>): number {
+  let total = 0, pose = clamped([...HOME], limits);
+  for (const one of plan) {
+    if (one.kind === 'hold') { total += one.took; continue; }
+    if (one.kind === 'clip') { total += (one.last - one.first) * one.dt; pose = clamped(bent(one, one.last), limits); continue; }
+    const to = clamped(one.to, limits);
+    total += Math.max(one.took, ...to.map((value, i) => Math.abs(value - pose[i]) / FASTEST_DPS[i]));
+    pose = to;
+  }
+  return total;
+}
+
+let poses = 0;
+/** How many poses have been laid out since this began: the tests read it, to see that a draft refused cost none. */
+export const posesLaid = (): number => poses;
+
+/** The steps laid end to end, from the lamp standing: the times and the poses, as written. */
+function laid(plan: Step[]): { times: number[]; frames: Pose[] } {
+  const step = 1 / FPS;
+  const times = [0], frames: Pose[] = [[...HOME]];
+  const add = (pose: Pose, after: number) => {
+    if (frames.length >= LAID_MOST) throw new Error('more poses than any move has');
+    poses += 1;
+    times.push(times[times.length - 1] + after);
+    frames.push(pose);
+  };
+  for (const one of plan) {
+    const from = frames[frames.length - 1];
+    if (one.kind === 'hold') add([...from], one.took);
+    else if (one.kind === 'clip') { for (let k = one.first + 1; k <= one.last; k += 1) add(bent(one, k), one.dt); }
+    else {
+      const count = Math.max(1, Math.round(one.took / step));
+      for (let k = 1; k <= count; k += 1) {
+        const u = EASE[one.ease](k / count);
+        add(from.map((value, i) => value + (one.to[i] - value) * u), one.took / count);
+      }
+    }
+  }
   return { times, frames };
 }
 
@@ -179,25 +314,26 @@ export function reads(motion: Motion): string[] {
 export function made(draft: Draft, reach: Reach = WIDE): { motion: Motion | null; report: Report } {
   const problems: string[] = [], notes: string[] = [];
   const blank: Report = { ok: false, problems, notes, seconds: 0, lean: 0, asked: 0, reads: [] };
-  if (!draft || !Array.isArray(draft.parts) || !draft.parts.length) {
-    problems.push('A move needs parts: a list with at least one clip, keys or hold.');
+  // First the draft as it is written, with nothing made of it: what is wrong there is said, and that is all.
+  problems.push(...sound(draft));
+  if (problems.length) return { motion: null, report: blank };
+  const limits = limitsOf(reach);
+  // Then how long it lasts at the least, from its steps alone: one too long for the lamp is refused before a pose is made.
+  const plan = steps(draft);
+  const atLeast = least(plan, limits);
+  if (atLeast > LONGEST + 1e-6) {
+    problems.push(`It lasts ${round2(atLeast)} s or more. A move is ${LONGEST} s at most on the lamp: make it shorter (a smaller move is a quicker one).`);
     return { motion: null, report: blank };
   }
-  const { times, frames } = laid(draft, problems);
-  if (problems.length) return { motion: null, report: blank };
-  if (!near(frames[frames.length - 1], HOME, 0.05)) {
-    // (back to standing, eased, in the time its distance asks for: the lamp takes no move that ends anywhere else)
-    const from = frames[frames.length - 1];
-    const took = timeFor(from, HOME), count = Math.max(1, Math.round(took * FPS));
-    for (let k = 1; k <= count; k += 1) {
-      const u = EASE.smooth(k / count);
-      times.push(times[times.length - 1] + took / count);
-      frames.push(from.map((value) => value * (1 - u)));
-    }
+  let times: number[], frames: Pose[];
+  try {
+    ({ times, frames } = laid(plan));
+  } catch (error) {
+    problems.push(`It came to ${error instanceof Error ? error.message : 'too much'}. Write it shorter and simpler.`);
+    return { motion: null, report: blank };
   }
   frames[frames.length - 1] = [...HOME];
   // Inside each joint's reach: the lamp refuses a move that goes past one, so a pose past one is flattened there, and that is said.
-  const limits = limitsOf(reach);
   const over: Partial<Record<Joint, number>> = {};
   const inside = frames.map((frame) => {
     const kept = clamped(frame, limits);
@@ -334,7 +470,10 @@ export function check(file: LampMove, reach: Reach = TODAY): string | null {
   if (ms < SHORTEST * 1000 || ms > LONGEST * 1000) return `it lasts ${ms} ms, not 1500 to 10000`;
   const nothing = (frame: number[] | undefined) => Boolean(frame) && frame!.every((count) => count === 0);
   if (!nothing(frames[0]) || !nothing(frames[frames.length - 1])) return 'it does not begin and end at nothing';
-  const step = file.step_ms / 1000;
+  // (the body works these out in single precision, f32, one operation at a time: so does this, each result rounded to
+  // a single as it is made, or the two would part at a speed right on the bound: 56 counts in a 60 ms step is over the
+  // head's top speed there and exactly on it in doubles)
+  const step = single(file.step_ms / 1000);
   for (let at = 0; at < frames.length - 1; at += 1) {
     for (let joint = 0; joint < 5; joint += 1) {
       const offset = frames[at + 1][joint];
@@ -342,12 +481,17 @@ export function check(file: LampMove, reach: Reach = TODAY): string | null {
       if (Math.abs(offset) > side) {
         return `frame ${at + 1} takes joint ${joint} ${offset} counts, farther than ${side}${joint === 2 ? ", this lamp's yaw reach (--reach)" : ", this lamp's reach"}`;
       }
-      const speed = Math.abs(frames[at + 1][joint] - frames[at][joint]) / step;
-      if (speed > FASTEST[joint] + 2 / step) return `frame ${at + 1} asks joint ${joint} for ${speed.toFixed(0)} counts a second, faster than ${FASTEST[joint]}`;
+      const speed = single(Math.abs(single(frames[at + 1][joint] - frames[at][joint])) / step);
+      if (speed > single(FASTEST[joint] + single(2 / step))) return `frame ${at + 1} asks joint ${joint} for ${whole(speed)} counts a second, faster than ${FASTEST[joint]}`;
     }
   }
   return null;
 }
+/** A number as the body holds it: a single-precision float. A sum, a difference or a quotient of two singles, worked
+    out in doubles and then rounded to a single, is the single the body's own arithmetic gives. */
+const single = Math.fround;
+/** A speed as the body writes it in its words (`{speed:.0}`): to the nearest whole, a half to the even one. */
+const whole = (value: number): string => { const near = Math.round(value); return String(Math.abs(value % 1) === 0.5 && near % 2 !== 0 ? near - 1 : near); };
 
 /** A motion fitted to a lamp's reach: scaled about the standing pose by the largest factor (1 at most) that puts every
     joint inside the reach, so that its shape and its timing stay and only its size changes. (A smaller one leans less

@@ -52,9 +52,14 @@ function house(): void {
   housed = true;
 }
 
-// Run from inside a Claude Code session (a developer's terminal there), the backend has that session's own marks in
-// its environment. A lamp's turn is nobody's child session: they are left out.
-const SHED = /^(CLAUDECODE|CLAUDE_CODE_(CHILD_.*|ENTRYPOINT|EXECPATH|MESSAGING_.*|SESSION_.*)|CLAUDE_EFFORT|CLAUDE_PID)$/;
+// What a Claude Code the backend runs is given of the backend's own environment: all of it but two kinds of thing.
+// - The backend's own settings, every LAMP_SCHOOL_* variable. None is Claude Code's to read, and one is a secret: the
+//   relay key, where it is set as LAMP_SCHOOL_DEEPSEEK_KEY. The key is the backend's alone (llm.ts adds it to what a
+//   free turn asks, on the backend's side of its own door), so no child is given it: not a turn on the free AI, not a
+//   turn on one of Claude's models, not the question whether Claude Code is signed in (ready).
+// - Run from inside a Claude Code session (a developer's terminal there), the backend has that session's own marks in
+//   its environment. A lamp's turn is nobody's child session: they are left out.
+const SHED = /^(LAMP_SCHOOL_.*|CLAUDECODE|CLAUDE_CODE_(CHILD_.*|ENTRYPOINT|EXECPATH|MESSAGING_.*|SESSION_.*)|CLAUDE_EFFORT|CLAUDE_PID)$/;
 const surroundings = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([name]) => !SHED.test(name)));
 
 // A turn on the free AI: Claude Code asks this backend's own way to DeepSeek (llm.ts) for every model it would ask
@@ -276,6 +281,8 @@ export function claude(port: number): Agent {
 }
 
 let known: { at: number; ready: boolean; installed: boolean; why?: string } | null = null;
+/** What Claude Code last said of itself forgotten, so that the next `ready` asks it again: the tests' own. */
+export function forgetReady(): void { known = null; }
 /** Whether a chat can be had on the person's own Claude plan (`ready`: Claude Code is on this computer and signed in)
     and whether one can be had at all (`installed`: the free AI's turn is Claude Code too, and needs no sign-in). Asked
     of Claude Code itself (it answers in a tenth of a second), and remembered for half a minute. */

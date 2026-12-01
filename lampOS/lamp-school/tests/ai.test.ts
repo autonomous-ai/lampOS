@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer, request as plain } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChatEvent, Health } from '../src/lamp/wire.ts';
@@ -15,7 +15,12 @@ import type { Served } from '../server/index.ts';
 
 const FAKE = String.raw`#!/usr/bin/env node
 const args = process.argv.slice(2);
-if (args[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true })); process.exit(0); }
+const school = () => Object.keys(process.env).filter((name) => name.startsWith('LAMP_SCHOOL_'));
+if (args[0] === 'auth') {
+  // (asked whether it is signed in: what it was given of the backend's own settings is written where the tests say)
+  if (process.env.FAKE_SAW) require('node:fs').appendFileSync(process.env.FAKE_SAW, JSON.stringify(school()) + '\n');
+  console.log(JSON.stringify({ loggedIn: true })); process.exit(0);
+}
 let said = '';
 process.stdin.on('data', (piece) => { said += piece; });
 process.stdin.on('end', async () => {
@@ -34,7 +39,8 @@ process.stdin.on('end', async () => {
   else if (/^flood/.test(said)) reply = (await Promise.all([1, 2, 3, 4].map(() => ask({ model: 'x', slow: true, messages: [] })))).map((one) => one.status).sort();
   const whole = JSON.stringify({ model: args[args.indexOf('--model') + 1], resume: args.includes('--resume'), base: env.ANTHROPIC_BASE_URL || '', token: env.ANTHROPIC_AUTH_TOKEN || '',
     models: [env.ANTHROPIC_MODEL, env.ANTHROPIC_DEFAULT_OPUS_MODEL, env.ANTHROPIC_DEFAULT_SONNET_MODEL, env.ANTHROPIC_DEFAULT_HAIKU_MODEL, env.ANTHROPIC_SMALL_FAST_MODEL],
-    quiet: env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC || '', key: env.ANTHROPIC_API_KEY || '', oauth: env.CLAUDE_CODE_OAUTH_TOKEN || '', said, reply });
+    quiet: env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC || '', key: env.ANTHROPIC_API_KEY || '', oauth: env.CLAUDE_CODE_OAUTH_TOKEN || '', said, reply,
+    school: school(), carried: Object.values(env).includes('a-relay-key-only-the-backend-holds') });
   out({ type: 'stream_event', event: { type: 'message_start', message: {} } });
   out({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } });
   out({ type: 'assistant', message: { model: 'fake', content: [{ type: 'text', text: whole }] } });
@@ -52,22 +58,25 @@ process.env.CLAUDE_CODE_OAUTH_TOKEN = 'the-persons-own-login';
 delete process.env.LAMP_SCHOOL_DEEPSEEK_KEY;
 delete process.env.LAMP_SCHOOL_DEEPSEEK_URL;
 delete process.env.LAMP_SCHOOL_MODEL;
-const { plainly, environment } = await import('../server/agent.ts');
+const { plainly, environment, forgetReady } = await import('../server/agent.ts');
 const { OVER, RELAY, chosen, deepseek, forgetFree, free, offered, usual } = await import('../server/ais.ts');
 const usualAddress = deepseek.url;          // (where the free AI is asked when nothing says otherwise: before the tests' own is set)
 const { chatOf } = await import('../server/chats.ts');
 const { serve } = await import('../server/index.ts');
-const { AT_ONCE, LARGEST, deepseeks, keyed, opened, shut } = await import('../server/llm.ts');
+const { AT_ONCE, LARGEST, deepseeks, keyed, opened, shut, shutAll } = await import('../server/llm.ts');
 
 // The relay's stand-in: it answers a request as a stream, and keeps what it was sent. Asked to (`refuse`), it says no
 // with that status, as the relay does to a key it does not take (401) and to one past its limit (429).
 type Seen = { key: string; version: string; auth: string; model: string; path: string };
 const seen: Seen[] = [];
+// (asked to `hang`, it never answers, or begins a stream and never ends it: what the backend does when a turn ends is
+// seen here as the request breaking off)
+let hanging = 0, broken = 0;
 const standIn = createServer((request, response) => {
   let raw = '';
   request.on('data', (piece) => { raw += piece; });
   request.on('end', () => {
-    const body = JSON.parse(raw || '{}') as { model?: string; slow?: boolean; refuse?: number };
+    const body = JSON.parse(raw || '{}') as { model?: string; slow?: boolean; refuse?: number; hang?: 'whole' | 'stream' };
     seen.push({ key: String(request.headers['x-api-key'] || ''), version: String(request.headers['anthropic-version'] || ''), auth: String(request.headers.authorization || ''),
       model: String(body.model), path: request.url || '' });
     const answer = () => {
@@ -76,12 +85,18 @@ const standIn = createServer((request, response) => {
       response.end('event: message_stop\ndata: {"type":"message_stop"}\n\n');
     };
     if (body.refuse) { response.writeHead(body.refuse, { 'content-type': 'text/html' }); response.end('<html>no</html>'); return; }
+    if (body.hang) {
+      hanging += 1;
+      response.on('close', () => { if (!response.writableFinished) broken += 1; });
+      if (body.hang === 'stream') { response.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' }); response.write('event: message_start\ndata: {"type":"message_start"}\n\n'); }
+      return;
+    }
     if (body.slow) setTimeout(answer, 250); else answer();
   });
 });
 
 let served: Served, at = '';
-type Echo = { model: string; resume: boolean; base: string; token: string; models: (string | null)[]; quiet: string; key: string; oauth: string; said: string;
+type Echo = { model: string; resume: boolean; base: string; token: string; models: (string | null)[]; quiet: string; key: string; oauth: string; said: string; school: string[]; carried: boolean;
   reply: { status: number; kind: string; body: string } | number[] | null };
 const newChat = async (): Promise<string> => ((await fetch(`${at}/api/chats`, { method: 'POST' }).then((r) => r.json())) as { id: string }).id;
 /** A whole turn on an AI: its events, and what the Claude Code that is no model said it was run with. */
@@ -319,4 +334,79 @@ test('what went wrong is said of the AI that was answering, and names the other 
   } finally {
     deepseek.key = key;
   }
+});
+
+test('the backend\'s own settings stay in the backend: no Claude Code it runs is given its relay key, on either kind of turn, nor when it is asked whether it is signed in', async () => {
+  const SECRET = 'a-relay-key-only-the-backend-holds', saw = join(house, 'saw.txt');
+  // (the key set the documented way, in the backend's environment, and another of its settings beside it)
+  process.env.LAMP_SCHOOL_DEEPSEEK_KEY = SECRET;
+  process.env.LAMP_SCHOOL_ANOTHER_SETTING = 'the-backends-own';
+  process.env.FAKE_SAW = saw;
+  forgetFree();
+  try {
+    for (const ai of ['deepseek', 'claude:claude-opus-5-5']) {
+      const given = environment(chosen(ai), 8810, 'a-pass');
+      assert.deepEqual(Object.keys(given).filter((name) => name.startsWith('LAMP_SCHOOL_')), [], ai);
+      assert.ok(!Object.values(given).includes(SECRET), ai);
+      // (and the Claude Code that was run says the same of what it was given)
+      const { echo } = await turn(await newChat(), 'hello', ai);
+      assert.deepEqual(echo!.school, [], ai);
+      assert.equal(echo!.carried, false, ai);
+    }
+    // (what a turn is meant to have is still there: the person's own sign-in on a turn of theirs, the turn's token on a free one)
+    assert.equal(environment(chosen('claude:claude-opus-5-5'), 8810, '').ANTHROPIC_API_KEY, 'sk-the-persons-own');
+    assert.equal(environment(chosen('deepseek'), 8810, 'a-pass').ANTHROPIC_AUTH_TOKEN, 'a-pass');
+    forgetReady();
+    assert.equal((await fetch(`${at}/api/health`)).status, 200);
+    const asked = readFileSync(saw, 'utf8').trim().split('\n');
+    assert.ok(asked.length >= 1);
+    for (const line of asked) assert.deepEqual(JSON.parse(line), []);
+  } finally {
+    delete process.env.LAMP_SCHOOL_DEEPSEEK_KEY;
+    delete process.env.LAMP_SCHOOL_ANOTHER_SETTING;
+    delete process.env.FAKE_SAW;
+    forgetFree();
+  }
+});
+
+test('a turn\'s end ends its work where the free AI is asked: a request still coming in is refused and never sent on, and one already sent on is broken off', async () => {
+  const until = async (what: () => boolean) => { for (const began = Date.now(); !what();) { if (Date.now() - began > 3000) throw new Error('waited three seconds for it'); await new Promise((wait) => setTimeout(wait, 5)); } };
+  const hang = (how: 'whole' | 'stream') => JSON.stringify({ model: 'x', hang: how, messages: [] });
+  // Still coming in when its turn ends: its first bytes are in and the backend is waiting for the rest.
+  const late = opened('a-chat'), body = JSON.stringify({ model: 'x', max_tokens: 5, messages: [{ role: 'user', content: 'hello' }] }), before = seen.length;
+  const coming = plain(`${at}/llm/deepseek/v1/messages`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${late}`, 'content-length': String(Buffer.byteLength(body)) } });
+  const answered = new Promise<number>((done, failed) => { coming.on('response', (response) => { response.resume(); done(response.statusCode || 0); }); coming.on('error', failed); });
+  coming.write(body.slice(0, 10));
+  await new Promise((wait) => setTimeout(wait, 100));
+  shut(late);
+  coming.end(body.slice(10));
+  assert.equal(await answered, 401);
+  assert.equal(seen.length, before, 'nothing was sent on');
+  // Sent on and not yet answered: broken off where it was asked, and whoever asked is told at once.
+  const whole = opened('b-chat');
+  let was = { hanging, broken };
+  const asked = ask(whole, hang('whole'));
+  await until(() => hanging === was.hanging + 1);
+  shut(whole);
+  await until(() => broken === was.broken + 1);
+  assert.equal((await asked).status, 401);
+  // Being answered as a stream: the stream ends for whoever reads it, and is broken off where it came from.
+  const streamed = opened('c-chat');
+  was = { hanging, broken };
+  const reply = await ask(streamed, hang('stream'));
+  assert.equal(reply.status, 200);
+  const reader = reply.body!.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value), /message_start/);
+  shut(streamed);
+  await until(() => broken === was.broken + 1);
+  assert.equal((await reader.read()).done, true);
+  // Every way through shut at once does the same for each.
+  const one = opened('d-chat'), two = opened('e-chat');
+  was = { hanging, broken };
+  const both = [ask(one, hang('whole')), ask(two, hang('whole'))];
+  await until(() => hanging === was.hanging + 2);
+  shutAll();
+  await until(() => broken === was.broken + 2);
+  assert.deepEqual((await Promise.all(both)).map((each) => each.status), [401, 401]);
+  assert.equal((await ask(one, body)).status, 401);
 });

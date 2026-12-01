@@ -3,6 +3,7 @@
 // does with all this is tried by hand (scripts/try-agent.mjs), not here.
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
+import { request as plain } from 'node:http';
 import { after, before, test } from 'node:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -82,7 +83,7 @@ writeFileSync(join(house, 'claude'), FAKE, { mode: 0o755 });
 process.env.LAMP_SCHOOL_CLAUDE = join(house, 'claude');
 const { argumentsOf, plainly } = await import('../server/agent.ts');
 const { chatOf, forgetAll, open } = await import('../server/chats.ts');
-const { serve } = await import('../server/index.ts');
+const { serve, turnsRunning } = await import('../server/index.ts');
 const { TOOLS, TOOL_NAMES, VERSIONS } = await import('../server/mcp.ts');
 const { EXAMPLES, catalogue, clipLines, elbowFor, prompt, shoulderAlone, timedTurns } = await import('../server/prompt.ts');
 
@@ -478,4 +479,120 @@ test('what the lamp is told is its own body and its own moves, and its examples 
   assert.match(catalogue(), /laugh \(4\.3 s; "Laugh": laughs\)\n {2}pitch swings between -3 and 12, about every \d(\.\d)? s \(\d+ times\), from 0 to 0\n/);
   assert.match(catalogue(), /dance_groove \(8 s; "Groove": dances to a groove\)\n/);
   assert.equal(catalogue().includes('hardly moves'), false);
+});
+
+/** A message to a chat sent slowly: its first bytes now, the rest when `finish` is called. Answered with a turn's
+    stream, it is known by its status alone (a turn's stream ends only with the turn). */
+function slowly(id: string, text: string): { finish: () => Promise<{ status: number; body: string }> } {
+  const whole = JSON.stringify({ text });
+  const request = plain(`${at}/api/chats/${id}/say`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(whole)) } });
+  const answered = new Promise<{ status: number; body: string }>((done, failed) => {
+    request.on('response', (response) => {
+      if (response.statusCode === 200) { response.resume(); done({ status: 200, body: '' }); return; }
+      let body = '';
+      response.on('data', (piece) => { body += piece; });
+      response.on('end', () => done({ status: response.statusCode || 0, body }));
+    });
+    request.on('error', failed);
+  });
+  request.write(whole.slice(0, 8));
+  return { finish: () => { request.end(whole.slice(8)); return answered; } };
+}
+
+test('a chat let go while its message was still coming in gets no turn, and four turns at most run at once whatever becomes of the chats held', async () => {
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  let begun = 0, now = 0, most = 0;
+  const releases: (() => void)[] = [];
+  script = () => new Promise<void>((done) => { begun += 1; now += 1; most = Math.max(most, now); releases.push(() => { now -= 1; done(); }); });
+  // Eight chats, each with a message on its way in and not yet all there.
+  const slow: Chat[] = [];
+  for (let i = 0; i < 8; i += 1) slow.push(await newChat());
+  const coming = slow.map((chat) => slowly(chat.id, 'hello there'));
+  await wait(100);                    // (their first bytes are in, and the backend is waiting for the rest of each)
+  // So many new chats that the backend lets every one nobody is using go, the eight among them.
+  for (let i = 0; i < 260; i += 1) open();
+  for (const chat of slow) assert.equal(chatOf(chat.id), undefined);
+  // The eight messages arrive in full. None begins a turn. (Each did, before: a turn for a chat the backend no longer
+  // held, which nothing counted, so that four more could begin beside them.)
+  const late = await Promise.all(coming.map((one) => one.finish()));
+  assert.deepEqual(late.map((one) => one.status), Array.from({ length: 8 }, () => 404));
+  assert.match(late[0].body, /This chat is gone/);
+  assert.deepEqual([begun, turnsRunning()], [0, 0]);
+  // Four turns, each on a chat of its own: as many as run at once.
+  const tracked: Chat[] = [];
+  for (let i = 0; i < 4; i += 1) tracked.push(await newChat());
+  const turns = tracked.map((chat) => post(`/api/chats/${chat.id}/say`, { text: 'think about it' }));
+  while (begun < 4) await wait(5);
+  assert.deepEqual([most, turnsRunning()], [4, 4]);
+  // A chat in a turn is never let go, however many new ones come.
+  for (let i = 0; i < 260; i += 1) open();
+  for (const chat of tracked) assert.equal(chatOf(chat.id), chat);
+  // A fifth turn is turned away...
+  const fifth = await newChat();
+  const full = await post(`/api/chats/${fifth.id}/say`, { text: 'me too' });
+  assert.equal(full.status, 429);
+  assert.match(((await full.json()) as { error: string }).error, /Too many lamps are thinking at once/);
+  // ...and still is when the backend holds none of the chats whose turns are running: the turns are counted, not the chats.
+  forgetAll();
+  const sixth = await newChat();
+  assert.equal((await post(`/api/chats/${sixth.id}/say`, { text: 'and me' })).status, 429);
+  assert.deepEqual([begun, most, turnsRunning()], [4, 4, 4]);
+  // The four end, and there is room again.
+  for (const release of releases.splice(0)) release();
+  for (const one of turns) assert.match(await (await one).text(), /"type":"done"/);
+  assert.equal(turnsRunning(), 0);
+  script = async ({ send }) => { send({ type: 'text', text: 'Hello.' }); };
+  assert.deepEqual((await turn(sixth, 'now?')).map((event) => event.type), ['text', 'done']);
+  assert.equal(turnsRunning(), 0);
+});
+
+test('what the tools are given is held to bounds before anything is done with it, and the backend goes on answering', async () => {
+  const chat = await newChat();
+  const call = async (name: string, raw: string) => {
+    const began = performance.now();
+    const answer = await rpc(chat.token, null, `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"${name}","arguments":${raw}}}`).then((r) => r.json()) as { result: { content: { text: string }[]; isError?: boolean } };
+    return { text: answer.result.content[0].text, isError: Boolean(answer.result.isError), took: performance.now() - began };
+  };
+  // (as they come over the wire: 1e999 is a number to JSON, and one without end once read)
+  const drafts = [
+    '{"parts":[{"keys":[{"at":1000000,"pitch":5}]}]}',
+    '{"parts":[{"keys":[{"at":1e308,"pitch":5}]}]}',
+    '{"parts":[{"keys":[{"at":1e999,"pitch":5}]}]}',
+    '{"parts":[{"keys":[{"at":0,"yaw":1e999}]}]}',
+    '{"parts":[{"hold":1e999}]}',
+    '{"parts":[{"clip":"nod","repeat":1000000000}]}',
+    `{"parts":[${Array.from({ length: 10_000 }, () => '{"hold":0.001}').join(',')}]}`,
+    `{"parts":[{"keys":[${Array.from({ length: 10_000 }, (_, i) => `{"at":${i / 1000},"pitch":1}`).join(',')}]}]}`,
+  ];
+  for (const raw of drafts) {
+    const answer = await call('try_move', raw);
+    assert.ok(answer.isError, raw.slice(0, 60));
+    assert.match(answer.text, /^Not played\. .*Fix the move and call try_move again\.$/s);
+    assert.ok(answer.text.length < 4000, raw.slice(0, 60));
+    assert.ok(answer.took < 1000, `${raw.slice(0, 60)}: answered in ${answer.took.toFixed(0)} ms`);
+  }
+  assert.equal(chat.count, 0);
+  assert.equal((await fetch(`${at}/api/health`)).status, 200);
+  // A try, so that there is one to keep; then what keep_move and look_at are given.
+  assert.equal((await call('try_move', '{"parts":[{"clip":"nod"}]}')).isError, false);
+  const asks: [string, string, RegExp][] = [
+    ['keep_move', '{"label":"Fine","title":"A nod","mark":"nod","try":1e999}', /^try is the number of one of your tries: 1 to 1\./],
+    ['keep_move', '{"label":"Fine","title":"A nod","mark":"nod","try":1.5}', /^try is the number of one of your tries/],
+    ['keep_move', '{"label":"Fine","title":"A nod","mark":"nod","try":"1"}', /^try is the number of one of your tries/],
+    ['keep_move', '{"label":7,"title":"A nod","mark":"nod"}', /^A move needs a label/],
+    ['keep_move', `{"label":"${'x'.repeat(100_000)}","title":"A nod","mark":"nod"}`, /^That label is 100000 letters\. A label is 11 at most/],
+    ['look_at', '{"clip":"nod","from":1e999}', /^from is a number of seconds into the clip, which is 3\.1 s long\./],
+    ['look_at', '{"clip":"nod","to":-1}', /^to is a number of seconds into the clip/],
+    ['look_at', '{"clip":"nod","from":"1"}', /^from is a number of seconds into the clip/],
+    ['look_at', '{"clip":"constructor"}', /^The lamp has no clip called "constructor"/],
+  ];
+  for (const [name, raw, why] of asks) {
+    const answer = await call(name, raw);
+    assert.ok(answer.isError, raw.slice(0, 60));
+    assert.match(answer.text, why);
+    assert.ok(answer.took < 1000, raw.slice(0, 60));
+  }
+  // What is sound is taken as before.
+  assert.match((await call('keep_move', `{"label":"Fine","title":"${'A nod. '.repeat(200)}","mark":"nod"}`)).text, /^Kept try 1 as "Fine"/);
+  assert.equal((await call('look_at', '{"clip":"nod","from":1,"to":2}')).isError, false);
 });
