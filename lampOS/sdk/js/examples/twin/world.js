@@ -56,7 +56,7 @@ const FLOOR = -0.75; const CEILING = 2.05; const SIDE = 2.1; const BACK = -0.75;
 
 // Where the camera sits: lamp-school's framing (the lamp the subject, a 32 degree lens, a little above the desk), in front of the lamp and to its left (the twin
 // scene's lamp faces +x). A person who walks in is out of that picture, to the lamp's right: orbit to see them.
-export const CAMERA = { from: [1.25, 0.52, -0.5], at: [0.12, 0.17, 0.05], fov: 32 };
+export const CAMERA = { from: [1.3, 0.5, 0.45], at: [0.15, 0.15, -0.25], fov: 32 };
 
 // The wall plane faces the lamp and is seen from inside the room: a picture put on it unturned reads the right way round (checked with a text card), which is
 // what the browser's camera gives. The body's own screen file (the Linux `--screen-camera` path, /camera.jpg) arrives upside down (sim-2's test card: a vertical
@@ -125,11 +125,30 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
       for (const sz of [-1, 1]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(d - 0.1, long, 0.04), side); leg.position.set(0, -h / 2 - long / 2, sz * (w / 2 - 0.06)); leg.receiveShadow = true; top.add(leg); }
       return top;
     }
+    // lamp-school's book (a thin dark-blue notebook with its pages) and cup (open ceramic with a handle), standing on the desk top: the stream gives where.
+    if (o.id === 'book') {
+      const book = new THREE.Group();
+      const cover = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.014, 0.2), new THREE.MeshStandardMaterial({ color: '#27408f', roughness: 0.55 }));
+      const pages = new THREE.Mesh(new THREE.BoxGeometry(0.141, 0.01, 0.194), new THREE.MeshStandardMaterial({ color: '#e9e4d8', roughness: 0.9 }));
+      cover.position.y = 0.007; pages.position.set(0.003, 0.0072, 0.002); book.add(cover, pages);
+      book.traverse((m) => { m.castShadow = true; m.receiveShadow = true; });
+      return book;
+    }
+    if (o.id === 'mug') {
+      const cup = new THREE.Group(); const clay = new THREE.MeshStandardMaterial({ color: '#ded8cc', roughness: 0.42, side: THREE.DoubleSide });
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.035, 0.088, 40, 1, true), clay); wall.position.y = 0.044;
+      const foot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 40), clay); foot.rotation.x = Math.PI / 2; foot.position.y = 0.0005;
+      const drink = new THREE.Mesh(new THREE.CircleGeometry(0.038, 40), new THREE.MeshStandardMaterial({ color: '#2a1a12', roughness: 0.25 })); drink.rotation.x = -Math.PI / 2; drink.position.y = 0.07;
+      const ear = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 12, 28, Math.PI), clay); ear.rotation.z = -Math.PI / 2; ear.position.set(0, 0.046, -0.04); ear.rotation.y = Math.PI / 2;
+      cup.add(wall, foot, drink, ear); cup.traverse((m) => { m.castShadow = true; m.receiveShadow = true; });
+      return cup;
+    }
     const geometry = o.kind === 'box' ? new THREE.BoxGeometry(d, h, w) : o.kind === 'sphere' ? new THREE.SphereGeometry(w / 2, 24, 16) : new THREE.CylinderGeometry(w / 2, w / 2, h, 32);
     const mesh = new THREE.Mesh(geometry, std(o.color, o.kind === 'cylinder' ? 0.35 : 0.7)); mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   };
-  const place = (mesh, o) => { const s = toScene(o); mesh.position.set(s.x, s.y, s.z); mesh.rotation.y = (s.yaw * Math.PI) / 180; };
+  const BASED = new Set(['book', 'mug']); // drawn from their base up: the stream's y is their middle
+  const place = (mesh, o) => { const s = toScene(o); mesh.position.set(s.x, BASED.has(o.id) ? o.y - o.size[1] / 2 : s.y, s.z); mesh.rotation.y = (s.yaw * Math.PI) / 180; };
   const person3d = (height) => {
     const stand = new THREE.Group(); const cloth = std(0x5a8066, 0.9);
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, Math.max(0.1, height - 0.2 - 0.32), 8, 24), cloth); body.position.y = (height - 0.2) / 2;
