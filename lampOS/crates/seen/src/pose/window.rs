@@ -1,9 +1,9 @@
-//! Posture's rolling window (#6543 phase 3): the last [`MIN_SAMPLES`]
-//! samples, a minute of posture checks (the owner's call on #8377, 27 Nov:
-//! "we should tell user when they slump for like 1m (two posture check
-//! right?)"), each reduced at once to whether it was bad and which regions
-//! scored high, by V1's rules (`pose.py` `_aggregate`, `hal/config.py`
-//! `POSE_*`):
+//! Posture's rolling window (#6543 phase 3): the last [`MOST_SAMPLES`]
+//! samples, five minutes of posture checks (the owner, 30 Nov: "mostly bad
+//! over 5 min … 7/10 checks that bad is enough to trigger"; it was a minute
+//! of two checks, the owner's call on #8377, 27 Nov), each reduced at once
+//! to whether it was bad and which regions scored high, by V1's rules
+//! (`pose.py` `_aggregate`, `hal/config.py` `POSE_*`):
 //!
 //! - a sample is **bad** when its RULA `risk_level` is 2 or more, or any
 //!   region's subscore on either side is high: [`NECK_HIGH_SUBSCORE`] (3,
@@ -20,13 +20,18 @@
 //!   bad, and its only region is neck. An answer with no `partial` field
 //!   (an older server) is full, judged as before;
 //! - each sample stands for the 30 s of its check ([`super::EVERY_US`]), so
-//!   two samples are a full window: `window_s` is the oldest sample's age
-//!   and those 30 s, at most [`WINDOW_US`]; a sample older than
-//!   [`KEPT_US`] (a check or two missed, the server busy or no body found)
-//!   no longer counts;
+//!   ten samples are a full window: `window_s` is the first sample's 30 s
+//!   and, for each later one and for now, the time since the one before
+//!   it, at most [`SLOWEST_EVERY_US`] (a hot board's one check a minute),
+//!   all at most [`WINDOW_US`]. A gap with no check (no body found) so counts only a
+//!   minute, and a window not yet full is said with its real length (the
+//!   skill waits for it full); a sample older than [`KEPT_US`] no longer
+//!   counts;
 //! - under [`MIN_SAMPLES`] samples the window says nothing at all: no
 //!   value, so a `bad_share` of 0 is said only over two samples (V1 said a
-//!   share of 0 there; `humans/posture` holds back instead).
+//!   share of 0 there; `humans/posture` holds back instead); nor while its
+//!   newest sample is older than [`FRESH_US`] (two checks missed, the
+//!   server busy or no body found), so the topic runs out as before.
 //!
 //! Nothing of the frame or the answer is kept: a sample is its time, one
 //! flag and four bits, and the window lives in memory only for one sitting
@@ -37,16 +42,28 @@ use crate::wire::Ergo;
 use lamp_msgs::{HumanPosture, PostureRegion};
 use std::collections::VecDeque;
 
-/// The window: a minute (the owner, #8377; V1's production
-/// `POSE_WINDOW_DURATION_S` was an hour, V2 had ten minutes).
+/// The window: five minutes (the owner, 30 Nov; a minute from #8377, 27
+/// Nov; V1's production `POSE_WINDOW_DURATION_S` was an hour, V2 had ten
+/// minutes).
 pub const WINDOW_US: u64 = HumanPosture::SAID_WINDOW_S as u64 * 1_000_000;
-/// Two checks, the window's samples: the newest two are kept, and fewer
-/// say nothing (V1's `POSE_WINDOW_MIN_SAMPLES` was 3).
+/// The window's samples: the newest ten, a check every 30 s for its five
+/// minutes.
+pub const MOST_SAMPLES: usize = (WINDOW_US / super::EVERY_US) as usize;
+/// Fewer samples than this say nothing (V1's `POSE_WINDOW_MIN_SAMPLES` was
+/// 3): from the second check a window is said, not yet full.
 pub const MIN_SAMPLES: usize = 2;
-/// The oldest a sample still counts: two of the slowest spacing between
-/// checks (a hot board's one a minute, [`crate::heat`]), so one missed
-/// check still pairs with the one before.
-pub const KEPT_US: u64 = 120_000_000;
+/// The oldest a sample still counts: the window's five minutes, so a hot
+/// board's one check a minute ([`crate::heat`]) still fills it with six.
+pub const KEPT_US: u64 = WINDOW_US;
+/// The window is said only while its newest sample is at most this old:
+/// two of the slowest spacing between checks (a hot board's one a minute),
+/// so one missed check still says it, two do not.
+pub const FRESH_US: u64 = 120_000_000;
+/// The most one gap between two checks counts toward `window_s`: the
+/// slowest spacing between checks, a hot board's one a minute, so six such
+/// checks still fill the window while a gap with no check (no body found)
+/// does not fill it with a few (the Reviewer-lead on #9061).
+pub const SLOWEST_EVERY_US: u64 = FRESH_US / 2;
 /// V1's `POSE_REGION_HIGH_SUBSCORE`: trunk, upper arm, lower arm, wrist.
 pub const HIGH_SUBSCORE: i64 = 4;
 /// The neck's: RULA's 3, bent forward more than 20°. Neck flexion alone
@@ -174,7 +191,7 @@ impl Window {
     }
 
     fn prune(&mut self, now_us: u64) {
-        while self.samples.len() > MIN_SAMPLES
+        while self.samples.len() > MOST_SAMPLES
             || self
                 .samples
                 .front()
@@ -193,19 +210,27 @@ impl Window {
     }
 
     /// The window at `now_us`, as `humans/posture` says it; none before the
-    /// sitting begins or while it holds fewer than [`MIN_SAMPLES`] samples.
+    /// sitting begins, while it holds fewer than [`MIN_SAMPLES`] samples, or
+    /// while its newest is older than [`FRESH_US`].
     pub fn summary(&mut self, now_us: u64) -> Option<HumanPosture> {
         self.started_us?;
         self.prune(now_us);
         if self.samples.len() < MIN_SAMPLES {
             return None;
         }
-        // Each sample stands for its check's 30 s: two 30 s apart are a
-        // minute, the window full.
-        let oldest = self.samples.front()?.at_us;
-        let covered = now_us
-            .saturating_sub(oldest)
-            .saturating_add(super::EVERY_US);
+        let newest = self.samples.back()?.at_us;
+        if now_us.saturating_sub(newest) > FRESH_US {
+            return None;
+        }
+        // Each sample stands for its check's 30 s: ten 30 s apart are five
+        // minutes, the window full. Each gap, and the time since the newest,
+        // counts at most a hot board's spacing, so the window is full only
+        // with the checks for it.
+        let gap = |from: u64, to: u64| to.saturating_sub(from).min(SLOWEST_EVERY_US);
+        let mut covered = super::EVERY_US.saturating_add(gap(newest, now_us));
+        for (before, after) in self.samples.iter().zip(self.samples.iter().skip(1)) {
+            covered = covered.saturating_add(gap(before.at_us, after.at_us));
+        }
         let window_s = (covered.min(WINDOW_US) / 1_000_000) as u32;
         let window_s = window_s.min(HumanPosture::LONGEST_WINDOW_S);
         let bad: Vec<&Sample> = self.samples.iter().filter(|sample| sample.bad).collect();
@@ -267,19 +292,42 @@ mod tests {
         ergo(1, json!({"body_scores": {"neck": 4}}), json!({}))
     }
 
-    /// The owner's call (#8377, 27 Nov): a minute of bad posture is two
-    /// checks, so two bad samples 30 s apart are a full window, all bad.
+    /// The owner's call (30 Nov): five minutes of bad posture are ten
+    /// checks, so ten samples 30 s apart are a full window; from the second
+    /// it is said with its real length, not yet full.
     #[test]
-    fn two_bad_samples_30_s_apart_are_a_full_window() {
+    fn ten_samples_30_s_apart_are_a_full_window() {
         let mut window = Window::default();
         window.add(0, &neck());
-        assert_eq!(window.summary(0), None, "one check is not a minute");
-        window.add(30 * S, &neck());
-        let full = window.summary(30 * S).unwrap();
-        assert_eq!(full.window_s, 60, "full: the skill's window_s above 59");
+        assert_eq!(window.summary(0), None, "one check is no window");
+        for index in 1..10u64 {
+            window.add(index * 30 * S, &neck());
+            let said = window.summary(index * 30 * S).unwrap();
+            assert_eq!(said.window_s, (index as u32 + 1) * 30, "check {index}");
+        }
+        let full = window.summary(270 * S).unwrap();
+        assert_eq!(full.window_s, 300, "full: the skill's window_s above 299");
         assert_eq!(full.bad_share, 1.0);
         assert_eq!(full.region, PostureRegion::Neck);
+        assert_eq!(window.len(), MOST_SAMPLES);
         full.check().unwrap();
+    }
+
+    /// The owner (30 Nov): "7/10 checks that bad is enough to trigger". The
+    /// share over ten checks is said as it is: 0.7 with seven bad, 0.6 with
+    /// six (the skill's `above` 0.6999 takes the first, not the second).
+    #[test]
+    fn seven_bad_of_ten_is_a_share_of_seven_tenths() {
+        for (bad, share) in [(7u64, 0.7f32), (6, 0.6)] {
+            let mut window = Window::default();
+            for index in 0..10u64 {
+                let sample = if index < bad { neck() } else { good() };
+                window.add(index * 30 * S, &sample);
+            }
+            let said = window.summary(270 * S).unwrap();
+            assert_eq!((said.window_s, said.bad_share), (300, share), "{bad} bad");
+            assert_eq!(said.region, PostureRegion::Neck);
+        }
     }
 
     #[test]
@@ -389,7 +437,7 @@ mod tests {
         assert_eq!(none.region, PostureRegion::General);
         window.add(60 * S, &slumped);
         let neck = window.summary(60 * S).unwrap();
-        assert_eq!(neck.bad_share, 0.5);
+        assert_eq!(neck.bad_share, 1.0 / 3.0);
         assert_eq!(neck.region, PostureRegion::Neck);
     }
 
@@ -412,60 +460,84 @@ mod tests {
     }
 
     #[test]
-    fn the_share_and_region_over_the_last_two_checks() {
+    fn the_share_and_region_over_the_last_ten_checks() {
         let mut window = Window::default();
         window.begin(0);
-        // Checks 30 s apart: slumped (trunk) to 120 s, then sitting well.
+        // Checks 30 s apart: slumped (trunk) for the first 8, then sitting
+        // well; the share is over the newest ten.
         let trunk = ergo(1, json!({"body_scores": {"trunk": 5}}), json!({}));
         let well = good();
         let mut said = Vec::new();
-        for index in 0..8u64 {
+        for index in 0..16u64 {
             let at = index * 30 * S;
-            window.add(at, if index < 5 { &trunk } else { &well });
+            window.add(at, if index < 8 { &trunk } else { &well });
             said.push(
                 window
                     .summary(at)
                     .map(|p| (p.window_s, p.bad_share, p.region)),
             );
-            assert!(window.len() <= MIN_SAMPLES, "two kept at most");
+            assert!(window.len() <= MOST_SAMPLES, "ten kept at most");
         }
-        let trunk_bad = Some((60, 1.0, PostureRegion::Trunk));
+        assert_eq!(said[0], None);
+        assert_eq!(said[1], Some((60, 1.0, PostureRegion::Trunk)));
+        assert_eq!(said[7], Some((240, 1.0, PostureRegion::Trunk)));
+        assert_eq!(said[9], Some((300, 0.8, PostureRegion::Trunk)));
+        assert_eq!(said[10], Some((300, 0.7, PostureRegion::Trunk)));
+        assert_eq!(said[11], Some((300, 0.6, PostureRegion::Trunk)));
+        assert_eq!(said[15], Some((300, 0.2, PostureRegion::Trunk)));
+        // Between checks the window stays full; a check missed still says
+        // it, two missed do not.
+        let last = 15 * 30 * S;
+        assert_eq!(window.summary(last + 29 * S).unwrap().window_s, 300);
+        assert_eq!(window.summary(last + 60 * S).unwrap().window_s, 300);
         assert_eq!(
-            said,
-            [
-                None,
-                trunk_bad,
-                trunk_bad,
-                trunk_bad,
-                trunk_bad,
-                Some((60, 0.5, PostureRegion::Trunk)),
-                Some((60, 0.0, PostureRegion::General)),
-                Some((60, 0.0, PostureRegion::General)),
-            ]
-        );
-        // Between checks the window stays full; a check missed still pairs
-        // with the one before, two missed do not.
-        let last = 7 * 30 * S;
-        assert_eq!(window.summary(last + 29 * S).unwrap().window_s, 60);
-        assert_eq!(window.summary(last + 60 * S).unwrap().window_s, 60);
-        assert_eq!(
-            window.summary(last + 91 * S),
+            window.summary(last + 121 * S),
             None,
-            "the older past KEPT_US"
+            "the newest past FRESH_US"
         );
     }
 
-    /// A hot board's one check a minute (`crate::heat`): two checks a
-    /// minute apart are a full window too.
+    /// A hot board's one check a minute (`crate::heat`): six checks a
+    /// minute apart fill the window too.
     #[test]
     fn a_check_a_minute_apart_still_fills_the_window() {
         let mut window = Window::default();
-        window.add(0, &neck());
-        window.add(60 * S, &neck());
-        let full = window.summary(60 * S).unwrap();
-        assert_eq!((full.window_s, full.bad_share), (60, 1.0));
-        window.add(120 * S, &good());
-        assert_eq!(window.summary(120 * S).unwrap().bad_share, 0.5);
+        for index in 0..6u64 {
+            window.add(index * 60 * S, &neck());
+        }
+        let full = window.summary(300 * S).unwrap();
+        assert_eq!((full.window_s, full.bad_share), (300, 1.0));
+        window.add(360 * S, &good());
+        let said = window.summary(360 * S).unwrap();
+        assert_eq!(
+            (window.len(), said.bad_share),
+            (6, 5.0 / 6.0),
+            "the first aged out"
+        );
+    }
+
+    /// The Reviewer-lead on #9061: a gap with no check (they lean out of
+    /// frame, no body found) counts only a hot board's minute, so a few
+    /// bad checks around it never say the window full.
+    #[test]
+    fn a_gap_with_no_check_does_not_fill_the_window() {
+        let mut window = Window::default();
+        for at in [0, 30, 60, 270] {
+            window.add(at * S, &neck());
+        }
+        let said = window.summary(270 * S).unwrap();
+        assert_eq!((said.window_s, said.bad_share), (150, 1.0), "four checks");
+        let mut two = Window::default();
+        two.add(0, &neck());
+        two.add(90 * S, &neck());
+        assert_eq!(two.summary(90 * S).unwrap().window_s, 90, "two checks");
+        // Checks go on 30 s apart: the window fills once the gap has aged
+        // out and ten checks are in it.
+        for index in 1..=10u64 {
+            window.add((270 + index * 30) * S, &neck());
+        }
+        let full = window.summary(570 * S).unwrap();
+        assert_eq!((window.len(), full.window_s), (MOST_SAMPLES, 300));
     }
 
     #[test]
@@ -474,16 +546,14 @@ mod tests {
         let upper = ergo(1, json!({"body_scores": {"upper_arm": 4}}), json!({}));
         window.add(0, &upper);
         window.add(30 * S, &neck());
-        assert_eq!(window.summary(30 * S).unwrap().region, PostureRegion::Neck);
-        window.add(60 * S, &upper);
         assert_eq!(
-            window.summary(60 * S).unwrap().region,
+            window.summary(30 * S).unwrap().region,
             PostureRegion::Neck,
             "neck and upper arm once each: neck first"
         );
-        window.add(90 * S, &upper);
+        window.add(60 * S, &upper);
         assert_eq!(
-            window.summary(90 * S).unwrap().region,
+            window.summary(60 * S).unwrap().region,
             PostureRegion::UpperArm
         );
     }

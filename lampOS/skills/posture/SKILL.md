@@ -1,6 +1,6 @@
 ---
 name: posture
-description: When the lamp's posture reading has read the last minute at the desk (two checks, 30 seconds apart) as bad, the lamp says in one short, kind line which part to ease and how, as V1's posture reminder did.
+description: When the lamp's posture reading has read the last five minutes at the desk (ten checks, 30 seconds apart) as mostly bad, seven checks of ten or more, the lamp says in one short, kind line which part to ease and how, as V1's posture reminder did.
 ---
 
 # Posture
@@ -9,8 +9,8 @@ V1's posture reminder. While you sit at the desk with the desk noticing
 on, the lamp sends a picture to be labelled every 30 seconds and keeps,
 in memory only, whether each one read as a good or a bad way to sit and
 which part scored worst (your neck, your back, your shoulders or your
-forearms). When two checks in a row, a minute's worth, both read as bad,
-the lamp turns to you and says, in one short,
+forearms). When the last ten checks, five minutes' worth, read as mostly
+bad, seven of the ten or more, the lamp turns to you and says, in one short,
 kind line, the part that was most often off and one thing to do about it:
 
 - neck (your head bent down a while, as at a phone or the desk): that's
@@ -33,8 +33,10 @@ What it says and when:
   10 seconds of the lamp speaking. Others in view, late at night or early
   in the morning, it still says it.
 - It is not one of the wellbeing nudges' hour: it neither waits for nor
-  spends it. Still sitting badly the same way, it says so again at most
-  once every 15 minutes; a different part is a new word.
+  spends it. After a word, it waits 30 minutes before the next, whichever
+  part is off: the five lines all mean "sit straight". A word you never
+  heard (the lamp could not say it) does not count, and comes at the next
+  check if you still sit badly.
 - "Stop the posture reminders" (or "the slouch ones") to the lamp snoozes
   it until tomorrow morning or turns it off until you ask again. The
   wellbeing nudges share that one function.
@@ -46,5 +48,5 @@ reading after you stand up; off is one line with its name.
 A core skill, on in the product. Its owner can turn it off.
 
 If asked about it, the lamp says something like: "If you've sat badly for
-a minute, I'll mention what to ease. Say
+most of five minutes, I'll mention what to ease. Say
 'not today' and I'll stop until tomorrow."

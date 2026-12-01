@@ -494,5 +494,39 @@ def test_a_stop_apart_goes_with_a_group_and_is_1s_to_1h_as_the_loader_holds(tmp_
     for at, apart in enumerate(["500ms", "2h"]):
         rules = 'version = "1.0.0"\n' + STOP.replace("group =", f'apart = "{apart}"\ngroup =')
         assert "skill.toml: [stop] apart is 1s to 1h" in check(skill(tmp_path / f"bad{at}", rules=rules)).errors, apart
+
+
+TRIGGER = '[[trigger]]\nname = "neck"\ntopic = "humans/posture"\nfield = "region"\nequals = "neck"\n'
+
+
+def test_a_shared_cooldown_is_1m_to_24h_beside_triggers_as_the_loader_holds(tmp_path):
+    """The Reviewer-lead's P3 on #9061: the loader's rules for
+    `shared_cooldown` checked here too."""
+    for at, shared in enumerate(["1m", "30m", "24h"]):
+        rules = f'version = "1.0.0"\nshared_cooldown = "{shared}"\n' + TRIGGER
+        assert check(skill(tmp_path / f"fine{at}", rules=rules)).errors == [], shared
+    for at, shared in enumerate(["10s", "25h"]):
+        rules = f'version = "1.0.0"\nshared_cooldown = "{shared}"\n' + TRIGGER
+        assert "skill.toml: shared_cooldown is 1m to 24h" in check(skill(tmp_path / f"bad{at}", rules=rules)).errors, shared
+    alone = check(skill(tmp_path / "alone", rules='version = "1.0.0"\nshared_cooldown = "30m"\n'))
+    each = check(
+        skill(tmp_path / "each", rules='version = "1.0.0"\nshared_cooldown = "30m"\n' + TRIGGER + 'each = "settled"\n')
+    )
+    for report in (alone, each):
+        assert any(line.startswith("skill.toml: shared_cooldown is one cooldown") for line in report.errors), report.errors
     alone = STOP.replace('group = "quiet-ones"', 'apart = "1m"')
     assert "skill.toml: [stop] apart goes with [stop] group" in check(skill(tmp_path / "alone", rules='version = "1.0.0"\n' + alone)).errors
+
+
+def test_a_duration_of_thousands_of_digits_is_out_of_range_not_a_crash(tmp_path):
+    """Reviewer-four's P3 on #9061: 4,301 digits passed Python's int-string
+    limit and raised ValueError; it is reported as out of range instead,
+    leading zeros read as the loader reads them."""
+    huge = "9" * 4_301 + "m"
+    rules = f'version = "1.0.0"\nshared_cooldown = "{huge}"\n' + TRIGGER
+    assert "skill.toml: shared_cooldown is 1m to 24h" in check(skill(tmp_path / "huge", rules=rules)).errors
+    padded = "0" * 4_301 + "30m"
+    rules = f'version = "1.0.0"\nshared_cooldown = "{padded}"\n' + TRIGGER
+    assert check(skill(tmp_path / "padded", rules=rules)).errors == []
+    apart = STOP.replace("group =", f'apart = "{huge}"\ngroup =')
+    assert "skill.toml: [stop] apart is 1s to 1h" in check(skill(tmp_path / "apart", rules='version = "1.0.0"\n' + apart)).errors

@@ -775,22 +775,32 @@ either's). One frame and one blink can serve both.
     forward past 20°; flexion alone never reaches 4, so at V1's 4 a head
     bent to a phone read as no one region: 06c1, 27 Nov, the owner's call
     on #8377), 4 or more for any other;
-  - the window is the newest two samples, a minute of checks 30 s apart
-    (the owner's call on #8377, 27 Nov: "we should tell user when they
-    slump for like 1m (two posture check right?). Which health check only
-    tell user when they are slump for 10m? thay is too late"; it was ten
+  - the window is the newest ten samples, five minutes of checks 30 s
+    apart (`window::MOST_SAMPLES`; the owner, 30 Nov: "mostly bad over 5
+    min … 7/10 checks that bad is enough to trigger"; from 27 Nov it was
+    the newest two, a minute, the owner's call on #8377; before that ten
     minutes and at least 3 samples, V1's minimum). A sample older than
-    120 s (`window::KEPT_US`, two of a hot board's one-a-minute checks)
-    no longer counts, so one check missed still pairs with the one before;
-  - `bad_share` is the share of bad samples over those two, 0, 0.5 or 1,
-    said only over two samples (V1 said 0 under its minimum);
+    the window's 5 minutes (`window::KEPT_US`) no longer counts, so a hot
+    board's one check a minute still fills it with six. Nothing is said
+    while the newest sample is older than 120 s (`window::FRESH_US`, two
+    of a hot board's checks): one check missed still says it, two do not;
+  - `bad_share` is the share of bad samples over those kept, said only
+    over two samples or more (V1 said 0 under its minimum): over ten,
+    0.7 is seven bad;
   - `region` is the region most often high among the bad samples, with
     ties going to neck, trunk, upper arm, then lower arm. Wrist counts
     toward a bad sample, as in V1, but is never the region: the server
     fixes it at 1;
   - `window_s` is the time the window's checks stand for, each its 30 s:
-    the older sample's age and 30 s, at most 60 s, so two checks 30 s
-    apart say 60, the window full;
+    the first sample's 30 s, then each gap to the next sample and the
+    time since the newest, each gap at most 60 s (`window::SLOWEST_EVERY_US`,
+    a hot board's spacing), all at most 300 s. Two checks 30 s apart say
+    60, the window not yet full; ten say 300, the window full; six a
+    minute apart (a hot board) fill it too. A gap with no check (no body
+    found while they stay) counts only 60 s, so a few bad checks around it
+    never say the window full (the Reviewer-lead on #9061: four checks at
+    0, 30, 60 and 270 s say 150). A window not yet full is said with its
+    real length;
   - a partial answer (`ergo.partial: true`: the hips hidden, the upper body
     scored alone) is bad only when the neck subscore on either side is 3
     or more, and its region can only be neck. The server fixes trunk and
@@ -809,7 +819,7 @@ either's). One frame and one blink can serve both.
   if the gate opens again within them, and is forgotten after.
 - **Said on `humans/posture`** (`lamp_msgs/HumanPosture` v1:
   `{window_s, bad_share, region}`) every 30 s while posture's gate is
-  open and the window holds its two samples: as soon as the sitting's
+  open and the window holds two samples or more: as soon as the sitting's
   second sample lands (30 s into the sitting), then every 30 s. Closed,
   the topic says nothing and its last value runs out, so no old sample is
   said while the privacy is on. **Under 2 samples, nothing is said
@@ -820,9 +830,10 @@ either's). One frame and one blink can serve both.
   a closing longer than 120 s).
   The topic runs out, and its one reader, Posture (`skills/posture`, V1's
   posture reminder, split from Sit back by the owner's call of 23 Nov),
-  says nothing until a value says the window full (`window_s` above 59)
-  and at least 0.6 bad, which over two checks is both bad: a `bad_share`
-  of 0 is said only over two samples. Sit back reads no `humans/posture`.
+  says nothing until a value says the window full (`window_s` above 299,
+  ten checks) and at least 0.7 bad (`bad_share` above 0.6999: seven of
+  ten, the owner, 30 Nov): a `bad_share` of 0 is said only over two
+  samples. Sit back reads no `humans/posture`.
 - **Health.** `diagnostics` says `sends: activity+pose` (in place of
   `activity`), and adds `pose` (`idle`, `sending`
   or `backing_off`), the counts sent, answered, with no body, busy, failed
@@ -903,8 +914,8 @@ the owner onto someone who takes the seat:
   a person.
 - **The bounds:** `room/stood_up` or a forget wipes both at once; nobody
   at the desk for 120 s wipes both (`keep::KEEP_US`); posture's window
-  is its newest two samples, so it holds only the one sitting now within
-  a minute. Held without a face (`LAMP_SEEN_HOLDS_SITTING`), the
+  is its newest ten samples, so it holds only the one sitting now within
+  five minutes. Held without a face (`LAMP_SEEN_HOLDS_SITTING`), the
   sitting ends when, after the face was lost and an answer with no close
   person, a face comes into view under another passing id than the one it
   was open on (`hold::End::OtherFace`, which wipes both and starts the
@@ -950,8 +961,9 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   (`Why::OtherFace`), so a second person within the 120 s never takes on
   the first one's window or timers (the Reviewer-lead's P2 on #7251).
   Past 120 s both are wiped, as any closing wiped them before. The
-  posture window's samples older than 120 s (`window::KEPT_US`) still
-  age out.
+  posture window's samples older than 5 minutes (`window::KEPT_US`)
+  still age out, and nothing is said while its newest is older than
+  120 s (`window::FRESH_US`).
 
   | Carry rule | Value | Source |
   |---|---|---|

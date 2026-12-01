@@ -232,12 +232,13 @@ pub enum PostureRegion {
 /// sitting just begun, a privacy or sleep wipe), so the topic runs out and a
 /// skill holding on it with `unknown = "holds_stale"` runs as it did. A
 /// `bad_share` of 0 is said only over at least 2 samples, never for fewer.
-/// lamp-seen's window is its newest two samples, a check every 30 s, so it
-/// says `window_s` 60, a full minute (the owner, #8377).
+/// lamp-seen's window is its newest ten samples, a check every 30 s, so it
+/// says `window_s` 300 when full, five minutes (the owner, 30 Nov; a minute
+/// of two checks from #8377), and less from its second sample until then.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HumanPosture {
     /// The time the window stands for, in whole seconds, at most an hour:
-    /// lamp-seen's is its oldest kept sample's age plus 30 s, at most 60.
+    /// lamp-seen's is its oldest kept sample's age plus 30 s, at most 300.
     pub window_s: u32,
     /// The share of the window's samples read as bad, 0 to 1.
     pub bad_share: f32,
@@ -255,10 +256,12 @@ impl HumanPosture {
     pub const LASTS: Duration = Duration::from_secs(90);
     /// The longest window said.
     pub const LONGEST_WINDOW_S: u32 = 3600;
-    /// The window lamp-seen says when it is full: its newest two samples,
-    /// checked 30 s apart, a minute (the owner, #8377). The posture
-    /// pilot's brief names this length (`lamp_skills::core_agent`).
-    pub const SAID_WINDOW_S: u32 = 60;
+    /// The window lamp-seen says when it is full: its newest ten samples,
+    /// checked 30 s apart, five minutes (the owner, 30 Nov: "mostly bad over
+    /// 5 min … 7/10 checks that bad is enough to trigger"; a minute from
+    /// #8377). The posture pilot's brief names this length
+    /// (`lamp_skills::core_agent`).
+    pub const SAID_WINDOW_S: u32 = 300;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

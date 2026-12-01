@@ -1,15 +1,16 @@
-# 11:00, one check of two bad (bad_share 0.5) to 3 minutes, then both bad: nothing at
-# 0.5, under V1's 0.6; the word at 3m30, once both checks are bad.
+# 11:00, seven of every ten checks bad, all through: a share of 0.7 once the window is
+# full at 4m30, the word then (the owner, 30 Nov: "7/10 checks that bad is enough to
+# trigger"), once: the next waits 30 minutes.
 clock = "11:00"
 
 [[expect]]
-at = "210s"
+at = "270s"
 within = "30s"
 call = "body.gaze"
 args = { look_at = "face" }
 
 [[expect]]
-at = "210s"
+at = "270s"
 within = "30s"
 call = "say"
 args = { note = "Their head has been bent down for a while, as when looking down at a phone or the desk. In one short, kind line, the way a friend would, say that's hard on the neck, and suggest lifting what they're looking at up toward eye level, or lifting the head. Say only 'a while', never a number; name no condition or illness, and never mention a camera." }

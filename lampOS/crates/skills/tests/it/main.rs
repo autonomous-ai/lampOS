@@ -21,6 +21,7 @@ mod remind;
 mod routine_service;
 mod seen;
 mod shared;
+mod shared_cooldown;
 mod skills;
 mod stands_in;
 mod store;

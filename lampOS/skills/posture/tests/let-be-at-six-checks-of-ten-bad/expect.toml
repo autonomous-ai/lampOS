@@ -1,0 +1,4 @@
+# 11:00, six of every ten checks bad, all through (bad_share 0.6): under the owner's 7 of
+# 10, nothing.
+clock = "11:00"
+none = true

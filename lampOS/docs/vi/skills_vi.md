@@ -7343,10 +7343,9 @@ kết quả đọc của mô hình trên cloud; im lặng trong sản phẩm t�
 là kỹ năng duy nhất đọc `humans/posture`:
 lời nhắc tư thế của V1, như `motion.py` của V1 gộp `[posture_summary]` vào
 (cửa sổ đã đủ, người vẫn đang ngồi, ít nhất 3 mẫu, `bad_ratio` ít nhất 0.6),
-trên một phút gồm hai lần kiểm tra (quyết định của chủ sở hữu trên #8377,
-27/11, tại lamp-06c1: "we should tell user when they slump for like 1m (two
-posture check right?). Which health check only tell user when they are slump
-for 10m? thay is too late"). Mỗi `region` một trigger (`neck`, `trunk`, `upper_arm`, `lower_arm`, và
+trên năm phút gồm mười lần kiểm tra, ít nhất bảy lần xấu (chủ sở hữu, 30/11:
+"5min instead of 1m for when its speak" và "7/10 checks that bad is enough
+to trigger"; từ 27/11 là một phút gồm hai lần kiểm tra, #8377). Mỗi `region` một trigger (`neck`, `trunk`, `upper_arm`, `lower_arm`, và
 `general` cho một cửa sổ xấu theo mức rủi ro RULA chung mà không vùng nào nổi
 bật, hàng "empty / mixed" của V1; là `none` cho tới quyết định của chủ sở hữu
 ngày 27/11, vì đọc như không có gì sai), mỗi trigger một câu nêu một cách sửa cụ thể (bảng trong `posture.md` của
@@ -7356,17 +7355,20 @@ ngang tầm mắt hoặc ngẩng đầu lên; ngồi tựa ra để ghế đỡ 
 chỉnh bàn phím; và với `general`, ngồi thẳng lưng, vai thả lỏng, một lời về
 tư thế chứ không phải vươn vai). Cổ được tính là cao từ điểm RULA 3 (cúi quá
 20°), các vùng khác từ 4 (`window::NECK_HIGH_SUBSCORE` của lamp-seen), với các `[[while]]` `bad_share` trên
-0.5999 (0.6 trở lên của V1, vì `above` là so sánh ngặt) và `window_s` trên
-59 (đủ một phút của lamp-seen); một giá trị được nói ra đã có nghĩa là có
-người đang ngồi với đủ hai mẫu (`pose::window::MIN_SAMPLES`), nên 0.6 là cả
-hai lần kiểm tra đều xấu. Không có `unknown`: không có lamp-seen thì chủ đề
+0.6999 (bảy trên mười trở lên, vì `above` là so sánh ngặt) và `window_s` trên
+299 (đủ năm phút của lamp-seen, mười mẫu mới nhất,
+`pose::window::MOST_SAMPLES`). Không có `unknown`: không có lamp-seen thì chủ đề
 không bao giờ được nói, và kỹ năng không nói gì. Giọng nói nghỉ 5 s và đèn im
 10 s; vẫn nói khi có người khác trong khung hình và vào bất kỳ giờ nào (chủ sở
 hữu, 27/11: "what if user working late or early morning? we should tell them
-about bad posture too"); `cooldown` 15 phút ("only 15m cooldown, not 60m") và
-không có `rearm`, mỗi vùng riêng: tư thế xấu chuyển từ cổ sang lưng thì nói
-một lời mới ngay ("neck slump and back slump is two different thing"). Không
-có `[budget]`, nên không bao giờ thuộc giờ của nhóm wellbeing: không chờ nó,
+about bad posture too"); `cooldown` 30 phút, không có `rearm`, và một
+`shared_cooldown` 30 phút chung cho năm vùng (chủ sở hữu, 30/11: "cooldown is
+now 30m and shared across 5 region, since user say that even all 5 line is
+different for each region, they still need to sit straight, so it mean all 5
+lines just the same to them"): sau câu của bất kỳ vùng nào, không vùng nào
+được nói trong 30 phút, nên tư thế xấu chuyển từ cổ sang lưng không phải là
+một lời mới (từ 27/11 là 15 phút cho mỗi vùng riêng). Một câu không ai nghe
+thấy trả lại cả hai. Không có `[budget]`, nên không bao giờ thuộc giờ của nhóm wellbeing: không chờ nó,
 cũng không dùng nó. Không điều kiện nào đọc các khuôn mặt;
 `humans/faces/tracked` vẫn có trong chủ đề cho lần quay về khuôn mặt
 (`look_at = "face"` đọc nó). Không có `most_a_day` và không có `[rest]` (V1 không có). Câu nói chỉ
@@ -7376,6 +7378,24 @@ kind = "posture"`, với `[stop] group = "wellbeing"`, nên nó dùng chung
 `skills/posture/tests`; kiểm thử
 `posture_reads_the_posture_alone_and_names_a_region_never_a_condition`, và
 ca `a-bad-posture-alone-is-let-be` của Ngồi thẳng lại.
+
+`shared_cooldown` (khóa ở đầu `skill.toml`, không bắt buộc, 1 phút đến 24
+giờ; của Tư thế, chủ sở hữu, 30/11): một cooldown chung cho mọi trigger của
+kỹ năng. Sau khi bất kỳ trigger nào chạy, không trigger nào chạy lại trong
+khoảng đó; `cooldown` riêng của mỗi trigger vẫn áp dụng. Nó được đọc từ lần
+chạy cuối của chính các trigger, nên được đếm như cooldown (từ một lần chạy
+bắt đầu, hoặc được hỏi Policy), được trả lại cùng một câu không ai nghe thấy
+ở nơi cooldown được trả lại (`Engine::unsaid` trong một `[stop] group`, không
+sớm hơn `UNHEARD_RETRY_US` sau lần thử, hoặc như một lần ghi chưa gửi,
+`Engine::unwritten`; dấu `instead_of` mà một lần chạy hằng ngày để lại trên
+trigger nó thay chỉ được tính khi lần chạy đó còn được tính, và không còn
+được tính khi lần chạy được trả lại, Reviewer-four trên #9061: cooldown
+riêng của trigger đó vẫn giữ dấu như trước), và được giữ qua một lần khởi động
+lại ở nơi cooldown của trigger được giữ: cạnh lần giữ đã lưu của nó. Bị giữ
+lại thì cơ hội bị bỏ như của cooldown (nhật ký: `in its shared cooldown, N
+left`). Chỉ trong một kỹ năng có trigger, không phải trigger `each`; được
+phép cạnh `[budget]`. Không có nó, như trước. Kiểm thử:
+`crates/skills/tests/it/shared_cooldown.rs`.
 
 Một lệnh dừng nói ra trước khi Tư thế thành kỹ năng riêng được chuyển sang nó
 một lần (P2 của Reviewer-lead trên #8377): trước đó "posture" và "slouch" là

@@ -320,6 +320,9 @@ struct SkillFile {
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
     most_a_day: Option<u32>,
+    /// One cooldown for all its triggers (Posture's, the owner, 30 Nov):
+    /// after any of them runs, none runs again within this long.
+    shared_cooldown: Option<String>,
     /// Local hours when alone it may start itself: `[quiet]`'s opposite.
     active: Option<QuietFile>,
     /// A budget of runs an hour, shared by every skill of its group.
@@ -2602,6 +2605,10 @@ pub struct Skill {
     quiet: Option<(u16, u16)>,
     /// The most runs it starts itself a local day.
     pub most_a_day: Option<u32>,
+    /// With `shared_cooldown`: after any of its triggers runs, none of them
+    /// runs again within this long, beside each one's own `cooldown`
+    /// (Posture's five regions, the owner, 30 Nov). 0 without it.
+    pub shared_cooldown_us: u64,
     /// Local minutes of the day, from and to, when alone it may start itself.
     active: Option<(u16, u16)>,
     /// Its group and that group's runs an hour, as this skill names them.
@@ -4454,6 +4461,9 @@ fn trigger(file: TriggerFile) -> Result<Trigger, String> {
 /// A trigger's `follows.within` (#3504): long enough for a person to sit
 /// back after a nudge, short enough that the word still answers it.
 const FOLLOWS_LEAST_US: u64 = 10_000_000;
+/// A `shared_cooldown`'s bounds: a minute to a day.
+const SHARED_COOLDOWN_LEAST_US: u64 = 60_000_000;
+const SHARED_COOLDOWN_MOST_US: u64 = 24 * HOUR_US;
 const FOLLOWS_MOST_US: u64 = HOUR_US;
 
 /// `LAMP_NUDGES_PRESENT=on`: a skill's `[present]` values stand in for its
@@ -5155,6 +5165,22 @@ fn manifest(
     {
         return Err(format!("most_a_day is 1 to {MOST_A_DAY_AT_MOST}"));
     }
+    let shared_cooldown_us = match &file.shared_cooldown {
+        None => 0,
+        Some(text) => {
+            if triggers.is_empty() || triggers.iter().any(|trigger| trigger.each.is_some()) {
+                return Err(
+                    "shared_cooldown is one cooldown for a skill's triggers: in a skill with a trigger, not an each trigger"
+                        .into(),
+                );
+            }
+            let us = duration_us(text)?;
+            if !(SHARED_COOLDOWN_LEAST_US..=SHARED_COOLDOWN_MOST_US).contains(&us) {
+                return Err("shared_cooldown is 1m to 24h".into());
+            }
+            us
+        }
+    };
     let active = match file.active {
         None => None,
         Some(active) => {
@@ -6265,6 +6291,7 @@ fn manifest(
         knowledge,
         quiet,
         most_a_day: file.most_a_day,
+        shared_cooldown_us,
         active,
         budget,
         budget_gap_us,
@@ -7279,6 +7306,15 @@ struct Watch {
     /// said at the message its `wait` ran out: said once a wait.
     wait_dropped: Option<u64>,
     ran_us: Option<u64>,
+    /// `ran_us` was set by a daily trigger that ran in its place
+    /// (`instead_of`, #5207): when, and what `ran_us` was before.
+    instead_us: Option<(u64, Option<u64>)>,
+    /// The daily run that set [`Watch::instead_us`] was given back
+    /// ([`Engine::give_back`]): the mark still begins this trigger's own
+    /// cooldown, as before, but no longer holds the skill's
+    /// `shared_cooldown`, which reads `ran_us` as it was before the mark
+    /// (Reviewer-four on #9061).
+    instead_given_back: bool,
     /// With a rearm line: a chance was had, and the field has not stayed
     /// past the line long enough since.
     disarmed: bool,
@@ -7311,6 +7347,18 @@ struct Watch {
     /// held until the trigger ends ends once that lasts as long as a
     /// silence would end it ([`Engine::tick`]).
     unknown_us: Option<u64>,
+}
+
+impl Watch {
+    /// When the trigger last ran for the skill's `shared_cooldown`:
+    /// `ran_us`, unless that is an `instead_of` mark whose daily run was
+    /// given back ([`Watch::instead_given_back`]), then what it was before.
+    fn shared_ran_us(&self) -> Option<u64> {
+        match self.instead_us {
+            Some((at, before)) if self.instead_given_back && self.ran_us == Some(at) => before,
+            _ => self.ran_us,
+        }
+    }
 }
 
 /// Whether a trigger's hold is kept across a short restart ([`holds`]): a
@@ -9273,6 +9321,25 @@ impl Engine {
                 watch.unwritten = spend;
             }
         }
+        // The mark its `instead_of` left on the trigger it ran in place of
+        // no longer holds the skill's `shared_cooldown` (Reviewer-four on
+        // #9061); that trigger's own cooldown keeps it, as before.
+        if let Some(known) = self.skills.iter().find(|known| known.name == skill)
+            && let Some(other) = known
+                .triggers
+                .get(spent.index)
+                .and_then(|trigger| trigger.instead_of.as_ref())
+            && let Some(at) = known
+                .triggers
+                .iter()
+                .position(|named| named.name.as_ref() == Some(other))
+            && let Some(watch) = self.watches.get_mut(&(skill.to_owned(), at))
+            && watch
+                .instead_us
+                .is_some_and(|(marked, _)| marked == spent.at_us)
+        {
+            watch.instead_given_back = true;
+        }
         match spent.day {
             Some(day) => self.day_runs.insert(skill.to_owned(), day),
             None => self.day_runs.remove(skill),
@@ -10334,10 +10401,13 @@ impl Engine {
                         .iter()
                         .position(|named| named.name.as_ref() == Some(other))
                 {
-                    self.watches
-                        .entry((skill.name.clone(), at))
-                        .or_default()
-                        .ran_us = Some(now_us);
+                    let watch = self.watches.entry((skill.name.clone(), at)).or_default();
+                    // What the shared cooldown read before this mark: an earlier
+                    // mark already given back stays given back (Reviewer-four
+                    // on #9061).
+                    watch.instead_us = Some((now_us, watch.shared_ran_us()));
+                    watch.instead_given_back = false;
+                    watch.ran_us = Some(now_us);
                 }
                 if trigger.topic != topic
                     || quiet_press
@@ -10373,6 +10443,24 @@ impl Engine {
                             && ran(index).is_none_or(|mine| mine < at)
                     })
                 });
+                // The skill's `shared_cooldown` (Posture's, the owner, 30
+                // Nov): the last run of any of its triggers, read from their
+                // watches as each one's own cooldown is, so a run given back
+                // ([`Engine::give_back`]) or kept across a restart beside its
+                // hold counts as its own does. A trigger's `instead_of` mark
+                // counts while the daily run that left it does: given back,
+                // it holds none of them (Reviewer-four on #9061).
+                let shared_ran = (skill.shared_cooldown_us > 0)
+                    .then(|| {
+                        (0..skill.triggers.len())
+                            .filter_map(|at| {
+                                self.watches
+                                    .get(&(skill.name.clone(), at))
+                                    .and_then(Watch::shared_ran_us)
+                            })
+                            .max()
+                    })
+                    .flatten();
                 let watch = self.watches.entry((skill.name.clone(), index)).or_default();
                 if let Some(why) = out_of_window(trigger, moment.as_ref()) {
                     if trigger.once_per_day
@@ -10724,6 +10812,20 @@ impl Engine {
                         "cooldown",
                         now_us,
                         || format!("in its cooldown, {} left", left(rest)),
+                    );
+                    continue;
+                }
+                if let Some(ran) =
+                    shared_ran.filter(|ran| now_us.saturating_sub(*ran) < skill.shared_cooldown_us)
+                {
+                    let rest = skill.shared_cooldown_us - now_us.saturating_sub(ran);
+                    dropped(
+                        &mut self.dropped,
+                        watch,
+                        &skill.name,
+                        "cooldown",
+                        now_us,
+                        || format!("in its shared cooldown, {} left", left(rest)),
                     );
                     continue;
                 }

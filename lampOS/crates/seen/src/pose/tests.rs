@@ -125,7 +125,8 @@ fn the_window_reaches_the_topic_every_30_s() {
         said.extend(settle(&mut pose, at * S, Ok(())));
     }
     // Nothing said under two samples; the second, at 30 s, said at once:
-    // two checks, a full minute (the owner, #8377).
+    // two checks, a minute, the window not yet full (five minutes, the
+    // owner, 30 Nov).
     assert_eq!(
         said.iter()
             .map(|p| (p.window_s, p.bad_share, p.region))
@@ -137,7 +138,7 @@ fn the_window_reaches_the_topic_every_30_s() {
         "not before 30 s"
     );
     let at_60 = pose.step(60 * S, Ok(()), false).unwrap();
-    assert_eq!(at_60.window_s, 60, "held at the window's minute");
+    assert_eq!(at_60.window_s, 90, "the oldest's age and its 30 s");
     assert_eq!(at_60.bad_share, 1.0);
     assert_eq!(at_60.region, PostureRegion::Neck);
     // A body not found is answered, but no sample.
@@ -371,7 +372,7 @@ fn nothing_is_said_while_the_privacy_is_on() {
         send(&mut pose, at * S);
         settle(&mut pose, at * S, Ok(()));
     }
-    assert_eq!(pose.samples(), 2, "the newest two kept");
+    assert_eq!(pose.samples(), 3, "all three kept");
     // The slide closed at 61 s: the window, slumped, is forgotten, and
     // nothing is said at 90 s or after while it stays closed.
     for at in [61, 90, 120, 150] {
@@ -609,7 +610,7 @@ fn as_serve(
 }
 
 /// The owner at the desk from 0 s, three slumped samples at 0, 30 and 60 s
-/// (the newest two kept) and a drink seen at 60 s; the posture said at 60 s
+/// (all kept) and a drink seen at 60 s; the posture said at 60 s
 /// last.
 fn sat_and_drank(
     mock: &Mock,
@@ -630,7 +631,7 @@ fn sat_and_drank(
         send(&mut pose, at);
         settle(&mut pose, at, Ok(()));
     }
-    assert_eq!(pose.samples(), 2);
+    assert_eq!(pose.samples(), 3);
     let drink = lamp_msgs::DoingSeen {
         what: lamp_msgs::Doing::Drinking,
         confidence: 0.9,
@@ -657,7 +658,7 @@ fn the_owner_read_as_another_face_keeps_the_window_and_the_drink() {
         false,
     );
     assert_eq!(two.plan.hard, None);
-    assert_eq!(pose.samples(), 2, "the window kept");
+    assert_eq!(pose.samples(), 3, "the window kept");
     scene.faces(&[("f6", 0.4)], 90 * S);
     let served = as_serve(
         &mut pose,
@@ -669,7 +670,7 @@ fn the_owner_read_as_another_face_keeps_the_window_and_the_drink() {
     );
     assert_eq!(served.plan.hard, None);
     let posture = served.posture.expect("the 90 s posture said");
-    assert_eq!(posture.window_s, 60, "the window full, not reset");
+    assert_eq!(posture.window_s, 120, "the window kept, not reset");
     assert!(posture.bad_share > 0.0, "the slumped samples kept");
     assert_eq!(
         served.doing.unwrap().drank_s_ago,
@@ -747,9 +748,9 @@ fn the_face_lost_30_s_keeps_the_window_and_the_drink_and_samples_go_on() {
     assert_eq!(served.plan.posture, crate::keep::Step::Resumed);
     assert_eq!(served.plan.sitting, crate::keep::Step::Resumed);
     let posture = served.posture.expect("said at once on the reopen");
-    assert_eq!(posture.window_s, 60, "the window full, not reset");
+    assert_eq!(posture.window_s, 121, "the window kept, not reset");
     assert_eq!(posture.bad_share, 1.0, "the slumped samples kept");
-    assert_eq!(pose.samples(), 2);
+    assert_eq!(pose.samples(), 3);
     assert_eq!(
         served.doing.unwrap().drank_s_ago,
         31,
@@ -758,7 +759,7 @@ fn the_face_lost_30_s_keeps_the_window_and_the_drink_and_samples_go_on() {
     // Samples go on into the same window.
     send(&mut pose, 91 * S);
     settle(&mut pose, 91 * S, Ok(()));
-    assert_eq!(pose.samples(), 2, "the newest two");
+    assert_eq!(pose.samples(), 4, "one more in the same window");
     let notes = pose.notes();
     assert!(
         notes.iter().any(|note| matches!(
@@ -821,7 +822,7 @@ fn standing_up_while_away_wipes_at_once() {
         61 * S,
         false,
     );
-    assert_eq!(pose.samples(), 2, "kept");
+    assert_eq!(pose.samples(), 3, "kept");
     scene.faces(&[], 62 * S);
     let up = as_serve(&mut pose, &mut sitting, &mut keep, &mut scene, 62 * S, true);
     assert!(up.plan.posture.wipes() && up.plan.sitting.wipes());
