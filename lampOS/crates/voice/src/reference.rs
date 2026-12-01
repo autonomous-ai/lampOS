@@ -37,10 +37,6 @@ const MAX_REFERENCE_AGE_US: u64 = 40_000;
 const MAX_PARTIAL_US: u64 = 50_000;
 const MAX_AHEAD_BLOCKS: u64 = 8;
 const MAX_CAPTURE_BEFORE_START_NOTICE: usize = PRIME_FRAMES / RENDER_SAMPLES;
-/// The switch for the fixed margin's start waiting for the first capture
-/// block (#9142, dark): only `on`. Named here for #9142's tests first; the
-/// fix gives it its effect ([`ReferenceAssembly::start_waits_capture`]).
-pub const START_WAITS_CAPTURE_SWITCH: &str = "LAMP_VOICE_START_WAITS_CAPTURE";
 /// How many of the speaker's first queue looks are kept for the line a `ReferenceLate` fault says
 /// (a diagnostic only: nothing decides on them). 32 looks are 32 accepted render blocks, 320 ms.
 const QUEUE_LOOKS: usize = 32;
@@ -165,14 +161,6 @@ impl ReferenceAssembly {
             })),
             ..Self::default()
         }
-    }
-
-    /// With [`START_WAITS_CAPTURE_SWITCH`] on (#9142), the fixed margin's
-    /// start is to count the speaker's silence before the first capture
-    /// block rather than fault on it. A stub for #9142's tests first: it
-    /// changes nothing yet, and the fix gives it its effect.
-    pub fn start_waits_capture(self, _on: bool) -> Self {
-        self
     }
 
     /// `None` for the fixed margin.
