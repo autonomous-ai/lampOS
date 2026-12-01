@@ -362,7 +362,9 @@ fn pack_refused_in(why: String, _language: &str) -> String {
     why
 }
 
-/// The package `pack` wrote at `tar`, read whole, or why not.
+/// The package `pack` wrote at `tar`, read whole, or why not: an error of
+/// its own on Send and in a preview alike, never the packer's refusal (the
+/// Reviewer-lead on #8670).
 fn packed_bytes(tar: &Path) -> Result<Vec<u8>, String> {
     // A test's seam (`tests::TAR_GONE`): the package gone before it is read.
     #[cfg(test)]
@@ -466,7 +468,9 @@ fn shown(copy: &Path) -> Result<Vec<Value>, String> {
 /// The files are read as they are, before the package is tried (#8629): a
 /// skill the Store's packer refuses (a made skill started only by its own
 /// words, with no trigger or tool) still shows its files, and the refusal
-/// comes back in the SHA-256's place, for the preview to say.
+/// comes back in the SHA-256's place, for the preview to say. Only the
+/// packer's refusal does: a package it wrote that can't be read back is
+/// this read's own error, as it is the send's ([`packed_bytes`]).
 pub(crate) fn seen(
     folder: &Path,
     scratch: &Path,
@@ -478,10 +482,10 @@ pub(crate) fn seen(
         let copy = prepared(folder, &work)?;
         copied();
         let files = shown(&copy)?;
-        let packed = lamp_skills::package::pack(&copy, &work.join("out"))
-            .map_err(plain)
-            .and_then(|tar| packed_bytes(&tar))
-            .map(|bytes| lamp_skills::package::sha256_hex(&bytes));
+        let packed = match lamp_skills::package::pack(&copy, &work.join("out")) {
+            Ok(tar) => Ok(lamp_skills::package::sha256_hex(&packed_bytes(&tar)?)),
+            Err(why) => Err(plain(why)),
+        };
         Ok((packed, files))
     })();
     let _ = fs::remove_dir_all(&work);
@@ -723,7 +727,8 @@ pub const CHANGED: &str = "the skill changed since you looked: look again before
 /// package it would be, both from one copy of the skill, for the app to
 /// show before Send. The files are read as they are (#8629): a skill the
 /// Store's packer refuses still shows them, with `"sha256": null` and the
-/// refusal in `pack_refused`. A send must name
+/// refusal in `pack_refused`; a package it wrote that can't be read back
+/// fails the preview, as it fails a send. A send must name
 /// that same SHA-256, so the lamp sends only the bytes the owner saw: none,
 /// [`NOT_SEEN`]; another, as when the skill was made again since,
 /// [`CHANGED`] (the Reviewer-lead's P2 on #4948). The package carries no
