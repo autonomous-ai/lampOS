@@ -151,6 +151,16 @@ keeps. Besides each step's result it records:
   acceleration: new servos come with 50 or 254 by batch) and its firmware and
   servo version (`servo-calibrate.py check`).
 - `SERVO_STRESS*`: step 4h, the arm stress test (`servo-stress.py`).
+- `HEAD_PADS`, `HEAD_PAD_DROPOUT`: the head pads and how lamp-controls reads
+  each (`level` or `pulses`), and any pad that drops out under a held hand
+  longer than lamp-controls bridges (0.15 s). `input-check.py` writes `pulses`
+  only when a pad's touches came as fast pulses, every gap under 0.25 s;
+  otherwise `level`. Before 1 Dec it chose `pulses` for any quick tapper, and a
+  pad dropping out 0.3-0.4 s under a hand then read a held hand as taps: no
+  stroke and no 3 s hold to sleep (lamp-7271, #1700). In the touch window,
+  hold one pad still for 3 s as well as tapping. A lamp already through the
+  factory shows its mode with `jq .head_rest
+  /etc/lampOS/controls/controls-pins.json`; `pulses` there is worth a re-run.
 
 At the end of every `unset` and `selftest` run, pass or fail (and before a
 reset, while the lamp is still online), `device-tests.sh` sends the whole
