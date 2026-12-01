@@ -7900,9 +7900,15 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   only (`face-hold: refused: no_scope | not_heard | gap_held |
   not_theirs | named | not_bare | everything_refused | no_mark |
   other_person | not_later | too_old | no_id | one_waits | stale (<call>)`),
-  `face-hold: own_mark` when the own mark held it, and `face-hold: dropped:
-  no_ask | unfinished (<call>)` when a hold is dropped for an answer that
-  asked nothing (row 8654 L4), and `face-hold: dropped: unfinished | on_line
+  `face-hold: own_mark` when the own mark held it, `face-hold: ran: no_ask
+  (<call>)` when a hold whose answer, said whole, asked nothing runs anyway
+  at the turn's end (the memory owner's call Q1 of 1 Dec on #8654, "Run it
+  anyway": `settle_held_forget` hands it to `run_held_call`, the same
+  guards as the held yes's run; the model does not hear its result in that
+  turn), `face-hold: dropped: no_ask_line_held | no_ask_write_taken |
+  no_ask_gone (<call>)` when one of those guards stops it, and
+  `face-hold: dropped: unfinished (<call>)` when its answer did not finish,
+  and `face-hold: dropped: unfinished | on_line
   (<call>)` when a later line drops it in `take_held_forget`, `unfinished`
   for one never asked (its turn cut before the ask). Each is told the held notes in use or
   `remember::HELD_CORRECTION_ASKS` (`HeldForget::face_yes`); a held

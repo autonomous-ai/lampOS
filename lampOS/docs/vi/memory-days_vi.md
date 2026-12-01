@@ -1675,9 +1675,17 @@ hay một lệnh sửa không được giữ ghi vào nhật ký bước kiểm 
 chỉ bằng từ máy: `face-hold: refused: no_scope | not_heard |
 gap_held | not_theirs | named | not_bare | everything_refused | no_mark |
 other_person | not_later | too_old | no_id | one_waits | stale (<call>)`;
-`face-hold: own_mark` khi dấu riêng giữ nó; và một lệnh đang giữ bị bỏ vì
-câu trả lời của đèn không hỏi gì (row 8654 L4) cũng ghi `face-hold: dropped:
-no_ask | unfinished (<call>)`, và một lệnh mà câu sau bỏ trong
+`face-hold: own_mark` khi dấu riêng giữ nó; một lệnh đang giữ mà câu trả lời
+của đèn, nói trọn, không hỏi gì thì vẫn chạy ở cuối lượt (quyết định Q1 của
+chủ bộ nhớ ngày 1/12 trên #8654, «Run it anyway»: `settle_held_forget` giao
+nó cho `run_held_call`, cùng một bộ kiểm tra với lần chạy theo lời «có»:
+luật và Policy, phạm vi, lần ghi bộ nhớ duy nhất của câu nói và các dấu
+trên lease) và ghi `face-hold: ran: no_ask (<call>)`, hoặc
+`face-hold: dropped: no_ask_line_held | no_ask_write_taken | no_ask_gone
+(<call>)` khi một bước kiểm tra ấy chặn nó; mô hình không nghe kết quả
+trong lượt đó; một lệnh đang giữ mà câu trả lời không nói xong ghi
+`face-hold: dropped: unfinished (<call>)` (khi công tắc bật không còn ghi
+`no_ask` đơn lẻ), và một lệnh mà câu sau bỏ trong
 `take_held_forget` ghi `face-hold: dropped: unfinished (<call>)` khi nó chưa
 từng được hỏi (lượt của nó bị cắt trước câu hỏi, row 8654 L4 trên lamp-06c1,
 18:47 ngày 26/11) hoặc `face-hold: dropped: on_line (<call>)` với mọi lý do

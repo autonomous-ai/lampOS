@@ -962,9 +962,17 @@ which check let it go, in machine words only: `face-hold: refused:
 no_scope | not_heard | gap_held | not_theirs | named | not_bare |
 everything_refused | no_mark | other_person | not_later | too_old | no_id |
 one_waits | stale (<call>)`; `face-hold: own_mark` when the second route's
-own mark held it; and a held call dropped because the lamp's answer asked
-nothing (row 8654 L4) also says `face-hold: dropped: no_ask | unfinished
-(<call>)`, and one a later line drops in `take_held_forget` says
+own mark held it; a held call whose turn's answer, said whole, asked
+nothing runs anyway at the turn's end (the memory owner's call Q1 of 1 Dec
+on #8654, "Run it anyway": `settle_held_forget` hands it to
+`run_held_call`, the one set of guards the held yes's run uses too: the
+rule and the Policy, the scope, the words' one memory write and the
+lease's marks), and says `face-hold: ran: no_ask (<call>)`, or
+`face-hold: dropped: no_ask_line_held | no_ask_write_taken | no_ask_gone
+(<call>)` when one of those guards stops it; the model does not hear its
+result in that turn; a held call whose answer did not finish says
+`face-hold: dropped: unfinished (<call>)` (`no_ask` alone is no longer
+journalled with the switch on), and one a later line drops in `take_held_forget` says
 `face-hold: dropped: unfinished (<call>)` when it was never asked (its turn
 cut before the ask, row 8654 L4 on lamp-06c1, 26 Nov 18:47) or
 `face-hold: dropped: on_line (<call>)` for any other drop there; a bare forget the model calls on a line

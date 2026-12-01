@@ -20009,21 +20009,157 @@ fn one_face_forget_not_asked(request: u64, why: &crate::remember::ForgetNotAsked
     )
 }
 
+/// What [`run_held_call`] did with a held call.
+enum HeldRun {
+    /// Not run: the line is held, by the rule or (`policy`) by the Policy.
+    LineHeld { policy: bool },
+    /// Not run: a memory write was already tried for these words
+    /// ([`WriteOwner`]).
+    WriteTaken,
+    /// The request's scope was revoked, before or after it ran.
+    Gone,
+    /// Run, with its result.
+    Ran(Value),
+}
+
+/// A call held for a yes ([`HeldForget`]), run: on their yes before round
+/// 1 ([`Taken::Runs`]), and, with `LAMP_ONE_FACE_FORGETS_ON_YES`, at the
+/// end of the held turn whose answer asked nothing (the memory owner's
+/// call Q1 of 1 Dec on #8654, "Run it anyway", [`settle_held_forget`]).
+/// One set of guards for both, so they never drift apart: the rule's hold
+/// and the Policy, the scope, the words' one memory write, the marks its
+/// run needs on the lease (everything asked, a carried keep let go, the
+/// one-face forget and held yes agreed), and a forget's end of a rename
+/// asked before it. `line` is a carried line's held keep; `one_face` a
+/// call held for a yes by their face ([`HeldForget::face_yes`]).
+async fn run_held_call(
+    shared: &Shared,
+    (request, heard): (u64, bool),
+    (call, line, one_face): (&net::ToolCall, Option<&str>, bool),
+    scope: Option<&crate::memory_scope::ScopeLease>,
+    memory_write_owner: Option<&WriteOwner>,
+    (ran_tool, dispatched): (&AtomicBool, &AtomicBool),
+) -> HeldRun {
+    let by_rule = shared
+        .hold
+        .as_ref()
+        .is_some_and(|hold| hold(request, &call.name));
+    let policed = match &shared.policy {
+        Some(gate) if !by_rule => gate(request, call.name.clone()).await,
+        _ => Policed::Run,
+    };
+    if scope.is_some_and(|scope| !scope.is_current()) {
+        return HeldRun::Gone;
+    }
+    if by_rule || policed == Policed::Held {
+        eprintln!(
+            "lamp-voice second: request {request}: dropped a held forget ({}): the line is held",
+            call.name
+        );
+        return HeldRun::LineHeld {
+            policy: policed == Policed::Held,
+        };
+    }
+    if writes_memory(&call.name)
+        && reaches_memory(shared, &call.name, scope)
+        && !claims_write(memory_write_owner, request)
+    {
+        // Their yes is these words' memory write too ([`WriteOwner`]).
+        eprintln!(
+            "lamp-voice second: request {request}: dropped a held forget ({}): a memory write was already tried for these words",
+            call.name
+        );
+        return HeldRun::WriteTaken;
+    }
+    ran_tool.store(true, Ordering::Relaxed);
+    dispatched.store(true, Ordering::Relaxed);
+    // Their yes to a held `forget_everything`, not refused by these words
+    // (`answer`): the request's own ask for everything, so it takes the
+    // face too (#3564). Not on a line held only by a gap, whose memory call
+    // `run_tool` refuses.
+    if call.name == crate::remember::FORGET_EVERYTHING
+        && heard
+        && !crate::remember::forget_unguarded()
+        && !held_by_gap(scope)
+        && let Some(scope) = scope
+    {
+        scope.mark_everything_asked(&EverythingShown(()));
+    }
+    // Their seen yes to a carried line's held keep: its `remember` keeps
+    // that line's words in their scope, a yes to the lamp's offer about it,
+    // though the offer was told as the room's (lamp-06c1, 6 Nov, C55).
+    if call.name == crate::remember::REMEMBER
+        && let Some(line) = line
+        && let Some(scope) = scope
+    {
+        scope.release_held_keep(line, &HeldKeepYes(()));
+    }
+    // An admitted forget (`forget`, `forget_everything`, `forget_my_face`)
+    // ends a rename asked before it now, before it is awaited: neither a
+    // scope revoked at its return nor this turn dropped mid-await leaves
+    // the proposal for a later turn (Reviewer-three on #5792). Run or
+    // failed, they asked to forget it.
+    if crate::remember::is_forget(&call.name) {
+        held_rename::forgot(shared, request);
+        forget_carried_context(shared);
+    }
+    // Their yes to the one-face forget the lamp asked about (#5627): that
+    // exact forget by id may run on this line, though it is theirs by one
+    // face too.
+    if one_face
+        && let Some(scope) = scope
+        && let Some(id) = call.args["source_id"].as_u64()
+    {
+        scope.mark_forget_agreed(&OneFaceForgetYes(()), id);
+    }
+    // Their yes to the `forget_everything`, `forget_my_face` or correction
+    // held on a line theirs by their face alone in view
+    // (`LAMP_ONE_FACE_FORGETS_ON_YES`, [`hold_on_face_yes`]): that exact
+    // call may run on this line too; with the switch, a `forget` held as
+    // called too (the memory owner's call of 30 Nov on #8654: held by
+    // sight, its yes by one face).
+    if one_face
+        && (call.name != crate::remember::FORGET || one_face_forgets_on_yes())
+        && let Some(scope) = scope
+    {
+        scope.mark_held_yes(&OneFaceForgetYes(()), &call.name, &call.args);
+    }
+    let result = run_tool(shared, request, heard, call, scope).await;
+    if scope.is_some_and(|scope| !scope.is_current()) {
+        return HeldRun::Gone;
+    }
+    eprintln!(
+        "lamp-voice second: request {request}: ran a held forget ({})",
+        call.name
+    );
+    HeldRun::Ran(result)
+}
+
+/// A call held for a yes by their face ([`HeldForget::face_yes`]) whose
+/// turn's answer asked nothing, taken from the hold by
+/// [`settle_held_forget`] to run anyway (the memory owner's call Q1 of 1
+/// Dec on #8654): its call and carried line.
+type RunsAnyway = (net::ToolCall, Option<String>);
+
 /// The held turn `request` is over: its hold stands only if `answer`, the
 /// lamp's words said whole, asks them about a forget
 /// (`remember::asks_about_forgetting`: a question that names one). An
 /// answer cut, failed or held (`None`) or one that asks anything else drops
-/// it. On top of the call, so what the model writes never widens it.
-fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) {
+/// it. On top of the call, so what the model writes never widens it. With
+/// `LAMP_ONE_FACE_FORGETS_ON_YES`, a call held for a yes by their face
+/// whose answer, said whole, asks nothing is not dropped but taken to run
+/// anyway (the memory owner's call Q1 of 1 Dec on #8654, "Run it anyway"):
+/// returned, for the turn's end to run through [`run_held_call`].
+fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) -> Option<RunsAnyway> {
     let Ok(mut hold) = shared.held_forget.lock() else {
-        return;
+        return None;
     };
     let Some(held) = hold
         .held
         .as_mut()
         .filter(|held| held.request == request && !held.asked)
     else {
-        return;
+        return None;
     };
     let why = match answer {
         Some(answer)
@@ -20041,7 +20177,7 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) {
             held.asked = true;
             held.offered_alone = held.call.name != crate::remember::REMEMBER
                 && crate::remember::offers_only_forgetting(answer, &held.call.name);
-            return;
+            return None;
         }
         // With `LAMP_NAMES_RECORD_TOLD` (#5141 row 7, lamp-0c4e, 3 Nov): a
         // face forget whose answer asks them to spell their name waits for
@@ -20053,7 +20189,13 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) {
                 && crate::known_faces::asks_to_spell(answer) =>
         {
             held.spelling = true;
-            return;
+            return None;
+        }
+        // A call held for a yes by their face, the answer asking nothing:
+        // run anyway, never dropped (Q1).
+        Some(_) if held.face_yes && one_face_forgets_on_yes() => {
+            let held = hold.held.take()?;
+            return Some((held.call, held.line));
         }
         Some(_) => "the lamp's answer asked nothing about it",
         None => "its answer did not finish",
@@ -20077,6 +20219,7 @@ fn settle_held_forget(shared: &Shared, request: u64, answer: Option<&str>) {
         );
     }
     hold.held = None;
+    None
 }
 
 /// The forgets the same person's own spoken turn just before `request`, in
@@ -21516,6 +21659,10 @@ async fn answer(
     // wait sound ([`GAP_CUE_AFTER`]): it is timed by the next audio, not by
     // the round's words (row-8646: words in time, audio 1.3 s late).
     let (round_out, mut round_waited) = tokio::sync::watch::channel(false);
+    // The scope and write owner a call held for a yes by their face runs
+    // in at the turn's end, its answer asking nothing ([`run_held_call`]).
+    let scope_at_end = scope.clone();
+    let write_owner_at_end = memory_write_owner.clone();
     let writing = async move {
         if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
             return Err(Stop::Gone);
@@ -21639,117 +21786,39 @@ async fn answer(
         let mut call_statuses = Vec::new();
         let mut forgot_before_question = false;
         if let Some((call, line, one_face)) = held_forget_runs.take() {
-            let by_rule = shared
-                .hold
-                .as_ref()
-                .is_some_and(|hold| hold(request, &call.name));
-            let policed = match &shared.policy {
-                Some(gate) if !by_rule => gate(request, call.name.clone()).await,
-                _ => Policed::Run,
-            };
-            if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
-                return Err(Stop::Gone);
-            }
-            if by_rule || policed == Policed::Held {
-                eprintln!(
-                    "lamp-voice second: request {request}: dropped a held forget ({}): the line is held",
-                    call.name
-                );
-                if policed == Policed::Held {
-                    return Err(Stop::Held);
-                }
-            } else if writes_memory(&call.name)
-                && reaches_memory(shared, &call.name, scope.as_ref())
-                && !claims_write(memory_write_owner.as_ref(), request)
+            match run_held_call(
+                shared,
+                (request, heard),
+                (&call, line.as_deref(), one_face),
+                scope.as_ref(),
+                memory_write_owner.as_ref(),
+                (ran_tool, dispatched),
+            )
+            .await
             {
-                // Their yes is these words' memory write too ([`WriteOwner`]).
-                eprintln!(
-                    "lamp-voice second: request {request}: dropped a held forget ({}): a memory write was already tried for these words",
-                    call.name
-                );
-            } else {
-                ran_tool.store(true, Ordering::Relaxed);
-                dispatched.store(true, Ordering::Relaxed);
-                // Their yes to a held `forget_everything`, not refused by
-                // these words above: the request's own ask for everything,
-                // so it takes the face too (#3564). Not on a line held only
-                // by a gap, whose memory call `run_tool` refuses.
-                if call.name == crate::remember::FORGET_EVERYTHING
-                    && heard
-                    && !crate::remember::forget_unguarded()
-                    && !held_by_gap(scope.as_ref())
-                    && let Some(scope) = scope.as_ref()
-                {
-                    scope.mark_everything_asked(&EverythingShown(()));
-                }
-                // Their seen yes to a carried line's held keep: its
-                // `remember` keeps that line's words in their scope, a yes
-                // to the lamp's offer about it, though the offer was told as
-                // the room's (lamp-06c1, 6 Nov, C55).
-                if call.name == crate::remember::REMEMBER
-                    && let Some(line) = line.as_deref()
-                    && let Some(scope) = scope.as_ref()
-                {
-                    scope.release_held_keep(line, &HeldKeepYes(()));
-                }
-                // An admitted forget (`forget`, `forget_everything`,
-                // `forget_my_face`) ends a rename asked before it now,
-                // before it is awaited: neither a scope revoked at its
-                // return nor this turn dropped mid-await leaves the proposal
-                // for a later turn (Reviewer-three on #5792). Run or failed,
-                // they asked to forget it.
-                if crate::remember::is_forget(&call.name) {
-                    held_rename::forgot(shared, request);
-                    forget_carried_context(shared);
-                }
-                // Their yes to the one-face forget the lamp asked about
-                // (#5627): that exact forget by id may run on this line,
-                // though it is theirs by one face too.
-                if one_face
-                    && let Some(scope) = scope.as_ref()
-                    && let Some(id) = call.args["source_id"].as_u64()
-                {
-                    scope.mark_forget_agreed(&OneFaceForgetYes(()), id);
-                }
-                // Their yes to the `forget_everything`, `forget_my_face` or
-                // correction held on a line theirs by their face alone in
-                // view (`LAMP_ONE_FACE_FORGETS_ON_YES`, [`hold_on_face_yes`]):
-                // that exact call may run on this line too; with the switch,
-                // a `forget` held as called too (the memory owner's call of
-                // 30 Nov on #8654: held by sight, its yes by one face).
-                if one_face
-                    && (call.name != crate::remember::FORGET || one_face_forgets_on_yes())
-                    && let Some(scope) = scope.as_ref()
-                {
-                    scope.mark_held_yes(&OneFaceForgetYes(()), &call.name, &call.args);
-                }
-                let result = run_tool(shared, request, heard, &call, scope.as_ref()).await;
-                if scope.as_ref().is_some_and(|scope| !scope.is_current()) {
-                    return Err(Stop::Gone);
-                }
-                eprintln!(
-                    "lamp-voice second: request {request}: ran a held forget ({})",
-                    call.name
-                );
-                call_statuses.push(after_forget::status(&call.name, &result));
-                if crate::remember::is_forget(&call.name) {
-                    context_epoch = shared.send_content_epoch.load(Ordering::Acquire);
-                    messages = after_forget::context(
-                        &shared.after_forget_instruction,
-                        &words,
-                        &call_statuses,
-                        0,
-                    );
-                    forgot_before_question = true;
-                } else {
-                    held_keep_ran =
-                        call.name == crate::remember::REMEMBER && result["remembered"] == true;
-                    // A keep or correction their yes ran that did not keep
-                    // (the memory's error or `remembered: false`, or the
-                    // memory route's refusal, `kept: false`) is never told
-                    // as kept: the existing "not done" note says it could
-                    // not be changed (the Reviewer-lead's P2 on #8654).
-                    messages.push(Message::system(if call.name == crate::remember::REMEMBER
+                HeldRun::Gone => return Err(Stop::Gone),
+                HeldRun::LineHeld { policy: true } => return Err(Stop::Held),
+                HeldRun::LineHeld { policy: false } | HeldRun::WriteTaken => {}
+                HeldRun::Ran(result) => {
+                    call_statuses.push(after_forget::status(&call.name, &result));
+                    if crate::remember::is_forget(&call.name) {
+                        context_epoch = shared.send_content_epoch.load(Ordering::Acquire);
+                        messages = after_forget::context(
+                            &shared.after_forget_instruction,
+                            &words,
+                            &call_statuses,
+                            0,
+                        );
+                        forgot_before_question = true;
+                    } else {
+                        held_keep_ran =
+                            call.name == crate::remember::REMEMBER && result["remembered"] == true;
+                        // A keep or correction their yes ran that did not keep
+                        // (the memory's error or `remembered: false`, or the
+                        // memory route's refusal, `kept: false`) is never told
+                        // as kept: the existing "not done" note says it could
+                        // not be changed (the Reviewer-lead's P2 on #8654).
+                        messages.push(Message::system(if call.name == crate::remember::REMEMBER
                         && !held_keep_ran
                     {
                         format!(
@@ -21766,8 +21835,9 @@ async fn answer(
                         call.name
                     )
                 }));
+                    }
+                    held_forget_ran = true;
                 }
-                held_forget_ran = true;
             }
         }
         // Their yes to the read-back runs the setup face save held for it
@@ -26841,12 +26911,35 @@ async fn answer(
             told(noted.exchange(request, reply, stages), answered_here);
         }
     }
-    // A forget held in this turn stands only on its answer said whole.
-    settle_held_forget(
+    // A forget held in this turn stands only on its answer said whole; one
+    // held for a yes by their face whose answer asked nothing runs anyway
+    // (the memory owner's call Q1 of 1 Dec on #8654), through the held
+    // yes's own guards. The model does not hear its result in this turn.
+    if let Some((call, line)) = settle_held_forget(
         shared,
         request,
         ended.as_ref().ok().map(|(_, whole)| whole.as_str()),
-    );
+    ) {
+        let outcome = run_held_call(
+            shared,
+            (request, heard),
+            (&call, line.as_deref(), true),
+            scope_at_end.as_ref(),
+            write_owner_at_end.as_ref(),
+            (&ran, &acted),
+        )
+        .await;
+        eprintln!(
+            "lamp-voice second: request {request}: face-hold: {} ({}) (LAMP_ONE_FACE_FORGETS_ON_YES)",
+            match outcome {
+                HeldRun::Ran(_) => "ran: no_ask",
+                HeldRun::LineHeld { .. } => "dropped: no_ask_line_held",
+                HeldRun::WriteTaken => "dropped: no_ask_write_taken",
+                HeldRun::Gone => "dropped: no_ask_gone",
+            },
+            call.name
+        );
+    }
     // Only declined, nothing said, run or done, with words it cut short
     // waiting on it (`LAMP_CUT_ASK_ANSWERED`, #5961): the turn is not over,
     // those words are answered in its place ([`answered_if_declined`]).

@@ -9397,7 +9397,10 @@ async fn q1_with_the_switch_off_a_hold_whose_answer_asks_nothing_drops() {
             said.contains("the lamp's answer asked nothing about it"),
             "dropped: {said}"
         );
-        assert!(!said.contains("face-hold:"), "off: no face-hold line: {said}");
+        assert!(
+            !said.contains("face-hold:"),
+            "off: no face-hold line: {said}"
+        );
         return;
     }
     NO_SIGHT.with(|off| off.set(true));
