@@ -5856,7 +5856,7 @@ pub fn serve(
             .is_ok_and(|value| value == "on")
         {
             eprintln!(
-                "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
+                "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or a computer's turn. Only answers in that conversation renew its 20 s window. Reminders, timers and unasked speech open none (LAMP_SIMPLE_CALL)"
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.taking_simple_calls();
@@ -5867,9 +5867,13 @@ pub fn serve(
             // line's place only when the rule lets their own line out.
             let judge = heeding.clone();
             engine = engine.judging_kept_lines(Arc::new(move |request, said, heard| {
-                judge
-                    .lock()
-                    .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
+                judge.lock().is_ok_and(|mut rule| {
+                    let admitted = rule.simple_lets_out(request, said, heard);
+                    if admitted {
+                        rule.remember_let_out(request);
+                    }
+                    admitted
+                })
             }));
         }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
@@ -9023,6 +9027,12 @@ pub(crate) struct Heeding {
     /// ([`crate::second_provider::Did::Stopped`], [`Self::hear`]), a hand or
     /// head stop as it is delivered ([`crate::second_provider::Did::WentQuiet`]).
     said_until_us: Option<u64>,
+    /// End of playback answering a call or its admitted follow-up. Other
+    /// playback still counts for echo, stops and the older attention rules.
+    simple_answer_until_us: Option<u64>,
+    /// A held request playing words that the simple rule admitted under a
+    /// different request number. Its own room speech remains held.
+    simple_answer_in_place: Option<u64>,
     /// The request judged last, and what the Policy's gate is told of it
     /// ([`Self::policy_turn`]).
     policed: Option<(u64, crate::second_provider::policy::Turn)>,
@@ -9330,6 +9340,7 @@ struct BeforeLetOut {
     caller_faces: crate::speaking_faces::Speakers,
     caller_faces_from_call: bool,
     chain: Vec<u64>,
+    simple_answer_until_us: Option<u64>,
     said_until_us: Option<u64>,
     said_until_free_us: Option<u64>,
     carrying: bool,
@@ -10436,6 +10447,8 @@ impl Heeding {
             renewed_at: None,
             called_at: None,
             said_until_us: None,
+            simple_answer_until_us: None,
+            simple_answer_in_place: None,
             policed: None,
             misheard_hum: false,
             quiet_same_one: false,
@@ -10976,9 +10989,9 @@ impl Heeding {
     /// at its start, a head tap, or a turn a computer opened within 8 s of its
     /// `turn.start`), is the lamp's own turn, or begins within
     /// [`crate::follows_on::WITHIN_US`]
-    /// (20 s) of the end of the lamp's last words, measured to its start, as
-    /// every answer's words move it on, and the route's fixed lines' (a
-    /// stop's "Okay, I'll stop there."); held otherwise, and never answered.
+    /// (20 s) of playback answering an admitted call or follow-up, measured
+    /// to the next line's start. A spoken stop's answer in that conversation
+    /// qualifies. A reminder, timer or unasked line opens no window.
     /// A stop keeps the window, the lamp's words ended where it cut them
     /// ([`crate::second_provider::Did::Stopped`]).
     ///
@@ -11029,7 +11042,7 @@ impl Heeding {
         self.attention
             .simple_called_over(request, began_us, ended_us)
             || (heard.chars().any(char::is_alphanumeric)
-                && (crate::follows_on::due(true, false, self.said_until_us, began_us)
+                && (crate::follows_on::due(true, false, self.simple_answer_until_us, began_us)
                     || Self::after_the_call(self.called_at, began_us)))
     }
 
@@ -11999,7 +12012,7 @@ impl Heeding {
             // words end here, as at a stop: what was sent ahead and never
             // played counts for nothing.
             if self.simple_call && over_the_lamps_voice {
-                self.words_cut_now();
+                self.words_cut_at(monotonic_us());
             }
             self.tell_a_waiting_write(request, over_the_lamps_voice);
         }
@@ -12585,7 +12598,17 @@ impl Heeding {
         match did {
             crate::second_provider::Did::Worked(at_us) => self.attention.worked(at_us),
             crate::second_provider::Did::Spoke(at_us) => self.attention.news_told(at_us),
+            crate::second_provider::Did::AnsweringInPlace { request, spoken_by } => {
+                self.simple_answer_in_place =
+                    self.let_out_lately.contains(&spoken_by).then_some(request);
+            }
             crate::second_provider::Did::Said(request, until_us) => {
+                let answers_caller = self.simple_call
+                    && (self.let_out_lately.contains(&request)
+                        || self.simple_answer_in_place == Some(request));
+                if answers_caller {
+                    self.simple_answer_until_us = self.simple_answer_until_us.max(Some(until_us));
+                }
                 // `LAMP_ONE_REPLY_WINDOW`: its news's reply window from its end.
                 self.attention.lamp_words_until(until_us);
                 if self.carries && self.carrying && !self.chain.contains(&request) {
@@ -12608,6 +12631,10 @@ impl Heeding {
                     if self.carries && before.carrying && !before.chain.contains(&request) {
                         before.carry_window.answered(request, until_us);
                     }
+                    if answers_caller {
+                        before.simple_answer_until_us =
+                            before.simple_answer_until_us.max(Some(until_us));
+                    }
                     before.said_until_us = before.said_until_us.max(Some(until_us));
                     if !before.chain.contains(&request) {
                         before.said_until_free_us = before.said_until_free_us.max(Some(until_us));
@@ -12618,6 +12645,12 @@ impl Heeding {
             // conversation with the lamp (#3945). An older one, with a newer
             // let out since, is left as it stands.
             crate::second_provider::Did::Declined(request) => {
+                if self.simple_call {
+                    self.let_out_lately.retain(|&admitted| admitted != request);
+                    if self.simple_answer_in_place == Some(request) {
+                        self.simple_answer_in_place = None;
+                    }
+                }
                 if let Some(before) = self
                     .before_let_out
                     .take_if(|before| self.decline_silent && before.request == request)
@@ -12632,6 +12665,7 @@ impl Heeding {
                     self.caller_faces = before.caller_faces;
                     self.caller_faces_from_call = before.caller_faces_from_call;
                     self.chain = before.chain;
+                    self.simple_answer_until_us = before.simple_answer_until_us;
                     self.said_until_us = before.said_until_us;
                     self.said_until_free_us = before.said_until_free_us;
                     self.carrying = before.carrying;
@@ -12646,25 +12680,23 @@ impl Heeding {
             // over is no stop.
             crate::second_provider::Did::WentQuiet(at_us) => {
                 if self.simple_call {
-                    self.said_until_us = self.said_until_us.map(|until_us| until_us.min(at_us));
+                    self.words_cut_at(at_us);
                 }
             }
             // `LAMP_SAME_SPEAKER_CARRIES`: a stop ends the conversation
             // carried.
             crate::second_provider::Did::Stopped => {
-                // `LAMP_SIMPLE_CALL`: a stop keeps the window (the product
-                // owner, 27 Nov 2026: "any conversation has a 20s window so
-                // reminder, proactive, chatting, etc."). The lamp's words end
+                // A stop keeps an existing called conversation. Its words end
                 // where the stop cut them, by now at the latest, as it is told
                 // (a stop said aloud at the stop, a hand's as the next line
                 // begins): what was sent ahead and never played counts for
-                // nothing, and anything the lamp says after moves the end on,
+                // nothing, and an admitted stop acknowledgment moves the end on,
                 // as any words do, counted from the stop (the route brings its
                 // own end back too, `Shared::words_end_at_the_cut`). Only the
                 // call's carry ends: it covers a line said right after "Hey
                 // Lamp", before the lamp spoke.
                 if self.simple_call {
-                    self.words_cut_now();
+                    self.words_cut_at(monotonic_us());
                     self.called_at = None;
                 }
                 self.carrying = false;
@@ -12680,9 +12712,12 @@ impl Heeding {
     /// With `LAMP_SIMPLE_CALL`, the lamp's words cut now, by a stop or by a
     /// line begun over them: they end here, by now at the latest
     /// ([`Self::said_until_us`]), never moved on.
-    fn words_cut_now(&mut self) {
-        let now_us = monotonic_us();
-        self.said_until_us = self.said_until_us.map(|until_us| until_us.min(now_us));
+    fn words_cut_at(&mut self, at_us: u64) {
+        self.said_until_us = self.said_until_us.map(|end| end.min(at_us));
+        self.simple_answer_until_us = self.simple_answer_until_us.map(|end| end.min(at_us));
+        if let Some(before) = &mut self.before_let_out {
+            before.simple_answer_until_us = before.simple_answer_until_us.map(|end| end.min(at_us));
+        }
     }
 
     /// The call let out `by` longer ago, as time passes in a test. On a
@@ -12908,16 +12943,25 @@ impl Heeding {
         let start = self.attention.start_of(said.0, signs.soft_lead_us);
         self.said_lately
             .push_back((request, said, self.attention.called_in_its_words(), start));
-        if verdict.is_none() {
-            if self.let_out_lately.len() == SAID_KEPT {
-                self.let_out_lately.pop_front();
-            }
-            self.let_out_lately.push_back(request);
+        if verdict.is_none() && !(self.simple_call && self.attention.judged_own()) {
+            self.remember_let_out(request);
         }
         if self.noted.is_none_or(|(judged, _)| judged != request) {
             self.note_the_name(request, said, &signs);
         }
         verdict
+    }
+
+    fn remember_let_out(&mut self, request: u64) {
+        let capacity = if self.simple_call {
+            super::LET_OUT_KEPT
+        } else {
+            SAID_KEPT
+        };
+        if self.let_out_lately.len() >= capacity {
+            self.let_out_lately.pop_front();
+        }
+        self.let_out_lately.push_back(request);
     }
 
     /// `LAMP_FIRST_SECONDS_QUIET`: a line held since the start keeps the
@@ -14533,7 +14577,7 @@ impl Heeding {
         if simple {
             verdict = Some(Self::simple_verdict(
                 attention,
-                self.said_until_us,
+                self.simple_answer_until_us,
                 self.called_at,
                 seen.began_us,
                 &seen.heard,
@@ -14562,6 +14606,7 @@ impl Heeding {
                 caller_faces: self.caller_faces.clone(),
                 caller_faces_from_call: self.caller_faces_from_call,
                 chain: self.chain.clone(),
+                simple_answer_until_us: self.simple_answer_until_us,
                 said_until_us: self.said_until_us,
                 said_until_free_us: self.said_until_free_us,
                 carrying: self.carrying,
@@ -14572,7 +14617,10 @@ impl Heeding {
         // conversation may carry on ([`Self::carrying_the_same_speaker`]).
         // A face alone is no call with `LAMP_NAME_OR_FOLLOW_UP`.
         let called = if simple {
-            played && attention.simple_called()
+            matches!(
+                verdict,
+                Some(crate::attention::Verdict::Play(SIMPLE_CALLED))
+            )
         } else {
             played
                 && !opens_nothing

@@ -6343,19 +6343,13 @@ after a take-over, but now for every turn:
       line going on from a call is the call's, and so is a line begun within
       `CALL_CARRIES_FOR` (15 s) of a call (`called_at`, which an answer
       doesn't clear).
-    - **The window**: a line begun within `follows_on::WITHIN_US` (20 s) of
-      the end of the lamp's last words, measured to the line's start
-      (`said_until_us`), is answered, whatever the camera, the room, the
-      voices or its length. Every answer's words move that end on, the lamp's
-      own news's too, and so do the route's fixed lines (a stop's "Okay,
-      I'll stop there.", told to the rule as an answer's words are): every
-      time the lamp speaks, the window renews. A stop keeps the window (the
-      product owner, 27 Nov 2026: "any conversation has a 20s window so
-      reminder, proactive, chatting, etc."; on Fifth's gate on lamp-52e6 "So
-      which one is bigger?" after "Okay, I'll stop there." was held): the
-      lamp's words end where the stop cut them, by the time it is told at the
-      latest, so words sent ahead and never played count for nothing, and
-      anything it says after moves the end on. A hand or head stop ends the
+    - **The window** runs for 20 s from the end of playback answering a called
+      turn, measured to the next line's start (`Heeding::simple_answer_until_us`).
+      Each answered follow-up renews it. A reminder, timer, skill announcement
+      or other unasked line opens no window and cannot extend a called one.
+      Say "Hey Lamp" to answer a reminder. A stop cuts an admitted answer at
+      the actual playback end. Its acknowledgment keeps that conversation open.
+      A hand or head stop ends the
       lamp's words when it is delivered, as the authority with no owner
       (`Engine::stop_through`), in the route (`Shared::said_until_us`) and
       in the rule (`Did::WentQuiet`), so a later line, told of the stop
@@ -6459,7 +6453,7 @@ after a take-over, but now for every turn:
       speaks, privacy and mute, quiet hours, the tools, memory, the body and
       `lamp-name` itself.
     Journal at start: `a conversation opens only with "Hey Lamp" at a line's
-    start, a tap or the lamp's own turn; …(LAMP_SIMPLE_CALL)`. A line let out
+    start, a tap or a computer's turn; …(LAMP_SIMPLE_CALL)`. A line let out
     says `its answer is played: "Hey Lamp", or a tap, called it` or `begun
     within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)`.
     Latency: none. Tests: `second_provider/worker/simple_call_tests.rs`.

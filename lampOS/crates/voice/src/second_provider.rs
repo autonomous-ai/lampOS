@@ -1127,8 +1127,8 @@ pub const NAME_HEY_ONLY_ENVIRONMENT: &str = "LAMP_NAME_HEY_ONLY";
 /// wake for a line (its "Hey Lamp" heard at the line's start; the words,
 /// only for understanding the request, decide nothing), a tap, a computer's
 /// turn, or the lamp's own turn; a line begun within
-/// [`crate::follows_on::WITHIN_US`] (20 s) of the end of the lamp's last
-/// words is the lamp's and is answered, and every answer renews it; any
+/// [`crate::follows_on::WITHIN_US`] (20 s) of the end of an answer in
+/// that called conversation is answered and renews the window. Any
 /// other line is never answered
 /// ([`worker::Heeding::taking_simple_calls`]). The model is offered no
 /// decline.
@@ -2082,14 +2082,17 @@ pub enum Did {
     /// Its own turn (news, a reminder) began to be heard at this time: a
     /// reply to it is for it (`attention::news_told`).
     Spoke(u64),
+    /// The simple-call rule admitted carried words. Their answer is about
+    /// to play under this held request's number. Only actual playback renews.
+    AnsweringInPlace { request: u64, spoken_by: u64 },
     /// Its words sent so far will have been played by this time, as if the
     /// audio plays as it is sent, each packet after the one before: a
     /// conversation goes on from the end of what it said, not from when its
     /// answer began (#1712, the first builder at 19:21). The first field is
     /// the request its words answer (`LAMP_GOING_ON_NOT_OWN`). With
     /// `LAMP_SIMPLE_CALL` a fixed line's words are told too (a stop's "Okay,
-    /// I'll stop there.", `Shared::fixed_words_sent`): every time the lamp
-    /// speaks, the window opens.
+    /// I'll stop there.", `Shared::fixed_words_sent`). Only playback for
+    /// an admitted call or follow-up opens the simple-call window.
     Said(u64, u64),
     /// The model declined this request (`not_for_me`, called or written as
     /// words) and no tool ran for it: with `LAMP_DECLINE_SILENT`, it is no
@@ -10210,6 +10213,7 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::TurnComplete { request, .. }
         | ProviderOutput::Cases { request, .. }
         | ProviderOutput::HoldingAnswer { request, .. }
+        | ProviderOutput::AnsweringInPlace { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::LookAsked { request, .. }
@@ -10709,11 +10713,9 @@ impl Shared {
     /// more of a fixed line's words sent for `request` ([`play_words`]: a
     /// stop's "Okay, I'll stop there.", the care line): told to the rule as
     /// an answer's are ([`Did::Said`], when they will have been played), and
-    /// kept as the end of the lamp's words here, for every time the lamp
-    /// speaks the window opens (the product owner, 27 Nov 2026: "any
-    /// conversation has a 20s window so reminder, proactive, chatting,
-    /// etc."). Without the switch a fixed line tells the rule nothing, as
-    /// before: a stop's line keeps no conversation going.
+    /// kept as the physical end of playback. The worker renews its window
+    /// only for a line admitted in a called conversation. With the switch
+    /// off, fixed lines do not publish this event.
     fn fixed_words_sent(&self, request: u64, samples: usize) {
         if !self.simple_call {
             return;
@@ -13089,6 +13091,21 @@ async fn spoken(
                 .chain(notes)
                 .chain(sent_note.map(str::to_owned))
                 .collect();
+            if shared.simple_call {
+                // words_let_out checked the original spoken request, including
+                // when the words passed through several held requests.
+                let spoken_by = carried.said_by;
+                if !shared
+                    .emit(ProviderOutput::AnsweringInPlace { request, spoken_by })
+                    .await
+                    || !still_holding(&shared, request)
+                {
+                    return;
+                }
+                if let Some(did) = &shared.did {
+                    did(Did::AnsweringInPlace { request, spoken_by });
+                }
+            }
             tokio::join!(
                 though_held,
                 answer(

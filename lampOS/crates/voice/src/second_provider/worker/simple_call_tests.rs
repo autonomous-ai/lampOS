@@ -6,7 +6,7 @@
 //!
 //! With the switch a call is only a line whose words open with "Hey Lamp"
 //! (or a tap), and a hearing of the name alone never is, at any score. A line
-//! begun within 20 s of the end of the lamp's last words is answered whatever
+//! begun within 20 s of the end of a called answer is answered whatever
 //! the camera, the room, the voices or its length, and every answer renews
 //! the window. Any other line is held. Without the switch, as before: on
 //! lamp-dbda (stable 16443) 21 lines were answered as "someone is turned to
@@ -26,8 +26,19 @@ fn heeding(simple: bool, ended_ago_s: Option<u64>) -> Heeding {
     if simple {
         heeding.taking_simple_calls();
     }
-    heeding.said_until_us = ended_ago_s.map(|ago| monotonic_us().saturating_sub(ago * S));
+    if let Some(ago) = ended_ago_s {
+        heeding.prior_called_answer(0, monotonic_us().saturating_sub(ago * S));
+    }
     heeding
+}
+
+impl Heeding {
+    /// Start a fixture mid-conversation, after the specified request was
+    /// admitted and answered. The opening and renewal test drives both events.
+    pub(in crate::second_provider) fn prior_called_answer(&mut self, request: u64, until: u64) {
+        self.remember_let_out(request);
+        self.lamp_did(crate::second_provider::Did::Said(request, until));
+    }
 }
 
 /// The eyes seeing one face turned to the lamp, facing and looking at it,
@@ -258,24 +269,111 @@ fn simple_call_renews_the_window_with_every_answer() {
     );
 }
 
-/// The lamp's own news opens the window as an answer does: a reply 10 s
-/// after it began, 7 s after its words ended, is answered.
+/// On 52e6, reminder 271 (request 257) spoke with the name detector
+/// stopped. The next room clip was admitted as a follow-up (#9133).
 #[test]
-fn simple_call_answers_a_reply_to_the_lamps_news() {
+fn simple_call_9133_a_spoken_reminder_opens_no_window() {
     let _one = crate::provider_worker::tests::one_thread();
-    use crate::room_told::Room;
-    let mut heeding = heeding(true, None);
+    use crate::second_provider::Did;
+    let mut rule = heeding(true, None);
     let now = monotonic_us();
-    heeding.lamp_did(crate::second_provider::Did::Spoke(now));
-    heeding.lamp_did(crate::second_provider::Did::Said(7, now + 3 * S));
+    rule.lamp_did(Did::Spoke(now));
+    rule.lamp_did(Did::Said(257, now + 3 * S));
+    let began = now + 10 * S;
     assert_eq!(
         judged(
-            &mut heeding,
-            9,
-            now + 10 * S,
-            "Okay, thanks. Remind me later.",
-            signs(None, Room::Unknown, vec![])
+            &mut rule,
+            258,
+            began,
+            "It is raining over there.",
+            signs(None, crate::room_told::Room::Unknown, vec![])
         ),
+        Some(crate::second_provider::SIMPLE_HELD),
+        "room talk seven seconds after reminder 271"
+    );
+    assert!(!rule.simple_lets_out(259, (began, began + S), "The next clip."));
+}
+
+#[test]
+fn simple_call_9133_called_playback_renews_for_three_follow_ups() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::Did;
+    let room = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    for opening in ["Hey Lamp", "tap", "computer"] {
+        let mut rule = heeding(true, None);
+        let now = monotonic_us();
+        let call = match opening {
+            "Hey Lamp" => call_at(now),
+            "tap" => {
+                rule.attention.head_tapped(now.saturating_sub(100_000));
+                room()
+            }
+            _ => {
+                rule.attention.turn_opened(1);
+                room()
+            }
+        };
+        assert_eq!(
+            judged(&mut rule, 1, now, "What is two plus two?", call),
+            None,
+            "{opening}"
+        );
+        let mut end = now + 4 * S;
+        rule.lamp_did(Did::Said(1, end));
+        for id in 2..=4 {
+            let began = end + 18 * S;
+            assert_eq!(
+                judged(&mut rule, id, began, "And one more?", room()),
+                None,
+                "{opening}, follow-up {id}"
+            );
+            end = began + 4 * S;
+            rule.lamp_did(Did::Said(id, end));
+        }
+        rule.lamp_did(Did::Spoke(end + 15 * S));
+        rule.lamp_did(Did::Said(5, end + 18 * S));
+        assert_eq!(
+            judged(&mut rule, 6, end + 21 * S, "It is sunny here.", room()),
+            Some(crate::second_provider::SIMPLE_HELD),
+            "{opening}, the unasked line must not renew the expired window"
+        );
+    }
+}
+
+#[test]
+fn simple_call_9133_an_answer_in_place_needs_admitted_words() {
+    let _one = crate::provider_worker::tests::one_thread();
+    use crate::second_provider::Did;
+    let room = || signs(None, crate::room_told::Room::Unknown, vec![]);
+    let now = monotonic_us();
+    let mut rule = heeding(true, None);
+    rule.lamp_did(Did::AnsweringInPlace {
+        request: 2,
+        spoken_by: 1,
+    });
+    rule.lamp_did(Did::Said(2, now));
+    assert_eq!(
+        judged(&mut rule, 3, now + S, "Someone else.", room()),
+        Some(crate::second_provider::SIMPLE_HELD)
+    );
+
+    assert_eq!(
+        judged(
+            &mut rule,
+            4,
+            now,
+            "Hey Lamp, what is four plus one?",
+            call_at(now)
+        ),
+        None
+    );
+    rule.lamp_did(Did::AnsweringInPlace {
+        request: 5,
+        spoken_by: 4,
+    });
+    rule.lamp_did(Did::Said(5, now + 12 * S));
+    assert_eq!(
+        judged(&mut rule, 6, now + 30 * S, "And two more?", room()),
         None
     );
 }
@@ -439,8 +537,7 @@ fn simple_call_no_other_window_keeps_a_line_past_20_s() {
     );
 }
 
-/// A stop keeps the window (the product owner, 27 Nov 2026: "any
-/// conversation has a 20s window so reminder, proactive, chatting, etc."):
+/// A stop keeps a called conversation's window.
 /// it runs from the end of the lamp's last words, where the stop cut its
 /// answer or what it said after (its "Okay, I'll stop there."). On Fifth's
 /// gate on lamp-52e6, after "Okay, okay, never mind." and the lamp's "Okay,
@@ -462,7 +559,7 @@ fn simple_call_a_stop_keeps_the_window_from_the_lamps_last_words() {
         let mut heeding = heeding(true, Some(cut_ago_s));
         if acknowledged {
             let ended_us = monotonic_us().saturating_sub(ended_ago_s * S);
-            heeding.lamp_did(crate::second_provider::Did::Said(8, ended_us));
+            heeding.prior_called_answer(8, ended_us);
         }
         // Told as the next line begins (its Start's `after_stop`).
         heeding.lamp_did(crate::second_provider::Did::Stopped);
@@ -480,7 +577,7 @@ fn simple_call_a_stop_keeps_the_window_from_the_lamps_last_words() {
         assert_eq!(
             Heeding::simple_verdict(
                 &heeding.attention,
-                heeding.said_until_us,
+                heeding.simple_answer_until_us,
                 heeding.called_at,
                 now,
                 heard
@@ -539,7 +636,7 @@ fn simple_call_a_stop_ends_the_lamps_words_where_it_cut_them() {
     // A hand's Stop, told as the next line begins.
     let mut heeding = heeding(true, None);
     let now = monotonic_us();
-    heeding.lamp_did(Did::Said(8, now.saturating_sub(10 * S) + 40 * S));
+    heeding.prior_called_answer(8, now.saturating_sub(10 * S) + 40 * S);
     heeding.lamp_did(Did::Stopped);
     assert_eq!(
         judged(&mut heeding, 9, now, "So which one is bigger?", none()),
@@ -554,9 +651,10 @@ fn simple_call_a_stop_ends_the_lamps_words_where_it_cut_them() {
     // A stop said aloud, told at the stop, then its own line's words.
     let mut heeding = self::heeding(true, None);
     let now = monotonic_us();
-    heeding.lamp_did(Did::Said(8, now.saturating_sub(5 * S) + 40 * S));
+    heeding.prior_called_answer(8, now.saturating_sub(5 * S) + 40 * S);
     heeding.lamp_did(Did::Stopped);
     let line_until = now + 1_500_000;
+    assert_eq!(judged(&mut heeding, 9, now, "Please stop.", none()), None);
     heeding.lamp_did(Did::Said(9, line_until));
     assert_eq!(
         judged(
@@ -593,11 +691,11 @@ fn simple_call_a_stop_ends_the_lamps_words_where_it_cut_them() {
 fn simple_call_a_cut_in_ends_the_lamps_words_where_it_cut_them() {
     let _one = crate::provider_worker::tests::one_thread();
     use crate::room_told::Room;
-    use crate::second_provider::{Did, Heard};
+    use crate::second_provider::Heard;
     let none = || signs(None, Room::Unknown, vec![]);
     let mut heeding = heeding(true, None);
     let now = monotonic_us();
-    heeding.lamp_did(Did::Said(1, now.saturating_sub(5 * S) + 40 * S));
+    heeding.prior_called_answer(1, now.saturating_sub(5 * S) + 40 * S);
     // The talk-over begins over the lamp's voice, as the route tells it.
     heeding.hear(
         2,
