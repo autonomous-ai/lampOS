@@ -3,11 +3,14 @@
 // for a browser on this network (a phone, a laptop).
 //
 //   node examples/twin/try.js [--lamp-sim PATH] [--bin-dir DIR] [--twin-port N] [--glb PATH] [--no-open]
-//        [--camera] [--microphone | --page-audio] [--no-speaker] [--lan-address IP]
+//        [--camera] [--microphone | --page-audio] [--controls] [--real-voice[=second]] [--no-speaker] [--lan-address IP]
 //
 // --page-audio     the BROWSER is the lamp's microphone and speaker (audio.js: the page asks its own permission; lamp-sim --page-audio takes
 //                  the sound, so a laptop or a container with no host microphone can still talk to the lamp). Anyone with the page's link
 //                  (the token in it) can then speak to the lamp from their browser; it is off unless given.
+//
+// --controls, --real-voice[=second]  passed to `lamp-sim run`: the real lamp-controls beside the lamp, and the real lamp-voice (=second: its second
+//                  route, on your own keys or a team's relay key; `lamp-sim keys set relay`). The voice needs lamp-voice and lamp-controls in --bin-dir.
 //
 // The lamp takes a computer's own sound (`speaker.stream`, played on this computer's speakers) unless --no-speaker.
 //
