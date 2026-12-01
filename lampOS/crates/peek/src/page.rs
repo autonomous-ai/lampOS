@@ -200,7 +200,7 @@ fn fresh<T: serde::de::DeserializeOwned>(message: Option<&Message>) -> Option<T>
 
 /// `ms` as the page shows it, or a dash.
 fn ms(ms: Option<u64>) -> String {
-    ms.map_or_else(|| "–".to_owned(), |ms| format!("{ms} ms"))
+    ms.map_or_else(|| "–".to_owned(), view::duration)
 }
 
 /// The median of `values`, the lower of the two middle ones.
@@ -363,7 +363,10 @@ fn latency(mark: &str, ms: u64, green: u64, amber: u64) -> String {
     } else {
         "error"
     };
-    format!("<span class=\"lat {class}\">{mark} {ms} ms</span>")
+    format!(
+        "<span class=\"lat {class}\">{mark} {}</span>",
+        view::duration(ms)
+    )
 }
 
 /// ⏱, the whole turn: green to 5 s, amber to 15 s.
@@ -462,7 +465,7 @@ pub fn turns(snapshot: &Snapshot) -> String {
                 (Step::Audio, None) => turn.after_decision_ms,
                 (_, at) => at,
             };
-            let own = own.map_or_else(String::new, |own| format!(" ({own})"));
+            let own = own.map_or_else(String::new, |own| format!(" ({})", view::duration(own)));
             let _ = write!(
                 html,
                 "<span class=\"chip{}\" title=\"{}\">{} {}{own}</span>",
@@ -820,7 +823,7 @@ fn exchange_lines(exchange: &VoiceExchange, words: bool) -> String {
         ("first audio", exchange.first_answer_audio_ms),
     ]
     .into_iter()
-    .filter_map(|(name, ms)| ms.map(|ms| format!("{name} {ms} ms")))
+    .filter_map(|(name, ms)| ms.map(|ms| format!("{name} {}", view::duration(ms))))
     .collect();
     if !stages.is_empty() {
         let _ = write!(
@@ -939,7 +942,7 @@ fn card(
         if let Some(record) = record {
             let mut about = Vec::new();
             if let Some(audio) = record.first_audio_ms() {
-                about.push(format!("first audio {audio} ms"));
+                about.push(format!("first audio {}", view::duration(audio)));
             }
             if let Some(outcome) = &record.outcome {
                 about.push(escape(outcome));
@@ -983,7 +986,7 @@ fn card(
                             let _ = write!(what, ", {}", escape(basis));
                         }
                         if let Some(words_ms) = record.words_ms {
-                            let _ = write!(what, ", final words {words_ms} ms");
+                            let _ = write!(what, ", final words {}", view::duration(words_ms));
                         }
                     }
                     ("understood", what)
@@ -1004,9 +1007,9 @@ fn card(
             };
             let _ = write!(
                 html,
-                "<span class=\"chip{}\">{name} +{} ms{what}</span>",
+                "<span class=\"chip{}\">{name} +{}{what}</span>",
                 if slowest == Some(index) { " slow" } else { "" },
-                at.saturating_sub(ended),
+                view::duration(at.saturating_sub(ended)),
             );
         }
         html.push_str("</div>");
