@@ -275,13 +275,14 @@ flowchart LR
     T --> B["lamp-body<br/>turns to the call"]
     T --> X["lamp-expression<br/>perks up"]
     T --> P["lamp-policy<br/>attention, in shadow"]
+    T --> M["lamp-mood"]
     T --> D["lamp-control<br/>a paired computer's watch"]
 ```
 
 1. **Declared once,** as `NameHeard` in `crates/msgs`: type `lamp_msgs/NameHeard` v1, an event, with a score from 0 to 1 and `ago_ms`, how long before sending the name began. Its check refuses a score outside 0 to 1, and a reader asks for that type when it subscribes.
 2. **The sound:** lamp-voice publishes mic2's echo-cancelled sound on `mic2/audio`, 16 kHz mono in 20 ms blocks, about 50 a second (`LAMP_BUS_AUDIO`, on in the product). lamp-name is its only reader.
 3. **The hearing:** lamp-name scores the sound with the name model. While the name is being said it publishes `name/rising`, the first sign, which lets the voice wait up to 2 s for the rest after a bare "Hey Lamp" (`--call-wait-ms 2000`). When the name is over it publishes `name/heard` with the highest score.
-4. **The readers,** each with its own copy on its own socket: lamp-voice's call rules (as `second`, `second_wordless` and `voice_faint`), lamp-body, lamp-expression, lamp-policy, lamp-control and the voice's first walk (`onboarding`). On the lamp measured on 1 Dec, the A/B's lamp-world read it too.
+4. **The readers,** each with its own copy on its own socket: lamp-voice's call rules (as `second`, `second_wordless` and `voice_faint`), lamp-body, lamp-expression, lamp-policy, lamp-mood, lamp-control and the voice's first walk (`onboarding`). On the lamp measured on 1 Dec, the A/B's lamp-world read it too.
 5. **Nothing is kept,** which is right for "the name was just said": a late reader must not take an old call for a new one. What a late reader must know, such as whether the voice is listening, is a kept topic (`voice/state`).
 
 ## The voice
@@ -335,7 +336,7 @@ sequenceDiagram
   - Jev is never on the answer's critical path: its decisions took about 0.35–0.51 s on one lamp on 1 Dec (its own `took_ms`), so it decides in parallel or in shadow;
   - the world's picture, once a second, isn't on the voice path.
   - The real cost comes from #9199's interleaved A/B: the first answer audio with the loop on against off.
-- **The say service:** other parts (skills, schedule, tasks) ask the voice to say something. A due reminder waits up to 10 s for its skill to ask. With `LAMP_REMINDER_WAITS_FOR_POLICY` it waits for the Policy's say at a pause (#9186).
+- **The say service:** other parts (skills, schedule, tasks) ask the voice to say something. A due reminder waits up to 10 s for its skill to ask. With `LAMP_REMINDER_WAITS_FOR_POLICY` (#9186, in review, not in the product's code yet) it would wait for the Policy's say at a pause.
 - **The first route** (Gemini Live, `crates/gemini`) stays in the code and is off in the product.
 
 ## Privacy and data
@@ -380,7 +381,7 @@ flowchart LR
     agent(["An agent and its model"])
     computer(["A paired computer"])
     voice -- "a line's sound · the words it answers and their context<br/>· a picture when asked to look · at night, a known person's day as text" --> relay
-    policy -- "heard lines as text, for Jev, in shadow" --> relay
+    policy -- "heard lines as text, and the end of the lamp's<br/>own last words, for Jev, in shadow" --> relay
     seen -- "a desk frame, encrypted" --> perception
     cloud -- "health and crash reports:<br/>numbers from fixed lists" --> broker
     tasks -- "a task's words" --> agent
@@ -398,6 +399,7 @@ flowchart LR
   - health and crash reports hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default, and the person's no stops them ([Health](#health-crash-reports-and-the-self-test));
   - a task's words go to its agent and the agent's model ([tasks.md](tasks.md));
   - developer access, which the owner turns on, gives a paired computer on the local network the camera's pictures, and the microphone only with `LAMP_CONTROL_MICROPHONE=on`, off by default ([control.md](control.md));
+  - lamp-peek's development monitor, when the owner turns it on, shows the lamp's log to a browser on the local network; nothing goes past it ([peek.md](peek.md));
   - lamp-services sends the services the person linked in the app (Gmail, Calendar, Drive, Slack, GitHub and others) the requests their words ask for: reading the calendar, sending a mail;
   - on the own-keys route, with the person's own provider keys, the voice reaches the speech, chat and voice providers directly instead of through the relay. What it sends is the same as on the relay's line above.
 - **The private room** (`LAMP_PRIVATE_ROOM=on` in lamp-voice and lamp-skills): the lamp is a private room between it and its owner, so whoever speaks to it is taken as the owner. The linked services read and write for any spoken line, and each line hears and changes every reminder. Memory's scopes don't change, and the owner's typed name is still told only to the owner's own known face ([switches.md](switches.md)).
@@ -432,7 +434,7 @@ flowchart LR
 | 3. Propose and grant | skills ask the Policy by rule (#9160); a reminder waits for the Policy at a 3 s pause (#9186) | the reminder part is on lamp-dbda; by rule is dropped from the trial until it's measured with #9186 |
 | 4. The voice proposes | Jev beside the voice's verdict, in shadow (#9146) | measured, 184 lines: it stays shadow (as the decider it would lose 10 answered calls to rescue 5) |
 | 5. Feedback | the lamp's own score of each action from what happens next, on the lamp, then across lamps (#9147, re-scoped on 1 Dec); implicit signals counted from the journals (#9158, PR #9163) | `feedback/given` (PR #9192) is held under the new scope; the implicit signals are in review |
-| 6. Goals | `goals/set`, `goals/state` (#9160, #9164) | built; active with `--gate-by-rule` only |
+| 6. Goals | `goals/set`, `goals/state` (#9160, #9164) | in review (#9160 not merged); not in the product's code |
 
 ### What skips the loop today
 
