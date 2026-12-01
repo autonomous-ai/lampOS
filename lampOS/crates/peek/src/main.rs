@@ -112,8 +112,9 @@ fn run(
         Some(path) => {
             let mut file = History::new(path.clone(), history::MOST_BYTES);
             let back = file.load(history::now_unix_ms(), lamp_peek::timeline::KEPT);
+            let counts = file.counts();
             let (sender, writing) = history::spawn(file)?;
-            timeline.keep_history(sender, back);
+            timeline.keep_history(sender, back, counts);
             Some(writing)
         }
         None => None,
