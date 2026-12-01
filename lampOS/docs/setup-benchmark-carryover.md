@@ -48,7 +48,10 @@ legacy face-save answer cannot complete required-face enrollment.
 Review corrections keep an `Echo::Held` line held even when it resembles the
 blue exercise. Only a stripped result with residual person words may use the walk-specific
 echo exemption; it retains the original person and tool checks. Fixed-ask exemptions inspect
-trusted worker notes only, never a typed or spoken `Say exactly this` string.
+worker notes instead of the person's direct typed or spoken line. Notes can still
+include earlier raw speech or app context: a `Say exactly this` string carried
+there can grant the exemption. Treating every note as trusted remains an open
+P3 follow-up; the direct-input fix does not close it.
 
 Face recovery remains person-only. After the current whole fault line,
 “okay”, “sure”, “yes” or “alright” can request a fresh attempt using the original
@@ -56,6 +59,10 @@ capture proof: its first microphone-read completion must follow the playback
 receipt. The coordinator separately proves every original read interval outside
 playback and its tail. Cut/unsaid or stale
 playback, decline, privacy, face loss and restart cannot supply that receipt.
+The receipt stays subject to the current input gates after the second fault has
+paused further offers. Face loss, privacy or loss of ring readiness revokes it
+in the same poll; restoring those gates cannot revive it. A fresh explicit retry
+request remains available under its existing proof and durable-reset checks.
 Silence waits with the ring held; the two durable fault-offer ceiling and old
 attempt cancellation remain. The first builder confirmed the later 30 November
 [13:43](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7270897055)
