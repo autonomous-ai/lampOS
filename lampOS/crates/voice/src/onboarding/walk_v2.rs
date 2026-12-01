@@ -734,7 +734,7 @@ pub(crate) fn coached_notes() -> Vec<&'static str> {
         .copied()
         .chain([TOUCH_NOT_AVAILABLE, SIT_NOT_AVAILABLE])
         .chain([SIT_BACK, WHO_BACK, TOUCH_BACK, TRY_BACK, MAKE_BACK])
-        .chain([WAIT_CLOSE, LOUD_ROOM])
+        .chain([WAIT_CLOSE, LOUD_ROOM, MAKE_TAKING_LONGER])
         .chain([
             NEAR_FIRST,
             NEAR_TWO_MORE,
@@ -1501,6 +1501,10 @@ pub(crate) fn answer_capped(text: &str, said: (usize, usize)) -> Option<String> 
     if lines.paused || lines.just_done {
         return None;
     }
+    // A make running: never its example again (run 50 on lamp-9adf).
+    if make_running() {
+        return None;
+    }
     let (pieces, words) = said;
     let more = text.split_whitespace().count();
     if pieces == 0 || words + more <= MOST_ANSWER_WORDS {
@@ -1558,6 +1562,42 @@ pub(crate) fn lamp_said(text: &str) {
         }
     });
 }
+
+/// A make begun while the walk leads "make a skill" (run 50 on lamp-9adf):
+/// the runner is told, so no re-ask and no example are said while it runs,
+/// and one with no result in [`MAKE_RUNS_US`] closes the step.
+pub(crate) fn make_started() {
+    if !on() || !super::under_way_now() {
+        return;
+    }
+    if state().is_none_or(|lines| lines.step != Step::MakeSkill.name()) {
+        return;
+    }
+    with_said(|memory| memory.make_running = Some(std::time::Instant::now()));
+    if let Some(file) = super::file_from_environment()
+        && let Err(error) = super::post(&file, &json!({"walk": "make_started"}))
+    {
+        eprintln!("lamp-voice: onboarding: a make begun, not told to the walk: {error}");
+    }
+}
+
+/// Whether a make begun in this process for the walk may still be running
+/// (at most [`MAKE_RUNS_US`]).
+pub(crate) fn make_running() -> bool {
+    with_said(|memory| {
+        memory.make_running = memory
+            .make_running
+            .filter(|at| at.elapsed() < std::time::Duration::from_micros(MAKE_RUNS_US));
+        memory.make_running.is_some()
+    })
+}
+
+/// How long the walk waits on a make with no result before it closes
+/// "make a skill" (run 50 on lamp-9adf).
+pub(crate) const MAKE_RUNS_US: u64 = 90_000_000;
+
+/// The line that closes "make a skill" on a make still running.
+pub(crate) const MAKE_TAKING_LONGER: &str = "(Say only this, nothing before or after it: \"It's taking a bit longer. I'll tell you when it's ready.\")";
 
 /// Whether a wordless cut-in is left quiet, never asked "did anyone say
 /// something?" (run 32 on lamp-9adf): the switch on and the walk under
@@ -2540,6 +2580,8 @@ struct Said {
     face_asked: Option<std::time::Instant>,
     /// A hold ("wait") asked, when: "let's continue" then carries on.
     held: Option<std::time::Instant>,
+    /// A make begun for the walk, when (run 50 on lamp-9adf).
+    make_running: Option<std::time::Instant>,
 }
 
 /// Whether `said` is a yes to the face question asked after a declined
@@ -2967,6 +3009,7 @@ pub(crate) fn tool_ran(
         return;
     }
     let leading = led_now(file, order) == Some(Step::MakeSkill);
+    with_said(|memory| memory.make_running = None);
     // A skill with code of its own, put on at its later yes (Fifth's P2-2
     // on #8911): `{"on": NAME}`, no `made`. Its make said `on: false` and
     // `code_waits_for_yes`, so only now is the step done; the model's own
@@ -4423,6 +4466,24 @@ mod tests {
             vec![(false, ask.to_owned())].into_iter()
         ));
         set_state(None);
+        set_on_for_test(false);
+    }
+
+    /// Run 50 on lamp-9adf: while a make runs for "make a skill", a long
+    /// answer is never cut back to the step's example.
+    #[test]
+    fn run_50s_no_example_while_a_make_runs() {
+        set_on_for_test(true);
+        super::super::set_under_way(true);
+        set_state(Some(state_lines(Step::MakeSkill, 7, 7, None)));
+        let long = "one two three four five six seven eight nine ten eleven twelve";
+        assert!(answer_capped(long, (1, 15)).is_some());
+        make_started();
+        assert!(make_running());
+        assert_eq!(answer_capped(long, (1, 15)), None);
+        with_said(|memory| memory.make_running = None);
+        set_state(None);
+        super::super::set_under_way(false);
         set_on_for_test(false);
     }
 }

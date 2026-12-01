@@ -1318,6 +1318,13 @@ pub(super) const LINES: &[Line] = &[
         "여기 좀 시끄럽네요. TV 소리를 줄여 주실래요?",
         "C'est un peu bruyant ici. Vous pouvez baisser la télé ?",
     ]),
+    ("It's taking a bit longer. I'll tell you when it's ready.", [
+        "Việc này lâu hơn một chút. Xong mình sẽ báo bạn nhé.",
+        "少し時間がかかっています。できたらお知らせしますね。",
+        "这需要多一点时间。好了我会告诉你。",
+        "조금 더 걸리네요. 준비되면 알려 드릴게요.",
+        "Ça prend un peu plus de temps. Je vous dirai quand c'est prêt.",
+    ]),
     ("What's your name?", [
         "Bạn tên là gì?",
         "お名前は？",

@@ -1275,6 +1275,16 @@ Another voice than the
   "No." got the name asked again, then the face). A wordless cut-in during the walk goes
   on with the cut line's rest alone, no "Oops, cut off again. Anyway,"
   before it.
+- **A make that never returns (run 50 on lamp-9adf).** A `make_skill`
+  call heard while "make a skill" is the step posts `{"walk":
+  "make_started"}`: nothing of the step is asked while it runs (no
+  re-ask, and a long answer is not cut back to the step's example), and
+  with no result in `walk_v2::MAKE_RUNS_US` (90 s) the step closes done:
+  "It's taking a bit longer. I'll tell you when it's ready.", then the
+  walk's done line; the make's own line says when it is ready. A make
+  refused in a turn that was cut is still told to the walk
+  (`make_refused`), so its fallback is offered (run 50: the refusal went
+  to the say service unheard and the walk never learned of it).
 - **A loud room (run 39 on lamp-9adf).** When the room talks over more
   than half of the last 30 s while Lamp is quiet, Lamp says once a walk
   "It's a bit loud here. Could you turn the TV down?" and carries on.

@@ -1314,6 +1314,10 @@ pub struct Onboarding {
     room_talk: std::collections::VecDeque<(u64, u64, bool)>,
     /// "It's a bit loud here" said this walk (once only).
     loud_said: bool,
+    /// A make for "make a skill" begun, when (run 50 on lamp-9adf): no
+    /// re-ask while it runs; none back in [`walk_v2::MAKE_RUNS_US`]
+    /// closes the step.
+    make_started_us: Option<u64>,
     /// [`Self::let_through`] is ending a step `later`: not asked again.
     letting_through: bool,
     /// The walk v2's done line, cut, was handed out again (once a walk).
@@ -1970,6 +1974,7 @@ impl Onboarding {
             intro_wait: None,
             room_talk: std::collections::VecDeque::new(),
             loud_said: false,
+            make_started_us: None,
             letting_through: false,
             closing_said_again: false,
             last_own: None,
@@ -4879,6 +4884,34 @@ impl Onboarding {
         let reasks_out = self.walk_v2
             && walk_v2::WALK.contains(&step)
             && self.coached.get(&step).copied().unwrap_or(0) >= walk_v2::MOST_REASKS;
+        // A make begun for the step: nothing asked while it runs; with no
+        // result in its time the step closes (run 50 on lamp-9adf).
+        if step != Step::MakeSkill {
+            self.make_started_us = None;
+        }
+        if self.walk_v2
+            && step == Step::MakeSkill
+            && let Some(started) = self.make_started_us
+        {
+            if now_us.saturating_sub(started) < walk_v2::MAKE_RUNS_US {
+                return None;
+            }
+            self.make_started_us = None;
+            if can_speak {
+                eprintln!(
+                    "lamp-voice: onboarding: make_skill: the make has no result in {} s: done for the walk, said when ready",
+                    walk_v2::MAKE_RUNS_US / 1_000_000
+                );
+                self.records
+                    .push(json!({"kind":"onboarding_make_long","at_us":now_us}));
+                self.finish(step, Outcome::Done, None, now_us);
+                self.owed = Some(walk_v2::MAKE_TAKING_LONGER.to_owned());
+                return None;
+            } else {
+                self.make_started_us = Some(started);
+                return None;
+            }
+        }
         if self.walk_v2
             && !held
             && seen_lately
@@ -6326,6 +6359,7 @@ impl Onboarding {
                     // it): no make runs now, so the coached re-asks come
                     // again, timed from Lamp's last words.
                     "make_refused" => {
+                        self.make_started_us = None;
                         if let Some(led) =
                             self.led.as_mut().filter(|led| led.step == Step::MakeSkill)
                         {
@@ -6379,6 +6413,9 @@ impl Onboarding {
                     "played" => {
                         let played = told["said"].as_str().unwrap_or_default().to_owned();
                         self.intro_cut_played(Some(&played), now_us);
+                    }
+                    "make_started" => {
+                        self.make_started_us = Some(now_us);
                     }
                     "hold" => {
                         eprintln!(
@@ -15806,6 +15843,50 @@ mod tests {
             "{records:?}"
         );
         assert_eq!(room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE)), NONE);
+    }
+
+    /// Run 50 on lamp-9adf (1 Dec): "Remind me to drink water every thirty
+    /// minutes." began a make that never returned, the room's "I'm
+    /// lonely." got the step's example again, and the walk waited six
+    /// minutes. While a make runs nothing is asked; with no result in 90 s
+    /// "make a skill" closes: "It's taking a bit longer. I'll tell you when
+    /// it's ready.", then the walk's done line.
+    #[test]
+    fn run_50s_a_make_that_never_returns_closes_the_step() {
+        let mut room = walk_v2_room("v2-make-long");
+        room.walk.desired.opened = true;
+        walked_to_try(&mut room, Outcome::Done);
+        room.walk.desired.steps.insert(
+            Step::TrySkill.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.wait(4 * S, Some(NEAR_MIDDLE)).len(), 1);
+        room.walk
+            .heard_line("Hey Lamp, remind me to drink water every thirty minutes.");
+        room.walk
+            .apply_mailbox("{\"walk\":\"make_started\"}\n", room.at);
+        room.walk.heard_line("I'm lonely.");
+        let running = room.wait(85 * S, Some(NEAR_MIDDLE));
+        assert!(running.is_empty(), "asked while the make ran: {running:?}");
+        let closed = room.wait(30 * S, Some(NEAR_MIDDLE));
+        assert!(
+            closed
+                .first()
+                .is_some_and(|line| line
+                    .contains("It's taking a bit longer. I'll tell you when it's ready.")),
+            "{closed:?}"
+        );
+        room.walk.drain_storage_for_test(room.at);
+        assert_eq!(room.outcome(Step::MakeSkill), Some(Outcome::Done));
     }
 
     /// Run 49 on lamp-9adf: "No." to the face question closes "who you

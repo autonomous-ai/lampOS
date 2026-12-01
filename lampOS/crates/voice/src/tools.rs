@@ -2327,6 +2327,11 @@ fn run_call_with_scope(
     if let Some(told) = crate::onboarding::walk_v2::reminder_in_make(&call.name, heard, request) {
         return ("the onboarding walk", (told, true));
     }
+    // A make begun while the walk leads "make a skill" (run 50 on
+    // lamp-9adf): the walk asks nothing more of the step while it runs.
+    if heard && call.name == crate::made_skill::MAKE {
+        crate::onboarding::walk_v2::make_started();
+    }
     if let Route::Memory(socket, _, _, tasks) = route
         && crate::service_records::source::is_tool(&call.name)
     {
@@ -3198,8 +3203,12 @@ fn run_call_with_scope(
         // stray "I'm here." cut the turn as stand-up-reminder was put on,
         // and the step never closed). Only a make that put a skill on;
         // every other cut call is still no evidence.
+        // A make refused in a cut turn is the walk's too (run 50 on
+        // lamp-9adf: its refusal went untold and the step waited six
+        // minutes on a make long over).
         if matches!(route, Route::Executive(_) | Route::MakeLocal(_))
-            && made_on(&call.name, &result.1.0)
+            && (made_on(&call.name, &result.1.0)
+                || (call.name == crate::made_skill::MAKE && result.1.0.get("error").is_some()))
         {
             let mut told = result.1.0.clone();
             walk_evidence(&call.name, heard, &mut told);
