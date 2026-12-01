@@ -56,6 +56,12 @@ const LOAD_PER_SPEED: f64 = 30.0;
 const AMBIENT: f64 = 43.0;
 const HEAT: f64 = 0.5;
 const COOL: f64 = 1.0 / 120.0;
+/// How far ahead of a world's joint the profile's target may run, counts.
+const MOST_LEAD: f64 = 60.0;
+/// The shortest span between two world answers a speed is read from, seconds.
+const LEAST_BETWEEN: f64 = 0.005;
+/// How far a torqued servo may be from its goal and still count as moving, counts.
+const MOVING_GAP: f64 = 3.0;
 /// The longest a single step moves and warms the servos, in seconds.
 const MOST_STEP: f64 = 0.25;
 /// The top acceleration when the register says none, counts a second squared.
@@ -78,6 +84,14 @@ pub struct Servo {
     heat: f64,
     /// Where it is at rest folded, the zero of the arm's gravity angle.
     folded: f64,
+    /// Where the MuJoCo world last said it was (`--mujoco`) and when its answer was taken, for its speed; none when no
+    /// world answers.
+    world: Option<(f64, std::time::Instant)>,
+    /// The world's speed, counts a second, held between its answers (the bus steps every ~2 ms, the world answers every ~20).
+    world_velocity: f64,
+    /// While a world answers: where the profile (speed, acceleration, range) has taken the goal, ahead of the world's joint by
+    /// at most [`MOST_LEAD`]. This is what the world is asked to reach; the model's own `position` is the world's.
+    carrot: f64,
 }
 
 impl Servo {
@@ -91,6 +105,9 @@ impl Servo {
             velocity: 0.0,
             heat: AMBIENT,
             folded: f64::from(position),
+            world: None,
+            world_velocity: 0.0,
+            carrot: f64::from(position),
         };
         servo.put(reg::MODEL, &MODEL_NUMBER.to_le_bytes());
         servo.put(reg::LIMITS, &min.to_le_bytes());
@@ -128,6 +145,75 @@ impl Servo {
         self.regs[reg::TORQUE] == 1
     }
 
+    /// Whether its torque is on, as the body set it.
+    pub fn torque_on(&self) -> bool {
+        self.torque()
+    }
+
+    /// Where a MuJoCo world says it is (`--mujoco`), answered at `at`: its position and load in place of the model's, and
+    /// the motion the world shows too. The speed is differentiated only when a NEW answer arrives (by its own time), and held
+    /// between answers: the bus steps far more often than the world answers. MOVING while it moves or while the goal is
+    /// still [`MOVING_GAP`] counts away with torque on.
+    pub fn follow(&mut self, position: u16, load: u16, at: std::time::Instant) {
+        let here = f64::from(position);
+        match self.world {
+            None => {
+                self.carrot = here;
+                self.velocity = 0.0;
+                self.world_velocity = 0.0;
+                self.world = Some((here, at));
+            }
+            Some((before, was)) if at > was => {
+                let seconds = (at - was).as_secs_f64();
+                // Two answers a hair apart say nothing about speed: wait for one that spans enough time.
+                if seconds >= LEAST_BETWEEN {
+                    self.world_velocity = (here - before) / seconds;
+                    self.world = Some((here, at));
+                }
+            }
+            Some(_) => {}
+        }
+        self.position = here;
+        let velocity = self.world_velocity;
+        let gap = if self.torque() {
+            (f64::from(self.goal_in_range()) - here).abs()
+        } else {
+            0.0
+        };
+        self.put(reg::POSITION, &position.to_le_bytes());
+        self.put(reg::LOAD, &load.to_le_bytes());
+        let magnitude = velocity.abs().round().min(32_767.0) as u16;
+        let signed = if velocity < 0.0 {
+            magnitude | 0x8000
+        } else {
+            magnitude
+        };
+        self.put(reg::VELOCITY, &signed.to_le_bytes());
+        self.regs[reg::MOVING] = u8::from(velocity.abs() >= 1.0 || gap >= MOVING_GAP);
+    }
+
+    /// No world answers: the model's own steps again.
+    pub fn unfollow(&mut self) {
+        self.world = None;
+        self.world_velocity = 0.0;
+    }
+
+    /// What a MuJoCo world is asked to reach: while it answers, the profile's step ahead of its joint; else where the model is.
+    pub fn target(&self) -> u16 {
+        let at = if self.world.is_some() {
+            self.carrot
+        } else {
+            self.position
+        };
+        at.round().clamp(0.0, 4095.0) as u16
+    }
+
+    /// The goal register held inside the servo's stored range.
+    fn goal_in_range(&self) -> u16 {
+        let (min, max) = (self.word(reg::LIMITS), self.word(reg::LIMITS + 2));
+        self.goal().clamp(min.min(max), max.max(min))
+    }
+
     /// The speed cap, counts a second: the goal velocity register, none meaning the top.
     fn speed(&self) -> f64 {
         match self.word(reg::GOAL_VELOCITY) & 0x7fff {
@@ -156,6 +242,19 @@ impl Servo {
     /// acceleration and speed cap, and slows to arrive at it, and its load and
     /// heat follow what it did.
     fn step(&mut self, dt: f64) {
+        if self.world.is_none() {
+            return self.step_model(dt);
+        }
+        // Following a world: the profile runs on its own (the carrot, with the model's speed and acceleration), never starting
+        // over from the world's joint each tick, and is held within [`MOST_LEAD`] of that joint so a held one is not run away from.
+        let shown = self.position;
+        self.position = self.carrot;
+        self.step_model(dt);
+        self.carrot = self.position.clamp(shown - MOST_LEAD, shown + MOST_LEAD);
+        self.position = shown;
+    }
+
+    fn step_model(&mut self, dt: f64) {
         let before = self.position;
         let before_velocity = self.velocity;
         if self.torque() && dt > 0.0 {
@@ -230,6 +329,8 @@ pub struct Bus {
     servos: Vec<Servo>,
     buffer: Vec<u8>,
     pose: Pose,
+    /// A MuJoCo world the servos follow (`--mujoco`).
+    world: Option<crate::mujoco::Link>,
 }
 
 /// What every servo stores unless told otherwise: the full 0..=4095, which `lamp-body` takes
@@ -331,7 +432,14 @@ impl Bus {
                 .collect(),
             buffer: Vec::new(),
             pose: Pose::default(),
+            world: None,
         }
+    }
+
+    /// The servos follow `world` while it answers (`--mujoco`).
+    pub fn following(mut self, world: crate::mujoco::Link) -> Self {
+        self.world = Some(world);
+        self
     }
 
     /// Where the servos are, kept up to date by [`Bus::step`].
@@ -348,9 +456,24 @@ impl Bus {
         // A process that was stopped (a laptop asleep) hands the whole gap over:
         // the servos move and warm for at most this long, as one tick of a lamp would.
         let dt = dt.min(MOST_STEP);
-        for (servo, slot) in self.servos.iter_mut().zip(self.pose.iter()) {
+        let answer = self.world.as_ref().and_then(|world| world.answer_at());
+        let mut targets = [0u16; 5];
+        for (k, (servo, slot)) in self.servos.iter_mut().zip(self.pose.iter()).enumerate() {
+            if answer.is_none() {
+                servo.unfollow(); // the model's own steps from this tick on, from where the world left it
+            }
             servo.step(dt);
+            targets[k] = servo.target();
+            if let Some((positions, loads, at)) = answer {
+                servo.follow(positions[k], loads[k], at);
+            }
             slot.store(servo.position(), std::sync::atomic::Ordering::Relaxed);
+        }
+        if let Some(world) = &self.world {
+            let torque: Vec<bool> = self.servos.iter().map(Servo::torque_on).collect();
+            if let Ok(torque) = torque.try_into() {
+                world.asked(targets, torque);
+            }
         }
     }
 
@@ -472,6 +595,188 @@ mod tests {
 
     fn bus() -> Bus {
         Bus::new([2000, 2100, 2200, 2048, 2048], [(0, 4095); 5])
+    }
+
+    /// `--mujoco`: the body's goal and torque reach the world, and the world's
+    /// position and load are what the body reads back (its own model's are
+    /// not); with the world gone quiet, the servo follows its own model again.
+    #[test]
+    fn with_a_mujoco_world_the_body_reads_the_worlds_position_and_load() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let dir = std::env::temp_dir().join(format!("lamp-sim-follow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("world.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let mut bus = bus().following(crate::mujoco::Link::start(socket));
+        bus.feed(&request(2, WRITE, &[reg::TORQUE as u8, 1]));
+        // Shoulder (id 2) to 2400.
+        bus.feed(&request(2, WRITE, &[reg::GOAL as u8, 0x60, 0x09]));
+        bus.step(0.01);
+        let (stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut line = String::new();
+        // The first line may be from before the goal: read until it asks for a step toward 2400.
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            line.clear();
+            reader.read_line(&mut line).unwrap();
+            let reached = serde_json::from_str::<serde_json::Value>(&line)
+                .is_ok_and(|asked| asked["goals"][1].as_u64().is_some_and(|goal| goal > 2100));
+            if reached || std::time::Instant::now() > by {
+                break;
+            }
+            writeln!(
+                &stream,
+                r#"{{"positions":[2000,2100,2200,2048,2048],"loads":[0,0,0,0,0]}}"#
+            )
+            .unwrap();
+            bus.step(0.01);
+        }
+        let asked: serde_json::Value = serde_json::from_str(&line).unwrap();
+        // What the world is asked is the model's own step toward the goal (the profile's), not the goal itself.
+        let step = asked["goals"][1].as_u64().unwrap();
+        assert!(step > 2100 && step < 2400, "{line}");
+        assert_eq!(asked["torque"][1], true);
+        // The world holds the shoulder short of its goal, under load.
+        writeln!(
+            &stream,
+            r#"{{"positions":[2000,2150,2200,2048,2048],"loads":[0,640,0,0,0]}}"#
+        )
+        .unwrap();
+        let by = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while bus.servos()[1].position() != 2150 && std::time::Instant::now() < by {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            bus.step(0.001);
+        }
+        assert_eq!(
+            bus.servos()[1].position(),
+            2150,
+            "the world's, not the model's"
+        );
+        let out = bus.feed(&request(2, READ, &[reg::LOAD as u8, 2]));
+        assert_eq!(u16::from_le_bytes([out[5], out[6]]), 640, "{out:?}");
+        // Quiet past FRESH: the model moves it on toward its goal again.
+        std::thread::sleep(crate::mujoco::FRESH + std::time::Duration::from_millis(50));
+        bus.step(0.05);
+        assert!(bus.servos()[1].position() > 2150);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A world holding a joint short of its goal: its motion, not the model's run-on, is what the body reads, and the bus steps far
+    /// more often than the world answers (2 ms against 20 ms), so the speed holds between answers.
+    #[test]
+    fn a_joint_the_world_holds_reads_no_speed_and_moves_only_when_the_world_moves_it() {
+        use std::time::{Duration, Instant};
+        let t0 = Instant::now();
+        let mut servo = Servo::new(1, 2000, 0, 4095);
+        servo.put(reg::TORQUE, &[1]);
+        servo.put(reg::GOAL, &3000u16.to_le_bytes());
+        let speed = |servo: &Servo| servo.word(reg::VELOCITY);
+        // The model alone would be speeding toward 3000 now.
+        servo.step(0.1);
+        assert!(speed(&servo) > 0);
+        // The world holds it at 2000, in two answers 20 ms apart: no speed. Torque on and the goal 1000 away: still trying, MOVING.
+        servo.follow(2000, 0, t0);
+        servo.follow(2000, 0, t0 + Duration::from_millis(20));
+        assert_eq!(speed(&servo), 0, "the world's speed, not the model's");
+        assert_eq!(servo.regs[reg::MOVING], 1);
+        // Held AT its goal with torque on: not moving.
+        servo.put(reg::GOAL, &2000u16.to_le_bytes());
+        servo.follow(2000, 0, t0 + Duration::from_millis(40));
+        assert_eq!(servo.regs[reg::MOVING], 0);
+        // The world moves it 20 counts in 20 ms: 1000 a second, and it stays 1000 on every 2 ms look before the next answer.
+        servo.follow(2020, 0, t0 + Duration::from_millis(60));
+        for _ in 0..10 {
+            servo.follow(2020, 0, t0 + Duration::from_millis(60)); // the cached answer again
+            assert_eq!(speed(&servo), 1000, "steady between answers");
+            assert_eq!(servo.regs[reg::MOVING], 1);
+        }
+        // Torque off, goal anywhere, at rest in the world: not moving.
+        servo.put(reg::TORQUE, &[0]);
+        servo.put(reg::GOAL, &3500u16.to_le_bytes());
+        servo.follow(2020, 0, t0 + Duration::from_millis(80));
+        assert_eq!(speed(&servo), 0);
+        assert_eq!(servo.regs[reg::MOVING], 0);
+        // Downward is signed, as the servo reports it.
+        servo.follow(2000, 0, t0 + Duration::from_millis(100));
+        assert_eq!(speed(&servo), 1000 | 0x8000);
+    }
+
+    /// The real tick: the bus steps every 2 ms and the world answers every 20 ms (the same answer repeated between).
+    /// From rest, the world is asked for targets that MOVE toward the goal (not "hold"), within the lead, and a joint it holds
+    /// reads no speed on any tick.
+    #[test]
+    fn at_the_real_2_ms_tick_the_world_is_asked_to_move_from_rest_and_its_speed_is_steady() {
+        use std::time::Instant;
+        let dir = std::env::temp_dir().join(format!("lamp-sim-tick-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let link = crate::mujoco::Link::start(dir.join("no-world.sock"));
+        let mut bus = bus().following(link.clone());
+        bus.feed(&request(1, WRITE, &[reg::TORQUE as u8, 1]));
+        bus.feed(&request(1, WRITE, &[reg::GOAL as u8, 0xb8, 0x0b])); // 3000, from 2000
+        let mut last_target = 2000;
+        let mut moved_every_answer = true;
+        for k in 0..100 {
+            // A new answer every 10 ticks (20 ms), the cached one between; the world holds the joint at 2000.
+            if k % 10 == 0 {
+                link.answered([2000, 2100, 2200, 2048, 2048], [0; 5], Instant::now());
+            }
+            bus.step(0.002);
+            let (asked, _) = link.last_asked();
+            if k % 10 == 9 {
+                moved_every_answer &= asked[0] > last_target || asked[0] >= 2000 + 59;
+                last_target = asked[0];
+            }
+            let speed = bus.servos()[0].word(reg::VELOCITY);
+            assert_eq!(speed, 0, "tick {k}: a held joint reads no speed");
+        }
+        let (asked, _) = link.last_asked();
+        assert!(asked[0] > 2000, "the world is asked to move: {}", asked[0]);
+        assert!(
+            asked[0] <= 2060,
+            "within the lead of the world's joint: {}",
+            asked[0]
+        );
+        assert!(moved_every_answer);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The servo's profile reaches the world: it is asked for the model's profile-limited step, so a speed cap, a stored range and
+    /// the acceleration are the world's too.
+    #[test]
+    fn the_world_is_asked_for_the_profile_limited_step_not_the_bare_goal() {
+        let dir = std::env::temp_dir().join(format!("lamp-sim-profile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let link = crate::mujoco::Link::start(dir.join("no-world.sock"));
+        let mut bus = Bus::new(
+            [2000, 2100, 2200, 2048, 2048],
+            [(0, 4095), (0, 4095), (0, 4095), (0, 4095), (0, 2300)],
+        )
+        .following(link.clone());
+        bus.feed(&request(1, WRITE, &[reg::TORQUE as u8, 1]));
+        bus.feed(&request(1, WRITE, &[reg::GOAL_VELOCITY as u8, 100, 0])); // 100 counts a second
+        bus.feed(&request(1, WRITE, &[reg::GOAL as u8, 0xb8, 0x0b])); // 3000
+        bus.feed(&request(5, WRITE, &[reg::TORQUE as u8, 1]));
+        bus.feed(&request(5, WRITE, &[reg::GOAL as u8, 0x10, 0x27])); // 10000: past its stored 2300
+        for _ in 0..10 {
+            bus.step(0.02);
+        }
+        let (asked, torque) = link.last_asked();
+        assert!(torque[0] && torque[4] && !torque[1]);
+        // 0.2 s at 100 counts a second from 2000: at most 20 counts on, nowhere near 3000.
+        assert!(
+            asked[0] > 2000 && asked[0] <= 2025,
+            "yaw asked for {}",
+            asked[0]
+        );
+        // The stored range holds: never past 2300.
+        assert!(asked[4] <= 2300, "pitch asked for {}", asked[4]);
+        // A joint with torque off is asked for where it is.
+        assert_eq!(asked[1], 2100);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A bus whose servos were found at `found` (lamp-sim's own `found_bus`).
