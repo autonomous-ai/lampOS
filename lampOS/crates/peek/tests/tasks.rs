@@ -307,7 +307,7 @@ fn a_tasks_card_links_to_its_turns_in_the_timeline() {
         turn(40, 5_000, 2, HandStage::Started),
         turn(32, 1_000, 1, HandStage::Prepared),
     ];
-    let html = page::tasks_in(Some(&sample()), &[], &entries, NOW);
+    let html = page::tasks_in(Some(&sample()), &[], &entries, false, NOW);
     assert!(
         html.contains(&format!(
             "<div class=\"small\">turns: <a href=\"#{}\">request 32</a>, \
@@ -326,4 +326,80 @@ fn a_tasks_card_links_to_its_turns_in_the_timeline() {
     assert_eq!(html.matches("turns: ").count(), 2, "{html}");
     // With no Timeline, no links.
     assert!(!page::tasks(Some(&sample()), NOW).contains("turns: "));
+}
+
+/// #9211, Leo on lamp-52e6: a task's card in Tasks lists its agent's steps
+/// (the prompt, each call with its tool, its arguments and result, the
+/// reply) with their times, as its turn card does: words only in monitor
+/// mode, names and numbers always; its turn links stay.
+#[test]
+fn a_tasks_card_lists_its_agents_steps_as_its_turn_card_does() {
+    use lamp_msgs::{HandStage, StepKind, TaskStep, VoiceDecision};
+    use lamp_peek::timeline::{Agent, Entry, Step};
+    let step = |n: u32, kind, tool: &str, args: &str, result: &str| TaskStep {
+        task: 1,
+        engine: "openclaw".into(),
+        n,
+        at_unix_ms: NOW,
+        kind,
+        tool: tool.into(),
+        args: args.into(),
+        result: result.into(),
+        ok: Some(true),
+    };
+    let agent = Agent {
+        steps: vec![
+            step(0, StepKind::Prompt, "", "", "find flights"),
+            step(1, StepKind::Call, "search", "q=flights", "three found"),
+            step(2, StepKind::Reply, "", "", "Three flights."),
+        ],
+        ..Agent::default()
+    };
+    let entries = [Entry {
+        request: 18,
+        steps: vec![
+            (1_000, Step::Heard(None)),
+            (
+                1_100,
+                Step::Decided(VoiceDecision::handed(
+                    18,
+                    1,
+                    Some("openclaw"),
+                    HandStage::Started,
+                )),
+            ),
+        ],
+        ended_at: None,
+        agent: Some(agent),
+        skill_run: None,
+        own_task: None,
+    }];
+    let shown = page::tasks_in(Some(&sample()), &[], &entries, true, NOW);
+    for line in [
+        "<span class=\"lbl\">PROMPT</span> find flights <span class=\"small\">· 08:00:00 UTC</span>",
+        "<span class=\"lbl\">CALL</span> 1 · search · q=flights → three found",
+        "<span class=\"lbl\">REPLY</span> Three flights.",
+    ] {
+        assert!(shown.contains(line), "{line} in {shown}");
+    }
+    assert!(
+        shown.contains("turns: <a href=\"#turn-18-1000\">request 18</a>"),
+        "{shown}"
+    );
+    let hidden = page::tasks_in(Some(&sample()), &[], &entries, false, NOW);
+    assert!(
+        hidden.contains(
+            "<span class=\"lbl\">CALL</span> 1 · search · <span class=\"small\">words hidden</span>"
+        ),
+        "{hidden}"
+    );
+    assert!(
+        !hidden.contains("q=flights") && !hidden.contains("find flights"),
+        "{hidden}"
+    );
+    // Task 2 and 3 have no agent here: no steps under them.
+    assert_eq!(
+        shown.matches("<span class=\"lbl\">PROMPT</span>").count(),
+        1
+    );
 }
