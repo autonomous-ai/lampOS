@@ -4,7 +4,8 @@
 //! The caller must fence legacy mutations while this sidecar is in use and put
 //! every Store operation on one off-thread executor. Pre/post legacy hashes
 //! detect drift; they cannot lock an unrelated writer that ignores our lock.
-//! The canonical v1 file is read only, never renamed, quarantined or replaced.
+//! Normal writes leave canonical v1 untouched. Forget is a journaled exception:
+//! it erases canonical and set-aside copies before acknowledging completion.
 //! Reads and post-rename uncertainty do not authorize a verified reply: recovery
 //! rewrites validated state through file-sync/rename/directory-sync first.
 use super::{Camera, Staged, UnitPrint, anchor_digest, verification_bank_digest};
@@ -151,6 +152,148 @@ struct RetainedReceipt {
     released: bool,
 }
 
+/// A bounded, temporary privacy obligation, never a completed-person tombstone.
+/// Only surviving canonical data and hashes needed to finish erasure are kept.
+/// Its presence fences all recognition and normal writes, including on reopen.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Erasure {
+    target: Digest,
+    names: Vec<Digest>,
+    /// A target alias may also be another live person's name. A name-only
+    /// historical row with that ambiguity cannot be erased or called searched.
+    protected_names: Vec<Digest>,
+    canonical: Option<String>,
+}
+fn name_digest(name: &str) -> Digest {
+    sha(name.trim().to_lowercase().as_bytes())
+}
+fn person_names(person: &PersonV2) -> impl Iterator<Item = Digest> + '_ {
+    person
+        .display_name
+        .iter()
+        .map(|n| name_digest(n.as_str()))
+        .chain(person.aliases.iter().map(|n| name_digest(n)))
+}
+impl Erasure {
+    fn new(
+        target: Digest,
+        imported: &GalleryV2,
+        live: &GalleryV2,
+        bytes: Option<Vec<u8>>,
+    ) -> Result<Self, Error> {
+        let mut names: Vec<_> = imported
+            .people
+            .iter()
+            .chain(&live.people)
+            .filter(|p| target_of(&p.id) == target)
+            .flat_map(person_names)
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        let protected_names = Self::protected(target, &names, imported, live);
+        let mut erasure = Self {
+            target,
+            names,
+            protected_names,
+            canonical: None,
+        };
+        erasure.canonical = erasure.canonical_after(imported, bytes)?;
+        Ok(erasure)
+    }
+    fn protected(
+        target: Digest,
+        names: &[Digest],
+        imported: &GalleryV2,
+        live: &GalleryV2,
+    ) -> Vec<Digest> {
+        let mut protected: Vec<_> = imported
+            .people
+            .iter()
+            .chain(&live.people)
+            .filter(|p| target_of(&p.id) != target)
+            .filter_map(|p| p.display_name.as_ref())
+            .map(|n| name_digest(n.as_str()))
+            .filter(|n| names.contains(n))
+            .collect();
+        protected.sort_unstable();
+        protected.dedup();
+        protected
+    }
+    fn canonical_after(
+        &self,
+        imported: &GalleryV2,
+        bytes: Option<Vec<u8>>,
+    ) -> Result<Option<String>, Error> {
+        bytes
+            .map(|bytes| {
+                let mut root: Value =
+                    serde_json::from_slice(&bytes).map_err(|_| Error::Encoding)?;
+                let list = root["people"].as_array_mut().ok_or(Error::Invalid)?;
+                let mut survivors = Vec::new();
+                let mut changed = false;
+                for (mut row, known) in std::mem::take(list).into_iter().zip(&imported.people) {
+                    if target_of(&known.id) == self.target {
+                        changed = true;
+                        continue;
+                    }
+                    if let Some(aliases) = row.get_mut("aliases").and_then(Value::as_array_mut) {
+                        let before = aliases.len();
+                        aliases.retain(|alias| {
+                            !alias.as_str().is_some_and(|name| self.erasable_name(name))
+                        });
+                        changed |= aliases.len() != before;
+                    }
+                    // Pin allocated IDs before removing a row that could have
+                    // occupied a deterministic name/suffix collision.
+                    row["id"] = Value::String(known.id.as_str().to_owned());
+                    survivors.push(row);
+                }
+                if !changed {
+                    return String::from_utf8(bytes).map_err(|_| Error::Encoding);
+                }
+                *list = survivors;
+                serde_json::to_string(&root).map_err(|_| Error::Encoding)
+            })
+            .transpose()
+    }
+    fn validate_original(
+        &self,
+        imported: &GalleryV2,
+        live: &GalleryV2,
+        bytes: Option<Vec<u8>>,
+    ) -> Result<(), Error> {
+        if imported
+            .people
+            .iter()
+            .filter(|p| target_of(&p.id) == self.target)
+            .flat_map(person_names)
+            .any(|name| !self.names.contains(&name))
+            || self.protected_names != Self::protected(self.target, &self.names, imported, live)
+            || self.canonical != self.canonical_after(imported, bytes)?
+        {
+            return Err(Error::Invalid);
+        }
+        Ok(())
+    }
+    fn source(&self) -> LegacySource {
+        self.canonical
+            .as_ref()
+            .map_or(LegacySource::Missing, |bytes| LegacySource::Sha256 {
+                digest: sha(bytes.as_bytes()),
+            })
+    }
+    fn matches_name(&self, name: &str) -> bool {
+        self.names.contains(&name_digest(name))
+    }
+    fn erasable_name(&self, name: &str) -> bool {
+        self.matches_name(name) && !self.protected_names.contains(&name_digest(name))
+    }
+    fn strip_aliases(&self, aliases: &mut Vec<String>) {
+        aliases.retain(|alias| !self.erasable_name(alias));
+    }
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GalleryV2 {
@@ -168,6 +311,8 @@ pub struct GalleryV2 {
     /// restored from the pinned source. No forgotten identity is retained.
     #[serde(default, skip_serializing_if = "is_zero")]
     forgotten_import_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    erasure: Option<Erasure>,
     pending: Option<Reservation>,
     receipts: Vec<RetainedReceipt>,
 }
@@ -279,6 +424,7 @@ impl GalleryV2 {
             legacy_extra: Map::new(),
             people: Vec::new(),
             forgotten_import_count: 0,
+            erasure: None,
             pending: None,
             receipts: Vec::new(),
         };
@@ -398,6 +544,26 @@ impl GalleryV2 {
     fn validate(&self) -> Result<(), Error> {
         if self.version != VERSION {
             return Err(Error::Version);
+        }
+        if let Some(erasure) = &self.erasure {
+            if erasure
+                .canonical
+                .as_ref()
+                .is_some_and(|s| s.is_empty() || s.len() > MAX_LEGACY_BYTES)
+                || self
+                    .people
+                    .iter()
+                    .any(|p| target_of(&p.id) == erasure.target)
+                || erasure.names.windows(2).any(|p| p[0] >= p[1])
+                || erasure.protected_names.windows(2).any(|p| p[0] >= p[1])
+                || erasure
+                    .protected_names
+                    .iter()
+                    .any(|name| !erasure.names.contains(name))
+            {
+                return Err(Error::Invalid);
+            }
+            self.erased_gallery()?.validate()?;
         }
         if self.people.len() > MAX_PEOPLE
             || self.receipts.len() > MAX_RECEIPTS
@@ -737,6 +903,10 @@ impl GalleryV2 {
                 let mut hash = Sha256::new();
                 hash.update(b"lamp-required-face-new-person-v1\0");
                 hash.update(entropy.bytes());
+                // Forget advances this aggregate namespace. Fresh consent can
+                // never reissue the erased ID just by repeating old entropy;
+                // no per-person tombstone is needed after erasure completes.
+                hash.update(self.authority.reset_generation.to_le_bytes());
                 let hash = hash.finalize();
                 let id = hash[..8].iter().fold(String::from("p-"), |mut out, b| {
                     use std::fmt::Write as _;
@@ -963,8 +1133,8 @@ impl GalleryV2 {
     /// Remove this sidecar's anchors, spares, receipts and reservation with a
     /// generation/revision advance. Imported erasure increments only an
     /// aggregate count, checked against the pinned source's surviving subset.
-    /// Its read-only canonical v1 file and external backups are not erased
-    /// here. Store cleans scoped crash copies.
+    /// This pure candidate alone is not an erasure receipt. Store journals and
+    /// finishes canonical/set-aside erasure and cleans scoped crash copies.
     pub fn prepare_forget_v2(&self, person: &PersonId) -> Result<Prepared, Error> {
         let mut next = self
             .prepare_advance(self.owner, AuthorityCause::Forget)?
@@ -987,6 +1157,40 @@ impl GalleryV2 {
         next.revision = next.revision.checked_add(1).ok_or(Error::Exhausted)?;
         self.candidate(next)
     }
+
+    fn erased_gallery(&self) -> Result<Self, Error> {
+        let erasure = self.erasure.as_ref().ok_or(Error::Invalid)?;
+        let imported = Self::import(
+            erasure.canonical.as_deref().map(str::as_bytes),
+            self.authority,
+            self.owner,
+        )?;
+        if imported
+            .people
+            .iter()
+            .any(|p| target_of(&p.id) == erasure.target)
+        {
+            return Err(Error::Invalid);
+        }
+        let mut next = self.clone();
+        next.erasure = None;
+        next.source_v1 = imported.source_v1;
+        if erasure.protected_names
+            != Erasure::protected(erasure.target, &erasure.names, &imported, &next)
+        {
+            return Err(Error::Invalid);
+        }
+        for person in &mut next.people {
+            erasure.strip_aliases(&mut person.aliases);
+        }
+        next.forgotten_import_count = imported
+            .people
+            .len()
+            .checked_sub(next.people.iter().filter(|p| p.imported_from_v1).count())
+            .ok_or(Error::Invalid)?;
+        next.validate_imports(&imported)?;
+        Ok(next)
+    }
 }
 
 /// Derivation makes it impossible for Store to select the canonical v1 leaf as
@@ -1000,6 +1204,172 @@ fn legacy_snapshot(path: &Path) -> Result<(LegacySource, Option<Vec<u8>>), Error
     match private_store::load(path, MAX_LEGACY_BYTES).map_err(|_| Error::Read)? {
         None => Ok((LegacySource::Missing, None)),
         Some(s) => Ok((LegacySource::Sha256 { digest: s.digest }, Some(s.bytes))),
+    }
+}
+
+fn expected_source(source: LegacySource) -> Expected {
+    match source {
+        LegacySource::Missing => Expected::Missing,
+        LegacySource::Sha256 { digest } => Expected::Digest(digest),
+    }
+}
+
+fn durable_replace<G>(
+    path: &Path,
+    expected: Expected,
+    bytes: &[u8],
+    limit: usize,
+    fence: impl FnOnce() -> Option<G>,
+) -> Result<(), Error> {
+    match private_store::replace_fenced(path, expected, bytes, limit, fence) {
+        WriteOutcome::Durable(digest) if digest == sha(bytes) => Ok(()),
+        WriteOutcome::NotWritten(fault) => Err(Error::Storage(fault)),
+        _ => Err(Error::Uncertain),
+    }
+}
+
+fn discard_legacy_temps(path: &Path) -> Result<(), Error> {
+    // These exact uncommitted siblings are discarded by v1 open/forget too.
+    // Unlink never follows a symlink; directories and other failures stop us.
+    for suffix in [".new", ".repair.new"] {
+        let mut temporary = path.as_os_str().to_owned();
+        temporary.push(suffix);
+        match std::fs::remove_file(PathBuf::from(temporary)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return Err(Error::Storage(Fault::Cleanup)),
+        }
+    }
+    std::fs::File::open(path.parent().ok_or(Error::Read)?)
+        .and_then(|parent| parent.sync_all())
+        .map_err(|_| Error::Storage(Fault::DirectorySync))
+}
+
+fn erase_set_aside<G>(
+    legacy: &Path,
+    erasure: &Erasure,
+    fence: &mut impl FnMut() -> Option<G>,
+) -> Result<(), Error> {
+    let folder = legacy
+        .parent()
+        .ok_or(Error::Read)?
+        .join(crate::who::SET_ASIDE);
+    match std::fs::symlink_metadata(&folder) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(Error::Read),
+        Ok(metadata) if !metadata.is_dir() => return Err(Error::Read),
+        Ok(_) => {}
+    }
+    // Check owned/private parent and every no-follow ancestor with the same
+    // storage boundary used for writes, even when the directory is empty.
+    private_store::load(
+        &folder.join("required-face-erasure-probe"),
+        MAX_LEGACY_BYTES,
+    )
+    .map_err(|_| Error::Read)?;
+    let mut paths = Vec::new();
+    for entry in std::fs::read_dir(&folder).map_err(|_| Error::Read)? {
+        if paths.len() == 4096 {
+            return Err(Error::Size);
+        }
+        paths.push(entry.map_err(|_| Error::Read)?.path());
+    }
+    // Clean each record's scoped crash copies before examining leftovers. An
+    // orphan/unknown scoped temp is unresolved, never silently skipped.
+    paths.sort_by_key(|p| {
+        p.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(".required-face-store."))
+    });
+    let mut unsearched = false;
+    for path in paths {
+        let name = path.file_name().ok_or(Error::Read)?.to_string_lossy();
+        if name == ".required-face-store.lock" || name.starts_with(crate::who::PENDING_FORGETS) {
+            continue;
+        }
+        if name.starts_with(".required-face-store.") {
+            match std::fs::symlink_metadata(&path) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                _ => return Err(Error::Storage(Fault::Cleanup)),
+            }
+        }
+        private_store::cleanup_temps(&path).map_err(Error::Storage)?;
+        let Some(snapshot) =
+            private_store::load(&path, MAX_LEGACY_BYTES).map_err(|_| Error::Read)?
+        else {
+            continue;
+        };
+        let Ok(mut value) = serde_json::from_slice::<Value>(&snapshot.bytes) else {
+            unsearched = true;
+            continue;
+        };
+        let empty = match &value {
+            Value::Null | Value::Bool(_) | Value::Number(_) => true,
+            Value::Array(v) => v.is_empty(),
+            Value::Object(v) => v.is_empty(),
+            Value::String(_) => false,
+        };
+        if empty {
+            continue;
+        }
+        let Some(rows) = value.get_mut("people").and_then(Value::as_array_mut) else {
+            unsearched = true;
+            continue;
+        };
+        rows.retain_mut(|row| {
+            let id = row
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|id| PersonId::new(id).ok());
+            let name = row.get("name").and_then(Value::as_str);
+            if id
+                .as_ref()
+                .is_some_and(|id| target_of(id) == erasure.target)
+            {
+                return false;
+            }
+            if id.is_none() && name.is_some_and(|name| erasure.matches_name(name)) {
+                if name.is_some_and(|name| erasure.erasable_name(name)) {
+                    return false;
+                }
+                unsearched = true;
+            }
+            // V1 treats a non-string name as unsearchable even if additive
+            // fields exist. Do not infer that an unknown record shape is safe.
+            if name.is_none() {
+                unsearched = true;
+            }
+            if let Some(aliases) = row.get_mut("aliases") {
+                if let Some(aliases) = aliases.as_array_mut() {
+                    aliases.retain(|alias| {
+                        if let Some(alias) = alias.as_str() {
+                            !erasure.erasable_name(alias)
+                        } else {
+                            unsearched = true;
+                            true
+                        }
+                    });
+                } else {
+                    unsearched = true;
+                }
+            }
+            true
+        });
+        let bytes = serde_json::to_vec(&value).map_err(|_| Error::Encoding)?;
+        // Retain unrelated fields and people, including unsupported versions.
+        // An empty list is safe to keep; no destructive whole-file fallback.
+        durable_replace(
+            &path,
+            Expected::Digest(snapshot.digest),
+            &bytes,
+            MAX_LEGACY_BYTES,
+            &mut *fence,
+        )?;
+        private_store::cleanup_temps(&path).map_err(Error::Storage)?;
+    }
+    if unsearched {
+        Err(Error::Uncertain)
+    } else {
+        Ok(())
     }
 }
 
@@ -1029,7 +1399,12 @@ impl Store {
                     Expected::Missing,
                 ),
             };
-        if gallery.source_v1 != source {
+        if gallery.source_v1 != source
+            && !gallery
+                .erasure
+                .as_ref()
+                .is_some_and(|e| e.source() == source)
+        {
             return Err(Error::LegacyChanged);
         }
         Ok(Self {
@@ -1066,7 +1441,7 @@ impl Store {
         Ok(())
     }
     fn require_ready(&self, current: Authority) -> Result<(), Error> {
-        if !self.ready || self.uncertain.is_some() {
+        if !self.ready || self.uncertain.is_some() || self.gallery.erasure.is_some() {
             return Err(Error::Uncertain);
         }
         self.gallery.check_authority(current)?;
@@ -1081,10 +1456,12 @@ impl Store {
     pub fn reconcile_with_fence<G>(
         &mut self,
         current: Authority,
-        fence: impl FnOnce() -> Option<G>,
+        mut fence: impl FnMut() -> Option<G>,
     ) -> Result<(), Error> {
         self.ready = false;
-        self.legacy_current()?;
+        if self.gallery.erasure.is_none() {
+            self.legacy_current()?;
+        }
         let actual = private_store::load(&self.sidecar, MAX_BYTES).map_err(|_| Error::Read)?;
         let expected = actual
             .as_ref()
@@ -1101,13 +1478,18 @@ impl Store {
             Some(s) => GalleryV2::decode(&s.bytes)?,
             None => self.gallery.clone(),
         };
-        if gallery.source_v1 != self.gallery.source_v1 {
+        if gallery.source_v1 != self.gallery.source_v1
+            && !(self.gallery.erasure.is_some() && gallery == self.gallery.erased_gallery()?)
+        {
             return Err(Error::LegacyChanged);
         }
         gallery.check_authority(current)?;
         self.gallery = gallery;
         self.expected = expected;
         self.uncertain = None;
+        if self.gallery.erasure.is_some() {
+            return self.finish_erasure(&mut fence);
+        }
         self.write_with_fence(
             self.gallery.candidate(self.gallery.clone())?,
             current,
@@ -1138,6 +1520,9 @@ impl Store {
         if self.uncertain.is_some() {
             return Err(Error::Uncertain);
         }
+        if self.gallery.erasure.is_some() {
+            return Err(Error::Uncertain);
+        }
         if sha(&self.gallery.encode()?) != prepared.base {
             return Err(Error::Conflict);
         }
@@ -1157,7 +1542,7 @@ impl Store {
                 // Includes crash copies from earlier attempts. Cleanup failure
                 // withholds all success until explicit recovery succeeds.
                 private_store::cleanup_temps(&self.sidecar).map_err(Error::Storage)?;
-                self.ready = true;
+                self.ready = self.gallery.erasure.is_none();
                 Ok(())
             }
             WriteOutcome::NotWritten(fault) => {
@@ -1275,28 +1660,97 @@ impl Store {
         &mut self,
         owner: BootId,
         cause: AuthorityCause,
-        fence: impl FnOnce() -> Option<G>,
+        mut fence: impl FnMut() -> Option<G>,
     ) -> Result<Authority, Error> {
+        if self.gallery.erasure.is_some() {
+            self.reconcile_with_fence(self.gallery.authority, &mut fence)?;
+        }
         let prepared = self.gallery.prepare_advance(owner, cause)?;
         let next = prepared.next.authority;
         self.write_with_fence(prepared, next, fence)?;
         Ok(next)
     }
-    /// Erase this sidecar's copy of the identity, including imported data.
+    /// Durably erase canonical v1, v2 and searchable set-aside copies.
     /// The owner must clear its staged/cache/collector copies
     /// before this call and keep them fenced until the returned authority is
-    /// durable. Other processes/backups and v1 identities are not erased here.
+    /// durable. An interrupted or unsearchable erasure stays journaled and
+    /// unavailable until reconcile/restart finishes it. External backups are
+    /// outside this store's ownership. Each rename reacquires the final permit.
     pub fn forget_v2_with_fence<G>(
         &mut self,
         person: &PersonId,
         current: Authority,
-        fence: impl FnOnce() -> Option<G>,
+        mut fence: impl FnMut() -> Option<G>,
     ) -> Result<Authority, Error> {
-        self.require_ready(current)?;
-        let prepared = self.gallery.prepare_forget_v2(person)?;
+        if let Err(error) = self.require_ready(current) {
+            self.ready = false;
+            return Err(error);
+        }
+        self.ready = false;
+        let mut prepared = self.gallery.prepare_forget_v2(person)?;
+        let (_, bytes) = legacy_snapshot(&self.legacy)?;
+        let imported = GalleryV2::import(bytes.as_deref(), current, self.gallery.owner)?;
+        let erasure = Erasure::new(target_of(person), &imported, &self.gallery, bytes)?;
+        prepared.next.erasure = Some(erasure);
+        prepared.next.validate()?;
         let next = prepared.next.authority;
-        self.write_with_fence(prepared, next, fence)?;
+        // From this point even a pre-rename failure cannot leave a ready old
+        // snapshot for the caller to republish after revoking the person.
+        self.ready = false;
+        self.write_with_fence(prepared, next, &mut fence)?;
+        self.finish_erasure(&mut fence)?;
         Ok(next)
+    }
+
+    fn finish_erasure<G>(&mut self, fence: &mut impl FnMut() -> Option<G>) -> Result<(), Error> {
+        self.ready = false;
+        self.current_sidecar()?;
+        let erasure = self.gallery.erasure.clone().ok_or(Error::Invalid)?;
+        let next = self.gallery.erased_gallery()?;
+        let (source, original_bytes) = legacy_snapshot(&self.legacy)?;
+        if source != self.gallery.source_v1 && source != erasure.source() {
+            return Err(Error::LegacyChanged);
+        }
+        if source == self.gallery.source_v1 {
+            let imported = self.legacy_current()?;
+            erasure.validate_original(&imported, &self.gallery, original_bytes)?;
+        }
+        if let Some(bytes) = &erasure.canonical {
+            // Rewrite even the already-renamed copy: a crash or failed
+            // directory sync must not be promoted to durability by a read.
+            durable_replace(
+                &self.legacy,
+                expected_source(source),
+                bytes.as_bytes(),
+                MAX_LEGACY_BYTES,
+                &mut *fence,
+            )?;
+        }
+        private_store::cleanup_temps(&self.legacy).map_err(Error::Storage)?;
+        discard_legacy_temps(&self.legacy)?;
+        erase_set_aside(&self.legacy, &erasure, fence)?;
+        private_store::cleanup_temps(&self.sidecar).map_err(Error::Storage)?;
+        if legacy_snapshot(&self.legacy)?.0 != erasure.source() {
+            return Err(Error::LegacyChanged);
+        }
+        let bytes = next.encode()?;
+        let before = self.expected;
+        match private_store::replace_fenced(&self.sidecar, before, &bytes, MAX_BYTES, fence) {
+            WriteOutcome::Durable(digest) if digest == sha(&bytes) => {
+                self.gallery = next;
+                self.expected = Expected::Digest(digest);
+                self.uncertain = None;
+                self.legacy_current()?;
+                private_store::cleanup_temps(&self.sidecar).map_err(Error::Storage)?;
+                self.ready = true;
+                Ok(())
+            }
+            WriteOutcome::NotWritten(fault) => Err(Error::Storage(fault)),
+            _ => {
+                self.uncertain = Some((before, sha(&bytes)));
+                Err(Error::Uncertain)
+            }
+        }
     }
 }
 
@@ -2097,7 +2551,7 @@ mod tests {
         assert_eq!(fs::read(path).unwrap(), b"{}");
     }
     #[test]
-    fn imported_forget_erases_sidecar_state_and_restart_keeps_only_the_count() {
+    fn imported_forget_erases_both_stores_and_restart_keeps_no_tombstone() {
         for phase in 0..4 {
             let f = Fixture::new();
             let bytes = legacy();
@@ -2143,8 +2597,12 @@ mod tests {
             assert_eq!(s.gallery.people, vec![other.clone()]);
             assert!(s.gallery.receipts.is_empty());
             assert!(s.gallery.pending.is_none());
-            assert_eq!(s.gallery.forgotten_import_count, 1);
-            assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
+            assert_eq!(s.gallery.forgotten_import_count, 0);
+            assert!(
+                !String::from_utf8(fs::read(f.legacy_path()).unwrap())
+                    .unwrap()
+                    .contains("Keeper")
+            );
             let sidecar_bytes = fs::read(sidecar_of(&f.legacy_path())).unwrap();
             let sidecar_text = std::str::from_utf8(&sidecar_bytes).unwrap();
             assert!(!sidecar_text.contains("Keeper"));
@@ -2158,7 +2616,7 @@ mod tests {
             let mut reopened = f.store();
             reopened.reconcile(next).unwrap();
             assert_eq!(reopened.gallery.people, vec![other]);
-            assert_eq!(reopened.gallery.forgotten_import_count, 1);
+            assert_eq!(reopened.gallery.forgotten_import_count, 0);
             assert!(matches!(
                 reopened.reserve(
                     &request(
@@ -2181,14 +2639,18 @@ mod tests {
             reopened
                 .forget_v2_with_fence(&id, next, || Some(()))
                 .unwrap();
-            assert_eq!(reopened.gallery.forgotten_import_count, 1);
-            assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
+            assert_eq!(reopened.gallery.forgotten_import_count, 0);
+            assert!(
+                !String::from_utf8(fs::read(f.legacy_path()).unwrap())
+                    .unwrap()
+                    .contains("Keeper")
+            );
         }
     }
 
     #[test]
     fn imported_forget_count_and_surviving_rows_must_match_the_pinned_source() {
-        for count in [0, 2] {
+        for count in [1, 2] {
             let f = Fixture::new();
             f.put_legacy(&legacy());
             let mut s = f.ready();
@@ -2247,39 +2709,29 @@ mod tests {
         let next = s
             .forget_v2_with_fence(&id, authority(), || Some(()))
             .unwrap();
-        let sidecar = sidecar_of(&f.legacy_path());
-        let before = fs::read(&sidecar).unwrap();
-        let ask = request(s.gallery(), 1, Target::New { display_name: None });
-        assert!(matches!(
-            s.reserve(&ask, boot(21), 123, next),
-            Err(Error::Identity)
-        ));
-        assert_eq!(
-            fs::read(&sidecar).unwrap(),
-            before,
-            "reject before durable write"
-        );
-        assert!(s.is_ready());
-        for cancelled in [false, true] {
-            let (reserved, binding) = s.gallery.prepare_reserve(&ask, boot(21), 123).unwrap();
-            let forged = if cancelled {
-                reserved.next.prepare_cancel(binding).unwrap().next
-            } else {
-                reserved
-                    .next
-                    .prepare_commit(&staged(binding, 8), boot(13))
-                    .unwrap()
-                    .next
-            };
-            let candidate = s.gallery.candidate(forged).unwrap();
-            assert_eq!(s.write(candidate, next), Err(Error::Identity));
-            assert_eq!(fs::read(&sidecar).unwrap(), before);
-        }
         let mut reopened = f.store();
         reopened.reconcile(next).unwrap();
-        assert_eq!(reopened.gallery.forgotten_import_count, 1);
-        assert!(reopened.gallery.people.iter().all(|p| p.id != id));
-        assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
+        assert_eq!(reopened.gallery.forgotten_import_count, 0);
+        assert!(reopened.gallery.erasure.is_none());
+        let ask = request(reopened.gallery(), 1, Target::New { display_name: None });
+        let binding = reopened.reserve(&ask, boot(21), 123, next).unwrap();
+        let new_id = reopened.gallery.pending.as_ref().unwrap().person.clone();
+        assert_ne!(
+            new_id, id,
+            "same entropy after forget belongs to a fresh namespace"
+        );
+        reopened
+            .commit(&staged(binding, 8), boot(13), next)
+            .unwrap();
+        let mut again = f.store();
+        again.reconcile(next).unwrap();
+        assert!(again.gallery.people.iter().all(|p| p.id != id));
+        assert!(again.gallery.people.iter().any(|p| p.id == new_id));
+        assert!(
+            !String::from_utf8(fs::read(f.legacy_path()).unwrap())
+                .unwrap()
+                .contains(id.as_str())
+        );
     }
 
     #[test]
@@ -2343,6 +2795,569 @@ mod tests {
             Err(Error::Encoding)
         ));
         assert_eq!(fs::read(path).unwrap(), old, "no automatic migration");
+    }
+
+    #[test]
+    fn privacy_forget_imported_erases_canonical_and_reopens_without_resurrection() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.ready();
+        let target = s.gallery.people[0].id.clone();
+        let survivor = s.gallery.people[1].clone();
+        let next = s
+            .forget_v2_with_fence(&target, authority(), || Some(()))
+            .unwrap();
+        let canonical =
+            GalleryV2::import(Some(&fs::read(f.legacy_path()).unwrap()), next, boot(10)).unwrap();
+        assert_eq!(
+            canonical.people.len(),
+            1,
+            "forget must erase canonical v1, not only its sidecar"
+        );
+        assert_eq!(canonical.people[0], survivor);
+        let mut reopened = f.store();
+        reopened.reconcile(next).unwrap();
+        assert_eq!(reopened.gallery.people, vec![survivor]);
+        assert!(
+            !String::from_utf8(fs::read(f.legacy_path()).unwrap())
+                .unwrap()
+                .contains("Keeper")
+        );
+    }
+
+    fn put_private(path: &Path, bytes: &[u8]) {
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+            .unwrap()
+            .write_all(bytes)
+            .unwrap();
+    }
+
+    #[test]
+    fn privacy_v2_only_forget_preserves_imports_other_v2_and_canonical_bytes() {
+        let f = Fixture::new();
+        let bytes = legacy();
+        f.put_legacy(&bytes);
+        let mut s = f.ready();
+        for (number, entropy) in [(1, 21), (2, 22)] {
+            let b = s
+                .reserve(
+                    &request(s.gallery(), number, Target::New { display_name: None }),
+                    boot(entropy),
+                    123,
+                    authority(),
+                )
+                .unwrap();
+            s.commit(&staged(b, 8), boot(entropy + 10), authority())
+                .unwrap();
+        }
+        let id = s.gallery.people[2].id.clone();
+        let survivors: Vec<_> = s
+            .gallery
+            .people
+            .iter()
+            .filter(|p| p.id != id)
+            .cloned()
+            .collect();
+        let next = s
+            .forget_v2_with_fence(&id, authority(), || Some(()))
+            .unwrap();
+        assert_eq!(fs::read(f.legacy_path()).unwrap(), bytes);
+        let mut reopened = f.store();
+        reopened.reconcile(next).unwrap();
+        assert_eq!(reopened.gallery.people, survivors);
+        assert!(reopened.gallery.receipts.iter().all(|r| r.person != id));
+        assert!(reopened.gallery.erasure.is_none());
+        assert!(
+            !String::from_utf8(reopened.gallery.encode().unwrap())
+                .unwrap()
+                .contains(id.as_str())
+        );
+    }
+
+    #[test]
+    fn privacy_v2_only_forget_reaches_historical_names_and_aliases() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.ready();
+        let binding = s
+            .reserve(
+                &request(
+                    s.gallery(),
+                    1,
+                    Target::New {
+                        display_name: Some(Name::new("Member").unwrap()),
+                    },
+                ),
+                boot(21),
+                123,
+                authority(),
+            )
+            .unwrap();
+        s.commit(&staged(binding, 8), boot(13), authority())
+            .unwrap();
+        let id = s.gallery.people[2].id.clone();
+        let mut with_alias = s.gallery.clone();
+        with_alias.people[2].aliases.push("OldMember".into());
+        s.write(s.gallery.candidate(with_alias).unwrap(), authority())
+            .unwrap();
+        let aside = f.0.join(crate::who::SET_ASIDE);
+        DirBuilder::new().mode(0o700).create(&aside).unwrap();
+        let historical = aside.join("people-old.json");
+        put_private(
+            &historical,
+            &serde_json::to_vec(&serde_json::json!({"people":[
+                {"name":"Member","prints":[unit(30)]},
+                {"name":"OldMember","prints":[unit(31)]},
+                {"id":"p-0000000000000999","name":"Member","prints":[unit(32)]}
+            ]}))
+            .unwrap(),
+        );
+        let next = s
+            .forget_v2_with_fence(&id, authority(), || Some(()))
+            .unwrap();
+        let kept: Value = serde_json::from_slice(&fs::read(historical).unwrap()).unwrap();
+        assert_eq!(
+            kept["people"],
+            serde_json::json!([{"id":"p-0000000000000999","name":"Member","prints":[unit(32)]}])
+        );
+        assert_eq!(fs::read(f.legacy_path()).unwrap(), legacy());
+        let mut reopened = f.store();
+        reopened.reconcile(next).unwrap();
+        assert_eq!(reopened.gallery.people.len(), 2);
+        assert!(reopened.gallery.erasure.is_none());
+    }
+
+    #[test]
+    fn privacy_ambiguous_historical_name_withholds_success_and_preserves_the_other_person() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.ready();
+        let binding = s
+            .reserve(
+                &request(
+                    s.gallery(),
+                    1,
+                    Target::New {
+                        display_name: Some(Name::new("Member").unwrap()),
+                    },
+                ),
+                boot(21),
+                123,
+                authority(),
+            )
+            .unwrap();
+        s.commit(&staged(binding, 8), boot(13), authority())
+            .unwrap();
+        let target = s.gallery.people[2].id.clone();
+        let visitor = s.gallery.people[1].clone();
+        let mut with_alias = s.gallery.clone();
+        with_alias.people[2].aliases.push("Visitor".into());
+        s.write(s.gallery.candidate(with_alias).unwrap(), authority())
+            .unwrap();
+        let aside = f.0.join(crate::who::SET_ASIDE);
+        DirBuilder::new().mode(0o700).create(&aside).unwrap();
+        let historical = aside.join("people-ambiguous.json");
+        put_private(
+            &historical,
+            &serde_json::to_vec(
+                &serde_json::json!({"people":[{"name":"Visitor","prints":[unit(31)]}]}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(
+            s.forget_v2_with_fence(&target, authority(), || Some(())),
+            Err(Error::Uncertain)
+        );
+        assert!(!s.is_ready());
+        assert!(s.gallery.erasure.is_some());
+        assert_eq!(s.gallery.people[1], visitor);
+        assert_eq!(fs::read(f.legacy_path()).unwrap(), legacy());
+        let mut reopened = f.store();
+        let next = reopened.gallery.authority;
+        assert_eq!(reopened.reconcile(next), Err(Error::Uncertain));
+        // Once the row is positively attributed to the surviving person it
+        // can be preserved without calling an ambiguous erasure successful.
+        fs::write(&historical, serde_json::to_vec(&serde_json::json!({"people":[{"id":visitor.id.as_str(),"name":"Visitor","prints":[unit(31)]}]})).unwrap()).unwrap();
+        reopened.reconcile(next).unwrap();
+        assert!(reopened.is_ready());
+        assert_eq!(reopened.gallery.people[1], visitor);
+        assert!(!fs::read(historical).unwrap().is_empty());
+    }
+
+    #[test]
+    fn privacy_canonical_rewrite_pins_surviving_implicit_collision_ids() {
+        let f = Fixture::new();
+        let mut value: Value = serde_json::from_slice(&legacy()).unwrap();
+        value["people"][0]["id"] = lamp_msgs::known::person_id("Visitor").into();
+        f.put_legacy(&serde_json::to_vec(&value).unwrap());
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        let other = s.gallery.people[1].clone();
+        assert!(other.id.as_str().ends_with("-2"));
+        let next = s
+            .forget_v2_with_fence(&id, authority(), || Some(()))
+            .unwrap();
+        let mut reopened = f.store();
+        reopened.reconcile(next).unwrap();
+        assert_eq!(reopened.gallery.people, vec![other.clone()]);
+        let canonical =
+            GalleryV2::import(Some(&fs::read(f.legacy_path()).unwrap()), next, boot(10)).unwrap();
+        assert_eq!(canonical.people, vec![other]);
+        assert_eq!(canonical.legacy_extra, s.gallery.legacy_extra);
+        assert_eq!(canonical.scored_at_unix_s, Some(10));
+    }
+
+    #[test]
+    fn privacy_every_rename_fence_withholds_success_and_reopens_consistently() {
+        // Journal, canonical, then completion. The latter two leave a durable
+        // obligation, on either side of the canonical atomic rename.
+        for stop in 1..=3 {
+            let f = Fixture::new();
+            let old = legacy();
+            f.put_legacy(&old);
+            let mut s = f.ready();
+            let id = s.gallery.people[0].id.clone();
+            let mut calls = 0;
+            assert_eq!(
+                s.forget_v2_with_fence(&id, authority(), || {
+                    calls += 1;
+                    (calls != stop).then_some(())
+                }),
+                Err(Error::Storage(Fault::Revoked))
+            );
+            assert!(!s.is_ready());
+            assert_eq!(calls, stop);
+            assert_eq!(fs::read(f.legacy_path()).unwrap() == old, stop < 3);
+            let mut reopened = f.store();
+            assert!(!reopened.is_ready());
+            if stop == 1 {
+                // The request never reached its durable journal.
+                assert!(reopened.gallery.erasure.is_none());
+                assert_eq!(reopened.gallery.people.len(), 2);
+                reopened
+                    .forget_v2_with_fence(&id, authority(), || Some(()))
+                    .unwrap_err();
+                reopened.reconcile(authority()).unwrap();
+                reopened
+                    .forget_v2_with_fence(&id, authority(), || Some(()))
+                    .unwrap();
+            } else {
+                assert!(reopened.gallery.erasure.is_some());
+                let current = reopened.gallery.authority;
+                reopened.reconcile(current).unwrap();
+            }
+            assert!(reopened.is_ready());
+            assert_eq!(reopened.gallery.people.len(), 1);
+            assert!(reopened.gallery.erasure.is_none());
+            assert!(
+                !String::from_utf8(fs::read(f.legacy_path()).unwrap())
+                    .unwrap()
+                    .contains("Keeper")
+            );
+        }
+    }
+
+    #[test]
+    fn privacy_set_aside_unknown_records_keep_obligation_until_searchable() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let aside = f.0.join(crate::who::SET_ASIDE);
+        DirBuilder::new().mode(0o700).create(&aside).unwrap();
+        let unknown = aside.join("people-future.json");
+        put_private(&unknown, b"unreadable future records");
+        let pending = aside.join(crate::who::PENDING_FORGETS);
+        put_private(&pending, b"existing unrelated privacy obligations");
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        assert_eq!(
+            s.forget_v2_with_fence(&id, authority(), || Some(())),
+            Err(Error::Uncertain)
+        );
+        assert!(!s.is_ready());
+        assert!(s.gallery.erasure.is_some());
+        assert_eq!(s.gallery.people.len(), 1);
+        let mut reopened = f.store();
+        let next = reopened.gallery.authority;
+        assert_eq!(reopened.reconcile(next), Err(Error::Uncertain));
+        assert!(!reopened.is_ready());
+        // A future reader/operator makes the previously unsearchable record
+        // searchable. Recovery must still erase the original target there.
+        let value = serde_json::json!({"version":99,"future":"keep","people":[
+            {"id":id.as_str(),"name":"FormerName","prints":[unit(30)]},
+            {"name":"Keeper","prints":[unit(31)]},
+            {"name":"Bystander","aliases":["Keeper","Safe"],"future_person":42}
+        ]});
+        fs::write(&unknown, serde_json::to_vec(&value).unwrap()).unwrap();
+        // Legacy set-aside rewrite crash copies hold the same privacy data.
+        put_private(
+            &aside.join("people-future.json.new"),
+            &serde_json::to_vec(&value).unwrap(),
+        );
+        reopened.reconcile(next).unwrap();
+        for path in [unknown, aside.join("people-future.json.new")] {
+            let kept: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert_eq!(
+                kept["people"],
+                serde_json::json!([{"name":"Bystander","aliases":["Safe"],"future_person":42}])
+            );
+            assert_eq!(kept["future"], "keep");
+        }
+        assert_eq!(
+            fs::read(pending).unwrap(),
+            b"existing unrelated privacy obligations"
+        );
+        assert!(reopened.gallery.erasure.is_none());
+        let bytes = reopened.gallery.encode().unwrap();
+        assert!(!String::from_utf8(bytes).unwrap().contains("erasure"));
+    }
+
+    #[test]
+    fn privacy_storage_errors_remain_unavailable_and_recover_without_losing_others() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new();
+        let old = legacy();
+        f.put_legacy(&old);
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        fs::set_permissions(f.legacy_path(), fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(
+            s.forget_v2_with_fence(&id, authority(), || Some(())),
+            Err(Error::Read)
+        );
+        assert!(!s.is_ready());
+        assert_eq!(fs::read(f.legacy_path()).unwrap(), old);
+        fs::set_permissions(f.legacy_path(), fs::Permissions::from_mode(0o600)).unwrap();
+        s.reconcile(authority()).unwrap();
+        let blocker = f.0.join("faces.json.new");
+        DirBuilder::new().mode(0o700).create(&blocker).unwrap();
+        assert_eq!(
+            s.forget_v2_with_fence(&id, authority(), || Some(())),
+            Err(Error::Storage(Fault::Cleanup))
+        );
+        assert!(!s.is_ready());
+        assert!(s.gallery.erasure.is_some());
+        fs::rename(blocker, f.0.join("unrelated-blocker-kept")).unwrap();
+        let mut reopened = f.store();
+        let next = reopened.gallery.authority;
+        reopened.reconcile(next).unwrap();
+        assert_eq!(reopened.gallery.people.len(), 1);
+        assert_eq!(
+            reopened.gallery.people[0]
+                .display_name
+                .as_ref()
+                .unwrap()
+                .as_str(),
+            "Visitor"
+        );
+    }
+
+    #[test]
+    fn privacy_recovery_refuses_unrelated_canonical_or_sidecar_drift() {
+        for canonical in [false, true] {
+            let f = Fixture::new();
+            f.put_legacy(&legacy());
+            let mut s = f.ready();
+            let id = s.gallery.people[0].id.clone();
+            let mut calls = 0;
+            s.forget_v2_with_fence(&id, authority(), || {
+                calls += 1;
+                (calls < 2).then_some(())
+            })
+            .unwrap_err();
+            let path = if canonical {
+                f.legacy_path()
+            } else {
+                sidecar_of(&f.legacy_path())
+            };
+            fs::write(&path, b"unrelated changed bytes").unwrap();
+            let current = s.gallery.authority;
+            assert!(s.reconcile(current).is_err());
+            assert!(!s.is_ready());
+            assert!(Store::open(f.legacy_path(), authority(), boot(10)).is_err());
+            assert_eq!(fs::read(path).unwrap(), b"unrelated changed bytes");
+        }
+    }
+
+    #[test]
+    fn privacy_uncertain_completion_accepts_only_exact_final_gallery() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        let mut calls = 0;
+        s.forget_v2_with_fence(&id, authority(), || {
+            calls += 1;
+            (calls < 3).then_some(())
+        })
+        .unwrap_err();
+        let next = s.gallery.erased_gallery().unwrap();
+        let bytes = next.encode().unwrap();
+        let before = s.expected;
+        durable_replace(&s.sidecar, before, &bytes, MAX_BYTES, || Some(())).unwrap();
+        // Model a rename that landed but whose directory-sync result was lost.
+        s.uncertain = Some((before, sha(&bytes)));
+        s.reconcile(next.authority).unwrap();
+        assert!(s.is_ready());
+        assert_eq!(s.gallery, next);
+    }
+
+    #[test]
+    fn privacy_forget_removes_target_aliases_without_erasing_other_people() {
+        let f = Fixture::new();
+        let mut value: Value = serde_json::from_slice(&legacy()).unwrap();
+        value["people"][1]["aliases"] = serde_json::json!(["KEEPER", "Guest"]);
+        f.put_legacy(&serde_json::to_vec(&value).unwrap());
+        let aside = f.0.join(crate::who::SET_ASIDE);
+        DirBuilder::new().mode(0o700).create(&aside).unwrap();
+        let old = aside.join("people-old.json");
+        put_private(
+            &old,
+            &serde_json::to_vec(&serde_json::json!({"people":[
+                {"name":"KEEPER","prints":[unit(31)]},
+                {"name":"Other","aliases":["Keeper","Friend"],"other":true}
+            ]}))
+            .unwrap(),
+        );
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        let mut survivor = s.gallery.people[1].clone();
+        survivor.aliases = vec!["Guest".into()];
+        let next = s
+            .forget_v2_with_fence(&id, authority(), || Some(()))
+            .unwrap();
+        let mut reopened = f.store();
+        reopened.reconcile(next).unwrap();
+        assert_eq!(reopened.gallery.people, vec![survivor]);
+        let kept: Value = serde_json::from_slice(&fs::read(old).unwrap()).unwrap();
+        assert_eq!(
+            kept["people"],
+            serde_json::json!([{"name":"Other","aliases":["Friend"],"other":true}])
+        );
+    }
+
+    #[test]
+    fn privacy_forget_erases_owned_crash_copies_and_leaves_unrelated_targets() {
+        fn scoped(path: &Path) -> PathBuf {
+            use std::os::unix::ffi::OsStrExt;
+            let digest = sha(path.file_name().unwrap().as_bytes());
+            let hex: String = digest.iter().map(|n| format!("{n:02x}")).collect();
+            path.with_file_name(format!(".required-face-store.scoped-{hex}-123-456"))
+        }
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        let copies = [
+            f.0.join("faces.json.new"),
+            f.0.join("faces.json.repair.new"),
+            scoped(&f.legacy_path()),
+            scoped(&s.sidecar),
+        ];
+        for path in &copies {
+            put_private(path, &legacy());
+        }
+        let unrelated = scoped(&f.0.join("unrelated.json"));
+        put_private(&unrelated, b"unrelated writer state");
+        s.forget_v2_with_fence(&id, authority(), || Some(()))
+            .unwrap();
+        assert!(copies.iter().all(|path| !path.exists()));
+        assert_eq!(fs::read(unrelated).unwrap(), b"unrelated writer state");
+        assert_eq!(s.gallery.people.len(), 1);
+    }
+
+    #[test]
+    fn privacy_set_aside_links_are_refused_without_touching_their_targets() {
+        for folder_link in [false, true] {
+            let f = Fixture::new();
+            f.put_legacy(&legacy());
+            let other = f.0.join("other-owned-folder");
+            DirBuilder::new().mode(0o700).create(&other).unwrap();
+            let keep = other.join("people-keep.json");
+            put_private(&keep, &legacy());
+            let aside = f.0.join(crate::who::SET_ASIDE);
+            if folder_link {
+                std::os::unix::fs::symlink(&other, &aside).unwrap();
+            } else {
+                DirBuilder::new().mode(0o700).create(&aside).unwrap();
+                std::os::unix::fs::symlink(&keep, aside.join("people-link.json")).unwrap();
+            }
+            let mut s = f.ready();
+            let id = s.gallery.people[0].id.clone();
+            assert!(
+                s.forget_v2_with_fence(&id, authority(), || Some(()))
+                    .is_err()
+            );
+            assert!(!s.is_ready());
+            assert!(s.gallery.erasure.is_some());
+            assert_eq!(fs::read(keep).unwrap(), legacy());
+            let mut reopened = f.store();
+            assert!(reopened.reconcile(reopened.gallery.authority).is_err());
+            assert!(!reopened.is_ready());
+        }
+    }
+
+    #[test]
+    fn privacy_startup_finishes_pending_erasure_before_advancing_authority() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        let mut calls = 0;
+        s.forget_v2_with_fence(&id, authority(), || {
+            calls += 1;
+            (calls < 2).then_some(())
+        })
+        .unwrap_err();
+        let mut reopened = f.store();
+        let pending = reopened.gallery.authority;
+        assert_eq!(
+            reopened.advance_authority_with_fence(boot(20), AuthorityCause::Restart, || None::<()>),
+            Err(Error::Storage(Fault::Revoked))
+        );
+        assert!(!reopened.is_ready());
+        let next = reopened
+            .advance_authority_with_fence(boot(20), AuthorityCause::Restart, || Some(()))
+            .unwrap();
+        assert_eq!(next.reset_generation, pending.reset_generation);
+        assert_eq!(next.privacy_epoch, pending.privacy_epoch + 1);
+        assert!(reopened.is_ready());
+        assert!(reopened.gallery.erasure.is_none());
+        assert_eq!(reopened.gallery.people.len(), 1);
+        assert_eq!(reopened.gallery.owner, boot(20));
+    }
+
+    #[test]
+    fn privacy_recovery_validates_erasure_against_the_exact_original_source() {
+        let f = Fixture::new();
+        f.put_legacy(&legacy());
+        let mut s = f.ready();
+        let id = s.gallery.people[0].id.clone();
+        let mut calls = 0;
+        s.forget_v2_with_fence(&id, authority(), || {
+            calls += 1;
+            (calls < 2).then_some(())
+        })
+        .unwrap_err();
+        // A well-shaped but inconsistent obligation must not drop name-based
+        // set-aside cleanup when the original canonical record still exists.
+        let mut forged = s.gallery.clone();
+        forged.erasure.as_mut().unwrap().names.clear();
+        durable_replace(
+            &s.sidecar,
+            s.expected,
+            &forged.encode().unwrap(),
+            MAX_BYTES,
+            || Some(()),
+        )
+        .unwrap();
+        let mut reopened = f.store();
+        assert_eq!(reopened.reconcile(forged.authority), Err(Error::Invalid));
+        assert!(!reopened.is_ready());
+        assert_eq!(fs::read(f.legacy_path()).unwrap(), legacy());
     }
 
     #[test]

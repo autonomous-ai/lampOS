@@ -119,12 +119,13 @@ playback timestamps where available, and these checkpoints:
    the same admitted stable person and a durable erase receipt. Its setup
    notification must also match the original walk generation, retained face
    receipt and stable identity; an unbound or delayed notification cannot reset
-   a different walk. Forget also erases an imported identity's active sidecar
-   templates, spares, receipts and reservation. Imported erasure leaves only an
-   aggregate count bound to the original source hash, with no erased ID. Restart
-   does not re-import missing rows; new identities cannot reuse any original
-   source ID. The canonical v1 file and retained backups are separate copies;
-   complete the approved erasure procedure below for those copies as well.
+   a different walk. Forget erases the target's v2 templates, spares, receipts
+   and reservation, canonical v1 identity and matching searchable set-aside
+   records. Interrupted erasure remains journaled and unavailable until durable
+   recovery completes; unrelated source drift is refused. Success removes the
+   transient matching hashes. External retained copies still require the
+   approved operator erasure procedure below. App erasure does not yet clear
+   Voice's v2 setup checkpoint; that remains a switch-on blocker.
 
 Recognition against the complete v2 gallery uses SFace score at least **0.395**,
 including imported identities, per First's [29 November setting](https://github.com/autonomous-ai/lampOS/issues/8971#issuecomment-7254559663).
@@ -193,27 +194,33 @@ failed and interrupted runs and the original gallery/sidecar/checkpoint state.
 An explicit participant request to forget is an exception to retention. The
 product owner [confirmed the erasure policy on 30 November](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462).
 The lamp holder stops the trial and uses the product's durable forget flow for
-active v2 state, then removes that person's templates and identifying records
-from the canonical v1 file and every retained trial copy, including baseline,
-interrupted-copy and posttrial state. Check active state and retained copies
-for names, IDs, receipts, logs and additive metadata as well as descriptors.
-The product operation preserves opaque root additive metadata and never writes
-or erases the canonical v1 file or searches external copies.
+active v2 and canonical v1 state, then removes that person's identifying records
+from every retained trial copy, including baseline, interrupted-copy and
+posttrial state. Check active state and retained copies for names, IDs,
+receipts, logs and additive metadata as well as descriptors. The product
+operation preserves opaque root additive metadata and does not search external
+copies; the holder must inspect those explicitly.
 
-The app's legacy face-removal command is unavailable while this trial is on:
-Eyes refuses legacy mutations, and the app has no typed-v2 forget bridge yet.
-Voice's typed forget path requires the person freshly in view. The holder must
-stop the trial and follow the reviewed erasure procedure for any request that
-cannot use that path; app removal must not be reported as successful. Product
-switch-on remains blocked on a complete app-forget and v1/v2 erasure flow.
+The app's existing face-removal request now reaches the same erasure writer,
+only through the authenticated Cloud service. It needs no fresh face or camera
+grant, while Voice's typed forget retains its existing proof rules. Neither a
+queued erase nor a storage failure is a successful removal. Unsearchable
+set-aside records leave a pending obligation and withhold readiness.
 
-The corrected sidecar retains only an aggregate forgotten-import count and
-the original source hash. It refuses a count/surviving-row mismatch, reused
-original-source ID or changed source; it never repopulates erased rows.
-Old per-person tombstone sidecars are refused without automatic migration;
-remove their identifying records through this same reviewed erasure procedure.
-Older readers refuse the corrected nonzero count field. A change to the pinned
-v1 source requires a newly reviewed baseline before the sidecar can run again.
+**Switch-on blocker:** Eyes erasure does not yet clear Voice's v2 setup
+owner/receipt checkpoint. Legacy `owner_gone` cannot bypass that checkpoint's
+receipt-bound guard. Authenticated checkpoint reconciliation is the next
+separate correction and requires its own red test and exact-head read. Until
+then the holder must include that checkpoint in the approved erasure procedure;
+the product stays off and app removal must not be described as forgetting
+everywhere.
+
+The pending erasure journal contains only sanitized surviving canonical data
+and hashed matching obligations, purged after successful completion. Recovery
+accepts the recorded before/after source digests and preserves the other
+identities. Unrelated source changes remain refused. Old per-person tombstone
+sidecars remain refused without automatic migration; remove their identifying
+records through the reviewed operator procedure.
 
 Retain only aggregate results and a non-identifying erasure record: when, which
 copies and the operator role, with no identity or template. Never restore an

@@ -72,10 +72,16 @@ Builder thứ nhất xác nhận các quyết định chỉ thử lại theo l�
 và [16:20](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
 ngày 30 tháng 11 thay thế đề xuất tự thử lại trước đó.
 
-Trong thử nghiệm này, lệnh xóa mặt cũ của app không dùng được; đường xóa typed
-của Voice cần người đang hiện diện mới. Người giữ đèn phải dùng quy trình xóa
-đã duyệt cho trạng thái v2, tệp v1 gốc và các bản lưu. Đây là giới hạn trước khi
-bật sản phẩm, không phải xác nhận app đã xóa thành công. Bộ kit chạy trên đèn,
+Lệnh xóa mặt từ app đã xác thực nay dùng bộ ghi xóa typed của Eyes mà không
+cần mặt hiện diện mới hoặc quyền camera. Chỉ báo thành công sau khi xóa bền
+vững trạng thái v2, danh tính trong v1 gốc và các bản ghi lưu riêng có thể đọc;
+lỗi giữ nghĩa vụ xóa ở trạng thái chờ và không sẵn sàng. Voice vẫn giữ kiểm tra
+chứng cứ của đường xóa typed. Các bản sao thử nghiệm bên ngoài và metadata gốc
+không thể tự xác định chủ thể vẫn cần quy trình xóa của người giữ đèn.
+**Vẫn chặn bật sản phẩm:** app xóa ở Eyes nhưng Voice còn checkpoint chủ sở hữu
+và biên nhận setup v2. Đối soát checkpoint có xác thực là bản sửa riêng tiếp
+theo, cần kiểm thử đỏ và lượt đọc đúng commit riêng. Không được bỏ qua chốt
+kiểm tra biên nhận hiện tại. Bộ kit chạy trên đèn,
 áp dụng drop-in tạm thời dưới `/run` và gỡ chúng khi khôi phục. Nếu đồng hồ
 thực nhảy tới trước, Call Lamp có thể kết thúc sớm là `later`, không phải
 thành công.

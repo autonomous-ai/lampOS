@@ -689,6 +689,7 @@ impl Fence {
 struct PersonPrints {
     id: PersonId,
     name: Option<lamp_msgs::required_face::Name>,
+    aliases: Vec<String>,
     anchor_count: usize,
     prints: Vec<UnitPrint>,
 }
@@ -745,6 +746,7 @@ impl Snapshot {
                 Some(PersonPrints {
                     id: person.id.clone(),
                     name: person.display_name.clone(),
+                    aliases: person.aliases.clone(),
                     anchor_count: person.anchors.len(),
                     prints,
                 })
@@ -803,6 +805,24 @@ struct Finished {
     generation: u64,
     reply: Reply,
     snapshot: Option<Arc<Snapshot>>,
+}
+
+/// Retained at admission, before the forget fences and drops the snapshot.
+/// Only a matching durable completion can authorize Cloud's memory removal.
+pub struct ForgetReply {
+    person: PersonId,
+    name_id_free: bool,
+}
+
+impl ForgetReply {
+    pub fn finish(self, reply: Reply) -> serde_json::Value {
+        match reply {
+            Reply::Forgotten { person, .. } if person == self.person => {
+                serde_json::json!({"forgot":true,"id":person,"name_id_free":self.name_id_free})
+            }
+            _ => serde_json::json!({"error":"required_face_forget_unavailable"}),
+        }
+    }
 }
 
 pub enum Dispatch {
@@ -1240,6 +1260,50 @@ impl Runtime {
             return None;
         }
         Some((person.id.clone(), snapshot.authority))
+    }
+
+    /// App erasure uses the same typed writer and revocation fence as Voice.
+    /// It needs a healthy identity inventory, but never a face or camera grant.
+    /// Missing is distinct from unavailable/ambiguous, for Cloud's memory retry.
+    pub fn forget_named(
+        &mut self,
+        name_or_id: &str,
+        now_us: u64,
+    ) -> Result<(Dispatch, ForgetReply), serde_json::Value> {
+        self.sync_frame_source(now_us);
+        let snapshot = self
+            .current()
+            .ok_or_else(|| serde_json::json!({"error":"required_face_unavailable"}))?;
+        let mut matches = snapshot.people.iter().filter(|p| {
+            p.id.as_str() == name_or_id
+                || p.name
+                    .as_ref()
+                    .is_some_and(|n| crate::who::same_name(n.as_str(), name_or_id))
+                || p.aliases
+                    .iter()
+                    .any(|n| crate::who::same_name(n, name_or_id))
+        });
+        let person = matches.next();
+        if matches.next().is_some() {
+            return Err(serde_json::json!({"error":"ambiguous"}));
+        }
+        let by_name = lamp_msgs::known::person_id(name_or_id);
+        let free = !snapshot
+            .people
+            .iter()
+            .any(|other| other.id.as_str() == by_name && person.is_none_or(|p| p.id != other.id));
+        let Some(person) = person else {
+            return Err(serde_json::json!({"forgot":false,"name_id_free":free}));
+        };
+        let metadata = ForgetReply {
+            person: person.id.clone(),
+            name_id_free: free,
+        };
+        let request = Request::Forget {
+            person: person.id.clone(),
+            authority: snapshot.authority,
+        };
+        Ok((self.dispatch(request, now_us), metadata))
     }
 
     pub fn people_json(&self) -> serde_json::Value {
@@ -2330,6 +2394,289 @@ mod tests {
         (runtime, permission, snapshot, kept)
     }
 
+    fn app_forget_runtime() -> (Runtime, std::path::PathBuf) {
+        use std::io::Write;
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("runtime-app-forget-{}-{nonce}", std::process::id()));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&root)
+            .unwrap();
+        let root = root.canonicalize().unwrap();
+        let path = root.join("people.json");
+        let data = serde_json::json!({"version":1,"people":[{
+            "name":"Generated Person","id":"p-0123456789abcdef","prints":[unit(1.0).to_vec()],"added_unix_s":1,
+            "aliases":["Generated Original"]
+        }]});
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        write!(file, "{data}").unwrap();
+        drop(file);
+        let mut runtime = Runtime::start(path, Arc::new(|| None)).unwrap();
+        let start = std::time::Instant::now();
+        loop {
+            runtime.poll(lamp_ipc::monotonic_us());
+            if runtime.person_for_forget("Generated Person").is_some() {
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(2));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        (runtime, root)
+    }
+
+    #[test]
+    fn app_forget_socket_first_repeated_and_delayed_storage() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::os::unix::net::UnixStream;
+        use std::time::Instant;
+        let mut admissions = Vec::new();
+        let mut completions = Vec::new();
+        for round in 0..21 {
+            let (mut runtime, root) = app_forget_runtime();
+            let (mut app, mut eyes) = UnixStream::pair().unwrap();
+            app.set_read_timeout(Some(Duration::from_millis(80)))
+                .unwrap();
+            let name = match round % 3 {
+                0 => "Generated Person",
+                1 => "Generated Original",
+                _ => "p-0123456789abcdef",
+            };
+            writeln!(app, "{}", serde_json::json!({"forget":name})).unwrap();
+            let mut line = String::new();
+            BufReader::new(&eyes).read_line(&mut line).unwrap();
+            let Some(crate::who::Ask::Forget(name)) = crate::who::ask_of(line.trim().as_bytes())
+            else {
+                panic!("request")
+            };
+            let fence = Arc::clone(&runtime.fence);
+            // Hold the final write boundary to model slow storage without
+            // adding a production delay hook or blocking the foreground.
+            let delayed = round == 20;
+            if delayed {
+                let (session, _) = through_anchors(8);
+                runtime.session = Some(session);
+                runtime.known_candidate = Some(candidate());
+            }
+            let guard = delayed.then(|| fence.write.lock().unwrap());
+            let start = Instant::now();
+            let (dispatch, metadata) = runtime
+                .forget_named(&name, lamp_ipc::monotonic_us())
+                .unwrap();
+            let admission = start.elapsed().as_micros();
+            let Dispatch::Pending(id) = dispatch else {
+                panic!("not queued")
+            };
+            assert!(runtime.snapshot.is_none());
+            if delayed {
+                assert_eq!(runtime.session.as_ref().unwrap().step, Step::Cancelled);
+                assert!(runtime.session.as_ref().unwrap().collector.is_none());
+                assert!(runtime.pending_commit.is_none());
+                assert!(runtime.receipt.is_none());
+                assert!(runtime.known_candidate.is_none());
+                assert!(runtime.known_source.is_none());
+                let mut byte = [0];
+                let error = app.read(&mut byte).unwrap_err();
+                assert!(matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ));
+                assert!(
+                    runtime.poll(lamp_ipc::monotonic_us()).is_empty(),
+                    "no durable reply while writer blocked"
+                );
+                assert!(
+                    admission < 1_000,
+                    "slow storage blocked dispatch: {admission} us"
+                );
+            }
+            drop(guard);
+            loop {
+                if let Some((_, reply)) = runtime
+                    .poll(lamp_ipc::monotonic_us())
+                    .into_iter()
+                    .find(|(pending, _)| *pending == id)
+                {
+                    writeln!(eyes, "{}", metadata.finish(reply)).unwrap();
+                    break;
+                }
+                assert!(start.elapsed() < Duration::from_secs(1));
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            line.clear();
+            BufReader::new(&app).read_line(&mut line).unwrap();
+            let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(reply["forgot"], true, "{reply}");
+            assert_eq!(reply["id"], "p-0123456789abcdef");
+            let complete = start.elapsed().as_micros();
+            if round == 0 || delayed {
+                eprintln!(
+                    "app forget round={round} delayed={delayed} admission_us={admission} durable_socket_reply_us={complete}"
+                );
+            }
+            if !delayed {
+                admissions.push(admission);
+                completions.push(complete);
+            }
+            assert_eq!(runtime.people_json(), serde_json::json!({"people":[]}));
+            let retry = runtime.forget_named("Generated Person", lamp_ipc::monotonic_us());
+            assert!(
+                matches!(retry,Err(value) if value == serde_json::json!({"forgot":false,"name_id_free":true}))
+            );
+            drop(runtime);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+        admissions.sort_unstable();
+        completions.sort_unstable();
+        eprintln!(
+            "app forget 20 healthy-storage samples: admission_p95_us={} durable_socket_reply_p95_us={} max_us={}",
+            admissions[18], completions[18], completions[19]
+        );
+        assert!(admissions[18] < 1_000);
+        assert!(completions[19] < 1_000_000);
+    }
+
+    #[test]
+    fn app_forget_socket_storage_error_is_not_missing_or_success() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::{
+            fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+            net::UnixStream,
+        };
+        for partial in [false, true] {
+            let (mut runtime, root) = app_forget_runtime();
+            // Only these synthetic fixtures: fail before any erase, or after
+            // canonical erasure with an unsearchable set-aside record remaining.
+            if partial {
+                let aside = root.join(crate::who::SET_ASIDE);
+                std::fs::DirBuilder::new()
+                    .mode(0o700)
+                    .create(&aside)
+                    .unwrap();
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .open(aside.join("unsearchable.json"))
+                    .unwrap()
+                    .write_all(b"{invalid")
+                    .unwrap();
+            } else {
+                std::fs::set_permissions(
+                    root.join("people.json"),
+                    std::fs::Permissions::from_mode(0o644),
+                )
+                .unwrap();
+            }
+            let (mut app, mut eyes) = UnixStream::pair().unwrap();
+            writeln!(app, "{}", serde_json::json!({"forget":"Generated Person"})).unwrap();
+            let mut line = String::new();
+            BufReader::new(&eyes).read_line(&mut line).unwrap();
+            let Some(crate::who::Ask::Forget(name)) = crate::who::ask_of(line.trim().as_bytes())
+            else {
+                panic!("request")
+            };
+            let (dispatch, metadata) = runtime
+                .forget_named(&name, lamp_ipc::monotonic_us())
+                .unwrap();
+            let Dispatch::Pending(id) = dispatch else {
+                panic!("not queued")
+            };
+            let start = std::time::Instant::now();
+            loop {
+                if let Some((_, reply)) = runtime
+                    .poll(lamp_ipc::monotonic_us())
+                    .into_iter()
+                    .find(|(pending, _)| *pending == id)
+                {
+                    assert!(matches!(
+                        reply,
+                        Reply::ForgetUnavailable {
+                            reason: Unavailable::Storage,
+                            ..
+                        }
+                    ));
+                    writeln!(eyes, "{}", metadata.finish(reply)).unwrap();
+                    break;
+                }
+                assert!(start.elapsed() < Duration::from_secs(1));
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            line.clear();
+            BufReader::new(app).read_line(&mut line).unwrap();
+            let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert!(reply.get("forgot").is_none(), "{reply}");
+            assert!(reply.get("id").is_none());
+            assert!(runtime.current().is_none());
+            assert!(
+                matches!(runtime.forget_named(&name,lamp_ipc::monotonic_us()),Err(reply) if reply.get("error").is_some())
+            );
+            if partial {
+                let canonical: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(root.join("people.json")).unwrap())
+                        .unwrap();
+                assert_eq!(
+                    canonical["people"],
+                    serde_json::json!([]),
+                    "partial fixture reached canonical erasure"
+                );
+            }
+            drop(runtime);
+            std::fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[test]
+    fn app_forget_unique_identity_and_memory_name_collision() {
+        let (mut runtime, _, _, known) = runtime_with_known();
+        let victim = PersonPrints {
+            id: known.person.clone(),
+            name: Some(lamp_msgs::required_face::Name::new("Generated Person").unwrap()),
+            aliases: vec!["Generated Alias".into()],
+            anchor_count: 1,
+            prints: vec![UnitPrint::from_slice(&unit(1.0)).unwrap()],
+        };
+        let other = PersonPrints {
+            id: PersonId::new(&lamp_msgs::known::person_id("Generated Person")).unwrap(),
+            name: Some(lamp_msgs::required_face::Name::new("Generated Other").unwrap()),
+            aliases: vec!["Generated Alias".into()],
+            anchor_count: 1,
+            prints: vec![UnitPrint::from_slice(&unit(0.0)).unwrap()],
+        };
+        runtime.snapshot = Some(Arc::new(Snapshot {
+            authority: binding().authority,
+            revision: 1,
+            people: vec![victim, other],
+        }));
+        assert!(
+            matches!(runtime.forget_named("Generated Alias",30),Err(reply) if reply["error"] == "ambiguous")
+        );
+        assert!(runtime.snapshot.is_some());
+        let (send, _receive) = mpsc::sync_channel(1);
+        runtime.send = send;
+        let (dispatch, metadata) = runtime.forget_named("Generated Person", 31).unwrap();
+        assert!(matches!(dispatch, Dispatch::Pending(_)));
+        assert_eq!(metadata.person, known.person);
+        assert!(
+            !metadata.name_id_free,
+            "another person owns the by-name memory id"
+        );
+        let reply = metadata.finish(Reply::Forgotten {
+            person: known.person,
+            authority: binding().authority,
+        });
+        assert_eq!(reply["name_id_free"], false);
+    }
+
     #[test]
     fn forget_fences_snapshot_session_and_known_projection_before_queued_erasure() {
         let (mut runtime, _, _, known) = runtime_with_known();
@@ -2339,6 +2686,7 @@ mod tests {
             people: vec![PersonPrints {
                 id: known.person.clone(),
                 name: None,
+                aliases: vec![],
                 anchor_count: 1,
                 prints: vec![UnitPrint::from_slice(&unit(1.0)).unwrap()],
             }],
@@ -2352,7 +2700,7 @@ mod tests {
             authority: binding().authority,
         };
         assert!(matches!(
-            runtime.dispatch(request.clone(), 30),
+            runtime.forget_named(known.person.as_str(), 30).unwrap().0,
             Dispatch::Pending(_)
         ));
         assert!(runtime.current().is_none());
@@ -2517,6 +2865,7 @@ mod tests {
                 .mode(0o700)
                 .create(&root)
                 .unwrap();
+            let root = root.canonicalize().unwrap();
             let path = root.join("people.json");
             let authority = binding().authority;
             let mut store = gallery::Store::open(path.clone(), authority, boot(7)).unwrap();
@@ -2680,6 +3029,7 @@ mod tests {
             people: vec![PersonPrints {
                 id: id.clone(),
                 name: None,
+                aliases: vec![],
                 anchor_count: 1,
                 prints: vec![UnitPrint::from_slice(&unit(1.0)).unwrap()],
             }],
@@ -2745,6 +3095,7 @@ mod tests {
             people: vec![PersonPrints {
                 id: id.clone(),
                 name: None,
+                aliases: vec![],
                 anchor_count: 1,
                 prints: vec![UnitPrint::from_slice(&unit(1.0)).unwrap()],
             }],

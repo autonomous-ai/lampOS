@@ -707,14 +707,83 @@ fn ask_helper(helper: Option<&Path>, failed: u32, asked: &mut Option<u64>) {
     });
 }
 
-/// The isolated v2 gallery accepts mutations only through its typed,
-/// kernel-qualified endpoint. Legacy callers retain read-only compatibility.
+/// Legacy reads remain compatible while the isolated v2 owner is enabled.
+/// Its separately authenticated app erase is the only legacy mutation.
 #[cfg(any(target_os = "linux", test))]
 fn required_face_legacy_read_only(ask: &lamp_eyes::who::Ask) -> bool {
     matches!(
         ask,
         lamp_eyes::who::Ask::Who | lamp_eyes::who::Ask::List | lamp_eyes::who::Ask::ListWaiting
     )
+}
+
+#[cfg(any(target_os = "linux", test))]
+enum LegacyDispatch {
+    Pass,
+    Immediate(serde_json::Value),
+    Pending(u64, lamp_eyes::required_face::runtime::ForgetReply),
+}
+
+/// Cloud retains its legacy wire format, but may only erase through the typed
+/// owner. Caller identity comes from the socket, never the JSON frame.
+#[cfg(any(target_os = "linux", test))]
+fn dispatch_required_legacy(
+    trial: bool,
+    ask: Option<&lamp_eyes::who::Ask>,
+    caller: Option<&lamp_ipc::caller::Caller>,
+    cloud_uid: Option<u32>,
+    required: Option<&mut lamp_eyes::required_face::runtime::Runtime>,
+    pending: usize,
+) -> LegacyDispatch {
+    use lamp_eyes::required_face::runtime::Dispatch;
+    use lamp_eyes::who::Ask;
+    if !trial || ask.is_some_and(required_face_legacy_read_only) {
+        return LegacyDispatch::Pass;
+    }
+    let Some(Ask::Forget(name)) = ask else {
+        return LegacyDispatch::Immediate(
+            serde_json::json!({"error":"required_face_legacy_mutation_unavailable"}),
+        );
+    };
+    if !lamp_ipc::caller::is_unit_as(caller, cloud_uid, "lamp-cloud.service") {
+        return LegacyDispatch::Immediate(serde_json::json!({"error":"authority"}));
+    }
+    if pending >= 4 {
+        return LegacyDispatch::Immediate(serde_json::json!({"error":"busy"}));
+    }
+    let Some(required) = required else {
+        return LegacyDispatch::Immediate(serde_json::json!({"error":"required_face_unavailable"}));
+    };
+    match required.forget_named(name, lamp_ipc::monotonic_us()) {
+        Ok((Dispatch::Pending(id), metadata)) => LegacyDispatch::Pending(id, metadata),
+        Ok((Dispatch::Immediate(reply), metadata)) => {
+            LegacyDispatch::Immediate(metadata.finish(reply))
+        }
+        Err(reply) => LegacyDispatch::Immediate(reply),
+    }
+}
+
+/// One bounded pending call retains its response dialect until the durable
+/// writer completes. Typed Voice replies and legacy app replies cannot mix.
+#[cfg(any(target_os = "linux", test))]
+struct RequiredCall {
+    id: u64,
+    stream: std::os::unix::net::UnixStream,
+    legacy: Option<lamp_eyes::required_face::runtime::ForgetReply>,
+}
+
+#[cfg(any(target_os = "linux", test))]
+impl RequiredCall {
+    fn finish(mut self, reply: lamp_msgs::required_face::Reply) {
+        use std::io::Write;
+        let _ = self.stream.set_nonblocking(true);
+        if let Some(metadata) = self.legacy {
+            let _ = writeln!(self.stream, "{}", metadata.finish(reply));
+        } else if let Ok(bytes) = lamp_msgs::required_face::encode_reply(&reply) {
+            let _ = self.stream.write_all(&bytes);
+            let _ = self.stream.write_all(b"\n");
+        }
+    }
 }
 
 /// A retained frame keeps the same permission hold observed on both sides of
@@ -797,7 +866,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         /// Isolated v2 owns all gallery writes for its entire enabled lifetime.
         required_trial: bool,
         required: Option<lamp_eyes::required_face::runtime::Runtime>,
-        required_calls: Vec<(u64, UnixStream)>,
+        required_calls: Vec<RequiredCall>,
         known_v2: Option<lamp_msgs::required_face::KnownObservation>,
         known: Option<(String, f32, Instant)>,
         looked_for: Option<Instant>,
@@ -1243,6 +1312,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             None
         }
     };
+    // Resolve once, outside the camera loop. Missing lampos fails closed.
+    let cloud_uid = lamp_ipc::caller::uid_named("lampos");
     let mut who = match &arguments.who {
         Some((model, people_path, socket)) => {
             let recogniser = Recogniser::load(model)?;
@@ -1610,10 +1681,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 if let Some(index) = who
                     .required_calls
                     .iter()
-                    .position(|(pending, _)| *pending == id)
+                    .position(|pending| pending.id == id)
                 {
-                    let (_, mut stream) = who.required_calls.swap_remove(index);
-                    answer_required(&mut stream, reply);
+                    who.required_calls.swap_remove(index).finish(reply);
                 }
             }
             let projected = required.project_known(lamp_ipc::monotonic_us(), epoch);
@@ -1777,7 +1847,11 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                         }
                         match required.dispatch(request, lamp_ipc::monotonic_us()) {
                             Dispatch::Immediate(reply) => answer_required(&mut stream, reply),
-                            Dispatch::Pending(id) => who.required_calls.push((id, stream)),
+                            Dispatch::Pending(id) => who.required_calls.push(RequiredCall {
+                                id,
+                                stream,
+                                legacy: None,
+                            }),
                         }
                     }
                     continue;
@@ -1790,12 +1864,53 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
                 let ask = ask_of(line.trim_ascii());
                 if who.required_trial {
-                    if !ask.as_ref().is_some_and(required_face_legacy_read_only) {
-                        answer(
-                            &mut stream,
-                            serde_json::json!({"error":"required_face_legacy_mutation_unavailable"}),
-                        );
-                        continue;
+                    let caller = lamp_ipc::caller::of_stream(&stream);
+                    match dispatch_required_legacy(
+                        true,
+                        ask.as_ref(),
+                        caller.as_ref(),
+                        cloud_uid,
+                        who.required.as_mut(),
+                        who.required_calls.len(),
+                    ) {
+                        LegacyDispatch::Pass => {}
+                        LegacyDispatch::Immediate(reply) => {
+                            // Queue failure may have fenced capture; a refused
+                            // caller must not revoke an otherwise valid projection.
+                            let projected = who.required.as_mut().and_then(|required| {
+                                required.project_known(lamp_ipc::monotonic_us(), epoch)
+                            });
+                            if who.known_v2 != projected {
+                                who.known_v2 = projected;
+                                if let Some(path) = &arguments.known_file {
+                                    lamp_eyes::who::keep_required_known(
+                                        path,
+                                        who.known_v2.as_ref(),
+                                    );
+                                }
+                            }
+                            answer(&mut stream, reply);
+                            continue;
+                        }
+                        LegacyDispatch::Pending(id, metadata) => {
+                            who.known_v2 = None;
+                            who.known = None;
+                            who.held.let_go();
+                            who.printed_ids.clear();
+                            who.new_face = lamp_eyes::who::NewFace::default();
+                            who.takeover.reset();
+                            who.recent.clear();
+                            who.speaker_anchors.clear();
+                            if let Some(path) = &arguments.known_file {
+                                lamp_eyes::who::keep_required_known(path, None);
+                            }
+                            who.required_calls.push(RequiredCall {
+                                id,
+                                stream,
+                                legacy: Some(metadata),
+                            });
+                            continue;
+                        }
                     }
                     let Some(required) = who.required.as_mut() else {
                         answer(
@@ -3967,6 +4082,284 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn app_runtime(
+        label: &str,
+    ) -> (
+        lamp_eyes::required_face::runtime::Runtime,
+        std::path::PathBuf,
+    ) {
+        use std::io::Write;
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("app-forget-{}-{label}-{nonce}", std::process::id()));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&root)
+            .unwrap();
+        let root = root.canonicalize().unwrap();
+        let path = root.join("people.json");
+        let mut print = vec![0.0f32; 128];
+        print[0] = 1.0;
+        let data = serde_json::json!({"version":1,"people":[{
+            "name":"Generated Person", "id":"p-0123456789abcdef", "prints":[print], "added_unix_s":1
+        }]});
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .unwrap();
+        write!(file, "{data}").unwrap();
+        drop(file);
+        let mut runtime =
+            lamp_eyes::required_face::runtime::Runtime::start(path, std::sync::Arc::new(|| None))
+                .unwrap();
+        let start = std::time::Instant::now();
+        loop {
+            runtime.poll(lamp_ipc::monotonic_us());
+            if runtime.person_for_forget("Generated Person").is_some() {
+                break;
+            }
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(2),
+                "runtime startup: {}",
+                runtime.people_json()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        (runtime, root)
+    }
+
+    #[test]
+    fn app_forget_trial_socket_regression() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::{UnixListener, UnixStream};
+        use std::time::{Duration, Instant};
+        let (mut runtime, root) = app_runtime("socket");
+        let socket = root.join("who.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let start = Instant::now();
+        let app = std::thread::spawn(move || {
+            let mut stream = UnixStream::connect(socket).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            writeln!(
+                stream,
+                "{}",
+                serde_json::json!({"forget":"Generated Person"})
+            )
+            .unwrap();
+            let mut line = String::new();
+            BufReader::new(stream).read_line(&mut line).unwrap();
+            serde_json::from_str::<serde_json::Value>(&line).unwrap()
+        });
+        let (stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        let ask = lamp_eyes::who::ask_of(line.trim().as_bytes());
+        // Host tests supply the systemd identity; the production caller is
+        // always obtained from of_stream (macOS has no systemd cgroups).
+        let caller = lamp_ipc::caller::Caller {
+            pid: 7,
+            uid: 990,
+            unit: Some("lamp-cloud.service".into()),
+        };
+        let admission = Instant::now();
+        let dispatch = dispatch_required_legacy(
+            true,
+            ask.as_ref(),
+            Some(&caller),
+            Some(990),
+            Some(&mut runtime),
+            0,
+        );
+        let admission_us = admission.elapsed().as_micros();
+        let LegacyDispatch::Pending(id, metadata) = dispatch else {
+            panic!("app forget refused under trial")
+        };
+        let call = RequiredCall {
+            id,
+            stream,
+            legacy: Some(metadata),
+        };
+        assert_eq!(call.id, id);
+        loop {
+            if let Some((_, reply)) = runtime
+                .poll(lamp_ipc::monotonic_us())
+                .into_iter()
+                .find(|(pending, _)| *pending == id)
+            {
+                call.finish(reply);
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(1));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let reply = app.join().unwrap();
+        eprintln!(
+            "app face.remove trial response: {reply}; admission_us={admission_us}; durable_reply_us={}",
+            start.elapsed().as_micros()
+        );
+        assert_eq!(
+            reply,
+            serde_json::json!({"forgot":true,"id":"p-0123456789abcdef","name_id_free":true})
+        );
+        assert!(runtime.person_for_forget("Generated Person").is_none());
+        let canonical: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("people.json")).unwrap()).unwrap();
+        assert_eq!(canonical["people"], serde_json::json!([]));
+        // A restart with the trial off must not resurrect the erased face.
+        assert!(
+            lamp_eyes::who::People::open(root.join("people.json"))
+                .unwrap()
+                .names()
+                .is_empty()
+        );
+        drop(runtime);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn app_forget_socket_authority_capacity_and_default_off() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixStream;
+        let cloud = lamp_ipc::caller::Caller {
+            pid: 7,
+            uid: 990,
+            unit: Some("lamp-cloud.service".into()),
+        };
+        let voice = lamp_ipc::caller::Caller {
+            pid: 8,
+            uid: 0,
+            unit: Some("lamp-voice.service".into()),
+        };
+        let wrong_uid = lamp_ipc::caller::Caller {
+            uid: 991,
+            ..cloud.clone()
+        };
+        let wrong_unit = lamp_ipc::caller::Caller {
+            unit: Some("lamp-skills.service".into()),
+            ..cloud.clone()
+        };
+        for (trial, caller, uid, pending, request, error) in [
+            (
+                true,
+                None,
+                Some(990),
+                0,
+                serde_json::json!({"forget":"Generated Person"}),
+                Some("authority"),
+            ),
+            (
+                true,
+                Some(&voice),
+                Some(990),
+                0,
+                serde_json::json!({"forget":"Generated Person"}),
+                Some("authority"),
+            ),
+            (
+                true,
+                Some(&wrong_uid),
+                Some(990),
+                0,
+                serde_json::json!({"forget":"Generated Person"}),
+                Some("authority"),
+            ),
+            (
+                true,
+                Some(&wrong_unit),
+                Some(990),
+                0,
+                serde_json::json!({"forget":"Generated Person"}),
+                Some("authority"),
+            ),
+            (
+                true,
+                Some(&cloud),
+                None,
+                0,
+                serde_json::json!({"forget":"Generated Person"}),
+                Some("authority"),
+            ),
+            (
+                true,
+                Some(&cloud),
+                Some(990),
+                4,
+                serde_json::json!({"forget":"Generated Person"}),
+                Some("busy"),
+            ),
+            (
+                true,
+                Some(&cloud),
+                Some(990),
+                0,
+                serde_json::json!({"forget":"Generated Person"}),
+                Some("required_face_unavailable"),
+            ),
+            (
+                true,
+                Some(&cloud),
+                Some(990),
+                0,
+                serde_json::json!({"remember":"Generated Person"}),
+                Some("required_face_legacy_mutation_unavailable"),
+            ),
+            (
+                false,
+                None,
+                None,
+                0,
+                serde_json::json!({"forget":"Generated Person"}),
+                None,
+            ),
+            (
+                false,
+                None,
+                None,
+                0,
+                serde_json::json!({"remember":"Generated Person"}),
+                None,
+            ),
+            (true, None, None, 0, serde_json::json!({"list":true}), None),
+        ] {
+            let (mut app, mut eyes) = UnixStream::pair().unwrap();
+            writeln!(app, "{request}").unwrap();
+            let mut line = String::new();
+            BufReader::new(&eyes).read_line(&mut line).unwrap();
+            let ask = lamp_eyes::who::ask_of(line.trim().as_bytes());
+            let result = dispatch_required_legacy(trial, ask.as_ref(), caller, uid, None, pending);
+            let reply = match result {
+                LegacyDispatch::Immediate(reply) => reply,
+                LegacyDispatch::Pass => serde_json::json!({"legacy":true}),
+                LegacyDispatch::Pending(..) => panic!("unauthorized/unavailable request queued"),
+            };
+            writeln!(eyes, "{reply}").unwrap();
+            line.clear();
+            BufReader::new(&app).read_line(&mut line).unwrap();
+            let reply: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if let Some(error) = error {
+                assert_eq!(reply["error"], error);
+            } else {
+                assert_eq!(reply["legacy"], true);
+            }
+        }
+        // The host's real socket peer cannot manufacture Cloud's service identity.
+        let (one, _) = UnixStream::pair().unwrap();
+        let caller = lamp_ipc::caller::of_stream(&one);
+        let ask = lamp_eyes::who::Ask::Forget("Generated Person".into());
+        assert!(
+            matches!(dispatch_required_legacy(true, Some(&ask), caller.as_ref(), Some(990), None, 0),
+            LegacyDispatch::Immediate(reply) if reply["error"] == "authority")
+        );
+    }
 
     #[test]
     fn retained_frame_never_acquires_a_regranted_permission() {

@@ -69,10 +69,14 @@ attempt cancellation remain. The first builder confirmed the later 30 November
 and [16:20](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7274007721)
 person-only rulings supersede the earlier automatic-retry proposal.
 
-The trial cannot remove a face through the app's legacy command; Voice's typed
-forget needs the person freshly in view, and the holder's reviewed erasure
-procedure covers active v2, canonical v1 and retained copies. This is a product
-switch-on limit, not an app-forget success. The operator kit runs on the lamp
+The authenticated app forget now uses Eyes' typed erasure writer without a
+fresh face or camera grant. Success requires durable v2, canonical v1 and
+matching searchable set-aside erasure; failures stay pending/unavailable.
+Voice's typed forget keeps its proof rules. External retained copies and opaque
+identifying root metadata still need the reviewed operator procedure.
+**Switch-on remains blocked:** app erasure leaves Voice's v2 setup owner/receipt
+checkpoint; authenticated reconciliation is the next separate correction and
+read. The existing receipt guard must not be bypassed. The operator kit runs on the lamp
 and applies temporary `/run` unit drop-ins, removed on restore. A forward
 wall-clock jump can end Call Lamp early as `later`; it cannot prove success.
 
