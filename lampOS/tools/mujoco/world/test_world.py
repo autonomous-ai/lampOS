@@ -70,6 +70,85 @@ class WorldTest(unittest.TestCase):
         self.assertLess(abs(look[2]), 0.1, look)  # level (lamp-sim's convention at STAND)
         self.assertGreater(up[2], 0.95, up)  # upright
 
+    def test_many_short_steps_add_up_to_the_wall_clock(self):
+        world = self.world()
+        for _ in range(60):
+            world.step(1 / 60)
+        self.assertAlmostEqual(world.t, 1.0, delta=world.model.opt.timestep)
+
+    def test_a_stream_client_that_takes_part_of_a_frame_is_dropped_not_spliced(self):
+        class Short:
+            def __init__(self, takes):
+                self.takes, self.got, self.closed = takes, b"", False
+
+            def send(self, data):
+                if self.takes is None:
+                    raise BlockingIOError
+                self.got += data[: self.takes]
+                return min(self.takes, len(data))
+
+            def close(self):
+                self.closed = True
+
+        line = b'{"v":1}\n'
+        part, busy, whole = Short(3), Short(None), Short(len(line))
+        self.assertFalse(mb.Stream._send(part, line))
+        self.assertTrue(part.closed)
+        self.assertTrue(mb.Stream._send(busy, line))  # took none of it: keeps its place, loses this frame
+        self.assertTrue(mb.Stream._send(whole, line))
+        self.assertEqual(whole.got, line)
+
+    def test_the_sockets_are_this_users_only_and_an_overlong_line_drops_the_link(self):
+        world = self.world()
+        with tempfile.TemporaryDirectory(dir="/tmp", ignore_cleanup_errors=True) as d:
+            os.chmod(d, 0o755)  # a folder others may enter: the sockets still are not theirs
+            stream = mb.Stream(pathlib.Path(d) / "world-stream.sock")
+            link = pathlib.Path(d) / "world.sock"
+            server = threading.Thread(target=mb.serve, args=(world, link, d, stream, None, 0.0), daemon=True)
+            server.start()
+            lamp_sim = socket.socket(socket.AF_UNIX)
+            lamp_sim.settimeout(2.0)
+            for _ in range(200):  # listening comes after the mode is set
+                try:
+                    lamp_sim.connect(str(link))
+                    break
+                except (FileNotFoundError, ConnectionRefusedError):
+                    time.sleep(0.01)
+            for sock in (link, pathlib.Path(d) / "world-stream.sock"):
+                self.assertEqual(sock.stat().st_mode & 0o777, 0o600, sock)
+            lamp_sim.sendall(b"x" * (mb.MOST_LINE + 10))
+            self.assertEqual(lamp_sim.recv(100), b"")  # closed, unanswered
+
+    def limp_arm(self):
+        """The lamp stood, then its shoulder and elbow asked torque off for 1 s: (world, stood, limp answer)."""
+        world = self.world()
+        world.ask(STAND)
+        world.step(2.0)
+        stood = world.answer()["positions"]
+        world.ask(STAND, [True, False, False, True, True])
+        world.step(1.0)
+        return world, stood, world.answer()
+
+    def test_torque_off_lets_a_joint_go_limp(self):
+        # The arm, still asked to stand, sinks under its own weight and pushes nothing.
+        _, stood, limp = self.limp_arm()
+        moved = [abs(a - b) for a, b in zip(limp["positions"], stood)]
+        self.assertGreater(max(moved[1], moved[2]), 30, (stood, limp))
+        self.assertEqual(limp["loads"][1:3], [0, 0], limp)
+
+    def test_torque_on_again_holds_a_joint_where_it_is(self):
+        # On again with the goal where it lies (lamp-sim asks to hold where it is): held there, pushing, no snap back.
+        world, stood, limp = self.limp_arm()
+        here = limp["positions"]
+        world.ask(here, [True] * 5)
+        worst = 0
+        for _ in range(50):  # every 20 ms for 1 s, as lamp-sim's link sees it: no excursion toward the stand on the way
+            world.step(0.02)
+            held = world.answer()
+            worst = max(worst, *(abs(held["positions"][k] - here[k]) for k in (1, 2)))
+        self.assertLessEqual(worst, 12, (stood, here, held))
+        self.assertGreater(max(held["loads"][1:3]), 0, held)
+
     def test_the_world_frame_is_the_pages_shape_in_the_lamps_own_frame(self):
         world = self.world(walk=(0.0, 0.5))
         frame = world.frame()  # t 0: the stand-in has not come in

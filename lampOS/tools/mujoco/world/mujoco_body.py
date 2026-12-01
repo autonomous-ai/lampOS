@@ -42,6 +42,8 @@ DESK_TOP = 0.75
 # lamp's own +x front by -90 degrees about z).
 LAMP_AT = (0.0, 0.45, DESK_TOP)
 STREAM_HZ = 25.0
+# The longest line lamp-sim's link may send (its own lines are about 100 bytes); longer is not lamp-sim's.
+MOST_LINE = 4096
 CARD = ("Simulated: masses, servo response, friction and camera mount are estimates; "
         "joint directions not yet measured on a lamp; look scripted, not seen.")
 
@@ -148,15 +150,44 @@ class World:
         self.lamp.goal_deg, self.lamp.cmd_deg = [0.0] * 5, [0.0] * 5
         self.person = self.model.body("person").mocapid[0]
         self.person_path = person_path
-        self.t = 0.0
+        self.t, self.owed = 0.0, 0.0
+        # Torque per servo, as lamp-sim asks it: a position actuator has no off, so off is its gain and bias at 0 (the
+        # joint limp, under gravity and its own damping), and on puts them back.
+        aid = self.lamp.aid
+        self.torque = [True] * 5
+        self._gain = self.model.actuator_gainprm[aid, 0].copy()
+        self._bias = self.model.actuator_biasprm[aid, 1:3].copy()
         mujoco.mj_forward(self.model, self.data)
 
-    def ask(self, goals):
+    def ask(self, goals, torque=None):
+        """lamp-sim's goals and, when given, its torque per servo (the reviewer's P2 on #9270: torque off was ignored)."""
         self.lamp.set_counts(list(goals))
+        for i, on in enumerate(torque or []):
+            if bool(on) != self.torque[i]:
+                self.set_torque(i, bool(on))
+
+    def set_torque(self, i, on):
+        a = self.lamp.aid[i]
+        self.torque[i] = on
+        if on:
+            # Torque back on holds where the joint is now, as a servo does: never a snap to a command from before it went limp.
+            here = math.degrees(self.data.qpos[self.lamp.qadr[i]])
+            self.lamp.cmd_deg[i] = here
+            self.data.ctrl[a] = math.radians(here)
+            self.model.actuator_gainprm[a, 0] = self._gain[i]
+            self.model.actuator_biasprm[a, 1:3] = self._bias[i]
+        else:
+            self.model.actuator_gainprm[a, 0] = 0.0
+            self.model.actuator_biasprm[a, 1:3] = 0.0
 
     def step(self, dt):
+        """Advance `dt` simulated seconds in whole physics steps; the part of a step left over is carried to the next call,
+        so many short calls add up to the wall clock (the reviewers' P3 on #9270: each call rounded on its own)."""
         h = self.model.opt.timestep
-        for _ in range(max(1, int(round(dt / h)))):
+        self.owed += dt
+        n = int(self.owed / h + 1e-9)
+        self.owed -= n * h
+        for _ in range(n):
             self.t += h
             x, y = self.person_path(self.t)
             self.data.mocap_pos[self.person] = [x, y, 0.0]
@@ -379,6 +410,7 @@ class Stream:
             pass
         self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.srv.bind(self.path)
+        os.chmod(self.path, 0o600)  # only this user's page server, whatever the folder's mode
         self.srv.listen(8)
         self.clients, self.newest, self.lock = [], None, threading.Lock()
         threading.Thread(target=self._accept, daemon=True, name="world-stream").start()
@@ -394,13 +426,22 @@ class Stream:
 
     @staticmethod
     def _send(conn, line):
+        """True while the client stays. A frame is sent whole or not at all: a reader too slow to take any of it loses that
+        frame; one that took only part of it is dropped (the reviewers' P3 on #9270: the next frame would splice onto the
+        part), and reconnects to the newest."""
         try:
-            conn.send(line)
-            return True
+            sent = conn.send(line)
         except (BlockingIOError, InterruptedError):
-            return True  # a slow reader loses this frame, not the link
+            return True
         except OSError:
-            return False
+            sent = -1
+        if sent == len(line):
+            return True
+        try:
+            conn.close()
+        except OSError:
+            pass
+        return False
 
     def publish(self, frame):
         line = (json.dumps(frame, separators=(",", ":")) + "\n").encode()
@@ -521,6 +562,7 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
         pass
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(str(link_path))
+    os.chmod(str(link_path), 0o600)  # only this user's lamp-sim, whatever the folder's mode
     srv.listen(1)
     print(f"mujoco-body: listening on {link_path}", flush=True)
     people = People(dir_)
@@ -535,15 +577,20 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
         last = time.monotonic()
         while seconds <= 0 or world.t < seconds:
             try:
-                line = reader.readline()
+                line = reader.readline(MOST_LINE)
             except OSError:
                 line = ""
             if not line:
                 print("mujoco-body: lamp-sim closed the link", flush=True)
                 break
+            if not line.endswith("\n"):
+                print(f"mujoco-body: a line over {MOST_LINE} bytes: not lamp-sim's; the link is dropped", flush=True)
+                break
             asked = json.loads(line)
-            world.ask(asked["goals"])
+            world.ask(asked["goals"], asked.get("torque"))
             now = time.monotonic()
+            # Overload: never more than 0.12 s at once. A longer gap (lamp-sim stalled, or between links) is not caught up,
+            # so then the room (the person's walk, a video) runs behind the wall clock by that much; said in the README.
             world.step(min(now - last, 0.12))
             last = now
             try:
@@ -557,6 +604,8 @@ def serve(world, link_path, dir_, stream, eyes, seconds=0.0):
                 next_frame = world.t + 1.0 / STREAM_HZ
                 stream.publish(world.frame())
                 people.say(world.person_in_room())
+        # The reader holds the socket open too: both closed, so lamp-sim (or a sender of a bad line) sees the link end.
+        reader.close()
         conn.close()
         if seconds > 0 and world.t >= seconds:
             return lines

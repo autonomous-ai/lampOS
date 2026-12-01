@@ -47,6 +47,10 @@ MUJOCO_GL=egl ../.venv/bin/python -m unittest -v test_lamp   # 11 tests, about 2
 - **The servo link** (`DIR/world.sock`): lamp-sim sends the five servos' goals, torque and whether the eyes want a
   picture, about 50 times a second. It reads back where the joints are (counts) and their loads, so the real lamp-body
   reads what the physics did. Simulated time follows the wall clock. lamp-sim is taken again after a restart.
+  Torque off makes that joint limp (its actuator's gain and bias at 0: it sinks under its own weight, load 0); torque on
+  again holds it where it is then, never a snap to a goal from before. Under overload the room never jumps more than
+  0.12 s at once: a longer stall (or the time between two links) is not caught up, so the room then runs behind the
+  wall clock by that much. Both sockets are mode 0600, and a line over 4096 bytes drops the link.
 - **The room:** a desk with a mug and a book, walls, and a person stand-in (a capsule and a head) that walks in at
   `--walk FROM,STOP` simulated seconds and stops 1.6 m in front of the lamp, 0.55 m to its right. `DIR/people` says 1
   while it is in the room (lamp-sim's eyes' stand-in reads it).
