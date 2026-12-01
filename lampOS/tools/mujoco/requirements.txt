@@ -1,0 +1,4 @@
+# Run the MuJoCo virtual lamp (sim only; the product lamp never loads any of it).
+mujoco==4.0.1
+numpy
+pillow
