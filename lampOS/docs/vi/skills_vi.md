@@ -5939,7 +5939,11 @@ trang kỹ năng và `LAMP_CLOUD`); unit `lamp-cloud` của sản phẩm bật n
   skill.toml needs a trigger or a tool" ngay trên trang của nó): khi trình
   đóng gói từ chối bản chép, phần xem trước vẫn cho thấy các tệp, với
   `"sha256": null` và lý do trong `"pack_refused"`, còn lệnh gửi vẫn bị từ
-  chối như trước, vì bước kiểm tra đóng gói là của lệnh gửi.
+  chối như trước, vì bước kiểm tra đóng gói là của lệnh gửi. Chỉ lời từ
+  chối của trình đóng gói (một `Err` của `lamp_skills::package::pack`) mới
+  vào `pack_refused`: gói nó đã ghi mà sau đó không đọc lại được thì chính
+  phần xem trước báo lỗi "the package: <lỗi>", như lệnh gửi
+  (`share::packed_bytes`, cả `share::seen` lẫn `share::pack` đều đọc qua nó).
   **Tệp của mọi kỹ năng (#8629, `skills.files`):** cùng trang kỹ năng, không
   công tắc riêng, `skills.files {"name"}` liệt kê các tệp thường trong thư
   mục của kỹ năng thuộc mọi nhóm (`source` là `built-in`, `store`, `made`
