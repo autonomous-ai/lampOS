@@ -53,8 +53,8 @@ class LampModelTest(unittest.TestCase):
         for k in ("home", "stand"): self.assertGreaterEqual(mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_KEY, k), 0)
 
     def test_head_matches_the_twins_kinematics(self):
-        """The head's origin equals the twin's forward kinematics (lamp.model.json: sign * (deg - zero) about each bone's axis), the yaw
-        flipped as lamp-body turns it (clockwise from above with more counts)."""
+        """The head's origin equals the twin's forward kinematics (lamp.model.json: sign * (deg - zero) about each bone's axis), the yaw's
+        sign (-1, measured on lamp-75c9) being what makes more counts turn the base clockwise from above."""
         joints = {j["name"]: j for j in MODEL["joints"]}
         names = ["yaw", "shoulder", "elbow", "roll", "pitch"]  # servo order
         rng = np.random.default_rng(3)
@@ -62,7 +62,7 @@ class LampModelTest(unittest.TestCase):
         for _ in range(6):
             deg = [float(rng.uniform(-20, 20)) for _ in range(5)]
             lamp.reset("home"); lamp.set_degrees(deg); self.settle(lamp)
-            d = dict(zip(names, deg)); d["yaw"] = joints["yaw"]["zero_deg"] - (d["yaw"] - joints["yaw"]["zero_deg"])   # the one flip
+            d = dict(zip(names, deg))
             M = np.eye(4)
             for n in ("yaw", "shoulder", "elbow", "pitch", "roll"):
                 j = joints[n]; step = np.eye(4); step[:3, 3] = j["origin_m"]; r = np.eye(4); r[:3, :3] = ba.q2m(j["rest_quat"])
