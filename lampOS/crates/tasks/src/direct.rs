@@ -479,12 +479,14 @@ pub enum End {
 /// A direct turn as the steps' reader sees it (#9211, `steps.rs`): its run
 /// id once handed over (lamp-tasks' own key, `lamp-<name>-<n>`, which the
 /// gateway keeps as the run's id), when its hand-over began (ms since
-/// 1970), and whether it ended.
+/// 1970), whether it ended, and when: its run's last event as the gateway
+/// told it (`Progress::updated_at`), when known.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RunSeen {
     pub run: Option<String>,
     pub sent_unix_ms: Option<u64>,
     pub ended: bool,
+    pub ended_unix_ms: Option<u64>,
 }
 
 #[derive(Clone, Debug)]
@@ -842,13 +844,19 @@ impl Direct {
     /// `agent`'s turn as the steps' reader follows it in the kept session
     /// (#9211); `None` for one not here.
     pub fn run_seen(&self, agent: &str) -> Option<RunSeen> {
+        let ms = |at: SystemTime| {
+            let since = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+            u64::try_from(since.as_millis()).ok()
+        };
         self.lock().find(agent).map(|run| RunSeen {
             run: run.run.as_ref().map(|id| id.0.clone()),
-            sent_unix_ms: run.sent_at.and_then(|at| {
-                let since = at.duration_since(std::time::UNIX_EPOCH).ok()?;
-                u64::try_from(since.as_millis()).ok()
-            }),
+            sent_unix_ms: run.sent_at.and_then(ms),
             ended: run.end.is_some(),
+            ended_unix_ms: run
+                .end
+                .as_ref()
+                .and(run.progress.as_ref())
+                .and_then(|progress| ms(progress.updated_at)),
         })
     }
 

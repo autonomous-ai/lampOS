@@ -6008,11 +6008,18 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
     OpenClaw 2026.11.2 đã ghi trong
     `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`, chưa từ dòng
     `transcript_events` của một đèn;
-  - sự kiện không ghi run là của nó khi đến từ lúc giao trở đi và trước khi
-    thấy nó kết thúc (khi phiên giao thẳng báo đã kết thúc, không đọc gì quá
-    sự kiện cuối của phiên lúc đó). Phiên giao thẳng giao từng lượt một;
-    nếu có lúc hai run của nó cùng đang chạy, từ đó không việc nào lấy sự
-    kiện không ghi run, và journal ghi một lần;
+  - sự kiện không ghi run là của nó khi đến từ lúc giao trở đi và không
+    muộn hơn lúc nó kết thúc: sự kiện cuối của run như gateway báo
+    (`Progress::updated_at`, `RunSeen::ended_unix_ms`); khi phiên giao
+    thẳng báo đã kết thúc, cũng không đọc gì quá sự kiện cuối của phiên lúc
+    đó. Phiên giao thẳng giao từng lượt một; nếu có lúc hai run của nó cùng
+    đang chạy, từ đó không việc nào lấy sự kiện không ghi run. Hai run nối
+    nhau mà lúc giao và lúc kết thúc chạm nhau (run sau được giao trước khi
+    run trước kết thúc, hoặc trong vòng một lần đọc, 1 s) thì sự kiện không
+    ghi run, có thời gian từ lúc giao run sau tới một lần đọc sau khi run
+    trước kết thúc, không thuộc việc nào (P2 của Reviewer-lead trên #9254:
+    sự kiện của việc sau, ghi trước khi đọc thấy việc trước kết thúc, đã vào
+    việc trước). Journal ghi một lần;
   - nếu phiên giữ lại được làm mới (reset), phiên mới được đọc từ sự kiện
     đầu, vì run tự lọc ra sự kiện của chính việc.
 - **Khi không đọc được database:** nếu database bị khóa, không có, hoặc

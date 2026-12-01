@@ -948,7 +948,7 @@ fn handed(run: &str) -> RunSeen {
     RunSeen {
         run: Some(run.into()),
         sent_unix_ms: Some(SENT),
-        ended: false,
+        ..RunSeen::default()
     }
 }
 
@@ -1095,4 +1095,54 @@ fn steps_are_read_only_while_peeks_monitor_flag_is_there() {
     // A folder or a link there is not the flag.
     fs::create_dir(&reader.flag).unwrap();
     assert!(!reader.wanted());
+}
+
+/// Reviewer-lead's P2 on #9254: two direct runs back to back, A's end read
+/// a second after it. B's events that name no run never go to A: A's
+/// window closes at its own end (its run's last event), and from B's send
+/// to a read past A's end they go to neither; B's later ones are B's.
+#[test]
+fn back_to_back_direct_runs_never_give_the_next_ones_event_to_the_first() {
+    let (lamp, mut reader, runs) = direct_lamp();
+    let tasks = [direct_task(7), direct_task(8)];
+    runs.lock()
+        .unwrap()
+        .insert("direct-7".into(), handed("lamp-a-1"));
+    runs.lock()
+        .unwrap()
+        .insert("direct-8".into(), RunSeen::default());
+    assert!(reader.tick(&tasks, 0, WALL).is_empty());
+    lamp.insert("k1", &call("a1", "a_tool", SENT + 1_000));
+    let steps = reader.tick(&tasks, EVERY_MS, WALL);
+    let got: Vec<(u64, &str)> = steps
+        .iter()
+        .map(|step| (step.task, step.tool.as_str()))
+        .collect();
+    assert_eq!(got, [(7, "a_tool")]);
+    // A ended at +2 s, B sent at +2.5 s; both written before A's end is
+    // read.
+    {
+        let mut runs = runs.lock().unwrap();
+        let a = runs.get_mut("direct-7").unwrap();
+        a.ended = true;
+        a.ended_unix_ms = Some(SENT + 2_000);
+        runs.insert(
+            "direct-8".into(),
+            RunSeen {
+                run: Some("lamp-b-2".into()),
+                sent_unix_ms: Some(SENT + 2_500),
+                ..RunSeen::default()
+            },
+        );
+    }
+    lamp.insert(
+        "k1",
+        &(call("b1", "b_early", SENT + 2_800) + &call("b2", "b_late", SENT + 4_000)),
+    );
+    let steps = reader.tick(&tasks, 2 * EVERY_MS, WALL);
+    let got: Vec<(u64, &str)> = steps
+        .iter()
+        .map(|step| (step.task, step.tool.as_str()))
+        .collect();
+    assert_eq!(got, [(8, "b_late")]);
 }

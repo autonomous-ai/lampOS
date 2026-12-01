@@ -10627,11 +10627,17 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
     `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`, not yet from
     a lamp's `transcript_events` rows;
   - an event that names no run is its own when it came at or after its
-    hand-over and before its end was seen (once the direct session says it
-    ended, nothing past the session's last event then is read). The
-    direct session hands over one turn at a time; if two of its runs were
-    ever in flight at once, neither task takes an event that names no run,
-    from then on, and the journal says so once;
+    hand-over and no later than its end: its run's last event as the
+    gateway told it (`Progress::updated_at`, `RunSeen::ended_unix_ms`);
+    once the direct session says it ended, nothing past the session's last
+    event then is read either. The direct session hands over one turn at a
+    time; if two of its runs were ever in flight at once, neither task
+    takes an event that names no run, from then on. Two runs back to back
+    whose send and end touch (the later sent before the earlier's end, or
+    within a read, 1 s, of it) give an event that names no run, timed from
+    the later's send to a read past the earlier's end, to neither
+    (Reviewer-lead's P2 on #9254: the next task's event, written before the
+    first one's end was read, went to the first). The journal says so once;
   - if the kept session is renewed (a reset), the new one is read from its
     first event, as the run picks the task's own events out.
 - **When the database can't be read:** if it is locked, missing, or lacks
@@ -10796,6 +10802,7 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 - `a_direct_tasks_steps_without_a_run_id_are_its_window` (#9211)
 - `overlapping_direct_runs_take_no_event_without_a_run_id` (#9211)
 - `steps_are_read_only_while_peeks_monitor_flag_is_there` (#9211)
+- `back_to_back_direct_runs_never_give_the_next_ones_event_to_the_first` (#9211)
 
 In `lamp-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
 refuses a skill that lists `tasks/step`. Not tried on a lamp.
