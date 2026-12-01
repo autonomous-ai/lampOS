@@ -35,6 +35,15 @@
 //! 1.44 s is ridden and a longer one still ends. On lamp-06c1 on 6 Nov a 120 ms stall of
 //! the whole voice during an SD log flush lapsed every lease, and the voice
 //! ended and came back muted by the restart guard. Off, nothing changes.
+//!
+//! With `LAMP_PRIVACY_LATE_TOLD=on` ([`LATE_TOLD_SWITCH`], #9142) a privacy
+//! reading that is only late, its publisher, clock, session and order
+//! intact, is told as the switch unreadable with why `privacy_late`, never
+//! as a crashed worker: an authority lapsed in the privacy worker's queue, a
+//! lapse past the 1.5 s ride, and on the no-slide route with the gap ride on
+//! an aged Controls state, ridden as the slide's is. The microphones stay
+//! closed and nothing grants until a fresh, steady, open reading. Off,
+//! nothing changes.
 
 /// The switch: only `on` rides a gap.
 pub const SWITCH: &str = "LAMP_PRIVACY_GAP_RIDE";
@@ -44,6 +53,10 @@ pub const RIDE_US: u64 = 1_000_000;
 /// The switch for riding the voice's own stall (#5611): only `on`. It also
 /// reaches the privacy worker and the second worker (`worker_command`).
 pub const STALL_SWITCH: &str = "LAMP_PRIVACY_RIDES_STALL";
+/// The switch for telling a privacy reading that is only late, not
+/// unreadable, as `privacy_late` (#9142, dark): only `on`. It reaches the
+/// privacy worker alone (`worker_command`).
+pub const LATE_TOLD_SWITCH: &str = "LAMP_PRIVACY_LATE_TOLD";
 /// The longest stall ridden, from the pass before it: the bound the privacy
 /// worker already rides a Denied lapse for, and the speaker's and the
 /// second worker's (`DENIED_LAPSE_MOST_US`, `STALLED_CONTROL_US`). Past it
@@ -70,6 +83,12 @@ pub fn enabled_from_environment() -> bool {
 /// Whether [`STALL_SWITCH`] is on in this process's environment: only `on`.
 pub fn rides_stall_from_environment() -> bool {
     enabled(std::env::var(STALL_SWITCH).ok().as_deref())
+}
+
+/// Whether [`LATE_TOLD_SWITCH`] is on in this process's environment: only
+/// `on`.
+pub fn late_told_from_environment() -> bool {
+    enabled(std::env::var(LATE_TOLD_SWITCH).ok().as_deref())
 }
 
 /// A conversation's gap, if one is being ridden.
@@ -374,6 +393,15 @@ mod tests {
         ordinary.pass(1_000_000);
         ordinary.pass(1_005_000);
         assert!(!ordinary.rides(true, 1_019_000));
+    }
+
+    #[test]
+    fn only_on_turns_the_late_told_switch_on() {
+        assert_eq!(LATE_TOLD_SWITCH, "LAMP_PRIVACY_LATE_TOLD");
+        assert!(enabled(Some("on")));
+        for value in [None, Some("off"), Some("1"), Some("ON"), Some("on ")] {
+            assert!(!enabled(value), "{value:?}");
+        }
     }
 
     #[test]

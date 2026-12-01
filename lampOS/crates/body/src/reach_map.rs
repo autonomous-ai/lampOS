@@ -50,6 +50,35 @@ pub struct ReachMap {
     runs: Vec<Vec<Vec<(f64, f64)>>>,
     unit: Option<String>,
     offset: Pose,
+    /// A version 2 file's `turn` block: the base's yaw and the head's roll per pose (PR 2 of #7513). `None` for a version 1 file.
+    turn: Option<TurnTables>,
+}
+
+/// Runs of safe counts for one joint at each cell of a turn block's grid: `[shoulder][elbow][pitch]` -> `[(low, high), ...]`.
+type TurnRuns = Vec<Vec<Vec<Vec<(f64, f64)>>>>;
+
+/// The base's yaw and the head's roll (counts) of a pose, the two joints the three-joint map does not hold.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turn {
+    pub yaw: f64,
+    pub roll: f64,
+}
+
+/// A version 2 map's `turn` block (`tools/reach/query5.py --export`): on its own coarser grid of shoulder, elbow and pitch, the safe
+/// runs of the base's yaw with the roll at its home, and of the head's roll with the yaw at its home. The two are given apart: the
+/// yaw and roll coupling is not in the map (the file's `note` says so).
+#[derive(Debug)]
+pub struct TurnTables {
+    shoulder: Vec<f64>,
+    elbow: Vec<f64>,
+    pitch: Vec<f64>,
+    yaw: Vec<f64>,
+    roll: Vec<f64>,
+    /// `yaw_runs[i][j][k]`: the safe yaw runs at shoulder `i`, elbow `j`, pitch `k` (the roll at home).
+    yaw_runs: TurnRuns,
+    /// `roll_runs[i][j][k]`: the safe roll runs there (the yaw at home).
+    roll_runs: TurnRuns,
+    home: Turn,
 }
 
 fn axis_of(value: &serde_json::Value, name: &str) -> Result<Vec<f64>, String> {
@@ -130,6 +159,108 @@ fn round_tenths(value: f64) -> f64 {
     (value * 10.0 + 0.5).floor() / 10.0
 }
 
+/// One cell's runs, `[[low, high], ...]`.
+fn runs_of(cell: &serde_json::Value) -> Result<Vec<(f64, f64)>, String> {
+    let mut out = Vec::new();
+    for run in cell.as_array().ok_or("the runs do not fit the axes")? {
+        let pair = run
+            .as_array()
+            .filter(|pair| pair.len() == 2)
+            .ok_or("a run is not [low, high]")?;
+        match (pair[0].as_f64(), pair[1].as_f64()) {
+            (Some(low), Some(high)) => out.push((low, high)),
+            _ => return Err("a run is not [low, high]".to_owned()),
+        }
+    }
+    Ok(out)
+}
+
+impl TurnTables {
+    fn parse(value: &serde_json::Value) -> Result<Self, String> {
+        let (shoulder, elbow, pitch, yaw, roll) = (
+            axis_of(value, "shoulder")?,
+            axis_of(value, "elbow")?,
+            axis_of(value, "pitch")?,
+            axis_of(value, "yaw")?,
+            axis_of(value, "roll")?,
+        );
+        let table = |name: &str| -> Result<TurnRuns, String> {
+            let rows = value[name]
+                .as_array()
+                .filter(|rows| rows.len() == shoulder.len())
+                .ok_or_else(|| format!("the turn's {name} do not fit its axes"))?;
+            rows.iter()
+                .map(|row| {
+                    row.as_array()
+                        .filter(|row| row.len() == elbow.len())
+                        .ok_or_else(|| format!("the turn's {name} do not fit its axes"))?
+                        .iter()
+                        .map(|cells| {
+                            cells
+                                .as_array()
+                                .filter(|cells| cells.len() == pitch.len())
+                                .ok_or_else(|| format!("the turn's {name} do not fit its axes"))?
+                                .iter()
+                                .map(runs_of)
+                                .collect()
+                        })
+                        .collect()
+                })
+                .collect()
+        };
+        let yaw_runs = table("safe_yaw_runs")?;
+        let roll_runs = table("safe_roll_runs")?;
+        let home = Turn {
+            yaw: value["home"]["yaw"]
+                .as_f64()
+                .ok_or("the turn has no home yaw")?,
+            roll: value["home"]["roll"]
+                .as_f64()
+                .ok_or("the turn has no home roll")?,
+        };
+        Ok(Self {
+            shoulder,
+            elbow,
+            pitch,
+            yaw,
+            roll,
+            yaw_runs,
+            roll_runs,
+            home,
+        })
+    }
+
+    /// The runs of `joint` at the pose's nearest cell (map counts).
+    fn runs(&self, pose: Pose, joint: &str) -> &[(f64, f64)] {
+        let (i, j, k) = (
+            nearest(&self.shoulder, pose.shoulder),
+            nearest(&self.elbow, pose.elbow),
+            nearest(&self.pitch, pose.pitch),
+        );
+        if joint == "yaw" {
+            &self.yaw_runs[i][j][k]
+        } else {
+            &self.roll_runs[i][j][k]
+        }
+    }
+
+    /// The home the other joint sits at while this one's runs were judged.
+    pub fn home(&self) -> Turn {
+        self.home
+    }
+
+    /// The grid the runs are on, as the axes' first and last values, for a reader that wants to know its coarseness.
+    pub fn axes(&self) -> [(&[f64], &str); 5] {
+        [
+            (&self.shoulder, "shoulder"),
+            (&self.elbow, "elbow"),
+            (&self.pitch, "pitch"),
+            (&self.yaw, "yaw"),
+            (&self.roll, "roll"),
+        ]
+    }
+}
+
 impl ReachMap {
     /// Parse a map file's text (the page's JSON). The unit is `None` for the page's own lamp-4ace map.
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -152,21 +283,7 @@ impl ReachMap {
                 .as_array()
                 .filter(|row| row.len() == elbow.len())
                 .ok_or("the runs do not fit the axes")?;
-            let mut out = Vec::with_capacity(row.len());
-            for cell in row {
-                let mut cell_runs = Vec::new();
-                for run in cell.as_array().ok_or("the runs do not fit the axes")? {
-                    let pair = run
-                        .as_array()
-                        .filter(|pair| pair.len() == 2)
-                        .ok_or("a run is not [low, high]")?;
-                    match (pair[0].as_f64(), pair[1].as_f64()) {
-                        (Some(low), Some(high)) => cell_runs.push((low, high)),
-                        _ => return Err("a run is not [low, high]".to_owned()),
-                    }
-                }
-                out.push(cell_runs);
-            }
+            let out = row.iter().map(runs_of).collect::<Result<Vec<_>, _>>()?;
             runs.push(out);
         }
         let unit = value["unit"].as_str().map(str::to_owned);
@@ -176,6 +293,11 @@ impl ReachMap {
             elbow: off["elbow"].as_f64().unwrap_or(0.0),
             pitch: off["pitch"].as_f64().unwrap_or(0.0),
         };
+        let turn = if value["turn"].is_object() {
+            Some(TurnTables::parse(&value["turn"])?)
+        } else {
+            None
+        };
         Ok(Self {
             shoulder,
             elbow,
@@ -183,7 +305,53 @@ impl ReachMap {
             runs,
             unit,
             offset,
+            turn,
         })
+    }
+
+    /// Whether the file holds the base's yaw and the head's roll too (a version 2 file).
+    pub fn has_turn(&self) -> bool {
+        self.turn.is_some()
+    }
+
+    /// Whether the yaw or the roll (lamp counts) is outside the map's safe runs at this pose (lamp counts), `shrink` counts in;
+    /// `false` on a version 1 file (the map does not hold them) and `true` on a pose outside the three-joint map itself.
+    pub fn turn_outside(&self, lamp: Pose, turn: Turn, shrink: f64) -> bool {
+        let Some(tables) = &self.turn else {
+            return false;
+        };
+        let pose = self.to_map_counts(lamp);
+        if !self.is_safe(pose, 0.0) {
+            return true;
+        }
+        let inside = |joint: &str, at: f64| {
+            tables
+                .runs(pose, joint)
+                .iter()
+                .any(|(low, high)| at >= low + shrink && at <= high - shrink)
+        };
+        !(inside("yaw", turn.yaw) && inside("roll", turn.roll))
+    }
+
+    /// The counts `joint` (`"yaw"` or `"roll"`) may go to at the pose (map counts), `shrink` counts in from each end of the run that holds
+    /// it and never past it; `None` on a version 1 file, on a pose the map calls unsafe, or when the joint is outside every run.
+    pub fn turn_limits(
+        &self,
+        pose: Pose,
+        turn: Turn,
+        joint: &str,
+        shrink: f64,
+    ) -> Option<(f64, f64)> {
+        let tables = self.turn.as_ref()?;
+        if !self.is_safe(pose, 0.0) {
+            return None;
+        }
+        let at = if joint == "yaw" { turn.yaw } else { turn.roll };
+        let (low, high) = *tables
+            .runs(pose, joint)
+            .iter()
+            .find(|(low, high)| at >= *low && at <= *high)?;
+        Some((at.min(low + shrink), at.max(high - shrink)))
     }
 
     /// The lamp this file is for, if it names one.
@@ -543,6 +711,8 @@ mod tests {
     /// The map the page uses and the table every reader must answer (`tools/reach`), read from the repository.
     const MAP: &str = include_str!("../../../sdk/js/examples/twin/reach-map-4ace.json");
     const TABLE: &str = include_str!("../../../tools/reach/pose-table.json");
+    /// The same map as a version 2 file, with the base's yaw and the head's roll per pose (`query5.py --export`).
+    const MAP_V2: &str = include_str!("../../../sdk/js/examples/twin/reach-map-4ace-v2.json");
 
     fn table() -> Value {
         serde_json::from_str(TABLE).expect("the pose table is JSON")
@@ -564,6 +734,156 @@ mod tests {
         assert_eq!(map.unit(), None);
     }
 
+    /// A small version 2 file: the page's map with a `turn` block over a 3-point grid of each mapped joint, the yaw safe on 1500..2500
+    /// everywhere but at the highest pitch (two runs around a gap at 2000..2100), the roll safe on 1800..2300 everywhere.
+    fn v2_text() -> String {
+        let mut v: Value = serde_json::from_str(MAP).unwrap();
+        let cells = |k: usize| -> Value {
+            if k == 2 {
+                serde_json::json!([[1500.0, 1980.0], [2120.0, 2500.0]])
+            } else {
+                serde_json::json!([[1500.0, 2500.0]])
+            }
+        };
+        let yaw_runs: Vec<Vec<Vec<Value>>> = (0..3)
+            .map(|_| (0..3).map(|_| (0..3).map(cells).collect()).collect())
+            .collect();
+        let roll_runs: Vec<Vec<Vec<Value>>> = (0..3)
+            .map(|_| {
+                (0..3)
+                    .map(|_| {
+                        (0..3)
+                            .map(|_| serde_json::json!([[1800.0, 2300.0]]))
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
+        v["version"] = serde_json::json!(2);
+        v["turn"] = serde_json::json!({
+            "axes": {"shoulder": [2400.0, 2656.0, 2912.0], "elbow": [2400.0, 2592.0, 2784.0], "pitch": [1500.0, 1772.0, 2044.0],
+                     "yaw": [1500.0, 1564.0, 1628.0], "roll": [1800.0, 1864.0, 1928.0]},
+            "home": {"yaw": 2015.0, "roll": 2043.0},
+            "safe_yaw_runs": yaw_runs,
+            "safe_roll_runs": roll_runs,
+            "note": "yaw with the roll at home, roll with the yaw at home: their coupling is not in the map"
+        });
+        v.to_string()
+    }
+
+    #[test]
+    fn a_version_1_map_holds_no_turn_and_a_version_2_map_gives_the_yaw_and_the_roll_per_pose() {
+        let one = ReachMap::parse(MAP).unwrap();
+        let stand = Pose {
+            shoulder: 2657.0,
+            elbow: 2602.0,
+            pitch: 1772.0,
+        };
+        let turn = Turn {
+            yaw: 2015.0,
+            roll: 2043.0,
+        };
+        assert!(!one.has_turn());
+        assert_eq!(one.turn_limits(stand, turn, "yaw", 0.0), None);
+        assert!(!one.turn_outside(stand, turn, SHADOW_MARGIN));
+
+        let two = ReachMap::parse(&v2_text()).expect("a version 2 map parses");
+        assert!(two.has_turn());
+        // The stand's cell (shoulder 2656, elbow 2592, pitch 1772): one yaw run, one roll run; the margin taken off each end.
+        assert_eq!(
+            two.turn_limits(stand, turn, "yaw", 0.0),
+            Some((1500.0, 2500.0))
+        );
+        assert_eq!(
+            two.turn_limits(stand, turn, "yaw", 48.0),
+            Some((1548.0, 2452.0))
+        );
+        assert_eq!(
+            two.turn_limits(stand, turn, "roll", 48.0),
+            Some((1848.0, 2252.0))
+        );
+        assert!(!two.turn_outside(stand, turn, SHADOW_MARGIN));
+        // The yaw far round: outside, and no run holds it.
+        let far = Turn {
+            yaw: 2600.0,
+            ..turn
+        };
+        assert!(two.turn_outside(stand, far, SHADOW_MARGIN));
+        assert_eq!(two.turn_limits(stand, far, "yaw", 0.0), None);
+        // The roll still has its run there (the two are given apart), the yaw's answer is the roll's business no more than before.
+        assert_eq!(
+            two.turn_limits(stand, far, "roll", 0.0),
+            Some((1800.0, 2300.0))
+        );
+        // At the highest pitch the yaw has two runs: the one that holds the yaw answers, and the gap is outside.
+        let high = Pose {
+            pitch: 2044.0,
+            ..stand
+        };
+        assert_eq!(
+            two.turn_limits(high, turn, "yaw", 0.0),
+            None,
+            "2015 lies in the gap 1980..2120"
+        );
+        assert!(two.turn_outside(high, turn, 0.0));
+        assert_eq!(
+            two.turn_limits(
+                high,
+                Turn {
+                    yaw: 2300.0,
+                    ..turn
+                },
+                "yaw",
+                0.0
+            ),
+            Some((2120.0, 2500.0))
+        );
+        assert_eq!(
+            two.turn_limits(
+                high,
+                Turn {
+                    yaw: 1700.0,
+                    ..turn
+                },
+                "yaw",
+                0.0
+            ),
+            Some((1500.0, 1980.0))
+        );
+        // Within the margin of a run's end: outside at the margin, inside at none.
+        assert!(two.turn_outside(
+            stand,
+            Turn {
+                yaw: 1520.0,
+                ..turn
+            },
+            SHADOW_MARGIN
+        ));
+        assert!(!two.turn_outside(
+            stand,
+            Turn {
+                yaw: 1520.0,
+                ..turn
+            },
+            0.0
+        ));
+        // A pose outside the three-joint map has no turn answer and is outside.
+        let folded = Pose {
+            shoulder: 2048.0,
+            elbow: 2047.0,
+            pitch: 1950.0,
+        };
+        assert_eq!(two.turn_limits(folded, turn, "yaw", 0.0), None);
+        assert!(two.turn_outside(folded, turn, 0.0));
+        // A turn block whose runs do not fit its axes is refused whole.
+        let mut v: Value = serde_json::from_str(&v2_text()).unwrap();
+        v["turn"]["safe_yaw_runs"].as_array_mut().unwrap().pop();
+        assert!(
+            ReachMap::parse(&v.to_string()).is_err(),
+            "the turn's runs must fit its axes"
+        );
+    }
+
     #[test]
     fn a_text_that_is_not_a_map_is_refused() {
         assert!(ReachMap::parse("{}").is_err());
@@ -574,6 +894,53 @@ mod tests {
             ReachMap::parse(&v.to_string()).is_err(),
             "the runs must fit the axes"
         );
+    }
+
+    #[test]
+    fn every_turn_case_of_the_shared_table_is_answered_as_the_page_guard_does() {
+        let map = ReachMap::parse(MAP_V2).unwrap();
+        assert!(
+            map.has_turn(),
+            "reach-map-4ace-v2.json is a version 2 map (query5.py --export)"
+        );
+        let t = table();
+        let cases = t["turn_cases"]
+            .as_array()
+            .expect("pose-table.json has its turn_cases (turn_table.py)");
+        assert!(cases.len() >= 20);
+        let pair = |v: &Value| {
+            v.as_array()
+                .map(|a| (a[0].as_f64().unwrap(), a[1].as_f64().unwrap()))
+        };
+        for c in cases {
+            let name = c["name"].as_str().unwrap();
+            let p = pose(&c["pose"]);
+            let turn = Turn {
+                yaw: c["turn"]["yaw"].as_f64().unwrap(),
+                roll: c["turn"]["roll"].as_f64().unwrap(),
+            };
+            // The table's poses are the map's counts: the page's map has no frame, so lamp counts are map counts here.
+            assert_eq!(
+                map.turn_outside(p, turn, 0.0),
+                c["outside_0"].as_bool().unwrap(),
+                "{name}: outside at 0"
+            );
+            assert_eq!(
+                map.turn_outside(p, turn, 48.0),
+                c["outside_48"].as_bool().unwrap(),
+                "{name}: outside at 48"
+            );
+            for joint in ["yaw", "roll"] {
+                for shrink in [0.0, 48.0] {
+                    let want = pair(&c[format!("{joint}_{}", shrink as u32)]);
+                    assert_eq!(
+                        map.turn_limits(p, turn, joint, shrink),
+                        want,
+                        "{name}: {joint} at {shrink}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

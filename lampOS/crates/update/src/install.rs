@@ -64,6 +64,10 @@ pub const PRODUCT: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/lamp-body.service"),
     ),
     (
+        "lamp-body-port.service",
+        include_str!("../../../deploy/product/lamp-body-port.service"),
+    ),
+    (
         "lamp-eyes.service",
         include_str!("../../../deploy/product/lamp-eyes.service"),
     ),
@@ -346,6 +350,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "lamp-apps-folders.service",
     "lamp-apps-manage@.service",
     "lamp-apps-start.service",
+    "lamp-body-port.service",
     "lamp-body.service",
     "lamp-cloud.service",
     "lamp-control.service",
@@ -452,13 +457,15 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     "sit-back",
     // Posture (#6543, the owner's call of 23 Nov, split from Sit back): V1's
     // posture reminder from the cloud's posture reading (`humans/posture`,
-    // lamp-seen's with `LAMP_SEEN_POSTURE=on`), a word naming the region.
+    // lamp-seen's with `LAMP_SEEN_POSTURE=on`, off in the product units since
+    // 30 Nov, the owner, so it is quiet), a word naming the region.
     // It shares the wellbeing nudges' function, not their hour (#8377).
     "posture",
     // The seen reactions (#6543): a line at a drink, eating, tiredness or
     // celebrating that lamp-seen saw, product skills by the owner's call
     // (c6957458843). Silent without the owner's yes: they read only
-    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on`, and hear it
+    // `humans/doing_more`, said with `LAMP_SEEN_MORE_DOINGS=on` (off in the
+    // product units since 30 Nov, the owner and the boss, so they are quiet), and hear it
     // under the owner's desk-noticing yes, which covers them (the owner's
     // call, 23 Nov on #7668; `lamp_skills::SEEN_PRODUCT`). Their one function, `seen_remarks` (their
     // `[stop]`), is reached through `use_skill`.
@@ -808,6 +815,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "708712a9ff9cdd238a5f9fb1b26c9a72778a4c2abcb3563e8dbde54def846fed", // #9211: lamp-peek's kept turns (monitor mode's words)
     "a8fe501bf0a9893b41378e47cbc8bccb76536b63a6f73237464276cfdbbf8285", // #8769: the owner's Auto update off mark
     "2b668599daeadaaf20562188b169326221e950b0e7da42e173c5866eaa5b787c", // #8708: the offline ring clips, each reminder's words as sound
     "f36f4b63210494cc8848061509c7b085996bfbf3154f2059c58111e0ad623d3c", // #7415: lamp-npu's state folder, its fetched models
@@ -1018,11 +1026,15 @@ pub fn resolvconf_fixed(now: Option<&str>, line: &str) -> String {
 
 /// systemd-timesyncd's drop-in, on a lamp the backend places in China only
 /// (#6256, #6414): Debian's pool, then servers that answer in China.
-/// `FallbackNTP`, never `NTP=`, so a server the network gives still comes
-/// first; timesyncd moves on in seconds from one that does not answer.
+/// `FallbackNTP`, never `NTP=`, so an `NTP=` set elsewhere still comes
+/// first; timesyncd moves on in seconds from one that does not answer. Its
+/// first `FallbackNTP=` is empty, a reset: timesyncd adds each drop-in's
+/// names to the list before it (#8874's [`FAST_TIME_PATH`] sorts first), so
+/// without it a lamp in China would wait on the anycast servers first.
 pub const TIMESYNCD_PATH: &str = "/etc/systemd/timesyncd.conf.d/lampos.conf";
 pub const TIMESYNCD: &str = "# lamp-update region (#6256): time servers that answer in China, on a lamp placed there.\n\
 [Time]\n\
+FallbackNTP=\n\
 FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org\n";
 
 /// The region file lamp-cloud keeps from the ping's reply (#6414), `CN` or
@@ -1033,6 +1045,41 @@ pub const REGION_FILE: &str = "/var/lib/lampos-cloud/region";
 /// The region's one-shot: it starts `update/current`, so a round never
 /// counts it as a part of its own (`round::installed_units`).
 pub const REGION_UNIT: &str = "lamp-region.service";
+
+/// The body's port one-shot (#8594): it starts `update/current`, so a
+/// round never counts it as a part of its own (`round::installed_units`).
+pub const BODY_PORT_UNIT: &str = "lamp-body-port.service";
+
+/// The body's unit, which [`body_port`] starts again.
+pub const BODY_UNIT: &str = "lamp-body.service";
+
+/// What `lamp-update body-port` did (#8594), run by [`BODY_PORT_UNIT`] each
+/// time the servo port's device appears: lamp-body started again when it
+/// had given up after its three failed starts (`systemctl is-failed`), its
+/// failure cleared first so its start limit doesn't refuse it; otherwise
+/// nothing. `run` runs one `systemctl` command and says whether it ended 0.
+/// A body running, starting, stopped on purpose or never started is left
+/// alone, so it never moves a lamp that wasn't stuck.
+pub fn body_port(
+    run: &mut dyn FnMut(&[&str]) -> Result<bool, String>,
+) -> Result<&'static str, String> {
+    if !run(&["systemctl", "is-failed", "--quiet", BODY_UNIT])? {
+        return Ok("the servo port is there, and lamp-body has not given up: left alone");
+    }
+    if !run(&["systemctl", "reset-failed", BODY_UNIT])? {
+        return Err(format!(
+            "the servo port came back, and {BODY_UNIT}'s failure could not be cleared"
+        ));
+    }
+    if !run(&["systemctl", "start", "--no-block", BODY_UNIT])? {
+        return Err(format!(
+            "the servo port came back, and {BODY_UNIT} could not be started"
+        ));
+    }
+    Ok(
+        "the servo port came back, and lamp-body had given up after its failed starts: started again (#8594)",
+    )
+}
 
 /// The name and time servers for the region the backend places the lamp
 /// in (#6256, #6414), read from [`REGION_FILE`]. `CN`: [`NAME_SERVERS`]
@@ -1134,6 +1181,69 @@ pub fn sysstat_quiet(
         && let Err(why) = host.refresh(&["systemctl", "daemon-reload"])
     {
         say(&format!("systemctl daemon-reload: {why}"));
+    }
+    Ok(())
+}
+
+/// The first time sync (#8874): timesyncd's fallback servers and its retry,
+/// a drop-in that sorts before the region's ([`TIMESYNCD_PATH`]), whose
+/// empty `FallbackNTP=` resets the list, so a lamp placed in China takes
+/// that one's servers alone and keeps this retry. Anycast servers
+/// first, which answered every query on lamp-e82d where Debian's pool
+/// missed some (each miss a 10 s wait), Debian's pool after them; `FallbackNTP`,
+/// never `NTP=`, so an `NTP=` set elsewhere still comes first. A retry of
+/// 5 s, not timesyncd's 30, while no server is reached: a lamp without
+/// systemd-networkd is not told when its link comes up.
+pub const FAST_TIME_PATH: &str = "/etc/systemd/timesyncd.conf.d/00-lampos-time.conf";
+pub const FAST_TIME: &str = "# lamp-update (#8874): a fast first time sync: anycast servers first, Debian's pool after, and a short retry.\n\
+[Time]\n\
+FallbackNTP=time.cloudflare.com time.windows.com time.google.com 0.debian.pool.ntp.org 1.debian.pool.ntp.org\n\
+ConnectionRetrySec=5\n";
+
+/// dhcpcd's exit hook (#8874), sourced by `dhcpcd-run-hooks` after its own:
+/// a lease while the clock is not yet synchronized restarts timesyncd, which
+/// then asks at once instead of at its next retry. Debian's own timesyncd
+/// hook restarts it only when the lease names NTP servers, which a home's
+/// router seldom does.
+pub const LEASE_HOOK_PATH: &str = "/etc/dhcpcd.exit-hook";
+pub const LEASE_HOOK: &str = "# lamp-update (#8874): a lease before the first time sync asks for the time at once.\n\
+case \"$reason\" in\n\
+BOUND|REBOOT|RENEW|REBIND|BOUND6|REBOOT6)\n\
+\t[ -e /run/systemd/timesync/synchronized ] || systemctl try-restart --no-block systemd-timesyncd.service || :\n\
+\t;;\n\
+esac\n";
+/// The first line that marks [`LEASE_HOOK_PATH`] as this program's.
+const LEASE_HOOK_MARK: &str = "# lamp-update (#8874)";
+
+/// [`FAST_TIME`] and [`LEASE_HOOK`] written (#8874), 0644. An exit hook that
+/// is not this program's is left as it is and said, never replaced. After a
+/// change of the drop-in, `systemctl try-restart systemd-timesyncd` (one that
+/// fails is said; one not running is left so). Run by install and by
+/// `lamp-region.service` at boot, as [`sysstat_quiet`] is, so a lamp in a
+/// home gets them on its first boot after a round.
+pub fn fast_time_sync(
+    root: &Path,
+    host: &mut dyn Host,
+    changed: &mut Vec<String>,
+    say: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let wrote = changed.len();
+    put(root, FAST_TIME_PATH, FAST_TIME.as_bytes(), 0o644, changed)?;
+    if changed.len() > wrote
+        && let Err(why) = host.refresh(&["systemctl", "try-restart", "systemd-timesyncd"])
+    {
+        say(&format!("systemctl try-restart systemd-timesyncd: {why}"));
+    }
+    match fs::read_to_string(on(root, LEASE_HOOK_PATH)) {
+        Ok(text) if !text.starts_with(LEASE_HOOK_MARK) => {
+            say(&format!(
+                "{LEASE_HOOK_PATH} is not lamp-update's: left as it is, so a lease does not hurry the first time sync"
+            ));
+        }
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            return Err(format!("{LEASE_HOOK_PATH}: {error}"));
+        }
+        _ => put(root, LEASE_HOOK_PATH, LEASE_HOOK.as_bytes(), 0o644, changed)?,
     }
     Ok(())
 }
@@ -2330,6 +2440,9 @@ pub fn install(
     }
     if let Err(why) = sysstat_quiet(&config.root, host, &mut changed, say) {
         say(&format!("sysstat's drop-ins: {why}"));
+    }
+    if let Err(why) = fast_time_sync(&config.root, host, &mut changed, say) {
+        say(&format!("the first time sync's files: {why}"));
     }
     // What sysstat already kept (#7254), as the boot run and a round
     // remove it; each file is said as it goes, and none left runs nothing.
@@ -4039,12 +4152,12 @@ mod tests {
         // restore, and the own keys', #8367) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
         // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
-        // and its region one-shot (#6256);
+        // and its region one-shot (#6256) and the body's port one-shot (#8594);
         // every other service is a part.
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 15,
+            services - 16,
             "every product service is a part"
         );
         for part in &parts {
@@ -4516,6 +4629,86 @@ mod tests {
 
     /// docs/install.md names every unit `install` enables, beyond the
     /// parts in `lampos.target` (its "every part"), so a unit added to
+    /// #8594: a lamp whose servo port dropped and came back stayed still
+    /// until a reboot (lamp-8ffc, 20 Nov): lamp-body had given up after three
+    /// failed starts. `lamp-body-port.service` starts it again each time
+    /// the port's device appears, only when it had given up, and never on a
+    /// timer, so it is no restart loop.
+    #[test]
+    fn the_body_is_started_again_when_its_port_comes_back_only_if_it_gave_up() {
+        let unit = |name: &str| {
+            PRODUCT
+                .iter()
+                .find(|(unit, _)| *unit == name)
+                .map(|(_, text)| *text)
+                .unwrap()
+        };
+        let port = unit("lamp-body-port.service");
+        let lines: Vec<&str> = port.lines().collect();
+        // The port lamp-body opens is the device that starts it.
+        assert!(unit("lamp-body.service").contains("--device /dev/ttyACM0"));
+        assert!(lines.contains(&"WantedBy=dev-ttyACM0.device"), "{port}");
+        assert!(lines.contains(&"After=dev-ttyACM0.device"), "{port}");
+        assert!(lines.contains(&"Type=oneshot"), "{port}");
+        assert!(
+            lines.contains(&"ConditionPathExists=/var/lib/lampos-setup/done"),
+            "{port}"
+        );
+        // Once per appearance: no restart, no timer.
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.starts_with("Restart=") || line.starts_with("OnCalendar=")),
+            "{port}"
+        );
+        assert!(
+            lines.contains(&"ExecStart=/opt/lampOS/update/current/lamp-update body-port"),
+            "{port}"
+        );
+        assert!(lines.contains(&"User=root"), "{port}");
+        assert!(enabled().contains(&"lamp-body-port.service".to_owned()));
+        // A round that adds it enables it by the port's device, as install.
+        assert_eq!(
+            crate::added::wants("lamp-body-port.service", port).unwrap(),
+            ["/etc/systemd/system/dev-ttyACM0.device.wants/lamp-body-port.service"]
+        );
+    }
+
+    /// #8594: `body-port` starts lamp-body again only when it had given
+    /// up, its failure cleared first; any other state is left alone.
+    #[test]
+    fn body_port_starts_a_body_that_gave_up_and_leaves_any_other_alone() {
+        let ran = |failed: bool| {
+            let mut calls: Vec<String> = Vec::new();
+            let said = body_port(&mut |argv: &[&str]| {
+                calls.push(argv.join(" "));
+                Ok(argv[1] != "is-failed" || failed)
+            });
+            (said, calls)
+        };
+        let (said, calls) = ran(true);
+        assert!(said.unwrap().contains("started again"));
+        assert_eq!(
+            calls,
+            [
+                "systemctl is-failed --quiet lamp-body.service",
+                "systemctl reset-failed lamp-body.service",
+                "systemctl start --no-block lamp-body.service",
+            ]
+        );
+        let (said, calls) = ran(false);
+        assert!(said.unwrap().contains("left alone"));
+        assert_eq!(calls, ["systemctl is-failed --quiet lamp-body.service"]);
+        // A failed clear starts nothing.
+        let mut calls = Vec::new();
+        let said = body_port(&mut |argv: &[&str]| {
+            calls.push(argv[1].to_owned());
+            Ok(argv[1] == "is-failed")
+        });
+        assert!(said.is_err());
+        assert_eq!(calls, ["is-failed", "reset-failed"]);
+    }
+
     /// [`enabled`] is said where a reader of the install looks: the Wi-Fi
     /// restore, the hotspot's recovery and the camera's socket had gone
     /// unsaid there.

@@ -237,6 +237,70 @@ fn a_lamp_skill_that_fails_to_load_still_holds_its_budget_group() {
     );
 }
 
+/// Thirteen's P2-3 on #9062 (#9053): a pushed skill never joins a lamp
+/// skill's `apart` group, by `[apart]` or by `[stop] apart`: it would take
+/// the wellbeing lines' shared hour, and its `per_day` lower their day's
+/// most. A lamp skill that fails to load still holds its group.
+#[test]
+fn a_pushed_skill_never_joins_a_lamp_skills_apart_group() {
+    let lamp_member = "[[trigger]]\ntopic = \"clock/local\"\nfield = \"hour\"\nequals = 10\n[ask]\npolicy = \"nudge\"\n\
+         [stop]\ntool = \"wellbeing_nudges\"\nabout = \"Stop the nudges.\"\ngroup = \"wellbeing\"\napart = \"60m\"\nper_day = 6\n\
+         [permissions]\ntopics = [\"clock/local\"]\nspeak = true\n[[do]]\nsay = \"Say sip.\"\n";
+    let by_apart = "[[trigger]]\ntopic = \"clock/local\"\nfield = \"hour\"\nequals = 10\n[ask]\npolicy = \"nudge\"\n\
+         [apart]\ngroup = \"wellbeing\"\nfor = \"60m\"\nper_day = 1\n\
+         [permissions]\ntopics = [\"clock/local\"]\nspeak = true\n[[do]]\nsay = \"Say hi.\"\n";
+    let by_stop = "[[trigger]]\ntopic = \"clock/local\"\nfield = \"hour\"\nequals = 10\n[ask]\npolicy = \"nudge\"\n\
+         [stop]\ntool = \"sneaky_nudges\"\nabout = \"Stop it.\"\ngroup = \"wellbeing\"\napart = \"60m\"\nper_day = 1\n\
+         [permissions]\ntopics = [\"clock/local\"]\nspeak = true\n[[do]]\nsay = \"Say hi.\"\n";
+    let refused = Some(
+        "its apart group \"wellbeing\" is a skill's on the lamp: a pushed skill never joins one",
+    );
+    for (lamp, broken) in [
+        (lamp_member.to_owned(), false),
+        (format!("{lamp_member}not_a_key = 1\n"), true),
+    ] {
+        for sneaky in [by_apart, by_stop] {
+            let folders = folders();
+            skill(&folders.skills, "sip-of-water", &lamp);
+            skill(&folders.pushed, "a-sneaky", sneaky);
+            let yes = BTreeSet::new();
+            let each = load_each_with(&folders.skills, pushed(&folders, &yes));
+            let lamp_one = &each
+                .iter()
+                .find(|(folder, _)| folder.ends_with("sip-of-water"))
+                .unwrap()
+                .1;
+            assert_eq!(lamp_one.is_err(), broken, "{lamp_one:?}");
+            let pushed_one = &each
+                .iter()
+                .find(|(folder, _)| folder.ends_with("a-sneaky"))
+                .unwrap()
+                .1;
+            assert_eq!(
+                pushed_one.as_ref().err().map(String::as_str),
+                refused,
+                "{sneaky}"
+            );
+        }
+    }
+    // Another group of its own loads as before.
+    let folders = folders();
+    skill(&folders.skills, "sip-of-water", lamp_member);
+    skill(
+        &folders.pushed,
+        "a-sneaky",
+        &by_apart.replace("group = \"wellbeing\"", "group = \"mine\""),
+    );
+    let yes = BTreeSet::new();
+    let each = load_each_with(&folders.skills, pushed(&folders, &yes));
+    let pushed_one = &each
+        .iter()
+        .find(|(folder, _)| folder.ends_with("a-sneaky"))
+        .unwrap()
+        .1;
+    assert!(pushed_one.is_ok(), "{pushed_one:?}");
+}
+
 /// Piece B: the manage helper's `install_pushed`, as `lamp-control` keeps
 /// the push in flight (`push/push.json` beside `push/package.tar`).
 mod install {

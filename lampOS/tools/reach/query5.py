@@ -15,6 +15,7 @@ import os
 
 import numpy as np
 
+import query
 import reach
 
 J = {"yaw": 0, "shoulder": 1, "elbow": 2, "roll": 3, "pitch": 4}
@@ -75,7 +76,90 @@ def joint_range(m: Map5, pose: np.ndarray, joint: str, step: float, careful: boo
     return None if iv is None else (iv[0] - pose[J[joint]], iv[1] - pose[J[joint]])
 
 
+STUDY_STEP = 32.0  # the study's finest grid (counts): every table is judged at least this finely
+
+
+def offsets_for(step: float, fine: float = STUDY_STEP) -> np.ndarray:
+    """The finer samples a `step`-count cell stands for, each side of it (a reader takes the nearest cell, so half a step): -step/2 ..
+    +step/2 every `fine` counts. A step that is not an even number of study steps is refused: its cells would cover samples part way."""
+    if step <= 0 or (step / 2) % fine:
+        raise ValueError(f"--step {step}: must be a positive even multiple of the study's {fine:g} counts (64, 128, ...)")
+    half = step / 2
+    return np.arange(-half, half + 1e-9, fine)
+
+
+def turn_runs(safe, axes: dict[str, np.ndarray], home: dict[str, float], fine: float = STUDY_STEP, step: float | None = None) -> dict:
+    """The version 2 map's `turn` block (PR 2 of #7513): over the grid `axes` of shoulder, elbow and pitch, the safe runs of the base's
+    yaw (the roll at `home["roll"]`) and of the head's roll (the yaw at `home["yaw"]`), on the `axes["yaw"]` and `axes["roll"]` values.
+    `safe(counts)` answers an (N, 5) bus-order array (yaw, shoulder, elbow, roll, pitch), as `Map5.safe(..., careful=True)` does. The two
+    are judged apart: the yaw and roll coupling is not in the block, and its `note` says so.
+
+    Conservative over the finer samples each cell stands for (the Reviewer's P2 on #8997): a reader takes the NEAREST exported cell, so a
+    cell at a 64-count step stands for every pose within half a step of it on each of the four joints; the study is judged every `fine`
+    (32) counts, so a cell's value is safe only if the pose is safe at each of the fine offsets -fine, 0 and +fine on shoulder, elbow,
+    pitch and the turned joint together (81 poses a value). An unsafe finer sample between two exported cells is never lost."""
+    sh, el, pi = axes["shoulder"], axes["elbow"], axes["pitch"]
+    # The coverage follows the cell spacing (the Reviewer's re-HOLD on #8997: a 128-count cell stands for +/-64, not +/-32).
+    # `step`, the grid's own, when given (an axis' last gap may be shorter: see `export_v2`); else the axis' first gap.
+    spacing = step if step is not None else (float(sh[1] - sh[0]) if len(sh) > 1 else 2 * fine)
+    steps = tuple(offsets_for(spacing, fine)) if fine > 0 else (0.0,)
+    out = {"yaw": [], "roll": []}
+    for joint, other in (("yaw", "roll"), ("roll", "yaw")):
+        vals = axes[joint]
+        ok = np.ones((len(sh), len(el), len(pi), len(vals)), bool)
+        for ds in steps:
+            for de in steps:
+                for dp in steps:
+                    for dv in steps:
+                        S, E, P, V = np.meshgrid(sh + ds, el + de, pi + dp, vals + dv, indexing="ij")
+                        c = np.empty((S.size, 5))
+                        c[:, J["shoulder"]], c[:, J["elbow"]], c[:, J["pitch"]] = S.ravel(), E.ravel(), P.ravel()
+                        c[:, J[joint]] = V.ravel()
+                        c[:, J[other]] = home[other]
+                        ok &= np.asarray(safe(c), bool).reshape(S.shape)
+        out[joint] = [[[[list(r) for r in query.runs(vals, ok[i, j, k])] for k in range(len(pi))] for j in range(len(el))] for i in range(len(sh))]
+    return {"axes": {k: np.asarray(v, float).tolist() for k, v in axes.items()}, "home": dict(home),
+            "safe_yaw_runs": out["yaw"], "safe_roll_runs": out["roll"],
+            "note": "safe_yaw_runs[i][j][k] = runs of safe base yaw (counts) at shoulder[i], elbow[j], pitch[k] with the roll at home; "
+                    "safe_roll_runs the same for the head's roll with the yaw at home. Each is judged with the other at home: their "
+                    "coupling is not in the map. Each value is safe only if every finer study sample it stands for is (the nearest-cell "
+                    "region, +/- the study's 32-count step on all four joints), each judged at every grid neighbour (careful)."}
+
+
+def export_v2(m: "Map5", v1: dict, step: float = 64.0) -> dict:
+    """The version 2 file: the version 1 export (`query.py --export`, the three-joint map and the lamp's frame) plus the turn block on a
+    `step`-count grid of the three mapped joints within the version 1 axes, and of the yaw and the roll over their spans."""
+    offsets_for(step)  # refuses a step its cells could not cover whole
+    def coarse(axis):
+        # Every `step` from the axis' first value, and its last value too when the steps do not land on it (the Reviewer's third
+        # HOLD on #8997: arange alone cut the end off, so the last cell stood for poses it was never checked at). Each cell is
+        # checked +/- step/2 about itself (`turn_runs(step=...)`), so the shorter last gap is covered twice, never not at all.
+        a = np.asarray(axis, float)
+        out = np.arange(a[0], a[-1] + 1e-9, step)
+        return out if out[-1] >= a[-1] - 1e-9 else np.append(out, a[-1])
+    axes = {k: coarse(v1["axes"][k]) for k in ("shoulder", "elbow", "pitch")}
+    for joint in ("yaw", "roll"):
+        lo, hi = reach.SERVO[J[joint]]
+        axes[joint] = np.arange(lo, hi + 1, step, dtype=float)
+    home = {"yaw": float(reach.STAND[J["yaw"]]), "roll": float(reach.STAND[J["roll"]])}
+    return {**v1, "version": 2, "turn": turn_runs(lambda c: m.safe(c, careful=True), axes, home, step=step)}
+
+
 def main() -> None:
+    ap = __import__("argparse").ArgumentParser()
+    ap.add_argument("--export", help="write the version 2 map (the version 1 file given with --v1, plus the turn block)")
+    ap.add_argument("--v1", help="a version 1 export (query.py --export) to extend")
+    ap.add_argument("--step", type=float, default=64.0)
+    args = ap.parse_args()
+    if args.export:
+        if not args.v1:
+            ap.error("--export needs --v1 FILE")
+        m = Map5()
+        v1 = json.load(open(args.v1))
+        out = export_v2(m, v1, args.step)
+        json.dump(out, open(args.export, "w"), separators=(",", ":"))
+        print(json.dumps({"version": 2, "turn_axes": {k: len(v) for k, v in out["turn"]["axes"].items()}}))
+        return
     m = Map5()
     report = {"margin_mm": m.margin, "poses": {}}
     # Over the coarse five-joint grid.

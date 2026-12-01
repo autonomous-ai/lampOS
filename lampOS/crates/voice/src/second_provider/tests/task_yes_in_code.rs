@@ -382,7 +382,12 @@ fn a_line_is_told_the_work_still_open() {
     let _thread = crate::provider_worker::tests::one_thread();
     for handed in [false, true] {
         if handed {
-            tasks::handed_over("70", "Research houseplants for a dark bedroom");
+            tasks::handed_over(
+                "70",
+                "Research houseplants for a dark bedroom",
+                None,
+                String::new(),
+            );
         } else {
             tasks::forget_handed("70");
         }
@@ -436,7 +441,12 @@ fn a_line_is_told_the_work_still_open() {
 #[test]
 fn the_open_work_is_not_read_when_another_note_wins() {
     let _thread = crate::provider_worker::tests::one_thread();
-    tasks::handed_over("70", "Research houseplants for a dark bedroom");
+    tasks::handed_over(
+        "70",
+        "Research houseplants for a dark bedroom",
+        None,
+        String::new(),
+    );
     let script = Arc::new(Script {
         heard: Mutex::new([Ok("Hey Lamp, how far is it?".to_owned())].into()),
         chats: Mutex::new(vec![vec![text("Let me see."), Ok(ChatEvent::Done)]].into()),

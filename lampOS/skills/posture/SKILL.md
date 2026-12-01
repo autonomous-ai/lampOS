@@ -32,9 +32,11 @@ What it says and when:
 - Never while you talk or the lamp is in a conversation, and never within
   10 seconds of the lamp speaking. Others in view, late at night or early
   in the morning, it still says it.
-- It is not one of the wellbeing nudges' hour: it neither waits for nor
-  spends it. Still sitting badly the same way, it says so again at most
-  once every 15 minutes; a different part is a new word.
+- At most one wellbeing line an hour, shared with the others and its own
+  last one included, whichever kind (a sip of water, a seen remark), at
+  most 6 wellbeing lines a day between them, and never within a minute
+  after you talk with the lamp: it waits, then speaks. So still sitting
+  badly, or badly another way, it says so again an hour on at the soonest.
 - "Stop the posture reminders" (or "the slouch ones") to the lamp snoozes
   it until tomorrow morning or turns it off until you ask again. The
   wellbeing nudges share that one function.

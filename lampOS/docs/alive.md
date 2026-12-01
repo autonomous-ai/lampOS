@@ -147,8 +147,8 @@ the first two fail, and with a counted name waking it, the fourth. In
 `with_the_switch_a_name_with_no_answer_settles_back_and_the_sleep_is_unbroken`,
 `with_the_switch_the_answer_after_a_stir_wakes_it_from_the_stir` and
 `with_the_switch_an_ignored_sleeping_name_does_not_stir`, each red when
-its part is taken out. A long hold of the base is the mute today and will be Sleep when
-#711 makes it so; it does not wake the lamp. A face seen at night does not
+its part is taken out. A long hold of the base or the button is Sleep (#9036);
+it does not wake the lamp. A face seen at night does not
 wake it either: only its name (with the switch, a stir), a touch, a
 reminder or its own answer.
 
@@ -434,8 +434,8 @@ software mute with the reason `sleep`: microphones off (First, #711).
   somebody in front of it ([body.md](body.md), "Asleep"). The sleeping pose
   here is the head's only, 0.023 rad, too small to see; the fold is what a
   person sees. Woken by a tap, the body stands up at once.
-- When the voice opens again (a tap on the head, or the button's hold), it
-  wakes.
+- When the voice opens again (a tap on the head, a short press of the
+  button, the app's `mic.set` or a replug, #9036), it wakes.
 - A hold the voice did not take as sleep (the voice open, or muted for a
   person's privacy) is not a sleep here either.
 - When the voice has said nothing for three seconds, the head acts as above.

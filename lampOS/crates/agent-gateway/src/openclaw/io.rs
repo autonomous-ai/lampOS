@@ -433,6 +433,7 @@ impl Io {
                 if let Some(slot) = st.rpcs.get_mut(&res.id) {
                     *slot = Some(match res.error {
                         None => Ok(res.payload),
+                        Some(e) if e.busy() => Err(Error::Busy(e.words())),
                         Some(e) if e.unavailable() => Err(Error::NotReady(e.words())),
                         Some(e) => Err(Error::Refused(e.words())),
                     });

@@ -796,6 +796,35 @@ impl Lamp for Real {
         Self::level(&self.actions("volume_to", json!({"volume": volume}))?)
     }
 
+    /// The voice's say socket (`LAMP_SAY_SOCKET`, else lamp-voice's
+    /// default), `{"skill":"app","listen":true}` (#9036): answered at once,
+    /// `lifted` once asked.
+    fn clear_mute(&mut self) -> Result<(), String> {
+        let socket = std::env::var_os("LAMP_SAY_SOCKET")
+            .unwrap_or_else(|| crate::settings::SAY_SOCKET.into());
+        let mut stream =
+            UnixStream::connect(&socket).map_err(|_| "the voice is not running".to_owned())?;
+        let bound = Some(Duration::from_secs(2));
+        let _ = stream.set_write_timeout(bound);
+        let _ = stream.set_read_timeout(bound);
+        stream
+            .write_all(b"{\"skill\":\"app\",\"listen\":true}\n")
+            .map_err(|_| "the voice did not take the ask".to_owned())?;
+        let mut answer = String::new();
+        BufReader::new(stream)
+            .read_line(&mut answer)
+            .map_err(|_| "the voice did not answer".to_owned())?;
+        let outcome: Value = serde_json::from_str(answer.trim())
+            .map_err(|_| "the voice did not answer".to_owned())?;
+        match outcome["outcome"].as_str() {
+            Some("lifted") => Ok(()),
+            _ => Err(outcome["why"]
+                .as_str()
+                .unwrap_or("the voice refused it")
+                .to_owned()),
+        }
+    }
+
     fn mic(&mut self) -> Result<Mic, String> {
         let privacy = self
             .latest(lamp_msgs::MicrophonePrivacy::TOPIC)

@@ -84,6 +84,14 @@ group = "seen-remarks"
 about = "Remarks: snooze, off or on."
 when = "Its remarks only; the looking: stop_looking_at_my_desk."
 
+# One wellbeing line an hour, whichever kind (#9053: the boss, "the lamp
+# speaks too much"; the owner, 30 Nov, "yes both please"): the wellbeing
+# nudges' gap, joined from outside their [stop].
+[apart]
+group = "wellbeing"
+for = "60m"
+per_day = 6               # at most 6 wellbeing lines a day between them (#9053)
+
 [ask]
 policy = "nudge"
 

@@ -522,3 +522,226 @@ fn a_kept_folders_tools_list_is_written_again_at_the_start() {
         serde_json::json!({"tools":[{"name":"wave","description":"A test."}]})
     );
 }
+
+/// A wellbeing-shaped nudge on stuffy air in the wellbeing `[stop]`, 10
+/// minutes apart from any member's line, its own included (#9053), after
+/// `for_m` minutes.
+fn apart_member(dir: &Path, name: &str, for_m: u32) -> lamp_skills::Skill {
+    let folder = dir.join(name);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        format!("---\nname: {name}\ndescription: A test.\n---\n"),
+    )
+    .unwrap();
+    fs::write(
+        folder.join("skill.toml"),
+        format!(
+            "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+             for = \"{for_m}m\"\ngap = \"2m\"\ncooldown = \"2h\"\n\
+             [stop]\ntool = \"wellbeing_nudges\"\nabout = \"Stop a nudge.\"\ngroup = \"wellbeing\"\napart = \"10m\"\n\
+             [ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n\
+             [permissions]\ntopics = [\"air/indoor\"]\nlight = true\n"
+        ),
+    )
+    .unwrap();
+    load(&folder).unwrap()
+}
+
+fn apart_pair(dir: &Path) -> Vec<lamp_skills::Skill> {
+    vec![
+        apart_member(dir, "rest-your-eyes", 30),
+        apart_member(dir, "sip", 33),
+    ]
+}
+
+/// #9053: the wellbeing gap is kept across a restart. Rest your eyes ran
+/// at 30 minutes; a restart at 31 keeps the mark, so the sip, due at 33,
+/// still waits until 40, as on a lamp that never restarted, not at 33.
+#[test]
+fn the_wellbeing_gap_is_kept_across_a_restart() {
+    let other = tempfile::tempdir().unwrap();
+    let (mut never, _) = keeping_all(other.path(), apart_pair(other.path()));
+    let expected = stuffy_runs(&mut never, 0, 3_000);
+    let name = |at: u64, name: &str| (at, name.to_owned());
+    assert_eq!(
+        expected,
+        [name(1_800, "rest-your-eyes"), name(2_400, "sip")]
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut engine, file) = keeping_all(dir.path(), apart_pair(dir.path()));
+    assert_eq!(stuffy_runs(&mut engine, 0, 1_860), expected[..1]);
+    drop(engine);
+    let (mut engine, _) = restarted_all(apart_pair(dir.path()), &file, BOOT, 1_870);
+    assert_eq!(stuffy_runs(&mut engine, 1_870, 3_000), expected[1..]);
+}
+
+/// #9053: the minute after a talk is kept across a restart too: a talk
+/// ending at 33:20, a restart at 33:30, and the sip, due at 33, waits
+/// until 34:20, not at once.
+#[test]
+fn the_minute_after_a_talk_is_kept_across_a_restart() {
+    let skills = |dir: &Path| vec![apart_member(dir, "sip", 33)];
+    let dir = tempfile::tempdir().unwrap();
+    let (mut engine, file) = keeping_all(dir.path(), skills(dir.path()));
+    assert_eq!(stuffy_runs(&mut engine, 0, 1_970), []);
+    engine.observe(
+        "voice/state",
+        1_975_000_000,
+        br#"{"state":"listening"}"#,
+        None,
+    );
+    assert_eq!(stuffy_runs(&mut engine, 1_980, 1_990), []);
+    engine.observe(
+        "voice/state",
+        2_000_000_000,
+        br#"{"state":"resting"}"#,
+        None,
+    );
+    engine.keep_holds(2_000_000_000);
+    assert_eq!(stuffy_runs(&mut engine, 2_000, 2_000), []);
+    drop(engine);
+    let (mut engine, _) = restarted_all(skills(dir.path()), &file, BOOT, 2_010);
+    assert_eq!(
+        stuffy_runs(&mut engine, 2_010, 2_100),
+        [(2_060, "sip".to_owned())]
+    );
+}
+
+/// A wellbeing-shaped nudge on stuffy air in the wellbeing `[stop]`, a
+/// minute apart and at most `per_day` a local day (#9053), after a minute,
+/// again each 5 minutes while it holds.
+fn day_member(dir: &Path, per_day: u32) -> lamp_skills::Skill {
+    let folder = dir.join("sip");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        "---\nname: sip\ndescription: A test.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("skill.toml"),
+        format!(
+            "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+             for = \"1m\"\ngap = \"2m\"\ncooldown = \"5m\"\n\
+             [stop]\ntool = \"wellbeing_nudges\"\nabout = \"Stop a nudge.\"\ngroup = \"wellbeing\"\n\
+             apart = \"1m\"\nper_day = {per_day}\n\
+             [ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n\
+             [permissions]\ntopics = [\"air/indoor\"]\nlight = true\n"
+        ),
+    )
+    .unwrap();
+    load(&folder).unwrap()
+}
+
+/// #9053 (the owner, 30 Nov: "yes both please", at most 6 wellbeing lines a
+/// day): from 23:00 local, a line each 5 minutes; the 7th due in the day is
+/// not said, nor any after it, and the new local day at midnight begins
+/// again.
+#[test]
+fn the_seventh_wellbeing_line_of_a_day_is_not_said_and_a_new_day_begins_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::new(vec![day_member(dir.path(), 6)], true);
+    // 23:00 local at 0 s.
+    engine.clock(0, 0, 23 * 3_600_000);
+    let said: Vec<u64> = stuffy_runs(&mut engine, 0, 3_700)
+        .into_iter()
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(said, [60, 360, 660, 960, 1_260, 1_560, 3_600], "{said:?}");
+}
+
+/// #9053: the day's count is kept across a restart, as a `[budget]`
+/// group's day is: five lines before a restart, one more after it, and
+/// no more that day.
+#[test]
+fn the_wellbeing_days_count_is_kept_across_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut engine, file) = keeping_all(dir.path(), vec![day_member(dir.path(), 6)]);
+    assert_eq!(stuffy_runs(&mut engine, 0, 1_300).len(), 5);
+    drop(engine);
+    let (mut engine, _) = restarted_all(vec![day_member(dir.path(), 6)], &file, BOOT, 1_310);
+    let after = stuffy_runs(&mut engine, 1_310, 3_000);
+    assert_eq!(after.len(), 1, "{after:?}");
+}
+
+/// A nudge on stuffy air in the `[budget]` group `wellbeing`, at most one
+/// a local day, after a minute, again each 5 minutes while it holds.
+fn budget_member(dir: &Path) -> lamp_skills::Skill {
+    let folder = dir.join("nap");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        "---\nname: nap\ndescription: A test.\n---\n",
+    )
+    .unwrap();
+    fs::write(
+        folder.join("skill.toml"),
+        "[budget]\ngroup = \"wellbeing\"\nper_hour = 6\nper_day = 1\n\
+         [trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+         for = \"1m\"\ngap = \"2m\"\ncooldown = \"5m\"\n\
+         [ask]\npolicy = \"nudge\"\n[[do]]\nlight = { colour = \"warm\", for = \"5s\" }\n\
+         [permissions]\ntopics = [\"air/indoor\"]\nlight = true\n",
+    )
+    .unwrap();
+    load(&folder).unwrap()
+}
+
+/// #9053 (the Reviewer-lead's P3 on #9062): an `apart` group's day count
+/// and a `[budget]` group's of the same name are counted apart. Each
+/// allows one line a day; each says its one, though the other already
+/// said one, and neither says a second.
+#[test]
+fn an_apart_group_and_a_budget_group_of_one_name_count_their_days_apart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::new(
+        vec![day_member(dir.path(), 1), budget_member(dir.path())],
+        true,
+    );
+    // 10:00 local at 0 s.
+    engine.clock(0, 0, 10 * 3_600_000);
+    let ran = stuffy_runs(&mut engine, 0, 1_800);
+    let count = |name: &str| ran.iter().filter(|(_, ran)| ran == name).count();
+    assert_eq!((count("sip"), count("nap")), (1, 1), "{ran:?}");
+}
+
+/// #9053: `per_day` goes with an `apart` and is 1 to 48.
+#[test]
+fn a_days_most_without_an_apart_or_out_of_range_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("sip");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("SKILL.md"),
+        "---\nname: sip\ndescription: A test.\n---\n",
+    )
+    .unwrap();
+    for (stop, why) in [
+        (
+            "group = \"wellbeing\"\nper_day = 6\n",
+            "[stop] per_day goes with [stop] apart",
+        ),
+        (
+            "group = \"wellbeing\"\napart = \"1m\"\nper_day = 49\n",
+            "an apart group's per_day is 1 to 48",
+        ),
+        (
+            "group = \"wellbeing\"\napart = \"1m\"\nper_day = 0\n",
+            "an apart group's per_day is 1 to 48",
+        ),
+    ] {
+        fs::write(
+            folder.join("skill.toml"),
+            format!(
+                "[trigger]\ntopic = \"air/indoor\"\nfield = \"co2\"\nabove = 1000\n\
+                 [stop]\ntool = \"wellbeing_nudges\"\nabout = \"Stop a nudge.\"\n{stop}\
+                 [ask]\npolicy = \"nudge\"\n[[do]]\nlight = {{ colour = \"warm\", for = \"5s\" }}\n\
+                 [permissions]\ntopics = [\"air/indoor\"]\nlight = true\n"
+            ),
+        )
+        .unwrap();
+        let error = load(&folder).unwrap_err();
+        assert!(error.contains(why), "{stop}: {error}");
+    }
+}

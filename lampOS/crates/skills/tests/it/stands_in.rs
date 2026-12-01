@@ -109,7 +109,7 @@ fn grouped(root: &Path) -> PathBuf {
         root,
         "rest-your-eyes",
         &[(
-            "[stop]\ntool = \"wellbeing_nudges\"\ngroup = \"wellbeing\"\napart = \"1m\"",
+            "[stop]\ntool = \"wellbeing_nudges\"\ngroup = \"wellbeing\"\napart = \"60m\"",
             "[budget]\ngroup = \"wellbeing\"\nper_hour = 1\n\n[stop]\ntool = \"wellbeing_nudges\"",
         )],
     )
@@ -126,14 +126,20 @@ fn focus_toml() -> String {
             "follows = { trigger = \"focused\", within = \"10m\" }\nstands_in_for_group = true\n",
         ),
         (
-            "[stop]\ntool = \"wellbeing_nudges\"\ngroup = \"wellbeing\"\napart = \"1m\"\n",
+            "[stop]\ntool = \"wellbeing_nudges\"\ngroup = \"wellbeing\"\napart = \"60m\"",
             "[budget]\ngroup = \"wellbeing\"\nper_hour = 1\n\n[stop]\ntool = \"wellbeing_nudges\"\n",
         ),
     ];
-    edits.iter().fold(toml, |toml, (was, now)| {
+    let toml = edits.iter().fold(toml, |toml, (was, now)| {
         assert!(toml.contains(was), "quiet-focus: {was:?}");
         toml.replace(was, now)
-    })
+    });
+    // Its `apart` gone with the `[stop]` made a `[budget]`, its day's most
+    // goes too (#9053: `[stop] per_day` goes with `[stop] apart`).
+    toml.lines()
+        .filter(|line| !line.starts_with("per_day ="))
+        .map(|line| format!("{line}\n"))
+        .collect()
 }
 
 /// [`focus_toml`], written to `root`.
@@ -211,9 +217,11 @@ fn a_long_look_up() -> Vec<Recorded> {
 /// The replay on lamp-9adf (7 Nov) with the product's `[present]`: Sip of
 /// water and Rest your eyes came due at the same look up. In no budget (the
 /// owner, 27 Nov) nothing is refused and nothing held for the word: Quiet
-/// focus's word and the nudges all speak once they look up, each a minute
-/// after the one before (`[stop] apart`, the owner's 27 Nov call: never a
-/// list read out), the look up lasting till they go ([`a_long_look_up`]).
+/// focus's word and the nudges speak once they look up, each an hour after
+/// the one before (`[stop] apart`, the owner's 27 Nov call: never a list
+/// read out; a minute until #9053, then 10 minutes), the look up lasting
+/// till they go
+/// ([`a_long_look_up`]).
 #[test]
 fn with_every_wellbeing_nudge_present_the_word_and_the_nudges_speak_at_the_look_up() {
     let skills = wellbeing_present();
@@ -226,16 +234,19 @@ fn with_every_wellbeing_nudge_present_the_word_and_the_nudges_speak_at_the_look_
         .iter()
         .filter(|(_, at_s)| (50 * 60..55 * 60).contains(at_s))
         .collect();
-    for name in ["quiet-focus", "rest-your-eyes", "sip-of-water"] {
-        assert!(
-            at_look_up.iter().any(|(skill, _)| skill == name),
-            "{name}: {said:?}"
-        );
-    }
-    // Never two different nudges within a minute.
+    // The first of them at the look up; the others each an hour after the
+    // one before (#9053), while they stay.
+    assert!(
+        at_look_up.iter().any(
+            |(skill, _)| ["quiet-focus", "rest-your-eyes", "sip-of-water"]
+                .contains(&skill.as_str())
+        ),
+        "{said:?}"
+    );
+    // Never two different nudges within an hour.
     for pair in said.windows(2) {
         assert!(
-            pair[0].0 == pair[1].0 || pair[1].1 - pair[0].1 >= 60,
+            pair[0].0 == pair[1].0 || pair[1].1 - pair[0].1 >= 3600,
             "{said:?}"
         );
     }
@@ -322,7 +333,7 @@ fn no_wait_line_while_the_held_skills_while_does_not_hold() {
         dir.path(),
         "rest-your-eyes",
         &[(
-            "[stop]\ntool = \"wellbeing_nudges\"\ngroup = \"wellbeing\"\napart = \"1m\"",
+            "[stop]\ntool = \"wellbeing_nudges\"\ngroup = \"wellbeing\"\napart = \"60m\"",
             "[[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"never\"\n\n\
              [budget]\ngroup = \"wellbeing\"\nper_hour = 1\n\n[stop]\ntool = \"wellbeing_nudges\"\n",
         )],
@@ -397,6 +408,15 @@ fn copy_text(root: &Path, name: &str, toml: &str, edits: &[(&str, &str)]) -> Pat
         assert!(toml.contains(was), "{name}: {was:?}");
         toml = toml.replace(was, now);
     }
+    // A `[stop]` made a `[budget]` here keeps no `apart`, so no day's most
+    // beside it either (#9053: `[stop] per_day` goes with `[stop] apart`).
+    if !toml.lines().any(|line| line.starts_with("apart =")) {
+        toml = toml
+            .lines()
+            .filter(|line| !line.starts_with("per_day ="))
+            .map(|line| format!("{line}\n"))
+            .collect();
+    }
     std::fs::write(folder.join("skill.toml"), toml).unwrap();
     folder
 }
@@ -438,7 +458,7 @@ fn a_word_holds_no_warning_of_its_group() {
         &[
             ("policy = \"nudge\"", "policy = \"warning\""),
             (
-                "[stop]\ntool = \"wellbeing_nudges\"\ngroup = \"wellbeing\"\napart = \"1m\"",
+                "[stop]\ntool = \"wellbeing_nudges\"\ngroup = \"wellbeing\"\napart = \"60m\"",
                 "[budget]\ngroup = \"wellbeing\"\nper_hour = 1\n\n[stop]\ntool = \"wellbeing_nudges\"",
             ),
         ],

@@ -96,7 +96,7 @@ differs. Folders are what the unit makes or names.
 | addons | `lamp-addons serve` (off unless `LAMP_ADDONS=on`, `addons.md`) | lampos | none | none | the bus (`addon/proposal` and the lamp's state in, `light/request` out) |
 | services | `lamp-services --store /var/lib/lampos-services --run /run/lampos-services --run-calls` (on in the product unit, `LAMP_SERVICES=on`, with writes, `LAMP_SERVICES_WRITE=on`, since 4 Nov, and Google Calendar's moves and cancels, `LAMP_CALENDAR_EDITS=on`, since 11 Nov; `services.md`) | root, group lampos, no capability | `/var/lib/lampos-services/` (0700, its `StateDirectory`; the reset plan wipes it); `/run/lampos-services/` (0750) | setup's `backend.json` and the voice's key, through `LoadCredential=`, for a token's refresh | `admin.sock` (`lamp-cloud` only), `tools/` with `tools.json` and `call.sock` (the voice only) |
 | control | `lamp-control serve` (off unless `LAMP_CONTROL=on`, `control.md`) | lampos | `/var/lib/lampos-control/` (0700, its `StateDirectory`: certificate, key, paired computers); `/run/lampos-control/` (0700, the admin socket) | none | TCP 7731 (WebSocket over TLS, paired computers only); `admin.sock`; the body's `mood.sock`, the voice's `say.sock`, the bus |
-| peek | `lamp-peek` (the owner's dev monitor, #5883: off unless `LAMP_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `lampos.target`, `lamp-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | lampos | `/run/lampos-peek/` (0700, the admin socket) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
+| peek | `lamp-peek` (the owner's dev monitor, #5883: off unless `LAMP_PEEK=monitor`, which the app's `monitor.set` writes as a drop-in; outside `lampos.target`, `lamp-peek.service` is `WantedBy=multi-user.target` once setup's marker exists, `peek.md`) | lampos | `/run/lampos-peek/` (0700, the admin socket); `/var/lib/lampos-peek/` (0700, its `StateDirectory`: `turns.jsonl`, 0600, the turns kept 7 days and 32 MB at most in monitor mode only, words only of the turns the lamp answered; removed by root's change helper at the owner's Off once lamp-peek stopped, and at any other start; the reset plan wipes it, #9211) | none | TCP 80 to the local network only, while on; `admin.sock`; reads the bus |
 | play | `lamp-play` (the lamp plays a URL, #7415: off unless `LAMP_PLAY_URL=on`, which no product unit sets; in `lampos.target` like the other parts, `control.md`) | `DynamicUser`, no capability | none (`/run/lamp-play/`, 0755, its `RuntimeDirectory`) | none | the internet only (IPv4, https 443, hosts the cloud named for a play); `play.sock`, served to lamp-control's cgroup alone |
 | seen | `lamp-seen frame-link`, then `lamp-seen serve` (off unless `LAMP_SEEN_ACTIVITY=on`, which the unit sets, `seen.md`); in the target before the eyes | lampos | `/var/lib/lampos-seen/` (0700, its `StateDirectory`, passed as `--state-folder`: the line said back; the reset plan wipes it); `/run/lampos-seen/` (0700, kept until the lamp restarts: the frame link's boots, `frame-link.env`, which the eyes read by `--frame-link-boots`, and `eyes-visits.env`) | setup's `backend.json` and the voice's key, through `LoadCredential=`; the opt-in, `/var/lib/lampOS/consent/seen-activity.json`, read only (the reset plan removes it) | the bus (`humans/doing`, `humans/doing_seen`, `humans/posture`, `light/mark`); the voice's `say.sock`; the eyes' frame link; the perception service, with the switch and the opt-in |
 | npu | `lamp-npu serve` (`LAMP_NPU=on` in the unit, the first builder's DEFAULT-ON of 20 Nov; off, it idles, touching nothing; models from the Store's `cdn.autonomous.ai`; `npu.md`, #7415); in the target | lampos (and `video`, which owns `/dev/vipcore` by the image's udev rule), `/dev/vipcore` only | `/var/lib/lampos-npu/` (0700, its `StateDirectory`: the models fetched from the Store, kept once their signature and SHA-256 are checked; the image carries none; the reset plan wipes it); `/run/lampos-npu/` (0700, removed as it stops) | the installed apps' manifests, `/opt/lampOS/apps`, read only; the bus, read only | `npu.sock` (lamp-control only, which forwards `pose` with its own `LAMP_NPU=on`); the Store, for a model |
@@ -939,6 +939,7 @@ product does it with systemd alone (#811):
 |---|---|---|
 | `lamp-setup.service` | at boot, `WantedBy=multi-user.target`, only while `/var/lib/lampos-setup/done` is missing and setup's two settings exist | the hotspot and setup's own page until the home's Wi-Fi and the person's settings are saved; then writes the marker, and starts each part `lampos.target` wants that is inactive, when the target already runs (setup.md, "The parts a target already up leaves behind") |
 | `lampos-setup-done.path` | at boot, `WantedBy=multi-user.target` | starts `lampos.target` once the marker exists: the moment setup writes it, and at every later boot. A target already active pulls nothing in again; setup itself starts what it left behind (above) |
+| `lamp-body-port.service` | each time the servo port's device appears, `WantedBy=dev-ttyACM0.device`, only once the marker exists | starts `lamp-body` again, after a `reset-failed`, only when it had stopped for good after three failed starts in ten minutes (its `StartLimitBurst`): a lamp whose servo port dropped and came back stayed still until a reboot (lamp-8ffc, 20 Nov, #8594). A body running, starting or never started is left alone, and it never runs on a timer, so a port that is there but broken still stops after three tries. Each failed stop's reason is in lamp-cloud's exit note (`/run/lampos-exits`) |
 | `lamp-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/lampos-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `lamp-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
 | `lamp-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`lamp-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"); off unless `LAMP_WAKING_FACE=on`, and then it exits at once. Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
@@ -1122,6 +1123,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      one that is dropped, as 1.1.1.1 is in China; appended, the router's
      comes first, then AliDNS and DNSPod; in the hotspot, these three. And
      `/etc/systemd/timesyncd.conf.d/lampos.conf` is written, `[Time]` with
+     an empty `FallbackNTP=` (a reset: timesyncd adds each drop-in's names
+     to the list before it) and then
      `FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org ntp.aliyun.com
      ntp.tencent.com cn.pool.ntp.org`, then `systemctl try-restart
      systemd-timesyncd`: fallbacks only, Debian's pool first, so a lamp in
@@ -1149,6 +1152,28 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `/etc/resolv.conf`), `ProtectHome`, `PrivateTmp` and `NoNewPrivileges`.
    A round that brings the two units enables them; they run from the next
    boot.
+   **A fast first time sync** (#8874; `install::fast_time_sync`, also
+   `lamp-update region`). Before it, a lamp's first sync came about a
+   minute after it joined Wi-Fi (lamp-dbda, 27 Nov), and the setup walk
+   waited for it: timesyncd had tried before the link was up and waited out
+   its 30 s retry (dhcpcd, not systemd-networkd, so timesyncd is not told
+   of a lease), then a Debian pool server that did not answer cost 10 s
+   more. Install writes two files, 0644:
+   `/etc/systemd/timesyncd.conf.d/00-lampos-time.conf`, `[Time]` with
+   `FallbackNTP=time.cloudflare.com time.windows.com time.google.com
+   0.debian.pool.ntp.org 1.debian.pool.ntp.org` and `ConnectionRetrySec=5`
+   (fallbacks only, so an `NTP=` set elsewhere still comes first; it sorts
+   before the region's `lampos.conf`, whose empty `FallbackNTP=` resets the
+   list, so a lamp in China takes that file's servers alone and keeps the
+   5 s retry), followed by `systemctl try-restart
+   systemd-timesyncd` after a change; and `/etc/dhcpcd.exit-hook`, which on
+   a lease (`BOUND`, `REBOOT`, `RENEW`, `REBIND` and their v6 kinds), while
+   `/run/systemd/timesync/synchronized` is absent, runs `systemctl
+   try-restart --no-block systemd-timesyncd.service`. An exit hook that is
+   not lamp-update's (its first line) is left and said. On lamp-e82d
+   (30 Nov, five reboots): the lease to the first sync was 27 s before,
+   8.8 and 7.5 s with the drop-in alone, 0.29 and 0.44 s with the hook
+   too. They reach a lamp in a home as the sysstat drop-ins below do.
    **sysstat's collection off** (#7254; `install::sysstat_quiet`, also
    `lamp-update region`). Debian's `sysstat` timers start
    `sysstat-collect.service` every 10 minutes and `sysstat-summary.service`
@@ -1213,7 +1238,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    target (`lamp-setup.service`, `lamp-waking.service`,
    `lamp-setup-wifi-restore.service` and `lamp-setup-recover.service`,
    [setup.md](setup.md)), `lamp-records.timer`, `lamp-selftest.timer`,
-   `lamp-update-back.timer`, `lampos-setup-done.path`, `lamp-region.service`
+   `lamp-update-back.timer`, `lampos-setup-done.path`, `lamp-body-port.service`
+   (#8594, the table above), `lamp-region.service`
    and `lamp-region.path` (#6256, below), and the helpers'
    sockets `lamp-skills-manage.socket`, `lamp-apps-manage.socket`, `lamp-setup-change.socket`,
    `lamp-setup-wifi.socket` and `lamp-eyes-camera.socket` (`install::enabled`;
@@ -2305,23 +2331,149 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      nothing runs `hermes gateway`. One not set is `config`. Then
      `hermes --version` is run as `lampos`, and its first line journaled;
      failing, `installer`.
-   - **Another Hermes moved aside:** a Hermes in `/var/lib/lampos-hermes`
-     that is not this build's (its checkout at another commit or on a
-     branch, a `hermes` with no checkout at a commit, or the folder
-     another user's) is moved whole to `/var/lib/lampos-hermes.old` before
-     the install, after the free-space check, and removed once the new
-     Hermes has run. A failed install keeps it there; a later try that
-     finds another one in the folder with one aside already removes that
-     one instead. A link at the folder is removed, never followed. A
-     checkout at the pinned commit left by a try that was cut off is kept:
-     the installer repairs it in place.
+   - **Another Hermes staged beside, then swapped in:** a Hermes in
+     `/var/lib/lampos-hermes` that is not this build's (its checkout at
+     another commit or on a branch, a `hermes` with no checkout at a
+     commit, or the folder another user's) stays in place, serving, while
+     the new one is installed into `/var/lib/lampos-hermes.new`, after the
+     free-space check. Hermes's tree is not relocatable (its checkout, its
+     uv, its Python and the venv uv builds all live under the folder, with
+     absolute paths in shebangs, `pyvenv.cfg` and entry points), so every
+     installer stage, the config and the first `hermes --version` run with
+     `/var/lib/lampos-hermes.new` bind-mounted on `/var/lib/lampos-hermes`
+     in a mount namespace of their own (`unshare --mount --propagation
+     private`, as root, then `runuser` to `lampos`): every path the tree
+     holds names `/var/lib/lampos-hermes`, where it runs once renamed there.
+     Its checkout and `hermes` are checked in the staging folder, and the
+     verify is journaled "staged in /var/lib/lampos-hermes.new and
+     verified". A staging failure keeps the Hermes in place with its
+     entry points, and its gateway is never stopped. It keeps `.new` too,
+     as a try cut off by the watch (`privacy_lost`, `interrupted`) does: a
+     stage past its bound (`timeout`), or a network or uv failure, leaves
+     one the next try repairs in place instead of staging some 2.4 GB
+     again. The next try keeps a `.new` that is `lampos`'s with its
+     checkout at the pin or not made yet, and the installer repairs it in
+     place, as it does a cut-off checkout in the folder; one at another
+     commit, another user's or not a folder is removed first, and so is a
+     staged Hermes whose verify failed (its config not set, or
+     `--version` not run): a broken tree is never repaired. An `.old` left over is removed. Both happen before the
+     free-space check, so a leftover is not counted against it. A swap cut
+     off between its two renames (no `/var/lib/lampos-hermes`, the Hermes
+     that ran in `.old`) is undone at the next try's start: `.old` renamed
+     back, Hermes's state carried back out of `.new` (it is marked), then
+     the kept `.new` swapped in as any other. A link or a file
+     at the folder is removed, never followed, and the install made in
+     place. A checkout at the pinned
+     commit left by a try that was cut off is kept: the installer repairs
+     it in place.
+   - **Hermes's gateway around the swap** (`hermes_install/cutover.rs`,
+     #9007's class; OpenClaw's #9008 cutover is the model): the gateway
+     (`lamp-hermes-gateway.service`) runs Hermes from
+     `/var/lib/lampos-hermes`. Only once the staged Hermes is verified (or,
+     for a link there, before it is removed; never for Hermes already at
+     the pin) its `ActiveState` is read with `systemctl show`; a running
+     one (`active`, `activating`, `reloading` or `deactivating`) is
+     stopped, journaled "stopped for the swap", and a state not read is
+     `serve` with nothing swapped: a `.new` at the pin (`lampos`'s) is kept
+     for the next try, as after a staging failure, and only one the
+     installer can't repair is removed. Then
+     Hermes's own state is carried into the staged tree, since the swap
+     replaces the whole folder: every top-level entry of
+     `/var/lib/lampos-hermes/.hermes` but `hermes-agent` (the checkout, the
+     code), `tools` (the pinned uv and its Python) and `installs` (PM's
+     dependency environments) is renamed into
+     `/var/lib/lampos-hermes.new/.hermes` (one file system), replacing the
+     staged fresh entry: its sessions and messages (`state.db`),
+     `memories/`, the user's `skills/`, `SOUL.md`, `cron/`, `kanban.db`,
+     `.env` and `config.yaml` (lamp-tasks merges it again after its
+     restart). `hermes-agent`, `tools` and `installs` are the staged ones,
+     built and verified with the new code, so a pin that changes Hermes's
+     dependencies runs on them, not on the old pin's. PM's opt-out record
+     (`installs/*/declined-packages.json`) is the staged one too: the
+     lamp's installs always pass `--skip-browser --skip-computer-use`. A
+     stopped gateway's runtime markers (`*.lock`, `*.pid`, `*.sock`, as
+     `gateway.lock`, `gateway.pid`, `gateway.sock`) are not carried: they
+     name a process that is gone, and a pid carried could match another
+     process and read as a gateway running; they stay with the old tree
+     and go with it. Nothing outside `.hermes` is carried: the rest of the
+     folder is the installer's `HOME`, its `.local` (uv, Python, the venv,
+     `hermes`) and caches, all code, taken from the stage. A carry refused
+     partway renames the entries carried back, so the Hermes that ran is
+     whole (`serve`, its gateway started again). The tree that ran is
+     marked (`.lampos-carrying`, outside `.hermes`) before the carry and
+     unmarked once it is undone, so a try cut off between the carry and
+     the swap gets the state back at the next try's start, from `.new`
+     into the folder, before `.new` is cleared or repaired. **The gateway
+     never runs on a marked tree:** its unit has
+     `ConditionPathExists=!/var/lib/lampos-hermes/.lampos-carrying`, so any
+     start (at boot, by the keeper, by hand) is skipped, not failed, while
+     the mark is there; a start on the stripped tree would write a fresh
+     `state.db` that the take-back then keeps over the user's (it puts back
+     only names the folder lacks, so a name the cut never reached stays
+     the user's own). A round writes the unit anew when its text differs,
+     so a lamp already installed gets the line at its next round. The
+     keeper does not wait for the next install try: at its look between
+     rounds, with Hermes's gateway wanted and down, no Hermes install
+     asked or under way, Harness's one-shot idle, and the mark there (one
+     `symlink_metadata` when it is not), it asks Harness's one-shot to put
+     the state back (an ask with `recover`, which installs nothing and
+     leaves the install's record as it is) and starts it; lamp-update's own
+     sandbox cannot write Hermes's folder. The one-shot takes the state
+     back as an install's start does and journals "Hermes's state a
+     cut-off carry had moved put back in /var/lib/lampos-hermes before the
+     gateway's start"; the ask holds the keeper's next look while it runs,
+     and the look after starts the gateway. A recovery that fails leaves
+     the mark and the gateway stopped, and is asked again at every look
+     (`KEEP_EVERY`, 10 s), journaled "Hermes's gateway stays stopped: ..."
+     once per distinct error (the last kept in the records folder's
+     `hermes-recover-error`); the next install try takes it back too. So
+     after a cut-off carry the gateway is down for the one-shot's
+     recovery and the keeper's next look (10 s at most) plus its own
+     start, never until someone logs in. Then two
+     renames: `/var/lib/lampos-hermes` to `/var/lib/lampos-hermes.old` and
+     `/var/lib/lampos-hermes.new` to `/var/lib/lampos-hermes` (the second
+     refused, the first is undone, and the state carried back), journaled
+     "swapped for the Hermes staged ..., with Hermes's own state carried
+     (<entries>)"; then the entry points are written and, as OpenClaw's does,
+     a running lamp-tasks is started again (`systemctl try-restart
+     lamp-tasks.service`) and its merge waited for: the gateway reads its
+     `config.yaml` at its start, and the new one holds only lamp-update's
+     keys until lamp-tasks merges the forwarder as its provider and the
+     skills. The merge is seen as `provider: "custom:lamp"` in
+     `.hermes/config.yaml`, looked for every 250 ms for 20 s at most
+     (journaled "settings merged by lamp-tasks in N ms", or "not merged
+     ... starts without the lamp's provider"); with lamp-tasks not running
+     there is nothing to wait for. Then the gateway is started again
+     (journaled "started after the swap"), before the old Hermes is
+     removed, so the gap is the stop, the carry (its renames, and the
+     deletes of the staged fresh entries it replaces), the two swap
+     renames, the entry points, lamp-tasks' restart and merge (20 s at
+     most) and the gateway's own start. On lamp-ee17, before `tools` and
+     `installs` were taken from the stage, the carry's deletes (mostly the
+     staged `tools` and `installs` it replaced) took 16.4 s of a 17.7 s
+     stop-to-start. The start is made under the agent
+     gateway start lock, only while it is still enabled and OpenClaw's
+     gateway is down; otherwise it is journaled "left stopped" and the
+     keeper starts it at its next look if Hermes is still the lamp's
+     agent. A gateway that was not running is never started here: the
+     keeper (`gateway_on`, by `gateway_wanted` in `lamp-update.service`)
+     is the only one that starts an idle Hermes's gateway, so the one-shot
+     reads no selection. While a Hermes install is asked (its ask file in
+     the records folder) or recorded `installing`, the keeper's look
+     between rounds starts no wanted Hermes gateway, so none is started in
+     the middle of the swap; a not-wanted one is still stopped. When the
+     entry points are not written after the swap (`entry`), the Hermes
+     that ran is put back from `/var/lib/lampos-hermes.old` (its state
+     carried back out of the new one first, then the new one removed), its
+     entry points kept, and the gateway started on it again.
    - **Then, in this order:** the namespace script, then the wrapper (so
      `lampos` never finds a wrapper before what it runs); any not written,
-     or no `/usr/local/lib/lampos` folder, is `entry`. Then the old Hermes
-     removed, and, after an install that ran the installer,
-     `systemctl try-restart lamp-tasks.service`: lamp-tasks merges Hermes's
-     settings at its start (the forwarder as its provider, the lamp's
-     skills), and is started only if it was running. Hermes there at the
+     or no `/usr/local/lib/lampos` folder, is `entry`. Then, after an
+     install that ran the installer, `systemctl try-restart
+     lamp-tasks.service`: lamp-tasks merges Hermes's settings at its start
+     (the forwarder as its provider, the lamp's skills), and is started
+     only if it was running; then a gateway stopped for the swap started
+     again (above), and then the old Hermes removed. Hermes there at the
      pin with an older build's wrapper gets its config and both scripts
      again, with no installer and no restart.
    - **The one-shot's sandbox:** `ReadWritePaths=/usr/local/bin
@@ -2428,12 +2580,14 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `not_started`, `privacy_lost` and `interrupted` at the next round
      whose window is open (`RETRY_IN_NEXT_WINDOW`), that is the next
      round reached outside the setup walk. Every retry waits for its
-     window. A failed install takes out the
+     window. A failed install (except a staging failure, or one that put
+     back the Hermes its gateway ran, above) takes out the
      wrapper and the namespace script, but keeps its partial
      `/var/lib/lampos-hermes` (up to about 2.4 GB) until that retry 24 h
      later, which continues it when its checkout is at the pin or not made
-     yet, and moves it aside (or removes it) otherwise; a `/var/lib/lampos-hermes.old` set aside
-     before the failure stays until a later install's new Hermes runs.
+     yet, and stages a new one beside it otherwise; a staging failure or a
+     try the watch cut off leaves `/var/lib/lampos-hermes.new` for the
+     next try's repair, but a failed verify removes it (above).
    - **The parts' units** (`deploy/product`): unchanged; none sets
      `LAMP_HERMES_ON_LAMP` in this change, and none names
      `LAMP_HERMES_SKILLS` (on by lamp-update's own default): lamp-update installs the
@@ -2682,7 +2836,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      If OpenClaw is still selected and Hermes is down and disabled, recovery
      starts the old gateway and verifies that its unit is active and port
      18789 is listening. The journal identifies retained recovery files if
-     rollback fails. An active install record stays visible to the privacy
+     a directory exchange cannot be reversed. A recovery that fails only
+     after every exchange was reversed keeps no staging tree: it holds
+     just the candidate, and is discarded (#9007). An active install record stays visible to the privacy
      watcher throughout recovery, including during a concurrent update round.
      A killed one-shot cannot execute in-process rollback. An interruption
      between the two atomic renames can leave a new Node alongside the old
@@ -2691,10 +2847,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      a possibly switched tree at `/var/lib/lampos-openclaw.interrupted`.
      Once the live pins match and the current gateway serves, a one-shot
      reclaims interrupted staging files, even when no package reinstall is
-     due. If a second interrupted switch leaves stale live pins while both
-     recovery locations are occupied, the updater preserves both copies.
-     An operator must verify the available package trees and recover a
-     complete generation before automatic installation can continue.
+     due. When a newer interrupted switch finds the interrupted location
+     already taken by an earlier one, the newer generation takes its
+     place, so a failed or rolled-back try never blocks the next (#9007,
+     c0a4: "already occupied" on every Install). A `node` or `npm` the
+     live home lacks is first moved back from the older generation into
+     that empty name; the live home's own trees are never touched, and no
+     switch runs meanwhile (the install lock is held).
      An abandoned `installing` record is eligible for a round's retry after
      70 min, once systemd confirms the one-shot is inactive or failed.
      During that interval the separate 10 s gateway keeper can still start
@@ -2816,7 +2975,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      merge wait the one-shot reads the selection again. After replacing
      packages it gives a restarting lamp-tasks up to 10 s to answer. For
      OpenClaw it runs `systemctl reset-failed` and starts the switched
-     gateway once Hermes is down and disabled. If the selection is still
+     gateway once Hermes is down and disabled. A unit systemd has not
+     loaded (OpenClaw's first install on a Hermes lamp) answers `Unit …
+     not loaded.`: nothing to reset, so the install and a recovery go on;
+     any other refusal still fails them (#9007). If the selection is still
      unknown, the installer restores a gateway it observed running
      immediately before its stop and verifies the listener. A gateway
      already down waits for OpenClaw to be selected. The same rules apply
@@ -2844,9 +3006,18 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      DropInPaths,NeedDaemonReload,CPUQuotaPerSecUSec,ActiveState`. A
      reload still owed (`NeedDaemonReload=yes`, as after a `daemon-reload`
      that failed, which the next round's same bytes never tried again) or
-     a CPU cap not read back as `1s` (`CPUQuota=100%`) reloads systemd
-     again and, with the gateway running, `systemctl try-restart`s it so
-     the cap applies, with one journal line naming the check. A drop-in
+     a CPU cap not read back as `infinity` (the unit sets no `CPUQuota`;
+     an older unit's `CPUQuota=100%` reads `1s`) reloads systemd again
+     and, with the gateway running, `systemctl try-restart`s it so the
+     unit's CPU settings apply, with one journal line naming the check.
+     The gateway's unit (OpenClaw's and Hermes's alike) keeps `Nice=10`
+     and `CPUWeight=20`, so the voice wins the CPU when both want it, but
+     has no `CPUQuota`: on lamp-ee17 (30 Nov, gateway restarts, OpenClaw
+     the default) a restart took 184.8 s and 160.7 s to ready with 9 and 8
+     stalls (the longest 14.7 s) at `CPUQuota=100%`, and 87.1 s with 4
+     (the longest 5.2 s) without it; the voice's first audio was 1.28 s
+     uncapped against 1.68 s capped. A round that writes the new unit
+     reloads systemd, which drops the cap. A drop-in
      is not lamp-update's: one journal line names it, and it is left as it
      is, with no reload or restart, as neither would take it out. Any
      check still failing is found again by the next round. There is no
@@ -2969,7 +3140,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      root's, 0755, written whole beside and renamed in by Harness's
      one-shot (the round's sandbox cannot write `/usr/local/lib/lampos`):
      a round compares its bytes and mode with the installed lamp-tasks
-     and asks the one-shot when they differ; with the switch off it is
+     and asks the one-shot when they differ. The one-shot makes it first,
+     before any wait of its own install, so a package preparation
+     deferred for an unconfirmed selection, or an earlier build's unit,
+     never leaves it at an older lamp-tasks (#9041); with the switch off it is
      taken out, and with OpenClaw off it goes with the entry points. The
      launcher's safety depends on lamp-tasks choosing launcher mode first
      in `main()`, by `/proc/self/exe`, and then taking exactly one run id

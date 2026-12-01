@@ -1771,10 +1771,19 @@ on lamp-e82d on 11 Nov.
    no reader counts it as owed. A file that can't be removed is said once.
 7. A lamp in a home runs lamp-update in the 7071 image's sandbox
    (`ProtectSystem=strict`, no `/var/lib/lampos-setup` among its
-   `ReadWritePaths`, and no round widens it), where the removal fails and is
-   said once. Nothing waits on it: lamp-update owes the file no more by its
-   records (step 4), and the voice begins the walk on the round's end as
-   `update/status` says it ([onboarding.md](onboarding.md), "Held for the
+   `ReadWritePaths`, and no round widens it), where its own removal fails
+   (`Read-only file system`, lamp-dbda and lamp-e82d, #8874; a permission
+   refused is taken the same way). The file is
+   then removed by one transient unit of its own, as sysstat's kept files are
+   (`systemd-run --wait --collect --quiet --property=ProtectSystem=strict
+   --property=ReadWritePaths=/var/lib/lampos-setup
+   --property=NoNewPrivileges=yes /bin/rm -f -- /var/lib/lampos-setup/first-update`),
+   and the journal says `… its file removed` as above. A unit that fails is
+   run once per file in each lamp-update run and said once (`… but its file
+   cannot be removed: Read-only file system (os error 30); nor by a unit of
+   its own: <why>`). Nothing waits on it: lamp-update owes the file no more
+   by its records (step 4), and the voice begins the walk on the round's end
+   as `update/status` says it ([onboarding.md](onboarding.md), "Held for the
    first update").
 8. Before setup is done (no `/var/lib/lampos-setup/done`, with the switch
    on), a round that couldn't reach the channel is not kept as the last
@@ -2549,7 +2558,11 @@ made to name it. A part's template, socket or timer is added when its part
 is here or added with it. Each is enabled only if `install` enables it
 (`install::enabled`), and then as `systemctl enable` would: the links its
 `[Install]` asks for (`WantedBy=` in `<target>.wants/`, `RequiredBy=` in
-`<target>.requires/`) are written beside it before the reload. One already
+`<target>.requires/`) are written beside it before the reload. The target may be a
+target, a service, a socket, a timer, a path or a device: the body's port one-shot
+(`lamp-body-port.service`, #8594), lamp-update's own as the region's is, is
+wanted by the servo port's `dev-ttyACM0.device`, so it runs each time the port
+appears and starts lamp-body again if it had given up. One already
 there (an old enable) is left as it is, and stays on the way back too. An
 `[Install]` with anything else (`Alias=`, `Also=`), or a template's, is
 refused. As `install` leaves it, an added unit is enabled for the lamp's
@@ -3591,7 +3604,7 @@ the file is never read back.
 | cloud | login a ping rotated, `/var/lib/lampos-cloud/rotated.json` | JSON | none | read (`cloud/src/account.rs:14`) | n/a | unreadable falls back to setup's account silently (`main.rs:124-128`); the next rotation overwrites it whole |
 | records | voice sessions, `/var/lib/lampOS/voice/sessions` | folders | n/a | an extra file in a session is refused (`records/src/store.rs:22-28`, `394-396`) | n/a | that session is kept and reported and the run exits 1 (`run.rs:253-261`); a newer voice's sessions are never pruned |
 | eyes | faces from photos, `<people>.from-photos` (only with `--photo-dir`, in the product unit since 9 Nov, #5750) | JSON | `version` 1; any other **deletes the file** (`eyes/src/photo.rs:195-209`) | read | n/a | dropped with a line. On in the product |
-| voice | person's light, `/var/lib/lampOS/light/person.json` (`LAMP_LIGHT_KEEP`, not set in the product) | JSON | none | read (`msgs/src/lib.rs:597`) | an unknown colour filtered (`ring_light.rs:170-175`) | dropped silently, overwritten at the next change. Off |
+| voice | person's light, `/var/lib/lampOS/light/person.json` (`LAMP_LIGHT_KEEP`, on in the product since #8634; read by the ring and by sleep, `ring_asleep.rs`) | JSON | none | read (`msgs/src/lib.rs:597`) | an unknown colour filtered (`ring_light.rs:170-175`) | dropped silently, overwritten at the next change. On |
 | voice | made skills index, `/var/lib/lampOS/voice/made-skills/made.json` (`LAMP_MAKE_SKILL`, on in the product since fourteen-P15) | JSON | none | `Value` | n/a | unreadable reads as `[]` (`made_skill.rs:510-515`) and is overwritten (`547-575`). On |
 | tasks | mark of machine-written targets, `targets.json.from-machines` (only `--targets-from-machines`, on in the product unit since 3 Nov) | text | none | n/a | n/a | may overwrite a newer build's targets file whose hash is marked (`runtime.rs:1186-1220`) |
 

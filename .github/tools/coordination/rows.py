@@ -50,6 +50,10 @@ from markers import parse_marker, quoted, names_commit, writers_from_args, is_wr
 # VOIDED and VOIDS too; FAILOVER is no verdict.
 FAILED = re.compile(r"\b(?:FAIL|VOID)(?:ED|S)?\b")
 PASSED = re.compile(r"\bPASS\b")
+# 1 Dec (the first builder, train 1373): "ROW #8880 … build 16406: NOT A PASS (… the Hey Lamp case is still owed)" says
+# no FAIL or VOID, so it counted as a row, and #8880 was cut into a train. NOT A PASS, NOT PASSED, NOT A FULL PASS or
+# NO PASS on the row's own line is a failed row, as FAIL is; a verdict-first line's own word still decides alone.
+NOT_PASSED = re.compile(r"\bNOT?[ \t]+(?:A[ \t]+)?(?:FULL[ \t]+)?PASS(?:ED)?\b")
 # 20 Nov (#8066): a "no row needed" inside inline quotes ("…", “…”, '…', `…`) is mentioned, not said, and never
 # counts. The Reviewer-lead's READ-OK said: I'd rather not call it "no row needed", and the bot took it as a reader's.
 NO_ROW = re.compile(r"(?i)(?<![\"“‘'`])\bno row needed\b(?![\"”’'`])")
@@ -147,12 +151,15 @@ def failed(body, pr=None, heads=()):
     "ROW FAIL: #8306 …, legs 1-3 PASS, leg 4 timed out" is failed, and "ROW PASS: #8306 …, leg 4 FAIL then PASS on its
     rerun" is not."""
     head = body[:300]
-    if not FAILED.search(head):
-        return False
     verdict = VERDICT_FIRST.match(head) if pr and opens_row(head, pr, heads) else None
     if verdict:
         return not verdict.group(1).startswith("PASS")
-    return not PASSED.search(row_line(head, pr, heads))
+    line = row_line(head, pr, heads)
+    if NOT_PASSED.search(line):
+        return True
+    if not FAILED.search(head):
+        return False
+    return not PASSED.search(line)
 
 
 def unquoted(rx, body, end=None):

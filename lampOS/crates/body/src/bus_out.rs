@@ -1064,12 +1064,31 @@ impl BusOut {
     /// The same, saying whose it was, why and who holds the body, each
     /// when known (#940).
     pub fn gesture_told(&mut self, name: &str, state: GestureState, why: Option<&str>, told: Told) {
+        self.gesture_marked(name, state, why, told, None);
+    }
+
+    /// A move refused as it was read, dropped with why and its datagram's
+    /// mark ([`crate::moves::mark`]), so lamp-control knows which of its
+    /// sends it was (#8999).
+    pub fn gesture_refused(&mut self, name: &str, why: &str, told: Told, mark: &str) {
+        self.gesture_marked(name, GestureState::Dropped, Some(why), told, Some(mark));
+    }
+
+    fn gesture_marked(
+        &mut self,
+        name: &str,
+        state: GestureState,
+        why: Option<&str>,
+        told: Told,
+        mark: Option<&str>,
+    ) {
         let gesture = BodyGesture {
             name: name.to_owned(),
             state,
             source: told.source.map(|source| source.as_str().to_owned()),
             why: why.map(str::to_owned),
             by: told.by.map(|by| by.as_str().to_owned()),
+            mark: mark.map(str::to_owned),
         };
         if self.steps.try_send(Out::Gesture(gesture)).is_err() {
             self.gestures_let_go += 1;
@@ -2056,6 +2075,7 @@ mod tests {
             source: None,
             why: None,
             by: None,
+            mark: None,
         };
         assert_eq!(
             got,

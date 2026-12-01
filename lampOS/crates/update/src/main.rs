@@ -53,6 +53,9 @@ install lampOS on a blank lamp (docs/install.md): the newest build's binary of e
         nothing. As root, on the lamp itself.
 region  the name and time servers for the region lamp-cloud keeps (docs/install.md, #6256):
         China's only on a lamp placed in China. As root; lamp-region.service runs it.
+body-port starts lamp-body again when it had given up after its failed starts, and does
+        nothing otherwise (#8594). As root; lamp-body-port.service runs it each time the
+        servo port appears.
 harness-off undoes install's Harness at boot, and only that: as lampos, the Harness CLI's
         `harness service uninstall` and `harness stop`, then `loginctl disable-linger
         lampos`, then install's record of it. Harness itself, its sign-in and the
@@ -174,6 +177,7 @@ fn main() -> ExitCode {
         "check" | "once" | "serve" => return on_the_lamp(command, &options),
         "install" => install(&options),
         "region" => region(&options),
+        "body-port" => body_port(&options),
         "harness-off" => harness_off(&options),
         "harness-on" => harness_on(&options),
         "harness-install" => harness_install(&options),
@@ -438,6 +442,10 @@ fn region(options: &BTreeMap<String, String>) -> Result<(), String> {
     // sysstat's collection off (#7254), this unit being the one a lamp in a
     // home runs from `update/current` at every boot.
     let sysstat = install::sysstat_quiet(Path::new("/"), &mut System, &mut changed, &mut say);
+    // The first time sync's servers, retry and lease hook (#8874), the same
+    // way, so a lamp set up again after a reset syncs within a second of its
+    // lease.
+    let time = install::fast_time_sync(Path::new("/"), &mut System, &mut changed, &mut say);
     // What sysstat already kept (#7254 part 2), at every boot, as the
     // drop-ins are; a round runs the same removal too (crate::round), for a
     // lamp that updates with no reboot. Each file is said by name and size
@@ -448,7 +456,20 @@ fn region(options: &BTreeMap<String, String>) -> Result<(), String> {
     for line in &changed {
         println!("{line}");
     }
-    servers.and(sysstat).and(kept)
+    servers.and(sysstat).and(time).and(kept)
+}
+
+fn body_port(options: &BTreeMap<String, String>) -> Result<(), String> {
+    known(options, &[])?;
+    let said = install::body_port(&mut |argv: &[&str]| {
+        Command::new(argv[0])
+            .args(&argv[1..])
+            .status()
+            .map(|status| status.success())
+            .map_err(|error| format!("{}: {error}", argv.join(" ")))
+    })?;
+    eprintln!("lamp-update: {said}");
+    Ok(())
 }
 
 fn harness_off(options: &BTreeMap<String, String>) -> Result<(), String> {
@@ -1254,6 +1275,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
             );
         }
         let root = config.root.clone();
+        let records = records.clone();
         let socket = tasks_app_socket.clone();
         let one_path = openclaw
             .map(|(_, shown)| shown)
@@ -1274,6 +1296,7 @@ fn on_the_lamp(command: &str, options: &BTreeMap<String, String>) -> ExitCode {
                     if let Ok(_look) = gateway_lock.try_lock() {
                         keeper.look(
                             &root,
+                            &records,
                             &mut systemd,
                             openclaw::said_default(&socket),
                             &mut lamp_update::install::output_of,
@@ -1989,6 +2012,8 @@ mod own_unit_line_tests {
             install::ZONE_PATH,
             install::HARNESS,
             install::HARNESS_HOME,
+            // Setup's first-update file goes by a unit of its own (#8874).
+            lamp_msgs::FIRST_UPDATE_FILE,
         ] {
             assert!(!writable(&SANDBOX_7071, path), "{path}");
         }

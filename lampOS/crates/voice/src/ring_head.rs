@@ -89,6 +89,17 @@ impl RingHead {
         held.filter(|(_, until)| now_us < *until)
             .map(|(held, _)| held)
     }
+
+    /// [`Self::tick`] carried on to `now_us` from Controls' stamp, for a cue
+    /// that must mark a moment within a frame (#9208: the button's 2 s): the
+    /// thread looks every 50 ms and Controls says a held time every 20, so
+    /// the time as found can be up to 70 ms behind.
+    pub fn tick_now(&mut self, now_us: u64) -> Option<u64> {
+        let (held, until) = (*self.found.held.lock().ok()?)?;
+        (now_us < until).then(|| {
+            held.saturating_add(now_us.saturating_sub(until.saturating_sub(TOUCH_STATE_TTL_US)))
+        })
+    }
 }
 
 impl Drop for RingHead {

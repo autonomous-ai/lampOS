@@ -1498,6 +1498,10 @@ enum Heard {
     Quiet(bool),
     /// Not taken, and why, as the journal says it.
     Dropped(String),
+    /// A move sent whole that this body refused (#8999): its name, when it
+    /// has one, and why, as the journal says it. Told on `body/gesture` as
+    /// dropped, so its asker hears why.
+    Refused(Option<String>, String),
 }
 
 /// A gesture by name first, then a move sent whole, then a mood.
@@ -1549,9 +1553,12 @@ fn heard_asked(
     }
     match sent.take_asked(datagram) {
         Some((Ok(clip), asker)) => (Heard::Gesture(clip), weighed(asker)),
-        Some((Err(why), _)) => (
-            Heard::Dropped(format!("a move this body cannot play: {why}")),
-            Asker::default(),
+        Some((Err(why), asker)) => (
+            Heard::Refused(
+                sent_name(datagram),
+                format!("{}: {why}", lamp_body::moves::REFUSED),
+            ),
+            weighed(asker),
         ),
         None => match mood_of(datagram) {
             Some((mood, level)) => (Heard::Mood(mood, level), Asker::default()),
@@ -1565,6 +1572,13 @@ fn heard_asked(
             ),
         },
     }
+}
+
+/// The name a `{"move":{"name":...}}` datagram gives its move, if any.
+#[cfg_attr(not(any(target_os = "linux", test)), allow(dead_code))]
+fn sent_name(datagram: &[u8]) -> Option<String> {
+    let sent: serde_json::Value = serde_json::from_slice(datagram).ok()?;
+    sent.get("move")?.get("name")?.as_str().map(str::to_owned)
 }
 
 /// Each journal line about what was asked is said at most once in this
@@ -1953,6 +1967,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // What was dropped as it was read, two asks in one step, to be told on
     // `body/gesture` with the step's news.
     let intake_told: std::cell::RefCell<Vec<lamp_body::bus_out::ToldNews>> = Default::default();
+    // Moves refused as they were read (#8999): name, why, whose and the
+    // datagram's mark, told on `body/gesture` with the step's news. At most
+    // the 32 read a step.
+    type Refused = (String, String, lamp_body::body::Told, String);
+    let refused_told: std::cell::RefCell<Vec<Refused>> = Default::default();
     let arbitration = arguments.arbitration;
     // Paused by the keeper (`lamp/pause`): it rests and takes nothing new
     // until resumed. Looked at with the moods, once a step.
@@ -2151,6 +2170,26 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                             let line = format!("lamp-body: dropped from the mood socket, {why}");
                             if let Some(line) = unknown_said.due(line, std::time::Instant::now()) {
                                 eprintln!("{line}");
+                            }
+                        }
+                        // A move refused: said as a drop is, and told back to
+                        // whoever asked, with why (#8999).
+                        (Heard::Refused(name, why), asker) => {
+                            let line = format!("lamp-body: dropped from the mood socket, {why}");
+                            if let Some(line) = unknown_said.due(line, std::time::Instant::now()) {
+                                eprintln!("{line}");
+                            }
+                            if let Some(name) = name {
+                                let source = asker
+                                    .source
+                                    .as_deref()
+                                    .and_then(lamp_body::moves::Source::new);
+                                refused_told.borrow_mut().push((
+                                    name,
+                                    format!("dropped: {why}"),
+                                    lamp_body::body::Told { source, by: None },
+                                    lamp_body::moves::mark(sent),
+                                ));
                             }
                         }
                     }
@@ -2655,6 +2694,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         lamp_body::bus_out::tell_told(&gestures, glimpse.step, bus.as_mut(), arbitration, |line| {
             eprintln!("{line}");
         });
+        for (name, why, told, mark) in refused_told.borrow_mut().drain(..) {
+            if let Some(bus) = bus.as_mut() {
+                bus.gesture_refused(&name, &why, told, &mark);
+            }
+        }
         // A fold's end, and the reads not used so far every five minutes,
         // so a run can be read without stopping it (#705).
         for line in [fold_said.step(glimpse), reads_said.step(glimpse)]
@@ -5080,9 +5124,11 @@ mod tests {
             Heard::Gesture(clip) => assert_eq!((clip.name, clip.frames.len()), ("sway", 31)),
             other => panic!("{other:?}"),
         }
-        let Heard::Dropped(why) = heard(&sway.replace("\"step_ms\":50", "\"step_ms\":5")) else {
+        let Heard::Refused(name, why) = heard(&sway.replace("\"step_ms\":50", "\"step_ms\":5"))
+        else {
             panic!("a bad move was taken");
         };
+        assert_eq!(name.as_deref(), Some("sway"));
         assert!(
             why.starts_with("a move this body cannot play: move \"sway\""),
             "{why}"
@@ -5195,6 +5241,60 @@ mod tests {
         ] {
             assert!(matches!(heard(refused), Heard::Dropped(_)), "{refused}");
         }
+    }
+
+    /// #8999 (sim-1's 1k reach-edge run on lamp-75c9): a move the body
+    /// refuses as it is read keeps its name and its asker, so it is told
+    /// back as dropped with why, not left for lamp-control's lapse.
+    #[test]
+    fn a_move_refused_at_the_socket_keeps_its_name_and_asker() {
+        use lamp_body::moves::{Asker, Priority};
+        let moves = lamp_body::moves::Loaded::default();
+        let mut sent = lamp_body::moves::Sent::default();
+        // The same name, the largest move (251 frames), its peak one count
+        // lower every other time: each sent after the first changes it, so
+        // the moves it replaced reach the cap in a few thousand.
+        let changed = |n: usize| {
+            let peak = format!("[{},0,0,0,0]", 15 - n % 2);
+            let mut frames = vec!["[0,0,0,0,0]"; 251];
+            frames[125] = &peak;
+            format!(
+                r#"{{"move":{{"name":"sway","step_ms":40,"frames":[{}]}},"source":"skill:twin","priority":"skill"}}"#,
+                frames.join(",")
+            )
+        };
+        let mut n = 0;
+        let (name, why, asker) = loop {
+            match heard_asked(changed(n).as_bytes(), &moves, &mut sent, true) {
+                (Heard::Gesture(_), _) => n += 1,
+                (Heard::Refused(name, why), asker) => break (name, why, asker),
+                other => panic!("{other:?}"),
+            }
+        };
+        // The first is kept, each change leaves one of 251 frames and the
+        // name, and none is taken past 4 MiB of them.
+        let left = 251 * 10 + "sway".len();
+        assert_eq!(n, 1 + lamp_body::moves::MOST_REPLACED_BYTES / left);
+        assert_eq!(name.as_deref(), Some("sway"));
+        assert!(why.contains("4096 KB"), "{why}");
+        assert_eq!(
+            asker,
+            Asker {
+                source: Some("skill:twin".into()),
+                priority: Some(Priority::Skill),
+                replace: false,
+                queue: false,
+                lively: false,
+            }
+        );
+        // Off, the source is not weighed, as for a move taken; the drop is
+        // still told by name.
+        let (said, asker) = heard_asked(changed(n).as_bytes(), &moves, &mut sent, false);
+        assert!(matches!(said, Heard::Refused(Some(ref name), _) if name == "sway"));
+        assert_eq!(asker.source, None);
+        // A move with no name to tell is refused as before, by name of none.
+        let (said, _) = heard_asked(br#"{"move":{"step_ms":50}}"#, &moves, &mut sent, true);
+        assert!(matches!(said, Heard::Refused(None, _)), "{said:?}");
     }
 
     /// A gesture or a move may say who asks, and a priority that is not one

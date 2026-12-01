@@ -1,0 +1,2 @@
+#!/bin/bash
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/mmcblk0p2 60000000 20000000 40000000 34%% /\n'

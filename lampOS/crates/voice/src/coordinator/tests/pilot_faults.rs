@@ -155,6 +155,17 @@ enum Act {
     /// as a capture with buffering and echo work behind it: on time, but
     /// each kept frame already 30 ms old.
     CaptureLag,
+    /// The capture worker drops this many blocks the device read, inside
+    /// one microphone epoch, and says nothing of it: the next frame's
+    /// sequence is that many past the next, each read gap under 100 ms, as
+    /// the reopen hold (#7224) dropped a block on lamp-c0a4 (#9069).
+    CaptureSkip(u64),
+    /// `CaptureStall` held up this many ms (lamp-c0a4's 158 ms, #9069).
+    CaptureStallFor(u64),
+    /// `CaptureSkip`, the next frame saying it, as the capture worker with
+    /// `LAMP_VOICE_STALL_KEEPS_VOICE=on` tells the blocks its reopen hold
+    /// dropped (`MicrophoneFrame::held_back`, #9069).
+    CaptureHeldBack(u64),
 }
 
 /// How the speaker peer behaves.
@@ -683,6 +694,9 @@ struct Peers {
     capture_stalled_until: Option<Instant>,
     /// How long after its read a frame is delivered (`Act::CaptureLag`).
     capture_lag_us: u64,
+    /// What the next frame says the reopen hold dropped
+    /// (`Act::CaptureHeldBack`).
+    capture_held_back: u64,
     capture_epoch: u64,
     capture_reopen: bool,
     /// The next reopen is `Act::CaptureReopenUnclocked`'s.
@@ -776,6 +790,21 @@ impl Peers {
             }
             Act::CaptureUnclocked => self.capture_unclocked = 3,
             Act::CaptureLag => self.capture_lag_us = 30_000,
+            Act::CaptureSkip(blocks) => {
+                if let Some(schedule) = self.capture.as_mut() {
+                    schedule.next_sequence += blocks;
+                }
+            }
+            Act::CaptureHeldBack(blocks) => {
+                if let Some(schedule) = self.capture.as_mut() {
+                    schedule.next_sequence += blocks;
+                }
+                self.capture_held_back = blocks;
+            }
+            Act::CaptureStallFor(ms) => {
+                self.capture_stalled_until =
+                    Some(crate::scenario_clock::instant() + Duration::from_millis(ms));
+            }
             Act::CaptureStall => {
                 // The device keeps its own 10 ms schedule (CaptureSchedule);
                 // what it read while the worker was held up comes after.
@@ -1070,6 +1099,7 @@ impl Peers {
                     let unclocked = self.capture_unclocked > 0;
                     let peer = &mut self.peers[index];
                     let sent = peer.channels.data.send(MicrophoneFrame {
+                        held_back: self.capture_held_back,
                         raw: None,
                         linear: None,
                         epoch: self.capture_epoch,
@@ -1098,6 +1128,9 @@ impl Peers {
                             },
                         },
                     });
+                    if sent.is_ok() {
+                        self.capture_held_back = 0;
+                    }
                     if sent.is_ok() && unclocked {
                         self.capture_unclocked -= 1;
                     }
@@ -1737,6 +1770,7 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         capture_silent: false,
         capture_stalled_until: None,
         capture_lag_us: 0,
+        capture_held_back: 0,
         capture_epoch: 1,
         capture_reopen: false,
         capture_reopen_unclocked: false,
@@ -2391,6 +2425,219 @@ fn a_held_turn_cut_then_a_reopen_before_the_clock_restarts_goes_on_with_the_swit
         assert_eq!(gaps.len(), 1, "{gaps:?}");
         assert!(gaps[0]["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
     }
+}
+
+/// Whether a run ended on a frame's broken continuity: the turn detector's
+/// check, or the playback mask's own (#9069).
+fn off_broke_continuity(run: &Run) -> bool {
+    run.result.as_ref().is_err_and(|error| {
+        let error = error.to_string();
+        error.contains("capture discontinuity")
+            || error.contains("invalid original microphone read interval")
+    })
+}
+
+/// A run with `LAMP_VOICE_STALL_KEEPS_VOICE` as `on` says (#9069).
+fn run_stall_keeps_voice(on: bool, script: Script) -> Run {
+    TEST_STALL_KEEPS_VOICE.with(|keeps| keeps.set(on));
+    let run = run(script);
+    TEST_STALL_KEEPS_VOICE.with(|keeps| keeps.set(false));
+    run
+}
+
+/// R2 (#9069), lamp-c0a4 at 11:50:53 on 30 Nov: a frame came one block past
+/// the next inside one microphone epoch, its read gap under 100 ms, so no
+/// gap was declared, and the turn detector ended the voice on "capture
+/// discontinuity". Here, as the product runs it (`--turn-taking duplex`),
+/// the playback mask's own check of the same continuity ends it first
+/// ("invalid original microphone read interval"). With
+/// `LAMP_VOICE_STALL_KEEPS_VOICE=on` the hole is a gap's end, its block
+/// counted as dropped, listening again at once (within 200 ms of the hole),
+/// and the question asked after it is answered. Off, as before.
+#[test]
+fn a_block_skipped_inside_one_epoch_while_idle_is_a_gap_with_the_switch() {
+    let _one = one_session();
+    let script = || {
+        Script {
+            speech: 80..140,
+            turn_taking: TurnTaking::Duplex,
+            ..Script::question(Answer::Complete(12))
+        }
+        .then(When::Block(30), Act::CaptureSkip(1))
+    };
+    let off = run_stall_keeps_voice(false, script());
+    eprintln!("#9069 off: {:?}", off.result);
+    assert!(off_broke_continuity(&off), "off: {:?}", off.result);
+    let run = run_stall_keeps_voice(true, script());
+    run.assert_invariants();
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    let gaps = run.events("capture_gap");
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert!(gaps[0]["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
+    let skipped_at = run.fired_at(Act::CaptureSkip(1));
+    let heard_at = gaps[0]["at_us"].as_u64().unwrap();
+    assert!(
+        heard_at.saturating_sub(skipped_at) < 200_000,
+        "heard again {} ms after the hole",
+        heard_at.saturating_sub(skipped_at) / 1_000
+    );
+    assert_eq!(run.seen.starts.len(), 1);
+    let turn = run.seen.starts[0];
+    assert_eq!(run.outcomes()[&turn], ["audio_written_unscored"]);
+}
+
+/// R2 (#9069), the same hole while the lamp's own answer sounds, so the
+/// frame is masked as the lamp's own sound (the detector's suppress branch):
+/// with the switch a gap's end, the voice goes on; off, as before.
+#[test]
+fn a_block_skipped_inside_one_epoch_under_the_lamps_own_sound_is_a_gap_with_the_switch() {
+    let _one = one_session();
+    let script = || {
+        Script {
+            turn_taking: TurnTaking::Duplex,
+            ..Script::question(Answer::Complete(40))
+        }
+        .then(When::Accepted(3), Act::CaptureSkip(1))
+    };
+    let off = run_stall_keeps_voice(false, script());
+    eprintln!("#9069 off: {:?}", off.result);
+    assert!(off_broke_continuity(&off), "off: {:?}", off.result);
+    let run = run_stall_keeps_voice(true, script());
+    run.assert_invariants();
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    let gaps = run.events("capture_gap");
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert!(gaps[0]["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
+}
+
+/// Reviewer-four's P2 on #9098 (#9069): a block skipped while a question
+/// is being asked, admitted and streaming. Speech on blocks 40-90, the skip
+/// at 60, a mute planned at 250, duplex. Off, the broken continuity ends the
+/// voice as before. With `LAMP_VOICE_STALL_KEEPS_VOICE=on` the inferred gap
+/// cuts the question as a gap does, withdrawn before any frame after the
+/// hole reaches the detector or admission, and the voice runs on to the
+/// planned mute (it used to end on "activity contradicts admission state").
+fn a_block_skipped_while_a_question_streams() -> Script {
+    Script {
+        speech: 40..90,
+        actions: vec![
+            (When::Block(60), Act::CaptureSkip(1)),
+            (When::Block(250), Act::Mute),
+        ],
+        turn_taking: TurnTaking::Duplex,
+        ..Script::question(Answer::Complete(12))
+    }
+}
+
+#[test]
+fn a_block_skipped_while_a_question_streams_ends_the_voice_with_the_switch_off() {
+    let _one = one_session();
+    let off = run_stall_keeps_voice(false, a_block_skipped_while_a_question_streams());
+    assert!(off_broke_continuity(&off), "off: {:?}", off.result);
+}
+
+#[test]
+fn a_block_skipped_while_a_question_streams_withdraws_it_and_keeps_the_voice_with_the_switch() {
+    let _one = one_session();
+    let run = run_stall_keeps_voice(true, a_block_skipped_while_a_question_streams());
+    run.assert_invariants();
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    let skipped_at = run.fired_at(Act::CaptureSkip(1));
+    // The question was a candidate before the hole: it was being asked.
+    let candidates = run.events("input_candidate");
+    assert!(
+        candidates
+            .first()
+            .is_some_and(|candidate| candidate["at_us"].as_u64().unwrap() < skipped_at),
+        "{candidates:?}"
+    );
+    assert_eq!(run.seen.starts.len(), 1, "exactly one question admitted");
+    let gaps = run.events("capture_gap");
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert!(gaps[0]["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
+    // Withdrawn or resolved, never left open.
+    let turn = run.seen.starts[0];
+    assert!(run.outcomes().contains_key(&turn), "{:?}", run.outcomes());
+}
+
+/// R3 (#9069), lamp-c0a4's frames at 11:50:52-53 on 30 Nov, as the voice saw
+/// them: a held turn (the hand's hold) whose capture closed and reopened
+/// under a new epoch counting from 1, its first frames before the clock
+/// (the privacy lapse's reopen, `LAMP_VOICE_UNSTARTED_FRAME_DROP=on` as in
+/// the product); then a 158 ms stall; then, inside the reopened epoch, a
+/// block the reopen hold dropped for the sleep cue's prime and its cut,
+/// with no gap told. With `LAMP_VOICE_STALL_KEEPS_VOICE=on` each is a gap
+/// and the voice goes on, heard again within 200 ms of the hole; off, the
+/// hole ends it on the broken continuity, as on c0a4. The wake tap, the
+/// privacy readings' lapse and the sleep cue are the hand controls' and the
+/// privacy worker's: here they are the frames they left.
+#[test]
+fn c0a4s_reopen_stall_and_held_block_keep_the_voice_with_the_switch() {
+    let _one = one_session();
+    let script = || Script {
+        speech: 20..80,
+        actions: vec![
+            (When::Accepted(3), Act::CaptureReopenUnclocked),
+            (When::Block(300), Act::CaptureStallFor(158)),
+            (When::Block(360), Act::CaptureSkip(1)),
+            (When::Block(500), Act::Mute),
+        ],
+        turn_taking: TurnTaking::Duplex,
+        ..Script::question(Answer::Hold(40))
+    };
+    TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(true));
+    let off = run_stall_keeps_voice(false, script());
+    eprintln!("#9069 off: {:?}", off.result);
+    let run = run_stall_keeps_voice(true, script());
+    TEST_UNSTARTED_FRAME_DROP.with(|drop| drop.set(false));
+    assert!(off_broke_continuity(&off), "off: {:?}", off.result);
+    let (reopened, stalled, skipped) = (
+        run.fired_at(Act::CaptureReopenUnclocked),
+        run.fired_at(Act::CaptureStallFor(158)),
+        run.fired_at(Act::CaptureSkip(1)),
+    );
+    assert!(reopened < stalled && stalled < skipped);
+    run.assert_invariants();
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    assert_eq!(run.events("capture_gap_closed").len(), 1);
+    let gaps = run.events("capture_gap");
+    assert!(gaps.len() >= 3, "{gaps:?}");
+    // The 158 ms stall and the skipped block are each a gap of their own,
+    // after the reopen's.
+    assert!(
+        gaps.iter()
+            .filter(|gap| gap["at_us"].as_u64().unwrap() > stalled)
+            .count()
+            >= 2,
+        "{gaps:?}"
+    );
+    let last = gaps.last().unwrap();
+    assert!(last["dropped_frames"].as_u64().unwrap() >= 1, "{gaps:?}");
+    assert!(
+        last["at_us"].as_u64().unwrap().saturating_sub(skipped) < 200_000,
+        "{gaps:?}"
+    );
+}
+
+/// (c) (#9069): the blocks the capture worker says its reopen hold dropped
+/// are the gap's, counted once with the sequence they skipped.
+#[test]
+fn blocks_the_capture_says_it_held_back_are_a_gap_counted_once_with_the_switch() {
+    let _one = one_session();
+    let run = run_stall_keeps_voice(
+        true,
+        Script {
+            speech: 80..140,
+            turn_taking: TurnTaking::Duplex,
+            ..Script::question(Answer::Complete(12))
+        }
+        .then(When::Block(30), Act::CaptureHeldBack(2)),
+    );
+    run.assert_invariants();
+    assert!(is_mute(&run.result), "{:?}", run.result);
+    let gaps = run.events("capture_gap");
+    assert_eq!(gaps.len(), 1, "{gaps:?}");
+    assert_eq!(gaps[0]["dropped_frames"], 2, "{gaps:?}");
 }
 
 /// #7224, Heron's P2 on #8011: the coordinator's 1.5 s retention heartbeat

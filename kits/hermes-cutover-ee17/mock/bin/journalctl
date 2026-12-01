@@ -1,0 +1,13 @@
+#!/bin/bash
+# The mock's journalctl: -n 1 --show-cursor gives cursor 0; --after-cursor C gives the scenario's lines after C up to
+# the current tick, then their last cursor.
+after=; for a in "$@"; do [ "${prev:-}" = --after-cursor ] && after=$a; prev=$a; done
+if [ -z "$after" ]; then echo "mock line"; echo "-- cursor: 0"; exit 0; fi
+python3 -I -c 'import json,sys
+after, tick, path = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+last = None
+for line in open(path):
+    r = json.loads(line)
+    if int(r["__CURSOR"]) > after and r["_tick"] <= tick:
+        print(json.dumps(r)); last = r["__CURSOR"]
+if last: print("-- cursor: " + last)' "$after" "$(cat "$MOCK_STATE/tick")" "$(cat "$MOCK_STATE/scenario")/journal.jsonl"

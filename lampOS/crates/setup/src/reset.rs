@@ -226,13 +226,17 @@ fn command(argv: &[String]) -> bool {
         && argv.iter().all(|arg| !arg.is_empty() && arg.len() <= 256)
 }
 
+/// The most paths a plan wipes: a bound on a mistaken plan, not a budget. 64 until lamp-peek's kept
+/// turns (#9211) made the product plan's 65th; 96 leaves room without letting a plan run away.
+pub const MOST_WIPES: usize = 96;
+
 impl Plan {
     pub fn check(&self) -> Result<(), String> {
         if !plain(&self.marker) || !plain(&self.journal) {
             return Err("the marker and the journal are absolute, plain paths".into());
         }
-        if self.wipe.is_empty() || self.wipe.len() > 64 {
-            return Err("a plan wipes 1 to 64 paths".into());
+        if self.wipe.is_empty() || self.wipe.len() > MOST_WIPES {
+            return Err(format!("a plan wipes 1 to {MOST_WIPES} paths"));
         }
         for path in &self.wipe {
             if !plain(path) || path.components().count() < 4 {
@@ -464,7 +468,8 @@ pub struct AgentFolder {
 ///   servers: `hermes_install::CONFIG`) and Harness's own `hooks:` items
 ///   ([`cut_hermes_config`]): a person's hooks, `mcp_servers`, skill folders,
 ///   personality and the rest go; lamp-tasks merges the lamp's provider
-///   back in at its next start. Its key file `.env` is removed, and
+///   back in at its next start, or once lamp-cloud's forwarder token is
+///   there again if that comes later (#9083). Its key file `.env` is removed, and
 ///   written again by lamp-tasks with the forwarder's new token;
 /// - emptied in `HERMES_HOME`: the folders the installer makes
 ///   (`stage_config`), the bundled skills among them, which Hermes copies
@@ -1108,7 +1113,7 @@ impl Kept<'_> {
 /// ([`harness_hooks`]). Everything else, a
 /// person's `mcp_servers`, `skills.external_dirs`, personality and the
 /// rest, goes; lamp-tasks merges the lamp's provider back in at its next
-/// start, and with `LAMP_AGENT_SERVICES=on` the lamp's own
+/// start (or as lamp-cloud's forwarder token comes, #9083), and with `LAMP_AGENT_SERVICES=on` the lamp's own
 /// `mcp_servers.lamp-services` entry too (cut here with the person's, so
 /// nothing a person wrote beside it or into it survives). The workspace has no YAML crate, so it is read line by line, as
 /// lamp-tasks's `hermes_config` reads it, over the block style Hermes and

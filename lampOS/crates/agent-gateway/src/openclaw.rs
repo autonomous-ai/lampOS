@@ -6,7 +6,8 @@
 //!
 //! Connects with loopback token auth and no device (`gateway-client`,
 //! mode `backend`), as the gateway's own CLI does. Reconnects after a drop
-//! on the next call (backoff 1, 2, 4 ... 30 s) and resyncs each open run
+//! on the next call (backoff 1, 2, 4 ... 30 s, or the bound lamp-tasks sets,
+//! [`AgentSession::set_backoff_most`]) and resyncs each open run
 //! from `chat.history` (`inFlightRun`, then the transcript).
 
 mod frames;
@@ -47,6 +48,12 @@ pub const SKILL_START: &str = "/usr/local/lib/lampos/skill-start";
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
 /// The next dial after a slow handshake (a busy gateway, not a failure).
 const SLOW_RETRY: Duration = Duration::from_secs(1);
+/// The wait for `sessions.reset`'s own reply. OpenClaw archives the old
+/// transcript before it answers: 20.4 s for a large one on lamp-ee17
+/// (30 Nov 16:29), past the 10 s call bound, and a send made after the
+/// client gave up was refused behind the reset still running. About three
+/// times that measure.
+pub const RESET_WITHIN: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -63,7 +70,7 @@ pub struct Config {
     /// The agent whose exec allow-list [`Session::allowlist_add`] edits.
     pub agent_id: String,
     /// The bound on each call that takes no deadline of its own (`send`,
-    /// `abort`, `reset`).
+    /// `abort`; `reset`'s connect, its reply waited [`RESET_WITHIN`]).
     pub call_timeout: Duration,
     /// Messages read back from `chat.history` on a resync.
     pub history_limit: u32,
@@ -182,8 +189,8 @@ fn house_log() -> Logger {
     Arc::new(|line: &str| eprintln!("lamp-tasks: openclaw gateway: {line}"))
 }
 
-/// Reconnect pacing: 1, 2, 4 ... 30 s after each failure, none after a
-/// success.
+/// Reconnect pacing: 1, 2, 4 ... 30 s after each failure (at most the
+/// session's `backoff_most`), none after a success.
 #[derive(Debug, Default)]
 struct Backoff {
     fails: u32,
@@ -221,6 +228,9 @@ pub struct Session {
     policy: ApprovalPolicy,
     log: Logger,
     backoff: Backoff,
+    /// The longest a refused connect grows the backoff to: [`BACKOFF_MAX`]
+    /// until lamp-tasks sets it ([`AgentSession::set_backoff_most`]).
+    backoff_most: Duration,
     last_why: String,
     /// The `<n>` of the next `lamp-<task_id>-<n>`: seeded from the clock so
     /// a restarted lamp-tasks never repeats an idempotency key.
@@ -264,6 +274,7 @@ impl Session {
             link: None,
             log: house_log(),
             backoff: Backoff::default(),
+            backoff_most: BACKOFF_MAX,
             last_why: "not connected yet".to_owned(),
             next_n,
             req_n: 0,
@@ -403,7 +414,7 @@ impl Session {
                     // soon, the backoff not grown.
                     None if slow => self.backoff.retry_after(SLOW_RETRY),
                     None => {
-                        self.backoff.fail(BACKOFF_MAX);
+                        self.backoff.fail(self.backoff_most);
                     }
                 }
                 self.last_why = error.to_string();
@@ -424,7 +435,7 @@ impl Session {
                 let why = self.shared.lock().why_down.clone();
                 self.link = None;
                 self.last_why = why;
-                self.backoff.fail(BACKOFF_MAX);
+                self.backoff.fail(self.backoff_most);
             }
             let now = Instant::now();
             if now >= deadline {
@@ -749,6 +760,14 @@ impl AgentSession for Session {
         self.ensure(Instant::now() + within, true)
     }
 
+    fn reset_backoff(&mut self) {
+        self.backoff.reset();
+    }
+
+    fn set_backoff_most(&mut self, most: Duration) {
+        self.backoff_most = most.min(BACKOFF_MAX);
+    }
+
     fn send(&mut self, turn: &Turn) -> Result<RunId, Error> {
         let deadline = self.call_deadline();
         self.ensure(deadline, false)?;
@@ -908,15 +927,16 @@ impl AgentSession for Session {
     }
 
     /// `sessions.reset {key, reason: "new"}`: the same key, a fresh
-    /// conversation; the old transcript is archived by the gateway.
+    /// conversation; the old transcript is archived by the gateway, which
+    /// may take tens of seconds: its reply is waited for [`RESET_WITHIN`],
+    /// not the call bound, so nothing is sent while it still runs.
     fn reset(&mut self) -> Result<(), Error> {
-        let deadline = self.call_deadline();
-        self.ensure(deadline, false)?;
+        self.ensure(self.call_deadline(), false)?;
         let key = self.session_key();
-        self.rpc(
+        self.rpc_until(
             method::SESSIONS_RESET,
             frames::sessions_reset(&key),
-            deadline,
+            Instant::now() + RESET_WITHIN,
         )?;
         {
             let mut st = self.shared.lock();

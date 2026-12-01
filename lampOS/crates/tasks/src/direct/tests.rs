@@ -47,6 +47,24 @@ pub(crate) struct FakeState {
     size_reads: u32,
     /// Hermes's own count of its kept session: turns, tokens.
     counts: (u64, u64),
+    /// Reconnect back-offs forgotten ([`AgentSession::reset_backoff`]).
+    backoff_resets: u32,
+    /// The longest back-off last told ([`AgentSession::set_backoff_most`]).
+    backoff_most: Option<Duration>,
+    /// Each reset takes this long (OpenClaw's of a large transcript).
+    reset_for: Duration,
+    /// The next resets fail with this, one each.
+    fail_resets: Vec<Error>,
+    /// Resets and sends in the order they happened: `reset-start`,
+    /// `reset`, `reset-failed`, `send`.
+    log: Vec<String>,
+    /// When each reset started.
+    reset_starts: Vec<Instant>,
+    /// The gateway's count stays as it was after a reset (a size read
+    /// that lags the reset).
+    size_stays: bool,
+    /// Each readiness look takes this long.
+    ready_for: Duration,
 }
 
 #[derive(Clone, Default)]
@@ -95,6 +113,8 @@ impl AgentSession for Fake {
         self.state().engine.unwrap_or(Engine::Openclaw)
     }
     fn ready(&mut self, _within: Duration) -> Result<(), Error> {
+        let ready_for = self.state().ready_for;
+        std::thread::sleep(ready_for);
         let mut state = self.state();
         state.readies += 1;
         if state.not_ready > 0 {
@@ -119,6 +139,7 @@ impl AgentSession for Fake {
         }
         let mut state = self.state();
         state.on_send = hook;
+        state.log.push("send".into());
         state.next += 1;
         let run = RunId(format!("run-{}", state.next));
         state.sent.push(turn.clone());
@@ -188,8 +209,31 @@ impl AgentSession for Fake {
         Ok(())
     }
     fn reset(&mut self) -> Result<(), Error> {
-        self.state().resets += 1;
+        let reset_for = {
+            let mut state = self.state();
+            state.log.push("reset-start".into());
+            state.reset_starts.push(Instant::now());
+            state.reset_for
+        };
+        std::thread::sleep(reset_for);
+        let mut state = self.state();
+        if !state.fail_resets.is_empty() {
+            state.log.push("reset-failed".into());
+            return Err(state.fail_resets.remove(0));
+        }
+        state.log.push("reset".into());
+        state.resets += 1;
+        // A fresh conversation: the gateway's count starts again.
+        if !state.size_stays {
+            state.gateway_size = None;
+        }
         Ok(())
+    }
+    fn reset_backoff(&mut self) {
+        self.state().backoff_resets += 1;
+    }
+    fn set_backoff_most(&mut self, most: Duration) {
+        self.state().backoff_most = Some(most);
     }
 }
 
@@ -267,6 +311,18 @@ both_engines!(
     a_handed_over_run_reads_working_before_its_first_event,
     a_make_with_no_run_id_still_has_a_task_id,
     the_bus_status_follows_a_direct_run_without_ps,
+    a_failed_rotation_reset_sends_nothing_until_a_reset_answers,
+    a_busy_send_is_retried_not_reset_as_broken,
+    a_rotation_failing_every_time_ends_the_turn_after_its_tries,
+    a_broken_sessions_failed_reset_costs_the_turn_no_try,
+    a_full_session_is_rotated_while_idle_and_the_next_task_goes_at_once,
+    a_session_not_full_is_never_rotated_while_idle,
+    a_full_session_is_never_rotated_under_a_run_in_flight,
+    a_failed_idle_rotation_is_tried_again_at_a_later_idle_look,
+    a_refused_rotation_reset_sends_the_turn_as_before,
+    a_refused_idle_rotation_is_not_tried_again,
+    an_idle_rotation_is_once_until_a_turn_is_sent,
+    a_turn_is_rotated_once_though_the_size_still_reads_full,
 );
 
 struct Started {
@@ -287,6 +343,25 @@ fn started(fake: Fake) -> Started {
 }
 
 fn started_with(fake: Fake, stuck_after: Duration, queued_most: Duration) -> Started {
+    started_full(fake, stuck_after, queued_most, IDLE_READY_EVERY)
+}
+
+/// Started with the ready, idle gateway looked at every `idle_every`.
+fn started_idle(fake: Fake, idle_every: Duration) -> Started {
+    started_full(
+        fake,
+        Duration::from_secs(600),
+        Duration::from_secs(600),
+        idle_every,
+    )
+}
+
+fn started_full(
+    fake: Fake,
+    stuck_after: Duration,
+    queued_most: Duration,
+    idle_every: Duration,
+) -> Started {
     let stop = Arc::new(AtomicBool::new(false));
     let told = Arc::new(Mutex::new(Vec::new()));
     let heard = told.clone();
@@ -301,7 +376,8 @@ fn started_with(fake: Fake, stuck_after: Duration, queued_most: Duration) -> Sta
                 Duration::from_millis(100),
                 Box::new(move |why| heard.lock().unwrap().push(why.to_owned())),
             )
-            .with_limits(stuck_after, queued_most),
+            .with_limits(stuck_after, queued_most)
+            .with_idle_every(idle_every),
     );
     direct.set_lamp_machine(Box::new(|| Some(MACHINE.to_owned())));
     direct.start().unwrap();
@@ -682,6 +758,56 @@ fn a_skill_do_task_runs_through_the_skill_start_fence(engine: Engine) {
     let adds = u32::from(engine == Engine::Openclaw);
     assert_eq!(state.allow_adds, adds);
     assert_eq!(state.sent[0].kind, TurnKind::SkillTask);
+}
+
+/// A skill's `do.task` right after a Gateway start (PR review P3): the
+/// launcher's allow-list add still in flight (`gateway::Adds`) is waited
+/// for, and the run is handed over only once it landed.
+#[test]
+fn an_openclaw_skill_turn_waits_for_the_allowlist_add_in_flight() {
+    let fake = Fake::of(Engine::Openclaw);
+    let starts = crate::skill_start::Starts::default();
+    let claims = starts.clone();
+    let landed = crate::gateway::hold_add_for_tests(Duration::from_millis(800));
+    let sent_after_landed = Arc::new(Mutex::new(None));
+    let seen = sent_after_landed.clone();
+    let at_send = landed.clone();
+    fake.state().on_send = Some(Box::new(move |turn| {
+        if turn.task_id == "run-after-add" {
+            seen.lock()
+                .unwrap()
+                .get_or_insert(at_send.load(Ordering::Acquire));
+            claims.claim("run-after-add").unwrap();
+            claims.started_for_tests("run-after-add");
+        }
+    }));
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let answerer = lamp.fake.clone();
+    std::thread::spawn(move || {
+        until("sent", || answerer.state().sent.len() == 1);
+        answerer.answer(&answerer.run_of(1), "It is 24 degrees.");
+    });
+    let run = skill_run("run-after-add", Duration::from_secs(5));
+    let live = starts.open("run-after-add", grant()).unwrap();
+    let began = Instant::now();
+    let ended = skill_turn(
+        &lamp.direct,
+        &run,
+        Some(&live),
+        Path::new("/nonexistent"),
+        "Run skill-start run-after-add",
+        false,
+        began,
+        began + run.deadline,
+        &|| false,
+    );
+    assert_eq!(ended, Ok(0));
+    assert_eq!(
+        *sent_after_landed.lock().unwrap(),
+        Some(true),
+        "handed over before the allow-list add landed"
+    );
 }
 
 /// The fence fails closed: an agent that answered without claiming the
@@ -1589,6 +1715,56 @@ fn the_gateway_says_switching_until_the_new_defaults_gateway_answers() {
     assert!(lamp.direct.is_ready());
 }
 
+/// The agent switch: the new default's session forgets the reconnect
+/// back-off its gateway's refused connects grew (up to 30 s), and while its
+/// engine is the default it is told [`RETRY_WAITING_MOST`] as the longest,
+/// so its gateway is seen ready within about 2 s of coming up, not at the
+/// back-off's end (15:40:01 up, 15:40:12 seen on a lamp).
+#[test]
+fn a_switch_resets_the_new_defaults_backoff_and_caps_it_at_two_seconds() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    set_test_lamp(Some(lamp.direct.clone()));
+    set_test_default(Some(Some(EngineKind::Openclaw)));
+    until("ready", || lamp.direct.is_ready());
+    switch_check();
+    let before = lamp.fake.state().backoff_resets;
+    let most = lamp.fake.state().backoff_most;
+    lamp.fake.state().not_ready = u32::MAX;
+    set_test_default(Some(Some(EngineKind::Hermes)));
+    switch_check();
+    let reset = (0..400).any(|_| {
+        std::thread::sleep(Duration::from_millis(5));
+        lamp.fake.state().backoff_resets > before
+    });
+    set_test_default(None);
+    set_test_lamp(None);
+    assert_eq!(before, 0);
+    // The pump's thread sees no test default, so it reads its engine as the
+    // default here: this pins that the bound is told, not which engine gets
+    // which bound ([`the_back_off_bound_is_two_seconds_only_for_the_default`]).
+    assert_eq!(most, Some(RETRY_WAITING_MOST));
+    assert!(reset, "the switch never reset the session's back-off");
+}
+
+/// The bound the pump tells a session's back-off ([`backoff_most_for`]):
+/// 2 s for the lamp's
+/// default engine or a session something waits on, 30 s for the other
+/// engine, so the gateway lamp-update doesn't run is not dialled every 2 s.
+#[test]
+fn the_back_off_bound_is_two_seconds_only_for_the_default() {
+    set_test_default(Some(Some(EngineKind::Hermes)));
+    let hermes = backoff_most_for(EngineKind::Hermes, false);
+    let openclaw = backoff_most_for(EngineKind::Openclaw, false);
+    let openclaw_waited_on = backoff_most_for(EngineKind::Openclaw, true);
+    set_test_default(Some(None));
+    let none_known = backoff_most_for(EngineKind::Openclaw, false);
+    set_test_default(None);
+    assert_eq!(hermes, RETRY_WAITING_MOST);
+    assert_eq!(openclaw, RETRY_MOST);
+    assert_eq!(openclaw_waited_on, RETRY_WAITING_MOST);
+    assert_eq!(none_known, RETRY_MOST);
+}
+
 /// Owner's rule: OpenClaw's session follows the default too (lamp-update no
 /// longer keeps its gateway up on a Hermes lamp). A spoken OpenClaw task on
 /// a Hermes lamp is refused at once with [`NOT_DEFAULT`], never left 60 s
@@ -1733,4 +1909,388 @@ fn a_launch_waiting_for_readiness_wakes_a_resting_pump() {
     stop.store(true, Ordering::Release);
     assert_eq!(ready, Ok(()));
     assert!(took < Duration::from_millis(300), "{took:?}");
+}
+
+/// The kept session's size past the one session's bound (85% of 128k): a
+/// rotation before the next turn.
+const FULL: (u64, u64) = (110_000, 10);
+
+/// The gateway's words for a send held behind a reset (ee17, 30 Nov 16:29).
+const SESSION_CHANGED: &str = "INVALID_REQUEST: SessionMutationAuthorizationChangedError: session changed before chat.send; retry";
+
+/// ee17, 30 Nov 16:29: the rotation's reset timed out on the client while
+/// OpenClaw still ran it, and the turn was sent at once into it. A reset
+/// that fails (timed out, or the gateway busy with another) sends nothing
+/// in that pass: the turn stays queued and goes only after a reset that
+/// answered.
+fn a_failed_rotation_reset_sends_nothing_until_a_reset_answers(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![
+        Error::TimedOut,
+        Error::Busy("UNAVAILABLE: another lifecycle mutation in progress; try again".into()),
+    ];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    // A failed reset is tried again after `BUSY_RETRY`, well within 2.5 s.
+    let by = Instant::now() + Duration::from_millis(2_500);
+    while lamp.fake.state().reset_starts.len() < 2 && Instant::now() < by {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        lamp.fake.state().reset_starts.len(),
+        2,
+        "a failed reset not tried again within 2.5 s"
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        [
+            "reset-start",
+            "reset-failed",
+            "reset-start",
+            "reset-failed",
+            "reset-start",
+            "reset",
+            "send"
+        ]
+    );
+    // Each try after a failed reset waits `BUSY_RETRY`, no more.
+    let starts = lamp.fake.state().reset_starts.clone();
+    for gap in starts.windows(2).map(|w| w[1] - w[0]) {
+        assert!(gap >= Duration::from_millis(900), "{gap:?}");
+        assert!(gap < Duration::from_millis(2_500), "{gap:?}");
+    }
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+}
+
+/// A rotation whose reset never answers costs the turn one of its
+/// [`SEND_TRIES_MOST`] each time: it ends failed after four, never sent.
+fn a_rotation_failing_every_time_ends_the_turn_after_its_tries(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::TimedOut; 10];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    // Four failed resets take about 3 s (`BUSY_RETRY` between them).
+    let by = Instant::now() + Duration::from_secs(6);
+    while lamp.direct.observe(&agent).unwrap().state != "failed" && Instant::now() < by {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        lamp.direct.observe(&agent).unwrap().state,
+        "failed",
+        "each failed rotation reset counts as one of the turn's tries"
+    );
+    let state = lamp.fake.state();
+    assert_eq!(state.reset_starts.len(), SEND_TRIES_MOST as usize);
+    assert!(state.sent.is_empty());
+}
+
+/// A broken session's reset that fails is not one of the turn's tries (the
+/// sends that broke it were): three sends timed out and the reset failed,
+/// the fourth send still goes and is answered.
+fn a_broken_sessions_failed_reset_costs_the_turn_no_try(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().fail_sends = vec![Error::TimedOut, Error::TimedOut, Error::TimedOut];
+    fake.state().fail_resets = vec![Error::TimedOut];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(lamp.direct.spoken_launch(&launch(kind(engine), "Hello")));
+    let by = Instant::now() + Duration::from_secs(4);
+    while lamp.fake.state().sent.is_empty()
+        && lamp.direct.observe(&agent).unwrap().state != "failed"
+        && Instant::now() < by
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_ne!(
+        lamp.direct.observe(&agent).unwrap().state,
+        "failed",
+        "the broken session's failed reset cost the turn a try"
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    lamp.fake.answer(&lamp.fake.run_of(1), "Hi.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Hi."
+    });
+    assert_eq!(
+        lamp.fake.state().log.first().map(String::as_str),
+        Some("reset-start")
+    );
+}
+
+/// A send answered "session changed before chat.send; retry" while a reset
+/// ran is tried again after a short pause: never reset as a broken
+/// session, never failed, never a readiness look (the reconnect back-off
+/// neither grown nor forgotten).
+fn a_busy_send_is_retried_not_reset_as_broken(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().fail_sends = vec![Error::Busy(SESSION_CHANGED.into())];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let readies = lamp.fake.state().readies;
+    let began = Instant::now();
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert!(
+        began.elapsed() >= Duration::from_millis(500),
+        "{:?}",
+        began.elapsed()
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+    let state = lamp.fake.state();
+    assert_eq!(state.resets, 0, "not a broken session");
+    assert_eq!(state.readies, readies, "no readiness look");
+    assert_eq!(state.backoff_resets, 0);
+    assert!(lamp.told.lock().unwrap().is_empty());
+}
+
+/// A 12 s rotation (OpenClaw's reset of a large transcript took 20.4 s on
+/// ee17) never holds the pump: while it runs, the getting-ready hook is
+/// told within a second, another task is taken at once and followed, and
+/// "how far along" is read at once. The first turn goes when the reset
+/// answers, the second after it, each once.
+#[test]
+fn a_slow_rotation_reset_never_holds_the_pump() {
+    let fake = Fake::of(Engine::Openclaw);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().reset_for = Duration::from_secs(12);
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let first = joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Openclaw, "Write a packing list")),
+    );
+    until("resetting", || {
+        lamp.fake.state().log.first().map(String::as_str) == Some("reset-start")
+    });
+    let began = Instant::now();
+    until("getting ready told", || {
+        !lamp.told.lock().unwrap().is_empty()
+    });
+    let told = began.elapsed();
+    let second = joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Openclaw, "What time is it")),
+    );
+    assert_ne!(lamp.direct.observe(&first).unwrap().state, "failed");
+    assert_ne!(lamp.direct.observe(&second).unwrap().state, "failed");
+    assert!(lamp.direct.is_ready());
+    let held = began.elapsed();
+    assert!(told < Duration::from_secs(1), "told after {told:?}");
+    assert!(held < Duration::from_secs(2), "the pump held {held:?}");
+    assert!(lamp.fake.state().sent.is_empty(), "nothing under the reset");
+    let by = Instant::now() + Duration::from_secs(20);
+    while lamp.fake.state().sent.is_empty() {
+        assert!(Instant::now() < by, "never sent after the reset");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks.");
+    until("second sent", || lamp.fake.state().sent.len() == 2);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset", "send", "send"]
+    );
+    assert_eq!(lamp.told.lock().unwrap().len(), 1, "told once");
+}
+
+/// The owner's call (30 Nov): a kept session at its bounds is rotated while
+/// the lamp is idle, at the pump's idle look, so the next task is sent with
+/// no reset before it.
+fn a_full_session_is_rotated_while_idle_and_the_next_task_goes_at_once(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("rotated while idle", || lamp.fake.state().resets == 1);
+    assert_eq!(lamp.fake.state().log, ["reset-start", "reset"]);
+    assert_eq!(lamp.direct.resets(), 1);
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset", "send"],
+        "the task waited on no reset"
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+    assert_eq!(lamp.fake.state().resets, 1);
+}
+
+/// Below the bounds the idle look reads the size and resets nothing.
+fn a_session_not_full_is_never_rotated_while_idle(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some((1_000, 10));
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("looked at while idle", || lamp.fake.state().size_reads >= 2);
+    assert_eq!(lamp.fake.state().resets, 0);
+    assert!(lamp.fake.state().log.is_empty());
+}
+
+/// A run in flight: the session grows full under it, and no idle look
+/// rotates it; the turn's own check does, before the next turn.
+fn a_full_session_is_never_rotated_under_a_run_in_flight(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some((1_000, 10));
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Research heat pumps")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    lamp.fake.state().gateway_size = Some(FULL);
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert_eq!(lamp.fake.state().resets, 0, "rotated under a run");
+    lamp.fake.answer(&lamp.fake.run_of(1), "Air to water.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Air to water."
+    });
+    until("rotated once idle", || lamp.fake.state().resets == 1);
+}
+
+/// A failed idle rotation is said and looked at again at a later idle look,
+/// after the failed reset's pause ([`BUSY_RETRY`]), never in a tight loop.
+fn a_failed_idle_rotation_is_tried_again_at_a_later_idle_look(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::TimedOut];
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("rotated after a failure", || lamp.fake.state().resets == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset-failed", "reset-start", "reset"]
+    );
+    let starts = lamp.fake.state().reset_starts.clone();
+    let gap = starts[1] - starts[0];
+    assert!(gap >= Duration::from_millis(900), "{gap:?}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(lamp.fake.state().reset_starts.len(), 2, "no loop after");
+}
+
+/// A rotation's reset answered, but the gateway's size still reads full
+/// (a read that lags the reset): the turn goes after that one reset, never
+/// a second, as before the reset ran off the pump.
+fn a_turn_is_rotated_once_though_the_size_still_reads_full(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().size_stays = true;
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("reset", || lamp.fake.state().resets >= 1);
+    std::thread::sleep(Duration::from_millis(300));
+    let state = lamp.fake.state();
+    assert_eq!(state.resets, 1, "rotated once, not again for the same turn");
+    assert_eq!(state.log, ["reset-start", "reset", "send"]);
+}
+
+/// #9121 read: a gateway that refuses the rotation's reset (not busy, not
+/// timed out; e.g. a build that doesn't take `sessions.reset`) never fails
+/// the turn: it is sent into the kept session as it is, as before the
+/// reset ran off the pump.
+fn a_refused_rotation_reset_sends_the_turn_as_before(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::Refused("INVALID_REQUEST: unknown method".into()); 10];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(
+        lamp.fake.state().log,
+        ["reset-start", "reset-failed", "send"]
+    );
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks, shirts.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks, shirts."
+    });
+}
+
+/// An idle rotation the gateway refused is not tried again at every idle
+/// look: no reset loop against a gateway that won't do it.
+fn a_refused_idle_rotation_is_not_tried_again(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().fail_resets = vec![Error::Refused("INVALID_REQUEST: unknown method".into()); 10];
+    let lamp = started_idle(fake, Duration::from_millis(50));
+    until("tried while idle", || {
+        lamp.fake.state().reset_starts.len() == 1
+    });
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert_eq!(lamp.fake.state().reset_starts.len(), 1, "tried again");
+}
+
+/// #9121 second read: the size still reads full after an idle rotation that
+/// answered (`size_stays`): one rotation, never one at every idle look,
+/// until a turn has been sent.
+fn an_idle_rotation_is_once_until_a_turn_is_sent(engine: Engine) {
+    let fake = Fake::of(engine);
+    fake.state().gateway_size = Some(FULL);
+    fake.state().size_stays = true;
+    let lamp = started_idle(fake, Duration::from_millis(100));
+    until("rotated while idle", || lamp.fake.state().resets == 1);
+    std::thread::sleep(Duration::from_millis(1_000));
+    assert_eq!(lamp.fake.state().resets, 1, "rotated again while idle");
+    let agent = joined(
+        lamp.direct
+            .spoken_launch(&launch(kind(engine), "Write a packing list")),
+    );
+    until("sent", || !lamp.fake.state().sent.is_empty());
+    lamp.fake.answer(&lamp.fake.run_of(1), "Socks.");
+    until("answered", || {
+        lamp.direct.observe(&agent).unwrap().answer == "Socks."
+    });
+    // A turn sent: the next idle look may rotate again.
+    until("rotated after the turn", || lamp.fake.state().resets >= 2);
+}
+
+/// #9121 second read: a switch that lands while a readiness look is in
+/// flight, the look then answering: ready, and the switch's back-off flag
+/// cleared, so the pump rests rather than spins until the next look.
+#[test]
+fn a_switch_during_a_look_leaves_no_flag_to_spin_on() {
+    let lamp = started(Fake::of(Engine::Openclaw));
+    until("ready", || lamp.direct.is_ready());
+    lamp.fake.state().ready_for = Duration::from_millis(400);
+    let before = lamp.fake.state().readies;
+    lamp.direct.look_again_for_switch();
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(lamp.fake.state().readies, before, "the look not yet ended");
+    lamp.direct.look_again_for_switch();
+    until("ready again", || lamp.direct.is_ready());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(lamp.direct.is_ready());
+    assert!(
+        !lamp.direct.lock().backoff_reset_due,
+        "a flag left set: the pump spins"
+    );
 }

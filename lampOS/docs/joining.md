@@ -919,7 +919,24 @@ A `HOLD` stands until the same reader's later `READ-OK` (it is keyed by the
 reader's account and signed name). A `HOLD <sha>` as the first line of a
 comment on the Queue holds that head too. A HOLD closed in words only is
 lifted by the PM with a line in `holds-lifted.tsv`, noted on the pull
-request. **TWO READS** (in capitals), said in a comment's first line,
+request.
+
+**A silent reader's HOLD is handed, never lifted for it** (the lead, 1 Dec,
+#7570 c7297436629):
+- **When:** the reader has posted nothing on that pull request, and no
+  restate anywhere, for 12 hours since its HOLD.
+- **The hand-over:** the first builder or the Reviewer-lead posts on the pull
+  request a line `HAND <the HOLD's comment link> → <stand-in>`, and the first
+  builder adds the row to `holds-handed.tsv`.
+- **The stand-in:** never the pull request's author. A P1, or a finding about
+  privacy or safety, goes only to the Reviewer-lead. The stand-in reads the
+  HOLD's findings and the whole change at the current head. Its signed
+  `READ-OK`, posted after the `HAND` line, lifts the handed HOLD; its own
+  `HOLD` stands like any other.
+- **The silent reader** may HOLD again on its return, and that HOLD stands as
+  usual.
+
+**TWO READS** (in capitals), said in a comment's first line,
 anywhere in a `READ ASK` or anywhere in the body, need two different
 readers on the head, as does a Queue `READ ASK` naming the pull request
 (its head or `#N` on the first line). Put `#N` or the full sha on the

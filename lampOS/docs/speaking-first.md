@@ -761,7 +761,7 @@ side.
   `{"outcome":"muted"}` once the voice's loop has taken it, at the poll
   that closes the microphones (within `control_mute::TAKE_WITHIN`, 5 s, or
   it is given up and `refused`, "the voice did not take the mute in
-  time"). It closes them as the button's mute does: a conversation going
+  time"). It closes them as a sleep does: a conversation going
   on ends, a computer's turn with it, no cycle starts, and every say, a
   computer's `turn: "start"` too, is refused `the lamp is muted` while it
   holds. `voice/mute` says it (`control: true`), and the ring shows the
@@ -778,8 +778,8 @@ side.
   listen only") and the mute stays.
 - **`listen: true` on a connection holding none** is answered
   `{"outcome":"nothing_held"}` and changes nothing: it never lifts another
-  connection's mute, nor the person's switch, the button's mute, sleep or
-  the restart guard's.
+  connection's mute, nor the person's switch, sleep or the restart
+  guard's.
 - **Several at once**: the lamp stays muted until every one is lifted. At
   most 8 are held (`control_mute::MOST_HELD`); past that, `refused`. Each
   holds one of the socket's 16 connections. A lamp with no software mute
@@ -859,7 +859,14 @@ other.
 free, nobody's utterance pending, the microphone's capture fresh and a
 second since the last speech, the playback mask free, a ready session and
 the keeper's pause off; and a quiet since the last turn of 15 s (as the
-news), or 1 s from priority 8 up (as a reminder). It is a written turn like
+news), or 1 s from priority 8 up (as a reminder). With
+`LAMP_SKILL_SAY_WAITS=on` (#8773, off unless set), a say under 8 that nobody
+asked for also waits out a person's talk with the lamp and a minute after
+it ends (`say::HOLD_AFTER_TALK_US`; open while `voice/state` says a
+person's turn is under way, ended as it rests; the lamp's own line opens
+none), told nothing meanwhile, its life paused while held and never past an
+hour from its ask ([skills.md](skills.md), "A say's priority"). It is a
+written turn like
 the others (`skill_says` in the record, with the skill, the priority, `told_who`
 and `familiar` (above); never the words), the lamp's own turn to the attention rule and the
 Policy's hold. The Policy is not asked here: whoever asks the voice to

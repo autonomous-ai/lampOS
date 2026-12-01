@@ -15,7 +15,9 @@
 //! [`MOST_ROUNDS`] rounds per file, counted in the records, so a run of
 //! switches of its own never keeps the walk waiting. A file past its 20
 //! minutes is removed too. One that can't be read is left as it is: no
-//! reader counts it as owed.
+//! reader counts it as owed. Where lamp-update's own sandbox can't write
+//! setup's folder (the 7071 image's unit, which no round rewrites), the
+//! file is removed by one transient unit of its own instead (#8874).
 use crate::round::{Config, Outcome};
 use lamp_msgs::{FIRST_UPDATE_FILE, FirstUpdate};
 use std::{
@@ -93,7 +95,13 @@ pub struct First {
     this_round: Option<(u64, u32)>,
     /// A file that could not be removed, said once.
     unremovable: Option<u64>,
+    /// `systemd-run`, for a file lamp-update's own sandbox can't remove
+    /// ([`removal_argv`]); never run off the lamp's root `/`.
+    systemd_run: SystemdRun,
 }
+
+/// What runs `systemd-run` with an argv, as `install::Host::refresh` does.
+type SystemdRun = Box<dyn FnMut(&[&str]) -> Result<(), String> + Send>;
 
 impl First {
     /// For a `serve` that acts, with the switch on in `config`; none
@@ -105,6 +113,13 @@ impl First {
             started: None,
             this_round: None,
             unremovable: None,
+            systemd_run: if config.root == Path::new("/") {
+                Box::new(|argv: &[&str]| {
+                    crate::install::Host::refresh(&mut crate::install::System, argv)
+                })
+            } else {
+                Box::new(|_: &[&str]| Err("not the lamp's own root".to_owned()))
+            },
         })
     }
 
@@ -203,13 +218,42 @@ impl First {
         Some(file.at_unix_ms)
     }
 
-    /// Removes the file, saying why; one already gone is fine.
+    /// Removes the file, saying why; one already gone is fine. One that
+    /// lamp-update's own sandbox can't remove (read-only there, #8874) is
+    /// removed by a transient unit of its own ([`removal_argv`]).
     fn remove(&mut self, at: u64, why: &str, say: &mut dyn FnMut(&str)) {
-        match fs::remove_file(&self.file) {
+        let removed = match fs::remove_file(&self.file) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::ReadOnlyFilesystem | std::io::ErrorKind::PermissionDenied
+                ) && self.unremovable != Some(at) =>
+            {
+                // One unit per file: a look between rounds never runs
+                // one again for a file it couldn't remove.
+                let argv = removal_argv(&self.file);
+                let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+                match (self.systemd_run)(&argv) {
+                    Ok(())
+                        if fs::symlink_metadata(&self.file)
+                            .is_err_and(|gone| gone.kind() == std::io::ErrorKind::NotFound) =>
+                    {
+                        Ok(())
+                    }
+                    Ok(()) => Err(format!(
+                        "{error}; nor by a unit of its own: it is still there"
+                    )),
+                    Err(why) => Err(format!("{error}; nor by a unit of its own: {why}")),
+                }
+            }
+            Err(error) => Err(error.to_string()),
+        };
+        match removed {
             Ok(()) => say(&format!(
                 "the first update after setup: {why}, its file removed"
             )),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
                 if self.unremovable != Some(at) {
                     self.unremovable = Some(at);
@@ -220,6 +264,26 @@ impl First {
             }
         }
     }
+}
+
+/// The transient unit that removes `file` where lamp-update's own sandbox
+/// can't (#8874): it may write only the file's folder, and removes that one
+/// path, as the sysstat removal does (`install::sysstat_kept_removed`).
+fn removal_argv(file: &Path) -> Vec<String> {
+    let folder = file.parent().unwrap_or(file);
+    vec![
+        "systemd-run".into(),
+        "--wait".into(),
+        "--collect".into(),
+        "--quiet".into(),
+        "--property=ProtectSystem=strict".into(),
+        format!("--property=ReadWritePaths={}", folder.display()),
+        "--property=NoNewPrivileges=yes".into(),
+        "/bin/rm".into(),
+        "-f".into(),
+        "--".into(),
+        file.display().to_string(),
+    ]
 }
 
 /// The rounds started for the file of `at` so far, kept in `records`.
@@ -294,6 +358,17 @@ mod tests {
 
         fn first(&self) -> First {
             First::new(&self.config).unwrap()
+        }
+
+        /// [`Lamp::first`] with `systemd_run` in place of the lamp's.
+        fn first_running(
+            &self,
+            systemd_run: impl FnMut(&[&str]) -> Result<(), String> + Send + 'static,
+        ) -> First {
+            First {
+                systemd_run: Box::new(systemd_run),
+                ..self.first()
+            }
         }
     }
 
@@ -414,6 +489,100 @@ mod tests {
         let mut next = lamp.first();
         assert!(!next.due(now + 2_000, &mut say));
         assert!(!next.begin(now + 2_000, &mut say));
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// #8874: the 7071 image's sandbox can't write setup's folder, so the
+    /// file goes by one transient unit that may write only that folder and
+    /// removes only that file; one that fails is run once per file, never
+    /// at every look, and the file is still owed no more.
+    #[test]
+    fn a_file_its_sandbox_cannot_remove_goes_by_a_unit_of_its_own() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::{Arc, Mutex};
+        let lamp = Lamp::new(Some("on"));
+        let now = unix_ms();
+        lamp.owe(now);
+        let file = lamp.config.on(FIRST_UPDATE_FILE);
+        let folder = file.parent().unwrap().to_owned();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+        let asked = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+        let mut first = {
+            let (asked, folder, file) = (asked.clone(), folder.clone(), file.clone());
+            lamp.first_running(move |argv| {
+                asked
+                    .lock()
+                    .unwrap()
+                    .push(argv.iter().map(|word| (*word).to_owned()).collect());
+                // The unit's own sandbox may write the folder.
+                fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+                fs::remove_file(&file).map_err(|error| error.to_string())
+            })
+        };
+        let said = std::cell::RefCell::new(Vec::<String>::new());
+        let mut say = |line: &str| said.borrow_mut().push(line.to_owned());
+        assert!(first.begin(now, &mut say));
+        first.ended(&Outcome::UpToDate(2), &mut say);
+        assert!(!lamp.there());
+        assert_eq!(
+            said.borrow()[1],
+            "the first update after setup: its round ended up-to-date, its file removed"
+        );
+        let folder_words = format!("--property=ReadWritePaths={}", folder.display());
+        let file_words = file.display().to_string();
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [vec![
+                "systemd-run",
+                "--wait",
+                "--collect",
+                "--quiet",
+                "--property=ProtectSystem=strict",
+                folder_words.as_str(),
+                "--property=NoNewPrivileges=yes",
+                "/bin/rm",
+                "-f",
+                "--",
+                file_words.as_str(),
+            ]]
+        );
+
+        // A unit that fails: said once, run once for that file, and the
+        // file is owed no more by the records.
+        let later = now + 1;
+        lamp.owe(later);
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
+        let runs = Arc::new(Mutex::new(0u32));
+        let mut first = {
+            let runs = runs.clone();
+            lamp.first_running(move |_| {
+                *runs.lock().unwrap() += 1;
+                Err("Failed to start transient service unit".to_owned())
+            })
+        };
+        said.borrow_mut().clear();
+        assert!(first.begin(later, &mut say));
+        first.ended(&Outcome::UpToDate(2), &mut say);
+        assert!(!owed(&lamp.config, later + 1_000));
+        // Looks past its 20 minutes remove it again, with no unit.
+        let past = later + lamp_msgs::FIRST_UPDATE_WITHIN_MS + 1;
+        assert!(!first.due(past, &mut say));
+        assert!(!first.due(past + 1_000, &mut say));
+        assert!(lamp.there());
+        assert_eq!(*runs.lock().unwrap(), 1);
+        assert_eq!(
+            said.borrow()
+                .iter()
+                .filter(|line| line.contains("cannot be removed"))
+                .count(),
+            1,
+            "{:?}",
+            said.borrow()
+        );
+        assert!(
+            said.borrow()[1]
+                .ends_with("nor by a unit of its own: Failed to start transient service unit")
+        );
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
     }
 

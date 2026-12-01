@@ -761,6 +761,17 @@ impl Watch {
         self.seen.then_some(self.count)
     }
 
+    /// What a computer that subscribes to `person.arrived` now is told about
+    /// the people already there: the `count` and `near` of the newest faces
+    /// message, only while that is fresh ([`Self::room`]) and someone is in
+    /// it. A camera that stopped with a face in view leaves `count` as it
+    /// was, and no arrival is told for it.
+    pub fn arrival_now(&self) -> Option<Value> {
+        self.room()
+            .filter(|count| *count > 0)
+            .map(|count| json!({"count": count, "near": self.near}))
+    }
+
     pub fn state(&self, kind: crate::protocol::StateKind) -> Value {
         use crate::protocol::StateKind;
         match kind {
@@ -1042,6 +1053,26 @@ mod tests {
     /// good as its last message. Unseen before the first, its count while
     /// fresh, and unseen again once none has come for [`FACES_STALE_US`],
     /// whatever it last said.
+    /// Eighth's P2 on #9221: a new subscriber is told of who is there only
+    /// while the faces are fresh; a camera that stopped leaves a stale 1.
+    #[test]
+    fn a_new_subscriber_is_told_of_nobody_once_the_face_count_goes_stale() {
+        let mut watch = Watch::new();
+        assert_eq!(watch.arrival_now(), None, "nothing seen yet");
+        let face = json!({"ymin": 0.2, "ymax": 0.5});
+        watch.take("humans/faces/tracked", &json!({"faces": [face]}), 2 * S);
+        assert_eq!(watch.arrival_now(), Some(json!({"count": 1, "near": 0.3})));
+        watch.lapse(2 * S + FACES_STALE_US - 1);
+        assert!(watch.arrival_now().is_some(), "still fresh");
+        watch.lapse(2 * S + FACES_STALE_US);
+        assert_eq!(watch.arrival_now(), None, "the camera stopped: a frozen 1");
+        // Back, and then nobody in a fresh message.
+        watch.take("humans/faces/tracked", &json!({"faces": [face]}), 6 * S);
+        assert!(watch.arrival_now().is_some());
+        watch.take("humans/faces/tracked", &json!({"faces": []}), 7 * S);
+        assert_eq!(watch.arrival_now(), None, "nobody, seen");
+    }
+
     #[test]
     fn the_room_is_unseen_once_the_face_count_goes_stale() {
         let mut watch = Watch::new();

@@ -10,6 +10,7 @@
 //! the local network, asking as the lamp's own name or address, with a
 //! session from a one-time code.
 use crate::{
+    history,
     monitor::{self, Conn, Monitor, Redeemed},
     page,
     turns::{ReadFailure, Snapshot, Turns},
@@ -85,6 +86,9 @@ pub struct Peek {
     /// Monitor mode's gate, when `LAMP_PEEK=monitor`; then `token` is none.
     /// Its requests need [`Conn`] (`into_make_service_with_connect_info`).
     pub monitor: Option<Arc<Monitor>>,
+    /// The kept turns' file, which `/history` pages: in monitor mode only,
+    /// when the unit has a state folder (#9211).
+    pub history: Option<PathBuf>,
 }
 
 pub fn router(peek: Arc<Peek>) -> Router {
@@ -136,6 +140,7 @@ fn routed(peek: Arc<Peek>, stopping: tokio::sync::watch::Receiver<bool>) -> Rout
         .route("/cam.svg", get(cam_svg))
         .route("/bus", get(bus))
         .route("/status", get(status))
+        .route("/history", get(kept_turns))
         .route("/token", post(token))
         .route("/in", get(way_in).post(redeem))
         .layer(middleware::from_fn_with_state(Arc::clone(&served), guard))
@@ -474,6 +479,81 @@ async fn bus(State(served): State<Arc<Served>>, request: Request) -> Html<String
     ))
 }
 
+/// `/history?page=N` (#9211): the kept turns, newest first,
+/// [`history::PAGE`] a page, page 0 the newest, as the Timeline's cards,
+/// read from the file on a blocking thread. Without a file (not monitor
+/// mode), or one that can't be read, it says so in a fixed sentence.
+async fn kept_turns(State(served): State<Arc<Served>>, request: Request) -> Html<String> {
+    // Owned: nothing of the request is held across the read's await.
+    let query = request.uri().query().unwrap_or_default().to_owned();
+    let asked = |key: &str| {
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix(key))
+            .map(str::to_owned)
+    };
+    let at = asked("page=")
+        .and_then(|at| at.parse::<usize>().ok())
+        .unwrap_or(0);
+    // A day as `YYYY-MM-DD` and a kind by name, or none: nothing else of
+    // the address reaches the page.
+    let filter = history::Filter {
+        day: asked("day=").filter(|day| {
+            day.len() == 10
+                && day.bytes().enumerate().all(|(at, byte)| {
+                    if at == 4 || at == 7 {
+                        byte == b'-'
+                    } else {
+                        byte.is_ascii_digit()
+                    }
+                })
+        }),
+        kind: asked("kind=").and_then(|kind| history::Kind::named(&kind)),
+    };
+    let words = served
+        .peek
+        .seen
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .timeline
+        .words();
+    let Some(path) = served.peek.history.clone() else {
+        return Html(page::history_page(
+            Err(page::HISTORY_NOT_KEPT),
+            words,
+            at,
+            &filter,
+        ));
+    };
+    let now = now_unix_ms();
+    let asked = filter.clone();
+    let read =
+        tokio::task::spawn_blocking(move || history::page_where(&path, at, now, &asked)).await;
+    match read {
+        Ok(Ok((entries, more))) => Html(page::history_page(
+            Ok((entries.as_slice(), more)),
+            words,
+            at,
+            &filter,
+        )),
+        Ok(Err(error)) => {
+            eprintln!("lamp-peek: the kept turns can't be read: {error}");
+            Html(page::history_page(
+                Err(page::HISTORY_UNREADABLE),
+                words,
+                at,
+                &filter,
+            ))
+        }
+        Err(_) => Html(page::history_page(
+            Err(page::HISTORY_UNREADABLE),
+            words,
+            at,
+            &filter,
+        )),
+    }
+}
+
 async fn status(State(served): State<Arc<Served>>) -> Html<String> {
     let (at, (rows, endpoint)) = status_now(&served).await;
     Html(view::status_page(&rows, endpoint.as_ref(), at.elapsed()))
@@ -644,13 +724,14 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
         read(lamp_msgs::Health::TOPIC),
         read(lamp_msgs::JointState::TOPIC),
     );
-    let (report, entries, words, skill_runs) = {
+    let (report, entries, words, skill_runs, kept) = {
         let seen = peek.seen.lock().unwrap_or_else(PoisonError::into_inner);
         (
             seen.body.clone(),
             seen.timeline.newest(),
             seen.timeline.words(),
             seen.timeline.skill_runs(),
+            seen.timeline.kept_counts(),
         )
     };
     let light = read(lamp_msgs::Light::TOPICS[1]);
@@ -678,7 +759,12 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
             "timeline",
             page::timeline_at(&entries, &turns, words, Some(now_unix_ms())),
         ),
-        ("turns", page::turns(&turns)),
+        // With a kept history (monitor mode, #9211), Turns is it, by day
+        // and kind; else the voice's own records, where they can be read.
+        (
+            "turns",
+            kept.map_or_else(|| page::turns(&turns), |kept| page::kept_turns(&kept)),
+        ),
     ];
     let tasks_html = match (&tasks_kept, &tasks) {
         (Some(_), None) => "<p class=\"warn\">The tasks' progress can't be read.</p>".to_owned(),
@@ -777,6 +863,7 @@ mod tests {
                 sessions: root.join("sessions"),
                 units: Arc::new(Vec::new),
                 monitor: None,
+                history: None,
             }),
             status: tokio::sync::Mutex::new(None),
             turns: Arc::default(),

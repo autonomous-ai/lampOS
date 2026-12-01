@@ -4,10 +4,13 @@
 //! `$CREDENTIALS_DIRECTORY/peek-token` (`LoadCredential=peek-token:...`).
 //! `LAMP_PEEK=monitor` is monitor mode instead (#5883): on 0.0.0.0:80
 //! unless set, to the local network only, by one-time codes from the admin
-//! socket (`LAMP_PEEK_ADMIN_SOCKET`), never the token.
+//! socket (`LAMP_PEEK_ADMIN_SOCKET`), never the token. In monitor mode
+//! the turns are kept 7 days in `$STATE_DIRECTORY/turns.jsonl` (#9211);
+//! in any other mode, the switch off too, that file is removed at start.
 use lamp_bus::Bus;
 use lamp_peek::{
     DEFAULT_LISTEN, DEFAULT_SESSIONS, LISTEN, SESSIONS, SWITCH, TOKEN_CREDENTIAL, check_listen,
+    history::{self, History},
     monitor::{self, Monitor},
     monitor_mode,
     serve::{self, Peek},
@@ -22,7 +25,7 @@ use std::{
     path::PathBuf,
     process::ExitCode,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -39,6 +42,15 @@ fn token() -> Option<String> {
 fn main() -> ExitCode {
     let switch = env::var(SWITCH).ok();
     let monitor = monitor_mode(switch.as_deref());
+    // Words are kept on the lamp in monitor mode only (#9211): in any
+    // other mode, off too, the kept turns go before anything else, so the
+    // lamp's next start after the owner's Off removes them.
+    let kept = env::var_os(history::STATE_DIRECTORY)
+        .map(|folder| PathBuf::from(folder).join(history::FILE));
+    if !monitor && let Some(kept) = &kept {
+        history::forget(kept);
+    }
+    let kept = kept.filter(|_| monitor);
     if !monitor && !switched_on(switch.as_deref()) {
         eprintln!("lamp-peek: off ({SWITCH} is not on)");
         return ExitCode::SUCCESS;
@@ -60,7 +72,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let monitor = monitor.then(|| Arc::new(Monitor::new(monitor::own_names())));
-    match run(listen, token, monitor) {
+    match run(listen, token, monitor, kept) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("lamp-peek: {error}");
@@ -73,6 +85,7 @@ fn run(
     listen: SocketAddr,
     token: Option<String>,
     monitor: Option<Arc<Monitor>>,
+    kept: Option<PathBuf>,
 ) -> std::io::Result<()> {
     let bus = Bus::from_environment()?;
     if let Some(monitor) = &monitor {
@@ -93,10 +106,24 @@ fn run(
         "read-only"
     };
     // Words heard and said are kept in monitor mode only.
+    let mut timeline = Timeline::new(monitor.is_some());
+    // And there, the turns kept before a restart come back (#9211).
+    let writing = match &kept {
+        Some(path) => {
+            let mut file = History::new(path.clone(), history::MOST_BYTES);
+            let back = file.load(history::now_unix_ms(), lamp_peek::timeline::KEPT);
+            let counts = file.counts();
+            let (sender, writing) = history::spawn(file)?;
+            timeline.keep_history(sender, back, counts);
+            Some(writing)
+        }
+        None => None,
+    };
     let seen = Arc::new(Mutex::new(Seen {
-        timeline: Timeline::new(monitor.is_some()),
+        timeline,
         ..Seen::default()
     }));
+    let at_stop = Arc::clone(&seen);
     let stop = Arc::new(AtomicBool::new(false));
     let watching = thread::Builder::new()
         .name("lamp-peek-watch".into())
@@ -112,6 +139,7 @@ fn run(
             .map_or_else(|| PathBuf::from(DEFAULT_SESSIONS), PathBuf::from),
         units: Arc::new(units::read),
         monitor,
+        history: kept,
     });
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -134,5 +162,17 @@ fn run(
     runtime.shutdown_background();
     stop.store(true, Ordering::Relaxed);
     let watched = watching.join().unwrap_or(Ok(()));
+    // A turn over since the watcher's last second is kept too, and the
+    // writer ends once it wrote what it was sent (#9211). A stop that takes
+    // too long is ended by systemd: a write of the whole file is renamed
+    // into place, so the file is the old one or the new.
+    if let Some(writing) = writing {
+        {
+            let mut seen = at_stop.lock().unwrap_or_else(PoisonError::into_inner);
+            seen.timeline.store_finished(history::now_unix_ms());
+            seen.timeline.stop_history();
+        }
+        let _ = writing.join();
+    }
     served.and(watched)
 }

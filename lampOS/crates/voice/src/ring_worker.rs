@@ -75,9 +75,10 @@ pub struct Senses {
     /// An update's breath and its one look after (#7516): only with
     /// `LAMP_RING_UPDATE=on` ([`crate::ring_update`]).
     pub update: Option<crate::ring_update::RingUpdate>,
-    /// The primary button held, for the shutdown's warning (#3697): with
-    /// `LAMP_SHUTDOWN=on`, held 5 to 15 s ([`lamp_msgs::shutdown_hold`]),
-    /// the ring shows [`shutdown_warning`] in place of its face.
+    /// The primary button held: from 2 s to 5 s the face's sleep cue
+    /// ([`crate::ring_face::Face::button`], #9208); with `LAMP_SHUTDOWN=on`,
+    /// held 5 to 15 s ([`lamp_msgs::shutdown_hold`]), the ring shows
+    /// [`shutdown_warning`] in place of its face (#3697).
     pub button: Option<crate::ring_head::RingHead>,
     /// The reset button held, for the reset's red (#5929): from 2 s it
     /// blinks, from 5 s it stays ([`reset_warning`]), in place of the face.
@@ -123,6 +124,27 @@ pub fn reset_warning(held: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]>
     } else {
         [lamp_ring::Rgb::new(0, 0, 0); PIXEL_COUNT]
     })
+}
+
+/// The power button's sleep hold (#9036, #9208): released from 2 s to 5 s,
+/// it puts the lamp to sleep. While it is held there, the whole ring shows
+/// a clear blue, steady, plainly seen in room light (Leo and V2, 1 Dec:
+/// a dimmed face under the ambient ceiling of 30 was not seen): let go now
+/// and the lamp sleeps. It is drawn under the ring's hard cap only (120 on
+/// lamp-52e6), past the ambient ceiling (30 there). Leo saw (15, 45, 120)
+/// and found it too bright, so it is half that. Blue is no colour of the reset's red or the shutdown's amber. Past
+/// 5 s it goes: the hold no longer sleeps (the shutdown's amber, with its
+/// switch, from 5 s).
+pub const SLEEP_CUE: lamp_ring::Rgb = lamp_ring::Rgb::new(8, 24, 64);
+const SLEEP_CUE_FROM_US: u64 = 2_000_000;
+const SLEEP_CUE_TO_US: u64 = 5_000_000;
+
+/// [`SLEEP_CUE`] over the whole ring while the primary button is held
+/// `held` in the sleep hold's window, else `None`.
+pub fn sleep_cue(held: u64) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]> {
+    (SLEEP_CUE_FROM_US..SLEEP_CUE_TO_US)
+        .contains(&held)
+        .then_some([SLEEP_CUE; PIXEL_COUNT])
 }
 
 /// Startup Ready is emitted only after the sink accepted its initial black frame.
@@ -314,9 +336,10 @@ pub fn run_continuous(
         .filter(|_| crate::ring_update::enabled())
         .map(crate::ring_update::RingUpdate::on)
         .transpose()?;
-    // Only with the switch on, which the voice hands this worker (#3697).
+    // Whenever there is a bus: the button's sleep hold has no switch
+    // (#9036), so its cue reads the button whatever the shutdown's (#9208);
+    // the shutdown's warning stays behind its switch (#3697), in the loop.
     let button = bus_root
-        .filter(|_| lamp_msgs::shutdown_switched_on())
         .map(|root| crate::ring_head::RingHead::on_source(root, lamp_msgs::TouchSource::Primary))
         .transpose()?;
     // Whenever there is a bus: the reset button is on wherever it is wired.
@@ -608,7 +631,8 @@ fn controls(
             | Control::ConnectReference { .. }
             | Control::ProviderOutputCapacity { .. }
             | Control::NameGrant { .. }
-            | Control::CheckLink => {
+            | Control::CheckLink
+            | Control::AirSaid { .. } => {
                 return Err(io::Error::other("invalid ring control command"));
             }
         }
@@ -646,6 +670,11 @@ fn service(
         mut reset,
         mut marks,
     } = senses;
+    // The shutdown's warning only with its switch (#3697); the button's
+    // sleep cue whatever it is (#9208).
+    let shutdown = lamp_msgs::shutdown_switched_on();
+    // How far the button's sleep cue has been said for this hold (#9208).
+    let mut cue_said = 0u8;
     let mut light = light.map(|(light, begins)| {
         face.light(begins);
         light
@@ -800,10 +829,23 @@ fn service(
                         }
                         face.accent(frame.accent, frame.accent_at_us);
                         let at = monotonic_us();
+                        let pressed = button.as_mut().and_then(|button| button.tick_now(at));
+                        if let Some(line) = button_cue_line(&mut cue_said, pressed) {
+                            say(line);
+                        }
                         let warning = warning(
-                            button.as_mut().and_then(|button| button.tick(at)),
+                            pressed.filter(|_| shutdown),
                             reset.as_mut().and_then(|reset| reset.tick(at)),
                         );
+                        // The sleep cue under the ring's hard cap only, past
+                        // the ambient ceiling, to be seen in room light.
+                        let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
+                            (None, Some(cue)) => (
+                                Some(cue),
+                                ChannelCeiling::new(cap_ceiling).map_err(io::Error::other)?,
+                            ),
+                            (warning, _) => (warning, ceiling),
+                        };
                         let presentation = unplug
                             .as_ref()
                             .filter(|_| face.lit().on && warning.is_none())
@@ -912,10 +954,22 @@ fn service(
             rested_at = at;
             let ceiling = ChannelCeiling::new(u16::from(ceiling.get()).min(cap_ceiling))
                 .map_err(io::Error::other)?;
+            let pressed = button.as_mut().and_then(|button| button.tick_now(at));
+            if let Some(line) = button_cue_line(&mut cue_said, pressed) {
+                say(line);
+            }
             let warning = warning(
-                button.as_mut().and_then(|button| button.tick(at)),
+                pressed.filter(|_| shutdown),
                 reset.as_mut().and_then(|reset| reset.tick(at)),
             );
+            // The sleep cue under the ring's hard cap only (as above).
+            let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
+                (None, Some(cue)) => (
+                    Some(cue),
+                    ChannelCeiling::new(cap_ceiling).map_err(io::Error::other)?,
+                ),
+                (warning, _) => (warning, ceiling),
+            };
             let presentation = unplug
                 .as_ref()
                 .filter(|_| face.lit().on && warning.is_none())
@@ -1051,6 +1105,35 @@ fn warning(held: Option<u64>, reset: Option<u64>) -> Option<[lamp_ring::Rgb; PIX
     reset_warning(reset).or_else(|| {
         held.filter(|&held| lamp_msgs::shutdown_hold(held))
             .map(|_| shutdown_warning())
+    })
+}
+
+/// The button's sleep cue in the journal (#9208), once per hold at each
+/// mark, so a ROW reads it: its blue from 2 s, and past 5 s its end.
+/// `said` is how far this hold has been said; a release starts it over.
+fn button_cue_line(said: &mut u8, held: Option<u64>) -> Option<String> {
+    let Some(held) = held else {
+        *said = 0;
+        return None;
+    };
+    let mark = match held {
+        5_000_000.. => 2,
+        2_000_000.. => 1,
+        _ => 0,
+    };
+    if mark <= *said {
+        return None;
+    }
+    *said = mark;
+    Some(match mark {
+        1 => format!(
+            "lamp-voice ring: the button's sleep cue: blue, held {} ms",
+            held / 1_000
+        ),
+        _ => format!(
+            "lamp-voice ring: the button's sleep cue ends, held {} ms: the hold no longer sleeps",
+            held / 1_000
+        ),
     })
 }
 
@@ -1704,6 +1787,56 @@ mod shutdown_warning_tests {
 #[cfg(test)]
 mod reset_warning_tests {
     use super::*;
+
+    /// #9208: the sleep cue is the whole ring in a soft blue from 2 s to
+    /// 5 s; the reset's red still wins, and from 5 s the shutdown's amber.
+    #[test]
+    fn the_button_sleep_cue_is_blue_from_two_seconds_to_five_and_under_the_reset() {
+        assert_eq!(sleep_cue(1_999_999), None);
+        assert_eq!(sleep_cue(2_000_000), Some([SLEEP_CUE; PIXEL_COUNT]));
+        assert_eq!(sleep_cue(4_999_999), Some([SLEEP_CUE; PIXEL_COUNT]));
+        assert_eq!(
+            sleep_cue(5_000_000),
+            None,
+            "past 5 s the hold no longer sleeps"
+        );
+        let blue = SLEEP_CUE;
+        assert!(blue.blue > blue.red && blue.blue > blue.green, "blue");
+        assert!(
+            blue.blue > 30,
+            "above the ambient ceiling of 30, so it is seen"
+        );
+        // As the loop takes them: the reset's red first, then the sleep cue.
+        let reset = warning(None, Some(5_000_000));
+        assert_eq!(
+            warning(None, Some(5_000_000)).or_else(|| sleep_cue(3_000_000)),
+            reset
+        );
+        // With the shutdown's switch, 5 s and on is its amber, not blue.
+        assert_eq!(
+            warning(Some(6_000_000), None).or_else(|| sleep_cue(6_000_000)),
+            Some(shutdown_warning())
+        );
+    }
+
+    /// #9208: the cue's two marks are said once each per hold, the blue at
+    /// 2 s and the end past 5 s, and a release starts it over.
+    #[test]
+    fn the_button_sleep_cue_is_said_once_at_each_mark_per_hold() {
+        let mut said = 0;
+        assert_eq!(button_cue_line(&mut said, Some(1_500_000)), None);
+        let blink = button_cue_line(&mut said, Some(2_010_000)).unwrap();
+        assert!(blink.ends_with("blue, held 2010 ms"), "{blink}");
+        assert_eq!(button_cue_line(&mut said, Some(3_000_000)), None);
+        let end = button_cue_line(&mut said, Some(5_020_000)).unwrap();
+        assert!(end.contains("ends, held 5020 ms"), "{end}");
+        assert_eq!(button_cue_line(&mut said, Some(9_000_000)), None);
+        assert_eq!(button_cue_line(&mut said, None), None);
+        assert!(
+            button_cue_line(&mut said, Some(2_000_000)).is_some(),
+            "a new hold"
+        );
+    }
     use lamp_controls::{input::Level, touch::*};
     use lamp_msgs::{ClockStamp, TouchSource, TouchState};
 

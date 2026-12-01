@@ -7,6 +7,7 @@ use lamp_msgs::{
     TurnVerdict, VoiceState, VoiceTurn,
 };
 use lamp_peek::{
+    history::{self, History},
     monitor::{Conn, Monitor, Redeemed, SESSION_LASTS},
     page,
     serve::{self, Peek},
@@ -125,6 +126,8 @@ impl Rig {
             sessions: root.join("sessions"),
             units,
             monitor: monitor.as_ref().map(|(monitor, _)| Arc::clone(monitor)),
+            // As the binary: turns kept in monitor mode only (#9211).
+            history: monitor.as_ref().map(|_| root.join(history::FILE)),
         });
         let mut router = serve::router(peek);
         if let Some((_, conn)) = monitor {
@@ -1336,7 +1339,7 @@ fn monitor_mode_the_timeline_shows_a_turn_in_order_with_its_words_escaped() {
     let (status, _, page) = rig.ask_as("lamp-test.local", "GET", "/", &with, "");
     assert_eq!(status, 200);
     assert_eq!(page.matches(page::WORDS_SHOWN).count(), 1, "{page}");
-    assert_eq!(timeline::KEPT, 30);
+    assert_eq!(timeline::KEPT, 500);
 }
 
 /// The stream answers only GET, and with a token only with it.
@@ -1457,12 +1460,15 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// The binary in monitor mode on `port`, once it answers.
+/// The binary in monitor mode on `port`, once it answers, with its state
+/// folder `root/state` as systemd's `StateDirectory=` gives it (#9211).
 fn monitor_binary(root: &Path, port: u16) -> std::process::Child {
+    fs::create_dir_all(root.join("state")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
     command
         .env_clear()
         .env("LAMP_BUS_ROOT", root.join("bus"))
+        .env(history::STATE_DIRECTORY, root.join("state"))
         .env("LAMP_PEEK", "monitor")
         .env("LAMP_PEEK_LISTEN", format!("127.0.0.1:{port}"))
         .env("LAMP_PEEK_ADMIN_SOCKET", root.join("admin.sock"))
@@ -1476,6 +1482,190 @@ fn monitor_binary(root: &Path, port: u16) -> std::process::Child {
         thread::sleep(Duration::from_millis(10));
     }
     child
+}
+
+/// A session's cookie header from the binary on `port`: a code from the
+/// admin socket, posted to `/in`.
+fn binary_session(root: &Path, port: u16) -> String {
+    let code = admin_code(root);
+    let form = "Content-Type: application/x-www-form-urlencoded\r\n";
+    let (status, text) = ask_port(port, "POST", "/in", form, &format!("code={code}"));
+    assert_eq!(status, 204, "{text}");
+    let cookie = text
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "))
+        .unwrap_or_else(|| panic!("no cookie: {text}"));
+    format!("Cookie: {}\r\n", cookie.split(';').next().unwrap())
+}
+
+/// Until the binary's watcher listens to `topic` on `bus`.
+fn until_listened(bus: &Bus, topic: &str) {
+    let started = Instant::now();
+    while !bus
+        .subscribers(topic)
+        .unwrap()
+        .iter()
+        .any(|listener| listener.socket.starts_with("peek.") && listener.listening)
+    {
+        assert!(started.elapsed() < WAIT, "the watcher did not subscribe");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A turn heard, answered and said on `bus` as request 7, its words
+/// `words` (answered: only the lamp's own turns keep words), again every
+/// 100 ms (the bus promises no subscriber every message) until
+/// `done` says so or [`WAIT`] runs out.
+fn say_a_turn_until(bus: &Bus, words: &str, mut done: impl FnMut() -> bool) {
+    let mut heard = bus
+        .publisher_declared(Speech::TOPICS[0], &Speech::declaration(), "voice")
+        .unwrap();
+    let mut said = bus
+        .publisher_declared(Speech::TOPICS[1], &Speech::declaration(), "voice")
+        .unwrap();
+    let mut verdict = bus
+        .publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")
+        .unwrap();
+    let answered = VoiceTurn {
+        request: 7,
+        verdict: TurnVerdict::Answered,
+    };
+    let speech = Speech {
+        text: words.into(),
+        finished: true,
+        locale: None,
+        request: Some(7),
+    };
+    let started = Instant::now();
+    let mut at = 0;
+    while !done() {
+        assert!(started.elapsed() < WAIT, "the turn was never kept");
+        at += 1;
+        heard.publish_json(at, &speech).unwrap();
+        thread::sleep(Duration::from_millis(20));
+        verdict.publish_json(at, &answered).unwrap();
+        thread::sleep(Duration::from_millis(20));
+        said.publish_json(at, &speech).unwrap();
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// #9211: in monitor mode a turn, once said, is written to the state
+/// folder's `turns.jsonl` (0600), still there after a restart, and paged
+/// by `/history` with its words escaped. With `LAMP_PEEK=on`, and with
+/// the switch off, the binary removes it at start, and on writes none.
+#[test]
+fn monitor_mode_keeps_a_turn_across_a_restart_and_no_other_mode_keeps_any() {
+    let root = PathBuf::from(format!("/tmp/lpk-mkept-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("bus")).unwrap();
+    let kept = root.join("state").join(history::FILE);
+    let port = free_port();
+    let bus = Bus::new(root.join("bus"))
+        .unwrap()
+        .rescan_every(Duration::from_millis(20));
+    let mut peek = monitor_binary(&root, port);
+    until_listened(&bus, Speech::TOPICS[1]);
+    say_a_turn_until(&bus, "<b>kept</b> words", || {
+        fs::read_to_string(&kept).is_ok_and(|text| text.contains("kept"))
+    });
+    let mode = fs::metadata(&kept).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600, "{mode:o}");
+    peek.kill().unwrap();
+    peek.wait().unwrap();
+    let mut peek = monitor_binary(&root, port);
+    let with = binary_session(&root, port);
+    let (status, text) = ask_port(port, "GET", "/history", &with, "");
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains("&lt;b&gt;kept&lt;/b&gt; words"), "{text}");
+    assert!(!text.contains("<b>kept</b>"), "{text}");
+    let (status, text) = ask_port(port, "GET", "/", &with, "");
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains("href=\"/history\""), "{text}");
+    peek.kill().unwrap();
+    peek.wait().unwrap();
+    // On: removed at start, and a turn said is never written.
+    assert!(kept.exists());
+    let mut on = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
+    on.env_clear()
+        .env("LAMP_BUS_ROOT", root.join("bus"))
+        .env(history::STATE_DIRECTORY, root.join("state"))
+        .env("LAMP_PEEK", "on")
+        .env("LAMP_PEEK_LISTEN", format!("127.0.0.1:{port}"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut on = on.spawn().unwrap();
+    let started = Instant::now();
+    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        assert!(started.elapsed() < WAIT, "lamp-peek did not start");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!kept.exists());
+    until_listened(&bus, Speech::TOPICS[1]);
+    let tried = Instant::now();
+    say_a_turn_until(&bus, "never kept", || {
+        tried.elapsed() > Duration::from_millis(2_500)
+    });
+    assert_eq!(fs::read_dir(root.join("state")).unwrap().count(), 0);
+    on.kill().unwrap();
+    on.wait().unwrap();
+    // Off, as after the owner's Off at the lamp's next start: removed.
+    fs::write(&kept, "{}\n").unwrap();
+    let mut off = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
+    off.env_clear()
+        .env("LAMP_BUS_ROOT", root.join("bus"))
+        .env(history::STATE_DIRECTORY, root.join("state"));
+    let (code, said) = ended(off);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(!kept.exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// #9211: `/history` pages the kept turns, newest first, 50 a page, as
+/// the Timeline's cards with their words escaped, linking the older and
+/// newer pages; outside monitor mode it says none are kept.
+#[test]
+fn monitor_mode_history_pages_the_kept_turns() {
+    let (rig, with) = monitor_rig("history");
+    let now = history::now_unix_ms();
+    let mut kept = History::new(rig.root.join(history::FILE), history::MOST_BYTES);
+    for request in 1..=60 {
+        let start = now - 100_000 + request * 1_000;
+        let mut turn = card_turn(request, start, 500, true);
+        // Answered: only the lamp's own turns keep their words.
+        turn.steps.insert(
+            1,
+            (
+                start + 100,
+                timeline::Step::Understood(TurnVerdict::Answered),
+            ),
+        );
+        if request == 60 {
+            turn.steps[0].1 = timeline::Step::Heard(Some("<script>x</script>".into()));
+        }
+        kept.append(&turn, now).unwrap();
+    }
+    let (status, _, first) = rig.ask_as("lamp-test.local", "GET", "/history", &with, "");
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(first.matches("class=\"turn card\"").count(), 50, "{first}");
+    in_order(&first, &["request 60 ·", "request 59 ·", "request 11 ·"]);
+    assert!(!first.contains("request 10 ·"), "{first}");
+    assert!(first.contains("&lt;script&gt;x&lt;/script&gt;"), "{first}");
+    assert!(!first.contains("<script>"), "{first}");
+    assert!(first.contains("href=\"/history?page=1\""), "{first}");
+    assert!(first.contains(page::WORDS_SHOWN), "{first}");
+    let (status, _, older) = rig.ask_as("lamp-test.local", "GET", "/history?page=1", &with, "");
+    assert_eq!(status, 200, "{older}");
+    assert_eq!(older.matches("class=\"turn card\"").count(), 10, "{older}");
+    in_order(&older, &["request 10 ·", "request 1 ·"]);
+    assert!(older.contains("href=\"/history?page=0\""), "{older}");
+    assert!(!older.contains("page=2"), "{older}");
+    // Outside monitor mode there is no file to page.
+    let office = Rig::new("history-on", None);
+    let (status, text) = office.get("/history");
+    assert_eq!(status, 200, "{text}");
+    assert!(text.contains(page::HISTORY_NOT_KEPT), "{text}");
+    assert!(!text.contains("turn card"), "{text}");
 }
 
 /// A code from the admin socket, as lamp-cloud asks for one.
@@ -1894,6 +2084,7 @@ fn card_turn(request: u64, start: u64, total: u64, words: bool) -> timeline::Ent
         ended_at: Some(start + total),
         agent: None,
         skill_run: None,
+        own_task: None,
     }
 }
 
@@ -1971,7 +2162,7 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         );
         // No decision on the bus: the neutral path, not a guess (#7267).
         assert!(
-            html.contains("<span class=\"badge badge-grey\">PATH ?</span>"),
+            html.contains(page::NO_DECISION) && !html.contains("PATH ?"),
             "{html}"
         );
         // The Turns section's cards carry the same ⚡ class.
@@ -1992,6 +2183,7 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         ended_at: None,
         agent: None,
         skill_run: None,
+        own_task: None,
     };
     let html = page::timeline(&[going], &current(Vec::new()), false);
     assert!(
@@ -2018,10 +2210,11 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         ended_at: Some(1_500),
         agent: None,
         skill_run: None,
+        own_task: None,
     };
     let html = page::timeline(&[skill], &current(Vec::new()), false);
     assert!(
-        html.contains("<span class=\"badge badge-grey\">PATH ?</span>"),
+        html.contains(page::NO_DECISION) && !html.contains("PATH ?"),
         "{html}"
     );
     assert!(
@@ -2037,11 +2230,99 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         ended_at: Some(1_100),
         agent: None,
         skill_run: None,
+        own_task: None,
     };
     let html = page::timeline(&[held], &current(Vec::new()), false);
     assert!(
-        html.contains("<span class=\"badge badge-grey\">PATH ?</span>"),
+        html.contains(page::NO_DECISION) && !html.contains("PATH ?"),
         "{html}"
+    );
+}
+
+/// #9211, Leo on 52e6: no card shows `""`, `PATH ?`, `NO END` or "the
+/// lamp began it". An empty finished line says it was empty; a turn with no
+/// words heard says why that can be; no decision and no end say what did
+/// not come, for which request.
+#[test]
+fn a_card_never_shows_empty_quotes_and_explains_what_it_lacks() {
+    let empty = timeline::Entry {
+        request: 11,
+        steps: vec![
+            (1_000, timeline::Step::Heard(Some(String::new()))),
+            (1_500, timeline::Step::Said(Some(" ".into()))),
+        ],
+        ended_at: Some(1_500),
+        agent: None,
+        skill_run: None,
+        own_task: None,
+    };
+    let begun = timeline::Entry {
+        request: 12,
+        steps: vec![(500, timeline::Step::Did("light blue at 3".into()))],
+        ended_at: None,
+        agent: None,
+        skill_run: None,
+        own_task: None,
+    };
+    let html = page::timeline(&[empty, begun], &current(Vec::new()), true);
+    for wanted in [
+        page::NOTHING_HEARD,
+        page::NOTHING_SAID,
+        page::NONE_HEARD,
+        page::NEVER_SAID,
+        &format!("{} 11", page::NO_DECISION),
+        &format!("{} 12", page::NO_DECISION),
+    ] {
+        assert!(html.contains(wanted), "{wanted}: {html}");
+    }
+    for never in ["“”", "“ ”", "PATH ?", "NO END", "the lamp began it", ">?<"] {
+        assert!(!html.contains(never), "{never}: {html}");
+    }
+}
+
+/// #9211: in monitor mode the Turns tab is the kept history, by UTC day,
+/// newest first, and by kind, each count opening `/history` on it; with
+/// none kept it says so, never a pointer to the Timeline.
+#[test]
+fn the_turns_tab_lists_the_kept_turns_by_day_and_kind() {
+    use history::Kind;
+    let mut counts = history::Counts::new();
+    counts.insert(("2026-11-30".into(), Kind::Voice), 3);
+    counts.insert(("2026-12-01".into(), Kind::Voice), 2);
+    counts.insert(("2026-12-01".into(), Kind::Task), 1);
+    let html = page::kept_turns(&counts);
+    in_order(
+        &html,
+        &[
+            "<th>voice turns</th><th>begun by the lamp</th><th>tasks</th>",
+            "<td>2026-12-01</td>",
+            "<a href=\"/history?day=2026-12-01&kind=voice\">2</a>",
+            "<td>0</td>",
+            "<a href=\"/history?day=2026-12-01&kind=task\">1</a>",
+            "<a href=\"/history?day=2026-12-01\">3</a>",
+            "<td>2026-11-30</td>",
+            "<a href=\"/history?day=2026-11-30\">3</a>",
+            "<a href=\"/history\">",
+        ],
+    );
+    assert!(!html.contains(page::TURNS_IN_TIMELINE), "{html}");
+    let none = page::kept_turns(&history::Counts::new());
+    assert!(none.contains("No turn kept yet"), "{none}");
+    // A day's page keeps its day and kind in its links.
+    let filter = history::Filter {
+        day: Some("2026-12-01".into()),
+        kind: Some(Kind::Task),
+    };
+    let none: Vec<timeline::Entry> = Vec::new();
+    let paged = page::history_page(Ok((none.as_slice(), true)), false, 1, &filter);
+    assert!(
+        paged.contains("Kept turns: 2026-12-01, tasks, page 1"),
+        "{paged}"
+    );
+    assert!(
+        paged.contains("href=\"/history?day=2026-12-01&kind=task&page=0\"")
+            && paged.contains("href=\"/history?day=2026-12-01&kind=task&page=2\""),
+        "{paged}"
     );
 }
 
@@ -2107,6 +2388,7 @@ fn monitor_mode_hostile_words_stay_escaped_in_a_card() {
         ended_at: Some(1_900),
         agent: None,
         skill_run: None,
+        own_task: None,
     }];
     let mut record = card_record(3, 500, "<i>played</i>");
     record.basis = Some("<u>basis</u>".into());
@@ -2429,7 +2711,8 @@ fn no_decision_shows_a_neutral_path_and_an_error_its_code() {
     let rig = Rig::new("dec-none", None);
     let timeline = agent_turns(&rig, "", "localhost", LAST);
     assert!(
-        card_head(&timeline, 6).contains("<span class=\"badge badge-grey\">PATH ?</span>"),
+        card_head(&timeline, 6).contains(&format!("{} 6", page::NO_DECISION))
+            && !timeline.contains("PATH ?"),
         "{timeline}"
     );
     for guess in [">LOCAL<", ">AGENT<", ">SKILL<"] {
@@ -2479,6 +2762,7 @@ fn handed_card(agent: Option<timeline::Agent>) -> timeline::Entry {
         ended_at: Some(2_000),
         agent,
         skill_run: None,
+        own_task: None,
     }
 }
 
@@ -2552,6 +2836,7 @@ fn an_active_card_with_no_event_for_five_minutes_reads_stale() {
         ended_at: None,
         agent: None,
         skill_run: None,
+        own_task: None,
     };
     let active = "<span class=\"badge badge-amber pulse\">ACTIVE</span>";
     let stale = "<span class=\"badge badge-grey\">STALE</span>";

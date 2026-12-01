@@ -39,7 +39,7 @@ The first release is live chat with coordinated voice, head, body and light,
 using camera and sensor observations. Agentic tasks, new long-term memory,
 legacy web UI and fleet management are outside that release scope. The existing
 implementation remains available for validation rollback until V2 qualifies.
-The [architecture](docs/architecture.md#future-task-and-memory-boundaries)
+The [architecture](docs/architecture-2026-10.md#future-task-and-memory-boundaries)
 reserves future Harness task and shared-memory boundaries without making them
 runtime dependencies. Suggested team assignments are in
 [team ownership](docs/team-ownership.md).

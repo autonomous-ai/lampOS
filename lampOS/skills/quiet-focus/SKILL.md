@@ -20,8 +20,8 @@ What it says and when:
   stay head down past that, or get up and go, it says nothing.
 - A glance up shorter than two minutes before the 45 minutes doesn't end
   the focus; a longer one does, and the 45 minutes begin again.
-- At most once every three hours, so never twice a sitting, at any hour,
-  with no daily most. The three hours run from when the 45 minutes came
+- At most once every three hours, so never twice a sitting, at any hour.
+  The three hours run from when the 45 minutes came
   due, even if no word followed (you stayed head down, or left), and they
   carry on past a break: a focus that came due at 10:45 holds the next one
   until 13:45, lunch or not.
@@ -30,9 +30,12 @@ What it says and when:
   the 10 minutes last, and then speaks, or lets it go).
 - It is one of the wellbeing nudges (this, A comfort break, A meal check,
   A sip of water, Rest your eyes, Sit back, Stand up, Stretch break and
-  Wind down), with no shared limit, but never within a minute of another
-  one's line: when Rest your eyes or a sip of water is due as you look up
-  too, each comes a minute after the one before.
+  Wind down): at most one wellbeing line an hour, shared with the others
+  and its own last one included, whichever kind, at most 6 wellbeing lines
+  a day between them, and never within a minute after you talk with the
+  lamp: when Rest
+  your eyes or a sip of water is due as you look up too, each waits an hour
+  after the one before.
 - "Not today" or "stop the nudges" to the lamp snoozes it until tomorrow
   morning or turns it off until you ask for it again. The wellbeing nudges
   share that one function: it stops the one that came last, unless you ask

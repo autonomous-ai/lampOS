@@ -2707,15 +2707,33 @@ another playing), the same journal line of why it was taken or dropped, the
 same smoothing and speed limits, and V1's anti-tip rule below as it begins.
 One it cannot play is dropped, and the journal says
 `dropped from the mood socket, a move this body cannot play: move "NAME": WHY`.
+A refused move that names itself (any of the refusals below) is also told on
+`body/gesture` with the step's news, `state` `dropped` and `why`
+`dropped: a move this body cannot play: …` (with its `source` under
+`--arbitration on`), so lamp-control answers its asker `done dropped` with
+that why at once, not after its 10 s lapse (#8999). It also carries `mark`,
+the refused datagram's FNV-1a hash as 16 hex digits
+(`lamp_body::moves::mark`), and lamp-control keeps the same mark of each move
+it sends, so of two of that name sent the refused one is told, whichever was
+sent first (a queued move accepted behind it waits on). A datagram of 16 KiB or more,
+or one that is not a move with a name, still has no name to tell, and
+waits for that lapse. Each refused datagram is told once (the journal line is
+said at most once in 5 s), so an app sending past a limit gets one `dropped`
+for each of its moves. Another app's refused datagram of that name has a mark
+lamp-control never sent, and a refusal with no mark matches nothing: either
+tells lamp-control's computers nothing, and a move of that name playing goes
+on to its own end.
 One with the name of a `--moves` file's move is dropped, and the journal says
 `a --moves file's move has the name`, so one name never means two moves. A
 datagram of 16 KiB or more (`recv` cuts it there) is dropped as
 `a datagram longer than 16 KiB, not read`. The body keeps one sent move a
 name: the same move sent again plays what was kept, and a changed one (the
 skill edited) replaces it. Past 64 names, a move of a new name is dropped
-until the body restarts; past 64 replacements in a run (each replaced move
-stays in memory, as it may still be playing), a changed move is dropped the
-same way, and the kept ones still play.
+until the body restarts; once the moves replaced in a run would hold more
+than 4 MiB (`MOST_REPLACED_BYTES`: each replaced move stays in memory, as it
+may still be playing, its frames and its name, about 1,650 of the largest
+move), a changed move is dropped the same way (`sent moves changed already
+hold 4096 KB`), and the kept ones still play.
 
 ### A move that waits for the one playing (`LAMP_BODY_MOVE_QUEUE=on`)
 

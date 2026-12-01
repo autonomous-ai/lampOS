@@ -144,6 +144,11 @@ pub enum Error {
     Lost(String),
     /// Waited as long as asked.
     TimedOut,
+    /// Connected and serving, but the kept session is busy with a change
+    /// (OpenClaw: a `sessions.reset` still running): try the same call
+    /// again in a moment. Not a broken session, not a gateway down: the
+    /// link stays up and its reconnect back-off is left as it is.
+    Busy(String),
     /// No such run in this session.
     UnknownRun(RunId),
     /// This engine does not do this.
@@ -157,6 +162,7 @@ impl std::fmt::Display for Error {
             Error::Refused(why) => write!(f, "the agent's gateway refused: {why}"),
             Error::Lost(why) => write!(f, "the agent's gateway connection broke: {why}"),
             Error::TimedOut => f.write_str("timed out"),
+            Error::Busy(why) => write!(f, "the agent's session is busy, try again: {why}"),
             Error::UnknownRun(run) => write!(f, "no run {} in this session", run.0),
             Error::Unsupported(what) => write!(f, "this agent does not {what}"),
         }
@@ -195,4 +201,19 @@ pub trait AgentSession: Send {
     /// A fresh conversation in place of the kept one (context near its
     /// limit, or asked): the old one is ended and its transcript deleted.
     fn reset(&mut self) -> Result<(), Error>;
+
+    /// Forgets the reconnect back-off grown by refused connects, so the
+    /// next call dials at once: lamp-tasks calls it when the lamp's default
+    /// agent was switched to this engine (lamp-update is starting its
+    /// gateway now). No-op for a session with no back-off.
+    fn reset_backoff(&mut self) {}
+
+    /// The longest reconnect back-off a refused connect grows to from now
+    /// on (30 s until told): lamp-tasks gives 2 s while this engine is the
+    /// lamp's default or something waits on it. A server's own "retry
+    /// after" and a slow handshake's retry are not bounded by it. No-op for
+    /// a session with no back-off.
+    fn set_backoff_most(&mut self, most: Duration) {
+        let _ = most;
+    }
 }

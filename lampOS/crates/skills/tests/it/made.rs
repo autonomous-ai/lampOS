@@ -1931,3 +1931,45 @@ fn the_manage_helper_deletes_what_an_unfinished_remove_left_as_it_starts() {
     let journal = ask(b"{\"task_asks\": \"pebble-chime\"}\n");
     assert!(!journal.contains("left in"), "{journal}");
 }
+
+/// #9052 (lamp-9adf, 30 Nov): the onboarding walk's own example, "remind
+/// me to drink water every 30 minutes", drafted as a repeating reminder
+/// with no `repeat_reminder` in its `[permissions] actions`. The real
+/// `lamp-skills pack` refuses that step, and loosened it was left out, the
+/// reminder gone. The voice grants the call its own step makes
+/// (`lamp_voice::made_skill::action_granted`) before the check: packed and
+/// kept with its reminder whole, loosened or not; a call no made skill may
+/// hold is never granted.
+#[test]
+fn a_made_water_reminder_is_granted_its_repeat_and_packed() {
+    lamp_voice::made_skill::set_loose_here(Some(true));
+    let dir = tempfile::tempdir().unwrap();
+    let keeping = keeping(dir.path());
+    // Started by someone at the desk, as the brief's held trigger is: the
+    // `pack` child reads no switch of this thread, so not by its words.
+    let toml = "kind = \"installable\"\nversion = \"1.0.0\"\n\n\
+                [permissions]\ntopics = [\"room/presence\"]\n\n\
+                [trigger]\ntopic = \"room/presence\"\nfield = \"someone\"\nequals = true\n\
+                for = \"5s\"\ncooldown = \"30m\"\n\n\
+                [ask]\npolicy = \"nudge\"\n\n[[do]]\n\
+                remind = { every = \"30m\", words = \"Time for a glass of water.\" }\n";
+    let made = keep_asked(
+        &answer(toml, "water-breaks"),
+        false,
+        "s1:water-breaks:1",
+        &keeping,
+        &Asked {
+            request: "remind me to drink water every 30 minutes",
+            ..Asked::default()
+        },
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(made.uses.actions, ["repeat_reminder"]);
+    assert!(
+        !made.description.contains("Left out"),
+        "{}",
+        made.description
+    );
+    assert_eq!(tars(&keeping.directory).len(), 1);
+    lamp_voice::made_skill::set_loose_here(None);
+}

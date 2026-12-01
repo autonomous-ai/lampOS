@@ -57,6 +57,23 @@ class Row(unittest.TestCase):
                      "ROW 7016 on lamp-52e6 build 12701 " + "x" * 300 + " FAIL" + J):
             self.assertEqual(rows([c("writer-a", body)], HEAD, W, "7016"), "row", body)
 
+    def test_a_not_a_pass_row_is_no_row(self):
+        # 1 Dec (train 1373): #8880's only row said NOT A PASS, with no FAIL or VOID, and it was cut into a train.
+        for body in ("ROW #8880 %s on lamp-75c9 build 16406: NOT A PASS (lease kept, but not untouched; the Hey Lamp "
+                     "case is still owed)" % HEAD,
+                     "ROW #8880 on lamp-75c9 build 16406: NOT PASSED, leg 2 owed",
+                     "ROW #8880 on lamp-75c9 build 16406: NOT A FULL PASS",
+                     "ROW #8880 on lamp-75c9 build 16406: NO PASS yet",
+                     "Fifth, 09:51 GMT+7: lamp row for #8880 on lamp-52e6 build 12701: NOT A PASS"):
+            self.assertEqual(rows([c("writer-a", body + J)], HEAD, W, "8880"), "none", body)
+        # Lower case is no verdict, as for FAIL, and a verdict-first PASS still decides alone.
+        for body in ("ROW #8880 on lamp-75c9 build 16406: PASS, not a pass on the first try",
+                     "ROW PASS: #8880 %s on lamp-75c9 build 16406, the dry run was NOT A PASS" % HEAD):
+            self.assertEqual(rows([c("writer-a", body + J)], HEAD, W, "8880"), "row", body)
+        # Only the row's own line counts: a NOT A PASS below a PASS row line is another leg's note.
+        body = "ROW #8880 on lamp-75c9 build 16406: PASS\n\nThe earlier kit run was NOT A PASS." + J
+        self.assertEqual(rows([c("writer-a", body)], HEAD, W, "8880"), "row")
+
     def test_a_fail_row_line_is_no_row_whatever_the_lines_below_say(self):
         # 22 Nov (#8180, train 1162): the row line said FAIL, and a check's "`VERIFY PASS`" in the next paragraph was
         # read as its verdict, so the PR was cut into a train.

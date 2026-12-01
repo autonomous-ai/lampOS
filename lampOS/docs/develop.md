@@ -35,6 +35,21 @@ Event times (`at`) are UTC, `…Z`, on every build.
 
 ## 1. Install the SDK, and try it with no lamp (2 minutes)
 
+**Install, in short** (on a Linux or Mac computer; the SDKs are on neither PyPI nor npm yet, so
+`pip install lampos` and `npm install lampos` find nothing):
+
+```sh
+git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS   # the branch matters: main has no SDK
+python3 --version                                    # Python 3.10 or newer (a Mac's own 3.9 will not do)
+python3 -m venv ~/lampos-venv && . ~/lampos-venv/bin/activate
+pip install './lampOS/sdk/python[check]'             # Python SDK and the `lamp` command
+npm i --install-links "$PWD/lampOS/sdk/js"           # JavaScript, in your project's folder (Node 20.11+); --install-links, or Node can't find ws
+lamp --help                                          # should print the commands
+```
+
+A one-page cheat sheet of the calls, Python and JavaScript side by side: [cheat-sheet.md](cheat-sheet.md).
+
+
 From a checkout of this repository's `lamp-voice` branch, where the SDKs
 live (`git clone --branch lamp-voice https://github.com/autonomous-ai/lampOS.git && cd lampOS`;
 the default branch, `main`, has none). On Debian or Ubuntu, run
@@ -185,7 +200,7 @@ Events come by edge, when something changes, never once per reading. The SDK
 READMEs' "Everything you can read" gives each one's fields and an example.
 
 - **`look` grant:**
-  - `person.arrived`: a face while the lamp had nobody (at start, or after `person.left`), with `count` and `near`.
+  - `person.arrived`: a face while the lamp had nobody (at start, or after `person.left`), with `count` and `near`; subscribing while someone is already in view sends one at once, with the `count` and `near` as they stand (a reconnect that subscribes again is told again).
   - `person.left`: nobody for 5 s.
   - `person.facing`: someone turns to the lamp, or away.
   - `person.stood_up`, with `side`.

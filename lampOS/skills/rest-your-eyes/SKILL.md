@@ -18,13 +18,16 @@ What it says and when:
 
 - It says one short, light line, worded by the voice the way a friend
   would: no lecture, nothing about health.
-- Again each 45 minutes while you stay, with no daily most; never while
+- Again while you stay, 45 minutes on and held to the wellbeing hour (so
+  about once an hour); never while
   you read or write head down (with the eyes' activity on), and never in
   the middle of a conversation.
 - With the eyes' activity on, the sitting is yours: someone else sitting down in
   your chair begins it again, so it is never theirs at your 30 minutes.
-- No shared limit with the other wellbeing nudges, but never within a
-  minute of another one's line: it waits that minute, then speaks.
+- At most one wellbeing line an hour, shared with the others and its own
+  last one included, whichever kind (a seen remark and posture too), at
+  most 6 wellbeing lines a day between them, and never within a minute
+  after you talk with the lamp: it waits, then speaks.
 - With Quiet focus on the lamp, as you look up after a long focus, Quiet
   focus's word no longer comes in its place (the owner, 27 Nov: no shared
   budget): both may come.

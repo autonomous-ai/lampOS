@@ -154,7 +154,8 @@ export const CONTROLS = [
     } },
   { id: 'move', group: 'Body', needs: ['body'], moves: true, ops: ['move', 'lease.take', 'lease.release'], shows: [], label: 'Move poses', fields: [],
     run: async ({ lamp, release }) => {
-      const poses = [{ pitch: 12, yaw: -15 }, { pitch: -6, yaw: 15 }, { pitch: 8, yaw: 0 }];
+      // The last two tilt the head (roll 12 either side, about 12 of the 17.6 degrees a sent move may roll) with a little pitch.
+      const poses = [{ pitch: 12, yaw: -15 }, { pitch: -6, yaw: 15 }, { pitch: 8, yaw: 0 }, { pitch: 4, roll: 12 }, { pitch: 4, roll: -12 }];
       // A move needs the body lease at the door, as a look does.
       await release();
       await lamp.withLease(['body'], () => lamp.movePoses(poses, { wait: true }));

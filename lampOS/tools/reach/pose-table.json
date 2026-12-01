@@ -527,5 +527,818 @@
    },
    "notes": []
   }
- ]
+ ],
+ "turn_cases": [
+  {
+   "name": "stand/home",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand/yaw_right_90",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 3039.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand/yaw_left_90",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 991.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand/roll_right_60",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2726.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand/roll_left_60",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 1360.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand/yaw_run_end_40_in",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 3175.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": true,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3175.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_down_60deg/home",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 2455.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_down_60deg/yaw_right_90",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 2455.0
+   },
+   "turn": {
+    "yaw": 3039.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_down_60deg/yaw_left_90",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 2455.0
+   },
+   "turn": {
+    "yaw": 991.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_down_60deg/roll_right_60",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 2455.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2726.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_down_60deg/roll_left_60",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 2455.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 1360.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_down_60deg/yaw_run_end_40_in",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 2455.0
+   },
+   "turn": {
+    "yaw": 3175.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": true,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3175.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_up_20deg/home",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1544.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_up_20deg/yaw_right_90",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1544.0
+   },
+   "turn": {
+    "yaw": 3039.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_up_20deg/yaw_left_90",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1544.0
+   },
+   "turn": {
+    "yaw": 991.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_up_20deg/roll_right_60",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1544.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2726.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_up_20deg/roll_left_60",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1544.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 1360.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "stand_pitch_up_20deg/yaw_run_end_40_in",
+   "pose": {
+    "shoulder": 2657.0,
+    "elbow": 2602.0,
+    "pitch": 1544.0
+   },
+   "turn": {
+    "yaw": 3175.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": true,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3175.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "arm_low/home",
+   "pose": {
+    "shoulder": 2400.0,
+    "elbow": 2300.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "arm_low/yaw_right_90",
+   "pose": {
+    "shoulder": 2400.0,
+    "elbow": 2300.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 3039.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "arm_low/yaw_left_90",
+   "pose": {
+    "shoulder": 2400.0,
+    "elbow": 2300.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 991.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "arm_low/roll_right_60",
+   "pose": {
+    "shoulder": 2400.0,
+    "elbow": 2300.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2726.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "arm_low/roll_left_60",
+   "pose": {
+    "shoulder": 2400.0,
+    "elbow": 2300.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 1360.0
+   },
+   "outside_0": false,
+   "outside_48": false,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3167.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "arm_low/yaw_run_end_40_in",
+   "pose": {
+    "shoulder": 2400.0,
+    "elbow": 2300.0,
+    "pitch": 1772.0
+   },
+   "turn": {
+    "yaw": 3175.0,
+    "roll": 2043.0
+   },
+   "outside_0": false,
+   "outside_48": true,
+   "yaw_0": [
+    911.0,
+    3215.0
+   ],
+   "yaw_48": [
+    959.0,
+    3175.0
+   ],
+   "roll_0": [
+    685.0,
+    3181.0
+   ],
+   "roll_48": [
+    733.0,
+    3133.0
+   ]
+  },
+  {
+   "name": "folded/home",
+   "pose": {
+    "shoulder": 2048.0,
+    "elbow": 2047.0,
+    "pitch": 1950.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2043.0
+   },
+   "outside_0": true,
+   "outside_48": true,
+   "yaw_0": null,
+   "yaw_48": null,
+   "roll_0": null,
+   "roll_48": null
+  },
+  {
+   "name": "folded/yaw_right_90",
+   "pose": {
+    "shoulder": 2048.0,
+    "elbow": 2047.0,
+    "pitch": 1950.0
+   },
+   "turn": {
+    "yaw": 3039.0,
+    "roll": 2043.0
+   },
+   "outside_0": true,
+   "outside_48": true,
+   "yaw_0": null,
+   "yaw_48": null,
+   "roll_0": null,
+   "roll_48": null
+  },
+  {
+   "name": "folded/yaw_left_90",
+   "pose": {
+    "shoulder": 2048.0,
+    "elbow": 2047.0,
+    "pitch": 1950.0
+   },
+   "turn": {
+    "yaw": 991.0,
+    "roll": 2043.0
+   },
+   "outside_0": true,
+   "outside_48": true,
+   "yaw_0": null,
+   "yaw_48": null,
+   "roll_0": null,
+   "roll_48": null
+  },
+  {
+   "name": "folded/roll_right_60",
+   "pose": {
+    "shoulder": 2048.0,
+    "elbow": 2047.0,
+    "pitch": 1950.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 2726.0
+   },
+   "outside_0": true,
+   "outside_48": true,
+   "yaw_0": null,
+   "yaw_48": null,
+   "roll_0": null,
+   "roll_48": null
+  },
+  {
+   "name": "folded/roll_left_60",
+   "pose": {
+    "shoulder": 2048.0,
+    "elbow": 2047.0,
+    "pitch": 1950.0
+   },
+   "turn": {
+    "yaw": 2015.0,
+    "roll": 1360.0
+   },
+   "outside_0": true,
+   "outside_48": true,
+   "yaw_0": null,
+   "yaw_48": null,
+   "roll_0": null,
+   "roll_48": null
+  }
+ ],
+ "turn_about": "Version 2 (the turn block): turn_outside at 0 and 48 counts of margin, and turn_limits for the yaw and the roll at 0 and 48, each [low, high] in map counts or null; poses and turns in the map's counts."
 }

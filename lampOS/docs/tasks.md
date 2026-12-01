@@ -855,6 +855,8 @@ inspection evidence, not a playback grant.
 | `prepare` | `guard`, `text`, `target` alias | Immutable proposal; no CLI call |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` it may reopen a closed session named as it is (`LAMP_TASKS_RESUME_CLOSED`), never one found near. The voice asks only for the lamp's owner, heard |
 | `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything"; answers `forgotten` |
+| `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
+| `remote_default_clear` | none | Trusted (#8697): back to the lamp's own agent, the file removed; answers `remote_default: null` |
 | `confirm` | `guard`, `id`, `prepared_digest`, `session_id` | Trusted person's spoken confirmation |
 | `cancel` | `guard`, `id` | Only before dispatch attempt |
 | `observe` | `guard`, `id` | Explicit `show` of the bound accepted agent |
@@ -2084,7 +2086,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     settings there for the lamp's DeepSeek forwarder (port 7741) with the
     token from `/var/lib/lampos-cloud/hermes-token`, and says one journal
     line: written, unchanged, or "not written: no forwarder token yet",
-    when the token is missing (then nothing is written).
+    when the token is missing (then nothing is written, and lamp-tasks
+    keeps looking for it, below, so a factory reset's setup needs no
+    lamp-tasks restart, #9083).
   - **The lamp's skills for Hermes.** With the switch on, Hermes acts for
     the lamp's voice, so it sees the lamp's own skills and can run them:
     - **Read in place.** The same settings merge adds
@@ -2315,6 +2319,128 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `agent_tasks::tests::the_lamp_engines_are_read_from_the_targets_answer`,
     `agent_tasks::tests::an_engine_is_said_by_its_name_or_its_id_with_a_capital`,
     `agent_tasks::tests::new_work_goes_to_the_lamp_unless_a_computer_is_named`.
+  - **A default agent on a paired computer (#8697, always on).** The
+    person can make an agent on one of their computers paired through
+    Harness (Hermes on "my Mac", say) the lamp's default for their work,
+    and go back to the lamp's own agent, each in one spoken step. Through
+    Harness only: no new connection per agent.
+    - **The setting.** Kept by lamp-tasks in `remote-default.json` in the
+      tasks folder (`--dir`), beside `engine-default.json`, as
+      `{"version":1,"computer":"office","agent":"hermes"}`
+      (`runtime::REMOTE_DEFAULT_FILE`, written beside and renamed over),
+      read at start. It is a separate setting: the lamp's own default
+      engine (the app's `app_engine_default`, `engine-default.json`), its
+      order, its `lamp` target and its gateway are never touched by it. On
+      the voice's route only (`voice.sock`, trusted): `{"op":"remote_default","computer":"office","agent":"hermes"}`
+      sets it while that computer is one of the targets other than `lamp`
+      and is known to have that agent now (its own target engine, or one
+      of its `agents`; a computer known offline can still be chosen),
+      else `computer_unknown` or `agent_not_there`, nothing kept;
+      `remote_default_unsaved` when the file can't be written.
+      `{"op":"remote_default_clear"}` removes it (nothing to remove is
+      fine). Both answer `{"ok":true,"remote_default":{"computer":"office","agent":"hermes"}}`
+      (`null` once cleared); on the public socket, `untrusted`. The
+      `targets` answer says it as `remote_default` while it is set. The
+      computer is not checked again at start (the targets may not be read
+      yet): one no longer paired is said unreachable at the next ask, never
+      moved elsewhere. The lamp's reset wipes it with the tasks folder.
+    - **Set and cleared by voice** with `default_agent` (`agent_tasks::DEFAULT_AGENT`),
+      declared only while the lamp has its own target and a computer is
+      known (or a default is set, so it can always be cleared): `agent`
+      (every agent name, as `who`), `computer` (the computers' aliases as
+      last read; left out, the one known to have that agent, an online one
+      first, the most recently used of several), and `own` (true: back to
+      the lamp's own). Only on the lamp's owner's own heard words, like a
+      named session: a line nobody said, or someone the lamp can't tell is
+      its owner, changes nothing and sends nothing. A set is decided by the
+      words, not the model alone: the agent must be named in the owner's
+      own heard line, by its id, its name or a form the voice hears for it
+      ("open claw" too, `says_agent`), else `DEFAULT_NOT_SAID` ("Not
+      changed: I make an agent their default only when they name it
+      themselves...") and nothing is sent. One exception, for a misheard
+      name (lamp-ee17: "Make clog code on my computer your default" was
+      asked back "I'll set Claude Code on your Mac as the default …
+      which one do you mean?", and "Yes, please" was refused): a plain yes
+      (English or Vietnamese) on the very next line to the lamp's own
+      ask-back counts as naming the agent that ask-back named
+      (`yes_to_the_ask_back`). The ask-back must be a question within
+      `CONFIRM_WITHIN`, not cut, about the default (it says "default", or
+      "mặc định" with or without its marks, `about_the_default`), naming
+      that agent and no other, and at most one of the computers; a yes to
+      any other question naming one agent (a task read-back: "Codex on your
+      Mac will tidy the desktop. Shall I start it?") sets nothing. When the
+      ask-back names a computer, that computer is the one set (the model's
+      `computer` is taken as it when left out); a different one is
+      `DEFAULT_NOT_SAID`. Anything but a yes, or an agent it did not name,
+      is still `DEFAULT_NOT_SAID`. "clog code" is a heard form of Claude
+      Code. Tests:
+      `a_yes_to_the_lamps_ask_back_naming_one_agent_sets_it_as_the_default`,
+      `a_yes_sets_the_default_only_to_an_ask_back_about_it_on_the_computer_it_named`.
+      Going back to the lamp's own
+      needs the owner's heard line but no name, since it is the safe way
+      back. Set, the model is told
+      `{"default":"Hermes on the office computer","next":...}`; cleared,
+      `{"default":"the lamp",...}`. The voice keeps the new setting at once
+      (as the tasks part's answer says it) and reads it again from each
+      `targets` answer; a `targets` read that began before the owner's
+      change never undoes it (`Kept`: the voice counts its own changes,
+      and a read taken at an older count is dropped; the next read 30 s
+      later carries the change). While it is set, the
+      session note adds "Their default agent for work: Hermes on office.
+      Work they ask for naming no agent or place goes there, said back
+      first as always." and `where`'s description drops its "Leave it out
+      and it goes … done by the lamp's own agent" sentence (`where_description`,
+      the reviewer's P3; test
+      `the_where_description_leaves_the_lamps_own_agent_out_while_a_default_is_set`).
+      With a computer paired the product's functions are
+      one more (57, within the bound of 64).
+    - **The route** (`START`, decided in code after the named routes above):
+      a hand-over that names nothing, no `who`, no `where` and no session
+      (`names_nothing`), that would go to the lamp's own agent goes to the
+      remote default instead: prepared on that computer with that
+      `"engine"`, through Harness, exactly as rule 2a's agent named; its
+      read-back ("Hermes on the office computer"), its yes and its news are
+      unchanged. A named agent or place keeps its own route: the lamp's
+      default named, "on the lamp" or "do it yourself" (`where` `"lamp"`,
+      also set by the heard words) and `who` the lamp are the lamp's own;
+      another agent named goes to a computer that has it or is said not
+      available (rules 2a, 2b); "my computer" and a named session as before.
+    - **Unreachable** (`remote_reachable`): the lamp signed out of Harness
+      (`harness_signed_out`), the computer no longer among the targets
+      (`computer_gone`), known offline (`computer_offline`), or no longer
+      known to have that agent (`agent_gone`): `{"error":"Nothing was handed
+      over: Hermes on the office computer can't be reached now (<why>). Say
+      so plainly in one short line, and do not give the work to anyone else
+      unless the person asks you to.","code":"default_unreachable","reason":<reason>}`
+      (`default_unreachable`), the why "the computer is off or asleep",
+      "the lamp is signed out of Harness", "that computer is no longer
+      paired" or "it isn't on that computer now". Nothing is prepared, and
+      the task is never moved to the lamp's own agent unasked (#8665 route
+      3's rule); the person can say "do it yourself" for that one task, or
+      clear the default. An offline state the voice hasn't read yet is
+      refused by lamp-tasks at the prepare (`computer_offline`, said
+      plainly as before, `refused_early`).
+    - **The lamp's own gateway while the default is remote.** Unchanged:
+      one agent per lamp (#8665 route 5, #8660) still holds, since the
+      remote default is not the lamp's agent. lamp-update keeps running the
+      lamp's own default's gateway; the lamp's own agent still serves
+      skills, "on the lamp" asks, the kept session and everything that is
+      not a plain hand-over, and is there at once when the default is
+      cleared, with no switch and no `switching` state.
+    - **One build apart.** An older lamp-tasks refuses the new ops as
+      `bad_request`: the voice changes nothing and says it couldn't keep
+      that just now (`DEFAULT_NOT_CHANGED`), and with no `remote_default`
+      in its targets answer every plain ask stays the lamp's own. An older
+      voice ignores `remote_default` and never declares `default_agent`.
+    - Tests: `engine::tests::a_remote_default_is_kept_apart_from_the_lamps_own_default_and_cleared_in_one_step`,
+      `engine::tests::a_remote_default_is_refused_for_the_lamp_an_unknown_computer_or_an_agent_not_there`,
+      `a_remote_default_is_set_on_the_voices_route_kept_across_a_restart_and_cleared`
+      (`tests/runtime.rs`, the stand-in Harness),
+      `agent_tasks::tests::a_plain_ask_goes_to_the_default_agent_on_a_computer_said_back_as_if_named`,
+      `agent_tasks::tests::with_a_default_agent_on_a_computer_named_agents_and_places_keep_their_routes`,
+      `agent_tasks::tests::a_default_agent_unreachable_says_one_line_and_starts_nothing`,
+      `agent_tasks::tests::the_default_agent_is_set_and_cleared_by_voice_on_the_owners_words_only`,
+      `agent_tasks::tests::a_targets_read_from_before_the_owners_change_never_undoes_it`.
   - **Named in the heard words, by code (#6492, the lead's V2).** While
     the lamp has its own target, the voice reads the person's own heard
     line for the request (a line the lamp wrote is not read) and sets
@@ -2709,8 +2835,12 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     state, `direct::gateway_said`: `switching` from the moment the default
     changed until the new default's direct session finds its gateway ready,
     then `ready`; `ready` too when the default has no direct session).
-    lamp-update's read (`app_engine_default_state` on its route) carries
-    the same field. `update.status` is not built here: lamp-cloud answers it
+    lamp-update's read (`app_engine_default_state` on its route, open to
+    root in `lamp-update.service` and in `lamp-update-harness.service`,
+    where OpenClaw's package preparation reads the default before it
+    swaps packages under a running gateway; until 30 Nov only the first,
+    so that preparation deferred on every round and a new pinned tree,
+    #8976's SearXNG plugin, never came) carries the same field. `update.status` is not built here: lamp-cloud answers it
     from lamp-update's `update/status` (`crates/update/src/status.rs`). The file is read at start;
     missing, not valid, or naming an engine Harness starts with no task is
     no choice. A choice no longer among the lamp's engines (Harness no
@@ -3138,8 +3268,19 @@ credential of its own.
   answer, so a stranger who heard the code gains nothing.
 - **The question told.** The voice sends `sign_in_asked` with the
   sign-in's `id` and the number of the request whose turn said the question,
-  once that turn was heard whole. A question cut off, refused or never said
-  opens nothing; the first telling counts, except that one in a lower
+  once that turn was heard whole. Gaps in its playback alone don't stop it
+  (#8700): a turn heard through (every word played, nobody's turn over it,
+  the mic allowed) and mostly played (its words at least
+  `MOSTLY_PLAYED_PERCENT` of what the speaker wrote, as a reminder's proof,
+  #5258) counts the question heard, since a 10-50 ms underrun at the start
+  of an ElevenLabs stream left all three tellings "not heard whole
+  (audio_written_with_playback_gaps_unscored)" on lamp-ee17 and the sign-in
+  could never be answered. Only the sign-in's question
+  (`sign-in-<id>-asking`) is taken so; other news on that turn still goes
+  as not heard whole, and the journal says `the sign-in's question played
+  through N gap(s), its words H of W frames written: heard (#8700)`
+  (`coordinator::tests::a_sign_in_question_heard_through_a_short_gap_is_heard`).
+  A question cut off, refused or never said opens nothing; the first telling counts, except that one in a lower
   request is a restarted voice's, whose numbers began again, and replaces
   it. The voice's news runs in its
   coordinator and its tools in a worker, two processes: this state is kept
@@ -3304,8 +3445,23 @@ forwarded on the lamp").
   beside the start, with or without the token, so nothing else in them
   waits for it; with none yet, lamp-tasks looks for it up to 120 s
   (`runtime::SEARCH_TOKEN_WAIT`, a look every 2 s, `runtime::write_settings`)
-  and writes both once more, with web search, if it comes. Each gateway
-  reads its settings at its own start.
+  and writes both once more, with web search, if it comes. With Hermes on
+  and its forwarder token not in the last write (still missing, or come
+  during that wait with no search token after it; after a factory reset
+  lamp-cloud may start later: its unit waits on setup's files, #9083),
+  lamp-tasks goes on looking for that token every 30 s
+  (`runtime::FORWARDER_TOKEN_LOOK`) for as long as it takes and writes
+  both once more as it comes, so Hermes gets its provider without a
+  lamp-tasks restart (test
+  `hermes_gets_its_provider_from_a_forwarder_token_made_after_the_wait`,
+  and `…_made_inside_the_wait`);
+  a search token not there yet then gets the same 120 s wait. Hermes's API
+  gateway needs no restart for that: it builds a new agent for every run
+  and reads `config.yaml` (its provider) and `.env` again each time
+  (hermes-agent v0.22.2, the pinned commit: `api_server.py`'s
+  `_create_agent` calls `run.py`'s `_resolve_runtime_agent_kwargs`, which
+  reads `_load_gateway_config()`, and `_current_max_iterations`, which
+  reloads `.env`). OpenClaw's gateway reads its settings at its own start.
   Hermes's "Could not reach SearXNG at <url>" error names the URL, so the
   model may see the token when lamp-cloud is down: it is search-only and
   the route answers on loopback only.
@@ -3346,7 +3502,7 @@ them) (`crates/tasks/src/openclaw_config.rs`):
 - `agents.defaults.workspace`: the lamp's own work folder
   (`/var/lib/lampos-tasks/harnesses/lamp-tasks/lamp`, `LAMP_PROJECT` under
   `lampos`'s home), where the lamp's skills keys point and the guidance
-  (`AGENTS.md`) is written, as for Hermes. Its rules tell the agent to look
+  (`AGENTS.md`) is written, as for Hermes. With web search on, its rules tell the agent to answer anything current from `web_search` and to look
   things up on the web with `web_search`, then `web_fetch` for a page it
   found, never through `exec`, `curl` or a search engine's page (on
   lamp-ee17 OpenClaw searched with `exec` + `curl` while `web_search` was
@@ -3434,6 +3590,23 @@ them) (`crates/tasks/src/openclaw_config.rs`):
   V1, is left out: it drives a whole Chromium. `web_fetch` itself is on by
   default and needs no key. Both web plugins load on first use, not at the
   Gateway's start (`activation.onStartup: false`).
+- **`lamp-web-policy` (with search on).** lampOS's own OpenClaw plugin,
+  written by lamp-tasks to
+  `/var/lib/lampos-openclaw/state/lamp-web-policy` and added to
+  `plugins.allow` and `plugins.load.paths` only while web search is on
+  (`openclaw_config::WEB_POLICY`, `openclaw_web_policy.js`). Its
+  `before_tool_call` hook blocks an `exec` whose command reaches a URL of a
+  listed search, news or price host (or a search page or feed), with a
+  reason that sends the agent to `web_search`, then `web_fetch`. It steers,
+  not refuses: an unlisted host, or a script with the URL inside it, still
+  runs; it moves the agent to answer current facts with `web_search` (on lamp-ee17, 29 Nov, OpenClaw answered a news
+  question with about 30 `exec` steps and no `web_search` call). OpenClaw
+  has no `exec` deny list or tool description override, so a plugin hook is
+  the one way to block it. With search off, it is taken out of both lists
+  and not loaded. The guidance follows the same switch: only with search on
+  does OpenClaw's `AGENTS.md` say to answer anything current (news, prices,
+  weather, scores) from `web_search` first, never from memory, and never to
+  search through `exec` or `curl`; with search off it names no web tool.
 - **Web search through lamp-cloud.** OpenClaw leaves `web_search` out of
   the agent's tools when no provider is set; that was the lamp's state
   before this (checked with OpenClaw 2026.11.2's `tools.effective` on a
@@ -4302,8 +4475,9 @@ runs its script itself: no agent, no Harness, no prompt
   `CPUQuota` on lamp-tasks.service): no core file (`ulimit -c 0`), 768 MiB
   of address space (`ulimit -v`, `SCRIPT_MEMORY_KB`, the per-script cap
   #7520 gives a gateway agent's script), 30 s of CPU time (`ulimit -t`,
-  `SCRIPT_CPU_SECS`: at most one core on average over its run, as a gateway
-  agent's `CPUQuota=100%`) and niceness 10 (`nice -n`, `SCRIPT_NICE`, as a
+  `SCRIPT_CPU_SECS`: at most one core on average over its run, the
+  `CPUQuota=100%` a gateway agent's unit had until 30 Nov; the gateways now
+  keep only their low priority) and niceness 10 (`nice -n`, `SCRIPT_NICE`, as a
   gateway agent's `Nice=10`), each process's. The run as a whole holds at
   most 64 processes and threads (`SCRIPT_PROCESSES`, #8180), its relay's
   among them: `prlimit --nproc=64:64 --pid $$`, set in the fence's own user
@@ -5565,13 +5739,23 @@ file:
   (`gateway::SERVING_WITHIN`, of the run's 14 minutes) until the port
   answers and then the gateway's own approvals read succeeds
   (`openclaw approvals get --gateway --json`, lamp-update's `#@fence-get`,
-  `gateway::Serving`), each bounded at 20 s. One read is in flight at a
+  `gateway::Serving`), each bounded at 45 s (`gateway::SERVING_READ_WITHIN`:
+  the Node CLI took about 18.4 s per read on lamp-ee17, 30 Nov, and at an
+  earlier 20 s bound two reads in a row were killed before the third
+  served, 67 s in all); a held launch's look (#8105) is bounded at 50 s
+  (`SERVING_LOOK_WITHIN`), so it holds one whole read. One read is in flight at a
   time for all of lamp-tasks: a run that finds another's read running
   waits for it and takes its outcome, and after a failed read the next
   waits 3 s, then 6, 12 and at most 15 s (`gateway::READ_EVERY`,
   `READ_MOST`, never past the run's deadline), so the Node CLI each read
   starts does not slow the gateway's own start on the lamp (#7174);
-  a read that succeeds sets the wait back to none. **Told while it
+  a read that succeeds sets the wait back to none. Each read tried is
+  journaled with its outcome and how long it took ("tasks: the OpenClaw
+  Gateway's approvals read: served in 14000 ms", or "not served in
+  45000 ms (killed at its 45 s bound)"); a look on a start already kept,
+  or one held by the spacing, makes no read and writes no line, so a
+  warm gateway stays quiet (lamp-ee17, 30 Nov: a held launch waited 67 s
+  with no line). **Told while it
   waits (#7354):** a run the person just asked for by voice is handed
   over with `"tell_getting_ready": true` (lamp-skills,
   `task::asking_getting_ready`; lamp-tasks takes it off the line before
@@ -5664,34 +5848,51 @@ file:
   (#7101). Every round with the gateway active, lamp-update adds
   `main`'s entry again (an entry there is not written twice), so a
   factory reset that wipes OpenClaw's approvals gets it back. A gateway
-  (re)start does not wait for that round (#7280): right after the
-  approvals read that qualifies a new gateway start (`gateway::Serving`,
-  above), before the first run's hand-over, lamp-tasks runs the same add
-  (`openclaw approvals allowlist add --gateway --agent main
-  /usr/local/lib/lampos/skill-start`, `gateway::ALLOWLIST_ADD`, as
-  `lampos` with the read's environment, bounded at 60 s: on lamp-c0a4 a
-  just-restarted gateway answered approvals RPCs in up to 12 s each and
-  an add ran past an earlier 20 s bound). A start whose
-  list has the entry writes nothing, and later runs on the same start
-  run no add. Every add is journaled with its outcome and how long it
-  took ("tasks: the OpenClaw Gateway's allow-list add for
-  /usr/local/lib/lampos/skill-start succeeded in 840 ms"). An add that fails or reaches its bound is tried once more
-  at once, on the same start, with the same bound; a second try that
-  succeeds is journaled ("tasks: the OpenClaw Gateway's allow-list add
-  for /usr/local/lib/lampos/skill-start succeeded on its second try in
-  61200 ms (the first: exit 1)", or "killed at its 60 s bound") and the start is kept.
-  Both tries end by the later of the run's own gateway wait and 60 s
-  from the add's start: a held launch's look (25 s) spent 13 to 18 s of
-  it on the read on lamp-ee17 (27 Nov), and its remainder alone killed
-  every add ("the first: stopped, the second: past the run's bound"), so
-  the start was never kept and every launch was held for a full look.
-  The add is a Node CLI start, an `exec.approvals.get`, and an
+  (re)start does not wait for that round (#7280): once the approvals
+  read qualifies a new gateway start (`gateway::Serving`, above),
+  lamp-tasks runs the same add (`openclaw approvals allowlist add
+  --gateway --agent main /usr/local/lib/lampos/skill-start`,
+  `gateway::ALLOWLIST_ADD`, as `lampos` with the read's environment) on
+  a thread of its own (`gateway::Adds`). The look does not wait for it:
+  the start is kept at once, so a plain task (a held launch, #8105, or a
+  spoken one) goes as soon as the read serves; on lamp-ee17 (30 Nov) a
+  plain task was held 82 s, the last 15 s on an add only a skill's start
+  needs. At most one add is in flight for all of lamp-tasks, and it runs
+  once per gateway start (its listening socket's inode): a start whose
+  add succeeded is not added again, and a restarted gateway (a new
+  socket) is. **A skill's start waits for it:** before an OpenClaw
+  skill's run is handed over (after the gateway wait, `skill_task`; and
+  in a direct session's skill turn, `direct::skill_turn`), an add in
+  flight is waited for, at most 60 s and never past the run's deadline
+  or stop (`gateway::skill_start_add_wait`), so the first skill started
+  right after a gateway start does not meet a list still without the
+  entry; a wait is journaled ("tasks: a skill's start waited 9000 ms for
+  the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start", with ", and goes on before it
+  ended" when it reached its bound). A make runs no launcher and does not
+  wait. The add is bounded at 60 s (`gateway::ADD_WITHIN`) from its start,
+  both tries together: on lamp-c0a4 a just-restarted gateway answered
+  approvals RPCs in up to 12 s each and an add ran past an earlier 20 s
+  bound. A start whose list has the entry writes nothing. Every add is
+  journaled with its outcome and how long it took ("tasks: the OpenClaw
+  Gateway's allow-list add for /usr/local/lib/lampos/skill-start
+  succeeded in 840 ms"). An add that fails or reaches its bound is tried
+  once more at once, within the same 60 s; a second try that succeeds is
+  journaled ("tasks: the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start succeeded on its second try in
+  31200 ms (the first: exit 1)", or "killed at its 60 s bound"). The add
+  is a Node CLI start, an `exec.approvals.get`, and an
   `exec.approvals.set` when the entry is missing (each RPC at the CLI's
-  default 30 s timeout); adds took 10.5 to 19.3 s on lamp-c0a4. An add that fails both
-  tries is journaled ("tasks: the OpenClaw Gateway's
-  allow-list add for /usr/local/lib/lampos/skill-start did not succeed in
-  120000 ms (the first: …, the second: …); the next run tries again") and does not hold the run, but the start
-  is not kept, so the next run reads and adds again. With
+  default 30 s timeout); adds took 10.5 to 19.3 s on lamp-c0a4 and about
+  15 s on lamp-ee17. An add that fails both tries is journaled ("tasks:
+  the OpenClaw Gateway's allow-list add for
+  /usr/local/lib/lampos/skill-start did not succeed in 60000 ms (the
+  first: …, the second: …); the next look tries again") and holds
+  nothing; the next look at the gateway (a held launch's, or any run's
+  wait) begins it again, but not within 30 s of the failure for the same
+  gateway start (`gateway::ADD_RETRY_AFTER`), so held launches looked at
+  every second never run add after add; a restarted gateway is added at
+  once, and a success clears the spacing. With
   OpenClaw's stock `tools.exec.mode: "ask"` (V1's tools off), a headless
   turn's exec is denied without this entry. With V1's tools on (#7245,
   `security: "full"`, `ask: "off"`), the exec is allowed anyway; the entry
@@ -6586,7 +6787,14 @@ With the switch on and a session built:
   waiting for readiness, a run in flight) or while its engine is the lamp's
   default, so the lamp's own agent is ready within about 2 s of its gateway
   coming up. A launch that starts waiting wakes a pump resting through its
-  back-off, which then looks at once. While ready and idle, it looks again
+  back-off, which then looks at once. The session's own reconnect back-off
+  (1, 2, 4 ... 30 s after each refused connect, in `lamp_agent_gateway`) is
+  held to the same bound: before each look the pump tells it
+  `direct::retry_most` (`AgentSession::set_backoff_most`), so while its
+  engine is the lamp's default, or something waits, a refused connect never
+  puts the next dial more than 2 s away; the other agent's stays at 30 s. A
+  gateway's own "retry after" and a slow handshake's 1 s retry are not
+  bounded by it. While ready and idle, it looks again
   every 30 s. The one session's
   pane (`LAMP_TASKS_ONE_SESSION`) is not opened: it only ever took OpenClaw's
   turns.
@@ -6743,6 +6951,53 @@ With the switch on and a session built:
   224 messages and 127k tokens with no rotation under the old 150k-token
   bound). Nothing is resynced or re-adopted after a reset or a lamp-tasks
   restart.
+- **Rotation while the lamp is idle.** Rotation (a new conversation for the
+  agent; its memory and the lamp's data are kept) used to happen only at the
+  start of the next task, which then waited for it. Now the pump also checks
+  at its idle look, every 30 s (`IDLE_READY_EVERY`): when the gateway is
+  ready, no run is in flight, no turn is queued, no reset is running and no
+  failed reset's pause is pending, and the kept session is at the engine's
+  bounds for a task (`direct::near_limit`, as at a turn's start: the
+  gateway's own size at 85 % of the context, 108,800 tokens of the 128k, or
+  more than 150 messages; for Hermes also the 40-turn backstop), it rotates
+  now, on the reset's own thread (`rotate_if_full_while_idle`). The check at
+  a turn's start stays as the backstop. A busy, timed-out or not-ready one
+  waits out the 1 s pause (`BUSY_RETRY`) and is looked at again at a later
+  idle look, never in a loop; one the gateway refused is not tried again
+  while idle until a reset answers. One that answered is not run again
+  until a turn has been sent, so a size that still reads full after it
+  never rotates at every idle look. Journal: `tasks: direct: <engine>: the kept session is full while
+  the lamp is idle: rotated now, not at the next task`, then `tasks: direct:
+  a fresh conversation for an idle rotation (a full conversation), about N
+  tokens and M turns in the last`, or on failure `tasks: direct: the kept
+  session not reset for an idle rotation (a full conversation): <error>;
+  nothing sent until a reset answers`.
+- **A slow reset.** OpenClaw archives the old transcript before it answers
+  `sessions.reset`: 20.4 s for a large one on lamp-ee17 (30 Nov 16:29). The
+  client waits 60 s for that reply (`openclaw::RESET_WITHIN`), not the 10 s
+  call bound. The reset (a rotation's or a broken session's) runs on its own
+  thread, not the pump's, and nothing is sent until it answers: a send made
+  while it still ran was refused, and the task was never answered. While it
+  runs, launches are still taken at once, progress is read at once, and past
+  5 s with a turn waiting the getting-ready hook is told once per reset
+  attempt ("the agent is starting a fresh conversation"); in the product
+  that hook writes a journal line only (#8237), so the person hears nothing
+  during a reset. A reset the gateway refused (not busy,
+  not timed out, the gateway up) never fails the turn: it is sent into the
+  kept session as it is, as before the reset ran off the pump. A reset that
+  is busy or times out sends nothing in that pass: the turn waits 1 s (`BUSY_RETRY`) and the rotation is
+  tried again; for a rotation each failure counts as one of the turn's 4 sends.
+  So a reset that gives up at 60 s, then three busy answers, ends the turn
+  `failed` about 63 s after the rotation began. The gateway not up waits as a
+  send does.
+- **The gateway busy.** Two of the gateway's answers while a reset runs mean
+  "try again", not a broken session: `UNAVAILABLE ... another lifecycle
+  mutation in progress; try again`, and `INVALID_REQUEST
+  SessionMutationAuthorizationChangedError: session changed before chat.send;
+  retry`. The client gives them as `Error::Busy`, matched on those words only.
+  A busy send or reset is tried again after 1 s (`BUSY_RETRY`), at most 4
+  sends for the turn. It is not reset, not counted toward a broken session, and
+  never starts a readiness look, so the reconnect back-off is left as it is.
 - **Closing.** The store's close of a direct turn cancels it on the gateway if
   it still runs (`chat.abort`); an ended one is gone.
 - **Harness's `ps` failing.** The direct rows are still given, so the tracker
@@ -6753,7 +7008,8 @@ Journal: `tasks: direct: OpenClaw's gateway is ready, the kept session open`
 `tasks: direct: <why>` when not ready, `tasks: direct: run <run> had no event
 in <s> s and is stuck; ended, the next turn goes on`, and `tasks: direct: a
 fresh conversation for <id> (a full conversation | a broken session), about
-<n> tokens and <m> turns in the last`.
+<n> tokens and <m> turns in the last`, or `tasks: direct: the kept session not
+reset for <id> (...): <error>; nothing sent until a reset answers`.
 
 #### Hermes spoken to directly (`LAMP_TASKS_HERMES_DIRECT=on`, on in the product)
 
@@ -6797,7 +7053,10 @@ again."), carried as its observation's answer (state `failed`) as a gateway
 drop's words are, so the voice's news of a stopped task says it; a skill run
 fails with it. A running one is also aborted on its gateway, best effort, on a
 thread of its own. The new default's session stops trusting its last "ready",
-is woken and looks at its gateway at once, then at most every 2 s; the
+forgets the reconnect back-off its refused connects grew while the gateway
+was down (`AgentSession::reset_backoff`; up to 30 s, so a gateway ready at
+15:40:01 was seen ready only at 15:40:12), is woken and looks at its gateway
+at once, then at most every 2 s; the
 engines' default read says `"gateway":"switching"` until it answers, then
 `"ready"`. The journal says `tasks: direct: agent switch started: <old> to
 <new>; ...` and `tasks: direct: agent switch: <new> is ready, <ms> ms after
@@ -8865,7 +9124,9 @@ first-person line, never "your computer" (the first builder's P3 on
 lamp-tasks runs one at a time (OpenClaw direct's "waiting for the task
 before it to end", `LAMP_TASKS_OPENCLAW_DIRECT=on`; the one session's queue
 behind the running turn, `LAMP_TASKS_ONE_SESSION=on`), so the agent is busy,
-not waking, and the line would be false (Jarvis's P2 on #8510). The ids
+not waking, and the line would be false (Jarvis's P2 on #8510); with
+`LAMP_TASKS_BEHIND=on` such work is said so in the hand-over's own reply
+instead ([below](#work-behind-earlier-work-and-the-same-ask-again-8966-off-unless-lamp_tasks_behindon)). The ids
 kept against a second line are the newest 8 only (`hand_wait::SAID_KEPT`).
 OpenClaw direct enqueues the turn at the hand-over, so its record reads
 `working` at once, while a cold gateway has not taken the turn yet (the
@@ -8889,6 +9150,74 @@ a hand-over without the say service (nothing answering at its socket) says
 refuses says `lamp-voice: tasks: work N after 20 s: no line: the say service
 refused: <why>`, and one begun but not said, or let go, `... the line not
 said: <outcome>`.
+
+### Work behind earlier work, and the same ask again (#8966, off unless `LAMP_TASKS_BEHIND=on`)
+
+On lamp-52e6 task 85 ran 695 s; task 86, handed over meanwhile, waited
+behind it with nothing said (`work 86 after 20 s: no line: behind earlier
+work`), and the same ask said again made task 87. With
+`LAMP_TASKS_BEHIND=on` (on in the product's `lamp-voice.service`, passed to
+the second route's worker only):
+
+- **Said in the hand-over's breath.** After the yes, `confirm_agent_task`
+  reads `{"op":"work_list","limit":10}` once on the request socket, bounded
+  by `agent_tasks::OPEN_WORK_DEADLINE` (300 ms). When other work on the
+  records is not finished and started at or before this one (the rule the
+  20 s line uses for `behind earlier work`), the answer carries `behind`,
+  the earliest such work's label (the person's own words, quoted and
+  untrusted), and its `next` adds that the model says once, in the same
+  reply, that it will get to this after that work ("I'll get to that after
+  the research I'm doing."). Nothing ahead, the read refused or unanswered,
+  or a made skill's brief: the answer as before. The journal says
+  `lamp-voice: tasks: request N: work A behind work B: told in the hand-over
+  (#8966)`. The 20 s line above stays silent for such work.
+- **A repeat joins the waiting work.** A `start_agent_task` while the work
+  this voice handed over last still waits (`queued`, `working` with
+  `waiting`, or not finished behind earlier unfinished work: lamp-tasks runs
+  one at a time, and OpenClaw direct's queued turn reads `working` with
+  `waiting` false until the watch reads it `starting`), read once from the
+  same `work_list` and bound, for the same agent and session
+  (`agent_tasks::asked_to`, kept with the work handed over last; agents'
+  names are no ask words, so "ask Codex to ..." for Claude Code's waiting
+  work is a new task, journaled and with nothing read), that is the same
+  ask (`agent_tasks::same_line`) prepares nothing. The same ask is the same
+  words in the same order, letter case and the punctuation around words
+  aside, with nothing dropped and what is inside a word kept (`alpha.txt`,
+  `report/txt`) and a leading dot too (`.env` is not `env`): between the person's heard words for this request and the
+  heard words kept at the hand-over (those of the request that prepared the
+  work), or between the new task text and the work record's `words`. So a
+  swapped argument ("flights from Hanoi to Tokyo" and "from Tokyo to
+  Hanoi", "copy alpha.txt to beta.txt" and "beta.txt to alpha.txt"), another
+  object ("the history of the computer" and "of the lamp"), another
+  separator, or one word apart ("the best hotels in Paris" and "the best
+  restaurants in Paris") is another ask: never joined, prepared as a new
+  task. A repeat in other words is queued again too: a different ask is
+  never lost, and only the same words said again join (the Reviewer's P2 on
+  #8974; it was the same stemmed content words in any order, which joined
+  those). On lamp-52e6 the model's second task text was the same 81 bytes
+  with one word of fifteen changed, while the person's words were the same
+  clip: it joins by the heard words. The journal says which channel was
+  the same (`heard same|other, task same|other`). It is answered
+  `already_waiting` with the work's `work_id`, `label` and `behind` if any,
+  and a `next` telling the model to say it is already waiting and not to
+  call `confirm_agent_task`. The journal says `lamp-voice: tasks: request
+  N: the same ask as waiting work A: nothing prepared (#8966)`. Every start
+  that does not join while work is handed over says why, never the words:
+  `lamp-voice: tasks: request N: not the same agent or session as waiting
+  work A (#8966)`, `lamp-voice: tasks: request N: not the same ask as waiting work A (heard
+  0.40, task 0.20)`, `lamp-voice: tasks: request N: work A not waiting
+  (working)` (taken up, or a state this read does not count as waiting),
+  or `lamp-voice: tasks: request N: no records of work A` (the read refused
+  or unanswered, or the work not listed). Such a start is a new task, as
+  before. Nothing handed over: nothing is read.
+
+Off, both answers are as before and nothing more is read. Tests:
+`agent_tasks::tests::work_handed_over_behind_earlier_work_is_said_so_in_the_hand_over`,
+`agent_tasks::tests::the_hand_over_is_as_before_with_nothing_ahead_unread_or_the_switch_off`,
+`agent_tasks::tests::a_repeat_of_waiting_work_joins_it_and_is_not_queued_twice`,
+`agent_tasks::tests::a_start_that_does_not_join_says_why`,
+`agent_tasks::tests::the_same_words_for_another_agent_or_session_do_not_join`,
+`agent_tasks::tests::the_same_ask_is_the_same_words_in_order`, `agent_tasks::tests::a_different_ask_behind_waiting_work_is_prepared_through_start`.
 
 ### How the lamp's Harness is (#6061 part B, off unless `LAMP_TASKS_HARNESS_STATUS=on`)
 
@@ -9002,14 +9331,25 @@ never have asked or taken an answer on a lamp).
   A refusal counts only where it governs (Twelve's P2 on #8808): a
   refusal word (`sign_in::refusal_word`: "no", "not", "never", "don't",
   "dont", "cancel", "stop", any "…n't", "không", "đừng", "chưa") at most
-  two words before the sign-in word, in its clause (split at `,` `.` `?`
-  `!` `;` `:` and dashes; `sign_in::free_sign_in_words`), or a whole reply
-  that says no or not now (`sign_in::refuses_whole`: it begins with "no",
-  "nope", "nah", "không", "chưa" or "đừng", or says "not now", "not yet",
-  "later" or "để sau"). So "No, don't sign it in", "Yes, but not now",
-  "Sign it in later" and "I'd rather you didn't sign it in" are refused;
-  "It's not signed in, can you sign it in?", "Don't forget to sign me in
-  to my computer" and "Sign me in, I can't wait" are not.
+  two words before the sign-in word, or one before "want" or "need"
+  anywhere before it, in its clause (split at `,` `.` `?` `!` `;` `:` and
+  dashes; `sign_in::free_sign_in_words`), or a whole reply that says no or
+  not now (`sign_in::refuses_whole`: it begins with "no", "nope", "nah",
+  "không", "chưa" or "đừng"; says "not now", "not yet" or "để sau"
+  anywhere; has a clause of only a refusal or "later", with "please",
+  "maybe", "do it" and the like (`sign_in::bare_refusal`: "Don't.",
+  "Maybe later", "Do it later"); or says "later" in a clause with a
+  sign-in word and no "now"). A question asked with a negative is an ask,
+  not a refusal (Twelve's P3 on #8808 at deab5769dc,
+  `sign_in::asks_with_a_negative`): "can't", "couldn't", "won't",
+  "wouldn't", or "don't" after "why", followed by "you" or in a clause
+  ending in "?". So "No, don't sign it in", "Don't sign me in", "I don't
+  want you to sign me in", "You shouldn't sign me in", "Why would you sign
+  me in? Don't.", "Yes, but not now", "Sign it in later", "Maybe later"
+  and "I'd rather you didn't sign it in" are refused; "It's not signed in,
+  can you sign it in?", "Don't forget to sign me in to my computer", "Sign
+  me in, I can't wait", "Can't you sign me in?", "Why don't you sign me
+  in?" and "Sign me in now, I'll check it later" are not.
 
   The words, one set for both sides (`sign_in::sign_in_word`): sign-in
   words are "sign … in/into/onto" or "signed … in/into/onto" (within three
@@ -9024,13 +9364,44 @@ never have asked or taken an answer on a lamp).
   yes." The journal says `lamp-voice: sign-in: request N:
   sign_in_computer refused: the person did not ask to sign in, nor say yes
   to the lamp's offer (#8700)`. "Ask Codex to sign in to GitHub" is an
-  agent's work, not a sign-in. The words are read in English only, as the
-  other English-only gates: with the owner's language set to another
-  ([`language.rs`](../crates/voice/src/language.rs)) the check is off, and
-  words not known for the request are not refused either (a false refusal
-  of the person's own ask is worse than none, as #6537). So for a
-  Vietnamese owner nothing is refused: the confirm's yes has no Vietnamese
-  words either. Tests:
+  agent's work, not a sign-in. The words are read in English for an
+  English owner and in Vietnamese for an owner whose language is "vi"
+  ([`language.rs`](../crates/voice/src/language.rs), `sign_in::allowed`);
+  with any other language the check is off. Words not known for the
+  request are not refused either (a false refusal of the person's own ask
+  is worse than none, as #6537).
+
+  For a Vietnamese owner (`sign_in::vi_may_start`) the same rules run on
+  Vietnamese words, kept apart from the English ones in the `vi_*`
+  functions and tables:
+  - sign-in words: "đăng nhập" (`VI_SIGN_IN`), and the English words
+    ("log in", "sign in" …) said inside a Vietnamese sentence; pairing
+    words, counted only with a computer word: "kết nối", "ghép", "liên
+    kết", "cài đặt" (`VI_PAIRING`; "kết nối wifi" and "cài đặt báo thức"
+    are none);
+  - computer words: "máy" (so "máy tính" too, `VI_PLACES`), beside
+    laptop, Mac, Harness …;
+  - refusal words (`VI_REFUSALS`): "không", "đừng", "chưa", "thôi",
+    "khỏi", beside the English ones, by the same two-words-before rule in
+    the clause ("đừng đăng nhập", "không cần đăng nhập"); the whole reply
+    is refused when it begins with one or says "để sau" anywhere
+    (`sign_in::vi_refuses_whole`);
+  - a yes to the lamp's offer (`sign_in::vi_plain_yes`): only "ừ", "ừm",
+    "có", "vâng", "dạ", "được", "ok", "làm đi", "đăng nhập đi", "đồng ý",
+    with "ạ", "nhé", "giúp", "tôi" … beside them, at most eight words
+    (syllables), no question; or a reply with a sign-in word no refusal
+    governs;
+  - the lamp's offer is found by the same words ("Máy tính chưa đăng
+    nhập. Tôi đăng nhập giúp nhé?", `sign_in::vi_offers_sign_in`);
+  - the code asked again ("nói lại mã đi", "đọc lại số") always runs while
+    a code is kept, as any START does.
+
+  Speech to text may keep or drop the marks. Each word is written with
+  them; a heard word matches it written the same, or, when it has no
+  marks at all, by its bare form ("dang nhap may tinh" is "đăng nhập máy
+  tính"; `sign_in::vi_is`). A heard word with marks matches only itself,
+  so "dùng" is never "đừng". Decomposed (NFD) letters are composed (NFC)
+  first (`sign_in::vi_words`). Tests:
   `a_sign_in_starts_only_on_the_persons_ask_or_yes_to_the_offer`,
   `a_start_the_person_did_not_ask_for_is_refused_before_any_sign_in`,
   `the_code_asked_again_in_any_words_starts_while_one_is_kept`,
@@ -9040,8 +9411,9 @@ never have asked or taken an answer on a lamp).
   `a_yes_with_the_offers_verb_starts_and_a_no_never`,
   `a_refusal_counts_only_where_it_governs_the_sign_in`,
   `the_blind_table_of_asks_yeses_and_refusals` (39 rows written from the
-  spec alone; one named exception: "đừng đăng nhập" from a Vietnamese
-  owner is let through while the check is off in Vietnamese),
+  spec alone, and 22 Vietnamese rows added after, with no marks and in
+  NFD among them; no exception left: "đừng đăng nhập" is refused as any
+  other row),
   `a_vietnamese_owners_ask_code_again_and_yes_are_never_refused`.
 - **The news, in the coordinator, from the tasks part**
   (`sign_in::news`, read every 2 s while a sign-in is open, every 10 s

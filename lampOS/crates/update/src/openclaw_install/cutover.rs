@@ -220,7 +220,13 @@ impl<'a> Cutover<'a> {
         if let Err(why) = self.restore(run, records, say) {
             // On an I/O failure the previous tree may still be in the stage.
             // Retain it for diagnosis instead of deleting the only good copy.
-            if let Some(stage) = &mut self.stage {
+            // With every exchange reversed it holds only the candidate: it is
+            // discarded, so a later try finds no leftover (c0a4, #9007).
+            let reversed = self
+                .activation
+                .as_ref()
+                .is_none_or(activation::Activation::restored);
+            if !reversed && let Some(stage) = &mut self.stage {
                 match stage.retain() {
                     Ok(path) => say(&format!(
                         "OpenClaw recovery files kept at {}",
@@ -310,7 +316,7 @@ impl<'a> Cutover<'a> {
             return Ok(());
         };
         if self.selection() != Gateway::NotWanted {
-            run(&["systemctl", "reset-failed", UNIT].map(str::to_owned))?;
+            reset_failed(run)?;
             let at_start = self.selection();
             if self.may_start(at_start) && hermes_down(run) && !hermes_gateway::enabled(self.root) {
                 run(&["systemctl", "start", UNIT].map(str::to_owned))?;

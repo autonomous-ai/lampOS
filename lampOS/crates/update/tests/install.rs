@@ -1534,6 +1534,12 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             // so a reset in place never starts it again.
             assert!(unit.contains(&condition.as_str()), "{name}");
             assert!(section(text, "Install").contains(&"WantedBy=multi-user.target"));
+        } else if *name == "lamp-body-port.service" {
+            // The body's port one-shot (#8594): it starts lamp-body again,
+            // so a set-up lamp only, as the body itself; outside the target,
+            // wanted by the servo port's device.
+            assert!(unit.contains(&condition.as_str()), "{name}");
+            assert!(section(text, "Install").contains(&"WantedBy=dev-ttyACM0.device"));
         } else if *name == "lampos-setup-done.path" {
             // And this starts the lamp once it is there.
             let path = section(text, "Path");
@@ -1722,15 +1728,59 @@ fn the_product_voice_drops_frames_before_a_restarted_clock() {
     );
 }
 
-/// The tiered store beside Days stays off in the product (`LAMP_MEMORY_TIERS`,
-/// #4746): until its played test over days and two reads, no product file
-/// sets it, so lamp-memory serves Days alone.
+/// The tiered store beside Days is on in the product as `shadow`
+/// (`LAMP_MEMORY_TIERS`, #4746; the owner's call of 27 Nov, C143 and C144):
+/// set once in lamp-memory's unit, which mirrors and forgets, and once in
+/// lamp-voice's, which asks the night's model, and in no other unit.
+/// lamp-memory reads it only with `--memory-days`, and the voice's night needs
+/// the memory's socket and the second route's relay. `on` (the tiers' recall
+/// waited beside Days') stays unset until its wait is measured on a lamp.
 #[test]
-fn the_product_leaves_the_tiered_memory_off() {
-    for (file, text) in install::PRODUCT {
+fn the_product_mirrors_memory_into_the_tiers_as_shadow() {
+    const LINE: &str = "Environment=LAMP_MEMORY_TIERS=shadow";
+    let mut seen = Vec::new();
+    for (unit, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let named: Vec<&&str> = service
+            .iter()
+            .filter(|line| line.contains("LAMP_MEMORY_TIERS"))
+            .collect();
+        if !matches!(*unit, "lamp-memory.service" | "lamp-voice.service") {
+            assert!(named.is_empty(), "{unit} sets the tiered memory");
+            assert!(
+                !text.contains("LAMP_MEMORY_TIERS="),
+                "{unit} names a tiered memory value"
+            );
+            continue;
+        }
+        assert_eq!(named, [&LINE], "{unit} sets {LINE} once, and only it");
+        seen.push(*unit);
+    }
+    seen.sort();
+    assert_eq!(seen, ["lamp-memory.service", "lamp-voice.service"]);
+    let unit = |name: &str| {
+        install::PRODUCT
+            .iter()
+            .find(|(unit, _)| *unit == name)
+            .unwrap()
+            .1
+    };
+    let memory = section(unit("lamp-memory.service"), "Service");
+    assert!(
+        memory
+            .iter()
+            .any(|line| line.starts_with("ExecStart=") && line.contains(" --memory-days")),
+        "the memory's tiers need --memory-days"
+    );
+    let voice = section(unit("lamp-voice.service"), "Service");
+    for line in [
+        "Environment=LAMP_MEMORY_SOCKET=/run/lampos-memory/memory.sock",
+        "Environment=LAMP_VOICE_ROUTE=second",
+        "Environment=LAMP_VOICE_SECOND_CONFIG=/etc/lampOS/voice/second.json",
+    ] {
         assert!(
-            !text.contains("LAMP_MEMORY_TIERS"),
-            "{file} sets the tiered memory"
+            voice.contains(&line),
+            "the voice's tiers night lacks {line}"
         );
     }
 }
@@ -3100,6 +3150,43 @@ fn the_product_keeps_handed_tasks_only_beside_the_service_records() {
             parents,
             [&PARENT],
             "{unit} sets {CHILD} without {PARENT}, once"
+        );
+    }
+    assert_eq!(seen, 1, "lamp-voice.service is a product unit");
+}
+
+/// A paired computer's daily notes count kept as the owner's linked record
+/// (`LAMP_SERVICE_RECORDS_SDK`, C157, #7574; the owner's call of 27 Nov): on
+/// in the product only in lamp-voice, whose second route's worker is its one
+/// reader, set once and exactly `on`, beside `LAMP_SERVICE_RECORDS=on`
+/// without which it does nothing, and with the second route the voice's.
+#[test]
+fn the_product_counts_an_app_paired_computers_notes_beside_the_service_records() {
+    const CHILD: &str = "LAMP_SERVICE_RECORDS_SDK";
+    const LINE: &str = "Environment=LAMP_SERVICE_RECORDS_SDK=on";
+    const PARENT: &str = "Environment=LAMP_SERVICE_RECORDS=on";
+    let mut seen = 0;
+    for (unit, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let child: Vec<&&str> = service.iter().filter(|line| line.contains(CHILD)).collect();
+        if *unit != "lamp-voice.service" {
+            assert!(child.is_empty(), "{unit} sets {CHILD}");
+            continue;
+        }
+        seen += 1;
+        assert_eq!(child, [&LINE], "{unit} sets {LINE} once, and only it");
+        let parents: Vec<&&str> = service
+            .iter()
+            .filter(|line| line.starts_with("Environment=LAMP_SERVICE_RECORDS="))
+            .collect();
+        assert_eq!(
+            parents,
+            [&PARENT],
+            "{unit} sets {CHILD} without {PARENT}, once"
+        );
+        assert!(
+            service.contains(&"Environment=LAMP_VOICE_ROUTE=second"),
+            "{unit} sets {CHILD} off the second route"
         );
     }
     assert_eq!(seen, 1, "lamp-voice.service is a product unit");
@@ -9802,12 +9889,14 @@ fn a_lamp_placed_in_china_lists_chinas_name_and_time_servers_after_the_routers()
         lines,
         [
             "[Time]",
+            "FallbackNTP=",
             "FallbackNTP=0.debian.pool.ntp.org 1.debian.pool.ntp.org ntp.aliyun.com ntp.tencent.com cn.pool.ntp.org",
         ]
     );
     assert_eq!(asked(&lamp, "resolvconf -u"), 1, "{:?}", lamp.host.calls);
+    // The region's restart and the first time sync's (#8874).
     let restart = "systemctl try-restart systemd-timesyncd";
-    assert_eq!(asked(&lamp, restart), 1);
+    assert_eq!(asked(&lamp, restart), 2);
     let again = lamp.install().unwrap();
     assert_eq!(again.changed, Vec::<String>::new());
     assert_eq!(
@@ -9815,7 +9904,7 @@ fn a_lamp_placed_in_china_lists_chinas_name_and_time_servers_after_the_routers()
         1,
         "already so: nothing asked"
     );
-    assert_eq!(asked(&lamp, restart), 1);
+    assert_eq!(asked(&lamp, restart), 2);
 }
 
 #[test]
@@ -9840,13 +9929,26 @@ fn any_other_lamp_keeps_its_fallback_and_gets_no_time_drop_in() {
             "{region:?}"
         );
         assert!(!lamp.on(install::TIMESYNCD_PATH).exists(), "{region:?}");
-        // Only sysstat's reload (#7254), never the region's own.
+        // Only sysstat's reload (#7254) and the first time sync's one
+        // restart (#8874), never the region's own.
+        let first_sync = "refresh systemctl try-restart systemd-timesyncd";
         assert!(
             !lamp.host.calls.iter().any(|call| {
-                call.starts_with("refresh") && call != "refresh systemctl daemon-reload"
+                call.starts_with("refresh")
+                    && call != "refresh systemctl daemon-reload"
+                    && call != first_sync
             }),
             "{region:?}: {:?}",
             lamp.host.calls
+        );
+        assert_eq!(
+            lamp.host
+                .calls
+                .iter()
+                .filter(|call| *call == first_sync)
+                .count(),
+            1,
+            "{region:?}"
         );
     }
 }
@@ -9883,7 +9985,9 @@ fn a_lamp_no_longer_placed_in_china_gets_the_images_fallback_back() {
     );
     assert!(!lamp.on(install::TIMESYNCD_PATH).exists());
     assert_eq!(asked(&lamp, "resolvconf -u"), 2);
-    assert_eq!(asked(&lamp, "systemctl try-restart systemd-timesyncd"), 2);
+    // Install's two (the region's and the first time sync's, #8874), then
+    // the region's removal.
+    assert_eq!(asked(&lamp, "systemctl try-restart systemd-timesyncd"), 3);
     assert_eq!(said, Vec::<String>::new());
 }
 
@@ -9983,6 +10087,98 @@ fn a_lamp_without_sysstat_gets_the_same_harmless_drop_ins() {
     install::sysstat_quiet(&lamp.root, &mut lamp.host, &mut changed, &mut |_| {}).unwrap();
     assert_eq!(changed, [format!("wrote {}", install::SYSSTAT_DROPINS[0])]);
     assert_eq!(asked(&lamp, "systemctl daemon-reload"), 2);
+}
+
+/// #8874: install writes the first time sync's drop-in and the lease hook,
+/// 0644, and asks timesyncd to restart once; a run with both unchanged
+/// writes and asks nothing.
+#[test]
+fn the_first_time_syncs_files_are_written_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    for (path, text) in [
+        (install::FAST_TIME_PATH, install::FAST_TIME),
+        (install::LEASE_HOOK_PATH, install::LEASE_HOOK),
+    ] {
+        assert_eq!(fs::read_to_string(lamp.on(path)).unwrap(), text, "{path}");
+        let mode = fs::metadata(lamp.on(path)).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o644, "{path}");
+    }
+    let restarts = asked(&lamp, "systemctl try-restart systemd-timesyncd");
+    assert!(restarts >= 1);
+    let mut changed = Vec::new();
+    let mut said = Vec::new();
+    install::fast_time_sync(
+        &lamp.root,
+        &mut lamp.host,
+        &mut changed,
+        &mut |line: &str| said.push(line.to_owned()),
+    )
+    .unwrap();
+    assert!(changed.is_empty(), "{changed:?}");
+    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(
+        asked(&lamp, "systemctl try-restart systemd-timesyncd"),
+        restarts
+    );
+}
+
+/// #8874: the files' bytes, pinned: anycast servers first, Debian's pool
+/// after them, as fallbacks only; a 5 s retry; the hook restarts timesyncd
+/// only on a lease and only while the clock is not synchronized.
+#[test]
+fn the_first_time_syncs_bytes_are_pinned() {
+    assert_eq!(
+        install::FAST_TIME,
+        "# lamp-update (#8874): a fast first time sync: anycast servers first, Debian's pool after, and a short retry.\n[Time]\nFallbackNTP=time.cloudflare.com time.windows.com time.google.com 0.debian.pool.ntp.org 1.debian.pool.ntp.org\nConnectionRetrySec=5\n"
+    );
+    assert!(!install::FAST_TIME.contains("\nNTP="));
+    assert_eq!(
+        install::LEASE_HOOK,
+        "# lamp-update (#8874): a lease before the first time sync asks for the time at once.\ncase \"$reason\" in\nBOUND|REBOOT|RENEW|REBIND|BOUND6|REBOOT6)\n\t[ -e /run/systemd/timesync/synchronized ] || systemctl try-restart --no-block systemd-timesyncd.service || :\n\t;;\nesac\n"
+    );
+    assert_eq!(install::LEASE_HOOK_PATH, "/etc/dhcpcd.exit-hook");
+}
+
+/// #8874: a lamp placed in China keeps the region's servers: the first
+/// sync's drop-in sorts before the region's in the same folder, timesyncd
+/// adds each non-empty `FallbackNTP=` to the list before it, and the
+/// region's `[Time]` starts with an empty one, a reset.
+#[test]
+fn the_regions_time_servers_win_over_the_first_syncs() {
+    let first = Path::new(install::FAST_TIME_PATH);
+    let region = Path::new(install::TIMESYNCD_PATH);
+    assert_eq!(first.parent(), region.parent());
+    assert!(first.file_name() < region.file_name());
+    let time = install::TIMESYNCD.split_once("[Time]\n").unwrap().1;
+    assert!(time.starts_with("FallbackNTP=\n"), "{time:?}");
+    assert!(!install::FAST_TIME.contains("FallbackNTP=\n"));
+}
+
+/// #8874: an exit hook that is not lamp-update's is never replaced, and it
+/// is said; the drop-in is written all the same.
+#[test]
+fn an_exit_hook_of_someone_elses_is_left() {
+    let mut lamp = Lamp::new(188, &[]);
+    fs::create_dir_all(lamp.on("/etc")).unwrap();
+    fs::write(lamp.on(install::LEASE_HOOK_PATH), "# the owner's own\n").unwrap();
+    let mut changed = Vec::new();
+    let mut said = Vec::new();
+    install::fast_time_sync(
+        &lamp.root,
+        &mut lamp.host,
+        &mut changed,
+        &mut |line: &str| said.push(line.to_owned()),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(lamp.on(install::LEASE_HOOK_PATH)).unwrap(),
+        "# the owner's own\n"
+    );
+    assert_eq!(changed, [format!("wrote {}", install::FAST_TIME_PATH)]);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("not lamp-update's"), "{said:?}");
 }
 
 /// #7254: `lamp-region.service`, the boot one-shot a lamp in a home runs
@@ -10236,12 +10432,16 @@ fn an_install_removes_sysstats_kept_files_and_a_second_changes_nothing() {
 }
 
 /// Cloud perception is on in the product (#6543's switch-on): lamp-seen
-/// with activity, posture, the held sitting, the stand-up break and the
-/// more doings; the voice's yes and offer, and the app's consent key, read
-/// the same `LAMP_SEEN_ACTIVITY`, and lamp-cloud's `seen_more` grant its own
-/// `LAMP_SEEN_MORE_DOINGS` (#7529); lamp-skills' `sooner`. The journal's
-/// labels stay a diagnostics switch, in no unit, and the voice's own offer
-/// (`LAMP_SEEN_VOICE_OFFER`) is in none either.
+/// with activity and the stand-up break, and the held sitting's switch
+/// (inert while posture is off: no pose answer shows a close person, so
+/// a sitting ends when the face is lost past the 120 s keep); the voice's yes
+/// and offer, and the app's consent key, read the same
+/// `LAMP_SEEN_ACTIVITY`; lamp-skills' `sooner`. Posture
+/// (`LAMP_SEEN_POSTURE`) and the more doings (`LAMP_SEEN_MORE_DOINGS`,
+/// #7529) are off in every unit (the owner, 30 Nov: the posture readings
+/// were not correct, and the four seen reactions made the lamp chatty).
+/// The journal's labels stay a diagnostics switch, in no unit, and the
+/// voice's own offer (`LAMP_SEEN_VOICE_OFFER`) is in none either.
 #[test]
 fn the_product_sees_with_cloud_perception() {
     let unit = |name: &str| {
@@ -10256,26 +10456,17 @@ fn the_product_sees_with_cloud_perception() {
             "lamp-seen.service",
             &[
                 "Environment=LAMP_SEEN_ACTIVITY=on",
-                "Environment=LAMP_SEEN_POSTURE=on",
                 "Environment=LAMP_SEEN_HOLDS_SITTING=on",
                 "Environment=LAMP_SEEN_BREAK_IS_STANDING=on",
-                "Environment=LAMP_SEEN_MORE_DOINGS=on",
             ][..],
         ),
         (
             "lamp-voice.service",
-            &[
-                "Environment=LAMP_SEEN_ACTIVITY=on",
-                "Environment=LAMP_SEEN_POSTURE=on",
-            ][..],
+            &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
         ),
         (
             "lamp-cloud.service",
-            &[
-                "Environment=LAMP_SEEN_ACTIVITY=on",
-                "Environment=LAMP_SEEN_POSTURE=on",
-                "Environment=LAMP_SEEN_MORE_DOINGS=on",
-            ][..],
+            &["Environment=LAMP_SEEN_ACTIVITY=on"][..],
         ),
         (
             "lamp-skills.service",
@@ -10295,6 +10486,17 @@ fn the_product_sees_with_cloud_perception() {
         assert!(
             !unit(name).contains("LAMP_SEEN_JOURNAL_LABELS=on"),
             "{name} sets the journal's labels"
+        );
+        // Posture and the more doings stay off: the posture readings were
+        // not correct, and the four seen reactions made the lamp chatty
+        // (the owner, 30 Nov).
+        assert!(
+            !unit(name).contains("LAMP_SEEN_POSTURE"),
+            "{name} sets posture"
+        );
+        assert!(
+            !unit(name).contains("LAMP_SEEN_MORE_DOINGS"),
+            "{name} sets the more doings"
         );
         // The voice's own offer stays off: the yes comes from the app
         // (the first builder on #7506).

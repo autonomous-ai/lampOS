@@ -287,8 +287,9 @@ static COLD_ANSWERS: AtomicBool = AtomicBool::new(false);
 /// launch.
 static COLD_LOOK_UNTIL_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// One look's bound: the port, then a read of at most [`READ_WITHIN`].
-const SERVING_LOOK_WITHIN: Duration = Duration::from_secs(25);
+/// One look's bound: the port, then a read of at most
+/// [`SERVING_READ_WITHIN`], so a held look holds one whole read.
+const SERVING_LOOK_WITHIN: Duration = Duration::from_secs(50);
 
 /// Puts `look` in place of [`Serving::lamp`]'s read for held launches: for
 /// tests only.
@@ -418,6 +419,13 @@ pub trait Probe: Send {
     fn port_answered(&self) -> bool {
         true
     }
+
+    /// Whether the last look tried at all: false when it was not made
+    /// (an approvals read's spacing after a failed one), so it says
+    /// nothing new.
+    fn tried(&self) -> bool {
+        true
+    }
 }
 
 /// The real Gateway on loopback [`PORT`] ([`answers`]).
@@ -481,6 +489,11 @@ pub const ALLOWLIST_ADD: [&str; 8] = [
 /// One approvals read's bound: OpenClaw's CLI is Node, slow to start on a
 /// lamp; past it the read is killed and counts as not served yet.
 const READ_WITHIN: Duration = Duration::from_secs(20);
+/// The bound of [`Serving`]'s approvals read, the one a held launch and a
+/// skill's run wait on: the Node CLI took about 18.4 s per read on
+/// lamp-ee17 (30 Nov), so at [`READ_WITHIN`] two reads in a row were
+/// killed at 20 s and a held launch waited 67 s for the third.
+pub const SERVING_READ_WITHIN: Duration = Duration::from_secs(45);
 /// One allow-list add's bound (#7280): a just-restarted Gateway answered
 /// lamp-c0a4's approvals RPCs in up to 12 s each (16 Nov) and an add ran
 /// past 20 s, so the add has its own, longer bound. The add is a Node CLI
@@ -513,15 +526,20 @@ const SHARED_LOOK: Duration = Duration::from_millis(100);
 /// that succeeded is kept against the inode of the socket listening on
 /// [`PORT`] ([`listener_inode`]); a restarted Gateway listens on a new
 /// socket, so it is read again. With no inode found, every look reads.
-/// Right after a read that qualifies a start, the launcher's allow-list
-/// entry is added again ([`ALLOWLIST_ADD`], #7280): a restarted Gateway
-/// may have lost it, and lamp-update's round may be far off.
+/// Once a read qualifies a start, the launcher's allow-list entry is added
+/// again ([`ALLOWLIST_ADD`], #7280: a restarted Gateway may have lost it,
+/// and lamp-update's round may be far off), on a thread of its own
+/// ([`Adds`]): the look never waits for it, so a plain task is not held
+/// by an add only a skill's start needs (lamp-ee17, 30 Nov: 82 s); a
+/// skill's start waits for it instead ([`skill_start_add_wait`]).
 pub struct Serving {
     port: Box<dyn Probe>,
     read: Box<dyn Probe>,
-    /// The allow-list add run once per qualifying read: none, in tests
-    /// that do not ask for one.
-    add: Option<Box<dyn Probe>>,
+    /// The allow-list add run once per qualifying start, on [`Adds`]'
+    /// thread: none, in tests that do not ask for one.
+    add: Option<std::sync::Arc<std::sync::Mutex<Box<dyn Probe>>>>,
+    /// Who runs the add, one at a time, once per listener.
+    adds: std::sync::Arc<Adds>,
     /// Whether the last look found the port answering.
     port_answered: bool,
     /// The listening socket's inode now ([`listener_inode`]).
@@ -538,6 +556,13 @@ static READS: std::sync::OnceLock<std::sync::Arc<ReadTurns>> = std::sync::OnceLo
 /// The lamp's [`Serving::served`], for all of lamp-tasks.
 static SERVED: std::sync::OnceLock<std::sync::Arc<std::sync::Mutex<Option<u64>>>> =
     std::sync::OnceLock::new();
+
+/// The lamp's [`Adds`], for all of lamp-tasks.
+static ADDS: std::sync::OnceLock<std::sync::Arc<Adds>> = std::sync::OnceLock::new();
+
+fn lamp_adds() -> std::sync::Arc<Adds> {
+    ADDS.get_or_init(Default::default).clone()
+}
 
 /// The inode of the socket listening on loopback `port`, from
 /// `/proc/net/tcp` and `/proc/net/tcp6` text: the `0A` (LISTEN) row whose
@@ -570,12 +595,8 @@ impl Serving {
         Self::new(
             Box::new(Loopback),
             Box::new(
-                ApprovalsRead::new(
-                    APPROVALS_READ.map(str::to_owned).to_vec(),
-                    READ_WITHIN,
-                    READ_EVERY,
-                )
-                .sharing(READS.get_or_init(Default::default).clone()),
+                serving_read(APPROVALS_READ.map(str::to_owned).to_vec())
+                    .sharing(READS.get_or_init(Default::default).clone()),
             ),
         )
         .with_listener(
@@ -590,6 +611,7 @@ impl Serving {
             // No spacing: a failed add is tried once more at once.
             Duration::ZERO,
         )))
+        .with_adds(lamp_adds())
     }
 
     /// With no listener known: every look reads.
@@ -598,6 +620,7 @@ impl Serving {
             port,
             read,
             add: None,
+            adds: Default::default(),
             port_answered: false,
             listener: Box::new(|| None),
             served: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -616,16 +639,37 @@ impl Serving {
         self
     }
 
-    /// With `add` run after each read that qualifies a start (#7280).
+    /// With `add` run, on [`Adds`]' thread, once per start a read
+    /// qualifies (#7280).
     pub fn with_add(mut self, add: Box<dyn Probe>) -> Self {
-        self.add = Some(add);
+        self.add = Some(std::sync::Arc::new(std::sync::Mutex::new(add)));
         self
     }
+
+    /// With the add run by `adds`, shared with every other wait.
+    pub fn with_adds(mut self, adds: std::sync::Arc<Adds>) -> Self {
+        self.adds = adds;
+        self
+    }
+
+    /// The add for `listener` begun on its thread, unless one is in flight
+    /// or this listener's add succeeded already.
+    fn add_for(&self, listener: Option<u64>) {
+        if let Some(add) = &self.add {
+            self.adds.begin(listener, add.clone());
+        }
+    }
+}
+
+/// [`Serving`]'s approvals read of `argv`: bounded at
+/// [`SERVING_READ_WITHIN`], spaced from [`READ_EVERY`].
+fn serving_read(argv: Vec<String>) -> ApprovalsRead {
+    ApprovalsRead::new(argv, SERVING_READ_WITHIN, READ_EVERY)
 }
 
 impl Probe for Serving {
     fn ready(&mut self) -> bool {
-        self.ready_until(Instant::now() + READ_WITHIN, &|| false)
+        self.ready_until(Instant::now() + SERVING_READ_WITHIN, &|| false)
     }
 
     fn ready_until(&mut self, until: Instant, cancelled: &dyn Fn() -> bool) -> bool {
@@ -636,58 +680,42 @@ impl Probe for Serving {
         let listener = (self.listener)();
         let kept = self.served.lock().map(|served| *served).unwrap_or(None);
         if listener.is_some() && listener == kept {
+            // A start whose add failed is added again at a later look.
+            self.add_for(listener);
             return true;
         }
+        let reading = Instant::now();
         let read = self.read.ready_until(until, cancelled);
+        // One line per read tried, so a held launch's wait is in the
+        // journal (lamp-ee17, 30 Nov: 67 s with no line); none for a kept
+        // start (no read) or a read held by its spacing.
+        if self.read.tried() {
+            if read {
+                eprintln!(
+                    "tasks: the OpenClaw Gateway's approvals read: served in {} ms",
+                    reading.elapsed().as_millis()
+                );
+            } else {
+                eprintln!(
+                    "tasks: the OpenClaw Gateway's approvals read: not served in {} ms ({})",
+                    reading.elapsed().as_millis(),
+                    self.read.not_ready()
+                );
+            }
+        }
         // A read from the old process does not qualify its replacement.
         let same_listener = listener == (self.listener)();
         let read = read && same_listener && !cancelled() && Instant::now() < until;
-        // A failed add is tried once more at once; failing again, it does
-        // not hold the run (the entry may be there): the start is just not
-        // kept, so the next run reads and adds again.
-        let added = !read
-            || self.add.as_mut().is_none_or(|add| {
-                // Each add says its outcome and how long it took, so a slow
-                // gateway's wait is in the journal (the first builder, #7307).
-                let began = Instant::now();
-                // Both tries end by the later of the look's own bound and
-                // [`ADD_WITHIN`] from here: a held launch's look
-                // ([`SERVING_LOOK_WITHIN`]) has spent most of its 25 s on
-                // the read, so its remainder alone killed every add on
-                // lamp-ee17 (27 Nov) and the start was never kept.
-                let until = until.max(began + ADD_WITHIN);
-                if add.ready_until(until, cancelled) {
-                    eprintln!(
-                        "tasks: the OpenClaw Gateway's allow-list add for {} succeeded in {} ms",
-                        crate::skill_start::LAUNCHER,
-                        began.elapsed().as_millis()
-                    );
-                    return true;
-                }
-                let first = add.not_ready();
-                let added = add.ready_until(until, cancelled);
-                if added {
-                    eprintln!(
-                        "tasks: the OpenClaw Gateway's allow-list add for {} succeeded on its second try in {} ms (the first: {first})",
-                        crate::skill_start::LAUNCHER,
-                        began.elapsed().as_millis()
-                    );
-                } else {
-                    eprintln!(
-                        "tasks: the OpenClaw Gateway's allow-list add for {} did not succeed in {} ms (the first: {first}, the second: {}); the next run tries again",
-                        crate::skill_start::LAUNCHER,
-                        began.elapsed().as_millis(),
-                        add.not_ready()
-                    );
-                }
-                added
-            });
-        if read
-            && added
-            && listener.is_some()
-            && let Ok(mut served) = self.served.lock()
-        {
-            *served = listener;
+        if read {
+            // The start is kept at once; its add runs beside it and never
+            // holds this look (lamp-ee17, 30 Nov: a task held 82 s, the
+            // last 15 on the add).
+            self.add_for(listener);
+            if listener.is_some()
+                && let Ok(mut served) = self.served.lock()
+            {
+                *served = listener;
+            }
         }
         read
     }
@@ -704,6 +732,249 @@ impl Probe for Serving {
         } else {
             self.port.not_ready()
         }
+    }
+}
+
+/// The allow-list adds ([`ALLOWLIST_ADD`], #7280) of every [`Serving`]
+/// sharing it: each on a thread of its own, at most one in flight, and
+/// once per listening socket ([`listener_inode`]): a start whose add
+/// succeeded is not added again; a failed one is begun again at a look
+/// [`ADD_RETRY_AFTER`] or more after it failed, never at every look (each
+/// is a Node CLI of up to [`ADD_WITHIN`]); a restarted Gateway (a new
+/// socket) is added at once, whatever the old one's add did. With no
+/// socket found, every qualifying look adds, as spaced.
+pub struct Adds {
+    state: std::sync::Mutex<AddState>,
+    done: std::sync::Condvar,
+    /// [`ADD_RETRY_AFTER`], shorter in tests.
+    retry_after: Duration,
+}
+
+impl Default for Adds {
+    fn default() -> Self {
+        Self::retrying_after(ADD_RETRY_AFTER)
+    }
+}
+
+/// After an add failed (both its tries), no new add for the same listening
+/// socket before this: while launches are held the Gateway is looked at
+/// every second, and an add begun at each would run Node CLIs of up to
+/// [`ADD_WITHIN`] back to back on a loaded lamp.
+pub const ADD_RETRY_AFTER: Duration = Duration::from_secs(30);
+
+#[derive(Default)]
+struct AddState {
+    /// The socket whose add is in flight: `Some(socket)` while one runs.
+    running: Option<Option<u64>>,
+    /// The socket whose add last succeeded.
+    added: Option<u64>,
+    /// The socket whose last add failed, and when: cleared by a success.
+    failed: Option<(Option<u64>, Instant)>,
+}
+
+/// Ends an add's turn however it ends, a panic too, so a skill's start is
+/// never left waiting on an add that is gone.
+struct Adding {
+    adds: std::sync::Arc<Adds>,
+    listener: Option<u64>,
+    added: bool,
+}
+
+impl Drop for Adding {
+    fn drop(&mut self) {
+        let mut state = self.adds.state();
+        state.running = None;
+        if self.added {
+            state.failed = None;
+            if self.listener.is_some() {
+                state.added = self.listener;
+            }
+        } else {
+            state.failed = Some((self.listener, Instant::now()));
+        }
+        drop(state);
+        self.adds.done.notify_all();
+    }
+}
+
+impl Adds {
+    /// With a failed add begun again only `retry_after` after it failed.
+    pub fn retrying_after(retry_after: Duration) -> Self {
+        Self {
+            state: Default::default(),
+            done: Default::default(),
+            retry_after,
+        }
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, AddState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// `add` begun for `listener` on a thread of its own, unless an add is
+    /// in flight, `listener`'s succeeded, or `listener`'s failed less than
+    /// [`Self::retry_after`] ago; true when begun.
+    fn begin(
+        self: &std::sync::Arc<Self>,
+        listener: Option<u64>,
+        add: std::sync::Arc<std::sync::Mutex<Box<dyn Probe>>>,
+    ) -> bool {
+        let mut state = self.state();
+        if state.running.is_some() || (listener.is_some() && state.added == listener) {
+            return false;
+        }
+        if state
+            .failed
+            .is_some_and(|(failed, at)| failed == listener && at.elapsed() < self.retry_after)
+        {
+            return false;
+        }
+        state.running = Some(listener);
+        drop(state);
+        let adding = Adding {
+            adds: self.clone(),
+            listener,
+            added: false,
+        };
+        let spawned = thread::Builder::new()
+            .name("tasks-gateway-add".into())
+            .spawn(move || {
+                // The whole turn moved in (not its field alone), so it ends
+                // when the add does.
+                let mut adding = adding;
+                let mut add = add
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                adding.added = add_twice(&mut **add);
+            });
+        // Not spawned: the closure and its turn were dropped with it.
+        spawned.is_ok()
+    }
+
+    /// Whether an add is in flight now.
+    pub fn pending(&self) -> bool {
+        self.state().running.is_some()
+    }
+
+    /// An add in flight waited for, at most to `until` and [`ADD_WITHIN`]
+    /// from now, or till `cancelled`: `None` when none was in flight, else
+    /// how long it was waited for and whether it ended.
+    pub fn wait_pending(
+        &self,
+        until: Instant,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Option<(Duration, bool)> {
+        let began = Instant::now();
+        let until = until.min(began + ADD_WITHIN);
+        let mut state = self.state();
+        // None in flight: no wait.
+        state.running?;
+        while state.running.is_some() {
+            let left = until.saturating_duration_since(Instant::now());
+            if cancelled() || left.is_zero() {
+                return Some((began.elapsed(), false));
+            }
+            state = self
+                .done
+                .wait_timeout(state, left.min(SHARED_LOOK))
+                .map_or_else(|poisoned| poisoned.into_inner().0, |(state, _)| state);
+        }
+        Some((began.elapsed(), true))
+    }
+}
+
+/// `add` run, and tried once more at once when it fails, both within
+/// [`ADD_WITHIN`]; each outcome and how long it took said in the journal
+/// (the first builder, #7307). Failing twice, the next look tries again.
+fn add_twice(add: &mut dyn Probe) -> bool {
+    let began = Instant::now();
+    let until = began + ADD_WITHIN;
+    let never = || false;
+    if add.ready_until(until, &never) {
+        eprintln!(
+            "tasks: the OpenClaw Gateway's allow-list add for {} succeeded in {} ms",
+            crate::skill_start::LAUNCHER,
+            began.elapsed().as_millis()
+        );
+        return true;
+    }
+    let first = add.not_ready();
+    let added = add.ready_until(until, &never);
+    if added {
+        eprintln!(
+            "tasks: the OpenClaw Gateway's allow-list add for {} succeeded on its second try in {} ms (the first: {first})",
+            crate::skill_start::LAUNCHER,
+            began.elapsed().as_millis()
+        );
+    } else {
+        eprintln!(
+            "tasks: the OpenClaw Gateway's allow-list add for {} did not succeed in {} ms (the first: {first}, the second: {}); the next look tries again",
+            crate::skill_start::LAUNCHER,
+            began.elapsed().as_millis(),
+            add.not_ready()
+        );
+    }
+    added
+}
+
+/// An add of the lamp's [`Adds`] held in flight for `takes`, for a
+/// listening socket no Gateway has: what a skill's start right after a
+/// Gateway start meets. The flag turns true as the add lands, before a
+/// wait on it ends. For tests only.
+#[doc(hidden)]
+pub fn hold_add_for_tests(takes: Duration) -> std::sync::Arc<AtomicBool> {
+    struct Held {
+        takes: Duration,
+        landed: std::sync::Arc<AtomicBool>,
+    }
+    impl Probe for Held {
+        fn ready(&mut self) -> bool {
+            thread::sleep(self.takes);
+            self.landed
+                .store(true, std::sync::atomic::Ordering::Release);
+            true
+        }
+    }
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX / 2);
+    let landed = std::sync::Arc::new(AtomicBool::new(false));
+    let add: Box<dyn Probe> = Box::new(Held {
+        takes,
+        landed: landed.clone(),
+    });
+    let add = std::sync::Arc::new(std::sync::Mutex::new(add));
+    let listener = Some(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let adds = lamp_adds();
+    // Another test's add in flight: begun once it ended.
+    while !adds.begin(listener, add.clone()) {
+        thread::sleep(Duration::from_millis(10));
+    }
+    landed
+}
+
+/// Before a skill's start on OpenClaw (its launcher's `exec` by agent
+/// `main`): the Gateway's allow-list add in flight ([`Adds`]) waited for,
+/// at most to `until` and [`ADD_WITHIN`], so the first start right after a
+/// Gateway start never meets a list still without the entry. Only a
+/// skill's start waits: a plain task never runs the launcher. A wait is
+/// said in the journal.
+pub fn skill_start_add_wait(until: Instant, cancelled: &dyn Fn() -> bool) {
+    skill_start_add_wait_on(&lamp_adds(), until, cancelled);
+}
+
+fn skill_start_add_wait_on(adds: &Adds, until: Instant, cancelled: &dyn Fn() -> bool) {
+    if let Some((waited, ended)) = adds.wait_pending(until, cancelled) {
+        eprintln!(
+            "tasks: a skill's start waited {} ms for the OpenClaw Gateway's allow-list add for {}{}",
+            waited.as_millis(),
+            crate::skill_start::LAUNCHER,
+            if ended {
+                ""
+            } else {
+                ", and goes on before it ended"
+            }
+        );
     }
 }
 
@@ -788,6 +1059,9 @@ pub struct ApprovalsRead {
     turns: std::sync::Arc<ReadTurns>,
     /// How the last run ended, in words: its exit, or why it was stopped.
     outcome: String,
+    /// Whether the last look ran a read or shared one, rather than being
+    /// held by the spacing after a failed one.
+    tried: bool,
 }
 
 impl ApprovalsRead {
@@ -799,6 +1073,7 @@ impl ApprovalsRead {
             most: READ_MOST,
             turns: Default::default(),
             outcome: "not run".into(),
+            tried: false,
         }
     }
 
@@ -893,6 +1168,7 @@ impl Probe for ApprovalsRead {
 
     fn ready_until(&mut self, until: Instant, cancelled: &dyn Fn() -> bool) -> bool {
         let mut turn = self.turns.turn();
+        self.tried = true;
         if turn.reading {
             // Another run's read is in flight: wait for it and share what
             // it found, within this run's own stop and deadline.
@@ -915,6 +1191,7 @@ impl Probe for ApprovalsRead {
             return served;
         }
         if turn.next.is_some_and(|next| Instant::now() < next) {
+            self.tried = false;
             return false;
         }
         turn.reading = true;
@@ -932,6 +1209,10 @@ impl Probe for ApprovalsRead {
 
     fn not_ready(&self) -> String {
         self.outcome.clone()
+    }
+
+    fn tried(&self) -> bool {
+        self.tried
     }
 }
 
@@ -2560,10 +2841,21 @@ mod tests {
         std::fs::read_to_string(at).map_or(0, |text| text.lines().count())
     }
 
-    /// A look at the Gateway on listening socket `socket`, with `add`.
+    /// A look at the Gateway on listening socket `socket`, with `add`, its
+    /// add (on its own thread) then waited for.
     fn look_with_add(
         socket: u64,
         served: &Arc<Mutex<Option<u64>>>,
+        add: ApprovalsRead,
+    ) -> (bool, Option<u64>) {
+        look_with_adds(socket, served, &Arc::default(), add)
+    }
+
+    /// [`look_with_add`], the adds' turns `adds` shared between looks.
+    fn look_with_adds(
+        socket: u64,
+        served: &Arc<Mutex<Option<u64>>>,
+        adds: &Arc<Adds>,
         add: ApprovalsRead,
     ) -> (bool, Option<u64>) {
         struct Reads;
@@ -2578,9 +2870,12 @@ mod tests {
         };
         let mut serving = Serving::new(Box::new(port), Box::new(Reads))
             .with_listener(Box::new(move || Some(socket)), served.clone())
-            .with_add(Box::new(add));
+            .with_add(Box::new(add))
+            .with_adds(adds.clone());
         let ready = serving.ready();
-        (ready, *served.lock().unwrap())
+        let kept = *served.lock().unwrap();
+        adds.wait_pending(Instant::now() + Duration::from_secs(20), &|| false);
+        (ready, kept)
     }
 
     /// #7280: a Gateway start whose allow-list lacks the launcher's entry
@@ -2590,15 +2885,16 @@ mod tests {
     fn a_gateway_start_whose_list_lacks_the_entry_gets_it() {
         let dir = tempfile::tempdir().unwrap();
         let served = Arc::new(Mutex::new(None));
+        let adds = Arc::default();
         let (add, list) = add_script(dir.path(), 0);
-        assert_eq!(look_with_add(7, &served, add), (true, Some(7)));
+        assert_eq!(look_with_adds(7, &served, &adds, add), (true, Some(7)));
         assert_eq!(
             std::fs::read_to_string(&list).unwrap(),
             format!("{}\n", crate::skill_start::LAUNCHER)
         );
         assert_eq!(lines(&dir.path().join("writes")), 1);
         let (add, _) = add_script(dir.path(), 0);
-        assert_eq!(look_with_add(7, &served, add), (true, Some(7)));
+        assert_eq!(look_with_adds(7, &served, &adds, add), (true, Some(7)));
         assert_eq!(
             lines(&dir.path().join("runs")),
             1,
@@ -2624,18 +2920,27 @@ mod tests {
         );
     }
 
-    /// #7280: an add that fails both its tries does not hold the run, but
-    /// the start is not kept, so the next run adds again.
+    /// #7280: an add that fails both its tries does not hold the run; the
+    /// start is kept (its read served), and the next look adds again.
     #[test]
     fn a_failed_add_is_tried_again_by_the_next_run() {
         let dir = tempfile::tempdir().unwrap();
         let served = Arc::new(Mutex::new(None));
+        // Unspaced here; the spacing has its own test.
+        let adds = Arc::new(Adds::retrying_after(Duration::ZERO));
         let (add, _) = add_script(dir.path(), 1);
-        assert_eq!(look_with_add(7, &served, add), (true, None));
+        assert_eq!(look_with_adds(7, &served, &adds, add), (true, Some(7)));
         assert_eq!(lines(&dir.path().join("runs")), 2, "not tried twice");
         let (add, _) = add_script(dir.path(), 0);
-        assert_eq!(look_with_add(7, &served, add), (true, Some(7)));
-        assert_eq!(lines(&dir.path().join("runs")), 3);
+        assert_eq!(look_with_adds(7, &served, &adds, add), (true, Some(7)));
+        assert_eq!(lines(&dir.path().join("runs")), 3, "not tried again");
+        let (add, _) = add_script(dir.path(), 0);
+        assert_eq!(look_with_adds(7, &served, &adds, add), (true, Some(7)));
+        assert_eq!(
+            lines(&dir.path().join("runs")),
+            3,
+            "added again, same start"
+        );
     }
 
     /// #7280, lamp-c0a4 16 Nov: a just-restarted Gateway let an add run
@@ -2646,6 +2951,7 @@ mod tests {
     fn a_first_add_that_fails_is_tried_once_more_on_the_same_start() {
         let dir = tempfile::tempdir().unwrap();
         let served = Arc::new(Mutex::new(None));
+        let adds = Arc::default();
         let (mut add, _) = add_script(dir.path(), 0);
         // Fails on its first call only: exits 1 while `runs` has one line.
         add.argv[1] = {
@@ -2661,10 +2967,10 @@ mod tests {
             .unwrap();
             script.display().to_string()
         };
-        assert_eq!(look_with_add(7, &served, add), (true, Some(7)));
+        assert_eq!(look_with_adds(7, &served, &adds, add), (true, Some(7)));
         assert_eq!(lines(&dir.path().join("runs")), 2, "not tried twice");
         let (add, _) = add_script(dir.path(), 0);
-        assert_eq!(look_with_add(7, &served, add), (true, Some(7)));
+        assert_eq!(look_with_adds(7, &served, &adds, add), (true, Some(7)));
         assert_eq!(
             lines(&dir.path().join("runs")),
             2,
@@ -2707,18 +3013,314 @@ mod tests {
             ready_from: Some(1),
             ..Fake::default()
         };
+        let adds = Arc::<Adds>::default();
         let mut serving = Serving::new(Box::new(port), Box::new(SlowRead))
             .with_listener(Box::new(|| Some(7)), served.clone())
-            .with_add(Box::new(add));
+            .with_add(Box::new(add))
+            .with_adds(adds.clone());
         let look = Duration::from_millis(1500);
         assert!(look < ADD_WITHIN);
         assert!(serving.ready_until(Instant::now() + look, &|| false));
         assert_eq!(*served.lock().unwrap(), Some(7), "the start not kept");
+        assert_eq!(
+            adds.wait_pending(Instant::now() + Duration::from_secs(10), &|| false)
+                .map(|(_, ended)| ended),
+            Some(true),
+            "no add in flight, or it did not end"
+        );
         assert_eq!(lines(&dir.path().join("runs")), 1, "not added once");
         assert_eq!(
             std::fs::read_to_string(&list).unwrap(),
             format!("{}\n", crate::skill_start::LAUNCHER)
         );
+    }
+
+    /// An add standing in for [`ALLOWLIST_ADD`] that takes `takes`,
+    /// succeeds while `ok` says so, and counts its runs and how many ran
+    /// at once.
+    #[derive(Clone, Default)]
+    struct TimedAdd {
+        takes: Duration,
+        ok: Arc<std::sync::atomic::AtomicBool>,
+        runs: Arc<std::sync::atomic::AtomicUsize>,
+        landed: Arc<std::sync::atomic::AtomicUsize>,
+        running: Arc<std::sync::atomic::AtomicUsize>,
+        most_at_once: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl TimedAdd {
+        fn new(takes: Duration, ok: bool) -> Self {
+            let add = Self {
+                takes,
+                ..Self::default()
+            };
+            add.ok.store(ok, std::sync::atomic::Ordering::SeqCst);
+            add
+        }
+
+        fn runs(&self) -> usize {
+            self.runs.load(std::sync::atomic::Ordering::SeqCst)
+        }
+
+        fn landed(&self) -> usize {
+            self.landed.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl Probe for TimedAdd {
+        fn ready(&mut self) -> bool {
+            use std::sync::atomic::Ordering::SeqCst;
+            self.runs.fetch_add(1, SeqCst);
+            let now = self.running.fetch_add(1, SeqCst) + 1;
+            self.most_at_once.fetch_max(now, SeqCst);
+            thread::sleep(self.takes);
+            self.running.fetch_sub(1, SeqCst);
+            let ok = self.ok.load(SeqCst);
+            if ok {
+                self.landed.fetch_add(1, SeqCst);
+            }
+            ok
+        }
+    }
+
+    /// A Gateway whose port answers and whose read serves, on socket
+    /// `socket`, with `add` run by `adds`.
+    fn served_with(
+        socket: &Arc<Mutex<Option<u64>>>,
+        served: &Arc<Mutex<Option<u64>>>,
+        adds: &Arc<Adds>,
+        add: &TimedAdd,
+    ) -> Serving {
+        struct Reads;
+        impl Probe for Reads {
+            fn ready(&mut self) -> bool {
+                true
+            }
+        }
+        let port = Fake {
+            ready_from: Some(1),
+            ..Fake::default()
+        };
+        let socket = socket.clone();
+        Serving::new(Box::new(port), Box::new(Reads))
+            .with_listener(Box::new(move || *socket.lock().unwrap()), served.clone())
+            .with_add(Box::new(add.clone()))
+            .with_adds(adds.clone())
+    }
+
+    /// lamp-ee17, 30 Nov: a plain task held 82 s, the last 15 s on the
+    /// allow-list add only a skill's start needs. The look is ready, and
+    /// the start kept, once the read serves; a plain launch is not held
+    /// by the add still in flight.
+    #[test]
+    fn a_plain_launch_is_not_held_by_the_allowlist_add() {
+        let socket = Arc::new(Mutex::new(Some(7)));
+        let served = Arc::new(Mutex::new(None));
+        let adds = Arc::<Adds>::default();
+        // As the 15 s add on lamp-ee17, scaled down.
+        let add = TimedAdd::new(Duration::from_millis(1500), true);
+        let began = Instant::now();
+        let mut serving = served_with(&socket, &served, &adds, &add);
+        assert!(serving.ready_until(Instant::now() + Duration::from_secs(5), &|| false));
+        assert!(
+            began.elapsed() < Duration::from_millis(700),
+            "the look waited {:?} on the add",
+            began.elapsed()
+        );
+        assert_eq!(*served.lock().unwrap(), Some(7), "the start not kept");
+        assert_eq!(add.landed(), 0, "the add landed before the look ended");
+        // A launch's wait on the same start is not held either.
+        let mut plain = Gateway::with_bounds(
+            Box::new(served_with(&socket, &served, &adds, &add)),
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+        );
+        let launch = Instant::now();
+        assert!(plain.before_launch().is_ok());
+        assert!(
+            launch.elapsed() < Duration::from_millis(700),
+            "a plain launch held {:?}",
+            launch.elapsed()
+        );
+        assert!(adds.pending(), "the add not in flight beside it");
+        adds.wait_pending(Instant::now() + Duration::from_secs(5), &|| false);
+        assert_eq!((add.runs(), add.landed()), (1, 1));
+    }
+
+    /// The second builder's ask: a skill's start right after the Gateway
+    /// is ready waits for its add in flight, and goes only once it
+    /// landed; with no add in flight it does not wait.
+    #[test]
+    fn a_skill_start_right_after_ready_waits_for_the_add() {
+        let socket = Arc::new(Mutex::new(Some(7)));
+        let served = Arc::new(Mutex::new(None));
+        let adds = Arc::<Adds>::default();
+        let add = TimedAdd::new(Duration::from_millis(800), true);
+        let mut serving = served_with(&socket, &served, &adds, &add);
+        assert!(serving.ready());
+        let began = Instant::now();
+        skill_start_add_wait_on(&adds, Instant::now() + Duration::from_secs(5), &|| false);
+        assert_eq!(
+            add.landed(),
+            1,
+            "the skill's start went before the add landed"
+        );
+        assert!(began.elapsed() >= Duration::from_millis(500));
+        // Nothing in flight: no wait.
+        let again = Instant::now();
+        assert_eq!(
+            adds.wait_pending(Instant::now() + Duration::from_secs(5), &|| false),
+            None
+        );
+        skill_start_add_wait_on(&adds, Instant::now() + Duration::from_secs(5), &|| false);
+        assert!(again.elapsed() < Duration::from_millis(100));
+        // The wait obeys its run's deadline and stop.
+        let slow = TimedAdd::new(Duration::from_millis(1500), true);
+        *socket.lock().unwrap() = Some(8);
+        assert!(served_with(&socket, &served, &adds, &slow).ready());
+        let bounded = Instant::now();
+        assert_eq!(
+            adds.wait_pending(Instant::now() + Duration::from_millis(200), &|| false)
+                .map(|(_, ended)| ended),
+            Some(false)
+        );
+        assert!(bounded.elapsed() < Duration::from_millis(700));
+        adds.wait_pending(Instant::now() + Duration::from_secs(5), &|| false);
+    }
+
+    /// The add runs once per listening socket: later looks on the same
+    /// start add nothing; a restarted Gateway (a new socket) is added
+    /// again; a failed add is tried again at a later look.
+    #[test]
+    fn the_add_runs_once_per_listener_and_again_after_a_restart_or_failure() {
+        let socket = Arc::new(Mutex::new(Some(7)));
+        let served = Arc::new(Mutex::new(None));
+        // Unspaced here; the spacing has its own test.
+        let adds = Arc::new(Adds::retrying_after(Duration::ZERO));
+        let add = TimedAdd::new(Duration::from_millis(20), true);
+        let settle = |adds: &Arc<Adds>| {
+            adds.wait_pending(Instant::now() + Duration::from_secs(5), &|| false);
+        };
+        for _ in 0..3 {
+            assert!(served_with(&socket, &served, &adds, &add).ready());
+            settle(&adds);
+        }
+        assert_eq!(add.runs(), 1, "added again on the same start");
+        *socket.lock().unwrap() = Some(8);
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        assert_eq!(add.runs(), 2, "a restarted Gateway not added");
+        // A failed add (both tries) is begun again at the next look.
+        add.ok.store(false, std::sync::atomic::Ordering::SeqCst);
+        *socket.lock().unwrap() = Some(9);
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        assert_eq!(add.runs(), 4, "a failed add not tried twice");
+        add.ok.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        assert_eq!(
+            (add.runs(), add.landed()),
+            (5, 3),
+            "a failed add not tried again"
+        );
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        assert_eq!(add.runs(), 5, "added again once it landed");
+    }
+
+    /// PR review P2-4: a failed add is not begun again at every look (one
+    /// a second while launches are held), only once [`Adds::retry_after`]
+    /// passed; a restarted Gateway (a new socket) is added at once; a
+    /// success clears the failure.
+    #[test]
+    fn a_failed_add_is_tried_again_only_after_its_spacing() {
+        let socket = Arc::new(Mutex::new(Some(7)));
+        let served = Arc::new(Mutex::new(None));
+        let spacing = Duration::from_millis(600);
+        let adds = Arc::new(Adds::retrying_after(spacing));
+        let add = TimedAdd::new(Duration::from_millis(10), false);
+        let settle = |adds: &Arc<Adds>| {
+            adds.wait_pending(Instant::now() + Duration::from_secs(5), &|| false);
+        };
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        let failed = Instant::now();
+        assert_eq!(add.runs(), 2, "the failed add not tried twice in itself");
+        for _ in 0..5 {
+            assert!(served_with(&socket, &served, &adds, &add).ready());
+            settle(&adds);
+        }
+        assert!(failed.elapsed() < spacing);
+        assert_eq!(add.runs(), 2, "a failed add begun again within its spacing");
+        // A restarted Gateway is not held back by the old one's failure.
+        *socket.lock().unwrap() = Some(8);
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        assert_eq!(add.runs(), 4, "a new socket held back by an old failure");
+        // Past the spacing, the same socket is begun again; a success
+        // clears the failure.
+        thread::sleep(spacing);
+        add.ok.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(served_with(&socket, &served, &adds, &add).ready());
+        settle(&adds);
+        assert_eq!(add.runs(), 5, "not begun again after its spacing");
+        assert!(adds.state().failed.is_none(), "a success did not clear it");
+    }
+
+    /// Many waits looking at once, and again while the add is in flight,
+    /// never run two adds at once.
+    #[test]
+    fn no_second_add_runs_while_one_is_in_flight() {
+        let socket = Arc::new(Mutex::new(Some(7)));
+        let served = Arc::new(Mutex::new(None));
+        let adds = Arc::<Adds>::default();
+        let add = TimedAdd::new(Duration::from_millis(400), false);
+        let looks: Vec<_> = (0..6)
+            .map(|_| {
+                let mut serving = served_with(&socket, &served, &adds, &add);
+                thread::spawn(move || {
+                    for _ in 0..5 {
+                        assert!(serving.ready());
+                        thread::sleep(Duration::from_millis(30));
+                    }
+                })
+            })
+            .collect();
+        for look in looks {
+            look.join().unwrap();
+        }
+        adds.wait_pending(Instant::now() + Duration::from_secs(5), &|| false);
+        assert_eq!(
+            add.most_at_once.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "two adds ran at once"
+        );
+        // Failing, it is tried twice per begin; looks during it begin none.
+        assert_eq!(add.runs(), 2, "an add begun while one was in flight");
+    }
+
+    /// lamp-ee17, 30 Nov: the Node CLI took about 18.4 s per read, and at
+    /// a 20 s bound two reads in a row were killed ("not served in
+    /// 20037 ms (killed at its 20 s bound)") before the third served, 67 s
+    /// in all. A held launch's look holds one read past both the old read
+    /// bound (20 s) and the old look bound (25 s): served on its first try.
+    #[test]
+    fn a_held_looks_read_past_twenty_five_seconds_serves_on_its_first_try() {
+        let dir = tempfile::tempdir().unwrap();
+        let runs = dir.path().join("runs");
+        let read = serving_read(vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            format!("echo run >> {}; sleep 26", runs.display()),
+        ]);
+        let port = Fake {
+            ready_from: Some(1),
+            ..Fake::default()
+        };
+        let mut look = serving_look(Serving::new(Box::new(port), Box::new(read)));
+        assert!(look(), "a 26 s read did not serve the held look");
+        assert_eq!(lines(&runs), 1, "not served on its first try");
     }
 
     /// The add is lamp-update's own `exec_allowlist_args` add, word for

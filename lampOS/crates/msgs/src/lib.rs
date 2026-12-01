@@ -203,6 +203,12 @@ pub const RESET_STARTING: &str = "Factory reset starting.";
 /// function. The cache is keyed by these exact words.
 pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 
+/// The line a replugged lamp says once (#9036, `docs/controls.md`), only
+/// when the power cut ended a sleep, never on an ordinary boot,
+/// played from the voice's speech cache (rendered at start). The cache is
+/// keyed by these exact words.
+pub const BACK_LINE: &str = "I'm back and listening.";
+
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invalid(pub String);
@@ -2421,6 +2427,11 @@ pub struct BodyGesture {
     /// skill or the conversation, never a hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
+    /// For a move refused as it was read, its datagram's mark
+    /// (`lamp_body::moves::mark`), so its sender knows which send it was
+    /// (#8999).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
 }
 
 impl BodyGesture {
@@ -2435,7 +2446,7 @@ impl BodyGesture {
 }
 
 /// Why the voice switched its microphones off (#711). None is the mute as it
-/// always was: a person's privacy, cleared only by a fresh hold.
+/// always was: the restart guard's, or an older build's hold; a short press, a tap or a replug clears it (#9036).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MuteReason {
@@ -2452,9 +2463,12 @@ pub enum MuteReason {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MutedBy {
-    /// A hand held on the head put the lamp to sleep ([`MuteReason::Sleep`]).
+    /// A hold (the head's, the button's or the base's, #9036) or a spoken
+    /// "go to sleep" put the lamp to sleep ([`MuteReason::Sleep`]).
     Sleep,
-    /// The person's own hold of the button or the base.
+    /// A mute with no reason that is not the restart guard's: an older
+    /// build's hold of the button or the base, kept in its record. Since
+    /// #9036 no hold mutes; a press, a tap or a replug clears it.
     Button,
     /// The restart guard, after a fault (#960): not the person's choice.
     RestartGuard,
@@ -4073,6 +4087,7 @@ mod tests {
                     source: None,
                     why: None,
                     by: None,
+                    mark: None,
                 },
                 &format!("{{\"name\":\"nod\",\"state\":\"{word}\"}}"),
             );
@@ -4086,6 +4101,7 @@ mod tests {
                 source: Some("skill:dance".into()),
                 why: Some("dropped: busy, skill".into()),
                 by: Some("skill:stretch-break".into()),
+                mark: None,
             },
             "{\"name\":\"dance_groove\",\"state\":\"dropped\",\"source\":\"skill:dance\",\
              \"why\":\"dropped: busy, skill\",\"by\":\"skill:stretch-break\"}",

@@ -2798,6 +2798,14 @@ async fn serve_with_visual<C: Connect>(
                         looks.read(&message, now);
                     }
                 }
+                // The Stuffy air skill's own line said whole (#8773): the
+                // air's note counts as told then, not given for three hours.
+                if let Some(at_us) = intake.air_said.take() {
+                    air_told.told(at_us);
+                    eprintln!(
+                        "lamp-voice provider: the Stuffy air skill's line was said: the air's note counts as told"
+                    );
+                }
                 // The air: read every five seconds; a stuffy room is told
                 // beside what a person is saying to the lamp, not in a busy
                 // room, at most once in three hours (`crate::air_told`).
@@ -5474,6 +5482,10 @@ struct ProviderIntake {
     /// Snapshots skipped because they had expired while this worker was held
     /// up, since the last one it could take.
     skipped_expired: u32,
+    /// When the Stuffy air skill's own line was said whole
+    /// (`Control::AirSaid`, #8773), until the loop marks the air's note
+    /// told with it (`air_told::AirTold::told`).
+    air_said: Option<u64>,
 }
 impl ProviderIntake {
     fn new(boot: BootId, now_us: u64) -> Self {
@@ -5489,6 +5501,7 @@ impl ProviderIntake {
             retained: None,
             stopped: false,
             skipped_expired: 0,
+            air_said: None,
         }
     }
 
@@ -5597,6 +5610,9 @@ impl ProviderIntake {
                 }
                 // Only the second route checks its link (#8632).
                 Control::CheckLink => {}
+                // The Stuffy air skill's line said (#8773): for the loop's
+                // air note, which counts it as told.
+                Control::AirSaid { at_us } => self.air_said = Some(at_us),
                 Control::StartCapture
                 | Control::ConnectReference { .. }
                 | Control::NameGrant { .. } => {
@@ -8035,6 +8051,22 @@ pub(crate) mod tests {
         assert_eq!(intake.last_control_us, NOW);
         assert!(intake.guard.state().is_none());
         assert!(intake.stopped);
+    }
+
+    /// #8773 (`LAMP_AIR_FACTS`): the Stuffy air skill's line said whole
+    /// (`Control::AirSaid`) is kept, with its time, for the loop that marks
+    /// the air's note told; like a capacity grant, it renews nothing.
+    #[test]
+    fn the_stuffy_air_skills_line_said_is_kept_for_the_airs_note() {
+        let mut intake = ProviderIntake::new(BootId::new([9; 16]).unwrap(), NOW);
+        let mut budget = CONTROL_SLICE;
+        let mut command = Some(Control::AirSaid { at_us: NOW - 7 });
+        let drained = intake
+            .drain_control(&mut || NOW + 1, &mut || Ok(command.take()), &mut budget)
+            .unwrap();
+        assert_eq!(drained, ControlDrain::Empty);
+        assert_eq!(intake.air_said.take(), Some(NOW - 7));
+        assert_eq!(intake.last_control_us, NOW, "no heartbeat of its own");
     }
 
     /// A worker held up past its snapshot's expiry (#784) finds the lapsed

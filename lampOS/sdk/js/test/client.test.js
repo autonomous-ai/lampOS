@@ -2201,3 +2201,30 @@ test('a close the lamp explains is logged once, with its reason', async () => {
     await lamp.close();
   });
 });
+
+test("a newcomer's first guesses work: speak is say, light has defaults, ring takes one colour", async () => {
+  await withLamp({ grants: ['light', 'speak'] }, async (lamp, fake) => {
+    assert.equal((await lamp.speak('hi')).to, 'voice');
+    await lamp.light('warm');
+    await lamp.ring('#ff0000');
+    await lamp.ring([0, 0, 255], { forMs: 1000 });
+    await lamp.ring('red', { forMs: 2000 });
+    const [named, whole, array, red] = fake.asked('light');
+    assert.deepEqual([red.colour, red.level, red.for_ms], ['red', 3, 2000]);
+    assert.deepEqual([named.colour, named.level, named.for_ms], ['warm', 3, 5000]);
+    assert.deepEqual([whole.rgb, whole.for_ms], ['#ff0000', 5000]);
+    assert.deepEqual([array.rgb, array.for_ms], ['#0000ff', 1000]);
+    assert.equal(fake.asked('say')[0].text, 'hi');
+    await assert.rejects(lamp.ring(Array(31).fill('#000000')), (error) => error.code === 'bad_request');
+  });
+});
+
+test('a lamp that nothing answers for is Unreachable, with the address and the lamp fake hint, not a bare errno', async () => {
+  const { Unreachable } = await import('../src/errors.js');
+  const keyring = new Keyring(folder());
+  await assert.rejects(
+    Lamp.pair('12345678', '127.0.0.1', { pin: 'a'.repeat(64), port: 1, keyring }),
+    (error) => error instanceof Unreachable && error.code === 'unreachable'
+      && error.message.includes('no answer from 127.0.0.1:1') && error.message.includes('lamp fake') && !error.message.includes('\n'),
+  );
+});

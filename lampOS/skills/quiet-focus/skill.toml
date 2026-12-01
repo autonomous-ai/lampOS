@@ -58,8 +58,8 @@ wait = "5m"              # a talk: once it ends, while still looking up
 follows = { trigger = "focused", within = "10m" }
 # Its word no longer stands in for the wellbeing nudges (#5620's
 # `stands_in_for_group`, which needs a `[budget]` group): with no shared
-# budget (the owner, 27 Nov) each nudge due at the look up speaks too, a
-# minute apart (`[stop] apart`).
+# budget (the owner, 27 Nov) each nudge due at the look up speaks too, an
+# hour apart (`[stop] apart`, #9053).
 
 [[while]]                 # once a sitting: inside its first 3 hours, so a second focus in the
 topic = "room/activity"   # same sitting always falls in the cooldown of the first. A gap over
@@ -83,15 +83,16 @@ for = "5s"                # nothing heard or said for 5 s, as Welcome back waits
 
 # The wellbeing skills' one function (#1685), shared by `[stop] group`: it
 # stops the one that came last, or with all, every one, so "stop the nudges"
-# stops this too; never a minute after another wellbeing nudge's line
-# (`apart`, the owner, 27 Nov). The
+# stops this too; never within an hour of any wellbeing line, its own
+# included (`apart`, #9053). The
 # model is told the `about` of the first wellbeing skill in folder order (A
 # comfort break's on a product lamp); this one says the same as A meal
 # check's and Sit back's (512 bytes at most, so it names no word of its own).
 [stop]
 tool = "wellbeing_nudges"
 group = "wellbeing"
-apart = "1m"
+apart = "60m"             # one wellbeing line an hour, whichever kind (#9053, the owner, 30 Nov: "yes both please")
+per_day = 6               # and at most 6 a day between them (#9053, the owner, 30 Nov)
 kind = "focus"
 about = "When someone asks you to stop a wellbeing nudge, the lamp's short hints after a long sitting (a slow blue glow for water, a tilt to rest the eyes, a turn to stand up, a word for a short break, a mealtime question, a word to sit back, an evening droop): snooze it until tomorrow morning, turn it off until they ask again, or on again. all = true for 'the nudges' with no kind named; leave both out for 'that one', the last. Never a reminder they set ('stop reminding me to drink water'): that is cancel_reminder."
 # In short, with LAMP_USE_SKILL_SUMMARY on (#6218); the same in every
