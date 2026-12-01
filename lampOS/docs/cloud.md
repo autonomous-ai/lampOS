@@ -3618,7 +3618,13 @@ lamp".
   (`TimeoutStopSec=2s`, peek.md, #6401). The
   product installs `lamp-peek.service` on every lamp, outside
   `lampos.target`, and it exits at once without the drop-in. The reset
-  wipes the drop-in.
+  wipes the drop-in. While on, lamp-peek keeps its turns, 7 days in
+  `/var/lib/lampos-peek/turns.jsonl`, words only of the turns the lamp
+  answered or began itself (#9211, peek.md); Off removes that file at once,
+  once lamp-peek has stopped (never before: its stop writes the last
+  turns), and a removal that fails is answered with
+  `change::MONITOR_KEPT_STAYS`'s note. The unit removes it too before any
+  start without the drop-in, and the reset wipes the folder.
 - **`monitor.get`** (`{}`) reads the drop-in: `{"on": true}` only while it
   holds exactly what the helper writes, then with `since_unix_ms` (the
   drop-in's time, when it was turned on) and `off_at_unix_ms` (when it turns

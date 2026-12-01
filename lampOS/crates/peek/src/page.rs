@@ -33,6 +33,11 @@ pub const SECTIONS: [(&str, &str); 7] = [
 pub const WORDS_SHOWN: &str = "Words anyone says to the lamp show here while this is on.";
 /// The most characters of a health item's message shown.
 pub const MESSAGE_CHARS: usize = 160;
+/// `/history` with no kept turns' file: outside monitor mode (#9211).
+pub const HISTORY_NOT_KEPT: &str = "Turns are kept only in monitor mode.";
+/// `/history` when the file can't be read: a fixed sentence, never the
+/// error or the path.
+pub const HISTORY_UNREADABLE: &str = "The kept turns could not be read.";
 
 /// What the overview reads.
 pub struct Glance<'a> {
@@ -64,6 +69,12 @@ pub fn main_page(words: bool, name: &str, build: &str) -> String {
     } else {
         String::new()
     };
+    // The kept turns (#9211) are kept only with words: monitor mode.
+    let older = if words {
+        "<a href=\"/history\"><span class=\"icon\">⟲</span>older turns</a>"
+    } else {
+        ""
+    };
     let mut nav = String::new();
     let mut sections = String::new();
     for ((id, section), icon) in SECTIONS.into_iter().zip(ICONS) {
@@ -86,7 +97,7 @@ pub fn main_page(words: bool, name: &str, build: &str) -> String {
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>lamp-peek · {name}</title>\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{STYLE}{TURN_STYLE}</style></head>\
-         <body><nav><b class=\"brand\">lamp-peek</b>{nav}<span class=\"grow\"></span>\
+         <body><nav><b class=\"brand\">lamp-peek</b>{nav}<span class=\"grow\"></span>{older}\
          <a href=\"/bus\"><span class=\"icon\">≡</span>bus</a><a href=\"/status\"><span class=\"icon\">▤</span>units</a></nav>\
          <div class=\"page\"><header><span id=\"live\" class=\"dot\" title=\"live while the lamp streams\"></span>\
          <b>{name}</b><span class=\"badge badge-grey\">build {build}</span>\
@@ -512,6 +523,51 @@ pub fn timeline_at(entries: &[Entry], records: &Snapshot, words: bool, now: Opti
         card(&mut html, entries, index, records, (words, now));
     }
     html
+}
+
+/// `/history`'s page (#9211): `page` of the kept turns, newest first, as
+/// the Timeline's cards (no record joins them: they may be another
+/// session's), with links to the newer page and, when `read` says there is
+/// one, the older; or, instead, why there are none. With `words`,
+/// [`WORDS_SHOWN`] on top, as on the one page. Every card's text is
+/// escaped as there.
+pub fn history_page(read: Result<(&[Entry], bool), &str>, words: bool, page: usize) -> String {
+    let mut body = String::new();
+    if words {
+        let _ = write!(body, "<p class=\"words\">{WORDS_SHOWN}</p>");
+    }
+    let mut links = String::from("<p><a href=\"/\">the live page</a>");
+    match read {
+        Err(why) => {
+            let _ = write!(body, "<div class=\"card\"><p>{}</p></div>", escape(why));
+        }
+        Ok((entries, more)) => {
+            if entries.is_empty() {
+                body.push_str("<div class=\"card\"><p>No turn kept on this page.</p></div>");
+            } else {
+                let _ = write!(
+                    body,
+                    "<div class=\"card\">{}</div>",
+                    timeline(entries, &Snapshot::default(), words)
+                );
+            }
+            if page > 0 {
+                let _ = write!(links, " · <a href=\"/history?page={}\">newer</a>", page - 1);
+            }
+            if more {
+                let _ = write!(links, " · <a href=\"/history?page={}\">older</a>", page + 1);
+            }
+        }
+    }
+    links.push_str("</p>");
+    format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>lamp-peek · kept turns</title>\
+         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>{STYLE}{TURN_STYLE}</style></head>\
+         <body><div class=\"page\"><main><h2>Kept turns, page {page}</h2>\
+         <p class=\"small\">Every turn kept on this lamp for 7 days, newest first, {} a page.</p>\
+         {body}{links}</main></div></body></html>",
+        crate::history::PAGE
+    )
 }
 
 /// The timeline's status badge, as V1's: ERROR when the record, the
