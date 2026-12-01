@@ -28,7 +28,15 @@
 #    then any change on a pad is counted against it, and an input still
 #    pressed at the end is stuck.
 # A pad: a driven candidate touched twice or held 0.5 s, still when quiet, as
-# steps.sh judges. Pass: two or more pads, the button and the reset each
+# steps.sh judges. Its head_rest "reads" (#1700, lamp-7271 against lamp-340d,
+# 1 Dec): "pulses" only when its touches came as fast pulses, every gap
+# between them inside lamp-controls' 0.25 s (PULSE_GAP_US); otherwise "level".
+# Choosing from the longest touch alone wrote "pulses" whenever the person
+# tapped quickly, and a pad that drops out 0.3-0.4 s under a held hand then
+# reads as taps: no stroke, no 3 s hold to sleep. A pad whose touches drop out
+# longer than lamp-controls bridges (0.15 s, HEAD_GAP_US) is recorded as
+# HEAD_PAD_DROPOUT: hold and sleep will be weak on it. Hold one pad still for
+# 3 s in the touch window so the dropout shows. Pass: two or more pads, the button and the reset each
 # pressed, nothing stuck. The privacy switch is recorded, moved or not.
 #
 # lamp-controls is stopped while the lines are read (lamp-voice and lamp-ears
@@ -101,13 +109,31 @@ class Voice:
             p.wait(timeout=20)
 
 
+# lamp-controls' touch.rs: a pulse pad stays touched PULSE_GAP_US after its
+# last change; a level pad's hand ends after a release longer than HEAD_GAP_US.
+PULSE_GAP_S = 0.25
+HEAD_GAP_S = 0.15
+# A release shorter than this, then a touch again, is the same hand still there.
+GAP_SAME_HAND_S = 1.0
+
+
+def pad_reads(t):
+    """A pad's head_rest "reads" and its longest dropout under a hand (s, or 0).
+    pulses: three or more fast gaps, all inside PULSE_GAP_S, never held 0.5 s."""
+    gaps = t.get("gaps", [])
+    dropout = max(gaps, default=0.0)
+    pulses = t["longest_s"] < 0.5 and len(gaps) >= 3 and dropout <= PULSE_GAP_S
+    return ("pulses" if pulses else "level"), dropout
+
+
 def watch(inputs, seconds, every=0.01, cue=None, settle=None):
     """Poll every input for seconds. inputs: name -> (Line, rest level).
     Per input: completed pulses away from rest, the longest, every change,
     and whether it is away from rest at the end. cue: (at s, callable) once.
     settle: end early once every input has been at rest that many seconds."""
-    out = {k: {"pulses": 0, "longest_s": 0.0, "changes": 0, "away_at_end": False} for k in inputs}
+    out = {k: {"pulses": 0, "longest_s": 0.0, "changes": 0, "away_at_end": False, "gaps": []} for k in inputs}
     away = {k: None for k in inputs}
+    back = {k: None for k in inputs}
     prev = {k: r for k, (_, r) in inputs.items()}
     start = last = time.monotonic()
     while time.monotonic() < start + seconds:
@@ -124,7 +150,12 @@ def watch(inputs, seconds, every=0.01, cue=None, settle=None):
                 out[k]["changes"] += 1
                 if v != rest:
                     away[k] = now
+                    # The gap since its last release, when short enough to be
+                    # the same hand still there.
+                    if back[k] is not None and now - back[k] < GAP_SAME_HAND_S:
+                        out[k]["gaps"].append(round(now - back[k], 3))
                 elif away[k] is not None:
+                    back[k] = now
                     out[k]["pulses"] += 1
                     out[k]["longest_s"] = max(out[k]["longest_s"], now - away[k])
                     away[k] = None
@@ -141,7 +172,8 @@ def watch(inputs, seconds, every=0.01, cue=None, settle=None):
 def merged(a, b):
     """Two watches of the same inputs as one."""
     return {k: {"pulses": a[k]["pulses"] + b[k]["pulses"], "longest_s": max(a[k]["longest_s"], b[k]["longest_s"]),
-                "changes": a[k]["changes"] + b[k]["changes"], "away_at_end": b[k]["away_at_end"]} for k in a}
+                "changes": a[k]["changes"] + b[k]["changes"], "away_at_end": b[k]["away_at_end"],
+                "gaps": a[k].get("gaps", []) + b[k].get("gaps", [])} for k in a}
 
 
 def first_touch(inputs, seconds, every=0.01):
@@ -265,16 +297,20 @@ def main():
     except OSError:
         path = "(not kept)"
 
-    pads, restless, problems = [], [], []
+    pads, restless, problems, dropouts = [], [], [], []
     for n in rest:
         t, q = touch[f"pad{n}"], quiet[f"pad{n}"]
-        print(f"pad line {n}: touch {t['pulses']} pulses, longest {t['longest_s']:.1f} s; quiet {q['changes']} changes")
+        reads, dropout = pad_reads(t)
+        print(f"pad line {n}: touch {t['pulses']} pulses, longest {t['longest_s']:.1f} s, "
+              f"longest gap under a hand {dropout:.2f} s, reads {reads}; quiet {q['changes']} changes")
         if t["pulses"] >= 2 or t["longest_s"] >= 0.5:
             if q["changes"]:
                 restless.append(n)
             else:
                 pads.append({"line": n, "active_low": bool(rest[n]), "pull": "up" if rest[n] else "down",
-                             "reads": "level" if t["longest_s"] >= 0.5 else "pulses"})
+                             "reads": reads})
+                if reads == "level" and dropout > HEAD_GAP_S:
+                    dropouts.append(f"{n}:{dropout:.2f}s")
     for key, _, line, _, idle in switches:
         t, q = touch[key], quiet[key]
         stuck = q["away_at_end"]
@@ -294,6 +330,10 @@ def main():
     record.insert(0, f"HEAD_PAD_LINES={lines or 'none'}")
     record.insert(1, "HEAD_PADS=" + ",".join(f"head-{i + 1}:{p['line']}:"
                   f"{'active-low' if p['active_low'] else 'active-high'}:{p['reads']}" for i, p in enumerate(pads)))
+    if dropouts:
+        print(f"head pads drop out under a held hand longer than lamp-controls bridges ({HEAD_GAP_S} s): "
+              f"{', '.join(dropouts)}; a hold reads as taps, a 3 s hold may not sleep (#1700)")
+    record.append(f"HEAD_PAD_DROPOUT={','.join(dropouts) or 'none'}")
     record.append("BASE_STRIP=not read on this image (LAMP_CONTROLS_STRIP unset)")
     record.append(f"INPUTS={'PASS' if not problems else 'FAIL: ' + '; '.join(problems)}")
     for r in record:
