@@ -1720,11 +1720,15 @@ fn make_with_by(
     if run_on && let Some(directory) = crate::long_make::settle(made_in) {
         let ended_ms = crate::app_make::now_unix_ms().max(now_unix_ms);
         match &made {
-            Ok(made) => crate::long_make::settled(
-                &directory,
-                Ok((made.name.as_str(), made.sha256.as_str())),
-                ended_ms,
-            ),
+            Ok(made) => {
+                crate::long_make::settled(
+                    &directory,
+                    Ok((made.name.as_str(), made.sha256.as_str())),
+                    ended_ms,
+                );
+                // The walk's "make a skill" (#8871): done by it too.
+                crate::onboarding::walk_v2::long_made(&made.name);
+            }
             Err(Refused(why, _)) => crate::long_make::settled(
                 &directory,
                 Err(why == made_skill::AGENT_LATE_TRY),
