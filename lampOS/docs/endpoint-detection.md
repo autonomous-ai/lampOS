@@ -368,6 +368,38 @@ only with `LAMP_JOIN_CUT_WORDS=on` (`crate::pause_join::from_environment`):
   lamp's own follow-up question, whose answer is let in (the answer has
   sounded, so the wait rule no longer holds a sound). Tests:
   `coordinator::tests::turn_taking` and `second_provider::tests::pause_join`.
+- **A dictation said in the dark (#9070).** On lamp-06c1 on 1 Dec, Mac-played
+  with no face in view, the same three pieces came 1252 ms and 2938 ms
+  apart (each piece's end to the next one's start) and were each asked
+  alone. Two causes. The product runs `LAMP_SIMPLE_CALL=on`, which set the
+  join of cut words aside, so nothing joined them; and the join's own
+  verdict (`Heeding::same_speaker`) refused them anyway: each piece was too
+  short for a voice print, no face was seen, and with no face its "no
+  second person" sign needs a quiet room, while this room was unknown.
+  With this switch on (the product owner on 1 Dec):
+  - `serve` installs the join under `LAMP_SIMPLE_CALL` too
+    (`worker::joins_cut_words`); off, simple call keeps it out as before.
+  - A link joins as no sign of a second person
+    (`Heeding::chain_called_the_lamp`) when **all** hold: the chain's first
+    piece called the lamp (its words, or under simple call lamp-name's own
+    call at its start; each later piece joined to it carries that,
+    `Heeding::called_chain`); no print, or one between 0.30 and 0.70 (a
+    print under 0.30 is two people, one at 0.70 or over the same one, as
+    before); no face in view at either piece (#8555's rule: a face leaves
+    it to the eyes); no face seen speaking any line of the conversation, and
+    no other voice or two faces in it; neither piece judged in a busy room
+    (an unknown one will do); and, as for every such join, the line let
+    out. The window and caps are the join's own: each piece begun within
+    3 s (`JOIN_WITHIN`) of the one before's end, the chain at most 60 words
+    and 20 s (`CHAIN_MOST_WORDS`, `CHAIN_MOST_FOR`). No new limit, and the
+    grace is unchanged.
+  - The journal's join line names the rule: "the chain's first piece
+    called the lamp, no voice print, no face in view and no second person
+    seen in the conversation (LAMP_ENDPOINT_PAUSE_JOIN)".
+  Off, byte for byte as before. Tests: `second_provider::worker::tests`
+  (`with_pause_join_a_dictation_*`,
+  `the_cut_word_join_is_installed_under_simple_call_only_with_pause_join`)
+  and `second_provider::tests::pause_join::with_simple_call_three_pieces_said_in_the_dark_reach_the_model_as_one_line`.
 - **A line begun with the name** set off at its start ("Lamp, can you
   tell me", "Hey Lamp, …") is never held as a short sound, however many
   words follow (`second_provider::name_at_start`). Since #7834 this holds

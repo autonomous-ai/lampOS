@@ -3091,24 +3091,31 @@ pub(crate) fn taking_simple_calls_with(
 
 /// Whether [`serve`] installs the join of cut words: `LAMP_JOIN_CUT_WORDS=on`
 /// (`join_cut_words`), and `LAMP_SIMPLE_CALL` off (`simple_call`), which
-/// sets the join aside with every other rule.
-pub(crate) fn joins_cut_words(simple_call: bool, join_cut_words: bool, _pause_join: bool) -> bool {
-    join_cut_words && !simple_call
+/// sets the join aside with every other rule, unless
+/// `LAMP_ENDPOINT_PAUSE_JOIN=on` (`pause_join`), which brings it back: a
+/// line cut at a pause is joined, not told apart (the product owner on 1
+/// Dec, #9070).
+pub(crate) fn joins_cut_words(simple_call: bool, join_cut_words: bool, pause_join: bool) -> bool {
+    join_cut_words && (!simple_call || pause_join)
 }
 
 /// The join of cut words as [`serve`] installs it (`LAMP_JOIN_CUT_WORDS`):
 /// `heeding`'s eyes opened on `bus_root` and each line's room kept, its
 /// verdict whether one person said a cut line and the line that cut it
-/// ([`Heeding::same_speaker`]), and a joined line's answer unsaid.
+/// ([`Heeding::same_speaker`]), with `pause_join` its dictation rule
+/// ([`Heeding::joining_at_pauses`]), and a joined line's answer unsaid.
 pub(crate) fn joining_cut_words_with(
     engine: crate::second_provider::Engine,
     heeding: &Arc<Mutex<Heeding>>,
     bus_root: Option<&Path>,
-    _pause_join: bool,
+    pause_join: bool,
 ) -> crate::second_provider::Engine {
     if let Ok(mut heeding) = heeding.lock() {
         heeding.opening_the_eyes(bus_root);
         heeding.keeping_line_rooms();
+        if pause_join {
+            heeding.joining_at_pauses();
+        }
     }
     let same = heeding.clone();
     engine
@@ -6518,12 +6525,8 @@ pub fn serve(
             eprintln!(
                 "lamp-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (LAMP_JOIN_CUT_WORDS)"
             );
-            engine = joining_cut_words_with(
-                engine,
-                &heeding,
-                files.bus_root.as_deref(),
-                pause_join,
-            );
+            engine =
+                joining_cut_words_with(engine, &heeding, files.bus_root.as_deref(), pause_join);
         }
         // The lamp's name carries to the line after it only when one person
         // said both, as the join tells it (`LAMP_SECOND_NAME_CARRIES`): the
@@ -9295,6 +9298,16 @@ pub(crate) struct Heeding {
     called_lately: std::collections::VecDeque<u64>,
     /// `LAMP_ENDPOINT_PAUSE_JOIN=on` ([`Self::joining_at_pauses`], #9070).
     pause_join: bool,
+    /// With it, the last lines joined to a chain whose first piece called
+    /// the lamp ([`Self::called_lately`]), newest last, at most
+    /// [`SPOKE_KEPT`]: each joins the next piece as that first piece's would
+    /// ([`Self::chain_called_the_lamp`]).
+    called_chain: std::collections::VecDeque<u64>,
+    /// With it, whether a face was seen speaking any line of this
+    /// conversation ([`Self::keep_spoken`]): the pieces of a chain said with
+    /// no face in view may then be someone else's. Gone when a line is
+    /// judged with no conversation going on.
+    face_spoke_in_conversation: bool,
     /// With `LAMP_NAME_NEAR=on` ([`Self::hearing_near`]): lamp-name's near
     /// hearings (`name/near`), and those read so far, when each reached its
     /// bar by this process's clock and its score, the last
@@ -10552,6 +10565,8 @@ impl Heeding {
             spoke: std::collections::VecDeque::new(),
             called_lately: std::collections::VecDeque::new(),
             pause_join: false,
+            called_chain: std::collections::VecDeque::new(),
+            face_spoke_in_conversation: false,
             near: None,
             turned_near_speaks: false,
             near_looks: None,
@@ -11450,6 +11465,8 @@ impl Heeding {
             likeness.and_then(|likeness| self.called_in_the_band(cut, request, likeness))
         {
             Joined::NoSecond(why)
+        } else if let Some(why) = self.chain_called_the_lamp(cut, request, likeness) {
+            Joined::NoSecond(why)
         } else {
             match self.no_second_person(cut, request) {
                 Ok(why) => Joined::NoSecond(why),
@@ -11459,8 +11476,82 @@ impl Heeding {
         if coming {
             Joined::Coming(Box::new(without))
         } else {
+            self.keep_called_chain(cut, request, &without);
             without
         }
+    }
+
+    /// With `LAMP_ENDPOINT_PAUSE_JOIN`, `request` joined to `cut` by
+    /// `joined` goes on a chain whose first piece called the lamp when
+    /// `cut` is on one ([`Self::called_chain`]).
+    fn keep_called_chain(&mut self, cut: u64, request: u64, joined: &Joined) {
+        if !self.pause_join
+            || !matches!(joined, Joined::Same(_) | Joined::NoSecond(_))
+            || !self.head_called(cut)
+            || self.called_chain.contains(&request)
+        {
+            return;
+        }
+        if self.called_chain.len() == SPOKE_KEPT {
+            self.called_chain.pop_front();
+        }
+        self.called_chain.push_back(request);
+    }
+
+    /// Whether `cut` called the lamp ([`Self::called_lately`]) or was
+    /// joined to a chain whose first piece did ([`Self::called_chain`]).
+    fn head_called(&self, cut: u64) -> bool {
+        self.called_lately.contains(&cut) || self.called_chain.contains(&cut)
+    }
+
+    /// `LAMP_ENDPOINT_PAUSE_JOIN` (#9070; lamp-06c1, 1 Dec: "Hey Lamp, make
+    /// a skill." / "When I say desk check," / "say all good here." said
+    /// with pauses of 1.3 s and 2.9 s, no face in view, each piece too short
+    /// for a print, the room unknown, each asked alone): a dictation cut at
+    /// its pauses joins when the chain's first piece called the lamp
+    /// ([`Self::head_called`]), its pieces have no print or one in the
+    /// voices' band (the bars are [`Self::same_speaker`]'s, before this),
+    /// no face was in view at either piece (#8555's rule: a face leaves it to
+    /// the eyes), none was seen speaking a line of the conversation, no
+    /// other voice or two faces showed in it ([`Self::another_person`]), and
+    /// neither piece was said in a busy room (an unknown one will do). Why
+    /// they join, for the journal; joined, as [`Joined::NoSecond`], only for
+    /// a line let out. Off, never.
+    fn chain_called_the_lamp(
+        &self,
+        cut: u64,
+        request: u64,
+        likeness: Option<f32>,
+    ) -> Option<String> {
+        if !self.pause_join || !self.head_called(cut) {
+            return None;
+        }
+        let kept = |of: u64| {
+            self.rooms
+                .as_ref()?
+                .iter()
+                .rev()
+                .find(|(line, _)| *line == of)
+                .map(|(_, room)| *room)
+        };
+        let dark_and_not_busy = |of: u64| {
+            kept(of).is_some_and(|room| {
+                room.in_view.unwrap_or(0) == 0 && room.room != crate::room_told::Room::Busy
+            })
+        };
+        let print = likeness.map_or_else(
+            || "no voice print".to_owned(),
+            |likeness| format!("cosine {likeness:.2}"),
+        );
+        (self.another_person.is_none()
+            && !self.face_spoke_in_conversation
+            && dark_and_not_busy(cut)
+            && dark_and_not_busy(request))
+        .then(|| {
+            format!(
+                "the chain's first piece called the lamp, {print}, no face in view and no second person seen in the conversation (LAMP_ENDPOINT_PAUSE_JOIN)"
+            )
+        })
     }
 
     /// `request` called the lamp, kept once in [`Self::called_lately`].
@@ -11581,6 +11672,12 @@ impl Heeding {
             self.spoke.pop_front();
         }
         self.spoke.push_back((request, speakers.clone()));
+        if !going_on {
+            self.face_spoke_in_conversation = false;
+        }
+        if !speakers.is_empty() {
+            self.face_spoke_in_conversation = true;
+        }
         let another = other_voice
             || likeness.is_some_and(|likeness| likeness < crate::same_voice::DIFFERENT_BELOW)
             || speakers.len() > 1;
@@ -12353,6 +12450,8 @@ impl Heeding {
         // and how the room was.
         self.spoke.clear();
         self.called_lately.clear();
+        self.called_chain.clear();
+        self.face_spoke_in_conversation = false;
         if let Some(rooms) = self.rooms.as_mut() {
             rooms.clear();
         }
@@ -14743,6 +14842,10 @@ impl Heeding {
             (played && (attention.called_for_itself() || seen.named_faced)).then_some(request);
         // A stand-in `LAMP_NAME_NEAR` ruled not the name did not call it.
         if attention.called_for_itself() && !attention.ruled_not_the_name() {
+            self.called(request);
+        } else if self.pause_join && simple && played && attention.simple_called() {
+            // `LAMP_SIMPLE_CALL`: lamp-name's own call at its start, whatever
+            // speech to text wrote (#9070).
             self.called(request);
         }
         // `LAMP_BUSY_FOLLOW_UP_RENEWS` (#7332): a line let out only as the
@@ -33454,8 +33557,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn with_pause_join_a_dictation_in_the_dark_joins_when_the_chains_first_piece_called_the_lamp()
-     {
+    fn with_pause_join_a_dictation_in_the_dark_joins_when_the_chains_first_piece_called_the_lamp() {
         use crate::room_told::Room::Unknown;
         let mut heeding = desk_check_judged("pj1", &DESK_CHECK, Unknown, &[100; 3], true, true);
         let joined = |print: &str| {
@@ -33471,16 +33573,21 @@ pub(crate) mod tests {
                 joined("no voice print")
             ]
         );
-        // A print between the bars joins too (#8555's band, the head not
-        // the piece cut).
+        // A print between the bars joins too: the middle piece at 0.49 to
+        // both the others, so 1 to 2 joins by #8555's band (the piece cut
+        // called the lamp) and 2 to 3 by the chain's first piece.
         let mut heeding =
-            desk_check_judged("pj2", &DESK_CHECK, Unknown, &[100, 49, 49], false, true);
-        let links = desk_check_links(&mut heeding);
-        assert!(
-            links.iter().all(|link| matches!(link, Joined::NoSecond(_))),
-            "{links:?}"
+            desk_check_judged("pj2", &DESK_CHECK, Unknown, &[100, 49, 100], false, true);
+        assert_eq!(
+            desk_check_links(&mut heeding),
+            [
+                Joined::NoSecond(
+                    "the first piece called the lamp, cosine 0.49, no face in view".to_owned()
+                ),
+                joined("cosine 0.49"),
+                Joined::Same(SAME_VOICE_JOINS),
+            ]
         );
-        assert_eq!(links[1], joined("cosine 1.00"), "2 and 3 share a print");
     }
 
     /// #9070's guards: what must stay apart with the switch, and the
