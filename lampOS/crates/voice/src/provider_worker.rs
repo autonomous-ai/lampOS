@@ -1298,6 +1298,20 @@ pub enum ProviderOutput {
         chat_ms: Option<u64>,
         /// The answer's first audio was sent.
         audio_ms: Option<u64>,
+        /// The turn clock (#9199, `crate::turn_clock`): when the line's final
+        /// words were ready, CLOCK_MONOTONIC nanoseconds. Left off the wire
+        /// when none came.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        final_ns: Option<u64>,
+        /// Each chat attempt of the first chat round, as it was handed to
+        /// the HTTP client's send, in order. Left off the wire when none
+        /// went.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        sent_ns: Vec<u64>,
+        /// The voice's own rules held the line, which had words. Left off
+        /// the wire when false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        held: bool,
     },
     /// With `LAMP_SECOND_UNFINISHED_WAIT=on`, the second route only, while
     /// `request`'s line is still heard: its words so far now end on an

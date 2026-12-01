@@ -537,6 +537,78 @@ fn decided(notes: &[Note]) -> usize {
         .count()
 }
 
+/// The A/B's timing gate (#9199): while a voice with its loop on reads the
+/// Policy's answers (its turn clock's reader on `policy/decisions`), each
+/// ask from it, its whole line on `voice/heard`, is one `grant-clock` line,
+/// named by that message's number there, with the turn it carried, when it
+/// was received and when its verdict was published, the verdict and who
+/// made it: Jev when the model answered, the fallback when it failed. With
+/// no such reader (the loop off) there is none.
+#[test]
+fn each_ask_from_the_voice_is_one_grant_clock_line() {
+    let mut asked_count = 0;
+    let mut rig = Rig::new("clock", move |_| {
+        asked_count += 1;
+        match asked_count {
+            1 | 2 => Ok(asked(SEVEN)),
+            _ => Err(Failed::TimedOut),
+        }
+    });
+    // The loop off: decided, with no line.
+    rig.hear_as("Good morning.", true, Some(6));
+    rig.decision();
+    // The loop on: the voice's turn clock reads the answers.
+    let _reader = rig
+        .bus
+        .subscribe_typed(Decision::TOPIC, policy::VOICE_CLOCK, Decision::TYPE)
+        .unwrap();
+    thread::sleep(ms(300));
+    let before = lamp_ipc::monotonic_ns();
+    rig.hear_as("What time is it?", true, Some(7));
+    let first = rig.decision();
+    rig.hear_as("And tomorrow?", true, Some(8));
+    let second = rig.decision();
+    // A piece with no turn is still an ask; its line says none for it.
+    rig.hear_as("Hello there.", true, None);
+    let third = rig.decision();
+    let after = lamp_ipc::monotonic_ns();
+    let (_, notes) = rig.stop();
+    let clocks: Vec<policy::GrantClock> = notes
+        .iter()
+        .filter_map(|note| match note {
+            Note::GrantClock(clock) => Some(*clock),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(clocks.len(), 3, "{clocks:?}");
+    assert_eq!(decided(&notes), 4);
+    let asks: Vec<(u64, Option<u64>)> =
+        clocks.iter().map(|clock| (clock.ask, clock.turn)).collect();
+    assert_eq!(asks, [(2, Some(7)), (3, Some(8)), (4, None)]);
+    for (clock, decision) in clocks.iter().zip([&first, &second, &third]) {
+        assert!(
+            before <= clock.recv_ns && clock.recv_ns <= clock.sent_ns && clock.sent_ns <= after,
+            "{clock:?}"
+        );
+        assert_eq!(clock.pid, std::process::id());
+        assert_eq!(clock.grant, decision.choice == "answer", "{clock:?}");
+    }
+    assert_eq!(clocks[0].by, policy::GrantBy::Jev);
+    assert_eq!(clocks[1].by, policy::GrantBy::Fallback);
+    let line = clocks[1].to_string();
+    assert!(line.starts_with("grant-clock v=1 boot="), "{line}");
+    assert!(
+        line.contains(&format!(
+            " pid={} ask=3 turn=8 recv_ns={} sent_ns={} verdict=",
+            std::process::id(),
+            clocks[1].recv_ns,
+            clocks[1].sent_ns
+        )) && line.ends_with(" by=fallback"),
+        "{line}"
+    );
+    assert!(clocks[2].to_string().contains(" ask=4 turn=none "));
+}
+
 #[test]
 fn pieces_become_one_utterance_and_one_decision_is_published_and_logged() {
     let mut rig = Rig::new("one", |_| Ok(asked(SEVEN)));

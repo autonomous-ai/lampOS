@@ -144,6 +144,7 @@ impl Harness {
             gap_zeros: GapZeros::default(),
             notice: Default::default(),
             media: Default::default(),
+            answer_write: Default::default(),
             local_only: None,
             reminder: None,
             say: None,

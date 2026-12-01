@@ -51,6 +51,18 @@ pub struct Utterance {
     pub lamp: LampThen,
     /// It was ended by its length and not by a pause.
     pub cut: bool,
+    /// The voice's ask, its newest piece ([`Ask`]), when the caller said.
+    pub ask: Option<Ask>,
+}
+
+/// A piece as the voice's ask of the Policy (#9199): its message's number
+/// on `voice/heard` (the header's `seq`) and when it was received, on
+/// CLOCK_MONOTONIC in nanoseconds. An utterance's ask is its newest piece's,
+/// the one that made it whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ask {
+    pub id: u64,
+    pub received_ns: u64,
 }
 
 /// What was known of the lamp's own speech at one moment.
@@ -75,6 +87,8 @@ struct Open {
     lamp: LampThen,
     /// The person had stopped speaking when its newest piece came.
     stopped: bool,
+    /// Its newest piece as the voice's ask, when said.
+    ask: Option<Ask>,
 }
 
 /// How long an utterance waits for another piece once the voice has said
@@ -140,6 +154,20 @@ impl Gather {
         now: Instant,
         sent: Instant,
     ) {
+        self.piece_asked(text, finished, request, lamp, (now, sent), None);
+    }
+
+    /// [`Self::piece_sent`], for a piece that is the voice's `ask` too
+    /// (#9199): the utterance it ends carries it. `(now, sent)` as there.
+    pub fn piece_asked(
+        &mut self,
+        text: &str,
+        finished: bool,
+        request: Option<u64>,
+        lamp: &Lamp,
+        (now, sent): (Instant, Instant),
+        ask: Option<Ask>,
+    ) {
         // A pause nobody noticed in time still ended what came before it.
         self.tick(now);
         // A piece of another of the voice's turns ends what is open: a
@@ -161,6 +189,7 @@ impl Gather {
                 sent: (sent, sent),
                 lamp: lamp.then(now),
                 stopped: false,
+                ask: None,
             });
             let mut fits = rest.len().min(MOST_HEARD_BYTES - open.text.len());
             while !rest.is_char_boundary(fits) {
@@ -172,6 +201,7 @@ impl Gather {
             open.last = now;
             open.sent.1 = sent;
             open.stopped = self.stopped;
+            open.ask = ask.or(open.ask);
             rest = &rest[fits..];
             if rest.is_empty() {
                 break;
@@ -219,6 +249,7 @@ impl Gather {
             sent: open.sent,
             lamp: open.lamp,
             cut,
+            ask: open.ask,
         });
     }
 
@@ -304,6 +335,22 @@ mod tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    /// #9199: an utterance's ask is its newest piece's, the one that made
+    /// it whole; pieces given none carry none.
+    #[test]
+    fn an_utterances_ask_is_its_newest_pieces() {
+        let start = Instant::now();
+        let (mut gather, lamp) = (Gather::new(PAUSE), Lamp::default());
+        let ask = |id, received_ns| Some(Ask { id, received_ns });
+        gather.piece_asked(" Hey", false, Some(3), &lamp, (start, start), ask(4, 10));
+        let later = start + ms(100);
+        gather.piece_asked(" Lamp.", true, Some(3), &lamp, (later, later), ask(5, 20));
+        let whole = gather.over().expect("over");
+        assert_eq!((whole.request, whole.ask), (Some(3), ask(5, 20)));
+        gather.piece(" Hi.", true, None, &lamp, later);
+        assert_eq!(gather.over().expect("over").ask, None);
     }
 
     #[test]

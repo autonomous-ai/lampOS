@@ -2680,6 +2680,10 @@ struct Shared {
     spares: AtomicU64,
     /// The last send try's attempt id ([`send_attempt_in_context`], #5853).
     send_attempts: AtomicU64,
+    /// The turn clock's moments for each request (#9199,
+    /// [`crate::turn_clock::Moments`]): its final words, its first chat
+    /// round's attempts and whether it was held, told in its `Stages`.
+    moments: Arc<crate::turn_clock::Moments>,
     /// The send tries [`sent_with_words`] put in carried rounds, by attempt
     /// id, the newest [`crate::services::RECEIPTS_KEPT`]: a call id alone
     /// may be a finished round's other call's (the P3 on #5863).
@@ -5909,6 +5913,7 @@ impl Engine {
                 write_sent_in: Mutex::new(None),
                 spares: AtomicU64::new(0),
                 send_attempts: AtomicU64::new(0),
+                moments: Arc::default(),
                 carried_attempts: Mutex::new(std::collections::VecDeque::new()),
                 warmed: Mutex::new(None),
                 begun: Mutex::new(None),
@@ -11139,6 +11144,8 @@ async fn spoken(
     }
     let text = match finished {
         Ok(text) => {
+            // The turn clock (#9199): the final words are ready.
+            shared.moments.final_ready(request);
             reached(&times, |times| &mut times.words);
             // Its words, told before anything waits or judges it
             // (`LAMP_NAME_REPEAT_NOT_A_CALL`, #3923).
@@ -12915,6 +12922,11 @@ async fn spoken(
     if empty || held || heeded.is_some() {
         if let Ok(mut last) = shared.held_last.lock() {
             *last = Some(request);
+        }
+        // The turn clock (#9199): a line with words held by the voice's own
+        // rules; one with none ended with nothing to answer.
+        if !empty {
+            shared.moments.held(request);
         }
         // A held line's named ask is said, as an answered one's is.
         if let Some(named) = shared.named_ask.as_ref().filter(|_| !empty) {
@@ -16143,12 +16155,17 @@ fn reached(times: &Mutex<Times>, pick: impl FnOnce(&mut Times) -> &mut Option<u6
 impl Shared {
     /// The request's times, before its last event.
     async fn stages(&self, request: u64, times: &Mutex<Times>) -> bool {
+        // The turn clock's moments (#9199), read from this request's own.
+        let clock = self.moments.taken(request);
         let Some(stages) = times.lock().ok().map(|times| ProviderOutput::Stages {
             request,
             words_ms: times.words,
             cue_ms: times.cue,
             chat_ms: times.chat,
             audio_ms: times.audio,
+            final_ns: clock.final_ns,
+            sent_ns: clock.sent_ns,
+            held: clock.held,
         }) else {
             return true;
         };
@@ -21340,6 +21357,8 @@ async fn answer(
             _ => None,
         };
         let mut round = 0;
+        // The turn clock (#9199): a round asked of a chat came already.
+        let mut chat_asked = false;
         // The one round asked past MAX_ROUNDS, declaring no function: every
         // round so far ended in calls, so nothing they found was said yet
         // (#5826). A round with its own words and no call ends the turn
@@ -21461,6 +21480,13 @@ async fn answer(
                     eprintln!("{line}");
                 }
             }
+            // The turn clock (#9199): the first round asked of a chat (a named
+            // skill's call asks none), unless it is the chat begun on the
+            // early words, which went before the words were final.
+            let asks_a_chat = by_words.is_none();
+            let begun_early = round == 1 && !quoted && !words_round && prepared.is_some();
+            let first_chat = asks_a_chat && !chat_asked && !begun_early;
+            chat_asked |= asks_a_chat;
             let mut stream = match prepared.take() {
                 // The skill the heard words named: its call alone, at once.
                 _ if by_words.is_some() => named_round(by_words.take()),
@@ -21516,6 +21542,13 @@ async fn answer(
                 );
                 stream = racing;
                 tries = Some(kept);
+            }
+            // Each chat request of that round handed to the HTTP client while
+            // it is polled, a second try's too, is one attempt (#9199). Only a
+            // time is kept: nothing waits.
+            if first_chat {
+                stream =
+                    crate::turn_clock::first_round(stream, shared.moments.clone(), request).boxed();
             }
             let mut first = true;
             let mut split = Sentences::default();

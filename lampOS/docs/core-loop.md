@@ -257,6 +257,25 @@ live with?
 - two-person side talk left alone;
 - speech end to first answer audio, unchanged.
 
+**Timing lines (#9199).** The A/B's lamp-side gate reads two journal lines, each
+the journal's whole message, times on CLOCK_MONOTONIC in decimal nanoseconds,
+counts and names only:
+
+```
+turn-clock v=1 boot=<boot_id> pid=<pid> turn=<request id> attempt=<n> loop=<on|off> ask=<ask id|na|none> final_ns=<u64|none> ask_ns=<u64|na|none> grant_ns=<u64|na|none> request_ns=<u64|none> first_write_ns=<u64|none> outcome=<answered|held|ended|failed|cancelled>
+grant-clock v=1 boot=<boot_id> pid=<pid> ask=<ask id> turn=<request id|none> recv_ns=<u64> sent_ns=<u64> verdict=<grant|hold> by=<rule|jev|fallback>
+```
+
+lamp-voice writes one `turn-clock` line for each chat attempt of each request,
+when the request ends (`crates/voice/src/turn_clock.rs`); lamp-policy writes one
+`grant-clock` line for each ask from the voice as its verdict is published, only
+while the voice's loop reads its answers (a `voice_turn_clock` subscriber on
+`policy/decisions`). The ask is the request's whole line on `voice/heard`, by that
+message's number there.
+`na` is for `loop=off` (`LAMP_VOICE_ASK_POLICY` not `on`); `none` for what did not
+happen. The gated segments are `request_ns − final_ns` (both arms) and
+`grant_ns − ask_ns` (loop on). Logging only: nothing waits on them.
+
 **Related:**
 - #9133: the window after the lamp's reminders stays.
 - #9151: speech-to-text only after a call or inside the window.

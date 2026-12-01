@@ -36,6 +36,7 @@ fn utterance(at: Instant) -> Utterance {
             spoke: None,
         },
         cut: false,
+        ask: None,
     }
 }
 

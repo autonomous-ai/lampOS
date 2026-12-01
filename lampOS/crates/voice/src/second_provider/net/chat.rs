@@ -756,6 +756,9 @@ impl Chat {
         // One poll sets it going: there the client takes a kept connection, or
         // begins to open a new one. It says so for a request that never
         // answers too, which waiting for its response would not.
+        // The turn clock (#9199): handed to the client's send now, an attempt
+        // of a request's first round when one is polled.
+        crate::turn_clock::handing();
         let polled =
             std::future::poll_fn(|context| std::task::Poll::Ready(going.as_mut().poll(context)))
                 .await;

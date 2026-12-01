@@ -59,6 +59,11 @@ pub const SHADOW: bool = true;
 pub const MOST_WAITING: usize = 8;
 /// Who decided, when no model did.
 pub const RULE: &str = "rule";
+/// The subscriber name on `policy/decisions` of lamp-voice's turn clock,
+/// there only with the voice's loop on (`LAMP_VOICE_ASK_POLICY=on`,
+/// lamp-voice's `turn_clock::LISTENER`): while it listens, each verdict on a
+/// line the voice heard is an ask's, and gets a `grant-clock` line (#9199).
+pub const VOICE_CLOCK: &str = "voice_turn_clock";
 
 /// What the voice heard, and what the lamp said.
 const HEARD: &str = Speech::TOPICS[0];
@@ -134,6 +139,9 @@ pub struct Totals {
 pub enum Note {
     /// The opt-in path retains its local judge after losing the slow worker.
     SlowGone,
+    /// The A/B's timing line for one ask from the voice (#9199): written
+    /// whole, with no prefix, as the verdict is published.
+    GrantClock(GrantClock),
     /// A skill's ask (or an add-on's say) decided by the moment question
     /// (`--gate`): its number, what the decision is about, the ask's act, the
     /// choice, the hold that answered `wait` (`none` if no hold did), whether
@@ -294,6 +302,66 @@ pub enum Note {
     },
 }
 
+/// One `grant-clock` line (#9199): the voice's ask (its line's number on
+/// `voice/heard`), its turn when the ask carried one, when the Policy
+/// received it and when it published the verdict, on CLOCK_MONOTONIC in
+/// nanoseconds, the verdict and who made it. Numbers and names only.
+///
+/// ```text
+/// grant-clock v=1 boot=<boot_id> pid=<pid> ask=<ask id> turn=<request id|none> recv_ns=<u64> sent_ns=<u64> verdict=<grant|hold> by=<rule|jev|fallback>
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GrantClock {
+    /// `/proc/sys/kernel/random/boot_id` as read; none where it can't be.
+    pub boot: Option<&'static str>,
+    pub pid: u32,
+    pub ask: u64,
+    pub turn: Option<u64>,
+    pub recv_ns: u64,
+    pub sent_ns: u64,
+    /// The choice was `answer`; anything else holds.
+    pub grant: bool,
+    pub by: GrantBy,
+}
+
+/// Who made a verdict: the rule, by design (`--rule-decides`); Jev, the
+/// decision model, which answered; or the rule as a fallback, Jev having
+/// failed or not answered in time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrantBy {
+    Rule,
+    Jev,
+    Fallback,
+}
+
+impl GrantBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Rule => "rule",
+            Self::Jev => "jev",
+            Self::Fallback => "fallback",
+        }
+    }
+}
+
+impl fmt::Display for GrantClock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "grant-clock v=1 boot={} pid={} ask={} turn={} recv_ns={} sent_ns={} verdict={} by={}",
+            self.boot.unwrap_or("none"),
+            self.pid,
+            self.ask,
+            self.turn
+                .map_or_else(|| "none".to_owned(), |turn| turn.to_string()),
+            self.recv_ns,
+            self.sent_ns,
+            if self.grant { "grant" } else { "hold" },
+            self.by.as_str(),
+        )
+    }
+}
+
 /// A time that may not be there, for a line of the journal.
 struct Perhaps(Option<i64>);
 
@@ -312,6 +380,7 @@ impl fmt::Display for Note {
             Self::SlowGone => {
                 f.write_str("the slow judge worker has ended: the local judge continues")
             }
+            Self::GrantClock(clock) => fmt::Display::fmt(&clock, f),
             Self::Judge(notice) => fmt::Display::fmt(&notice, f),
             Self::JudgesFinished {
                 queued,
@@ -567,10 +636,24 @@ impl Ear {
     /// (#1652).
     fn take_sent<T: DeserializeOwned>(
         &mut self,
-        mut wait: Duration,
+        wait: Duration,
         unreadable: &mut u64,
         say: &mut dyn FnMut(Note),
     ) -> Vec<(T, u64)> {
+        self.take_numbered(wait, unreadable, say)
+            .into_iter()
+            .map(|(read, at_us, _)| (read, at_us))
+            .collect()
+    }
+
+    /// [`Self::take_sent`], each with its number from its publisher too (the
+    /// header's `seq`), the voice's ask for the turn clock (#9199).
+    fn take_numbered<T: DeserializeOwned>(
+        &mut self,
+        mut wait: Duration,
+        unreadable: &mut u64,
+        say: &mut dyn FnMut(Note),
+    ) -> Vec<(T, u64, u64)> {
         let topic = self.topic;
         let mut taken = Vec::new();
         while taken.len() < MOST_AT_ONCE {
@@ -584,7 +667,7 @@ impl Ear {
                             if let Some(passed_over) = self.unreadable.right() {
                                 say(Note::Readable { topic, passed_over });
                             }
-                            taken.push((read, message.header.at_us));
+                            taken.push((read, message.header.at_us, message.header.seq));
                         }
                         Err(_) => {
                             *unreadable += 1;
@@ -950,6 +1033,10 @@ struct Policy<'a> {
     /// began to listen to someone.
     names: VecDeque<(Instant, f32)>,
     name_listening: bool,
+    /// A voice with its loop on reads the answers to its asks for its turn
+    /// clock (#9199, [`VOICE_CLOCK`]): only then is a verdict on what it
+    /// heard an ask's, with its `grant-clock` line. Looked at each second.
+    voice_asks: bool,
     spoke_from: Option<Instant>,
     /// How alike each request's voice was to the conversation's asker's, as
     /// the voice said it, newest last: the request, the cosine, and when it
@@ -1230,6 +1317,27 @@ impl Policy<'_> {
             ask: None,
             proposal: None,
         });
+        // The turn clock's line for the voice's ask (#9199), timed as the
+        // verdict went: only while a voice with its loop on asks.
+        if self.voice_asks
+            && let Some(ask) = utterance.ask
+        {
+            let sent_ns = lamp_ipc::monotonic_ns();
+            (self.say)(Note::GrantClock(GrantClock {
+                boot: lamp_bus::kernel_boot_id(),
+                pid: std::process::id(),
+                ask: ask.id,
+                turn: utterance.request,
+                recv_ns: ask.received_ns,
+                sent_ns,
+                grant: judgement.choice == Choice::Answer,
+                by: match (certain, &failed) {
+                    (true, _) => GrantBy::Rule,
+                    (false, Some(_)) => GrantBy::Fallback,
+                    (false, None) => GrantBy::Jev,
+                },
+            }));
+        }
         let at_unix_ms = unix_ms();
         self.watch = Some((
             Watch::new(
@@ -1748,6 +1856,20 @@ impl Policy<'_> {
             .bus
             .publishers(NameHeard::TOPIC)
             .is_ok_and(|live| !live.is_empty());
+        // Whether a voice with its loop on reads the answers to its asks:
+        // its turn clock's reader, alive, on `policy/decisions` (#9199).
+        self.voice_asks = self
+            .bus
+            .subscribers(Decision::TOPIC)
+            .is_ok_and(|listeners| {
+                listeners.iter().any(|listener| {
+                    listener.listening
+                        && listener
+                            .socket
+                            .strip_prefix(VOICE_CLOCK)
+                            .is_some_and(|rest| rest.starts_with('.'))
+                })
+            });
         if self.reports.is_none() {
             self.reports = self
                 .bus
@@ -2037,6 +2159,7 @@ fn run_inner<D: Decider + Send + 'static>(
         seen: None,
         names: VecDeque::new(),
         name_listening: false,
+        voice_asks: false,
         spoke_from: None,
         likes: VecDeque::new(),
         record: Record::new(&options.log_dir),
@@ -2346,7 +2469,10 @@ fn run_inner<D: Decider + Send + 'static>(
         } else {
             TICK
         };
-        let pieces = heard.take_sent::<Speech>(wait, unreadable, policy.say);
+        let pieces = heard.take_numbered::<Speech>(wait, unreadable, policy.say);
+        // When they were received, for the turn clock (#9199): each piece is
+        // the voice's ask by its number on `voice/heard`.
+        let received_ns = lamp_ipc::monotonic_ns();
         heard.source(policy.say);
         let now = Instant::now();
         let now_us = lamp_ipc::monotonic_us();
@@ -2355,19 +2481,19 @@ fn run_inner<D: Decider + Send + 'static>(
                 progress.talk(now);
             }
             if let Some(hello) = policy.hello.as_mut() {
-                for (piece, _) in &pieces {
+                for (piece, ..) in &pieces {
                     hello.heard(now, piece.request);
                 }
             }
         }
-        for (piece, at_us) in pieces {
-            policy.gather.piece_sent(
+        for (piece, at_us, id) in pieces {
+            policy.gather.piece_asked(
                 &piece.text,
                 piece.finished,
                 piece.request,
                 &policy.lamp,
-                now,
-                sent_at(at_us, now, now_us),
+                (now, sent_at(at_us, now, now_us)),
+                Some(crate::gather::Ask { id, received_ns }),
             );
         }
         policy.gather.tick(now);
@@ -2449,6 +2575,50 @@ mod moment_journal_tests {
             said.to_string(),
             "moment decision ask=43 about=addon act=unprompted choice=say_now hold=none by=model shadow=true after 29 alike"
         );
+    }
+
+    /// #9199: a `grant-clock` line, whole, in the grammar the A/B's parser
+    /// reads, and a note says it as it is.
+    #[test]
+    fn a_grant_clock_line_is_in_the_contracts_grammar() {
+        let boot = "2c1f0a3e-5b7d-4e58-9a14-0c5d8e7b2f61";
+        let granted = GrantClock {
+            boot: Some(boot),
+            pid: 812,
+            ask: 31,
+            turn: Some(7),
+            recv_ns: 100,
+            sent_ns: 150,
+            grant: true,
+            by: GrantBy::Jev,
+        };
+        assert_eq!(
+            granted.to_string(),
+            format!(
+                "grant-clock v=1 boot={boot} pid=812 ask=31 turn=7 recv_ns=100 sent_ns=150 verdict=grant by=jev"
+            )
+        );
+        let held = GrantClock {
+            turn: None,
+            grant: false,
+            by: GrantBy::Rule,
+            ..granted
+        };
+        assert_eq!(
+            held.to_string(),
+            format!(
+                "grant-clock v=1 boot={boot} pid=812 ask=31 turn=none recv_ns=100 sent_ns=150 verdict=hold by=rule"
+            )
+        );
+        assert!(
+            GrantClock {
+                by: GrantBy::Fallback,
+                ..held
+            }
+            .to_string()
+            .ends_with(" verdict=hold by=fallback")
+        );
+        assert_eq!(Note::GrantClock(granted).to_string(), granted.to_string());
     }
 
     /// Seventh's P3 on #9186: a reminder asked again every 2 s while held is

@@ -568,7 +568,13 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         rule_decides: arguments.rule_decides.clone(),
         timing: policy::Timing::LAMP,
     };
-    let say = &mut |note: policy::Note| log(&note.to_string());
+    let say = &mut |note: policy::Note| match note {
+        // The A/B's timing line is the journal's whole message (#9199).
+        policy::Note::GrantClock(clock) => {
+            let _ = writeln!(io::stderr(), "{clock}");
+        }
+        note => log(&note.to_string()),
+    };
     match arguments.hedge_after {
         // A second judge with its own connection, asked only when the
         // first is slow (#1522).

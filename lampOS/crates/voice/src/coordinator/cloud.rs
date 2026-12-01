@@ -612,6 +612,7 @@ mod tests {
             gap_zeros: super::super::GapZeros::default(),
             notice: Default::default(),
             media: Default::default(),
+            answer_write: Default::default(),
             local_only: None,
             last_provider_audio_at_us: None,
             start: lamp_audio::playout::StartGate::new(0),

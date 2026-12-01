@@ -16,6 +16,8 @@ use std::{
 
 pub(crate) const MAX_FINITE_EVENTS: usize = 20_000;
 const MAX_BATCH_EVENTS: usize = 256;
+/// How long a stopping voice waits for the turn clock's last lines.
+const CLOCK_FINISH_WAIT: std::time::Duration = std::time::Duration::from_millis(200);
 /// Coordinator withholding evidence only: no admission/output authority.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct YieldInterval {
@@ -91,6 +93,9 @@ pub(crate) struct SessionState {
     events: Vec<Value>,
     /// One record for each finished turn, told on `voice/turn` (serve mode).
     ledger: Option<crate::turn_ledger::Ledger>,
+    /// The turn clock's lines (#9199, [`crate::turn_clock`]), on a thread of
+    /// their own, made at the first fact of a serving voice.
+    clock: Option<crate::turn_clock::TurnClock>,
     pub(crate) receipts: ReceiptHistory,
     pub(crate) yield_interval: Option<YieldInterval>,
     hearing: HearingTrail,
@@ -167,6 +172,16 @@ impl SessionState {
     pub(crate) fn continuous(&self) -> bool {
         self.continuous
     }
+    /// `fact` handed to the turn clock (#9199) of a serving voice: never
+    /// waits ([`crate::turn_clock::TurnClock::tell`]).
+    pub(crate) fn clock(&mut self, fact: crate::turn_clock::Fact) {
+        if !self.continuous {
+            return;
+        }
+        self.clock
+            .get_or_insert_with(crate::turn_clock::TurnClock::from_environment)
+            .tell(fact);
+    }
     pub(crate) fn record(&mut self, mut event: Value) -> io::Result<()> {
         if !self.continuous {
             if self.events.len() >= MAX_FINITE_EVENTS - 1 {
@@ -176,6 +191,10 @@ impl SessionState {
             return Ok(());
         }
         self.tell_turn(&event);
+        // A new run and each request's end, for the turn clock.
+        if let Some(fact) = crate::turn_clock::fact_of(&event) {
+            self.clock(fact);
+        }
         let sequence = self.sequence.checked_add(1);
         if let Some(sequence) = sequence {
             self.sequence = sequence;
@@ -312,6 +331,11 @@ impl SessionState {
             .expect("test service writer initialized")
     }
     pub(crate) fn finish_logging(&mut self) -> Option<service_trace::Report> {
+        // The turn clock's open lines, written as they stand, briefly waited
+        // for: the voice is stopping.
+        if let Some(clock) = self.clock.as_mut() {
+            clock.finish(CLOCK_FINISH_WAIT);
+        }
         if let Some(writer) = self.writer.as_mut() {
             Some(writer.finish(service_trace::FINISH_WAIT))
         } else if self.continuous {
@@ -396,6 +420,14 @@ impl SessionState {
         Self {
             continuous: true,
             writer: Some(writer),
+            ..Self::default()
+        }
+    }
+    /// A serving voice's state with a turn clock of the test's own.
+    pub(crate) fn with_clock(clock: crate::turn_clock::TurnClock) -> Self {
+        Self {
+            continuous: true,
+            clock: Some(clock),
             ..Self::default()
         }
     }
@@ -486,6 +518,49 @@ mod tests {
             .heard(604, false, Some(Heard::Still), 0.0, None, (None, None), 701)
             .unwrap();
         assert_eq!(state.len(), 2);
+    }
+
+    /// #9199: a serving voice's records tell the turn clock of a new run
+    /// and of each request's end, beside the coordinator's own facts: one
+    /// line for the request, written as it ends. A finite trace tells none.
+    #[test]
+    fn a_serving_voice_tells_the_turn_clock_of_each_request() {
+        use crate::turn_clock::{Book, Fact, TurnClock, Worker};
+        use std::sync::{Arc, Mutex};
+        let said = Arc::new(Mutex::new(Vec::<String>::new()));
+        let saying = Arc::clone(&said);
+        let clock = TurnClock::start(Book::new(false, Some("b"), 1), None, move |line| {
+            saying.lock().unwrap().push(line.to_owned());
+        });
+        let mut state = SessionState::with_clock(clock);
+        state
+            .record(json!({"kind":"session_boot","at_us":1,"boot":"x"}))
+            .unwrap();
+        state.clock(Fact::Worker {
+            turn: 4,
+            worker: Worker {
+                final_ns: Some(10),
+                sent_ns: vec![20],
+                held: false,
+            },
+        });
+        state.clock(Fact::AnswerWritten { turn: 4, at_ns: 30 });
+        state
+            .record(
+                json!({"kind":"turn_finished","turn":4,"at_us":5,"settled":true,
+                "outcome":"audio_written_unscored"}),
+            )
+            .unwrap();
+        state.finish_logging();
+        assert_eq!(
+            *said.lock().unwrap(),
+            [
+                "turn-clock v=1 boot=b pid=1 turn=4 attempt=1 loop=off ask=na final_ns=10 ask_ns=na grant_ns=na request_ns=20 first_write_ns=30 outcome=answered"
+            ]
+        );
+        let mut finite = SessionState::finite();
+        finite.clock(Fact::NewRun);
+        assert!(finite.clock.is_none());
     }
 
     #[test]

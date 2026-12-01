@@ -224,6 +224,7 @@ pub(super) fn commit_sound_turn(
         gap_zeros: GapZeros::default(),
         notice: sound,
         media: Default::default(),
+        answer_write: Default::default(),
         local_only: None,
         reminder: None,
         say: None,

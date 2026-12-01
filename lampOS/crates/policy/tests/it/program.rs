@@ -385,6 +385,8 @@ fn the_program_judges_what_the_voice_hears_and_prints_nothing_of_it() {
     assert!(output.stdout.is_empty());
     let printed = String::from_utf8(output.stderr).unwrap();
     let lines: Vec<&str> = printed.lines().collect();
+    // Every line is about itself. The A/B's timing lines (#9199) come only
+    // while a voice with its loop on reads the answers: none here.
     assert!(
         lines.iter().all(|line| line.starts_with("lamp-policy: ")),
         "{printed}"

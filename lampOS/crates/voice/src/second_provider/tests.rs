@@ -283,6 +283,9 @@ impl Services for Script {
             .or(self.first_event_after);
         let gap = self.piece_gap;
         let scripted = stream::once(async move {
+            // Handed to the client as its first poll begins, as the chat
+            // client does (`turn_clock::handing`, #9199).
+            crate::turn_clock::handing();
             if let Some(delay) = delay {
                 tokio::time::sleep(delay).await;
             }
@@ -5204,6 +5207,62 @@ async fn every_line_heard_is_told_as_it_ends_words_or_none() {
 
 fn written_turn(request: u64, words: &str) -> ProviderInput {
     written(request, words)
+}
+
+/// The turn clock (#9199): each request's times carry its own moments on
+/// CLOCK_MONOTONIC. A spoken line answered has its final words, then its
+/// one chat attempt, handed to the client after them; one the rule holds
+/// has its final words, no attempt, and is told held; a written turn has
+/// no final words and its attempt.
+#[tokio::test]
+async fn each_request_tells_the_turn_clock_its_moments() {
+    async fn clock_of(engine: &mut Engine) -> (Option<u64>, Vec<u64>, bool) {
+        let mut clock = None;
+        loop {
+            match tokio::time::timeout(Duration::from_secs(10), engine.next())
+                .await
+                .expect("the turn ends")
+            {
+                ProviderOutput::Stages {
+                    final_ns,
+                    sent_ns,
+                    held,
+                    ..
+                } => clock = Some((final_ns, sent_ns, held)),
+                ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. } => {
+                    return clock.expect("its times before its end");
+                }
+                _ => {}
+            }
+        }
+    }
+    let answered = |heard: &str| {
+        Arc::new(Script {
+            heard: Mutex::new([Ok(heard.to_owned())].into()),
+            chats: Mutex::new([vec![text("It is noon."), Ok(ChatEvent::Done)]].into()),
+            ..Script::default()
+        })
+    };
+    let before = lamp_ipc::monotonic_ns();
+    let (mut engine, _, _) = scripted(answered("What time is it?"));
+    spoken_turn(&mut engine);
+    let (final_ns, sent_ns, held) = clock_of(&mut engine).await;
+    let final_ns = final_ns.expect("its final words");
+    assert!(before <= final_ns);
+    assert_eq!(sent_ns.len(), 1, "{sent_ns:?}");
+    assert!(final_ns <= sent_ns[0], "{final_ns} {sent_ns:?}");
+    assert!(sent_ns[0] <= lamp_ipc::monotonic_ns());
+    assert!(!held);
+    let (engine, _, _) = scripted(answered("Me."));
+    let mut engine = engine.heeding(Arc::new(|_, _, _, _, _| Some("a busy room")));
+    spoken_turn(&mut engine);
+    let (final_ns, sent_ns, held) = clock_of(&mut engine).await;
+    assert!(final_ns.is_some());
+    assert_eq!((sent_ns.len(), held), (0, true));
+    let (mut engine, _, _) = scripted(answered("unused"));
+    engine.submit(written_turn(2, "What time is it?"));
+    let (final_ns, sent_ns, held) = clock_of(&mut engine).await;
+    assert_eq!((final_ns, sent_ns.len(), held), (None, 1, false));
 }
 
 /// The first builder, 19 Oct: an A/B is scored on each request's first

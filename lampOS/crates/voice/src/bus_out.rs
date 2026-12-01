@@ -1521,10 +1521,18 @@ impl BusOut {
     /// the next turn's input began is taken as that next turn's. The
     /// Policy's decision about the words carries the number, and the lamp's
     /// actions are paired with it (`crate::policy_holds`).
-    pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) {
-        let _ = self
+    ///
+    /// Published with a turn: that turn, and the message's number on the
+    /// topic (its header's `seq`), for the turn clock's ask (#9199). Every
+    /// message a publisher takes counts one in its total and in its `seq`
+    /// alike (`lamp_bus`), so the total after it is its number.
+    pub fn heard(&mut self, text: &str, finished: bool, now_us: u64) -> Option<(u64, u64)> {
+        let published = self
             .heard
-            .publish_json(now_us, &speech(self.heard_in, text, finished));
+            .publish_json(now_us, &speech(self.heard_in, text, finished))
+            .is_ok();
+        let turn = self.heard_in.filter(|_| published)?;
+        Some((turn, self.heard.totals().published))
     }
 
     /// A piece of the provider's text of the lamp's answer to `request`.

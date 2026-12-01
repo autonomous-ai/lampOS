@@ -1319,6 +1319,9 @@ struct Reply {
     need: StartNeed,
     notice: NoticeDelivery,
     media: RequestedMedia,
+    /// Where its answer audio begins among the samples handed to the
+    /// speaker, for the turn clock's first answer write (#9199).
+    answer_write: crate::turn_clock::AnswerWrite,
     /// Taken while the internet could not be reached (#830): never sent.
     local_only: Option<notices::LocalOnly>,
     reminder: Option<crate::reminders::Receipt>,
@@ -1645,6 +1648,11 @@ impl Reply {
     /// Text alone cannot prove speech: TTS may leave a piece unsaid.
     fn append_provider_packet(&mut self, samples: Vec<i16>, received_at_us: u64, spoken: bool) {
         self.media.spoken_audio |= spoken && !samples.is_empty();
+        // The turn clock (#9199): answer audio, never a wait cue, begins
+        // behind what is queued.
+        if spoken && !samples.is_empty() {
+            self.answer_write.appended(self.handed, self.pcm.len());
+        }
         self.append_provider_audio(samples, received_at_us);
     }
 
@@ -1755,6 +1763,7 @@ impl Reply {
                 None => break,
             }
         }
+        self.answer_write.taking(self.handed, samples.len());
         self.handed += samples.len() as u64;
         samples.resize(240, 0);
         self.voice_level = crate::ring_face::level_of(&samples);
@@ -4187,6 +4196,17 @@ fn service_speaker_control(
                     pending.accepted += accepted_frames;
                     if pending.accepted > 240 {
                         return Err(io::Error::other("speaker accepted too many frames").into());
+                    }
+                    // The turn clock (#9199): the chunk holding the answer's
+                    // first sample accepted, at the very observation
+                    // `speaker_first_write` records.
+                    if pending.origin == SpeechOrigin::Provider
+                        && current.answer_write.accepted(sequence)
+                    {
+                        trace.clock(crate::turn_clock::Fact::AnswerWritten {
+                            turn,
+                            at_ns: observed_at_us.saturating_mul(1_000),
+                        });
                     }
                     if current.playback.is_none() {
                         let token = owner.playback_started(now(), pending.permit)?;
@@ -9634,6 +9654,9 @@ fn conversation_with_gate_inner(
                     cue_ms,
                     chat_ms,
                     audio_ms,
+                    final_ns,
+                    sent_ns,
+                    held,
                 } => {
                     record(
                         trace,
@@ -9642,6 +9665,15 @@ fn conversation_with_gate_inner(
                         "words_ms":words_ms,"cue_ms":cue_ms,"chat_first_ms":chat_ms,
                         "first_answer_audio_ms":audio_ms}),
                     )?;
+                    // The route's own moments, for the turn clock (#9199).
+                    trace.clock(crate::turn_clock::Fact::Worker {
+                        turn: request,
+                        worker: crate::turn_clock::Worker {
+                            final_ns,
+                            sent_ns,
+                            held,
+                        },
+                    });
                 }
                 // The second route's words so far end unfinished, or no
                 // longer do: a due end of the line in hand waits a little
@@ -9949,7 +9981,25 @@ fn conversation_with_gate_inner(
                     if !held && let Some(bus) = bus_out.as_mut() {
                         match request {
                             Some(turn) => bus.said(turn, &text, finished, monotonic_us()),
-                            None => bus.heard(&text, finished, monotonic_us()),
+                            None => {
+                                // The turn clock (#9199): a whole line with
+                                // words on `voice/heard` is the voice's ask
+                                // of the Policy, by its message's number,
+                                // timed as it is handed to the bus, before
+                                // any answer to it can come.
+                                let asked_ns = lamp_ipc::monotonic_ns();
+                                let published = bus.heard(&text, finished, monotonic_us());
+                                if finished
+                                    && !text.trim().is_empty()
+                                    && let Some((turn, ask)) = published
+                                {
+                                    trace.clock(crate::turn_clock::Fact::Asked {
+                                        turn,
+                                        ask,
+                                        at_ns: asked_ns,
+                                    });
+                                }
+                            }
                         }
                     }
                     // A line the person finished: an answer to a step the
@@ -17719,6 +17769,7 @@ fn commit_written_turn(
         gap_zeros: GapZeros::default(),
         notice: NoticeDelivery::default(),
         media: Default::default(),
+        answer_write: Default::default(),
         local_only: None,
         reminder: None,
         say: None,
@@ -17969,6 +18020,7 @@ fn commit_admitted_input(
         gap_zeros: GapZeros::default(),
         notice: NoticeDelivery::default(),
         media: RequestedMedia::spoken(),
+        answer_write: Default::default(),
         local_only: None,
         reminder: None,
         say: None,
@@ -18083,6 +18135,7 @@ fn commit_offline_input(
         gap_zeros: GapZeros::default(),
         notice: NoticeDelivery::default(),
         media: Default::default(),
+        answer_write: Default::default(),
         local_only: Some(local),
         reminder: None,
         say: None,
@@ -18257,6 +18310,7 @@ fn commit_own_line(
         gap_zeros: GapZeros::default(),
         notice: NoticeDelivery::default(),
         media: Default::default(),
+        answer_write: Default::default(),
         local_only: Some(notices::LocalOnly {
             speech: true,
             back: true,
@@ -18380,6 +18434,7 @@ fn continue_after_early_end(
         gap_zeros: GapZeros::default(),
         notice: NoticeDelivery::default(),
         media: RequestedMedia::spoken(),
+        answer_write: Default::default(),
         local_only: None,
         reminder: None,
         say: None,
@@ -18657,6 +18712,9 @@ fn dispatch_speaker_chunk(
     *sequence = sequence
         .checked_add(1)
         .ok_or_else(|| io::Error::other("speaker counter exhausted"))?;
+    if !origin.local() {
+        current.answer_write.handed_as(*sequence);
+    }
     let dispatch_at = monotonic_us();
     // Lowered while someone is heard over the reply (#5076, off unless set).
     if origin == SpeechOrigin::Provider {
@@ -21102,6 +21160,7 @@ mod tests {
                 gap_zeros: GapZeros::default(),
                 notice: NoticeDelivery::default(),
                 media: Default::default(),
+                answer_write: Default::default(),
                 local_only: None,
                 reminder: None,
                 say: None,
@@ -22823,6 +22882,7 @@ mod tests {
             gap_zeros: GapZeros::default(),
             notice: NoticeDelivery::default(),
             media: Default::default(),
+            answer_write: Default::default(),
             local_only: None,
             reminder: None,
             say: None,
@@ -23175,6 +23235,7 @@ mod tests {
             gap_zeros: GapZeros::default(),
             notice: NoticeDelivery::default(),
             media: Default::default(),
+            answer_write: Default::default(),
             local_only: None,
             reminder: None,
             say: None,
