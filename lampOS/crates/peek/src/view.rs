@@ -225,12 +225,22 @@ fn name_of(value: &impl serde::Serialize) -> String {
 
 /// How long ago `at_unix_ms` was, as a person reads it.
 fn ago(now_unix_ms: u64, at_unix_ms: u64) -> String {
-    let ms = now_unix_ms.saturating_sub(at_unix_ms);
-    if ms < 10_000 {
-        format!("{:.1} s", ms as f64 / 1000.0)
-    } else {
-        format!("{} s", ms / 1000)
+    duration(now_unix_ms.saturating_sub(at_unix_ms))
+}
+
+/// `ms` as a person reads it, the one form for every time peek shows:
+/// under a second in ms (`840 ms`), to a minute in seconds with a tenth
+/// (`2.3 s`), past it in minutes and seconds (`5 m 42 s`).
+pub fn duration(ms: u64) -> String {
+    if ms < 1000 {
+        return format!("{ms} ms");
     }
+    let tenths = (ms + 50) / 100;
+    if tenths < 600 {
+        return format!("{}.{} s", tenths / 10, tenths % 10);
+    }
+    let seconds = (ms + 500) / 1000;
+    format!("{} m {} s", seconds / 60, seconds % 60)
 }
 
 /// The bus's page: the kept values ([`LATEST`]), the events' counts, and

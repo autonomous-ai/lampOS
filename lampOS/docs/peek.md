@@ -65,7 +65,7 @@ lists a going task each second, so 5 min of none means peek lost track,
 say it restarted or a task was prepared and never started); an older turn
 with no finished `voice/said` and no held-back verdict says **NEVER SAID**
 in grey, with the request in its tooltip (`page::NEVER_SAID`, #9211, once
-`NO END`). Then **⏱** and **⚡**, in ms
+`NO END`). Then **⏱** and **⚡**
 with V1's colours: ⏱ green to 5 s, amber to 15 s, red past it; ⚡ green to
 3 s, amber to 8 s, red past it (`page::total`, `page::first_token`). ⏱ is
 V1's whole run: from the turn's first step (the words heard) to its end,
@@ -249,7 +249,7 @@ began.
   second route sent it to its model), a TOOL line for each call in the
   order called (its name; its arguments → its result), REPLY (the model's
   whole reply), each piece cut at 2,048 bytes and marked "(cut)" when it
-  was, and STAGES (final words, cue, first token, first audio, in ms from
+  was, and STAGES (final words, cue, first token, first audio, from
   the line's end). On the bus it carries the names and times only; the
   words come in monitor mode from the words socket, and the copy with
   words stays whichever comes first (`Timeline::exchanged`). Outside
@@ -572,6 +572,11 @@ them K)`, the bases that ended a line's non-last parts (fragment ends) and
 all turn ends; with two sessions, one line comparing "heard as 2+ turns".
 
 Tests: `tools/day-stages-test.sh`. Needs `jq`.
+
+Every time the page shows reads one way (`view::duration`, #9211): under a
+second in ms (`840 ms`), to a minute in seconds with a tenth (`2.3 s`), past
+it in minutes and seconds (`5 m 42 s`). A task's ages (`started 3 min ago`)
+stay in whole minutes, so the section does not change every second.
 
 ## The views
 

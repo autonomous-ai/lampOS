@@ -1142,7 +1142,7 @@ fn the_one_page_streams_each_section_and_never_a_word() {
     let turns = &sections["turns"];
     // Turn 4: 300, then 600 to the first token, the slowest, then 500.
     assert!(
-        turns.contains("300 ms") && turns.contains("900 ms (600)"),
+        turns.contains("300 ms") && turns.contains("900 ms (600 ms)"),
         "{turns}"
     );
     assert!(
@@ -1174,7 +1174,7 @@ fn the_one_page_streams_each_section_and_never_a_word() {
     assert!(!timeline.contains(page::WORDS_SHOWN), "{timeline}");
     let overview = &sections["overview"];
     assert!(overview.contains("camera open"), "{overview}");
-    assert!(overview.contains("newest 1400 ms"), "{overview}");
+    assert!(overview.contains("newest 1.4 s"), "{overview}");
     assert!(
         sections["camera"].contains("<svg"),
         "{:?}",
@@ -1301,7 +1301,7 @@ fn monitor_mode_the_timeline_shows_a_turn_in_order_with_its_words_escaped() {
         "light blue at 3",
         "skill glow done",
         "<span class=\"lbl\">OUT</span> “It&#39;s blue now.”",
-        "first audio 1100 ms",
+        "first audio 1.1 s",
         "heard +0 ms",
         "understood +",
         "answered, final words 250 ms",
@@ -1319,11 +1319,7 @@ fn monitor_mode_the_timeline_shows_a_turn_in_order_with_its_words_escaped() {
     assert!(!timeline.contains("PRIVATE"), "{timeline}");
     assert_eq!(timeline.matches("light blue at 3").count(), 1, "{timeline}");
     // Heard is the end of speech; each later step comes after it.
-    let times: Vec<u64> = timeline
-        .split(" +")
-        .skip(1)
-        .map(|rest| rest.split(" ms").next().unwrap().parse().unwrap())
-        .collect();
+    let times: Vec<u64> = timeline.split(" +").skip(1).map(shown_ms).collect();
     assert_eq!(times.len(), 5, "{timeline}");
     assert!(times.windows(2).all(|pair| pair[0] <= pair[1]), "{times:?}");
     assert!(times[4] >= 180, "{times:?}");
@@ -2153,11 +2149,11 @@ fn a_record_joins_only_a_card_of_its_own_voice_session() {
     record.audio_ms = Some(1_234);
     let mut records = current(vec![record]);
     let joined = page::timeline(&entries, &records, false);
-    assert!(joined.contains("first audio 1234 ms"), "{joined}");
+    assert!(joined.contains("first audio 1.2 s"), "{joined}");
     assert!(joined.contains("ERROR"), "{joined}");
     records.since_unix_ms = Some(5_000);
     let html = page::timeline(&entries, &records, false);
-    assert!(!html.contains("first audio 1234 ms"), "{html}");
+    assert!(!html.contains("first audio 1.2 s"), "{html}");
     assert!(!html.contains("ERROR"), "{html}");
     assert!(!html.contains("⚡"), "{html}");
     assert!(html.contains("DONE"), "{html}");
@@ -2183,13 +2179,15 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         assert!(html.contains("class=\"turn card\""), "{html}");
         assert!(
             html.contains(&format!(
-                "<span class=\"lat {total_class}\">⏱ {total} ms</span>"
+                "<span class=\"lat {total_class}\">⏱ {}</span>",
+                lamp_peek::view::duration(total)
             )),
             "{total}: {html}"
         );
         assert!(
             html.contains(&format!(
-                "<span class=\"lat {ttft_class}\">⚡ {ttft} ms</span>"
+                "<span class=\"lat {ttft_class}\">⚡ {}</span>",
+                lamp_peek::view::duration(ttft)
             )),
             "{ttft}: {html}"
         );
@@ -2207,7 +2205,8 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         assert!(turns.contains("class=\"turn card\""), "{turns}");
         assert!(
             turns.contains(&format!(
-                "<span class=\"lat {ttft_class}\">⚡ {ttft} ms</span>"
+                "<span class=\"lat {ttft_class}\">⚡ {}</span>",
+                lamp_peek::view::duration(ttft)
             )),
             "{ttft}: {turns}"
         );
@@ -2652,7 +2651,7 @@ fn a_weather_turn_reads_local_weather_with_its_first_reply() {
         &[
             "<span class=\"badge badge-green\">LOCAL · weather</span>",
             "<span class=\"badge badge-green\">DONE</span>",
-            "<span class=\"lat ok\">⚡ 1800 ms</span>",
+            "<span class=\"lat ok\">⚡ 1.8 s</span>",
         ],
     );
 }
@@ -2833,7 +2832,7 @@ fn a_handed_turn_times_to_its_agent_reply_and_labels_its_first_reply() {
     };
     let html = page::timeline(&[handed_card(Some(agent))], &current(Vec::new()), false);
     assert!(
-        html.contains("<span class=\"lat warn\">⏱ 8000 ms</span>"),
+        html.contains("<span class=\"lat warn\">⏱ 8.0 s</span>"),
         "{html}"
     );
     assert!(
@@ -3059,12 +3058,43 @@ fn a_card_shows_its_exchange_words_only_in_monitor_mode() {
             "{html}"
         );
         assert!(
-            html.contains("final words 300 ms · first token 900 ms · first audio 1400 ms"),
+            html.contains("final words 300 ms · first token 900 ms · first audio 1.4 s"),
             "{html}"
         );
         assert_eq!(html.contains("Weather in Hanoi?"), words, "{html}");
         assert_eq!(html.contains("&lt;Hanoi&gt;"), words, "{html}");
         assert!(!html.contains("<Hanoi>"), "{html}");
         assert_eq!(html.contains("(cut)"), words, "{html}");
+    }
+}
+
+/// A time as the page shows it (`250 ms` or `1.2 s`), back in ms.
+fn shown_ms(shown: &str) -> u64 {
+    let number: String = shown
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
+    if shown[number.len()..].starts_with(" ms") {
+        number.parse().unwrap()
+    } else {
+        (number.parse::<f64>().unwrap() * 1000.0).round() as u64
+    }
+}
+
+/// Leo (#9211): a time reads as ms under a second, seconds with a tenth
+/// to a minute, minutes and seconds past it; the same at every edge.
+#[test]
+fn a_time_reads_in_the_unit_a_person_would_say() {
+    for (ms, shown) in [
+        (0, "0 ms"),
+        (840, "840 ms"),
+        (999, "999 ms"),
+        (1_000, "1.0 s"),
+        (2_322, "2.3 s"),
+        (59_949, "59.9 s"),
+        (59_950, "1 m 0 s"),
+        (342_392, "5 m 42 s"),
+    ] {
+        assert_eq!(lamp_peek::view::duration(ms), shown, "{ms}");
     }
 }
