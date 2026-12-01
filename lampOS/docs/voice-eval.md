@@ -686,6 +686,13 @@ The unplug topics `body/unplug_request`, `body/unplug_state`,
 `left-out.json`, within the chosen window only. Their payloads, including
 request identifiers and failure explanations, are never exported or replayed.
 
+[`feedback/given`](feedback-given.md) is also counted only as an omitted topic
+in `left-out.json` (`bus_messages_by_topic["feedback/given"]`); no feedback payload,
+header identity, target ID, unknown extra fields or feedback replay artifact
+is exported. The bus payload allowlist stays at faces and voice state. Raw
+`lamp-bus record` remains a separate explicit local opt-in that keeps the
+original header and payload; it is not this sanitized export.
+
 `voice/state` is the recorded one when `--bus` has it, else built from the
 trace as `bus_out::state` publishes it (the voice does not write the state
 itself): from `ring_requested.phase` while a turn owns the ring (`listening`

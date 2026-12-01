@@ -20,7 +20,7 @@ then 16977) unless a line says otherwise.
 | **Fast thinking** | Speech-to-text → **DeepSeek** → a reply and simple actions → speech | lamp-voice (Deepgram, DeepSeek, ElevenLabs) | 1.5–2.5 s | "What time is it?" · "Make the light warmer" · "Timer for 10 minutes" · and deciding "this is big, hand it to the agent" |
 | **Deep thinking** | An **agent** working in a loop with tools | lamp-tasks → **Hermes** or **OpenClaw** | seconds to minutes | "Find a good Italian place nearby and book it" · "Summarise my unread email" · "Plan my week" |
 | **Actions** | Direct commands that do things | lamp-actions, lamp-body, the say socket, lamp-control | milliseconds | set the light, start a timer, nod, speak a line |
-| **Feedback** | The person's judgement of what the lamp did | the app's thumbs, "no, I meant…" (#9147, not wired yet) | when given | 👎 on an interruption; "no, I meant the other lamp" |
+| **Feedback** | The person's judgement of what the lamp did | [optional voice observer](feedback-given.md), off; app thumbs later (#9147) | when given | 👎 on an interruption; "no, I meant the other lamp" |
 | **Goals** | What the person wants over time; the Policy follows them | set by the person, or written by the agent when asked (not built yet) | rarely changes | "Help me focus 9–12" · "Remind me to drink water" · "Quiet after 22:00" |
 | **Topic** | A named stream: one program publishes, any number subscribe, each with its own bounded queue | the lamp's bus | per topic | `voice/state`, `name/heard`, `humans/faces/tracked` |
 | **Direct call (command)** | "Do this and tell me if it worked": a request with an answer | Unix sockets under `/run/lampos-*` | milliseconds | voice → lamp-actions "set the light"; voice → lamp-tasks "start a task" |
@@ -247,8 +247,13 @@ live with?
 | 2 | `lamp-world` publishes `world/state` (`LAMP_WORLD`, off); lamp-voice adds a short "what I know now" to DeepSeek's turn (`LAMP_VOICE_WORLD_CONTEXT`, off) | #9154; PRs #9161 and #9164 | first builder | in review |
 | 3 | Propose and grant for the lamp's own initiative: reminders, nudges, greetings, remarks, task news. One budget (1 an hour, 6 a day), never while someone talks, never with the slide closed. Skills ask on `skills/ask`, and `lamp-policy --gate --gate-by-rule` decides by rule at once | #9152; PR #9160 | first builder | in review |
 | 4 | The voice proposes "answer this" with today's exact rules moved into the Policy (under 10 ms added), then Jev if it wins. First as a shadow: each verdict goes beside the Policy's and is never waited on (`LAMP_VOICE_ASK_POLICY`, off) | #9146; PR #9164 (shadow) | first builder | shadow in review |
-| 5 | Feedback as a topic: the app's thumbs and spoken corrections, tied to the action they judge. Implicit signals come first, counted from the journals (off, not yet a reward) | #9147; #9158 (PR #9163) | Mobile, voice; Tests | implicit rows in review |
+| 5 | `feedback/given`: spoken corrections and stops target the previous queued answer (`LAMP_FEEDBACK_GIVEN`, off); app thumbs use the same schema later. Implicit signals are counted from the journals (off, not yet a reward) | #9147; #9158 (PR #9163) | Builder #3 (voice), Mobile; Tests | voice observer in draft, app pending; implicit rows in review |
 | 6 | Goals set by the person, or by the agent when asked: the Policy keeps them (`goals/set`, `goals/state`), and the voice sets them, kept only once `goals/state` confirms (`LAMP_VOICE_GOALS`, off) | PRs #9160 and #9164 | first builder | in review |
+
+The [feedback observer](feedback-given.md) carries closed kinds and target IDs,
+not words. Voice admission does not identify the owner, and queued audio does
+not prove physical playback. It adds no Policy consumer or training; missing
+feedback is unknown, never approval.
 
 **Measures, kept on the scorecard:**
 - interruptions an hour;

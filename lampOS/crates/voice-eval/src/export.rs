@@ -724,6 +724,7 @@ const BUS_TOPICS: &[&str] = &[
     "expression/state",
     "expression/unplug_state",
     "eyes/camera_closed",
+    "feedback/given",
     "humans/doing",
     "humans/doing_more",
     "humans/doing_seen",
@@ -2104,6 +2105,60 @@ mod tests {
         for file in fs::read_dir(options.out.join("case")).unwrap() {
             let file = file.unwrap();
             assert!(!file.file_name().to_string_lossy().contains("unplug"));
+        }
+    }
+
+    #[test]
+    fn feedback_payloads_and_target_identities_are_counted_but_not_exported() {
+        let dir = temp("feedback");
+        let (sessions, _) = fixture(&dir.0);
+        let mut options = options(&dir.0, sessions, None);
+        options.wall_offset_us = Some(OFFSET_US as i64);
+        let payload = json!({
+            "kind": "correction", "source": "voice",
+            "target": {"kind": "request", "coordinator_boot": "fedcba9876543210fedcba9876543210",
+                "request_id": 719147719147u64, "words": "private-feedback-target"},
+            "words": "private-feedback-suffix"
+        });
+        let encoded = base64(payload.to_string().as_bytes());
+        let lines: Vec<_> = [BASE_MS + 1_000, BASE_MS - 1]
+            .into_iter()
+            .map(|wall| {
+                json!({"header": {"topic": "feedback/given", "at_us": 5_001_000_000u64,
+                "at_unix_ms": wall, "source": "private-feedback-header"}, "payload_b64": encoded})
+                .to_string()
+            })
+            .collect();
+        let recording = dir.0.join("feedback.jsonl");
+        fs::write(&recording, lines.join("\n")).unwrap();
+        options.bus = vec![recording];
+        export(&options).unwrap();
+        let left: Value =
+            serde_json::from_str(&fs::read_to_string(options.out.join("left-out.json")).unwrap())
+                .unwrap();
+        assert_eq!(left["bus_messages_by_topic"]["feedback/given"], 1);
+        let output = all_output(&options.out);
+        for private in [
+            "private-feedback-target",
+            "private-feedback-suffix",
+            "private-feedback-header",
+            "fedcba9876543210fedcba9876543210",
+            "719147719147",
+            encoded.as_str(),
+        ] {
+            assert!(
+                !output.contains(private),
+                "feedback payload leaked: {private}"
+            );
+        }
+        for file in fs::read_dir(options.out.join("case")).unwrap() {
+            assert!(
+                !file
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains("feedback")
+            );
         }
     }
 

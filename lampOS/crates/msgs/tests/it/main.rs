@@ -8,6 +8,7 @@ mod doc;
 mod doing;
 mod expression;
 mod expression_rest;
+mod feedback;
 mod heat;
 mod logging;
 mod presence;

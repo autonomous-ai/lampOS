@@ -65,6 +65,7 @@ pub mod bus_out;
 pub mod did_history;
 pub mod did_ring;
 pub mod did_voice;
+mod feedback;
 pub mod history_forget;
 pub mod history_privacy;
 pub mod watches;

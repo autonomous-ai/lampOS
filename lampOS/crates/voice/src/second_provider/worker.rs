@@ -5862,6 +5862,21 @@ pub fn serve(
                 heeding.taking_simple_calls();
             }
             engine = engine.taking_simple_calls();
+            // A separate default-off observation, with no words on the bus.
+            // Requires this sole route, attention's existing admission rule,
+            // simple calls and the coordinator-provided bus root.
+            match crate::feedback::Observer::start(
+                std::env::var(crate::feedback::ENVIRONMENT).ok().as_deref(),
+                files.bus_root.as_deref(),
+                boots.coordinator,
+                route.only_voice,
+            ) {
+                Ok(Some(observer)) => engine = engine.giving_feedback(observer),
+                Ok(None) => (),
+                Err(_) => eprintln!(
+                    "lamp-voice second: feedback observation unavailable; voice continues"
+                ),
+            }
             // Words kept from a line never judged as the line in hand (a
             // name waiting for the line after it) are answered in a held
             // line's place only when the rule lets their own line out.

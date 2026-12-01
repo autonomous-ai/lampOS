@@ -6613,6 +6613,7 @@ fn run_for_guarded(
             crate::attachments::forget();
             // A timed-out removal can still commit. Invalidate the local
             // recap without waiting on its mutex in this tool's deadline.
+            crate::feedback::forget();
             FORGET_THREAD.store(true, Ordering::Release);
         }
         let result = DAYS
@@ -8568,6 +8569,7 @@ fn may_have_removed(answer: Option<&Value>) -> bool {
 
 /// `request`'s forget was done: its answer stays out of the thread.
 fn mark_forgetting_reply(request: u64) {
+    crate::feedback::forget();
     let mut requests = forgotten_reply_requests();
     requests.insert(request);
     while requests.len() > FORGOTTEN_REPLIES {
@@ -13939,6 +13941,7 @@ impl DaysClient {
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .inhibit(Stopped::RuleForgotten);
                 say(said);
+                crate::feedback::forget();
                 FORGET_THREAD.store(true, Ordering::Release);
                 if let Ok(mut thread) = crate::thread::THREAD.try_lock() {
                     clear_forgotten_thread(&mut thread);
@@ -14042,6 +14045,7 @@ impl DaysClient {
         let said = context.inhibit(why);
         drop(context);
         say(said);
+        crate::feedback::forget();
         FORGET_THREAD.store(true, Ordering::Release);
         if let Ok(mut thread) = crate::thread::THREAD.try_lock() {
             clear_forgotten_thread(&mut thread);

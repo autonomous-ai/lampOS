@@ -2565,6 +2565,8 @@ struct Shared {
     policy: Option<PolicyGate>,
     /// Told a spoken request's words before its chat ([`Engine::hearing_words`]).
     words_heard: Option<WordsHeard>,
+    /// Content-free feedback about an earlier audible answer (#9147).
+    feedback: Option<crate::feedback::Observer>,
     /// The model looks by calling [`LOOK_CALL`] ([`Engine::looking_by_call`]).
     look_by_call: bool,
     /// A skill's answer with `"look": true` asks for the turn's look
@@ -5441,6 +5443,8 @@ const POLICY_POLL: Duration = Duration::from_millis(50);
 /// these). A written or reminded turn has none.
 #[derive(Default)]
 struct Marks {
+    /// The last answer at this line's start; never reconstructed from its words.
+    feedback: Option<crate::feedback::Candidate>,
     /// The privacy generation the line began under: a listener kept for it
     /// must be of the same one ([`Kept`]).
     privacy: u64,
@@ -5861,6 +5865,7 @@ impl Engine {
                 said_hold: None,
                 policy: None,
                 words_heard: None,
+                feedback: None,
                 look_by_call: false,
                 skill_look: None,
                 search_pushed: None,
@@ -5998,6 +6003,9 @@ impl Engine {
     /// installed authority; a change from the last tells
     /// [`Self::forgetting_on_privacy`]'s hook.
     pub(crate) fn privacy(&mut self, now: (bool, u64, bool, u64)) {
+        if let Some(feedback) = &self.shared.feedback {
+            feedback.privacy(now);
+        }
         // The camera or the microphone not allowed: the privacy switch
         // closed, or a mute (`LAMP_CUT_IN_PROMPT_LOG` stays silent).
         self.shared
@@ -8418,6 +8426,18 @@ impl Engine {
         self
     }
 
+    /// Install the optional observer before any turn or cloned shared state.
+    pub(crate) fn giving_feedback(mut self, observer: crate::feedback::Observer) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.feedback = Some(observer);
+        } else {
+            eprintln!(
+                "lamp-voice second: feedback observer installation failed: shared state already in use; feedback disabled, voice continues"
+            );
+        }
+        self
+    }
+
     /// A call `hold` says is not the lamp's is not run: the model is told
     /// it was not done ([`crate::policy_holds::HELD`]), as the Live route
     /// tells it of a call the Policy holds (#1712: on lamp-4ace on 19 Oct
@@ -8872,6 +8892,9 @@ impl Engine {
                 // The first line after a stop: what was stopped is never
                 // asked again, in its place or joined to it.
                 if after_stop {
+                    if let Some(feedback) = &self.shared.feedback {
+                        feedback.stopped();
+                    }
                     self.let_go_cut(&format!("request {request} is the first line after a stop"));
                     // `LAMP_SIMPLE_CALL`: the lamp's words ended at the stop,
                     // by now at the latest; what it says next counts from here.
@@ -9119,6 +9142,11 @@ impl Engine {
                 let sound = Arc::new(AtomicBool::new(false));
                 let checked = self.sounds_checked.then(|| sound.clone());
                 let marks = Arc::new(Marks {
+                    feedback: self
+                        .shared
+                        .feedback
+                        .as_ref()
+                        .and_then(|out| out.candidate(request)),
                     cut_in: self.cut_in_told && over_the_lamps_voice && !after_stop,
                     follows_on,
                     sound: sound.clone(),
@@ -9736,6 +9764,9 @@ impl Engine {
             return false;
         }
         self.cut_short(request - 1);
+        if let Some(feedback) = &self.shared.feedback {
+            feedback.begin(request);
+        }
         self.turn = None;
         // The relay's routes this turn's chat and speech keep to its end are
         // settled now, for every turn begun, spoken, written or a reminder,
@@ -9788,6 +9819,9 @@ impl Engine {
     /// abandoned): their task stops and their unsent output is dropped.
     pub fn retire_through(&mut self, through: u64) {
         self.retired_through = self.retired_through.max(through);
+        if let Some(feedback) = &self.shared.feedback {
+            feedback.retire(self.retired_through);
+        }
         self.cut_short(self.retired_through);
         if self
             .turn
@@ -10718,7 +10752,13 @@ impl Shared {
         if !self.simple_call {
             return;
         }
-        let until = self.said_through(samples, monotonic_us());
+        let now_us = monotonic_us();
+        let until = self.said_through(samples, now_us);
+        if samples != 0
+            && let Some(feedback) = &self.feedback
+        {
+            feedback.answered(request, now_us, until);
+        }
         if let Some(did) = &self.did {
             did(Did::Said(request, until));
         }
@@ -10735,6 +10775,9 @@ impl Shared {
     /// Without the switch, as before.
     fn words_end_at_the_cut(&self) {
         if self.simple_call {
+            if let Some(feedback) = &self.feedback {
+                feedback.cut(monotonic_us());
+            }
             self.said_until_us
                 .fetch_min(monotonic_us(), Ordering::Relaxed);
         }
@@ -10750,6 +10793,9 @@ impl Shared {
         }
         let now_us = monotonic_us();
         self.said_until_us.fetch_min(now_us, Ordering::Relaxed);
+        if let Some(feedback) = &self.feedback {
+            feedback.cut(now_us);
+        }
         if let Some(did) = &self.did {
             did(Did::WentQuiet(now_us));
         }
@@ -11154,6 +11200,10 @@ async fn spoken(
                 .await;
         }
     };
+    let feedback_final = shared
+        .feedback
+        .as_ref()
+        .and_then(|_| crate::feedback::classify(&text));
     // A cut-in over the lamp's answer whose final words came back empty,
     // though speech to text had words for it on the way (#4938's replay 2,
     // lamp-06c1 on 3 Nov at 02:34: "Stop Lamp." over a story committed with
@@ -12008,6 +12058,9 @@ async fn spoken(
     // Only current captured words authorize a recording: neither a carried
     // prefix nor the synthetic name below can supply a new spoken identity.
     turn.captured &= !text.trim().is_empty();
+    // Only this line's own final STT words. Never classify a carried prefix,
+    // synthetic call, typed turn, interim transcript or model response.
+    let feedback_kind = feedback_final.filter(|_| turn.captured && !marks.folded);
     // What was heard in this request is told as heard; the model is asked
     // with the words of the one it goes on from before them.
     let went_on = before
@@ -12455,6 +12508,13 @@ async fn spoken(
             (false, Some(kept))
         }
     };
+    // A correction-shaped prefix removed as the lamp's echo is not the
+    // person's feedback. Stripping can only remove, never create, a kind.
+    let feedback_kind = feedback_kind.filter(|kind| {
+        stripped
+            .as_deref()
+            .is_none_or(|kept| crate::feedback::classify(kept) == Some(*kind))
+    });
     // A line begun over the lamp's voice or within its tail, with any of
     // its words, may be its own words heard back however short ("Yes.",
     // "Send it."): a waiting write's send on it needs the asker's voice
@@ -12692,6 +12752,20 @@ async fn spoken(
             .is_ok_and(|said| crate::spoken_stop::could_be_echo(&text, &said.1)))
         || quiet_run_stop
     {
+        if heed_ran
+            && !held
+            && heeded.is_none()
+            && !care_caught
+            && let Some(feedback) = &shared.feedback
+        {
+            feedback.given(
+                request,
+                marks.feedback,
+                feedback_kind,
+                said.try_lock().map_or(0, |said| said.0),
+                monotonic_us(),
+            );
+        }
         drop(prepared.take());
         // Still a turn for the forget hold (Reviewer-three's P1 on #4004): a
         // held forget is let go and this line asked nothing, as `answer()`
@@ -13219,6 +13293,18 @@ async fn spoken(
     // `LAMP_SIMPLE_CALL`: let out by the rule, so its words may be answered
     // in a held line's place should one cut them short.
     shared.let_out_by_the_rule(request);
+    if heed_ran
+        && !care_caught
+        && let Some(feedback) = &shared.feedback
+    {
+        feedback.given(
+            request,
+            marks.feedback,
+            feedback_kind,
+            said.try_lock().map_or(0, |said| said.0),
+            monotonic_us(),
+        );
+    }
     // The lamp's own words at its start or end are not sent to the model
     // (`LAMP_SECOND_OWN_ECHO`); the line was told as heard above.
     let text = stripped.unwrap_or(text);
@@ -25535,7 +25621,13 @@ async fn answer(
                 // And for a stop said just after it (`LAMP_SPOKEN_STOP_ENDS`).
                 if answering && (shared.did.is_some() || shared.own_echo || shared.spoken_stop_ends)
                 {
-                    let until = shared.said_through(samples.len(), monotonic_us());
+                    let now_us = monotonic_us();
+                    let until = shared.said_through(samples.len(), now_us);
+                    if !samples.is_empty()
+                        && let Some(feedback) = &shared.feedback
+                    {
+                        feedback.answered(request, now_us, until);
+                    }
                     if let Some(did) = &shared.did {
                         did(Did::Said(request, until));
                     }

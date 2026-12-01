@@ -875,6 +875,17 @@ from a thread of its own and at most one in 2 s, `Spoke`, with a fixed sentence
 as the reason: no task's text, no agent's answer and no name. A skill's say, a
 reminder and an answer are not told by it (lamp-skills tells the says).
 
+## Optional feedback observations (#9147)
+
+[`feedback/given`](feedback-given.md) is `lamp_msgs/Feedback` v1, a JSON Event
+of at most 512 bytes, with no latch, period or lifespan. Its optional catalogue
+leaves the original 17 topics unchanged. The default-off voice observer emits
+only correction/stop kinds and a previous answer's complete target, with no
+words; app ingress and consumers remain future work. Fixed source agreement
+(`voice`/`voice`, reserved `app`/`app`) authenticates no peer; `cloud` and `replay`
+are refused. Version is declared on the topic, not present in each message's
+header. See the linked contract for identity, timing, privacy and export limits.
+
 ## `voice/turn_record`: a finished turn, without its words (#8726)
 
 | Topic | Kind | Published by | Intended reader |
