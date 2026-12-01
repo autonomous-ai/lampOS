@@ -72,6 +72,7 @@ fn tenth(value: Option<f32>) -> char {
 }
 #[derive(Default)]
 pub(crate) struct SessionState {
+    pub(crate) action_evidence: Option<crate::action_evidence::Evidence>,
     #[cfg(test)]
     pub(crate) onboarding_test_polls: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
     #[cfg(test)]

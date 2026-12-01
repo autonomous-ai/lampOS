@@ -183,8 +183,17 @@ impl<R: PinReader> Service<R> {
         config.check().map_err(|e| invalid(e.to_string()))?;
         let lock = owner_lock(bus.root())?;
         let state = state_publisher(bus, clock)?;
-        let engine =
+        let mut engine =
             Engine::new(config, clock, state.boot()).map_err(|e| invalid(e.to_string()))?;
+        if engine.config().enabled && !engine.config().buttons.is_empty() {
+            engine.attach_action_evidence(
+                lamp_ipc::action_evidence::Reporter::from_environment_at(
+                    lamp_msgs::ActionServer::Controls,
+                    &[lamp_msgs::ActionCapability::ButtonGestures],
+                    Some(bus.root()),
+                ),
+            );
+        }
         Ok(Self {
             reader,
             engine,

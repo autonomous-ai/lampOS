@@ -3838,6 +3838,7 @@ fn run_source(
     } else {
         SessionState::finite()
     };
+    trace.action_evidence = crate::action_evidence::Evidence::from_environment();
     let mut run_start = run_start_record(
         &options,
         lifetime,
@@ -4368,6 +4369,39 @@ fn service_speaker_control(
     trace: &mut SessionState,
     lapsed: &mut Option<TurnOwner>,
 ) -> Result<bool> {
+    let result = service_speaker_control_inner(
+        io,
+        owner,
+        reply,
+        speaker_pending,
+        playback_mask,
+        snapshot,
+        last_publish,
+        remaining,
+        trace,
+        lapsed,
+    );
+    if result.is_err()
+        && let Some(evidence) = &mut trace.action_evidence
+    {
+        evidence.invalidate();
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+fn service_speaker_control_inner(
+    io: &mut impl SpeakerControlIo,
+    owner: &mut Controller,
+    reply: &mut Option<Reply>,
+    speaker_pending: &mut Option<PendingSpeaker>,
+    playback_mask: &mut PlaybackMask,
+    snapshot: &mut Snapshot,
+    last_publish: &mut u64,
+    remaining: &mut usize,
+    trace: &mut SessionState,
+    lapsed: &mut Option<TurnOwner>,
+) -> Result<bool> {
     while *remaining > 0 {
         let Some(event) = io.next_speaker_event()? else {
             return Ok(true);
@@ -4413,6 +4447,12 @@ fn service_speaker_control(
                 trace
                     .receipts
                     .accepted(written_owner, sequence, accepted_frames, end_sample)?;
+                if accepted_frames > 0
+                    && reply.as_ref().is_none_or(|r| r.owner != written_owner)
+                    && let Some(evidence) = &mut trace.action_evidence
+                {
+                    evidence.invalidate();
+                }
                 if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == turn)
                     && accepted_frames > 0
                 {
@@ -4468,6 +4508,33 @@ fn service_speaker_control(
                             )?;
                         }
                     }
+                    if let Some(evidence) = &mut trace.action_evidence {
+                        if current.owner != written_owner
+                            || pending.permit.owner() != written_owner
+                            || observed_at_us < pending.permit.issued_at().as_micros()
+                            || observed_at_us > pending.permit.expires_at().as_micros()
+                            || !matches!(
+                                pending.origin,
+                                SpeechOrigin::Provider
+                                    | SpeechOrigin::FailureNotice
+                                    | SpeechOrigin::OfflineRing
+                            )
+                        {
+                            evidence.invalidate();
+                        } else {
+                            evidence.ledger.accepted(
+                                written_owner,
+                                sequence,
+                                first_sample,
+                                end_sample,
+                                accepted_frames,
+                                queued_frames,
+                                observed_at_us,
+                                queue_observed_at_us,
+                                monotonic_us(),
+                            );
+                        }
+                    }
                     if pending.accepted == 240 {
                         if pending.final_chunk {
                             if pending.origin.local() {
@@ -4484,6 +4551,9 @@ fn service_speaker_control(
                 next_epoch,
                 observed_at_us,
             } => {
+                if let Some(evidence) = &mut trace.action_evidence {
+                    evidence.invalidate();
+                }
                 playback_mask.clock_reset(previous, next_epoch, observed_at_us, monotonic_us())?;
                 if let Some(reminder) = reply.as_mut().and_then(|current| current.reminder.as_mut())
                 {
@@ -4492,7 +4562,7 @@ fn service_speaker_control(
                 trace.receipts.reset(previous);
                 record(
                     trace,
-                    json!({"kind":"playback_clock_reset","previous":previous,"next_epoch":next_epoch,"at_us":observed_at_us,"boundary":"successful physical discard/reset; not speech retirement"}),
+                    json!({"kind":"playback_clock_reset","previous":previous,"next_epoch":next_epoch,"at_us":observed_at_us,"boundary":"playback clock invalidated; physical discard and acoustic stop unproven"}),
                 )?;
             }
             WorkerEvent::SpeechDrained {
@@ -4508,6 +4578,15 @@ fn service_speaker_control(
                     observed_at_us,
                     monotonic_us(),
                 )?;
+                if let Some(evidence) = &mut trace.action_evidence {
+                    evidence.ledger.drained(
+                        drained_owner,
+                        sequence,
+                        last_sample,
+                        observed_at_us,
+                        monotonic_us(),
+                    );
+                }
                 trace.receipts.drained(drained_owner, last_sample);
                 record(
                     trace,
@@ -4521,6 +4600,13 @@ fn service_speaker_control(
                 observed_at_us,
             } => {
                 trace.receipts.drained(delivered, final_sample);
+                if reply
+                    .as_ref()
+                    .is_none_or(|current| current.owner != delivered)
+                    && let Some(evidence) = &mut trace.action_evidence
+                {
+                    evidence.invalidate();
+                }
                 if let Some(current) = reply.as_mut().filter(|reply| reply.owner == delivered) {
                     let origin = current.notice.origin();
                     if origin.local() {
@@ -4528,6 +4614,15 @@ fn service_speaker_control(
                     }
                     let token = current.retire_playback(sequence, final_sample.frame)?;
                     owner.playback_ended(now(), token)?;
+                    if let Some(evidence) = &mut trace.action_evidence {
+                        evidence.ledger.drained(
+                            delivered,
+                            sequence,
+                            final_sample,
+                            observed_at_us,
+                            monotonic_us(),
+                        );
+                    }
                     if matches!(origin, SpeechOrigin::Provider | SpeechOrigin::OfflineRing)
                         && let Some(reminder) = &mut current.reminder
                     {
@@ -4554,6 +4649,9 @@ fn service_speaker_control(
                 observed_at_us,
                 ..
             } => {
+                if let Some(evidence) = &mut trace.action_evidence {
+                    evidence.invalidate();
+                }
                 playback_mask.cancelled_tail(old, end_sample, observed_at_us, monotonic_us())?;
                 handle_cancelled_tail_retirement(reply, trace, event, monotonic_us())?;
             }
@@ -4581,6 +4679,9 @@ fn service_speaker_control(
                 reason,
                 lapsed: refused_on_lapse,
             } => {
+                if let Some(evidence) = &mut trace.action_evidence {
+                    evidence.invalidate();
+                }
                 playback_mask.rejected(sequence, monotonic_us())?;
                 trace.receipts.rejected(sequence);
                 record(
@@ -4609,6 +4710,9 @@ fn service_speaker_control(
                 observed_at_us,
                 ..
             } => {
+                if let Some(evidence) = &mut trace.action_evidence {
+                    evidence.invalidate();
+                }
                 playback_mask.discarded(old, observed_at_us, monotonic_us())?;
                 let current = reply.as_ref().is_some_and(|r| r.owner == old);
                 handle_playback_discard(owner, reply, trace, event)?;
@@ -7000,6 +7104,14 @@ fn conversation_with_gate(
 ) -> Result<()> {
     // Keep the pending cue outside the conversation body so ordinary and
     // error returns can record why a consumed wake was cancelled.
+    if let Some(evidence) = &mut trace.action_evidence {
+        evidence.restart();
+        if let Some(controls) = controls.as_mut() {
+            controls.action_reports = Some(crate::action_evidence::HandReports::new(
+                evidence.reporter.clone(),
+            ));
+        }
+    }
     let mut waking = None;
     let result = conversation_with_gate_inner(
         rig,
@@ -7018,6 +7130,12 @@ fn conversation_with_gate(
         host_deadline,
         &mut waking,
     );
+    if let Some(evidence) = &mut trace.action_evidence {
+        evidence.invalidate();
+    }
+    if let Some(controls) = controls.as_mut() {
+        controls.action_reports = None;
+    }
     if let Some((woken_us, _)) = waking {
         let recorded = trace.record(json!({
             "kind":"head_wake_cue","acquired_at_us":woken_us,"at_us":monotonic_us(),
@@ -8912,6 +9030,18 @@ fn conversation_with_gate_inner(
             Some(controls) => Some(controls.poll()?),
             None => None,
         };
+        if let Some(evidence) = &mut trace.action_evidence {
+            // A missing receipt cannot become a claim about current output.
+            if check_speaker_progress(speaker_pending.as_ref(), monotonic_us()).is_err() {
+                evidence.invalidate();
+            }
+            if let Some(reports) = controls
+                .as_mut()
+                .and_then(|controls| controls.action_reports.as_mut())
+            {
+                reports.finish(evidence, speaker_pending.is_some());
+            }
+        }
         // A 2 to 5 s hold of the button asks sleep (#9036): the same sleep
         // line a hand's hold and a sleep asked aloud say ("Going to sleep.
         // Tap my head to wake me."), from the speech cache (one file read,
@@ -9119,6 +9249,14 @@ fn conversation_with_gate_inner(
                     make_held_ended(trace, "stopped")?;
                 }
                 let observed_at_us = monotonic_us();
+                let physical_evidence = if stop || (head_stop && head_touch_at_us.is_some()) {
+                    trace
+                        .action_evidence
+                        .as_mut()
+                        .map(|evidence| evidence.cancellation(speaker_pending.is_some()))
+                } else {
+                    None
+                };
                 let cancellation = hand::cancel(
                     owner,
                     reply,
@@ -9131,6 +9269,12 @@ fn conversation_with_gate_inner(
                     observed_at_us,
                     monotonic_us,
                 )?;
+                if let Some(evidence) = physical_evidence {
+                    evidence.accepted(cancellation.cancelled_turn.is_some());
+                }
+                if let Some(evidence) = &mut trace.action_evidence {
+                    evidence.invalidate();
+                }
                 snapshot = cancellation.snapshot;
                 // The session of the answer the Stop cut, if it cut one.
                 let stopped_session = cancellation
@@ -20647,6 +20791,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
     }
 
+    mod action_evidence;
     mod call_wait;
     mod did_voice_line;
     mod duplex;

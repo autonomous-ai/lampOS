@@ -139,6 +139,8 @@ mod activity;
 pub use activity::*;
 mod action_done;
 pub use action_done::*;
+mod action_evidence;
+pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
 mod speaker_state;

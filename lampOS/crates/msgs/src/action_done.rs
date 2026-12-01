@@ -13,6 +13,10 @@ pub enum ActionServer {
     Tasks,
     Say,
     Control,
+    /// Physical input observations only; never a fabricated socket receipt.
+    Controls,
+    /// Playback-owner observations only; never a fabricated socket receipt.
+    Voice,
 }
 
 impl ActionServer {
@@ -24,6 +28,8 @@ impl ActionServer {
             Self::Tasks => "tasks",
             Self::Say => "say",
             Self::Control => "control",
+            Self::Controls => "controls",
+            Self::Voice => "voice",
         }
     }
 
@@ -157,6 +163,7 @@ impl ActionServer {
                 "service.write",
                 "speaker.stream",
             ],
+            Self::Controls | Self::Voice => &[],
         };
         if value == "unknown" {
             Some("unknown")
@@ -246,6 +253,9 @@ impl ActionDone {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
+        if matches!(self.server, ActionServer::Controls | ActionServer::Voice) {
+            return Err(Invalid("observation owner is not a command server".into()));
+        }
         if self.request_id == 0 {
             return Err(Invalid("action request_id must be positive".into()));
         }
@@ -289,7 +299,13 @@ impl ActionDone {
 }
 
 pub fn action_done_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ActionDone::TOPIC, ActionDone::declaration())]
+    vec![
+        (ActionDone::TOPIC, ActionDone::declaration()),
+        (
+            crate::ActionCoverage::TOPIC,
+            crate::ActionCoverage::declaration(),
+        ),
+    ]
 }
 
 #[cfg(test)]
