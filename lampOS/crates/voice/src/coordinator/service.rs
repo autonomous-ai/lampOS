@@ -284,9 +284,21 @@ fn run_service_loop(
                     "verified_privacy_unavailable_cleanup",
                 );
                 eprintln!("lamp-voice: microphones closed until the switch can be read: {error}");
+                // A reading only late is said as that (#9142): only the
+                // privacy worker with `LAMP_PRIVACY_LATE_TOLD=on` says so.
+                let why = error.to_string();
+                let reason = if why.contains(&format!(
+                    "{}{}:",
+                    crate::privacy_bus::UNREADABLE,
+                    crate::privacy_bus::PRIVACY_LATE
+                )) {
+                    crate::privacy_bus::PRIVACY_LATE
+                } else {
+                    "privacy_unreadable"
+                };
                 record(
                     trace,
-                    json!({"kind":"service_cycle_muted","at_us":monotonic_us(),"cycle":cycle,"reason":"privacy_unreadable","why":error.to_string(),"cleanup_verified":true}),
+                    json!({"kind":"service_cycle_muted","at_us":monotonic_us(),"cycle":cycle,"reason":reason,"why":why,"cleanup_verified":true}),
                 )?;
                 flush_cues(trace, cues);
             }
