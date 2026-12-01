@@ -64,6 +64,9 @@ fn setup(script: Arc<Script>, root: &Root, on: bool, held: bool) -> (Engine, Bus
     engine.privacy((true, 1, true, 1));
     // Simple-call uses the detector's bus wake, never the transcript's
     // spelling of "Hey Lamp". Give the first turn a real declared wake.
+    // The event's wall clock has millisecond resolution. Model a detector
+    // result already ten milliseconds old so converting that timestamp
+    // cannot put it after this fixture's near-instantaneous speech end.
     let mut name = bus
         .publisher_declared(
             lamp_msgs::NameHeard::TOPIC,
@@ -75,7 +78,7 @@ fn setup(script: Arc<Script>, root: &Root, on: bool, held: bool) -> (Engine, Bus
         monotonic_us(),
         &lamp_msgs::NameHeard {
             score: 1.0,
-            ago_ms: 0,
+            ago_ms: 10,
         },
     )
     .unwrap();
@@ -224,7 +227,16 @@ async fn a_held_quiet_skill_stop_still_stops_but_only_an_admitted_one_publishes_
             ran_at,
             Instant::now()
         ));
-        let message = listener.recv(Duration::from_millis(100)).unwrap();
+        // Positive completion waits for the real publisher's event, as the
+        // other adapter test does. This is a bounded functional rendezvous,
+        // not a 100 ms latency assertion about a separately scheduled thread.
+        let message = listener
+            .recv(if held {
+                Duration::from_millis(100)
+            } else {
+                Duration::from_secs(2)
+            })
+            .unwrap();
         if held {
             assert!(message.is_none(), "a held quiet stop is not feedback");
         } else {
