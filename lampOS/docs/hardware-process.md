@@ -174,6 +174,13 @@ hotspot has no internet and sends nothing; its selftest run later sends the
 whole record, the unset steps included. Runs are read back with `GET
 /api/v1/device-tests?device_type=13&mac=lamp-1a2b` and the same key.
 
+A check done by hand outside a factory run (a head-pad re-test, a pin change,
+a servo stress re-run) is sent too, so the lamp's history stays whole:
+`device-tests.sh check NAME OVERALL PAYLOAD.json`, with the details in
+`PAYLOAD.json` (a JSON object) and the note `check NAME`. On the Mac it reads
+the key from `~/.factory-lamp/device-tests.key`, with
+`DEVICE_TESTS_MAC=lamp-1a2b` and `DEVICE_TESTS_BUILD` naming the lamp.
+
 The API key is never committed and never kept on a lamp. Each operator puts
 it in `~/.factory-lamp/device-tests.key` on their own Mac (mode 0600); the kit
 copies it to the lamp's `/run/lamp-test/device-tests.key`, which is gone at
