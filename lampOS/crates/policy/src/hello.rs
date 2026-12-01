@@ -737,8 +737,9 @@ impl Hello {
             spoke_up_last_hour: u32::try_from(self.unasked.len()).unwrap_or(u32::MAX),
         };
         // What holds a reminder the person set at a natural pause
-        // (`LAMP_REMINDER_WAITS_FOR_POLICY`): a line heard within
-        // `moment::REMINDER_QUIET`, or the lamp speaking.
+        // (`LAMP_REMINDER_WAITS_FOR_POLICY`): the voice listening, thinking or
+        // speaking, or talk within `moment::REMINDER_QUIET` (a line heard, or
+        // the voice busy, counted to when it stopped: `talked`).
         let reminder_talking = self.voice_busy()
             || self.last_talk.is_some_and(|at| {
                 now.saturating_duration_since(at) < crate::moment::REMINDER_QUIET

@@ -2168,11 +2168,12 @@ and for a hello its minutes away and seconds there), and is answered by a
   `moment::tests::a_reminder_is_decided_at_once_behind_a_question_out_and_another_ask`.
   With `LAMP_REMINDER_WAITS_FOR_POLICY=on` (an environment variable, read at
   the start; off unless set), "talking" for a reminder is a natural pause.
-  It is held only while a line was heard in the last 3 s
-  (`moment::REMINDER_QUIET`) or the lamp speaks, so a one-person desk hears
-  it at the first real pause. News and anything unprompted still wait for
-  the 15 s of quiet (`hello::QUIET_FOR`). lamp-skills asks again about a
-  reminder held so, and the voice waits for its say (`docs/switches.md`).
+  It is held only while the voice listens, thinks or speaks, or within 3 s
+  after it stopped or a line was heard (`moment::REMINDER_QUIET`), so a
+  one-person desk hears it at the first real pause. News and anything
+  unprompted still wait for the 15 s of quiet (`hello::QUIET_FOR`).
+  lamp-skills asks again about a reminder held so, and the voice waits for
+  its say (`docs/switches.md`).
   Test: `moment::tests::with_the_switch_a_reminder_is_said_at_a_three_second_pause_and_a_nudge_is_not`.
 - **Each moment decision is one journal line**, with its act and its hold:
   `moment decision ask=N about=moment act=reminder choice=wait hold=talking by=rule shadow=false`
