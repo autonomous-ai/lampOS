@@ -12,8 +12,8 @@ This is the map: what the parts are, how they talk, and where each one's own doc
  mic1 ── ears (sound classes) │                      │  wake word, privacy     chat (DeepSeek) → speech
  camera ─ eyes (faces, look)  ├─ topics ─► lamp-world │  cut, perk-up, light   actions: volume, light,
  touch ── controls            │   (world/state)      ├─ lamp-policy:          timers, apps
- air ──── air                 │                      │  skills' asks, hello,  body + expression: pose,
- activity ─ seen              ┘                      │  goals; Jev in shadow  glances, nods, the ring
+ air ──── air                 │                      │  the hello by rule;    body + expression: pose,
+ activity ─ seen              ┘                      │  trial: asks, goals    glances, nods, the ring
                                                      └─ the voice's own       skills · apps · tasks
                                                         call rules            (agents: OpenClaw,
                                                                               Hermes, Claude Code)
@@ -26,7 +26,7 @@ This is the map: what the parts are, how they talk, and where each one's own doc
 - **Deciding** happens in three places today:
   - reflexes, which never wait;
   - each program's own rules, the voice's call rules among them;
-  - **lamp-policy**, which decides what the lamp starts by itself (skills' asks, greetings), and keeps the person's goals.
+  - **lamp-policy**, which in the product decides the lamp's greeting (Welcome back) by hard rules and by the people's own rules about speaking first. In the core loop's trial it also answers every skill start and keeps the person's goals.
 - **Actors** do the work and report it. Feedback and goals come back in.
 
 The core loop moves deciding into the Policy step by step. Each step has an off switch and a measurement ([core-loop.md](core-loop.md)).
@@ -46,7 +46,7 @@ The core loop moves deciding into the Policy step by step. Each step has an off 
 
 ## The programs
 
-**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Components never use each other's code: they meet over the bus, a direct call (a local socket), or a small file. On 1 Dec the product installs 60 systemd units from `deploy/product/`. The table groups them by what they do.
+**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Programs run as separate processes and meet only over the bus, a direct call (a local socket) or a small file. Code is shared as libraries: the libraries listed below this table, and often a program's own crate for its client and types (lamp-voice builds with lamp-actions', lamp-schedule's and lamp-body's crates, for example). On 1 Dec the product installs 60 systemd units from `deploy/product/`. The table groups them by what they do.
 
 **Senses**
 
@@ -66,7 +66,7 @@ The core loop moves deciding into the Policy step by step. Each step has an off 
 | Program | What it does | Doc |
 |---|---|---|
 | lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Off by default (`LAMP_WORLD`); in review as #9161 | world.md (#9161) |
-| lamp-policy | decides what the lamp starts by itself: skills' asks, greetings, and goals (with `--gate-by-rule`). Asks Jev about attention in shadow, where nothing acts on it | [policy.md](policy.md) |
+| lamp-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. The core loop's trial adds every skill start and the person's goals (`LAMP_SKILLS_ASK=policy`, `--gate-by-rule`; #9160, not merged) | [policy.md](policy.md) |
 | lamp-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
 | lamp-health | one answer to "how is the lamp", from every part's report and the board's | [health.md](health.md) |
 
@@ -85,7 +85,7 @@ The core loop moves deciding into the Policy step by step. Each step has an off 
 | lamp-apps (folders, start, manage, one unit per app) | apps: programs a developer writes with the SDK, published to the Skills Store and installed from the phone app; each runs as its own unprivileged unit (`lamp-app@<name>`) with its grants | [apps.md](apps.md) |
 | lamp-addons | the add-ons' judge | [addons.md](addons.md) |
 | lamp-tasks | long tasks handed to an agent: OpenClaw, Hermes or Claude Code, through their gateways | [tasks.md](tasks.md) |
-| lamp-services | the services a person links in the app (Gmail, Calendar, Drive, Slack, GitHub and others), held to the owner's voice print | [services.md](services.md) |
+| lamp-services | the services a person links in the app (Gmail, Calendar, Drive, Slack, GitHub and others). In the product whoever speaks is taken as the owner (`LAMP_PRIVATE_ROOM=on`, the lamp as a private room); the owner-only checks stay in the code, off | [services.md](services.md) |
 
 **Memory and identity**
 
@@ -119,7 +119,7 @@ The code has 58 folders under `crates/`. Besides these programs it holds librari
    - Every message type is declared once in `crates/msgs` with its own check.
    - A publisher holds a lease and renews it; when it stops, readers get a "source gone" notice.
    - Each subscriber has a bounded queue, and a full queue counts drops rather than blocking the publisher. A failing reader never freezes a writer.
-   - Kept values carry a lifetime and the publisher's boot, so a stale or foreign value is known as such.
+   - A message may carry a lifetime (`expires_ms`, from the publisher's declared `lifespan_ms`) and, when the publisher declares it, the boot its time was taken on (`clock`). A reader can tell a stale or foreign value only where these are given; a kept value without a lifespan stays the latest until its publisher replaces it.
    - See [bus.md](bus.md), [msgs.md](msgs.md).
 2. **A direct call,** for "do this and tell me". A local socket under `/run/lampos-*`, one per service: actions, memory, schedule, the body's gaze and mood, say, skills' and apps' manage helpers, setup's changes, and others. About 30 of them were live on lamp-dbda on 30 Nov.
 3. **A small file,** for what must outlive a restart: settings, the goals file, the schedule, the face store. Each file has one owner.
@@ -133,10 +133,11 @@ The code has 58 folders under `crates/`. Besides these programs it holds librari
 The product runs the **second route** (`LAMP_VOICE_ROUTE=second`):
 
 ```
-mic2 ─► echo cancel ─► speech detector ─► the call rules ─► speech-to-text ─► chat ─► speech ─► speaker
-          (local)         (local)          (local)          (Deepgram,       (DeepSeek, (ElevenLabs,
-                                                             streaming)       tools)     streaming)
-   lamp-name hears "Hey Lamp" in mic2/audio ─┘
+mic2 ─► echo cancel ─► speech detector     on the lamp
+          ─► speech-to-text                 Deepgram, streaming from the line's start
+          ─► the call rules ◄── name/heard  on the lamp, on the final words and lamp-name's "Hey Lamp"
+          ─► chat                           DeepSeek, with tools
+          ─► speech ─► speaker              ElevenLabs, streaming
 ```
 
 - **The call** (`LAMP_SIMPLE_CALL`, the product owner's rule of 27 Nov):
@@ -168,7 +169,7 @@ The architecture the product owner approved on 30 Nov ([core-loop.md](core-loop.
 
 ## Skills, apps, tasks and the developer platform
 
-- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). lamp-skills runs them. Anything a skill starts by itself asks the Policy (`skills/ask`). A skill is data and steps; only format 2 may add a script step, run under the skill's own grants ([skill-format.md](skill-format.md)).
+- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). lamp-skills runs them. In the product (`LAMP_SKILLS_ASK=skip`) a skill acts on its own triggers without asking, except the Welcome back hello, which still asks the Policy (`skills/ask`) and acts only on its yes. In the core loop's trial (`policy`) every start asks. A skill is data and steps; only format 2 may add a script step, run under the skill's own grants ([skill-format.md](skill-format.md)).
 - **Apps** ([apps.md](apps.md)): programs written with the SDK, from the Skills Store, each running as its own unprivileged unit with the grants the owner gave it.
 - **Tasks** ([tasks.md](tasks.md)): the voice hands a long job to an agent (OpenClaw, Hermes or Claude Code) through lamp-tasks and the agent's gateway, and the lamp says the result when it's done.
 - **The developer platform** ([develop.md](develop.md), [control.md](control.md), [cheat-sheet.md](cheat-sheet.md)):
