@@ -117,7 +117,10 @@ The [observer](../crates/voice/src/feedback.rs) and
 [second-route integration](../crates/voice/src/second_provider.rs) use this path:
 
 1. Nonempty answer audio actually queued by the active request establishes the
-   answer context. A transcript, model text or wait sound alone does not.
+   answer context. This includes a model answer and a fixed spoken reply such
+   as the stop acknowledgment or care line (`fixed_words_sent`). A correction
+   after such a reply targets that reply's request, not the earlier model
+   answer. A transcript, model text or wait sound alone does not.
 2. At the input's `Start`, after handling a cut, snapshot the previous answer
    target before asynchronous STT. Keep that target through final
    classification; a later answer cannot replace it. The input timing boundary
@@ -144,6 +147,8 @@ The [observer](../crates/voice/src/feedback.rs) and
    echo and admission checks. Held or echoed lines, folded inputs, typed turns,
    interim-only words, missing targets, self-targets and retired or superseded
    requests produce none. A late final transcript cannot attach to a new request.
+   A held short stop can still end a skill running while the lamp is quiet and
+   receive the existing fixed stop reply; it emits no feedback observation.
    If the echo check strips words, a previously classified kind must still match
    the remaining words; stripping cannot create a new feedback kind.
 
@@ -170,6 +175,9 @@ observation without incrementing that count. There is no per-turn publisher,
 blocking retry, history search, new model call or network call. Bus startup
 failure disables this optional observer while voice continues. The observer
 retains fixed kinds, numeric context and boot identity, never the heard words.
+If an enabled observer cannot be installed because the engine's shared state
+is already in use, a fixed, content-free diagnostic reports that feedback is
+disabled; voice continues. This installation diagnostic is absent when off.
 
 Delivery is best effort, with no durable journal or exactly-once guarantee.
 Queued answer audio is not proof of physical playback, that anyone heard it,
@@ -194,11 +202,11 @@ measurements, not board results. Run
 to repeat the measurement; the regular suite keeps this timing assertion ignored.
 
 Real-bus engine tests cover correction and accepted-stop publication, typed and
-held inputs, full and partial echoes, empty final STT, absent targets, and
-privacy/forget before and during STT. Observer tests cover the inclusive 20 s
-boundary, clipped audio, late/superseded/retired input, queue saturation,
-disconnection and switch-off startup. Authorized device latency and false
-classification measurements remain outstanding. No hardware or acoustic
+held inputs (including quiet skill stops), full and partial echoes, empty final
+STT, absent targets, and privacy/forget before and during STT. Observer tests
+cover the inclusive 20 s boundary, clipped audio, late/superseded/retired input,
+queue saturation, disconnection and switch-off startup. Authorized device latency
+and false classification measurements remain outstanding. No hardware or acoustic
 accuracy result is claimed. See the [reuse decision](reuse-decisions.md).
 
 ## Recording and export

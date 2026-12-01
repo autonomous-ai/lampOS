@@ -5181,6 +5181,7 @@ mod tests {
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
+                    || name == crate::feedback::ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
@@ -5473,6 +5474,7 @@ mod tests {
                     "LAMP_FACE_QUESTION_NOT_ASK=on",
                     "LAMP_FACE_SAVE_KNOWN_ONLY=on",
                     "LAMP_FACE_STICKY=on",
+                    "LAMP_FEEDBACK_GIVEN=on",
                     "LAMP_FIRST_SECONDS_QUIET=on",
                     "LAMP_FOLLOW_UPS=on",
                     "LAMP_FOLLOW_UPS_AFTER_THE_ANSWER=on",

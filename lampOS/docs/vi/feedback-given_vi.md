@@ -120,8 +120,11 @@ ID nhưng khác loại target, coordinator boot hoặc nguồn/boot publisher ac
 [tích hợp tuyến thứ hai](../../crates/voice/src/second_provider.rs) dùng luồng sau:
 
 1. Âm thanh câu trả lời không rỗng thực sự được yêu cầu đang hoạt động đưa vào
-   hàng đợi mới tạo ngữ cảnh câu trả lời. Chỉ có bản chép lời, văn bản mô hình
-   hoặc âm thanh chờ thì chưa đủ.
+   hàng đợi mới tạo ngữ cảnh câu trả lời. Điều này bao gồm câu trả lời của mô
+   hình và lời đáp cố định được nói, như xác nhận dừng hoặc lời hỗ trợ khi có
+   nguy cơ tự hại (`fixed_words_sent`). Lời sửa lại sau đó nhắm tới yêu cầu của
+   lời đáp này, không phải câu trả lời mô hình trước đó. Chỉ có bản chép lời,
+   văn bản mô hình hoặc âm thanh chờ thì chưa đủ.
 2. Tại `Start` của đầu vào, sau khi xử lý ngắt, chụp lại target câu trả lời trước
    đó trước STT bất đồng bộ. Giữ nguyên target đến khi phân loại cuối; câu trả
    lời đến sau không thể thay thế nó. Mốc thời gian đầu vào phải từ lúc âm thanh
@@ -149,6 +152,8 @@ ID nhưng khác loại target, coordinator boot hoặc nguồn/boot publisher ac
    vọng, đầu vào đã gộp, lượt gõ chữ, chỉ có lời tạm thời, thiếu target, target
    chính nó hoặc yêu cầu đã kết thúc quyền xử lý/bị thay thế. Bản chép lời cuối
    đến muộn không thể gắn sang yêu cầu mới.
+   Một câu dừng ngắn bị giữ vẫn có thể kết thúc skill đang chạy khi đèn im
+   lặng và nhận lời đáp dừng cố định hiện có; câu đó không phát quan sát phản hồi.
    Nếu kiểm tra tiếng vọng bỏ bớt lời, loại đã phân loại phải vẫn khớp với
    phần lời còn lại; việc bỏ tiếng vọng không thể tạo loại phản hồi mới.
 
@@ -174,6 +179,9 @@ Không tạo publisher mỗi lượt, không thử lại có chặn, tìm lịch
 sử, gọi mô hình hay mạng mới. Lỗi khởi tạo bus tắt riêng bộ quan sát tùy chọn
 trong khi thoại tiếp tục. Bộ quan sát chỉ giữ loại cố định, ngữ cảnh số và định
 danh boot, không giữ lời đã nghe.
+Nếu bộ quan sát đã bật không thể được gắn vì trạng thái dùng chung của engine
+đã được sử dụng, một thông báo chẩn đoán cố định, không chứa nội dung, cho biết
+phản hồi bị tắt; thoại tiếp tục. Khi công tắc tắt, không có thông báo gắn này.
 
 Việc giao sự kiện là best effort, không có nhật ký bền vững hay bảo đảm đúng
 một lần. Âm thanh được xếp hàng không chứng minh loa đã phát, có người nghe,
@@ -198,7 +206,8 @@ trên host, không phải trên bo mạch. Chạy
 để đo lại; bộ kiểm tra thường bỏ qua bài có khẳng định về thời gian này.
 
 Kiểm tra engine qua bus thật bao phủ phát correction và stop được chấp nhận,
-đầu vào gõ chữ hoặc bị giữ, tiếng vọng toàn phần và một phần, STT cuối rỗng,
+đầu vào gõ chữ hoặc bị giữ (kể cả dừng skill khi đèn im lặng), tiếng vọng toàn
+phần và một phần, STT cuối rỗng,
 thiếu target, cùng riêng tư/quên trước và trong khi STT chờ. Kiểm tra bộ quan
 sát bao phủ ranh giới 20 s kể cả đúng mốc, âm thanh bị cắt, đầu vào muộn/bị
 thay thế/đã kết thúc, hàng đợi đầy, ngắt kết nối và khởi tạo khi công tắc tắt.

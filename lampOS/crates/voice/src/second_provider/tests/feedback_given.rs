@@ -185,6 +185,95 @@ async fn admitted_final_correction_and_stop_publish_only_a_kind_for_the_last_ans
 }
 
 #[tokio::test]
+async fn a_held_quiet_skill_stop_still_stops_but_only_an_admitted_one_publishes_feedback() {
+    let _thread = thread_held();
+    for held in [false, true] {
+        let root = Root::new();
+        let script = script("Stop.");
+        let (mut engine, bus) = setup(script.clone(), &root, true, held);
+        let mut listener = bus
+            .subscribe_typed(Feedback::TOPIC, "test", Feedback::TYPE)
+            .unwrap();
+        first_answer(&mut engine).await;
+        // Let the real queued answer and the ordinary stop's three-second
+        // tail end. The feedback target's twenty-second window stays open.
+        let after_tail = engine.shared.said_until_us.load(Ordering::Relaxed)
+            + crate::spoken_stop::JUST_AFTER.as_micros() as u64
+            + 100_000;
+        tokio::time::sleep(Duration::from_micros(
+            after_tail.saturating_sub(monotonic_us()),
+        ))
+        .await;
+        let ran_at = Instant::now();
+        crate::made_run::ran_here("feedback-test-skill", ran_at);
+        assert!(crate::made_run::still_under_way(
+            "feedback-test-skill",
+            ran_at,
+            Instant::now()
+        ));
+        input(&mut engine, 99, false);
+        let result = turn(&mut engine).await;
+        assert!(result.contains(&"stop:99".to_owned()), "{held}: {result:?}");
+        assert!(
+            result.contains(&format!("said:{}", crate::spoken_stop::LINE)),
+            "the fixed stop reply is preserved: {held}: {result:?}"
+        );
+        assert_eq!(script.asked.lock().unwrap().len(), 1, "no stop chat");
+        assert!(!crate::made_run::still_under_way(
+            "feedback-test-skill",
+            ran_at,
+            Instant::now()
+        ));
+        let message = listener.recv(Duration::from_millis(100)).unwrap();
+        if held {
+            assert!(message.is_none(), "a held quiet stop is not feedback");
+        } else {
+            let event = Feedback::from_message(&message.expect("admitted quiet stop")).unwrap();
+            assert_eq!(event.kind, FeedbackKind::Stop);
+            assert_eq!(
+                event.target,
+                FeedbackTarget::Request {
+                    coordinator_boot: "07".repeat(16),
+                    request_id: 41,
+                }
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn feedback_installation_after_shared_state_is_cloned_leaves_voice_working() {
+    let _thread = thread_held();
+    let root = Root::new();
+    let script = script("That's wrong.");
+    let (engine, bus) = setup(script.clone(), &root, false, false);
+    let shared = engine.shared.clone();
+    let observer = crate::feedback::Observer::start(
+        Some("on"),
+        Some(&root.0),
+        lamp_turn_owner::BootId::new([7; 16]).unwrap(),
+        true,
+    )
+    .unwrap()
+    .unwrap();
+    let mut engine = engine.giving_feedback(observer);
+    assert!(Arc::ptr_eq(&shared, &engine.shared));
+    assert!(shared.feedback.is_none());
+    let mut listener = bus
+        .subscribe_typed(Feedback::TOPIC, "test", Feedback::TYPE)
+        .unwrap();
+    first_answer(&mut engine).await;
+    input(&mut engine, 99, false);
+    let result = turn(&mut engine).await;
+    assert!(
+        result.iter().any(|line| line.starts_with("audio:")),
+        "{result:?}"
+    );
+    assert_eq!(script.asked.lock().unwrap().len(), 2);
+    assert!(listener.recv(Duration::from_millis(100)).unwrap().is_none());
+}
+
+#[tokio::test]
 async fn off_held_empty_final_and_typed_inputs_publish_no_feedback() {
     let _thread = thread_held();
     for (on, held, written, words) in [

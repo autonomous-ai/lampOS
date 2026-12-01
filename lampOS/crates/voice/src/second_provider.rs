@@ -8430,6 +8430,10 @@ impl Engine {
     pub(crate) fn giving_feedback(mut self, observer: crate::feedback::Observer) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.feedback = Some(observer);
+        } else {
+            eprintln!(
+                "lamp-voice second: feedback observer installation failed: shared state already in use; feedback disabled, voice continues"
+            );
         }
         self
     }
@@ -12749,6 +12753,8 @@ async fn spoken(
         || quiet_run_stop
     {
         if heed_ran
+            && !held
+            && heeded.is_none()
             && !care_caught
             && let Some(feedback) = &shared.feedback
         {
