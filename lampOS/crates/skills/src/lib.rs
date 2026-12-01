@@ -332,7 +332,7 @@ struct SkillFile {
     /// A function the model calls to snooze the skill or turn it off.
     stop: Option<StopFile>,
     /// `[apart]` (#9053): the skill joins a group's `apart` from outside
-    /// its `[stop] group` (the seen reactions, Stuffy air).
+    /// its `[stop] group` (the seen reactions; Stuffy air is not one).
     #[serde(default)]
     apart: Option<ApartFile>,
     /// A watch, turned on and off by the skill's tool ([`watch`]).
@@ -6885,6 +6885,27 @@ fn budget_group_in(folder: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The `apart` group a skill's `skill.toml` names, by `[apart] group` or by
+/// `[stop] group` beside a `[stop] apart` (#9053), read as
+/// [`budget_group_in`] reads a `[budget]` group.
+fn apart_group_in(folder: &Path) -> Option<String> {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let mut text = String::new();
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(folder.join("skill.toml"))
+        .and_then(|file| file.take(65_536).read_to_string(&mut text))
+        .ok()?;
+    let table: toml::Table = toml::from_str(&text).ok()?;
+    if let Some(group) = table.get("apart").and_then(|apart| apart.get("group")) {
+        return group.as_str().map(str::to_owned);
+    }
+    let stop = table.get("stop")?;
+    stop.get("apart")?;
+    stop.get("group")?.as_str().map(str::to_owned)
+}
+
 /// The computer a pushed skill's [`PUSHED_FROM`] names, read without
 /// following a link and at most 1 KiB; "a computer" when it says none.
 pub(crate) fn pushed_by(folder: &Path) -> String {
@@ -7181,6 +7202,16 @@ pub fn load_each_with(
             Err(_) => budget_group_in(folder),
         })
         .collect();
+    // The `apart` groups they use (#9053, Thirteen's P2-3 on #9062): a
+    // pushed skill never joins one either, so it can't take the shared
+    // hour or lower the day's most for the lamp's own wellbeing lines.
+    let apart_groups: BTreeSet<String> = loaded
+        .iter()
+        .filter_map(|(folder, skill)| match skill {
+            Ok(skill) => skill.apart.as_ref().map(|(group, _)| group.clone()),
+            Err(_) => apart_group_in(folder),
+        })
+        .collect();
     if let Some(pushed) = pushed {
         for folder in folders_in(pushed.dir) {
             let name = folder
@@ -7215,6 +7246,13 @@ pub fn load_each_with(
                     if let Some((group, _)) = skill.budget.as_ref().filter(|(group, _)| groups.contains(group)) {
                         return Err(format!(
                             "its [budget] group {group:?} is a skill's on the lamp: a pushed skill never joins one"
+                        ));
+                    }
+                    if let Some((group, _)) =
+                        skill.apart.as_ref().filter(|(group, _)| apart_groups.contains(group))
+                    {
+                        return Err(format!(
+                            "its apart group {group:?} is a skill's on the lamp: a pushed skill never joins one"
                         ));
                     }
                     skill.pushed_by = Some(pushed_by(&folder));
@@ -9354,7 +9392,16 @@ impl Engine {
                 .is_some_and(|trigger| {
                     trigger.for_us > 0 || (trigger.when == When::Present && !trigger.rearm)
                 });
-            let apart = known.apart.is_some();
+            // Only the member's counted nudge, the start its group's
+            // `apart` mark holds, frees its own hour when never heard:
+            // never a `follows` word (Sit back's thanks; Thirteen's P2-1
+            // on #9062).
+            let own_nudge = known.apart.as_ref().is_some_and(|(group, _)| {
+                let at = self.unwritten.get(skill).map(|spent| spent.at_us);
+                self.apart_ran
+                    .get(group)
+                    .is_some_and(|(last, ran)| last == skill && Some(*ran) == at)
+            });
             // A line never heard keeps its group's `apart` mark (Twelve's
             // HOLD on #8868, rule 8): another member still waits its minute
             // after this try, so unheard nudges due together retry a minute
@@ -9368,7 +9415,7 @@ impl Engine {
                     self.unheard_until
                         .insert(skill.to_owned(), now_us + UNHEARD_RETRY_US);
                 }
-                if apart {
+                if own_nudge {
                     self.unheard_own.insert(skill.to_owned());
                 }
             } else if let Some(ran) = self.unsaid_from.remove(skill)
