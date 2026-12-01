@@ -238,6 +238,12 @@ impl Entry {
         self.handed_task().or(self.own_task)
     }
 
+    /// Whether any of its decisions names `task` (#9211): its hand-over
+    /// prepared or started, or the lamp's turn telling its result.
+    pub fn names_task(&self, task: u64) -> bool {
+        self.decisions().any(|decision| decision.task == Some(task))
+    }
+
     /// The task its newest decision handed over.
     pub fn handed_task(&self) -> Option<u64> {
         self.decision().and_then(|decision| decision.task)

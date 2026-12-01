@@ -476,6 +476,17 @@ pub enum End {
     Aborted,
 }
 
+/// A direct turn as the steps' reader sees it (#9211, `steps.rs`): its run
+/// id once handed over (lamp-tasks' own key, `lamp-<name>-<n>`, which the
+/// gateway keeps as the run's id), when its hand-over began (ms since
+/// 1970), and whether it ended.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunSeen {
+    pub run: Option<String>,
+    pub sent_unix_ms: Option<u64>,
+    pub ended: bool,
+}
+
 #[derive(Clone, Debug)]
 struct Run {
     /// The engine whose session it is handed to.
@@ -497,6 +508,9 @@ struct Run {
     /// whose count is still high after its reset never loops on resets.
     rotated: bool,
     run: Option<RunId>,
+    /// When its hand-over began, the first one tried (#9211: the steps'
+    /// window in the kept session, [`Direct::run_seen`]).
+    sent_at: Option<SystemTime>,
     progress: Option<Progress>,
     end: Option<End>,
 }
@@ -825,6 +839,19 @@ impl Direct {
         self.lock().find(agent).is_some()
     }
 
+    /// `agent`'s turn as the steps' reader follows it in the kept session
+    /// (#9211); `None` for one not here.
+    pub fn run_seen(&self, agent: &str) -> Option<RunSeen> {
+        self.lock().find(agent).map(|run| RunSeen {
+            run: run.run.as_ref().map(|id| id.0.clone()),
+            sent_unix_ms: run.sent_at.and_then(|at| {
+                let since = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+                u64::try_from(since.as_millis()).ok()
+            }),
+            ended: run.end.is_some(),
+        })
+    }
+
     /// A turn with agent id `agent`, answered `answer`, for the crate's
     /// tests of the store.
     #[cfg(test)]
@@ -849,6 +876,7 @@ impl Direct {
             reset_spent: false,
             rotated: false,
             run: Some(RunId("run-test".into())),
+            sent_at: None,
             progress: None,
             end: Some(end),
         });
@@ -1179,6 +1207,7 @@ impl Direct {
             reset_spent: false,
             rotated: false,
             run: None,
+            sent_at: None,
             progress: None,
             end: None,
         });
@@ -1283,6 +1312,7 @@ impl Direct {
             None
         };
         let began = Instant::now();
+        let sent_at = SystemTime::now();
         let sent = match adopted {
             Some(run) => {
                 eprintln!(
@@ -1311,6 +1341,7 @@ impl Direct {
                         cancelled = Some(run.clone());
                     }
                     entry.run = Some(run);
+                    entry.sent_at.get_or_insert(sent_at);
                     entry.progress = progress;
                 }
                 drop(inner);
@@ -2451,6 +2482,7 @@ pub fn listed_of(
         reset_spent: false,
         rotated: false,
         run: progress.map(|p| p.run.clone()),
+        sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
     })
@@ -2497,6 +2529,7 @@ pub fn observation_of(agent: &str, progress: Option<&Progress>, end: Option<&End
         reset_spent: false,
         rotated: false,
         run: progress.map(|p| p.run.clone()),
+        sent_at: None,
         progress: progress.cloned(),
         end: end.cloned(),
     })

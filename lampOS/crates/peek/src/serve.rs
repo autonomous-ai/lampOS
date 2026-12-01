@@ -768,7 +768,7 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
     ];
     let tasks_html = match (&tasks_kept, &tasks) {
         (Some(_), None) => "<p class=\"warn\">The tasks' progress can't be read.</p>".to_owned(),
-        _ => page::tasks_with(tasks.as_ref(), &skill_runs, now_unix_ms()),
+        _ => page::tasks_in(tasks.as_ref(), &skill_runs, &entries, now_unix_ms()),
     };
     sections.push(("tasks", tasks_html));
     sections.push((
