@@ -9303,3 +9303,115 @@ async fn simple_with_the_switch_off_a_seen_forget_runs_at_once() {
     assert!(!held_told(&got, HELD), "off: not held: {:?}", got.rounds);
     assert_eq!(ran_named(&got, crate::remember::FORGET), [json!({})]);
 }
+
+// The memory owner's call Q1, 1 Dec 10:02 on #8654 (comment 7299264191):
+// a forget or correction held for their yes whose answer asks nothing is
+// "run anyway", with `LAMP_ONE_FACE_FORGETS_ON_YES` on: the turn's end
+// runs it as called, through the held yes's own guards, and journals
+// `face-hold: ran: no_ask (<call>)`. The switch off: dropped, as before.
+
+/// The lamp's answer to a held call that asks nothing.
+const ASKS_NOTHING: &str = "Okay.";
+
+/// Q1: "Forget that." with two faces and their mouth seen is held as
+/// called; the model's answer asks nothing; the forget runs anyway, once,
+/// in A's scope, and the journal says `face-hold: ran: no_ask (forget)`.
+#[tokio::test]
+async fn q1_a_held_forget_whose_answer_asks_nothing_runs_anyway() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_forget_whose_answer_asks_nothing_runs_anyway";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_FORGET_NO_ASK") {
+        assert!(
+            said.contains("face-hold: ran: no_ask (forget)"),
+            "the run is journalled: {said}"
+        );
+        assert!(
+            !said.contains("face-hold: dropped: no_ask"),
+            "never dropped: {said}"
+        );
+        return;
+    }
+    let a = crate::remember::person_id("A");
+    let got = face_yes_unsighted(
+        "q1-forget-no-ask",
+        vec![line("Forget that.", two_faces_a_speaking(), 0)],
+        asks_then(crate::remember::FORGET, json!({}), ASKS_NOTHING, 0),
+    )
+    .await;
+    assert!(held_told(&got, HELD), "held first: {:?}", got.rounds);
+    assert_eq!(
+        ran_named(&got, crate::remember::FORGET),
+        [json!({})],
+        "run once, anyway: {:?}",
+        got.ran
+    );
+    assert_eq!(got.calls, [Some(a)], "in A's scope");
+}
+
+/// Q1: a correction held for their yes, the model's answer asking nothing:
+/// the correction runs anyway, exactly as called, once, in A's scope, and
+/// the journal says `face-hold: ran: no_ask (remember)`.
+#[tokio::test]
+async fn q1_a_held_correction_whose_answer_asks_nothing_runs_anyway() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::q1_a_held_correction_whose_answer_asks_nothing_runs_anyway";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_CORRECTION_NO_ASK") {
+        assert!(
+            said.contains("face-hold: ran: no_ask (remember)"),
+            "the run is journalled: {said}"
+        );
+        assert!(
+            !said.contains("face-hold: dropped: no_ask"),
+            "never dropped: {said}"
+        );
+        return;
+    }
+    let a = crate::remember::person_id("A");
+    let args = json!({"text": "Gym is on Ninth Street.", "replaces": 7});
+    let got = face_yes_unsighted(
+        "q1-correction-no-ask",
+        vec![line(CORRECTS, two_faces_a_speaking(), 0)],
+        asks_then(crate::remember::REMEMBER, args.clone(), ASKS_NOTHING, 0),
+    )
+    .await;
+    assert!(
+        held_told(&got, "Not changed yet: this waits for their yes"),
+        "held first: {:?}",
+        got.rounds
+    );
+    assert_eq!(
+        ran_named(&got, crate::remember::REMEMBER),
+        std::slice::from_ref(&args),
+        "run once, anyway: {:?}",
+        got.ran
+    );
+    assert_eq!(got.calls, [Some(a)], "in A's scope");
+}
+
+/// Q1, the switch off: a forget the model calls on a line that asks for
+/// none is held for their yes, and an answer that asks nothing drops it,
+/// nothing run and no `face-hold:` line, as before.
+#[tokio::test]
+async fn q1_with_the_switch_off_a_hold_whose_answer_asks_nothing_drops() {
+    const NAME: &str = "second_provider::tests::person_scope_seen::q1_with_the_switch_off_a_hold_whose_answer_asks_nothing_drops";
+    if let Some(said) = in_child(NAME, "LAMP_TEST_Q1_OFF_NO_ASK") {
+        assert!(
+            said.contains("the lamp's answer asked nothing about it"),
+            "dropped: {said}"
+        );
+        assert!(!said.contains("face-hold:"), "off: no face-hold line: {said}");
+        return;
+    }
+    NO_SIGHT.with(|off| off.set(true));
+    let got = face_yes_chats(
+        "q1-off-no-ask",
+        vec![line("I had a long day.", two_faces_a_speaking(), 0)],
+        asks_then(crate::remember::FORGET, json!({}), ASKS_NOTHING, 0),
+        false,
+    )
+    .await;
+    assert!(held_told(&got, HELD), "held: {:?}", got.rounds);
+    assert!(
+        ran_named(&got, crate::remember::FORGET).is_empty(),
+        "nothing forgotten: {:?}",
+        got.ran
+    );
+}
