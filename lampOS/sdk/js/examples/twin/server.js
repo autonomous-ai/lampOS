@@ -16,6 +16,7 @@
 // token in the URL it prints: any website open in the browser could otherwise
 // reach localhost and drive the lamp (guard.js). The lamp's door is spoken to
 // through the SDK, so the page never holds the computer's key.
+import { createConnection } from 'node:net';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
@@ -372,7 +373,7 @@ const files = {
     microphone: lamp.grants.includes('microphone') && (!real || Boolean(options.microphone)),
     world: Boolean(stimDir),
     // The room's screen wall shows the camera's picture only when the twin was started with --screen-camera (and the lamp has the camera).
-    screenCamera: Boolean(options['screen-camera']) && (lamp.grants.includes('camera') || Boolean(options['screen-file'])),
+    screenCamera: Boolean(options['screen-camera']) && (lamp.grants.includes('camera') || Boolean(options['screen-sock'])),
     lamp: { id: String(lamp.info?.id ?? 'lamp'), name: String(lamp.info?.name ?? '') }, mode, grants: [...lamp.grants], host: realHost,
   })] } : {}),
   ...(tryPanel ? { '/corner.js': ['text/javascript; charset=utf-8', () => readFileSync(here('./corner.js'))] } : {}),
@@ -449,8 +450,9 @@ const server = createServer((request, response) => {
       response.writeHead(403, { 'x-reason': encodeURIComponent('the camera is shown only while a page has it on') }).end();
       return;
     }
-    // --screen-file FILE (the MuJoCo body's --screen-camera): the wall's picture is that file's newest, written by the body in its private folder, not the lamp's own camera.
-    const picture = options['screen-file'] ? Promise.resolve().then(() => readFileSync(options['screen-file'])) : snapshot();
+    // --screen-sock PATH (the MuJoCo body's --screen-camera): the wall's picture is the newest one the body hands over in memory ([4-byte length][JPEG] on that
+    // socket), not the lamp's own camera. Nothing is written to disk.
+    const picture = options['screen-sock'] ? screenPicture(options['screen-sock']) : snapshot();
     picture.then(
       (jpeg) => response.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(jpeg),
       (why) => response.writeHead(503, { 'content-type': 'text/plain', 'x-reason': encodeURIComponent(String(why.message ?? why)) }).end(),
@@ -604,6 +606,23 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     await lamp.close();
     await fakeLamp?.stop();
     process.exit(0);
+  });
+}
+
+// The newest picture from the MuJoCo body's screen-out socket: one connection, [4-byte big-endian length][JPEG]; length 0 is none yet.
+function screenPicture(path) {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection(path);
+    const chunks = [];
+    socket.setTimeout(2_000, () => { socket.destroy(); reject(new Error('the body did not hand over a picture')); });
+    socket.on('data', (chunk) => chunks.push(chunk));
+    socket.on('error', reject);
+    socket.on('close', () => {
+      const all = Buffer.concat(chunks);
+      const length = all.length >= 4 ? all.readUInt32BE(0) : 0;
+      if (length === 0 || all.length < 4 + length) reject(new Error('no picture yet'));
+      else resolve(all.subarray(4, 4 + length));
+    });
   });
 }
 

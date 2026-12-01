@@ -252,5 +252,35 @@ class WorldTest(unittest.TestCase):
             finally:
                 feed.close()
 
+    def test_the_camera_picture_goes_to_the_page_from_memory_over_a_socket_and_never_to_a_file(self):
+        class Fake:
+            def __init__(self): self.rgb = None
+            def frame(self): return self.rgb
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "screen-out.sock"
+            fake = Fake()
+            out = mb.FrameOut(path, fake)
+            try:
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+                def ask():
+                    c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    c.connect(str(path))
+                    data = b""
+                    while chunk := c.recv(65536):
+                        data += chunk
+                    c.close()
+                    return data
+
+                self.assertEqual(ask(), (0).to_bytes(4, "big"), "no picture yet: length 0")
+                fake.rgb = bytes([250, 0, 0]) * (mb.SCREEN_W * mb.SCREEN_H)
+                got = ask()
+                n = int.from_bytes(got[:4], "big")
+                self.assertEqual(len(got), 4 + n)
+                self.assertEqual(got[4:6], b"\xff\xd8", "a JPEG")
+                self.assertEqual(sorted(os.listdir(tmp)), ["screen-out.sock"], "nothing else is written to the folder")
+            finally:
+                out.close()
+
 if __name__ == "__main__":
     unittest.main()

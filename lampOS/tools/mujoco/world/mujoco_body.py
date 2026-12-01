@@ -233,13 +233,6 @@ class Camera:
                 return
             with self.lock:
                 self.newest = frame
-            out = os.environ.get("SCREEN_FILE")
-            if out:
-                # The twin page's wall (server.js --screen-file): the newest picture only, in the lamp's private folder, replaced each time.
-                from PIL import Image
-                tmp = out + ".tmp"
-                Image.fromarray(np.frombuffer(frame, dtype=np.uint8).reshape(SCREEN_H, SCREEN_W, 3)).save(tmp, format="JPEG", quality=80)
-                os.replace(tmp, out)
 
     def frame(self):
         with self.lock:
@@ -248,6 +241,51 @@ class Camera:
     def close(self):
         self.ff.kill()
         self.ff.wait()
+
+
+class FrameOut:
+    """The camera's newest picture, for the twin page's wall, from memory over DIR/screen-out.sock (0600): a client that connects gets
+    [4-byte big-endian length][JPEG] of the newest picture (length 0: none yet) and the body closes the connection. Nothing is written to disk."""
+
+    def __init__(self, path, camera):
+        self.path, self.camera = str(path), camera
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
+        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.srv.bind(self.path)
+        os.chmod(self.path, 0o600)
+        self.srv.listen(4)
+        threading.Thread(target=self._serve, daemon=True, name="screen-out").start()
+
+    def _serve(self):
+        import io
+        from PIL import Image
+        while True:
+            try:
+                conn, _ = self.srv.accept()
+            except OSError:
+                return
+            try:
+                frame = self.camera.frame()
+                if frame is None:
+                    conn.sendall((0).to_bytes(4, "big"))
+                else:
+                    out = io.BytesIO()
+                    Image.fromarray(np.frombuffer(frame, dtype=np.uint8).reshape(SCREEN_H, SCREEN_W, 3)).save(out, format="JPEG", quality=80)
+                    conn.sendall(len(out.getvalue()).to_bytes(4, "big") + out.getvalue())
+            except OSError:
+                pass
+            finally:
+                conn.close()
+
+    def close(self):
+        self.srv.close()
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
 
 
 class Feed:
@@ -536,6 +574,7 @@ def main():
     start, stop = (float(v) for v in a.walk.split(","))
     world = World(a.lamp_xml, walk_in(start, stop), screen=bool(a.screen_camera), feed=a.screen_feed)
     camera = Camera(a.screen_camera) if a.screen_camera else Feed(Path(a.dir) / "screen-feed.sock") if a.screen_feed else None
+    out = FrameOut(Path(a.dir) / "screen-out.sock", camera) if a.screen_camera else None
     stream = Stream(Path(a.dir) / "world-stream.sock")
     eyes = Eyes(world, a.dir, video=a.video, record_from=a.record_from, camera=camera)
     try:
@@ -545,6 +584,8 @@ def main():
         eyes.close()
         if camera:
             camera.close()
+        if out:
+            out.close()
 
 
 if __name__ == "__main__":
