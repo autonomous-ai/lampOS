@@ -29,7 +29,10 @@ bad=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PAGE/") ; [ "$ba
 voice_up=""
 for _ in $(seq 1 60); do docker logs "$NAME" 2>&1 | grep -q '^lamp-voice second: the voice is ' && { voice_up=1; break; }; sleep 1; done
 [ -n "$voice_up" ] || fail "lamp-voice did not start on the second route (it is in the image, with lamp-controls and a systemctl stand-in)"
-echo "smoke: the real voice started on the second route (dummy key, no network)"
+# And it stays up: the first try holds (a try that ended would say "did not start": the mic publisher's rescan once made every try end).
+sleep 12
+! docker logs "$NAME" 2>&1 | grep -q 'the real voice did not start' || fail "the real voice ended after it started"
+echo "smoke: the real voice started on the second route and held for 12 s (dummy key, no network)"
 echo "smoke: the page answers with its token ($code) and not without ($bad)"
 # Not on the network: the door and the page are published on the host's loopback only.
 published=$(docker port "$NAME" | tr '\n' ' ')
