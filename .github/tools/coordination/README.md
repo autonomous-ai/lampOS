@@ -51,6 +51,7 @@ Get a copy from the first builder and point `ROWS_SOURCE` at it.
 | `ROWS_SOURCE` | `$LAMP_COORD_STATE/review-page/build.py` | the review page |
 | `PRIVATE_NAMES` | `$LAMP_COORD_STATE/private-names.txt` | names the rows file must never hold |
 | `HOLDS_LIFTED` | `$LAMP_COORD_STATE/holds-lifted.tsv` | HOLDs lifted in words |
+| `HOLDS_HANDED` | `$LAMP_COORD_STATE/holds-handed.tsv` | HOLDs handed to a stand-in reader |
 | `PYTHON` | `python3` | running `markers.py`, `reads2.py`, `rows.py`, `qholds.py`, `gen-build-rows.py` |
 | `LAMP_COORD_WRITERS` | none | the writers file for `markers.py`, `reads2.py`, `rows.py` and `qholds.py` run by hand (the bot passes `--writers`) |
 
@@ -76,6 +77,8 @@ State never lives in the repo. It lives in `$LAMP_COORD_STATE`:
   Delete a PR's line to let it ride again on the same head.
 - `holds-lifted.tsv`: HOLDs lifted in words. See `holds-lifted.tsv.example` for the format.
   Its keys hold account logins, so it stays out of the repo. Copy the first builder's file.
+- `holds-handed.tsv`: HOLDs handed to a stand-in reader. See `holds-handed.tsv.example` for the format.
+  Its keys hold account logins, so it stays out of the repo, as `holds-lifted.tsv` does.
 - `private-names.txt`: one regex a line. See `private-names.txt.example`. `build-rows-pr.sh` stops without it.
   `gen-build-rows.py` also leaves out of the Owners column any builder label a rule matches.
   A `builder:*` label can read like a person's name: add a rule for it.
@@ -284,6 +287,29 @@ None of them counts on a quoted line or inside a fenced code block. Without one,
   A row's key is `<login>/<signed name, lowercase>`, `<login>/unsigned#<N>` (N counts the PR's comments from 0; reviews never count),
   or `<login>/unsigned-review#<submitted_at>` for an unsigned HOLD posted as a review.
   Post the reader's closing comment on the PR when you add the row.
+- A silent reader's HOLD can be handed to a stand-in reader with a row in `holds-handed.tsv` (below).
+
+**A HOLD handed to a stand-in (1 Dec, the lead).** When a reader has been silent on a PR for 12 hours since its HOLD,
+the first builder or the Reviewer-lead hands that HOLD to a stand-in reader, in a comment on the PR, and adds a row to
+`holds-handed.tsv` (`$HOLDS_HANDED`, else in `$LAMP_COORD_STATE`; see `holds-handed.tsv.example`). The stand-in reads
+the HOLD's findings at the current head.
+
+- A row is `PR  held-key  stand-in-key  link-to-the-hand-over-comment  [note]`, tab-separated; `#` lines are ignored.
+  The held key is the HOLD's, as above and as the bot's `standing:` line prints it. The stand-in key is a signed key,
+  `<login>/<signed name, lowercase>`. The link ends `#issuecomment-<id>`.
+- The stand-in's signed READ-OK naming a commit, posted after both the HOLD and the hand-over comment (in the PR's
+  comment order, reviews included), lifts the handed HOLD. Its READ-OK before the hand-over, an unsigned one, or anyone
+  else's lifts nothing. The reader's own later READ-OK still lifts it, as above.
+- The stand-in's own HOLD stands on its own key, as any HOLD does. A HOLD the reader posts after the hand-over is not
+  handed: it stands as usual.
+- The hand-over comment is found by its id among the PR's comments (`lib.sh` fetches each comment's id): a writer's
+  comment, posted after the HOLD. If it isn't there, the HOLD stands. Name the HOLD in it as another's ("Second's HOLD
+  at `<sha>`"), so the comment is no HOLD itself.
+- The file is read only for a PR on which a HOLD stands, and a row for another PR is ignored. A malformed row (fewer
+  than four fields, a held key that isn't `<login>/…`, a stand-in key that isn't signed, a link that doesn't end
+  `#issuecomment-<id>`) lifts nothing and is said on stderr (`markers: … holds-handed.tsv line N: …; the row lifts
+  nothing`). A row whose first field is no PR number (fields split by spaces, not tabs) is said for every such PR.
+- The 12 hours are for whoever adds the row to check: `markers.py` doesn't count them.
 
 **Queue HOLDs.** A Queue comment of the last 3 days, on #4710, #5385, #6059, #6809 or #6811 (lib.sh's `COORD_QUEUE_ISSUES`, the one place the Queue's issue numbers live; #4710 hit GitHub's 2,500-comment limit on 5 Nov and #5385 on 10 Nov), whose first line is `HOLD <sha>` holds the PR whose head starts with that sha.
 **When the Queue fills** (2,500 comments): open the next Queue issue and append its number to `COORD_QUEUE_ISSUES` in `lib.sh`, last.

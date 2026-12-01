@@ -21,11 +21,12 @@ coord_writers() {
   print -r -- $SP/writers-allowed.txt
 }
 
-# coord_comments ISSUE OUT [SINCE]: the issue's (or PR's) comments as JSON lines {login, body, created_at}, in order.
+# coord_comments ISSUE OUT [SINCE]: the issue's (or PR's) comments as JSON lines {login, body, created_at, id}, in order.
+# 1 Dec: with each comment's id, so markers.py can find the hand-over comment a holds-handed.tsv row links to.
 coord_comments() {
   rm -f $2
   gh api "repos/$REPO/issues/$1/comments?per_page=100${3:+&since=$3}" --paginate \
-    --jq '.[]|{login:.user.login,body:.body,created_at:.created_at}' > $2.new 2>/dev/null && mv $2.new $2
+    --jq '.[]|{login:.user.login,body:.body,created_at:.created_at,id:.id}' > $2.new 2>/dev/null && mv $2.new $2
 }
 
 # coord_pr_comments PR OUT: the PR's comments and its reviews' bodies as one list of JSON lines {login, body,
