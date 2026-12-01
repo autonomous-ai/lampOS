@@ -311,6 +311,128 @@ mod tests {
     use super::*;
 
     #[test]
+    fn required_face_storage_refusal_never_removes_memory_or_claims_success() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+        let root =
+            std::env::temp_dir().join(format!("cloud-required-forget-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let who = root.join("who.sock");
+        let memory = root.join("memory.sock");
+        let eyes_listener = UnixListener::bind(&who).unwrap();
+        let memory_listener = UnixListener::bind(&memory).unwrap();
+        memory_listener.set_nonblocking(true).unwrap();
+        let server = std::thread::spawn(move || {
+            for error in [
+                "storage",
+                "required_face_unavailable",
+                "ambiguous",
+                "authority",
+                "busy",
+            ] {
+                let (mut stream, _) = eyes_listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                assert_eq!(
+                    serde_json::from_str::<Value>(&line).unwrap(),
+                    json!({"forget":"Generated Person"})
+                );
+                writeln!(stream, "{}", json!({"error":error})).unwrap();
+            }
+        });
+        let eyes = Eyes {
+            socket: who,
+            memory: Some(memory),
+        };
+        for _ in 0..5 {
+            assert!(remove(&eyes, &json!({"name":"Generated Person"}), None).is_err());
+            assert_eq!(
+                memory_listener.accept().unwrap_err().kind(),
+                std::io::ErrorKind::WouldBlock
+            );
+        }
+        server.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn delayed_required_face_completion_keeps_stable_memory_identity() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+        use std::sync::mpsc;
+        let root =
+            std::env::temp_dir().join(format!("cloud-required-delayed-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let who = root.join("who.sock");
+        let memory = root.join("memory.sock");
+        let eyes_listener = UnixListener::bind(&who).unwrap();
+        let memory_listener = UnixListener::bind(&memory).unwrap();
+        memory_listener.set_nonblocking(true).unwrap();
+        let (release, wait) = mpsc::channel();
+        let (accepted, read) = mpsc::channel();
+        let stable = person_id("Generated Original");
+        let reply_id = stable.clone();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = eyes_listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&stream).read_line(&mut line).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&line).unwrap(),
+                json!({"forget":"Generated Rename"})
+            );
+            accepted.send(()).unwrap();
+            wait.recv_timeout(Duration::from_secs(1)).unwrap();
+            writeln!(
+                stream,
+                "{}",
+                json!({"forgot":true,"id":reply_id,"name_id_free":false})
+            )
+            .unwrap();
+        });
+        let (finished, result) = mpsc::channel();
+        let client = std::thread::spawn(move || {
+            finished
+                .send(remove_asking(
+                    &Eyes {
+                        socket: who,
+                        memory: Some(memory),
+                    },
+                    &json!({"name":"Generated Rename"}),
+                    None,
+                ))
+                .unwrap();
+        });
+        read.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(result.recv_timeout(Duration::from_millis(80)).is_err());
+        assert_eq!(
+            memory_listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        release.send(()).unwrap();
+        memory_listener.set_nonblocking(false).unwrap();
+        let (mut stream, _) = memory_listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&line).unwrap(),
+            json!({"op":"forget_person","person":stable})
+        );
+        writeln!(stream, "{}", json!({"ok":true})).unwrap();
+        let (told, asks) = result
+            .recv_timeout(Duration::from_secs(1))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            told,
+            json!({"removed":"Generated Rename","memory":"forgotten"})
+        );
+        assert_eq!(asks.len(), 1);
+        server.join().unwrap();
+        client.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn it_is_off_unless_switched_on_with_the_eyes_socket() {
         let env = |on: &'static str, socket: &'static str| {
             move |name: &str| match name {

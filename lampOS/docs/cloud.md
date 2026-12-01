@@ -535,6 +535,25 @@ Off unless `LAMP_FACES_PAGE=on`, with the eyes' request socket
 the privacy half of the photo faces (Mobile on #1396, mobile-P3 item 3).
 lamp-cloud keeps nothing; both go to the eyes as the voice's own asks do.
 
+With `LAMP_ONBOARDING_WALK_V2=on`, Eyes accepts the existing app forget
+request only from the kernel-qualified `lamp-cloud.service` running as
+`lampos`. It resolves the identity against the current v2 inventory and queues
+the same durable erasure writer used by typed Voice requests. A fresh face or
+camera permission is not required to erase an identity. Capture and known-face
+state are revoked before queued storage work; the reply reports success only
+after that work completes. The existing two-second Cloud deadline and stable-ID
+memory-removal fields remain. An unavailable or ambiguous identity inventory,
+full queue or storage failure is a refusal, not a completed removal. Other
+legacy mutations remain refused during the trial. This changes neither the
+named-face inventory shown by the current app nor Voice's capture proof rules.
+
+**Switch-on blocker:** this Eyes acknowledgement does not yet clear Voice's
+v2 setup owner/receipt checkpoint. Its legacy `owner_gone` notification is
+deliberately refused without the required receipt binding. Authenticated
+checkpoint reconciliation is a separate required correction; the trial stays
+off until it is implemented and read. Do not bypass that guard or describe
+this scoped Eyes erasure as forgetting everywhere.
+
 - **Only the lamp's own account,** over its `fa_channel`, as `faces.add_photo`.
 - **`face.list`** asks the eyes `{"list":true,"waiting":true}`, an ask only
   lamp-cloud makes, and answers each name with

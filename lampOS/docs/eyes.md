@@ -866,8 +866,9 @@ attempt receipts. Each receipt keeps its own fresh coverage coefficients
 separately from the recognition bank. Both receipt count and byte capacity
 fail closed; no earlier receipt or bank is evicted to make room. On first use
 it validates/imports the v1 gallery, capped at 256 KiB, and pins its source
-bytes. It leaves that canonical v1 file unchanged. During the entire v2
-runtime, legacy enrollment, photo, visit and periodic gallery writes are
+bytes. Ordinary operations leave that canonical v1 file unchanged; durable
+forget is the journaled exception below. During the entire v2 runtime,
+legacy enrollment, photo, visit and periodic gallery writes are
 fenced; they cannot race the sidecar owner or overwrite its stable IDs.
 
 `Release` accepts only the exact completed binding and durable receipt ID.
@@ -897,32 +898,48 @@ instead requires reopening the sidecar and a fresh durable advance; it must
 not republish an assumed old generation. Only the writer's durable receipt
 can produce `Verified`.
 
-Only the kernel-qualified typed `required_face_v1` endpoint can mutate this
-gallery. All legacy Forget requests are refused in v2, including requests
-with a stable ID. Typed Forget invalidates capture first and routes to this
-same owner. For imported and v2-only identities, it removes the sidecar's
-name/metadata, anchors, spares, retained receipts, reservation and target-scoped
-crash copies before the durable acknowledgement. Imported erasure retains only
-an aggregate count (at most 20), bound to the pinned v1 source hash. The count
-must equal the original imported population minus the surviving imported rows;
-each survivor must still match its original bank and metadata. Restart never
-fills missing rows. New reservations and identities cannot reuse any original
-source ID, including erased IDs, and are checked before a durable write. The
-erased person's row, reservation and receipts are removed; no per-person
-suppression identifier is retained.
-Older strict readers refuse the nonzero count field; the corrected reader
-refuses old per-person tombstone files without automatic migration.
+Typed Voice forget keeps its kernel-qualified `required_face_v1` endpoint.
+The app's existing legacy forget request is also accepted, only from
+`lamp-cloud.service` running as `lampos`. It resolves a unique name, alias or
+stable ID in the current inventory and uses the same off-thread writer. No
+fresh face or camera grant is needed for this authenticated app erasure.
+Other legacy mutations stay refused. Immediate revocation clears capture and
+known projections; only the matching durable writer reply can report success.
+Unavailable inventory, ambiguous lookup, full queue and storage failure are
+refusals. The app retains the stable identity and `name_id_free` metadata needed
+for its existing memory-removal flow.
 
-The source hash, read-only canonical v1 file and external backups are outside
-this product operation. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
-the lamp holder must also erase the participant's templates and identifying
-records from active state, the canonical file and every retained trial copy.
-That includes identifying root additive metadata that the v1 format does not
-interpret and the product operation preserves. Keep only
-aggregates and a non-identifying erasure record. Changing or removing the pinned
-source makes this sidecar refuse operation until a replacement baseline is
-reviewed; do not restore an erased snapshot or roll back to its legacy data.
-See [the trial erasure procedure](setup-required-face-trial.md#retention-decision-and-rollback).
+Forget removes the target's sidecar row, templates, spares, receipts and
+reservation, its canonical v1 identity, and matching searchable set-aside
+records. Unrelated identities, their IDs and verification banks remain.
+A transient erasure journal records the sanitized surviving canonical state
+and hashed matching obligations before the canonical write. Pending erasure
+withholds recognition and ordinary writes, including after restart. Recovery
+accepts only the recorded before/after source states and completes the durable
+writes before readiness. Each rename reacquires its authority fence; storage
+work does not hold the foreground revocation lock throughout the operation.
+Unsearchable records or failed cleanup leave erasure pending and unavailable.
+
+Completion advances the pinned canonical source digest and removes the
+transient erasure hashes; it retains no per-person tombstone. Surviving
+canonical identities receive their existing explicit IDs so name-based ID
+allocation cannot shift after a deletion. The reset generation contributes to
+the namespace for newly generated identities. Older strict readers refuse a
+pending erasure field. Old per-person tombstone sidecars remain refused without
+automatic migration. Unrelated source drift is still refused.
+
+**Switch-on blocker:** an app forget does not yet clear Voice's v2 setup
+owner/receipt checkpoint. Its receipt-bound notification guard stays intact.
+Authenticated checkpoint reconciliation requires a separate correction and
+read before this trial can be switched on.
+
+External retained copies and opaque identifying root metadata are outside the
+store's scoped erasure. Under the [owner-confirmed trial erasure policy](https://github.com/autonomous-ai/lampOS/pull/9013#issuecomment-7267794462),
+the lamp holder must erase the participant's identifying records from every
+retained trial copy as well. Keep only aggregates and a non-identifying erasure
+record; never restore an erased snapshot or its old legacy data. The product
+operation preserves opaque root additive metadata rather than guessing which
+person it belongs to. See [the trial erasure procedure](setup-required-face-trial.md#retention-decision-and-rollback).
 This is scoped logical erasure, not forensic storage erasure.
 
 **Recognition after setup.** The runtime recognizes against the complete
