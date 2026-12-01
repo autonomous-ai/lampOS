@@ -21,12 +21,15 @@
 use crate::timeline::{Entry, Step};
 use lamp_msgs::TurnVerdict;
 use std::{
-    collections::VecDeque,
+    collections::{BTreeMap, VecDeque},
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, Write},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel},
+    sync::{
+        Arc, Mutex, PoisonError,
+        mpsc::{RecvTimeoutError, SyncSender, sync_channel},
+    },
     thread::{self, JoinHandle},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -126,6 +129,104 @@ pub fn forget(path: &Path) {
     }
 }
 
+/// What a kept turn is, for the Turns tab and `/history` (#9211).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// Words heard: someone spoke.
+    Voice,
+    /// No words heard: the lamp began it (a reminder, task news, a written
+    /// turn), or its line was heard under another request.
+    Lamp,
+    /// A task made outside a voice turn ([`Entry::own_task`]).
+    Task,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 3] = [Kind::Voice, Kind::Lamp, Kind::Task];
+
+    pub fn of(entry: &Entry) -> Self {
+        if entry.own_task.is_some() {
+            Kind::Task
+        } else if entry
+            .steps
+            .iter()
+            .any(|(_, step)| matches!(step, Step::Heard(_)))
+        {
+            Kind::Voice
+        } else {
+            Kind::Lamp
+        }
+    }
+
+    /// Its name in an address: `voice`, `lamp`, `task`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Voice => "voice",
+            Kind::Lamp => "lamp",
+            Kind::Task => "task",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+
+    /// What the page calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Voice => "voice turns",
+            Kind::Lamp => "begun by the lamp",
+            Kind::Task => "tasks",
+        }
+    }
+}
+
+/// The UTC day of `unix_ms`, as `YYYY-MM-DD` (the civil calendar from a
+/// day count, Howard Hinnant's `civil_from_days`).
+pub fn day(unix_ms: u64) -> String {
+    let z = (unix_ms / 86_400_000) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// How many turns are kept, by UTC day and kind: what the Turns tab lists.
+pub type Counts = BTreeMap<(String, Kind), usize>;
+
+/// Which kept turns `/history` shows: of one day, of one kind, or all.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Filter {
+    pub day: Option<String>,
+    pub kind: Option<Kind>,
+}
+
+impl Filter {
+    fn takes(&self, entry: &Entry) -> bool {
+        self.day
+            .as_ref()
+            .is_none_or(|wanted| *wanted == day(entry.start()))
+            && self.kind.is_none_or(|kind| kind == Kind::of(entry))
+    }
+
+    /// Its part of an address, `day=…&kind=…&`, or nothing.
+    pub fn query(&self) -> String {
+        let mut query = String::new();
+        if let Some(day) = &self.day {
+            query.push_str(&format!("day={day}&"));
+        }
+        if let Some(kind) = self.kind {
+            query.push_str(&format!("kind={}&", kind.name()));
+        }
+        query
+    }
+}
+
 /// The kept turns' file, as this process last wrote it.
 #[derive(Debug)]
 pub struct History {
@@ -135,6 +236,8 @@ pub struct History {
     bytes: u64,
     /// The first step of its oldest turn, as far as is known.
     oldest: Option<u64>,
+    /// Its turns by day and kind, for the Turns tab.
+    counts: Arc<Mutex<Counts>>,
 }
 
 impl History {
@@ -146,34 +249,65 @@ impl History {
             most_bytes,
             bytes: 0,
             oldest: None,
+            counts: Arc::default(),
         }
     }
 
+    /// Its turns by day and kind, as it keeps them up to date.
+    pub fn counts(&self) -> Arc<Mutex<Counts>> {
+        Arc::clone(&self.counts)
+    }
+
+    fn counted(&self) -> std::sync::MutexGuard<'_, Counts> {
+        self.counts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The newest `most` turns kept and still within [`KEEP_MS`] at `now`,
-    /// oldest first, a line that does not read skipped; the file written
-    /// again first when a turn in it is past 7 days or it is past
-    /// `most_bytes` ([`Self::tidy`]). No file is no turn; one that can't be
-    /// read is said, and no turn.
+    /// oldest first, a line that does not read skipped, every one counted
+    /// by day and kind; then the file written again when a turn in it is
+    /// past 7 days or it is past `most_bytes` ([`Self::tidy`]). No file is
+    /// no turn; one that can't be read is said, and no turn.
+    // ponytail: parses the whole file once at start (32 MB at most) to count
+    // it; keep the counts beside it if a lamp's start is ever slow.
     pub fn load(&mut self, now: u64, most: usize) -> Vec<Entry> {
-        match tail(&self.path, 0, most) {
-            Ok(tail) => {
-                self.bytes = fs::metadata(&self.path).map_or(0, |meta| meta.len());
-                self.oldest = tail.first;
-                if let Err(error) = self.tidy(now) {
-                    eprintln!("lamp-peek: the kept turns could not be pruned: {error}");
-                }
-                tail.lines
-                    .iter()
-                    .filter_map(|line| read(line))
-                    .filter(|entry| within(entry.start(), now))
-                    .collect()
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+        let file = match File::open(&self.path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Vec::new(),
             Err(error) => {
                 eprintln!("lamp-peek: the kept turns can't be read: {error}");
-                Vec::new()
+                return Vec::new();
+            }
+        };
+        let (mut newest, mut counts, mut first) = (VecDeque::new(), Counts::new(), None);
+        for line in BufReader::new(file).split(b'\n') {
+            let line = match line {
+                Ok(line) => line,
+                Err(error) => {
+                    eprintln!("lamp-peek: the kept turns can't be read: {error}");
+                    break;
+                }
+            };
+            let Some(entry) = read(&line) else {
+                continue;
+            };
+            let start = entry.start();
+            first.get_or_insert(start);
+            if !within(start, now) {
+                continue;
+            }
+            *counts.entry((day(start), Kind::of(&entry))).or_default() += 1;
+            newest.push_back(entry);
+            if newest.len() > most {
+                newest.pop_front();
             }
         }
+        self.bytes = fs::metadata(&self.path).map_or(0, |meta| meta.len());
+        self.oldest = first;
+        *self.counted() = counts;
+        if let Err(error) = self.tidy(now) {
+            eprintln!("lamp-peek: the kept turns could not be pruned: {error}");
+        }
+        newest.into()
     }
 
     /// Append `entry` as one line, as [`as_kept`] has it (the file made
@@ -192,6 +326,10 @@ impl History {
         self.bytes += line.len() as u64;
         let start = entry.start();
         self.oldest = Some(self.oldest.map_or(start, |oldest| oldest.min(start)));
+        *self
+            .counted()
+            .entry((day(start), Kind::of(entry)))
+            .or_default() += 1;
         if self.bytes > self.most_bytes {
             self.prune(now)?;
         }
@@ -212,23 +350,24 @@ impl History {
     /// that read, and, past `most_bytes`, only the newest of them that fit
     /// in three quarters of it: to a file beside it, synced, then renamed
     /// over it, so a stop or a power cut leaves the old file or the new.
+    /// The counts are those of what is kept.
     fn prune(&mut self, now: u64) -> io::Result<()> {
         let text = fs::read(&self.path)?;
-        let fresh: Vec<(u64, &[u8])> = text
+        let fresh: Vec<(u64, Kind, &[u8])> = text
             .split(|byte| *byte == b'\n')
-            .filter_map(|line| read(line).map(|entry| (entry.start(), line)))
-            .filter(|(start, _)| within(*start, now))
+            .filter_map(|line| read(line).map(|entry| (entry.start(), Kind::of(&entry), line)))
+            .filter(|(start, _, _)| within(*start, now))
             .collect();
-        let total: u64 = fresh.iter().map(|(_, line)| line.len() as u64 + 1).sum();
+        let total: u64 = fresh.iter().map(|(_, _, line)| line.len() as u64 + 1).sum();
         let room = if total > self.most_bytes {
             self.most_bytes / 4 * 3
         } else {
             total
         };
         let (mut from, mut bytes) = (fresh.len(), 0);
-        while from > 0 && bytes + fresh[from - 1].1.len() as u64 + 1 <= room {
+        while from > 0 && bytes + (fresh[from - 1].2.len() as u64) < room {
             from -= 1;
-            bytes += fresh[from].1.len() as u64 + 1;
+            bytes += fresh[from].2.len() as u64 + 1;
         }
         let kept = &fresh[from..];
         let new = fresh_path(&self.path);
@@ -243,14 +382,19 @@ impl History {
             .write(true)
             .mode(0o600)
             .open(&new)?;
-        for (_, line) in kept {
+        for (_, _, line) in kept {
             file.write_all(line)?;
             file.write_all(b"\n")?;
         }
         file.sync_all()?;
         fs::rename(&new, &self.path)?;
         self.bytes = bytes;
-        self.oldest = kept.iter().map(|(start, _)| *start).min();
+        self.oldest = kept.iter().map(|(start, _, _)| *start).min();
+        let mut counts = Counts::new();
+        for (start, kind, _) in kept {
+            *counts.entry((day(*start), *kind)).or_default() += 1;
+        }
+        *self.counted() = counts;
         Ok(())
     }
 }
@@ -260,30 +404,25 @@ impl History {
 struct Tail {
     /// Oldest first.
     lines: Vec<Vec<u8>>,
-    /// How many lines the file has.
+    /// How many lines `keep` took.
     total: usize,
-    /// The first step of the first line that reads.
-    first: Option<u64>,
 }
 
-/// The file's lines but the `skip` newest, at most `count` of them,
+/// The lines `keep` takes but the `skip` newest, at most `count` of them,
 /// oldest first. Read through once, never holding more than `skip +
 /// count` lines.
-// ponytail: reads the whole file for any page (32 MB at most); seek from
-// the end if a lamp's page is ever slow.
-fn tail(path: &Path, skip: usize, count: usize) -> io::Result<Tail> {
+// ponytail: reads the whole file for any page (32 MB at most), and parses
+// each line for a filter; seek from the end if a lamp's page is ever slow.
+fn tail(path: &Path, skip: usize, count: usize, keep: impl Fn(&[u8]) -> bool) -> io::Result<Tail> {
     let most = skip.saturating_add(count);
     let mut ring = VecDeque::new();
     let mut tail = Tail::default();
     for line in BufReader::new(File::open(path)?).split(b'\n') {
         let line = line?;
-        if line.is_empty() {
+        if line.is_empty() || !keep(&line) {
             continue;
         }
         tail.total += 1;
-        if tail.first.is_none() {
-            tail.first = read(&line).map(|entry| entry.start());
-        }
         ring.push_back(line);
         if ring.len() > most {
             ring.pop_front();
@@ -298,8 +437,22 @@ fn tail(path: &Path, skip: usize, count: usize) -> io::Result<Tail> {
 /// (page 0 the newest), a line that does not read skipped; and whether
 /// older pages are there. No file is no turn.
 pub fn page(path: &Path, page: usize, now: u64) -> io::Result<(Vec<Entry>, bool)> {
+    page_where(path, page, now, &Filter::default())
+}
+
+/// [`page`] of the turns `filter` takes: of one day, of one kind.
+pub fn page_where(
+    path: &Path,
+    page: usize,
+    now: u64,
+    filter: &Filter,
+) -> io::Result<(Vec<Entry>, bool)> {
     let skip = page.saturating_mul(PAGE);
-    let tail = match tail(path, skip, PAGE) {
+    let all = *filter == Filter::default();
+    let keep = |line: &[u8]| {
+        all || read(line).is_some_and(|entry| within(entry.start(), now) && filter.takes(&entry))
+    };
+    let tail = match tail(path, skip, PAGE, keep) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), false)),
         other => other?,
     };
@@ -388,6 +541,7 @@ mod tests {
             ended_at: Some(start + 900),
             agent: None,
             skill_run: None,
+            own_task: None,
         }
     }
 
@@ -560,6 +714,7 @@ mod tests {
             ended_at: Some(4_000),
             agent: None,
             skill_run: None,
+            own_task: None,
         };
         let mut history = History::new(path.clone(), MOST_BYTES);
         for entry in [&held, &unjudged, &answered, &own] {
@@ -591,6 +746,118 @@ mod tests {
         assert_eq!(back[1].steps[0].1, Step::Heard(None));
         assert_eq!(back[2], answered);
         assert_eq!(back[3], own);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_day_is_its_utc_date() {
+        assert_eq!(day(0), "1970-01-01");
+        assert_eq!(day(951_782_400_000), "2000-02-29");
+        assert_eq!(day(1_764_547_200_000 - 1), "2025-11-30");
+        assert_eq!(day(1_764_547_200_000), "2025-12-01");
+        assert_eq!(day(4_107_542_400_000), "2100-03-01");
+    }
+
+    /// The Turns tab's counts (#9211): each kept turn by its UTC day and
+    /// kind (words heard, begun by the lamp, a task's own card), kept up
+    /// on append, read again at start and after a prune; `/history` pages
+    /// a day's or a kind's turns alone.
+    #[test]
+    fn kept_turns_are_counted_and_paged_by_day_and_kind() {
+        let root = folder("kinds");
+        let path = root.join(FILE);
+        let first = 1_764_547_200_000 - 60_000;
+        let second = 1_764_547_200_000 + 60_000;
+        let lamp = |request: u64, at: u64| Entry {
+            request,
+            steps: vec![(at, Step::Said(Some("Time to stretch.".into())))],
+            ended_at: Some(at),
+            agent: None,
+            skill_run: None,
+            own_task: None,
+        };
+        let task = Entry {
+            request: 0,
+            steps: vec![(second + 5_000, Step::Did("task 102 seen".into()))],
+            ended_at: None,
+            agent: None,
+            skill_run: None,
+            own_task: Some(102),
+        };
+        let mut history = History::new(path.clone(), MOST_BYTES);
+        let counts = history.counts();
+        for entry in [
+            turn(1, first),
+            lamp(2, first + 1_000),
+            turn(3, second),
+            lamp(4, second + 1_000),
+            task,
+            turn(5, second + 9_000),
+        ] {
+            history.append(&entry, second + 10_000).unwrap();
+        }
+        let expected: Counts = [
+            (("2025-11-30".to_owned(), Kind::Voice), 1),
+            (("2025-11-30".to_owned(), Kind::Lamp), 1),
+            (("2025-12-01".to_owned(), Kind::Voice), 2),
+            (("2025-12-01".to_owned(), Kind::Lamp), 1),
+            (("2025-12-01".to_owned(), Kind::Task), 1),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(*counts.lock().unwrap(), expected);
+        let mut again = History::new(path.clone(), MOST_BYTES);
+        again.load(second + 10_000, 500);
+        assert_eq!(*again.counts().lock().unwrap(), expected);
+        // Days later, the first day past 7 days: pruned, and counted so.
+        let later = first + KEEP_MS + 30_000;
+        again.tidy(later).unwrap();
+        assert_eq!(
+            again
+                .counts()
+                .lock()
+                .unwrap()
+                .keys()
+                .map(|(day, _)| day.as_str())
+                .collect::<Vec<_>>(),
+            ["2025-12-01", "2025-12-01", "2025-12-01"]
+        );
+        let paged = |filter: Filter| {
+            let (entries, more) = page_where(&path, 0, second + 10_000, &filter).unwrap();
+            (requests(&entries), more)
+        };
+        let day = |day: &str| Some(day.to_owned());
+        assert_eq!(
+            paged(Filter {
+                day: day("2025-12-01"),
+                kind: Some(Kind::Voice)
+            }),
+            (vec![5, 3], false)
+        );
+        assert_eq!(
+            paged(Filter {
+                day: None,
+                kind: Some(Kind::Task)
+            }),
+            (vec![0], false)
+        );
+        assert_eq!(
+            paged(Filter {
+                day: day("2025-12-01"),
+                kind: None
+            }),
+            (vec![5, 0, 4, 3], false)
+        );
+        assert_eq!(Kind::named("lamp"), Some(Kind::Lamp));
+        assert_eq!(Kind::named("?"), None);
+        assert_eq!(
+            Filter {
+                day: day("2025-12-01"),
+                kind: Some(Kind::Task)
+            }
+            .query(),
+            "day=2025-12-01&kind=task&"
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
