@@ -1238,6 +1238,12 @@ Another voice than the
   "I'm here." as stand-up-reminder was put on) still posts `made`, so the
   step closes done, the walk reads it back and says the done line
   (`tools::made_on`); every other cut call is still no evidence.
+- **The intro said once (run 38 on lamp-9adf).** The opener no longer
+  praises Wi-Fi ("… step one, Wi-Fi. Now step two: …", in all five
+  languages). An opener cut once it has played `INTRO_PLAYED_US` (10 s,
+  past "… step one, Wi-Fi.") counts as heard: the step's own counted
+  line follows at once, and no later ask carries the intro again (run
+  38: cut at 38 of 52 words, then "… Wi-Fi" came again with step three).
 - **Walked away (run 34 on lamp-9adf).** Under the walk V2 a re-ask,
   touch's guide and the walk's reminder need a face seen in the last
   `REASK_SEEN_US` (10 s): nothing is said to a room about to be left.
@@ -1318,7 +1324,7 @@ Another voice than the
   counts Wi-Fi, done by the time Lamp speaks (`in_language::Counter::Wifi`):
   the walk opens "Hi! Let's get to know each other. It takes a few
   minutes, but it helps me work well for you. We have seven steps, and
-  you've already finished step one, Wi-Fi. Nice! Now step two: sit where you usually do and look at me.", each
+  you've already finished step one, Wi-Fi. Now step two: sit where you usually do and look at me.", each
   step after opens "Step 3 of 7: ...", and the last "Step 7 of 7, the last
   one: ...".
   The count follows the steps this lamp offers: with no touch pads, "We

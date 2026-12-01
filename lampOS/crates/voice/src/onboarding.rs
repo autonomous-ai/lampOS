@@ -106,6 +106,9 @@ pub const REDO_ALL: &str = "all";
 
 /// A step begins after this much quiet.
 const START_QUIET_US: u64 = 3_000_000;
+/// How long the walk's intro plays before its step part ("Hi! … step one,
+/// Wi-Fi.", 31 words at about 3 a second; run 38 on lamp-9adf).
+const INTRO_PLAYED_US: u64 = 10_000_000;
 /// A walk re-ask needs a face seen this lately (run 34 on lamp-9adf).
 const REASK_SEEN_US: u64 = 10_000_000;
 /// A line heard this soon after a hold was posted is the hold's own.
@@ -1296,6 +1299,9 @@ pub struct Onboarding {
     /// The walk stopped with nobody there and the step not asked since:
     /// its next first ask is the short welcome back, said whole.
     came_back: bool,
+    /// When the opener's turn began playing (run 38 on lamp-9adf): a cut
+    /// past [`INTRO_PLAYED_US`] heard the intro, never said again.
+    opener_sounded_us: Option<u64>,
     /// [`Self::let_through`] is ending a step `later`: not asked again.
     letting_through: bool,
     /// The walk v2's done line, cut, was handed out again (once a walk).
@@ -1949,6 +1955,7 @@ impl Onboarding {
             walk_away: false,
             published_away: false,
             came_back: false,
+            opener_sounded_us: None,
             letting_through: false,
             closing_said_again: false,
             last_own: None,
@@ -3092,6 +3099,7 @@ impl Onboarding {
         }
         self.opener_turn = Some((voice_boot, turn));
         self.opener_asking = self.asking();
+        self.opener_sounded_us = None;
         true
     }
 
@@ -3126,7 +3134,22 @@ impl Onboarding {
             self.first_note_finished(then, delivery, now_us);
             return;
         }
-        let heard = matches!(delivery, Delivery::Whole | Delivery::Gapped);
+        // Under the walk V2 an intro cut once it was played past its Wi-Fi
+        // part was heard (run 38 on lamp-9adf: cut at 38 of 52 words, then
+        // "… Wi-Fi" said again with step three's ask): never said twice.
+        let intro_played = self.walk_v2
+            && delivery == Delivery::Cut
+            && self
+                .opener_sounded_us
+                .take()
+                .is_some_and(|at| now_us.saturating_sub(at) >= INTRO_PLAYED_US);
+        let heard = matches!(delivery, Delivery::Whole | Delivery::Gapped) || intro_played;
+        if intro_played {
+            // The step's own line again, at once, from "Step 2 of 7".
+            self.desired.opened = true;
+            self.save();
+            self.first_note_finished(then, delivery, now_us);
+        }
         if !heard {
             self.opener_unsaid = self.opener_unsaid.saturating_add(1);
         }
@@ -3253,6 +3276,9 @@ impl Onboarding {
     /// every poll while it plays): if it asks the step led, the app is told
     /// that step asked now ([`Self::ask_playing`]).
     pub(crate) fn turn_sounded(&mut self, voice_boot: BootId, turn: u64) {
+        if self.opener_turn == Some((voice_boot, turn)) && self.opener_sounded_us.is_none() {
+            self.opener_sounded_us = Some(lamp_ipc::monotonic_us());
+        }
         self.playing = Some((voice_boot, turn));
         self.ask_playing(voice_boot, turn);
     }
@@ -15640,6 +15666,68 @@ mod tests {
         assert_eq!(room.wait(START_QUIET_US + S, Some(NEAR_MIDDLE)), NONE);
     }
 
+    /// Run 38 on lamp-9adf (1 Dec), the owner listening: the opener was
+    /// cut by a wordless cut-in at 38 of its 52 words, 12.6 s in, and
+    /// "… step one, Wi-Fi. Nice!" came again with step three's ask. The
+    /// intro is said once, without "Nice!": cut past it, the step's own
+    /// line follows at once, and no later ask carries the intro.
+    #[test]
+    fn run_38s_an_intro_cut_after_its_wifi_part_is_never_said_again() {
+        let mut room = walk_v2_room("v2-intro-once");
+        room.walk.counted = true;
+        room.walk.set_near_available(true);
+        room.walk.face_kept = true;
+        let tick = |room: &mut Room| {
+            let mut note = None;
+            let from = room.at;
+            while note.is_none() && room.at < from + 30 * S {
+                room.walk.drain_storage_for_test(room.at);
+                note = room.walk.tick(
+                    room.at,
+                    START_QUIET_US + S,
+                    true,
+                    false,
+                    Some(NEAR_MIDDLE),
+                    room.still,
+                );
+                room.at += S / 4;
+            }
+            note.expect("an ask")
+        };
+        let opener = tick(&mut room);
+        assert!(
+            opener.contains("finished step one, Wi-Fi. Now step two"),
+            "{opener}"
+        );
+        assert!(!opener.contains("Nice"), "{opener}");
+        let (boot, turn) = (BootId::new([3; 16]).unwrap(), room.at);
+        assert!(room.walk.bind_opener(boot, turn));
+        room.walk.opener_sounded_us = Some(room.at);
+        room.at += 12_600_000;
+        room.walk
+            .invitation_finished(boot, turn, Delivery::Cut, room.at);
+        room.said = room.at;
+        let again = tick(&mut room);
+        assert!(!again.contains("Wi-Fi"), "{again}");
+        assert!(again.contains("Step 2 of"), "{again}");
+        // "Where you sit" done on the face: step three, no intro either.
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        let three = tick(&mut room);
+        assert!(!three.contains("Wi-Fi"), "{three}");
+        assert!(three.contains("what should I call you?"), "{three}");
+    }
+
     /// Run 31 on lamp-9adf (1 Dec), a TV talking through the walk: the
     /// opener was cut after 2 s, "where you sit" closed on the face, and
     /// step 3 waited four minutes for 3 s of quiet that never came. Now
@@ -17139,7 +17227,7 @@ mod tests {
         room.walk.set_near_available(true);
         // No Controls on this walk's bus: touch is not offered.
         assert_eq!(room.walk.step_count(Step::MakeSkill), Some((5, 5)));
-        let opener = "(Say only this, nothing before or after it: \"Hi! Let's get to know each other. It takes a few minutes, but it helps me work well for you. We have six steps, and you've already finished step one, Wi-Fi. Nice! Now step two: sit where you usually do and look at me, so I always know where to find you.\")";
+        let opener = "(Say only this, nothing before or after it: \"Hi! Let's get to know each other. It takes a few minutes, but it helps me work well for you. We have six steps, and you've already finished step one, Wi-Fi. Now step two: sit where you usually do and look at me, so I always know where to find you.\")";
         assert_eq!(room.wait(4 * S, Some(SIDE)), [opener]);
         let said = in_language::said(
             opener.to_owned(),
@@ -17147,7 +17235,7 @@ mod tests {
         );
         assert_eq!(
             said,
-            "(Say only this, nothing before or after it: \"Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có sáu bước, và bạn đã xong bước một, Wi-Fi. Tuyệt! Giờ là bước hai: bạn ngồi chỗ quen thuộc và nhìn mình nhé, để mình luôn biết tìm bạn ở đâu.\")"
+            "(Say only this, nothing before or after it: \"Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có sáu bước, và bạn đã xong bước một, Wi-Fi. Giờ là bước hai: bạn ngồi chỗ quen thuộc và nhìn mình nhé, để mình luôn biết tìm bạn ở đâu.\")"
         );
         // The last step says it is the last.
         let last = in_language::with_counter(
