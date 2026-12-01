@@ -342,7 +342,29 @@ document.getElementById('copy').addEventListener('click', async () => {
     return response.ok ? { blob: await response.blob() } : { reason: decodeURIComponent(response.headers.get('x-reason') ?? 'no picture') };
   };
   fetch(withToken('/try.json')).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-    .then(async (table) => { if (table) (await import(withToken('/corner.js'))).createCorner({ view, table, ask }); })
+    .then(async (table) => {
+      if (!table) return;
+      (await import(withToken('/corner.js'))).createCorner({ view, table, ask });
+      // The room around the lamp, when a MuJoCo body sends one: it draws on the scene and goes quietly when the stream is not there.
+      if (table.world) {
+        const { createWorld, connectWorld, roomFraming } = await import(withToken('/world.js'));
+        const room = createWorld({ THREE, scene });
+        // When a person first comes into the room the camera steps back to take them in, once, and not after the viewer has moved it.
+        let framed = false; let moved = false;
+        controls.addEventListener('start', () => { moved = true; });
+        connectWorld(`ws://${location.host}${withToken('/world.ws')}`, (frame) => {
+          room.apply(frame);
+          if (frame.person && !framed && !moved) {
+            framed = true;
+            const to = roomFraming({ lampAt: [controls.target.x, controls.target.y, controls.target.z], now: camera.position.distanceTo(controls.target), person: frame.person });
+            controls.target.set(...to.target);
+            camera.position.copy(controls.target).add(new THREE.Vector3(...to.away).multiplyScalar(to.distance));
+            controls.update();
+          }
+          if (!frame.person) framed = false;
+        });
+      }
+    })
     .catch(() => {});
 }
 
