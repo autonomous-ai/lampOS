@@ -664,10 +664,14 @@ impl Serving {
     }
 }
 
-/// The most the RPC approvals read is waited before the CLI read is tried
-/// ([`RpcFirst`]). The RPC answers in milliseconds once the Gateway serves;
-/// the CLI read starts a Node process and took ~18 s on lamp-ee17.
-pub const RPC_READ_WITHIN: Duration = Duration::from_secs(3);
+/// The most the RPC approvals read is waited, its connect included, before
+/// the CLI read is tried ([`RpcFirst`]); never past the look's own end. The
+/// RPC answers in milliseconds once the Gateway serves, but its first
+/// connect after a start is slow on the capped Gateway: 3 s timed out twice
+/// on lamp-ee17 (1 Dec, stock cap), while the same read with no bound of its
+/// own was served in 2.5 s (30 Nov). 15 s leaves the CLI read (a Node start,
+/// ~18 s) the rest of a held look.
+pub const RPC_READ_WITHIN: Duration = Duration::from_secs(15);
 
 /// One approvals read over the Gateway's RPC, bounded by its argument:
 /// `Ok` once `exec.approvals.get` answered, else why not.
@@ -4183,7 +4187,7 @@ mod tests {
 
     /// #9197's read: a Gateway that takes the connection and never says
     /// hello (one starting up) holds the RPC read only to its own bound
-    /// (3 s), not the session's 30 s connect, and the CLI read decides
+    /// (3 s here), not the session's 30 s connect, and the CLI read decides
     /// within the look.
     #[test]
     fn a_gateway_that_never_says_hello_falls_back_to_the_cli_within_the_look() {
@@ -4211,6 +4215,7 @@ mod tests {
             }),
             Box::new(cli.clone()),
         );
+        read.rpc_within = Duration::from_secs(3);
         let look = Instant::now();
         let served = read.ready_until(look + Duration::from_secs(5), &|| false);
         let took = look.elapsed();
@@ -4219,6 +4224,31 @@ mod tests {
         assert_eq!(*cli.reads.lock().unwrap(), 1, "the CLI read never came");
         drop(read);
         held.join().unwrap();
+    }
+
+    /// lamp-ee17, 1 Dec, stock cap: right after a Gateway start the RPC
+    /// read (connect, hello, then the read) needs several seconds; a 3 s
+    /// bound timed out and the CLI read held the task ~70 s. A read that
+    /// takes 6 s is served over RPC, and the CLI read is never run.
+    #[test]
+    fn a_slow_first_connect_is_still_served_over_rpc() {
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let slow = Duration::from_secs(6);
+        let mut read = RpcFirst::new(
+            Box::new(move |within| {
+                if within >= slow {
+                    Ok(())
+                } else {
+                    Err("timed out".to_owned())
+                }
+            }),
+            Box::new(cli.clone()),
+        );
+        assert!(read.ready_until(Instant::now() + Duration::from_secs(50), &|| false));
+        assert_eq!(*cli.reads.lock().unwrap(), 0, "the CLI read was run");
     }
 
     /// The read session never asks for approval prompts (the task's own
