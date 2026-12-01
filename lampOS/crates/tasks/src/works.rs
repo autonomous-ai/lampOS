@@ -9,10 +9,11 @@
 //! ([`crate::engine::Engine::works`]: the dispatch's state, the newest
 //! settled `harness show` observation's state, tools and answer), the
 //! watch's `harness ps` read ([`crate::progress::Tracker::line`]: state and
-//! last active, never its `about` words) and, with `LAMP_TASKS_STEPS=on`
-//! only, each OpenClaw tool call's name and number from its transcript
-//! ([`crate::steps`]); off, its step stays empty and its tools come from
-//! `harness show` alone.
+//! last active, never its `about` words) and, while steps are read
+//! (lamp-peek's monitor flag there, or `LAMP_TASKS_STEPS=on`, #9211), each
+//! OpenClaw tool call's name and number from its transcript
+//! ([`crate::steps`]); not read, its step stays empty and its tools come
+//! from `harness show` alone.
 //!
 //! Kept in memory only, never written: after a restart of lamp-tasks a
 //! store task's record is opened again: its start and end the store's,

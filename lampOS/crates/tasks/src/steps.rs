@@ -1,5 +1,6 @@
 //! An OpenClaw task's own steps on the bus (`tasks/step`, #7267,
-//! `docs/tasks.md`, "An agent's steps"), behind [`SWITCH`].
+//! `docs/tasks.md`, "An agent's steps"), read while lamp-peek's monitor
+//! flag is there or with [`SWITCH`] on ([`Steps::wanted`]).
 //!
 //! While a task lamp-tasks started on the lamp's own OpenClaw is watched,
 //! its session's transcript is read every [`EVERY_MS`], and each tool call,
@@ -16,6 +17,16 @@
 //! (`harness::EngineKind::Openclaw`), so the task's session is the node
 //! whose key ends `:harness-<agentId>`. The database is opened read-only
 //! (`mode=ro`, never through a link), once a read.
+//!
+//! A task handed straight to OpenClaw's gateway (`LAMP_TASKS_OPENCLAW_DIRECT`,
+//! [`crate::direct`], #9211) runs in the one kept session
+//! (`lamp_agent_gateway::openclaw::SESSION_KEY`, [`kept`]) as a run of its
+//! own, every task in the same session. Its steps are read only once its
+//! run is handed over, and only its own events: an event that names a run
+//! ([`RUN_ID_KEYS`]) is the task's when it names the task's run; one that
+//! names none is the task's when it came at or after its hand-over and
+//! before its end was seen, and never while another direct run was in
+//! flight beside it (said once in the journal; nothing taken).
 //!
 //! A task's steps begin at its own event: the session's highest `seq` when
 //! the task is first watched (a session that is not there yet is the
@@ -36,6 +47,7 @@
 //! 120 bytes. On the bus a step has no words ([`deliver`]): its arguments,
 //! result, reply and prompt go only to lamp-peek's words socket, while its
 //! monitor flag is there (`lamp_ipc::monitor`).
+use crate::direct::RunSeen;
 use crate::engine::Watched;
 use lamp_msgs::{
     StepKind, TASK_STEP_MOST_ANSWER_BYTES, TASK_STEP_MOST_RESULT_BYTES, TASK_STEP_MOST_TOOL_BYTES,
@@ -49,9 +61,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// `LAMP_TASKS_STEPS`: `on` exactly; off unless set, and off in the
-/// product unit. The steps carry the agent's words (a tool's arguments and
-/// the start of its result), so they are on the bus only when asked.
+/// `LAMP_TASKS_STEPS`: `on` exactly reads steps always, a developer's
+/// force-on; off unless set, and off in the product unit. Off, steps are
+/// read only while lamp-peek's monitor flag is there (#9211): their words
+/// go only to its socket, never on the bus.
 pub const SWITCH: &str = "LAMP_TASKS_STEPS";
 /// `LAMP_TASKS_STEPS_STATE`: an absolute path, OpenClaw's state folder to
 /// read transcripts under in place of [`roots`]' defaults. A setting.
@@ -76,10 +89,21 @@ const MOST_EVENT_BYTES: usize = 256 * 1024;
 /// The most calls kept waiting for their result, per task.
 const MOST_RUNNING: usize = 64;
 
-/// [`SWITCH`]'s value: `on` exactly. Off, there is no reader and no
-/// publisher at all, for the work records neither (#7930).
-pub fn switched(value: Option<&str>, roots: Vec<PathBuf>) -> Option<Steps> {
-    (value == Some("on")).then(|| Steps::new(roots))
+/// The reader, forced on by [`SWITCH`]'s value `on` exactly; else it reads
+/// only while lamp-peek's monitor flag is there ([`Steps::wanted`]), and
+/// otherwise nothing, for the work records neither (#7930).
+pub fn switched(value: Option<&str>, roots: Vec<PathBuf>) -> Steps {
+    Steps {
+        forced: value == Some("on"),
+        ..Steps::new(roots)
+    }
+}
+
+/// Whether steps are read now: [`SWITCH`] on ([`on`]), or lamp-peek's
+/// monitor flag there (`lamp_ipc::monitor::on`, one `lstat`). The store's
+/// owner hands the watched tasks over only then.
+pub fn wanted() -> bool {
+    on() || lamp_ipc::monitor::on()
 }
 
 /// How often the steps' own thread looks at the watch: a task new to it is
@@ -148,8 +172,7 @@ pub fn deliver(
     }
 }
 
-/// Whether [`SWITCH`] is on in this process's environment, read once: the
-/// store's owner hands the watched tasks over only then.
+/// Whether [`SWITCH`] is on in this process's environment, read once.
 pub fn on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var(SWITCH).as_deref() == Ok("on"))
@@ -185,14 +208,30 @@ struct Tail {
     undecoded: u64,
     /// Calls on the bus whose result has not been read: id → (n, tool, args).
     running: BTreeMap<String, (u32, String, String)>,
-    /// When the task was handed over, ms since 1970, if in this boot.
+    /// When the task was handed over, ms since 1970, if in this boot; for
+    /// a direct task, when its run was.
     since_unix_ms: Option<u64>,
+    /// A task handed straight to OpenClaw's gateway: its run in the kept
+    /// session, as the direct session said it at the last read (#9211).
+    direct: Option<RunSeen>,
+    /// Another direct run was in flight beside this one: an event that
+    /// names no run is never this task's.
+    overlapped: bool,
 }
 
+/// A watched task's direct turn by its agent id ([`crate::direct`]);
+/// `None` for a task on Harness's path.
+type DirectLookup = Box<dyn Fn(&str) -> Option<RunSeen> + Send>;
+
 /// Every watched OpenClaw task's session, read on a 1 s schedule.
-#[derive(Debug)]
 pub struct Steps {
     roots: Vec<PathBuf>,
+    /// [`SWITCH`] on: read whatever the flag.
+    forced: bool,
+    /// lamp-peek's monitor flag (`lamp_ipc::monitor::FLAG`).
+    flag: PathBuf,
+    /// The lamp's direct OpenClaw session's turns.
+    direct: DirectLookup,
     tails: BTreeMap<u64, Tail>,
     /// Watched tasks whose prompt went as step 0 in this run (#9211).
     prompted: BTreeSet<u64>,
@@ -207,11 +246,24 @@ impl Steps {
     pub fn new(roots: Vec<PathBuf>) -> Self {
         Self {
             roots,
+            forced: false,
+            flag: PathBuf::from(lamp_ipc::monitor::FLAG),
+            direct: Box::new(|agent: &str| {
+                crate::direct::lamp_for(crate::harness::EngineKind::Openclaw)?.run_seen(agent)
+            }),
             tails: BTreeMap::new(),
             prompted: BTreeSet::new(),
             unbound: BTreeMap::new(),
             next_ms: 0,
         }
+    }
+
+    /// Whether steps are read now: forced on ([`SWITCH`]), or lamp-peek's
+    /// monitor flag there, looked at again at each [`Self::tick`] and
+    /// [`Self::prompts`] (one `lstat`). Not read, every task is let go and
+    /// nothing is read or published.
+    pub fn wanted(&self) -> bool {
+        self.forced || lamp_ipc::monitor::flag_at(&self.flag)
     }
 
     /// Step 0 of each watched OpenClaw task new to this run (#9211): its
@@ -226,6 +278,10 @@ impl Steps {
         prompt: &dyn Fn(u64) -> Option<String>,
         wall_ms: u64,
     ) -> Vec<TaskStep> {
+        if !self.wanted() {
+            self.prompted.clear();
+            return Vec::new();
+        }
         self.prompted
             .retain(|id| watched.iter().any(|task| task.task_id == *id));
         let mut out = Vec::new();
@@ -260,6 +316,13 @@ impl Steps {
     /// own steps begin as near its hand-over as the watch sees it. A task
     /// that left the watch is read once more, then let go.
     pub fn tick(&mut self, watched: &[Watched], now_ms: u64, wall_ms: u64) -> Vec<TaskStep> {
+        if !self.wanted() {
+            // Not read now: every task let go, read again from where its
+            // session is once steps are wanted again.
+            self.tails.clear();
+            self.unbound.clear();
+            return Vec::new();
+        }
         let ours: Vec<&Watched> = watched.iter().filter(|w| w.engine == "openclaw").collect();
         self.unbound
             .retain(|id, _| ours.iter().any(|w| w.task_id == *id));
@@ -284,11 +347,28 @@ impl Steps {
         self.next_ms = now_ms.saturating_add(EVERY_MS);
         let mut out = Vec::new();
         let mut budget = Budget::default();
+        // Direct tasks' runs as the direct session has them now; two in
+        // flight at once mark both overlapped, for good.
+        let runs: BTreeMap<u64, RunSeen> = ours
+            .iter()
+            .filter_map(|task| Some((task.task_id, (self.direct)(task.agent_id.as_str())?)))
+            .collect();
+        let flying = |seen: &RunSeen| seen.run.is_some() && !seen.ended;
+        let overlap = runs.values().filter(|&seen| flying(seen)).count() > 1;
+        for (id, seen) in &runs {
+            if let Some(tail) = self.tails.get_mut(id) {
+                tail.overlapped |= overlap && flying(seen);
+                if seen.sent_unix_ms.is_some() {
+                    tail.since_unix_ms = seen.sent_unix_ms;
+                }
+                tail.direct = Some(seen.clone());
+            }
+        }
         for task in &ours {
             if !self.tails.contains_key(&task.task_id) {
                 continue;
             }
-            let found = session(&self.roots, &task.agent_id);
+            let found = self.session_of(task);
             if let Some(tail) = self.tails.get_mut(&task.task_id) {
                 read(found, task.task_id, tail, &mut budget, &mut out);
             }
@@ -325,7 +405,7 @@ impl Steps {
             since_unix_ms: task.accepted_ago_ms.map(|ago| wall_ms.saturating_sub(ago)),
             ..Tail::default()
         };
-        let Ok(found) = session(&self.roots, &task.agent_id) else {
+        let Ok(found) = self.session_of(task) else {
             return false;
         };
         // The newest task on an agent has what comes after its start. An
@@ -363,6 +443,16 @@ impl Steps {
         );
         self.tails.insert(task.task_id, tail);
         true
+    }
+
+    /// The task's session: the kept one ([`kept`]) for a task handed
+    /// straight to the gateway, else Harness's for its agent ([`session`]).
+    fn session_of(&self, task: &Watched) -> Result<Option<(PathBuf, String)>, Unread> {
+        if (self.direct)(task.agent_id.as_str()).is_some() {
+            kept(&self.roots)
+        } else {
+            session(&self.roots, &task.agent_id)
+        }
     }
 }
 
@@ -454,6 +544,27 @@ pub fn session(roots: &[PathBuf], agent: &str) -> Result<Option<(PathBuf, String
         return Ok(None);
     }
     let wanted = format!(":harness-{}", agent.to_ascii_lowercase());
+    find_node(roots, &|key: &str| {
+        key.starts_with("agent:") && key.to_ascii_lowercase().ends_with(&wanted)
+    })
+}
+
+/// lamp-tasks' kept session on OpenClaw's gateway (#9211,
+/// `LAMP_TASKS_OPENCLAW_DIRECT`): the node keyed
+/// `lamp_agent_gateway::openclaw::SESSION_KEY` (case ignored), found as
+/// [`session`] finds Harness's.
+pub fn kept(roots: &[PathBuf]) -> Result<Option<(PathBuf, String)>, Unread> {
+    find_node(roots, &|key: &str| {
+        key.eq_ignore_ascii_case(lamp_agent_gateway::openclaw::SESSION_KEY)
+    })
+}
+
+/// In the first state folder whose agents' databases have a node whose key
+/// `matches`, the database and that node's current session id.
+fn find_node(
+    roots: &[PathBuf],
+    matches: &dyn Fn(&str) -> bool,
+) -> Result<Option<(PathBuf, String)>, Unread> {
     let mut unread = false;
     for state in roots {
         // SQLite's NOFOLLOW refuses a link anywhere in the path: the state
@@ -476,7 +587,7 @@ pub fn session(roots: &[PathBuf], agent: &str) -> Result<Option<(PathBuf, String
             .collect();
         agents.sort();
         for path in agents {
-            match node(&path, &wanted) {
+            match node(&path, matches) {
                 Ok(Some(id)) => return Ok(Some((path, id))),
                 Ok(None) => {}
                 Err(Unread) => unread = true,
@@ -486,8 +597,8 @@ pub fn session(roots: &[PathBuf], agent: &str) -> Result<Option<(PathBuf, String
     if unread { Err(Unread) } else { Ok(None) }
 }
 
-/// The current session id of the node in `path` whose key ends `wanted`.
-fn node(path: &Path, wanted: &str) -> Result<Option<String>, Unread> {
+/// The current session id of the node in `path` whose key `matches`.
+fn node(path: &Path, matches: &dyn Fn(&str) -> bool) -> Result<Option<String>, Unread> {
     let db = open(path).ok_or(Unread)?;
     let mut nodes = db
         .prepare("SELECT session_key, current_session_id FROM session_nodes")
@@ -500,7 +611,7 @@ fn node(path: &Path, wanted: &str) -> Result<Option<String>, Unread> {
         .map_err(|_| Unread)?;
     Ok(rows
         .into_iter()
-        .find(|(key, _)| key.starts_with("agent:") && key.to_ascii_lowercase().ends_with(wanted))
+        .find(|(key, _)| matches(key))
         .and_then(|(_, id)| id))
 }
 
@@ -537,9 +648,11 @@ fn read(
     if let Some(found) = found
         && tail.session.as_ref() != Some(&found)
     {
-        if tail.session.is_none() {
+        if tail.session.is_none() || tail.direct.is_some() {
             // The task's own session, made after it began: from its first
-            // event, up to a newer task's start if one came meanwhile.
+            // event, up to a newer task's start if one came meanwhile. A
+            // direct task's kept session renewed (a reset): from its first
+            // event too, as its run picks its own events out.
             tail.after = -1;
         } else if tail.until.is_some() {
             // A newer task has this agent: this one never follows it.
@@ -557,6 +670,19 @@ fn read(
     let Some((path, id)) = tail.session.clone() else {
         return;
     };
+    if let Some(seen) = &tail.direct {
+        if seen.run.is_none() {
+            // Not handed over yet: nothing in the kept session is its own.
+            return;
+        }
+        if seen.ended && tail.until.is_none() {
+            // Its end seen: read no further than the session is now.
+            let Some(last) = last_seq(&(path.clone(), id.clone())) else {
+                return;
+            };
+            tail.until = Some(last);
+        }
+    }
     let Some(db) = open(&path) else {
         return;
     };
@@ -644,12 +770,56 @@ fn read(
             say_once(why);
             tail.undecoded += 1;
         }
-        if let Some(event) = json.and_then(|json| serde_json::from_str::<Value>(&json).ok()) {
+        if let Some(event) = json.and_then(|json| serde_json::from_str::<Value>(&json).ok())
+            && its_run(&event, tail)
+        {
             steps_of(&event, created_at, task, tail, out);
         }
         if budget.events <= 0 {
             return;
         }
+    }
+}
+
+/// Where an event names its run, as JSON pointers looked up in the event
+/// and in its message: an assistant's or a tool result's
+/// `__openclaw.runId`, a `runId` of its own, and a user message's
+/// `idempotencyKey`, kept as `<runId>:user` (lamp-tasks sends its run id
+/// as the key, `lamp_agent_gateway::openclaw`'s `chat.send`).
+// ponytail: chosen from OpenClaw 2026.11.2's `chat.history` messages as
+// recorded in `crates/agent-gateway/tests/fixtures/openclaw-2026.11.2/`
+// (`f-chat-history-inflight.jsonl`), not yet from a lamp's
+// `transcript_events` rows; confirm the keys there and fix this list if
+// they differ. With none found, the window match below still holds.
+pub const RUN_ID_KEYS: [&str; 3] = ["/__openclaw/runId", "/runId", "/idempotencyKey"];
+
+/// The run `event` names ([`RUN_ID_KEYS`]), `:user` cut off.
+fn run_of(event: &Value) -> Option<&str> {
+    let message = &event["message"];
+    RUN_ID_KEYS
+        .iter()
+        .flat_map(|key| [event.pointer(key), message.pointer(key)])
+        .find_map(|found| found?.as_str())
+        .map(|run| run.strip_suffix(":user").unwrap_or(run))
+}
+
+/// Whether `event` is the task's own: always on Harness's path, where the
+/// session's bounds decide; for a direct task, an event naming its run, or
+/// naming none while no other direct run was in flight beside it (its
+/// time is checked by [`steps_of`]).
+fn its_run(event: &Value, tail: &Tail) -> bool {
+    let Some(seen) = &tail.direct else {
+        return true;
+    };
+    match run_of(event) {
+        Some(run) => seen.run.as_deref() == Some(run),
+        None if tail.overlapped => {
+            say_once(
+                "two direct runs overlapped in OpenClaw's kept session and an event names no run",
+            );
+            false
+        }
+        None => true,
     }
 }
 

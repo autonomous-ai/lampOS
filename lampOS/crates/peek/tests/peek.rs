@@ -3068,6 +3068,39 @@ fn a_card_shows_its_exchange_words_only_in_monitor_mode() {
     }
 }
 
+/// #9211: a line's label never wraps ("PROMPT" once read "PRO / MPT"),
+/// and its column fits every label the page draws, the step kinds too:
+/// bold capitals at 11 px, .06em apart, under 0.8em each.
+#[test]
+fn a_lines_label_never_wraps_and_its_column_fits_every_label() {
+    let html = page::main_page(false, "lamp-52e6", "0123456789abcdef");
+    let lbl = html
+        .split(".lbl{")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .unwrap();
+    assert!(lbl.contains("white-space:nowrap"), "{lbl}");
+    let width: f64 = lbl
+        .split("width:")
+        .nth(1)
+        .and_then(|rest| rest.split("em").next())
+        .unwrap()
+        .parse()
+        .unwrap();
+    let source = include_str!("../src/page.rs");
+    let mut labels: Vec<&str> = source
+        .split("lbl\\\">")
+        .skip(1)
+        .filter_map(|rest| rest.split('<').next())
+        .filter(|label| !label.is_empty() && !label.contains('{'))
+        .collect();
+    assert!(labels.contains(&"STAGES"), "{labels:?}");
+    labels.extend(["CALL", "REPLY", "PROMPT", "ERROR"]);
+    for label in labels {
+        assert!(label.len() as f64 * 0.8 <= width, "{label} in {width}em");
+    }
+}
+
 /// A time as the page shows it (`250 ms` or `1.2 s`), back in ms.
 fn shown_ms(shown: &str) -> u64 {
     let number: String = shown
