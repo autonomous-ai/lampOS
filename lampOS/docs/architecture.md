@@ -26,7 +26,7 @@ This is the map: what the parts are, how they talk, and where each one's own doc
 - **Deciding** happens in three places today:
   - reflexes, which never wait;
   - each program's own rules, the voice's call rules among them;
-  - **lamp-policy**, which in the product decides the lamp's greeting (Welcome back) by hard rules and by the people's own rules about speaking first. In the core loop's trial it also answers every skill start and keeps the person's goals.
+  - **lamp-policy**, which in the product decides the lamp's greeting (Welcome back) by hard rules and by the people's own rules about speaking first. In the core loop's trial it also answers the skill runs that triggers start (not a run a person asks for, an add-on, or the lamp's own sleep) and keeps the person's goals.
 - **Actors** do the work and report it. Feedback and goals come back in.
 
 The core loop moves deciding into the Policy step by step. Each step has an off switch and a measurement ([core-loop.md](core-loop.md)).
@@ -66,7 +66,7 @@ The core loop moves deciding into the Policy step by step. Each step has an off 
 | Program | What it does | Doc |
 |---|---|---|
 | lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Off by default (`LAMP_WORLD`); in review as #9161 | world.md (#9161) |
-| lamp-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. The core loop's trial adds every skill start and the person's goals (`LAMP_SKILLS_ASK=policy`, `--gate-by-rule`; #9160, not merged) | [policy.md](policy.md) |
+| lamp-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. The core loop's trial adds the runs that triggers start, except add-ons (their judge decides) and the lamp's own sleep, and the person's goals (`LAMP_SKILLS_ASK=policy`, `--gate-by-rule`; #9160, not merged) | [policy.md](policy.md) |
 | lamp-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
 | lamp-health | one answer to "how is the lamp", from every part's report and the board's | [health.md](health.md) |
 
@@ -169,7 +169,7 @@ The architecture the product owner approved on 30 Nov ([core-loop.md](core-loop.
 
 ## Skills, apps, tasks and the developer platform
 
-- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). lamp-skills runs them. In the product (`LAMP_SKILLS_ASK=skip`) a skill acts on its own triggers without asking, except the Welcome back hello, which still asks the Policy (`skills/ask`) and acts only on its yes. In the core loop's trial (`policy`) every start asks. A skill is data and steps; only format 2 may add a script step, run under the skill's own grants ([skill-format.md](skill-format.md)).
+- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). lamp-skills runs them. In the product (`LAMP_SKILLS_ASK=skip`) a skill acts on its own triggers without asking, except the Welcome back hello, which still asks the Policy (`skills/ask`) and acts only on its yes. In the core loop's trial (`policy`) every run a trigger starts asks. A run a person asks for never asks, and neither do add-ons (their judge decides) nor the lamp's own sleep. A skill is data and steps; only format 2 may add a script step, run under the skill's own grants ([skill-format.md](skill-format.md)).
 - **Apps** ([apps.md](apps.md)): programs written with the SDK, from the Skills Store, each running as its own unprivileged unit with the grants the owner gave it.
 - **Tasks** ([tasks.md](tasks.md)): the voice hands a long job to an agent (OpenClaw, Hermes or Claude Code) through lamp-tasks and the agent's gateway, and the lamp says the result when it's done.
 - **The developer platform** ([develop.md](develop.md), [control.md](control.md), [cheat-sheet.md](cheat-sheet.md)):
