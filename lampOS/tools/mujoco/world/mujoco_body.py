@@ -54,21 +54,24 @@ OBJECTS = {
 }
 
 
-SCREEN_W, SCREEN_H = 640, 360
+SCREEN_W, SCREEN_H = 960, 540   # 16:9, the camera's own aspect
 # The screen in front of the desk (`--screen-camera`), facing the lamp: its centre (world), and its half width and height.
-SCREEN_AT, SCREEN_HALF = (0.0, -0.42, 1.0), (0.32, 0.18)
+# The whole front wall the lamp faces is the picture (3.2 x 1.8 m, the rest of that wall dark when a camera is on it).
+SCREEN_AT, SCREEN_HALF = (0.0, -2.975, 1.4), (1.6, 0.9)
 
 
-def world_xml(screen=False):
-    screen_asset = (f'<texture name="screen_tex" type="2d" builtin="flat" rgb1="0.05 0.05 0.05" width="{SCREEN_W}" height="{SCREEN_H}"/>'
-                    '<material name="screen_mat" texture="screen_tex" emission="1" specular="0" texuniform="false"/>') if screen else ""
+def world_xml(screen=False, feed=False):
+    tex_rgb = "0.86 0.85 0.8" if feed and not screen else "0.05 0.05 0.05"
+    front_wall = "wall_dark" if screen else "wall"
+    both = screen or feed   # `feed`: the wall takes pictures a page sends (--screen-feed); plain wall until one comes
+    screen_asset = (f'<texture name="screen_tex" type="2d" builtin="flat" rgb1="{tex_rgb}" width="{SCREEN_W}" height="{SCREEN_H}"/>'
+                    '<material name="screen_mat" texture="screen_tex" emission="1" specular="0" texuniform="false"/>') if both else ""
     sx, sy, sz = SCREEN_AT
     screen_body = f"""
     <body name="screen" pos="{sx} {sy} {sz}">
       <geom name="screen_face" type="plane" size="{SCREEN_HALF[0]} {SCREEN_HALF[1]} 0.01" euler="-1.5708 0 0" material="screen_mat" contype="0" conaffinity="0"/>
       <geom name="screen_back" type="box" size="{SCREEN_HALF[0] + 0.015} 0.012 {SCREEN_HALF[1] + 0.015}" pos="0 -0.014 0" rgba="0.08 0.08 0.09 1" contype="0" conaffinity="0"/>
-      <geom name="screen_stand" type="cylinder" size="0.02 {(sz - SCREEN_HALF[1]) / 2}" pos="0 -0.02 {-(SCREEN_HALF[1] + (sz - SCREEN_HALF[1]) / 2)}" rgba="0.1 0.1 0.1 1" contype="0" conaffinity="0"/>
-    </body>""" if screen else ""
+    </body>""" if both else ""
     return f"""<mujoco model="lamp-world">
   <compiler angle="radian"/>
   <option timestep="0.002" integrator="implicitfast"/>
@@ -80,6 +83,7 @@ def world_xml(screen=False):
     <material name="floor" texture="floor" texrepeat="6 6"/>
     <material name="wood" rgba="0.55 0.38 0.24 1"/>
     <material name="wall" rgba="0.86 0.85 0.8 1"/>
+    <material name="wall_dark" rgba="0.04 0.04 0.045 1"/>
     {screen_asset}
   </asset>
   <worldbody>
@@ -88,7 +92,7 @@ def world_xml(screen=False):
     <geom name="wall_back" type="box" size="3 0.02 1.4" pos="0 1.2 1.4" material="wall"/>
     <geom name="wall_left" type="box" size="0.02 3 1.4" pos="-2.6 0 1.4" material="wall"/>
     <geom name="wall_right" type="box" size="0.02 3 1.4" pos="2.6 0 1.4" material="wall"/>
-    <geom name="wall_front" type="box" size="3 0.02 1.4" pos="0 -3 1.4" material="wall"/>
+    <geom name="wall_front" type="box" size="3 0.02 1.4" pos="0 -3 1.4" material="{front_wall}"/>
     <geom name="ceiling" type="box" size="3 3 0.02" pos="0 0 2.8" material="wall"/>
     <body name="desk" pos="0 0.35 0">
       <geom type="box" size="0.6 0.35 0.02" pos="0 0 {DESK_TOP - 0.02}" material="wood"/>
@@ -129,9 +133,9 @@ def to_lamp_frame(x, y, z=0.0):
 
 
 class World:
-    def __init__(self, lamp_xml, person_path, screen=False):
-        self.screen = screen
-        spec = mujoco.MjSpec.from_string(world_xml(screen))
+    def __init__(self, lamp_xml, person_path, screen=False, feed=False):
+        self.screen, self.feed = screen, feed
+        spec = mujoco.MjSpec.from_string(world_xml(screen, feed))
         lamp_spec = mujoco.MjSpec.from_file(str(lamp_xml))
         spec.body("lamp_place").add_frame().attach_body(lamp_spec.body("lamp_base"), "", "")
         self.model = spec.compile()
@@ -244,6 +248,78 @@ class Camera:
     def close(self):
         self.ff.kill()
         self.ff.wait()
+
+
+class Feed:
+    """The wall's pictures from a page (`--screen-feed`): the twin server connects to DIR/screen-feed.sock and sends [4-byte big-endian length][JPEG];
+    only the NEWEST picture is kept, in memory (no file, no log). The wall is plain again when the sender closes or 1.5 s pass without a picture.
+    PRIVATE like the camera: a video recorded with a picture on the wall stays private."""
+    CAP = 400_000      # bytes in one picture
+    STALE = 1.5        # s without a picture: plain wall
+    PLAIN = bytes([219, 217, 204]) * (SCREEN_W * SCREEN_H)   # the wall's own colour
+
+    def __init__(self, path):
+        self.path = str(path)
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
+        self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.srv.bind(self.path)
+        os.chmod(self.path, 0o600)
+        self.srv.listen(2)
+        self.newest, self.at, self.lock = None, 0.0, threading.Lock()
+        threading.Thread(target=self._accept, daemon=True, name="screen-feed").start()
+
+    def _accept(self):
+        from PIL import Image
+        import io
+        while True:
+            conn, _ = self.srv.accept()
+            try:
+                while True:
+                    head = self._read(conn, 4)
+                    if head is None:
+                        break
+                    n = int.from_bytes(head, "big")
+                    if n == 0 or n > self.CAP:
+                        break           # not a picture of ours: drop the sender
+                    jpeg = self._read(conn, n)
+                    if jpeg is None:
+                        break
+                    try:
+                        rgb = Image.open(io.BytesIO(jpeg)).convert("RGB").resize((SCREEN_W, SCREEN_H)).tobytes()
+                    except Exception:
+                        continue
+                    with self.lock:
+                        self.newest, self.at = rgb, time.monotonic()
+            finally:
+                conn.close()
+                with self.lock:
+                    self.newest = None
+
+    @staticmethod
+    def _read(conn, n):
+        data = b""
+        while len(data) < n:
+            chunk = conn.recv(n - len(data))
+            if not chunk:
+                return None
+            data += chunk
+        return data
+
+    def frame(self):
+        with self.lock:
+            if self.newest is not None and time.monotonic() - self.at <= self.STALE:
+                return self.newest
+        return self.PLAIN
+
+    def close(self):
+        self.srv.close()
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
 
 
 class Stream:
@@ -448,12 +524,14 @@ def main():
     ap.add_argument("--video")
     ap.add_argument("--seconds", type=float, default=0.0, help="end after this much simulated time (0: serve forever)")
     ap.add_argument("--record-from", type=float, default=13.0, help="simulated s at which a video starts (after the stand)")
+    ap.add_argument("--screen-feed", action="store_true",
+                    help="the front wall takes pictures a page sends on DIR/screen-feed.sock (a Mac's browser camera); plain wall until one comes")
     ap.add_argument("--screen-camera", metavar="DEVICE",
                     help="a screen in front of the desk shows this camera live (e.g. /dev/video0). PRIVATE: a video with it stays private")
     a = ap.parse_args()
     start, stop = (float(v) for v in a.walk.split(","))
-    world = World(a.lamp_xml, walk_in(start, stop), screen=bool(a.screen_camera))
-    camera = Camera(a.screen_camera) if a.screen_camera else None
+    world = World(a.lamp_xml, walk_in(start, stop), screen=bool(a.screen_camera), feed=a.screen_feed)
+    camera = Camera(a.screen_camera) if a.screen_camera else Feed(Path(a.dir) / "screen-feed.sock") if a.screen_feed else None
     stream = Stream(Path(a.dir) / "world-stream.sock")
     eyes = Eyes(world, a.dir, video=a.video, record_from=a.record_from, camera=camera)
     try:

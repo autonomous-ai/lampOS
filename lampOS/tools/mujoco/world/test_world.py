@@ -184,5 +184,58 @@ class WorldTest(unittest.TestCase):
             self.assertIn((pathlib.Path(d) / "people").read_text().strip(), {"0", "1"})
 
 
+    def test_the_wall_feed_keeps_only_the_newest_picture_and_goes_plain_again(self):
+        import io
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "screen-feed.sock"
+            feed = mb.Feed(path)
+            feed.STALE = 0.6
+            try:
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN, "plain wall until a picture comes")
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+                def jpeg(colour):
+                    out = io.BytesIO()
+                    Image.new("RGB", (64, 36), colour).save(out, format="JPEG", quality=95)
+                    return out.getvalue()
+
+                sender = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                sender.connect(str(path))
+                for colour in ((250, 0, 0), (0, 250, 0)):
+                    data = jpeg(colour)
+                    sender.sendall(len(data).to_bytes(4, "big") + data)
+                for _ in range(100):
+                    got = feed.frame()
+                    if got != mb.Feed.PLAIN and got[0] < 60:
+                        break
+                    time.sleep(0.02)
+                self.assertGreater(got[1], 200, "the newest picture (green) is the one shown")
+                self.assertLess(got[0], 60)
+                self.assertEqual(len(got), mb.SCREEN_W * mb.SCREEN_H * 3)
+                time.sleep(0.8)
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN, "plain again after 1.5 s (here 0.6) without a picture")
+                data = jpeg((0, 0, 250))
+                sender.sendall(len(data).to_bytes(4, "big") + data)
+                for _ in range(100):
+                    if feed.frame() != mb.Feed.PLAIN:
+                        break
+                    time.sleep(0.02)
+                self.assertGreater(feed.frame()[2], 200)
+                sender.close()
+                for _ in range(100):
+                    if feed.frame() == mb.Feed.PLAIN:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN, "plain when the sender closes")
+                bad = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                bad.connect(str(path))
+                bad.sendall((10_000_000).to_bytes(4, "big"))     # over the cap: the sender is dropped, nothing shown
+                time.sleep(0.2)
+                self.assertEqual(feed.frame(), mb.Feed.PLAIN)
+                bad.close()
+            finally:
+                feed.close()
+
 if __name__ == "__main__":
     unittest.main()
