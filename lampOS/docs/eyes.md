@@ -4237,6 +4237,40 @@ line.
 
 Not yet shown on a lamp.
 
+## Recording looks for measuring (`--record`, scholes-P1)
+
+`--record on` keeps each look's frame and what the eyes made of it, so
+vision can be measured against labels and replayed through changed code
+([vision-eval.md](vision-eval.md)). A test flag: no file lampOS deploys
+passes it, and a test (`nothing_deployed_passes_record`) checks every file
+under `deploy/` for the word.
+
+- **Where:** `/var/lib/lampos-eyes/record/<start in Unix ms>/`, that place
+  only, inside the eyes' state folder, which a reset wipes. The `record`
+  folder is made owner-only if missing and refused if it is a link or open
+  to anyone else. Each start writes a new folder; folders are 0700 and
+  files 0600.
+- **What:** `frames/NNNNNN.jpg`, each look's frame as the camera made it,
+  never decoded for this, and `looks.jsonl`, one line per look: its number,
+  the capture time (host monotonic µs and Unix ms), the frame's file, the
+  working picture's size, the faces' boxes as fractions of it with the
+  detector's score, the near face, a recognition check's likeness to each
+  known person by name, the path the check took (`taking`, `found`,
+  `rematched`, `held`, `carried`, `away`, `let_go`, `unprinted_sure`,
+  `unprinted_unsure`, `cleared`), the name held after the look, whether
+  someone was being remembered, and the count dropped so far.
+- **Never waits:** a writer thread does the disk work behind a queue of 16;
+  a frame or line it cannot take is dropped and counted, and the look goes
+  on.
+- **Stops by itself** after 90 minutes or 8 GB, or at the first failed
+  write, and says why in the journal.
+- **People:** a recording's participants are remembered in the people file
+  given with `--people`; run it with a file of its own, never the lamp's.
+
+Not yet shown on a lamp: built and tested on a Mac (the recording's own
+tests), checked by Clippy for Linux ARM64 and built for it with
+`cargo zigbuild`; the loop's hooks are Linux-only code and have not run.
+
 ## Running it
 
 ```text
