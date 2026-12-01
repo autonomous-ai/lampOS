@@ -34,6 +34,12 @@ pub trait Parts {
     fn act(&mut self, client: &str, re: u64, op: &Op, now_us: u64) -> Result<Value, Error>;
     /// One piece of state, as `get` answers it.
     fn state(&self, kind: StateKind) -> Value;
+    /// The `count` and `near` of the people in view now, for a computer that
+    /// subscribes to `person.arrived` after they arrived; none when nobody is
+    /// there or the last look is stale (a stopped camera leaves its count).
+    fn arrival_now(&self) -> Option<Value> {
+        None
+    }
     /// Ends everything `client` asked for that is still going.
     fn stop(&mut self, client: &str, now_us: u64);
     /// Ends `client`'s camera or microphone stream, and nothing else of
@@ -1417,8 +1423,25 @@ impl Door {
                     session.phrases = phrases.clone();
                     self.hold_phrases(&client, session.nonce, phrases.len());
                 }
+                let new_to_arrivals = !session.events.contains(&EventKind::PersonArrived)
+                    && events.contains(&EventKind::PersonArrived);
                 session.events.extend(events.iter().copied());
-                return ok(re, json!({"events": session.events}));
+                let mut outcome = ok(re, json!({"events": session.events}));
+                // `person.arrived` is an edge, sent once when a face is seen
+                // after nobody was, to whoever subscribed then. A computer
+                // that subscribes while someone is already there would wait
+                // for them to leave and come back: it is told the presence
+                // as it stands, once, as its reply goes (the first builder's
+                // 1 Dec trace ask on #9075). The shape is the event's own.
+                if new_to_arrivals && let Some(there) = parts.arrival_now() {
+                    outcome.send.push(json!({
+                        "ev": "person.arrived",
+                        "at": crate::server::rfc3339_utc(std::time::SystemTime::now()),
+                        "count": there["count"],
+                        "near": there["near"],
+                    }));
+                }
+                return outcome;
             }
             Op::Unsubscribe { events } => {
                 for event in events {
@@ -2460,6 +2483,8 @@ mod tests {
         stopped: Vec<String>,
         media_ended: Vec<(String, Media)>,
         refuse_with: Option<Error>,
+        /// The people the watch says are in view now, fresh: none, nobody.
+        presence: Option<Value>,
     }
 
     impl Parts for Fake {
@@ -2475,6 +2500,11 @@ mod tests {
         }
         fn state(&self, kind: StateKind) -> Value {
             json!({"kind": kind})
+        }
+        fn arrival_now(&self) -> Option<Value> {
+            self.presence
+                .clone()
+                .filter(|presence| presence["count"].as_u64().unwrap_or(0) > 0)
         }
         fn stop(&mut self, client: &str, _: u64) {
             self.stopped.push(client.to_owned());
@@ -4219,6 +4249,64 @@ mod tests {
             1,
         );
         assert_eq!(reply(&gesture)["ok"], true);
+    }
+
+    /// A computer that subscribes to `person.arrived` while someone is
+    /// already there is told so once, as its reply goes: the arrival it
+    /// missed was an edge before it joined, and it would otherwise wait for
+    /// the person to leave and come back.
+    #[test]
+    fn a_subscriber_who_joins_while_someone_is_present_is_told_of_them_once() {
+        let computer = Computer::new(1);
+        let (mut door, mut session, mut fake) = paired(&computer, &[Grant::Look]);
+        fake.presence = Some(json!({"count": 2, "near": 0.4, "facing": true}));
+        let subscribe =
+            |door: &mut Door, session: &mut Session, fake: &mut Fake, id: u64, events: &str| {
+                door.handle(
+                    session,
+                    &format!(r#"{{"id":{id},"op":"subscribe","events":{events}}}"#),
+                    fake,
+                    2 * S,
+                    1,
+                )
+            };
+        let told = subscribe(
+            &mut door,
+            &mut session,
+            &mut fake,
+            3,
+            r#"["person.arrived"]"#,
+        );
+        assert_eq!(told.send.len(), 2, "{:?}", told.send);
+        assert_eq!(told.send[0]["re"], 3, "the reply goes first");
+        assert_eq!(told.send[1]["ev"], "person.arrived");
+        assert_eq!(told.send[1]["count"], 2);
+        assert_eq!(told.send[1]["near"], 0.4);
+        assert!(told.send[1]["at"].is_string());
+        // Again, with it already wanted: no second arrival.
+        let again = subscribe(
+            &mut door,
+            &mut session,
+            &mut fake,
+            4,
+            r#"["person.arrived"]"#,
+        );
+        assert_eq!(again.send.len(), 1, "{:?}", again.send);
+        // Another event told of nobody present.
+        let (mut door, mut session, mut fake) = paired(&computer, &[Grant::Look]);
+        fake.presence = Some(json!({"count": 2, "near": 0.4, "facing": true}));
+        let left = subscribe(&mut door, &mut session, &mut fake, 3, r#"["person.left"]"#);
+        assert_eq!(left.send.len(), 1, "{:?}", left.send);
+        // Nobody there: nothing to tell.
+        fake.presence = Some(json!({"count": 0, "near": 0.0, "facing": false}));
+        let empty = subscribe(
+            &mut door,
+            &mut session,
+            &mut fake,
+            4,
+            r#"["person.arrived"]"#,
+        );
+        assert_eq!(empty.send.len(), 1, "{:?}", empty.send);
     }
 
     #[test]

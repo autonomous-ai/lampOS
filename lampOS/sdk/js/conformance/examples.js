@@ -22,6 +22,16 @@ import { Lamp } from '../src/index.js';
 const examples = new URL('../examples/', import.meta.url);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const colour = async (lamp) => (await lamp.get('light')).light?.colour;
+// Nobody in view, said by the lamp: `lamp-sim people 0`, then its own `person.left` (5 s of nobody; not a fixed time,
+// as under load the debounce is longer).
+async function emptyRoom(sim, lamp) {
+  let left;
+  const said = new Promise((resolve) => { left = resolve; });
+  await lamp.on('person.left', () => left());
+  await sim('people', '0');
+  await Promise.race([said, sleep(20_000)]);
+  await lamp.off('person.left');
+}
 const moved = (now, before) => Object.keys(now).some((joint) => Math.abs(now[joint] - before[joint]) > 3);
 const counts = async (lamp) => Object.fromEntries(Object.entries((await lamp.bodyInfo()).joints ?? {}).map(([name, joint]) => [name, joint.counts]));
 
@@ -38,16 +48,22 @@ export const RUNS = [
   { name: 'ask-the-person.js', args: [], shows: async () => true },
   {
     name: 'greet.js', args: [], needs: 'sim',
-    // Someone leaves, the lamp says so, someone arrives: the greeting moves the body.
+    // The room is emptied BEFORE the program starts (lamp-sim has one person in view unless told: a program that starts
+    // with someone there is now told of them, and would greet at once, which its one-a-minute limit then keeps from
+    // greeting the arrival this row is for). Then someone arrives: the greeting moves the body.
     // (Waiting for the lamp to say so, not a fixed time: under load the debounce is longer.)
-    nudge: async (sim, lamp) => {
-      let left;
-      const said = new Promise((resolve) => { left = resolve; });
-      await lamp.on('person.left', () => left());
-      await sim('people', '0');
-      await Promise.race([said, sleep(20_000)]);
+    prepare: async (sim, lamp) => { await emptyRoom(sim, lamp); },
+    nudge: async (sim) => {
+      await sleep(4_000); // past the lamp's 3 s since the last face, so the next face is an arrival
       await sim('people', '1');
     },
+    shows: async (lamp, before) => moved(await counts(lamp), before),
+  },
+  {
+    // A program that starts while someone is in view is told of them once, as it subscribes (#9221):
+    // nothing is done by the row but start it.
+    name: 'greet.js', label: 'greet.js (already there)', args: [], needs: 'sim',
+    prepare: async (sim) => { await sim('people', '1'); await sleep(2_000); },
     shows: async (lamp, before) => moved(await counts(lamp), before),
   },
   {
@@ -84,7 +100,8 @@ export const NOT_YET = {
   'heat-watch.js': 'a joint over its limit (not tried against lamp-sim yet)', 'visitors.js': 'an arrival (lamp-sim people 0, a 5 s wait, people 1), then the phrase (lamp-sim hear); no black-box row yet', 'posture.js': 'a body lease and a tilt after an arrival (lamp-sim people 0, a 5 s wait, people 1, then SIT_AFTER_S); no black-box row yet', 'desk-health.js': 'stuffy air for a wait, then clear (a run against lamp-sim: DESK_STUFFY_AFTER_S short, lamp-sim air; no black-box row yet)',
 };
 
-async function run(lamp, { name, args, nudge, shows }, sim) {
+async function run(lamp, { name, args, nudge, shows, prepare }, sim) {
+  if (prepare) await prepare(sim, lamp);
   const before = await counts(lamp);
   const child = spawn(process.execPath, [fileURLToPath(new URL(name, examples)), ...args], { env: process.env });
   let out = '';
@@ -126,13 +143,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // run once more, and said, so a flaky row stays visible and a broken one still fails.
       let rerun = false;
       if (!result.ok && !process.argv.includes('--no-rerun')) {
-        console.log(`${entry.name.padEnd(20)} first run FAILED (shown=${result.shown} error=${result.error} ${result.out}); running it once more`);
+        console.log(`${(entry.label ?? entry.name).padEnd(20)} first run FAILED (shown=${result.shown} error=${result.error} ${result.out}); running it once more`);
         await sleep(3_000);
         result = await run(lamp, entry, sim);
         rerun = true;
       }
       if (!result.ok) failed++;
-      console.log(`${entry.name.padEnd(20)} ${result.ok ? 'ok' : 'FAILED'}${rerun && result.ok ? ' (on its rerun)' : ''}${result.ok ? '' : ` shown=${result.shown} error=${result.error} ${result.out}`}`);
+      console.log(`${(entry.label ?? entry.name).padEnd(20)} ${result.ok ? 'ok' : 'FAILED'}${rerun && result.ok ? ' (on its rerun)' : ''}${result.ok ? '' : ` shown=${result.shown} error=${result.error} ${result.out}`}`);
     }
   } finally { await lamp.close(); }
   process.exit(failed ? 1 : 0);

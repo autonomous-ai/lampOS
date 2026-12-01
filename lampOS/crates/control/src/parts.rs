@@ -1772,6 +1772,12 @@ impl Parts for Lamp {
             .unwrap_or(Value::Null)
     }
 
+    fn arrival_now(&self) -> Option<Value> {
+        self.watch
+            .as_ref()
+            .and_then(|watch| watch.lock().ok().and_then(|watch| watch.arrival_now()))
+    }
+
     fn streaming(&self, client: &str, media: Media, turn: Option<u64>) -> bool {
         match media {
             // A camera frame always carries its stream's turn (#5881).
