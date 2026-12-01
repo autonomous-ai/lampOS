@@ -69,6 +69,8 @@ pub mod listen;
 pub mod manage;
 pub mod mic;
 pub mod mujoco;
+pub mod mic_feed;
+pub mod page_audio;
 pub mod people;
 pub mod pose;
 pub mod pty;

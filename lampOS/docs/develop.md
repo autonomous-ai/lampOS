@@ -200,7 +200,7 @@ Events come by edge, when something changes, never once per reading. The SDK
 READMEs' "Everything you can read" gives each one's fields and an example.
 
 - **`look` grant:**
-  - `person.arrived`: a face while the lamp had nobody (at start, or after `person.left`), with `count` and `near`.
+  - `person.arrived`: a face while the lamp had nobody (at start, or after `person.left`), with `count` and `near`; subscribing while someone is already in view sends one at once, with the `count` and `near` as they stand (a reconnect that subscribes again is told again).
   - `person.left`: nobody for 5 s.
   - `person.facing`: someone turns to the lamp, or away.
   - `person.stood_up`, with `side`.
