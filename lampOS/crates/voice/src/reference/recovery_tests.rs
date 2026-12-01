@@ -1068,7 +1068,9 @@ fn clock_started_before_any_capture(state: &mut ReferenceAssembly, echo: &mut Ec
         discarded: None,
     };
     state.prime(prime, START + 2, 2, echo).unwrap();
-    state.started(1, CLOCK_AT, CLOCK_AT + 10, CLOCK_AT + 20).unwrap();
+    state
+        .started(1, CLOCK_AT, CLOCK_AT + 10, CLOCK_AT + 20)
+        .unwrap();
 }
 
 fn reason(error: Box<dyn std::error::Error + Send + Sync>) -> Kind {
