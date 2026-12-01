@@ -677,14 +677,37 @@ pub type RpcRead = Box<dyn FnMut(Duration) -> Result<(), String> + Send>;
 /// session (as `direct::lamp_session`'s, the product's token), opened at
 /// the first read and kept, so a later look reuses the connection.
 fn lamp_rpc_read() -> RpcRead {
+    rpc_read(lamp_agent_gateway::openclaw::Config {
+        url: format!("ws://127.0.0.1:{PORT}"),
+        fence: crate::skill_start::LAUNCHER.into(),
+        ..lamp_agent_gateway::openclaw::Config::default()
+    })
+}
+
+/// The read session's settings from `cfg` (#9197's reads):
+/// - its connect is held to the read's own bound. A `Session` raises a
+///   connect's deadline to its connect timeout (30 s, 60 s after a
+///   restart), so a Gateway that took the connection and never said hello
+///   held a 5 s look 30 s, past its `until`, and the CLI read never came.
+///   Zeroed, the connect ends with the read and the CLI read follows;
+/// - it asks for no approval prompts: it only reads, and the task's own
+///   session answers them (asked here too, a prompt was answered twice).
+fn read_config(cfg: lamp_agent_gateway::openclaw::Config) -> lamp_agent_gateway::openclaw::Config {
+    lamp_agent_gateway::openclaw::Config {
+        connect_timeout: Duration::ZERO,
+        restart_connect_timeout: Duration::ZERO,
+        approval_events: false,
+        ..cfg
+    }
+}
+
+/// [`lamp_rpc_read`] on `cfg`, as [`read_config`] sets it.
+fn rpc_read(cfg: lamp_agent_gateway::openclaw::Config) -> RpcRead {
+    let mut cfg = Some(read_config(cfg));
     let mut session: Option<lamp_agent_gateway::openclaw::Session> = None;
     Box::new(move |within| {
         let session = session.get_or_insert_with(|| {
-            lamp_agent_gateway::openclaw::Session::new(lamp_agent_gateway::openclaw::Config {
-                url: format!("ws://127.0.0.1:{PORT}"),
-                fence: crate::skill_start::LAUNCHER.into(),
-                ..lamp_agent_gateway::openclaw::Config::default()
-            })
+            lamp_agent_gateway::openclaw::Session::new(cfg.take().unwrap_or_default())
         });
         session
             .approvals_get(within)
@@ -4156,5 +4179,70 @@ mod tests {
         assert!(asked.lock().unwrap()[0] <= Duration::from_millis(500));
         assert!(!read.ready_until(Instant::now() + Duration::from_secs(5), &|| true));
         assert_eq!(asked.lock().unwrap().len(), 1, "read after a cancel");
+    }
+
+    /// #9197's read: a Gateway that takes the connection and never says
+    /// hello (one starting up) holds the RPC read only to its own bound
+    /// (3 s), not the session's 30 s connect, and the CLI read decides
+    /// within the look.
+    #[test]
+    fn a_gateway_that_never_says_hello_falls_back_to_the_cli_within_the_look() {
+        let dir = tempfile::tempdir().unwrap();
+        let token = dir.path().join("token");
+        std::fs::write(&token, "0123456789abcdef".repeat(4)).unwrap();
+        let mute = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", mute.local_addr().unwrap());
+        // Accepted and held open, never a byte back.
+        let held = std::thread::spawn(move || {
+            let (stream, _) = mute.accept().unwrap();
+            std::thread::sleep(Duration::from_secs(8));
+            drop(stream);
+        });
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let mut read = RpcFirst::new(
+            rpc_read(lamp_agent_gateway::openclaw::Config {
+                url,
+                token_path: token,
+                fence: dir.path().join("fence"),
+                ..lamp_agent_gateway::openclaw::Config::default()
+            }),
+            Box::new(cli.clone()),
+        );
+        let look = Instant::now();
+        let served = read.ready_until(look + Duration::from_secs(5), &|| false);
+        let took = look.elapsed();
+        assert!(took < Duration::from_millis(4500), "the look took {took:?}");
+        assert!(served, "{}", read.not_ready());
+        assert_eq!(*cli.reads.lock().unwrap(), 1, "the CLI read never came");
+        drop(read);
+        held.join().unwrap();
+    }
+
+    /// The read session never asks for approval prompts (the task's own
+    /// session answers them), and its connect has no floor of its own.
+    #[test]
+    fn the_read_session_asks_for_no_approval_prompts_and_no_long_connect() {
+        let cfg = read_config(lamp_agent_gateway::openclaw::Config::default());
+        assert!(!cfg.approval_events);
+        assert_eq!(cfg.connect_timeout, Duration::ZERO);
+        assert_eq!(cfg.restart_connect_timeout, Duration::ZERO);
+    }
+
+    /// The RPC read refused as an unknown method (a Gateway older than
+    /// `exec.approvals.get`): the CLI read decides, once per look.
+    #[test]
+    fn an_unknown_method_falls_back_to_the_cli() {
+        let cli = CliRead {
+            reads: Arc::default(),
+            ready: true,
+        };
+        let (mut read, _) = rpc_first(Err("unknown method: exec.approvals.get"), &cli);
+        for _ in 0..2 {
+            assert!(read.ready_until(Instant::now() + Duration::from_secs(5), &|| false));
+        }
+        assert_eq!(*cli.reads.lock().unwrap(), 2);
     }
 }
