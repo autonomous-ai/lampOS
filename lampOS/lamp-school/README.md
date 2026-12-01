@@ -88,7 +88,9 @@ Everything about the body is the lamp's own software's, read from this repositor
 were sent. 34 were taken and played to the end. Two, exactly 10 s long, were refused as 57 ms too long by the wider
 steps the test sent them in, and the page's own mirror of the body's check (`check` in `motion.ts`) gave the same
 words for all 36. Moves of more than 90 poses were sent in wider steps, because `lamp-sim` on a Mac hands a move to
-its body in one datagram of 2 kB. **Not tried:** a real lamp; a move of 251 poses at 40 ms.
+its body in one datagram of 2 kB. The mirror works a speed out in single precision, as the body does: on 272 moves
+right at the speed bound (every joint, 18 step lengths, a count under, on and over) the two gave the same answer.
+**Not tried:** a real lamp; a move of 251 poses at 40 ms.
 
 ## How a move is made
 
@@ -96,7 +98,9 @@ A chat is one Claude Code session that answers as the lamp and has three tools (
 `keep_move` and `look_at`. The lamp writes a draft (`src/lamp/motion.ts`): parts in order, each a piece of one of its
 own gestures bent (slower, bigger, mirrored), key poses, or a hold; the ring's light; small sounds. `made()` turns the
 draft into 25 poses a second and holds it to the body's rules above. What does not fit is flattened or slowed and
-said, or refused, and the lamp reads why.
+said, or refused, and the lamp reads why. A draft is read whole before anything is made of it (how many parts, keys,
+lights and sounds it has, every time and angle in it, and its length worked out from its keys and the distances), so
+no number in a draft can set the backend working without end.
 
 Nothing is trained: there is no reinforcement learning and there are no model weights. The lamp stands on its base
 and each joint goes to the angle it is given, so a written motion is already one it can do. A move is the words and
@@ -148,9 +152,10 @@ The lamp's 21 gestures are the body's own clips as they are (`src/lamp/clips.jso
   1 December 2026 on the earlier body, one phrase each: Haiku 6.0, Sonnet 7.4, Opus 9.2, Fable 11.5.
 - **DeepSeek, free**, through the lamp project's own relay (the one a lamp's voice asks DeepSeek through:
   `docs/second-voice.md`). The turn is the same Claude Code, pointed by its environment at the backend's own door
-  (`server/llm.ts`), which adds the relay key; the key never reaches Claude Code or the page. It is named in the menu
-  only where a key is set. **Not tried:** there was no relay key for Lamp School, so no turn has gone through the
-  relay, and whether it passes DeepSeek's Anthropic-compatible path is not known.
+  (`server/llm.ts`), which adds the relay key. The key never reaches the page, nor Claude Code, whose process is
+  started with none of the backend's own settings, and a turn's end ends the requests it had under way. It is named in
+  the menu only where a key is set. **Not tried:** there was no relay key for Lamp School, so no turn has gone through
+  the relay, and whether it passes DeepSeek's Anthropic-compatible path is not known.
 
 The choice is the player's, kept in their browser, and holds from their next message.
 
@@ -192,7 +197,7 @@ two meshes renamed) has not been tried here.
 
 ## What was run
 
-On 1 December 2026, on a Mac, in this folder: `pnpm typecheck`, clean; `pnpm test`, 71 pass; `pnpm test:e2e`, 10 pass
+On 1 December 2026, on a Mac, in this folder: `pnpm typecheck`, clean; `pnpm test`, 83 pass; `pnpm test:e2e`, 10 pass
 (Chrome, the backend stood in for); `pnpm build`. The page was played in Chrome on this body the same day: gestures
 and taught moves by their keys, the list, and a new move taught in the chat (two tries, then kept) on Opus 5.5. The
 moves were sent to `lamp-sim` as said above. Not run: the free AI through the relay, and a real lamp.

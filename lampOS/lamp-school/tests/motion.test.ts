@@ -131,7 +131,9 @@ test('a draft that is not one says what it lacks, and one too long for the lamp 
   assert.match(made({ parts: [{ clip: 'nod', hold: 1 }] }).report.problems[0], /exactly one of/);
   assert.match(made({ parts: [{ keys: [{ at: 1, neck: 10 } as never] }] }).report.problems[0], /neck is not a joint\. The joints are pitch, roll, yaw, shoulder, elbow\./);
   assert.equal(LONGEST, 10);
-  assert.match(made({ parts: [{ clip: 'scanning', repeat: 2 }] }).report.problems[0], /^It lasts 1\d(\.\d+)? s\. A move is 10 s at most on the lamp/);
+  // (too long by its own seconds: refused from its steps alone, before a pose is made; too long only once its joints
+  // are slowed to what they may do: refused then, with how long it came to)
+  assert.match(made({ parts: [{ clip: 'scanning', repeat: 2 }] }).report.problems[0], /^It lasts 1\d(\.\d+)? s or more\. A move is 10 s at most on the lamp/);
 });
 
 test('a move shorter than the lamp takes stands still at its end until it is long enough, and says so', () => {
@@ -269,4 +271,23 @@ test('a move is fitted to a lamp that reaches less: smaller, whole, and as long 
   assert.equal(kept.factor, 1);
   assert.equal(kept.motion, small.motion);
   assert.equal(fitted(motion!, WIDE).motion, motion);
+});
+
+// The body works a speed out in single precision (crates/body/src/moves.rs check_reach: `f32::from(step_ms) / 1_000.0`,
+// the difference over it, and `FASTEST[joint] + 2.0 / step`), and a speed right on the bound falls on one side or the
+// other by that alone. These are the two the reader of #9256 found the mirror on the wrong side of, in doubles, and
+// what the body's own check said to each when asked through lamp-sim's door (1 December 2026).
+const pulse = (stepMs: number, frames: number, at: number, joint: number, counts: number): LampMove => ({
+  name: 'pulse', step_ms: stepMs,
+  frames: Array.from({ length: frames }, (_, i) => { const frame = [0, 0, 0, 0, 0]; if (i === at) frame[joint] = counts; return frame; }),
+});
+
+test('a speed right on the bound is judged in single precision, as the body judges it', () => {
+  // 56 counts of the head's pitch in a 60 ms step: over its 900 a second there, and exactly on it in doubles
+  assert.match(check(pulse(60, 26, 13, 0, 56)) || '', /^frame 13 asks joint 0 for 933 counts a second, faster than 900$/);
+  // 47 counts of the base's yaw in a 45 ms step: inside its 1,000 a second there, and over it in doubles
+  assert.equal(check(pulse(45, 35, 17, 2, 47)), null);
+  // (and one count either side of each is as plain in both)
+  assert.equal(check(pulse(60, 26, 13, 0, 55)), null);
+  assert.match(check(pulse(45, 35, 17, 2, 48)) || '', /asks joint 2 for 1067 counts a second, faster than 1000/);
 });
