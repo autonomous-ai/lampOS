@@ -735,34 +735,30 @@ there is no red, and the reset still runs (setup.md). Tests:
 
 ### The button's sleep cue (#9208)
 
-A release of the primary button from 2 s to 5 s puts the lamp to sleep
-(#9036). While the button is held in that window, the face shows it
-(`ring_face::button_sleep`, `Face::button`):
-
-- **At 2 s:** one slow blink. The face dips to `BLINK_LOW` of itself and
-  comes back over 300 ms, like heavy eyes. This marks the moment a person
-  may let go, and it can be seen in daylight.
-- **From 2 s to 5 s:** the face dims on the head hold's countdown curve, to
-  `COUNTDOWN_LOW` of itself by 5 s. The button and the head fall asleep the
-  same way. It starts from the face as it is, and is never brighter.
-- **Let go in the window:** the lamp sleeps, as before, and its asleep face
-  follows.
-- **Past 5 s:** the hold no longer sleeps, and the face is back at once. With
-  `LAMP_SHUTDOWN=on`, the shutdown's amber shows from 5 s to 15 s (shutdown.md).
+A release of the primary button from 2 s to 5 s puts the lamp to sleep (#9036).
+While the button is held in that window, the whole ring shows a soft blue,
+`SLEEP_CUE` `(6, 12, 24)`, steady, in place of the face
+(`ring_worker::sleep_cue`). It is as bright as the setup light, so it can be
+seen in room light (Leo, 1 Dec: a dimmed face, shown on lamp-52e6 first, was
+too faint to see).
+- **Let go in the window:** the lamp sleeps, as before.
+- **Past 5 s:** the blue goes, because the hold no longer sleeps. With
+  `LAMP_SHUTDOWN=on`, the shutdown's amber shows from 5 s to 15 s
+  (shutdown.md).
+- **Priority:** the reset's red still wins over it.
 
 The ring worker reads the button's held time from Controls'
-`controls/touch_state`, whether or not `LAMP_SHUTDOWN` is on, because the
-sleep hold has no switch. It carries that time on from Controls' stamp to the
-frame (`RingHead::tick_now`), so the blink starts within a frame of 2 s.
-The journal says each mark once per hold: `lamp-voice ring: the button's sleep
-cue: its blink, held N ms` and, past 5 s, `... the button's sleep cue ends,
-held N ms: the hold no longer sleeps` (`button_cue_line`).
-Tests:
-- `the_button_sleep_cue_is_said_once_at_each_mark_per_hold` (`ring_worker.rs`)
-- `the_button_sleep_share_blinks_at_two_seconds_then_dims_to_five`
-- `a_button_held_two_to_five_seconds_blinks_then_dims_the_face_and_past_five_it_is_back`
+`controls/touch_state` whether or not `LAMP_SHUTDOWN` is on, because the sleep
+hold has no switch. It carries that time on from Controls' stamp to the frame
+(`RingHead::tick_now`), so the blue starts within a frame of 2 s. The journal
+says each mark once per hold (`button_cue_line`):
+- `lamp-voice ring: the button's sleep cue: blue, held N ms`
+- past 5 s, `... the button's sleep cue ends, held N ms: the hold no longer
+  sleeps`
 
-The last two are in `ring_face.rs`. Not yet shown on a lamp.
+Tests, both in `ring_worker.rs`:
+- `the_button_sleep_cue_is_blue_from_two_seconds_to_five_and_under_the_reset`
+- `the_button_sleep_cue_is_said_once_at_each_mark_per_hold`
 
 ### The setup light (#806)
 
