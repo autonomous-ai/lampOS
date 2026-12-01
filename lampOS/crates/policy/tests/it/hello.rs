@@ -4,8 +4,8 @@
 //! real model is asked.
 use lamp_bus::{Bus, Publisher, Subscriber};
 use lamp_msgs::{
-    Decision, Diagnostic, Face, Faces, Room, RoomState, Rules, SkillAsk, Speech, TurnVerdict,
-    Unprompted, Voice, VoiceArrival, VoiceState, VoiceTurn,
+    Decision, Diagnostic, Face, Faces, GoalSet, GoalWindow, Goals, Room, RoomState, Rules,
+    SkillAsk, Speech, TurnVerdict, Unprompted, Voice, VoiceArrival, VoiceState, VoiceTurn,
 };
 use lamp_policy::{
     attention,
@@ -138,12 +138,13 @@ impl Rig {
     }
 
     fn every(name: &str, act: bool, gate: bool, rules: bool, to_the_lamp: bool) -> Self {
-        Self::leased(name, act, gate, rules, to_the_lamp, None)
+        Self::leased(name, act, gate, rules, to_the_lamp, None, false)
     }
 
     /// With `lease`, the policy's own bus says a topic's source gone after
     /// that long without a word from it, not 3 s. The test's publishers
-    /// keep the bus's lease, all but the verdicts'.
+    /// keep the bus's lease, all but the verdicts'. With `gate_by_rule`, as
+    /// `lamp-policy --gate --gate-by-rule` (#9152).
     fn leased(
         name: &str,
         act: bool,
@@ -151,6 +152,7 @@ impl Rig {
         rules: bool,
         to_the_lamp: bool,
         lease: Option<Duration>,
+        gate_by_rule: bool,
     ) -> Self {
         let root = PathBuf::from(format!("/tmp/lph-{name}-{}", std::process::id()));
         let log_dir =
@@ -239,7 +241,10 @@ impl Rig {
                 };
                 hello.with_moment(Moment::start(
                     judge,
-                    moment::Options::new(Duration::from_secs(3), None),
+                    moment::Options {
+                        by_rule: gate_by_rule,
+                        ..moment::Options::new(Duration::from_secs(3), None)
+                    },
                 )?)
             } else {
                 hello
@@ -654,7 +659,7 @@ fn in_a_busy_office_a_hello_comes_at_a_lull_and_never_over_talk() {
 /// back around each turn, as it said the voice's words' on 14 October.
 #[test]
 fn the_verdicts_silence_between_turns_is_not_said() {
-    let mut rig = Rig::leased("silent", true, false, false, true, Some(ms(150)));
+    let mut rig = Rig::leased("silent", true, false, false, true, Some(ms(150)), false);
     for request in 1..=2 {
         rig.room_talks(request);
         thread::sleep(ms(300));
@@ -943,4 +948,70 @@ fn without_the_switch_arrivals_are_not_listened_to_and_the_report_is_as_before()
     running.join().unwrap().unwrap();
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&log_dir);
+}
+
+/// Reviewer-four on #9160: with `--gate` alone, as the product runs, nothing
+/// of the person's goals starts: the policy hears nothing on `goals/set`,
+/// tells nothing on `goals/state` and writes no file, whatever is asked,
+/// while it answers skills as before. With `--gate-by-rule` the same set is
+/// kept whole in the log folder and told on `goals/state`.
+#[test]
+fn the_goals_start_only_with_gate_by_rule() {
+    for gate_by_rule in [false, true] {
+        let name = if gate_by_rule {
+            "goals-on"
+        } else {
+            "goals-off"
+        };
+        let mut rig = Rig::leased(name, true, true, false, false, None, gate_by_rule);
+        let mut sets = rig
+            .bus
+            .publisher_declared(GoalSet::TOPIC, &GoalSet::declaration(), "app")
+            .unwrap();
+        let focus = GoalSet {
+            op: "set".into(),
+            kind: "focus".into(),
+            window: Some(GoalWindow {
+                from_min: 9 * 60,
+                to_min: 12 * 60,
+            }),
+            per_hour: None,
+            per_day: None,
+            by: "app".into(),
+        };
+        let file = rig.log_dir.join("goals.json");
+        // Asked over and over, past the bus's rescans: with the switch off
+        // for 600 ms, with it until the change is kept.
+        let until = if gate_by_rule { WAIT } else { ms(600) };
+        let started = Instant::now();
+        while started.elapsed() < until && !(gate_by_rule && file.exists()) {
+            sets.publish_json(0, &focus).unwrap();
+            thread::sleep(ms(20));
+        }
+        // The loop runs on: a reminder is answered either way.
+        rig.ask(3_200_001, "reminder");
+        assert_eq!(rig.answer_to(3_200_001).ask, Some(3_200_001));
+        let hears_sets = rig
+            .bus
+            .subscribers(GoalSet::TOPIC)
+            .unwrap()
+            .iter()
+            .any(|listener| listener.socket.starts_with("policy.") && listener.listening);
+        let told = rig.bus.publishers(Goals::TOPIC).unwrap();
+        if gate_by_rule {
+            assert!(hears_sets, "the policy hears goals/set");
+            let kept: Goals = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+            assert_eq!((kept.focus.len(), kept.set_by.as_str()), (1, "app"));
+            assert_eq!(told.len(), 1, "told on goals/state");
+        } else {
+            assert!(!hears_sets, "nothing hears goals/set with --gate alone");
+            assert!(!file.exists(), "no goals file with --gate alone");
+            assert!(told.is_empty(), "nothing on goals/state with --gate alone");
+        }
+        let notes = rig.stop();
+        let goals_noted = notes
+            .iter()
+            .any(|note| matches!(note, Note::GoalsKept { .. }));
+        assert_eq!(goals_noted, gate_by_rule);
+    }
 }

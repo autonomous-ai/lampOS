@@ -3340,6 +3340,8 @@ fn second_route_worker_environment(
         // One simple rule: "Hey Lamp" and 20 s renewing (the product owner,
         // 27 Nov).
         crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+        // A call heard that no line took: the next line is its question.
+        crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
         // The lamp's own news gets the conversation's 20 s (the same day).
         crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
         // Short replies carry in a conversation (#8772).
@@ -3628,6 +3630,12 @@ fn second_route_worker_environment(
         crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
+        // The core loop (#9152): each line's verdict beside the policy's
+        // decision on it, each turn told the room from `world/state`, and
+        // goals set by voice on `goals/set`.
+        crate::policy_ask::ENVIRONMENT,
+        crate::world_told::ENVIRONMENT,
+        crate::policy_goals::ENVIRONMENT,
     ]
     .into_iter()
     .filter(|_| role == "second")
@@ -3863,6 +3871,7 @@ mod tests {
             crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT,
             crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT,
             crate::second_provider::SIMPLE_CALL_ENVIRONMENT,
+            crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT,
             crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT,
             crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT,
             crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT,
@@ -4010,6 +4019,9 @@ mod tests {
             crate::light_told::ENVIRONMENT,
             crate::history_forget::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
+            crate::policy_ask::ENVIRONMENT,
+            crate::world_told::ENVIRONMENT,
+            crate::policy_goals::ENVIRONMENT,
         ] {
             let var = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
             assert_eq!(
@@ -5112,6 +5124,9 @@ mod tests {
                     crate::second_provider::net::key_terms::ENVIRONMENT,
                     crate::second_config::FLUX_ENV,
                     crate::light_told::ENVIRONMENT,
+                    crate::policy_ask::ENVIRONMENT,
+                    crate::world_told::ENVIRONMENT,
+                    crate::policy_goals::ENVIRONMENT,
                     crate::history_forget::ENVIRONMENT,
                     crate::services_told::ENVIRONMENT,
                     crate::attention::NEAR_CALIBRATED_ENVIRONMENT,
@@ -5179,6 +5194,7 @@ mod tests {
                     || name == crate::second_provider::NAME_FACE_OR_WORDS_ENVIRONMENT
                     || name == crate::second_provider::NAME_HEY_ONLY_ENVIRONMENT
                     || name == crate::second_provider::SIMPLE_CALL_ENVIRONMENT
+                    || name == crate::second_provider::HEARD_CALL_TAKES_NEXT_ENVIRONMENT
                     || name == crate::second_provider::ONE_REPLY_WINDOW_ENVIRONMENT
                     || name == crate::second_provider::SHORT_REPLIES_CARRY_ENVIRONMENT
                     || name == crate::second_provider::NAME_NOT_ANOTHERS_ENVIRONMENT
@@ -5477,6 +5493,7 @@ mod tests {
                     "LAMP_FORGET_ASKED=off",
                     "LAMP_GOING_ON_NOT_OWN=on",
                     "LAMP_HARD_ASKS_TO_AGENT=on",
+                    "LAMP_HEARD_CALL_TAKES_NEXT_LINE=on",
                     "LAMP_HELD_WORDS_SEEN=on",
                     "LAMP_HISTORY_AFTER_NOTE=on",
                     "LAMP_HISTORY_FORGET=on",
@@ -5679,8 +5696,11 @@ mod tests {
                     "LAMP_UNTIED_ANSWER_GRACE=on",
                     "LAMP_UNTIED_CALLER_SPEAKING=on",
                     "LAMP_UNTIED_GOING_ON=on",
+                    "LAMP_VOICE_ASK_POLICY=on",
                     "LAMP_VOICE_DAY_TALLY=on",
+                    "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
+                    "LAMP_VOICE_WORLD_CONTEXT=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                     "LAMP_WINDOW_FROM_START=on",
