@@ -20,16 +20,20 @@
 //! #9211: in monitor mode each turn, once over, is also sent to the kept
 //! history ([`crate::history`]), and the turns kept there are read back at
 //! start ([`Timeline::keep_history`]), so a restart keeps them.
-use crate::watch::plain;
+use crate::{history::Counts, watch::plain};
 use lamp_bus::Message;
 use lamp_msgs::{
-    AgentState, DecisionKind, HandStage, Light, SkillEvent, SkillStage, SkillTask, SkillTaskStage,
-    Speech, StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision, VoiceTurn, cut_whole_chars,
+    AgentState, DecisionKind, HandStage, Light, LineBy, SaidLine, SkillEvent, SkillStage,
+    SkillTask, SkillTaskStage, Speech, StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision,
+    VoiceTurn, cut_whole_chars,
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet, VecDeque},
-    sync::mpsc::{SyncSender, TrySendError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        mpsc::{SyncSender, TrySendError},
+    },
 };
 
 /// The most turns kept in memory for the live page (#9211: 500, from 30);
@@ -45,14 +49,20 @@ pub const WORD_CHARS: usize = 300;
 pub const TURN_LASTS_MS: u64 = 60_000;
 /// The topics only the timeline reads: not on `/bus`. One nobody
 /// publishes (an older lamp) only leaves its part of a card empty.
-pub const TOPICS: [&str; 6] = [
+/// `voice/line` is the lamp's whole reply to a request (#9211): its words,
+/// with words on, are the card's OUT.
+pub const TOPICS: [&str; 7] = [
     Light::TOPICS[0],
     SkillEvent::TOPIC,
     VoiceDecision::TOPIC,
     TaskStep::TOPIC,
     TaskStatus::TOPIC,
     SkillTask::TOPIC,
+    SaidLine::TOPIC,
 ];
+/// The most requests whose reply pieces (`voice/said`, not finished) are
+/// gathered at once, with words on (#9211); the oldest goes first.
+pub const MOST_REPLIES: usize = 8;
 /// The voice's tools that run a skill now, whose `do.task` the turn then
 /// began (#7873): `make_skill`'s run of a made skill, `use_skill`'s.
 pub const RUNS_A_SKILL: [&str; 2] = ["make_skill", "use_skill"];
@@ -80,6 +90,10 @@ pub struct Agent {
     pub settled: Option<(AgentState, u64)>,
     /// When `tasks/status` last listed it working or unread, by the bus.
     pub seen_unix_ms: u64,
+    /// Who has the work, as `tasks/status` or `tasks/step` name it, a plain
+    /// name or `?` (#9211: a task made outside a voice turn shows it).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub engine: String,
 }
 
 impl Agent {
@@ -171,6 +185,11 @@ pub struct Entry {
     /// The skill's `do.task` run it began (#7873), as [`Timeline::newest`]
     /// joins it ([`RUNS_A_SKILL`]): a run goes to one turn at most.
     pub skill_run: Option<SkillRun>,
+    /// A task made outside a voice turn (#9211: no hand-over on
+    /// `voice/decision` names it): its number, and the card is the task's
+    /// own, with its agent and no voice steps but when it was first seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_task: Option<u64>,
 }
 
 impl Entry {
@@ -193,8 +212,14 @@ impl Entry {
         self.decisions().next_back()
     }
 
-    /// The task its newest decision handed over.
+    /// The task its newest decision handed over, or, for a task's own
+    /// card, its task.
     pub fn task(&self) -> Option<u64> {
+        self.handed_task().or(self.own_task)
+    }
+
+    /// The task its newest decision handed over.
+    pub fn handed_task(&self) -> Option<u64> {
         self.decision().and_then(|decision| decision.task)
     }
 
@@ -222,7 +247,10 @@ impl Entry {
     /// opened card open by it).
     pub fn id(&self) -> String {
         let first = self.steps.first().map_or(0, |(at, _)| *at);
-        format!("turn-{}-{first}", self.request)
+        match self.own_task {
+            Some(task) => format!("task-{task}-{first}"),
+            None => format!("turn-{}-{first}", self.request),
+        }
     }
 
     /// When the speech ended: the words heard, finished; or, for a turn the
@@ -248,16 +276,22 @@ impl Entry {
     /// reads it: it ended (said, or held back) and any task it handed
     /// over ended too, its agent joined as [`Timeline::newest`] gives it.
     pub fn finished(&self) -> bool {
+        if self.own_task.is_some() {
+            return self.agent.as_ref().is_some_and(Agent::ended);
+        }
         let handed = self.decision().is_some_and(|decision| {
             decision.kind == DecisionKind::Handed && decision.stage != Some(HandStage::Declined)
         });
-        self.ended_at.is_some() && !(handed && !self.agent.as_ref().is_some_and(Agent::ended))
+        self.ended_at.is_some() && (!handed || self.agent.as_ref().is_some_and(Agent::ended))
     }
 
     /// Whether `at` falls inside the turn.
     fn holds(&self, at: u64) -> bool {
         let start = self.start();
-        at >= start && at - start < TURN_LASTS_MS && self.ended_at.is_none_or(|ended| at <= ended)
+        self.own_task.is_none()
+            && at >= start
+            && at - start < TURN_LASTS_MS
+            && self.ended_at.is_none_or(|ended| at <= ended)
     }
 }
 
@@ -279,6 +313,11 @@ pub struct Timeline {
     stored: HashSet<String>,
     /// Whether the writer's queue was found full, said once.
     queue_full: bool,
+    /// The reply pieces gathered so far, by request, with words on: the
+    /// newest [`MOST_REPLIES`] requests, each cut to [`WORD_CHARS`].
+    replies: BTreeMap<u64, String>,
+    /// The kept history's turns by day and kind (#9211).
+    counts: Option<Arc<Mutex<Counts>>>,
 }
 
 impl Timeline {
@@ -297,13 +336,32 @@ impl Timeline {
     /// Send each turn, once over, to the kept history through `history`
     /// (#9211), and take back `kept`, the turns it read at start, oldest
     /// first: they show as before the restart and are not sent again.
-    pub fn keep_history(&mut self, history: SyncSender<Entry>, kept: Vec<Entry>) {
+    /// `counts` are the history's turns by day and kind, as its writer
+    /// keeps them, for the Turns tab ([`Self::kept_counts`]).
+    pub fn keep_history(
+        &mut self,
+        history: SyncSender<Entry>,
+        kept: Vec<Entry>,
+        counts: Arc<Mutex<Counts>>,
+    ) {
         for entry in kept {
             self.stored.insert(entry.id());
             self.entries.push_back(entry);
         }
         self.let_go();
         self.history = Some(history);
+        self.counts = Some(counts);
+    }
+
+    /// The kept history's turns by day and kind, when there is one (monitor
+    /// mode, #9211).
+    pub fn kept_counts(&self) -> Option<Counts> {
+        self.counts.as_ref().map(|counts| {
+            counts
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        })
     }
 
     /// Stop sending to the kept history: its writer then ends once it
@@ -315,7 +373,7 @@ impl Timeline {
     /// Send each kept turn not sent yet that is over at `now` to the kept
     /// history, with its task's agent and skill's run joined, as the page
     /// shows it: [`Entry::finished`], or quiet for over
-    /// [`crate::page::STALE_MS`] (it reads STALE or NO END then). Called
+    /// [`crate::page::STALE_MS`] (it reads STALE or NEVER SAID then). Called
     /// once a second by the watcher; never waits: with the writer's queue
     /// full, the rest wait for the next call. Without a history, nothing.
     pub fn store_finished(&mut self, now: u64) {
@@ -481,7 +539,28 @@ impl Timeline {
 
     /// Whether a kept turn handed `task` over.
     fn claimed(&self, task: u64) -> bool {
-        self.entries.iter().any(|entry| entry.task() == Some(task))
+        self.entries
+            .iter()
+            .any(|entry| entry.handed_task() == Some(task))
+    }
+
+    /// A card of its own for `task`, first seen at `at`, unless a kept turn
+    /// handed it over or it has one (#9211): a task made outside a voice
+    /// turn, by an app, a skill or a written request, shows too. A
+    /// hand-over that names it later takes it back ([`Self::add`]).
+    fn task_card(&mut self, task: u64, at: u64) {
+        if self.entries.iter().any(|entry| entry.task() == Some(task)) {
+            return;
+        }
+        self.entries.push_back(Entry {
+            request: 0,
+            steps: vec![(at, Step::Did(format!("task {task} seen")))],
+            ended_at: None,
+            agent: None,
+            skill_run: None,
+            own_task: Some(task),
+        });
+        self.let_go();
     }
 
     /// The task's agent, within [`TASKS_KEPT`] tasks. A task no kept turn handed
@@ -543,9 +622,13 @@ impl Timeline {
             step.args.clear();
             step.result.clear();
         }
+        self.task_card(step.task, step.at_unix_ms);
         let Some(agent) = self.agent(step.task, false) else {
             return;
         };
+        if agent.engine.is_empty() {
+            agent.engine.clone_from(&step.engine);
+        }
         match agent.steps.binary_search_by_key(&step.n, |kept| kept.n) {
             Ok(at) => agent.steps[at] = step,
             Err(at) if agent.steps.len() < MOST_STEPS => agent.steps.insert(at, step),
@@ -561,17 +644,68 @@ impl Timeline {
     /// What `tasks/status` said at `at`, published once a second while the
     /// tasks part runs: a task it lists is going, one it lets go has
     /// settled.
+    ///
+    /// A task going (`tasks` or `unread`) that no kept turn handed over
+    /// gets a card of its own ([`Self::task_card`], #9211); one only seen
+    /// settled does not (it may be any task of the last two minutes).
     pub fn task_status(&mut self, status: TaskStatus, at: u64) {
-        let going = status.tasks.iter().map(|progress| progress.task);
-        for task in going.chain(status.unread.iter().copied()) {
+        let going = status
+            .tasks
+            .iter()
+            .map(|progress| (progress.task, plain(&progress.engine)))
+            .chain(status.unread.iter().map(|task| (*task, String::new())));
+        for (task, engine) in going.collect::<Vec<_>>() {
+            self.task_card(task, at);
             if let Some(agent) = self.agent(task, true) {
                 agent.seen_unix_ms = at;
+                if !engine.is_empty() {
+                    agent.engine = engine;
+                }
             }
         }
         for settled in status.settled {
             if let Some(agent) = self.agent(settled.task, true) {
                 agent.settled = Some((settled.state, settled.at_unix_ms));
+                agent.engine = plain(&settled.engine);
             }
+        }
+    }
+
+    /// A piece of `voice/heard` (`heard`) or `voice/said` at `at`, with its
+    /// request: a finished one is a step. The second route says its reply
+    /// in pieces, then an empty finished one (#9211): with words on, the
+    /// pieces are gathered and are the said step's words, never `""`.
+    pub fn speech(&mut self, heard: bool, speech: Speech, at: u64) {
+        let Some(request) = speech.request else {
+            return;
+        };
+        if !speech.finished {
+            if !heard && self.words {
+                let kept = self.replies.entry(request).or_default();
+                if kept.chars().count() < WORD_CHARS {
+                    kept.push_str(&speech.text);
+                }
+                while self.replies.len() > MOST_REPLIES {
+                    self.replies.pop_first();
+                }
+            }
+            return;
+        }
+        let gathered = self.replies.remove(&request).unwrap_or_default();
+        let step = if heard {
+            Step::Heard(self.words.then(|| cut(&speech.text)))
+        } else {
+            Step::Said(self.words.then(|| cut(&(gathered + &speech.text))))
+        };
+        self.add(request, at, step);
+    }
+
+    /// A line the lamp said (`voice/line`) at `at`: the lamp's whole reply
+    /// to a request is its turn's OUT, with words on (#9211). A computer's
+    /// or a skill's line has no request, and is no reply.
+    pub fn line(&mut self, line: &SaidLine, at: u64) {
+        if let (LineBy::Lamp, Some(request), true) = (line.by, line.request, self.words) {
+            self.reply(request, at, &line.text);
         }
     }
 
@@ -580,19 +714,13 @@ impl Timeline {
         let at = message.header.at_unix_ms;
         let topic = message.header.topic.as_str();
         if Speech::TOPICS.contains(&topic) {
-            let Ok(speech) = message.parse::<Speech>() else {
-                return;
-            };
-            let (true, Some(request)) = (speech.finished, speech.request) else {
-                return;
-            };
-            let words = self.words.then(|| cut(&speech.text));
-            let step = if topic == Speech::TOPICS[0] {
-                Step::Heard(words)
-            } else {
-                Step::Said(words)
-            };
-            self.add(request, at, step);
+            if let Ok(speech) = message.parse::<Speech>() {
+                self.speech(topic == Speech::TOPICS[0], speech, at);
+            }
+        } else if topic == SaidLine::TOPIC {
+            if let Ok(line) = message.parse::<SaidLine>() {
+                self.line(&line, at);
+            }
         } else if topic == VoiceDecision::TOPIC {
             if let Ok(mut decision) = message.parse::<VoiceDecision>() {
                 decision.tools.truncate(MOST_TOOLS);
@@ -654,10 +782,11 @@ impl Timeline {
             step,
             Step::Said(_) | Step::Understood(TurnVerdict::HeldBack)
         );
-        let found =
-            self.entries.iter_mut().rev().find(|entry| {
-                entry.request == request && at.abs_diff(entry.start()) < TURN_LASTS_MS
-            });
+        let found = self.entries.iter_mut().rev().find(|entry| {
+            entry.own_task.is_none()
+                && entry.request == request
+                && at.abs_diff(entry.start()) < TURN_LASTS_MS
+        });
         let entry = match found {
             Some(entry) => entry,
             None => {
@@ -667,19 +796,62 @@ impl Timeline {
                     ended_at: None,
                     agent: None,
                     skill_run: None,
+                    own_task: None,
                 });
                 self.let_go();
                 self.entries.back_mut().expect("just pushed")
             }
         };
+        if ends {
+            entry.ended_at = Some(entry.ended_at.map_or(at, |ended| ended.max(at)));
+        }
+        // One OUT a turn (#9211): a second reply's end, or the whole line
+        // after its pieces, joins the words said already.
+        if let Step::Said(words) = &step
+            && let Some(said) = entry.steps.iter_mut().find_map(|(_, kept)| match kept {
+                Step::Said(said) => Some(said),
+                _ => None,
+            })
+        {
+            join(said, words.as_deref());
+            return;
+        }
         let task = entry.task();
         entry.steps.push((at, step));
+        let handed = entry.handed_task();
         if entry.task() != task {
             // What it kept of another task's agent is not this one's.
             entry.agent = None;
         }
-        if ends {
-            entry.ended_at = Some(entry.ended_at.map_or(at, |ended| ended.max(at)));
+        // A task's own card, not yet kept, goes once a turn's hand-over
+        // names its task: the turn's card shows it.
+        if let Some(handed) = handed {
+            let stored = &self.stored;
+            self.entries
+                .retain(|entry| entry.own_task != Some(handed) || stored.contains(&entry.id()));
+        }
+    }
+
+    /// The lamp's whole reply to `request`, `text`, at `at` (`voice/line`):
+    /// its turn's OUT, joined to what it said already, or its said step
+    /// when none came yet. Its turn is the newest of that request begun
+    /// before it, however long the reply played.
+    fn reply(&mut self, request: u64, at: u64, text: &str) {
+        let Some(entry) = self.entries.iter_mut().rev().find(|entry| {
+            entry.own_task.is_none() && entry.request == request && entry.start() <= at
+        }) else {
+            return;
+        };
+        let text = cut(text);
+        match entry.steps.iter_mut().find_map(|(_, kept)| match kept {
+            Step::Said(said) => Some(said),
+            _ => None,
+        }) {
+            Some(said) => join(said, Some(&text)),
+            None => {
+                entry.steps.push((at, Step::Said(Some(text))));
+                entry.ended_at = Some(entry.ended_at.map_or(at, |ended| ended.max(at)));
+            }
         }
     }
 
@@ -689,6 +861,22 @@ impl Timeline {
             entry.steps.push((at, Step::Did(what)));
         }
     }
+}
+
+/// `more` words said joined to those `kept` (#9211): taken when none were
+/// kept, left when they are in them already, the kept ones when they hold
+/// them, else after them; cut to [`WORD_CHARS`]. Without words, none.
+fn join(kept: &mut Option<String>, more: Option<&str>) {
+    let Some(more) = more.map(str::trim).filter(|more| !more.is_empty()) else {
+        return;
+    };
+    let joined = match kept.as_deref().map(str::trim) {
+        None | Some("") => more.to_owned(),
+        Some(old) if old.contains(more) => return,
+        Some(old) if more.contains(old) => more.to_owned(),
+        Some(old) => format!("{old} {more}"),
+    };
+    *kept = Some(cut(&joined));
 }
 
 /// `text` cut to [`WORD_CHARS`], with a mark when it was.
@@ -736,8 +924,9 @@ mod tests {
                 skill: "wave".into(),
                 ..SkillRun::default()
             }),
+            own_task: None,
         };
-        timeline.keep_history(sender, vec![back.clone()]);
+        timeline.keep_history(sender, vec![back.clone()], Arc::default());
         assert_eq!(timeline.newest(), [back]);
         timeline.add(2, 1_000, Step::Heard(Some("hello".into())));
         timeline.add(2, 1_500, Step::Said(Some("hi".into())));
@@ -809,6 +998,181 @@ mod tests {
         timeline.add(1, 1_000, Step::Heard(None));
         timeline.add(1, 1_000 + TURN_LASTS_MS, Step::Heard(None));
         assert_eq!(timeline.newest().len(), 2);
+    }
+
+    fn speech(text: &str, finished: bool, request: u64) -> Speech {
+        Speech {
+            text: text.into(),
+            finished,
+            locale: None,
+            request: Some(request),
+        }
+    }
+
+    fn line(text: &str, by: LineBy, request: Option<u64>) -> SaidLine {
+        SaidLine {
+            text: text.into(),
+            by,
+            source: lamp_msgs::LineSource::Reply,
+            app: None,
+            request,
+            cut: false,
+            scope: None,
+        }
+    }
+
+    /// Each said step of `request`'s turn, its words.
+    fn said(timeline: &Timeline, request: u64) -> Vec<Option<String>> {
+        timeline
+            .newest()
+            .into_iter()
+            .filter(|entry| entry.request == request)
+            .flat_map(|entry| entry.steps)
+            .filter_map(|(_, step)| match step {
+                Step::Said(words) => Some(words),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// #9211, Leo's OUT `""` on 52e6: the second route says its reply in
+    /// pieces, then an empty finished one, which was all peek kept. The
+    /// pieces are the OUT now; the whole reply on `voice/line` joins it
+    /// once, or is the OUT where no piece came (the Live route's line); a
+    /// skill's line is no reply; and without words none is kept.
+    #[test]
+    fn the_out_line_is_the_reply_from_its_pieces_or_its_line_never_empty() {
+        let mut timeline = Timeline::new(true);
+        timeline.speech(true, speech("what's the weather", true, 3), 1_000);
+        timeline.speech(false, speech("It is ", false, 3), 1_500);
+        timeline.speech(false, speech("sunny.", false, 3), 1_600);
+        timeline.speech(false, speech("", true, 3), 1_700);
+        assert_eq!(said(&timeline, 3), [Some("It is sunny.".to_owned())]);
+        timeline.line(&line("It is sunny.", LineBy::Lamp, Some(3)), 1_800);
+        assert_eq!(said(&timeline, 3), [Some("It is sunny.".to_owned())]);
+        // A second reply to the same request joins the first.
+        timeline.line(&line("Take a hat.", LineBy::Lamp, Some(3)), 1_900);
+        assert_eq!(
+            said(&timeline, 3),
+            [Some("It is sunny. Take a hat.".to_owned())]
+        );
+        // Only an empty end, then the line: the line is the OUT.
+        timeline.speech(true, speech("tell me a joke", true, 4), 2_000);
+        timeline.speech(false, speech("", true, 4), 2_500);
+        assert_eq!(said(&timeline, 4), [Some(String::new())]);
+        timeline.line(
+            &line("Why did the lamp blink?", LineBy::Lamp, Some(4)),
+            2_600,
+        );
+        assert_eq!(
+            said(&timeline, 4),
+            [Some("Why did the lamp blink?".to_owned())]
+        );
+        // The line before any end: one said step, its end joins it.
+        timeline.speech(true, speech("hello", true, 5), 3_000);
+        timeline.line(&line("Hi there.", LineBy::Lamp, Some(5)), 3_400);
+        timeline.speech(false, speech("", true, 5), 3_500);
+        assert_eq!(said(&timeline, 5), [Some("Hi there.".to_owned())]);
+        // A skill's line is no reply.
+        timeline.line(&line("Stretch!", LineBy::Skill, None), 3_600);
+        assert!(!format!("{:?}", timeline.newest()).contains("Stretch"));
+        // Without words: none gathered, none kept.
+        let mut off = Timeline::new(false);
+        off.speech(true, speech("hello", true, 6), 1_000);
+        off.speech(false, speech("Hi ", false, 6), 1_100);
+        off.speech(false, speech("", true, 6), 1_200);
+        off.line(&line("Hi there.", LineBy::Lamp, Some(6)), 1_300);
+        assert_eq!(said(&off, 6), [None]);
+        assert!(off.replies.is_empty());
+    }
+
+    /// #9211, tasks 102 and 103 on 52e6: a task going that no voice turn
+    /// handed over has a card of its own, with its engine; a hand-over that
+    /// names one later takes it to its turn's card; settled, its card is
+    /// over and kept. A task only seen settled gets none.
+    #[test]
+    fn a_task_made_outside_a_voice_turn_has_its_own_card() {
+        let (sender, kept) = std::sync::mpsc::sync_channel(crate::history::QUEUE);
+        let mut timeline = Timeline::new(false);
+        timeline.keep_history(sender, Vec::new(), Arc::default());
+        let progress = lamp_msgs::TaskProgress {
+            task: 102,
+            engine: "hermes".into(),
+            state: AgentState::Working,
+            working_s: Some(30),
+            last_active_unix_ms: None,
+            read_unix_ms: 5_000,
+            changes: 0,
+            changed: false,
+            new_share: 0.0,
+            signs: Vec::new(),
+            signs_seen: Vec::new(),
+        };
+        let mut status = settled(90, 4_000);
+        status.tasks = vec![progress];
+        status.unread = vec![103];
+        timeline.task_status(status, 5_000);
+        let own: Vec<Option<u64>> = timeline
+            .newest()
+            .iter()
+            .map(|entry| entry.own_task)
+            .collect();
+        assert_eq!(own, [Some(103), Some(102)]);
+        let card = timeline.newest().pop().unwrap();
+        assert_eq!(
+            card.agent.as_ref().map(|agent| agent.engine.as_str()),
+            Some("hermes")
+        );
+        assert_eq!(card.id(), "task-102-5000");
+        let html = crate::page::timeline(
+            &timeline.newest(),
+            &crate::turns::Snapshot::default(),
+            false,
+        );
+        assert!(html.contains("Hermes · task 102"), "{html}");
+        assert!(html.contains("not a voice turn"), "{html}");
+        assert!(!html.contains(crate::page::NO_DECISION), "{html}");
+        // A hand-over naming 103: its turn shows it, its own card goes.
+        timeline.add(
+            7,
+            6_000,
+            Step::Decided(VoiceDecision::handed(
+                7,
+                103,
+                Some("openclaw"),
+                HandStage::Started,
+            )),
+        );
+        let newest = timeline.newest();
+        assert_eq!(newest.len(), 2);
+        assert_eq!(newest[0].task(), Some(103));
+        assert_eq!(newest[0].own_task, None);
+        // Task 102 settles: its card is over, and kept.
+        timeline.task_status(
+            TaskStatus {
+                settled: vec![lamp_msgs::TaskSettled {
+                    task: 102,
+                    engine: "hermes".into(),
+                    state: AgentState::Idle,
+                    settled: true,
+                    at_unix_ms: 9_000,
+                }],
+                ..settled(90, 4_000)
+            },
+            9_000,
+        );
+        timeline.store_finished(9_500);
+        let sent: Vec<Option<u64>> = kept.try_iter().map(|entry| entry.own_task).collect();
+        assert_eq!(sent, [Some(102)]);
+    }
+
+    /// #9211: what the lamp did never joins a task's own card.
+    #[test]
+    fn what_the_lamp_did_never_joins_a_tasks_card() {
+        let mut timeline = Timeline::new(false);
+        timeline.task_card(55, 1_000);
+        timeline.did(1_200, "light blue at 3".into());
+        assert_eq!(timeline.newest()[0].steps.len(), 1);
     }
 
     fn settled(task: u64, at: u64) -> TaskStatus {

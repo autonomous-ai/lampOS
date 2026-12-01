@@ -2084,6 +2084,7 @@ fn card_turn(request: u64, start: u64, total: u64, words: bool) -> timeline::Ent
         ended_at: Some(start + total),
         agent: None,
         skill_run: None,
+        own_task: None,
     }
 }
 
@@ -2161,7 +2162,7 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         );
         // No decision on the bus: the neutral path, not a guess (#7267).
         assert!(
-            html.contains("<span class=\"badge badge-grey\">PATH ?</span>"),
+            html.contains(page::NO_DECISION) && !html.contains("PATH ?"),
             "{html}"
         );
         // The Turns section's cards carry the same ⚡ class.
@@ -2182,6 +2183,7 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         ended_at: None,
         agent: None,
         skill_run: None,
+        own_task: None,
     };
     let html = page::timeline(&[going], &current(Vec::new()), false);
     assert!(
@@ -2208,10 +2210,11 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         ended_at: Some(1_500),
         agent: None,
         skill_run: None,
+        own_task: None,
     };
     let html = page::timeline(&[skill], &current(Vec::new()), false);
     assert!(
-        html.contains("<span class=\"badge badge-grey\">PATH ?</span>"),
+        html.contains(page::NO_DECISION) && !html.contains("PATH ?"),
         "{html}"
     );
     assert!(
@@ -2227,11 +2230,99 @@ fn a_turn_card_carries_its_status_and_latency_classes_at_the_edges() {
         ended_at: Some(1_100),
         agent: None,
         skill_run: None,
+        own_task: None,
     };
     let html = page::timeline(&[held], &current(Vec::new()), false);
     assert!(
-        html.contains("<span class=\"badge badge-grey\">PATH ?</span>"),
+        html.contains(page::NO_DECISION) && !html.contains("PATH ?"),
         "{html}"
+    );
+}
+
+/// #9211, Leo on 52e6: no card shows `""`, `PATH ?`, `NO END` or "the
+/// lamp began it". An empty finished line says it was empty; a turn with no
+/// words heard says why that can be; no decision and no end say what did
+/// not come, for which request.
+#[test]
+fn a_card_never_shows_empty_quotes_and_explains_what_it_lacks() {
+    let empty = timeline::Entry {
+        request: 11,
+        steps: vec![
+            (1_000, timeline::Step::Heard(Some(String::new()))),
+            (1_500, timeline::Step::Said(Some(" ".into()))),
+        ],
+        ended_at: Some(1_500),
+        agent: None,
+        skill_run: None,
+        own_task: None,
+    };
+    let begun = timeline::Entry {
+        request: 12,
+        steps: vec![(500, timeline::Step::Did("light blue at 3".into()))],
+        ended_at: None,
+        agent: None,
+        skill_run: None,
+        own_task: None,
+    };
+    let html = page::timeline(&[empty, begun], &current(Vec::new()), true);
+    for wanted in [
+        page::NOTHING_HEARD,
+        page::NOTHING_SAID,
+        page::NONE_HEARD,
+        page::NEVER_SAID,
+        &format!("{} 11", page::NO_DECISION),
+        &format!("{} 12", page::NO_DECISION),
+    ] {
+        assert!(html.contains(wanted), "{wanted}: {html}");
+    }
+    for never in ["“”", "“ ”", "PATH ?", "NO END", "the lamp began it", ">?<"] {
+        assert!(!html.contains(never), "{never}: {html}");
+    }
+}
+
+/// #9211: in monitor mode the Turns tab is the kept history, by UTC day,
+/// newest first, and by kind, each count opening `/history` on it; with
+/// none kept it says so, never a pointer to the Timeline.
+#[test]
+fn the_turns_tab_lists_the_kept_turns_by_day_and_kind() {
+    use history::Kind;
+    let mut counts = history::Counts::new();
+    counts.insert(("2026-11-30".into(), Kind::Voice), 3);
+    counts.insert(("2026-12-01".into(), Kind::Voice), 2);
+    counts.insert(("2026-12-01".into(), Kind::Task), 1);
+    let html = page::kept_turns(&counts);
+    in_order(
+        &html,
+        &[
+            "<th>voice turns</th><th>begun by the lamp</th><th>tasks</th>",
+            "<td>2026-12-01</td>",
+            "<a href=\"/history?day=2026-12-01&kind=voice\">2</a>",
+            "<td>0</td>",
+            "<a href=\"/history?day=2026-12-01&kind=task\">1</a>",
+            "<a href=\"/history?day=2026-12-01\">3</a>",
+            "<td>2026-11-30</td>",
+            "<a href=\"/history?day=2026-11-30\">3</a>",
+            "<a href=\"/history\">",
+        ],
+    );
+    assert!(!html.contains(page::TURNS_IN_TIMELINE), "{html}");
+    let none = page::kept_turns(&history::Counts::new());
+    assert!(none.contains("No turn kept yet"), "{none}");
+    // A day's page keeps its day and kind in its links.
+    let filter = history::Filter {
+        day: Some("2026-12-01".into()),
+        kind: Some(Kind::Task),
+    };
+    let none: Vec<timeline::Entry> = Vec::new();
+    let paged = page::history_page(Ok((none.as_slice(), true)), false, 1, &filter);
+    assert!(
+        paged.contains("Kept turns: 2026-12-01, tasks, page 1"),
+        "{paged}"
+    );
+    assert!(
+        paged.contains("href=\"/history?day=2026-12-01&kind=task&page=0\"")
+            && paged.contains("href=\"/history?day=2026-12-01&kind=task&page=2\""),
+        "{paged}"
     );
 }
 
@@ -2297,6 +2388,7 @@ fn monitor_mode_hostile_words_stay_escaped_in_a_card() {
         ended_at: Some(1_900),
         agent: None,
         skill_run: None,
+        own_task: None,
     }];
     let mut record = card_record(3, 500, "<i>played</i>");
     record.basis = Some("<u>basis</u>".into());
@@ -2619,7 +2711,8 @@ fn no_decision_shows_a_neutral_path_and_an_error_its_code() {
     let rig = Rig::new("dec-none", None);
     let timeline = agent_turns(&rig, "", "localhost", LAST);
     assert!(
-        card_head(&timeline, 6).contains("<span class=\"badge badge-grey\">PATH ?</span>"),
+        card_head(&timeline, 6).contains(&format!("{} 6", page::NO_DECISION))
+            && !timeline.contains("PATH ?"),
         "{timeline}"
     );
     for guess in [">LOCAL<", ">AGENT<", ">SKILL<"] {
@@ -2669,6 +2762,7 @@ fn handed_card(agent: Option<timeline::Agent>) -> timeline::Entry {
         ended_at: Some(2_000),
         agent,
         skill_run: None,
+        own_task: None,
     }
 }
 
@@ -2742,6 +2836,7 @@ fn an_active_card_with_no_event_for_five_minutes_reads_stale() {
         ended_at: None,
         agent: None,
         skill_run: None,
+        own_task: None,
     };
     let active = "<span class=\"badge badge-amber pulse\">ACTIVE</span>";
     let stale = "<span class=\"badge badge-grey\">STALE</span>";

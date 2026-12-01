@@ -50,8 +50,9 @@ decision (#7267, [below](#what-the-lamp-decided-and-what-its-agent-did-7267)):
 **LOCAL · weather** green (with the tools it called), **AGENT · OpenClaw ·
 task 2 · started** blue, **AGENT · OpenClaw · task 1795056147468-853891-0 ·
 started** blue for a turn that ran a skill whose `do.task` lamp-tasks began
-([below](#a-skills-task-and-its-answer-at-its-gate-7873)), **HELD BACK** grey, an error's code red, or
-**PATH ?** grey where the bus has no decision (an older lamp; nothing is
+([below](#a-skills-task-and-its-answer-at-its-gate-7873)), **HELD BACK** grey, an error's code red, or,
+where no `voice/decision` came for the turn's request, **no decision came
+for request N** grey (`page::NO_DECISION`, #9211, once `PATH ?`; nothing is
 guessed). Then the status badge (`page::turn_status`): **ERROR** red when
 the record says the answer failed, or the decision, a step of its task or
 the task's settling (`failed`) is an error; **NEEDS INPUT** or **STOPPED**
@@ -62,7 +63,9 @@ ACTIVE one with no event for over 5 min (`page::STALE_MS`: its own steps
 come within a minute, an agent's step within ~2 s, and `tasks/status`
 lists a going task each second, so 5 min of none means peek lost track,
 say it restarted or a task was prepared and never started); an older turn
-that never ended says **NO END** in grey. Then **⏱** and **⚡**, in ms
+with no finished `voice/said` and no held-back verdict says **NEVER SAID**
+in grey, with the request in its tooltip (`page::NEVER_SAID`, #9211, once
+`NO END`). Then **⏱** and **⚡**, in ms
 with V1's colours: ⏱ green to 5 s, amber to 15 s, red past it; ⚡ green to
 3 s, amber to 8 s, red past it (`page::total`, `page::first_token`). ⏱ is
 V1's whole run: from the turn's first step (the words heard) to its end,
@@ -74,7 +77,15 @@ answer's first audio, what a person hears), else the record's first token
 (V1's own ⚡, words heard to the model's first token); neither on the bus,
 none shown. Then the **IN** line (the words heard), the **DID**
 chips (the light, each skill's stage) and the **OUT** line (the words said,
-the record's first audio and how it ended). Clicking the card opens its
+the record's first audio and how it ended). Neither ever shows `""`
+(#9211): a finished line that came back empty says "nothing heard: the
+finished line was empty" or "nothing said: no words came for the reply";
+a turn with no words heard under its request says "no words heard with
+this request: begun by the lamp (a reminder, task news, a written turn), or
+heard under another request" (`page::NONE_HEARD`; the voice tags a heard
+line with the request whose input began last, so a written turn or a
+reminder can take a person's line; once "the lamp began it"); one with no
+said step yet says "nothing said yet". Clicking the card opens its
 events (a `<details>`, kept open across the stream's refreshes): each step
 as a chip with its time from the end of speech, the slowest marked, then
 each step of the task's agent. The words show only in monitor mode;
@@ -83,14 +94,30 @@ follow-up steered under another turn shows inside that turn's card. More
 than 60 s between one turn's end and the next
 one's start draws a break, as V1's session grouping does
 (`page::BREAK_MS`). A Turns card has the type icon, what took the turn, the
-status (DONE once the record has an outcome), ⚡, the three steps as chips
-and an **END** line.
+status (DONE once the record has an outcome, **NO OUTCOME** for an older one
+whose records have none), ⚡, the three steps as chips and an **END** line.
+
+**A task made outside a voice turn** (#9211: on lamp-52e6 tasks 102 and 103
+showed nothing, since a task joined a card only through a hand-over on
+`voice/decision`) has a Timeline card of its own once `tasks/status` lists
+it going (`tasks` or `unread`) or `tasks/step` has a step of it, and no kept
+turn handed it over (`Timeline::task_card`, `Entry::own_task`): ⚙, **task**,
+its engine and number, its state (settled as `tasks/status` let it go, done
+or failed by its agent's reply or error, working while listed, STALE after
+5 min with no word), when it was first seen, ⏱ once it ended, a **FROM**
+line saying it is not a voice turn, and its agent's steps (or that none are
+on the bus: `tasks/step` is OpenClaw's only, with `LAMP_TASKS_STEPS=on`). A
+hand-over that names the task later takes it to its turn's card, and the
+task's own card goes unless it was kept already. One only seen settled gets
+none: `settled` lists any task of the last two minutes. What the lamp did
+(the light, a skill's stage) never joins a task's card. It is kept in the
+history as kind **task**.
 
 | Section | What it shows | Where it comes from |
 |---|---|---|
 | Overview | The voice's state; the light shown (`on, blue at 3`, `off`); someone here or not; the camera's state, faces in view and who is followed; the lamp's health level and its worst item; the newest turn's first audio and the median of the last ten; any unit running another build than its release; the Harness tasks working, per engine, and how many were just handed over (`1 working (OpenClaw 1, Hermes 0)`, `none working, 1 just handed over`, `none working`) | the kept values below, `light/state`, the turns, `/status`'s rows, `tasks/status` |
 | Timeline | The newest 500 turns, newest first (in monitor mode, older kept ones on `/history`, [below](#kept-turns-7-days-across-a-restart-9211)), step by step as V1's Flow Monitor: **heard**, **understood** (answered or held back, with the record's `admission_basis` and final words' time), **decided** (the path: the tools, or the engine and task handed to), **did** (the light asked for, when it changes, and each skill's stage), **said** (with the record's first audio and how it ended); in the card's events, each step of the task's agent (its number and tool; in monitor mode its arguments and result), its reply or error, at most 50 a task. Each step's time from the end of speech, the slowest wait marked, and the clock time in UTC. In monitor mode only, the words heard and said and the agent's words, and once, on top of the page, "Words anyone says to the lamp show here while this is on." | the bus ([below](#the-timeline-from-the-bus-5883-second-piece)): `voice/decision`, `tasks/step`, `tasks/status` too, joined with the turns' records |
-| Turns | The newest 20 turns, newest first, as V1's Flow: what took the turn (`local_speech`, or the lamp's own: `skill_says`, `lamp_tells_news`...; `lamp_speaks_first` in records from before #2825), then from the end of speech the final words, the first token and the first audio, each with its own time in brackets and the slowest marked; then how it ended (`played`, `no audio`, `failed`, or why it was cut) and what held it, if anything did | the voice's own session records ([below](#turns-from-the-voices-records)) where peek can read them; otherwise the bus's turns, as the Timeline's cards |
+| Turns | In monitor mode (#9211), the kept turns by UTC day, newest first, and by kind (voice turns, begun by the lamp, tasks), each count opening `/history` on that day and kind, and every kept turn (`page::kept_turns`), from the counts the history's writer keeps (no file is read for it). Otherwise, the newest 20 turns, newest first, as V1's Flow: what took the turn (`local_speech`, or the lamp's own: `skill_says`, `lamp_tells_news`...; `lamp_speaks_first` in records from before #2825), then from the end of speech the final words, the first token and the first audio, each with its own time in brackets and the slowest marked; then how it ended (`played`, `no audio`, `failed`, or why it was cut) and what held it, if anything did | monitor mode: `history::History`'s counts ([below](#kept-turns-7-days-across-a-restart-9211)); otherwise the voice's own session records ([below](#turns-from-the-voices-records)) where peek can read them, else the bus's turns, as the Timeline's cards |
 | Tasks | A card for each Harness task the lamp handed over: its number, its engine (OpenClaw, Hermes, Claude, Codex, OpenCode, Devin, Devin Cloud, else the bus name escaped), its state as a badge (working blue; starting, installing, needs input amber; idle green; failed red; stopped, offline, unknown, missing grey), "started N min ago" (`working_s`), "last active N ago" (`last_active_unix_ms`), its progress line's changes and new signs as chips (tests pass, fixed, pull request ...). A task not read yet is "just handed over". Under **Ended**, greyed, each that settled: done (idle), needs input, stopped or failed, with the UTC time and how long ago. No status on the bus says "No word from lamp-tasks"; an empty one "Nothing is being worked on."; one that does not read, that it can't be read. Never a task's words, prompt, folder or answer: `tasks/status` carries none, and nothing else about tasks is read. Under **Skill tasks**, each skill's `do.task` run and each skill's answer at its gate ([below](#a-skills-task-and-its-answer-at-its-gate-7873)) | `tasks/status`, the kept value `lamp-tasks serve --progress` publishes, read each push like the others (no subscriber); `skills/tasks`, through the timeline |
 | Camera | The frame `/cam.svg` draws, faces as boxes | as `/cam` |
 | Body | Each joint where it is against where it was last asked to be (`commanded`), how far off (marked past 0.05 rad) and its effort; the body's own word: its level and sentence, its state (`ready`, `paused`, `stopping`), `standing` from 0 folded to 1 standing, the warmest joint, "met resistance" in the last minute and since it started; its last stop and why, as it said it | `body/joint_states`; the body's diagnostic, sent by the body about the body (`watch::body_of`) |
@@ -117,9 +144,22 @@ second.
   stage (`triggered`, `asked`, `allowed`, `not allowed`, `done`), never its
   `why`. Each goes to the newest turn that holds its time: from the turn's
   first step until it ended, at most 60 s (`timeline::TURN_LASTS_MS`).
-  Outside a turn it is not shown.
+  Outside a turn it is not shown, and never on a task's own card. Joined by
+  time, not by request: neither `light/command` nor `skills/events` carries
+  a request (#9211 asked for a join by request where a message carries one;
+  none of these does yet, so a skill's stage, task news's say, can still
+  sit on the turn that holds its time).
 - **decided**: `voice/decision` ([below](#what-the-lamp-decided-and-what-its-agent-did-7267)).
-- **said**: `voice/said`, finished. It ends the turn.
+- **said**: `voice/said`, finished. It ends the turn. With words on, its
+  words are the reply's (#9211): the second route says the reply in pieces
+  (`finished: false`) and then one empty finished piece, so the pieces of
+  its request are gathered (the newest `timeline::MOST_REPLIES` requests,
+  each cut to 300 characters) and are the said step's words; and the whole
+  reply on `voice/line` (`SaidLine`, by the lamp, with the request, on the
+  Live route too) joins them once, or is them where none came. A second
+  reply to the same request joins the first: a turn has one OUT. A
+  computer's or a skill's line has no request and is no reply. Without
+  words neither is kept.
 
 A request number seen again more than 60 s after its turn began is another
 turn: the voice counts again from its start. The newest 500 turns are kept
@@ -129,8 +169,8 @@ A card's id on the page is its request and the
 time of the first step that came (`timeline::Entry::id`): a step timed
 earlier that comes later moves the turn's start, not the id, so an opened
 card stays open. `light/command`, `skills/events`,
-`voice/decision`, `tasks/step`, `tasks/status` and `skills/tasks` are read
-only for the timeline (`timeline::TOPICS`): `/bus` neither counts nor lists them. A
+`voice/decision`, `tasks/step`, `tasks/status`, `skills/tasks` and
+`voice/line` are read only for the timeline (`timeline::TOPICS`): `/bus` neither counts nor lists them. A
 topic nobody publishes (an older lamp) leaves its part of the card empty.
 
 ### A skill's task and its answer at its gate (#7873)
@@ -253,7 +293,7 @@ builder's conditions on #9211 (09:35, 1 Dec):
   turns not written yet that are over (`Timeline::store_finished`): ended
   (said or held back) with any task it handed over ended too
   (`Entry::finished`, the page's DONE), or with no sign of life for over
-  5 min (`page::STALE_MS`, the page's STALE or NO END). Each is written
+  5 min (`page::STALE_MS`, the page's STALE or NEVER SAID). Each is written
   once. On a stop, those over since the last look are written before the
   binary exits. A turn still going when lamp-peek stops is not kept.
 - **How long:** 7 days by its first step (`history::KEEP_MS`) and at most
@@ -271,7 +311,18 @@ builder's conditions on #9211 (09:35, 1 Dec):
   (`history::PAGE`; page 0 the newest, so it starts with the live
   Timeline's newest), as the Timeline's cards with their words escaped,
   with links to the newer and older pages; the one page's nav links it
-  (**older turns**) in monitor mode. Outside monitor mode it says "Turns
+  (**older turns**) in monitor mode. `day=YYYY-MM-DD` (UTC) and
+  `kind=voice|lamp|task` keep a day's or a kind's turns alone
+  (`history::Filter`, `history::page_where`; anything else in the address
+  is ignored), and the page's links keep them. Kinds (`history::Kind`):
+  **voice** a turn with words heard, **lamp** one with none (begun by the
+  lamp, or heard under another request), **task** a task's own card.
+- **The Turns tab** (#9211, Leo: "the Turns tab is not a pointer to the
+  Timeline"): the kept turns by UTC day, newest first, and by kind, each
+  count opening `/history` on it (`page::kept_turns`). The counts are kept
+  by the history's writer: counted at start (the whole file parsed once),
+  on each append and after each prune, so the tab reads no file. Outside
+  monitor mode Turns stays the voice's records ([below](#turns-from-the-voices-records)). Outside monitor mode it says "Turns
   are kept only in monitor mode."; a file that can't be read, a fixed
   sentence, never the error or the path.
 - **Never in the way:** the watcher hands a turn to a writer thread of its
@@ -865,13 +916,27 @@ own, and asks for it over HTTP:
     `a_task_shows_at_most_fifty_steps_and_keeps_its_final_error` (50 shown,
     "9 more", the error past them, the card ERROR);
     `a_task_settled_failed_reads_error_and_needing_input_its_own_label`;
-    `no_decision_shows_a_neutral_path_and_an_error_its_code` (PATH ?, never
+    `no_decision_shows_a_neutral_path_and_an_error_its_code` ("no decision came for request 6", never
     a guessed LOCAL, AGENT or SKILL);
     `a_steered_follow_up_nests_under_its_host_turn`. On made cards:
     `a_handed_turn_times_to_its_agent_reply_and_labels_its_first_reply` (⏱
     to the agent's reply, ⚡ labelled first reply or first token) and
     `an_active_card_with_no_event_for_five_minutes_reads_stale` (a fake
     clock at 5 min and 5 min + 1 ms; a task still listed stays ACTIVE).
+  - #9211, Leo's goal: `timeline::tests::the_out_line_is_the_reply_from_its_pieces_or_its_line_never_empty`
+    (the pieces, `voice/line` joined once or alone, a second reply
+    joined, a skill's line no reply, none without words);
+    `timeline::tests::a_task_made_outside_a_voice_turn_has_its_own_card`
+    (tasks 102 and 103 going get cards with their engine; a hand-over takes
+    103; 102 settled is kept); `timeline::tests::what_the_lamp_did_never_joins_a_tasks_card`;
+    `a_card_never_shows_empty_quotes_and_explains_what_it_lacks` (no `“”`,
+    `PATH ?`, `NO END`, "the lamp began it" or bare `?`; each sentence that
+    replaces them); `the_turns_tab_lists_the_kept_turns_by_day_and_kind`
+    (newest day first, each count's link, a filtered page's links);
+    `history::tests::a_day_is_its_utc_date`;
+    `history::tests::kept_turns_are_counted_and_paged_by_day_and_kind`
+    (counts on append, at start and after a prune; a day's and a kind's
+    pages).
   - Kept turns (#9211):
     `history::tests::the_bounds_are_seven_days_32_mb_and_an_hour`;
     `history::tests::kept_turns_are_read_back_after_a_restart` (a new

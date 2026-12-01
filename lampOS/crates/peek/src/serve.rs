@@ -484,12 +484,32 @@ async fn bus(State(served): State<Arc<Served>>, request: Request) -> Html<String
 /// read from the file on a blocking thread. Without a file (not monitor
 /// mode), or one that can't be read, it says so in a fixed sentence.
 async fn kept_turns(State(served): State<Arc<Served>>, request: Request) -> Html<String> {
-    let at = request
-        .uri()
-        .query()
-        .and_then(|query| query.split('&').find_map(|pair| pair.strip_prefix("page=")))
+    // Owned: nothing of the request is held across the read's await.
+    let query = request.uri().query().unwrap_or_default().to_owned();
+    let asked = |key: &str| {
+        query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix(key))
+            .map(str::to_owned)
+    };
+    let at = asked("page=")
         .and_then(|at| at.parse::<usize>().ok())
         .unwrap_or(0);
+    // A day as `YYYY-MM-DD` and a kind by name, or none: nothing else of
+    // the address reaches the page.
+    let filter = history::Filter {
+        day: asked("day=").filter(|day| {
+            day.len() == 10
+                && day.bytes().enumerate().all(|(at, byte)| {
+                    if at == 4 || at == 7 {
+                        byte == b'-'
+                    } else {
+                        byte.is_ascii_digit()
+                    }
+                })
+        }),
+        kind: asked("kind=").and_then(|kind| history::Kind::named(&kind)),
+    };
     let words = served
         .peek
         .seen
@@ -498,21 +518,39 @@ async fn kept_turns(State(served): State<Arc<Served>>, request: Request) -> Html
         .timeline
         .words();
     let Some(path) = served.peek.history.clone() else {
-        return Html(page::history_page(Err(page::HISTORY_NOT_KEPT), words, at));
+        return Html(page::history_page(
+            Err(page::HISTORY_NOT_KEPT),
+            words,
+            at,
+            &filter,
+        ));
     };
     let now = now_unix_ms();
-    let read = tokio::task::spawn_blocking(move || history::page(&path, at, now)).await;
+    let asked = filter.clone();
+    let read =
+        tokio::task::spawn_blocking(move || history::page_where(&path, at, now, &asked)).await;
     match read {
         Ok(Ok((entries, more))) => Html(page::history_page(
             Ok((entries.as_slice(), more)),
             words,
             at,
+            &filter,
         )),
         Ok(Err(error)) => {
             eprintln!("lamp-peek: the kept turns can't be read: {error}");
-            Html(page::history_page(Err(page::HISTORY_UNREADABLE), words, at))
+            Html(page::history_page(
+                Err(page::HISTORY_UNREADABLE),
+                words,
+                at,
+                &filter,
+            ))
         }
-        Err(_) => Html(page::history_page(Err(page::HISTORY_UNREADABLE), words, at)),
+        Err(_) => Html(page::history_page(
+            Err(page::HISTORY_UNREADABLE),
+            words,
+            at,
+            &filter,
+        )),
     }
 }
 
@@ -686,13 +724,14 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
         read(lamp_msgs::Health::TOPIC),
         read(lamp_msgs::JointState::TOPIC),
     );
-    let (report, entries, words, skill_runs) = {
+    let (report, entries, words, skill_runs, kept) = {
         let seen = peek.seen.lock().unwrap_or_else(PoisonError::into_inner);
         (
             seen.body.clone(),
             seen.timeline.newest(),
             seen.timeline.words(),
             seen.timeline.skill_runs(),
+            seen.timeline.kept_counts(),
         )
     };
     let light = read(lamp_msgs::Light::TOPICS[1]);
@@ -720,7 +759,12 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
             "timeline",
             page::timeline_at(&entries, &turns, words, Some(now_unix_ms())),
         ),
-        ("turns", page::turns(&turns)),
+        // With a kept history (monitor mode, #9211), Turns is it, by day
+        // and kind; else the voice's own records, where they can be read.
+        (
+            "turns",
+            kept.map_or_else(|| page::turns(&turns), |kept| page::kept_turns(&kept)),
+        ),
     ];
     let tasks_html = match (&tasks_kept, &tasks) {
         (Some(_), None) => "<p class=\"warn\">The tasks' progress can't be read.</p>".to_owned(),
