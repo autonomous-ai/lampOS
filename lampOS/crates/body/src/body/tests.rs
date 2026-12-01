@@ -22632,7 +22632,12 @@ fn a_kept_down_lamps_long_thinking_moves_nothing() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(120));
     lamp.arm_moves = true;
     lamp.overload_clears = 3;
-    lamp.heats = (46..=63u8)
+    // The elbow warms a degree each 0.1 s to one over the body's heat stop
+    // (46 to 63 under a stop of 62; #8828 moved the stop to 69 on lamp-voice
+    // and lifted its own such climbs to 53 to 70), then cools a degree a
+    // second from 62.
+    let stop = Standing::TEMPERATURE;
+    lamp.heats = (stop - 16..=stop + 1)
         .zip(0u64..)
         .map(|(to, n)| (Duration::from_millis(6_000 + 100 * n), 2, to))
         .chain(
