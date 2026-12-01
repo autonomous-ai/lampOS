@@ -91,7 +91,9 @@ pub const WANDER_STEP_S: (f32, f32) = (2.0, 6.0);
 const WANDER_HOLD_SHARE: f32 = 0.25;
 /// The longest the wander leaves the head still, seconds (the first
 /// builder's "no stillness past about 6 s", 25 Nov), held by the steps'
-/// lengths and holds above. Tests and the docs check against it.
+/// lengths and holds above, and at every energy level by each step leading
+/// on an axis with room to move ([`Gestures::wander_with_room`]; the first
+/// builder's answer on #8678, 1 Dec). Tests and the docs check against it.
 pub const WANDER_STILL_MOST_S: f32 = 6.0;
 /// The fastest a move is asked to go at its middle, degrees a second: a
 /// move that would go faster takes longer instead. Slow, so it drifts and
@@ -133,10 +135,21 @@ fn draw(seed: u64) -> f32 {
 }
 
 /// Step `index` of an exchange's wander, starting at `from`: where it goes,
-/// how long its move takes and how long it then holds, seconds.
-fn wander_step(exchanges: u32, index: u32, from: [f32; 3]) -> ([f32; 3], f32, f32) {
+/// how long its move takes and how long it then holds, seconds. Its lead
+/// is drawn among the axes with `room` to move (#8678): one the body's
+/// bounds keep still would make the step a hold. With room on every axis,
+/// or on none, the draw is as it always was.
+fn wander_step(
+    exchanges: u32,
+    index: u32,
+    from: [f32; 3],
+    room: [bool; 3],
+) -> ([f32; 3], f32, f32) {
     let seed = (u64::from(exchanges) << 32 | u64::from(index)) * 8;
-    let lead = ((draw(seed) * 3.0) as usize).min(2);
+    let leads_on = |axis: usize| room[axis] || room == [false; 3];
+    let leads = (0..3).filter(|&axis| leads_on(axis)).count();
+    let nth = ((draw(seed) * leads as f32) as usize).min(leads - 1);
+    let lead = (0..3).filter(|&axis| leads_on(axis)).nth(nth).unwrap_or(0);
     let to: [f32; 3] = std::array::from_fn(|axis| {
         let most = WANDER_DEGREES[axis];
         let share = draw(seed + 2 + axis as u64);
@@ -182,6 +195,10 @@ pub struct Gestures {
     since_us: u64,
     /// The glance a look away begins with, as a share of the turn.
     glance: f32,
+    /// Which axes a long thinking's wander has room to move on, as the body
+    /// found them when the wander began ([`Gestures::wander_with_room`]),
+    /// kept for that wander so that its steps never change under the head.
+    room: Option<[bool; 3]>,
 }
 
 impl Default for Gestures {
@@ -196,6 +213,7 @@ impl Default for Gestures {
             last_us: None,
             since_us: 0,
             glance: AWAY,
+            room: None,
         }
     }
 }
@@ -230,6 +248,7 @@ impl Gestures {
             }
             self.mood = mood;
             self.since_us = now_us;
+            self.room = None;
         }
         let heard = f32::from(level) / 255.0;
         self.voice += (heard - self.voice) * follow(step_us, VOICE_FAST_US);
@@ -283,19 +302,55 @@ impl Gestures {
     /// None while the lamp keeps still for someone (`still`, the voice's
     /// care hold, #7689): that hold's still body wins. Its first move
     /// starts from the deep pose itself, eased, so the head never jumps.
+    /// Every axis has room to move here; the body asks
+    /// [`Gestures::wander_with_room`].
     pub fn wander(&self, now_us: u64, still: bool) -> Wander {
-        if self.mood != Mood::Thinking || still {
+        self.wander_within(now_us, still, [true; 3])
+    }
+
+    /// [`Gestures::wander`] for a body whose bounds can keep an axis still
+    /// (#7418; the first builder's answer on #8678, 1 Dec: never still past
+    /// [`WANDER_STILL_MOST_S`], at every energy level). On lamp-06c1 at
+    /// energy level 1 (1 Dec) the head's roll had a count of reach and its
+    /// pitch sat at its bound, so a step either led was a hold, and the
+    /// head was still 8.6 s once. `room` says which axes the bounds leave
+    /// room to move. It is asked once, as the wander begins, and kept until
+    /// the wander ends, so that a step never changes under the head; each
+    /// step then leads on an axis with room, a move that can be seen.
+    pub fn wander_with_room(
+        &mut self,
+        now_us: u64,
+        still: bool,
+        room: impl FnOnce() -> [bool; 3],
+    ) -> Wander {
+        if self.wandering_for(now_us, still).is_none() {
+            self.room = None;
             return Wander::default();
+        }
+        let room = *self.room.get_or_insert_with(room);
+        self.wander_within(now_us, still, room)
+    }
+
+    /// How far past its deep pose a long thinking is at `now_us`, seconds:
+    /// `None` but in thinking past it, and none while kept `still`.
+    fn wandering_for(&self, now_us: u64, still: bool) -> Option<f32> {
+        if self.mood != Mood::Thinking || still {
+            return None;
         }
         let deep_us = GLANCE_US + DEEPEN_US;
         let past_us = now_us.saturating_sub(self.since_us) as f32 - deep_us;
-        if past_us <= 0.0 {
+        (past_us > 0.0).then_some(past_us / 1_000_000.0)
+    }
+
+    /// The wander at `now_us`, its steps leading only on the axes with
+    /// `room` to move ([`wander_step`]).
+    fn wander_within(&self, now_us: u64, still: bool, room: [bool; 3]) -> Wander {
+        let Some(past) = self.wandering_for(now_us, still) else {
             return Wander::default();
-        }
-        let past = past_us / 1_000_000.0;
+        };
         let (mut from, mut start, mut index) = ([0.0f32; 3], 0.0f32, 0u32);
         loop {
-            let (to, moving, hold) = wander_step(self.exchanges, index, from);
+            let (to, moving, hold) = wander_step(self.exchanges, index, from, room);
             if past < start + moving + hold || index == u32::MAX {
                 let share = ((past - start) / moving).clamp(0.0, 1.0);
                 // Smootherstep: no jerk at either end of a move.
@@ -570,6 +625,72 @@ mod tests {
         lengths.sort_unstable();
         lengths.dedup_by(|a, b| a.abs_diff(*b) < 100_000);
         assert!(lengths.len() >= 10, "{lengths:?}");
+    }
+
+    /// The first builder's answer on #8678 (1 Dec): never still past
+    /// `WANDER_STILL_MOST_S`, at every energy level. With room on the base's
+    /// yaw alone (lamp-06c1 at level 1: a count of roll, the pitch at its
+    /// bound), on the pitch and the yaw (levels 1 and 2), or on one axis,
+    /// every step leads on an axis with room, and those axes are never still
+    /// longer than that over ten thinkings of two minutes each. The room is
+    /// asked once a wander, and with room everywhere it is the plain wander.
+    #[test]
+    fn a_long_thinking_leads_on_the_axes_with_room_and_is_never_still_for_long() {
+        let deep_us = (GLANCE_US + DEEPEN_US) as u64;
+        let rooms = [
+            [false, false, true],
+            [true, false, true],
+            [true, false, false],
+            [false, true, false],
+            [true; 3],
+        ];
+        for room in rooms {
+            for exchange in 0..10u64 {
+                let mut gestures = Gestures::new().glancing(0.15);
+                let mut plain = Gestures::new().glancing(0.15);
+                let start = 1_000_000 + exchange * 1_000_000_000;
+                for each in [&mut gestures, &mut plain] {
+                    each.target(Mood::Listening, 0, start - 20_000);
+                    each.target(Mood::Thinking, 0, start);
+                }
+                let mut asked = 0;
+                // Still: no axis with room a tenth of a degree from where it
+                // last was.
+                let mut still_from = start + deep_us;
+                let mut still_at = [0.0f32; 3];
+                let mut longest_still = 0u64;
+                let mut at = start + deep_us;
+                while at <= start + deep_us + 120_000_000 {
+                    gestures.target(Mood::Thinking, 0, at);
+                    plain.target(Mood::Thinking, 0, at);
+                    let wander = gestures.wander_with_room(at, false, || {
+                        asked += 1;
+                        room
+                    });
+                    if room == [true; 3] {
+                        assert_eq!(wander, plain.wander(at, false), "{at}");
+                    }
+                    if (0..3).any(|axis| {
+                        room[axis] && (wander.degrees[axis] - still_at[axis]).abs() >= 0.1
+                    }) {
+                        still_at = wander.degrees;
+                        still_from = at;
+                    }
+                    longest_still = longest_still.max(at - still_from);
+                    at += 20_000;
+                }
+                assert_eq!(asked, 1, "{room:?}, exchange {exchange}");
+                assert!(
+                    longest_still as f32 <= WANDER_STILL_MOST_S * 1e6,
+                    "{room:?}, exchange {exchange}: still {longest_still} us"
+                );
+                // Listening ends the wander, and the next one asks again.
+                gestures.target(Mood::Listening, 0, at);
+                let wander = gestures.wander_with_room(at, false, || [true; 3]);
+                assert_eq!(wander, Wander::default());
+                assert_eq!(gestures.room, None);
+            }
+        }
     }
 
     #[test]
