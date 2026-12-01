@@ -57,7 +57,8 @@ OBJECTS = {
 SCREEN_W, SCREEN_H = 960, 540   # 16:9, the camera's own aspect
 # The screen in front of the desk (`--screen-camera`), facing the lamp: its centre (world), and its half width and height.
 # The whole front wall the lamp faces is the picture (3.2 x 1.8 m, the rest of that wall dark when a camera is on it).
-SCREEN_AT, SCREEN_HALF = (0.0, -2.975, 1.4), (1.6, 0.9)
+# The room is h2's page's: the front wall 3.0 m in front of the lamp's base (world y = 0.45 - 3.0), the back wall 3.75 m behind it, the sides +-3 m, the ceiling 2.35 m above the desk top.
+SCREEN_AT, SCREEN_HALF = (0.0, -2.525, 1.4), (1.6, 0.9)
 
 
 def world_xml(screen=False, feed=False):
@@ -88,12 +89,12 @@ def world_xml(screen=False, feed=False):
   </asset>
   <worldbody>
     <light pos="0.5 -1.5 2.6" dir="-0.2 0.6 -1" diffuse="0.8 0.8 0.75" castshadow="true"/>
-    <geom name="floor" type="plane" size="3.5 3.5 0.1" material="floor"/>
-    <geom name="wall_back" type="box" size="3 0.02 1.4" pos="0 1.2 1.4" material="wall"/>
-    <geom name="wall_left" type="box" size="0.02 3 1.4" pos="-2.6 0 1.4" material="wall"/>
-    <geom name="wall_right" type="box" size="0.02 3 1.4" pos="2.6 0 1.4" material="wall"/>
-    <geom name="wall_front" type="box" size="3 0.02 1.4" pos="0 -3 1.4" material="{front_wall}"/>
-    <geom name="ceiling" type="box" size="3 3 0.02" pos="0 0 2.8" material="wall"/>
+    <geom name="floor" type="plane" size="3.5 2.5 0.1" pos="0 0.825 0" material="floor"/>
+    <geom name="wall_back" type="box" size="3.05 0.02 1.55" pos="0 4.2 1.55" material="wall"/>
+    <geom name="wall_left" type="box" size="0.02 1.7 1.55" pos="-3 0.825 1.55" material="wall"/>
+    <geom name="wall_right" type="box" size="0.02 1.7 1.55" pos="3 0.825 1.55" material="wall"/>
+    <geom name="wall_front" type="box" size="3.05 0.02 1.55" pos="0 -2.55 1.55" material="{front_wall}"/>
+    <geom name="ceiling" type="box" size="3.05 1.7 0.02" pos="0 0.825 3.1" material="wall"/>
     <body name="desk" pos="0 0.35 0">
       <geom type="box" size="0.6 0.35 0.02" pos="0 0 {DESK_TOP - 0.02}" material="wood"/>
       <geom type="box" size="0.03 0.03 {(DESK_TOP - 0.04) / 2}" pos="-0.55 -0.3 {(DESK_TOP - 0.04) / 2}" material="wood"/>
