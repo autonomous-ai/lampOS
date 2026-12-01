@@ -244,6 +244,14 @@ impl Entry {
         self.decisions().any(|decision| decision.task == Some(task))
     }
 
+    /// Whether a decision of it started `task` (#9211): the hand-over the
+    /// task's steps show under, not the one that prepared it.
+    pub fn started_task(&self, task: u64) -> bool {
+        self.decisions().any(|decision| {
+            decision.task == Some(task) && decision.stage == Some(HandStage::Started)
+        })
+    }
+
     /// The task its newest decision handed over.
     pub fn handed_task(&self) -> Option<u64> {
         self.decision().and_then(|decision| decision.task)
