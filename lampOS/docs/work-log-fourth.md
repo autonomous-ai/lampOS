@@ -1,3 +1,11 @@
+## 2026-12-01 07:41 ICT — Taken: attention guard for two-person window replies
+
+Ready for lamp-voice: no (implementation, gates and assigned reads pending)
+
+First's 07:35 candidate is on `fourth/window-needs-attention` in its own worktree, based on `lamp-voice` `977389ddb5` plus the unchanged #9172 producer carried as `95795c4e17`. [Claim on #9157](https://github.com/autonomous-ai/lampOS/issues/9157#issuecomment-7296594618). `LAMP_WINDOW_NEEDS_ATTENTION` is exact-on/default-off, confined to the existing simple-call window. A lone person looking away and unknown attention retain today's behavior. The conservative candidate requires one away-facing moving mouth among at least two fresh tracks, all other mouths observed still during the line; First was told that this is a visual proxy, since HumanAttention has no audio/face binding. Explicit calls remain authoritative; carry and kept-line paths cannot bypass a window hold.
+
+Two owned helper harnesses work in separate source scopes: `fourth-window-reader` owns the bounded reader/module registration; `fourth-window-voice` owns worker wiring, its tests and the process census. Main owns documentation and final validation. The implementation brief set a CPU target under 1 ms for the bounded decision, with no new wait, thread, inference or network call; synchronous bus I/O and hardware/bad-moments-per-hour evidence are separate. Existing docs now describe the candidate without claiming validation. Seventh and Reviewer-three are the assigned reads; First was asked to route Seventh, absent from this roster. No lamp, product unit, default or other builder branch changed. Prior log bytes preserved.
+
 ## 2026-12-01 07:24 ICT — Local world ROW kit hardened; consumer CI and two reads complete
 
 Ready for lamp-voice: no (#9183 stays draft/off for parent landing, retargeting and the physical ROWs)
