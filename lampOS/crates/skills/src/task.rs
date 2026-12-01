@@ -1418,8 +1418,8 @@ pub fn refusal_said_today(
 }
 
 /// In `--state-dir`: the clock watches whose condition was told and hasn't
-/// stopped holding since, each its skill and its folder's sha256
-/// ([`watch_tells`], #8089).
+/// stopped holding since, each its skill and the folder's sha256 its told
+/// run was handed over with ([`watch_tells`], #8089).
 pub const WATCH_TOLD_FILE: &str = "task-watch-told.json";
 
 /// How a run of a skill's task ended, as a clock watch reads it
@@ -1431,7 +1431,7 @@ pub enum Ran {
     Words,
     /// It ended well with no words (none, or a lone dash, as its brief
     /// asks when the condition doesn't hold,
-    /// `lamp_voice::make_no_cannot::SCRIPT_TAIL`): it doesn't hold now.
+    /// `lamp_voice::make_no_cannot::SCRIPT`): it doesn't hold now.
     Silent,
     /// Refused, failed or unread: nothing is known of the condition.
     Failed,
@@ -1450,32 +1450,76 @@ pub fn ran(answer: &str) -> Ran {
     }
 }
 
-/// Whether what a clock watch's run found (`ran`) is said (#8089, a
-/// reader's P2 on the HOLD: "tell me if Bitcoin goes under 90k" said so
-/// every 90 minutes while it stayed under; a person means once): told once
-/// when its condition holds, then not again while it still holds and its
-/// telling was told ([`watch_told`] sets the mark, never this: a telling
-/// dropped unsaid or lost to a restart leaves none, so the next holding
-/// run says it again; the second read's P2 on #8079); told again only
-/// after a run in which it didn't hold ([`Ran::Silent`]) clears the mark.
-/// A failed run changes nothing. The mark is kept in `state`'s
-/// [`WATCH_TOLD_FILE`] under the skill and its folder's `sha256`, so a
-/// watch made again starts unmarked. A mark that can't be read is said, so
-/// a watch never goes silent for the lamp's own fault.
-pub fn watch_tells(state: &Path, skill: &str, sha256: &str, ran: Ran) -> bool {
+/// The version of a skill a run ran: the folder's sha256 its hand-over
+/// `line` carries ([`HandOver::line`], as [`hand`] hashed the folder when
+/// it handed the run over, the one the yes and the run's token hold); none
+/// from any other line. A watch's told mark is read and set by it
+/// ([`watch_tells`], [`watch_told`]), never by the folder as it is when the
+/// run returns: replacing a skill swaps its folder at the same path while
+/// a run of the old one may still be under way (Reviewer-four's P2 on
+/// #8706).
+pub fn handed_sha256(line: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(line)
+        .ok()?
+        .get("sha256")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// What a clock watch's run comes to ([`watch_tells`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Watch {
+    /// Said: its condition holds, and its version isn't marked told.
+    Tells,
+    /// Not said: told already while it still holds; or it doesn't hold
+    /// now, its mark cleared; or it failed, which changes nothing.
+    Quiet,
+    /// A run of a version of the skill since replaced (Reviewer-four's P2
+    /// on #8706): it sets and clears no mark, holding or silent. True: its
+    /// words are said, as any run's were before its version was carried:
+    /// it holds, and the folder as it is now isn't marked told.
+    Superseded(bool),
+}
+
+/// What a clock watch's run (`ran`) comes to (#8089, a reader's P2 on the
+/// HOLD: "tell me if Bitcoin goes under 90k" said so every 90 minutes
+/// while it stayed under; a person means once): told once when its
+/// condition holds, then not again while it still holds and its telling
+/// was told ([`watch_told`] sets the mark, never this: a telling dropped
+/// unsaid or lost to a restart leaves none, so the next holding run says
+/// it again; the second read's P2 on #8079); told again only after a run in
+/// which it didn't hold ([`Ran::Silent`]) clears the mark. A failed run
+/// changes nothing. The mark is kept in `state`'s [`WATCH_TOLD_FILE`] under
+/// the skill and the version its run ran (`ran_sha256`, [`handed_sha256`]),
+/// so a watch made again starts unmarked. Its `folder` is hashed again
+/// under the list's lock: a run of a version since replaced is
+/// [`Watch::Superseded`] and changes no mark (Reviewer-four's P2 on
+/// #8706). A mark that can't be read is said, so a watch never goes silent
+/// for the lamp's own fault.
+pub fn watch_tells(
+    state: &Path,
+    skill: &str,
+    (folder, ran_sha256): (&Path, &str),
+    ran: Ran,
+) -> Watch {
     let tells = ledger_change(
         state,
         WATCH_TOLD_FILE,
         |told: &mut Vec<(String, String)>| {
-            let at = told.iter().position(|(name, _)| name == skill);
-            let marked = at.is_some_and(|at| told[at].1 == sha256);
+            let now = folder_sha256(folder).unwrap_or_default();
+            let marked = told
+                .iter()
+                .any(|(name, sha256)| name == skill && *sha256 == now);
+            if ran_sha256 != now {
+                return Watch::Superseded(ran == Ran::Words && !marked);
+            }
             match ran {
-                Ran::Words => !marked,
+                Ran::Words if !marked => Watch::Tells,
                 Ran::Silent => {
                     told.retain(|(name, _)| name != skill);
-                    false
+                    Watch::Quiet
                 }
-                Ran::Failed => false,
+                Ran::Words | Ran::Failed => Watch::Quiet,
             }
         },
     );
@@ -1483,27 +1527,41 @@ pub fn watch_tells(state: &Path, skill: &str, sha256: &str, ran: Ran) -> bool {
         Ok(tells) => tells,
         Err(error) => {
             eprintln!("lamp-skills: skill:{skill}: do.task: its watch's told mark: {error}");
-            ran == Ran::Words
+            if ran == Ran::Words {
+                Watch::Tells
+            } else {
+                Watch::Quiet
+            }
         }
     }
 }
 
-/// Marks `skill`'s watch (its folder's `sha256`) as told, once its telling
-/// was told to the person ([`watch_tells`], the second read's P2 on #8079):
-/// a telling nobody was there for within its hour is dropped unsaid and
-/// leaves no mark, so the next holding run says it again.
-pub fn watch_told(state: &Path, skill: &str, sha256: &str) {
-    let marked = ledger_change(
+/// Marks `skill`'s watch as told, the version its run ran (`ran_sha256`,
+/// [`handed_sha256`]), once its telling was told to the person
+/// ([`watch_tells`], the second read's P2 on #8079): a telling nobody was
+/// there for within its hour is dropped unsaid and leaves no mark, so the
+/// next holding run says it again. Only while its `folder`, hashed again
+/// under the list's lock, is still that version: one replaced while its
+/// run was under way or its telling waited marks nothing, so the
+/// replacement's mark is never set or replaced by it (Reviewer-four's P2
+/// on #8706). True once marked; false for a version since replaced.
+pub fn watch_told(
+    state: &Path,
+    skill: &str,
+    (folder, ran_sha256): (&Path, &str),
+) -> Result<bool, String> {
+    ledger_change(
         state,
         WATCH_TOLD_FILE,
         |told: &mut Vec<(String, String)>| {
+            if folder_sha256(folder).ok().as_deref() != Some(ran_sha256) {
+                return false;
+            }
             told.retain(|(name, _)| name != skill);
-            told.push((skill.to_owned(), sha256.to_owned()));
+            told.push((skill.to_owned(), ran_sha256.to_owned()));
+            true
         },
-    );
-    if let Err(error) = marked {
-        eprintln!("lamp-skills: skill:{skill}: do.task: its watch's told mark: {error}");
-    }
+    )
 }
 
 /// The most bytes of a list `ledger_change` reads ([`WATCH_TOLD_FILE`],
@@ -2398,32 +2456,113 @@ mod tests {
         assert_eq!(ran("not json"), Ran::Failed);
         let dir = tempfile::tempdir().unwrap();
         let state = dir.path();
-        let watch = |answer: &str| watch_tells(state, "bitcoin-watch", "ab", ran(answer));
-        let told = || watch_told(state, "bitcoin-watch", "ab");
+        let skills = state.join("skills");
+        let (bitcoin, ab) = watch_folder(&skills, "bitcoin-watch", "under 90k");
+        let watch = |ran_as: &str, answer: &str| {
+            watch_tells(state, "bitcoin-watch", (&bitcoin, ran_as), ran(answer)) == Watch::Tells
+        };
+        let told = |ran_as: &str| {
+            assert_eq!(
+                watch_told(state, "bitcoin-watch", (&bitcoin, ran_as)),
+                Ok(true)
+            );
+        };
         // A holding run tells; its telling dropped unsaid, the next holding
         // run tells again; told, a holding run says nothing more.
-        assert!(watch(&holds));
-        assert!(watch(&holds), "dropped unsaid: said again");
-        told();
-        assert!(!watch(&holds));
+        assert!(watch(&ab, &holds));
+        assert!(watch(&ab, &holds), "dropped unsaid: said again");
+        told(&ab);
+        assert!(!watch(&ab, &holds));
         // A failed run knows nothing of the condition: its mark stands.
-        assert!(!watch(&failed));
-        assert!(!watch(&holds));
+        assert!(!watch(&ab, &failed));
+        assert!(!watch(&ab, &holds));
         // It stops holding, then holds again: told again, once.
-        assert!(!watch(&not_now));
-        assert!(watch(&holds));
-        told();
-        assert!(!watch(&holds));
+        assert!(!watch(&ab, &not_now));
+        assert!(watch(&ab, &holds));
+        told(&ab);
+        assert!(!watch(&ab, &holds));
         // Another watch, and this one made again, are unmarked.
-        assert!(watch_tells(state, "rain-watch", "cd", Ran::Words));
-        assert!(watch_tells(state, "bitcoin-watch", "ef", Ran::Words));
-        watch_told(state, "bitcoin-watch", "ef");
-        assert!(!watch_tells(state, "bitcoin-watch", "ef", Ran::Words));
+        let (rain, cd) = watch_folder(&skills, "rain-watch", "rain");
+        assert_eq!(
+            watch_tells(state, "rain-watch", (&rain, &cd), Ran::Words),
+            Watch::Tells
+        );
+        let (_, ef) = watch_folder(&skills, "bitcoin-watch", "under 80k");
+        assert!(watch(&ef, &holds));
+        told(&ef);
+        assert!(!watch(&ef, &holds));
         // A mark list that can't be read heals, and tells.
         std::fs::write(state.join(WATCH_TOLD_FILE), b"{not json").unwrap();
-        assert!(watch(&holds));
-        told();
-        assert!(!watch(&holds));
+        assert!(watch(&ef, &holds));
+        told(&ef);
+        assert!(!watch(&ef, &holds));
+    }
+
+    /// A watch's folder `name` in `skills`, written as one version of it
+    /// (`words`), and the sha256 a run of it is handed over with
+    /// ([`hand`]'s, [`folder_sha256`]); written again, the skill replaced.
+    fn watch_folder(skills: &Path, name: &str, words: &str) -> (std::path::PathBuf, String) {
+        let folder = skills.join(name);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("skill.toml"), format!("# {words}\n")).unwrap();
+        let sha256 = folder_sha256(&folder).unwrap();
+        (folder, sha256)
+    }
+
+    /// Reviewer-four's P2 on #8706: the version a run ran is the one
+    /// [`hand`] hashed as it handed the run over, read back from its line
+    /// ([`handed_sha256`]), never the folder as it is when the run returns:
+    /// with the skill replaced at the same path while it runs, the line
+    /// still carries the version that ran. None from any other line.
+    #[test]
+    fn a_runs_version_is_the_one_its_hand_over_line_carries() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dir.path().join("state");
+        fs::create_dir_all(&state).unwrap();
+        let folder = folder(dir.path());
+        let ran_as = folder_sha256(&folder).unwrap();
+        let step = step(&folder, "scripts/main.py").unwrap();
+        let socket = dir.path().join("tasks.sock");
+        let control_socket = dir.path().join("control.sock");
+        let place = Place {
+            state: Some(&state),
+            control: &control_socket,
+            socket: Some(&socket),
+            asked_aloud: false,
+        };
+        let lamp_control = control(&control_socket, vec![json!({"agreed": true})]);
+        set_on_here(Some(true));
+        let mut sent = None;
+        // Its own name: a skill's run holds its one place in this process
+        // while it runs, and other tests hand photo-booth over.
+        let said = hand(
+            "bitcoin-watch",
+            &step,
+            &folder,
+            &[],
+            place,
+            1,
+            |_, line| {
+                // Replaced while it runs.
+                fs::write(folder.join("skill.toml"), "version = \"2.0.0\"\n").unwrap();
+                sent = Some(line.to_owned());
+                crate::service_write::agent_answered("{\"ok\":true,\"id\":9}")
+            },
+            || -> String { panic!("asked aloud") },
+        );
+        assert_eq!(said, "do.task: handed to lamp-tasks: its run ended, task 9");
+        lamp_control.join().unwrap();
+        let line = sent.unwrap();
+        assert_ne!(folder_sha256(&folder).unwrap(), ran_as, "replaced");
+        assert_eq!(handed_sha256(&line).as_deref(), Some(ran_as.as_str()));
+        assert_eq!(
+            handed_sha256(&asking_getting_ready(&line, true)).as_deref(),
+            Some(ran_as.as_str())
+        );
+        for other in ["not json", r#"{"op":"skill_task"}"#, r#"{"sha256":7}"#] {
+            assert_eq!(handed_sha256(other), None, "{other}");
+        }
+        set_on_here(None);
     }
 
     /// The Reviewer-lead's must-check on #8089: a `do.task`'s `tell` is
@@ -2505,13 +2644,19 @@ mod tests {
         let kept = ten_character_marks(799);
         assert_eq!(kept.len(), 65_519);
         fs::write(state.join(WATCH_TOLD_FILE), &kept).unwrap();
-        let sha256 = "b".repeat(64);
-        watch_told(state, "watch-0799", &sha256);
-        assert!(
-            !watch_tells(state, "watch-0799", &sha256, Ran::Words),
+        let skills = state.join("skills");
+        let (watch, sha256) = watch_folder(&skills, "watch-0799", "under 90k");
+        assert_eq!(watch_told(state, "watch-0799", (&watch, &sha256)), Ok(true));
+        assert_eq!(
+            watch_tells(state, "watch-0799", (&watch, &sha256), Ran::Words),
+            Watch::Quiet,
             "told already: not said again"
         );
-        assert!(watch_tells(state, "rain-watch", &sha256, Ran::Words));
+        let (rain, sha256) = watch_folder(&skills, "rain-watch", "rain");
+        assert_eq!(
+            watch_tells(state, "rain-watch", (&rain, &sha256), Ran::Words),
+            Watch::Tells
+        );
         let written = fs::metadata(state.join(WATCH_TOLD_FILE)).unwrap().len();
         assert!(written <= 64 * 1024, "{written} bytes");
     }
@@ -2528,12 +2673,17 @@ mod tests {
         let over = ten_character_marks(800);
         assert_eq!(over.len(), 65_601);
         fs::write(state.join(WATCH_TOLD_FILE), &over).unwrap();
-        let sha256 = "a".repeat(64);
-        // Its mark can't be read: told, never silent for the lamp's fault.
-        assert!(watch_tells(state, "watch-0001", &sha256, Ran::Words));
-        watch_told(state, "watch-0001", &sha256);
-        assert!(
-            !watch_tells(state, "watch-0001", &sha256, Ran::Words),
+        let (watch, sha256) = watch_folder(&state.join("skills"), "watch-0001", "under 90k");
+        // Started again empty: told once more, never silent for the
+        // lamp's fault.
+        assert_eq!(
+            watch_tells(state, "watch-0001", (&watch, &sha256), Ran::Words),
+            Watch::Tells
+        );
+        assert_eq!(watch_told(state, "watch-0001", (&watch, &sha256)), Ok(true));
+        assert_eq!(
+            watch_tells(state, "watch-0001", (&watch, &sha256), Ran::Words),
+            Watch::Quiet,
             "healed: marked again, not said again"
         );
         let written = fs::metadata(state.join(WATCH_TOLD_FILE)).unwrap().len();

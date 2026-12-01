@@ -7839,6 +7839,26 @@ the same code for both writers.
   it, so it is told again only once it stopped holding and holds again; a
   failed run changes nothing; a watch made again starts unmarked. The
   state is the lamp's, not the agent's, which keeps none between runs.
+  **The version a run ran (Reviewer-four's P2 on #8706):** the mark is
+  the skill and the folder's sha256 its run was handed over with: the
+  hand-over line's `sha256`, as `task::hand` hashed the folder, read back
+  by `task::handed_sha256`, never the folder as it is when the run
+  returns (replacing a skill swaps its folder at the same path, and a run
+  of the old one may still be under way). As a mark is read or set
+  (`watch_tells`, `watch_told`), the folder is hashed again under the
+  list's lock; a run whose version is no longer the folder's, replaced
+  while it ran or while its telling waited, is superseded and sets or
+  clears no mark, holding or silent (`task::Watch::Superseded`; journal
+  `its run was of the skill before it was replaced: no told mark changed,
+  …`, or `… but the skill was replaced since its run: no told mark
+  changed` for a telling told after it). Whether a superseded run speaks
+  is unchanged: its words are said when the folder as it is now isn't
+  marked told, as every run's were before, and its telling is told or
+  dropped as any run's; so the replacement's first holding run is still
+  told (`an_old_run_of_a_replaced_watch_marks_nothing_for_the_replacement`,
+  `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
+  `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
+  `a_runs_version_is_the_one_its_hand_over_line_carries`).
   **A no-net refusal once a day:** on a lamp whose agent can't reach the
   internet, `NO_NET_SAID` is said at most once per skill in any 24 hours
   for a run nobody asked by voice (`task::refusal_said_today`, kept in

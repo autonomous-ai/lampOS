@@ -4106,7 +4106,29 @@ cả hai người viết.
   chạy im lặng xoá dấu, nên chỉ nói lại khi điều kiện đã thôi đúng rồi
   đúng lại; lần chạy lỗi không đổi gì; việc theo dõi làm lại bắt đầu không
   có dấu. Trạng thái là của đèn, không phải của agent, vốn không giữ gì
-  giữa các lần chạy. **Lời từ chối không có mạng một lần một ngày:** trên
+  giữa các lần chạy. **Phiên bản lần chạy đã chạy (P2 của Reviewer-four
+  trên #8706):** dấu là skill cùng sha256 của thư mục mà lần chạy được
+  giao với nó: `sha256` trong dòng giao việc, như `task::hand` đã băm thư
+  mục, đọc lại bằng `task::handed_sha256`, không bao giờ là thư mục như
+  nó đang có khi lần chạy trả về (thay skill là tráo thư mục của nó tại
+  cùng đường dẫn, trong khi một lần chạy của bản cũ có thể vẫn đang
+  chạy). Khi một dấu được đọc hay đặt (`watch_tells`, `watch_told`), thư
+  mục được băm lại dưới khóa của danh sách; lần chạy mà phiên bản của nó
+  không còn là của thư mục, bị thay khi nó đang chạy hay khi việc nói của
+  nó đang chờ, là lần chạy đã bị thay thế và không đặt hay xoá dấu nào,
+  dù điều kiện đúng hay im lặng (`task::Watch::Superseded`; nhật ký `its
+  run was of the skill before it was replaced: no told mark changed, …`,
+  hoặc `… but the skill was replaced since its run: no told mark changed`
+  cho việc nói được nói sau đó). Việc lần chạy đã bị thay thế có nói hay
+  không thì không đổi: lời của nó được nói khi thư mục như hiện có chưa
+  được đánh dấu đã nói, như mọi lần chạy trước đây, và việc nói của nó
+  được nói hay bị bỏ như của mọi lần chạy; nên lần chạy điều kiện đúng
+  đầu tiên của bản thay thế vẫn được nói
+  (`an_old_run_of_a_replaced_watch_marks_nothing_for_the_replacement`,
+  `a_silent_old_run_of_a_replaced_watch_clears_nothing_of_the_replacements_mark`,
+  `an_old_telling_told_after_its_watch_was_replaced_leaves_the_replacements_mark`,
+  `a_runs_version_is_the_one_its_hand_over_line_carries`). **Lời từ chối
+  không có mạng một lần một ngày:** trên
   đèn mà agent không tới được internet, `NO_NET_SAID` được nói nhiều nhất
   một lần cho mỗi skill trong 24 giờ với lần chạy không ai hỏi bằng giọng
   nói (`task::refusal_said_today`, giữ trong `task-refusals-said.json`);

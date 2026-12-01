@@ -6458,7 +6458,8 @@ fn hand_task(
         let refused = std::cell::Cell::new(None);
         let not_ready = std::cell::Cell::new(None);
         let stopped = std::cell::Cell::new(false);
-        // How its run ended, for a clock watch's told mark (#8089).
+        // How its run ended and the version it ran, for a clock watch's
+        // told mark (#8089, Reviewer-four's P2 on #8706).
         let ran = std::cell::Cell::new(None);
         let tried = lamp_skills::task_sure::Tried::default();
         let send = |socket: &Path, line: &str| {
@@ -6472,6 +6473,10 @@ fn hand_task(
                 stopped.set(true);
                 return Ok(STOPPED_BY_PERSON.to_owned());
             }
+            // The version this run runs: the folder's sha256 its line
+            // carries, as `hand` hashed it; the skill may be replaced at
+            // the same path before it returns.
+            let ran_sha256 = lamp_skills::task::handed_sha256(line);
             // With `LAMP_SKILL_RUNS_VOICE_SHARE` set (#7342), the relay's day
             // used and the agent's chat tokens around the run, for
             // measuring a run's share of the day on a lamp. Numbers only.
@@ -6512,7 +6517,9 @@ fn hand_task(
                 )
             );
             found.set(lamp_skills::task::told(&answer));
-            ran.set(Some(lamp_skills::task::ran(&answer)));
+            // A line with no version (none `hand` writes) marks nothing:
+            // every run's words said, as for a plain report.
+            ran.set(ran_sha256.map(|sha256| (lamp_skills::task::ran(&answer), sha256)));
             // Once a day for a run nobody asked by voice now (#8089).
             refused.set(lamp_skills::task::refusal_said_today(
                 state.as_deref(),
@@ -6642,7 +6649,7 @@ fn hand_task(
             &mut room,
         );
         if let (Some(state), Some(sha256)) = (state, mark.as_deref()) {
-            watch_told_once(&skill, state, sha256, told.as_deref());
+            watch_told_once(&skill, state, (&folder, sha256), told.as_deref());
         }
     });
 }
@@ -6779,21 +6786,25 @@ fn hand_over_run_once(
 /// run nobody asked by voice now (`asked_at`, [`asked_now`]) once its
 /// condition was told and still holds (#8089,
 /// `lamp_skills::task::watch_tells`, its mark in `state`, keyed by the
-/// sha256 of its `folder`): only a skill made to speak when something
-/// holds, its `do.task`'s `tell_once`
+/// version the run ran, `ran`'s sha256 beside how it ended,
+/// [`lamp_skills::task::handed_sha256`]): only a skill made to speak when
+/// something holds, its `do.task`'s `tell_once`
 /// ([`lamp_skills::task::TELL_ONCE_WHILE_HOLDING`]), tells once until it
 /// stops holding; any other says every run's words. Beside what is said,
-/// the folder's sha256 to mark once the telling was told
-/// ([`watch_told_once`]): a holding watch's run that is being told.
+/// the version to mark once the telling was told ([`watch_told_once`]): a
+/// holding watch's run that is being told. A run of a version since
+/// replaced at `folder` (Reviewer-four's P2 on #8706) has none to mark and
+/// changes no mark; its words are said as before, when the folder as it is
+/// now isn't marked told, and its telling is told or dropped as any run's.
 fn watch_found(
     skill: &str,
     (folder, tell_once): (&Path, bool),
     state: Option<&Path>,
     found: Option<Vec<String>>,
-    ran: Option<lamp_skills::task::Ran>,
+    ran: Option<(lamp_skills::task::Ran, String)>,
     asked_at: Option<u64>,
 ) -> (Option<Vec<String>>, Option<String>) {
-    let (Some(state), Some(ran)) = (state, ran) else {
+    let (Some(state), Some((ran, sha256))) = (state, ran) else {
         return (found, None);
     };
     // Only a watch made to speak when something holds carries its `tell`
@@ -6802,38 +6813,61 @@ fn watch_found(
     if !tell_once || asked_now(asked_at, unix_ms()) {
         return (found, None);
     }
-    let sha256 = lamp_skills::task::folder_sha256(folder).unwrap_or_default();
-    if lamp_skills::task::watch_tells(state, skill, &sha256, ran) {
-        eprintln!("lamp-skills: skill:{skill}: do.task: its watch holds: told once");
-        return (found, Some(sha256));
+    match lamp_skills::task::watch_tells(state, skill, (folder, &sha256), ran) {
+        lamp_skills::task::Watch::Tells => {
+            eprintln!("lamp-skills: skill:{skill}: do.task: its watch holds: told once");
+            (found, Some(sha256))
+        }
+        lamp_skills::task::Watch::Superseded(said) => {
+            let found = found.filter(|_| said);
+            eprintln!(
+                "lamp-skills: skill:{skill}: do.task: its run was of the skill before it was replaced: no told mark changed, {}",
+                if found.is_some() {
+                    "its words said as before"
+                } else {
+                    "nothing said"
+                }
+            );
+            (found, None)
+        }
+        lamp_skills::task::Watch::Quiet => {
+            if found.is_some() {
+                eprintln!(
+                    "lamp-skills: skill:{skill}: do.task: its watch still holds, told already: not said again"
+                );
+            }
+            (None, None)
+        }
     }
-    if found.is_some() {
-        eprintln!(
-            "lamp-skills: skill:{skill}: do.task: its watch still holds, told already: not said again"
-        );
-    }
-    (None, None)
 }
 
 /// Marks a holding watch's run told ([`lamp_skills::task::watch_told`],
-/// `sha256` its folder's) only once its telling ended told (`told`,
-/// [`tell_its_run`]'s outcome as `skills/tasks` reads it,
-/// [`lamp_skills::service_read::answer_news`]): a telling nobody was there
-/// for within its hour is dropped unsaid, and one a restart lost never
-/// began, so neither marks it and the next holding run says it again (the
-/// second read's P2 on #8079).
-fn watch_told_once(skill: &str, state: &Path, sha256: &str, told: Option<&str>) {
+/// `sha256` the version it ran, while its `folder` is still that version)
+/// only once its telling ended told (`told`, [`tell_its_run`]'s outcome as
+/// `skills/tasks` reads it, [`lamp_skills::service_read::answer_news`]): a
+/// telling nobody was there for within its hour is dropped unsaid, and one
+/// a restart lost never began, so neither marks it and the next holding
+/// run says it again (the second read's P2 on #8079). Its skill replaced
+/// while it waited, nothing is marked (Reviewer-four's P2 on #8706).
+fn watch_told_once(skill: &str, state: &Path, (folder, sha256): (&Path, &str), told: Option<&str>) {
     let told_stage = told.is_some_and(|told| {
         lamp_skills::service_read::answer_news(skill, told).stage == lamp_msgs::SkillTaskStage::Told
     });
-    if told_stage {
-        lamp_skills::task::watch_told(state, skill, sha256);
-        eprintln!("lamp-skills: skill:{skill}: do.task: its watch holds: told, marked");
-    } else {
+    if !told_stage {
         eprintln!(
             "lamp-skills: skill:{skill}: do.task: its watch holds, but its telling ended {}: not marked, said again next time",
             told.unwrap_or("before it began")
         );
+        return;
+    }
+    match lamp_skills::task::watch_told(state, skill, (folder, sha256)) {
+        Ok(true) => eprintln!("lamp-skills: skill:{skill}: do.task: its watch holds: told, marked"),
+        Ok(false) => eprintln!(
+            "lamp-skills: skill:{skill}: do.task: its watch held, told, but the skill was replaced since its run: no told mark changed"
+        ),
+        Err(error) => {
+            eprintln!("lamp-skills: skill:{skill}: do.task: its watch's told mark: {error}")
+        }
     }
 }
 
@@ -11050,9 +11084,18 @@ mod tests {
         std::fs::create_dir_all(&state).unwrap();
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("skill.toml"), "kind = \"installable\"\n").unwrap();
+        // The version each run ran: the folder as it is.
+        let ran_as = lamp_skills::task::folder_sha256(&folder).unwrap();
         let words = || Some(vec!["Here are the headlines.".to_owned()]);
         let found = |skill: &str, once: bool, found: Option<Vec<String>>, ran: Ran| {
-            watch_found(skill, (&folder, once), Some(&state), found, Some(ran), None)
+            watch_found(
+                skill,
+                (&folder, once),
+                Some(&state),
+                found,
+                Some((ran, ran_as.clone())),
+                None,
+            )
         };
         // A plain report: every run's words said, nothing to mark.
         for _ in 0..2 {
@@ -11068,11 +11111,17 @@ mod tests {
         let (said, mark) = found("bitcoin-watch", true, holds(), Ran::Words);
         assert_eq!(said, holds());
         let sha256 = mark.expect("a holding watch's run has a mark to set");
-        watch_told_once("bitcoin-watch", &state, &sha256, Some("skipped: not alone"));
+        assert_eq!(sha256, ran_as, "the version it ran");
+        watch_told_once(
+            "bitcoin-watch",
+            &state,
+            (&folder, &sha256),
+            Some("skipped: not alone"),
+        );
         let (said, mark) = found("bitcoin-watch", true, holds(), Ran::Words);
         assert_eq!(said, holds(), "dropped unsaid: said again");
         assert_eq!(mark.as_deref(), Some(sha256.as_str()));
-        watch_told_once("bitcoin-watch", &state, &sha256, Some("told"));
+        watch_told_once("bitcoin-watch", &state, (&folder, &sha256), Some("told"));
         assert_eq!(
             found("bitcoin-watch", true, holds(), Ran::Words),
             (None, None)
@@ -11085,13 +11134,13 @@ mod tests {
         );
         let (said, mark) = found("bitcoin-watch", true, holds(), Ran::Words);
         assert_eq!(said, holds());
-        watch_told_once("bitcoin-watch", &state, &mark.unwrap(), None);
+        watch_told_once("bitcoin-watch", &state, (&folder, &mark.unwrap()), None);
         let (said, mark) = found("bitcoin-watch", true, holds(), Ran::Words);
         assert_eq!(said, holds(), "never begun: said again");
         watch_told_once(
             "bitcoin-watch",
             &state,
-            &mark.unwrap(),
+            (&folder, &mark.unwrap()),
             Some("said as news: told"),
         );
         assert_eq!(
@@ -11104,7 +11153,7 @@ mod tests {
             (&folder, true),
             Some(&state),
             holds(),
-            Some(Ran::Words),
+            Some((Ran::Words, ran_as.clone())),
             Some(unix_ms()),
         );
         assert_eq!(asked, (holds(), None));
@@ -11136,15 +11185,14 @@ mod tests {
         let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
         std::fs::create_dir_all(&state).unwrap();
         let holds = || Some(vec!["Bitcoin is under 90,000 dollars.".to_owned()]);
-        // A run of the version handed over as `_ran_as`: 0086361422's
-        // `watch_found` carries no version, only the folder as it is now.
-        let run = |_ran_as: &str| {
+        // A holding run of the version handed over as `ran_as`.
+        let run = |ran_as: &str| {
             watch_found(
                 "bitcoin-watch",
                 (&folder, true),
                 Some(&state),
                 holds(),
-                Some(Ran::Words),
+                Some((Ran::Words, ran_as.to_owned())),
                 None,
             )
         };
@@ -11152,16 +11200,16 @@ mod tests {
         let b = watch_version(&folder, "80k");
         assert_ne!(a, b);
         // The old run (A) returns holding after the replacement: its words
-        // are said, as before, and its telling is told.
+        // are said, as before, with nothing to mark once its telling is
+        // told.
         let (said, mark) = run(&a);
         assert_eq!(said, holds());
-        if let Some(mark) = mark {
-            watch_told_once("bitcoin-watch", &state, &mark, Some("told"));
-        }
+        assert_eq!(mark, None, "a run of a replaced version marks nothing");
         // The replacement's first holding run is told, and marked once told.
         let (said, mark) = run(&b);
         assert_eq!(said, holds(), "the replacement's first holding run");
-        watch_told_once("bitcoin-watch", &state, &mark.unwrap(), Some("told"));
+        assert_eq!(mark.as_deref(), Some(b.as_str()));
+        watch_told_once("bitcoin-watch", &state, (&folder, &b), Some("told"));
         assert_eq!(run(&b), (None, None), "told: not said again");
     }
 
@@ -11176,14 +11224,14 @@ mod tests {
         let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
         std::fs::create_dir_all(&state).unwrap();
         let holds = || Some(vec!["Bitcoin is under 80,000 dollars.".to_owned()]);
-        // 0086361422's `watch_found` carries no version (`_ran_as`).
-        let run = |_ran_as: &str, found: Option<Vec<String>>, ran: Ran| {
+        // A run of the version handed over as `ran_as`.
+        let run = |ran_as: &str, found: Option<Vec<String>>, ran: Ran| {
             watch_found(
                 "bitcoin-watch",
                 (&folder, true),
                 Some(&state),
                 found,
-                Some(ran),
+                Some((ran, ran_as.to_owned())),
                 None,
             )
         };
@@ -11191,7 +11239,12 @@ mod tests {
         let b = watch_version(&folder, "80k");
         let (said, mark) = run(&b, holds(), Ran::Words);
         assert_eq!(said, holds());
-        watch_told_once("bitcoin-watch", &state, &mark.unwrap(), Some("told"));
+        watch_told_once(
+            "bitcoin-watch",
+            &state,
+            (&folder, &mark.unwrap()),
+            Some("told"),
+        );
         // The old run (A), handed over before the replacement, returns
         // silent: nothing said, and B's mark stands.
         assert_eq!(run(&a, None, Ran::Silent), (None, None));
@@ -11213,14 +11266,14 @@ mod tests {
         let (state, folder) = (dir.path().join("state"), dir.path().join("skill"));
         std::fs::create_dir_all(&state).unwrap();
         let holds = || Some(vec!["Bitcoin is under 90,000 dollars.".to_owned()]);
-        // 0086361422's `watch_found` carries no version (`_ran_as`).
-        let run = |_ran_as: &str| {
+        // A holding run of the version handed over as `ran_as`.
+        let run = |ran_as: &str| {
             watch_found(
                 "bitcoin-watch",
                 (&folder, true),
                 Some(&state),
                 holds(),
-                Some(Ran::Words),
+                Some((Ran::Words, ran_as.to_owned())),
                 None,
             )
         };
@@ -11233,9 +11286,18 @@ mod tests {
         let b = watch_version(&folder, "80k");
         let (said, mark) = run(&b);
         assert_eq!(said, holds());
-        watch_told_once("bitcoin-watch", &state, &mark.unwrap(), Some("told"));
+        watch_told_once(
+            "bitcoin-watch",
+            &state,
+            (&folder, &mark.unwrap()),
+            Some("told"),
+        );
         // The old telling is told at last: B's mark stands.
-        watch_told_once("bitcoin-watch", &state, &old_mark, Some("told"));
+        watch_told_once("bitcoin-watch", &state, (&folder, &old_mark), Some("told"));
         assert_eq!(run(&b), (None, None), "B's mark stands: not said again");
+        // Put back as it was (A): its own mark was never set, so its
+        // first holding run is told.
+        assert_eq!(watch_version(&folder, "90k"), a);
+        assert_eq!(run(&a).0, holds());
     }
 }
