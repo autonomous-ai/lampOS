@@ -150,6 +150,7 @@ process.on('SIGTERM', () => process.exit(0)); setInterval(() => {}, 1000);
     const given = JSON.parse(readFileSync(join(dir, 'body-started'), 'utf8'));
     assert.equal(given[given.indexOf('--lamp-xml') + 1], xml);
     assert.ok(!given.includes('--screen-camera'), 'the camera wall is off unless asked for');
+    assert.ok(given.includes('--screen-feed'), 'the wall listens for a page\'s pictures (plain until one comes)');
   } finally {
     running.stop();
   }

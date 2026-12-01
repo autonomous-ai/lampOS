@@ -19,6 +19,7 @@
 //                   PATH and --mujoco-xml PATH (the built lamp.xml; tools/virtual-lamp.sh --body mujoco builds all of it). Default is --body sim.
 //                   --screen-camera DEV: the room's front wall shows the laptop camera (a v4l2 device such as /dev/video0; `lavfi:SOURCE` is an ffmpeg test pattern). Off by
 //                   default and PRIVATE: the body keeps only its newest picture in the lamp's private folder (DIR/screen-feed.jpg), the page draws it, nothing is stored.
+//                   Without it the wall takes pictures a page sends (a Mac's browser camera, on a click and a grant) on DIR/screen-feed.sock, and is a plain wall until then.
 // --try             the try-it app (see try.js): the page on the LAN too, with a control panel, stimuli and
 //                   an event log; no camera or microphone unless --camera / --microphone is given
 // --browser         open the default browser's tab, not a window of its own (the default is a
@@ -165,7 +166,7 @@ export async function start(options, log = console.log) {
       // --screen-camera DEV: the wall shows the laptop's camera (PRIVATE, off by default): the body textures it for the lamp's own eyes and keeps its newest picture in the lamp's private folder for the page.
       const screen = options['screen-camera'];
       screenFile = screen ? join(dir, 'screen-feed.jpg') : undefined;
-      const body = spawn(options['mujoco-python'] ?? 'python3', [bodyPy, '--dir', dir, '--lamp-xml', xml, ...(screen ? ['--screen-camera', screen] : [])], {
+      const body = spawn(options['mujoco-python'] ?? 'python3', [bodyPy, '--dir', dir, '--lamp-xml', xml, ...(screen ? ['--screen-camera', screen] : ['--screen-feed'])], {
         env: { ...process.env, MUJOCO_GL: process.env.MUJOCO_GL ?? 'egl', ...(screen ? { SCREEN_FILE: screenFile } : {}) }, stdio: ['ignore', 'pipe', 'inherit'],
       });
       children.push(body);
