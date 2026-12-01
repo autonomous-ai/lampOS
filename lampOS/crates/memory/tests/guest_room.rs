@@ -297,3 +297,71 @@ fn a_room_forget_removes_a_guests_line_and_its_mark() {
     let opened = scratch.ask(&json!({"op":"session_open","session":"s2","max_bytes":1200}));
     assert!(opened["snapshot"].get("guest_ids").is_none(), "{opened}");
 }
+
+/// Reviewer-four's P2 on #8903 (the HOLD at 40fce2ea4c): with
+/// `LAMP_MEMORY_REMEMBER_ONCE` on, a guest keeps a room fact, then the
+/// household keeps the same words, unmarked, `once`. The household's keep
+/// is its own: never the guest's id told back as `existing`, never told as
+/// the guest's, and never gone with the guest's fact at day 31. The
+/// household saying it once more finds its own.
+#[test]
+fn review_household_confirmation_of_guest_kept_fact_should_survive_guest_expiry() {
+    let mut scratch = Scratch::new("household-once");
+    let theirs = scratch.kept("The wifi password is X", true);
+    let kept = scratch.ask(&json!({"op":"remember","at_unix_ms":NOW + 1,
+        "text":"The wifi password is X","once":true}));
+    assert_eq!(kept["ok"], true, "{kept}");
+    assert_ne!(kept["existing"], true, "{kept}");
+    let household = kept["id"].as_u64().unwrap();
+    assert_ne!(household, theirs, "{kept}");
+    let listed = scratch.ask(&json!({"op":"kept","max_bytes":4096}));
+    let mut marks = said_by(&listed);
+    marks.sort();
+    assert_eq!(marks, [(theirs, guest()), (household, None)], "{listed}");
+    // Said once more by the household: its own, found.
+    let again = scratch.ask(&json!({"op":"remember","at_unix_ms":NOW + 2,
+        "text":"The wifi password is X","once":true}));
+    assert_eq!(again["existing"], true, "{again}");
+    assert_eq!(again["id"].as_u64(), Some(household), "{again}");
+    let answer = scratch.ask_at(&json!({"op":"kept","max_bytes":4096}), NOW + 31 * DAY);
+    assert_eq!(said_by(&answer), [(household, None)], "{answer}");
+}
+
+/// Reviewer-four's P2 on #8903, the same-text correction path: a household
+/// "correction" of the guest's fact in its very words (`replaces` with
+/// `once`, `Days::restates`) is the household's own keep, as above, and
+/// survives the guest's fact's day 31.
+#[test]
+fn review_household_restating_a_guests_fact_as_a_correction_keeps_its_own() {
+    let mut scratch = Scratch::new("household-restates");
+    let theirs = scratch.kept("The wifi password is X", true);
+    let kept = scratch.ask(&json!({"op":"remember","at_unix_ms":NOW + 1,
+        "text":"The wifi password is X","replaces":theirs,"shown":[theirs],"once":true}));
+    assert_eq!(kept["ok"], true, "{kept}");
+    assert_ne!(kept["existing"], true, "{kept}");
+    let household = kept["id"].as_u64().unwrap();
+    assert_ne!(household, theirs, "{kept}");
+    let listed = scratch.ask(&json!({"op":"kept","max_bytes":4096}));
+    let mut marks = said_by(&listed);
+    marks.sort();
+    assert_eq!(marks, [(theirs, guest()), (household, None)], "{listed}");
+    let answer = scratch.ask_at(&json!({"op":"kept","max_bytes":4096}), NOW + 31 * DAY);
+    assert_eq!(said_by(&answer), [(household, None)], "{answer}");
+}
+
+/// The control, green before and after: the household keeps a fact first,
+/// then a guest says the same words `once`. The guest's keep finds the
+/// household's fact, which stays the household's, unmarked, past day 31.
+#[test]
+fn a_guest_repeating_the_households_fact_once_finds_it_unmarked() {
+    let mut scratch = Scratch::new("guest-once");
+    let household = scratch.kept("The wifi password is X", false);
+    let again = scratch.ask(&json!({"op":"remember","at_unix_ms":NOW + 1,
+        "text":"The wifi password is X","once":true,"speaker":"guest"}));
+    assert_eq!(again["existing"], true, "{again}");
+    assert_eq!(again["id"].as_u64(), Some(household), "{again}");
+    let listed = scratch.ask(&json!({"op":"kept","max_bytes":4096}));
+    assert_eq!(said_by(&listed), [(household, None)], "{listed}");
+    let answer = scratch.ask_at(&json!({"op":"kept","max_bytes":4096}), NOW + 31 * DAY);
+    assert_eq!(said_by(&answer), [(household, None)], "{answer}");
+}
