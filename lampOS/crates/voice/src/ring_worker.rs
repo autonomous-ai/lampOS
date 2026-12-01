@@ -128,12 +128,14 @@ pub fn reset_warning(held: Option<u64>) -> Option<[lamp_ring::Rgb; PIXEL_COUNT]>
 
 /// The power button's sleep hold (#9036, #9208): released from 2 s to 5 s,
 /// it puts the lamp to sleep. While it is held there, the whole ring shows
-/// a soft blue, steady, as bright as the setup light and so plainly seen in
-/// room light (Leo, 1 Dec): let go now and the lamp sleeps. Blue is no
-/// colour of the reset's red or the shutdown's amber. Past 5 s it goes: the
-/// hold no longer sleeps (the shutdown's amber, with its switch, from 5 s).
-pub const SLEEP_CUE: lamp_ring::Rgb =
-    lamp_ring::Rgb::new(6, 12, lamp_ring::setup::PEAK_CHANNEL);
+/// a clear blue, steady, plainly seen in room light (Leo and V2, 1 Dec:
+/// a dimmed face under the ambient ceiling of 30 was not seen): let go now
+/// and the lamp sleeps. It is drawn under the ring's hard cap only (120 on
+/// lamp-52e6), past the ambient ceiling: V2's (20, 60, 160) scaled to that
+/// cap. Blue is no colour of the reset's red or the shutdown's amber. Past
+/// 5 s it goes: the hold no longer sleeps (the shutdown's amber, with its
+/// switch, from 5 s).
+pub const SLEEP_CUE: lamp_ring::Rgb = lamp_ring::Rgb::new(15, 45, 120);
 const SLEEP_CUE_FROM_US: u64 = 2_000_000;
 const SLEEP_CUE_TO_US: u64 = 5_000_000;
 
@@ -833,8 +835,16 @@ fn service(
                         let warning = warning(
                             pressed.filter(|_| shutdown),
                             reset.as_mut().and_then(|reset| reset.tick(at)),
-                        )
-                        .or_else(|| pressed.and_then(sleep_cue));
+                        );
+                        // The sleep cue under the ring's hard cap only, past
+                        // the ambient ceiling, to be seen in room light.
+                        let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
+                            (None, Some(cue)) => (
+                                Some(cue),
+                                ChannelCeiling::new(cap_ceiling).map_err(io::Error::other)?,
+                            ),
+                            (warning, _) => (warning, ceiling),
+                        };
                         let presentation = unplug
                             .as_ref()
                             .filter(|_| face.lit().on && warning.is_none())
@@ -950,8 +960,15 @@ fn service(
             let warning = warning(
                 pressed.filter(|_| shutdown),
                 reset.as_mut().and_then(|reset| reset.tick(at)),
-            )
-            .or_else(|| pressed.and_then(sleep_cue));
+            );
+            // The sleep cue under the ring's hard cap only (as above).
+            let (warning, ceiling) = match (warning, pressed.and_then(sleep_cue)) {
+                (None, Some(cue)) => (
+                    Some(cue),
+                    ChannelCeiling::new(cap_ceiling).map_err(io::Error::other)?,
+                ),
+                (warning, _) => (warning, ceiling),
+            };
             let presentation = unplug
                 .as_ref()
                 .filter(|_| face.lit().on && warning.is_none())
@@ -1780,7 +1797,7 @@ mod reset_warning_tests {
         assert_eq!(sleep_cue(5_000_000), None, "past 5 s the hold no longer sleeps");
         let blue = SLEEP_CUE;
         assert!(blue.blue > blue.red && blue.blue > blue.green, "blue");
-        assert_eq!(blue.blue, lamp_ring::setup::PEAK_CHANNEL, "as bright as the setup light");
+        assert_eq!(blue.blue, 120, "at the ring's hard cap, past the ambient ceiling");
         // As the loop takes them: the reset's red first, then the sleep cue.
         let reset = warning(None, Some(5_000_000));
         assert_eq!(
