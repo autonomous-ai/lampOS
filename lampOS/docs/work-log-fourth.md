@@ -1,3 +1,13 @@
+## 2026-12-01 — #9279 privacy HOLD and ARM64 census failure corrected
+
+Ready for lamp-voice: no; draft/off/train-hold, fresh reads and CI required. New head `b6efb39586458ccb36c69573438bf121bf15d955` on `fourth/window-words`; [reread request](https://github.com/autonomous-ai/lampOS/pull/9279#issuecomment-7309428410).
+
+Seventh found ignored idle room speech could become context in a later classifier request. Retention now follows admission and allows only admitted speech or eligible in-window room lines; the engine's captured-payload regression excludes the prior idle line while retaining permitted call/window context. Direct raw append is private. Added eligibility and bare-call continuation cases: Room can still wrongly hold a continuation after “Hey Lamp”/“Yes?” inside the window; this P3 is documented/tested, with no blanket call-carry exemption. EN/VI now agree and explicitly disclose retained text sent to the configured model. Diagnostic wording uses last forwarded packet, not acoustic speech end.
+
+Old ARM64 run 46625972429 passed 22,541 tests, failed one census row (6 cells under 9 columns), skipped 128 and left 20 selected tests unrun. That row is corrected. Local gates: 19 focused tests, 2 exact census integration tests, strict voice/eval clippy, workspace build and fmt pass. The new continuation fixture initially overlapped the call's wake interval (18 pass / 1 fail); corrected later-utterance timing passes, recorded in review-fix-validation.json. Original broad failures remain historical, not reclassified green. Prior frozen relay counts are historical synthetic-context evidence, not a rescore of revised runtime context; no new model request made.
+
+The completed artifact helper verified old ZIP, lamp-voice checksum and merged TREE, but correctly refused a qualified pin because CI failed and Seventh HOLD remained. It is closed. Old artifact is not for the changed head. Fresh Seventh read routed through First/V2; Reviewer-three asked directly. Kit SHA is unchanged, no device touched. Prior log bytes preserved.
+
 ## 2026-12-01 — Options for room speech cutting the lamp off
 
 No code or switch change; owner choice pending. [Four-option table on #9154](https://github.com/autonomous-ai/lampOS/issues/9154#issuecomment-7308520011) answers First's 17:36 request using Seventh's 52e6 / 17244 row: product 10/10 cuts, 8/10 later room answers; stale-onset off 10/10 and 10/10; product repeat 9/10 and 9/10. The 2–3 s is measured from reply start, not room-speech onset. All intended stop/wait trials were pre-empted, so genuine interruption success/latency is unmeasured.
