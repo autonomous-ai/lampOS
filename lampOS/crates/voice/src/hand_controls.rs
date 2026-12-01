@@ -534,6 +534,10 @@ pub struct HandControls {
     /// taken, on the poll's clock, and when its contact began, so the
     /// receiver's fence still refuses a hand that woke the lamp. Only with [`Self::sleep_line`].
     hold_owed: Option<OwedHold>,
+    /// A hand was on the head at the last touch state that read it, so its
+    /// next read with no contact is a let-go (#9212): the head at rest is
+    /// not one, so a button's sleep cue is never cut as a head hold's.
+    head_had_hand: bool,
     /// The coordinator said, before this poll, that the hold's cue is
     /// sounding ([`Self::sleep_cue_sounding`]); each poll takes it.
     cue_sounding: bool,
@@ -1209,6 +1213,7 @@ impl HandControls {
             sleep_asked: false,
             sleep_line: false,
             hold_owed: None,
+            head_had_hand: false,
             cue_sounding: false,
             cue_seen_us: None,
             polled_at: None,
@@ -1886,7 +1891,13 @@ impl HandControls {
                     match accepted {
                         Some(Ok(events)) => {
                             observation.head_held = head_held(&state);
-                            lifted = head_lifted(&state);
+                            // A let-go is a hand that was on the head and
+                            // has left it (#9212), not the head at rest.
+                            if observation.head_held.is_some() {
+                                self.head_had_hand = true;
+                            } else if head_lifted(&state) {
+                                lifted |= std::mem::take(&mut self.head_had_hand);
+                            }
                             events
                                 .iter()
                                 .for_each(|event| self.head_event(now_us, event, &mut observation));

@@ -135,6 +135,9 @@ held time from `controls/touch_state` (`held_us`, as for the head's
 countdown) and draws through its usual authority: a resting frame only while
 the lamp may listen, so a lamp that is muted shows no warning. Past 15 s the
 warning goes, as the hold no longer asks anything.
+Before 5 s, from 2 s, the face shows the sleep hold's cue instead: one slow
+blink, then a dim toward sleep (#9208, ring-choreography.md "The button's
+sleep cue"). The ring reads the button for that cue with the switch off too.
 
 `lamp-setup-reset.service` needs its reset plan to start
 (`ConditionPathExists=/etc/lampOS/setup/reset-plan.json`); without it the
