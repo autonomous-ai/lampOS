@@ -542,7 +542,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 .is_ok_and(|value| value == "on");
             if reminder_at_a_pause {
                 eprintln!(
-                    "lamp-policy: a reminder the person set is held only while a line was heard in the last {} s or the lamp speaks; what the lamp starts itself waits for its 15 s of quiet ({})",
+                    "lamp-policy: a reminder the person set is held only while the voice listens, thinks or speaks, or within {} s after it stopped or a line was heard; what the lamp starts itself waits for its 15 s of quiet ({})",
                     moment::REMINDER_QUIET.as_secs(),
                     moment::REMINDER_AT_A_PAUSE_ENVIRONMENT
                 );
