@@ -1,0 +1,90 @@
+[
+  {
+    "repository_fixture": "hal/recordings/nod.csv",
+    "sha256": "687ef77bf34aa0b5d33d85000b1a8c6b8ee3e82981dd0699a20439c8208ecf2f"
+  },
+  {
+    "repository_fixture": "hal/recordings/headshake.csv",
+    "sha256": "9fbc812b4723fffdfb777ea24c959851a3d5eef36faeaf8388a0cc7429ca838f"
+  },
+  {
+    "repository_fixture": "hal/recordings/greeting.csv",
+    "sha256": "e989a4cb6412a24a877690b56b81ac433cd123f13250b7890f2414ac2add0ae1"
+  },
+  {
+    "repository_fixture": "hal/recordings/laugh.csv",
+    "sha256": "967164c34bb4abab0cbbd3a39e273e01f165227c02a6ef04ccdc0b0c205b21e5"
+  },
+  {
+    "repository_fixture": "hal/recordings/shy.csv",
+    "sha256": "971fac9147fdad59b4eb42d783ea3fb6d16040c8b894d0e4c284777c081bccf7"
+  },
+  {
+    "repository_fixture": "hal/recordings/stretching.csv",
+    "sha256": "f528d4b2c16a18a0a34893da86255241be8829a90f91830c91279dc33fc62132"
+  },
+  {
+    "repository_fixture": "hal/recordings/idle.csv",
+    "sha256": "28903a7233d8cf45e87001dc3579aacc34889b7b690cc238643f531f18820f38"
+  },
+  {
+    "repository_fixture": "hal/recordings/acknowledge.csv",
+    "sha256": "cf2cece5bb4220caf57b5f290e83ef9fb8913c560dc488051de5e4bb3d959585"
+  },
+  {
+    "repository_fixture": "hal/recordings/curious.csv",
+    "sha256": "12d3bd4b56f62711e6857006b1265a5746dc6e479a3d844de9ab3d246d3f4dc9"
+  },
+  {
+    "repository_fixture": "hal/recordings/happy_wiggle.csv",
+    "sha256": "3f9b3daafbe192b5218ba5e477a57eaca15205c642f9e9184ef965fc03961fa9"
+  },
+  {
+    "repository_fixture": "hal/recordings/sad.csv",
+    "sha256": "6fe160a317e5c022305297674cce84ad6350e95612b824d683c76a1c7bf41295"
+  },
+  {
+    "repository_fixture": "hal/recordings/shock.csv",
+    "sha256": "843bd31f03f55e4761a5ade4221caff0396e118562b686e710ae8f777902d887"
+  },
+  {
+    "repository_fixture": "hal/recordings/confused.csv",
+    "sha256": "04b8ca3b959aba8b34eaba142de63c905c6817b3c2eaa75ec0c03c9fa9145681"
+  },
+  {
+    "repository_fixture": "hal/recordings/sleepy.csv",
+    "sha256": "3f4cc470375a101038a530b7f68865a0e1370df9bc07003268d3e9b1514d619d"
+  },
+  {
+    "repository_fixture": "hal/recordings/excited.csv",
+    "sha256": "997fd31616485ac51fa5326d0230c4a1b1eee8dbbfc4b8331cb97aa4180866c8"
+  },
+  {
+    "repository_fixture": "hal/recordings/scanning.csv",
+    "sha256": "3bb200624baa70451b1e478e572915b254a432a4eed96294b621fdb96f334dec"
+  },
+  {
+    "repository_fixture": "hal/recordings/music_chill.csv",
+    "sha256": "e637c2bcce0f77dcd792eea7de8352ddaae0bbe9663dec5d249523082db61349"
+  },
+  {
+    "repository_fixture": "hal/recordings/music_groove.csv",
+    "sha256": "03e5358d055b6bd704c908960f27b02c7918f8df479aa9ace37269f107e62300"
+  },
+  {
+    "repository_fixture": "hal/recordings/music_hype.csv",
+    "sha256": "5b06b0a6c2a74d3dfd566aa7d93bd1dddc1bce156a313f7876d5f7526277f0f6"
+  },
+  {
+    "repository_fixture": "hal/recordings/music_waltz.csv",
+    "sha256": "e6422c97c15aa3f718c5c19a10f5cf4183f6973047118144281e88762f72d508"
+  },
+  {
+    "repository_fixture": "hal/recordings/music_jazz.csv",
+    "sha256": "5948134f61c44a4ac4fe5db9a6d8a4e1285ca21c6fce2473df82f8513c96284a"
+  },
+  {
+    "repository_fixture": "scripts/imager/build-orangepi-v2.sh",
+    "sha256": "30ba99ed2793b889da7b7b4b4ded632d8b1cad375bf388a3a08cdac6a015b3c7"
+  }
+]

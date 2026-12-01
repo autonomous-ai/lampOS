@@ -1,0 +1,11 @@
+{
+  "note": "source-manifest.json pins the measured snapshot, not the later documentation and test expectation correction. No production Rust changed after measurement.",
+  "changes": [
+    {
+      "path": "crates/voice/src/process.rs",
+      "measured_sha256": "468d4ae2ed366ad1c4dc629bc8ead46f3edf2a1d655447bc1882e9aba30fa002",
+      "final_sha256": "0ba2e74e7e0bc752dae9ebbeebdab0d0fcc2f7044787da2a587b6c25e16a36bd",
+      "reason": "Test-only expected environment ordering corrected; runtime unchanged."
+    }
+  ]
+}

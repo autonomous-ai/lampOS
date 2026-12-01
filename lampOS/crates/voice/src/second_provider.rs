@@ -2342,6 +2342,7 @@ struct Shared {
     sound_carries: Option<Asked>,
     /// `LAMP_SIMPLE_CALL` ([`Engine::taking_simple_calls`]).
     simple_call: bool,
+    window_words: Option<crate::window_words::Window>,
     /// The sounds made while a first round is awaited, when switched on.
     cues: Option<Arc<Cues>>,
     /// When the wait sound comes ([`CUE_AFTER`], or [`CUE_AFTER_ENVIRONMENT`]'s).
@@ -5444,6 +5445,7 @@ const POLICY_POLL: Duration = Duration::from_millis(50);
 /// these). A written or reminded turn has none.
 #[derive(Default)]
 struct Marks {
+    window_words_token: Option<crate::window_words::Token>,
     /// The privacy generation the line began under: a listener kept for it
     /// must be of the same one ([`Kept`]).
     privacy: u64,
@@ -5786,6 +5788,7 @@ impl Engine {
                 asked: None,
                 sound_carries: None,
                 simple_call: false,
+                window_words: None,
                 cues: None,
                 cue_after: CUE_AFTER,
                 every_tool_cued: false,
@@ -6020,6 +6023,9 @@ impl Engine {
             self.let_go_look(u64::MAX, "a privacy close or a mute");
         }
         if self.privacy.replace(now).is_some_and(|was| was != now) {
+            if let Some(window) = &self.shared.window_words {
+                window.clear();
+            }
             // A write read back and waiting for its send goes too
             // (Thirteen's P2 on #5968).
             crate::services::forget_waiting();
@@ -8071,9 +8077,19 @@ impl Engine {
         self
     }
 
-    /// At each of the worker's ticks: the room told and kept, if this route
-    /// keeps it.
+    /// Install the optional window judgment before any turn starts.
+    pub(crate) fn judging_window_words(mut self, window: crate::window_words::Window) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.window_words = Some(window);
+        }
+        self
+    }
+
+    /// At each worker tick, expire transient context and update the room.
     pub fn tick_room(&mut self, now_us: u64) {
+        if let Some(window) = &self.shared.window_words {
+            window.tick(now_us);
+        }
         if let Some(tick) = self.room_tick.as_mut() {
             tick(now_us);
         }
@@ -8849,6 +8865,11 @@ impl Engine {
                 // Token acquisition is the Start-processing observation boundary,
                 // before other callbacks or locks can span a forget.
                 // Events still queued upstream have no cache token yet.
+                let mut window_words_token = self
+                    .shared
+                    .window_words
+                    .as_ref()
+                    .map(|window| window.token(request));
                 let confirmation_generation = self
                     .shared
                     .voice_confirms
@@ -8903,6 +8924,11 @@ impl Engine {
                     if let Some(did) = &self.shared.did {
                         did(Did::Stopped);
                     }
+                    window_words_token = self
+                        .shared
+                        .window_words
+                        .as_ref()
+                        .map(|window| window.token(request));
                 }
                 // `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cut
                 // it, as the coordinator cut the answer to take the line: its
@@ -9142,6 +9168,7 @@ impl Engine {
                 let sound = Arc::new(AtomicBool::new(false));
                 let checked = self.sounds_checked.then(|| sound.clone());
                 let marks = Arc::new(Marks {
+                    window_words_token,
                     cut_in: self.cut_in_told && over_the_lamps_voice && !after_stop,
                     follows_on,
                     sound: sound.clone(),
@@ -9834,6 +9861,9 @@ impl Engine {
     /// it (a reviewer's P2 on the join, 22 Oct: "Lamp, play some jazz", a
     /// hand stop, then "what time is it?" was asked as one line).
     pub fn stop_through(&mut self, through: u64) {
+        if let Some(window) = &self.shared.window_words {
+            window.retire_through(through);
+        }
         // `LAMP_SIMPLE_CALL`: with no owner the lamp is quiet. A hand or head
         // stop, the mute or a gap cut its words now, and a turn over ended
         // them already: they end here at the latest, in the route and the
@@ -10957,7 +10987,8 @@ async fn spoken(
     // it changes, while the line is heard (`LAMP_SECOND_UNFINISHED_WAIT`).
     // Also taken for a cut-in's words on the way (`interim`), with
     // `LAMP_CUT_IN_WORDLESS_ASKS` or `LAMP_SPOKEN_STOP_ENDS`.
-    let mut words_said = if shared.unfinished_words
+    let mut words_said = if shared.window_words.is_some()
+        || shared.unfinished_words
         || (marks.over_the_lamps_voice
             && (shared.wordless_asks || shared.wordless_resumes || shared.spoken_stop_ends))
     {
@@ -11032,6 +11063,28 @@ async fn spoken(
         }
     }
     let finishing = Instant::now();
+    let window_ended = shared.window_words.as_ref().and_then(|_| {
+        let captured_us = said.lock().ok()?.1;
+        crate::window_words::captured_end(captured_us, monotonic_us())
+    });
+    let mut window_pending = shared.window_words.as_ref().and_then(|window| {
+        if marks.count_only.load(Ordering::Acquire) || marks.step_call.load(Ordering::Acquire) {
+            return None;
+        }
+        // Drain already available segments before the final STT request. No wait
+        // for another partial; queue and endpoint delay use the capture budget.
+        while let Some(words) = words_said.as_mut().and_then(|words| words.try_recv().ok()) {
+            if !words.trim().is_empty() {
+                add_line_words(&mut line_words, &words);
+            }
+        }
+        window.prepare(
+            marks.window_words_token?,
+            &line_words.join(" "),
+            window_ended?,
+            said.lock().map_or((0, 0), |said| *said),
+        )
+    });
     let times = Times::new(finishing);
     // A line admitted as the room's with the camera allowed (#2807): the
     // known face the cache names as of its end is looked for from the end
@@ -12502,6 +12555,27 @@ async fn spoken(
             crate::care_line::said_harm(&text) && !care.own_line_heard(&text, Instant::now())
         });
     // The rule judges this very line (`carried_past_silent_undone`).
+    if let (Some(window), Some(token)) = (&shared.window_words, marks.window_words_token) {
+        if !echoed
+            && !empty
+            && !held
+            && !care_caught
+            && let Some(ended) = window_ended
+        {
+            let sound = said.lock().map_or((0, 0), |said| *said);
+            window
+                .resolve(token, &text, ended, sound, window_pending.take())
+                .await;
+        }
+        // Held room speech is part of the ephemeral conversation too. The
+        // current line is added only after the judge's input was frozen.
+        if care_caught {
+            window.clear();
+        } else if !echoed && !empty {
+            window.heard(token, &text);
+        }
+    }
+    drop(window_pending);
     let heed_ran = shared.heed.is_some() && !echoed && !empty && !held && !care_caught;
     let mut heeded = match &shared.heed {
         _ if echoed => Some(OWN_ECHO_HELD),
@@ -14742,6 +14816,9 @@ fn sent_already(shared: &Shared, request: u64, name: &str) -> Option<Value> {
 /// Admission invalidates retained tool content even across copied handles,
 /// late registration and completion. Accounting and human words remain.
 fn forget_carried_context(shared: &Shared) {
+    if let Some(window) = &shared.window_words {
+        window.clear();
+    }
     let Ok(mut in_flight) = shared.in_flight.lock() else {
         return;
     };
@@ -25436,6 +25513,11 @@ async fn answer(
                     .boxed(),
                 ),
             };
+            let window_piece = shared
+                .window_words
+                .as_ref()
+                .filter(|_| answering && piece.len() <= crate::window_words::TEXT_BYTES)
+                .map(|_| piece.clone());
             let mut played = false;
             let mut piece_samples = 0;
             loop {
@@ -25569,6 +25651,9 @@ async fn answer(
                 }
             }
             if answering && played {
+                if let (Some(window), Some(piece)) = (&shared.window_words, &window_piece) {
+                    window.said(request, piece);
+                }
                 pieces_said += 1;
                 eprintln!("{}", piece_audio_line(request, pieces_said, piece_samples));
             }

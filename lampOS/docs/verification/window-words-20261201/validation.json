@@ -1,0 +1,90 @@
+{
+  "platform": "Mac 2 Intel; Rust 1.96; standalone lampOS source copy with documented unchanged parent fixtures",
+  "source_snapshot": "source-manifest.json",
+  "post_measurement_changes": "post-measurement-changes.json",
+  "commands": [
+    {
+      "stage": "clippy",
+      "command": "cargo clippy -q -p lamp-voice --all-targets -- -D warnings",
+      "exit": 0,
+      "seconds": 657.19,
+      "source_only": "/private/tmp/fourth-window-words-source"
+    },
+    {
+      "stage": "focused",
+      "command": "cargo test -q -p lamp-voice --lib window_words --no-fail-fast",
+      "exit": 0,
+      "seconds": 912.63,
+      "source_only": "/private/tmp/fourth-window-words-source"
+    },
+    {
+      "stage": "replay-build",
+      "command": "cargo build -q -p lamp-voice --example window_words_replay",
+      "exit": 0,
+      "seconds": 173.68,
+      "source_only": "/private/tmp/fourth-window-words-source"
+    },
+    {
+      "stage": "dependent-clippy",
+      "command": "cargo clippy -q -p lamp-apps -p lamp-body -p lamp-cloud -p lamp-control -p lamp-expression -p lamp-keeper -p lamp-lean -p lamp-memory -p lamp-memory-bench -p lamp-name -p lamp-npu -p lamp-peek -p lamp-phonon -p lamp-setup -p lamp-skills -p lamp-tasks -p lamp-update -p lamp-voice-eval --all-targets -- -D warnings",
+      "exit": 101,
+      "seconds": 359.31,
+      "source_only": "/private/tmp/fourth-window-words-source"
+    },
+    {
+      "stage": "dependent-clippy",
+      "command": "cargo clippy -q -p lamp-apps -p lamp-body -p lamp-cloud -p lamp-control -p lamp-expression -p lamp-keeper -p lamp-lean -p lamp-memory -p lamp-memory-bench -p lamp-name -p lamp-npu -p lamp-peek -p lamp-phonon -p lamp-setup -p lamp-skills -p lamp-tasks -p lamp-update -p lamp-voice-eval --all-targets -- -D warnings",
+      "exit": 0,
+      "seconds": 117.92,
+      "source_only": "/private/tmp/fourth-window-words-source"
+    }
+  ],
+  "workspace_build": {
+    "command": "cargo build -q --workspace",
+    "exit_code": 0,
+    "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "full_voice": {
+    "command": "cargo test -q -p lamp-voice --no-fail-fast",
+    "exit_code": 101,
+    "library": {
+      "passed": 8519,
+      "failed": 9,
+      "ignored": 29
+    },
+    "failed_targets": [
+      "lib",
+      "memory_probe_absent"
+    ],
+    "log_sha256": "a41f6f3d80f81ea56070767179e1730a74b30e1cad12da22a696a2388ccd1b22",
+    "resolution": "One owned test-only sorted environment expectation corrected and rerun successfully. Eight other library failures passed in isolation without production changes. Packaging test passed after unchanged repository workflow fixtures were supplied. The full suite was not rerun and is not reported as passing."
+  },
+  "census_correction": {
+    "command": "cargo test -q -p lamp-voice --lib process::tests::a_started_worker_gets_its_roles_switches_and_nothing_else -- --exact",
+    "exit_code": 0,
+    "passed": 1,
+    "log_sha256": "0f1bc5a4ec38d41c24eae253d30dc93311c5e9dc07aa29d6a5849befe98caec7"
+  },
+  "isolated_reruns": "isolated-reruns.json",
+  "broader_partial_tests": "downstream-mac.json",
+  "limitations": [
+    "Broader combined downstream run interrupted with failures; no complete downstream pass claimed.",
+    "Linux clippy and ARM64 CI pending at draft creation.",
+    "No lamp timing, real ASR partial coverage or live activation measured."
+  ],
+  "final_checks": [
+    {
+      "command": "cargo fmt --all --check",
+      "exit_code": 0
+    },
+    {
+      "command": "cargo clippy -q -p lamp-voice --all-targets -- -D warnings",
+      "exit_code": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "git diff --check",
+      "exit_code": 0
+    }
+  ]
+}

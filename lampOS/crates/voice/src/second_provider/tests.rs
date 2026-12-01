@@ -61,6 +61,7 @@ mod task_yes_words;
 mod unplayed_join;
 mod voice_confirms;
 mod wake_not_name;
+mod window_words;
 mod words_after_cap;
 use futures_util::stream::{self, BoxStream};
 use net::ToolCall;
