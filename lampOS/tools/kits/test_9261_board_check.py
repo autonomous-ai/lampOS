@@ -15,7 +15,7 @@ exec(compile(kit.split("<<'HEALTH_PY'\n")[1].split("\nHEALTH_PY\n")[0], "capture
 
 class LiveMuteTest(unittest.TestCase):
     def test_live_bool_requires_a_fresh_voice_message_from_the_running_service(self):
-        # Exercise the kit's status reader with the actual two-JSON CLI wire format.
+        # Exercise the retained header/newline/payload layout used on dbda.
         status = kit.split("voice_status() {", 1)[1].split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
         with tempfile.TemporaryDirectory() as tmp:
             proc = pathlib.Path(tmp) / "proc"
@@ -25,25 +25,32 @@ class LiveMuteTest(unittest.TestCase):
             (proc / "17/cmdline").write_bytes(b"lamp-voice\0serve\0--microphone\0mic2\0")
             (proc / "sys/kernel/random").mkdir(parents=True)
             (proc / "sys/kernel/random/boot_id").write_text("current")
-            source = compile(status.replace("/proc", str(proc)), "voice_status", "exec")
+            latest = pathlib.Path(tmp) / "latest"
+            source = compile(status.replace("/proc", str(proc)).replace("/run/lampos-bus/voice/mute/latest", str(latest)),
+                             "voice_status", "exec")
+            (proc / "17/task/19").mkdir()
+            (proc / "17/task/19/children").write_text("42")
+            (proc / "42/fd").mkdir(parents=True)
+            (proc / "42/fd/5").symlink_to("/dev/snd/pcmC1D0c")
             header = dict(topic="voice/mute", type="lamp_msgs/VoiceMute", source="voice",
-                          at_us=5_000_000, at_unix_ms=5_000)
+                          at_us=5_000_000, at_unix_ms=5_000, expires_ms=3000, kind="latest",
+                          enc="json", boot="0123456789abcdef", seq=2)
             for fields, muted, expected in [
                     ({}, False, False), ({"clock": "current"}, True, True),
                     ({"at_us": 1_000_000}, True, None), ({"at_us": 6_000_000}, True, None),
                     ({"at_unix_ms": 1_000}, True, None), ({"clock": "other"}, True, None),
                     ({"source": "other"}, False, None), ({}, "false", None)]:
                 with self.subTest(fields=fields, muted=muted):
-                    wire = json.dumps(dict(header, **fields)) + " " + json.dumps({"muted": muted})
+                    latest.write_text(json.dumps(dict(header, **fields)) + "\n" + json.dumps({"muted": muted}))
                     out = io.StringIO()
                     with (mock.patch("sys.argv", ["kit", "17", "4000000"]),
-                          mock.patch("os.access", return_value=True),
-                          mock.patch("subprocess.check_output", return_value=wire),
                           mock.patch("time.monotonic_ns", return_value=5_300_000_000),
                           mock.patch("time.time_ns", return_value=5_300_000_000),
                           contextlib.redirect_stdout(out)):
                         exec(source, {})
-                    self.assertIs(json.loads(out.getvalue())["software_muted"], expected)
+                    result = json.loads(out.getvalue())
+                    self.assertIs(result["software_muted"], expected)
+                    self.assertEqual(result["capture_devices"], ["/dev/snd/pcmC1D0c"])
 
 
 class CaptureHealthTest(unittest.TestCase):

@@ -27,16 +27,24 @@ confirm_voice() {
 }
 voice_status() {
     python3 - "$(prop MainPID)" "$(prop ExecMainStartTimestampMonotonic)" <<'PY'
-import json, os, pathlib, re, subprocess, sys, time
+import json, os, pathlib, re, stat, sys, time
 pid = int(sys.argv[1])
 args = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
 mic2 = any(a == b"--microphone" and b == b"mic2" for a, b in zip(args, args[1:]))
 mic2 |= any(a == b"--microphone-device" and b == b"plug:device_micro2" for a, b in zip(args, args[1:]))
-pending, capture = [pid], set()
+pending, capture, seen = [pid], set(), set()
 while pending:
-    proc = pathlib.Path("/proc") / str(pending.pop())
+    child = pending.pop()
+    if child in seen:
+        continue
+    seen.add(child)
+    proc = pathlib.Path("/proc") / str(child)
     try:
-        pending.extend(map(int, (proc / "task" / proc.name / "children").read_text().split()))
+        for children in (proc / "task").glob("*/children"):
+            try:
+                pending.extend(map(int, children.read_text().split()))
+            except (FileNotFoundError, ProcessLookupError):
+                continue
         for fd in (proc / "fd").iterdir():
             try:
                 target = os.readlink(fd)
@@ -46,36 +54,44 @@ while pending:
                 pass
     except (FileNotFoundError, ProcessLookupError):
         continue
-# lamp-bus latest prints a JSON header followed by its JSON payload. Check the
-# voice publisher, this boot, this service start and VoiceMute's three-second lease.
-mute, age = None, None
-for bus in ("/usr/local/bin/lamp-bus", "/opt/lampOS/bus/current/lamp-bus"):
-    if not os.access(bus, os.X_OK):
-        continue
+# The retained bus packet is one JSON header, a newline, then the JSON payload.
+def live_mute():
     try:
-        line = subprocess.check_output([bus, "latest", "voice/mute"], text=True,
-                                       stderr=subprocess.DEVNULL, timeout=2).strip()
-        header, offset = json.JSONDecoder().raw_decode(line)
-        payload = json.loads(line[offset:])
-        boot = pathlib.Path("/proc/sys/kernel/random/boot_id").read_text().strip()
-        at = header["at_us"]
-        elapsed = time.monotonic_ns() // 1000 - at
-        # Some Voice publishers omit the optional kernel-boot field. Their bus
-        # header uses wall-clock expiry, while voice still sends monotonic at_us.
-        same_boot = header.get("clock") == boot
-        if header.get("clock") is None:
-            wall_age = time.time_ns() // 1_000_000 - header["at_unix_ms"]
-            same_boot = 0 <= wall_age < 3_000
-        if (header["topic"] == "voice/mute" and header["type"] == "lamp_msgs/VoiceMute"
-                and header["source"] == "voice" and same_boot
-                and 0 < int(sys.argv[2]) <= at and 0 <= elapsed < 3_000_000
-                and isinstance(payload["muted"], bool)):
-            mute, age = payload["muted"], elapsed // 1000
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
-        pass
-    break
+        fd = os.open("/run/lampos-bus/voice/mute/latest", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return None, None, "invalid_packet"
+            packet = stream.read(60_001)
+        if len(packet) > 60_000:
+            return None, None, "invalid_packet"
+        raw_header, payload = packet.split(b"\n", 1)
+        h, value = json.loads(raw_header), json.loads(payload)["muted"]
+        if (h["topic"] != "voice/mute" or h["kind"] != "latest" or h["enc"] != "json"
+                or h["type"] != "lamp_msgs/VoiceMute" or h["source"] != "voice"
+                or not re.fullmatch(r"[0-9a-f]{16}", h["boot"]) or h["seq"] < 1
+                or not isinstance(value, bool)):
+            return None, None, "invalid_packet"
+        at = h["at_us"]
+        age = time.monotonic_ns() // 1000 - at
+        start = int(sys.argv[2])
+        if not 0 < start <= at:
+            return None, None, "outside_service_invocation"
+        if h.get("clock") is not None:
+            if h["clock"] != pathlib.Path("/proc/sys/kernel/random/boot_id").read_text().strip():
+                return None, None, "different_boot"
+        elif not 0 <= time.time_ns() // 1_000_000 - h["at_unix_ms"] < 3_000:
+            return None, None, "stale"
+        if not 0 <= age < 1_000 * min(3_000, h["expires_ms"]):
+            return None, None, "stale"
+        return value, age // 1000, "fresh"
+    except OSError:
+        return None, None, "unavailable"
+    except (ValueError, KeyError, TypeError):
+        return None, None, "invalid_packet"
+
+mute, age, observation = live_mute()
 print(json.dumps(dict(voice_pid=pid, mic2_configured=mic2, capture_devices=sorted(capture),
-                      software_muted=mute, voice_mute_age_ms=age)))
+                      software_muted=mute, voice_mute_age_ms=age, voice_mute_observation=observation)))
 if not mic2:
     sys.exit("live voice argv does not select mic2")
 PY
@@ -524,6 +540,10 @@ PY
     fi
 }
 [[ $(id -u) == 0 ]] || die "Run under the board operator's service-management privileges"
+if [[ $# == 1 && $1 == status ]]; then
+    voice_status
+    exit
+fi
 install -d -m 0700 "$work"
 if [[ ${1:-} == install || ${1:-} == restore ]]; then
     exec 9>"$work/operation.lock"
@@ -538,5 +558,5 @@ case "${1:-}" in
         fi ;;
     collect) [[ $# == 1 ]] || die "collect takes no arguments"; collect ;;
     restore) [[ $# == 1 && -s $work/stable.path ]] || die "No saved trial"; restore ;;
-    *) die "Use install, collect or restore" ;;
+    *) die "Use install, collect, restore or status" ;;
 esac
