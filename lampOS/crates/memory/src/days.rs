@@ -724,7 +724,9 @@ impl Days {
     /// [`Self::remember_on`], said by `speaker` (#2849): the room's kept
     /// thing with the id of the one known person seen saying it. A kept
     /// thing `once` finds is written to by nothing, and so gains no speaker:
-    /// it may first have been someone else's words.
+    /// it may first have been someone else's words. `once` finds a guest's
+    /// fact only for a guest ([`Self::kept_already`]): anyone else's keep of
+    /// its words is a new, unmarked one.
     #[allow(clippy::too_many_arguments)]
     pub fn remember_on_by(
         &mut self,
@@ -739,7 +741,13 @@ impl Days {
         let speaker = speaker_of(person, speaker)?;
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
-        if once && let Some(id) = self.kept_already(person, &text)? {
+        if once
+            && let Some(id) = self.kept_already(
+                person,
+                &text,
+                speaker == Some(lamp_msgs::known::GUEST_SPEAKER),
+            )?
+        {
             let tx = self.db.transaction()?;
             link_sources(&tx, person, id, from)?;
             let rid: i64 = tx.query_row(
@@ -969,13 +977,21 @@ impl Days {
 
     /// The id of this person's active kept thing with `text`, the same by
     /// [`once_text`]. Never an app's fact (#7415): a person's own line in
-    /// its words is their own, and stays when the app goes.
-    fn kept_already(&self, person: &Person, text: &str) -> Result<Option<u64>> {
+    /// its words is their own, and stays when the app goes. Never a guest's
+    /// fact either, unless `guest` (a guest's keep) asks (Reviewer-four's P2
+    /// on #8903): the household's keep of a guest's words is its own, kept
+    /// unmarked beside the guest's, and never expires with it at 30 days. A
+    /// guest's keep of the household's words finds the household's, as before.
+    fn kept_already(&self, person: &Person, text: &str, guest: bool) -> Result<Option<u64>> {
         let wanted = once_text(person, text);
         let mut statement = self.db.prepare(
-            "SELECT id,text FROM entries WHERE person=? AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) ORDER BY id",
+            "SELECT id,text FROM entries WHERE person=?1 AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) AND (?2 OR rid NOT IN (SELECT rid FROM speakers WHERE speaker=?3)) ORDER BY id",
         )?;
-        let mut rows = statement.query([person.as_str()])?;
+        let mut rows = statement.query(params![
+            person.as_str(),
+            guest,
+            lamp_msgs::known::GUEST_SPEAKER
+        ])?;
         while let Some(row) = rows.next()? {
             let kept: String = row.get(1)?;
             if once_text(person, &kept) == wanted {

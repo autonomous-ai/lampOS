@@ -5813,7 +5813,13 @@ memory's `speakers` table. A person's own write never carries it. A guest's
 kept fact expires after 30 days, with the exchanges. A guest's correction
 retires only a guest's kept fact: the household's stays active, and the
 guest's words are kept beside it as the guest's (the Reviewer-lead's P2 on
-#8903).
+#8903). A household keep never reuses a guest's kept fact: with
+`LAMP_MEMORY_REMEMBER_ONCE`, the household's `once` keep of a guest's words,
+a correction in those very words included (`Days::restates`), is a new,
+unmarked fact beside the guest's, told as the household's and kept when the
+guest's expires (Reviewer-four's P2 on #8903, `Days::kept_already`). A
+guest's `once` keep of the household's words still finds the household's,
+which stays unmarked.
 
 **Talk notes.** They follow the room's rules, as before (the Reviewer-lead's
 ask 1 on #8903): with `LAMP_CONVERSATION_SUMMARY` on, a room conversation
@@ -5851,14 +5857,14 @@ older memory that refuses the speaker keeps the line without it (journalled
 once, as `LAMP_MEMORY_ROOM_SPEAKER`'s). A refused guest's mark stops only
 the guest's marks for the run, and a refused person's id only those, each
 counted apart (`RoomSpeaker::guest_refused`, the Reviewer-lead's ask 4 on
-#8903). One that refuses `guest` on a recall is asked again without it. The journal's room-scope line adds `, a guest:
-marked for the room's memory (LAMP_MEMORY_GUEST_MARKED)`, never a word or a
-name. Off, nothing is marked and every word is as before.
+#8903). One that refuses `guest` on a recall is asked again without it. The
+journal's guest line (above) has no word or name. Off, nothing is marked and
+every word is as before.
 
 | Limit | Value | Where |
 |---|---|---|
-| Faces in view for a guest | at least 2 at the last refresh, one of them a known face freshly matched | `FaceCache::guest` |
-| A time window for a guest | none: the cache's current view only | `FaceCache::guest` |
+| Faces for a guest | the known person's own face in the eyes' looks through the line, and a face not theirs seen speaking it | `second_provider::guest_seen` |
+| A time window for a guest | the line's own span, its start to its end; no other window | `SpeakingFaces::face_followed_between`, `speaking_faces::someone_elses` |
 | Guest lines held by request id | the newest 16 | `remember::guest::LINES_HELD` |
 | A guest's exchanges | 30 days | `--keep-days 30`, `lamp-memory.service` |
 | A guest's kept facts | 30 days, the same day as the exchanges | `Days::maintain` |

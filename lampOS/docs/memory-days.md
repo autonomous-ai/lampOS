@@ -1699,8 +1699,13 @@ facts never expire, as before. A guest's correction (`remember` with
 `replaces`, marked `guest`) retires only a guest's kept fact: one the
 household kept stays active, and the guest's is kept beside it as the
 guest's (the Reviewer-lead's P2 on #8903), so a guest's "actually …" never
-takes away the household's fact. Talk notes and observations follow the
-room's rules, as before, and are not marked: a room conversation with a
+takes away the household's fact. A household keep never reuses a
+guest-marked entry: its `once` keep of a guest's words, a correction in
+those very words included (`Days::restates`), is a new, unmarked entry
+beside the guest's, and stays when the guest's expires (Reviewer-four's P2
+on #8903, `Days::kept_already`); a guest's `once` still finds the
+household's. Talk notes and observations follow the room's rules, as
+before, and are not marked: a room conversation with a
 guest's words in it can still make a room talk note (`LAMP_CONVERSATION_SUMMARY`),
 told as the room's and, like every talk note, never expired at 30 days
 (`maintain` keeps `category='talk'`); only proposals about a person are
