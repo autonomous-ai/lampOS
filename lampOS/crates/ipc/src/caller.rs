@@ -5,7 +5,10 @@
 //! that asked and hold it to that unit's own priority.
 //!
 //! - A stream socket's peer is read once with `SO_PEERCRED`
-//!   ([`of_stream`]): `say.sock`, the actions part's `call.sock`.
+//!   ([`of_stream`]): `say.sock`, the actions part's `call.sock`. On macOS
+//!   the same call reads `getpeereid` (the uid) and `LOCAL_PEERPID` (the
+//!   pid), so the virtual lamp's body knows who holds its lease door; it
+//!   names no unit there.
 //! - A datagram socket is told to pass credentials ([`pass_credentials`],
 //!   `SO_PASSCRED`) and each datagram is received with its sender's
 //!   ([`recv_with_caller`], `SCM_CREDENTIALS`): `mood.sock`, `gaze.sock`,
@@ -29,8 +32,9 @@
 //! sender in a pid namespace the receiver can't see would come as pid 0; no
 //! lamp unit runs in one.
 //!
-//! Linux only: elsewhere no caller is known ([`Caller`] is `None`), and a
-//! part treats an unknown caller as the least it trusts.
+//! Linux and, for a stream's peer only, macOS: elsewhere, and for a
+//! datagram's sender on macOS, no caller is known ([`Caller`] is `None`),
+//! and a part treats an unknown caller as the least it trusts.
 use std::io;
 use std::os::unix::net::{UnixDatagram, UnixStream};
 
@@ -109,7 +113,53 @@ fn named(pid: u32, uid: u32) -> Caller {
     Caller { pid, uid, unit }
 }
 
-/// The peer of a connected stream socket, by `SO_PEERCRED`.
+/// The caller a macOS stream's peer is, from what `getpeereid` and
+/// `LOCAL_PEERPID` gave: none without a uid (the uid is what a part holds
+/// a caller to), and pid 0 when the pid alone could not be read. macOS has
+/// no cgroups, so no unit.
+#[cfg(any(target_os = "macos", test))]
+fn peer_caller(uid: Option<u32>, pid: Option<i32>) -> Option<Caller> {
+    Some(Caller {
+        pid: pid
+            .and_then(|pid| u32::try_from(pid).ok())
+            .unwrap_or_default(),
+        uid: uid?,
+        unit: None,
+    })
+}
+
+/// The peer of a connected stream socket on macOS: its uid by
+/// `getpeereid` (the effective uid it connected with) and its pid by
+/// `LOCAL_PEERPID`. The only unsafe calls here: neither the standard
+/// library nor rustix wraps them on macOS (`UnixStream::peer_cred` is
+/// unstable), and each only reads into a variable it is given.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn of_stream_macos(stream: &UnixStream) -> Option<Caller> {
+    use std::os::fd::AsRawFd;
+    let fd = stream.as_raw_fd();
+    let (mut uid, mut gid): (libc::uid_t, libc::gid_t) = (0, 0);
+    // SAFETY: `fd` is a socket `stream` keeps open for the call, and `uid`
+    // and `gid` are valid, exclusively borrowed integers it fills in.
+    let named = unsafe { libc::getpeereid(fd, &mut uid, &mut gid) } == 0;
+    let mut pid: libc::pid_t = 0;
+    let mut length = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+    // SAFETY: `fd` as above; `pid` is a valid, exclusively borrowed
+    // `pid_t` and `length` is its size, which the call may only lower.
+    let read = unsafe {
+        libc::getsockopt(
+            fd,
+            libc::SOL_LOCAL,
+            libc::LOCAL_PEERPID,
+            (&raw mut pid).cast(),
+            &mut length,
+        )
+    } == 0;
+    peer_caller(named.then_some(uid), read.then_some(pid))
+}
+
+/// The peer of a connected stream socket, by `SO_PEERCRED` (macOS:
+/// `getpeereid` and `LOCAL_PEERPID`).
 pub fn of_stream(stream: &UnixStream) -> Option<Caller> {
     #[cfg(target_os = "linux")]
     {
@@ -119,7 +169,11 @@ pub fn of_stream(stream: &UnixStream) -> Option<Caller> {
             peer.uid.as_raw(),
         ))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        of_stream_macos(stream)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         let _ = stream;
         None
@@ -391,5 +445,50 @@ mod tests {
             SendFlags::empty(),
         );
         assert!(sent.is_err(), "the kernel let a forged pid through");
+    }
+
+    /// macOS names a stream's peer by uid and pid; the uid is what a part
+    /// holds a caller to, so none without it, and pid 0 when only the pid
+    /// failed. No unit off Linux. (The logic, run on any host.)
+    #[test]
+    fn a_macos_peer_is_its_uid_and_pid_and_names_no_unit() {
+        assert_eq!(
+            peer_caller(Some(501), Some(4242)),
+            Some(Caller {
+                pid: 4242,
+                uid: 501,
+                unit: None
+            })
+        );
+        assert_eq!(
+            peer_caller(Some(501), None).map(|caller| (caller.uid, caller.pid)),
+            Some((501, 0)),
+            "the pid alone unread: still the uid"
+        );
+        assert_eq!(
+            peer_caller(Some(0), Some(-1)).map(|caller| (caller.uid, caller.pid)),
+            Some((0, 0)),
+            "a pid that is not one: 0"
+        );
+        assert_eq!(peer_caller(None, Some(4242)), None, "no uid, no caller");
+        assert_eq!(peer_caller(None, None), None);
+    }
+
+    /// On macOS a connected stream's peer is this process: its uid and pid,
+    /// no unit. (macOS only; not run on Linux.)
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_stream_peer_on_macos_is_this_process() {
+        let folder = std::env::temp_dir().join(format!("lamp-ipc-peer-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let socket = folder.join("peer.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        let _client = UnixStream::connect(&socket).unwrap();
+        let (accepted, _) = listener.accept().unwrap();
+        let caller = of_stream(&accepted).expect("the peer's credentials");
+        assert_eq!(caller.uid, rustix::process::getuid().as_raw());
+        assert_eq!(caller.pid, std::process::id());
+        assert_eq!(caller.unit, None);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
