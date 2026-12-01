@@ -318,7 +318,16 @@ A later quiet checkpoint closes the tail after the last received event.
 Publication failure, queue loss, rejected observations and source-observation
 loss are separate counters. Source knowledge starts false; losing a known
 source increments `unknown_intervals`, even if it recovers before publication.
-Counter exhaustion prevents further closures, rather than wrapping identities.
+Knowledge and the monotone loss generation share one atomic word; closure
+reads that same word on both sides of `end_us` and rejects any change. A
+loss paused across the end timestamp, or loss followed by recovery before
+the recheck, therefore cannot publish an earlier lossless known prefix.
+Source updates make at most **8 compare/exchange attempts**, with no locks,
+I/O or waiting for the worker. Contention beyond that budget or reaching
+the reserved loss generation **2^63 - 1** permanently disables closures for
+that reporter; recovery, including an already pending update, cannot clear
+it. Other counter exhaustion also prevents further closures, rather than
+wrapping identities. Observation reporting continues with its existing bounds.
 
 A collector needs compatible producer capabilities, clock/epoch continuity,
 its own receipt/deduplication history, and a closing checkpoint that covers
