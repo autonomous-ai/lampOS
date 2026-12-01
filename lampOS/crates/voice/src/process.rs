@@ -3662,6 +3662,12 @@ fn second_route_worker_environment(
         crate::light_told::ENVIRONMENT,
         // A photo from the owner's app carried to their next line (#7659).
         crate::attachments::ENVIRONMENT,
+        // The core loop (#9152): each line's verdict beside the policy's
+        // decision on it, each turn told the room from `world/state`, and
+        // goals set by voice on `goals/set`.
+        crate::policy_ask::ENVIRONMENT,
+        crate::world_told::ENVIRONMENT,
+        crate::policy_goals::ENVIRONMENT,
     ]
     .into_iter()
     .filter(|_| role == "second")
@@ -4046,6 +4052,9 @@ mod tests {
             crate::light_told::ENVIRONMENT,
             crate::history_forget::ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
+            crate::policy_ask::ENVIRONMENT,
+            crate::world_told::ENVIRONMENT,
+            crate::policy_goals::ENVIRONMENT,
         ] {
             let var = |asked: &str| (asked == name).then(|| std::ffi::OsString::from("on"));
             assert_eq!(
@@ -5192,6 +5201,9 @@ mod tests {
                     crate::second_provider::net::key_terms::ENVIRONMENT,
                     crate::second_config::FLUX_ENV,
                     crate::light_told::ENVIRONMENT,
+                    crate::policy_ask::ENVIRONMENT,
+                    crate::world_told::ENVIRONMENT,
+                    crate::policy_goals::ENVIRONMENT,
                     crate::history_forget::ENVIRONMENT,
                     crate::services_told::ENVIRONMENT,
                     crate::attention::NEAR_CALIBRATED_ENVIRONMENT,
@@ -5763,8 +5775,11 @@ mod tests {
                     "LAMP_UNTIED_ANSWER_GRACE=on",
                     "LAMP_UNTIED_CALLER_SPEAKING=on",
                     "LAMP_UNTIED_GOING_ON=on",
+                    "LAMP_VOICE_ASK_POLICY=on",
                     "LAMP_VOICE_DAY_TALLY=on",
+                    "LAMP_VOICE_GOALS=on",
                     "LAMP_VOICE_LOOPBACK_SERVICES=on",
+                    "LAMP_VOICE_WORLD_CONTEXT=on",
                     "LAMP_WEATHER_BACKUP=on",
                     "LAMP_WEATHER_DOH=on",
                     "LAMP_WINDOW_FROM_START=on",

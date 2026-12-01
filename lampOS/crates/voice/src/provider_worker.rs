@@ -4303,6 +4303,30 @@ impl ToolDesk {
                     }
                 );
             }
+            Route::Goals => {
+                // A goal set or cleared with the policy on `goals/set`
+                // (`LAMP_VOICE_GOALS`, #9152): answered at once, as the
+                // second route answers it.
+                let told = crate::policy_goals::answer(&call);
+                let (sent, sent_us) = tell(&told);
+                self.line(
+                    lineage.session,
+                    request,
+                    &call.name,
+                    called_us,
+                    sent_us,
+                    true,
+                    sent,
+                );
+                eprintln!(
+                    "lamp-voice provider: request {request}: the model asked for a goal; {}",
+                    if told.get("kept").is_some() {
+                        "the policy took it"
+                    } else {
+                        "not kept"
+                    }
+                );
+            }
             Route::Clock => {
                 let told = crate::tools::time_now_for(self.settings.places, &call.args);
                 let (sent, sent_us) = tell(&told);
