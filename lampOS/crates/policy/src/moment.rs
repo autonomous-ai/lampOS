@@ -83,8 +83,9 @@ pub struct Options {
     /// the nudge budget, then [`fallback`]. Off unless set.
     pub by_rule: bool,
     /// `LAMP_REMINDER_WAITS_FOR_POLICY=on`: a reminder the person set is held
-    /// only while a line was heard within [`REMINDER_QUIET`] or the lamp
-    /// speaks, not for the 15 s of quiet the lamp's own initiative waits for.
+    /// only while the voice listens, thinks or speaks, or within
+    /// [`REMINDER_QUIET`] after it stopped or a line was heard, not for the
+    /// 15 s of quiet the lamp's own initiative waits for.
     pub reminder_at_a_pause: bool,
 }
 
@@ -105,9 +106,10 @@ impl Options {
 /// reminder it holds, and lamp-voice wait for its say (`docs/switches.md`).
 pub const REMINDER_AT_A_PAUSE_ENVIRONMENT: &str = "LAMP_REMINDER_WAITS_FOR_POLICY";
 
-/// With [`Options::reminder_at_a_pause`], how long after the last line heard
-/// a reminder the person set may be said: a natural pause, no line heard for
-/// about 3 s and the lamp not speaking (the first builder, 1 Dec 2026). The
+/// With [`Options::reminder_at_a_pause`], how long after the last talk a
+/// reminder the person set may be said: a natural pause, the voice not
+/// listening, thinking or speaking, and none of that nor a line heard for
+/// about 3 s (the first builder, 1 Dec 2026; `hello`'s `talked`). The
 /// 15 s of quiet (`hello::QUIET_FOR`) is the bar for what the lamp starts
 /// itself; a reminder is the person's own ask, so a one-person desk hears it
 /// at the first real pause, not after 15 s of silence.
@@ -332,9 +334,9 @@ pub struct Moment {
     /// When each nudge (`unprompted`, a skill's or an add-on's) was let say
     /// in the last day, in Unix milliseconds: the budget counts them.
     granted: VecDeque<u64>,
-    /// With [`Options::reminder_at_a_pause`]: whether a line was heard
-    /// within [`REMINDER_QUIET`] or the lamp is speaking, as the hello
-    /// question says before each turn ([`Self::reminder_talking`]).
+    /// With [`Options::reminder_at_a_pause`]: whether the voice listens,
+    /// thinks or speaks, or did or heard a line within [`REMINDER_QUIET`], as
+    /// the hello question says before each turn ([`Self::reminder_talking`]).
     reminder_talking: bool,
     totals: Totals,
 }
@@ -435,8 +437,8 @@ impl Moment {
             || within(DAY_MS) >= usize::from(self.goals.nudges_per_day)
     }
 
-    /// Whether a line was heard within [`REMINDER_QUIET`] or the lamp is
-    /// speaking now: what holds a reminder with
+    /// Whether the voice listens, thinks or speaks now, or did or heard a
+    /// line within [`REMINDER_QUIET`]: what holds a reminder with
     /// [`Options::reminder_at_a_pause`].
     pub fn reminder_talking(&mut self, talking: bool) {
         self.reminder_talking = talking;
@@ -1897,8 +1899,9 @@ mod tests {
     }
 
     /// `LAMP_REMINDER_WAITS_FOR_POLICY` (the first builder, 1 Dec 2026): a
-    /// reminder the person set is held only while a line was heard within
-    /// `REMINDER_QUIET` or the lamp speaks. In steady talk, at a pause of
+    /// reminder the person set is held only while the voice listens, thinks
+    /// or speaks, or within `REMINDER_QUIET` after it stopped or a line was
+    /// heard. In steady talk, at a pause of
     /// 3 s or more, it is said while a nudge is still held by the 15 s; a
     /// line a moment ago holds it too. Without the switch it waits for the
     /// 15 s, as before. No model is asked for any of them.
