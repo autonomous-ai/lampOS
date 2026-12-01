@@ -754,11 +754,15 @@ The ring worker reads the button's held time from Controls'
 `controls/touch_state`, whether or not `LAMP_SHUTDOWN` is on, because the
 sleep hold has no switch. It carries that time on from Controls' stamp to the
 frame (`RingHead::tick_now`), so the blink starts within a frame of 2 s.
+The journal says each mark once per hold: `lamp-voice ring: the button's sleep
+cue: its blink, held N ms` and, past 5 s, `... the button's sleep cue ends,
+held N ms: the hold no longer sleeps` (`button_cue_line`).
 Tests:
+- `the_button_sleep_cue_is_said_once_at_each_mark_per_hold` (`ring_worker.rs`)
 - `the_button_sleep_share_blinks_at_two_seconds_then_dims_to_five`
 - `a_button_held_two_to_five_seconds_blinks_then_dims_the_face_and_past_five_it_is_back`
 
-Both are in `ring_face.rs`. Not yet shown on a lamp.
+The last two are in `ring_face.rs`. Not yet shown on a lamp.
 
 ### The setup light (#806)
 
