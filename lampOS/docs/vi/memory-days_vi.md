@@ -1764,9 +1764,20 @@ lúc giữ: lời của chính câu «có» không bao giờ đặt tên lại c
 «Yes.» và không bao giờ bị đọc thành lệnh quên trống (HOLD của Thirteen trên
 #8654, 1/12; trên lamp-06c1 ngày 30/11, «forget that I go to the gym» đã chạy
 với «about 0 words» và hỏi lại điều nào). Thời hạn giữ
-không đổi. Một câu có hai mặt trong khung mà không ai được thấy nói vẫn là của
-căn phòng (luật riêng của phạm vi, không đổi): nó không giữ lệnh quên nào của
-họ và lời «có» trên nó không chạy gì. Chữ từ chối `face-hold: refused:
+không đổi. Một câu có mặt của họ và một mặt khác trong khung mà không ai được
+thấy nói là của họ, không bị thu về căn phòng, cho việc nhắc lại, lưu và quên
+(quyết định Q2 của chủ bộ nhớ ngày 1/12 trên #8654, phương án (a), «Yes, it's
+mine»: câu là của chủ trừ khi thấy một mặt không phải của họ nói nó,
+`speaking_faces::someone_elses`): nó giữ lệnh quên hay lệnh sửa của họ và lời
+«có» trên nó chạy lệnh ấy; nhật ký ghi `their face and another in view, nobody
+seen speaking it: kept as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)`. Khi mặt họ
+không trong khung, hoặc thấy một mặt không phải của họ nói, câu vẫn là của căn
+phòng như trước. Với `LAMP_SESSION_PERSON`, điều này đổi trường hợp khách đến
+trước: trong phiên của căn phòng do một vị khách mở, câu của họ khi khách vẫn
+trong khung và không ai được thấy nói nay mở phiên của họ ngay (`memory session:
+began for a known person, nobody not theirs seen saying it
+(LAMP_ONE_FACE_FORGETS_ON_YES)`), không còn chờ thấy miệng họ nói hay chờ khách
+đi. Công tắc tắt: của căn phòng, như trước. Chữ từ chối `face-hold: refused:
 not_one_face` nay là `not_theirs`. `ONE_FACE_FORGET` vẫn còn: tuyến provider,
 không có giữ chờ, và đường khi công tắc tắt vẫn từ chối bằng nó. Điều này sửa
 D1 và D4y ngày 30/11 (hai mặt trong khung và thấy miệng nói, «forget that»
