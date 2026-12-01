@@ -748,7 +748,7 @@ fn skill_path(run: &SkillRun) -> String {
 
 /// One step of a task's agent: its kind, number and tool always (✗ on a
 /// call that failed); its arguments and result, the reply's or the error's
-/// text, only with `words`.
+/// text, only with `words`; then its time, UTC (#9211).
 fn step_line(step: &TaskStep, words: bool) -> String {
     let hidden = "<span class=\"small\">words hidden</span>";
     let said = |text: String| if words { text } else { hidden.to_owned() };
@@ -780,7 +780,46 @@ fn step_line(step: &TaskStep, words: bool) -> String {
             ),
         ),
     };
-    format!("<div class=\"io small\"><span class=\"lbl\">{label}</span> {text}</div>")
+    format!(
+        "<div class=\"io small\"><span class=\"lbl\">{label}</span> {text} \
+         <span class=\"small\">· {}</span></div>",
+        clock(step.at_unix_ms)
+    )
+}
+
+/// A task's agent steps, as a turn card and the Tasks section show them
+/// (#9211): each step ([`step_line`]), past the 50 shown how many more,
+/// then its end.
+fn agent_lines(agent: &Agent, words: bool) -> String {
+    let mut html: String = agent
+        .steps
+        .iter()
+        .map(|step| step_line(step, words))
+        .collect();
+    if agent.more > 0 {
+        let _ = write!(html, "<div class=\"small\">{} more</div>", agent.more);
+    }
+    if let Some(end) = &agent.end {
+        html.push_str(&step_line(end, words));
+    }
+    html
+}
+
+/// The card in `entries` that shows `task`'s agent steps (#9211: on
+/// lamp-52e6 the reply showed on both the prepared and the started card):
+/// the newest whose decision started it, else the newest whose task it
+/// is (its newest decision's, or its own card's).
+fn steps_card(entries: &[Entry], task: u64) -> Option<&Entry> {
+    let naming: Vec<&Entry> = entries
+        .iter()
+        .filter(|entry| entry.task() == Some(task))
+        .collect();
+    naming
+        .iter()
+        .filter(|entry| entry.started_task(task))
+        .max_by_key(|entry| entry.start())
+        .or_else(|| naming.iter().max_by_key(|entry| entry.start()))
+        .copied()
 }
 
 /// A turn's exchange with the model (#9211), in the card's events: the
@@ -890,6 +929,10 @@ fn card(
         let decision = entry.decision();
         let agent = entry.agent.as_ref();
         let handed = decision.is_some_and(|decision| decision.kind == DecisionKind::Handed);
+        // The task's steps show on one card only ([`steps_card`]); its
+        // agent still decides this card's state and time.
+        let owner = entry.task().and_then(|task| steps_card(entries, task));
+        let steps_here = agent.filter(|_| owner.is_none_or(|owner| std::ptr::eq(owner, entry)));
         // ⚡ says which it is: V1's is the first token; the decision's is
         // the first reply's audio, which a person hears.
         let lightning = match (entry.first_reply_ms(), record.and_then(|turn| turn.chat_ms)) {
@@ -959,7 +1002,7 @@ fn card(
              <details id=\"{}\"><summary class=\"small\">{} events</summary>\
              <div class=\"steps small\">",
             entry.id(),
-            steps.len() + agent.map_or(0, |agent| agent.steps.len()),
+            steps.len() + steps_here.map_or(0, |agent| agent.steps.len()),
         );
         // The slowest: the longest wait after the step before.
         let waits: Vec<u64> = steps
@@ -1024,17 +1067,18 @@ fn card(
         }
         // The agent's steps: names and numbers always, words with `words`;
         // past the 50 shown, the calls counted, then its end.
-        match agent {
-            Some(agent) if !agent.steps.is_empty() || agent.end.is_some() => {
-                for step in &agent.steps {
-                    html.push_str(&step_line(step, words));
-                }
-                if agent.more > 0 {
-                    let _ = write!(html, "<div class=\"small\">{} more</div>", agent.more);
-                }
-                if let Some(end) = &agent.end {
-                    html.push_str(&step_line(end, words));
-                }
+        match (steps_here, owner) {
+            (Some(agent), _) if !agent.steps.is_empty() || agent.end.is_some() => {
+                html.push_str(&agent_lines(agent, words));
+            }
+            (None, Some(owner)) if !std::ptr::eq(owner, entry) => {
+                let _ = write!(
+                    html,
+                    "<div class=\"io small\"><span class=\"lbl\">STEPS</span> on \
+                     <a href=\"#{}\">request {}</a>'s card</div>",
+                    owner.id(),
+                    owner.request
+                );
             }
             _ if handed => html.push_str(
                 "<div class=\"io small\"><span class=\"lbl\">STEPS</span> \
@@ -1106,12 +1150,7 @@ fn task_card(html: &mut String, entry: &Entry, words: bool, now: Option<u64>) {
              with LAMP_TASKS_STEPS=on)</div>",
         );
     }
-    for step in agent.steps.iter().chain(&agent.end) {
-        html.push_str(&step_line(step, words));
-    }
-    if agent.more > 0 {
-        let _ = write!(html, "<div class=\"small\">{} more</div>", agent.more);
-    }
+    html.push_str(&agent_lines(&agent, words));
     html.push_str("</details></div>");
 }
 
@@ -1480,16 +1519,17 @@ pub fn tasks(status: Option<&TaskStatus>, now_unix_ms: u64) -> String {
 /// task in the store, so `tasks/status` never lists it. While one works,
 /// nothing is said to be not worked on.
 pub fn tasks_with(status: Option<&TaskStatus>, runs: &[SkillRun], now_unix_ms: u64) -> String {
-    tasks_in(status, runs, &[], now_unix_ms)
+    tasks_in(status, runs, &[], false, now_unix_ms)
 }
 
 /// [`tasks_with`], each task's card with links to its turns in the
-/// Timeline (#9211): the cards in `entries` whose decision names it
-/// ([`turn_links`]).
+/// Timeline and its agent's steps, as its turn card shows them, its words
+/// only with `words` (#9211, [`task_turns`]).
 pub fn tasks_in(
     status: Option<&TaskStatus>,
     runs: &[SkillRun],
     entries: &[Entry],
+    words: bool,
     now_unix_ms: u64,
 ) -> String {
     let skills = skill_tasks(runs, now_unix_ms);
@@ -1542,7 +1582,7 @@ pub fn tasks_in(
         for sign in &task.signs {
             let _ = write!(html, "<span class=\"chip\">{}</span>", sign_name(*sign));
         }
-        html.push_str(&turn_links(entries, task.task));
+        html.push_str(&task_turns(entries, task.task, words));
         html.push_str("</div>");
     }
     for task in &status.unread {
@@ -1550,7 +1590,7 @@ pub fn tasks_in(
             html,
             "<div class=\"card task\"><b>task {task}</b> \
              <span class=\"badge badge-amber\">just handed over</span>{}</div>",
-            turn_links(entries, *task)
+            task_turns(entries, *task, words)
         );
     }
     if !status.settled.is_empty() {
@@ -1567,11 +1607,24 @@ pub fn tasks_in(
             engine_name(&task.engine),
             clock(task.at_unix_ms),
             span(now_unix_ms.saturating_sub(task.at_unix_ms) / 1000),
-            turn_links(entries, task.task)
+            task_turns(entries, task.task, words)
         );
     }
     html.push_str(&skills);
     html
+}
+
+/// Under a task's card in Tasks (#9211): links to its turns in the
+/// Timeline ([`turn_links`]), then its agent's steps as the card that
+/// shows them has them ([`steps_card`], [`agent_lines`]).
+fn task_turns(entries: &[Entry], task: u64, words: bool) -> String {
+    let steps = match steps_card(entries, task).and_then(|entry| entry.agent.as_ref()) {
+        Some(agent) if !agent.steps.is_empty() || agent.end.is_some() => {
+            format!("<div class=\"steps\">{}</div>", agent_lines(agent, words))
+        }
+        _ => String::new(),
+    };
+    turn_links(entries, task) + &steps
 }
 
 /// Links to `task`'s turns in the Timeline (#9211), oldest first: each
