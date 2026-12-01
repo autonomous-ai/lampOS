@@ -82,8 +82,8 @@ unknown = "holds_stale"   # or has run out, and it runs as before.
 # noticed and no budget shared with the other nudges (the owner, 27 Nov).
 
 # The wellbeing skills' one function (#1685), shared by `[stop] group`: it
-# stops the one that came last, or with all, every one; never a minute
-# after another wellbeing nudge's line (`apart`, the owner, 27 Nov).
+# stops the one that came last, or with all, every one; never within an
+# hour of any wellbeing line, its own included (`apart`, #9053).
 [stop]
 tool = "wellbeing_nudges"
 group = "wellbeing"

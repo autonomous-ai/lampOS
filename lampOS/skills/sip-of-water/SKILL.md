@@ -17,14 +17,15 @@ What it says and when:
   water beyond that line. If you want a reminder at a set time, ask for one
   ("remind me to drink water at three"): that is your own reminder, which
   the lamp keeps and says.
-- Once a sitting, and not again within 30 minutes, with no daily most;
+- Once a sitting, and not again within 30 minutes, held to the wellbeing
+  hour below;
   never while you read or write head down (with the eyes' activity on), and
   never in the middle of a conversation.
 - With the eyes' activity on, the sitting is yours: someone else sitting down in
   your chair begins it again, so it is never theirs at your 30 minutes.
-- No shared limit with the other wellbeing nudges, but never within an hour
-  of another wellbeing line, whichever kind (a seen remark and posture too),
-  at most 6 wellbeing lines a day between them, and never within a minute
+- At most one wellbeing line an hour, shared with the others and its own
+  last one included, whichever kind (a seen remark and posture too), at
+  most 6 wellbeing lines a day between them, and never within a minute
   after you talk with the lamp: it waits, then speaks.
 - "Not today" or "stop the water reminders" to the lamp snoozes it until
   tomorrow morning or turns it off until you ask for it again. The
@@ -37,8 +38,8 @@ What it says and when:
   before.
 
 With the lamp's `LAMP_NUDGES_PRESENT` switch on (#5207, off unless set), it
-comes after 30 minutes at the desk, and again each 30 minutes while you
-stay.
+comes after 30 minutes at the desk, and again while you stay, at most once
+an hour (the wellbeing hour, above).
 
 It keeps nothing about you: only, in memory, when it last went; off is one line with its name. How long you
 have sat is a time kept through a short restart of the lamp's skills (an
