@@ -436,6 +436,7 @@ window.addEventListener('twin-message', async (event) => {
     if (mode === 'denied') return denied || 'The lamp cannot hear you';
     if (mode === 'muted') return 'Muted: the lamp cannot hear you (press to unmute)';
     if (mode === 'listening') return audio.speaking() ? 'The lamp is speaking (press to mute)' : 'The lamp is listening (press to mute)';
+    if (audio.reconnecting()) return "The page's link to the lamp dropped: the microphone starts again when it is back";
     return audio.speaking() ? 'The lamp is speaking' : 'Microphone off: press to let the lamp hear you';
   };
   for (const name of ['listening', 'muted', 'speaking', 'off', 'idle']) audio.events.addEventListener(name, () => show(label()));
