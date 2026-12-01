@@ -65,7 +65,8 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
     world writes its head camera's render to `DIR/sight.jpg` (lamp-control's `--sight-file`) while it is wanted.
   - With no answer for 500 ms (`mujoco::FRESH`: the world answers in a few ms; a late answer means lamp-sim's own link thread was starved), the servos follow lamp-sim's own model again, and lamp-sim says
     so once in its log. A late answer is waited for on the same link; the link is dropped only when the world
-    ends it, on a real error, or after 2 s with no answer (`mujoco::SILENT`), and is then made again at once. With no
+    ends it, on a real error, or when no whole answer has come 2 s after the ask (`mujoco::SILENT`, however its
+    bytes trickle in), and is then made again at once. With no
     world there, lamp-sim tries the socket every second, and says once when the world answers.
   - Product lamps never see this: it is lamp-sim's flag, and no product unit runs lamp-sim.
 - Real `lamp-voice` (Gemini, turn logic) is NOT in v1: 280k lines, needs keys and the audio
