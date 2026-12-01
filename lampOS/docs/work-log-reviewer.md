@@ -1,5 +1,12 @@
 # Reviewer work log
 
+## 2026-12-01 - 07:00 wake-model release source reread
+
+- [#9295 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9295#issuecomment-7313842830) at `a67ac98721755e83a08ebe496a8deac99dc903ac`. All four changed files read; models.json/install.rs/product name unit byte-identical to #9278 ff39612026. Fresh Python contract passes for 12 models/six notices, only name entry changed, pinned references/units; diff-check passes. Retained 124135-byte model and SOURCE/NOTICE hashes match current release API digests. No fresh Cargo/inference run.
+- Desk ROW and new sweep read: one person 8/15 vs5/10 clear, during-answer0/8 vs2/3; model drop-in on17244, not carried-build install. Acceptance339/400 calls,25/400 noncalls,6/29.7808min meeting wakes matches evidence. Owner explicitly withdrew prior far condition; quiet synthetic loudspeaker19/40 vs34/40 retained, no general noninferiority/#8850/interrupt-switch qualification. Nonblocking explicit TTS label and1Dec/2Dec date precision noted. Fifth gate remains required.
+
+Verdict independently read back and lead notified. Sources, raw API receipts, assets, contract replay and README retained with hashes in `/private/tmp/reviewer-9295-20261201/`. No product edit, merge, train, device or deployment action.
+
 ## 2026-12-01 - acoustic correction, simulator reread and two second-account restatements
 
 - [#9283 READ-OK](https://github.com/autonomous-ai/lampOS/pull/9283#issuecomment-7310873964) at `3290b1c37f9c26d20b8cd9a19557a0a53969622e`, no row needed. Full four-file correction read; lifts false-echo source HOLD. Original frozen SHA0d5fe010385e7b493c21f03771ae0590dbb984c22f8968924954b06c4b858984 independently returns repeated_room_audio/null. Nine updated units/gate probes pass. Frozen384: only314changes, positive coverage63/64,64/64,52/64 unchanged; controls0/192. Fresh384 requalification seed1559831: coverage61/64,59/64,58/64, all measured intervals within100ms, controls0/192, matches README rounded numbers. Parent independently verifies source/results;842helper hashes checked. Prior quiet517.81ms/overlap296.56ms interval tails preserved; measured-only quantiles, reused synthetic phrases, no real ADC/room/runner or field qualification. Ruff unavailable locally. KR3proxy remains2.96/3.59s on32turns.
