@@ -1,0 +1,41 @@
+{
+  "requested_model": "deepseek-chat",
+  "temperature": 0,
+  "max_tokens_judge": 32,
+  "max_tokens_context": 180,
+  "thinking": "disabled",
+  "max_workers": 4,
+  "request_timeout_s": 30,
+  "retries": 0,
+  "maximum_requests": 188,
+  "primary": "known script history; prior lamp speech has null text",
+  "sensitivity": "same script history with synthetic DeepSeek baseline reply reconstruction",
+  "gate_rounds": 2,
+  "unique_negative_script_positions": 24,
+  "negative_cases": 48,
+  "audible_failures": 38,
+  "positive_followups": 10,
+  "explicit_calls_and_seeds": 8,
+  "reset": "conversation resets at each of two gate rounds and at each positive chain; gate scenes within a round stay connected",
+  "no_speaker_labels_to_model": true,
+  "label_and_case_ids_excluded_from_requests": true,
+  "judging_scope": "room is hold; lamp/unknown/errors preserve admission; report 1000 ms timely subset separately",
+  "freeze": "one prompt, one invocation per planned case/context, no tuning after results",
+  "source_files": {
+    "/private/tmp/tests-two-person-voice-inventory-20261201/twopeople829.sh": "ff075145d0a2dddbbbab652a044943fb4d7376877e56f0037fe67c133b2d169f",
+    "/Users/autonomous/lamp-tools/experience-eval/scenes.py": "68834efe8fe9e7a6bfd6d260e35c6af219196feb7f4bc0c5e83d80307f52990a"
+  },
+  "known_limitations": [
+    "Exact deployed fixture bytes unverified",
+    "Actual gate ASR and lamp answer words unavailable",
+    "Synthetic reconstructed answers are not recorded lamp answers",
+    "These 24 negatives repeated twice and 10 positives are not a general held-out test",
+    "No runtime window replay or device latency measurement"
+  ],
+  "file_hashes": {
+    "prompt.txt": "1548672917ddc3998e446bc632dc9a7e4a173a0bee44ae4163df889cf51ed06a",
+    "context-prompt.txt": "a8acb933c8cb9f3deeb32b68ded96792500d0a6ba125e0ae17c72109d5493b4d",
+    "dataset.json": "70945318b1e7757f17d07c40057822d751cb79f5ed5b8d6c0ceb7312ddfc824d"
+  },
+  "runner_sha256": "df2a65adc2799bdb1c83ee576e82d828c0fe79eee06a96f01ce6f715a80b3fa8"
+}

@@ -1,0 +1,9 @@
+{
+  "verified_judge_requests": 132,
+  "raw_counts_match": true,
+  "fixture_text_matches": true,
+  "prior_context_matches": true,
+  "speaker_and_expected_labels_excluded": true,
+  "no_credential_in_artifacts": true,
+  "run_exit_code": 0
+}

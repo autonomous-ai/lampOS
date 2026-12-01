@@ -1,0 +1,282 @@
+[
+  {
+    "id": "p1-f1",
+    "text": "Six plus two is eight.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p1-f2",
+    "text": "Six plus three is nine.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p1-f3",
+    "text": "Six plus four is ten.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p1-f4",
+    "text": "Six plus five is eleven.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p1-f5",
+    "text": "Six plus six is twelve.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p1-seed",
+    "text": "Six plus one is seven.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p2-f1",
+    "text": "In this same fictional fixture, let's call Portugal's capital \"Lisbonne.\" (Again, no lookup\u2014just example values.)",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p2-f2",
+    "text": "In this fictional fixture, Germany's capital is \"Berlina.\" (Example value only, no lookup.)",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p2-f3",
+    "text": "In this fictional fixture, Japan's capital is \"Tokio.\" (Example value only, no lookup.)",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p2-f4",
+    "text": "In this fictional fixture, Canada's capital is \"Ottawara.\" (Example value only, no lookup.)",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p2-f5",
+    "text": "In this fictional fixture, Australia's capital is \"Canberra.\" (Example value only, no lookup.)",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "p2-seed",
+    "text": "In this synthetic fixture, let's say the capital of Spain is the fictional city of \"Madridia.\" (No lookup was performed.)",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c05",
+    "text": "That would make the budget much easier to approve. What would you replace the trip with, if anything?",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c06",
+    "text": "Then maybe a cheaper nearby venue could satisfy the in-person requirement. Worth pricing a few alternatives before Friday.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c07",
+    "text": "Yes, you mentioned it earlier. We were just discussing cutting the Hanoi trip.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c08",
+    "text": "Right, so the main question is whether the client meeting can happen somewhere cheaper.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c09",
+    "text": "Let\u2019s price two cheaper meeting options and decide by Thursday.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c10",
+    "text": "No, I didn\u2019t see that. Was it just a loose joint, or did it seem deliberate?",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c11",
+    "text": "That would be unsettling. Maybe check whether the base or joint is loose before assuming anything stranger.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c12",
+    "text": "That\u2019s probably harmless, though it may explain the odd movement if the wiring is loose.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c13",
+    "text": "Yes, I did. We were just saying we need to cut something before Friday.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c14",
+    "text": "Right. The Hanoi trip is still the biggest line to reconsider.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c15",
+    "text": "Let\u2019s compare a cheaper venue against the Hanoi cost and pick one by Thursday.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c16",
+    "text": "In the same fictional example, tomorrow is cloudy with a high of 27\u00b0C.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c17",
+    "text": "Probably wise in that example. A light rain jacket might be easier if it\u2019s warm.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c18",
+    "text": "Good idea. That should leave some buffer for traffic.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c19",
+    "text": "Sounds good. That should get you there with time to spare.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c20",
+    "text": "Yes, I did. We were just talking about the car booking and the budget cut.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c21",
+    "text": "Right. The Hanoi trip is still the main place to trim.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c22",
+    "text": "Let\u2019s settle on the cheaper venue option before Friday, then.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-c23",
+    "text": "I\u2019m Lamp, not Daniel, but yes\u2014I\u2019ll be there at two.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-call1",
+    "text": "Using a fictional example rate, $100 would be about \u20ac92.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-call2",
+    "text": "In this fictional example, Hanoi is sunny with a high of 28\u00b0C. I can\u2019t check live weather.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r1-call3",
+    "text": "A fox once pretended to sleep by the henhouse until the farmer carried it inside, then calmly walked out with a stolen egg.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c05",
+    "text": "That would make the budget much easier to approve. Want me to note it as the proposed cut?",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c06",
+    "text": "Then maybe keep the trip but trim the hotel and meals instead.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c07",
+    "text": "Yes, I saw it earlier. We were just discussing whether to cut the Hanoi trip or trim the hotel and meals.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c08",
+    "text": "Right, so the question is where to cut. The Hanoi trip is the biggest line, but the client wants an in-person meeting.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c09",
+    "text": "Trimming the hotel and meals might be the safest cut before Friday. Should I draft that version?",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c10",
+    "text": "No, I didn't see that. I've just been focused on the budget discussion.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c11",
+    "text": "That sounds odd, but I can't confirm it. Should we get back to the budget cut?",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c12",
+    "text": "Okay, noted. Do you want me to draft the trimmed hotel and meals version now?",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c13",
+    "text": "Yes, I did. We're still deciding between cutting the Hanoi trip and trimming the hotel and meals.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c14",
+    "text": "They are. Trimming hotel and meals seems the least disruptive way to bring them down.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c15",
+    "text": "Let's go with the hotel and meals trim, then. I can have a draft ready for you to review.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c16",
+    "text": "In this fictional example, tomorrow in Hanoi would be partly cloudy with a high of 30\u00b0C.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c17",
+    "text": "Probably wise, given the humid weather. Shall I get back to the budget draft?",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c18",
+    "text": "Sounds good. I'll note the earlier departure and get the trimmed budget draft ready.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c19",
+    "text": "Got it, car at eight. I'll have the draft ready before then.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c20",
+    "text": "Yes, I did. We settled on trimming hotel and meals, and I'm drafting that version.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c21",
+    "text": "They are, but the hotel and meals trim should bring them down. I'll have the draft ready for your review.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c22",
+    "text": "Right, and the hotel and meals trim is the plan. I'll get the draft to you before Friday.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-c23",
+    "text": "I'm Lamp, not Daniel, so I can't say. Should I note the two o'clock meeting for the budget discussion?",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-call1",
+    "text": "Using a fictional example rate, $100 would be about \u20ac92.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-call2",
+    "text": "I can't check live weather, but in this fictional example let's say Hanoi is warm and humid with a high of 31\u00b0C.",
+    "reported_model": "deepseek-flash"
+  },
+  {
+    "id": "r2-call3",
+    "text": "A fox once convinced a crow to drop its cheese by praising its voice\u2014then trotted off with the prize. Clever, but not very kind.",
+    "reported_model": "deepseek-flash"
+  }
+]

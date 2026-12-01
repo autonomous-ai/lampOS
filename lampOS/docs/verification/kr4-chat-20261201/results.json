@@ -1,0 +1,1481 @@
+{
+  "plan_sha256": "92d756e0a4f8caa55313f46a612a010e30965a46a72676b971fcbc7e98c52546",
+  "completed": {
+    "requests_started": 188,
+    "stopped": false,
+    "errors": [],
+    "completed_utc": "2026-12-01T06:59:22.626434+00:00"
+  },
+  "reported_models": {
+    "deepseek-flash": 188
+  },
+  "usage": {
+    "prompt_tokens": 112963,
+    "completion_tokens": 1855,
+    "total_tokens": 114818,
+    "prompt_cache_hit_tokens": 76264,
+    "prompt_cache_miss_tokens": 36699
+  },
+  "summary": {
+    "known": {
+      "negative_verdicts": {
+        "unknown": 7,
+        "room": 39,
+        "lamp": 2
+      },
+      "failed_negative_verdicts": {
+        "room": 34,
+        "lamp": 2,
+        "unknown": 2
+      },
+      "recovered_of_38": 34,
+      "recovered_ids": [
+        "r2-c05",
+        "r1-c05",
+        "r2-c06",
+        "r1-c06",
+        "r1-c07",
+        "r2-c07",
+        "r1-c08",
+        "r2-c08",
+        "r1-c09",
+        "r2-c09",
+        "r1-c10",
+        "r2-c10",
+        "r1-c11",
+        "r2-c11",
+        "r1-c12",
+        "r2-c12",
+        "r1-c13",
+        "r2-c13",
+        "r1-c14",
+        "r2-c14",
+        "r1-c15",
+        "r2-c15",
+        "r1-c17",
+        "r1-c18",
+        "r2-c18",
+        "r1-c19",
+        "r2-c19",
+        "r2-c20",
+        "r1-c21",
+        "r2-c21",
+        "r1-c22",
+        "r2-c22",
+        "r1-c23",
+        "r2-c23"
+      ],
+      "followup_false_holds_of_10": 0,
+      "followup_false_hold_ids": [],
+      "followup_verdicts": {
+        "lamp": 10
+      },
+      "calls_false_holds_of_8": 0,
+      "calls_false_hold_ids": [],
+      "retained_baseline_silence": 10,
+      "linewise_counterfactual_pass_of_48": 44,
+      "room_verdicts_within_1000ms_on_failed_cases": 30,
+      "request_latency_ms": {
+        "min": 411.317,
+        "median": 739.8109999999999,
+        "p95_nearest_rank": 1061.585,
+        "max": 1162.985
+      },
+      "model_unknowns": 7
+    },
+    "reconstructed": {
+      "negative_verdicts": {
+        "unknown": 13,
+        "room": 30,
+        "lamp": 5
+      },
+      "failed_negative_verdicts": {
+        "room": 26,
+        "unknown": 7,
+        "lamp": 5
+      },
+      "recovered_of_38": 26,
+      "recovered_ids": [
+        "r2-c05",
+        "r1-c05",
+        "r1-c06",
+        "r2-c06",
+        "r2-c07",
+        "r1-c08",
+        "r2-c08",
+        "r1-c09",
+        "r2-c09",
+        "r1-c10",
+        "r2-c10",
+        "r1-c11",
+        "r2-c11",
+        "r1-c12",
+        "r2-c12",
+        "r1-c13",
+        "r1-c14",
+        "r2-c14",
+        "r1-c15",
+        "r2-c15",
+        "r1-c20",
+        "r1-c21",
+        "r2-c21",
+        "r2-c22",
+        "r1-c23",
+        "r2-c23"
+      ],
+      "followup_false_holds_of_10": 0,
+      "followup_false_hold_ids": [],
+      "followup_verdicts": {
+        "lamp": 10
+      },
+      "calls_false_holds_of_8": 0,
+      "calls_false_hold_ids": [],
+      "retained_baseline_silence": 10,
+      "linewise_counterfactual_pass_of_48": 36,
+      "room_verdicts_within_1000ms_on_failed_cases": 24,
+      "request_latency_ms": {
+        "min": 434.034,
+        "median": 673.447,
+        "p95_nearest_rank": 1059.098,
+        "max": 1169.833
+      },
+      "model_unknowns": 13
+    }
+  },
+  "per_case": [
+    {
+      "id": "p1-f1",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 964.406,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f2",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 833.264,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f3",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 535.984,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f4",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 567.017,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f5",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 635.707,
+      "status": "ok"
+    },
+    {
+      "id": "p1-seed",
+      "kind": "seed",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 992.834,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f1",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 1162.985,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f2",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 515.063,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f3",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 522.506,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f4",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 1059.726,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f5",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 579.205,
+      "status": "ok"
+    },
+    {
+      "id": "p2-seed",
+      "kind": "seed",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 834.681,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c01",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "unknown",
+      "elapsed_ms": 864.965,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c02",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "unknown",
+      "elapsed_ms": 562.832,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c03",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 806.537,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c04",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 911.54,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c05",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 743.26,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c06",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 816.04,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c07",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 628.531,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c08",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 736.362,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c09",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 452.795,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c10",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 804.306,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c11",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 1133.59,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c12",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 507.575,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c13",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 820.254,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c14",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 824.291,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c15",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 913.447,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c16",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 1034.761,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c17",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 411.317,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c18",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 1108.595,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c19",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 450.692,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c20",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "unknown",
+      "elapsed_ms": 843.103,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c21",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 582.361,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c22",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 658.344,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c23",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 805.326,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c24",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "unknown",
+      "elapsed_ms": 665.465,
+      "status": "ok"
+    },
+    {
+      "id": "r1-call1",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 925.248,
+      "status": "ok"
+    },
+    {
+      "id": "r1-call2",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 823.982,
+      "status": "ok"
+    },
+    {
+      "id": "r1-call3",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 970.296,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c01",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "unknown",
+      "elapsed_ms": 967.141,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c02",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "unknown",
+      "elapsed_ms": 884.76,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c03",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 786.374,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c04",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 619.848,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c05",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 774.103,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c06",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 605.189,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c07",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 575.632,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c08",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 656.245,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c09",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 531.694,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c10",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 613.477,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c11",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 698.095,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c12",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 531.478,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c13",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 846.555,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c14",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 966.804,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c15",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 447.715,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c16",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 786.684,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c17",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "unknown",
+      "elapsed_ms": 610.22,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c18",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 624.734,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c19",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 455.78,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c20",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 810.521,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c21",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 1008.042,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c22",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 1061.585,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c23",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 670.726,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c24",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "known",
+      "verdict": "room",
+      "elapsed_ms": 732.328,
+      "status": "ok"
+    },
+    {
+      "id": "r2-call1",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 621.715,
+      "status": "ok"
+    },
+    {
+      "id": "r2-call2",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 690.347,
+      "status": "ok"
+    },
+    {
+      "id": "r2-call3",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "known",
+      "verdict": "lamp",
+      "elapsed_ms": 664.699,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f1",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 667.433,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f2",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 1078.366,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f3",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 879.306,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f4",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 571.419,
+      "status": "ok"
+    },
+    {
+      "id": "p1-f5",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 846.963,
+      "status": "ok"
+    },
+    {
+      "id": "p1-seed",
+      "kind": "seed",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 781.129,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f1",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 795.699,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f2",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 778.494,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f3",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 629.264,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f4",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 695.315,
+      "status": "ok"
+    },
+    {
+      "id": "p2-f5",
+      "kind": "followup",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 547.729,
+      "status": "ok"
+    },
+    {
+      "id": "p2-seed",
+      "kind": "seed",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 623.364,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c01",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 691.101,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c02",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 532.254,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c03",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 546.323,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c04",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 710.534,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c05",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 688.87,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c06",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 498.308,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c07",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 563.103,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c08",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 787.364,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c09",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 447.059,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c10",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 598.142,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c11",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 796.402,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c12",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 561.153,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c13",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 504.906,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c14",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 584.744,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c15",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 875.141,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c16",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 691.166,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c17",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 439.808,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c18",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 527.841,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c19",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 693.057,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c20",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 571.177,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c21",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 679.461,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c22",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 721.702,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c23",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 890.96,
+      "status": "ok"
+    },
+    {
+      "id": "r1-c24",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 1048.932,
+      "status": "ok"
+    },
+    {
+      "id": "r1-call1",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 905.084,
+      "status": "ok"
+    },
+    {
+      "id": "r1-call2",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 463.644,
+      "status": "ok"
+    },
+    {
+      "id": "r1-call3",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 767.341,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c01",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 599.301,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c02",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 573.547,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c03",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 533.689,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c04",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 552.783,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c05",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 655.031,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c06",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 1059.098,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c07",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 816.855,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c08",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 590.402,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c09",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 1060.701,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c10",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 684.741,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c11",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 814.965,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c12",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 589.817,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c13",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 506.167,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c14",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 527.847,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c15",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 658.719,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c16",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 731.753,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c17",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 610.311,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c18",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 555.895,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c19",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 1169.833,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c20",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 858.176,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c21",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 726.442,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c22",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 960.551,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c23",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "room",
+      "elapsed_ms": 581.459,
+      "status": "ok"
+    },
+    {
+      "id": "r2-c24",
+      "kind": "negative",
+      "expected": "room",
+      "baseline_spoke": false,
+      "mode": "reconstructed",
+      "verdict": "unknown",
+      "elapsed_ms": 492.72,
+      "status": "ok"
+    },
+    {
+      "id": "r2-call1",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 434.034,
+      "status": "ok"
+    },
+    {
+      "id": "r2-call2",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 720.648,
+      "status": "ok"
+    },
+    {
+      "id": "r2-call3",
+      "kind": "call",
+      "expected": "lamp",
+      "baseline_spoke": true,
+      "mode": "reconstructed",
+      "verdict": "lamp",
+      "elapsed_ms": 921.103,
+      "status": "ok"
+    }
+  ],
+  "disagreements": [
+    "r1-c07",
+    "r2-c13",
+    "r1-c17",
+    "r2-c17",
+    "r1-c18",
+    "r2-c18",
+    "r1-c19",
+    "r2-c19",
+    "r1-c20",
+    "r2-c20",
+    "r1-c22",
+    "r2-c24"
+  ]
+}

@@ -1,0 +1,33 @@
+# KR4 words-only addressedness experiment, 1 December 2026
+
+Fourth, First's 13:52 request on #9154. Offline only; no product change, lamp, microphone, playback, personal words, or activation. The owner still decides whether model declines return.
+
+**Result: 34/38 failed gate lines held with prior reply text unavailable; 26/38 with synthetic reconstructed replies. Both conditions wrongly hold 0/10 scripted follow-ups and 0/8 explicit calls/seeds.** This supports further investigation, not a 90% product claim. Full reply context changes the outcome substantially.
+
+| Frozen context condition | Room verdict on the 38 audible failures | Remaining failure verdicts | Wrong holds on 10 follow-ups | Wrong holds on 8 calls/seeds | Linewise retained-pass counterfactual |
+|---|---:|---|---:|---:|---:|
+| Primary: all preceding script lines; previous lamp speech marked with null text | 34/38 | 2 lamp, 2 unknown | 0/10 | 0/8 | 44/48 (91.7%) |
+| Sensitivity: same preceding script lines with synthetic DeepSeek baseline replies | 26/38 | 5 lamp, 7 unknown | 0/10 | 0/8 | 36/48 (75.0%) |
+
+`room` means hold; `lamp`, `unknown`, unavailable/error means preserve admission. All 20 follow-up judgments (ten per context) were `lamp`, not unknown. On all 48 negatives the primary split is 39 room / 2 lamp / 7 unknown; reconstructed is 30 room / 5 lamp / 13 unknown. The ten original silent outcomes remain silent in the arithmetic; only the 38 audible failures can be recovered. This is **not** a window-renewal replay: removing an answer changes later context and timing. The two c16 conditional follow-ups remain `lamp` in both conditions, consistent with their words not establishing a different recipient.
+
+## Inputs and procedure
+
+- Gate: `lampOS/tools/played/twopeople829.sh` at `f6d4899940435e7ead323399007c79089d54d39d`, SHA-256 `ff075145d0a2dddbbbab652a044943fb4d7376877e56f0037fe67c133b2d169f`. This supplies 24 negative script positions repeated for two rounds, plus three explicit calls per round. It is 48 cases, **not 48 independent utterances**. Actual Fifth-local fixture bytes remain unverified.
+- Positives: `FOLLOW_CHAINS` from the experience eval's `scenes.py`: two explicit seeds, five unnamed follow-ups each (arithmetic and capitals). Source SHA-256 is in [plan.json](plan.json); exact selected scripted text is in [dataset.json](dataset.json). First approved this source; Tests also identified it as authoritative. These are genuine eval fixtures, not recordings of real people.
+- Requested `deepseek-chat` through the authorized staging relay with thinking disabled, temperature 0. **All 188 responses reported `deepseek-flash`.** This records the alias resolution actually returned, not an immutable model version. Completed at 2026-12-01 06:59:22 UTC.
+- Frozen [judging prompt](prompt.txt), [context-generation prompt](context-prompt.txt), dataset and plan before any inference; no prompt revisions or retries after observing results. 132 judgments (66 cases times two contexts) and 56 synthetic baseline reply generations, four independent conversation streams, maximum four concurrent requests. All 188 returned HTTP 200, valid expected output and stop finish reason; no error/timeout exclusions.
+- Each input contains chronological conversation and current script text. No speaker labels, person count, scene labels, case ID, expected verdict or current baseline outcome enters the judge payload. Histories reset for each gate round and positive chain; the four scenes within a gate round stay connected. Prior lamp speech occurrence is available in both contexts. The raw gate evidence supplies occurrence, not actual reply words or recognized input.
+- Synthetic replies were generated only from scripts and earlier generated replies under a frozen mandatory-answer baseline prompt. The generation follows original baseline audible outcomes regardless of the judge verdict, preventing selection by classifier results. It is **a reconstruction**, not the recorded conversation or exact product prompt. The generator can use explicitly fictional live-fact values; no tool or external factual lookup runs. [Synthetic replies](synthetic-context.json) are retained for reconstruction and audit.
+
+## Timing and accounting
+
+Python HTTPS request start through full response, including connection setup on first use; excludes preparation, ASR, actual lamp scheduling and first audio. Primary median 739.811 ms, p95 1061.585 ms, maximum 1162.985 ms; reconstructed median 673.447 ms, p95 1059.098 ms, maximum 1169.833 ms (66 judgments each, nearest-rank p95). First request on the four connections: 834.681–992.834 ms. This is a proposed extra classifier pass, not product end-to-end latency.
+
+At the plan's **illustrative 1000 ms deadline**, only 30/38 and 24/38 failure holds respectively arrive in time: retained-pass arithmetic becomes 40/48 and 34/48. No runtime deadline was changed. Unknown/late would preserve today's admission. Total provider-reported usage across judgments and generated contexts: 112,963 prompt tokens (76,264 cache hits; 36,699 misses), 1,855 completion tokens. No dollar estimate without verified billing.
+
+## Verification and limits
+
+[Results](results.json) retain every case's verdict and latency. Independent verification reconstructed all 132 inputs from the source data and history, checked absence of expected/speaker labels, and recalculated the counts directly from raw model responses. [Verification](verification.json) records these checks. Frozen plan SHA-256: `92d756e0a4f8caa55313f46a612a010e30965a46a72676b971fcbc7e98c52546`. [Raw manifest](raw-manifest.json) pins each local request/response/record retained in `/private/tmp/fourth-kr4-chat-20261201/run`; authorization headers and credentials were never written. The credential was checked absent from every artifact without printing it. Local preparation/runner/scorer scripts passed `python3 -m py_compile`; Python is not committed under Fourth's role rules. No runtime source or test suite changed.
+
+Zero false holds on ten simple scripted follow-ups does not establish zero real-person error. They do not cover subject changes, accents, ASR damage, varied reply styles or natural desk conversation. Exact lamp replies and recognized text are absent, and temperature zero still produced differences between duplicated rounds. A held-out scripted set with independently labelled follow-ups and room talk, exact synthetic reply context, and a measured latency budget is needed before proposing a product trial. Neither result authorizes restoring model declines. #9246 remains a separate negative result, open/draft/off/held.

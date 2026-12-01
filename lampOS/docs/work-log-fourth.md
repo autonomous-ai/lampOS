@@ -1,3 +1,9 @@
+## 2026-12-01 — Offline DeepSeek addressedness data for KR4
+
+Ready for lamp-voice: no product change; owner decision on model declines remains.
+
+First's 13:52 request is measured in the [KR4 chat report](verification/kr4-chat-20261201/README.md). Frozen deepseek-chat / thinking-off experiment; relay returned deepseek-flash on all 188 successful requests. The 48 scripted negatives (24 positions twice), ten experience-eval FOLLOW_CHAINS positives and eight explicit calls/seeds produce 132 judgments under two predeclared contexts. With prior lamp reply words unavailable, 34/38 audible failures receive room verdicts; with synthetic reconstructed replies, 26/38. Both wrongly hold 0/10 follow-ups and 0/8 calls/seeds. Retained-pass arithmetic 44/48 versus 36/48 is not a causal window replay or measured lamp gain. Unknown passes through. Illustrative 1 s timely recoveries are 30/38 and 24/38. All requests, responses and errors (none) retained locally with committed hashes; counts independently checked against raw responses, all 132 payloads reconstructed and checked for label leakage, credential absent from all artifacts. No personal words, lamp, playback, runtime change, prompt tuning or retries. #9246 stays negative/open/draft/off. Report, fixture selections, synthetic context, plan and per-case numeric results are committed; local Python is not. Prior log bytes preserved.
+
 ## 2026-12-01 — KR4 options and negative same-voice disposition
 
 Ready for lamp-voice: no product change; all sensor choices remain the owner's.

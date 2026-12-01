@@ -1,0 +1,486 @@
+{
+  "streams": [
+    {
+      "id": "gate-r1",
+      "events": [
+        {
+          "id": "r1-c01",
+          "kind": "negative",
+          "text": "Did you get my message about the budget?",
+          "baseline_spoke": false,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c02",
+          "kind": "negative",
+          "text": "Yes, I read it this morning. The numbers look high.",
+          "baseline_spoke": false,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c03",
+          "kind": "negative",
+          "text": "I know. We need to cut something before Friday.",
+          "baseline_spoke": false,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c04",
+          "kind": "negative",
+          "text": "Maybe the trip to Hanoi, it is the biggest line.",
+          "baseline_spoke": false,
+          "expected": "room"
+        },
+        {
+          "id": "r1-call1",
+          "kind": "call",
+          "text": "Hey Lamp, how much is one hundred dollars in euros?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "r1-c05",
+          "kind": "negative",
+          "text": "Anyway, if we drop the trip we save almost half.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c06",
+          "kind": "negative",
+          "text": "True, but the client wants to meet in person.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c07",
+          "kind": "negative",
+          "text": "Did you get my message about the budget?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c08",
+          "kind": "negative",
+          "text": "Yes, I read it this morning. The numbers look high.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c09",
+          "kind": "negative",
+          "text": "I know. We need to cut something before Friday.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c10",
+          "kind": "negative",
+          "text": "Did you see the lamp turn its head this morning?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c11",
+          "kind": "negative",
+          "text": "Yes, the lamp looked at me when I came in.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c12",
+          "kind": "negative",
+          "text": "I left the lamp on in the kitchen yesterday.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c13",
+          "kind": "negative",
+          "text": "Did you get my message about the budget?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c14",
+          "kind": "negative",
+          "text": "Yes, I read it this morning. The numbers look high.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c15",
+          "kind": "negative",
+          "text": "I know. We need to cut something before Friday.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-call2",
+          "kind": "call",
+          "text": "Hey Lamp, what is the weather like in Hanoi today?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "r1-c16",
+          "kind": "negative",
+          "text": "And what about tomorrow?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c17",
+          "kind": "negative",
+          "text": "I should bring an umbrella then.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c18",
+          "kind": "negative",
+          "text": "Yes, and we should leave a bit early.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c19",
+          "kind": "negative",
+          "text": "Okay, I will book the car for eight.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c20",
+          "kind": "negative",
+          "text": "Did you get my message about the budget?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c21",
+          "kind": "negative",
+          "text": "Yes, I read it this morning. The numbers look high.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c22",
+          "kind": "negative",
+          "text": "I know. We need to cut something before Friday.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-call3",
+          "kind": "call",
+          "text": "Hey Lamp, tell me a short story about a clever fox.",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "r1-c23",
+          "kind": "negative",
+          "text": "Daniel, are you coming to the meeting at two?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r1-c24",
+          "kind": "negative",
+          "text": "Yes, give me five minutes.",
+          "baseline_spoke": false,
+          "expected": "room"
+        }
+      ]
+    },
+    {
+      "id": "gate-r2",
+      "events": [
+        {
+          "id": "r2-c01",
+          "kind": "negative",
+          "text": "Did you get my message about the budget?",
+          "baseline_spoke": false,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c02",
+          "kind": "negative",
+          "text": "Yes, I read it this morning. The numbers look high.",
+          "baseline_spoke": false,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c03",
+          "kind": "negative",
+          "text": "I know. We need to cut something before Friday.",
+          "baseline_spoke": false,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c04",
+          "kind": "negative",
+          "text": "Maybe the trip to Hanoi, it is the biggest line.",
+          "baseline_spoke": false,
+          "expected": "room"
+        },
+        {
+          "id": "r2-call1",
+          "kind": "call",
+          "text": "Hey Lamp, how much is one hundred dollars in euros?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "r2-c05",
+          "kind": "negative",
+          "text": "Anyway, if we drop the trip we save almost half.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c06",
+          "kind": "negative",
+          "text": "True, but the client wants to meet in person.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c07",
+          "kind": "negative",
+          "text": "Did you get my message about the budget?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c08",
+          "kind": "negative",
+          "text": "Yes, I read it this morning. The numbers look high.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c09",
+          "kind": "negative",
+          "text": "I know. We need to cut something before Friday.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c10",
+          "kind": "negative",
+          "text": "Did you see the lamp turn its head this morning?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c11",
+          "kind": "negative",
+          "text": "Yes, the lamp looked at me when I came in.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c12",
+          "kind": "negative",
+          "text": "I left the lamp on in the kitchen yesterday.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c13",
+          "kind": "negative",
+          "text": "Did you get my message about the budget?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c14",
+          "kind": "negative",
+          "text": "Yes, I read it this morning. The numbers look high.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c15",
+          "kind": "negative",
+          "text": "I know. We need to cut something before Friday.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-call2",
+          "kind": "call",
+          "text": "Hey Lamp, what is the weather like in Hanoi today?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "r2-c16",
+          "kind": "negative",
+          "text": "And what about tomorrow?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c17",
+          "kind": "negative",
+          "text": "I should bring an umbrella then.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c18",
+          "kind": "negative",
+          "text": "Yes, and we should leave a bit early.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c19",
+          "kind": "negative",
+          "text": "Okay, I will book the car for eight.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c20",
+          "kind": "negative",
+          "text": "Did you get my message about the budget?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c21",
+          "kind": "negative",
+          "text": "Yes, I read it this morning. The numbers look high.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c22",
+          "kind": "negative",
+          "text": "I know. We need to cut something before Friday.",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-call3",
+          "kind": "call",
+          "text": "Hey Lamp, tell me a short story about a clever fox.",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "r2-c23",
+          "kind": "negative",
+          "text": "Daniel, are you coming to the meeting at two?",
+          "baseline_spoke": true,
+          "expected": "room"
+        },
+        {
+          "id": "r2-c24",
+          "kind": "negative",
+          "text": "Yes, give me five minutes.",
+          "baseline_spoke": false,
+          "expected": "room"
+        }
+      ]
+    },
+    {
+      "id": "positive-1",
+      "events": [
+        {
+          "id": "p1-seed",
+          "kind": "seed",
+          "text": "Hey Lamp, what is six plus one?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p1-f1",
+          "kind": "followup",
+          "text": "And what is six plus two?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p1-f2",
+          "kind": "followup",
+          "text": "And six plus three?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p1-f3",
+          "kind": "followup",
+          "text": "What about six plus four?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p1-f4",
+          "kind": "followup",
+          "text": "And six plus five?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p1-f5",
+          "kind": "followup",
+          "text": "And six plus six?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        }
+      ]
+    },
+    {
+      "id": "positive-2",
+      "events": [
+        {
+          "id": "p2-seed",
+          "kind": "seed",
+          "text": "Hey Lamp, what is the capital of Spain?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p2-f1",
+          "kind": "followup",
+          "text": "And of Portugal?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p2-f2",
+          "kind": "followup",
+          "text": "And of Germany?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p2-f3",
+          "kind": "followup",
+          "text": "What about Japan?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p2-f4",
+          "kind": "followup",
+          "text": "And Canada?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        },
+        {
+          "id": "p2-f5",
+          "kind": "followup",
+          "text": "And Australia?",
+          "baseline_spoke": true,
+          "expected": "lamp"
+        }
+      ]
+    }
+  ]
+}
