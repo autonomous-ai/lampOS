@@ -298,6 +298,14 @@ const TRY_COACH: [&str; 3] = [
     "(Say only this, nothing before or after it: \"Say 'Hey Lamp, turn blue', and watch my light.\")",
     "(Say only this, nothing before or after it: \"Just ask me for a colour, like blue.\")",
 ];
+/// "Who you are" asked again after a silence (run 30 on lamp-9adf: "What
+/// should I call you?" said three times the same): simpler each time,
+/// then a soft wait.
+const WHO_COACH: [&str; 3] = [
+    "(Say only this, nothing before or after it: \"What's your name?\")",
+    "(Say only this, nothing before or after it: \"Just tell me your first name.\")",
+    "(Say only this, nothing before or after it: \"I'm here when you're ready.\")",
+];
 const MAKE_COACH: [&str; 3] = [
     "(Say only this, nothing before or after it: \"Try: remind me to drink water every 30 minutes.\")",
     "(Say only this, nothing before or after it: \"Tell me one thing to do for you, like a reminder.\")",
@@ -314,6 +322,7 @@ pub(crate) fn coach(step: Step, times: u8) -> Option<&'static str> {
     let lines = match step {
         Step::WhereYouSit => &SIT_COACH,
         Step::Touch => &TOUCH_COACH,
+        Step::WhoYouAre => &WHO_COACH,
         Step::TrySkill => &TRY_COACH,
         Step::MakeSkill => &MAKE_COACH,
         _ => return None,
@@ -623,6 +632,7 @@ pub(crate) fn coached_notes() -> Vec<&'static str> {
     SIT_COACH
         .iter()
         .chain(&TOUCH_COACH)
+        .chain(&WHO_COACH)
         .chain(&TRY_COACH)
         .chain(&MAKE_COACH)
         .copied()
@@ -3569,6 +3579,7 @@ mod tests {
     fn a_step_asked_again_is_coached_with_a_new_line_each_time() {
         for step in [
             Step::WhereYouSit,
+            Step::WhoYouAre,
             Step::Touch,
             Step::TrySkill,
             Step::MakeSkill,
@@ -3578,7 +3589,9 @@ mod tests {
         }
         assert_eq!(coach(Step::Touch, 1), Some(TOUCH_COACH[0]));
         assert!(TOUCH_COACH[0].contains("Pet the top of my head, right here."));
-        assert_eq!(coach(Step::WhoYouAre, 1), None);
+        // Run 30: who you are has its own, simpler each time.
+        assert_eq!(coach(Step::WhoYouAre, 1), Some(WHO_COACH[0]));
+        assert_eq!(coach(Step::HowYouSound, 1), None);
         assert_eq!(reask_gap_us(1), 15_000_000);
         assert_eq!(reask_gap_us(2), 25_000_000);
         assert_eq!(reask_gap_us(3), 40_000_000);

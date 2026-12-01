@@ -2333,6 +2333,18 @@ impl Onboarding {
     /// A step's first ask with its counter (#4080): "Step N of M." opens
     /// its line; the walk's intro also says how many steps there are.
     fn counted_note(&self, step: Step, note: String, intro: bool) -> String {
+        // "Who you are"'s model note goes before the step's own line, and
+        // its quoted example would take the counter (run 30 on lamp-9adf:
+        // "What should I call you?" said without "Step 3 of 7", then a
+        // second "We're on step 3 of 7" line at once): the counter goes on
+        // the step's own line.
+        if self.walk_v2
+            && step == Step::WhoYouAre
+            && let Some(own) = note.strip_prefix(walk_v2::WHO_STEP_NOTE)
+        {
+            let own = self.counted_note(step, own.trim_start().to_owned(), intro);
+            return format!("{} {own}", walk_v2::WHO_STEP_NOTE);
+        }
         match self.step_count(step) {
             // Wi-Fi is step one, done (#8871).
             Some((at, of)) if self.walk_v2 => in_language::with_counter(
@@ -11097,6 +11109,59 @@ mod tests {
         room.walk
             .lamp_turn_ended("All set! Have a great day.", room.at);
         assert_eq!(fixed(&mut room).len(), 1);
+    }
+
+    /// Run 30 on lamp-9adf (1 Dec), a tester silent for 90 s at step 3:
+    /// the first ask carries "Step 3 of 7" itself, so no second "We're on
+    /// step 3 of 7" line follows it, and the silence's re-asks are varied
+    /// and simpler, never "What should I call you?" again.
+    #[test]
+    fn run_30s_who_you_are_first_ask_is_counted_and_its_reasks_vary() {
+        walk_v2::set_on_for_test(true);
+        let mut room = walk_v2_room("v2-who-silence");
+        room.walk.counted = true;
+        room.walk.set_near_available(true);
+        room.walk.face_kept = true;
+        room.walk.desired.steps.insert(
+            Step::WhereYouSit.name().into(),
+            Kept {
+                outcome: Outcome::Done,
+                at_unix_s: unix_ms() / 1_000,
+                framing: None,
+                offered_at_unix_s: None,
+                later_offers: 0,
+                ended_at_unix_ms: Some(unix_ms()),
+            },
+        );
+        room.walk.save();
+        room.walk.drain_storage_for_test(room.at);
+        let first = room.wait(4 * S, Some(NEAR_MIDDLE));
+        assert_eq!(first.len(), 1, "{first:?}");
+        let words = fixed_words(first[0].trim_start_matches(OWN_MARK))
+            .map(str::to_owned)
+            .unwrap_or_else(|| first[0].clone());
+        // Six here: this room's lamp has no touch pads.
+        assert!(
+            words.contains("\"Step 3 of 6: what should I call you?\""),
+            "{words}"
+        );
+        // The counter is on the step's own line, not the model note's example.
+        assert!(!first[0].contains("\"Step 3 of 6: john"), "{}", first[0]);
+        // Ninety seconds of silence: each re-ask its own, simpler line.
+        let reasks = room.wait(90 * S, Some(NEAR_MIDDLE));
+        assert!(reasks.len() >= 2, "{reasks:?}");
+        let mut seen = std::collections::HashSet::new();
+        for line in &reasks {
+            assert!(!line.contains("What should I call you?"), "{reasks:?}");
+            assert!(seen.insert(line.clone()), "said twice: {reasks:?}");
+        }
+        assert!(reasks[0].contains("What's your name?"), "{reasks:?}");
+        assert!(
+            reasks[1].contains("Just tell me your first name."),
+            "{reasks:?}"
+        );
+        walk_v2::set_on_for_test(false);
+        walk_v2::set_state(None);
     }
 
     /// The walk v2's "who you are" note tells the model the step, for it

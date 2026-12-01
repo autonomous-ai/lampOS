@@ -991,8 +991,14 @@ switch off, nothing below changes anything.
   then on: touch "Pet the top of my head, right
   here." / "Just a light tap on top." / "Touch the top of my head,
   gently."; where you sit, try a skill and make a skill each have three
-  too. Who you are is asked with its own note again (its face part stays
-  optional, with consent: a no to the face is fine). A clear decline of
+  too. Who you are has three of its own, simpler each time (run 30 on
+  lamp-9adf: "What should I call you?" said three times the same): "What's
+  your name?" / "Just tell me your first name." / "I'm here when you're
+  ready." (its face part stays optional, with consent: a no to the face
+  is fine). Its first ask carries "Step 3 of 7" on the step's own line
+  (`Onboarding::counted_note` puts the counter after the walk's model note
+  for it, whose example once took it; run 30: the uncounted ask was
+  followed at once by a second "We're on step 3 of 7" line). A clear decline of
   the name ("I don't want to say", "no name", "skip my name";
   `walk_v2::declines_name`) is taken at once (the owner's call, 29 Nov):
   "That's okay, I'll call you friend. Can I remember your face? Then I'll

@@ -1269,6 +1269,27 @@ pub(super) const LINES: &[Line] = &[
         "제 머리 위를 살짝 만져 주세요.",
         "Touchez doucement le haut de ma tête.",
     ]),
+    ("What's your name?", [
+        "Bạn tên là gì?",
+        "お名前は？",
+        "你叫什么名字？",
+        "이름이 뭐예요?",
+        "Comment vous appelez-vous ?",
+    ]),
+    ("Just tell me your first name.", [
+        "Cứ cho mình biết tên của bạn thôi.",
+        "下の名前だけ教えてください。",
+        "告诉我你的名字就好。",
+        "이름만 알려 주세요.",
+        "Dites-moi juste votre prénom.",
+    ]),
+    ("I'm here when you're ready.", [
+        "Khi nào bạn sẵn sàng thì mình ở đây nhé.",
+        "準備ができたら、ここにいますよ。",
+        "你准备好了，我就在这儿。",
+        "준비되면 말해 주세요. 여기 있을게요.",
+        "Je suis là quand vous êtes prêt.",
+    ]),
     ("Try it: Hey Lamp, turn blue.", [
         "Thử đi: Hey Lamp, chuyển sang màu xanh dương.",
         "やってみて：Hey Lamp、青にして。",
