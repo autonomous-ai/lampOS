@@ -925,6 +925,19 @@ had this one-slot allowance; making it explicit does not admit additional
 PCM or raise a threshold. A second terminal append at total capacity is
 refused without growing the queue.
 
+### A pause that comes to nothing, in the journal (#9247)
+
+A yield withholds the reply and the speaker writes zeros: a pause of at least
+700 ms (30 blocks before anything is `Clear` or `Still`, then 40 `Still`),
+heard as speech breaking up when nobody went on. On lamp-52e6 on 1 Dec every
+mid-reply gap of Fifth's 17183 gate and of #9247's first read was such a
+pause (740 ms with seconds of the reply in hand), not late audio. Each
+yield's end is now said in the journal, beside events.jsonl's
+`duplex_resume` / `duplex_commit`:
+
+- `lamp-voice: request N: the reply went on after a sound over it: nobody cut in, M ms after it yielded`
+- `lamp-voice: request N: the reply was cut: someone cut in, M ms after it yielded`
+
 ## Stopping the speaker
 
 Two delays, reported apart.

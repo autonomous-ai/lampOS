@@ -16552,6 +16552,22 @@ fn hear_capture_block(
         event["late_yield"] = json!(mask.yield_was_late());
     }
     record(trace, event)?;
+    // Each yield's end in the journal (#9247): a pause that came to nothing
+    // is heard as speech breaking up, and was in events.jsonl only.
+    if matches!(listened.step, DuplexStep::Resume | DuplexStep::Commit) {
+        let paused_ms = trace.yield_interval.as_ref().map_or(0, |interval| {
+            at_us.saturating_sub(interval.started_at_us) / 1_000
+        });
+        eprintln!(
+            "lamp-voice: request {}: {} {paused_ms} ms after it yielded",
+            owner.map_or(0, |owner| owner.turn()),
+            if listened.step == DuplexStep::Resume {
+                "the reply went on after a sound over it: nobody cut in,"
+            } else {
+                "the reply was cut: someone cut in,"
+            }
+        );
+    }
     match listened.step {
         DuplexStep::Commit => finish_duplex_yield(
             trace,
