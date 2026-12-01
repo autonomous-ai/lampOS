@@ -37,6 +37,7 @@ pub mod turns;
 pub mod units;
 pub mod view;
 pub mod watch;
+pub mod words;
 
 /// The switch: the page runs only when this is `on`.
 pub const SWITCH: &str = "LAMP_PEEK";

@@ -28,7 +28,7 @@ pub const EVENTS: [&str; 4] = [
     Diagnostic::TOPIC,
 ];
 /// Every topic listened to: [`EVENTS`], and those only the timeline reads.
-pub const LISTENED: [&str; 11] = [
+pub const LISTENED: [&str; 12] = [
     EVENTS[0],
     EVENTS[1],
     EVENTS[2],
@@ -40,6 +40,7 @@ pub const LISTENED: [&str; 11] = [
     timeline::TOPICS[4],
     timeline::TOPICS[5],
     timeline::TOPICS[6],
+    timeline::TOPICS[7],
 ];
 /// The name its subscribers have on the bus.
 pub const SUBSCRIBER: &str = "peek";

@@ -18,6 +18,7 @@ use lamp_peek::{
     timeline::Timeline,
     units,
     watch::{self, Seen},
+    words,
 };
 use std::{
     env,
@@ -39,6 +40,19 @@ fn token() -> Option<String> {
     (!token.is_empty()).then(|| token.to_owned())
 }
 
+/// lamp-peek's own folder: its admin socket's (`/run/lampos-peek` unless
+/// `LAMP_PEEK_ADMIN_SOCKET` says), where monitor mode's flag and words
+/// socket are too (#9211).
+fn own_folder() -> PathBuf {
+    let admin = env::var_os(monitor::ADMIN_SOCKET).map_or_else(
+        || PathBuf::from(monitor::DEFAULT_ADMIN_SOCKET),
+        PathBuf::from,
+    );
+    admin
+        .parent()
+        .map_or_else(|| PathBuf::from("/run/lampos-peek"), PathBuf::from)
+}
+
 fn main() -> ExitCode {
     let switch = env::var(SWITCH).ok();
     let monitor = monitor_mode(switch.as_deref());
@@ -51,6 +65,12 @@ fn main() -> ExitCode {
         history::forget(kept);
     }
     let kept = kept.filter(|_| monitor);
+    // Monitor mode's flag (#9211): removed in any other mode before
+    // anything else, so words stop with the mode; made in it only once its
+    // words socket listens ([`run`]).
+    if !monitor && let Err(error) = words::set_flag(&own_folder(), false) {
+        eprintln!("lamp-peek: monitor flag not removed: {error}");
+    }
     if !monitor && !switched_on(switch.as_deref()) {
         eprintln!("lamp-peek: off ({SWITCH} is not on)");
         return ExitCode::SUCCESS;
@@ -72,7 +92,13 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let monitor = monitor.then(|| Arc::new(Monitor::new(monitor::own_names())));
-    match run(listen, token, monitor, kept) {
+    let monitoring = monitor.is_some();
+    let ran = run(listen, token, monitor, kept);
+    // Its words end with it, whatever stopped it (#9211).
+    if monitoring {
+        let _ = words::set_flag(&own_folder(), false);
+    }
+    match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("lamp-peek: {error}");
@@ -124,6 +150,22 @@ fn run(
         ..Seen::default()
     }));
     let at_stop = Arc::clone(&seen);
+    // Monitor mode's words socket (#9211): a turn's exchange and a task's
+    // steps with their words, from the voice and lamp-tasks alone, as the
+    // kernel names them. Ends with the process.
+    if monitor.is_some() {
+        let listener = words::bind(&own_folder())?;
+        words::set_flag(&own_folder(), true)?;
+        let seen = Arc::clone(&seen);
+        let lampos = lamp_ipc::caller::uid_named("lampos");
+        thread::Builder::new()
+            .name("lamp-peek-words".into())
+            .spawn(move || {
+                words::serve(&listener, &seen, |caller| {
+                    lamp_ipc::monitor::writer_may(caller, lampos)
+                });
+            })?;
+    }
     let stop = Arc::new(AtomicBool::new(false));
     let watching = thread::Builder::new()
         .name("lamp-peek-watch".into())

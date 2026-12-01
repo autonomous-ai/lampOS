@@ -6936,6 +6936,23 @@ pub fn serve(
                 None
             }
         };
+        // Each answered or failed turn's exchange with the model
+        // (`voice/exchange`, #9211): on the bus with no words; its words, an
+        // answered turn's only, to lamp-peek's words socket while its
+        // monitor flag is there.
+        match crate::bus_out::ExchangeOut::on(root) {
+            Ok(out) => {
+                let out = Mutex::new(out);
+                engine = engine.telling_exchanges(Arc::new(move |exchange, answered| {
+                    if let Ok(mut out) = out.lock() {
+                        out.tell(exchange, answered, lamp_ipc::monotonic_us());
+                    }
+                }));
+            }
+            Err(error) => eprintln!(
+                "lamp-voice second: turns' exchanges are not published on the bus: {error}"
+            ),
+        }
         match crate::bus_out::TurnOut::on(root) {
             Ok(out) => {
                 let out = Mutex::new(out);
