@@ -11798,7 +11798,27 @@ async fn spoken(
                         );
                     }
                 }
+                // With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's
+                // call Q2 of 1 Dec on #8654, "Yes, it's mine"): their own
+                // face and another in view, nobody seen speaking it, is
+                // theirs, never narrowed to the room, for recall, keep and
+                // forget; only a face not theirs seen speaking it makes it
+                // another's (`speaking_faces::someone_elses`, the empty
+                // speakers here). Their face not in view: as before.
+                let two_faces_unspoken = !carried
+                    && shared.scope_seen
+                    && one_face_forgets_on_yes()
+                    && speakers.is_empty()
+                    && eyes.looked_between(begun, finishing)
+                    && eyes.face_followed_between(carry_face, begun, finishing)
+                    && !eyes.no_other_face_in_view(carry_face, begun, finishing);
+                if two_faces_unspoken {
+                    eprintln!(
+                        "lamp-voice second: request {request}: their face and another in view, nobody seen speaking it: kept as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)"
+                    );
+                }
                 let theirs = carried
+                    || two_faces_unspoken
                     || !crate::speaking_faces::not_theirs(
                         &speakers,
                         &person,

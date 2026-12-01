@@ -7541,9 +7541,11 @@ async fn with_no_sight_a_one_face_role_set_or_end_still_runs_on_the_request() {
     }
 }
 
-/// The same calls with a second face in view, silent or seen speaking, are
-/// never A's; outside the private room A's one-face line refuses them as
-/// before (`ONE_FACE_FORGET`).
+/// The same calls with a second face seen speaking are never A's; outside
+/// the private room A's one-face line refuses them as before
+/// (`ONE_FACE_FORGET`). A second face in view and silent leaves the line
+/// A's, so they are A's there (the memory owner's call Q2 of 1 Dec on
+/// #8654); before, never A's.
 #[tokio::test]
 async fn a_role_beside_a_second_face_or_outside_the_private_room_is_not_theirs() {
     let a = crate::remember::person_id("A");
@@ -7561,11 +7563,19 @@ async fn a_role_beside_a_second_face_or_outside_the_private_room_is_not_theirs()
                 true,
             )
             .await;
-            assert!(
-                !got.calls.contains(&Some(a.clone())),
-                "{case} {at}: never A's: {:?}",
-                got.calls
-            );
+            if at == "second-face" {
+                assert!(
+                    got.calls.contains(&Some(a.clone())),
+                    "{case} {at}: A's (Q2): {:?}",
+                    got.calls
+                );
+            } else {
+                assert!(
+                    !got.calls.contains(&Some(a.clone())),
+                    "{case} {at}: never A's: {:?}",
+                    got.calls
+                );
+            }
             if at == "not-private" {
                 assert!(refused_by_one_face(&got), "{case} {at}: refused");
             }
@@ -7993,7 +8003,10 @@ fn row_8654_l2_chats() -> Vec<Vec<net::Result<ChatEvent>>> {
 /// + 2, and it was refused as a bare forget. That call is their agreement:
 /// it runs at once as the forget of the kept id, once, and nothing is asked
 /// again (CLAUDE.md rule 8: one ask, one yes). A second face in view at the
-/// yes runs nothing.
+/// yes: the line is theirs now (the memory owner's call Q2 of 1 Dec on
+/// #8654), not their face alone in view, so the bare forget is held as
+/// called, and the model's answer asking nothing, it runs anyway, once, in
+/// A's scope (Q1); before, the room's line ran nothing.
 #[tokio::test]
 async fn row_8654_l2_a_bare_forget_on_the_yes_after_a_word_ask_runs_at_once() {
     let _one = KEEP_MARK_TESTS.lock().await;
@@ -8018,9 +8031,10 @@ async fn row_8654_l2_a_bare_forget_on_the_yes_after_a_word_ask_runs_at_once() {
             true,
         )
         .await;
-        assert!(
-            !held_told(&got, HELD),
-            "{at}: never held and asked again: {:?}",
+        assert_eq!(
+            held_told(&got, HELD),
+            at == "two",
+            "{at}: held and asked again only beside a second face: {:?}",
             got.rounds
         );
         if at == "alone" {
@@ -8036,10 +8050,16 @@ async fn row_8654_l2_a_bare_forget_on_the_yes_after_a_word_ask_runs_at_once() {
                 "A's keep and forget"
             );
         } else {
-            assert!(
-                ran_named(&got, crate::remember::FORGET).is_empty(),
-                "{at}: a second face at the yes runs nothing: {:?}",
+            assert_eq!(
+                ran_named(&got, crate::remember::FORGET),
+                [json!({})],
+                "{at}: held as called, run anyway (Q1, Q2): {:?}",
                 got.ran
+            );
+            assert_eq!(
+                got.calls,
+                [Some(a.clone()), Some(a.clone())],
+                "A's keep and forget"
             );
         }
     }

@@ -1055,9 +1055,21 @@ it again (`remember::named_forget` is skipped for it, as for an agreed
 forget by id), so a held `{"about": "locker code"}` forgets the locker code
 on "Yes." and is never read as bare (Thirteen's HOLD on #8654, 1 Dec; on
 lamp-06c1, 30 Nov, "forget that I go to the gym" had run with "about 0
-words" and asked which). The hold window is unchanged. A line with two faces in view
-and nobody seen saying it is still the room's (the scope's own rule,
-unchanged): it holds no forget of theirs and its yes runs none. The hold's
+words" and asked which). The hold window is unchanged. A line with their
+face and another in view and nobody seen saying it is theirs, never
+narrowed to the room, for recall, keep and forget (the memory owner's call
+Q2 of 1 Dec on #8654, option (a), "Yes, it's mine": the line is the
+owner's unless a face not theirs is seen speaking it,
+`speaking_faces::someone_elses`): it holds their forget or correction
+and its yes runs one, and the journal says `their face and another in
+view, nobody seen speaking it: kept as theirs (LAMP_ONE_FACE_FORGETS_ON_YES)`.
+Their face not in view, or a face not theirs seen speaking it, is the
+room's as before. With `LAMP_SESSION_PERSON`, this changes the guest-first
+case: in a guest's room session, their line with the guest still in view
+and nobody seen speaking it now begins their session at once (`memory
+session: began for a known person, nobody not theirs seen saying it
+(LAMP_ONE_FACE_FORGETS_ON_YES)`) instead of waiting for their mouth or for
+the guest to go. The switch off: the room's, as before. The hold's
 refusal word `face-hold: refused: not_one_face` is now `not_theirs`.
 `ONE_FACE_FORGET` stays: the provider route, which has no hold, and the
 switch-off path still refuse with it. This fixes D1 and D4y of 30 Nov (two
@@ -5779,7 +5791,7 @@ alone.
 |---|---|
 | A person's session | No session open, and a line admitted for them by a real match (not held, not sticky, so never a rematch) with their face in view. |
 | A room's session | No session open, a line admitted as the room's with a face in view, and the face cache not cold (`COLD_FOR`). |
-| A person's, in a room's session | Their real match in view, and either their own face seen saying the line or no other face in view (the guest gone). Until then their lines are judged as before. |
+| A person's, in a room's session | Their real match in view, and either their own face seen saying the line or no other face in view (the guest gone); with `LAMP_ONE_FACE_FORGETS_ON_YES` on (the memory owner's call Q2 of 1 Dec on #8654), also no face not theirs seen saying it, the guest still in view and silent. Until then their lines are judged as before. |
 
 | Ends, the first of | Read from |
 |---|---|

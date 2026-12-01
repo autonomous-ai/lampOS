@@ -182,13 +182,23 @@ impl SessionPerson {
         };
         let verdict = match (open.as_ref().map(|open| open.whose.clone()), line.person) {
             (Some(Whose::Person(of)), Some(person)) if *of == *person => theirs(line, &mut told),
+            // With `LAMP_ONE_FACE_FORGETS_ON_YES` (the memory owner's call Q2
+            // of 1 Dec on #8654), nobody not theirs seen saying it is enough:
+            // the guest still in view and silent no longer holds it.
             (Some(Whose::Room), Some(person))
-                if line.matched && line.in_view && (line.seen_saying || !line.others_in_view) =>
+                if line.matched
+                    && line.in_view
+                    && (line.seen_saying
+                        || !line.others_in_view
+                        || (crate::second_provider::one_face_forgets_on_yes()
+                            && !line.someone_elses)) =>
             {
                 told.push(if line.seen_saying {
                     "memory session: began for a known person, seen saying it in the room's conversation"
-                } else {
+                } else if !line.others_in_view {
                     "memory session: began for a known person, the guest gone"
+                } else {
+                    "memory session: began for a known person, nobody not theirs seen saying it (LAMP_ONE_FACE_FORGETS_ON_YES)"
                 });
                 *open = Some(begin(Whose::Person(Arc::from(person))));
                 theirs(line, &mut told)
