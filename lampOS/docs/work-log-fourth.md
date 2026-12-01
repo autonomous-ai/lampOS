@@ -1,3 +1,9 @@
+## 2026-12-02 — #9315 hidden waits identified
+
+[Diagnosis posted](https://github.com/autonomous-ai/lampOS/issues/9315#issuecomment-7322798660): requests 269/274/292 are confirmed daytime LAMP_SECOND_NAME_CARRIES bare-call holds, requested 2203/2290/2247 ms after STT; no continuation arrived before expiry. First supplied the retained sanitized branch extract, digest verified alongside the original timing data. All waits end about 2500 ms after route End. Existing source and tests deliberately require the hold, so no plain-bug PR was opened.
+
+Proposed default-off behavior experiment: awake confirmed bare-call reply deadline 300 ms from End, with separate 2500 ms follow-up carry, cancellation and existing speaker/session/privacy/stop gates preserved. Conditional savings about 2200 ms per eligible isolated call; projected provider-audio totals 1668/1861/1480 ms are not measured gains or acoustic onset. A constant-only reduction would break paused follow-ups and the coordinator's unheard-answer condition. Timer labels also hide pre-answer work; correcting those saves zero ms. Local reproducer and numeric evidence under kr3-latency-dbda-20261201/fourth-name-waits; no raw data published, no code/device changes, tests inspected rather than rerun. Prior log bytes preserved.
+
 ## 2026-12-02 — #9291 installed adapter READ-OK
 
 Tests [READ-OK 56a0dfa440](https://github.com/autonomous-ai/lampOS/pull/9291#issuecomment-7319328192) verified against the unchanged PR head. All 25 tests pass; untouched real-method fixture yields two pairs / zero excluded; independent probe refuses 12 missing/mismatched/ordered proofs and synthetic_fixture true/false/null at live import. PR description updated. Linux clippy run 46702432461 passed; ARM64 run 46702432447 remains in progress. Draft stays pending actual report import and visual verification. No code change or redundant test rerun; no device/model/data action. Prior log bytes preserved.
