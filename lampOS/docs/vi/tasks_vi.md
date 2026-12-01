@@ -2418,7 +2418,17 @@ skill-start (`crates/tasks/src/skill_start.rs`), không bao giờ qua một file
   OpenClaw Gateway's approvals read over RPC: served in 206 ms" (lamp-ee17,
   30/11; 2505 ms khi gateway bị giới hạn CPU 1 s). Chỉ khi nó thất bại mới
   chạy lần đọc qua Node CLI ở trên, kèm một dòng "tasks: the OpenClaw
-  Gateway's approvals read over RPC: <why>; the CLI read". **Được báo trong lúc chờ (#7354):** một
+  Gateway's approvals read over RPC: <why>; the CLI read". Một lệnh dừng
+  trong lúc đọc qua RPC kết thúc lần xem ngay (HOLD của #9197, 1/12: trước
+  đó lần xem chờ hết lần đọc, 14,9 s sau lệnh dừng): lần đọc chạy trên
+  thread riêng (`tasks-rpc-read`, giữ phiên loopback), còn lần xem chờ câu
+  trả lời và kiểm tra lệnh dừng mỗi 20 ms (`gateway::RPC_CANCEL_EVERY`, như
+  lần đọc qua CLI kiểm tra tiến trình con). Lần xem bị dừng không chạy lần
+  đọc qua CLI và không bao giờ được tính là sẵn sàng; nó ghi "tasks: the
+  OpenClaw Gateway's approvals read over RPC: stopped after <ms> ms". Lần
+  đọc bị bỏ lại chỉ chạy tiếp tới giới hạn của chính nó, và câu trả lời
+  của nó không bao giờ được dùng cho lần xem sau. Thread kết thúc cùng
+  probe, sau lần đọc đang chạy. **Được báo trong lúc chờ (#7354):** một
   lần chạy người dùng vừa hỏi bằng giọng nói được giao kèm
   `"tell_getting_ready": true` (lamp-skills, `task::asking_getting_ready`;
   lamp-tasks bỏ trường này khỏi dòng trước khi đọc,

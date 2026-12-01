@@ -5769,7 +5769,16 @@ file:
   approvals read over RPC: served in 206 ms" (lamp-ee17, 30 Nov; 2505 ms
   with the gateway's CPU cap of 1 s). Only when it fails is the Node CLI
   read above run, with one line "tasks: the OpenClaw Gateway's approvals
-  read over RPC: <why>; the CLI read". **Told while it
+  read over RPC: <why>; the CLI read". A stop during the RPC read ends
+  the look at once (#9197's HOLD, 1 Dec: it waited the read out, 14.9 s
+  after the stop): the read runs on its own thread (`tasks-rpc-read`,
+  which owns the kept session), and the look waits on its answer checking
+  its cancel every 20 ms (`gateway::RPC_CANCEL_EVERY`, as the CLI read
+  polls its child). A stopped look runs no CLI read and is never served;
+  it writes "tasks: the OpenClaw Gateway's approvals read over RPC:
+  stopped after <ms> ms". The read it left runs on only to its own bound,
+  and its answer is never a later look's. The thread ends with the
+  probe, after the read in hand. **Told while it
   waits (#7354):** a run the person just asked for by voice is handed
   over with `"tell_getting_ready": true` (lamp-skills,
   `task::asking_getting_ready`; lamp-tasks takes it off the line before
