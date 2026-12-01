@@ -268,13 +268,15 @@ acoustic onset. `ended_within_30s` includes exactly 30,000,000 microseconds
 after an observed drained speech segment. Final reply retirement does not
 move that segment's end; a later accepted segment starts speaking again.
 Startup, missing or inconsistent receipts, clock faults and invalidated
-playback remain unknown. A last-words cut (including the button-sleep line)
-invalidates context immediately, before fallible cancellation or authority
+playback remain unknown. Last-words cuts (including the button-sleep line)
+and required-face cuts (the bound face is absent or its flow is fenced)
+invalidate context immediately, before fallible cancellation or authority
 publication: taps and stop acceptance after the cut are `unknown` even before
-a discard, reset or cue receipt arrives, including when only a drained segment
-remains. Recognition recorded before the cut keeps its pre-cut context, as
-does ordinary physical cancellation without a prior cut. Invalidation poisons
-the supervised cycle: later receipts or elapsed time cannot restore known
+a discard, reset or cue receipt arrives. The last-words path also covers a
+retained drained segment when no reply remains. Recognition recorded before
+the cut keeps its pre-cut context, as does ordinary physical cancellation
+without a prior cut. Invalidation poisons the supervised cycle: later receipts
+or elapsed time cannot restore known
 context. A new supervised cycle restarts unknown and needs fresh validated
 PCM evidence. Physical cancellation reports
 `cancellation_accepted`, never proof of acoustic cessation. Voice declares
