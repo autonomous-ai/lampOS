@@ -40,9 +40,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/lampOS/target \
     cd lampOS \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p lamp-sim -p lamp-body -p lamp-control -p lamp-skills -p lamp-voice -p lamp-controls \
  && mkdir -p /out \
- && for part in lamp-sim lamp-body lamp-control lamp-skills; do install -m 0755 "target/release/$part" /out/; done
+ && for part in lamp-sim lamp-body lamp-control lamp-skills lamp-voice lamp-controls; do install -m 0755 "target/release/$part" /out/; done
 
 FROM debian:bookworm-slim
 # libasound2: lamp-sim links it; no sound device is opened unless the lamp is asked to.
@@ -52,6 +52,12 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --create-home --shell /bin/bash lamp \
  && mkdir -p /home/lamp/.config/lampos
+# lamp-voice's start asks /usr/bin/systemctl whether the lamp's legacy services (hal, os-server, led-*) still own the device, and refuses
+# without one. A container has no systemd and none of those units: this stand-in answers `is-active` as an absent unit does (exit 3) and
+# nothing else, so the guard passes for the one reason it can be true here.
+RUN printf '%s\n' '#!/bin/sh' '# stand-in systemctl for the lamp container: no systemd here, so no unit is active' \
+      'case "$1" in is-active) exit 3 ;; *) echo "systemctl: no systemd in this container" >&2; exit 1 ;; esac' > /usr/bin/systemctl \
+ && chmod 0755 /usr/bin/systemctl
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /out/ /usr/local/bin/
 # The SDK and the try-it page; the rigged CAD sits where the page looks for it, so no Git LFS is needed on the laptop.

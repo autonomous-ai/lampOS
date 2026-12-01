@@ -16,6 +16,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # .../lampOS
 image="${LAMPOS_VIRTUAL_IMAGE:-ghcr.io/autonomous-ai/lampos-virtual:latest}"
+LOCAL_TAG=lampos-virtual:local
 folder="${LAMPOS_VIRTUAL_HOME:-$HOME/.lampos-virtual}"
 command -v docker >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is needed (Docker Desktop on a Mac, https://docs.docker.com/get-docker/)" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "virtual-lamp-docker: Docker is installed but not running: start Docker Desktop (or the docker service)" >&2; exit 2; }
@@ -25,6 +26,8 @@ build=0; rest=()
 for arg in "$@"; do if [ "$arg" = --build ]; then build=1; else rest+=("$arg"); fi; done
 set -- ${rest[@]+"${rest[@]}"}
 [ "${1:-}" = -- ] && shift
+# Nothing is published yet: an image you built here with --build is the one to run (and to set the relay key in) next time, unless you name another.
+if [ "$build" = 0 ] && [ -z "${LAMPOS_VIRTUAL_IMAGE:-}" ] && docker image inspect "$LOCAL_TAG" >/dev/null 2>&1; then image="$LOCAL_TAG"; fi
 if [ "$build" = 1 ]; then
   image="${LAMPOS_VIRTUAL_IMAGE:-lampos-virtual:local}"
   root="$(cd "$here/.." && pwd)"

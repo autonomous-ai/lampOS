@@ -155,6 +155,15 @@ through `-p`. The folder you keep (`~/.lampos-virtual`, mounted at `/pairing`) h
 `LAMPOS_HOME=~/.lampos-virtual/sdk` lets the SDK, lamp-mcp and OpenClaw drive the lamp with no pairing step, and `pair.json`
 there names the ports; a fresh certificate each start means the keyring is made again each start. The lamp's sockets and bus
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
+The real voice runs in the container too, which a Mac cannot do natively (it needs Linux with a systemd, ALSA and a host microphone): the image holds
+`lamp-voice` and `lamp-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
+`lamp-voice`'s start asks of it), and the entrypoint starts the lamp with `--page-audio --controls --real-voice=second`, so the BROWSER on
+your computer is the microphone and the speaker (the page asks its own permission; it is served on `127.0.0.1`, a secure context) and the
+team's relay key comes from the keys folder (`tools/virtual-lamp-docker.sh keys set relay`: a hidden prompt, kept in
+`$LAMPOS_VIRTUAL_HOME/keys`, mode 0600). With no key lamp-sim says so in one line and the stand-in voice answers; `LAMP_VOICE=off` starts the
+lamp without the voice. An image you built with `--build` is `lampos-virtual:local`, and the launcher runs (and sets the key in) that one
+unless `LAMPOS_VIRTUAL_IMAGE` names another. Built here (x86_64): the first build took 31 minutes on a loaded 20-core machine; on the
+smoke the voice process starts and reads its configuration, but this run did not reach a spoken turn (see the PR).
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
 ### A MuJoCo body (`--body mujoco`, 1 Dec)
