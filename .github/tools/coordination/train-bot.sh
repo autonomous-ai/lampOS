@@ -16,8 +16,8 @@
 # 3 Nov: moved into .github/tools/coordination (Python stays out of lampOS/, Thirteen on #5068); every path comes from
 #   the environment (README.md):
 #   TOOLS_DIR         these scripts (default: this script's folder)
-#   LAMP_COORD_STATE  mutable state: log, told list, PR bodies, train-first/hold/only.txt, holds-lifted.tsv
-#                     (default: ~/.lamp-coordination; never the repo)
+#   LAMP_COORD_STATE  mutable state: log, told list, PR bodies, train-first/hold/only.txt, holds-lifted.tsv,
+#                     holds-handed.tsv (default: ~/.lamp-coordination; never the repo)
 #   REPO_DIR          the checkout it fetches and reads crates in (default: the repo holding TOOLS_DIR)
 #   WORKTREE          the worktree trains are built in (default: $LAMP_COORD_STATE/wt-trainbot)
 #   WORKTREE_NC       the no-crates lane's (default: $LAMP_COORD_STATE/wt-trainbot-nc)
