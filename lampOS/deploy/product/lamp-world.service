@@ -2,10 +2,9 @@
 # world/state for the other parts to read (lampOS/docs/world.md, #9154, the core loop #9152).
 # Counts and states only: no words, names, face ids or pictures; no actuator, microphone or
 # speaker of its own.
-# The product unit (lampOS/docs/install.md). Off unless set: a drop-in turns it on,
-#   [Service]
-#   Environment=LAMP_WORLD=on
-# Off, it exits at once with nothing touched, and stays inactive.
+# The product unit (lampOS/docs/install.md). This candidate turns world on.
+# Rollout gates and the off path: docs/verification/world-context-switch-on/README.md.
+# A drop-in with Environment=LAMP_WORLD=off restores the inactive path.
 [Unit]
 Description=lampOS world (lamp-world)
 PartOf=lampos.target
@@ -21,6 +20,7 @@ User=lampos
 Group=lampos
 Slice=lampos-parts.slice
 Nice=10
+Environment=LAMP_WORLD=on
 # The lamp's own zone, followed as it changes, for its quiet hours.
 ExecStart=/opt/lampOS/world/current/lamp-world --zone system --bus-root /run/lampos-bus
 Restart=on-failure

@@ -75,11 +75,15 @@ words through every input and checks none reaches the snapshot
 The product unit `deploy/product/lamp-world.service` runs
 `lamp-world --zone system --bus-root /run/lampos-bus` as `lampos`, in
 `lampos-parts.slice` at `Nice=10`, after setup's marker, with no writable
-path but the bus. With `LAMP_WORLD=on` set by a drop-in:
+path but the bus. This candidate product unit sets `LAMP_WORLD=on`; the binary
+still exits without touching anything unless that exact value is set. The
+[switch-on evidence and gates](verification/world-context-switch-on/README.md)
+keep this draft from shipping before the blind room test and matched isolated run.
+To restore the off path, set this drop-in and restart the service:
 
-```
+```ini
 [Service]
-Environment=LAMP_WORLD=on
+Environment=LAMP_WORLD=off
 ```
 
 It publishes as `lamp_world` and reads every topic as `world`, names the

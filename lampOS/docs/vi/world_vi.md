@@ -76,13 +76,27 @@ không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
 Unit sản phẩm `deploy/product/lamp-world.service` chạy
 `lamp-world --zone system --bus-root /run/lampos-bus` dưới người dùng
 `lampos`, trong `lampos-parts.slice` với `Nice=10`, sau dấu hoàn tất thiết lập,
-và không có đường dẫn nào được ghi ngoài bus. Với `LAMP_WORLD=on` được đặt
-bằng một drop-in:
+và không có đường dẫn nào được ghi ngoài bus. Unit trong bản đề xuất này đặt
+`LAMP_WORLD=on`; chương trình vẫn thoát mà không chạm gì nếu giá trị không đúng
+là `on`. [Bằng chứng và điều kiện bật](../verification/world-context-switch-on/README.md)
+giữ bản nháp chưa phát hành cho đến khi thử mù về căn phòng và thử đối chứng chỉ
+thay đổi hai công tắc đạt yêu cầu. Muốn tắt lại, đặt drop-in này rồi khởi động lại dịch vụ:
 
-```
+```ini
 [Service]
-Environment=LAMP_WORLD=on
+Environment=LAMP_WORLD=off
 ```
+
+Unit giọng nói trong cùng đề xuất đặt `LAMP_VOICE_WORLD_CONTEXT=on`: mỗi lượt
+của tuyến thứ hai nhận một dòng tối đa 120 từ, chỉ gồm số lượng và trạng thái
+từ `world/state`, không có tên, mã người, ảnh hay lời nói. Dòng này có thể nói
+số người, số người quen, số người hướng về đèn, trạng thái nói chuyện, lần đèn
+nói gần nhất, số tác vụ, nút riêng tư đóng hoặc chưa biết, giờ yên tĩnh và phòng
+bận. Không truyền `conversation_open`, `window_left_ms`, `muted`, `seq` hay
+`at_ms`. Không có dữ liệu dùng được hoặc dữ liệu hết hạn thì không thêm dòng.
+Đặt `LAMP_VOICE_WORLD_CONTEXT=off` trong drop-in của lamp-voice rồi khởi động
+lại để bỏ dòng này; các cơ chế tên sẵn có độc lập và không đổi. Hai công tắc
+chính sách và mục tiêu vẫn tắt. Không tự triển khai lên đèn.
 
 Nó phát dưới tên `lamp_world` và đọc mọi topic dưới tên `world`, những tên
 mà bus chấp nhận (`[a-z][a-z0-9_]{0,31}`; một bài kiểm tra giữ mọi tên nó dùng

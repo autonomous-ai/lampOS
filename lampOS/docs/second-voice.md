@@ -4311,7 +4311,9 @@ after a take-over, but now for every turn:
   start that each turn is told the light. Off, or with no bus, the system
   message is as before, byte for byte.
 - **What the lamp knows of the room** (`LAMP_VOICE_WORLD_CONTEXT=on`, off
-  unless set; `world_told`, the core loop's step 2, #9152): each turn's
+  unless set; this candidate sets it in the product unit, subject to the
+  [blind test and matched-run gates](verification/world-context-switch-on/README.md);
+  `world_told`, the core loop's step 2, #9152): each turn's
   system message carries, after the light's line, one line made from
   `lamp-world`'s kept `world/state` (#9154): "What you know of the room
   now: 1 person is in view, known to you, facing you; you last spoke 8 s
