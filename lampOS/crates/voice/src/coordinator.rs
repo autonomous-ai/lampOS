@@ -1300,6 +1300,7 @@ struct Reply {
     plan: OutputOwner,
     playback: Option<PlaybackToken>,
     pcm: VecDeque<i16>,
+    wake_audio: crate::playback_wake::SafeAudio,
     /// Its samples handed to the speaker so far: how much of it was played
     /// when a line or a Stop cut it (`LAMP_SAID_AS_HEARD`).
     handed: u64,
@@ -9547,6 +9548,7 @@ fn conversation_with_gate_inner(
                     provider_event_at_us,
                     source_frames,
                     source_offset,
+                    wake_safe,
                     samples,
                 } => {
                     let received_at_us = monotonic_us();
@@ -9629,6 +9631,11 @@ fn conversation_with_gate_inner(
                             }
                         }
                         let received_frames = samples.len();
+                        if wake_safe && spoken && rig.provider.role == "second" {
+                            current
+                                .wake_audio
+                                .append(current.handed + current.pcm.len() as u64, samples.len());
+                        }
                         current.append_provider_packet(samples, received_at_us, spoken);
                         record(
                             trace,
@@ -10612,7 +10619,13 @@ fn conversation_with_gate_inner(
             };
             heard_level = crate::ring_face::level_of(&frame.samples);
             if let Some(mic) = mic_out.as_mut() {
-                mic.block(&frame.samples, at);
+                mic.capture(
+                    &frame.samples,
+                    frame.wake_linear.take(),
+                    lineage,
+                    frame.frame_sequence,
+                    at,
+                );
             }
             // What is too faint to be someone at the lamp is not speech,
             // whatever the detector makes of it: on lamp-4ace a run of
@@ -17892,6 +17905,7 @@ fn commit_written_turn(
         plan,
         playback: None,
         pcm: VecDeque::new(),
+        wake_audio: Default::default(),
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
@@ -18142,6 +18156,7 @@ fn commit_admitted_input(
         plan,
         playback: None,
         pcm: VecDeque::new(),
+        wake_audio: Default::default(),
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
@@ -18256,6 +18271,7 @@ fn commit_offline_input(
         plan,
         playback: None,
         pcm: VecDeque::new(),
+        wake_audio: Default::default(),
         generation_done: true,
         provider_idle: true,
         input_sequence: 0,
@@ -18430,6 +18446,7 @@ fn commit_own_line(
         plan,
         playback: None,
         pcm: VecDeque::new(),
+        wake_audio: Default::default(),
         generation_done: true,
         provider_idle: true,
         input_sequence: 0,
@@ -18553,6 +18570,7 @@ fn continue_after_early_end(
         plan,
         playback: None,
         pcm: VecDeque::new(),
+        wake_audio: Default::default(),
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
@@ -18814,6 +18832,8 @@ fn dispatch_speaker_chunk(
         SPEAKER_PERMIT_LEASE_US
     };
     let permit = owner.issue_output(permit_at, current.plan, lease)?;
+    let wake_safe =
+        origin == SpeechOrigin::Provider && current.wake_audio.take(current.handed, 240);
     let (mut samples, final_chunk, first_notice) = if origin.local() {
         let reserved = current.notice.reserve_chunk(monotonic_us())?;
         // A computer's exact line is shown speaking, by its own level.
@@ -18852,6 +18872,7 @@ fn dispatch_speaker_chunk(
         gaps.sent(permit.owner(), &samples, dispatch_at);
     }
     channel.send(SpeakerChunk {
+        wake_safe,
         snapshot: *snapshot,
         permit,
         chunk_sequence: *sequence,
@@ -20716,6 +20737,7 @@ mod tests {
     #[test]
     fn the_stop_words_hear_the_raw_block_else_the_linear_output_else_the_samples() {
         let frame = |raw: Option<Vec<i16>>, linear: Option<Vec<i16>>| MicrophoneFrame {
+            wake_linear: None,
             held_back: 0,
             raw,
             linear,
@@ -20792,6 +20814,7 @@ mod tests {
         capture
             .data
             .send(MicrophoneFrame {
+                wake_linear: None,
                 held_back: 0,
                 raw: None,
                 linear: None,
@@ -21091,6 +21114,7 @@ mod tests {
         capture
             .data
             .send(MicrophoneFrame {
+                wake_linear: None,
                 held_back: 0,
                 raw: None,
                 linear: None,
@@ -21278,6 +21302,7 @@ mod tests {
                 plan,
                 playback: Some(playback),
                 pcm: vec![123; 480].into(),
+                wake_audio: Default::default(),
                 generation_done: false,
                 provider_idle: false,
                 input_sequence: 1,
@@ -21386,6 +21411,7 @@ mod tests {
             sequence,
             provider_event_at_us: monotonic_us(),
             source_frames: samples.len(),
+            wake_safe: false,
             source_offset: 0,
             samples,
         }
@@ -23040,6 +23066,7 @@ mod tests {
             plan,
             playback: Some(playback),
             pcm: vec![456; 240].into(),
+            wake_audio: Default::default(),
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,
@@ -23392,6 +23419,7 @@ mod tests {
             plan,
             playback: Some(playback),
             pcm: vec![456; 240].into(),
+            wake_audio: Default::default(),
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,

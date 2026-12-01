@@ -601,6 +601,7 @@ mod tests {
             plan,
             playback: None,
             pcm: std::collections::VecDeque::new(),
+            wake_audio: Default::default(),
             generation_done: false,
             provider_idle: false,
             input_sequence: 0,

@@ -641,3 +641,98 @@ With it the lamp's health has six parts reporting.
 - **The classifier's training** is outside the repository and was one
   afternoon's work on generated speech. A version trained with similar
   names in its speech did worse on the lamp's microphone, not better.
+
+## Calls during playback
+
+`LAMP_NAME_LINEAR_PLAYBACK=on` opts both lamp-voice and lamp-name into
+the heylamp-7 experiment. Both product units leave it unset. The listener
+checks the SHA-256 of the name head bytes it actually loads
+(`d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35`).
+It requires awake mic2 with the 0.90 bar, continuous inference and no rescue
+model. An incompatible setup logs that ordinary listening is active.
+
+The second route marks PCM from a known, complete TTS piece. An empty piece,
+Hey/Hi/Hello followed by Lamp, a trailing greeting, or a leading Lamp makes
+that piece ineligible. The last two rules cover a phrase split between pieces.
+A speaker chunk must lie wholly in safe PCM. The capture worker uses accepted,
+nonzero speaker writes, the observed playout queue (up to 40 ms) and a 120 ms
+room tail. Unsafe speech, a cue or other unmarked audio blocks the linear
+path through its queue and echo tail. The reference must be trusted. The
+64-sample alignment carries across consecutive capture blocks of one lineage.
+
+Voice publishes 10 ms linear halves on the local event topic
+`mic2/playback_wake` under the existing awake bus-audio permission. The
+publisher sends only when its discovered readers are named `name`. The
+ordinary `mic2/audio` always carries final AEC. The name listener joins the
+halves to that packet's publisher boot, sequence and timestamp without
+waiting. Missing or invalid halves use the ordinary PCM. Both model histories
+follow the stream through playback transitions. A source gap resets them.
+The sleep microphone has its own grant and uses ordinary name detection.
+
+On an 80 ms scoring step containing routed linear samples, a hearing needs
+a mixed score of at least 0.95 and at least eight 10 ms final-AEC blocks at
+or above −45 dBFS RMS in the preceding 800 ms. Else the ordinary 0.90 head
+votes. Each head is judged at its own sound time, including late grid
+results. The winning vote enters the existing hearing and cooldown once.
+
+The file-only replay recovered 46 overlapping calls and lost 11 among 144
+(84 to 119 hits), kept all 48 clear calls, and recorded zero self-wakes
+in each of three two-hour sets. The older installed head fell from 79 to
+58 overlap hits. These measurements use synthetic acoustic mixtures.
+[Paired replay and controls](https://github.com/autonomous-ai/lampOS/issues/8907#issuecomment-7313315240)
+
+### Measuring CPU on lamp-dbda
+
+The Team Lead runs this comparison before the desk test. Record both binary
+hashes, the model hash, build, CPU affinity, temperature and frequency. Use
+one trial build, the product's 10 ms grids and 0.03 grid-wake bar throughout.
+Keep lamp-name on its product cores 6 and 7.
+
+| Arm | lamp-name | lamp-voice | What the difference measures |
+|---|---|---|---|
+| A | unset | unset | One product detector |
+| B | on | unset | Second detector, worker grids and listening for the optional topic |
+| C | on | on | Two detectors with actual linear export and routing |
+
+1. Use temporary per-service overrides in the approved trial slot. Warm each
+   arm for a minute. Play the same timed sequence at the same level in
+   A, B and C, then repeat A. Include two minutes each of quiet, recorded
+   room talk, an ordinary spoken lamp reply, and overlapping recorded calls.
+   Keep hands, distances, voice settings and other workloads fixed.
+2. At each segment boundary record monotonic uptime and both units' counters.
+   Subtract the starting `CPUUsageNSec` from the ending value. Divide by
+   elapsed nanoseconds and multiply by 100 for percent of one core. The
+   service cgroup includes worker threads and child processes. Compare B−A
+   for detector cost and C−B for the complete playback path. Save memory
+   high-water marks and any restart or thermal throttling alongside the deltas.
+
+   ```sh
+   cat /proc/uptime
+   systemctl show lamp-name.service lamp-voice.service \
+     -p Id -p InvocationID -p CPUUsageNSec -p MemoryCurrent -p MemoryPeak -p NRestarts
+   ```
+
+3. Keep each invocation's journal. Read lamp-name's minute lines for
+   `ms_a_step`, `longest_block_ms`, `overruns` and `sound_lost`. The
+   additional `playback wake` line gives second-head steps, routed 10 ms
+   halves, foreground time and second-grid overruns. Background inference
+   is included in cgroup CPU. B must show second-head steps and zero routed
+   halves. C must show routed halves during ordinary lamp replies. A spoken
+   quotation of “Hey Lamp” in isolation should yield zero routed halves.
+   Count capture XRuns, PartialTimeout, reference recovery and speaker gaps
+   per segment. Keep aggregate counts only.
+
+   ```sh
+   journalctl --no-pager -o short-monotonic "_SYSTEMD_INVOCATION_ID=$trial_invocation"
+   ```
+
+4. Stop and restore the off arm if xruns, timeouts, repeated lost sound,
+   grid overruns or speaker gaps rise above matched A. An inactive path
+   makes the CPU comparison inconclusive. Restore the original binaries
+   and overrides, restart both units and verify their hashes and active
+   status. Post CPU per arm, per-segment timing and routing coverage on #8907.
+5. After the CPU result, run a paired real-voice on/off desk test at the
+   owner's usual distance and volume. Alternate arm order. Separate clear
+   calls, calls over ordinary replies, simultaneous quoted wake phrases,
+   and lamp-only playback. Report individual gains and losses, clear-call
+   hits and self-wakes per hour with the exposure. The product default is off.

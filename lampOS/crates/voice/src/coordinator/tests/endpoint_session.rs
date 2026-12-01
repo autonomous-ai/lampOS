@@ -260,6 +260,7 @@ fn capture_peer(
                 None => 20,
             };
             let frame = MicrophoneFrame {
+                wake_linear: None,
                 held_back: 0,
                 raw: None,
                 linear: None,
@@ -723,6 +724,7 @@ fn provider_peer(
                     sequence,
                     provider_event_at_us: monotonic_us(),
                     source_frames: 960,
+                    wake_safe: false,
                     source_offset: 0,
                     samples: (0..960)
                         .map(|index| shape.map_or(1_000, |shape| shape(packet * 960 + index)))

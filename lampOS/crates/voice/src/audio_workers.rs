@@ -750,7 +750,10 @@ fn capture_loop<D: CaptureDevice>(
     let vad_linear = vad_input.reads_linear();
     // So may the stop words (`--linear-blocks`, #828).
     let words_linear = stop_words == Source::Linear;
-    if vad_input.value().is_some() || words_linear {
+    let playback_wake = crate::playback_wake::enabled();
+    let mut wake_align = crate::playback_wake::Align::default();
+    reference.wake_window = playback_wake.then(Default::default);
+    if vad_input.value().is_some() || words_linear || playback_wake {
         echo = echo.with_linear_output();
     }
     if words_linear {
@@ -1471,6 +1474,24 @@ fn capture_loop<D: CaptureDevice>(
             }
             let from = cost.now();
             channels.data.send(MicrophoneFrame {
+                wake_linear: if playback_wake {
+                    wake_align.block(
+                        [
+                            frame.epoch,
+                            dsp_epoch,
+                            frame.microphone_generation,
+                            timing.playback_epoch,
+                        ],
+                        frame.sequence,
+                        linear.filter(|_| reference.evidence_trusted()),
+                        reference
+                            .wake_window
+                            .as_ref()
+                            .is_some_and(|w| w.allows(frame.timing.read_completed_at_us)),
+                    )
+                } else {
+                    None
+                },
                 held_back: held_back.take(),
                 epoch: frame.epoch,
                 dsp_epoch,
@@ -2955,6 +2976,7 @@ fn speaker_passes(
                                     link,
                                     written,
                                     RenderPayload::Speech {
+                                        wake_safe: partial.chunk.wake_safe,
                                         owner,
                                         samples: partial.chunk.samples[partial.offset..end]
                                             .to_vec(),
@@ -4302,6 +4324,7 @@ mod speaker_chunk_tests {
                 self.parent
                     .data
                     .send(SpeakerChunk {
+                        wake_safe: false,
                         snapshot: self.controller.snapshot(at()).unwrap(),
                         permit,
                         chunk_sequence: sequence,

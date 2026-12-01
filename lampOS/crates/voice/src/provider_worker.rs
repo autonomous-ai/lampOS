@@ -1100,6 +1100,8 @@ pub enum ProviderOutput {
         /// Wrapper event observation, not a socket-read or acoustic timestamp.
         provider_event_at_us: u64,
         source_frames: usize,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake_safe: bool,
         source_offset: usize,
         samples: Vec<i16>,
     },
@@ -5144,6 +5146,7 @@ fn forward_origin(
                     sequence: *output_sequence,
                     provider_event_at_us,
                     source_frames,
+                    wake_safe: false,
                     source_offset: index * PACKET_SAMPLES,
                     samples: part.to_vec(),
                 });
@@ -8105,6 +8108,7 @@ pub(crate) mod tests {
                 sequence: sequence as u64 + 1,
                 provider_event_at_us: NOW,
                 source_frames: PACKET_SAMPLES,
+                wake_safe: false,
                 source_offset: 0,
                 samples: vec![1; PACKET_SAMPLES],
             }));
@@ -10420,6 +10424,7 @@ pub(crate) mod tests {
                 sequence: sequence as u64,
                 provider_event_at_us: NOW,
                 source_frames: PACKET_SAMPLES,
+                wake_safe: false,
                 source_offset: 0,
                 samples: vec![2; PACKET_SAMPLES],
             }));

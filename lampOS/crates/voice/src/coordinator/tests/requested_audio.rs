@@ -583,6 +583,7 @@ impl Test {
                 sequence: self.sequence + 1,
                 provider_event_at_us: at,
                 source_frames: samples.len(),
+                wake_safe: false,
                 source_offset: 0,
                 samples: samples.clone(),
             },

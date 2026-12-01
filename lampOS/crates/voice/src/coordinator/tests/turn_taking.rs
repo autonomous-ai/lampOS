@@ -133,6 +133,7 @@ impl Harness {
             plan,
             playback: None,
             pcm: vec![7; 480].into(),
+            wake_audio: Default::default(),
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,

@@ -213,6 +213,7 @@ pub(super) fn commit_sound_turn(
         plan,
         playback: None,
         pcm: VecDeque::new(),
+        wake_audio: Default::default(),
         generation_done: true,
         provider_idle: true,
         input_sequence: 0,

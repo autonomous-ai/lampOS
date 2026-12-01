@@ -195,6 +195,7 @@ impl Session {
                 } {
                     let payload = if self.sound {
                         RenderPayload::Speech {
+                            wake_safe: false,
                             owner: speaker,
                             samples: (0..240)
                                 .map(|i| (((first + i) % 97) as i16 - 48) * 120)
@@ -1046,6 +1047,7 @@ fn speech_packet(n: u64, at: u64) -> RenderReference {
     let mut packet = silent_packet(n, at);
     let first = packet.first_sample;
     packet.payload = RenderPayload::Speech {
+        wake_safe: false,
         owner: owner(),
         samples: (0..RENDER_SAMPLES as u64)
             .map(|i| (((first + i) % 97) as i16 - 48) * 120)

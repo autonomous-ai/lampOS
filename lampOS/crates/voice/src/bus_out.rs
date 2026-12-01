@@ -261,6 +261,9 @@ const AUDIO_BLOCK_BYTES: usize = 640;
 /// closed there is nothing to publish, and nothing is.
 pub struct MicOut {
     audio: Publisher,
+    wake: Option<Publisher>,
+    wake_halves: [Option<Vec<i16>>; 2],
+    last_capture: Option<(crate::admission::CaptureLineage, u64)>,
     held: Vec<u8>,
     sequence: u64,
     alive_at_us: u64,
@@ -287,16 +290,60 @@ impl MicOut {
     }
 
     pub fn on(bus: &Bus, microphone: &str) -> io::Result<Self> {
+        Self::with_playback(bus, microphone, crate::playback_wake::enabled())
+    }
+    fn with_playback(bus: &Bus, microphone: &str, playback: bool) -> io::Result<Self> {
         let topic = lamp_msgs::Audio::TOPICS
             .into_iter()
             .find(|topic| topic.strip_suffix("/audio") == Some(microphone))
             .ok_or_else(|| io::Error::other("no audio topic for that microphone"))?;
         Ok(Self {
             audio: bus.publisher_declared(topic, &lamp_msgs::Audio::declaration(), SOURCE)?,
+            wake: if microphone == "mic2" && playback {
+                bus.publisher_declared(
+                    lamp_msgs::PlaybackWake::TOPIC,
+                    &lamp_msgs::PlaybackWake::declaration(),
+                    SOURCE,
+                )
+                .inspect_err(|error| {
+                    eprintln!("lamp-voice: optional playback wake topic unavailable: {error}")
+                })
+                .ok()
+            } else {
+                None
+            },
+            wake_halves: Default::default(),
+            last_capture: None,
             held: Vec::with_capacity(AUDIO_BLOCK_BYTES * 2),
             sequence: 0,
             alive_at_us: 0,
         })
+    }
+
+    pub fn capture(
+        &mut self,
+        samples: &[i16],
+        linear: Option<Vec<i16>>,
+        lineage: crate::admission::CaptureLineage,
+        sequence: u64,
+        now_us: u64,
+    ) {
+        if self.wake.is_some() {
+            if self
+                .last_capture
+                .is_some_and(|(old, seq)| old != lineage || seq.checked_add(1) != Some(sequence))
+            {
+                self.held.clear();
+                self.wake_halves = Default::default();
+                self.sequence += 1;
+            }
+            self.last_capture = Some((lineage, sequence));
+            if samples.len() == 160 {
+                let half = usize::from(!self.held.is_empty());
+                self.wake_halves[half] = linear.filter(|pcm| pcm.len() == 160);
+            }
+        }
+        self.block(samples, now_us);
     }
 
     /// One block the voice was given, 10 ms of it. Every second block
@@ -313,6 +360,28 @@ impl MicOut {
                 sample_format: lamp_msgs::Audio::S16LE.into(),
                 sequence: self.sequence,
             };
+            if let Some(wake) = self.wake.as_mut()
+                && self.wake_halves.iter().any(Option::is_some)
+            {
+                let halves = std::mem::take(&mut self.wake_halves);
+                if wake.prepare_guarded_event().is_ok() {
+                    let readers = wake.subscribers();
+                    if !readers.is_empty()
+                        && readers
+                            .iter()
+                            .all(|r| r.socket.split('.').next() == Some("name"))
+                        && let Ok(bytes) = serde_json::to_vec(&lamp_msgs::PlaybackWake {
+                            audio_boot: self.audio.boot().to_owned(),
+                            sequence: self.sequence,
+                            halves,
+                        })
+                    {
+                        // This event uses precisely the links checked above. A new
+                        // subscriber cannot be discovered between the check and send.
+                        let _ = wake.publish_bytes_guarded(now_us, lamp_bus::JSON, &bytes, || true);
+                    }
+                }
+            }
             self.sequence += 1;
             if let Ok(payload) = header.block(&self.held[..AUDIO_BLOCK_BYTES]) {
                 let _ = self
@@ -2620,6 +2689,95 @@ mod tests {
             look_until(&mut taps, now + 1_300_000, now + 1_600_000),
             later.released_us
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn playback_wake_joins_one_mic_packet_and_drops_private_history_on_a_gap() {
+        use lamp_msgs::{Audio, PlaybackWake};
+        let (bus, root) = bus("wake");
+        let mut name = bus
+            .subscribe_typed(PlaybackWake::TOPIC, "name", PlaybackWake::TYPE)
+            .unwrap();
+        let mut normal = bus
+            .subscribe_typed("mic2/audio", "ears", Audio::TYPE)
+            .unwrap();
+        let mut mic = MicOut::with_playback(&bus, "mic2", true).unwrap();
+        let lineage = crate::admission::CaptureLineage {
+            worker: [1; 16].try_into().unwrap(),
+            epoch: 1,
+            dsp_epoch: 1,
+            privacy_generation: 1,
+        };
+        mic.capture(&[22; 160], Some(vec![99; 160]), lineage, 1, 10_000);
+        mic.capture(&[23; 160], None, lineage, 2, 20_000);
+        let base = normal.recv(WAIT).unwrap().unwrap();
+        let aux = name.recv(WAIT).unwrap().unwrap();
+        let paired = aux.parse::<PlaybackWake>().unwrap();
+        assert_eq!(base.header.boot, paired.audio_boot);
+        assert_eq!(base.header.at_us, aux.header.at_us);
+        let (header, pcm) = Audio::split(&base.payload).unwrap();
+        assert_eq!(header.sequence, paired.sequence);
+        assert_eq!(paired.halves, [Some(vec![99; 160]), None]);
+        assert_eq!(pcm.len(), 640);
+        assert_eq!(pcm[0], 22);
+        assert_eq!(pcm[320], 23);
+        mic.capture(&[12; 160], Some(vec![88; 160]), lineage, 3, 30_000);
+        mic.capture(&[24; 160], None, lineage, 5, 50_000);
+        mic.capture(&[25; 160], None, lineage, 6, 60_000);
+        let base = normal.recv(WAIT).unwrap().unwrap();
+        let (header, pcm) = Audio::split(&base.payload).unwrap();
+        assert_eq!(header.sequence, 2);
+        assert_eq!(pcm[0], 24);
+        assert!(name.recv(Duration::ZERO).unwrap().is_none());
+        assert_eq!(
+            lamp_msgs::declaration_of(PlaybackWake::TOPIC),
+            Some(PlaybackWake::declaration())
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn playback_wake_requires_awake_mic2_opt_in_and_name_only_readers() {
+        use lamp_msgs::PlaybackWake;
+        let (bus, root) = bus("wake-readers");
+        assert!(
+            MicOut::with_playback(&bus, "mic1", true)
+                .unwrap()
+                .wake
+                .is_none()
+        );
+        assert!(
+            MicOut::with_playback(&bus, "mic2", false)
+                .unwrap()
+                .wake
+                .is_none()
+        );
+        assert!(bus.declaration(PlaybackWake::TOPIC).unwrap().is_none());
+        let mut other = bus
+            .subscribe_typed(PlaybackWake::TOPIC, "ears", PlaybackWake::TYPE)
+            .unwrap();
+        let mut name = bus
+            .subscribe_typed(PlaybackWake::TOPIC, "name", PlaybackWake::TYPE)
+            .unwrap();
+        let mut mic = MicOut::with_playback(&bus, "mic2", true).unwrap();
+        let lineage = crate::admission::CaptureLineage {
+            worker: [1; 16].try_into().unwrap(),
+            epoch: 1,
+            dsp_epoch: 1,
+            privacy_generation: 1,
+        };
+        for sequence in 1..=2 {
+            mic.capture(
+                &[15; 160],
+                Some(vec![33; 160]),
+                lineage,
+                sequence,
+                sequence * 10_000,
+            );
+        }
+        assert!(other.recv(Duration::ZERO).unwrap().is_none());
+        assert!(name.recv(Duration::ZERO).unwrap().is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
 

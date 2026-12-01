@@ -517,6 +517,9 @@ impl ReferenceAssembly {
                 )
                 .into());
         }
+        if let Some(window) = self.wake_window.as_mut() {
+            *window = Default::default();
+        }
         echo.reset();
         let state = self.state();
         let first = state.history.len() - lead;
@@ -732,6 +735,9 @@ impl ReferenceAssembly {
         let state = self.state();
         let untrusted_us = now.saturating_sub(state.untrusted_since_us);
         // Cold: nothing the canceller learned on the old pairing is kept.
+        if let Some(window) = self.wake_window.as_mut() {
+            *window = Default::default();
+        }
         echo.reset();
         let first = self.ring_origin.max(0) as u64;
         let skipped = first.saturating_sub(self.timing.analysed_through);

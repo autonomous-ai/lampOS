@@ -4778,6 +4778,7 @@ async fn play_words(
     }
     shared.said_piece(request, kept_words.then_some(line));
     let ahead = kept.is_some();
+    let wake_safe = crate::playback_wake::enabled() && crate::playback_wake::safe_piece(line);
     let mut first = true;
     let mut play = |samples: Vec<i16>| {
         if std::mem::replace(&mut first, false) {
@@ -4793,6 +4794,7 @@ async fn play_words(
             sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
             provider_event_at_us: monotonic_us(),
             source_frames: samples.len(),
+            wake_safe,
             source_offset: 0,
             samples,
         }
@@ -5259,6 +5261,7 @@ async fn say_resumed(shared: &Shared, request: u64, english: &'static str, rest:
         {
             return;
         }
+        let wake_safe = crate::playback_wake::enabled() && crate::playback_wake::safe_piece(&piece);
         shared.said_piece(request, Some(piece.as_str()));
         shared.took_piece(request);
         while let Some(packet) = packets.recv().await {
@@ -5281,6 +5284,7 @@ async fn say_resumed(shared: &Shared, request: u64, english: &'static str, rest:
                     sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
                     provider_event_at_us: monotonic_us(),
                     source_frames: part.len(),
+                    wake_safe,
                     source_offset: 0,
                     samples: part.to_vec(),
                 };
@@ -19383,6 +19387,7 @@ async fn cue(shared: &Shared, request: u64, clip: Vec<i16>) -> Result<(), Stop> 
             sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
             provider_event_at_us: monotonic_us(),
             source_frames: part.len(),
+            wake_safe: false,
             source_offset: 0,
             samples: part.to_vec(),
         };
@@ -25437,6 +25442,9 @@ async fn answer(
                 ),
             };
             let mut played = false;
+            let wake_safe = answering
+                && crate::playback_wake::enabled()
+                && crate::playback_wake::safe_piece(&piece);
             let mut piece_samples = 0;
             loop {
                 // Its first audio, too, is the next audio the gap's sound
@@ -25486,6 +25494,7 @@ async fn answer(
                         sequence: shared.sequence.fetch_add(1, Ordering::Relaxed) + 1,
                         provider_event_at_us: monotonic_us(),
                         source_frames: part.len(),
+                        wake_safe,
                         source_offset: 0,
                         samples: part.to_vec(),
                     };

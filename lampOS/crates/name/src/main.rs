@@ -514,13 +514,21 @@ fn renew(heard: &mut Publisher, rising: &mut Publisher) {
 
 fn run(arguments: &Arguments) -> io::Result<()> {
     let started = Instant::now();
-    let mut models = Hearer::load(&arguments.models)
-        .and_then(|models| models.with_step_ms(arguments.step_ms))
-        .and_then(|models| match arguments.wake {
-            Some(bar) => models.with_wake(bar, arguments.least),
-            None => Ok(models),
-        })
+    let requested = std::env::var(lamp_msgs::PlaybackWake::SWITCH).as_deref() == Ok("on");
+    let compatible = arguments.microphone == "mic2"
+        && arguments.least == 0.9
+        && arguments.quiet_below.is_none()
+        && arguments.rescue.is_none();
+    let (models, second) = Hearer::load_with_playback(&arguments.models, requested && compatible)
         .map_err(io::Error::other)?;
+    let configure = |m: Hearer| {
+        m.with_step_ms(arguments.step_ms)
+            .and_then(|models| match arguments.wake {
+                Some(bar) => models.with_wake(bar, arguments.least),
+                None => Ok(models),
+            })
+    };
+    let mut models = configure(models).map_err(io::Error::other)?;
     if let Some(least) = arguments.stop_least {
         models = models
             .with_stop(&arguments.models)
@@ -553,6 +561,32 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     };
     let topic = format!("{}/audio", arguments.microphone);
     let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
+    let mut playback = second.and_then(|m| {
+        let result = (|| -> io::Result<_> {
+            let model = configure(m)
+                .and_then(|m| m.with_lead(quiet::LEAD))
+                .map_err(io::Error::other)?;
+            let sub = bus.subscribe_typed(
+                lamp_msgs::PlaybackWake::TOPIC,
+                NAME,
+                lamp_msgs::PlaybackWake::TYPE,
+            )?;
+            Ok(lamp_name::playback::Playback::new(
+                Quiet::new(model, None),
+                sub,
+            ))
+        })();
+        result
+            .inspect_err(|e| log(&format!("playback wake unavailable: {e}")))
+            .ok()
+    });
+    if requested {
+        log(if playback.is_some() {
+            "playback wake ready: heylamp-7"
+        } else {
+            "playback wake inactive: ordinary microphone only"
+        });
+    }
     // A hand's sleep's own sound, while the voice listens for the name alone
     // (migrate-P2): heard as the microphone's is, by the same models.
     let mut sleep_sound = arguments
@@ -736,6 +770,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     if follows != Follows::On {
                         counted.lost += u64::from(lost);
                         hearer.forget();
+                        if let Some(p) = playback.as_mut() {
+                            p.forget();
+                        }
                         if let Some(rescue) = rescue.as_mut() {
                             rescue.forget();
                         }
@@ -753,6 +790,20 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     loudness.add(&block);
                     let rested_before = hearer.rested_steps;
                     let began = Instant::now();
+                    let mut mixed = if message.header.topic == "mic2/audio"
+                        && message.header.source == "voice"
+                    {
+                        playback
+                            .as_mut()
+                            .map(|p| p.hear(&block, &message, header.sequence))
+                    } else {
+                        None
+                    };
+                    if let Some(Err(why)) = &mixed {
+                        log(&format!("playback wake disabled: {why}"));
+                        playback = None;
+                        mixed = None;
+                    }
                     match hearer.hear(&block) {
                         Ok(quiet::Heard { scores, rested }) => {
                             let took = began.elapsed();
@@ -765,12 +816,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                             // newest whole one, as in `check`.
                             let newest = hearer.steps() as u64;
                             let first = newest + 1 - scores.len() as u64;
-                            for (step, score) in (first..).zip(scores) {
-                                // #6114: the sound this score is of, the
-                                // newest step having just come: a woken
-                                // grid's score given `late` steps on is of
-                                // sound that much older.
-                                let of = sound_at(now, newest - step + u64::from(score.late));
+                            let mixed = mixed
+                                .and_then(Result::ok)
+                                .filter(|s| s.len() == scores.len());
+                            for (index, (step, score)) in (first..).zip(scores).enumerate() {
                                 // A stop is said at once, while it is heard.
                                 if let (Some(stop), Some(stops), Some(publisher)) =
                                     (score.stop, stops.as_mut(), stop_heard.as_mut())
@@ -780,7 +829,15 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                     let _ = publisher.publish_json(at_us(now), &heard);
                                     log(&format!("heard a stop word: score={:.3}", heard.score));
                                 }
-                                let judged = judged(&mut rescue, step, &score);
+                                let (judged, late) = match (&playback, &mixed) {
+                                    (Some(p), Some(m)) => p.vote(step, score, m[index]),
+                                    _ => (judged(&mut rescue, step, &score), score.late),
+                                };
+                                // #6114: the sound this score is of, the
+                                // newest step having just come: a woken
+                                // grid's score given `late` steps on is of
+                                // sound that much older.
+                                let of = sound_at(now, newest - step + u64::from(late));
                                 name_said = name_said.or(hearings.score_of(judged, of, now));
                                 if let Some(nears) = nears.as_mut() {
                                     near_said = near_said.or(nears.score_of(judged, of, now));
@@ -790,7 +847,8 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 }
                                 // A step only the rescue brought to the bar,
                                 // in a hearing (not one passed over after one).
-                                if judged >= arguments.least
+                                if rescue.is_some()
+                                    && judged >= arguments.least
                                     && score.name < arguments.least
                                     && hearings.is_open()
                                 {
@@ -928,6 +986,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         // calls, to set `--quiet-below` by.
         if now.duration_since(told) >= Duration::from_secs(60) {
             told = now;
+            if let Some(p) = playback.as_mut() {
+                log(&p.report());
+            }
             let loudest = loudness.take();
             let models = hearer.models();
             let woken = (models.wakes, models.woken_steps, models.overruns());

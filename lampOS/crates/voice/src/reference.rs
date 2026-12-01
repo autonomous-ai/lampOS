@@ -75,6 +75,7 @@ pub struct Drift {
 }
 
 pub struct ReferenceAssembly {
+    pub(crate) wake_window: Option<crate::playback_wake::RenderWindow>,
     timing: ReferenceTiming,
     sequence: u64,
     privacy_generation: u64,
@@ -107,6 +108,7 @@ pub struct ReferenceAssembly {
 impl Default for ReferenceAssembly {
     fn default() -> Self {
         Self {
+            wake_window: None,
             timing: ReferenceTiming::default(),
             sequence: 0,
             privacy_generation: 0,
@@ -332,6 +334,9 @@ impl ReferenceAssembly {
         }
         // Only the speaker's certified, actually accepted prime reaches here.
         // This resets acoustic adaptation; silence does not train room response.
+        if let Some(window) = self.wake_window.as_mut() {
+            *window = Default::default();
+        }
         echo.reset();
         let analysed = match self.clock.as_mut() {
             None => {
@@ -432,6 +437,35 @@ impl ReferenceAssembly {
     /// Returns false only for a packet from a previous, explicitly discarded
     /// epoch that was already queued on the separate data socket at reset time.
     pub fn accept(
+        &mut self,
+        reference: RenderReference,
+        now: u64,
+        privacy: u64,
+        echo: &mut EchoProcessor,
+    ) -> Result<bool> {
+        let mark = self
+            .wake_window
+            .as_ref()
+            .and_then(|_| match &reference.payload {
+                RenderPayload::Speech {
+                    samples, wake_safe, ..
+                } if samples.iter().any(|&v| v != 0) => Some((
+                    reference.queue_observed_at_us,
+                    reference.queued_frames,
+                    *wake_safe,
+                )),
+                _ => None,
+            });
+        let accepted = self.accept_packet(reference, now, privacy, echo)?;
+        if accepted
+            && self.evidence_trusted()
+            && let (Some(w), Some((at, queued, safe))) = (&mut self.wake_window, mark)
+        {
+            w.written(at, queued, safe);
+        }
+        Ok(accepted)
+    }
+    fn accept_packet(
         &mut self,
         reference: RenderReference,
         now: u64,

@@ -486,6 +486,8 @@ pub struct MicrophoneFrame {
     /// the lamp's own voice (#828, `LAMP_STOP_WORDS_SOURCE=linear`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear: Option<Vec<i16>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake_linear: Option<Vec<i16>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -494,6 +496,8 @@ pub struct SpeakerChunk {
     pub snapshot: Snapshot,
     pub permit: OutputPermit,
     pub chunk_sequence: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wake_safe: bool,
     /// The provider has completed; this is its final actual PCM block, including
     /// any trailing silence deliberately written to complete a 10 ms block.
     pub end_of_speech: bool,
@@ -517,8 +521,15 @@ pub struct RenderReference {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum RenderPayload {
-    Silence { frames: u16 },
-    Speech { owner: TurnOwner, samples: Vec<i16> },
+    Silence {
+        frames: u16,
+    },
+    Speech {
+        owner: TurnOwner,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake_safe: bool,
+        samples: Vec<i16>,
+    },
 }
 
 impl RenderPayload {

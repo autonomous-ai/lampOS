@@ -27,6 +27,7 @@
 pub mod hear;
 pub mod moving;
 pub mod not_self;
+pub mod playback;
 pub mod quiet;
 pub mod rescue;
 pub mod said;

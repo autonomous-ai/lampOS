@@ -752,26 +752,28 @@ impl Hearer {
     /// silence: a file that is not the model it is named for is found out
     /// here and not at the first word.
     pub fn load(directory: &Path) -> Result<Self, String> {
+        Self::load_with_playback(directory, false).map(|(ordinary, _)| ordinary)
+    }
+
+    /// Both histories use the very same immutable plans. Only the explicitly
+    /// enabled candidate hashes the name bytes and builds the second state.
+    pub fn load_with_playback(
+        directory: &Path,
+        requested: bool,
+    ) -> Result<(Self, Option<Self>), String> {
+        const SEVEN: &str = "d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35";
         let [mel, embedding, name] = FILES;
-        let mut hearer = Self {
-            models: Models {
-                mel: load(&directory.join(mel), &[1, CHUNK])?,
-                embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
-                name: load(&directory.join(name), &[1, CONTEXT, EMBEDDING])?,
-                stop: None,
-                rescue: None,
-            },
-            streams: vec![Stream::new(0)],
-            grids: Grids::new(1),
-            wake: None,
-            awake_steps: 0,
-            wakes: 0,
-            woken_steps: 0,
-            woken: None,
-            wait: false,
-            fed: 0,
-            led: 0,
+        let path = directory.join(name);
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let seven = requested && has_sha256(&bytes, SEVEN, "heylamp-7").is_ok();
+        let models = Models {
+            mel: load(&directory.join(mel), &[1, CHUNK])?,
+            embedding: load(&directory.join(embedding), &[1, FRAMES, BINS, 1])?,
+            name: load_bytes(&bytes, &path, &[1, CONTEXT, EMBEDDING])?,
+            stop: None,
+            rescue: None,
         };
+        let mut hearer = Self::fresh(models);
         // Enough silence for one score: 2.9 s.
         let scores = hearer.hear(&vec![0i16; STEP * 36])?;
         if scores.is_empty()
@@ -785,7 +787,24 @@ impl Hearer {
             ));
         }
         hearer.forget();
-        Ok(hearer)
+        let playback = seven.then(|| Self::fresh(hearer.models.clone()));
+        Ok((hearer, playback))
+    }
+
+    fn fresh(models: Models) -> Self {
+        Self {
+            models,
+            streams: vec![Stream::new(0)],
+            grids: Grids::new(1),
+            wake: None,
+            awake_steps: 0,
+            wakes: 0,
+            woken_steps: 0,
+            woken: None,
+            wait: false,
+            fed: 0,
+            led: 0,
+        }
     }
 
     /// The stop model from `directory` as well, checked by its SHA-256 and

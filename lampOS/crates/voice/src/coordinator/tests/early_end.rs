@@ -399,6 +399,7 @@ impl CapturePeer {
                 break;
             };
             let frame = MicrophoneFrame {
+                wake_linear: None,
                 held_back: 0,
                 raw: None,
                 linear: None,
