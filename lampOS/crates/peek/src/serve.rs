@@ -10,6 +10,7 @@
 //! the local network, asking as the lamp's own name or address, with a
 //! session from a one-time code.
 use crate::{
+    history,
     monitor::{self, Conn, Monitor, Redeemed},
     page,
     turns::{ReadFailure, Snapshot, Turns},
@@ -85,6 +86,9 @@ pub struct Peek {
     /// Monitor mode's gate, when `LAMP_PEEK=monitor`; then `token` is none.
     /// Its requests need [`Conn`] (`into_make_service_with_connect_info`).
     pub monitor: Option<Arc<Monitor>>,
+    /// The kept turns' file, which `/history` pages: in monitor mode only,
+    /// when the unit has a state folder (#9211).
+    pub history: Option<PathBuf>,
 }
 
 pub fn router(peek: Arc<Peek>) -> Router {
@@ -136,6 +140,7 @@ fn routed(peek: Arc<Peek>, stopping: tokio::sync::watch::Receiver<bool>) -> Rout
         .route("/cam.svg", get(cam_svg))
         .route("/bus", get(bus))
         .route("/status", get(status))
+        .route("/history", get(kept_turns))
         .route("/token", post(token))
         .route("/in", get(way_in).post(redeem))
         .layer(middleware::from_fn_with_state(Arc::clone(&served), guard))
@@ -474,6 +479,43 @@ async fn bus(State(served): State<Arc<Served>>, request: Request) -> Html<String
     ))
 }
 
+/// `/history?page=N` (#9211): the kept turns, newest first,
+/// [`history::PAGE`] a page, page 0 the newest, as the Timeline's cards,
+/// read from the file on a blocking thread. Without a file (not monitor
+/// mode), or one that can't be read, it says so in a fixed sentence.
+async fn kept_turns(State(served): State<Arc<Served>>, request: Request) -> Html<String> {
+    let at = request
+        .uri()
+        .query()
+        .and_then(|query| query.split('&').find_map(|pair| pair.strip_prefix("page=")))
+        .and_then(|at| at.parse::<usize>().ok())
+        .unwrap_or(0);
+    let words = served
+        .peek
+        .seen
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .timeline
+        .words();
+    let Some(path) = served.peek.history.clone() else {
+        return Html(page::history_page(Err(page::HISTORY_NOT_KEPT), words, at));
+    };
+    let now = now_unix_ms();
+    let read = tokio::task::spawn_blocking(move || history::page(&path, at, now)).await;
+    match read {
+        Ok(Ok((entries, more))) => Html(page::history_page(
+            Ok((entries.as_slice(), more)),
+            words,
+            at,
+        )),
+        Ok(Err(error)) => {
+            eprintln!("lamp-peek: the kept turns can't be read: {error}");
+            Html(page::history_page(Err(page::HISTORY_UNREADABLE), words, at))
+        }
+        Err(_) => Html(page::history_page(Err(page::HISTORY_UNREADABLE), words, at)),
+    }
+}
+
 async fn status(State(served): State<Arc<Served>>) -> Html<String> {
     let (at, (rows, endpoint)) = status_now(&served).await;
     Html(view::status_page(&rows, endpoint.as_ref(), at.elapsed()))
@@ -777,6 +819,7 @@ mod tests {
                 sessions: root.join("sessions"),
                 units: Arc::new(Vec::new),
                 monitor: None,
+                history: None,
             }),
             status: tokio::sync::Mutex::new(None),
             turns: Arc::default(),

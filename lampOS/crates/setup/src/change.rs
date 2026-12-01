@@ -139,6 +139,14 @@ pub const PEEK_UNIT: &str = "lamp-peek.service";
 pub const MONITOR_DROPIN: &str = "/etc/systemd/system/lamp-peek.service.d/monitor.conf";
 /// What it holds, exactly.
 pub const MONITOR_DROPIN_TEXT: &str = "[Service]\nEnvironment=LAMP_PEEK=monitor\n";
+/// lamp-peek's kept turns, with the words heard and said, kept only in
+/// monitor mode (#9211, docs/peek.md): removed at the owner's Off, once
+/// lamp-peek has stopped, with the `.new` a rewrite may leave beside it.
+pub const MONITOR_KEPT: &str = "/var/lib/lampos-peek/turns.jsonl";
+/// Said when lamp-peek stopped but its kept turns could not be removed:
+/// lamp-peek removes them at its next start without the drop-in.
+pub const MONITOR_KEPT_STAYS: &str =
+    "the dev monitor is off, but its kept turns stay until lamp-peek next starts";
 
 /// lamp-control's second drop-in, while the owner's local agent switch is on:
 /// the one user the lamp's coding agents run as, and the group and folder its
@@ -1461,9 +1469,12 @@ impl Ears for Clock {
 /// `restart` of its unit (lamp-control: with the drop-in gone it starts with
 /// the door shut and serves only the owner's side, so no computer can reach
 /// the lamp and the voice's yes records, skill runs and apps keep working;
-/// lamp-peek, for the dev monitor, is stopped), and only then the reply,
+/// lamp-peek, for the dev monitor, is stopped, and only once it stopped its
+/// kept turns removed, [`MONITOR_KEPT`], #9211: never before, since its stop
+/// writes the turns over since its last look), and only then the reply,
 /// which this returns for the caller to write. A restart or stop that failed
-/// is said, never claimed closed. `None` when `line` is not such
+/// is said, never claimed closed; kept turns that could not be removed are
+/// said too ([`MONITOR_KEPT_STAYS`]). `None` when `line` is not such
 /// a request: it is answered by [`answer`] as any other.
 pub fn close_before_answer(
     line: &str,
@@ -1527,6 +1538,14 @@ pub fn close_before_answer(
             ),
             _ => return None,
         };
+    // The dev monitor's kept turns (#9211): removed only once lamp-peek
+    // stopped.
+    let kept_new = config.monitor_kept.with_extension("jsonl.new");
+    let after: Vec<&Path> = if unit == PEEK_UNIT {
+        vec![config.monitor_kept.as_path(), kept_new.as_path()]
+    } else {
+        Vec::new()
+    };
     let _held = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
         Ok(lock) => lock,
         Err(_) => return Some((json!({ "refused": CLOSE_INSTALLING }), None)),
@@ -1569,12 +1588,28 @@ pub fn close_before_answer(
             None,
         ));
     }
-    let (data, said) = match stopped {
-        Ok(()) => (
+    // Never before the stop: lamp-peek writes the turns over since its last
+    // look as it stops. A stop that failed leaves them to its next start.
+    let mut kept_failed = None;
+    if stopped.is_ok() {
+        for file in after {
+            if there(file)
+                && let Err(error) = remove(file)
+            {
+                kept_failed.get_or_insert(error.kind());
+            }
+        }
+    }
+    let (data, said) = match (stopped, kept_failed) {
+        (Ok(()), Some(kind)) => (
+            json!({"on": false, "closed": true, "note": MONITOR_KEPT_STAYS}),
+            format!("{what} is off; {part} {did}; its kept turns could not be removed: {kind}"),
+        ),
+        (Ok(()), None) => (
             json!({"on": false, "closed": true}),
             format!("{what} is off; {part} {did}"),
         ),
-        Err(why) => (
+        (Err(why), _) => (
             json!({"on": false, "closed": false, "note": note}),
             format!("{what} is off; {part} did not {verb} ({why})"),
         ),

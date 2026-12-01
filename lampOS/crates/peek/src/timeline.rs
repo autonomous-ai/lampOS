@@ -7,24 +7,36 @@
 //!
 //! Words are kept only when the timeline is made with them, which only
 //! monitor mode does: then the finished words heard and said, cut to
-//! [`WORD_CHARS`], in memory only, the newest [`KEPT`] turns. Never a
-//! skill's `why`. The page escapes everything it shows of it.
+//! [`WORD_CHARS`], in memory the newest [`KEPT`] turns, and on the lamp's
+//! disk in the kept history (#9211, below). Never a skill's `why`. The
+//! page escapes everything it shows of it.
 //!
 //! #7267 adds what the lamp decided (`voice/decision`: the tools, or the
 //! hand-over to an engine's task), what that task's agent did
 //! (`tasks/step`), joined by the task's number, and which tasks settled
 //! (`tasks/status`). A step's arguments and result are words: kept only
 //! with words on. Tool names, numbers and codes are not words.
+//!
+//! #9211: in monitor mode each turn, once over, is also sent to the kept
+//! history ([`crate::history`]), and the turns kept there are read back at
+//! start ([`Timeline::keep_history`]), so a restart keeps them.
 use crate::watch::plain;
 use lamp_bus::Message;
 use lamp_msgs::{
-    AgentState, DecisionKind, Light, SkillEvent, SkillStage, SkillTask, SkillTaskStage, Speech,
-    StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision, VoiceTurn, cut_whole_chars,
+    AgentState, DecisionKind, HandStage, Light, SkillEvent, SkillStage, SkillTask, SkillTaskStage,
+    Speech, StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision, VoiceTurn, cut_whole_chars,
 };
-use std::collections::{BTreeMap, VecDeque};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, HashSet, VecDeque},
+    sync::mpsc::{SyncSender, TrySendError},
+};
 
-/// The most turns kept.
-pub const KEPT: usize = 30;
+/// The most turns kept in memory for the live page (#9211: 500, from 30);
+/// older ones are paged from the kept history in monitor mode.
+pub const KEPT: usize = 500;
+/// The most tasks' agents, and skills' runs, kept in memory.
+pub const TASKS_KEPT: usize = 30;
 /// The most characters of words kept of a line heard or said.
 pub const WORD_CHARS: usize = 300;
 /// How long after its first step a turn takes what the lamp did, and a
@@ -58,7 +70,7 @@ pub const MOST_TOOLS: usize = 8;
 /// them, how many calls came and its newest reply or error (`end`), kept
 /// so the card's status and ⏱ stay right; how the tasks part found it
 /// settled, and when; and when the tasks part last listed it as going.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Agent {
     pub steps: Vec<TaskStep>,
     pub more: u32,
@@ -108,7 +120,7 @@ impl Agent {
 /// A skill's `do.task` run, or a skill's answer at its gate, as
 /// `skills/tasks` told it (#7873): lamp-tasks' run of it, which
 /// `tasks/status` never lists, and lamp-skills' gate.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillRun {
     pub skill: String,
     /// lamp-tasks' id of the run; none for an answer with no run kept (a
@@ -127,7 +139,8 @@ pub struct SkillRun {
 }
 
 /// One step of a turn.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Step {
     /// The words heard, finished; the words only with words on.
     Heard(Option<String>),
@@ -141,8 +154,9 @@ pub enum Step {
     Said(Option<String>),
 }
 
-/// One turn, as far as the bus has told it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One turn, as far as the bus has told it: in monitor mode, also one
+/// line of the kept history, as JSON (#9211).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub request: u64,
     /// Each step with its wall clock time, as it came.
@@ -220,6 +234,26 @@ impl Entry {
             .unwrap_or_else(|| self.start())
     }
 
+    /// Its newest sign of life: a step of its own, or of its task's agent.
+    pub fn last_heard(&self) -> u64 {
+        self.steps
+            .iter()
+            .map(|(at, _)| *at)
+            .chain(self.agent.as_ref().map(Agent::last_heard))
+            .max()
+            .unwrap_or_default()
+    }
+
+    /// Whether nothing more is to come of it (#9211), as the page's DONE
+    /// reads it: it ended (said, or held back) and any task it handed
+    /// over ended too, its agent joined as [`Timeline::newest`] gives it.
+    pub fn finished(&self) -> bool {
+        let handed = self.decision().is_some_and(|decision| {
+            decision.kind == DecisionKind::Handed && decision.stage != Some(HandStage::Declined)
+        });
+        self.ended_at.is_some() && !(handed && !self.agent.as_ref().is_some_and(Agent::ended))
+    }
+
     /// Whether `at` falls inside the turn.
     fn holds(&self, at: u64) -> bool {
         let start = self.start();
@@ -234,11 +268,17 @@ pub struct Timeline {
     /// Oldest first.
     entries: VecDeque<Entry>,
     light: Option<Light>,
-    /// The tasks' agents, by task number: the newest [`KEPT`].
+    /// The tasks' agents, by task number: the newest [`TASKS_KEPT`].
     tasks: BTreeMap<u64, Agent>,
     /// The skills' runs and answers (#7873), oldest first: the newest
-    /// [`KEPT`].
+    /// [`TASKS_KEPT`].
     skill_runs: VecDeque<SkillRun>,
+    /// The kept history's writer, in monitor mode only (#9211).
+    history: Option<SyncSender<Entry>>,
+    /// The ids of the turns in `entries` already in the kept history.
+    stored: HashSet<String>,
+    /// Whether the writer's queue was found full, said once.
+    queue_full: bool,
 }
 
 impl Timeline {
@@ -252,6 +292,77 @@ impl Timeline {
 
     pub fn words(&self) -> bool {
         self.words
+    }
+
+    /// Send each turn, once over, to the kept history through `history`
+    /// (#9211), and take back `kept`, the turns it read at start, oldest
+    /// first: they show as before the restart and are not sent again.
+    pub fn keep_history(&mut self, history: SyncSender<Entry>, kept: Vec<Entry>) {
+        for entry in kept {
+            self.stored.insert(entry.id());
+            self.entries.push_back(entry);
+        }
+        self.let_go();
+        self.history = Some(history);
+    }
+
+    /// Stop sending to the kept history: its writer then ends once it
+    /// wrote what it was sent.
+    pub fn stop_history(&mut self) {
+        self.history = None;
+    }
+
+    /// Send each kept turn not sent yet that is over at `now` to the kept
+    /// history, with its task's agent and skill's run joined, as the page
+    /// shows it: [`Entry::finished`], or quiet for over
+    /// [`crate::page::STALE_MS`] (it reads STALE or NO END then). Called
+    /// once a second by the watcher; never waits: with the writer's queue
+    /// full, the rest wait for the next call. Without a history, nothing.
+    pub fn store_finished(&mut self, now: u64) {
+        let Some(history) = self.history.clone() else {
+            return;
+        };
+        if self
+            .entries
+            .iter()
+            .all(|entry| self.stored.contains(&entry.id()))
+        {
+            return;
+        }
+        for entry in self.newest().into_iter().rev() {
+            let id = entry.id();
+            let quiet = now.saturating_sub(entry.last_heard()) > crate::page::STALE_MS;
+            if self.stored.contains(&id) || !(entry.finished() || quiet) {
+                continue;
+            }
+            match history.try_send(entry) {
+                Ok(()) => {
+                    self.stored.insert(id);
+                    self.queue_full = false;
+                }
+                Err(TrySendError::Full(_)) => {
+                    if !self.queue_full {
+                        eprintln!("lamp-peek: the kept history's queue is full: turns wait");
+                    }
+                    self.queue_full = true;
+                    return;
+                }
+                Err(TrySendError::Disconnected(_)) => {
+                    eprintln!("lamp-peek: the kept history's writer ended: no turn is kept");
+                    self.history = None;
+                    return;
+                }
+            }
+        }
+    }
+
+    /// The oldest turns past [`KEPT`] go, and with them their ids.
+    fn let_go(&mut self) {
+        while self.entries.len() > KEPT {
+            if let Some(gone) = self.entries.pop_front() {
+                self.stored.remove(&gone.id());
+            }
+        }
     }
 
     /// The turns kept, newest first, each with its task's agent.
@@ -269,7 +380,8 @@ impl Timeline {
                     .and_then(|task| self.tasks.get(&task))
                     .cloned()
                     .or(kept);
-                entry.skill_run = run.take();
+                // A turn read back from the kept history keeps its own.
+                entry.skill_run = run.take().or(entry.skill_run.take());
                 entry
             })
             .collect()
@@ -305,6 +417,7 @@ impl Timeline {
                 .filter(|(index, entry)| {
                     let start = entry.start();
                     runs[*index].is_none()
+                        && entry.skill_run.is_none()
                         && calls(entry)
                         && run.at_unix_ms >= start
                         && run.at_unix_ms - start < TURN_LASTS_MS
@@ -351,7 +464,7 @@ impl Timeline {
                     at_unix_ms: at,
                     ..SkillRun::default()
                 });
-                while self.skill_runs.len() > KEPT {
+                while self.skill_runs.len() > TASKS_KEPT {
                     self.skill_runs.pop_front();
                 }
                 self.skill_runs.len() - 1
@@ -371,7 +484,7 @@ impl Timeline {
         self.entries.iter().any(|entry| entry.task() == Some(task))
     }
 
-    /// The task's agent, within [`KEPT`] tasks. A task no kept turn handed
+    /// The task's agent, within [`TASKS_KEPT`] tasks. A task no kept turn handed
     /// over goes first, the lowest number first; then the lowest number,
     /// its agent kept with the turns that handed it over, so they still
     /// know how it ended. Only `tasks/status` news of a task no turn
@@ -387,13 +500,13 @@ impl Timeline {
                     .find(|kept| !timeline.claimed(*kept))
             };
             if listed
-                && self.tasks.len() >= KEPT
+                && self.tasks.len() >= TASKS_KEPT
                 && !self.claimed(task)
                 && unclaimed(self).is_none()
             {
                 return None;
             }
-            while self.tasks.len() >= KEPT {
+            while self.tasks.len() >= TASKS_KEPT {
                 let Some(gone) = unclaimed(self).or_else(|| self.tasks.keys().next().copied())
                 else {
                     break;
@@ -555,9 +668,7 @@ impl Timeline {
                     agent: None,
                     skill_run: None,
                 });
-                while self.entries.len() > KEPT {
-                    self.entries.pop_front();
-                }
+                self.let_go();
                 self.entries.back_mut().expect("just pushed")
             }
         };
@@ -595,15 +706,78 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_newest_thirty_turns_are_kept() {
+    fn the_newest_500_turns_are_kept() {
+        assert_eq!((KEPT, TASKS_KEPT), (500, 30));
         let mut timeline = Timeline::new(false);
-        for request in 1..=40 {
+        for request in 1..=KEPT as u64 + 10 {
             timeline.add(request, request * 10, Step::Heard(None));
         }
         let newest = timeline.newest();
         assert_eq!(newest.len(), KEPT);
-        assert_eq!(newest[0].request, 40);
+        assert_eq!(newest[0].request, KEPT as u64 + 10);
         assert_eq!(newest[KEPT - 1].request, 11);
+    }
+
+    /// #9211: a turn is sent to the kept history once, when it is over: a
+    /// turn said at once; a handed one when its task's agent ends, with
+    /// that agent; one that never ended once quiet for over
+    /// [`crate::page::STALE_MS`]. Turns read back are shown and never sent
+    /// again, and without a history nothing is sent.
+    #[test]
+    fn a_turn_is_kept_once_when_it_is_over() {
+        let (sender, kept) = std::sync::mpsc::sync_channel(crate::history::QUEUE);
+        let mut timeline = Timeline::new(true);
+        let back = Entry {
+            request: 1,
+            steps: vec![(500, Step::Heard(Some("from before".into())))],
+            ended_at: Some(600),
+            agent: None,
+            skill_run: Some(SkillRun {
+                skill: "wave".into(),
+                ..SkillRun::default()
+            }),
+        };
+        timeline.keep_history(sender, vec![back.clone()]);
+        assert_eq!(timeline.newest(), [back]);
+        timeline.add(2, 1_000, Step::Heard(Some("hello".into())));
+        timeline.add(2, 1_500, Step::Said(Some("hi".into())));
+        timeline.add(3, 2_000, Step::Heard(None));
+        timeline.add(
+            4,
+            3_000,
+            Step::Decided(VoiceDecision::handed(
+                4,
+                9,
+                Some("openclaw"),
+                HandStage::Started,
+            )),
+        );
+        timeline.add(4, 3_100, Step::Said(None));
+        timeline.store_finished(4_000);
+        let sent: Vec<Entry> = kept.try_iter().collect();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0].request, 2);
+        assert_eq!(sent[0].steps[0].1, Step::Heard(Some("hello".into())));
+        timeline.store_finished(4_000);
+        assert_eq!(kept.try_iter().count(), 0);
+        // Task 9 ends: its turn goes, with its agent.
+        timeline.task_status(settled(9, 5_000), 5_000);
+        timeline.store_finished(5_000);
+        let sent: Vec<Entry> = kept.try_iter().collect();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0].request, 4);
+        assert!(sent[0].agent.as_ref().is_some_and(Agent::ended));
+        // Turn 3 never ended: kept once quiet past STALE_MS.
+        timeline.store_finished(2_000 + crate::page::STALE_MS);
+        assert_eq!(kept.try_iter().count(), 0);
+        timeline.store_finished(2_001 + crate::page::STALE_MS);
+        let sent: Vec<u64> = kept.try_iter().map(|entry| entry.request).collect();
+        assert_eq!(sent, [3]);
+        // Without a history, nothing is sent and nothing is kept.
+        let mut timeline = Timeline::new(false);
+        timeline.add(5, 1_000, Step::Said(None));
+        timeline.store_finished(1_000 + crate::page::STALE_MS * 2);
+        assert!(timeline.stored.is_empty());
     }
 
     #[test]
@@ -654,7 +828,7 @@ mod tests {
     }
 
     /// A turn whose task settled keeps how it ended after the task leaves
-    /// the newest [`KEPT`] tasks, and tasks the tasks part lists that no
+    /// the newest [`TASKS_KEPT`] tasks, and tasks the tasks part lists that no
     /// turn handed over never push out one a turn did.
     #[test]
     fn a_handed_turn_keeps_its_tasks_end_past_the_kept_tasks() {
@@ -674,7 +848,7 @@ mod tests {
         timeline.task_status(settled(5, 9_000), 9_000);
         // Tasks no turn handed over, listed by the tasks part: task 5
         // stays.
-        for task in 100..100 + 2 * KEPT as u64 {
+        for task in 100..100 + 2 * TASKS_KEPT as u64 {
             timeline.task_status(settled(task, 10_000), 10_000);
         }
         assert!(timeline.tasks.contains_key(&5));
@@ -682,7 +856,7 @@ mod tests {
         assert_eq!(agent.settled, Some((AgentState::Idle, 9_000)));
         // More turns' tasks than are kept, then an agent's steps of a task
         // no kept turn handed over yet: task 5 goes, its turn keeps its end.
-        for request in 2..=KEPT as u64 {
+        for request in 2..=TASKS_KEPT as u64 {
             let at = request * 2_000;
             timeline.add(
                 request,

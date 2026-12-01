@@ -19,13 +19,16 @@
 //! In monitor mode (`LAMP_PEEK=monitor`, [`monitor`]) the same views open
 //! to the local network by a one-time code from the app, not a token, and
 //! the page's Timeline ([`timeline`]) shows the words heard and said: in
-//! that mode only, never on `/bus`.
+//! that mode only, never on `/bus`. Its turns are kept 7 days across a
+//! restart, in the unit's state folder ([`history`], #9211), and paged by
+//! `/history`; in any other mode that file is removed at start.
 //!
-//! It reads and never writes: no publisher, no setting, no button. Its one
-//! mark on the lamp is the subscriber socket each reader of an event topic
-//! has.
+//! It reads and never writes: no publisher, no setting, no button. Its
+//! marks on the lamp are the subscriber socket each reader of an event
+//! topic has, and in monitor mode the kept turns.
 use std::net::SocketAddr;
 
+pub mod history;
 pub mod monitor;
 pub mod page;
 pub mod serve;
@@ -144,6 +147,9 @@ mod tests {
             "CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
             "NoNewPrivileges=yes",
             "ProtectSystem=strict",
+            // Monitor mode's kept turns, this user and root only (#9211).
+            "StateDirectory=lampos-peek",
+            "StateDirectoryMode=0700",
         ] {
             assert!(lines.contains(&wanted), "{wanted}");
         }
@@ -160,5 +166,62 @@ mod tests {
                 .iter()
                 .any(|line| line.starts_with("Environment=LAMP_PEEK"))
         );
+    }
+
+    /// #9211 (the first builder's condition): both units remove the kept
+    /// turns before any start but monitor mode's, whatever lamp-peek then
+    /// does, and a failed removal never blocks the start. The line's own
+    /// shell is run here, as systemd runs it (`$$` is a `$`).
+    #[test]
+    fn the_units_remove_the_kept_turns_before_any_start_but_monitor_modes() {
+        for (name, unit) in [
+            ("office", include_str!("../lamp-peek.service")),
+            (
+                "product",
+                include_str!("../../../deploy/product/lamp-peek.service"),
+            ),
+        ] {
+            let lines: Vec<&str> = unit.lines().filter(|line| !line.starts_with('#')).collect();
+            assert!(lines.contains(&"StateDirectory=lampos-peek"), "{name}");
+            assert!(lines.contains(&"StateDirectoryMode=0700"), "{name}");
+            let pre: Vec<&str> = lines
+                .iter()
+                .filter_map(|line| line.strip_prefix("ExecStartPre="))
+                .collect();
+            assert_eq!(pre.len(), 1, "{name}: {pre:?}");
+            let script = pre[0]
+                .strip_prefix("-/bin/sh -c '")
+                .and_then(|rest| rest.strip_suffix('\''))
+                .unwrap_or_else(|| panic!("{name}: {}", pre[0]))
+                .replace("$$", "$");
+            let folder =
+                std::env::temp_dir().join(format!("lamp-peek-unit-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&folder);
+            std::fs::create_dir_all(&folder).unwrap();
+            for (switch, kept) in [
+                (None, false),
+                (Some("on"), false),
+                (Some("monitor "), false),
+                (Some("monitor"), true),
+            ] {
+                for file in [history::FILE, "turns.jsonl.new"] {
+                    std::fs::write(folder.join(file), "{}\n").unwrap();
+                }
+                let mut command = std::process::Command::new("/bin/sh");
+                command
+                    .arg("-c")
+                    .arg(&script)
+                    .env_clear()
+                    .env(history::STATE_DIRECTORY, &folder);
+                if let Some(switch) = switch {
+                    command.env(SWITCH, switch);
+                }
+                assert!(command.status().unwrap().success(), "{name} {switch:?}");
+                for file in [history::FILE, "turns.jsonl.new"] {
+                    assert_eq!(folder.join(file).exists(), kept, "{name} {switch:?} {file}");
+                }
+            }
+            std::fs::remove_dir_all(&folder).unwrap();
+        }
     }
 }

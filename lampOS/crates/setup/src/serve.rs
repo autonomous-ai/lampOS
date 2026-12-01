@@ -79,6 +79,9 @@ fn default_auto_update_off() -> PathBuf {
 fn default_monitor_dropin() -> PathBuf {
     crate::change::MONITOR_DROPIN.into()
 }
+fn default_monitor_kept() -> PathBuf {
+    crate::change::MONITOR_KEPT.into()
+}
 fn default_consent() -> PathBuf {
     lamp_msgs::consent::FOLDER.into()
 }
@@ -180,6 +183,12 @@ pub struct Config {
     /// is there, root's, 0644. The reset's plan removes it.
     #[serde(default = "default_monitor_dropin")]
     pub monitor_dropin: PathBuf,
+    /// lamp-peek's kept turns, monitor mode's words (`crate::change`,
+    /// #9211): removed at the owner's Off once lamp-peek stopped, with the
+    /// `.new` beside it. lamp-peek's, 0600 in its 0700 state folder. The
+    /// reset's plan wipes the folder.
+    #[serde(default = "default_monitor_kept")]
+    pub monitor_kept: PathBuf,
     /// The owner's Auto update turned off (`update.auto`, #8769,
     /// `lamp_msgs::AUTO_UPDATE_OFF`): there while off, root's, 0644, which
     /// lamp-update reads each round. The reset's plan removes it.
@@ -217,7 +226,7 @@ pub struct Config {
 }
 
 /// The configuration's fields, as [`read`] knows them.
-pub const FIELDS: [&str; 30] = [
+pub const FIELDS: [&str; 31] = [
     "listen",
     "marker",
     "credential",
@@ -241,6 +250,7 @@ pub const FIELDS: [&str; 30] = [
     "agent_group_file",
     "agent_folder",
     "monitor_dropin",
+    "monitor_kept",
     "auto_update_off",
     "consent",
     "privacy_light",
@@ -285,6 +295,7 @@ impl Config {
             &self.agent_group_file,
             &self.agent_folder,
             &self.monitor_dropin,
+            &self.monitor_kept,
             &self.auto_update_off,
             &self.consent,
         ] {

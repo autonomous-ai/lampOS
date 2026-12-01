@@ -46,6 +46,9 @@ pub const SUBSCRIBER: &str = "peek";
 pub const TAIL: usize = 60;
 /// How long the watcher rests when nothing came.
 const REST: Duration = Duration::from_millis(20);
+/// How often the watcher sends the turns that are over to the kept
+/// history, in monitor mode (#9211, [`Timeline::store_finished`]).
+pub const KEEP_EVERY: Duration = Duration::from_secs(1);
 /// The part whose diagnostics say how the camera is, and their key.
 const EYES: &str = "eyes";
 const CAMERA: &str = "camera";
@@ -254,13 +257,23 @@ pub fn camera_of(message: &Message) -> Option<String> {
 }
 
 /// Listen to [`LISTENED`] on `bus` until `stop` is set, keeping what came in
-/// `seen`. Ends with the first error the bus gives.
+/// `seen`, and every [`KEEP_EVERY`] sending the turns that are over to the
+/// kept history, if there is one (never waiting on its file). Ends with the
+/// first error the bus gives.
 pub fn watch(bus: &Bus, seen: &Mutex<Seen>, stop: &AtomicBool) -> io::Result<()> {
     let mut subscribers = LISTENED
         .iter()
         .map(|topic| bus.subscribe(topic, SUBSCRIBER))
         .collect::<io::Result<Vec<_>>>()?;
+    let mut kept_at = Instant::now();
     while !stop.load(Ordering::Relaxed) {
+        if kept_at.elapsed() >= KEEP_EVERY {
+            kept_at = Instant::now();
+            seen.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .timeline
+                .store_finished(crate::history::now_unix_ms());
+        }
         let mut came = false;
         for subscriber in &mut subscribers {
             while let Some(message) = subscriber.recv(Duration::ZERO)? {

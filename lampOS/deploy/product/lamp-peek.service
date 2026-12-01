@@ -30,6 +30,17 @@ Environment=LAMP_BUS_ROOT=/run/lampos-bus
 # root only.
 RuntimeDirectory=lampos-peek
 RuntimeDirectoryMode=0700
+# The turns it keeps in monitor mode (#9211): /var/lib/lampos-peek/turns.jsonl (0600, made by lamp-peek), 7
+# days and 32 MB at most, lampos and root only, words only of the turns the lamp answered. Root's helper
+# removes it at the owner's Off once this unit stopped; lamp-peek removes it at any other start.
+# ProtectSystem=strict leaves a StateDirectory= writable, so it needs no ReadWritePaths=. The reset plan
+# wipes the folder.
+StateDirectory=lampos-peek
+StateDirectoryMode=0700
+# Started without the monitor drop-in, the unit itself removes the kept turns first, even if lamp-peek then
+# fails to start (the first builder's condition on #9211); root's helper removes them at the owner's Off.
+# The `-`: a failed rm never blocks a start.
+ExecStartPre=-/bin/sh -c 'test "$$LAMP_PEEK" = monitor || /bin/rm -f "$$STATE_DIRECTORY/turns.jsonl" "$$STATE_DIRECTORY/turns.jsonl.new"'
 # Port 80 and nothing else: the one capability it is given.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
@@ -45,7 +56,7 @@ StandardError=journal
 SyslogIdentifier=lamp-peek
 NoNewPrivileges=yes
 # It reads: the whole system is read-only to it, but for the bus root, where each reader of an event topic
-# binds its subscriber socket.
+# binds its subscriber socket, and its own folders above.
 ProtectSystem=strict
 ReadWritePaths=/run/lampos-bus
 ProtectHome=yes

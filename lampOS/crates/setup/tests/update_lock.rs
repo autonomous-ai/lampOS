@@ -937,6 +937,127 @@ fn the_dev_monitor_starts_once_unlocked_and_stops_before_the_reply() {
     let _ = fs::remove_dir_all(folder);
 }
 
+/// systemd as the dev monitor's Off drives it, noting at each call
+/// whether lamp-peek's kept turns were still there.
+struct Watching<'a> {
+    kept: &'a std::path::Path,
+    calls: Vec<(String, bool)>,
+    stop_fails: bool,
+}
+
+impl change::Systemd for Watching<'_> {
+    fn systemctl(&mut self, args: &[&str]) -> Result<(), String> {
+        self.calls.push((args.join(" "), self.kept.exists()));
+        if self.stop_fails && args[0] == "stop" {
+            return Err("exit status: 1".into());
+        }
+        Ok(())
+    }
+}
+
+/// #9211, the first builder's condition: the owner's Off removes
+/// lamp-peek's kept turns, and the `.new` beside them, at once, but only
+/// once lamp-peek stopped (its stop writes the turns over since its last
+/// look). A stop that fails leaves them to lamp-peek's next start; a
+/// removal that fails is said, never claimed. Root's unit may write the
+/// folder, and the product's path is lamp-peek's.
+#[test]
+fn the_dev_monitor_off_removes_the_kept_turns_after_lamp_peek_stopped() {
+    let root = Root::new();
+    let config = root.config();
+    let (folder, records) = records_folder("peek-kept");
+    let kept = config.monitor_kept.clone();
+    let kept_new = kept.with_extension("jsonl.new");
+    let keep = || {
+        fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        fs::write(&kept, "{}\n").unwrap();
+        fs::write(&kept_new, "{}\n").unwrap();
+    };
+    let mut ears = Script {
+        now: 0,
+        at: Box::new(|_| Vec::new()),
+    };
+    let off = r#"{"monitor": false}"#;
+    answer(r#"{"monitor": true}"#, &config, true);
+    keep();
+    let mut units = Watching {
+        kept: &kept,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    // Still there at the stop, gone after it.
+    assert_eq!(
+        units.calls,
+        vec![
+            ("daemon-reload".to_owned(), true),
+            ("stop lamp-peek.service".to_owned(), true)
+        ]
+    );
+    assert!(!kept.exists() && !kept_new.exists());
+    assert_eq!(reply, json!({"done": {"on": false, "closed": true}}));
+    assert_eq!(
+        done.unwrap().said,
+        "the dev monitor is off; lamp-peek stopped"
+    );
+    // A stop that fails: lamp-peek may still write them, so they stay.
+    answer(r#"{"monitor": true}"#, &config, true);
+    keep();
+    let mut failing = Watching {
+        kept: &kept,
+        calls: Vec::new(),
+        stop_fails: true,
+    };
+    let (reply, _) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut failing).unwrap();
+    assert_eq!(
+        reply,
+        json!({"done": {"on": false, "closed": false, "note": change::MONITOR_MAY_STAY_OPEN}})
+    );
+    assert!(kept.exists());
+    // A removal that fails (a folder where the file is) is said.
+    fs::remove_file(&kept).unwrap();
+    fs::create_dir_all(kept.join("in-the-way")).unwrap();
+    answer(r#"{"monitor": true}"#, &config, true);
+    let mut units = Watching {
+        kept: &kept,
+        calls: Vec::new(),
+        stop_fails: false,
+    };
+    let (reply, done) =
+        change::close_before_answer(off, &config, true, &records, &mut ears, &mut units).unwrap();
+    assert_eq!(
+        reply,
+        json!({"done": {"on": false, "closed": true, "note": change::MONITOR_KEPT_STAYS}})
+    );
+    assert!(done.unwrap().said.starts_with(
+        "the dev monitor is off; lamp-peek stopped; its kept turns could not be removed"
+    ));
+    assert!(!kept_new.exists());
+    // The product's: lamp-peek's file, in a folder root's unit may write
+    // and the reset wipes.
+    let own: lamp_setup::serve::Config =
+        serde_json::from_str(include_str!("../fixtures/serve-own-page.json")).unwrap();
+    assert_eq!(own.monitor_kept, std::path::Path::new(change::MONITOR_KEPT));
+    let unit = include_str!("../../../deploy/product/lamp-setup-change@.service");
+    assert!(
+        unit.lines()
+            .any(|line| line.starts_with("ReadWritePaths=")
+                && line.contains(" -/var/lib/lampos-peek"))
+    );
+    let plan: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/reset-plan-product.json")).unwrap();
+    assert!(
+        plan["wipe"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|wiped| wiped == "/var/lib/lampos-peek")
+    );
+    let _ = fs::remove_dir_all(folder);
+}
+
 /// A person's key saved or removed (#8710, the lead's call, 26 Nov): the
 /// voice restarts to take it after 1 s of quiet, not an update's 45 s, so
 /// the next words already go the new way; never in a turn. At rest: the
