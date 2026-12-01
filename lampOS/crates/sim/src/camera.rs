@@ -100,12 +100,19 @@ impl Camera {
             ("v4l2", "/dev/video0")
         };
         let device = std::env::var("LAMP_SIM_CAMERA").unwrap_or_else(|_| default.to_owned());
-        let (format, device, rate) = input_of(format, &device);
+        let given = std::env::var("LAMP_SIM_CAMERA_FPS").ok();
+        let fps = passed_on_fps(given.as_deref());
+        if given.is_some_and(|v| passed_on_fps_given(&v).is_none()) {
+            eprintln!(
+                "lamp-sim: LAMP_SIM_CAMERA_FPS is not a whole number from 1 to 30; passing on {fps} frames a second"
+            );
+        }
+        let (format, device, rate) = input_of(format, &device, fps);
         // ffmpeg under a shell that watches lamp-sim: when lamp-sim goes (even
         // killed), the camera closes with it. Its frames, JPEG after JPEG, go to
         // the standard output.
         let script = "ffmpeg -loglevel error -nostdin -f \"$FORMAT\" $RATE -i \"$DEVICE\" \
-             -vf fps=6,scale=320:-1 -q:v 5 -f mjpeg - & F=$!; \
+             -vf \"fps=$FPS,scale=320:-1\" -q:v 5 -f mjpeg - & F=$!; \
              while kill -0 \"$OWNER\" 2>/dev/null && kill -0 $F 2>/dev/null; do sleep 1; done; \
              kill $F 2>/dev/null; rm -f \"$SIGHT\"";
         let mut child = match crate::keys::command("sh")
@@ -113,6 +120,7 @@ impl Camera {
             .env("FORMAT", format)
             .env("DEVICE", &device)
             .env("RATE", rate)
+            .env("FPS", fps.to_string())
             .env("SIGHT", &self.sight)
             .env("OWNER", std::process::id().to_string())
             .process_group(0)
@@ -224,15 +232,30 @@ pub fn frame(bytes: &[u8]) -> Option<(usize, usize)> {
     Some((start, end))
 }
 
+/// The frames a second the camera passes on to the eyes: `LAMP_SIM_CAMERA_FPS`, a whole
+/// number from 1 to 30, or 6 when it is unset or anything else.
+fn passed_on_fps(given: Option<&str>) -> u32 {
+    given.and_then(passed_on_fps_given).unwrap_or(6)
+}
+
+fn passed_on_fps_given(given: &str) -> Option<u32> {
+    given.trim().parse().ok().filter(|n| (1..=30).contains(n))
+}
+
 /// The input `ffmpeg` is given for `LAMP_SIM_CAMERA`: the host's camera (`format`, the
-/// device, 15 frames a second asked of it), or, when the value starts with `lavfi:`, a
+/// device, at the rate asked of it: 30 frames a second on macOS, where a MacBook Pro's
+/// camera refuses exactly 15 through ffmpeg's avfoundation though it lists 15 to 30
+/// (macOS 26), and on Linux 15, or 30 when more than 15 are passed on), or, when the value starts with `lavfi:`, a
 /// picture ffmpeg makes itself (`lavfi:testsrc2=size=320x180:rate=15`, a test pattern in
 /// place of the camera: the room's picture of a test, or of a machine with no webcam;
 /// its own rate, no host device opened). A lavfi source can read local files (`movie=...`):
 /// fine, because only the developer's own environment sets `LAMP_SIM_CAMERA`, never a request.
-fn input_of<'a>(format: &'a str, device: &'a str) -> (&'a str, String, &'static str) {
+fn input_of<'a>(format: &'a str, device: &'a str, fps: u32) -> (&'a str, String, &'static str) {
     match device.strip_prefix("lavfi:") {
         Some(source) => ("lavfi", source.to_owned(), ""),
+        None if format == "avfoundation" || fps > 15 => {
+            (format, device.to_owned(), "-framerate 30")
+        }
         None => (format, device.to_owned(), "-framerate 15"),
     }
 }
@@ -277,16 +300,30 @@ mod tests {
     #[test]
     fn a_lavfi_value_is_a_test_pattern_and_anything_else_is_the_hosts_camera() {
         assert_eq!(
-            input_of("v4l2", "lavfi:testsrc2=size=320x180:rate=15"),
+            input_of("v4l2", "lavfi:testsrc2=size=320x180:rate=15", 6),
             ("lavfi", "testsrc2=size=320x180:rate=15".to_owned(), "")
         );
         assert_eq!(
-            input_of("v4l2", "/dev/video2"),
+            input_of("v4l2", "/dev/video2", 6),
             ("v4l2", "/dev/video2".to_owned(), "-framerate 15")
         );
         assert_eq!(
-            input_of("avfoundation", "0"),
-            ("avfoundation", "0".to_owned(), "-framerate 15")
+            input_of("v4l2", "/dev/video2", 24),
+            ("v4l2", "/dev/video2".to_owned(), "-framerate 30")
         );
+        assert_eq!(
+            input_of("avfoundation", "0", 6),
+            ("avfoundation", "0".to_owned(), "-framerate 30")
+        );
+    }
+
+    #[test]
+    fn the_rate_passed_on_is_six_unless_a_whole_number_from_1_to_30_is_given() {
+        assert_eq!(passed_on_fps(None), 6);
+        assert_eq!(passed_on_fps(Some("24")), 24);
+        assert_eq!(passed_on_fps(Some(" 30 ")), 30);
+        for bad in ["0", "31", "-3", "12.5", "fast", ""] {
+            assert_eq!(passed_on_fps(Some(bad)), 6, "{bad}");
+        }
     }
 }
