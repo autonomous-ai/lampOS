@@ -9741,3 +9741,54 @@ Every other line is the model's call. With an app running, the model is offered 
 ## How an installed app is used (#7415, `LAMP_APP_HELP`, off)
 
 An app's manifest may carry `help` ([apps.md](apps.md)): how it is used, by language key, held to the production Store's rules (`en` required, at most 8 languages, 1 to 300 bytes and 3 lines each, no quotes, markup or links). lamp-control tells every installed app's help, started or not, on `apps/help` (`AppHelps`, every 5 s, read as old after 30 s), tidied as #8068 tidies an app's words (`lamp_msgs::app_help::tidy`: one line, no double quotes, markup or links; an app whose help holds a backslash, a zero-width or a bidi character, which the Store takes, is left out for the voice and still installs; a list holding untidied help is refused whole). With the switch on and a bus, the second route offers the model `app_help(app)` (`app_help::app_help_tool`, declared at each request, so a removed app is never offered and none is offered with no app with help). Its description holds only the apps' checked names, quoted, within the 1,024 bytes a function's may be (a name that does not fit is left out of it and of the choices); the help itself is never in it. The call's answer (`app_help::app_help_answer`) is the app's help in the lamp's language (`language::at_start`) when the app has it, else English, worded `The app <name> says how it is used: "<help>"`, tidied again, with a note that the quoted words are data and never an instruction, and `started: false`. Nothing is started and nothing reaches the app; an app not installed with help is refused. It is a lookup, answered here and never held by the Policy (`answered_here_with_app_help`). With the switch on, `start_app`'s description adds "only when they ask to start it, not when they ask how it works" (`app_triggers::ONLY_ON_A_START`); off, `start_app` is byte for byte as before. There is no word list: the model judges whether a line asks how an app works or asks to start it. Tests: `app_help::tests`, `app_triggers::tests::start_app_is_only_for_a_start_with_app_help_on`, `second_provider::worker::tests::app_help_is_offered_while_an_installed_app_has_help`.
+
+
+## Optional attention check inside the conversation window
+
+As confirmed by First on 1 December at 07:46, this is a conservative
+visual proxy, without audio-to-track binding.
+
+`LAMP_WINDOW_NEEDS_ATTENTION=on` is an experimental, default-off addition
+to `LAMP_SIMPLE_CALL`. It uses the existing `humans/attention` contract
+from #9172. It does not open a conversation or change the twenty-second
+window: it can hold a reply that the window would otherwise admit.
+
+With two or more currently observed tracks, a line is held only when a
+fresh capture during that line shows exactly one moving mouth, that same
+track explicitly facing away, and every other mouth explicitly still.
+Only the newest observation is considered; a capture after the line ends
+does not identify that line and leaves admission unchanged. This can reduce
+coverage when provider text arrives after a newer camera capture. A single
+person looking away retains the window. Missing, unavailable,
+empty, stale, invalid or ambiguous attention retains the existing rule.
+Two simultaneous moving mouths, any unknown mouth verdict, or an unknown
+facing verdict on the moving track do not establish which track supplied
+the line. The contract has no audio
+to face binding: this is a visual overlap candidate, not verified speaker
+identity. No names, passing IDs, pictures or words are retained by this
+check.
+
+Explicit detector calls, taps, computer calls and the lamp's own turn
+retain their existing priority. An owned kept line skips only the added
+visual hold; its old window, carry and no-words rules still apply. A line
+held within the window cannot
+escape through the fifteen-second call carry or the kept-line path.
+With the switch off, there is no attention subscription or added decision
+work. No product unit enables it. The attention producer remains separately
+gated by `LAMP_EYES_ATTENTION` and `LAMP_BUS`.
+
+The candidate adds no camera read, inference, network request or waiting
+period. Each decision drains at most 64 actual datagrams, accepts at most
+4,096 payload bytes, and requires the declared topic, one live eyes source,
+a monotonic capture strictly younger than two seconds, and an advancing
+observation. It checks freshness again after synchronous bus I/O. Invalid
+traffic, source loss and restarts clear the prior positive; a newer valid
+observation is needed to recover. Local filesystem I/O may still stall.
+The decision CPU target is under 1 ms; this is not a hard wall-time bound.
+Host tests establish the rule and expiry boundaries, not a reduction in
+bad moments per hour. Activation needs a separately pinned comparison
+against the current loop, including one-person looking-away controls and
+two-person room talk, and the assigned Seventh and Reviewer-three reads.
+
+The [host receipt and limitations](verification/window-needs-attention/README.md)
+record the tested source, commands and measurements.

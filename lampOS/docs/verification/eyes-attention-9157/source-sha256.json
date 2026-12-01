@@ -1,0 +1,13 @@
+{
+  "crates/eyes/src/attention.rs": "b408d63133d9c5f7b3f181d910a9beecf93379e9364eb057e0f726b9e30b357b",
+  "crates/eyes/src/attention/tests.rs": "8ea5bf962b7eef0d51ffc4f80429346c08501b6dbf7becedb1209d3e53816614",
+  "crates/eyes/src/bus_out.rs": "376fa5451160255d88fdebf01eed06d9929facd53f59c328cc1c7d97e7118b5e",
+  "crates/eyes/src/main.rs": "7090ebf0d1728d93479b724fa02060be598ea6252e33d7354cba243e3dd409db",
+  "crates/eyes/src/lib.rs": "64f2487f527f4dc019d4cc2e27a971a83e67b4f1285864e4470a46eaf3939115",
+  "crates/eyes/tests/attention_bus.rs": "4f2508681e73fbf5ce7da112620c1f82e3279cac94dc1e643cb6ff869825b351",
+  "crates/eyes/tests/attention_recorded.rs": "4c177257fe5a0f8d98a02f6bae8e317298bc73aef50366e75e2a9740487c7582",
+  "crates/eyes/examples/attention_cost.rs": "026d7fdcc8df5ac568f9ac0e9eec459ca64f6b936dd3d85737dc16fa9b9ff700",
+  "crates/msgs/src/human_attention.rs": "41994c16e1c2cc30c065cba961179402787e0d3d19aea10c2170dcb023b35477",
+  "crates/msgs/src/lib.rs": "17f114b34f0834f8e4996c12a9a36cc06081d9f7df1c0e0225b3ab84d59c5856",
+  "crates/voice-eval/src/export.rs": "2b1a007b0ab58438e38dbf0a5dd2d87b9da8678c6b29edae57088c939d10bace"
+}
