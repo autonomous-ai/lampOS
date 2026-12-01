@@ -58,3 +58,9 @@ Mỗi nhánh có 48 câu nói trong phòng và 10 câu nối tiếp, thứ tự 
 Báo riêng câu được trả lời, im lặng, bị quy tắc giữ, không hợp lệ và giữ sai;
 dừng nhánh B nếu giữ sai câu nối tiếp. Mục tiêu: ít nhất 90% câu trong phòng
 được để yên và không giữ sai câu nối tiếp.
+
+Đếm riêng câu nói trong phòng bắt đầu khi đèn đang phát lời: âm thanh đèn có
+bị cắt hay không, sau đó đèn có trả lời câu đó hay không. Đây là tập con của
+48 câu, không cộng thêm vào số thành công. Quy tắc xét chữ sau thu âm; giữ câu
+trả lời không chứng minh đã ngăn việc cắt lời ban đầu. Giữ nguyên trạng thái
+`LAMP_CUT_IN_STALE_ONSET` ở cả hai nhánh.

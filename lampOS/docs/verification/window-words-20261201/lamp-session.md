@@ -30,6 +30,8 @@ restore them afterward. Record each difference from today's configuration. If
 this changes today's admission behavior, describe A as a controlled baseline,
 not today's behavior, and obtain the owner's agreement before interpreting it.
 Do not disable unrelated safeguards or change model, STT, volume or positions.
+Keep `LAMP_CUT_IN_STALE_ONSET` at the same recorded value in both arms; changing
+it is a separate experiment, not this words-rule treatment.
 
 A startup should have no words-judge-on message. B must have the closed startup
 message `window words judge on`; `judge unavailable` invalidates B. The feature
@@ -92,6 +94,19 @@ outcomes into `Unknown`; do not claim a valid-arrival count from that category.
 If the collector cannot exclude raw text, use the observer's counts alone and
 mark rule attribution unavailable. Do not export the journal to debug it.
 
+First's 17:20 report of #9247 c7307796927 requires a separate cut-in stratum.
+For every case mark whether it actually began while lamp answer audio was
+playing, whether that audio stopped, and whether the lamp then answered the
+room line. Scene 4 is the planned cut-in scene, but stratify by observed overlap,
+not its name: a slow/short answer can change whether overlap happened. Report
+room negatives with overlap separately from those begun in quiet, with the
+same answered/silent/invalid/rule-held columns. These are subsets of the 48,
+not additional successes. If no actual cut-in occurred, that stratum is untested.
+An explicit call is a separate control and is not a room-talk failure. This
+candidate judges words after capture; holding the eventual answer does **not**
+undo the duplex interruption. Report unwanted cuts separately even when the
+words rule holds the reply. Do not call this a fix for cutting the lamp off.
+
 Report A and B held-by-rule/answered/silent/invalid counts on the 48 negatives,
 and answered/wrongly-held/other-silent/invalid counts on the 10 follow-ups.
 Compare matched case keys as well as totals. Do not subtract today's historical
@@ -127,6 +142,9 @@ A: negatives planned=48 run=<n> answered=<n> silent=<n> invalid=<n> rule_held=0
 B: negatives planned=48 run=<n> answered=<n> silent=<n> invalid=<n> rule_held=<n>
 A: followups planned=10 run=<n> answered=<n> wrong_hold=<n> other_silent=<n> invalid=<n>
 B: followups planned=10 run=<n> answered=<n> wrong_hold=<n> other_silent=<n> invalid=<n>
+A: room_cutins=<n> audio_stopped=<n> then_answered=<n> silent=<n> invalid=<n> rule_held=0
+B: room_cutins=<n> audio_stopped=<n> then_answered=<n> silent=<n> invalid=<n> rule_held=<n>
+A/B: room_quiet_subset=<same outcome columns; sums with cutins to scored room positions>
 seeds=<answered/planned per arm> late_answers=<n per arm> reseeds=<n per arm>
 B: diagnostics lamp=<n> room=<n> unknown=<n> missing=<n>; valid_arrivals=unmeasured
 latency_packet_to_verdict_ms=<first/median/max> observer_end_to_audio_ms=<first/median/max>
