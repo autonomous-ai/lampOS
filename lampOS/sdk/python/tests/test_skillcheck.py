@@ -499,8 +499,8 @@ def test_a_stop_apart_goes_with_a_group_and_is_1s_to_1h_as_the_loader_holds(tmp_
 
 
 def test_an_apart_joins_a_groups_gap_and_is_refused_as_the_loader_refuses_it(tmp_path):
-    """#9053 (`[apart]`): the seen reactions and Stuffy air join the
-    wellbeing nudges' gap from outside their [stop]."""
+    """#9053 (`[apart]`): the seen reactions join the wellbeing nudges'
+    gap from outside their [stop] (Stuffy air does not)."""
     apart = '[apart]\ngroup = "quiet-ones"\nfor = "10m"\n'
     assert check(skill(tmp_path / "fine", rules='version = "1.0.0"\n' + apart)).errors == []
     budgeted = check(skill(tmp_path / "budgeted", rules='version = "1.0.0"\n[budget]\ngroup = "quiet"\n' + apart))

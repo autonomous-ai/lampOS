@@ -7329,7 +7329,9 @@ giữ và được lấy khi khoảng đó đã qua, nếu trigger vẫn còn gi
 có số đếm theo giờ; số tối đa một ngày chỉ có qua `per_day` (bên dưới). Một câu không ai nghe
 (`Engine::unsaid`) vẫn giữ mốc (HOLD của Twelve trên #8868, quy tắc 8): lần
 thử lại của nó, sau `UNHEARD_RETRY_US` (30 s), không bị chính mốc của nó
-cản, nhưng thành viên khác vẫn chờ hết khoảng `apart`, và các thành viên bị giữ
+cản (chỉ với lời nhắc được tính của nó: một từ `follows` không ai nghe, như
+lời cảm ơn của Sit back, không giải phóng gì, P2-1 của Thirteen trên #9062,
+kiểm thử `an_unheard_thanks_does_not_free_sit_back_from_the_hour`), nhưng thành viên khác vẫn chờ hết khoảng `apart`, và các thành viên bị giữ
 chờ theo thứ tự ai đến trước (`Engine::apart_waits`, như `budget-first`
 của `[budget]`), nên trên đèn có giọng nói từ chối chúng (vì lý do khác ngoài nắp
 hay tắt tiếng, #9053) các lời nhắc đến cùng lúc thử lại
@@ -7384,7 +7386,14 @@ per_day` (ở trên). Bốn phản ứng seen-* ghi `group = "wellbeing"`, `for 
 phút sau khi nói chuyện. Một lần tăng của seen-* bị khoảng này giữ lại thì
 bị bỏ, như một lần quá `wait` của nó (kiểm thử
 `a_seen_reaction_and_a_wellbeing_nudge_share_the_hours_gap`,
-`every_wellbeing_line_shares_one_hour_gap_and_six_a_day`).
+`every_wellbeing_line_shares_one_hour_gap_and_six_a_day`). Một kỹ năng được
+đẩy lên không bao giờ gia nhập một nhóm `apart` mà một kỹ năng trên đèn đã
+ghi, qua `[apart]` hay `[stop] apart`, như nó không bao giờ gia nhập nhóm
+`[budget]` của một kỹ năng trên đèn (P2-3 của Thirteen trên #9062: nó sẽ
+chiếm giờ chung và hạ số tối đa trong ngày; bị từ chối với `its apart group
+"wellbeing" is a skill's on the lamp: a pushed skill never joins one`; một
+kỹ năng trên đèn không nạp được vẫn giữ nhóm của nó; kiểm thử
+`a_pushed_skill_never_joins_a_lamp_skills_apart_group`).
 
 **Sau khi nói chuyện** (#9053, người của chúng tôi, 30/11): một kỹ năng có
 `apart` (qua `[stop]` hoặc `[apart]`) cũng không tự bắt đầu gì khi người đó
