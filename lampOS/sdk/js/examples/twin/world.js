@@ -52,6 +52,23 @@ export const connectWorld = (url, onFrame, { WebSocketImpl = globalThis.WebSocke
 // The room. The stream is in the lamp-base frame (x to the lamp's right, y up, z to its front, desk top y = 0); the twin's lamp faces +x of its own
 // scene (the rigged CAD's front), so a stream point (x, y, z) is drawn at (z, y, x): a mirror, as the stream's axes are left-handed. A frame's yaw turns the other way.
 export const toScene = ({ x = 0, y = 0, z = 0, yaw = 0 }) => ({ x: z, y, z: x, yaw: -yaw });
+// The stand-in's walk. `speed` is metres a second (from the stream's positions); the legs and arms swing about the hip and the shoulder while it moves and are still
+// when it stops. `facing` turns the figure the way it walks (the scene's lamp faces +x, a turn about y by t takes +x to (cos t, -sin t)), and keeps the way it faced when it
+// stands, or the stream's own yaw if it never moved.
+export const walkPose = (phase, speed) => {
+  const k = Math.min(1, speed / 0.8);
+  const swing = Math.sin(phase) * 0.55 * k;
+  return { legL: swing, legR: -swing, armL: -swing * 0.8, armR: swing * 0.8, bob: Math.abs(Math.cos(phase)) * 0.018 * k, lean: 0.06 * k };
+};
+export const facing = ({ dx, dz }, was, fallbackDeg) => {
+  if (Math.hypot(dx, dz) > 0.004) return Math.atan2(-dz, dx);
+  return was ?? (fallbackDeg * Math.PI) / 180;
+};
+export const turnToward = (now, goal, k = 0.25) => {
+  let d = goal - now; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+  return now + d * k;
+};
+
 const FLOOR = -0.75; const CEILING = 2.35; const SIDE = 3.0; const BACK = -3.75; const FRONT = 3.0; // the back wall 3 m behind the desk (the person asked for a larger room)
 
 // Where the camera sits: lamp-school's framing (the lamp the subject, a 32 degree lens, a little above the desk), in front of the lamp and to its left (the twin
@@ -151,12 +168,37 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
   };
   const BASED = new Set(['book', 'mug']); // drawn from their base up: the stream's y is their middle
   const place = (mesh, o) => { const s = toScene(o); mesh.position.set(s.x, BASED.has(o.id) ? o.y - o.size[1] / 2 : s.y, s.z); mesh.rotation.y = (s.yaw * Math.PI) / 180; };
+  // A simple figure, no face and no likeness: head, neck, torso, two arms, two legs, in neutral clothes. It faces +x of its own; legs and arms hang from pivots at the hip and the shoulder.
   const person3d = (height) => {
-    const stand = new THREE.Group(); const cloth = std(0x5a8066, 0.9);
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, Math.max(0.1, height - 0.2 - 0.32), 8, 24), cloth); body.position.y = (height - 0.2) / 2;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 16), std(0xb98e72, 0.8)); head.position.y = height - 0.11;
-    for (const m of [body, head]) { m.castShadow = true; stand.add(m); }
+    const u = height / 1.7; const stand = new THREE.Group(); const body = new THREE.Group(); stand.add(body);
+    const shirt = std(0x6b7a8f, 0.9); const trousers = std(0x3b4252, 0.9); const skin = std(0xc4a38a, 0.8); const shoe = std(0x22252b, 0.8);
+    const part = (geometry, material, x, y, z, parent = body) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+    const hip = 0.88 * u; const shoulder = 1.42 * u;
+    part(new THREE.BoxGeometry(0.2 * u, 0.58 * u, 0.36 * u), shirt, 0, 1.13 * u, 0);                              // torso
+    part(new THREE.CylinderGeometry(0.05 * u, 0.055 * u, 0.09 * u, 12), skin, 0, 1.46 * u + 0.02, 0);          // neck
+    part(new THREE.SphereGeometry(0.105 * u, 20, 14), skin, 0.005, 1.6 * u, 0);                                // head
+    const limb = (len, w, mat, x, y, z, foot) => {
+      const pivot = new THREE.Group(); pivot.position.set(x, y, z); body.add(pivot);
+      part(new THREE.CapsuleGeometry(w, len - 2 * w, 4, 10), mat, 0, -len / 2, 0, pivot);
+      if (foot) part(new THREE.BoxGeometry(0.2 * u, 0.06 * u, 0.1 * u), shoe, 0.04 * u, -len, 0, pivot);
+      return pivot;
+    };
+    const legs = [limb(0.84 * u, 0.065 * u, trousers, 0, hip, 0.09 * u, true), limb(0.84 * u, 0.065 * u, trousers, 0, hip, -0.09 * u, true)];
+    const arms = [limb(0.6 * u, 0.045 * u, shirt, 0, shoulder, 0.215 * u), limb(0.6 * u, 0.045 * u, shirt, 0, shoulder, -0.215 * u)];
+    stand.userData = { body, legs, arms, phase: 0, turn: null, at: null };
     return stand;
+  };
+  const animate = (figure, s, dtSeconds) => {
+    const d = figure.userData; const dx = d.at ? s.x - d.at.x : 0; const dz = d.at ? s.z - d.at.z : 0;
+    const speed = dtSeconds > 0 ? Math.hypot(dx, dz) / dtSeconds : 0;
+    d.at = { x: s.x, z: s.z };
+    d.phase += Math.min(speed, 1.4) * dtSeconds * 5.2;
+    const goal = facing({ dx, dz }, d.turn, -s.yaw);
+    d.turn = d.turn === null ? goal : turnToward(d.turn, goal);
+    const pose = walkPose(d.phase, speed);
+    d.legs[0].rotation.z = pose.legL; d.legs[1].rotation.z = pose.legR; d.arms[0].rotation.z = pose.armL; d.arms[1].rotation.z = pose.armR;
+    d.body.position.y = pose.bob; d.body.rotation.z = -pose.lean;
+    figure.rotation.y = d.turn;
   };
   return {
     apply(frame) {
@@ -167,7 +209,8 @@ export const createWorld = ({ THREE, scene, renderer = null, screen = false }) =
       if (!frame.person && person) { drop(person); person = null; }
       if (frame.person) {
         if (!person || last?.person?.height !== frame.person.height) { if (person) drop(person); person = person3d(frame.person.height); group.add(person); }
-        const s = toScene(frame.person); person.position.set(s.x, FLOOR, s.z); person.rotation.y = (s.yaw * Math.PI) / 180;
+        const s = toScene(frame.person); person.position.set(s.x, FLOOR, s.z);
+        const now = performance.now(); animate(person, s, last?.person ? Math.min(0.2, (now - (person.userData.at_ms ?? now)) / 1000) : 0); person.userData.at_ms = now;
       }
       last = frame;
     },

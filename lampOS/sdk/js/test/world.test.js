@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from '../examples/twin/vendor/three/three.module.min.js';
-import { connectWorld, diffRoom, parseFrame, mirrorFeed, startWallCamera, toScene } from '../examples/twin/world.js';
+import { connectWorld, diffRoom, parseFrame, facing, mirrorFeed, startWallCamera, turnToward, walkPose, toScene } from '../examples/twin/world.js';
 
 const frame = (extra = {}) => JSON.stringify({ v: 1, t: 1, person: { x: 0.6, z: 0.9, yaw: 200, height: 1.7 }, objects: [{ id: 'cup', kind: 'cylinder', size: [0.08, 0.1, 0.08], x: 0.2, y: 0, z: 0.3, yaw: 0, color: '#c0a080' }], ...extra });
 
@@ -94,4 +94,17 @@ test('the wall camera sends a picture every 200 ms for as long as it is on: 25 p
   wall.stop();
   while (queue.length) queue.shift()();
   assert.equal(sent.length, 26, 'nothing after Stop');
+});
+
+test('the stand-in walks while it moves and stands still when it stops, and faces the way it goes', () => {
+  const still = walkPose(1.3, 0); const walking = walkPose(Math.PI / 2, 0.8);
+  assert.deepEqual([still.legL, still.legR, still.armL, still.armR, still.bob, still.lean], [0, -0, -0, 0, 0, 0].map((v) => v), 'no swing at rest');
+  assert.ok(walking.legL > 0.4 && walking.legR < -0.4, 'legs swing against each other');
+  assert.ok(Math.sign(walking.armL) !== Math.sign(walking.legL), 'an arm swings against its leg');
+  assert.ok(walkPose(0, 5).lean <= 0.06 + 1e-9, 'the swing is capped at a walking pace');
+  assert.ok(Math.abs(facing({ dx: 1, dz: 0 }, null, 90)) < 1e-9, 'going +x faces +x');
+  assert.ok(Math.abs(facing({ dx: 0, dz: 1 }, null, 90) - -Math.PI / 2) < 1e-9, 'going +z turns a quarter');
+  assert.equal(facing({ dx: 0, dz: 0 }, 0.7, 90), 0.7, 'standing keeps the way it faced');
+  assert.ok(Math.abs(facing({ dx: 0, dz: 0 }, null, 180) - Math.PI) < 1e-9, 'never moved: the stream yaw');
+  assert.ok(Math.abs(turnToward(3, -3, 1) - (-3 + 2 * Math.PI)) < 1e-9, 'a turn takes the short way round');
 });
