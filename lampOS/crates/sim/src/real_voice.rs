@@ -366,6 +366,8 @@ fn launch(setup: &Setup, provider: &Path, language: &Path, extra: Vec<(String, S
         ),
         ("LAMP_REGION_FILE".to_owned(), path("region")),
         ("LAMP_THREAD_FILE".to_owned(), path("thread.json")),
+        // The ring's breath and blink, as the product unit sets it (deploy/product/lamp-voice.service).
+        ("LAMP_RING_EYE".to_owned(), "strong".to_owned()),
     ];
     set.extend(extra);
     Launch {
@@ -1444,6 +1446,7 @@ mod tests {
                 ("LAMP_LANGUAGE_FILE".to_owned(), v("language")),
                 ("LAMP_REGION_FILE".to_owned(), v("region")),
                 ("LAMP_THREAD_FILE".to_owned(), v("thread.json")),
+                ("LAMP_RING_EYE".to_owned(), "strong".to_owned()),
             ]
         );
         // Not given: the product's tuning (waits for evidence) and every feature switch of the K3 table.

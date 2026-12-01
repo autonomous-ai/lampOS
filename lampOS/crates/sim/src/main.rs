@@ -638,6 +638,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             }
             if tick.is_multiple_of(5) {
                 let _ = people.say();
+                let _ = people.say_presence();
             }
             let _ = stimuli.step();
             tick += 1;
@@ -851,6 +852,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     }
 }
 
+/// `--gaze` for the MuJoCo head camera: counts of base yaw and head pitch that bring a face from the right and the
+/// bottom edge to the middle (atan(tan 30 deg x 4/3) = 37.6 deg and 30 deg, at 4096 counts a turn).
+const GAZE: &str = "428,341";
+
 /// The real `lamp-body` on the simulated servo bus; its exit reports go to
 /// `DIR/body.log`, one after another.
 fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Command> {
@@ -860,6 +865,11 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
     command
         .env("LAMP_BUS", "on")
         .env("LAMP_BUS_ROOT", bus_root)
+        // The product's own idle while someone is there (#7301): it stays up and shifts every 20-60 s, from the
+        // `room/presence` this sim says (people.rs), instead of folding 90 s after the last request.
+        .env("LAMP_BODY_PRESENCE", "on")
+        // The product's switch for a lamp whose gaze is not measured; the `--gaze` below (MuJoCo's camera) wins.
+        .env("LAMP_BODY_GAZE_DEFAULT", "on")
         .args([
             "--device",
             &d("servo"),
@@ -911,7 +921,12 @@ fn body_command(bin: &Path, dir: &Path, bus_root: &Path) -> std::io::Result<Comm
             "1740,2030",
             "--torque",
             "on",
-        ]);
+        ])
+        // Where a face is, as lamp-eyes says it on a lamp: the MuJoCo world (`tools/mujoco`) sends the person
+        // stand-in's head there from its own geometry; nothing else does. `--gaze`: the MuJoCo head camera's
+        // (60 degrees high at 4:3: 37.6 degrees from the middle to the right edge, 30 to the bottom; more yaw turns
+        // right, more pitch tips the head down), in counts.
+        .args(["--gaze-socket", &d("gaze.sock"), "--gaze", GAZE]);
     // On a desktop lamp-control runs as the developer, not as `lampos` under
     // systemd, so lamp-body must be told to let this user hold the body (its
     // own opt-in, never passed by a product unit). A lamp-body from before that
