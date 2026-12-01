@@ -24,7 +24,7 @@ use crate::{
 use lamp_ipc::monotonic_us;
 use lamp_turn_owner::{BootId, BoundaryGuard, MonoTime, Snapshot};
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -5860,6 +5860,17 @@ pub fn serve(
             );
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.taking_simple_calls();
+                heeding.needing_window_attention(
+                    std::env::var(crate::window_attention::ENVIRONMENT)
+                        .ok()
+                        .as_deref(),
+                    files.bus_root.as_deref(),
+                );
+                if heeding.window_attention.is_some() {
+                    eprintln!(
+                        "lamp-voice second: the following window also checks fresh overlapping visual evidence; explicit calls and lamp-owned turns keep priority (LAMP_WINDOW_NEEDS_ATTENTION)"
+                    );
+                }
             }
             engine = engine.taking_simple_calls();
             // Words kept from a line never judged as the line in hand (a
@@ -9197,6 +9208,9 @@ pub(crate) struct Heeding {
     name_or_follow_up: bool,
     /// `LAMP_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
     simple_call: bool,
+    /// Optional bounded reader, also used by the shared-reference kept-line
+    /// check. Heeding's outer mutex serializes both admission paths.
+    window_attention: Option<RefCell<crate::window_attention::Reader>>,
     /// `LAMP_TWO_FACES_HELD=on` ([`Self::holding_two_faces`]): the eyes'
     /// last looks, so two faces make the room busy only when they stay.
     faces_held: Option<Arc<Mutex<FacesHeld>>>,
@@ -10127,6 +10141,8 @@ pub(crate) const AFTER_NEWS_NOTE: &str = "(For you to know, not to answer: this 
 struct Seen {
     /// Where the line began, by this process's clock.
     began_us: u64,
+    /// Capture interval end, for evidence overlapping this line only.
+    ended_us: u64,
     room: crate::room_told::Room,
     going_on: bool,
     turned: Option<bool>,
@@ -10494,6 +10510,7 @@ impl Heeding {
             face_not_speaking: None,
             name_or_follow_up: false,
             simple_call: false,
+            window_attention: None,
             faces_held: None,
             name_stays: false,
             from_start: false,
@@ -10962,13 +10979,26 @@ impl Heeding {
     /// with a simple 'hey lamp' + 20s renewing. then we'll slowly add one
     /// thing at a time and always make sure the quality is good."): one rule
     /// decides whether a line is the lamp's ([`Self::simple_verdict`]), and
-    /// no camera, voice print, room or words rule holds or lets out a line.
+    /// no camera, voice print, room or words rule holds or lets out a line
+    /// unless the separate following-window attention switch is enabled.
     /// A call is lamp-name's own wake for the line, its hearing of "Hey Lamp"
     /// at the line's start ([`crate::attention::Attention::simple_called`]);
     /// the words, only for understanding the request, decide nothing.
     pub(crate) fn taking_simple_calls(&mut self) {
         self.simple_call = true;
         self.attention.only_hey_lamp(true);
+    }
+
+    /// Subscribe only when both switches are on. Missing bus evidence keeps
+    /// the existing rule; it never prevents the voice worker from starting.
+    fn needing_window_attention(&mut self, value: Option<&str>, bus_root: Option<&Path>) {
+        if !self.simple_call || value != Some("on") {
+            return;
+        }
+        self.window_attention = bus_root
+            .and_then(|root| lamp_bus::Bus::new(root).ok())
+            .and_then(|bus| crate::window_attention::Reader::new(&bus).ok())
+            .map(RefCell::new);
     }
 
     /// With [`Self::taking_simple_calls`], the verdict on a line begun at
@@ -10987,25 +11017,56 @@ impl Heeding {
     /// [`CALL_CARRIES_FOR`] (15 s) of a call let out (`called_at`) is the
     /// call's ("Hey Lamp, what's the weather" … "in Hanoi"), whatever the
     /// lamp said since: an answer doesn't clear it, only a stop or a new
-    /// call moves it.
+    /// call moves it. The optional attention check can hold a line inside
+    /// the following window even while this call carry is active.
     fn simple_verdict(
         attention: &crate::attention::Attention,
         said_until_us: Option<u64>,
         called_at: Option<Instant>,
-        began_us: u64,
+        (began_us, ended_us): (u64, u64),
         heard: &str,
+        window_attention: Option<&RefCell<crate::window_attention::Reader>>,
     ) -> crate::attention::Verdict {
         use crate::attention::Verdict;
-        let after_the_call = Self::after_the_call(called_at, began_us);
         if attention.judged_own() {
             Verdict::Play("the lamp began this turn itself")
         } else if attention.simple_called() {
             Verdict::Play(SIMPLE_CALLED)
-        } else if !heard.chars().any(char::is_alphanumeric) {
+        } else {
+            Self::simple_following_verdict(
+                said_until_us,
+                called_at,
+                (began_us, ended_us),
+                heard,
+                window_attention,
+            )
+        }
+    }
+
+    /// The same following-window decision for the line in hand and a kept
+    /// line. A hold in the 20 s window is final, even during a call's carry.
+    fn simple_following_verdict(
+        said_until_us: Option<u64>,
+        called_at: Option<Instant>,
+        (began_us, ended_us): (u64, u64),
+        heard: &str,
+        window_attention: Option<&RefCell<crate::window_attention::Reader>>,
+    ) -> crate::attention::Verdict {
+        use crate::attention::Verdict;
+        if !heard.chars().any(char::is_alphanumeric) {
             Verdict::Hold(crate::second_provider::SIMPLE_NO_WORDS)
         } else if crate::follows_on::due(true, false, said_until_us, began_us) {
-            Verdict::Play(SIMPLE_GOING_ON)
-        } else if after_the_call {
+            let holds = window_attention.is_some_and(|reader| {
+                reader
+                    .try_borrow_mut()
+                    .is_ok_and(|mut reader| reader.holds(began_us, ended_us, monotonic_us()))
+            });
+            if holds {
+                Verdict::Hold("following window held (LAMP_WINDOW_NEEDS_ATTENTION)")
+            } else {
+                Verdict::Play(SIMPLE_GOING_ON)
+            }
+        } else if Self::after_the_call(called_at, began_us) {
             Verdict::Play(SIMPLE_AFTER_THE_CALL)
         } else {
             Verdict::Hold(crate::second_provider::SIMPLE_HELD)
@@ -11015,7 +11076,8 @@ impl Heeding {
     /// With [`Self::taking_simple_calls`], whether the one rule lets out a
     /// line kept and never judged as the line in hand (a name waiting for
     /// the line after it, `LAMP_SECOND_NAME_CARRIES`), by its request,
-    /// window and words, judged now and changing nothing.
+    /// window and words, judged now without changing admission state. The
+    /// optional attention reader may refresh its latest evidence.
     pub(crate) fn simple_lets_out(
         &self,
         request: u64,
@@ -11025,12 +11087,28 @@ impl Heeding {
         if !self.simple_call {
             return true;
         }
-        // As [`Self::simple_verdict`] judges a line, a call first.
+        // The lamp's own turn bypasses only the new attention check. Keep
+        // the old window, call-carry and no-words rules for a kept line.
+        let window_attention = if self.window_attention.is_some()
+            && request != 0
+            && crate::attention::own_request().load(std::sync::atomic::Ordering::Acquire) == request
+        {
+            None
+        } else {
+            self.window_attention.as_ref()
+        };
         self.attention
             .simple_called_over(request, began_us, ended_us)
-            || (heard.chars().any(char::is_alphanumeric)
-                && (crate::follows_on::due(true, false, self.said_until_us, began_us)
-                    || Self::after_the_call(self.called_at, began_us)))
+            || matches!(
+                Self::simple_following_verdict(
+                    self.said_until_us,
+                    self.called_at,
+                    (began_us, ended_us),
+                    heard,
+                    window_attention,
+                ),
+                crate::attention::Verdict::Play(_)
+            )
     }
 
     /// Whether a line begun at `began_us` began within [`CALL_CARRIES_FOR`]
@@ -14050,6 +14128,7 @@ impl Heeding {
         let attention = &mut self.attention;
         let seen = Seen {
             began_us,
+            ended_us,
             room,
             going_on,
             other_voice,
@@ -14535,8 +14614,9 @@ impl Heeding {
                 attention,
                 self.said_until_us,
                 self.called_at,
-                seen.began_us,
+                (seen.began_us, seen.ended_us),
                 &seen.heard,
+                self.window_attention.as_ref(),
             ));
         }
         let alone = alone && !simple;
@@ -23945,6 +24025,7 @@ mod tests {
         let heeding = Heeding::new(true, true, None, None);
         let seen = |likeness| Seen {
             began_us: 0,
+            ended_us: 0,
             room: crate::room_told::Room::Quiet,
             going_on: true,
             turned: None,
