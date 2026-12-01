@@ -1179,6 +1179,26 @@ milliseconds after the voice decided the person had finished
 - the first write the speaker accepted (`speaker_first_write`);
 - how the turn ended.
 
+For the stock mic2 route, `source_to_first_write_ms` gives the lower and
+upper latency bounds from the last 10 ms block classified as speech to the
+first accepted speaker write. Both ends use the lamp’s monotonic clock.
+The `local_endpoint` record stores that block’s bounds in
+`last_speech_capture_us`. The endpoint silence wait is included. The summary’s
+`source_timed_turns` counts rows with a measured range. A missing bracket,
+an unsupported device clock, an older recording or an unanswered turn gives
+a null latency. The detector supplies the speech boundary, and the speaker
+write precedes physical playback.
+
+The capture worker emits a `mic2 source clock` journal line for each 6,000
+completed blocks. It counts read attempts, including partial and empty
+reads, complete blocks, queries on the existing ALSA descriptor, qualified
+source cursors and stamped blocks. Query CPU includes the hardware status
+query and cursor translation. Total read CPU includes the full microphone
+read and timestamp mapping. Divide by completed blocks for CPU ns/block.
+A zero stamp count leaves source timing unqualified. A login with journal
+access can read the running worker’s counters with
+`journalctl -u lamp-voice -g 'mic2 source clock'`. [Tiếng Việt](vi/mic2-source-time_vi.md)
+
 Then medians for turns with a function call and for plain ones, with each
 step of the first: the call, our answer, the model's audio after it, and the
 sound. A turn whose first audio came before our answer was sent is marked

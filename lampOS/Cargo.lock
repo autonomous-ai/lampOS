@@ -2292,6 +2292,7 @@ name = "lamp-audio"
 version = "0.1.0"
 dependencies = [
  "alsa",
+ "cc",
  "hound",
  "lamp-ipc",
  "lamp-turn-owner",

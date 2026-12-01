@@ -326,6 +326,7 @@ impl Harness {
             &mut self.admission,
             context,
             observation,
+            None,
             read_us - 10_000,
             heard,
             evidence.is_some().then_some(score),

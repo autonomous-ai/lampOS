@@ -259,6 +259,7 @@ fn holding_continuation_counts_speech_even_when_admission_suppresses_it() {
         frame_sequence: 1,
         read_completed_at_us: monotonic_us(),
         timing: CaptureTiming {
+            capture_span_us: None,
             first_read_started_at_us: monotonic_us(),
             last_read_started_at_us: monotonic_us(),
             successful_reads: 1,

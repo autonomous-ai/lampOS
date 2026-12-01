@@ -311,6 +311,8 @@ pub struct TurnDetector {
     last: Option<(u64, u64)>,
     confirmation: Option<Confirmation>,
     decision: Option<EndpointDecision>,
+    /// Source bounds of the most recent block the endpoint detector counted as speech.
+    last_speech_source: Option<lamp_audio::capture::SampleSpan>,
     abandoned: bool,
     ignore_through_us: Option<u64>,
     /// After a capture gap cut someone's utterance (#784): what they still
@@ -371,6 +373,7 @@ impl Default for TurnDetector {
             last: None,
             confirmation: None,
             decision: None,
+            last_speech_source: None,
             abandoned: false,
             ignore_through_us: None,
             await_pause: false,
@@ -632,6 +635,20 @@ impl TurnDetector {
         probability: f32,
         own: Option<f32>,
     ) -> Activity {
+        self.push_heard_with_source(frame, probability, own, None)
+    }
+
+    pub(crate) fn last_speech_source(&self) -> Option<lamp_audio::capture::SampleSpan> {
+        self.last_speech_source
+    }
+
+    pub(crate) fn push_heard_with_source(
+        &mut self,
+        frame: ObservedAudio,
+        probability: f32,
+        own: Option<f32>,
+        source: Option<lamp_audio::capture::SampleSpan>,
+    ) -> Activity {
         let reach_back = std::mem::take(&mut self.reach_back);
         let reach_onset = std::mem::take(&mut self.reach_onset);
         let lamp_silent = std::mem::take(&mut self.next_lamp_silent);
@@ -668,6 +685,7 @@ impl TurnDetector {
             let quiet_before = self.silence_count;
             self.silence_count = if speech { 0 } else { self.silence_count + 1 };
             if speech {
+                self.last_speech_source = source;
                 self.speech_blocks = self.speech_blocks.saturating_add(1);
             }
             // The quiet since the line's last speech, kept for the next
@@ -754,6 +772,7 @@ impl TurnDetector {
             0
         };
         if self.start_count >= START_BLOCKS {
+            self.last_speech_source = source;
             let begin = self.begin(reach_back, reach_onset);
             self.began_ordinarily = !(reach_back || reach_onset);
             self.prefix.drain(..begin);
@@ -949,6 +968,7 @@ impl TurnDetector {
     }
     /// Caller must establish that no admitted input is still streaming.
     pub fn clear_prospective(&mut self) {
+        self.last_speech_source = None;
         self.prefix.clear();
         self.scores.clear();
         self.lamp_silent.clear();
@@ -965,6 +985,7 @@ impl TurnDetector {
     }
 
     pub fn reset(&mut self) {
+        self.last_speech_source = None;
         self.prefix.clear();
         self.scores.clear();
         self.lamp_silent.clear();
@@ -1634,6 +1655,49 @@ impl Confirmation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_speech_end_follows_resumed_voice_and_an_unknown_last_voiced_block() {
+        use lamp_audio::capture::SampleSpan;
+        for last_measured in [true, false] {
+            let mut detector = TurnDetector::default();
+            let mut ended = false;
+            for sequence in 1..=100 {
+                let at = sequence * 10_000;
+                let frame = ObservedAudio {
+                    sequence,
+                    captured_at_us: at,
+                    samples: [0; CAPTURE_SAMPLES],
+                };
+                let probability = if sequence <= 8 || sequence == 15 {
+                    0.95
+                } else {
+                    0.0
+                };
+                let source = (sequence != 15 || last_measured).then_some(SampleSpan {
+                    boot: None,
+                    epoch: 1,
+                    sequence,
+                    from_us: at - 10_000,
+                    to_us: at,
+                });
+                if matches!(
+                    detector.push_heard_with_source(frame, probability, None, source),
+                    Activity::End(_)
+                ) {
+                    assert_eq!(
+                        detector.last_speech_source().map(|s| s.sequence),
+                        last_measured.then_some(15)
+                    );
+                    ended = true;
+                    break;
+                }
+            }
+            assert!(ended);
+            detector.reset();
+            assert_eq!(detector.last_speech_source(), None);
+        }
+    }
 
     /// "Stop. Please stop talking." generated with Piper's
     /// `en_US-libritts-high` voice, speaker 0 (trained on LibriTTS, CC BY 4.0,

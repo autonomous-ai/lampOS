@@ -327,6 +327,7 @@ impl Harness {
             &mut self.admission,
             context,
             observation,
+            None,
             self.last_read,
             heard,
             echo.is_some().then_some(score),

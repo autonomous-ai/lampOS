@@ -534,6 +534,8 @@ impl RenderPayload {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaptureTiming {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_span_us: Option<lamp_audio::capture::SampleSpan>,
     pub first_read_started_at_us: u64,
     pub last_read_started_at_us: u64,
     pub successful_reads: u16,

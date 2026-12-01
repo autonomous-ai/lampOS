@@ -412,6 +412,7 @@ impl CapturePeer {
                 reference: Default::default(),
                 samples: vec![sequence as i16; 160],
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,

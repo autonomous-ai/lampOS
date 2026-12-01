@@ -10913,11 +10913,14 @@ fn conversation_with_gate_inner(
                 &mut admission,
                 context,
                 observation,
+                frame.timing.capture_span_us,
                 frame.timing.first_read_started_at_us,
                 heard,
                 frame.echo.is_some().then_some(probability),
                 observed_at_us,
             )?;
+            // Only the detector end from this very input can supply a source bound.
+            let source_speech_end = input_ended.then(|| detector.last_speech_source()).flatten();
             // An end held for unfinished words, let go: counts only.
             if let Some(waited) = detector.take_unfinished_wait() {
                 eprintln!(
@@ -12262,6 +12265,10 @@ fn conversation_with_gate_inner(
                                 "last_block_host_read_us":audio.captured_at_us,
                                 "includes_silence_wait_ms":detector.last_endpoint().map_or(detector.endpoint_silence_ms(), EndpointDecision::quiet_ms),
                                 "acoustic_speech_end":null});
+                        if let Some(span) = source_speech_end {
+                            endpoint_record["last_speech_capture_us"] =
+                                json!([span.from_us, span.to_us]);
+                        }
                         if near_call {
                             endpoint_record["onboarding_near_call"] = json!(
                                 "held: the name alone, heard in the near-call step's try window, so the lamp does not answer it"
@@ -12492,6 +12499,10 @@ fn conversation_with_gate_inner(
                     let mut endpoint_record = json!({"kind":"local_endpoint","owner":current.owner,"turn":current.owner.turn(),"at_us":at,"last_block_host_read_us":input_end_us,
                         "includes_silence_wait_ms":detector.last_endpoint().map_or(detector.endpoint_silence_ms(), EndpointDecision::quiet_ms),
                         "acoustic_speech_end":null});
+                    if let Some(span) = source_speech_end {
+                        endpoint_record["last_speech_capture_us"] =
+                            json!([span.from_us, span.to_us]);
+                    }
                     if as_sound {
                         endpoint_record["let_through_as_sound"] = json!(true);
                     }
@@ -16244,6 +16255,7 @@ fn observe_prospective_input(
         admission,
         context,
         observation,
+        None,
         first_read_us,
         probability,
         Some(probability),
@@ -16258,6 +16270,7 @@ fn observe_prospective_heard(
     admission: &mut InputAdmission,
     context: AdmissionContext,
     observation: ObservedAudio,
+    source: Option<lamp_audio::capture::SampleSpan>,
     first_read_us: u64,
     probability: f32,
     own: Option<f32>,
@@ -16290,7 +16303,15 @@ fn observe_prospective_heard(
             false,
         ));
     }
-    let activity = detector.push_heard(observation, probability, own);
+    let source = source.filter(|s| {
+        s.belongs_to(
+            context.authority.boot(),
+            context.capture.epoch,
+            observation.sequence,
+        ) && s.from_us <= s.to_us
+            && s.to_us <= at_us
+    });
+    let activity = detector.push_heard_with_source(observation, probability, own, source);
     // Speech heard stops the memory's nightly pass at once
     // (`LAMP_MEMORY_NIGHTLY`); off, one load.
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
@@ -20729,6 +20750,7 @@ mod tests {
             reference: Default::default(),
             samples: vec![3; 160],
             timing: CaptureTiming {
+                capture_span_us: None,
                 first_read_started_at_us: 1,
                 last_read_started_at_us: 1,
                 successful_reads: 1,
@@ -20805,6 +20827,7 @@ mod tests {
                 reference: Default::default(),
                 samples: vec![123; 160],
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,
@@ -21104,6 +21127,7 @@ mod tests {
                 reference: Default::default(),
                 samples: vec![123; 160],
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,

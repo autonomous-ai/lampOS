@@ -199,6 +199,7 @@ fn capture_peer(
     starts_after: Duration,
 ) -> PeerStep {
     let mut generation = 0;
+    let mut capture_boot = None;
     let mut asked: Option<u64> = None;
     let mut started = None;
     let mut sequence = 0u64;
@@ -208,7 +209,10 @@ fn capture_peer(
                 break;
             };
             match control {
-                Control::Authority { snapshot } => generation = snapshot.microphone_generation(),
+                Control::Authority { snapshot } => {
+                    generation = snapshot.microphone_generation();
+                    capture_boot = Some(snapshot.boot());
+                }
                 Control::StartCapture if asked.is_none() => asked = Some(monotonic_us()),
                 Control::Stop => return Ok(false),
                 _ => {}
@@ -288,6 +292,14 @@ fn capture_peer(
                     .map(|i| if i % 2 == 0 { level } else { -level })
                     .collect(),
                 timing: CaptureTiming {
+                    capture_span_us: Some(lamp_audio::capture::SampleSpan {
+                        boot: capture_boot,
+                        epoch: 1,
+                        sequence,
+                        // Deliberately distinct from the read clock.
+                        from_us: at.saturating_sub(15_000),
+                        to_us: at.saturating_sub(5_000),
+                    }),
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,
@@ -1585,6 +1597,11 @@ fn missing_model_session_ends_on_the_unchanged_silence_fallback() {
     assert_eq!(decision["fallback"], "failed");
     assert_eq!(decision["silence_ms"], 1_200);
     assert_eq!(endpoints[0]["includes_silence_wait_ms"], 1_200);
+    let last_speech_read = endpoints[0]["last_block_host_read_us"].as_u64().unwrap() - 1_200_000;
+    assert_eq!(
+        endpoints[0]["last_speech_capture_us"],
+        json!([last_speech_read - 15_000, last_speech_read - 5_000])
+    );
     assert_eq!(
         session
             .seen
