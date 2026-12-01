@@ -5944,6 +5944,24 @@ trang kỹ năng và `LAMP_CLOUD`); unit `lamp-cloud` của sản phẩm bật n
   vào `pack_refused`: gói nó đã ghi mà sau đó không đọc lại được thì chính
   phần xem trước báo lỗi "the package: <lỗi>", như lệnh gửi
   (`share::packed_bytes`, cả `share::seen` lẫn `share::pack` đều đọc qua nó).
+  `pack_refused` theo ngôn ngữ của chủ đèn, như dòng told-only
+  (`share::in_language`): với `vi`, `share::pack_refused_in` trả câu của
+  trình đóng gói bằng tiếng Việt theo mục đầu tiên khớp trong
+  `share::PACK_REFUSED_VI`: lời riêng của trình đóng gói được dịch, còn
+  những gì câu đó nêu (tên kỹ năng, đường dẫn, hay lời không phải của trình
+  đóng gói: lỗi của hệ thống, lý do của bước đọc lại, và lý do của trình nạp
+  kỹ năng trừ hai lý do dưới đây) giữ nguyên như trình đóng gói đã nói; câu
+  không khớp mục nào giữ
+  nguyên cả câu. Với ngôn ngữ khác, vẫn là câu của trình đóng gói như trước
+  (P3 của Twelve trên #8670). Các mục: hai lý do của trình nạp mà bản chép
+  gặp khi bị bỏ `made: here` (không trigger hay tool; `asks` cạnh một
+  trigger mà không có tool), bốn quy tắc cho kỹ năng tự tạo
+  (`lamp_skills::Skill::made_refuses`), kỹ năng lõi, không ghi phiên bản,
+  lý do `not packed:` khác (giữ nguyên lời), gói đã đóng mà không đọc lại
+  được, tên không phải UTF-8, liên kết, đường dẫn sai dạng của kỹ năng,
+  không phải tệp thường, tệp thay đổi trong lúc đọc, và hơn 512 tệp hoặc
+  16.777.216 byte. Dòng told-only vẫn từ chối chính phần xem trước, bằng
+  tiếng Việt với `vi`.
   **Tệp của mọi kỹ năng (#8629, `skills.files`):** cùng trang kỹ năng, không
   công tắc riêng, `skills.files {"name"}` liệt kê các tệp thường trong thư
   mục của kỹ năng thuộc mọi nhóm (`source` là `built-in`, `store`, `made`
