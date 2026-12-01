@@ -60,7 +60,7 @@ Take them from a real run on a lamp with the build above. No names, emails or re
 
 ## When the developer quick start is true
 
-The pairing steps use the app's developer access setting and its *Add a developer computer* screen. Link the quick start from the app only for an app build that has both. The page carries one line for a lamp whose app has no setting yet (the keeper's `lamp-control code`). `docs/develop.md:259-265` still calls the app screen pending; it is left as it is here because the app's own screens were not read, and the Mobile team can bring it in line once the screen ships.
+The pairing steps use the app's developer access setting and its *Add a developer computer* screen. Link the quick start from the app only for an app build that has both. The page carries one line for a lamp whose app has no setting yet (the keeper's `lamp-control code`). `docs/develop.md:259-265` still calls the app screen pending; it is left as it is here because the app's own screens were not read, and whoever takes the app (unowned (#7570)) can bring it in line once the screen ships.
 
 ## Sources for the developer quick start
 

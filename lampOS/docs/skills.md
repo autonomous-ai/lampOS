@@ -10056,6 +10056,8 @@ last two that a new skill needs no new code.
 
 ## Who builds what
 
+Kept as history: the October plan, and who built each piece.
+
 | Piece | Builder |
 |---|---|
 | `lamp-skills`, the skill format and its tests; Welcome back | Seventh |

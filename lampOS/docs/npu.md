@@ -9,6 +9,7 @@ of 20 Nov). Built for #7415 on the first builder's ruling of 16:48 on
 19 Nov 2026 (`pose` first, App Only builds it, one owner of the NPU, `pose` on
 the camera grant, the model kept out of the repository) and the owner's
 decision on the model's delivery, with the first builder's four rules of 16:55.
+App Only, who built it, is off: the service is unowned (#7570).
 
 ## What it does
 
