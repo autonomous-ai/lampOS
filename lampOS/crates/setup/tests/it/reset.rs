@@ -1547,6 +1547,13 @@ fn the_product_reset_wipes_scorecard_state_only_after_its_writer_stops() {
             .wipe
             .contains(&PathBuf::from("/var/lib/lampos-scorecard"))
     );
+    assert_eq!(product.wipe.len(), 66);
+    assert!(
+        product
+            .wipe
+            .contains(&PathBuf::from("/var/lib/lampos-peek"))
+    );
+    product.check().unwrap();
     let unit = include_str!("../../../../deploy/product/lamp-scorecard.service");
     assert!(unit.lines().any(|line| line == "PartOf=lampos.target"));
 

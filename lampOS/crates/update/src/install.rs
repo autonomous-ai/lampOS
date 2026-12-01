@@ -161,7 +161,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/lamp-npu.service"),
     ),
     // The bounded local nightly scorecard (#9115, docs/nightly-scorecard.md).
-    // LAMP_SCORECARD=on; waits until Backend supplies runtime identity.
+    // LAMP_SCORECARD=off; enabling later also needs Backend runtime identity.
     (
         "lamp-scorecard.service",
         include_str!("../../../deploy/product/lamp-scorecard.service"),

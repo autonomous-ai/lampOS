@@ -57,3 +57,32 @@ fn invalid_implicit_switch_is_refused_before_bus_or_state_access() {
         assert!(!root.exists());
     }
 }
+
+#[test]
+fn disabled_process_preserves_existing_evidence_and_consent_state() {
+    let root = PathBuf::from(format!("/tmp/scorecard-kept-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let kept = ["identity.json", "ledger.json", "measurements.json"];
+    for file in kept {
+        std::fs::write(root.join(file), b"existing private evidence").unwrap();
+    }
+    let output = Command::new(env!("CARGO_BIN_EXE_lamp-scorecard"))
+        .args(["serve", "--state-root"])
+        .arg(&root)
+        .arg("--identity-file")
+        .arg(root.join("identity.json"))
+        .env("LAMP_SCORECARD", "off")
+        .env("LAMP_SCORECARD_IMPLICIT", "on")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty() && output.stderr.is_empty());
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), kept.len());
+    for file in kept {
+        assert_eq!(
+            std::fs::read(root.join(file)).unwrap(),
+            b"existing private evidence"
+        );
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}

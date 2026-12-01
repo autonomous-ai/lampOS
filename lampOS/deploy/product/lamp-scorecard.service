@@ -1,5 +1,5 @@
 # Nightly local scorecard (#9115, lampOS/docs/nightly-scorecard.md).
-# Runtime identity is Backend-owned; without it the process waits.
+# Disabled in the product. An enabled collector waits for Backend-owned identity.
 [Unit]
 Description=lampOS nightly scorecard (lamp-scorecard)
 PartOf=lampos.target
@@ -15,7 +15,7 @@ User=lampos
 Group=lampos
 SupplementaryGroups=systemd-journal
 Slice=lampos-parts.slice
-Environment=LAMP_SCORECARD=on
+Environment=LAMP_SCORECARD=off
 ExecStart=/opt/lampOS/scorecard/current/lamp-scorecard serve
 Nice=19
 IOSchedulingClass=idle

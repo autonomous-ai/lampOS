@@ -2,19 +2,33 @@
 
 `lamp-scorecard` is the lamp-side producer for
 [#9115](https://github.com/autonomous-ai/lampOS/issues/9115). Its product service
-has `LAMP_SCORECARD=on`. The uploader is Backend's separate component; this
-process has no network, microphone, camera, speaker, motion or light access.
-It reads the journal through `journalctl` and writes counts-only day bundles.
+has `LAMP_SCORECARD=off`; the implicit extension is also off. The uploader is
+Backend's separate component; this process has no network, microphone, camera,
+speaker, motion or light access.
+When explicitly enabled, it reads the journal through `journalctl` and writes
+counts-only day bundles.
 It never rotates, flushes, vacuums or restarts journald or another service.
 
 The feature needs two quiet nights on an authorized lamp with the uploader,
-plus the default-on and privacy reviews, before its release gate is complete.
+plus the default-on and privacy reviews, before its activation gate is complete.
 Local tests do not establish delivery, acoustic latency, or a two-night ROW.
 
-The [reset-reader prerequisite](reset-capacity.md),
-[#9128](https://github.com/autonomous-ai/lampOS/pull/9128), must ship at least
-one build before this service and its 65-path reset plan. Shipping both in one
-build would leave the previous setup process unable to read the new plan.
+The standalone rebase of #9163 includes #9131's collector because that parent
+has not merged. Installation adds the binary, disabled service, fixed service
+censuses and reset path even while collection is off. Systemd may create its
+empty 0700 state directory; the disabled process exits successfully before
+accessing the bus, state, runtime identity or journal. No implicit rows are
+collected until both switches are enabled explicitly. Turning the collector
+off also stops its retention and consent-cleanup work; it does not erase
+previously collected days. Backend must still enforce consent at send time.
+The installed unit joins Cloud's fixed health/exit-note census even while off.
+
+The product reset plan now has **66 paths**, keeping #9211's peek state and
+adding scorecard state. The current setup reader accepts **96** paths; the
+obsolete #9128 prerequisite accepting only 65 is not carried here. Before this
+plan ships, the previous installed/rollback setup must already accept 66 paths
+(the #9211 reader does). Being default-off does not waive this install gate:
+an older 64- or 65-path reader refuses the plan before wiping.
 
 ## What the first file says
 

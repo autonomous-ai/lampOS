@@ -1552,7 +1552,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
             );
         }
     }
-    assert_eq!(gated.len(), 32, "{gated:?}");
+    assert_eq!(gated.len(), 33, "{gated:?}");
     for outside in ["lamp-update.service", "lamp-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
@@ -1574,7 +1574,7 @@ fn the_product_scorecard_is_local_private_and_low_priority() {
         "Group=lampos",
         "SupplementaryGroups=systemd-journal",
         "Slice=lampos-parts.slice",
-        "Environment=LAMP_SCORECARD=on",
+        "Environment=LAMP_SCORECARD=off",
         "ExecStart=/opt/lampOS/scorecard/current/lamp-scorecard serve",
         "Nice=19",
         "IOSchedulingClass=idle",
@@ -1601,12 +1601,15 @@ fn the_product_scorecard_is_local_private_and_low_priority() {
     assert!(service.iter().all(|line| {
         !line.starts_with("LoadCredential=") && !line.starts_with("SetCredential=")
     }));
-    let switch_units: Vec<_> = PRODUCT
-        .iter()
-        .filter(|(_, text)| section(text, "Service").contains(&"Environment=LAMP_SCORECARD=on"))
-        .map(|(name, _)| *name)
-        .collect();
-    assert_eq!(switch_units, ["lamp-scorecard.service"]);
+    for (name, text) in PRODUCT {
+        let service = section(text, "Service");
+        for switch in ["LAMP_SCORECARD", "LAMP_SCORECARD_IMPLICIT"] {
+            assert!(
+                !service.contains(&format!("Environment={switch}=on").as_str()),
+                "{name} enables {switch} before its activation gate"
+            );
+        }
+    }
     assert!(section(unit, "Install").contains(&"WantedBy=lampos.target"));
     let packages: serde_json::Value =
         serde_json::from_str(include_str!("../../../deploy/package-binaries.json")).unwrap();

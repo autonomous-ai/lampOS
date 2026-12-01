@@ -2608,3 +2608,16 @@ marker subsets. No transcript comparison, motive inference or reward update is
 added. [The method table](nightly-implicit-signals.md) names each limitation
 and the later owner-event boundary; a changed source needs new method/cohort
 semantics and verified coverage before an unknown can become a measured rate.
+
+## Standalone scorecard landing (#9163, 2026-12-01)
+
+Carry the unmerged #9131 collector with its six optional diagnostic rows;
+keep `LAMP_SCORECARD=off` in the product and the implicit switch absent.
+Reuse the newer 96-path reset reader, preserving peek state and adding the
+scorecard as path 66. Do not carry the obsolete 65-path prerequisite.
+The binary exits before collector I/O when off, but installation, the empty
+systemd state directory, fixed Cloud/export censuses and reset cleanup remain
+part of this change. The previous installed reset reader must accept 66 paths.
+Consumer/Backend acceptance, two privacy reads, capable rollback readers and
+authorized two-night delivery/latency evidence gate later activation; host
+tests do not establish them. See [nightly-scorecard.md](nightly-scorecard.md).
