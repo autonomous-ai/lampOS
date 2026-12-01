@@ -254,7 +254,15 @@ thời điểm âm thanh thực sự bắt đầu. `ended_within_30s` bao gồm 
 30.000.000 microsecond sau mốc quan sát một đoạn lời nói đã phát hết.
 Kết thúc toàn bộ phản hồi không dời mốc đoạn đó; nhận một đoạn PCM mới thì
 trở lại speaking. Khởi động, thiếu/sai biên nhận, lỗi clock và playback bị
-vô hiệu hóa giữ unknown. Hủy vật lý báo `cancellation_accepted`, không chứng
+vô hiệu hóa giữ unknown. Cắt để nói lời cuối (kể cả câu ngủ khi giữ nút)
+vô hiệu hóa ngữ cảnh ngay, trước bước hủy hoặc phát quyền có thể lỗi: chạm
+và nhận hủy dừng sau mốc cắt đều là `unknown` dù chưa có biên nhận bỏ âm,
+reset hay cue, kể cả khi chỉ còn đoạn đã phát hết. Nhận diện ghi trước mốc
+cắt giữ ngữ cảnh trước đó; hủy vật lý thông thường khi chưa có mốc cắt cũng
+vậy. Vô hiệu hóa có hiệu lực suốt chu kỳ được giám sát: biên nhận đến sau
+hay thời gian trôi qua không khôi phục ngữ cảnh đã biết. Chu kỳ được giám
+sát mới bắt đầu ở unknown và cần bằng chứng PCM mới đã kiểm tra.
+Hủy vật lý báo `cancellation_accepted`, không chứng
 minh âm thanh đã ngừng. Voice khai báo capability `playback_stop` và
 `speech_context` nhưng luôn giữ `source_known=false`: kể cả đóng chuỗi sạch
 cũng không đủ xác nhận khoảng Voice hoàn chỉnh. Chỉ dùng các quan sát này
