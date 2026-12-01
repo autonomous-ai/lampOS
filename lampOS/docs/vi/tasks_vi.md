@@ -6000,7 +6000,10 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
     chạy). `args` là `arguments.command`, hoặc JSON gọn của các tham số.
   - Khi đọc thấy `toolResult`, cùng số bước đó được đăng lại với `result`
     và `ok`. Bản mới nhất của mỗi `(task, n)` là bản có hiệu lực.
-  - Lời trả lời của agent thành `reply`, với `tool` trống.
+  - Lời trả lời của agent thành `reply`, với `tool` trống. Từ #9211
+    `result` của `reply` (câu trả lời của agent) được giữ trọn tới 4.096
+    byte (trước là 120); `result` của `call` hay `error` và `args` vẫn cắt
+    ở 120 byte, đúng ranh giới ký tự.
   - `stopReason: "error"` hoặc `errorMessage` thành `error`.
   - Lời nhờ của người dùng (role `user`) không bao giờ được đăng.
   - Bỏ qua các loại sự kiện khác.
@@ -6013,6 +6016,26 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   nén thêm. Dòng giải nén ra quá 64 KiB, bị hỏng, hoặc có frame đòi window
   lớn hơn 1 MiB (đọc header trước, vì bộ giải nén sẽ giữ trước cả window,
   tới 100 MiB), thì bị bỏ qua và được đếm.
+- **Lời nhờ, bước 0 (#9211):** lời nhờ của mỗi việc OpenClaw đang theo
+  dõi, đúng như lamp-tasks đã giao (`prompt` của lần giao, không phải tin
+  nhắn user trong transcript, vì tin đó có thể có trước lúc bắt đầu theo
+  dõi), là bước 0, kiểu `prompt`, một lần mỗi lần chạy lamp-tasks, mang
+  thời điểm giao nếu việc giao trong lần khởi động này. Nó được ẩn bí mật
+  như `result` và cắt ở 4.096 byte, đúng ranh giới ký tự.
+- **Không có lời trên bus (#9211):** bus là thư mục mà phần nào của đèn
+  cũng subscribe được, nên mỗi bước lên `tasks/step` với `args` và
+  `result` để trống (`TaskStep::without_words`). Bước đầy đủ, kèm lời, chỉ
+  đi tới socket lời của lamp-peek, `/run/lampos-peek/words.sock`, và chỉ
+  khi cờ monitor `/run/lampos-peek/monitor` của lamp-peek đang có (xem lại
+  trước mỗi bước, `lamp_ipc::monitor::send_words`). Nó chỉ được trao cho
+  bên nghe mà kernel gọi là `lamp-peek.service` chạy dưới `lampos`
+  (`SO_PEERCRED` và cgroup), và lamp-peek chỉ nhận từ `lamp-tasks.service`
+  dưới `lampos` hoặc `lamp-voice.service` dưới root, giống cách mắt chỉ
+  trao khung hình cho lamp-control. Bên gọi không bao giờ chờ: nó chỉ đặt
+  dòng vào một hàng đợi 8 chỗ; một luồng riêng, `monitor-words`, kết nối và
+  ghi (mỗi lần ghi chờ tối đa 50 ms), nên lamp-peek bị treo hay backlog đầy
+  không giữ lượt nói hay bước nào. Dòng gặp hàng đợi đầy thì bị bỏ, và
+  journal ghi một lần (`lamp_ipc::monitor::Handover`).
 - **Không kỹ năng nào được đọc:** `tasks/step` (cùng `voice/decision`) nằm trong `NEVER_READ` của
   `lamp-skills`.
 - **Giới hạn:**
@@ -6023,7 +6046,7 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   ghi. Vị trí chỉ nằm trong bộ nhớ; sự kiện trên bus là bản duy nhất.
 - **Luồng riêng:** việc đọc, giải nén và parse chạy trên luồng riêng
   `tasks-steps`, không bao giờ trên vòng lặp nhận socket của voice.
-- **Ẩn bí mật:** trước khi cắt ở 40/120 byte, `args`, `result`, lời trả
+- **Ẩn bí mật:** trước khi cắt ở 40/120/4.096 byte, `args`, `result`, lời trả
   lời và lỗi được thay bằng `***` ở các chỗ sau: chữ sau `Bearer` hoặc
   `Basic`; giá trị của `NAME=value` có tên giống bí mật (KEY, TOKEN,
   SECRET, PASSWORD, AUTH, COOKIE), kể cả trong JSON tham số; và từ trông
@@ -6033,8 +6056,8 @@ bước lên bus thành `tasks/step` (`TaskStep`, `crates/tasks/src/steps.rs`).
   chờ kết quả). Thư mục state được resolve trước (`fs::canonicalize`), nên
   chỉ phần nằm dưới nó không được là link.
 - **Độ trễ:** bước lên bus trong vòng 1 s, và lên trang peek trong khoảng
-  2 s. Peek hiện bước ở mọi chế độ; chỉ tham số và kết quả của bước mới cần
-  chế độ monitor.
+  2 s. Peek hiện bước ở mọi chế độ; tham số, kết quả, lời trả lời và lời
+  nhờ chỉ hiện ở chế độ monitor, lấy từ socket lời của nó (#9211).
 
 Fixture `crates/tasks/tests/fixtures/openclaw-session-research.jsonl` có
 mỗi dòng là một `event_json`, mọi chữ đều là chữ bịa ra. Test nạp nó vào một

@@ -1938,6 +1938,9 @@ struct Report {
     /// The tasks watched now, for their steps (`LAMP_TASKS_STEPS`,
     /// [`crate::steps`]).
     watched: Vec<Watched>,
+    /// Their prompts as handed over, by task number, for each one's step 0
+    /// (#9211); empty with `LAMP_TASKS_STEPS` off.
+    prompts: BTreeMap<u64, String>,
 }
 /// What `serve --set-up-later` last found.
 #[derive(Clone, Copy, Default)]
@@ -3607,6 +3610,14 @@ fn owner<C: Clock>(
             let number = status.as_ref().map_or(1, |(number, _)| number + 1);
             status = Some((number, Arc::new(fresh)));
         }
+        // For the steps' reader, with `LAMP_TASKS_STEPS` on only, as
+        // before #7930: off, nothing is read. Their prompts too (#9211).
+        let watched = if crate::steps::on() {
+            engine.watched(&clock.sample()?)
+        } else {
+            Vec::new()
+        };
+        let prompts = engine.prompts(&watched, lamp_msgs::TASK_STEP_MOST_ANSWER_BYTES);
         *current
             .lock()
             .map_err(|_| io::Error::other("Tasks report lock poisoned"))? = Report {
@@ -3617,13 +3628,8 @@ fn owner<C: Clock>(
             status: status.clone(),
             reads: tracker.as_ref().map(Tracker::reads),
             set_up,
-            // For the steps' reader, with `LAMP_TASKS_STEPS` on only, as
-            // before #7930: off, nothing is read.
-            watched: if crate::steps::on() {
-                engine.watched(&clock.sample()?)
-            } else {
-                Vec::new()
-            },
+            watched,
+            prompts,
         };
     }
     Ok(())
@@ -6125,6 +6131,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
         reads: None,
         set_up: None,
         watched: Vec::new(),
+        prompts: BTreeMap::new(),
     }));
     let (public, _public_binding) = bind(&config.socket)?;
     let (trusted, _trusted_binding) = bind(&config.voice_socket)?;
@@ -6170,6 +6177,7 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
             let mut out =
                 bus.publisher_declared(TaskStep::TOPIC, &TaskStep::declaration(), "tasks")?;
             let report = current.clone();
+            let prompted = current.clone();
             let mut errors = 0u64;
             Some(crate::steps::spawn(
                 reader,
@@ -6179,14 +6187,32 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
                         .map(|report| report.watched.clone())
                         .unwrap_or_default()
                 },
+                move |task| {
+                    prompted
+                        .lock()
+                        .ok()
+                        .and_then(|report| report.prompts.get(&task).cloned())
+                },
                 move |step| {
                     let mut record = |task: u64, n: u64, tool: &str| {
                         let at = unix_ms();
                         crate::works::with(|board| board.step(task, n, tool, at));
                     };
-                    crate::steps::deliver(step, &mut record, &mut |step: &TaskStep| {
-                        publish(&mut out, step, &mut errors);
-                    });
+                    // The bus gets the step with no words; its words go
+                    // only to lamp-peek's words socket, while its monitor
+                    // flag is there (#9211).
+                    crate::steps::deliver(
+                        step,
+                        &mut record,
+                        &mut |step: &TaskStep| {
+                            publish(&mut out, step, &mut errors);
+                        },
+                        &mut |step: &TaskStep| {
+                            lamp_ipc::monitor::send_words(TaskStep::TOPIC, || {
+                                serde_json::to_value(step).ok()
+                            });
+                        },
+                    );
                 },
                 stop.clone(),
             )?)

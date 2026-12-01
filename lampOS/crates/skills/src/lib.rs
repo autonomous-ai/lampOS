@@ -123,8 +123,10 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// that lists one is refused at load, and [`Permissions::refuses_reading`]
 /// refuses it too. `lamp/did` is the third (#7757): what the lamp did, and why,
 /// is the voice's own to keep, and a skill triggered by it would be triggered
-/// by its own runs.
-pub const NEVER_READ: [&str; 3] = ["tasks/step", "voice/decision", "lamp/did"];
+/// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
+/// exchange with the model, its tools' names and times (its words never go
+/// on the bus), shown by the owner's dev monitor only.
+pub const NEVER_READ: [&str; 4] = ["tasks/step", "voice/decision", "lamp/did", "voice/exchange"];
 
 /// The topics a `[[while]]`'s `broken_by` may name, each with its rule
 /// ([`breaks`]): words heard, the lamp's name heard, a new push on the

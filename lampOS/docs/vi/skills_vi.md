@@ -7271,11 +7271,16 @@ thấy, một sự kiện) và `humans/posture` (độ dài cửa sổ, tỉ l�
 và vùng xấu nhiều nhất) ([msgs.md](../msgs.md)). `lamp-seen` sẽ phát chúng,
 đến cùng giai đoạn 2 và 3 của #6543. Kỹ năng ghi một chủ đề này trong
 `[permissions] topics` hiện quyền dùng `seen`, riêng tư
-([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent, mang lời
-của tool) và `voice/decision` (các tool mà một lượt nói đã gọi) nằm trong
-`NEVER_READ` (#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một
-trong hai chủ đề này trong `[permissions] topics` đều bị từ chối lúc nạp
-(`[permissions] topics: <topic> is never a skill's to read`).
+([cloud.md](../cloud.md)). Riêng `tasks/step` (các bước của agent),
+`voice/decision` (các tool mà một lượt nói đã gọi), `lamp/did` (đèn đã làm gì
+và vì sao, #7757) và `voice/exchange` (trao đổi của một lượt với model: các
+tool theo thứ tự gọi và thời gian từng chặng, #9211) nằm trong `NEVER_READ`
+(#7267): không kỹ năng nào được đọc, và kỹ năng nào ghi một trong bốn chủ đề
+này trong `[permissions] topics` đều bị từ chối lúc nạp
+(`[permissions] topics: <topic> is never a skill's to read`). Từ #9211 không
+chủ đề nào trong số đó mang lời trên bus: lời của một bước và của một trao
+đổi chỉ đi tới socket riêng của lamp-peek ở chế độ monitor
+([peek.md](../peek.md)).
 `humans/doing_more` (mệt, việc ở bàn theo loại thô
 và ăn mừng, `lamp-seen` chỉ phát khi `LAMP_SEEN_MORE_DOINGS=on`, tắt trong
 sản phẩm từ 30/11: chủ đèn và sếp thấy các phản ứng làm đèn nói nhiều) là một chủ

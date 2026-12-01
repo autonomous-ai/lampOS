@@ -1956,6 +1956,10 @@ pub type Verdicts = Arc<dyn Fn(u64, lamp_msgs::TurnVerdict) + Send + Sync>;
 /// Where a turn's decision is said (`voice/decision`, #7267): names and
 /// numbers only.
 pub type Decisions = Arc<dyn Fn(lamp_msgs::VoiceDecision) + Send + Sync>;
+/// Where a turn's exchange with the model is said (`voice/exchange`,
+/// #9211): the exchange, its words in it when they were kept, and whether
+/// the lamp answered the turn, the only turn whose words may go anywhere.
+pub type Exchanges = Arc<dyn Fn(lamp_msgs::VoiceExchange, bool) + Send + Sync>;
 /// Told that `request` ended as a cut-in over the lamp's answer
 /// (`ProviderInput::End { cut_in: true }`), before the rule judges it.
 pub type CutIn = Arc<dyn Fn(u64) + Send + Sync>;
@@ -2213,6 +2217,8 @@ struct Shared {
     verdicts: Option<Verdicts>,
     /// Where each answered turn's decision is said, with its tools.
     decisions: Option<Decisions>,
+    /// Where each answered or failed turn's exchange is said (#9211).
+    exchanges: Option<Exchanges>,
     /// The newest line that goes on from an earlier one, folded into it or
     /// chained after it, and that earlier request: `(request, host)`, for
     /// its decision's `host_request`.
@@ -5737,6 +5743,7 @@ impl Engine {
                 opened: None,
                 verdicts: None,
                 decisions: None,
+                exchanges: None,
                 hosted: Mutex::new(None),
                 ask_again: None,
                 misheard_at_us: Mutex::new(None),
@@ -8553,6 +8560,19 @@ impl Engine {
     pub fn telling_decisions(mut self, told: Decisions) -> Self {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.decisions = Some(told);
+        }
+        self
+    }
+
+    /// Each answered or failed turn's exchange with the model is said with
+    /// `told` (`voice/exchange`, #9211): its calls in order and its stages'
+    /// times; its words (the line sent, the reply, each call's arguments
+    /// and result) only when lamp-peek's monitor flag was there as the
+    /// turn's rounds were asked (`lamp_ipc::monitor`). Before any turn
+    /// only.
+    pub fn telling_exchanges(mut self, told: Exchanges) -> Self {
+        if let Some(shared) = Arc::get_mut(&mut self.shared) {
+            shared.exchanges = Some(told);
         }
         self
     }
@@ -16186,6 +16206,15 @@ struct TurnTools {
     calls: std::collections::BTreeMap<String, usize>,
     /// The chat begun on the early words stood for round 1.
     prepared: bool,
+    /// Whether the turn's words are kept for its exchange (#9211): with
+    /// exchanges said and lamp-peek's monitor flag there when it began.
+    words: bool,
+    /// Round 1's person's line as sent, kept with [`TurnTools::words`].
+    sent: Option<lamp_msgs::ExchangeWords>,
+    /// Each call in the order called, at most
+    /// [`lamp_msgs::EXCHANGE_MOST_CALLS`]: its id, and the call as the
+    /// exchange says it, its words only with [`TurnTools::words`].
+    called: Vec<(String, lamp_msgs::ExchangeCall)>,
 }
 
 impl TurnTools {
@@ -16213,6 +16242,83 @@ impl TurnTools {
         }
         for call in calls {
             *self.calls.entry(function_name(&call.name)).or_default() += 1;
+        }
+        self.exchanged(messages, calls);
+    }
+
+    /// The exchange's part of a round (#9211): every call's name in the
+    /// order called; with words kept, round 1's person's line, each call's
+    /// arguments, and the results the round's messages give back for
+    /// calls of earlier rounds.
+    fn exchanged(&mut self, messages: &[Message], calls: &[net::ToolCall]) {
+        if self.words {
+            if self.sent.is_none() {
+                self.sent = messages
+                    .iter()
+                    .rev()
+                    .find(|message| message.role == "user")
+                    .and_then(Message::words)
+                    .map(lamp_msgs::ExchangeWords::of);
+            }
+            for message in messages.iter().filter(|message| message.role == "tool") {
+                let Some(id) = message.tool_call_id.as_deref() else {
+                    continue;
+                };
+                if let Some((_, call)) = self
+                    .called
+                    .iter_mut()
+                    .find(|(called, call)| called == id && call.result.is_none())
+                {
+                    call.result = Some(lamp_msgs::ExchangeWords::of(
+                        message.words().unwrap_or_default(),
+                    ));
+                }
+            }
+        }
+        for call in calls {
+            if self.called.len() >= lamp_msgs::EXCHANGE_MOST_CALLS {
+                break;
+            }
+            let name = function_name(&call.name);
+            self.called.push((
+                call.id.clone(),
+                lamp_msgs::ExchangeCall {
+                    name: lamp_msgs::cut_whole_chars(&name, lamp_msgs::DECISION_MOST_TOOL_BYTES)
+                        .to_owned(),
+                    args: self
+                        .words
+                        .then(|| lamp_msgs::ExchangeWords::of(&call.args.to_string())),
+                    result: None,
+                },
+            ));
+        }
+    }
+
+    /// The turn's exchange (#9211): its calls, `reply` (the model's whole
+    /// answer) and the line sent only with words kept, and its stages'
+    /// times (`words`, `cue`, `chat`, `audio`, in ms).
+    fn exchange(
+        &self,
+        request: u64,
+        reply: Option<&str>,
+        (words_ms, cue_ms, chat_first_ms, first_answer_audio_ms): (
+            Option<u64>,
+            Option<u64>,
+            Option<u64>,
+            Option<u64>,
+        ),
+    ) -> lamp_msgs::VoiceExchange {
+        lamp_msgs::VoiceExchange {
+            request,
+            calls: self.called.iter().map(|(_, call)| call.clone()).collect(),
+            words_ms,
+            cue_ms,
+            chat_first_ms,
+            first_answer_audio_ms,
+            sent: self.sent.clone().filter(|_| self.words),
+            reply: reply
+                .filter(|_| self.words)
+                .map(lamp_msgs::ExchangeWords::of),
         }
     }
 
@@ -20427,12 +20533,20 @@ async fn answer(
     let called_any = AtomicBool::new(false);
     let called = &called_any;
     // The turn's tools, for its journal line (`LAMP_MEMORY_REPLACES`).
-    let turn_tools = Mutex::new(TurnTools::default());
+    // Its words, for its exchange, only with lamp-peek's monitor flag there
+    // now (#9211): looked at once as the turn begins, and again before they
+    // go anywhere (`lamp_ipc::monitor::send_words`).
+    let turn_tools = Mutex::new(TurnTools {
+        words: shared.exchanges.is_some() && lamp_ipc::monitor::on(),
+        ..TurnTools::default()
+    });
     // Its first answer audio after the words were heard, in ms, for its
     // decision (`voice/decision`, #7267).
     let first_reply_ms = Mutex::new(None::<u32>);
     // Its tools' names for its decision too (`voice/decision`, #7267).
-    let tools_noted = (shared.note_tools || shared.decisions.is_some()).then_some(&turn_tools);
+    let tools_noted =
+        (shared.note_tools || shared.decisions.is_some() || shared.exchanges.is_some())
+            .then_some(&turn_tools);
     // `LAMP_NOT_FOR_ME_WORDS`: on a line told it may be people's talk, the
     // reply's text is held until its opening is known: "not for me" written
     // as words is the decline itself (lamp-4ace, r06, request 131). On any
@@ -25694,6 +25808,27 @@ async fn answer(
                 .filter(|(of, _)| *of == request)
                 .map(|(_, host)| host);
             told(decision);
+        }
+    }
+    // The turn's exchange with the model (`voice/exchange`, #9211), once a
+    // turn the lamp answered or that failed on its way, as its decision
+    // is: its calls and stages' times, its words if they were kept. A line
+    // declined or held has none, so its words go nowhere; only an answered
+    // turn's words may (the first builder's condition 3 on #9211).
+    if let Some(told) = shared.exchanges.as_ref() {
+        let answered_here =
+            ended.is_ok() || (matches!(ended, Err(Stop::Declined)) && ran.load(Ordering::Relaxed));
+        let failed = matches!(ended, Err(Stop::Failed(_) | Stop::GaveUp));
+        if (answered_here || failed)
+            && let Ok(noted) = turn_tools.lock()
+        {
+            let stages = times
+                .lock()
+                .ok()
+                .map(|times| (times.words, times.cue, times.chat, times.audio))
+                .unwrap_or_default();
+            let reply = ended.as_ref().ok().map(|(_, whole)| whole.as_str());
+            told(noted.exchange(request, reply, stages), answered_here);
         }
     }
     // A forget held in this turn stands only on its answer said whole.

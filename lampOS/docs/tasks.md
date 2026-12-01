@@ -10650,8 +10650,27 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   - An assistant message's text becomes a `reply` step, with `tool` empty.
   - An assistant message with `stopReason: "error"` or an `errorMessage`
     becomes an `error` step.
-  - `tool` is cut at 40 bytes, and `args` and `result` at 120, each on a
-    whole character, with runs of whitespace made one space.
+  - `tool` is cut at 40 bytes, `args` at 120, and `result` at 120 for a
+    call or an error and at 4,096 for a reply, the agent's answer whole
+    (#9211; it was 120), each on a whole character, with runs of
+    whitespace made one space.
+- **The prompt, step 0 (#9211):** each watched OpenClaw task's prompt, as
+  lamp-tasks handed it over (its launch's `prompt`, not the transcript's
+  user message, which may come before the watch), is step 0, kind
+  `prompt`, once a run of lamp-tasks, timed at its hand-over when that was
+  in this boot. It is redacted as a result is and cut at 4,096 bytes on a
+  whole character. The serve loop puts the watched tasks' prompts in the
+  report beside them; the steps' thread publishes step 0 before the read.
+- **No words on the bus (#9211):** the bus is a folder any lamp part may
+  subscribe in, so each step goes on `tasks/step` with `args` and `result`
+  empty (`TaskStep::without_words`). The step whole, its words in it, goes
+  only to lamp-peek's words socket, `/run/lampos-peek/words.sock`, and only
+  while lamp-peek's monitor flag `/run/lampos-peek/monitor` is there,
+  looked at before each step (`lamp_ipc::monitor::send_words`). It is
+  handed over only to a listener the kernel names `lamp-peek.service` as
+  `lampos` (`SO_PEERCRED` and its cgroup), and lamp-peek takes it only
+  from `lamp-tasks.service` as `lampos` or `lamp-voice.service` as root, as
+  the eyes hand their frames to lamp-control alone. Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`).
   - The time is the message's numeric `timestamp`, or else the row's
     `created_at` (milliseconds, or seconds read as such). An event with
     neither is skipped. So is one from before the hand-over, when that
@@ -10687,8 +10706,9 @@ it is a 3 × 140-character summary with no tool names, read every 30 s.
   event. A read that fails publishes nothing and is tried at the next one.
 - **Latency:** a step is on the bus within 1 s of its event, and on peek's
   page within about 2 s once the bus and peek's push are added. Peek shows
-  steps in every mode; only a step's arguments and result need monitor mode
-  ([peek.md](peek.md), #7267 PR 3).
+  steps in every mode; a step's arguments and result, a reply and the
+  prompt only in monitor mode, from its words socket ([peek.md](peek.md),
+  #7267 PR 3, #9211).
 - **The link to the turn:** `tasks/step.task` is the same number as
   `TaskProgress.task` and `voice/decision.task`.
 
@@ -10728,6 +10748,11 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 - `the_steps_thread_publishes_and_stops`
 - `a_state_folder_reached_through_a_link_is_read`
 - `secrets_in_args_and_results_are_redacted`
+- `a_tasks_prompt_is_its_step_0_once` (#9211)
+- `a_reply_is_the_whole_answer_up_to_4_kb` (#9211)
+- `a_work_record_gets_its_step_and_the_bus_the_whole_step` (#7930; since
+  #9211 the bus gets each step with no words, and the words socket the
+  whole step)
 - `the_session_is_harness_named_one`
 - `a_link_or_another_schema_is_never_read`
 - `the_root_is_the_wrappers_state_unless_set`

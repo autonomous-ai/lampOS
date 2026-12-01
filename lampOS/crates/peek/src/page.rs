@@ -14,7 +14,7 @@ use lamp_bus::Message;
 use lamp_msgs::{
     AgentState, DecisionKind, ExpressionBody, Faces, HandStage, Health, JointState, Level, Light,
     RoomPresence, Sign, SkillTaskStage, StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision,
-    VoiceState,
+    VoiceExchange, VoiceState,
 };
 use std::fmt::Write;
 
@@ -763,6 +763,8 @@ fn step_line(step: &TaskStep, words: bool) -> String {
             ),
         ),
         StepKind::Reply => ("REPLY", said(or_dash(&step.result))),
+        // Step 0: the task's prompt as handed over (#9211).
+        StepKind::Prompt => ("PROMPT", said(or_dash(&step.result))),
         StepKind::Error => (
             "ERROR",
             format!(
@@ -774,6 +776,60 @@ fn step_line(step: &TaskStep, words: bool) -> String {
         ),
     };
     format!("<div class=\"io small\"><span class=\"lbl\">{label}</span> {text}</div>")
+}
+
+/// A turn's exchange with the model (#9211), in the card's events: the
+/// line sent, each call with its arguments and result, and the reply, the
+/// words only with `words` (a cut piece says so); then the stages' times.
+fn exchange_lines(exchange: &VoiceExchange, words: bool) -> String {
+    let text = |kept: &Option<lamp_msgs::ExchangeWords>| match kept {
+        Some(kept) if words => format!(
+            "{}{}",
+            or_dash(&kept.text),
+            if kept.cut {
+                " <span class=\"small\">(cut)</span>"
+            } else {
+                ""
+            }
+        ),
+        _ if words => "–".to_owned(),
+        _ => "<span class=\"small\">words hidden</span>".to_owned(),
+    };
+    let mut html = format!(
+        "<div class=\"io small\"><span class=\"lbl\">SENT</span> {}</div>",
+        text(&exchange.sent)
+    );
+    for call in &exchange.calls {
+        let _ = write!(
+            html,
+            "<div class=\"io small\"><span class=\"lbl\">TOOL</span> {} · {} → {}</div>",
+            escape(&call.name),
+            text(&call.args),
+            text(&call.result)
+        );
+    }
+    let _ = write!(
+        html,
+        "<div class=\"io small\"><span class=\"lbl\">REPLY</span> {}</div>",
+        text(&exchange.reply)
+    );
+    let stages: Vec<String> = [
+        ("final words", exchange.words_ms),
+        ("cue", exchange.cue_ms),
+        ("first token", exchange.chat_first_ms),
+        ("first audio", exchange.first_answer_audio_ms),
+    ]
+    .into_iter()
+    .filter_map(|(name, ms)| ms.map(|ms| format!("{name} {ms} ms")))
+    .collect();
+    if !stages.is_empty() {
+        let _ = write!(
+            html,
+            "<div class=\"io small\"><span class=\"lbl\">STAGES</span> {}</div>",
+            stages.join(" · ")
+        );
+    }
+    html
 }
 
 /// `words` escaped, or a dash when there are none.
@@ -944,6 +1000,7 @@ fn card(
                 ),
                 timeline::Step::Did(_) => ("did", String::new()),
                 timeline::Step::Said(_) => ("said", String::new()),
+                timeline::Step::Exchanged(_) => ("exchanged", String::new()),
             };
             let _ = write!(
                 html,
@@ -953,6 +1010,13 @@ fn card(
             );
         }
         html.push_str("</div>");
+        // The exchange with the model (#9211).
+        if let Some(exchange) = steps.iter().find_map(|(_, step)| match step {
+            timeline::Step::Exchanged(exchange) => Some(exchange),
+            _ => None,
+        }) {
+            html.push_str(&exchange_lines(exchange, words));
+        }
         // The agent's steps: names and numbers always, words with `words`;
         // past the 50 shown, the calls counted, then its end.
         match agent {
