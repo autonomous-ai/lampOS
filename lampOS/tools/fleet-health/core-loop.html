@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Core loop A/B · Lamp</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="core-loop.css">
+  <script type="module" src="core_loop_page.mjs"></script>
+</head>
+<body>
+  <header><a href="index.html">Lamp / Scorecard</a><span>Local evidence</span></header>
+  <main>
+    <p class="eyebrow">EXPERIENCE · PAIRED COMPARISON</p>
+    <h1>Does the new loop help?</h1>
+    <p class="intro">Today’s rules (R0, loop off) beside the core loop (R, loop on), played in alternating blocks on one lamp. Both arms use the same instrumented integration build, not installed stable.</p>
+    <p id="notice" role="status">Reading local reports…</p>
+    <div class="controls">
+      <label>Lamp and builds <select id="cohort"><option>No reports yet</option></select></label>
+      <label>Night <select id="night"><option value="all">All nights together</option></select></label>
+      <button id="reload" type="button">Refresh reports</button>
+    </div>
+    <section aria-label="Comparison">
+      <div class="summary"><h2 id="period">All nights together</h2><p id="coverage">0 pairs so far</p></div>
+      <p id="warnings" role="status" hidden></p>
+      <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Measure</th><th scope="col">R0 · Today</th><th scope="col">R · Core loop</th><th scope="col">Tests’ verdict</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </section>
+    <section class="notes">
+      <h2>What these numbers mean</h2>
+      <p>Only matched, verified R0/R block pairs appear here. Different lamps or build sets stay separate. All nights pools the underlying counts and timing samples, not nightly averages.</p>
+      <p>Tonight’s pilot has no supported comparison confidence interval. Side-line holds and person-over-lamp overlap are not present in the current report format; those rows stay unmeasured.</p>
+      <p>“Answered” means a direct answer, not a correctness judgment. Missing outcomes remain unknown. Added delay is local processing time, not speech-end to audible-answer latency. The R0 path has no grant, so its grant time is not applicable.</p>
+      <p>A verdict comes only from a Tests review pinned to exactly the selected reports. Equal numbers alone do not mean “same”. A pilot or missing review stays “not yet sure”.</p>
+      <details><summary>Report sources and coverage</summary><div id="sources"></div></details>
+    </section>
+  </main>
+  <footer id="updated">No reports imported</footer>
+  <noscript>This local scoreboard needs JavaScript. No data is uploaded.</noscript>
+</body>
+</html>

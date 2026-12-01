@@ -1,5 +1,8 @@
 # Bảng điểm trải nghiệm Lamp
 
+[Trang A/B vòng lặp lõi](CORE_LOOP_vi.md) so sánh báo cáo interleave đã lưu theo
+từng đêm và mọi đêm, giữ nguồn kết luận Tests và hiển thị rõ dữ liệu còn thiếu.
+
 Dashboard tĩnh chạy cục bộ cho tám kết quả trải nghiệm của chủ sản phẩm. Toàn
 bộ đội đèn và từng đèn dùng cùng tám dòng. Không cần bước build, thư viện ngoài,
 thông tin đăng nhập, triển khai, truy cập đèn hay tải dữ liệu lên mạng.

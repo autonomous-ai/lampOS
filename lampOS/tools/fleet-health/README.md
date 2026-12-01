@@ -1,5 +1,8 @@
 # Lamp scorecard
 
+The [core loop A/B page](CORE_LOOP.md) compares saved interleave reports by night
+and across nights, with pinned Tests verdicts and explicit missing evidence.
+
 A static, local dashboard for the owner's eight experience outcomes. Fleet and
 individual lamp views use the same rows. No build step, external packages,
 credentials, deployment, lamp access or data upload is involved.
