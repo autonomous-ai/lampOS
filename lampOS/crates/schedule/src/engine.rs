@@ -303,8 +303,33 @@ fn remember_said(record: &mut Vec<Said>, said: Said, now: &ClockSample) {
     }
 }
 
-/// An occurrence that became due, for the journal's due line (#9199): which
-/// one, and when it was due, never its words.
+/// Why a due line was written (#9199).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DueWhy {
+    /// This scan found the occurrence due.
+    New,
+    /// A pending repeat moved on to a newer missed occurrence, the one now
+    /// offered (`schedule/due`'s `due_unix_ms`): the line before it no longer
+    /// stands for it (Reviewer-four on #9207).
+    Next,
+    /// Pending already when this service started: it repeats a line from
+    /// before, or stands in for one lost as the service stopped (Reviewer-four
+    /// on #9207).
+    Start,
+}
+
+impl DueWhy {
+    fn word(self) -> &'static str {
+        match self {
+            Self::New => "new",
+            Self::Next => "next",
+            Self::Start => "start",
+        }
+    }
+}
+
+/// A pending occurrence's due line (#9199): which one and when it was due,
+/// never its words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BecameDue {
     pub id: u64,
@@ -312,18 +337,25 @@ pub struct BecameDue {
     /// The occurrence it stands for, in Unix milliseconds, as `schedule/due`
     /// says it: after time off, a repeat's newest missed one.
     pub due_unix_ms: i64,
+    /// The wall clock of the scan that wrote the line, in Unix milliseconds.
+    pub found_unix_ms: i64,
+    pub why: DueWhy,
 }
 
-/// The journal's line for an occurrence that became due (#9199): its store,
-/// id and delivery, when it was due, and when `schedule/due` first said so
-/// (`published_unix_ms`), in Unix milliseconds. Ids and times only, never its
-/// words. lamp-voice's `reminder turn` line names the same store, id and
-/// delivery, so the two join.
-pub fn due_line(store_id: &str, due: &BecameDue, published_unix_ms: i64) -> String {
+/// The journal's line for a pending occurrence (#9199): its store, id and
+/// delivery, when it was due and when the scan that wrote it ran, in Unix
+/// milliseconds, and why. Ids and times only, never its words. lamp-voice's
+/// `reminder turn` line names the same store, id and delivery, so the two
+/// join.
+pub fn due_line(store_id: &str, due: &BecameDue) -> String {
     format!(
         "schedule: reminder due store={store_id} id={} delivery={} due_unix_ms={} \
-         published_unix_ms={published_unix_ms}",
-        due.id, due.delivery, due.due_unix_ms
+         found_unix_ms={} why={}",
+        due.id,
+        due.delivery,
+        due.due_unix_ms,
+        due.found_unix_ms,
+        due.why.word()
     )
 }
 
@@ -645,10 +677,12 @@ pub struct Engine<P: Persistence> {
     /// their delivery and when, on the boot clock ([`OFFERED_HOLD_MS`]).
     /// In memory only: a restart forgets them.
     offered: BTreeMap<u64, (u64, u64)>,
-    /// Occurrences that became due since [`Self::take_became_due`] last took
-    /// them, oldest first, at most [`MAX_ITEMS`]. In memory only:
-    /// one pending already at a start became due before it, and is not said
-    /// again.
+    /// Each pending occurrence's due line written in this process, by id:
+    /// its delivery and due time (#9199). In memory only: a start writes
+    /// each pending one's line again ([`DueWhy::Start`]).
+    due_lines: BTreeMap<u64, (u64, i64)>,
+    /// The due lines written since [`Self::take_became_due`] last took them,
+    /// oldest first, at most [`MAX_ITEMS`].
     became_due: Vec<BecameDue>,
     failed: bool,
 }
@@ -891,6 +925,7 @@ impl<P: Persistence> Engine<P> {
             last_clock: now.clone(),
             recovered,
             offered: BTreeMap::new(),
+            due_lines: BTreeMap::new(),
             became_due: Vec::new(),
             failed: false,
         })
@@ -1037,30 +1072,65 @@ impl<P: Persistence> Engine<P> {
                 .ok_or_else(|| err("full", "Schedule revision is exhausted."))?;
             self.save(next)?;
         }
-        // Kept, each that became due and is pending still, so offered: one
-        // dropped too late in the same scan has its own line above.
-        for (id, delivery) in fresh {
-            let Some(item) =
-                self.state.items.iter().find(|item| {
-                    item.id == id && item.delivery == delivery && item.pending.is_some()
-                })
-            else {
-                continue;
-            };
-            if self.became_due.len() >= MAX_ITEMS {
-                self.became_due.remove(0);
-            }
-            self.became_due.push(BecameDue {
-                id,
-                delivery,
-                due_unix_ms: Self::shown(item, now).unix_ms,
-            });
-        }
+        self.write_due_lines(&fresh, now);
         Ok(changed)
     }
 
-    /// The occurrences that became due since the last call, oldest first,
-    /// each once (#9199).
+    /// The journal's due lines (#9199), once the scan is kept, for each
+    /// pending occurrence: one found due in this scan ([`DueWhy::New`]), a
+    /// repeat whose shown occurrence moved on ([`DueWhy::Next`]), and one
+    /// pending already as this service started ([`DueWhy::Start`]). Written
+    /// at the commit that marks it pending, before `schedule/due` can offer
+    /// it, so a stop that loses a line leaves the occurrence pending for the
+    /// next start's line. One dropped too late in its scan is not pending,
+    /// and has its own line above.
+    fn write_due_lines(&mut self, fresh: &[(u64, u64)], now: &ClockSample) {
+        let mut lines = Vec::new();
+        for item in self
+            .state
+            .items
+            .iter()
+            .filter(|item| item.pending.is_some())
+        {
+            let due_unix_ms = Self::shown(item, now).unix_ms;
+            let why = match self.due_lines.get(&item.id) {
+                Some(&(delivery, due)) if delivery == item.delivery => {
+                    if due == due_unix_ms {
+                        continue;
+                    }
+                    DueWhy::Next
+                }
+                _ if fresh.contains(&(item.id, item.delivery)) => DueWhy::New,
+                // Only a scan marks one pending, so one this process has
+                // no line for was pending before it started.
+                _ => DueWhy::Start,
+            };
+            lines.push(BecameDue {
+                id: item.id,
+                delivery: item.delivery,
+                due_unix_ms,
+                found_unix_ms: now.unix_ms,
+                why,
+            });
+        }
+        let items = &self.state.items;
+        self.due_lines.retain(|id, (delivery, _)| {
+            items
+                .iter()
+                .any(|item| item.id == *id && item.delivery == *delivery && item.pending.is_some())
+        });
+        for due in lines {
+            eprintln!("{}", due_line(&self.state.store_id, &due));
+            self.due_lines
+                .insert(due.id, (due.delivery, due.due_unix_ms));
+            if self.became_due.len() >= MAX_ITEMS {
+                self.became_due.remove(0);
+            }
+            self.became_due.push(due);
+        }
+    }
+
+    /// The due lines written since the last call, oldest first (#9199).
     pub fn take_became_due(&mut self) -> Vec<BecameDue> {
         std::mem::take(&mut self.became_due)
     }

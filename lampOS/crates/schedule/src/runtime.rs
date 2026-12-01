@@ -1,7 +1,7 @@
 //! Bounded local transport. Disk work has one owner; socket readers and bus
 //! heartbeats remain independent of a slow client or a blocked storage commit.
 use crate::{
-    engine::{BecameDue, Engine, Error as EngineError, MAX_ITEMS, due_line},
+    engine::{Engine, Error as EngineError},
     protocol::{MAX_LINE_BYTES, MAX_REPLY_BYTES, Request, refusal},
     store::Store,
     time::ClockSample,
@@ -162,16 +162,6 @@ struct Report {
     /// the one asked for (#1680).
     zone_fallback: Option<(String, String)>,
     requests: u64,
-    /// Occurrences that became due and are not yet journaled (#9199): the
-    /// store worker adds them, the publishing loop takes them.
-    became_due: Vec<BecameDue>,
-}
-
-/// `fresh` added to `kept`, the newest [`MAX_ITEMS`] kept.
-fn keep_became_due(kept: &mut Vec<BecameDue>, fresh: Vec<BecameDue>) {
-    kept.extend(fresh);
-    let over = kept.len().saturating_sub(MAX_ITEMS);
-    kept.drain(..over);
 }
 
 struct Work {
@@ -324,7 +314,6 @@ fn report<P: crate::engine::Persistence>(
             .map(|(asked, zone)| (asked.to_owned(), zone.to_owned())),
         sample,
         requests,
-        became_due: Vec::new(),
     })
 }
 
@@ -362,15 +351,10 @@ fn work<C: Clock>(
         }
         let now = clock.sample()?;
         engine.tick(&now).map_err(io::Error::other)?;
-        let mut next = report(&engine, now, requests)?;
-        let mut shared = current
+        let next = report(&engine, now, requests)?;
+        *current
             .lock()
-            .map_err(|_| io::Error::other("Schedule report lock poisoned"))?;
-        // Those the publishing loop has not taken yet, then the newly due,
-        // a request's own scan among them.
-        next.became_due = std::mem::take(&mut shared.became_due);
-        keep_became_due(&mut next.became_due, engine.take_became_due());
-        *shared = next;
+            .map_err(|_| io::Error::other("Schedule report lock poisoned"))? = next;
     }
     Ok(())
 }
@@ -509,18 +493,10 @@ fn reply_deadline(accepted: Instant, request_deadline: Duration) -> Instant {
     accepted + request_deadline.max(CLIENT_DEADLINE)
 }
 
-/// Whether `value` was published; a failure is counted in `errors`.
-fn publish(
-    out: &mut Publisher,
-    at_us: u64,
-    value: &impl serde::Serialize,
-    errors: &mut u64,
-) -> bool {
-    let published = out.publish_json(at_us, value).is_ok();
-    if !published {
+fn publish(out: &mut Publisher, at_us: u64, value: &impl serde::Serialize, errors: &mut u64) {
+    if out.publish_json(at_us, value).is_err() {
         *errors = errors.saturating_add(1);
     }
-    published
 }
 
 /// With `enabled=false`, return before reading the clock or touching a file,
@@ -544,9 +520,7 @@ pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::R
     // A reminder every so many minutes or hours, only with its own switch.
     engine.allow_every(std::env::var(EVERY_SWITCH).ok().as_deref() == Some("on"));
     engine.tick(&sample).map_err(io::Error::other)?;
-    let mut first = report(&engine, sample, 0)?;
-    first.became_due = engine.take_became_due();
-    let current = Arc::new(Mutex::new(first));
+    let current = Arc::new(Mutex::new(report(&engine, sample, 0)?));
     let (listener, _binding) = bind(&config.socket)?;
     let bus = Bus::new(&config.bus_root)?;
     let mut due =
@@ -590,8 +564,6 @@ pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::R
     let mut was_ready = None;
     let mut publish_errors = 0u64;
     let mut failure = None;
-    // Became due, journaled at the next ready `schedule/due` (#9199).
-    let mut unjournaled = Vec::new();
     while !stop.load(Ordering::Acquire)
         && config.run_for.is_none_or(|limit| started.elapsed() < limit)
     {
@@ -610,11 +582,9 @@ pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::R
                 }
             }
         }
-        if let Ok(mut locked) = current.try_lock() {
-            let became_due = std::mem::take(&mut locked.became_due);
+        if let Ok(locked) = current.try_lock() {
             let report = locked.clone();
             drop(locked);
-            keep_became_due(&mut unjournaled, became_due);
             let ended = owner.is_finished();
             let ready = report.updated.elapsed() <= STALE_AFTER && !ended;
             // A worker that ended for a stop asked for is not reported as
@@ -633,16 +603,7 @@ pub fn serve<C: Clock>(config: Config, clock: C, stop: Arc<AtomicBool>) -> io::R
                     state.oldest = None;
                 }
                 let at_us = state.stamp.at_us;
-                // Each occurrence that became due, once, as the first ready
-                // `schedule/due` after it says so (#9199).
-                if publish(&mut due, at_us, &state, &mut publish_errors) && ready {
-                    for became in unjournaled.drain(..) {
-                        eprintln!(
-                            "{}",
-                            due_line(&state.store_id, &became, report.sample.unix_ms)
-                        );
-                    }
-                }
+                publish(&mut due, at_us, &state, &mut publish_errors);
                 // A folder that can't be listed says nothing rather than
                 // stopping the part.
                 let set_aside = crate::store::kept_aside(&config.dir).ok().flatten();

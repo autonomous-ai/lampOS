@@ -356,7 +356,7 @@ fn actual_consumer_ipc_coordinator_and_two_retirements_ack_only_after_whole_comp
     assert!(test.fixture.parent().offer(monotonic_us()).is_none());
     // #9199: the real Schedule engine's due line and the voice's turn line
     // for this reminder, each once, name the same store, id and delivery.
-    let due = test.fixture.due_lines(1);
+    let due = test.fixture.due_lines();
     let turns = crate::reminders::take_turn_lines();
     assert_eq!((due.len(), turns.len()), (1, 1), "{due:?} {turns:?}");
     let key = |line: &str| {

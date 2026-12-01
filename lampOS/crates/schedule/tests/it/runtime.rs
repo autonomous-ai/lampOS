@@ -756,13 +756,27 @@ fn journal_of(config: &Config, ms: u64, set: bool) -> String {
     assert!(output.status.success(), "{output:?}");
     String::from_utf8(output.stderr).unwrap()
 }
-/// #9199: the journal says each reminder that becomes due once, from the
-/// service as the lamp runs it: its store, id and delivery, when it was due
-/// and when `schedule/due` first said so, never its words. A start that
-/// finds it pending still says it no more.
+/// The due lines in `journal`, each as its fields by name.
+fn due_lines(journal: &str) -> Vec<std::collections::BTreeMap<&str, &str>> {
+    const DUE: &str = "schedule: reminder due ";
+    journal
+        .lines()
+        .filter_map(|line| line.strip_prefix(DUE))
+        .map(|fields| {
+            fields
+                .split(' ')
+                .map(|field| field.split_once('=').unwrap())
+                .collect()
+        })
+        .collect()
+}
+/// #9199: the journal says a reminder that becomes due once, from the
+/// service as the lamp runs it: its store, id and delivery, when it was due,
+/// when the scan that found it ran, and why, never its words. A start finds
+/// it pending still and says it again, the same occurrence, as `start`, so a
+/// stop never loses its only line (Reviewer-four on #9207).
 #[test]
 fn the_journal_says_each_reminder_that_becomes_due_once() {
-    const DUE: &str = "schedule: reminder due ";
     let mut s = Running::new();
     let store = s.ask(json!({"op":"status"}))["store_id"]
         .as_str()
@@ -770,30 +784,42 @@ fn the_journal_says_each_reminder_that_becomes_due_once() {
         .to_owned();
     s.stop();
     let first = journal_of(&s.config, 3_000, true);
-    let lines: Vec<&str> = first.lines().filter(|line| line.starts_with(DUE)).collect();
+    let lines = due_lines(&first);
     assert_eq!(lines.len(), 1, "{first}");
-    let fields: std::collections::BTreeMap<&str, &str> = lines[0][DUE.len()..]
-        .split(' ')
-        .map(|field| field.split_once('=').unwrap())
-        .collect();
+    let new = &lines[0];
     assert_eq!(
-        fields.keys().copied().collect::<Vec<_>>(),
+        new.keys().copied().collect::<Vec<_>>(),
         [
             "delivery",
             "due_unix_ms",
+            "found_unix_ms",
             "id",
-            "published_unix_ms",
-            "store"
+            "store",
+            "why"
         ]
     );
-    assert_eq!(fields["store"], store);
-    assert_eq!((fields["id"], fields["delivery"]), ("1", "1"));
-    let due: i64 = fields["due_unix_ms"].parse().unwrap();
-    let published: i64 = fields["published_unix_ms"].parse().unwrap();
-    assert!((0..2_000).contains(&(published - due)), "{}", lines[0]);
+    assert_eq!(
+        [new["store"], new["id"], new["delivery"], new["why"]],
+        [store.as_str(), "1", "1", "new"]
+    );
+    let due: i64 = new["due_unix_ms"].parse().unwrap();
+    let found: i64 = new["found_unix_ms"].parse().unwrap();
+    assert!((0..2_000).contains(&(found - due)), "{new:?}");
     assert!(!first.contains("Private reminder words"), "{first}");
     let again = journal_of(&s.config, 600, false);
-    assert!(!again.contains(DUE), "{again}");
+    let lines = due_lines(&again);
+    assert_eq!(lines.len(), 1, "{again}");
+    let start = &lines[0];
+    assert_eq!(
+        [
+            start["store"],
+            start["id"],
+            start["delivery"],
+            start["due_unix_ms"],
+            start["why"]
+        ],
+        [store.as_str(), "1", "1", new["due_unix_ms"], "start"]
+    );
 }
 #[test]
 fn killed_process_reopens_the_same_store_and_recovers_its_stale_socket() {

@@ -44,6 +44,7 @@ impl Test {
             upcoming: None,
             link_waits: false,
             link_back_owed: false,
+            unadmitted_also: Vec::new(),
         };
         Self {
             parent,
@@ -172,11 +173,14 @@ fn offered_lease_is_bounded_and_does_not_gain_age_from_parent_poll() {
     }
 }
 
+/// Its turn never began, so its one journal line (#9199) says so, and that it
+/// is offered again (Reviewer-four on #9207).
 #[test]
 fn withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement() {
     let mut test = Test::new();
     let first = offer();
     test.offer(first.clone(), AT);
+    take_turn_lines();
     test.send(
         FromWorker::Withdraw {
             token: first.token.clone(),
@@ -186,6 +190,19 @@ fn withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement() 
     let Some(ToWorker::Retire { token, proof, .. }) = test.command() else {
         panic!("missing retirement")
     };
+    let lines = take_turn_lines();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let fields = turn_fields(&lines[0]);
+    assert_eq!(
+        [
+            &fields["id"],
+            &fields["delivery"],
+            &fields["attempt"],
+            &fields["started_unix_ms"],
+            &fields["outcome"]
+        ],
+        ["3", "2", "1", "none", "replaced"]
+    );
     assert_eq!(token, first.token);
     assert_eq!(proof.correlation, token.correlation);
     assert_eq!(proof.retired_by_session, token.correlation.consumer_session);
@@ -206,6 +223,7 @@ fn withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement() 
         test.parent.offer(AT).is_none(),
         "old lease is discarded after settlement"
     );
+    assert_eq!(take_turn_lines(), Vec::<String>::new(), "once");
 }
 
 #[test]

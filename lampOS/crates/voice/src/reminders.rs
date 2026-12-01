@@ -741,6 +741,15 @@ fn turn_line(
     )
 }
 
+/// The attempts said with `offer` in one line ([`Offer::also`]).
+fn also_tokens(offer: &Offer) -> Vec<PreparedToken> {
+    offer
+        .also
+        .iter()
+        .map(|joined| joined.token.clone())
+        .collect()
+}
+
 /// Writes a reminder turn's journal line, as its settlement is sent; a test
 /// reads its own thread's back ([`take_turn_lines`]).
 fn journal_turn(line: String) {
@@ -1020,6 +1029,10 @@ pub(crate) struct Reminders {
     /// still to be sent.
     link_waits: bool,
     link_back_owed: bool,
+    /// The others said with the [`Self::unadmitted`] attempt's offer
+    /// ([`Offer::also`]), which the consumer settles with it: each has its
+    /// own journal line (#9199).
+    unadmitted_also: Vec<PreparedToken>,
 }
 impl Reminders {
     pub fn from_environment() -> io::Result<Option<Self>> {
@@ -1047,6 +1060,7 @@ impl Reminders {
             upcoming: None,
             link_waits: false,
             link_back_owed: false,
+            unadmitted_also: Vec::new(),
         }))
     }
 
@@ -1137,14 +1151,13 @@ impl Reminders {
                 }
                 FromWorker::Offer { .. } => self.offer = None,
                 FromWorker::Withdraw { token } => {
-                    if self
+                    let also = self
                         .offer
-                        .as_ref()
-                        .is_some_and(|offer| offer.token == token)
-                    {
-                        self.offer = None;
-                    }
+                        .take_if(|offer| offer.token == token)
+                        .map(|offer| also_tokens(&offer))
+                        .unwrap_or_default();
                     if self.active.is_none() && self.unadmitted.is_none() {
+                        self.unadmitted_also = also;
                         self.unadmitted = Some(ToWorker::Retire {
                             proof: QualifiedRetirement {
                                 correlation: token.correlation.clone(),
@@ -1169,6 +1182,7 @@ impl Reminders {
                         })
                     {
                         self.unadmitted = None;
+                        self.unadmitted_also.clear();
                         self.offer = None;
                         self.sent = false;
                     }
@@ -1231,6 +1245,17 @@ impl Reminders {
             if self.sent && matches!(settlement, ToWorker::RungOffline { .. }) {
                 self.link_waits = true;
             }
+            // An attempt given up before it was admitted: its turn never
+            // began and it is offered again, once, as it goes (Reviewer-four
+            // on #9207).
+            if self.sent
+                && let ToWorker::Retire { token, .. } | ToWorker::RungOffline { token } = settlement
+            {
+                let ended_unix_ms = wall_ms();
+                for token in std::iter::once(token).chain(&self.unadmitted_also) {
+                    journal_turn(turn_line(token, None, ended_unix_ms, "replaced"));
+                }
+            }
         }
         if self.link_back_owed && self.transport.send(&ToWorker::LinkBack {})? {
             self.link_back_owed = false;
@@ -1252,6 +1277,7 @@ impl Reminders {
         self.unadmitted = Some(ToWorker::RungOffline {
             token: offer.token.clone(),
         });
+        self.unadmitted_also = also_tokens(offer);
         self.sent = false;
     }
     /// The link is ready: if a ring was sent as rung offline, the consumer
@@ -1320,11 +1346,7 @@ impl Reminders {
     ) -> Receipt {
         let state = Rc::new(RefCell::new(Progress {
             joined: !offer.also.is_empty(),
-            also: offer
-                .also
-                .iter()
-                .map(|joined| joined.token.clone())
-                .collect(),
+            also: also_tokens(&offer),
             audio_unix_ms: None,
             ended_unix_ms: None,
             token: offer.token,

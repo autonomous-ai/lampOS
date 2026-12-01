@@ -739,25 +739,33 @@ id: from when it was due to when it was said. They hold ids and times only,
 never a reminder's words, and change nothing the lamp does. Every time is in
 Unix milliseconds on the lamp's wall clock.
 
-- **lamp-schedule**, once for each occurrence as it becomes due:
+- **lamp-schedule** writes a line for each pending occurrence:
 
   ```
-  schedule: reminder due store=<store_id> id=<id> delivery=<delivery> due_unix_ms=<ms> published_unix_ms=<ms>
+  schedule: reminder due store=<store_id> id=<id> delivery=<delivery> due_unix_ms=<ms> found_unix_ms=<ms> why=<new|next|start>
   ```
 
   `due_unix_ms` is the occurrence it stands for, as `schedule/due` says it
-  (after time off, a repeat's newest missed one). `published_unix_ms` is the
-  wall clock of the scan whose `schedule/due` first said it was due; that
-  topic is published at once on the scan's new revision.
-  - The engine records it as the scan marks it pending
-    (`Engine::take_became_due`). The service writes it at the first ready
-    `schedule/due` after.
-  - A start that finds it pending still writes no second line.
-  - An occurrence dropped too late in the scan that found it due is never
-    offered. It has the existing `dropped, too late to mean anything` line
-    instead.
-- **lamp-voice**, once for each attempt as it settles, for the reminder and
-  for each one said with it in one line (`Offer::also`):
+  (after time off, a repeat's newest missed one). `found_unix_ms` is the wall
+  clock of the scan that wrote the line. `why` says why it was written:
+  - `new`: the scan found it due.
+  - `next`: a pending repeat, held past its next due time, moved on to that
+    newer missed occurrence under the same id and delivery. That occurrence
+    is the one offered from then on, so its lateness counts from it, not from
+    the line before (Reviewer-four on #9207).
+  - `start`: it was pending already when the service started. The line
+    repeats one written before the stop, or stands in for one the stop lost.
+
+  The engine writes the line at the scan that commits the occurrence pending,
+  after the commit and before `schedule/due` can offer it
+  (`Engine::write_due_lines`). A stop can lose the line only in the moment
+  after that commit, and the occurrence is then still pending, so the next
+  start's `start` line covers it. So an occurrence has at least one line,
+  and more after a restart (Reviewer-four on #9207). An occurrence dropped
+  too late in the scan that found it due is never offered. It has the
+  existing `dropped, too late to mean anything` line instead.
+- **lamp-voice** writes one line for each attempt, for the reminder and for
+  each one said with it in one line (`Offer::also`):
 
   ```
   lamp-voice: reminder turn store=<store_id> id=<id> delivery=<delivery> attempt=<attempt> started_unix_ms=<ms|none> ended_unix_ms=<ms> outcome=<said|rung|replaced|dropped>
@@ -770,28 +778,45 @@ Unix milliseconds on the lamp's wall clock.
   - `said`: completed, or most of it heard before a line cut it.
   - `rung`: with `LAMP_OFFLINE_RINGS`, the generic offline ring played and its
     words are told once the link is back.
-  - `replaced`: a person's line cut it in, or it was given up before any of
-    its audio came. It is offered again.
+  - `replaced`: it is offered again. A person's line cut it in, or it was
+    given up before any of its audio came. That includes an offer withdrawn
+    before its turn began, or one sent back to wait for the link, which have
+    `started_unix_ms=none`.
   - `dropped`: it ended with neither, and the consumer offers it again or
     holds it.
 
   The receipt keeps the times as the attempt settles (`Progress::settle`).
   The line is written once, as the settlement is sent to the consumer
-  (`Reminders::poll`), so the receipt's destructor still writes nothing.
-  Every path that says a reminder settles there: the voice's own turn
-  (`commit_reminder_turn`), a skill's say on it (`LAMP_SCHEDULE_SPEAK=skill`),
-  an offline ring, and a reminder held for the Policy before its turn.
+  (`Reminders::poll`), so the receipt's destructor still writes nothing. An
+  attempt given up before it was admitted is written as its retirement goes
+  (Reviewer-four on #9207). Every path that says a reminder settles there:
+  - the voice's own turn (`commit_reminder_turn`);
+  - a skill's say on it (`LAMP_SCHEDULE_SPEAK=skill`);
+  - an offline ring;
+  - a reminder held for the Policy before its turn.
 
-A reminder joins by `store`, `id` and `delivery`: one `due` line, then one
-`turn` line for each attempt, in order of `attempt`. `store` is the store's
-identity (`schedule/due`'s `store_id`), which is new only when the store is
-made anew. Tests:
-- `engine::each_occurrence_that_becomes_due_is_taken_once`
+A reminder joins by `store`, `id` and `delivery`. A `turn` line's occurrence
+is the one in the newest `due` line for that key at or before the turn's
+start: one `new` line, any `next` lines, and `start` lines from restarts,
+which repeat the same `due_unix_ms` unless a `next` moved it on. Its attempts
+come in order of `attempt`. `store` is the store's identity
+(`schedule/due`'s `store_id`), which is new only when the store is made anew.
+
+The journal times stand in for the moments a person hears. A `turn` line's
+start is when its audio came for the speaker, and its end is the
+settlement; neither is a measured sound.
+
+Tests:
+- `engine::each_occurrence_that_becomes_due_is_taken_once`, with a `start`
+  line after a restart
+- `engine::a_repeat_held_past_its_next_due_time_writes_a_next_line`
 - `engine::an_occurrence_dropped_too_late_as_it_comes_due_is_not_taken`
 - `runtime::the_journal_says_each_reminder_that_becomes_due_once`, the
-  service's own journal
+  service's own journal, before and after a restart
 - lamp-voice's `reminders::tests::each_reminder_attempt_journals_one_turn_line_as_it_settles`
 - `reminders::tests::a_joined_reminder_line_journals_a_turn_line_for_each`
+- `reminders::tests::withdrawal_before_admission_retires_exact_attempt_and_waits_for_settlement`
+- `reminders::consumer::roundtrip_tests::a_marked_reminder_sent_back_offline_lets_the_next_ring_go_and_waits_for_the_link`
 - `coordinator::tests::reminder_roundtrip::actual_consumer_ipc_coordinator_and_two_retirements_ack_only_after_whole_completion`,
   where the real engine's `due` line and the coordinator's `turn` line name
   the same key
