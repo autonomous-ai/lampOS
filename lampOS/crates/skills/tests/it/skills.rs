@@ -18545,3 +18545,283 @@ fn with_the_switch_a_reminder_the_policy_holds_is_asked_again_and_said_on_its_sa
         assert_eq!(put.len(), if on { 2 } else { 1 }, "{on}: {put:?}");
     }
 }
+
+/// Real skills process and bus; Policy replies and the voice socket are scripted.
+/// Advancing three quiet seconds here does not test Policy's quiet detector.
+mod reminder_retry_during_turn {
+    use super::*;
+    use lamp_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
+
+    struct Fixture {
+        _running: Running,
+        _dir: tempfile::TempDir,
+        clock: Clock,
+        schedule: lamp_bus::Publisher,
+        voice: lamp_bus::Publisher,
+        decisions: lamp_bus::Publisher,
+        asks: lamp_bus::Subscriber,
+        events: lamp_bus::Subscriber,
+        say: UnixListener,
+        sequence: u64,
+    }
+
+    impl Fixture {
+        fn new(on: bool) -> Self {
+            let dir = tempfile::Builder::new()
+                .prefix("rwt")
+                .tempdir_in("/tmp")
+                .unwrap();
+            let root = dir.path();
+            fs::create_dir(root.join("skills")).unwrap();
+            let bus = Bus::new(root.join("bus")).unwrap();
+            let asks = bus.subscribe("skills/ask", "policy").unwrap();
+            let events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
+            let decisions = bus
+                .publisher_declared(
+                    "policy/decisions",
+                    &lamp_msgs::Decision::declaration(),
+                    "policy",
+                )
+                .unwrap();
+            let schedule = bus
+                .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+                .unwrap();
+            let voice = bus
+                .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+                .unwrap();
+            let say = UnixListener::bind(root.join("say.sock")).unwrap();
+            say.set_nonblocking(true).unwrap();
+            let clock = Clock::at(root);
+            let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-skills"));
+            command
+                .args([
+                    "--dir".as_ref(),
+                    root.join("skills").as_os_str(),
+                    "--bus-root".as_ref(),
+                    root.join("bus").as_os_str(),
+                    "--say-socket".as_ref(),
+                    root.join("say.sock").as_os_str(),
+                ])
+                .args(clock.args())
+                .env("LAMP_SKILLS_ANY_ASKER", "on")
+                .env("LAMP_SKILLS_ASK", "policy")
+                .env(
+                    "LAMP_REMINDER_WAITS_FOR_POLICY",
+                    if on { "on" } else { "off" },
+                );
+            let running = Running(command.spawn().unwrap());
+            clock.started();
+            let text = fs::read_to_string(skills_root().join("reminders/skill.toml"))
+                .unwrap()
+                .replace("body = { look_at = \"face\" }\n", "");
+            skill_with(&root.join("skills"), "reminders", &text);
+            clock.skip(RELOAD);
+            let until = Instant::now() + Duration::from_secs(10);
+            while bus.subscribers("voice/state").unwrap().is_empty() {
+                assert!(Instant::now() < until, "voice while was not loaded");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Self {
+                _running: running,
+                _dir: dir,
+                clock,
+                schedule,
+                voice,
+                decisions,
+                asks,
+                events,
+                say,
+                sequence: 0,
+            }
+        }
+        fn due(&mut self, pending: u32, enabled: bool) {
+            self.sequence += 1;
+            let due = ScheduleDue {
+                stamp: ClockStamp {
+                    clock_id: "schedule".into(),
+                    at_us: self.sequence,
+                    sequence: self.sequence,
+                },
+                store_id: "0123456789abcdef0123456789abcdef".into(),
+                revision: 3,
+                enabled,
+                ready: true,
+                pending,
+                waiting_for_clock: 0,
+                oldest: (pending > 0 && enabled).then_some(ScheduleNotice {
+                    id: 188,
+                    delivery: 1,
+                    due_unix_ms: 1_792_130_400_000,
+                    late_by_ms: None,
+                    late: false,
+                }),
+            };
+            due.check().unwrap();
+            self.schedule.publish_json(1, &due).unwrap();
+        }
+        fn voice(&mut self, state: &str) {
+            self.voice
+                .publish_json(1, &serde_json::json!({"state":state}))
+                .unwrap();
+        }
+        fn next_ask(&mut self) -> serde_json::Value {
+            let message = self
+                .asks
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("held reminder must retry despite the voice while");
+            let ask: serde_json::Value = message.json().unwrap();
+            assert_eq!(ask["act"], "reminder");
+            ask
+        }
+        fn answer(&mut self, ask: &serde_json::Value, choice: &str) -> SkillEvent {
+            self.decisions.publish_json(1, &serde_json::json!({"about":"moment","choice":choice,"probability":0.9,"answers":{},"by":"rule","took_ms":3,"shadow":false,"ask":ask["ask"]})).unwrap();
+            next_answer(&mut self.events, Instant::now() + Duration::from_secs(5))
+        }
+        fn advance(&mut self, state: &str, steps: usize) {
+            for _ in 0..steps {
+                self.voice(state);
+                self.due(1, true);
+                self.clock.skip(Duration::from_millis(300));
+            }
+        }
+        fn no_say(&self) {
+            assert!(
+                matches!(self.say.accept(), Err(e) if e.kind() == io::ErrorKind::WouldBlock),
+                "no say is allowed before a usable grant"
+            );
+        }
+        fn first_wait(&mut self) -> serde_json::Value {
+            self.voice("resting");
+            self.due(0, true);
+            self.clock.skip(Duration::ZERO);
+            self.due(1, true);
+            let ask = self.next_ask();
+            self.voice("listening");
+            self.clock.skip(Duration::ZERO);
+            assert_eq!(self.answer(&ask, "wait").allowed, Some(false));
+            ask
+        }
+    }
+
+    #[test]
+    fn a_held_reminder_retries_through_ten_seconds_of_talk_and_waits_for_a_quiet_grant() {
+        for on in [true, false] {
+            let mut f = Fixture::new(on);
+            let first = f.first_wait();
+            // Feed actual emitted ask IDs to the production hold reducer at
+            // controlled logical times. This is not Watch or coordinator I/O.
+            let mut holds = lamp_voice::reminder_waits::Holds::default();
+            if on {
+                holds.asked(
+                    first["ask"].as_u64().unwrap(),
+                    first["act"].as_str().unwrap(),
+                );
+                holds.decided(first["ask"].as_u64(), "wait", 0);
+            }
+            // Five retry periods, 10.5 controlled seconds. Fresh due heartbeats retain
+            // the same pending/oldest tuple; voice stays non-resting.
+            for index in 0..5 {
+                f.advance(
+                    if index < 2 {
+                        "listening"
+                    } else if index < 4 {
+                        "thinking"
+                    } else {
+                        "speaking"
+                    },
+                    7,
+                );
+                let at_us = (index + 1) * 2_100_000;
+                if on {
+                    assert!(holds.holds(at_us), "hold lapsed before its renewal");
+                    let ask = f.next_ask();
+                    holds.asked(ask["ask"].as_u64().unwrap(), ask["act"].as_str().unwrap());
+                    holds.decided(ask["ask"].as_u64(), "wait", at_us);
+                    assert_eq!(holds.held_since(at_us), Some(0));
+                    // Only the first wait publishes Answered. Later holds are
+                    // intentionally quiet; synchronize their receipt instead.
+                    f.decisions.publish_json(1, &serde_json::json!({"about":"moment","choice":"wait","probability":0.9,"answers":{},"by":"rule","took_ms":3,"shadow":false,"ask":ask["ask"]})).unwrap();
+                    f.clock.skip(Duration::ZERO);
+                } else {
+                    assert!(!holds.holds(at_us));
+                    assert!(
+                        f.asks.recv(ONE_PASS).unwrap().is_none(),
+                        "off must not retry"
+                    );
+                }
+                f.no_say();
+            }
+            if on {
+                assert_eq!(holds.held_since(10_500_000), Some(0));
+                // Resting rearms the shipped schedule trigger and replaces the
+                // old held ask. Hold this fresh ask, then the retry at 2.1 s.
+                // The first retry after three quiet seconds is at 4.2 s here;
+                // this scripted Policy does not measure its real quiet detector.
+                f.voice("resting");
+                f.due(1, true);
+                f.clock.skip(Duration::ZERO);
+                let ask = f.next_ask();
+                f.no_say();
+                assert_eq!(f.answer(&ask, "wait").allowed, Some(false));
+                f.advance("resting", 7);
+                let ask = f.next_ask();
+                f.no_say();
+                f.decisions.publish_json(1, &serde_json::json!({"about":"moment","choice":"wait","probability":0.9,"answers":{},"by":"rule","took_ms":3,"shadow":false,"ask":ask["ask"]})).unwrap();
+                f.clock.skip(Duration::ZERO);
+                f.advance("resting", 7);
+                let ask = f.next_ask();
+                f.no_say();
+                assert_eq!(f.answer(&ask, "say_now").allowed, Some(true));
+                let until = Instant::now() + Duration::from_secs(5);
+                let (stream, _) = loop {
+                    match f.say.accept() {
+                        Ok(pair) => break pair,
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                            assert!(Instant::now() < until, "granted reminder was not said");
+                            std::thread::sleep(Duration::from_millis(10));
+                        }
+                        Err(e) => panic!("{e}"),
+                    }
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(2)))
+                    .unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                assert!(!line.is_empty());
+                (&stream).write_all(b"{\"outcome\":\"spoken\"}\n").unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn a_retry_grant_cannot_execute_after_cancellation_disable_or_while_voice_is_busy() {
+        for blocked in ["cancelled", "disabled", "busy"] {
+            let mut f = Fixture::new(true);
+            f.first_wait();
+            f.advance("speaking", 7);
+            let ask = f.next_ask();
+            match blocked {
+                "cancelled" => {
+                    f.due(0, true);
+                    f.voice("resting");
+                }
+                "disabled" => {
+                    f.due(1, false);
+                    f.voice("resting");
+                }
+                "busy" => {
+                    f.due(1, true);
+                    f.voice("speaking");
+                }
+                _ => unreachable!(),
+            }
+            f.clock.skip(Duration::ZERO);
+            f.decisions.publish_json(1, &serde_json::json!({"about":"moment","choice":"say_now","probability":0.9,"answers":{},"by":"rule","took_ms":3,"shadow":false,"ask":ask["ask"]})).unwrap();
+            f.clock.skip(Duration::ZERO);
+            std::thread::sleep(ONE_PASS);
+            f.no_say();
+        }
+    }
+}

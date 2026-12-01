@@ -1396,7 +1396,11 @@ the say service, then is said by Voice itself; the skill asks only while
 talk ends, as Voice says it, #1667: [speaking-first.md](speaking-first.md#asked-by-another-part-the-say-service-939);
 with `LAMP_REMINDER_WAITS_FOR_POLICY=on`, while the Policy's last answer to
 the skill's ask is a fresh `wait`, it waits for the skill's say up to 120 s,
-then is said by Voice at the next quiet second, [switches.md](switches.md))
+then is said by Voice at the next quiet second. Once held, the skill renews
+its Policy ask every 2 s even during a lamp turn, while its original due
+trigger remains valid; it still requires all execution conditions on
+`say_now`. The first retry after 3 s of quiet can grant it, so the retry
+cadence can add up to 2 s before that grant, [switches.md](switches.md))
 (both values give the provider worker its `--schedule-speak`, by one rule,
 `reminders::speaks`: until 17 Oct `skill` gave the worker none, so it
 refused every reminder and none was said, the reviewer on #1038)

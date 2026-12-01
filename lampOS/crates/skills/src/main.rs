@@ -3405,8 +3405,10 @@ fn answer_asks(
 }
 
 /// `LAMP_REMINDER_WAITS_FOR_POLICY`: each reminder the Policy holds whose
-/// time has come is asked again, while its trigger still holds; one whose
-/// trigger does not hold now waits for the next time. Past `HELD_AT_MOST`
+/// time has come is asked again while its original trigger still holds, even
+/// while a `[[while]]` condition blocks execution (such as a lamp turn). A
+/// `say_now` still rechecks every condition before running. One whose trigger
+/// does not hold now waits for the next time. Past `HELD_AT_MOST`
 /// from its first ask it is let go: the voice says it itself then.
 fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Publisher) {
     let Asking {
@@ -3441,7 +3443,7 @@ fn ask_again(asking: &mut Asking, engine: &Engine, runner: &Runner, out: &mut Pu
             );
             continue;
         }
-        if engine.still(&held.run, clock::now_us()).is_none() {
+        if !engine.reminder_pending(&held.run, clock::now_us()) {
             held.again = now + ASK_AGAIN;
             holding.held.push(held);
             continue;

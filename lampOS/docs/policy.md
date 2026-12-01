@@ -2172,8 +2172,12 @@ and for a hello its minutes away and seconds there), and is answered by a
   after it stopped or a line was heard (`moment::REMINDER_QUIET`), so a
   one-person desk hears it at the first real pause. News and anything
   unprompted still wait for the 15 s of quiet (`hello::QUIET_FOR`).
-  lamp-skills asks again about a reminder held so, and the voice waits for
-  its say (`docs/switches.md`).
+  lamp-skills asks again every 2 s about a reminder held so, even while
+  the lamp is in a turn, and the voice waits for its say. These renewals
+  do not authorize execution: the original trigger must remain valid, and
+  every skill condition is checked on `say_now`. The first retry at or
+  after the 3 s quiet boundary can grant it; retry cadence can add up to
+  2 s, plus processing (`docs/switches.md`).
   Test: `moment::tests::with_the_switch_a_reminder_is_said_at_a_three_second_pause_and_a_nudge_is_not`.
 - **Each moment decision is one journal line**, with its act and its hold:
   `moment decision ask=N about=moment act=reminder choice=wait hold=talking by=rule shadow=false`
