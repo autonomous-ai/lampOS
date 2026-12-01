@@ -10402,7 +10402,10 @@ impl Engine {
                         .position(|named| named.name.as_ref() == Some(other))
                 {
                     let watch = self.watches.entry((skill.name.clone(), at)).or_default();
-                    watch.instead_us = Some((now_us, watch.ran_us));
+                    // What the shared cooldown read before this mark: an earlier
+                    // mark already given back stays given back (Reviewer-four
+                    // on #9061).
+                    watch.instead_us = Some((now_us, watch.shared_ran_us()));
                     watch.instead_given_back = false;
                     watch.ran_us = Some(now_us);
                 }

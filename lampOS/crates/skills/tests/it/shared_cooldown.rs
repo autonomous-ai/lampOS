@@ -227,6 +227,13 @@ enum Ends {
 /// from 60 s on, with the morning line ending as `ends`: each run's second
 /// and trigger.
 fn morning_instead_of_neck(ends: Ends) -> Vec<(u64, &'static str)> {
+    instead_of_neck(false, ends)
+}
+
+/// As [`morning_instead_of_neck`], with `two`: a second daily trigger,
+/// `early`, on the upper arm and also `instead_of = "neck"`, the upper arm
+/// said at 60 s and the trunk from 90 s on.
+fn instead_of_neck(two: bool, ends: Ends) -> Vec<(u64, &'static str)> {
     let dir = tempfile::tempdir().unwrap();
     // The daily journal keeps to a private folder.
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
@@ -246,11 +253,12 @@ fn morning_instead_of_neck(ends: Ends) -> Vec<(u64, &'static str)> {
     fs::write(
         folder.join("skill.toml"),
         format!(
-            "{SHARED}\n{}{}{}\
+            "{SHARED}\n{}{}{}{}\
              [permissions]\ntopics = [\"humans/posture\"]\nlight = true\nspeak = true\n\n\
              [stop]\ntool = \"regions_stop\"\ngroup = \"regions\"\nabout = \"Stop the regions.\"\n\n\
              [ask]\npolicy = \"nudge\"\n\n\
              [[do]]\non = \"morning\"\nsay = {{ note = \"Say good morning and mind the neck.\", expires = \"60s\" }}\n\n\
+             {}\
              [[do]]\non = \"neck\"\nlight = {{ colour = \"warm\", for = \"5s\" }}\n\n\
              [[do]]\non = \"trunk\"\nlight = {{ colour = \"warm\", for = \"5s\" }}\n",
             trigger(
@@ -258,8 +266,22 @@ fn morning_instead_of_neck(ends: Ends) -> Vec<(u64, &'static str)> {
                 "neck",
                 "during = { from = \"05:00\", to = \"12:00\" }\nonce_per_day = true\ninstead_of = \"neck\"\n"
             ),
+            if two {
+                trigger(
+                    "early",
+                    "upper_arm",
+                    "during = { from = \"05:00\", to = \"12:00\" }\nonce_per_day = true\ninstead_of = \"neck\"\n",
+                )
+            } else {
+                String::new()
+            },
             trigger("neck", "neck", ""),
             trigger("trunk", "trunk", ""),
+            if two {
+                "[[do]]\non = \"early\"\nsay = { note = \"Say good morning and mind the arm.\", expires = \"60s\" }\n\n"
+            } else {
+                ""
+            },
         ),
     )
     .unwrap();
@@ -270,20 +292,27 @@ fn morning_instead_of_neck(ends: Ends) -> Vec<(u64, &'static str)> {
     for second in (30..=1_800).step_by(30) {
         // Told the time at each message, as a lamp's clock is kept.
         engine.clock(0, second * S, MORNING_MS + second * 1_000);
-        let region = if second < 60 { "neck" } else { "trunk" };
+        let region = match second {
+            30 => "neck",
+            60 if two => "upper_arm",
+            _ => "trunk",
+        };
         let text = format!(r#"{{"window_s":300,"bad_share":1.0,"region":"{region}"}}"#);
         for run in engine.observe("humans/posture", second * S, text.as_bytes(), None) {
             if run.calls.is_empty() {
                 continue;
             }
+            let names: &[&'static str] = if two {
+                &["morning", "early", "neck", "trunk"]
+            } else {
+                &["morning", "neck", "trunk"]
+            };
             let name = match run.from {
-                Some((0, _)) => "morning",
-                Some((1, _)) => "neck",
-                Some((2, _)) => "trunk",
+                Some((at, _)) => names[at],
                 other => panic!("a run from {other:?}"),
             };
             ran.push((second, name));
-            if name == "morning" {
+            if name == "morning" || name == "early" {
                 match ends {
                     Ends::Heard => {}
                     Ends::Unsaid => assert_eq!(engine.unsaid(&run.skill, second * S), None),
@@ -321,4 +350,32 @@ fn an_unwritten_instead_of_run_gives_the_shared_cooldown_back() {
 #[test]
 fn a_heard_instead_of_run_holds_the_shared_cooldown() {
     assert_eq!(morning_instead_of_neck(Ends::Heard), [(30, "morning")]);
+}
+
+/// Two daily lines in a row, each said in place of the neck's and each
+/// given back (`Engine::unsaid`): the second mark keeps the first given
+/// back, so the trunk runs 30 s after the second (Reviewer-four on #9061,
+/// on 0a3b8d2025).
+#[test]
+fn two_unsaid_instead_of_runs_in_a_row_give_the_shared_cooldown_back() {
+    assert_eq!(
+        instead_of_neck(true, Ends::Unsaid),
+        [(30, "morning"), (60, "early"), (90, "trunk")]
+    );
+}
+
+/// As above, both given back as unsent writes (`Engine::unwritten`).
+#[test]
+fn two_unwritten_instead_of_runs_in_a_row_give_the_shared_cooldown_back() {
+    assert_eq!(
+        instead_of_neck(true, Ends::Unwritten),
+        [(30, "morning"), (60, "early"), (90, "trunk")]
+    );
+}
+
+/// Heard, the first holds the second daily line and the trunk the 30
+/// minutes.
+#[test]
+fn a_heard_instead_of_run_holds_a_second_daily_line() {
+    assert_eq!(instead_of_neck(true, Ends::Heard), [(30, "morning")]);
 }
