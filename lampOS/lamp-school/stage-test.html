@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Lamp School · the stage by itself</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style>
+    html, body { margin: 0; height: 100%; background: #080b16; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100dvh; touch-action: none; }
+    #says { position: fixed; left: 10px; top: 8px; margin: 0; color: #c8cddc; font: 12px/1.45 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; pointer-events: none;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, .8); }
+    #room { position: fixed; inset: 0; pointer-events: none; }
+    #room i { position: absolute; background: rgba(255, 106, 43, .1); outline: 1px dashed rgba(255, 106, 43, .5); }
+  </style>
+</head>
+<body>
+  <!-- The stage alone, for looking at it (src/lamp/stage-test.ts says what its address takes). Not part of the page. -->
+  <canvas id="stage"></canvas>
+  <div id="room"></div>
+  <pre id="says"></pre>
+  <script type="module" src="/src/lamp/stage-test.ts"></script>
+</body>
+</html>
