@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The virtual lamp in ONE command: builds the lamp's parts once, then starts the lamp, its 3D page and the try-it panel.
 #
-#   tools/virtual-lamp.sh [--camera] [--microphone] [--no-speaker] [--no-open] [--twin-port N]
+#   tools/virtual-lamp.sh [--body sim|mujoco] [--camera] [--microphone] [--no-speaker] [--no-open] [--twin-port N]
 #
 # What it does:
 #   1. Takes the lamp's parts (lamp-sim, lamp-body, lamp-control, lamp-skills) from the cache, `~/.cache/lampos-virtual/bin/<key>`, where the key
@@ -78,5 +78,42 @@ if [ ! -s "$glb" ] || head -c 40 "$glb" | grep -q "git-lfs"; then
   else echo "virtual-lamp: the lamp's 3D model is a Git LFS pointer: run \`git lfs pull\` in this checkout first" >&2; fi
   exit 2
 fi
+# --body mujoco: the lamp's body is MuJoCo (tools/mujoco). A python with its packages and the lamp model built from the CAD are made ONCE and cached
+# (`$cache/mujoco-venv-<requirements hash>`, `$cache/mujoco-model/<hash of lamp.glb, lamp.model.json, build_assets.py>`); try.js then starts the body, then lamp-sim.
+# LAMPOS_VIRTUAL_MUJOCO_PY / LAMPOS_VIRTUAL_MUJOCO_XML name a python and a built lamp.xml you already have (nothing is installed or built then).
+extra=()
+body=sim
+for ((i = 0; i < ${#args[@]}; i++)); do [ "${args[i]}" = --body ] && body="${args[i+1]:-}"; done
+case "$body" in sim) ;; mujoco)
+  mj="$here/tools/mujoco"
+  [ -f "$mj/world/mujoco_body.py" ] && [ -f "$mj/lamp/build_assets.py" ] || { echo "virtual-lamp: --body mujoco needs tools/mujoco (world/ and lamp/) in this checkout" >&2; exit 2; }
+  py="${LAMPOS_VIRTUAL_MUJOCO_PY:-}"
+  if [ -z "$py" ]; then
+    need python3 "install Python 3.10 or newer"
+    req="$(cat "$mj/requirements.txt" "$mj/requirements-build.txt" | sha256sum | cut -c1-16)"
+    venv="$cache/mujoco-venv-$req"
+    if [ ! -x "$venv/bin/python" ]; then
+      echo "virtual-lamp: installing MuJoCo's python packages once (about a minute)"
+      mkdir -p "$cache"
+      python3 -m venv "$venv.part" && "$venv.part/bin/pip" install -q -r "$mj/requirements-build.txt" && mv "$venv.part" "$venv" ||
+        { rm -rf "$venv.part"; echo "virtual-lamp: could not install tools/mujoco/requirements-build.txt (needs network and python3-venv)" >&2; exit 2; }
+    fi
+    py="$venv/bin/python"
+  fi
+  xml="${LAMPOS_VIRTUAL_MUJOCO_XML:-}"
+  if [ -z "$xml" ]; then
+    mkey="$(cat "$glb" "$here/docs/lamp.model.json" "$mj/lamp/build_assets.py" | sha256sum | cut -c1-16)"
+    model="$cache/mujoco-model/$mkey"
+    if [ ! -f "$model/lamp.xml" ]; then
+      echo "virtual-lamp: building the lamp model from the CAD once (seconds)"
+      mkdir -p "$cache/mujoco-model"
+      "$py" "$mj/lamp/build_assets.py" --out "$model.part" >/dev/null && mv "$model.part" "$model" ||
+        { rm -rf "$model.part"; echo "virtual-lamp: building the MuJoCo lamp model failed (tools/mujoco/lamp/build_assets.py)" >&2; exit 2; }
+    fi
+    xml="$model/lamp.xml"
+  fi
+  extra=(--mujoco-python "$py" --mujoco-xml "$xml") ;;
+*) echo "virtual-lamp: --body is sim or mujoco" >&2; exit 2 ;;
+esac
 echo "virtual-lamp: starting (camera and microphone stay off unless you gave --camera / --microphone)"
-exec node "$here/sdk/js/examples/twin/try.js" --lamp-sim "$bin/lamp-sim" --bin-dir "$bin" "$@"
+exec node "$here/sdk/js/examples/twin/try.js" --lamp-sim "$bin/lamp-sim" --bin-dir "$bin" ${extra[@]+"${extra[@]}"} "$@"

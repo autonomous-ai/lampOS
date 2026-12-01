@@ -143,6 +143,18 @@ there names the ports; a fresh certificate each start means the keyring is made 
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `LAMP_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
+### A MuJoCo body (`--body mujoco`, 1 Dec)
+`tools/virtual-lamp.sh --body mujoco` (Linux; the container later) replaces lamp-sim's own body model with MuJoCo (`tools/mujoco`): the lamp's
+arm from the twin's kinematics and the CAD, its head camera and the person stand-in in a room, physics at 500 Hz. `try.js` /
+`virtual-lamp.js` start `tools/mujoco/world/mujoco_body.py` first (it listens on `DIR/world.sock` once its model is loaded), then `lamp-sim
+run` with `--mujoco DIR/world.sock`; the real lamp-body, lamp-control, lamp-skills and voice run on it unchanged, so a program, the SDK and
+lamp-mcp see the same lamp and the same grants (nothing in a product lamp changes). The launcher makes a python with `tools/mujoco/requirements-build.txt`
+once (`~/.cache/lampos-virtual/mujoco-venv-<hash>`) and builds the lamp model from the CAD once
+(`~/.cache/lampos-virtual/mujoco-model/<hash>`, seconds); `LAMPOS_VIRTUAL_MUJOCO_PY` and `LAMPOS_VIRTUAL_MUJOCO_XML` name ones you have.
+`--mujoco-python`, `--mujoco-body` and `--mujoco-xml` give `virtual-lamp.js` the paths itself. The default stays `--body sim`. The body needs
+EGL (or OSMesa: `MUJOCO_GL=osmesa`, slower) only for the head camera's pictures. What is estimated, and which joint directions are not yet
+measured on a real lamp, is in `tools/mujoco/README.md`.
+
 ## 6. v1 vs later
 v1: pair + all body/light/gesture ops with real limits, viewer with 5 joints and ring,
 host camera, microphone and speaker, SDK tests green. The microphone is just `mic1/audio` blocks

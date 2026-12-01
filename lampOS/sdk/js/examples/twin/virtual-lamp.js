@@ -13,6 +13,10 @@
 // --door-host ADDR  the address the door listens on (default 127.0.0.1; the container gives 0.0.0.0 and publishes the port on the host's loopback only)
 // --twin-port N     the twin's page (default 8737)
 // --glb PATH        the rigged CAD for the twin (default: the repository's, which needs `git lfs pull`)
+// --body mujoco     the lamp's body is MuJoCo (tools/mujoco): `python mujoco_body.py` starts first (physics, the head camera's pictures, the
+//                   person stand-in, DIR/world.sock), then lamp-sim takes it with --mujoco; the real lamp-body, lamp-control, skills and
+//                   voice run on it unchanged. --mujoco-python PATH (default python3: needs tools/mujoco/requirements.txt), --mujoco-body
+//                   PATH and --mujoco-xml PATH (the built lamp.xml; tools/virtual-lamp.sh --body mujoco builds all of it). Default is --body sim.
 // --try             the try-it app (see try.js): the page on the LAN too, with a control panel, stimuli and
 //                   an event log; no camera or microphone unless --camera / --microphone is given
 // --browser         open the default browser's tab, not a window of its own (the default is a
@@ -143,14 +147,39 @@ export async function start(options, log = console.log) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
   const tryApp = options.flags.includes('--try');
+  if (options.body !== undefined && options.body !== 'sim' && options.body !== 'mujoco') throw new Error(`--body is sim or mujoco, not ${options.body}`);
   const children = [];
   const stop = () => { for (const child of children) child.kill('SIGTERM'); };
   try {
-    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
+    let mujoco = [];
+    let bodyEnded = new Promise(() => {});
+    if (options.body === 'mujoco') {
+      const bodyPy = options['mujoco-body'] ?? fileURLToPath(new URL('../../../../tools/mujoco/world/mujoco_body.py', import.meta.url));
+      const xml = options['mujoco-xml'] ?? fileURLToPath(new URL('../../../../tools/mujoco/lamp/build/lamp.xml', import.meta.url));
+      for (const [what, path] of [['the MuJoCo body', bodyPy], ['the lamp model (tools/mujoco/lamp/build_assets.py builds it)', xml]]) {
+        if (!existsSync(path)) throw new Error(`--body mujoco: ${what} is not at ${path}`);
+      }
+      const body = spawn(options['mujoco-python'] ?? 'python3', [bodyPy, '--dir', dir, '--lamp-xml', xml], {
+        env: { ...process.env, MUJOCO_GL: process.env.MUJOCO_GL ?? 'egl' }, stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      children.push(body);
+      bodyEnded = new Promise((_, reject) => body.on('close', (code) => reject(new Error(`the MuJoCo body ended (${code})`))));
+      bodyEnded.catch(() => {});
+      // It listens for lamp-sim on DIR/world.sock once its model is loaded and its renderers are warm.
+      let late;
+      try {
+        await Promise.race([new Promise((resolve) => {
+          let text = '';
+          body.stdout.on('data', (chunk) => { text += chunk; if (/listening on/.test(text)) resolve(); });
+        }), bodyEnded, new Promise((_, reject) => { late = setTimeout(() => reject(new Error('the MuJoCo body did not say it was listening in 120 s')), 120_000); })]);
+      } finally { clearTimeout(late); }
+      mujoco = ['--mujoco', join(dir, 'world.sock')];
+    }
+    const lamp = spawn(lampSim, ['run', dir, ...binDir, '--listen', `${options['door-host'] ?? '127.0.0.1'}:${port}`, ...mujoco, ...options.flags.filter((f) => f !== '--no-open' && f !== '--browser' && f !== '--try' && f !== '--no-speaker')], { stdio: ['ignore', 'inherit', 'inherit'], env: tryApp && !options.flags.includes('--no-speaker') ? { LAMP_CONTROL_SPEAKER: 'on', ...process.env } : process.env });
     children.push(lamp);
     const ended = new Promise((_, reject) => lamp.on('close', (code) => reject(new Error(`lamp-sim ended (${code})`))));
     ended.catch(() => {});
-    await Promise.race([listening(port, 60_000), ended]);
+    await Promise.race([listening(port, 60_000), ended, bodyEnded]);
     // lamp-control answers on its admin socket a moment after its door opens.
     const given = pairingFrom(await outputOf(lampSim, ['code', dir, ...binDir, '--grants', grantsFor(options.flags, tryApp)]));
     const home = join(dir, 'sdk');
@@ -179,7 +208,7 @@ export async function start(options, log = console.log) {
     log(`the virtual lamp: ${url}`);
     if (!options.flags.includes('--no-open')) openBrowser(url, { window: !options.flags.includes('--browser') }).catch(() => {});
     // Rejects when the lamp or the twin ends; a caller that stops them itself need not look.
-    const closed = Promise.race([ended, new Promise((_, reject) => twin.on('close', () => reject(new Error('the twin ended'))))]);
+    const closed = Promise.race([ended, bodyEnded, new Promise((_, reject) => twin.on('close', () => reject(new Error('the twin ended'))))]);
     closed.catch(() => {});
     return { url, network: urls.network, home, stop, closed };
   } catch (error) {
