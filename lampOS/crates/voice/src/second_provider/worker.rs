@@ -803,6 +803,14 @@ pub fn parse_flags(dir: &Path, flags: &[String]) -> io::Result<crate::provider_w
     // tools, so none is set here that nothing would hear. One list for both
     // routes is the coordinator's, later (#7761).
     parsed.2.tools.watch = false;
+    // `LAMP_SIMPLE_CALL`: every line let out is the lamp's, so the model is
+    // offered no `not_for_me`, and no note tells it a line may be people's
+    // talk (the product owner, 27 Nov 2026).
+    if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
+        .is_ok_and(|value| value == "on")
+    {
+        parsed.2.tools.decline = false;
+    }
     if parsed.2.keep_link {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -1083,15 +1091,27 @@ pub fn own_key_health(own: bool, refused: u16) -> lamp_msgs::Diagnostic {
 /// The warning lamp-health shows once the person's own ElevenLabs voice was
 /// refused (#8367).
 pub const OWN_VOICE_REFUSED_WORDS: &str = "your ElevenLabs key was refused, using the lamp's own";
+/// The same for the person's own Gemini voice (#8754).
+pub const OWN_GEMINI_VOICE_REFUSED_WORDS: &str =
+    "your Gemini voice key was refused, using the lamp's own";
 
 /// `voice-keys`' warning once ElevenLabs refused the person's own voice
 /// with `status` (#8367); none while it never was.
 pub fn own_voice_health(status: u16) -> Option<lamp_msgs::Diagnostic> {
+    own_voice_health_of(status, false)
+}
+
+/// [`own_voice_health`], naming Gemini's voice when `gemini` (#8754).
+pub fn own_voice_health_of(status: u16, gemini: bool) -> Option<lamp_msgs::Diagnostic> {
     (status != 0).then(|| {
         lamp_msgs::Diagnostic::new(
             lamp_msgs::Level::Warn,
             OWN_KEY_HEALTH,
-            OWN_VOICE_REFUSED_WORDS,
+            if gemini {
+                OWN_GEMINI_VOICE_REFUSED_WORDS
+            } else {
+                OWN_VOICE_REFUSED_WORDS
+            },
         )
         .with("status", status)
     })
@@ -1142,6 +1162,84 @@ pub fn say_own_key_once(bus_root: Option<&Path>, report: &lamp_msgs::Diagnostic)
     let _ = out.publish_json(lamp_ipc::monotonic_us(), report);
 }
 
+/// Whether Phonon speaks (#8754).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PhononChoice {
+    /// Not chosen, the switch off, or a name this build doesn't offer.
+    Not,
+    /// Chosen, but the lamp speaks another language: Phonon 31m is English
+    /// only, so the lamp's one voice speaks.
+    NotEnglish,
+    Chosen(lamp_msgs::phonon::Voice),
+}
+
+/// The person's Phonon choice, from the unit's credential
+/// (`own_phonon.voice`), with `LAMP_OWN_KEYS` `own_keys` and the lamp's
+/// `language` (`None` is English).
+pub(crate) fn phonon_chosen(
+    own_keys: bool,
+    credentials: Option<&std::ffi::OsStr>,
+    language: Option<crate::language::Language>,
+) -> PhononChoice {
+    if !own_keys {
+        return PhononChoice::Not;
+    }
+    let Ok(text) =
+        crate::second_config::unit_credential(credentials, lamp_msgs::phonon::CHOSEN_CREDENTIAL)
+    else {
+        return PhononChoice::Not;
+    };
+    match (
+        lamp_msgs::phonon::voice(text.expose().lines().next().unwrap_or("")),
+        language,
+    ) {
+        (None, _) => PhononChoice::Not,
+        (Some(_), Some(_)) => PhononChoice::NotEnglish,
+        (Some(voice), None) => PhononChoice::Chosen(voice),
+    }
+}
+
+#[cfg(test)]
+mod phonon_choice_tests {
+    use super::{PhononChoice, phonon_chosen};
+    use std::os::unix::fs::PermissionsExt;
+
+    /// #8754: Phonon speaks only when chosen (a voice offered, in the
+    /// unit's `own_phonon.voice`), with `LAMP_OWN_KEYS` on, and while the
+    /// lamp speaks English; otherwise the lamp's one voice, as before.
+    #[test]
+    fn phonon_speaks_when_chosen_switched_on_and_in_english() {
+        let dir = std::env::temp_dir().join(format!("phonon-choice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let credentials = Some(dir.as_os_str());
+        let choose = |text: &str| {
+            let file = dir.join(lamp_msgs::phonon::CHOSEN_CREDENTIAL);
+            std::fs::write(&file, text).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        };
+        assert_eq!(phonon_chosen(true, credentials, None), PhononChoice::Not);
+        assert_eq!(phonon_chosen(true, None, None), PhononChoice::Not);
+        choose("Hugh\n");
+        assert_eq!(
+            phonon_chosen(true, credentials, None),
+            PhononChoice::Chosen(lamp_msgs::phonon::voice("Hugh").unwrap())
+        );
+        assert_eq!(phonon_chosen(false, credentials, None), PhononChoice::Not);
+        assert_eq!(
+            phonon_chosen(
+                true,
+                credentials,
+                Some(crate::language::Language::Vietnamese)
+            ),
+            PhononChoice::NotEnglish
+        );
+        choose("Kore\n");
+        assert_eq!(phonon_chosen(true, credentials, None), PhononChoice::Not);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 /// The voice's own side of [`own_key_stopping_on_drop`]: with the bus on
 /// (`LAMP_BUS=on`) and `LAMP_OWN_KEYS=on` in its environment, `voice-keys`
 /// is said to be stopping once the second worker was dropped.
@@ -1188,7 +1286,9 @@ fn report_own_key(
         loop {
             let refused = refused.load(std::sync::atomic::Ordering::Relaxed);
             let voice = voice.load(std::sync::atomic::Ordering::Relaxed);
-            let report = match (refused, own_voice_health(voice)) {
+            let gemini =
+                super::net::OWN_VOICE_REFUSED_GEMINI.load(std::sync::atomic::Ordering::Relaxed);
+            let report = match (refused, own_voice_health_of(voice, gemini)) {
                 (0, Some(voice)) => voice,
                 _ => own_key_health(own, refused),
             };
@@ -1263,11 +1363,34 @@ pub(crate) fn text_model_said(
 /// the journal once. OpenRouter's and DeepSeek's keys are the voice unit's
 /// credentials, in `credentials` (its `CREDENTIALS_DIRECTORY`).
 pub fn services(
+    config: crate::second_config::SecondConfig,
+    provider: &crate::config::ProviderConfig,
+    route: RouteFlags,
+    credentials: Option<&std::ffi::OsStr>,
+    declare: super::net::Declare,
+) -> io::Result<Net> {
+    let own_keys =
+        std::env::var_os(crate::second_config::OWN_KEYS_ENV).is_some_and(|value| value == "on");
+    services_on_the_lamp(
+        config,
+        provider,
+        route,
+        credentials,
+        declare,
+        (own_keys, std::path::Path::new(lamp_msgs::phonon::SOCKET)),
+    )
+}
+
+/// [`services`], with `LAMP_OWN_KEYS` read as `own_keys` and Phonon
+/// (#8754), when chosen, asked at `phonon_at`: tests give a socket of
+/// their own.
+pub(crate) fn services_on_the_lamp(
     mut config: crate::second_config::SecondConfig,
     provider: &crate::config::ProviderConfig,
     route: RouteFlags,
     credentials: Option<&std::ffi::OsStr>,
     declare: super::net::Declare,
+    (own_keys, phonon_at): (bool, &std::path::Path),
 ) -> io::Result<Net> {
     use crate::second_config::{OPENROUTER_CREDENTIAL, unit_credential};
     let gemini = config.gemini.clone();
@@ -1391,6 +1514,34 @@ pub fn services(
             provider.voice()
         );
     }
+    // The person's own Gemini voice over the lamp's one voice (#8754): from
+    // `hosted`, which the unit's LAMP_SECOND_SPEECH above never clears, at
+    // Google's own API with the model the keys helper checked.
+    let (with_own, persons) = net
+        .speaking_in_the_persons_gemini_voice()
+        .map_err(io::Error::other)?;
+    net = with_own;
+    if persons {
+        eprintln!(
+            "lamp-voice second: the voice is the person's own Gemini voice ({}), at Google with their key; the lamp's one voice says what it can't (LAMP_OWN_KEYS)",
+            crate::second_config::GEMINI_SPEECH_MODEL
+        );
+    }
+    // Phonon on the lamp (#8754): the person's choice, over the lamp's one
+    // voice, which stays for what Phonon can't say.
+    match phonon_chosen(own_keys, credentials, crate::language::at_start()) {
+        PhononChoice::Chosen(voice) => {
+            net = net.speaking_on_the_lamp(phonon_at, voice);
+            eprintln!(
+                "lamp-voice second: the voice is Phonon on the lamp, voice {}, the lamp's one voice for what it can't say (LAMP_OWN_KEYS)",
+                voice.name
+            );
+        }
+        PhononChoice::NotEnglish => eprintln!(
+            "lamp-voice second: Phonon is chosen but speaks English only; the lamp's one voice (LAMP_OWN_KEYS)"
+        ),
+        PhononChoice::Not => {}
+    }
     // The chat's connection opened as a line begins (#1712).
     let warm = std::env::var(super::services::CHAT_WARM_ENVIRONMENT)
         .ok()
@@ -1500,6 +1651,7 @@ pub(crate) fn relay_routable(
         speech: !route.gemini_speech()
             && config.tts_key == config.llm_key
             && config.hosted.lamps_voice.is_none()
+            && config.hosted.own_gemini_voice.is_none()
             && !config.pinned.speech,
         listening: matches!(&config.stt, crate::second_config::Stt::Autonomous { key, .. } if *key == config.llm_key)
             && !config.pinned.listening,
@@ -1747,6 +1899,26 @@ pub(crate) const BY_NAME_NOTE: &str =
 /// then it is left alone (17:26: DeepSeek answered what the rule let out,
 /// where Gemini declined).
 pub(crate) const DECLINE_NOTE: &str = "(For you to know, not to answer: much of what reaches you is not said to you. When this line is plainly people talking to each other, a remark to the room, someone on a call, a video or a noise, call not_for_me and say nothing; leaving it alone is right, not rude, and a person who wants you says so.)";
+
+/// With `LAMP_SIMPLE_CALL` ([`Heeding::taking_simple_calls`]), told beside
+/// every line let out: it was said to the lamp, and the model may not
+/// decline it.
+pub(crate) const SIMPLE_NOTE: &str =
+    "(For you to know, not to answer: this was said to you: answer it.)";
+
+/// Why a line is let out with `LAMP_SIMPLE_CALL`: it called the lamp.
+pub(crate) const SIMPLE_CALLED: &str =
+    "lamp-name heard \"Hey Lamp\" at its start, or a tap or a computer's turn called it";
+
+/// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 20 s of the
+/// end of the lamp's last words.
+pub(crate) const SIMPLE_GOING_ON: &str =
+    "begun within 20 s of the end of the lamp's last words (LAMP_SIMPLE_CALL)";
+
+/// Why a line is let out with `LAMP_SIMPLE_CALL`: begun within 15 s of a
+/// call, before the lamp said anything back ([`CALL_CARRIES_FOR`]).
+pub(crate) const SIMPLE_AFTER_THE_CALL: &str =
+    "begun within 15 s of \"Hey Lamp\" (LAMP_SIMPLE_CALL)";
 
 /// The note for a spoken line: [`BY_NAME_NOTE`] when it called the lamp by
 /// name, else [`DECLINE_NOTE`].
@@ -3373,12 +3545,44 @@ pub fn serve(
         crate::live_fact::force_when(crate::live_fact::on()),
         task_yes,
     );
-    let net = match first_force(
+    // While the walk's "try a skill" is the step, a line with its colour
+    // calls the light, so the try is never refused (#8871, run 17).
+    let task_yes = first_force(
+        crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::try_force),
         task_yes,
+    );
+    // A plain yes to the walk's own face question calls remember_my_face,
+    // so the face is kept on the first yes (#8871, run 44 on lamp-9adf:
+    // two "Yes. Sure." were answered "Step 3 of 7: tell me what to call
+    // you." with no call, the question said three times).
+    let task_yes = first_force(
+        crate::onboarding::walk_v2::on().then(crate::onboarding::walk_v2::face_yes_force),
+        task_yes,
+    );
+    // The first line after the lamp's own news that asks for new
+    // agent-shaped work is handed over: its first round must call
+    // start_agent_task (#8701). Last of all: a plainer force wins.
+    let after_news = tools
+        .tasks
+        .as_ref()
+        .filter(|_| crate::agent_tasks::after_news_on())
+        .map(|_| {
+            eprintln!(
+                "lamp-voice second: the first line after the lamp's news that asks for new work (research, compare, find, plan, write) must call {} in its first round ({})",
+                crate::agent_tasks::START,
+                crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
+            );
+            after_news_asks()
+        });
+    let net = match first_force(
         first_force(
-            named,
-            first_force(remember, first_force(make, first_force(keep, set))),
+            task_yes,
+            first_force(
+                named,
+                first_force(remember, first_force(make, first_force(keep, set))),
+            ),
         ),
+        after_news,
     ) {
         Some(force) => net.forcing(force),
         None => net,
@@ -3950,6 +4154,8 @@ pub fn serve(
             );
             crate::services::Linked::new(folder)
         });
+    // Whether work can be handed over: the after-news note's wiring reads it (#8701).
+    let has_tasks = tools.tasks.is_some();
     let waiting_place = tools.tasks.clone();
     // The tasks part, for a heard plain no to a task read back (#6582), and
     // a heard plain yes to it (#7027).
@@ -5063,10 +5269,11 @@ pub fn serve(
     // "Not for me" written as words on a line let out only as the
     // conversation going on is the decline itself
     // (`LAMP_NOT_FOR_ME_WORDS=on`; lamp-4ace, r06, request 131).
-    let declines_in_words = std::env::var(crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
+    let declines_in_words = !crate::second_provider::simple_call_on()
+        && std::env::var(crate::second_provider::NOT_FOR_ME_WORDS_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on");
     if declines_in_words {
         eprintln!(
             "lamp-voice second: a reply opening with \"not for me\" to a line let out only as the conversation going on is taken as not_for_me, its first piece held until its opening is known (LAMP_NOT_FOR_ME_WORDS)"
@@ -5375,10 +5582,11 @@ pub fn serve(
     // An ask cut short by a line let out whose answer only declines is
     // answered in its place, never let go silently
     // (`LAMP_CUT_ASK_ANSWERED=on`, #5961).
-    let cut_ask_answered = std::env::var(crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on");
+    let cut_ask_answered = !crate::second_provider::simple_call_on()
+        && std::env::var(crate::second_provider::CUT_ASK_ANSWERED_ENVIRONMENT)
+            .ok()
+            .as_deref()
+            == Some("on");
     if cut_ask_answered {
         eprintln!(
             "lamp-voice second: words cut short by a line let out are answered in its place when its answer only declines (LAMP_CUT_ASK_ANSWERED)"
@@ -5523,7 +5731,8 @@ pub fn serve(
         // private room, no services), prints for the join alone.
         let on = |name: &str| std::env::var(name).is_ok_and(|value| value == "on");
         let join_by_voice = join_same_voice(
-            on(crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT),
+            on(crate::second_provider::JOIN_SAME_VOICE_ENVIRONMENT)
+                && !crate::second_provider::simple_call_on(),
             on(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
                 || on(crate::second_provider::NAME_CARRIES_ENVIRONMENT),
             files.same_voice_for_services,
@@ -5654,6 +5863,28 @@ pub fn serve(
             if let Ok(mut heeding) = heeding.lock() {
                 heeding.attention.only_hey_lamp(true);
             }
+        }
+        // One simple rule (`LAMP_SIMPLE_CALL=on`, the product owner on 27 Nov
+        // 2026: "a simple 'hey lamp' + 20s renewing").
+        if std::env::var(crate::second_provider::SIMPLE_CALL_ENVIRONMENT)
+            .is_ok_and(|value| value == "on")
+        {
+            eprintln!(
+                "lamp-voice second: a conversation opens only with \"Hey Lamp\" at a line's start, a tap or the lamp's own turn; a line begun within 20 s of the end of the lamp's last words is answered, every answer renewing it; no camera, voice print, room or words rule holds or lets out a line, and the model is offered no decline (LAMP_SIMPLE_CALL)"
+            );
+            if let Ok(mut heeding) = heeding.lock() {
+                heeding.taking_simple_calls();
+            }
+            engine = engine.taking_simple_calls();
+            // Words kept from a line never judged as the line in hand (a
+            // name waiting for the line after it) are answered in a held
+            // line's place only when the rule lets their own line out.
+            let judge = heeding.clone();
+            engine = engine.judging_kept_lines(Arc::new(move |request, said, heard| {
+                judge
+                    .lock()
+                    .is_ok_and(|rule| rule.simple_lets_out(request, said, heard))
+            }));
         }
         // Short replies carry (`LAMP_SHORT_REPLIES_CARRY=on`, #8772, the
         // product owner's rule of 26 Nov 2026).
@@ -6023,6 +6254,14 @@ pub fn serve(
                     .is_ok_and(|heeding| heeding.surely_someone_elses(request))
             }));
         }
+        // The first line after the lamp's own news may be new work, not a
+        // reply to it: told so, where work can be handed over (#8701).
+        if has_tasks {
+            let noting = heeding.clone();
+            engine = engine.noting_after_news(Arc::new(move |request| {
+                noting.lock().ok()?.after_news_note_for(request)
+            }));
+        }
         // `LAMP_UNTIED_GOING_ON`: such a line with no tie to the lamp is not
         // told it cut in (#3882).
         if declines && crate::untied_going_on::on() {
@@ -6240,8 +6479,9 @@ pub fn serve(
         // words when one person said both (`LAMP_JOIN_CUT_WORDS`): by the
         // prints, when the same-voice check runs for a rule above, or by
         // one face seen speaking both, the same reader as above.
-        if std::env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
+        if !crate::second_provider::simple_call_on()
+            && std::env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
+                .is_ok_and(|value| value == "on")
         {
             eprintln!(
                 "lamp-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (LAMP_JOIN_CUT_WORDS)"
@@ -6378,8 +6618,9 @@ pub fn serve(
         // the name's join, never just unknown (`LAMP_FIRST_SECONDS_QUIET`,
         // #3711). After `--addressed`'s looks are set up, so the levels'
         // thread reads the eyes beside them (the reviewer-lead's P3 on #3801).
-        if std::env::var(crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
+        if !crate::second_provider::simple_call_on()
+            && std::env::var(crate::second_provider::FIRST_SECONDS_QUIET_ENVIRONMENT)
+                .is_ok_and(|value| value == "on")
         {
             eprintln!(
                 "lamp-voice second: right after a start, a line in a room not yet known is kept as said in a quiet room for a join when the ears' stream stayed near its own quiet outside the lines, no talk was left alone, no line was held and no other voice heard since (LAMP_FIRST_SECONDS_QUIET)"
@@ -7001,6 +7242,37 @@ pub(crate) fn named_asks(place: crate::agent_tasks::Place) -> crate::second_prov
                 fields: None,
             }),
         }
+    })
+}
+
+/// What makes a spoken turn's first round call `start_agent_task`, with
+/// `LAMP_TASKS_AFTER_NEWS=on` (#8701): the last message is the person's,
+/// told [`AFTER_NEWS_NOTE`] since the lamp last spoke or called (code puts
+/// it there only on the first line after the lamp's own news,
+/// [`Heeding::after_news_note_for`]), and its words ask for new
+/// agent-shaped work ([`crate::agent_tasks::new_work_after_news`]). With
+/// the note alone, on lamp-ee17 on 27 Nov, such asks were answered by the
+/// model 2 times in 5, once with its own `web_search`. A reply or a
+/// follow-up about the news, a plain question and a round after a call are
+/// asked as before; the same words on any other line are not forced.
+pub(crate) fn after_news_asks() -> crate::second_provider::net::Force {
+    Arc::new(|messages: &[Message]| {
+        let (last, before) = messages.split_last()?;
+        if last.role != "user" {
+            return None;
+        }
+        let noted = before
+            .iter()
+            .rev()
+            .take_while(|message| !matches!(message.role, "assistant" | "tool"))
+            .any(|message| message.role == "system" && message.words() == Some(AFTER_NEWS_NOTE));
+        (noted && crate::agent_tasks::new_work_after_news(last.words()?)).then_some(
+            crate::second_provider::net::Forced {
+                name: crate::agent_tasks::START,
+                only: None,
+                fields: None,
+            },
+        )
     })
 }
 
@@ -8725,6 +8997,9 @@ pub(crate) struct Heeding {
     fired: Option<u64>,
     /// The request last let out only as the conversation going on.
     alone: Option<u64>,
+    /// The request last let out as the first thing said after the lamp's
+    /// own news (`attention::AFTER_NEWS`), for [`AFTER_NEWS_NOTE`] (#8701).
+    after_news: Option<u64>,
     /// The request last judged in a busy room ([`Self::judged_busy`]).
     busy: Option<u64>,
     /// The requests judged where talk not for the lamp may be, newest
@@ -8756,7 +9031,11 @@ pub(crate) struct Heeding {
     /// the person spoke again.
     called_at: Option<Instant>,
     /// When the lamp's words sent will have been played
-    /// ([`crate::second_provider::Did::Said`]), on the monotonic clock.
+    /// ([`crate::second_provider::Did::Said`]), on the monotonic clock. With
+    /// `LAMP_SIMPLE_CALL` a stop, or a line begun over them, ends them where
+    /// it cut them, never later than when it is told
+    /// ([`crate::second_provider::Did::Stopped`], [`Self::hear`]), a hand or
+    /// head stop as it is delivered ([`crate::second_provider::Did::WentQuiet`]).
     said_until_us: Option<u64>,
     /// The request judged last, and what the Policy's gate is told of it
     /// ([`Self::policy_turn`]).
@@ -8930,6 +9209,8 @@ pub(crate) struct Heeding {
     asked_first: Option<u64>,
     /// `LAMP_NAME_OR_FOLLOW_UP=on` ([`Self::needing_name_or_follow_up`]).
     name_or_follow_up: bool,
+    /// `LAMP_SIMPLE_CALL=on` ([`Self::taking_simple_calls`]).
+    simple_call: bool,
     /// `LAMP_TWO_FACES_HELD=on` ([`Self::holding_two_faces`]): the eyes'
     /// last looks, so two faces make the room busy only when they stay.
     faces_held: Option<Arc<Mutex<FacesHeld>>>,
@@ -9846,9 +10127,20 @@ pub(crate) const CONVERSATION_ALONE: &str = "(For you to know, not to answer: no
 /// the other note, the owner's follow-ups on lamp-74ff got `not_for_me`.
 pub(crate) const FOLLOW_UP_NOTE: &str = "(For you to know, not to answer: nobody said your name this time, but this is the person you were just talking with, speaking again. Take it as a follow-up to your conversation and answer it. Only if it is plainly said to someone else, call not_for_me and say nothing.)";
 
+/// Told beside the first line said after the lamp's own news
+/// (`attention::AFTER_NEWS`, [`Heeding::after_news_note_for`]): the news's
+/// words, still in the model's context, made a new request right after them
+/// read as a follow-up to that result. On #8701 "Hey Lamp, plan a simple
+/// three-day trip to Hoi An and write it up as a short list." was answered by
+/// the lamp itself, nothing handed over, 2 times in 5. A reply to the news is
+/// answered as before; the model, not code, tells the two apart.
+pub(crate) const AFTER_NEWS_NOTE: &str = "(For you to know, not to answer: this is the first thing said after your news. If it replies to that news, a thanks or a question about that result, answer it. If it asks for new work, to plan, research, write or make something, it is a new request: hand it over with start_agent_task as you would any other.)";
+
 /// How the rule saw a line when it judged it, kept for a verdict given
 /// once the Policy decides ([`Heeding::policy_now`]).
 struct Seen {
+    /// Where the line began, by this process's clock.
+    began_us: u64,
     room: crate::room_told::Room,
     going_on: bool,
     turned: Option<bool>,
@@ -10146,6 +10438,7 @@ impl Heeding {
             noted: None,
             fired: None,
             alone: None,
+            after_news: None,
             busy: None,
             others_may_talk: std::collections::VecDeque::new(),
             policy: None,
@@ -10214,6 +10507,7 @@ impl Heeding {
             asked_first: None,
             face_not_speaking: None,
             name_or_follow_up: false,
+            simple_call: false,
             faces_held: None,
             name_stays: false,
             from_start: false,
@@ -10676,6 +10970,92 @@ impl Heeding {
     /// [`Self::not_said_to_me`]).
     pub(crate) fn hearing_only_said_to_me(&mut self) {
         self.said_to_me = true;
+    }
+
+    /// `LAMP_SIMPLE_CALL=on` (the product owner, 27 Nov 2026: "we just start
+    /// with a simple 'hey lamp' + 20s renewing. then we'll slowly add one
+    /// thing at a time and always make sure the quality is good."): one rule
+    /// decides whether a line is the lamp's ([`Self::simple_verdict`]), and
+    /// no camera, voice print, room or words rule holds or lets out a line.
+    /// A call is lamp-name's own wake for the line, its hearing of "Hey Lamp"
+    /// at the line's start ([`crate::attention::Attention::simple_called`]);
+    /// the words, only for understanding the request, decide nothing.
+    pub(crate) fn taking_simple_calls(&mut self) {
+        self.simple_call = true;
+        self.attention.only_hey_lamp(true);
+    }
+
+    /// With [`Self::taking_simple_calls`], the verdict on a line begun at
+    /// `began_us`: let out when it calls the lamp (lamp-name heard the name
+    /// at its start, a head tap, or a turn a computer opened within 8 s of its
+    /// `turn.start`), is the lamp's own turn, or begins within
+    /// [`crate::follows_on::WITHIN_US`]
+    /// (20 s) of the end of the lamp's last words, measured to its start, as
+    /// every answer's words move it on, and the route's fixed lines' (a
+    /// stop's "Okay, I'll stop there."); held otherwise, and never answered.
+    /// A stop keeps the window, the lamp's words ended where it cut them
+    /// ([`crate::second_provider::Did::Stopped`]).
+    ///
+    /// A line with no words in it (a sound, a cough, room noise) is never
+    /// answered, but as a call; and a line begun within
+    /// [`CALL_CARRIES_FOR`] (15 s) of a call let out (`called_at`) is the
+    /// call's ("Hey Lamp, what's the weather" … "in Hanoi"), whatever the
+    /// lamp said since: an answer doesn't clear it, only a stop or a new
+    /// call moves it.
+    fn simple_verdict(
+        attention: &crate::attention::Attention,
+        said_until_us: Option<u64>,
+        called_at: Option<Instant>,
+        began_us: u64,
+        heard: &str,
+    ) -> crate::attention::Verdict {
+        use crate::attention::Verdict;
+        let after_the_call = Self::after_the_call(called_at, began_us);
+        if attention.judged_own() {
+            Verdict::Play("the lamp began this turn itself")
+        } else if attention.simple_called() {
+            Verdict::Play(SIMPLE_CALLED)
+        } else if !heard.chars().any(char::is_alphanumeric) {
+            Verdict::Hold(crate::second_provider::SIMPLE_NO_WORDS)
+        } else if crate::follows_on::due(true, false, said_until_us, began_us) {
+            Verdict::Play(SIMPLE_GOING_ON)
+        } else if after_the_call {
+            Verdict::Play(SIMPLE_AFTER_THE_CALL)
+        } else {
+            Verdict::Hold(crate::second_provider::SIMPLE_HELD)
+        }
+    }
+
+    /// With [`Self::taking_simple_calls`], whether the one rule lets out a
+    /// line kept and never judged as the line in hand (a name waiting for
+    /// the line after it, `LAMP_SECOND_NAME_CARRIES`), by its request,
+    /// window and words, judged now and changing nothing.
+    pub(crate) fn simple_lets_out(
+        &self,
+        request: u64,
+        (began_us, ended_us): (u64, u64),
+        heard: &str,
+    ) -> bool {
+        if !self.simple_call {
+            return true;
+        }
+        // As [`Self::simple_verdict`] judges a line, a call first.
+        self.attention
+            .simple_called_over(request, began_us, ended_us)
+            || (heard.chars().any(char::is_alphanumeric)
+                && (crate::follows_on::due(true, false, self.said_until_us, began_us)
+                    || Self::after_the_call(self.called_at, began_us)))
+    }
+
+    /// Whether a line begun at `began_us` began within [`CALL_CARRIES_FOR`]
+    /// of a call let out at `called_at`.
+    fn after_the_call(called_at: Option<Instant>, began_us: u64) -> bool {
+        called_at.is_some_and(|at| {
+            let ago_us = u64::try_from(at.elapsed().as_micros()).unwrap_or(u64::MAX);
+            let called_us = monotonic_us().saturating_sub(ago_us);
+            let carries_us = u64::try_from(CALL_CARRIES_FOR.as_micros()).unwrap_or(u64::MAX);
+            began_us.saturating_sub(called_us) <= carries_us
+        })
     }
 
     /// With [`Self::hearing_only_said_to_me`], a line is named for
@@ -11628,6 +12008,13 @@ impl Heeding {
                     crate::untied_going_on::in_grace(monotonic_us(), until_us)
                 }))
             .then_some(request);
+            // `LAMP_SIMPLE_CALL`: a line begun over the lamp's voice cut it
+            // (the coordinator cuts the answer to take the line), so its
+            // words end here, as at a stop: what was sent ahead and never
+            // played counts for nothing.
+            if self.simple_call && over_the_lamps_voice {
+                self.words_cut_now();
+            }
             self.tell_a_waiting_write(request, over_the_lamps_voice);
         }
         if matches!(heard, Heard::BeganOverTheWaitSound) {
@@ -12265,9 +12652,35 @@ impl Heeding {
                     self.carry_window = before.carry_window;
                 }
             }
+            // `LAMP_SIMPLE_CALL`: quiet by `at_us`, the authority holding no
+            // owner (a hand or head stop delivered, the mute, a gap, or a
+            // turn over): the lamp's words end there at the latest, never
+            // moved on, so a later line never starts a fresh 20 s
+            // (Reviewer-three's P2 on #8892). Nothing else changes: a turn
+            // over is no stop.
+            crate::second_provider::Did::WentQuiet(at_us) => {
+                if self.simple_call {
+                    self.said_until_us = self.said_until_us.map(|until_us| until_us.min(at_us));
+                }
+            }
             // `LAMP_SAME_SPEAKER_CARRIES`: a stop ends the conversation
             // carried.
             crate::second_provider::Did::Stopped => {
+                // `LAMP_SIMPLE_CALL`: a stop keeps the window (the product
+                // owner, 27 Nov 2026: "any conversation has a 20s window so
+                // reminder, proactive, chatting, etc."). The lamp's words end
+                // where the stop cut them, by now at the latest, as it is told
+                // (a stop said aloud at the stop, a hand's as the next line
+                // begins): what was sent ahead and never played counts for
+                // nothing, and anything the lamp says after moves the end on,
+                // as any words do, counted from the stop (the route brings its
+                // own end back too, `Shared::words_end_at_the_cut`). Only the
+                // call's carry ends: it covers a line said right after "Hey
+                // Lamp", before the lamp spoke.
+                if self.simple_call {
+                    self.words_cut_now();
+                    self.called_at = None;
+                }
                 self.carrying = false;
                 self.carry_window.clear();
                 self.held_colleagues.clear();
@@ -12276,6 +12689,14 @@ impl Heeding {
                 }
             }
         }
+    }
+
+    /// With `LAMP_SIMPLE_CALL`, the lamp's words cut now, by a stop or by a
+    /// line begun over them: they end here, by now at the latest
+    /// ([`Self::said_until_us`]), never moved on.
+    fn words_cut_now(&mut self) {
+        let now_us = monotonic_us();
+        self.said_until_us = self.said_until_us.map(|until_us| until_us.min(now_us));
     }
 
     /// The call let out `by` longer ago, as time passes in a test. On a
@@ -12489,7 +12910,10 @@ impl Heeding {
         mut signs: Signs,
     ) -> Option<&'static str> {
         self.keep_the_name_in_its_line(request, said, &mut signs);
-        self.silence_turned(request, said, heard, &mut signs);
+        // `LAMP_SIMPLE_CALL`: no camera sign is read for the line.
+        if !self.simple_call {
+            self.silence_turned(request, said, heard, &mut signs);
+        }
         let verdict = self.judge(request, said, heard, signs.clone());
         self.held_since_start_by(verdict, heard);
         if self.said_lately.len() == SAID_KEPT {
@@ -13639,6 +14063,7 @@ impl Heeding {
         );
         let attention = &mut self.attention;
         let seen = Seen {
+            began_us,
             room,
             going_on,
             other_voice,
@@ -13667,7 +14092,8 @@ impl Heeding {
         // #1522 on this route (`LAMP_GOING_ON_ASKS`): what the Policy said of
         // the line is given before it is judged, and in a busy room a line
         // going on waits for it, as on the Live route.
-        if let Some(policy) = self.policy.as_mut() {
+        // `LAMP_SIMPLE_CALL`: no line waits for the Policy.
+        if let Some(policy) = self.policy.as_mut().filter(|_| !self.simple_call) {
             policy.take();
             if let Some(says) = policy.says(request) {
                 attention.policy_said(request, Some(says));
@@ -13915,6 +14341,9 @@ impl Heeding {
         attention.one_person_present(one_person);
         let (heard, busy, lamp_asked, turned) =
             (seen.heard.as_str(), seen.busy, seen.lamp_asked, seen.turned);
+        // The walk's asks are Lamp's own words in the conversation (the
+        // owner, 30 Nov): an answer goes on it by the follow-up rule, 20 s
+        // from the end of Lamp's words, as any; no window of the walk's.
         let mut verdict =
             attention.first_output_busy(request, seen.room, seen.going_on, self.strict, turned);
         if attention.news_reply_held() {
@@ -13924,6 +14353,7 @@ impl Heeding {
             );
         }
         let alone = attention.played_on_the_conversation_alone();
+        let after_news = attention.played_after_news();
         // Or just after its answer ended (Sixth's item 6 on #4710).
         let stop_over_the_lamp = self.spoken_stops
             && (self.began_over == Some(request) || self.began_just_after == Some(request))
@@ -14110,11 +14540,35 @@ impl Heeding {
                 crate::second_provider::TRUSTED_NOT_CARRIED,
             ));
         }
+        // `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple 'hey
+        // lamp' + 20s renewing"): one rule decides, and every hold and
+        // let-out above is set aside. What follows keeps no sign of them: no
+        // line is let out only as the conversation going on, none is someone
+        // else's or opens nothing, none waits on a face, and every answer
+        // renews the window.
+        let simple = self.simple_call;
+        if simple {
+            verdict = Some(Self::simple_verdict(
+                attention,
+                self.said_until_us,
+                self.called_at,
+                seen.began_us,
+                &seen.heard,
+            ));
+        }
+        let alone = alone && !simple;
+        let someone_else = someone_else && !simple;
+        let opens_nothing = opens_nothing && !simple;
+        let tied = tied || simple;
         let played = matches!(verdict, Some(crate::attention::Verdict::Play(_)));
         // `LAMP_UNTIED_GOING_ON` (#3882): let out only as the conversation
         // going on, with no tie to the lamp.
         let untied = alone && played && !tied;
-        self.going_on_unseen = unseen_line(attention, request, played, !seen.speakers.is_empty());
+        self.going_on_unseen = if simple {
+            None
+        } else {
+            unseen_line(attention, request, played, !seen.speakers.is_empty())
+        };
         self.untied_line = untied.then_some(request);
         // `LAMP_DECLINE_SILENT`: as things stand before this line is let
         // out, for its decline.
@@ -14134,11 +14588,15 @@ impl Heeding {
         // `LAMP_SAME_SPEAKER_CARRIES`: the lamp answers someone, whose
         // conversation may carry on ([`Self::carrying_the_same_speaker`]).
         // A face alone is no call with `LAMP_NAME_OR_FOLLOW_UP`.
-        let called = played
-            && !opens_nothing
-            && (attention.called_for_itself()
-                || attention.face_shows(seen.room, turned)
-                || seen.named_faced);
+        let called = if simple {
+            played && attention.simple_called()
+        } else {
+            played
+                && !opens_nothing
+                && (attention.called_for_itself()
+                    || attention.face_shows(seen.room, turned)
+                    || seen.named_faced)
+        };
         if played {
             // Admission alone does not renew the once-per-answer window.
             // A new call changes its owner; only actual words renew it.
@@ -14207,6 +14665,12 @@ impl Heeding {
         }
         self.alone = (alone && matches!(verdict, Some(crate::attention::Verdict::Play(_))))
             .then_some(request);
+        // #8701: the news's reply, still played, is told it may be new work.
+        // The first line let out after the news takes it whatever let it
+        // out (First's hold on #8809: `LAMP_SIMPLE_CALL`'s own verdict).
+        let let_out = matches!(verdict, Some(crate::attention::Verdict::Play(_)));
+        self.after_news =
+            (let_out && (after_news || attention.let_out_after_news())).then_some(request);
         self.someone_elses_line = (self.alone.is_some() && someone_else).then_some(request);
         // `LAMP_GOING_ON_NOT_OWN`: the answer to a line let out only as the
         // conversation going on renews nothing when it is surely someone
@@ -14223,7 +14687,7 @@ impl Heeding {
         // `LAMP_NAME_SIGN_TIED` (#8092): the one answer with no look to the
         // lamp's waiting question renews nothing, and is used up until a
         // line with a look or the name is played.
-        let no_look_answer = played && self.no_look_answer == Some(request);
+        let no_look_answer = played && !simple && self.no_look_answer == Some(request);
         if played {
             self.look_free_used = no_look_answer;
         }
@@ -14348,7 +14812,11 @@ impl Heeding {
                 } else {
                     ""
                 };
-                let why = shown(why, attention.sign(turned));
+                let why = if self.simple_call {
+                    why
+                } else {
+                    shown(why, attention.sign(turned))
+                };
                 eprintln!(
                     "lamp-voice second: request {request}: its answer is played: {why}{alone}"
                 );
@@ -14395,9 +14863,27 @@ impl Heeding {
     /// (the first builder at 04:54 and their yes at 05:01). A line answering
     /// the lamp's own question is never let out only as the conversation
     /// going on, so it sets what it asks for, as on Live.
+    ///
+    /// Only what sets something to come: a cancel or a move said back to the
+    /// lamp runs (#8840, the first builder's ruling of 28 Nov 08:18: every
+    /// line in the 20 s after the lamp's words is answered). On lamp-52e6 on
+    /// 28 Nov at 14:22 (#8945's ROW) "Actually, cancel that.", said right after
+    /// the lamp set a reminder, was held here, and the reminder stayed.
+    ///
+    /// This judges each call alone; the engine keeps the request's change
+    /// whole across its rounds (`policy_holds::Change`, Fifth's gate on
+    /// lamp-52e6 at 16714, where "Actually, make it ten." cancelled the
+    /// five-minute timer and its set was held here a round later): a set
+    /// held here runs once a cancel or a move of the same request took its
+    /// one away, still put to the Policy's gate, and a cancel or a move
+    /// after a set of it held here is held. A schedule call held here ends
+    /// its request, the model asked nothing more (#9003). Under
+    /// `LAMP_SIMPLE_CALL` no line is let out only as the conversation going
+    /// on (`alone` stays empty), so nothing is held here.
     pub(crate) fn holds_call(&self, request: u64, name: &str) -> bool {
         self.alone == Some(request)
             && crate::policy_holds::SCHEDULE_HELD.contains(&name)
+            && !matches!(name, "cancel_reminder" | lamp_actions::schedule::MOVE)
             && !self.names_the_schedule(request)
     }
 
@@ -14446,6 +14932,9 @@ impl Heeding {
     /// The note for `request` judged: [`BY_NAME_NOTE`] if its words or the
     /// lamp's name called the lamp, else [`DECLINE_NOTE`].
     pub(crate) fn call_note_for(&self, request: u64) -> &'static str {
+        if self.simple_call {
+            return SIMPLE_NOTE;
+        }
         call_note(self.by_name == Some(request))
     }
 
@@ -14476,6 +14965,12 @@ impl Heeding {
         } else {
             CONVERSATION_ALONE
         })
+    }
+
+    /// [`AFTER_NEWS_NOTE`] for `request` when it was let out as the first
+    /// thing said after the lamp's own news and is still played (#8701).
+    pub(crate) fn after_news_note_for(&self, request: u64) -> Option<&'static str> {
+        (self.after_news == Some(request)).then_some(AFTER_NEWS_NOTE)
     }
 
     /// Whether `request` was let out only as the conversation going on and
@@ -16238,6 +16733,7 @@ pub(super) fn keep_heard(
         crate::sign_in::scrub_piece(&said)
     };
     thread.heard_only(cut.request, &said);
+    crate::onboarding::walk_v2::played_posted(&said);
     eprintln!(
         "lamp-voice second: request {}: {} of its answer's {sent} words were played, {} ms of it, before it was cut; request {request} is asked with only those as the lamp's",
         cut.request,
@@ -23466,6 +23962,7 @@ mod tests {
     fn someone_else_by_voice_only_under_0_30() {
         let heeding = Heeding::new(true, true, None, None);
         let seen = |likeness| Seen {
+            began_us: 0,
             room: crate::room_told::Room::Quiet,
             going_on: true,
             turned: None,
@@ -35121,6 +35618,96 @@ mod tests {
         assert!(!answered.holds_said_start(9), "after its own news");
     }
 
+    /// #8701: the first line after the lamp's own news, let out as
+    /// `AFTER_NEWS`, earns [`super::AFTER_NEWS_NOTE`] whether it asks for new
+    /// work or replies to the news; the line after it, a line with no news
+    /// before it, and a held line do not.
+    #[test]
+    fn the_first_line_after_the_news_earns_the_after_news_note() {
+        use crate::second_provider::Did;
+        let signs = |going_on: bool| super::Signs {
+            room: crate::room_told::Room::Quiet,
+            going_on,
+            lamp_asked: false,
+            turned: None,
+            names: Vec::new(),
+            near: false,
+            continues_from: None,
+            soft_lead_us: 0,
+        };
+        let at = |seconds: u64| 1_000_000_000 + seconds * 1_000_000;
+        let ask =
+            "Hey Lamp, plan a simple three-day trip to Hoi An and write it up as a short list.";
+        for first in [ask, "Thanks, that's great."] {
+            let mut heeding = Heeding::new(false, false, None, None);
+            heeding.as_the_only_voice(false, true, false);
+            heeding.lamp_did(Did::Spoke(at(0)));
+            let line = (at(13), at(13) + 1_500_000);
+            assert_eq!(heeding.judge(9, line, first, signs(false)), None, "{first}");
+            assert_eq!(
+                heeding.after_news_note_for(9),
+                Some(super::AFTER_NEWS_NOTE),
+                "{first}"
+            );
+            assert_eq!(heeding.after_news_note_for(8), None, "{first}");
+            let next = (at(20), at(20) + 1_500_000);
+            heeding.judge(10, next, ask, signs(true));
+            assert_eq!(heeding.after_news_note_for(10), None, "{first}");
+        }
+        // No news before it: held as not spoken to, and no note.
+        let mut heeding = Heeding::new(false, false, None, None);
+        heeding.as_the_only_voice(false, true, false);
+        let line = (at(13), at(13) + 1_500_000);
+        assert_eq!(
+            heeding.judge(9, line, "What time is it?", signs(false)),
+            Some(crate::attention::NOT_SPOKEN_TO)
+        );
+        assert_eq!(heeding.after_news_note_for(9), None);
+        // After the news, a line `said_to_me` held is no reply to it
+        // (`LAMP_NEWS_REPLY_HEEDS_HELD`): no note.
+        let mut heeding = Heeding::new(false, false, None, None);
+        heeding.as_the_only_voice(false, true, false);
+        heeding.attention.heed_held_in_news_reply(true);
+        heeding.lamp_did(Did::Spoke(at(0)));
+        heeding.attention.said_held(9);
+        heeding.judge(9, line, "Thanks, that's great.", signs(false));
+        assert_eq!(heeding.after_news_note_for(9), None);
+    }
+
+    /// First's hold on #8809: a line let out by another rule than the
+    /// news's own, here a turn a paired computer opened 5 s after the lamp's
+    /// news (let out as a call, `attention::OPENED`, before the news is
+    /// weighed), still earns [`super::AFTER_NEWS_NOTE`]; the next line does
+    /// not.
+    #[test]
+    fn a_line_a_computer_opened_right_after_the_news_earns_the_after_news_note() {
+        use crate::second_provider::Did;
+        let signs = |going_on: bool| super::Signs {
+            room: crate::room_told::Room::Quiet,
+            going_on,
+            lamp_asked: false,
+            turned: None,
+            names: Vec::new(),
+            near: false,
+            continues_from: None,
+            soft_lead_us: 0,
+        };
+        let at = |seconds: u64| 1_000_000_000 + seconds * 1_000_000;
+        let ask = "Compare three robot vacuums under 300 dollars and tell me which to buy.";
+        let mut heeding = Heeding::new(false, false, None, None);
+        heeding.as_the_only_voice(false, true, false);
+        heeding.lamp_did(Did::Spoke(at(0)));
+        // As the route tells it: right after the Start, before its words.
+        heeding.attention.turn_opened(9);
+        let line = (at(5), at(5) + 1_500_000);
+        assert_eq!(heeding.judge(9, line, ask, signs(false)), None);
+        assert_eq!(heeding.after_news_note_for(9), Some(super::AFTER_NEWS_NOTE));
+        let next = (at(12), at(12) + 1_500_000);
+        heeding.attention.turn_opened(10);
+        heeding.judge(10, next, ask, signs(true));
+        assert_eq!(heeding.after_news_note_for(10), None);
+    }
+
     /// #1712, lamp-4ace's busy room: colleagues' talk just after a named
     /// request was let out only as the conversation going on, and this
     /// route's model answered it. With `--spoken-to`, such a line earns the
@@ -35297,7 +35884,9 @@ mod tests {
         );
         assert!(heeding.holds_call(9, "set_timer"));
         assert!(heeding.holds_call(9, "set_reminder"));
-        assert!(heeding.holds_call(9, "cancel_reminder"));
+        // #8840: a cancel or a move said back to the lamp runs.
+        assert!(!heeding.holds_call(9, "cancel_reminder"));
+        assert!(!heeding.holds_call(9, lamp_actions::schedule::MOVE));
         assert!(!heeding.holds_call(9, "the_time"));
         assert!(!heeding.holds_call(8, "set_timer"), "another request");
         assert_eq!(
@@ -36632,6 +37221,73 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// #8754: the person's own Gemini voice is taken from `hosted`, so a
+    /// unit's `LAMP_SECOND_SPEECH` that clears the configured voice's name
+    /// (another provider than the file's) leaves it as it is, whichever
+    /// voice is the lamp's; and with it the relay's near addresses never
+    /// take the speech. Without it, nothing of it.
+    #[test]
+    fn the_persons_gemini_voice_survives_the_units_speech_route() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!(
+            "lamp-second-own-gemini-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let private = |path: std::path::PathBuf, text: &str| {
+            std::fs::write(&path, text).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+            path
+        };
+        let llm = private(dir.join("llm.key"), "relay-key");
+        let live = private(dir.join("live.key"), "live-google-key\n");
+        let config = private(
+            dir.join("second.json"),
+            &format!(
+                r#"{{"llm_base_url":"https://relay.example.invalid/v1","llm_model":"m","llm_credential_file":"{}","tts_provider":"elevenlabs","tts_voice":"Kanna"}}"#,
+                llm.display()
+            ),
+        );
+        let provider: crate::config::ProviderConfig = serde_json::from_str(&format!(
+            r#"{{"endpoint":"{}","model":"m","voice":"Kore","credential_file":"{}"}}"#,
+            lamp_gemini::GOOGLE_ENDPOINT,
+            live.display()
+        ))
+        .unwrap();
+        let none: super::super::net::Declare = std::sync::Arc::new(Vec::new);
+        let with_voice = || {
+            let mut config = crate::second_config::load_from_path(&config).unwrap();
+            config.hosted.own_gemini_voice = Some(crate::second_config::OwnGeminiVoice {
+                key: crate::second_config::Key::for_test("AIza-planted-8754"),
+                voice: "Puck".into(),
+            });
+            config
+        };
+        for speech in [
+            None,
+            Some(super::SpeechRoute::OpenAi),
+            Some(super::SpeechRoute::ElevenLabs),
+            Some(super::SpeechRoute::Gemini),
+        ] {
+            let route = super::RouteFlags {
+                speech,
+                ..super::RouteFlags::default()
+            };
+            let net = super::services(with_voice(), &provider, route, None, none.clone()).unwrap();
+            assert!(net.has_the_persons_gemini_voice(), "{speech:?}");
+            assert!(
+                !super::relay_routable(&with_voice(), route, None).speech,
+                "{speech:?}"
+            );
+            let lamps = crate::second_config::load_from_path(&config).unwrap();
+            let net = super::services(lamps, &provider, route, None, none.clone()).unwrap();
+            assert!(!net.has_the_persons_gemini_voice(), "{speech:?}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// OpenRouter's and DeepSeek's keys are the voice unit's credentials:
     /// with them the chat starts, without them the worker does not, saying
     /// which credential it lacks and nothing of a key; DeepSeek's search the
@@ -36985,6 +37641,27 @@ mod tests {
         let well = serde_json::to_string(&super::own_key_health(true, 0)).unwrap();
         assert!(well.contains("\"ok\""), "{well}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// #8754: once Google refused the person's own Gemini voice,
+    /// `voice-keys` warns naming Gemini's voice, with the status, never a
+    /// key; ElevenLabs' warning is as it was.
+    #[test]
+    fn a_refused_own_gemini_voice_is_warned_to_lamp_health() {
+        assert!(super::own_voice_health_of(0, true).is_none());
+        let warned = super::own_voice_health_of(403, true).unwrap();
+        assert_eq!(warned.level, lamp_msgs::Level::Warn);
+        let said = serde_json::to_string(&warned).unwrap();
+        assert!(
+            said.contains(super::OWN_GEMINI_VOICE_REFUSED_WORDS),
+            "{said}"
+        );
+        assert!(!said.contains(super::OWN_VOICE_REFUSED_WORDS), "{said}");
+        assert!(said.contains("403") && !said.contains("AIza"), "{said}");
+        assert_eq!(
+            serde_json::to_string(&super::own_voice_health_of(401, false).unwrap()).unwrap(),
+            serde_json::to_string(&super::own_voice_health(401).unwrap()).unwrap()
+        );
     }
 
     /// #8367: once ElevenLabs refused the person's own voice, `voice-keys`
@@ -37591,6 +38268,107 @@ mod memory_observer {
         crate::agent_tasks::tests::forget_staff();
     }
 
+    /// `LAMP_TASKS_AFTER_NEWS` (#8701): on lamp-ee17 on 27 Nov, with only
+    /// the note, two long asks said right after the lamp's news were
+    /// answered by the model, once with its own `web_search`. Forced, the
+    /// first round of such a line must call `start_agent_task`. The same
+    /// words with no note (any other line), a note from an earlier line, a
+    /// follow-up about the news, a plain question and a round after a call
+    /// are asked as before, with no `tool_choice`.
+    #[test]
+    fn new_work_said_right_after_the_news_makes_the_first_round_call_start_agent_task() {
+        use super::super::net::{Chat, Message};
+        let place = crate::agent_tasks::Place {
+            directory: "/run/t".into(),
+            target: crate::agent_tasks::DEFAULT_TARGET.into(),
+            who: false,
+            lead_in: false,
+            asked: false,
+            accounts: false,
+            machine_names: false,
+            needs: None,
+            staff_note: false,
+            named_only: false,
+            correct: false,
+            questions: false,
+            now: false,
+            one_yes: false,
+            reply_named: false,
+            harness_status: false,
+            sign_in: false,
+            sign_in_app: false,
+        };
+        let tools = crate::agent_tasks::tools(&place);
+        let declare: super::super::net::Declare = Arc::new(move || tools.clone());
+        let plain = Chat::deepseek("deepseek-chat", "k", declare.clone(), false).unwrap();
+        let forcing = Chat::deepseek("deepseek-chat", "k", declare, false).unwrap();
+        forcing.forcing(super::after_news_asks());
+        let news = [
+            Message::system("You are a lamp."),
+            Message::user("(Nobody has spoken. News from work you handed over.)"),
+            Message::assistant("Claude Code says the report is done."),
+        ];
+        let after_news = |said: &str| {
+            let mut messages = news.to_vec();
+            messages.push(Message::system(super::AFTER_NEWS_NOTE));
+            messages.push(Message::system("(For you to know: the room is quiet.)"));
+            messages.push(Message::user(said));
+            messages
+        };
+        let other_line = |said: &str| {
+            let mut messages = news.to_vec();
+            messages.push(Message::user(said));
+            messages
+        };
+        let start = Some(serde_json::json!(
+            {"type": "function", "function": {"name": "start_agent_task"}}
+        ));
+        let choice =
+            |chat: &Chat, messages: &[Message]| chat.wire(messages).2.get("tool_choice").cloned();
+        // The two asks lamp-ee17 answered itself, and the issue's trip.
+        let asks = [
+            "Hey Lamp, compare three robot vacuums under 300 dollars and tell me which to buy.",
+            "Hey Lamp, find this week's main AI news and summarise it in five points.",
+            "Hey Lamp, plan a simple three-day trip to Hoi An and write it up as a short list.",
+        ];
+        for ask in asks {
+            assert_eq!(choice(&forcing, &after_news(ask)), start, "{ask}");
+            // Not after the news: unchanged, word for word.
+            assert_eq!(choice(&forcing, &other_line(ask)), None, "{ask}");
+            assert_eq!(
+                plain.wire(&other_line(ask)).2,
+                forcing.wire(&other_line(ask)).2,
+                "{ask}"
+            );
+            // A note told an earlier line: this one is not after the news.
+            let mut later = after_news("Thanks.");
+            later.push(Message::assistant("You're welcome."));
+            later.push(Message::user(ask));
+            assert_eq!(choice(&forcing, &later), None, "{ask}");
+            // The round after the call is the model's.
+            let mut called = after_news(ask);
+            called.push(Message::tool("c1", "{\"ok\": true}"));
+            assert_eq!(choice(&forcing, &called), None, "{ask}");
+            // Off: never forced.
+            assert_eq!(choice(&plain, &after_news(ask)), None, "{ask}");
+        }
+        // A follow-up about the news and a short plain question after it.
+        for said in [
+            "What did it say about Spain?",
+            "Read me the rest.",
+            "What was the answer again?",
+            "What time is it?",
+            "Thanks, that's great.",
+        ] {
+            assert_eq!(choice(&forcing, &after_news(said)), None, "{said}");
+            assert_eq!(
+                plain.wire(&after_news(said)).2,
+                forcing.wire(&after_news(said)).2,
+                "{said}"
+            );
+        }
+    }
+
     /// `LAMP_SECOND_REMEMBER_ASKED`: on lamp-4ace on 23 Oct at 18:30, the
     /// owner's "Lamp, remember my face, I'm …" called take_a_look, while the
     /// lamp said it knew the face. Forced, it calls remember_my_face in its
@@ -37925,3 +38703,7 @@ mod near_lamp_name;
 #[cfg(test)]
 #[path = "worker/cut_in_said_to_me_tests.rs"]
 mod cut_in_said_to_me;
+
+#[cfg(test)]
+#[path = "worker/simple_call_tests.rs"]
+mod simple_call;

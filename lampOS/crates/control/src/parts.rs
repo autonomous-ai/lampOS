@@ -403,30 +403,48 @@ impl Lamp {
         self
     }
 
-    /// `client`'s request `re`, a motion named `name`, sent to the body
-    /// with `send`: kept for its `done` **before** it is sent, so the
+    /// `client`'s request `re`, a motion named `name`, `ask` sent to the
+    /// body as a replace: kept for its `done` **before** it is sent, so the
     /// body's `began` can never come first and be missed (Second's on
-    /// #5835), and taken back if the body didn't take it.
+    /// #5835), with its datagram's mark, which the body tells a refusal by
+    /// (#8999), and taken back if the body didn't take it.
     fn motion_sending(
         &mut self,
         client: &str,
         re: u64,
         name: &str,
-        send: impl FnOnce(&mut Self) -> Result<Value, Error>,
+        ask: Value,
     ) -> Result<Value, Error> {
+        self.motion_sending_as(client, re, name, false, ask)
+    }
+
+    /// As [`Self::motion_sending`], for a move that may wait for this
+    /// computer's own move playing (`queue`): its `done` waits longer to
+    /// begin ([`crate::motion_done::QUEUED_BEGIN_WITHIN_US`]).
+    fn motion_sending_as(
+        &mut self,
+        client: &str,
+        re: u64,
+        name: &str,
+        queued: bool,
+        mut ask: Value,
+    ) -> Result<Value, Error> {
+        ask["replace"] = json!(true);
+        ask["source"] = json!(source(client));
+        ask["priority"] = json!(Priority::Skill);
+        let datagram = ask.to_string();
         if let Some(motions) = &self.motions {
-            let told = motions.lock().expect("motions").sent(
-                client,
-                self.asking,
-                re,
-                name,
-                (self.clock)(),
-            );
+            let told = {
+                let mut motions = motions.lock().expect("motions");
+                let told = motions.sent_as(client, self.asking, re, name, queued, (self.clock)());
+                motions.marked(client, re, lamp_body::moves::mark(datagram.as_bytes()));
+                told
+            };
             for (client, done) in told {
                 (self.events)(&client, done);
             }
         }
-        let sent = send(self);
+        let sent = self.to_body(datagram.as_bytes());
         if sent.is_err()
             && let Some(motions) = &self.motions
         {
@@ -615,22 +633,18 @@ impl Lamp {
         self
     }
 
-    fn to_body(&self, mut ask: Value, client: &str) -> Result<Value, Error> {
+    fn to_body(&self, datagram: &[u8]) -> Result<Value, Error> {
         let (Some(path), Some(socket)) = (&self.body, &self.datagram) else {
             return Err(not_here("the body"));
         };
-        ask["source"] = json!(source(client));
-        ask["priority"] = json!(Priority::Skill);
-        socket
-            .send_to(ask.to_string().as_bytes(), path)
-            .map_err(|error| {
-                let why = if error.kind() == std::io::ErrorKind::WouldBlock {
-                    "the body is busy: its queue is full".to_owned()
-                } else {
-                    format!("the body did not take it: {error}")
-                };
-                Error::new(ErrorCode::Refused, why)
-            })?;
+        socket.send_to(datagram, path).map_err(|error| {
+            let why = if error.kind() == std::io::ErrorKind::WouldBlock {
+                "the body is busy: its queue is full".to_owned()
+            } else {
+                format!("the body did not take it: {error}")
+            };
+            Error::new(ErrorCode::Refused, why)
+        })?;
         Ok(json!({"to": "body"}))
     }
 
@@ -698,11 +712,6 @@ impl Lamp {
     /// Sends a motion to the body marked to replace the one playing: the
     /// body ends that and eases out of it, unless the person is using the
     /// lamp, which it refuses with why.
-    fn motion(&mut self, mut ask: Value, client: &str) -> Result<Value, Error> {
-        ask["replace"] = json!(true);
-        self.to_body(ask, client)
-    }
-
     fn express(
         &mut self,
         client: &str,
@@ -720,9 +729,7 @@ impl Lamp {
             Some(scaled) => {
                 answer["move"] = json!(scaled.name);
                 let name = scaled.name.clone();
-                self.motion_sending(client, re, &name, |lamp| {
-                    lamp.motion(json!({"move": scaled}), client)
-                })?;
+                self.motion_sending(client, re, &name, json!({"move": scaled}))?;
             }
             None => answer["move"] = Value::Null,
         }
@@ -1577,15 +1584,21 @@ fn waits_for(what: &str) -> Error {
 impl Parts for Lamp {
     fn act(&mut self, client: &str, re: u64, op: &Op, _now_us: u64) -> Result<Value, Error> {
         match op {
-            Op::Gesture { name } => self.motion_sending(client, re, name, |lamp| {
-                lamp.motion(json!({"gesture": name}), client)
-            }),
-            Op::Move { step_ms, frames } => self.motion_sending(client, re, MOVE_NAME, |lamp| {
-                lamp.motion(
-                    json!({"move": {"name": MOVE_NAME, "step_ms": step_ms, "frames": frames}}),
-                    client,
-                )
-            }),
+            Op::Gesture { name } => self.motion_sending(client, re, name, json!({"gesture": name})),
+            Op::Move {
+                step_ms,
+                frames,
+                queue,
+            } => {
+                let mut ask =
+                    json!({"move": {"name": MOVE_NAME, "step_ms": step_ms, "frames": frames}});
+                // Waits for this computer's own move playing, under the
+                // body's LAMP_BODY_MOVE_QUEUE; the body judges the rest.
+                if *queue {
+                    ask["queue"] = json!(true);
+                }
+                self.motion_sending_as(client, re, MOVE_NAME, *queue, ask)
+            }
             Op::Light {
                 colour: Some(colour),
                 level,
@@ -1932,6 +1945,18 @@ mod tests {
         let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
         assert_eq!(sent["move"]["frames"][1], json!([20, 0, 30, 0, 0]));
         assert_eq!(sent["priority"], "skill");
+        assert_eq!(
+            sent.get("queue"),
+            None,
+            "a move unqueued says nothing of it"
+        );
+        lamp.act("c_1", 3, &op(r#"{"id":3,"op":"move","step_ms":500,"frames":[[0,0,0,0,0],[20,0,30,0,0],[20,0,30,0,0],[0,0,0,0,0]],"queue":true}"#), 10_000_000).unwrap();
+        let length = body.recv(&mut buffer).unwrap();
+        let sent: Value = serde_json::from_slice(&buffer[..length]).unwrap();
+        assert_eq!(
+            (sent["queue"].clone(), sent["replace"].clone()),
+            (json!(true), json!(true))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

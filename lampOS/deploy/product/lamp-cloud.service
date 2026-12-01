@@ -27,10 +27,9 @@ Type=simple
 Environment=LAMP_CLOUD=on
 # LAMP_SEEN_ACTIVITY: its why and rules are its row in docs/switches.md (#6543).
 Environment=LAMP_SEEN_ACTIVITY=on
-# LAMP_SEEN_POSTURE: its why and rules are its row in docs/switches.md (#6543, #7551).
-Environment=LAMP_SEEN_POSTURE=on
-# LAMP_SEEN_MORE_DOINGS: its why and rules are its row in docs/switches.md (#6543, #7529).
-Environment=LAMP_SEEN_MORE_DOINGS=on
+# LAMP_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in lamp-seen,
+# lamp-eyes, lamp-ears, lamp-skills, lamp-cloud, lamp-setup, lamp-setup-change@ and lamp-voice.
+Environment=LAMP_NOTICING_BY_DEFAULT=on
 # Each connection leaves the broker a will saying the lamp `offline` on its own channel, 30 s
 # after the connection is lost (WILL_DELAY_S; the session is kept 60 s, longer, so the delay
 # holds): the lamp's record shows it gone about 30 s after a stop and within about 2 min of a
@@ -170,6 +169,9 @@ Environment=LAMP_OWN_KEYS=on
 # LAMP_PRIVACY_LIGHT: #8696, led.privacy.get/set through root's change helper (with LAMP_SETTINGS_CHANGE, on a lamp
 # with a slide); on in the product by the lead's call (c7207644723, 27 Nov). The same line in lamp-voice.service.
 Environment=LAMP_PRIVACY_LIGHT=on
+# LAMP_BEAT_ENGINES: the 15 s heartbeat also carries the OpenClaw, Hermes and Harness versions and installed state,
+# versions only, from lamp-update's kept update/status. Its why and rules are its row in docs/switches.md (#8881).
+Environment=LAMP_BEAT_ENGINES=on
 # `+`: as root, past the sandbox below; `-`: a lamp with no os-server (every product lamp) goes on.
 ExecStartPre=-+/usr/bin/systemctl stop os-server.service
 User=lampos
@@ -184,6 +186,46 @@ Nice=5
 LoadCredential=account:/etc/lampOS/setup/backend.json
 LoadCredential=key:/etc/lampOS/voice/credential
 LoadCredential=build:/var/lib/lampos-update/state.json
+# The person's own model key (#8735, docs/own-keys.md "The lamp's agent"), with LAMP_OWN_KEYS=on, handed in as the
+# relay's `key` is: only each model service's key, endpoint, model and check record from root's keys helper's folder
+# (root's, 0700), one credential each, never the folder, a Deepgram or an ElevenLabs key. Each has a blank fallback
+# first, so a lamp with no key of the person's still starts this unit: systemd 252 fails a unit whose
+# LoadCredential= file is missing unless a SetCredential= of the same name gives one, and an empty one fails too, so
+# it is one newline (lamp-skills.service's `owner`, lamp-75c9, 5 Nov). Copied at this unit's start: the keys helper
+# restarts it after a model key's change. Readable by this unit's user, lampos, as the relay's `key` is; the agent
+# runtimes run as lampos too, so they can read the person's model key, as they can the relay's.
+SetCredential=own_openai_compatible.key:\n
+LoadCredential=own_openai_compatible.key:/etc/lampOS/voice/own/openai_compatible.key
+SetCredential=own_openai_compatible.url:\n
+LoadCredential=own_openai_compatible.url:/etc/lampOS/voice/own/openai_compatible.url
+SetCredential=own_openai_compatible.model:\n
+LoadCredential=own_openai_compatible.model:/etc/lampOS/voice/own/openai_compatible.model
+SetCredential=own_openai_compatible.checked:\n
+LoadCredential=own_openai_compatible.checked:/etc/lampOS/voice/own/openai_compatible.checked
+SetCredential=own_openrouter.key:\n
+LoadCredential=own_openrouter.key:/etc/lampOS/voice/own/openrouter.key
+SetCredential=own_openrouter.model:\n
+LoadCredential=own_openrouter.model:/etc/lampOS/voice/own/openrouter.model
+SetCredential=own_openrouter.checked:\n
+LoadCredential=own_openrouter.checked:/etc/lampOS/voice/own/openrouter.checked
+SetCredential=own_gemini.key:\n
+LoadCredential=own_gemini.key:/etc/lampOS/voice/own/gemini.key
+SetCredential=own_gemini.model:\n
+LoadCredential=own_gemini.model:/etc/lampOS/voice/own/gemini.model
+SetCredential=own_gemini.checked:\n
+LoadCredential=own_gemini.checked:/etc/lampOS/voice/own/gemini.checked
+SetCredential=own_anthropic.key:\n
+LoadCredential=own_anthropic.key:/etc/lampOS/voice/own/anthropic.key
+SetCredential=own_anthropic.model:\n
+LoadCredential=own_anthropic.model:/etc/lampOS/voice/own/anthropic.model
+SetCredential=own_anthropic.checked:\n
+LoadCredential=own_anthropic.checked:/etc/lampOS/voice/own/anthropic.checked
+SetCredential=own_deepseek.key:\n
+LoadCredential=own_deepseek.key:/etc/lampOS/voice/own/deepseek.key
+SetCredential=own_deepseek.url:\n
+LoadCredential=own_deepseek.url:/etc/lampOS/voice/own/deepseek.url
+SetCredential=own_deepseek.checked:\n
+LoadCredential=own_deepseek.checked:/etc/lampOS/voice/own/deepseek.checked
 # lamp-control's admin socket, for the app's Add a developer computer (`control.code`, sealed;
 # `control.clients`, `control.revoke`, docs/cloud.md "The developer door"). This is the first time
 # the cloud-facing part can mint pairing codes and revoke pairings. It is gated by the owner's

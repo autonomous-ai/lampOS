@@ -140,6 +140,7 @@ const PARTS: &[&str] = &[
     "lamp-apps-folders",
     "lamp-apps-start",
     "lamp-body",
+    "lamp-body-port",
     "lamp-cloud",
     "lamp-control",
     "lamp-controls",
@@ -801,6 +802,7 @@ const BUS_TOPICS: &[&str] = &[
     "voice/tone",
     "voice/turn",
     "voice/turn_record",
+    "voice/turn_accounting",
     "voice/turn_time",
 ];
 

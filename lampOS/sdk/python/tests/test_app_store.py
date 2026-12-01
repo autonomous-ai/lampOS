@@ -126,7 +126,7 @@ class FakeStore:
                         "version": manifest["version"],
                         "review_status": "pending",
                         "review_note": None,
-                        "visibility": "hidden",
+                        "visibility": "unlisted",
                         "public_requested": False,
                         "fields": sorted(parts),
                     }
@@ -309,7 +309,7 @@ def test_submit_uploads_and_status_follows_the_review(fake, tmp_path, capsys):
     code = main(["app", "submit", str(folder), "--icon", str(icon), "--cover", str(cover), "--title", "Gym coach", "--category", "health", *fake.args()])
     assert code == 0, capsys.readouterr()
     out = capsys.readouterr().out
-    assert "1\tgym-coach 1.0.0\tpending\thidden" in out
+    assert "1\tgym-coach 1.0.0\tpending\tunlisted" in out
     assert fake.apps["1"]["fields"] == ["category", "cover", "file", "icon", "title"]
     assert main(["app", "status", *fake.args()]) == 0
     assert "gym-coach 1.0.0\tpending" in capsys.readouterr().out
@@ -334,6 +334,30 @@ def test_the_stores_refusal_is_said_with_its_reason(fake, tmp_path, capsys):
     fake.refuse_with = ("developer_daily_limit", "limit")
     assert main(["app", "submit", str(make_app(tmp_path / "again")), *fake.args()]) == 1
     assert "today's 10 accepted uploads" in capsys.readouterr().err
+
+
+# Each refusal the Python README's table lists, with the words it promises.
+REFUSALS = {
+    "skill_version_exists": "raise `version` in app.json",
+    "skill_name_exists": "change `name` in app.json",
+    "skill_name_reserved": "a lampOS built-in's: change `name` in app.json",
+    "developer_app_only": "`lamp skill push`",
+    "listing_invalid": "the title or description is too long, or holds markup or a control character",
+    "skill_media_invalid": "icon 1024x1024, cover 1600x900",
+    "developer_upload_in_progress": "already sending an upload: wait for it, then try again",
+    "developer_upload_disabled": "uploads are off for now: try again later",
+    "developer_upload_unavailable": "upload is unavailable for now: try again later",
+}
+
+
+@pytest.mark.parametrize("code", sorted(REFUSALS))
+def test_each_refusal_says_what_to_do(fake, tmp_path, capsys, code):
+    login(fake)
+    fake.refuse_with = (code, "raw words")
+    assert main(["app", "submit", str(make_app(tmp_path)), *fake.args()]) == 1
+    err = capsys.readouterr().err
+    assert REFUSALS[code] in err, err
+    assert "(the Store: raw words)" in err
 
 
 def test_no_sign_in_sends_nothing(fake, tmp_path, capsys):
@@ -382,6 +406,9 @@ def test_the_studio_checks_signs_in_submits_and_lists(fake, tmp_path):
     try:
         status, page = _studio_call(studio, "")
         assert status == 200 and b"Lamp app studio" in page
+        # A listing with no visibility yet reads as the Store's word, as `lamp app status` says it.
+        assert b"x.visibility||'unlisted'" in page and b"'hidden'" not in page
+        assert stores.describe({"id": "1", "name": "a", "version": "1"}).split("\t")[3] == "unlisted"
         package = base64.b64encode(apps.pack(make_app(tmp_path)).data).decode()
         _, checked = _studio_call(studio, "api/check", {"file": package})
         assert json.loads(checked)["data"]["ok"] is True

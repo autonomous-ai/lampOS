@@ -347,6 +347,34 @@ pub const NOT_SPOKEN_TO: &str =
 pub const NEWS_REPLY_US: u64 = 180_000_000;
 pub(crate) const AFTER_NEWS: &str = "the first thing said after the lamp's own news";
 
+/// One-word replies to the lamp's news: such a line still takes the news's
+/// one reply ([`noise_after_news`]). English and Vietnamese ("vâng", "dạ",
+/// "ừ", "ờ", "không", "sao"), the question words and greetings too (the
+/// Reviewer-lead's P3 on #8809).
+const NEWS_ONE_WORD_REPLIES: [&str; 32] = [
+    "thanks", "thx", "cheers", "ok", "okay", "great", "cool", "nice", "wow", "awesome", "perfect",
+    "good", "yes", "yeah", "yep", "no", "nope", "sure", "what", "really", "why", "huh", "hello",
+    "hi", "sorry", "wait", "vâng", "dạ", "ừ", "ờ", "không", "sao",
+];
+
+/// Whether `heard` is a line of one word or none that is no reply to the
+/// news ([`NEWS_ONE_WORD_REPLIES`]), and not asked as a question ("Tokyo?"):
+/// a noise cut-in, which leaves the news's one reply ([`AFTER_NEWS`]) to
+/// the next line (#8701).
+pub(crate) fn noise_after_news(heard: &str) -> bool {
+    let mut words = heard
+        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .filter(|word| !word.is_empty());
+    match (words.next(), words.next()) {
+        (None, _) => true,
+        (Some(word), None) => {
+            !heard.trim_end().ends_with('?')
+                && !NEWS_ONE_WORD_REPLIES.contains(&word.to_lowercase().as_str())
+        }
+        _ => false,
+    }
+}
+
 /// With the switch, a question about the lamp's own work
 /// ([`about_its_work`]) is for it this long after the lamp's news, or after
 /// it started a task, a timer or a reminder.
@@ -2159,6 +2187,14 @@ pub struct Attention {
     worked_us: Option<u64>,
     /// The own turn whose sound opened `news_us`.
     news_of: Option<u64>,
+    /// The line in hand took the lamp's news's one reply when another rule
+    /// than [`Self::first_output`]'s let it out ([`Self::let_out_after_news`]).
+    news_let_out: bool,
+    /// How long after the lamp's news the line in hand began, when
+    /// [`Self::first_output`] took the news's slot for it, whatever it then
+    /// judged: a call (a tap, a computer's turn, a wake by the name) returns
+    /// before the news is weighed, and the slot is gone by then.
+    news_taken_ago: Option<u64>,
     /// The request in hand follows, within [`ANOTHER_REPLY_US`], one that
     /// called someone other than the lamp by name. With `spoken_to` only.
     after_another: bool,
@@ -2882,6 +2918,52 @@ impl Attention {
         self.news_reply_held
     }
 
+    /// Whether the line last weighed was let out as the first thing said
+    /// after the lamp's own news ([`AFTER_NEWS`]). The news's words are
+    /// still in the model's context, so such a line is told it may be a
+    /// reply or a new request (#8701: "plan a three-day trip …", said right
+    /// after the news, was answered by the lamp itself, nothing handed over,
+    /// 2 times in 5).
+    pub fn played_after_news(&self) -> bool {
+        self.news_let_out || self.verdict == Some(Verdict::Play(AFTER_NEWS))
+    }
+
+    /// The line in hand, let out by a rule other than [`Self::first_output`]'s
+    /// (`LAMP_SIMPLE_CALL`'s one rule lets a line begun within 20 s of the
+    /// lamp's words out as the conversation going on, #8892), takes the
+    /// lamp's news's one reply as [`AFTER_NEWS`] would: begun after the news
+    /// and within its reply window, not the lamp's own turn, and not a noise
+    /// of one word or none ([`noise_after_news`]). First's hold on #8809: with
+    /// the simple call on, the first line after the news never got the note.
+    /// True when it took it; [`Self::played_after_news`] then says so.
+    pub fn let_out_after_news(&mut self) -> bool {
+        if self.played_after_news() {
+            return true;
+        }
+        if self.judged_own || noise_after_news(&self.heard) {
+            return false;
+        }
+        // The slot `first_output` took for this line, else the news still
+        // waiting (no `first_output` ran for it).
+        let ago = match (self.news_taken_ago, self.began_us, self.news_us) {
+            (Some(ago), _, _) => Some(ago),
+            (None, Some(began), Some(news)) if news <= began => Some(began - news),
+            _ => None,
+        };
+        let window = if self.one_reply_window {
+            ONE_REPLY_WINDOW_US
+        } else {
+            NEWS_REPLY_US
+        };
+        if ago.is_none_or(|ago| ago > window) {
+            return false;
+        }
+        self.news_us = None;
+        self.news_taken_ago = None;
+        self.news_let_out = true;
+        true
+    }
+
     /// Whether the voice rose close to the lamp
     /// ([`Self::set_near`]'s rise) while a hearing of the name of
     /// [`NEAR_SCORE`] or more counted for the request in hand was said.
@@ -2973,6 +3055,44 @@ impl Attention {
     /// Lamp" at the line's start, with `LAMP_NAME_HEY_ONLY`.
     pub fn name_kept_as_hey(&self) -> bool {
         self.hey_kept
+    }
+
+    /// With `LAMP_SIMPLE_CALL` (the product owner, 27 Nov 2026: "a simple
+    /// 'hey lamp' + 20s renewing"), whether the line last judged opens a
+    /// conversation: lamp-name's own wake for it, a hearing of the name for
+    /// the line's own sound ([`hearing_counts_for_line`]) begun within
+    /// [`HEY_AT_THE_START_US`] of its start, as `LAMP_NAME_HEY_ONLY` bounds a
+    /// start hearing, at the detector's own decision with no score bar of
+    /// this rule's (its threshold is the detector's tuning, #8844); its head
+    /// tapped; or a turn a computer opened (the coordinator, within 8 s of
+    /// its `turn.start`, `control_turn`). The words decide nothing: "Hey,
+    /// Lynn." heard at its start is a call, "Hey Lamp" written with no
+    /// hearing is none. The detector's false wakes are fixed in the detector,
+    /// by training, never by a rule here.
+    pub fn simple_called(&self) -> bool {
+        self.tapped || self.opened || self.named_near_the_start
+    }
+
+    /// [`Self::simple_called`] for `request`'s line over
+    /// `began_us..=ended_us` that is not the line in hand (a name kept
+    /// waiting for the line after it): lamp-name's newest hearing counted for
+    /// its sound ([`hearing_counts_for_line`]) and begun within
+    /// [`HEY_AT_THE_START_US`] of its start, a tap just before it began, or a
+    /// turn a computer opened for it. Reads only; changes nothing.
+    pub fn simple_called_over(&self, request: u64, began_us: u64, ended_us: u64) -> bool {
+        let named = self.named_us.is_some_and(|at| {
+            hearing_counts_for_line(at, began_us, ended_us)
+                && at <= began_us.saturating_add(HEY_AT_THE_START_US)
+        });
+        let tapped = self.tapped_us.is_some_and(|tapped| {
+            tapped <= began_us && tapped.saturating_add(TAPPED_BEFORE_US) >= began_us
+        });
+        named || tapped || self.opened_request == Some(request)
+    }
+
+    /// Whether the line last judged was a turn the lamp began itself.
+    pub fn judged_own(&self) -> bool {
+        self.judged_own
     }
 
     /// With `LAMP_ONE_REPLY_WINDOW` (`second_provider::ONE_REPLY_WINDOW_ENVIRONMENT`,
@@ -3529,6 +3649,8 @@ impl Attention {
         self.request = request;
         self.heard.clear();
         self.verdict = None;
+        self.news_let_out = false;
+        self.news_taken_ago = None;
         self.began_us = None;
         self.usual_began_us = None;
         self.ended_us = None;
@@ -3758,7 +3880,14 @@ impl Attention {
         // The lamp's news has one reply: the first thing judged after it,
         // whatever path judges it, takes it (the reviewer on #918 at 07:12:
         // a short "Thanks" judged as a sound had left it for later talk).
-        let news_ago = match (self.spoken_to && !own, self.began_us) {
+        // A line of one word or none that is no reply ([`noise_after_news`])
+        // takes nothing: on lamp-ee17 on 27 Nov a noise cut-in after the
+        // news would have taken the reply, and the new work said next got
+        // no `AFTER_NEWS` (#8701).
+        let news_ago = match (
+            self.spoken_to && !own && !noise_after_news(&self.heard),
+            self.began_us,
+        ) {
             (true, Some(began)) => self
                 .news_us
                 .take()
@@ -3766,6 +3895,10 @@ impl Attention {
                 .map(|at| began - at),
             _ => None,
         };
+        // Kept for the line even if it is weighed again (the slot is gone).
+        if news_ago.is_some() {
+            self.news_taken_ago = news_ago;
+        }
         // In a conversation held in English, a turn heard mostly in another
         // script, or as a number alone after no question, was misheard
         // (#926): on lamp-4ace on 2026-10-16 at 05:39 a cut-in heard as
@@ -6248,6 +6381,13 @@ mod tests {
             }
             attention.heard(heard);
             let verdict = attention.first_output(22, Room::Quiet, false).unwrap();
+            // #8701: the marker the second route's after-news note is read
+            // from follows the verdict.
+            assert_eq!(
+                attention.played_after_news(),
+                verdict == Verdict::Play(AFTER_NEWS),
+                "{heard}"
+            );
             (verdict, attention.news_reply_held())
         };
         let (verdict, journaled) = reply(true, Some(22), "Okay then.");
@@ -6269,6 +6409,169 @@ mod tests {
             reply(true, Some(22), "How is that task going?").0,
             Verdict::Play(ABOUT_ITS_WORK)
         );
+    }
+
+    /// #8701: the first line after the lamp's news, a new request or a
+    /// reply alike, is let out as [`AFTER_NEWS`] and marked so
+    /// ([`Attention::played_after_news`]), for the second route's note; the
+    /// rule does not read its words. The line after it, and a line with no
+    /// news before it, are not marked.
+    #[test]
+    fn the_first_line_after_the_news_is_marked_whatever_it_asks() {
+        const S: u64 = 1_000_000;
+        let ask =
+            "Hey Lamp, plan a simple three-day trip to Hoi An and write it up as a short list.";
+        for first in [ask, "Thanks, that's great."] {
+            let mut attention = Attention::default();
+            attention.speak_when_spoken_to(true);
+            attention.news_told(100 * S);
+            attention.began_at(22, 4, 113 * S);
+            attention.heard(first);
+            assert_eq!(
+                attention.first_output(22, Room::Quiet, false),
+                Some(Verdict::Play(AFTER_NEWS)),
+                "{first}"
+            );
+            assert!(attention.played_after_news(), "{first}");
+            // The news has one reply: the next line is no longer marked.
+            attention.began_at(23, 4, 120 * S);
+            attention.heard(ask);
+            attention.first_output(23, Room::Quiet, true);
+            assert!(!attention.played_after_news(), "{first}");
+        }
+        let mut attention = Attention::default();
+        attention.speak_when_spoken_to(true);
+        attention.began_at(22, 4, 113 * S);
+        attention.heard(ask);
+        attention.first_output(22, Room::Quiet, false);
+        assert!(!attention.played_after_news());
+    }
+
+    /// First's hold on #8809: the first line let out after the lamp's news
+    /// takes its one reply whatever rule let it out. A line a computer's turn
+    /// opened (as a tap, or a wake by the name, it returns as a call before
+    /// the news is weighed) is let out as [`OPENED`], not [`AFTER_NEWS`]; and
+    /// #8892's `LAMP_SIMPLE_CALL` lets out a line by its own rule. Either way
+    /// [`Attention::let_out_after_news`] marks it after the news: the next
+    /// line is not, nor a noise, nor a line begun past the news's window.
+    #[test]
+    fn a_line_another_rule_lets_out_right_after_the_news_is_marked() {
+        const S: u64 = 1_000_000;
+        let ask = "Compare three robot vacuums under 300 dollars and tell me which to buy.";
+        let mut attention = Attention::default();
+        attention.speak_when_spoken_to(true);
+        attention.news_told(100 * S);
+        attention.began_at(22, 4, 105 * S);
+        attention.turn_opened(22);
+        attention.heard(ask);
+        assert_eq!(
+            attention.first_output(22, Room::Quiet, false),
+            Some(Verdict::Play(OPENED))
+        );
+        assert!(!attention.played_after_news());
+        assert!(attention.let_out_after_news());
+        assert!(attention.played_after_news());
+        // Weighed again, the line keeps it.
+        attention.first_output(22, Room::Quiet, false);
+        assert!(attention.let_out_after_news());
+        // One reply: the next line let out by another rule is not marked.
+        attention.began_at(23, 4, 112 * S);
+        attention.turn_opened(23);
+        attention.heard(ask);
+        attention.first_output(23, Room::Quiet, true);
+        assert!(!attention.let_out_after_news());
+        assert!(!attention.played_after_news());
+        // No `first_output` for the line (a rule of its own): the news
+        // still waiting is taken.
+        let mut attention = Attention::default();
+        attention.speak_when_spoken_to(true);
+        attention.news_told(100 * S);
+        attention.began_at(22, 4, 105 * S);
+        attention.heard(ask);
+        assert!(attention.let_out_after_news());
+        // A noise takes nothing, so the line after it still does.
+        let mut attention = Attention::default();
+        attention.speak_when_spoken_to(true);
+        attention.news_told(100 * S);
+        attention.began_at(22, 4, 103 * S);
+        attention.heard("Um.");
+        attention.first_output(22, Room::Quiet, false);
+        assert!(!attention.let_out_after_news());
+        attention.began_at(23, 4, 106 * S);
+        attention.turn_opened(23);
+        attention.heard(ask);
+        attention.first_output(23, Room::Quiet, false);
+        assert!(attention.let_out_after_news());
+        // Begun before the news, or past its reply window: not its reply.
+        for began in [99 * S, 100 * S + NEWS_REPLY_US + S] {
+            let mut attention = Attention::default();
+            attention.speak_when_spoken_to(true);
+            attention.news_told(100 * S);
+            attention.began_at(22, 4, began);
+            attention.turn_opened(22);
+            attention.heard(ask);
+            attention.first_output(22, Room::Quiet, false);
+            assert!(!attention.let_out_after_news(), "{began}");
+        }
+    }
+
+    /// #8701, lamp-ee17 on 27 Nov: a noise cut-in of one word or none right
+    /// after the news takes nothing, so the new work said next is still
+    /// the first thing said after it ([`AFTER_NEWS`]); a one-word reply
+    /// ("Thanks.") still takes the news's one reply (#918).
+    #[test]
+    fn a_one_word_noise_after_the_news_leaves_its_reply_to_the_next_line() {
+        const S: u64 = 1_000_000;
+        let ask = "Make me a four week study plan for learning basic Python.";
+        for noise in ["", "Um.", "Hmm", "the"] {
+            let mut attention = Attention::default();
+            attention.speak_when_spoken_to(true);
+            attention.news_told(100 * S);
+            attention.began_at(22, 4, 110 * S);
+            attention.heard(noise);
+            assert_ne!(
+                attention.first_output(22, Room::Quiet, false),
+                Some(Verdict::Play(AFTER_NEWS)),
+                "{noise:?}"
+            );
+            assert!(!attention.played_after_news(), "{noise:?}");
+            attention.began_at(23, 4, 113 * S);
+            attention.heard(ask);
+            assert_eq!(
+                attention.first_output(23, Room::Quiet, false),
+                Some(Verdict::Play(AFTER_NEWS)),
+                "after {noise:?}"
+            );
+            assert!(attention.played_after_news(), "after {noise:?}");
+        }
+        let mut attention = Attention::default();
+        attention.speak_when_spoken_to(true);
+        attention.news_told(100 * S);
+        attention.began_at(22, 4, 110 * S);
+        attention.heard("Thanks.");
+        assert_eq!(
+            attention.first_output(22, Room::Quiet, false),
+            Some(Verdict::Play(AFTER_NEWS))
+        );
+        attention.began_at(23, 4, 113 * S);
+        attention.heard(ask);
+        attention.first_output(23, Room::Quiet, true);
+        assert!(!attention.played_after_news());
+        assert!(noise_after_news(""));
+        assert!(noise_after_news("Um."));
+        assert!(!noise_after_news("Thanks!"));
+        assert!(!noise_after_news("Thank you."));
+        // Real one-word replies (the Reviewer-lead's P3 on #8809), and any
+        // one word asked as a question.
+        for reply in [
+            "Why?", "Huh?", "Hello", "Hi.", "Sorry?", "What?", "Really?", "OK.", "Okay", "Yes",
+            "No.", "Yeah", "Wait!", "Cool", "Wow.", "Vâng.", "Dạ", "Ừ", "Ờ", "Không", "Sao?",
+            "Hmm?", "Tokyo?",
+        ] {
+            assert!(!noise_after_news(reply), "{reply}");
+        }
+        assert!(noise_after_news("Hmm."));
+        assert!(noise_after_news("Achoo"));
     }
 
     /// The Second on #1378 (20:29): with `AFTER_NEWS` taken on timing alone,

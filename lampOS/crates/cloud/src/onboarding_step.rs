@@ -22,8 +22,10 @@
 //! With the voice's `LAMP_ONBOARDING_WALK_V2` on (#8871), the step Lamp
 //! asks is told too, once, as soon as it is on the heartbeat, with
 //! `outcome` `asked` and `at` when it was asked ([`with_asked`]): the voice
-//! holds the walk's first line until lamp-cloud can have looked, so the
-//! phone moves on before Lamp speaks.
+//! puts it there when the step's ask starts playing (the owner, 30 Nov:
+//! the phone moves as Lamp starts saying it). Under it every event also
+//! carries `onboarding_walk_version` and `onboarding_walk_steps`, as
+//! `system.info` does, so the app knows the step count from the first one.
 use lamp_msgs::OnboardingStepEnded;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -40,14 +42,29 @@ pub const FILE: &str = "onboarding-step";
 /// let go.
 pub const FOR: u64 = 120_000;
 
-/// The reply's `data`.
-pub fn data(walk_id: u64, ended: &OnboardingStepEnded) -> Value {
-    json!({
+/// The reply's `data`. `walk` is the walk's steps after Wi-Fi as
+/// `system.info` carries them (`onboarding_walk_steps`, #8871): when it is
+/// not empty, every event carries it and `onboarding_walk_version` too, so
+/// the app counts "of N" from the first event. Added fields only: an older
+/// app reads the rest as before.
+pub fn data(walk_id: u64, ended: &OnboardingStepEnded, walk: &[String]) -> Value {
+    let mut data = json!({
         "step": ended.step,
         "outcome": ended.outcome,
         "at": ended.at,
         "walk_id": walk_id,
-    })
+    });
+    // "How you sound"'s calls counted (#8871 phase 2): added fields, so an
+    // older app reads the rest as before.
+    if let Some(tries) = ended.tries {
+        data["tries_ok"] = json!(tries.ok);
+        data["tries_need"] = json!(tries.need);
+    }
+    if !walk.is_empty() {
+        data["onboarding_walk_version"] = json!(crate::onboarding_done::WALK_VERSION);
+        data["onboarding_walk_steps"] = json!(walk);
+    }
+    data
 }
 
 /// The heartbeat's walk with the step asked (#8871) after its ends, as
@@ -61,6 +78,7 @@ pub fn with_asked(
         step: asked.step,
         outcome: ASKED.into(),
         at: asked.at,
+        tries: asked.tries,
     }));
     Some((walk_id, ended))
 }
@@ -201,6 +219,7 @@ mod tests {
         let asked = lamp_msgs::OnboardingStepAsked {
             step: "where_you_sit".into(),
             at: WALK + 10,
+            tries: None,
         };
         let now = Instant::now();
         let walk = || with_asked(Some((WALK, Vec::new())), Some(asked.clone()));
@@ -208,7 +227,7 @@ mod tests {
         assert_eq!(walk_id, WALK);
         assert_eq!(due, [ended("where_you_sit", ASKED, WALK + 10)]);
         assert_eq!(
-            data(WALK, &due[0]),
+            data(WALK, &due[0], &[]),
             json!({"step": "where_you_sit", "outcome": "asked", "at": WALK + 10, "walk_id": WALK})
         );
         steps.tried(&due[0], true);
@@ -229,6 +248,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// #8871 phase 2: "how you sound" asked carries its calls counted, and
+    /// each accepted call (a new `at`) is told again.
+    #[test]
+    fn how_you_sound_asked_tells_its_calls_counted() {
+        let dir =
+            std::env::temp_dir().join(format!("onboarding-step-tries-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut steps = Steps::new(dir.join("onboarding-done"));
+        let asked = |ok: u8, at: u64| lamp_msgs::OnboardingStepAsked {
+            step: "how_you_sound".into(),
+            at,
+            tries: Some(lamp_msgs::OnboardingTries { ok, need: 3 }),
+        };
+        let now = Instant::now();
+        let (_, due) = steps
+            .due(now, WALK + 20, || {
+                with_asked(Some((WALK, Vec::new())), Some(asked(0, WALK + 10)))
+            })
+            .unwrap();
+        assert_eq!(
+            data(WALK, &due[0], &[]),
+            json!({"step": "how_you_sound", "outcome": "asked", "at": WALK + 10, "walk_id": WALK,
+                "tries_ok": 0, "tries_need": 3})
+        );
+        steps.tried(&due[0], true);
+        let (_, due) = steps
+            .due(now + EVERY, WALK + 40, || {
+                with_asked(Some((WALK, Vec::new())), Some(asked(1, WALK + 30)))
+            })
+            .unwrap();
+        assert_eq!(data(WALK, &due[0], &[])["tries_ok"], 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     const WALK: u64 = 1_762_675_100_000;
 
     fn ended(step: &str, outcome: &str, at: u64) -> OnboardingStepEnded {
@@ -236,6 +290,7 @@ mod tests {
             step: step.into(),
             outcome: outcome.into(),
             at,
+            tries: None,
         }
     }
 
@@ -314,13 +369,27 @@ mod tests {
     /// other key, so no name or words can ride along.
     #[test]
     fn the_data_holds_nothing_personal() {
-        let value = data(WALK, &ended("who_you_are", "done", WALK + 1));
+        let value = data(WALK, &ended("who_you_are", "done", WALK + 1), &[]);
         let mut keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
         keys.sort();
         assert_eq!(keys, ["at", "outcome", "step", "walk_id"]);
         assert_eq!(
             value,
             json!({"step": "who_you_are", "outcome": "done", "at": WALK + 1, "walk_id": WALK})
+        );
+    }
+
+    #[test]
+    fn under_the_walk_v2_every_event_carries_the_walk() {
+        let walk: Vec<String> = ["where_you_sit", "who_you_are", "how_you_sound"]
+            .map(String::from)
+            .to_vec();
+        let value = data(WALK, &ended("where_you_sit", ASKED, WALK + 1), &walk);
+        assert_eq!(
+            value,
+            json!({"step": "where_you_sit", "outcome": "asked", "at": WALK + 1, "walk_id": WALK,
+                "onboarding_walk_version": crate::onboarding_done::WALK_VERSION,
+                "onboarding_walk_steps": walk})
         );
     }
 }

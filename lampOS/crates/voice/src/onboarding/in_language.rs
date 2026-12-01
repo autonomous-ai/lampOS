@@ -1204,12 +1204,12 @@ pub(super) const LINES: &[Line] = &[
         "보여요.",
         "Vous voilà.",
     ]),
-    ("Pet my head. That's how you can say hi or hush me without a word.", [
-        "Vuốt đầu mình nhé. Vậy là bạn chào hay bảo mình im mà không cần nói.",
-        "頭をなでてください。言葉なしで、あいさつしたり静かにさせたりできます。",
-        "摸摸我的头。这样不用说话就能跟我打招呼，或让我安静。",
-        "제 머리를 쓰다듬어 주세요. 말없이 인사하거나 조용히 시킬 수 있어요.",
-        "Caressez-moi la tête. C'est dire bonjour ou me faire taire sans un mot.",
+    ("Pet my head. A tap wakes me up or gets my attention, and a touch while I talk hushes me.", [
+        "Vuốt đầu mình nhé. Chạm nhẹ là mình thức dậy hoặc chú ý tới bạn, còn chạm khi mình đang nói là mình im.",
+        "頭をなでてください。軽くたたくと目を覚ましたり気づいたりします。話している最中に触れると静かになります。",
+        "摸摸我的头。轻拍一下我就会醒来或注意到你，我说话时摸一下我就会安静。",
+        "제 머리를 쓰다듬어 주세요. 톡 치면 깨어나거나 집중하고, 말하는 중에 만지면 조용해져요.",
+        "Caressez-moi la tête. Une petite tape me réveille ou attire mon attention, et une caresse pendant que je parle me fait taire.",
     ]),
     ("Mmm, nice.", [
         "Ưm, dễ chịu quá.",
@@ -1217,6 +1217,288 @@ pub(super) const LINES: &[Line] = &[
         "嗯，真舒服。",
         "음, 좋아요.",
         "Mmm, agréable.",
+    ]),
+    // The walk v2's phase 2 (#8871): coached re-asks, missing hardware and
+    // Call Lamp.
+    ("Let's keep going. I'll keep learning your voice as we talk.", [
+        "Mình đi tiếp nhé. Mình sẽ học dần giọng bạn khi mình nói chuyện.",
+        "先に進みましょう。話しているうちに、あなたの声を覚えていきますね。",
+        "我们继续吧。我们聊着聊着，我会慢慢记住你的声音。",
+        "계속 진행해요. 이야기하면서 목소리를 계속 배울게요.",
+        "Continuons. J'apprendrai votre voix au fil de nos conversations.",
+    ]),
+    ("I can't see you yet. Sit in front of me and look my way.", [
+        "Mình chưa thấy bạn. Ngồi trước mặt mình và nhìn về phía mình nhé.",
+        "まだ見えません。私の前に座って、こちらを見てください。",
+        "我还看不到你。坐到我前面，看着我。",
+        "아직 안 보여요. 제 앞에 앉아서 저를 봐 주세요.",
+        "Je ne vous vois pas encore. Asseyez-vous devant moi et regardez-moi.",
+    ]),
+    ("Come sit where you usually do, facing me.", [
+        "Lại ngồi chỗ quen thuộc của bạn, quay về phía mình nhé.",
+        "いつもの場所に座って、こちらを向いてください。",
+        "来你平时坐的地方坐下，面向我。",
+        "평소 앉는 자리에 앉아서 저를 향해 주세요.",
+        "Venez vous asseoir à votre place habituelle, face à moi.",
+    ]),
+    ("Just look at me from your seat for a moment.", [
+        "Chỉ cần nhìn mình từ chỗ bạn ngồi một chút thôi.",
+        "座ったまま、少しだけこちらを見てください。",
+        "坐在座位上看我一会儿就好。",
+        "앉은 자리에서 잠깐만 저를 봐 주세요.",
+        "Regardez-moi juste un instant depuis votre place.",
+    ]),
+    ("Pet the top of my head, right here.", [
+        "Vuốt đỉnh đầu mình nhé, ngay đây này.",
+        "頭のてっぺんをなでてください、ここです。",
+        "摸摸我的头顶，就是这里。",
+        "제 머리 위를 쓰다듬어 주세요, 바로 여기요.",
+        "Caressez le haut de ma tête, juste ici.",
+    ]),
+    ("Just a light tap on top.", [
+        "Chỉ cần chạm nhẹ lên đỉnh đầu thôi.",
+        "上を軽くトンとたたくだけで大丈夫です。",
+        "在顶上轻轻拍一下就好。",
+        "위쪽을 가볍게 톡 쳐 주기만 하면 돼요.",
+        "Juste une petite tape sur le dessus.",
+    ]),
+    ("Touch the top of my head, gently.", [
+        "Chạm nhẹ nhàng lên đỉnh đầu mình nhé.",
+        "頭のてっぺんに、そっと触れてください。",
+        "轻轻碰一下我的头顶。",
+        "제 머리 위를 살짝 만져 주세요.",
+        "Touchez doucement le haut de ma tête.",
+    ]),
+    ("Welcome back. Just look at me from your seat.", [
+        "Chào mừng bạn quay lại. Cứ nhìn mình từ chỗ ngồi nhé.",
+        "おかえりなさい。席からこちらを見てください。",
+        "欢迎回来。坐在座位上看着我就好。",
+        "다시 오셨네요. 자리에서 저를 봐 주세요.",
+        "Bon retour. Regardez-moi depuis votre place.",
+    ]),
+    ("Welcome back. What should I call you?", [
+        "Chào mừng bạn quay lại. Mình nên gọi bạn là gì?",
+        "おかえりなさい。何とお呼びすればいいですか？",
+        "欢迎回来。我该怎么称呼你？",
+        "다시 오셨네요. 뭐라고 불러 드릴까요?",
+        "Bon retour. Comment dois-je vous appeler ?",
+    ]),
+    ("Welcome back. Pet my head when you're ready.", [
+        "Chào mừng bạn quay lại. Khi nào sẵn sàng thì xoa đầu mình nhé.",
+        "おかえりなさい。準備ができたら頭をなでてください。",
+        "欢迎回来。准备好了就摸摸我的头。",
+        "다시 오셨네요. 준비되면 제 머리를 쓰다듬어 주세요.",
+        "Bon retour. Caressez ma tête quand vous êtes prêt.",
+    ]),
+    ("Welcome back. Say 'Hey Lamp, turn blue' when you're ready.", [
+        "Chào mừng bạn quay lại. Khi nào sẵn sàng thì nói 'Hey Lamp, chuyển sang màu xanh dương' nhé.",
+        "おかえりなさい。準備ができたら「Hey Lamp、青にして」と言ってください。",
+        "欢迎回来。准备好了就说“Hey Lamp，变成蓝色”。",
+        "다시 오셨네요. 준비되면 'Hey Lamp, 파란색으로 바꿔 줘'라고 말해 주세요.",
+        "Bon retour. Dites « Hey Lamp, passe au bleu » quand vous êtes prêt.",
+    ]),
+    ("Welcome back. Tell me a reminder to make when you're ready.", [
+        "Chào mừng bạn quay lại. Khi nào sẵn sàng thì bảo mình một lời nhắc để tạo nhé.",
+        "おかえりなさい。準備ができたら、作ってほしいリマインダーを教えてください。",
+        "欢迎回来。准备好了就告诉我要设置什么提醒。",
+        "다시 오셨네요. 준비되면 만들 알림을 말해 주세요.",
+        "Bon retour. Dites-moi un rappel à créer quand vous êtes prêt.",
+    ]),
+    ("I'm here when you're ready. Just say 'Hey Lamp'.", [
+        "Khi nào bạn sẵn sàng thì mình ở đây. Cứ nói 'Hey Lamp' nhé.",
+        "準備ができたら、ここにいます。「Hey Lamp」と言ってください。",
+        "你准备好了我就在这儿。说“Hey Lamp”就行。",
+        "준비되면 여기 있을게요. 'Hey Lamp'라고만 말해 주세요.",
+        "Je suis là quand vous êtes prêt. Dites simplement « Hey Lamp ».",
+    ]),
+    ("It's a bit loud here. Could you turn the TV down?", [
+        "Ở đây hơi ồn. Bạn vặn nhỏ TV giúp mình được không?",
+        "ちょっとうるさいですね。テレビの音を下げてもらえますか？",
+        "这里有点吵。可以把电视声音调小一点吗？",
+        "여기 좀 시끄럽네요. TV 소리를 줄여 주실래요?",
+        "C'est un peu bruyant ici. Vous pouvez baisser la télé ?",
+    ]),
+    ("It's taking a bit longer. I'll tell you when it's ready.", [
+        "Việc này lâu hơn một chút. Xong mình sẽ báo bạn nhé.",
+        "少し時間がかかっています。できたらお知らせしますね。",
+        "这需要多一点时间。好了我会告诉你。",
+        "조금 더 걸리네요. 준비되면 알려 드릴게요.",
+        "Ça prend un peu plus de temps. Je vous dirai quand c'est prêt.",
+    ]),
+    ("What's your name?", [
+        "Bạn tên là gì?",
+        "お名前は？",
+        "你叫什么名字？",
+        "이름이 뭐예요?",
+        "Comment vous appelez-vous ?",
+    ]),
+    ("Just tell me your first name.", [
+        "Cứ cho mình biết tên của bạn thôi.",
+        "下の名前だけ教えてください。",
+        "告诉我你的名字就好。",
+        "이름만 알려 주세요.",
+        "Dites-moi juste votre prénom.",
+    ]),
+    ("I'm here when you're ready.", [
+        "Khi nào bạn sẵn sàng thì mình ở đây nhé.",
+        "準備ができたら、ここにいますよ。",
+        "你准备好了，我就在这儿。",
+        "준비되면 말해 주세요. 여기 있을게요.",
+        "Je suis là quand vous êtes prêt.",
+    ]),
+    ("Try it: Hey Lamp, turn blue.", [
+        "Thử đi: Hey Lamp, chuyển sang màu xanh dương.",
+        "やってみて：Hey Lamp、青にして。",
+        "试试看：Hey Lamp，变成蓝色。",
+        "해 보세요: Hey Lamp, 파란색으로 바꿔 줘.",
+        "Essayez : Hey Lamp, passe au bleu.",
+    ]),
+    ("Say 'Hey Lamp, turn blue', and watch my light.", [
+        "Nói 'Hey Lamp, chuyển sang màu xanh dương', rồi xem đèn của mình nhé.",
+        "「Hey Lamp、青にして」と言って、私の光を見てください。",
+        "说“Hey Lamp，变成蓝色”，然后看我的灯光。",
+        "'Hey Lamp, 파란색으로 바꿔 줘'라고 말하고 제 불빛을 보세요.",
+        "Dites « Hey Lamp, passe au bleu » et regardez ma lumière.",
+    ]),
+    ("Just ask me for a colour, like blue.", [
+        "Cứ bảo mình đổi màu, ví dụ màu xanh dương.",
+        "色をお願いしてみて。たとえば青。",
+        "让我换个颜色就行，比如蓝色。",
+        "색깔을 말해 보세요. 파란색처럼요.",
+        "Demandez-moi juste une couleur, comme le bleu.",
+    ]),
+    ("Try: remind me to drink water every 30 minutes.", [
+        "Thử nói: nhắc tôi uống nước mỗi 30 phút.",
+        "言ってみて：30分ごとに水を飲むよう知らせて。",
+        "试试说：每30分钟提醒我喝水。",
+        "이렇게 말해 보세요: 30분마다 물 마시라고 알려 줘.",
+        "Essayez : rappelle-moi de boire de l'eau toutes les 30 minutes.",
+    ]),
+    ("Tell me one thing to do for you, like a reminder.", [
+        "Nói mình một việc để làm giúp bạn, như một lời nhắc.",
+        "私にしてほしいことを一つ教えてください。たとえばリマインダー。",
+        "告诉我一件要帮你做的事，比如一个提醒。",
+        "제가 해 드릴 일 하나를 말해 주세요. 알림 같은 거요.",
+        "Dites-moi une chose à faire pour vous, comme un rappel.",
+    ]),
+    ("My head pads aren't working right now, so we'll skip touch.", [
+        "Cảm biến trên đầu mình đang không hoạt động, nên mình bỏ qua bước chạm nhé.",
+        "頭のセンサーが今は動いていないので、タッチは飛ばしますね。",
+        "我头上的感应区现在不能用，所以我们跳过触摸。",
+        "지금 머리 센서가 작동하지 않아서 터치는 건너뛸게요.",
+        "Les capteurs de ma tête ne marchent pas pour l'instant, alors on passe le toucher.",
+    ]),
+    ("My camera's off, so I'll learn where you sit later.", [
+        "Camera của mình đang tắt, nên mình sẽ học chỗ bạn ngồi sau nhé.",
+        "カメラがオフなので、座る場所はあとで覚えますね。",
+        "我的摄像头关着，所以之后再记住你坐在哪里。",
+        "카메라가 꺼져 있어서 앉는 자리는 나중에 배울게요.",
+        "Ma caméra est éteinte, alors j'apprendrai votre place plus tard.",
+    ]),
+    ("Say 'Hey Lamp' three times, so I learn your voice from your seat and never miss you.", [
+        "Nói 'Hey Lamp' ba lần nhé, để mình học giọng bạn từ chỗ bạn ngồi và không bao giờ bỏ lỡ bạn.",
+        "「Hey Lamp」と3回言ってください。座った場所からの声を覚えて、聞き逃さないように。",
+        "说三次“Hey Lamp”，让我从你的座位学会你的声音，再也不会错过你。",
+        "'Hey Lamp'를 세 번 말해 주세요. 앉은 자리에서 목소리를 배워 절대 놓치지 않을게요.",
+        "Dites « Hey Lamp » trois fois, pour que j'apprenne votre voix depuis votre place et ne vous manque jamais.",
+    ]),
+    ("Got it, two more.", [
+        "Được rồi, thêm hai lần nữa.",
+        "OK、あと2回。",
+        "好的，还有两次。",
+        "좋아요, 두 번 더요.",
+        "C'est noté, encore deux.",
+    ]),
+    ("One more.", [
+        "Thêm một lần nữa.",
+        "あと1回。",
+        "再一次。",
+        "한 번 더요.",
+        "Encore une.",
+    ]),
+    ("I didn't catch that. Try again when I stop talking.", [
+        "Mình chưa nghe rõ. Thử lại khi mình nói xong nhé.",
+        "聞き取れませんでした。私が話し終えたら、もう一度どうぞ。",
+        "我没听清。等我说完再试一次。",
+        "잘 못 들었어요. 제 말이 끝나면 다시 해 보세요.",
+        "Je n'ai pas bien entendu. Réessayez quand j'ai fini de parler.",
+    ]),
+    ("Wait till I finish, then say it.", [
+        "Đợi mình nói xong rồi hãy nói nhé.",
+        "私が話し終わるまで待ってから言ってください。",
+        "等我说完再说。",
+        "제 말이 끝날 때까지 기다렸다가 말해 주세요.",
+        "Attendez que j'aie fini, puis dites-le.",
+    ]),
+    ("Say 'Hey Lamp' a bit louder.", [
+        "Nói 'Hey Lamp' to hơn một chút nhé.",
+        "「Hey Lamp」をもう少し大きな声で。",
+        "“Hey Lamp”说得再大声一点。",
+        "'Hey Lamp'를 조금 더 크게 말해 주세요.",
+        "Dites « Hey Lamp » un peu plus fort.",
+    ]),
+    ("One more time: 'Hey Lamp'.", [
+        "Thêm lần nữa: 'Hey Lamp'.",
+        "もう一度、「Hey Lamp」。",
+        "再来一次：“Hey Lamp”。",
+        "한 번 더요: 'Hey Lamp'.",
+        "Encore une fois : « Hey Lamp ».",
+    ]),
+    ("Almost! Just 'Hey Lamp', a little closer.", [
+        "Gần được rồi! Chỉ cần 'Hey Lamp', lại gần chút nhé.",
+        "あと少し！「Hey Lamp」だけ、もう少し近くで。",
+        "差一点！只要说“Hey Lamp”，再近一点。",
+        "거의 됐어요! 'Hey Lamp'만, 조금 더 가까이서요.",
+        "Presque ! Juste « Hey Lamp », un peu plus près.",
+    ]),
+    ("Right after I stop, say 'Hey Lamp'.", [
+        "Ngay khi mình dừng, nói 'Hey Lamp' nhé.",
+        "私が話し終えたらすぐ、「Hey Lamp」と言ってください。",
+        "我一停下，就说“Hey Lamp”。",
+        "제 말이 끝나자마자 'Hey Lamp'라고 해 주세요.",
+        "Dès que je m'arrête, dites « Hey Lamp ».",
+    ]),
+    ("Let's try again. Just 'Hey Lamp'.", [
+        "Mình thử lại nhé. Chỉ cần 'Hey Lamp'.",
+        "もう一度やってみましょう。「Hey Lamp」だけで。",
+        "我们再试一次。只要说“Hey Lamp”。",
+        "다시 해 봐요. 'Hey Lamp'만요.",
+        "On réessaie. Juste « Hey Lamp ».",
+    ]),
+    ("Two to go! Just 'Hey Lamp'.", [
+        "Còn hai lần nữa! Chỉ cần 'Hey Lamp'.",
+        "あと2回！「Hey Lamp」だけで。",
+        "还差两次！只要说“Hey Lamp”。",
+        "두 번 남았어요! 'Hey Lamp'만요.",
+        "Plus que deux ! Juste « Hey Lamp ».",
+    ]),
+    ("Just one more 'Hey Lamp'!", [
+        "Chỉ một lần 'Hey Lamp' nữa thôi!",
+        "あと1回だけ「Hey Lamp」！",
+        "再说一次“Hey Lamp”就好！",
+        "'Hey Lamp' 한 번만 더요!",
+        "Encore un seul « Hey Lamp » !",
+    ]),
+    ("Nearly there. Say 'Hey Lamp' once more.", [
+        "Sắp được rồi. Nói 'Hey Lamp' thêm lần nữa nhé.",
+        "もうすぐです。もう一度「Hey Lamp」と言ってください。",
+        "快好了。再说一次“Hey Lamp”。",
+        "거의 다 왔어요. 'Hey Lamp'라고 한 번 더 말해 주세요.",
+        "On y est presque. Dites « Hey Lamp » encore une fois.",
+    ]),
+    ("Come a little closer.", [
+        "Lại gần mình một chút nhé.",
+        "もう少し近くに来てください。",
+        "再靠近一点。",
+        "조금 더 가까이 와 주세요.",
+        "Approchez-vous un peu.",
+    ]),
+    ("Just say 'Hey Lamp'.", [
+        "Chỉ cần nói 'Hey Lamp'.",
+        "「Hey Lamp」と言うだけで大丈夫です。",
+        "只要说“Hey Lamp”就行。",
+        "'Hey Lamp'라고만 말하면 돼요.",
+        "Dites simplement « Hey Lamp ».",
     ]),
     ("Can I remember your face? Then I'll know it's you. It stays on this lamp.", [
         "Mình nhớ khuôn mặt bạn được không? Vậy mình sẽ biết là bạn. Nó chỉ ở trên đèn này.",
@@ -1267,12 +1549,12 @@ pub(super) const LINES: &[Line] = &[
         "아까 스킬 써 보기를 건너뛰었어요. 지금 해 봐요.",
         "Tout à l'heure, on a passé l'essai d'une compétence. Essayons maintenant.",
     ]),
-    ("Teach me something you'd like, for example 'remind me to drink water every 30 minutes'.", [
-        "Dạy mình một điều bạn thích, ví dụ 'nhắc tôi uống nước mỗi 30 phút'.",
-        "やってほしいことを教えてください。たとえば「30分ごとに水を飲むよう知らせて」。",
-        "教我一件你想让我做的事，比如'每 30 分钟提醒我喝水'。",
-        "원하는 걸 가르쳐 주세요. 예를 들면 '30분마다 물 마시라고 알려 줘'.",
-        "Apprenez-moi une chose que vous aimeriez, par exemple « rappelle-moi de boire de l'eau toutes les 30 minutes ».",
+    ("Let's make a skill. Say, for example, 'remind me to drink water every 30 minutes'.", [
+        "Mình cùng tạo một kỹ năng nhé. Ví dụ, nói 'nhắc tôi uống nước mỗi 30 phút'.",
+        "スキルを一つ作りましょう。たとえば「30分ごとに水を飲むよう知らせて」と言ってください。",
+        "我们来做一个技能吧。比如说'每 30 分钟提醒我喝水'。",
+        "스킬을 하나 만들어 봐요. 예를 들어 '30분마다 물 마시라고 알려 줘'라고 말해 보세요.",
+        "Créons une compétence. Dites par exemple « rappelle-moi de boire de l'eau toutes les 30 minutes ».",
     ]),
     ("Or: turn the light warm at 8 pm, or tell me to stand up every hour.", [
         "Hoặc: bật đèn vàng ấm lúc 8 giờ tối, hay nhắc tôi đứng dậy mỗi giờ.",
@@ -1287,6 +1569,20 @@ pub(super) const LINES: &[Line] = &[
         "我做好了{skill}。随时可以在 App 里修改。",
         "{skill}을(를) 만들었어요. 앱에서 언제든 바꿀 수 있어요.",
         "J'ai créé {skill}. Modifiable à tout moment dans l'app.",
+    ]),
+    ("Let's try another one, like: tell me to stand up every hour.", [
+        "Mình thử cái khác nhé, ví dụ: nhắc tôi đứng dậy mỗi giờ.",
+        "別のにしてみましょう。たとえば「1時間ごとに立つよう言って」。",
+        "我们换一个试试，比如：每小时提醒我站起来。",
+        "다른 걸로 해 봐요. 예를 들면: 한 시간마다 일어나라고 말해 줘.",
+        "Essayons-en une autre, par exemple : dis-moi de me lever toutes les heures.",
+    ]),
+    ("Sorry, I couldn't make that one right now. Let's try again later.", [
+        "Xin lỗi, giờ mình chưa tạo được cái đó. Mình thử lại sau nhé.",
+        "ごめんなさい、今はそれを作れませんでした。あとでまた試しましょう。",
+        "抱歉，现在没能做出来。我们晚点再试吧。",
+        "미안해요, 지금은 그걸 만들지 못했어요. 나중에 다시 해 봐요.",
+        "Désolé, je n'ai pas pu la créer pour l'instant. On réessaiera plus tard.",
     ]),
     ("Okay, we'll skip making a skill for now.", [
         "Được, mình bỏ qua phần tạo kỹ năng lúc này nhé.",
@@ -2047,7 +2343,7 @@ pub(super) enum Counter {
 
 const EN_INTRO: &str = "Hi! I'm your lamp. Let's get to know each other. ";
 const EN_WIFI_INTRO: &str = "Hi! Let's get to know each other. It takes a few minutes, but it helps me work well for you. We have ";
-const EN_WIFI_DONE: &str = " steps. Wi-Fi is done. Now step ";
+const EN_WIFI_DONE: &str = " steps, and you've already finished step one, Wi-Fi. Now step ";
 const EN_NUMBERS: [&str; 9] = [
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
 ];
@@ -2209,7 +2505,7 @@ impl Counter {
 impl Counter {
     /// [`Self::find`] for the walk Lamp leads by voice's words: the
     /// opening ("Hi! Let's get to know each other. We have seven steps.
-    /// Wi-Fi is done. Now step two: "), or "Step 3 of 7: " or "Step 7 of 7, the last one: ".
+    /// and you've already finished step one, Wi-Fi. Now step two: "), or "Step 3 of 7: " or "Step 7 of 7, the last one: ".
     fn find_wifi(quoted: &str) -> Option<(Self, String)> {
         if let Some(rest) = quoted.strip_prefix(EN_WIFI_INTRO) {
             let (of, rest) = rest.split_once(EN_WIFI_DONE)?;
@@ -2263,9 +2559,44 @@ fn wifi_step(at: usize, of: usize, language: Option<Language>) -> String {
     }
 }
 
+/// The walk opening's part that is said once (run 38 on lamp-9adf): "Hi!
+/// … you've already finished step one, Wi-Fi.", `of` steps in all, in
+/// `language`; the step part after it is said again when cut.
+pub(crate) fn intro_part(of: usize, language: Option<Language>) -> String {
+    let opening = wifi_opening(2, of, language);
+    let marker = match language {
+        None => " Now step ",
+        Some(Language::Vietnamese) => " Giờ là bước ",
+        Some(Language::Japanese) => "では、",
+        Some(Language::Chinese) => "现在第",
+        Some(Language::Korean) => " 이제 ",
+        Some(Language::French) => " Maintenant, étape ",
+    };
+    opening
+        .split_once(marker)
+        .map_or(opening.clone(), |(intro, _)| intro.to_owned())
+}
+
+/// A line's length in words as played: whitespace words, each CJK
+/// character one, so a count covers every language alike.
+pub(crate) fn measure(text: &str) -> usize {
+    text.split_whitespace()
+        .map(|word| {
+            let cjk = word
+                .chars()
+                .filter(
+                    |c| matches!(*c as u32, 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xAC00..=0xD7AF),
+                )
+                .count();
+            cjk.max(1)
+        })
+        .sum()
+}
+
 /// The walk's opening with Wi-Fi counted (#8871, the owner's words), `of`
 /// steps in all, the first ask step `at`: "Hi! Let's get to know each
-/// other. We have seven steps. Wi-Fi is done. Now step two: ", in
+/// other. We have seven steps, and you've already finished step one,
+/// Wi-Fi. Now step two: ", in
 /// `language`.
 fn wifi_opening(at: usize, of: usize, language: Option<Language>) -> String {
     match language {
@@ -2275,23 +2606,23 @@ fn wifi_opening(at: usize, of: usize, language: Option<Language>) -> String {
             number(&EN_NUMBERS, at)
         ),
         Some(Language::Vietnamese) => format!(
-            "Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có {} bước. Wi-Fi xong rồi. Giờ là bước {}: ",
+            "Chào bạn! Mình làm quen nhau nhé. Mất vài phút thôi, nhưng giúp mình hiểu bạn hơn. Mình có {} bước, và bạn đã xong bước một, Wi-Fi. Giờ là bước {}: ",
             number(&VI_NUMBERS, of),
             number(&VI_NUMBERS, at)
         ),
         Some(Language::Japanese) => format!(
-            "こんにちは！仲良くなりましょう。数分かかりますが、あなたのお役に立つためです。全部で{of}ステップです。Wi-Fiは完了です。では、ステップ{at}："
+            "こんにちは！仲良くなりましょう。数分かかりますが、あなたのお役に立つためです。全部で{of}ステップで、ステップ1のWi-Fiはもう完了です。では、ステップ{at}："
         ),
         Some(Language::Chinese) => format!(
-            "你好！我们来认识一下吧。要花几分钟，但能让我更好地帮你。一共{}步。Wi-Fi 已经好了。现在第{}步：",
+            "你好！我们来认识一下吧。要花几分钟，但能让我更好地帮你。一共{}步，你已经完成了第一步，Wi-Fi。现在第{}步：",
             number(&ZH_NUMBERS, of),
             number(&ZH_NUMBERS, at)
         ),
         Some(Language::Korean) => format!(
-            "안녕하세요! 서로 알아가 봐요. 몇 분 걸리지만, 제가 더 잘 도와드릴 수 있어요. 모두 {of}단계예요. Wi-Fi는 끝났어요. 이제 {at}단계: "
+            "안녕하세요! 서로 알아가 봐요. 몇 분 걸리지만, 제가 더 잘 도와드릴 수 있어요. 모두 {of}단계인데, 1단계 Wi-Fi는 벌써 끝내셨어요. 이제 {at}단계: "
         ),
         Some(Language::French) => format!(
-            "Bonjour ! Faisons connaissance. Ça prend quelques minutes, mais ça m'aide à bien vous servir. Il y a {} étapes. Le Wi-Fi est fait. Maintenant, étape {} : ",
+            "Bonjour ! Faisons connaissance. Ça prend quelques minutes, mais ça m'aide à bien vous servir. Il y a {} étapes, et vous avez déjà terminé l'étape un, le Wi-Fi. Maintenant, étape {} : ",
             number(&FR_NUMBERS, of),
             number(&FR_NUMBERS, at)
         ),
@@ -2543,6 +2874,11 @@ mod tests {
             .map(str::to_owned),
         );
         notes.extend(super::super::walk_v2::NOTES.map(str::to_owned));
+        notes.extend(
+            super::super::walk_v2::coached_notes()
+                .into_iter()
+                .map(str::to_owned),
+        );
         notes.push(super::super::walk_v2::MAKE_DONE.replace("{skill}", "drink water"));
         assert!(notes.len() > 60, "{}", notes.len());
         notes

@@ -3999,6 +3999,85 @@ fn with_the_sleep_line_in_the_quiet_hours_the_breath_plays_not_the_line() {
     assert!(slept_owed(&ran) > holds_at, "it still sleeps");
 }
 
+/// A run whose button is let go after a 3 s hold 300 ms in (#9036), with
+/// the sleep line kept and `LAMP_SLEEP_LINE=on`, in the quiet hours or not.
+fn button_hold_run(quiet: bool) -> Ran {
+    use std::os::unix::fs::PermissionsExt;
+    RIG_SPEAKER_PLAYS.with(|plays| plays.set(true));
+    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let run = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let directory =
+        std::env::temp_dir().join(format!("lv-button-sleep-{}-{run}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
+    let rendered = sleep_line(2);
+    let cache = crate::say::tts_cache::TtsCache::new(
+        directory.join("tts-cache"),
+        "Rachel",
+        "eleven_v4_turbo",
+        "en",
+        Box::new(move |_: &str| Ok(rendered.clone())),
+    );
+    cache.warm(&[lamp_msgs::SLEEP_LINE]).unwrap();
+    TEST_SPEECH_CACHE.with(|given| *given.borrow_mut() = Some(std::sync::Arc::new(cache)));
+    TEST_QUIET_HOURS.with(|hours| hours.set(quiet));
+    let record = directory.join("mute.json");
+    let ran = run_loop_with(
+        || {
+            let now = monotonic_us();
+            PRIVACY_FRESH_UNTIL.with(|until| until.set(Some(now + 4_000_000)));
+            WAKE_CAPTURE_FROM.with(|from| from.set(Some(now)));
+            let mut controls =
+                HandControls::with_test_button_hold("test-hand-clock", now, 300_000, &record)
+                    .unwrap();
+            controls.set_sleep_line(true);
+            controls
+        },
+        || (quiet_owner(), None),
+        false,
+        Clocking::Stepped,
+    );
+    TEST_QUIET_HOURS.with(|hours| hours.set(false));
+    PRIVACY_FRESH_UNTIL.with(|until| until.set(None));
+    RIG_SPEAKER_PLAYS.with(|plays| plays.set(false));
+    WAKE_CAPTURE_FROM.with(|from| from.set(None));
+    TEST_SPEECH_CACHE.with(|given| given.borrow_mut().take());
+    let _ = fs::remove_dir_all(&directory);
+    ran
+}
+
+/// #9036 by day: the button's 2 to 5 s hold says the sleep line, as a
+/// turn of its own, and the lamp sleeps once it has played.
+#[test]
+fn by_day_the_buttons_hold_says_the_sleep_line_and_sleeps() {
+    let ran = button_hold_run(false);
+    let admitted = ran
+        .trace
+        .iter()
+        .find(|row| row["kind"] == "input_admitted")
+        .expect("its own turn");
+    assert_eq!(admitted["admission_basis"], "button_sleep_line");
+    assert_eq!(played(&ran), sleep_line(2), "the whole line");
+    slept_owed(&ran);
+}
+
+/// #9036 in the quiet hours (#6028, the reviewer's P2 on #9049): the
+/// button's hold plays the breath, as a hand's hold does, never the line,
+/// and still sleeps.
+#[test]
+fn in_the_quiet_hours_the_buttons_hold_breathes_and_still_sleeps() {
+    let ran = button_hold_run(true);
+    let admitted = ran
+        .trace
+        .iter()
+        .find(|row| row["kind"] == "input_admitted")
+        .expect("its own turn");
+    assert_eq!(admitted["admission_basis"], "button_sleep_breath");
+    let breath = crate::head_cue::breath(crate::head_cue::DBFS);
+    assert_eq!(played(&ran), breath, "the breath, not the line");
+    slept_owed(&ran);
+}
+
 /// #6028: a short touch, let go at 1.5 s (a pet's or a tap's length), is no
 /// sleep: with the line kept, nothing is said and nothing sleeps.
 #[test]

@@ -26,7 +26,7 @@ use std::{
 /// Every grant, as lamp-control names them: the sim is a developer's own desk
 /// lamp, so its pairing gives all of them unless `--grants` says fewer.
 const ALL_GRANTS: &str =
-    "body,light,speak,speech,look,hear,sound,skills,air,device,camera,microphone,notes";
+    "body,light,speak,speech,look,hear,sound,skills,air,device,camera,microphone,speaker,notes";
 
 /// A short id of the lamp's folder, so that two virtual lamps (or one made
 /// again elsewhere) are two lamps to a computer's key store, not one.
@@ -42,7 +42,7 @@ fn lamp_name(dir: &Path) -> String {
     format!("virtual-{:06x}", hash & 0xff_ffff)
 }
 
-const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | air KEY=VALUE... DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone)] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value)";
+const USAGE: &str = "usage: lamp-sim people N DIR | hear TEXT DIR | hand DIR | sound music|laughter|door|footsteps DIR | touch tap|pet DIR | air KEY=VALUE... DIR (a person in front of the lamp, by hand) | lamp-sim run DIR [--bin-dir BIN] [--listen ADDR] [--camera|--camera=always [--camera-gain N] [--camera-warp=off]] [--microphone] [--controls (the real lamp-controls beside the lamp: controls/state, no slide)] [--real-voice[=second] (the real lamp-voice: the Live route with your Gemini key, or =second its second route with your DeepSeek, Deepgram and ElevenLabs/OpenAI keys; needs --microphone)] | lamp-sim code DIR [--grants a,b,...] (default: every grant) | lamp-sim servo DIR | lamp-sim speech DIR [--listen 127.0.0.1:PORT] [--engine resident|say] [--language en-US] (a local OpenAI-compatible /audio/speech in the host's voice, pcm only, for the real voice's second route; its token in DIR/speech.token; on macOS the resident synthesizer unless --engine say) | lamp-sim listen DIR [--listen 127.0.0.1:PORT] [--whisper http://127.0.0.1:PORT] (a local speech-to-text socket in Deepgram's protocol, before your own whisper-server, for the real voice's second route; its token in DIR/listen.token) | lamp-sim voice-keys (which of your voice keys are set, from the file or the environment; never a value) | lamp-sim keys set NAME [--stdin] [--no-check] [--fix-mode] | keys remove NAME (put a voice key in your keys file from a hidden prompt, mode 0600; `keys` alone is `voice-keys`)";
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -60,6 +60,38 @@ fn main() {
     // `voice-keys`: which of the developer's voice keys are set, and from where; no lamp folder, never a value.
     if args.get(1).map(String::as_str) == Some("voice-keys") && args.len() == 2 {
         let (text, code) = lamp_sim::keys::report(&|name| std::env::var_os(name));
+        if code == 0 {
+            print!("{text}");
+        } else {
+            eprint!("{text}");
+        }
+        std::process::exit(code);
+    }
+    // `keys`: the voice keys file, from a hidden prompt (key_store.rs); `keys` alone is `voice-keys`. Never a value in any output.
+    if args.get(1).map(String::as_str) == Some("keys") {
+        let environment = |name: &str| std::env::var_os(name);
+        if args.len() == 2 {
+            let (text, code) = lamp_sim::keys::report(&environment);
+            if code == 0 {
+                print!("{text}");
+            } else {
+                eprint!("{text}");
+            }
+            std::process::exit(code);
+        }
+        let Some(path) = lamp_sim::keys::path_from(&environment) else {
+            eprintln!("lamp-sim: no home folder is known (set HOME or LAMPOS_VOICE_KEYS_FILE)");
+            std::process::exit(2);
+        };
+        let from_stdin = args.iter().any(|a| a == "--stdin");
+        let mut read_key = |question: &str| {
+            if from_stdin {
+                lamp_sim::key_store::read_line(&mut std::io::stdin().lock())
+            } else {
+                lamp_sim::key_store::prompt(question)
+            }
+        };
+        let (text, code) = lamp_sim::key_store::command(&args[2..], &path, "curl", &mut read_key);
         if code == 0 {
             print!("{text}");
         } else {
@@ -595,6 +627,9 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                     .flatten(),
             )
             .args(["--microphone", if microphone_on { "on" } else { "off" }])
+            // The desk lamp's speaker is the developer's own: a program granted `speaker` may play its sound on the host
+            // (the stand-in voice takes the stream; the grant is in every default pairing).
+            .args(["--speaker", "on"])
             .env("LAMP_BUS_AUDIO", "on")
             .process_group(0)
             .spawn()?,
@@ -602,6 +637,22 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     eprintln!(
         "lamp-sim: up on {listen}; pair with: lamp-sim code {}",
         dir.display()
+    );
+    // What a program can use of the room, said once: the host's camera and microphone are closed unless asked for.
+    eprintln!(
+        "lamp-sim: speaker stream on; camera {}; microphone {}",
+        if camera_always {
+            "open always (--camera=always)"
+        } else if camera_on_mark {
+            "open while a computer's camera mark is on (--camera)"
+        } else {
+            "off (start with --camera to turn it on)"
+        },
+        if microphone_on {
+            "on (--microphone)"
+        } else {
+            "off (start with --microphone to turn it on)"
+        }
     );
     // The real voice, last (it asks the bus and the door's parts): under the same watcher, with the environment
     // real_voice.rs names and none of the switches a desktop must not pass. If it ends, one line and the lamp stays up.

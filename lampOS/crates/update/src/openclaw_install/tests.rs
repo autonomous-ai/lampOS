@@ -1,6 +1,10 @@
 use super::*;
 use crate::{hermes_install::Carried, judge::UnitState};
-use std::{cell::RefCell, os::unix::fs::symlink, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    os::unix::fs::symlink,
+    rc::Rc,
+};
 
 /// What the namespace shows with only the skills switch read.
 fn sk(skills: bool) -> Shown {
@@ -14,7 +18,7 @@ fn sk(skills: bool) -> Shown {
 #[derive(Default)]
 struct Fake {
     asked: Vec<&'static str>,
-    /// Harness's one-shot's `ActiveState`, for the watch's acts.
+    /// Harness's one-shot's `ActiveState`, or no answer from systemd.
     active: Option<&'static str>,
     /// What `systemctl show` says of the gateway's loaded unit (#7879):
     /// none, the unit as written, with the gateway stopped.
@@ -45,9 +49,11 @@ impl Systemd for Fake {
                 ..UnitState::default()
             }]);
         }
-        let active = self.active.expect("only the watch asks a unit's state");
         assert_eq!(units, [harness_install::UNIT]);
         self.asked.push("state");
+        let active = self
+            .active
+            .ok_or("the one-shot's state could not be read")?;
         Ok(vec![UnitState {
             unit: harness_install::UNIT.to_owned(),
             active: active.to_owned(),
@@ -228,6 +234,8 @@ struct Runs {
     restart_at_add: RefCell<u32>,
     /// How many of the next `systemctl is-active` looks find it inactive.
     inactive: RefCell<u32>,
+    /// Whether the simulated gateway is running after the last systemd job.
+    running: Cell<bool>,
     /// Hermes's gateway's `ActiveState`: `inactive` unless a test says
     /// otherwise.
     hermes: &'static str,
@@ -247,6 +255,7 @@ impl Runs {
             began: RefCell::default(),
             restart_at_add: RefCell::new(0),
             inactive: RefCell::new(0),
+            running: Cell::new(true),
             hermes: "inactive",
         }
     }
@@ -256,6 +265,12 @@ impl Runs {
             self.log.borrow_mut().push(line.clone());
             if self.fail_on.is_some_and(|wanted| line.contains(wanted)) {
                 return Err(self.error.to_owned());
+            }
+            if gateway_job(argv, "stop") {
+                self.running.set(false);
+            } else if gateway_job(argv, "restart") || gateway_job(argv, "start") {
+                self.running.set(true);
+                self.not_listening.replace(0);
             }
             if line.contains(" approvals allowlist add ") {
                 let mut restarts = self.restart_at_add.borrow_mut();
@@ -268,6 +283,9 @@ impl Runs {
                 }
             }
             if line.starts_with("systemctl is-active") {
+                if !self.running.get() {
+                    return Err("inactive".into());
+                }
                 let mut inactive = self.inactive.borrow_mut();
                 if *inactive > 0 {
                     *inactive -= 1;
@@ -277,6 +295,13 @@ impl Runs {
             let (uid, gid) = own_ids();
             if line == format!("systemctl show -p MainPID --value -- {UNIT}") {
                 Ok(format!("{}\n", self.main_pid))
+            } else if argv == GATEWAY_STATE_QUERY {
+                let state = if self.running.get() {
+                    "active"
+                } else {
+                    "inactive"
+                };
+                Ok(format!("{state}\n"))
             } else if line
                 == format!(
                     "systemctl show -p ActiveState --value -- {}",
@@ -303,6 +328,9 @@ impl Runs {
                 Ok(said)
             } else if argv[0] == "ss" {
                 // The gateway listening, unless a test says otherwise.
+                if !self.running.get() {
+                    return Ok(String::new());
+                }
                 let mut quiet = self.not_listening.borrow_mut();
                 if *quiet > 0 {
                     *quiet -= 1;
@@ -317,21 +345,34 @@ impl Runs {
                 fs::write(&argv[out], NODE_BYTES).unwrap();
                 Ok(String::new())
             } else if line.contains(" tar -xzf ") {
-                put_node(&self.root, self.node);
+                let dest = argv.iter().position(|arg| arg == "-C").unwrap() + 1;
+                put_node(&on(&self.root, &argv[dest]), self.node);
                 Ok(String::new())
             } else if line.contains(&format!("{NPM_CI_ENV}=on")) {
-                put_package(&self.root, self.package);
+                let home = self.namespace_home(argv)?;
+                put_package(&home.join("npm"), self.package);
                 Ok(String::new())
             } else if line.ends_with(" --version") {
-                // It runs in the namespace script: none there, it fails.
-                if fs::metadata(on(&self.root, NS)).is_err() {
-                    return Err(format!("{NS}: No such file or directory"));
+                let home = self.namespace_home(argv)?;
+                if !home.join("npm/node_modules/.bin/openclaw").is_file() {
+                    return Err("No openclaw in this namespace".into());
                 }
                 Ok("OpenClaw 2026.11.2\n".into())
             } else {
                 Ok(String::new())
             }
         }
+    }
+    fn namespace_home(&self, argv: &[String]) -> Result<PathBuf, String> {
+        if let Some(script) = argv.iter().find(|arg| arg.ends_with("/staged-openclaw-ns")) {
+            let contents = fs::read_to_string(script).map_err(|e| e.to_string())?;
+            assert!(contents.contains(&format!("mount --bind {} \"$S/h\"", staged::STAGE)));
+            return Ok(on(&self.root, staged::STAGE));
+        }
+        if !argv.iter().any(|arg| arg == NS) || !on(&self.root, NS).is_file() {
+            return Err(format!("{NS}: No such file or directory"));
+        }
+        Ok(on(&self.root, PLACE))
     }
     fn lines(&self) -> Vec<String> {
         self.log.borrow().clone()
@@ -345,8 +386,24 @@ impl Runs {
     }
 }
 
-fn put_node(root: &Path, version: &str) {
-    let header = on(root, NODE_VERSION_H);
+const GATEWAY_STATE_QUERY: [&str; 7] = [
+    "systemctl",
+    "show",
+    "-p",
+    "ActiveState",
+    "--value",
+    "--",
+    UNIT,
+];
+
+fn gateway_job(argv: &[String], verb: &str) -> bool {
+    argv.first().is_some_and(|program| program == "systemctl")
+        && argv.get(1).is_some_and(|arg| arg == verb)
+        && argv.last().is_some_and(|unit| unit == UNIT)
+}
+
+fn put_node(node: &Path, version: &str) {
+    let header = node.join("include/node/node_version.h");
     fs::create_dir_all(header.parent().unwrap()).unwrap();
     let mut parts = version.split('.');
     fs::write(
@@ -359,19 +416,22 @@ fn put_node(root: &Path, version: &str) {
         ),
     )
     .unwrap();
-    fs::create_dir_all(on(root, NODE_BIN)).unwrap();
-    fs::write(on(root, NODE), "").unwrap();
+    fs::create_dir_all(node.join("bin")).unwrap();
+    fs::write(node.join("bin/node"), "").unwrap();
 }
 
-fn put_package(root: &Path, version: &str) {
-    let package = on(root, PACKAGE_JSON);
-    fs::create_dir_all(package.parent().unwrap()).unwrap();
-    fs::write(
-        package,
-        format!("{{\"name\":\"openclaw\",\"version\":\"{version}\"}}"),
-    )
-    .unwrap();
-    let bin = on(root, OPENCLAW);
+fn put_package(npm: &Path, version: &str) {
+    let modules = npm.join("node_modules");
+    for (name, version) in [("openclaw", version), (SEARXNG_PACKAGE, VERSION)] {
+        let path = modules.join(name);
+        fs::create_dir_all(&path).unwrap();
+        fs::write(
+            path.join("package.json"),
+            serde_json::json!({"name": name, "version": version}).to_string(),
+        )
+        .unwrap();
+    }
+    let bin = modules.join(".bin/openclaw");
     fs::create_dir_all(bin.parent().unwrap()).unwrap();
     fs::write(bin, "").unwrap();
 }
@@ -490,8 +550,13 @@ fn on_with_harness_there_installs_the_pinned_openclaw_as_lampos() {
         "only Node is fetched by lamp-update: npm fetches the locked tree"
     );
     let (uid, gid) = own_ids();
+    let stage_script = lines[runs.position(NPM_CI_ENV)]
+        .split_whitespace()
+        .last()
+        .unwrap();
+    assert!(stage_script.ends_with("/staged-openclaw-ns"));
     let ns = format!(
-        "LAMP_NS_UID={uid} LAMP_NS_GID={gid} {{}}/usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private {NS}"
+        "LAMP_NS_UID={uid} LAMP_NS_GID={gid} {{}}/usr/bin/unshare --map-root-user --mount --pid --fork --kill-child --mount-proc --propagation private /bin/sh {stage_script}"
     );
     for wanted in [
         format!("{AS_LAMPOS}tar -xzf "),
@@ -500,11 +565,12 @@ fn on_with_harness_there_installs_the_pinned_openclaw_as_lampos() {
             ns.replace("{}", &format!("{NPM_CI_ENV}=on "))
         ),
         format!("{AS_LAMPOS}{} --version", ns.replace("{}", "")),
+        format!("-C {}/node --strip-components=1", staged::STAGE),
         format!("install -d -o lampos -g lampos -m 0700 {PLACE}"),
         format!("install -d -o lampos -g lampos -m 0700 {STATE}"),
         format!("chown -h lampos:lampos {GATEWAY_TOKEN}"),
         format!("chown -h lampos:lampos {CONFIG}"),
-        format!("systemctl restart {UNIT}"),
+        format!("systemctl start {UNIT}"),
         "systemctl try-restart lamp-tasks.service".to_owned(),
     ] {
         runs.position(&wanted);
@@ -513,7 +579,7 @@ fn on_with_harness_there_installs_the_pinned_openclaw_as_lampos() {
         runs.position(NODE_URL) < runs.position(" tar -xzf ")
             && runs.position(" tar -xzf ") < runs.position(NPM_CI_ENV)
             && runs.position(NPM_CI_ENV) < runs.position(" --version")
-            && runs.position(" --version") < runs.position(&format!("systemctl restart {UNIT}")),
+            && runs.position(" --version") < runs.position(&format!("systemctl start {UNIT}")),
         "{lines:#?}"
     );
     assert!(
@@ -605,8 +671,9 @@ fn on_with_harness_there_installs_the_pinned_openclaw_as_lampos() {
 fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     assert!(WRAPPER_TEXT.starts_with("#!/bin/sh\n"));
     assert!(WRAPPER_TEXT.contains(&format!("$(cat {TOKEN} 2>/dev/null)")));
+    assert!(WRAPPER_TEXT.contains(&format!("S=$(cat {SEARCH_TOKEN} 2>/dev/null) || S=\n")));
     assert!(WRAPPER_TEXT.contains(&format!(
-        "export {TOKEN_ENV}=\"$T\" {STATE_ENV}={STATE} OPENCLAW_NO_AUTO_UPDATE=1 PATH=\"{NODE_BIN}:$PATH\" "
+        "export {TOKEN_ENV}=\"$T\" {SEARCH_TOKEN_ENV}=\"$S\" {STATE_ENV}={STATE} OPENCLAW_NO_AUTO_UPDATE=1 PATH=\"{NODE_BIN}:$PATH\" "
     )));
     assert_eq!(
         NS_FLAGS.join(" "),
@@ -642,7 +709,7 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     let printer = folder.path().join("unshare");
     fs::write(
         &printer,
-        "#!/bin/sh\necho \"token=$LAMP_HERMES_TOKEN state=$OPENCLAW_STATE_DIR path=$PATH gateway=${LAMP_OPENCLAW_GATEWAY-unset}\"\necho \"args: $*\"\n",
+        "#!/bin/sh\necho \"token=$LAMP_HERMES_TOKEN search=${LAMP_SEARCH_TOKEN-unset} state=$OPENCLAW_STATE_DIR path=$PATH gateway=${LAMP_OPENCLAW_GATEWAY-unset}\"\necho \"args: $*\"\n",
     )
     .unwrap();
     fs::set_permissions(&printer, fs::Permissions::from_mode(0o755)).unwrap();
@@ -657,11 +724,13 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     .unwrap();
     fs::set_permissions(&systemctl, fs::Permissions::from_mode(0o755)).unwrap();
     let token = folder.path().join("hermes-token");
+    let search = folder.path().join("search-token");
     let wrapper = folder.path().join("openclaw");
     fs::write(
         &wrapper,
         WRAPPER_TEXT
             .replace(TOKEN, &token.to_string_lossy())
+            .replace(SEARCH_TOKEN, &search.to_string_lossy())
             .replace("/usr/bin/unshare", &printer.to_string_lossy())
             .replace("/usr/bin/nsenter", &printer.to_string_lossy())
             .replace("/usr/bin/systemctl", &systemctl.to_string_lossy()),
@@ -688,9 +757,18 @@ fn the_wrapper_fails_closed_without_the_token_and_runs_only_in_the_namespace() {
     let good = ran(true);
     assert!(good.status.success(), "{good:?}");
     let out = String::from_utf8_lossy(&good.stdout);
+    // No search token: the variable is there but empty, so OpenClaw leaves
+    // `web_search` unavailable; with it, the token in `LAMP_SEARCH_TOKEN`.
     assert!(out.contains(&format!(
-        "token=tok_0123456789abcdef state={STATE} path={NODE_BIN}:/usr/bin:/bin gateway=unset\n"
+        "token=tok_0123456789abcdef search= state={STATE} path={NODE_BIN}:/usr/bin:/bin gateway=unset\n"
     )));
+    fs::write(&search, "srch_0123456789\n").unwrap();
+    let out = String::from_utf8_lossy(&ran(true).stdout).into_owned();
+    assert!(
+        out.contains("token=tok_0123456789abcdef search=srch_0123456789 state="),
+        "{out}"
+    );
+    fs::remove_file(&search).unwrap();
     assert!(out.contains(&format!("args: {} {NS} gateway run\n", NS_FLAGS.join(" "))));
     // A pane with no gateway running, or with a "gateway" in its own user
     // namespace: refused, nothing run, never a namespace of its own.
@@ -812,40 +890,55 @@ fn the_gateway_mode_passes_a_stop_on_and_exits_as_the_gateway_does() {
     let run = RUN_LINE.strip_prefix("exec ").unwrap();
     let run = run.strip_suffix(" \"$@\"\n").unwrap();
     let cases = [
-        ("no-handler", "exec sleep 30", true, 0),
+        ("no-handler", "", "exec sleep 30", true, 0),
         (
             "stops",
-            "trap 'exit 0' TERM\nwhile :; do sleep 0.1; done",
+            "trap 'exit 0' TERM",
+            "while :; do sleep 0.1; done",
             true,
             0,
         ),
         (
             "fails-its-stop",
-            "trap 'exit 1' TERM\nwhile :; do sleep 0.1; done",
+            "trap 'exit 1' TERM",
+            "while :; do sleep 0.1; done",
             true,
             1,
         ),
-        ("exits-by-itself", "sleep 0.3\nexit 3", false, 3),
+        ("exits-by-itself", "", "sleep 0.3\nexit 3", false, 3),
     ];
-    for (name, body, stop, want) in cases {
+    for (name, handler, body, stop, want) in cases {
         let child = dir.path().join(name);
-        std::fs::write(&child, format!("#!/bin/sh\n{body}\n")).unwrap();
+        let ready = child.with_extension("ready");
+        std::fs::write(
+            &child,
+            format!("#!/bin/sh\n{handler}\n: > \"$OPENCLAW_TEST_READY\"\n{body}\n"),
+        )
+        .unwrap();
         std::fs::set_permissions(&child, std::fs::Permissions::from_mode(0o755)).unwrap();
         let script = GATEWAY_RUN.replacen(run, &child.to_string_lossy(), 1) + "exit 99\n";
         let started = Instant::now();
         let mut shell = std::process::Command::new(sh)
             .args(["-c", &script, "openclaw-ns", "gateway", "run"])
+            .env("OPENCLAW_TEST_READY", &ready)
             .spawn()
             .unwrap();
-        // Past the stand-in's own start, as a lamp's stop after a start is.
-        std::thread::sleep(Duration::from_millis(700));
         if stop {
+            // A slow test host may need longer to launch the child than
+            // the previous fixed delay. Send TERM only after its trap is set.
+            while !ready.is_file() && started.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
             let pid = shell.id().to_string();
             let sent = std::process::Command::new("kill")
                 .args(["-TERM", &pid])
                 .status()
                 .unwrap();
             assert!(sent.success());
+            assert!(
+                ready.is_file(),
+                "{name}: child did not finish installing its signal handler"
+            );
         }
         let status = shell.wait().unwrap();
         assert_eq!(status.code(), Some(want), "{name}");
@@ -890,6 +983,16 @@ fn the_pins_are_node_24_and_the_measured_package() {
         format!("https://registry.npmjs.org/openclaw/-/openclaw-{VERSION}.tgz")
     );
     assert!(PACKAGE_INTEGRITY.starts_with("sha512-") && PACKAGE_INTEGRITY.len() == 95);
+    // The SearXNG plugin: the release built with this OpenClaw.
+    assert_eq!(
+        SEARXNG_URL,
+        format!("https://registry.npmjs.org/{SEARXNG_PACKAGE}/-/searxng-plugin-{VERSION}.tgz")
+    );
+    assert!(SEARXNG_INTEGRITY.starts_with("sha512-") && SEARXNG_INTEGRITY.len() == 95);
+    assert_eq!(
+        SEARXNG_DIR,
+        format!("{PREFIX}/node_modules/{SEARXNG_PACKAGE}")
+    );
     assert_eq!(
         integrity_of(b""),
         "sha512-z4PhNX7vuL3xVChQ1m2AB9Yg5AULVxXcg/SpIdNs6c5H0NE8XYXysP+DGNKHfuwvY7kxvUdBeoGlODJ6+SfaPg=="
@@ -911,7 +1014,7 @@ fn the_lockfile_pins_the_whole_tree_and_the_measured_package() {
     let manifest: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
     assert_eq!(
         manifest["dependencies"],
-        serde_json::json!({"openclaw": VERSION})
+        serde_json::json!({"openclaw": VERSION, "@openclaw/searxng-plugin": VERSION})
     );
     assert_eq!(manifest["private"], true);
     let lock: serde_json::Value = serde_json::from_str(LOCKFILE).unwrap();
@@ -930,6 +1033,16 @@ fn the_lockfile_pins_the_whole_tree_and_the_measured_package() {
     assert!(refused(LOCKFILE, "2026.11.1").contains("wants"));
     let other = LOCKFILE.replacen(PACKAGE_INTEGRITY, "sha512-other", 1);
     assert!(refused(&other, VERSION).contains("the lockfile's openclaw"));
+    // The SearXNG plugin is pinned as OpenClaw is: wanted by the project at
+    // VERSION, from its tarball with its integrity.
+    let plugin = LOCKFILE.replacen(SEARXNG_INTEGRITY, "sha512-other", 1);
+    assert!(refused(&plugin, VERSION).contains("the lockfile's @openclaw/searxng-plugin"));
+    let mut without = lock.clone();
+    without["packages"][""]["dependencies"]
+        .as_object_mut()
+        .unwrap()
+        .remove(SEARXNG_PACKAGE);
+    assert!(refused(&without.to_string(), VERSION).contains("wants"));
     let mut loose = lock.clone();
     loose["packages"]["node_modules/zod"]
         .as_object_mut()
@@ -994,7 +1107,7 @@ fn a_failed_install_takes_the_entry_points_out_and_stops_the_gateway() {
         (NODE_URL, "fetch"),
         (" tar -xzf ", "installer"),
         (NPM_CI_ENV, "installer"),
-        ("systemctl restart lamp-openclaw", "gateway"),
+        ("systemctl start lamp-openclaw", "gateway"),
         ("--map-root-user", "no_userns"),
         ("command -v tar", "no_tools"),
     ] {
@@ -1045,6 +1158,9 @@ fn an_install_check_killed_or_timed_out_takes_nothing_out_and_a_refusal_still_fa
         let lamp = Lamp::new();
         fs::write(lamp.unit(), UNIT_TEXT).unwrap();
         fs::create_dir_all(lamp.at(STATE)).unwrap();
+        put_node(&lamp.at(NODE_DIR), NODE_VERSION);
+        put_package(&lamp.at(PREFIX), VERSION);
+        fs::write(lamp.at(LOCKFILE_AT), LOCKFILE).unwrap();
         fs::write(lamp.at(CONFIG), theirs).unwrap();
         fs::write(lamp.at(WRAPPER), "old").unwrap();
         fs::write(lamp.at(NS), "old").unwrap();
@@ -1090,9 +1206,16 @@ fn an_install_check_killed_or_timed_out_takes_nothing_out_and_a_refusal_still_fa
             theirs,
             "{error}"
         );
-        for path in [WRAPPER, NS, SKILL_START] {
+        for path in [WRAPPER, NS] {
             assert!(lamp.at(path).exists(), "{path} taken out on {error}");
         }
+        // The ask has the one run path off, so skill-start goes by the
+        // launcher's own rule, now first in every one-shot (#9041), never
+        // by the check.
+        assert!(
+            lines.contains(&format!("{SKILL_START} taken out: the one run path is off")),
+            "{error}: {lines:#?}"
+        );
         assert!(
             !runs
                 .lines()
@@ -1114,8 +1237,10 @@ fn an_install_check_killed_or_timed_out_takes_nothing_out_and_a_refusal_still_fa
         );
     }
 
-    // OpenClaw's own verdict: a refusal, as before.
+    // With no usable previous command, OpenClaw's own refusal still
+    // fails the install and takes its entry points out.
     let lamp = set_up();
+    fs::remove_file(lamp.at(OPENCLAW)).unwrap();
     let runs = Runs {
         fail_on: Some("config validate --json"),
         error: "models.mode: Unrecognized key",
@@ -1341,7 +1466,6 @@ fn only_a_round_resets_a_failed_gateway() {
             &mut systemd,
             wanted,
             false,
-            &mut Runs::new(&lamp).runner(),
             &mut |line: &str| said.push(line.to_owned()),
         );
         assert_eq!(systemd.asked, ["state", "gateway-state"]);
@@ -1381,12 +1505,13 @@ fn a_first_install_resets_a_gateway_past_its_start_limit_before_its_restart() {
     fs::write(lamp.unit(), UNIT_TEXT).unwrap();
     lamp.ask();
     let runs = Runs::new(&lamp);
+    runs.running.set(false);
     let mut inner = runs.runner();
     let mut reset = false;
     let mut run = |argv: &[String]| {
         let line = argv.join(" ");
         reset |= line == format!("systemctl reset-failed {UNIT}");
-        if line == format!("systemctl restart {UNIT}") && !reset {
+        if line == format!("systemctl start {UNIT}") && !reset {
             return Err(format!(
                 "Job for {UNIT} failed. See \"systemctl status\": start request repeated too quickly"
             ));
@@ -1408,9 +1533,10 @@ fn a_first_install_resets_a_gateway_past_its_start_limit_before_its_restart() {
         ("installed", None)
     );
     drop(inner);
+    assert!(runs.running.get());
     assert!(
         runs.position(&format!("systemctl reset-failed {UNIT}"))
-            < runs.position(&format!("systemctl restart {UNIT}"))
+            < runs.position(&format!("systemctl start {UNIT}"))
     );
 }
 
@@ -2010,7 +2136,7 @@ fn the_switch_on_enables_and_starts_the_gateway_and_off_disables_and_stops_it() 
     assert!(!systemd.asked.contains(&"start-gateway"));
     let runs = Runs::new(&lamp);
     assert_eq!(install(&lamp, &runs, 2).unwrap().install, "installed");
-    runs.position(&format!("systemctl restart {UNIT}"));
+    runs.position(&format!("systemctl start {UNIT}"));
 
     let mut systemd = Fake::default();
     round(&lamp, &mut systemd, true, 3);
@@ -2044,6 +2170,1397 @@ fn installed_openclaw() -> Lamp {
     );
     round(&lamp, &mut Fake::default(), true, 3);
     lamp
+}
+
+/// Model 16605/16714's installed package set: the same Node and OpenClaw
+/// versions, before the SearXNG dependency was added to the npm project.
+fn earlier_openclaw() -> Lamp {
+    earlier(installed_openclaw())
+}
+
+/// `lamp`'s installed OpenClaw made [`earlier_openclaw`]'s package set.
+fn earlier(lamp: Lamp) -> Lamp {
+    let mut lock: serde_json::Value = serde_json::from_str(LOCKFILE).unwrap();
+    let packages = lock["packages"].as_object_mut().unwrap();
+    packages
+        .remove(&format!("node_modules/{SEARXNG_PACKAGE}"))
+        .unwrap();
+    packages.get_mut("").unwrap()["dependencies"]
+        .as_object_mut()
+        .unwrap()
+        .remove(SEARXNG_PACKAGE)
+        .unwrap();
+    fs::write(lamp.at(LOCKFILE_AT), lock.to_string()).unwrap();
+    let mut manifest: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
+    manifest["dependencies"]
+        .as_object_mut()
+        .unwrap()
+        .remove(SEARXNG_PACKAGE)
+        .unwrap();
+    fs::write(lamp.at(MANIFEST_AT), manifest.to_string()).unwrap();
+    fs::remove_dir_all(lamp.at(SEARXNG_DIR)).unwrap();
+    fs::write(lamp.at(NODE), b"previous node").unwrap();
+    fs::write(lamp.at(OPENCLAW), b"previous command").unwrap();
+    fs::write(
+        lamp.at(PACKAGE_JSON).with_file_name("old-module.js"),
+        b"previous module",
+    )
+    .unwrap();
+    for path in [NS, WRAPPER] {
+        let script = fs::read_to_string(lamp.at(path)).unwrap() + "# earlier build\n";
+        fs::write(lamp.at(path), script).unwrap();
+    }
+    lamp
+}
+
+fn check_earlier_tree(lamp: &Lamp) {
+    assert_eq!(fs::read(lamp.at(NODE)).unwrap(), b"previous node");
+    assert_eq!(fs::read(lamp.at(OPENCLAW)).unwrap(), b"previous command");
+    assert_eq!(
+        fs::read(lamp.at(PACKAGE_JSON).with_file_name("old-module.js")).unwrap(),
+        b"previous module"
+    );
+    assert!(!lamp.at(SEARXNG_DIR).exists());
+    assert!(!holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+}
+
+#[test]
+fn a_lock_change_serves_the_previous_tree_through_npm_then_starts_the_new_tree_once() {
+    let lamp = earlier_openclaw();
+    let config = fs::read(lamp.at(CONFIG)).unwrap();
+    let token = fs::read(lamp.at(GATEWAY_TOKEN)).unwrap();
+    let mut systemd = Fake {
+        gateway: Some("active"),
+        ..Fake::default()
+    };
+    let mut lines = round_saying(&lamp, &mut systemd, &Runs::new(&lamp));
+    assert!(
+        lines.iter().any(|line| line.contains("lockfile")),
+        "{lines:?}"
+    );
+    assert!(lamp.asked().is_some());
+
+    // A concurrent systemd start runs this condition even on a PartOf job.
+    // Probe its named lock with an independent open file description.
+    let unit = fs::read_to_string(lamp.unit()).unwrap();
+    let lock_path = unit
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("ExecCondition=+/usr/bin/flock --shared --nonblock ")?
+                .strip_suffix(" /usr/bin/true")
+        })
+        .expect("gateway start condition");
+    let start_permitted = || {
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(lamp.at(lock_path))
+            .unwrap();
+        match rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockShared) {
+            Ok(()) => true,
+            Err(rustix::io::Errno::WOULDBLOCK) => false,
+            Err(error) => panic!("probe gateway start lock: {error}"),
+        }
+    };
+    let runs = Runs::new(&lamp);
+    let mut inner = runs.runner();
+    let (mut prepared, mut stopped, mut reset, mut starts) = (false, false, false, 0);
+    let mut run = |argv: &[String]| {
+        if argv.iter().any(|arg| arg == &format!("{NPM_CI_ENV}=on")) {
+            assert!(runs.running.get());
+            assert!(
+                start_permitted(),
+                "the old gateway may start during preparation"
+            );
+            check_earlier_tree(&lamp);
+            let result = inner(argv)?;
+            // Hold npm at the install boundary as a second reader opens the
+            // running gateway's next module. The candidate is already on disk.
+            std::thread::scope(|scope| {
+                let reader = scope.spawn(|| {
+                    std::thread::sleep(Duration::from_millis(25));
+                    check_earlier_tree(&lamp);
+                    assert!(
+                        lamp.at(staged::STAGE)
+                            .join("npm/node_modules/.bin/openclaw")
+                            .is_file()
+                    );
+                });
+                reader.join().unwrap();
+            });
+            assert!(runs.running.get());
+            return Ok(result);
+        }
+        if argv.last().is_some_and(|arg| arg == "--version") {
+            assert!(argv.iter().any(|arg| arg.ends_with("/staged-openclaw-ns")));
+            assert!(runs.running.get());
+            check_earlier_tree(&lamp);
+            prepared = true;
+        }
+        if gateway_job(argv, "stop") {
+            assert!(prepared && !stopped, "stop after verification, once");
+            assert!(
+                !start_permitted(),
+                "concurrent starts held through the switch"
+            );
+            check_earlier_tree(&lamp);
+            stopped = true;
+        }
+        if gateway_job(argv, "reset-failed") {
+            assert!(stopped, "clear the limit for the published candidate");
+            reset = true;
+        }
+        if gateway_job(argv, "start") || gateway_job(argv, "restart") {
+            if !reset {
+                return Err("start request repeated too quickly".into());
+            }
+            assert!(stopped);
+            assert!(
+                start_permitted(),
+                "installation released the unit's start gate"
+            );
+            assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+            assert!(lamp.at(SEARXNG_DIR).join("package.json").is_file());
+            assert!(
+                !lamp
+                    .at(PACKAGE_JSON)
+                    .with_file_name("old-module.js")
+                    .exists()
+            );
+            starts += 1;
+        }
+        inner(argv)
+    };
+    let done = install_with(
+        lamp.root(),
+        &lamp.records(),
+        &mut run,
+        &mut || 40,
+        &mut |line| lines.push(line.to_owned()),
+        &kit(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(done.install, "installed", "{lines:?}");
+    assert!(prepared && stopped && reset);
+    assert_eq!(starts, 1);
+    assert!(runs.running.get());
+    assert_eq!(fs::read(lamp.at(CONFIG)).unwrap(), config);
+    assert_eq!(fs::read(lamp.at(GATEWAY_TOKEN)).unwrap(), token);
+    let calls = runs.lines();
+    let start = runs.position(&format!("systemctl start {UNIT}"));
+    assert!(
+        calls[start + 1..]
+            .iter()
+            .any(|line| line.starts_with("systemctl is-active"))
+    );
+    assert!(
+        calls[start + 1..]
+            .iter()
+            .any(|line| line.starts_with("ss -Hltn"))
+    );
+    assert!(!lamp.at(staged::STAGE).exists());
+
+    let repeat = Runs::new(&lamp);
+    assert!(round_with(&lamp, &mut systemd, sk(true), &repeat).is_none());
+    assert!(lamp.asked().is_none());
+    assert!(install_built(&lamp, &repeat, 50).is_none());
+    // A separately queued maintenance ask must also skip npm and the stop.
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    assert_eq!(
+        install_built(&lamp, &repeat, 60).unwrap().install,
+        "installed"
+    );
+    assert!(
+        !repeat
+            .lines()
+            .iter()
+            .any(|line| line.contains(NPM_CI_ENV) || line.starts_with("systemctl stop"))
+    );
+    assert!(gateway_starts(&repeat).is_empty());
+}
+
+#[test]
+fn a_round_during_startup_cannot_accept_the_install_before_the_gateway() {
+    let lamp = installed_openclaw();
+    let pending = write(&lamp.records(), OpenclawInstall::new("installing", None, 1));
+    let mut systemd = Fake {
+        active: Some("inactive"),
+        ..Fake::default()
+    };
+    // The round wrote the record before it queued the one-shot, which has
+    // not yet taken its exclusive install lock.
+    assert!(round(&lamp, &mut systemd, true, 2).is_none());
+    assert!(systemd.asked.is_empty());
+    assert_eq!(lamp.said().as_ref(), Some(&pending));
+
+    let stale = pending.at_unix_ms + STUCK_AFTER.as_millis() as u64;
+    for state in [
+        Some("activating"),
+        Some("active"),
+        Some("deactivating"),
+        Some("unknown"),
+        None,
+    ] {
+        systemd.active = state;
+        assert!(
+            round(&lamp, &mut systemd, true, stale).is_none(),
+            "{state:?}"
+        );
+        assert_eq!(lamp.said().as_ref(), Some(&pending));
+        assert_eq!(std::mem::take(&mut systemd.asked), ["state"]);
+    }
+    // Once the one-shot is confirmed down, the abandoned record can be
+    // recovered from the actual pins.
+    systemd.active = Some("failed");
+    assert_eq!(
+        round(&lamp, &mut systemd, true, stale).unwrap().install,
+        "installed"
+    );
+}
+
+#[test]
+fn a_round_requeues_a_stale_incomplete_install_after_the_one_shot_exits() {
+    let lamp = earlier_openclaw();
+    let pending = write(&lamp.records(), OpenclawInstall::new("installing", None, 1));
+    let mut systemd = Fake {
+        active: Some("inactive"),
+        ..Fake::default()
+    };
+    let stale = pending.at_unix_ms + STUCK_AFTER.as_millis() as u64;
+    let retry = round(&lamp, &mut systemd, true, stale).unwrap();
+    assert_eq!(retry.install, "installing");
+    assert!(retry.revision > pending.revision);
+    assert!(lamp.asked().is_some());
+    assert!(systemd.asked.contains(&"start"));
+}
+
+#[test]
+fn a_round_stops_a_deselected_gateway_while_its_install_is_pending() {
+    let lamp = installed_openclaw();
+    let pending = write(&lamp.records(), OpenclawInstall::new("installing", None, 1));
+    let mut systemd = Fake {
+        gateway: Some("active"),
+        ..Fake::default()
+    };
+    assert!(
+        after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            sk(true),
+            Gateway::NotWanted,
+            true,
+            &mut systemd,
+            &mut Runs::new(&lamp).runner(),
+            2,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut quiet(),
+        )
+        .is_none()
+    );
+    assert_eq!(systemd.asked, ["reload", "gateway-state", "stop-gateway"]);
+    assert_eq!(lamp.said(), Some(pending));
+}
+
+#[test]
+fn failed_staging_keeps_the_previous_gateway_running_and_its_entry_points_intact() {
+    for step in [NODE_URL, NPM_CI_ENV, " --version"] {
+        let lamp = earlier_openclaw();
+        let saved =
+            [NS, WRAPPER, CONFIG, GATEWAY_TOKEN].map(|p| (p, fs::read(lamp.at(p)).unwrap()));
+        ask_install(&lamp.records(), sk(true)).unwrap();
+        let runs = Runs {
+            fail_on: Some(step),
+            ..Runs::new(&lamp)
+        };
+        let result = install(&lamp, &runs, 40).unwrap();
+        assert_eq!(result.install, "failed", "{step}: {result:?}");
+        check_earlier_tree(&lamp);
+        for (p, bytes) in saved {
+            assert_eq!(fs::read(lamp.at(p)).unwrap(), bytes, "{p} at {step}");
+        }
+        assert!(runs.running.get());
+        assert!(!lamp.at(staged::STAGE).exists());
+        assert!(gateway_starts(&runs).is_empty());
+        assert!(
+            !runs
+                .lines()
+                .iter()
+                .any(|line| line.starts_with("systemctl stop"))
+        );
+    }
+}
+
+#[test]
+fn an_interrupted_switch_is_reclaimed_only_after_the_current_gateway_serves() {
+    let lamp = installed_openclaw();
+    let leftover = lamp.at(staged::STAGE);
+    fs::create_dir(&leftover).unwrap();
+    fs::write(leftover.join("previous-package"), "old").unwrap();
+    let mut systemd = Fake {
+        gateway: Some("active"),
+        ..Fake::default()
+    };
+    let runs = Runs::new(&lamp);
+    assert!(round_with(&lamp, &mut systemd, sk(true), &runs).is_some());
+    runs.running.set(false);
+    assert_eq!(
+        install_built(&lamp, &runs, 40).unwrap().install,
+        "installed"
+    );
+    assert!(leftover.join("previous-package").is_file());
+    runs.running.set(true);
+    assert!(round_with(&lamp, &mut systemd, sk(true), &runs).is_some());
+    assert_eq!(
+        install_built(&lamp, &runs, 50).unwrap().install,
+        "installed"
+    );
+    assert!(!leftover.exists());
+    assert!(!runs.lines().iter().any(|line| line.contains(NPM_CI_ENV)));
+    assert!(gateway_starts(&runs).is_empty());
+    assert!(round_with(&lamp, &mut systemd, sk(true), &runs).is_none());
+}
+
+/// What failed or rolled-back tries of an earlier build left (c0a4, #9007):
+/// a switched-out tree at the staging name, its marker gone, and an older
+/// one kept at the interrupted name; each `node` and `npm` saying which.
+fn leftover_trees(lamp: &Lamp) -> [PathBuf; 2] {
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    for (dir, which) in [(&next, "newer"), (&interrupted, "older")] {
+        for name in ["node", "npm"] {
+            fs::create_dir_all(dir.join(name)).unwrap();
+            fs::write(dir.join(name).join("left"), which).unwrap();
+        }
+    }
+    [next, interrupted]
+}
+
+/// c0a4, #9007: the staging name and the interrupted name both taken by
+/// earlier tries no longer fail every later Install as "already
+/// occupied": the newer generation supersedes the older, the install goes
+/// on, and once its gateway serves both are reclaimed.
+#[test]
+fn leftover_staging_trees_from_failed_tries_never_block_the_next_install() {
+    let lamp = earlier_openclaw();
+    let [next, interrupted] = leftover_trees(&lamp);
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    let mut lines = Vec::new();
+    let result = install_with(
+        lamp.root(),
+        &lamp.records(),
+        &mut runs.runner(),
+        &mut || 40,
+        &mut |line| lines.push(line.to_owned()),
+        &kit(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(result.install, "installed", "{lines:#?}");
+    assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+    assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+}
+
+/// A try whose recovery fails only after every directory exchange was
+/// reversed (#9007: the old gateway's `reset-failed` refused) keeps no
+/// staging tree: it held only the candidate, and kept it filled the
+/// interrupted name, then the staging name, for every later try.
+#[test]
+fn a_rolled_back_try_keeps_no_staging_tree_and_the_next_try_installs() {
+    let lamp = earlier_openclaw();
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    for _ in 0..2 {
+        ask_install(&lamp.records(), sk(true)).unwrap();
+        let runs = Runs::new(&lamp);
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+            if candidate && gateway_job(argv, "start") {
+                return Err("start job failed".into());
+            }
+            if !candidate && gateway_job(argv, "reset-failed") {
+                return Err(format!("systemctl reset-failed {UNIT}: Access denied"));
+            }
+            inner(argv)
+        };
+        let mut lines = Vec::new();
+        let result = install_with(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut |line| lines.push(line.to_owned()),
+            &kit(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.install, "failed", "{lines:#?}");
+        check_earlier_tree(&lamp);
+        assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+    }
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    assert_eq!(install(&lamp, &runs, 50).unwrap().install, "installed");
+    assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+}
+
+#[test]
+fn a_current_lock_with_a_missing_plugin_repairs_once() {
+    let lamp = installed_openclaw();
+    fs::remove_file(lamp.at(SEARXNG_DIR).join("package.json")).unwrap();
+    assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+    let mut systemd = Fake {
+        gateway: Some("active"),
+        ..Fake::default()
+    };
+    let lines = round_saying(&lamp, &mut systemd, &Runs::new(&lamp));
+    assert!(
+        lines.iter().any(|line| line.contains("SearXNG plugin")),
+        "{lines:?}"
+    );
+    assert!(lamp.asked().is_some());
+    let runs = Runs::new(&lamp);
+    assert_eq!(install(&lamp, &runs, 40).unwrap().install, "installed");
+    assert_eq!(
+        runs.lines()
+            .iter()
+            .filter(|line| line.contains(NPM_CI_ENV))
+            .count(),
+        1
+    );
+    assert!(present(lamp.root(), sk(true)));
+    assert!(round(&lamp, &mut systemd, true, 50).is_none());
+    assert!(lamp.asked().is_none());
+}
+
+fn install_for_selection(
+    lamp: &Lamp,
+    run: &mut Runner,
+    said: &mut dyn FnMut() -> Option<Said>,
+) -> OpenclawInstall {
+    ask_with(&lamp.records(), false, sk(true), true).unwrap();
+    install_said(
+        lamp.root(),
+        &lamp.records(),
+        run,
+        &mut || 40,
+        &mut quiet(),
+        &kit(),
+        said,
+    )
+    .unwrap()
+    .unwrap()
+}
+
+fn openclaw_before_stop(runs: &Runs) -> Option<Said> {
+    if runs.lines().contains(&format!("systemctl stop {UNIT}")) {
+        None
+    } else {
+        said_is("openclaw")
+    }
+}
+
+#[test]
+fn an_unknown_selection_defers_the_running_old_gateway_until_selection_returns() {
+    for unknown_during_preparation in [false, true] {
+        let lamp = earlier_openclaw();
+        let runs = Runs::new(&lamp);
+        let mut inner = runs.runner();
+        let prepared = Cell::new(false);
+        let mut run = |argv: &[String]| {
+            let reply = inner(argv)?;
+            if argv.last().is_some_and(|arg| arg == "--version") {
+                prepared.set(true);
+            }
+            Ok(reply)
+        };
+        let npm_count = || {
+            runs.lines()
+                .iter()
+                .filter(|line| line.contains(NPM_CI_ENV))
+                .count()
+        };
+        let mut selection = || {
+            if unknown_during_preparation && !prepared.get() {
+                said_is("openclaw")
+            } else {
+                None
+            }
+        };
+        for _ in 0..2 {
+            let result = install_for_selection(&lamp, &mut run, &mut selection);
+            assert!(result.error.is_none(), "{result:?}");
+            assert_eq!(npm_count(), usize::from(unknown_during_preparation));
+            check_earlier_tree(&lamp);
+            assert!(!runs.lines().contains(&format!("systemctl stop {UNIT}")));
+            assert!(gateway_starts(&runs).is_empty());
+            assert!(cutover::listening(&mut runs.runner()));
+        }
+        let result = install_for_selection(&lamp, &mut run, &mut || said_is("openclaw"));
+        assert_eq!(result.install, "installed");
+        assert!(present(lamp.root(), sk(true)));
+        assert_eq!(npm_count(), usize::from(unknown_during_preparation) + 1);
+        assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        assert!(cutover::listening(&mut runs.runner()));
+    }
+}
+
+/// #9041: a package prep deferred for an unconfirmed selection still
+/// refreshes [`SKILL_START`] to the installed lamp-tasks, so the agent's
+/// launcher never stays at an earlier build while the prep waits.
+#[test]
+fn a_deferred_package_prep_still_refreshes_skill_start() {
+    let lamp = Lamp::new();
+    lamp.harness_there();
+    tasks_there(&lamp, b"\x7fELF an earlier lamp-tasks");
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    let runs = Runs::new(&lamp);
+    assert_eq!(install(&lamp, &runs, 2).unwrap().install, "installed");
+    round_shown(&lamp, &mut Fake::default(), one_path());
+    let lamp = earlier(lamp);
+    tasks_there(&lamp, TASKS_BYTES);
+    assert_ne!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+    assert!(package_due(lamp.root(), &kit()).is_some());
+    ask_with(&lamp.records(), false, one_path(), true).unwrap();
+    let runs = Runs::new(&lamp);
+    assert!(runs.running.get());
+    let mut lines = Vec::new();
+    let result = install_said(
+        lamp.root(),
+        &lamp.records(),
+        &mut runs.runner(),
+        &mut || 40,
+        &mut |line: &str| lines.push(line.to_owned()),
+        &kit(),
+        &mut || None,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(result.error.is_none(), "{result:?}");
+    assert!(
+        lines.iter().any(|line| line
+            == "OpenClaw's package preparation deferred: the gateway is running and lamp-tasks has not confirmed the selection"),
+        "{lines:#?}"
+    );
+    check_earlier_tree(&lamp);
+    assert_eq!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+    assert!(
+        fs::symlink_metadata(lamp.at(SKILL_START))
+            .unwrap()
+            .is_file()
+    );
+    assert_eq!(mode(&lamp.at(SKILL_START)), 0o755);
+}
+
+/// c0a4's whole case (#9007, #9041): a Hermes lamp (OpenClaw's gateway
+/// down) with an earlier OpenClaw tree, both staging names left by failed
+/// tries, systemd answering every `reset-failed` with "Unit … not
+/// loaded.", and lamp-tasks answering OpenClaw or not answering. The
+/// install ends `installed` with the candidate kept (nothing rolled back),
+/// no staging tree left, and skill-start the installed lamp-tasks.
+/// Unanswered, nothing serves, so the one generation kept at the
+/// interrupted name waits for a serving gateway before it is reclaimed.
+#[test]
+fn a_hermes_lamp_with_leftovers_and_an_unloaded_gateway_installs_openclaw() {
+    for default in [Some("openclaw"), None] {
+        let lamp = Lamp::new();
+        lamp.harness_there();
+        tasks_there(&lamp, b"\x7fELF an earlier lamp-tasks");
+        round_shown(&lamp, &mut Fake::default(), one_path());
+        assert_eq!(
+            install(&lamp, &Runs::new(&lamp), 2).unwrap().install,
+            "installed"
+        );
+        round_shown(&lamp, &mut Fake::default(), one_path());
+        let lamp = earlier(lamp);
+        tasks_there(&lamp, TASKS_BYTES);
+        let [next, interrupted] = leftover_trees(&lamp);
+        ask_with(&lamp.records(), false, one_path(), true).unwrap();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false); // Hermes's lamp: OpenClaw's gateway is down.
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            if gateway_job(argv, "reset-failed") {
+                return Err(format!(
+                    "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+                ));
+            }
+            inner(argv)
+        };
+        let mut lines = Vec::new();
+        let said = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut |line: &str| lines.push(line.to_owned()),
+            &kit(),
+            &mut || default.and_then(said_is),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(said.error, None, "{default:?}: {lines:#?}");
+        assert_eq!(said.install, "installed", "{default:?}: {lines:#?}");
+        assert!(
+            holds(lamp.root(), LOCKFILE_AT, LOCKFILE),
+            "{default:?}: rolled back"
+        );
+        assert!(
+            !lines.iter().any(|line| line.contains("previous runtime")),
+            "{default:?}: {lines:#?}"
+        );
+        assert!(!next.exists(), "{default:?}: {lines:#?}");
+        if default.is_some() {
+            assert!(!interrupted.exists(), "{lines:#?}");
+            assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        } else {
+            assert!(gateway_starts(&runs).is_empty(), "{lines:#?}");
+        }
+        assert_eq!(fs::read(lamp.at(SKILL_START)).unwrap(), TASKS_BYTES);
+        assert_eq!(mode(&lamp.at(SKILL_START)), 0o755);
+    }
+}
+
+/// The first install after a switch from Hermes that fails at the gateway
+/// start (#9007, #9077): the cutover rolls back, and the restore's
+/// `reset-failed` of the never-loaded gateway gets "Unit … not loaded.",
+/// which is nothing to reset. The restore completes: the earlier tree is
+/// back, no staging tree is kept, the old gateway starts, and the error
+/// is the start failure, not the reset.
+#[test]
+fn a_rollback_whose_gateway_reset_finds_the_unit_not_loaded_still_restores_the_old_tree() {
+    let lamp = earlier_openclaw();
+    let next = lamp.at(staged::STAGE);
+    let interrupted = next.with_extension("interrupted");
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    runs.running.set(false); // Hermes's lamp: OpenClaw's gateway is down.
+    let mut inner = runs.runner();
+    let mut restore_resets = 0;
+    let mut run = |argv: &[String]| {
+        let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+        if candidate && gateway_job(argv, "start") {
+            return Err("start job failed".into());
+        }
+        if gateway_job(argv, "reset-failed") {
+            restore_resets += usize::from(!candidate);
+            return Err(format!(
+                "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+            ));
+        }
+        inner(argv)
+    };
+    let mut lines = Vec::new();
+    let said = install_said(
+        lamp.root(),
+        &lamp.records(),
+        &mut run,
+        &mut || 40,
+        &mut |line: &str| lines.push(line.to_owned()),
+        &kit(),
+        &mut || said_is("openclaw"),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(restore_resets > 0, "{lines:#?}");
+    assert_eq!(said.install, "failed", "{lines:#?}");
+    assert_eq!(said.error.as_deref(), Some("gateway"), "{lines:#?}");
+    let why = lines
+        .iter()
+        .filter(|line| line.starts_with("OpenClaw is not installed: "))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        why,
+        [&format!(
+            "OpenClaw is not installed: systemctl start {UNIT}: start job failed"
+        )],
+        "{lines:#?}"
+    );
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains("reset-failed") || line.contains("recovery incomplete")),
+        "{lines:#?}"
+    );
+    check_earlier_tree(&lamp);
+    assert!(!next.exists() && !interrupted.exists(), "{lines:#?}");
+    assert_eq!(
+        gateway_starts(&runs),
+        [format!("systemctl start {UNIT}")],
+        "{lines:#?}"
+    );
+}
+
+#[test]
+fn an_unknown_selection_leaves_an_already_down_previous_gateway_down() {
+    for state in ["inactive", "failed"] {
+        let lamp = earlier_openclaw();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false);
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            let reply = inner(argv)?;
+            if argv == GATEWAY_STATE_QUERY {
+                return Ok(format!("{state}\n"));
+            }
+            Ok(reply)
+        };
+        let result = install_for_selection(&lamp, &mut run, &mut || None);
+        assert!(result.error.is_none(), "{state}: {result:?}");
+        assert!(gateway_starts(&runs).is_empty(), "{state}");
+        assert!(!runs.running.get(), "{state}");
+    }
+}
+
+#[test]
+fn the_install_recovers_after_lamp_tasks_can_name_its_agent_again() {
+    for (during_npm, before_stop, chosen, should_run) in [
+        ("active", "active", None, true),
+        ("inactive", "inactive", None, false),
+        ("failed", "failed", None, false),
+        ("failed", "failed", Some("openclaw"), true),
+        ("active", "active", Some("openclaw"), true),
+        ("active", "active", Some("hermes"), false),
+        ("active", "inactive", None, false),
+        ("inactive", "active", None, true),
+        ("inactive", "activating", None, true),
+        ("active", "reloading", None, true),
+        ("active", "deactivating", None, false),
+    ] {
+        let lamp = earlier_openclaw();
+        ask_with(&lamp.records(), false, sk(true), true).unwrap();
+        let runs = Runs::new(&lamp);
+        runs.running.set(during_npm == "active");
+        let mut state = during_npm;
+        let looks_after_tasks_restart = Cell::new(0);
+        let mut limited = before_stop == "failed";
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            if argv.last().is_some_and(|arg| arg == "--version") {
+                // A PartOf job or a stop can change the service while npm
+                // runs. Its last state before the updater's stop wins.
+                state = before_stop;
+                runs.running.set(matches!(state, "active" | "reloading"));
+            }
+            if argv == GATEWAY_STATE_QUERY {
+                inner(argv)?;
+                return Ok(format!("{state}\n"));
+            }
+            if gateway_job(argv, "reset-failed") {
+                limited = false;
+            }
+            if gateway_job(argv, "start") || gateway_job(argv, "restart") {
+                assert!(!limited, "the failed unit cannot start until reset");
+                assert!(should_run, "{before_stop}/{chosen:?}: unexpected start");
+                if matches!(before_stop, "failed" | "inactive" | "deactivating") {
+                    assert!(
+                        looks_after_tasks_restart.get() > 3,
+                        "explicit selection required"
+                    );
+                }
+            }
+            inner(argv)
+        };
+        let result = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut quiet(),
+            &kit(),
+            &mut || {
+                if !runs
+                    .lines()
+                    .iter()
+                    .any(|line| line == "systemctl try-restart lamp-tasks.service")
+                {
+                    return openclaw_before_stop(&runs);
+                }
+                looks_after_tasks_restart.set(looks_after_tasks_restart.get() + 1);
+                if looks_after_tasks_restart.get() <= 3 {
+                    return None;
+                }
+                chosen.and_then(said_is)
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.install, "installed", "{before_stop}/{chosen:?}");
+        assert!(
+            looks_after_tasks_restart.get() > 3,
+            "{before_stop}/{chosen:?}"
+        );
+        assert_eq!(runs.running.get(), should_run, "{before_stop}/{chosen:?}");
+        let starts = gateway_starts(&runs);
+        if should_run {
+            assert_eq!(starts, [format!("systemctl start {UNIT}")]);
+            let start = runs.position(&starts[0]);
+            assert!(runs.position("systemctl reset-failed") < start);
+            assert!(
+                runs.lines()[start + 1..]
+                    .iter()
+                    .any(|line| line.starts_with("ss -Hltn"))
+            );
+        } else {
+            assert!(starts.is_empty(), "{before_stop}/{chosen:?}: {starts:?}");
+        }
+    }
+}
+
+#[test]
+fn unreadable_gateway_state_aborts_the_switch_while_the_old_gateway_serves() {
+    for reply in [
+        Ok(""),
+        Ok("unrecognized-state"),
+        Err("D-Bus connection lost"),
+    ] {
+        let lamp = earlier_openclaw();
+        ask_with(&lamp.records(), false, sk(true), true).unwrap();
+        let saved = [NS, WRAPPER, CONFIG, GATEWAY_TOKEN]
+            .map(|path| (path, fs::read(lamp.at(path)).unwrap()));
+        let runs = Runs::new(&lamp);
+        let mut inner = runs.runner();
+        let mut queried = false;
+        let mut run = |argv: &[String]| {
+            if argv == GATEWAY_STATE_QUERY && lamp.at(staged::STAGE).exists() {
+                inner(argv)?;
+                queried = true;
+                check_earlier_tree(&lamp);
+                assert!(lamp.at(staged::STAGE).with_extension("preparing").is_file());
+                return reply.map(str::to_owned).map_err(str::to_owned);
+            }
+            inner(argv)
+        };
+        let mut journal = Vec::new();
+        let result = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut |line| journal.push(line.to_owned()),
+            &kit(),
+            &mut || said_is("openclaw"),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(queried, "{reply:?}");
+        assert_eq!(result.error.as_deref(), Some("gateway"), "{reply:?}");
+        assert!(
+            journal
+                .iter()
+                .any(|line| line.contains(UNIT) && line.contains("state before")),
+            "{reply:?}: {journal:?}"
+        );
+        assert!(!runs.lines().contains(&format!("systemctl stop {UNIT}")));
+        assert!(gateway_starts(&runs).is_empty());
+        assert!(cutover::listening(&mut runs.runner()));
+        check_earlier_tree(&lamp);
+        for (path, bytes) in saved {
+            assert_eq!(fs::read(lamp.at(path)).unwrap(), bytes, "{path}");
+        }
+    }
+}
+
+#[test]
+fn unknown_selection_checks_the_candidate_listener_and_recovers_the_running_previous_service() {
+    let lamp = earlier_openclaw();
+    ask_with(&lamp.records(), false, sk(true), true).unwrap();
+    let runs = Runs::new(&lamp);
+    let mut inner = runs.runner();
+    let mut starts = Vec::new();
+    let mut candidate_probed = false;
+    let mut previous_listening = false;
+    let mut run = |argv: &[String]| {
+        let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+        if gateway_job(argv, "start") {
+            starts.push(candidate);
+        }
+        if argv.first().is_some_and(|program| program == "ss") {
+            if candidate && starts.last() == Some(&true) {
+                assert!(runs.running.get());
+                candidate_probed = true;
+                return Ok(String::new());
+            }
+            if !candidate && starts.last() == Some(&false) {
+                check_earlier_tree(&lamp);
+                let reply = inner(argv)?;
+                previous_listening = !reply.trim().is_empty();
+                return Ok(reply);
+            }
+        }
+        inner(argv)
+    };
+    let result = install_said(
+        lamp.root(),
+        &lamp.records(),
+        &mut run,
+        &mut || 40,
+        &mut quiet(),
+        &kit(),
+        &mut || openclaw_before_stop(&runs),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        result.error.as_deref(),
+        Some("gateway"),
+        "a started unit without a listener is not ready"
+    );
+    assert_eq!(
+        starts,
+        [true, false],
+        "candidate start, then restored service start"
+    );
+    assert!(candidate_probed && previous_listening && runs.running.get());
+    check_earlier_tree(&lamp);
+}
+
+#[test]
+fn rollback_with_unknown_selection_respects_prior_failure_and_late_hermes_selection() {
+    for (before, selection, hermes, should_run) in [
+        ("failed", None, "inactive", false),
+        ("failed", Some("openclaw"), "inactive", true),
+        ("active", Some("hermes"), "inactive", false),
+        ("active", None, "activating", false),
+        ("active", None, "enabled", false),
+    ] {
+        let lamp = earlier_openclaw();
+        // The new config is validated only after the candidate is published.
+        fs::write(lamp.at(CONFIG), r#"{"models":{"mode":"merge"}}"#).unwrap();
+        ask_with(&lamp.records(), false, sk(true), true).unwrap();
+        let runs = Runs {
+            hermes: if hermes == "activating" {
+                "activating"
+            } else {
+                "inactive"
+            },
+            ..Runs::new(&lamp)
+        };
+        runs.running.set(before == "active");
+        let refused = Cell::new(false);
+        let mut inner = runs.runner();
+        let mut run = |argv: &[String]| {
+            if argv == GATEWAY_STATE_QUERY {
+                inner(argv)?;
+                return Ok(format!("{before}\n"));
+            }
+            if argv.ends_with(&["config".into(), "validate".into(), "--json".into()]) {
+                assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+                refused.set(true);
+                if hermes == "enabled" {
+                    let enabled = lamp.at(hermes_gateway::WANTS);
+                    fs::create_dir_all(enabled.parent().unwrap()).unwrap();
+                    symlink(hermes_gateway::UNIT, enabled).unwrap();
+                }
+                return Err("new config refused".into());
+            }
+            inner(argv)
+        };
+        let result = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut quiet(),
+            &kit(),
+            &mut || {
+                if refused.get() {
+                    selection.and_then(said_is)
+                } else {
+                    openclaw_before_stop(&runs)
+                }
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.error.as_deref(), Some("config"));
+        assert!(refused.get());
+        check_earlier_tree(&lamp);
+        let starts = gateway_starts(&runs);
+        if should_run {
+            assert_eq!(starts, [format!("systemctl start {UNIT}")]);
+        } else {
+            assert!(
+                starts.is_empty(),
+                "{before}/{selection:?}/{hermes}: {starts:?}"
+            );
+        }
+        assert_eq!(runs.running.get(), should_run);
+    }
+}
+
+#[test]
+fn an_unknown_selection_never_overrides_a_late_hermes_start_or_selection() {
+    for case in [
+        "selected before stop",
+        "selected after reset",
+        "already activating",
+        "already enabled",
+    ] {
+        let lamp = earlier_openclaw();
+        ask_with(&lamp.records(), false, sk(true), true).unwrap();
+        if case == "already enabled" {
+            let enabled = lamp.at(hermes_gateway::WANTS);
+            fs::create_dir_all(enabled.parent().unwrap()).unwrap();
+            symlink(hermes_gateway::UNIT, enabled).unwrap();
+        }
+        let runs = Runs {
+            hermes: if case == "already activating" {
+                "activating"
+            } else {
+                "inactive"
+            },
+            ..Runs::new(&lamp)
+        };
+        let result = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut runs.runner(),
+            &mut || 40,
+            &mut quiet(),
+            &kit(),
+            &mut || {
+                let calls = runs.lines();
+                let hermes = match case {
+                    "selected before stop" => !calls.contains(&format!("systemctl stop {UNIT}")),
+                    "selected after reset" => {
+                        calls.contains(&format!("systemctl reset-failed {UNIT}"))
+                    }
+                    _ => false,
+                };
+                if hermes {
+                    said_is("hermes")
+                } else {
+                    openclaw_before_stop(&runs)
+                }
+            },
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(result.install, "installed", "{case}");
+        assert!(
+            gateway_starts(&runs).is_empty(),
+            "{case}: {:?}",
+            runs.lines()
+        );
+        assert!(!runs.running.get(), "{case}");
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AfterDeselection {
+    Unknown,
+    RollbackWhileUnknown,
+    OpenclawAgain,
+}
+
+fn check_post_stop_deselection(case: AfterDeselection) {
+    let lamp = earlier_openclaw();
+    let runs = Runs::new(&lamp);
+    assert!(cutover::listening(&mut runs.runner()));
+    let hermes_seen = Cell::new(false);
+    let unknown_seen = Cell::new(false);
+    let openclaw_chosen_again = Cell::new(false);
+    let mut forced_failure = false;
+    let mut starts = Vec::new();
+    let mut inner = runs.runner();
+    let mut run = |argv: &[String]| {
+        if gateway_job(argv, "start")
+            || gateway_job(argv, "restart")
+            || gateway_job(argv, "try-restart")
+        {
+            starts.push(if holds(lamp.root(), LOCKFILE_AT, LOCKFILE) {
+                "candidate"
+            } else {
+                "previous"
+            });
+            if case == AfterDeselection::OpenclawAgain {
+                assert!(
+                    openclaw_chosen_again.get(),
+                    "start before OpenClaw was chosen again"
+                );
+            }
+        }
+        let reply = inner(argv)?;
+        if case == AfterDeselection::RollbackWhileUnknown
+            && !forced_failure
+            && gateway_job(argv, "reset-failed")
+        {
+            assert!(hermes_seen.get() && unknown_seen.get());
+            assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+            assert!(starts.is_empty() && !runs.running.get());
+            forced_failure = true;
+            return Err("candidate reset failed before its first start".into());
+        }
+        Ok(reply)
+    };
+    let result = install_for_selection(&lamp, &mut run, &mut || {
+        if !runs.lines().contains(&format!("systemctl stop {UNIT}")) {
+            return said_is("openclaw");
+        }
+        if !hermes_seen.replace(true) {
+            assert!(
+                !runs.running.get(),
+                "Hermes is selected after the updater's stop"
+            );
+            return said_is("hermes");
+        }
+        if !unknown_seen.replace(true) || case != AfterDeselection::OpenclawAgain {
+            return None;
+        }
+        openclaw_chosen_again.set(true);
+        said_is("openclaw")
+    });
+    assert!(hermes_seen.get() && unknown_seen.get());
+    if case == AfterDeselection::RollbackWhileUnknown {
+        assert!(forced_failure);
+        assert_eq!(result.error.as_deref(), Some("gateway"));
+        check_earlier_tree(&lamp);
+    } else {
+        assert_eq!(result.install, "installed");
+        assert!(holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+    }
+    let expected: &[&str] = if case == AfterDeselection::OpenclawAgain {
+        &["candidate"]
+    } else {
+        &[]
+    };
+    assert_eq!(starts, expected, "{case:?}: {:?}", gateway_starts(&runs));
+    assert_eq!(runs.running.get(), case == AfterDeselection::OpenclawAgain);
+    if case == AfterDeselection::OpenclawAgain {
+        assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        let start = runs.position(&format!("systemctl start {UNIT}"));
+        assert!(
+            runs.lines()[start + 1..]
+                .iter()
+                .any(|line| line.starts_with("ss -Hltn"))
+        );
+    }
+}
+
+#[test]
+fn post_stop_deselection_prevents_an_unknown_candidate_start() {
+    check_post_stop_deselection(AfterDeselection::Unknown);
+}
+
+#[test]
+fn post_stop_deselection_prevents_an_unknown_rollback_start() {
+    check_post_stop_deselection(AfterDeselection::RollbackWhileUnknown);
+}
+
+#[test]
+fn post_stop_deselection_allows_one_start_after_a_fresh_openclaw_selection() {
+    check_post_stop_deselection(AfterDeselection::OpenclawAgain);
+}
+
+#[test]
+fn post_stop_deselection_during_first_readiness_check_leaves_the_candidate_with_the_keeper() {
+    let lamp = earlier_openclaw();
+    let mut previous = lamp.said().unwrap();
+    previous.exec_allowlist = true;
+    write(&lamp.records(), previous);
+    let runs = Runs::new(&lamp);
+    assert!(cutover::listening(&mut runs.runner()));
+    let start = format!("systemctl start {UNIT}");
+    let mut deselected_at = None;
+    let result = install_for_selection(&lamp, &mut runs.runner(), &mut || {
+        let calls = runs.lines();
+        if !calls.contains(&start) {
+            return said_is("openclaw");
+        }
+        if deselected_at.is_none() {
+            assert_eq!(calls.last(), Some(&start));
+            assert!(runs.running.get() && holds(lamp.root(), LOCKFILE_AT, LOCKFILE));
+            // The keeper follows Hermes as soon as verification reads the change.
+            runs.running.set(false);
+            deselected_at = Some(calls.len());
+            return said_is("hermes");
+        }
+        None
+    });
+    let calls = runs.lines();
+    let after = &calls[deselected_at.expect("verification saw Hermes")..];
+    let probes = after
+        .iter()
+        .filter(|call| call.starts_with("systemctl is-active") || call.starts_with("ss -Hltn"))
+        .count();
+    let allowlist_calls = after
+        .iter()
+        .filter(|call| call.contains(" approvals allowlist "))
+        .count();
+    let starts = gateway_starts(&runs);
+    assert_eq!(
+        (
+            result.install.as_str(),
+            holds(lamp.root(), LOCKFILE_AT, LOCKFILE),
+            starts.len(),
+            probes,
+            allowlist_calls
+        ),
+        ("installed", true, 1, 0, 0),
+        "install, candidate live, start jobs, service probes, allow-list commands"
+    );
+    assert_eq!(starts, [start]);
+    assert!(result.exec_allowlist && !runs.running.get());
+}
+
+#[test]
+fn a_failed_switch_restores_the_previous_tree_before_restarting_the_selected_gateway() {
+    for failure in ["stop", "listen", "interrupted config check"] {
+        let lamp = earlier_openclaw();
+        if failure == "interrupted config check" {
+            fs::write(lamp.at(CONFIG), r#"{"models":{"mode":"merge"}}"#).unwrap();
+        }
+        let saved =
+            [NS, WRAPPER, CONFIG, GATEWAY_TOKEN].map(|p| (p, fs::read(lamp.at(p)).unwrap()));
+        ask_install(&lamp.records(), sk(true)).unwrap();
+        let runs = Runs::new(&lamp);
+        let mut inner = runs.runner();
+        let mut failed = false;
+        let mut restored_start = false;
+        let mut run = |argv: &[String]| {
+            let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+            if failure == "stop" && !failed && gateway_job(argv, "stop") {
+                check_earlier_tree(&lamp);
+                failed = true;
+                return Err("stop job failed".into());
+            }
+            if candidate
+                && failure == "interrupted config check"
+                && argv.ends_with(&["config".into(), "validate".into(), "--json".into()])
+            {
+                failed = true;
+                return Err("OpenClaw's own config check ran past 60 s".into());
+            }
+            if candidate && failure == "listen" && argv.first().is_some_and(|p| p == "ss") {
+                failed = true;
+                return Ok(String::new());
+            }
+            if !candidate && (gateway_job(argv, "start") || gateway_job(argv, "restart")) {
+                assert!(failed, "unexpected start of old gateway");
+                check_earlier_tree(&lamp);
+                restored_start = true;
+            }
+            inner(argv)
+        };
+        let mut lines = Vec::new();
+        let result = install_with(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 40,
+            &mut |line| lines.push(line.to_owned()),
+            &kit(),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(failed, "{failure}: {lines:?}");
+        if failure == "interrupted config check" {
+            assert_eq!(result.install, "installed", "old record retained for retry");
+        } else {
+            assert_eq!(result.install, "failed", "{failure}: {lines:?}");
+        }
+        assert!(failure == "stop" || restored_start, "{failure}: {lines:?}");
+        assert!(runs.running.get());
+        check_earlier_tree(&lamp);
+        for (p, bytes) in saved {
+            assert_eq!(fs::read(lamp.at(p)).unwrap(), bytes, "{p} at {failure}");
+        }
+    }
+}
+
+#[test]
+fn rollback_remerges_the_previous_plugins_and_confirms_service_before_reporting_recovery() {
+    let lamp = earlier_openclaw();
+    ask_install(&lamp.records(), sk(true)).unwrap();
+    let runs = Runs::new(&lamp);
+    let mut inner = runs.runner();
+    let events = RefCell::new(Vec::new());
+    let mut old_started = false;
+    let mut run = |argv: &[String]| {
+        let candidate = holds(lamp.root(), LOCKFILE_AT, LOCKFILE);
+        if argv == ["systemctl", "try-restart", "lamp-tasks.service"] {
+            let mut config = config_of(&lamp);
+            if candidate {
+                assert!(lamp.at(SEARXNG_DIR).is_dir());
+                config["plugins"]["load"]["paths"] = serde_json::json!([SEARXNG_DIR]);
+                events.borrow_mut().push("merge candidate");
+            } else {
+                check_earlier_tree(&lamp);
+                assert_eq!(
+                    config["models"]["mode"], "merge",
+                    "a concurrent config change survives rollback"
+                );
+                config["plugins"]["load"]["paths"] = serde_json::json!([]);
+                events.borrow_mut().push("merge previous");
+            }
+            fs::write(lamp.at(CONFIG), config.to_string()).unwrap();
+        }
+        if gateway_job(argv, "start") {
+            if candidate {
+                let mut config = config_of(&lamp);
+                assert!(names_searxng(lamp.root()));
+                // Another writer changes an unrelated key after the candidate merge.
+                config["models"]["mode"] = "merge".into();
+                fs::write(lamp.at(CONFIG), config.to_string()).unwrap();
+                events.borrow_mut().push("candidate refused");
+                return Err("candidate start failed".into());
+            }
+            assert!(
+                !names_searxng(lamp.root()),
+                "old service must not load the absent plugin"
+            );
+            events.borrow_mut().push("start previous");
+            old_started = true;
+        }
+        let reply = inner(argv)?;
+        if old_started && gateway_job(argv, "is-active") {
+            events.borrow_mut().push("previous active");
+        }
+        if old_started && argv.first().is_some_and(|p| p == "ss") && !reply.trim().is_empty() {
+            events.borrow_mut().push("previous listening");
+        }
+        Ok(reply)
+    };
+    let mut lines = Vec::new();
+    let result = install_with(
+        lamp.root(),
+        &lamp.records(),
+        &mut run,
+        &mut || 40,
+        &mut |line| {
+            if line.contains("previous runtime") {
+                assert!(
+                    installing(&lamp.records()),
+                    "privacy watch must cover the entire rollback"
+                );
+                events.borrow_mut().push("recovery journal");
+            }
+            lines.push(line.to_owned());
+        },
+        &kit(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(result.error.as_deref(), Some("gateway"), "{lines:?}");
+    assert_eq!(
+        events.into_inner(),
+        [
+            "merge candidate",
+            "candidate refused",
+            "merge previous",
+            "start previous",
+            "previous active",
+            "previous listening",
+            "recovery journal",
+        ],
+        "{lines:?}"
+    );
+    assert!(runs.running.get());
+    assert_eq!(config_of(&lamp)["models"]["mode"], "merge");
 }
 
 /// A round whose commands `runs` answers, and the lines it said.
@@ -2448,8 +3965,18 @@ fn the_one_path_writes_nothing_to_openclaws_shared_config() {
     let source = include_str!("../openclaw_install.rs");
     let code = source.split("\n#[cfg(test)]").next().unwrap();
     // The writer, and (#7868) a round's read-only check of the `gateway`
-    // block, which writes nothing.
-    assert_eq!(code.matches("on(root, CONFIG)").count(), 2);
+    // block, and the install's look for lamp-tasks' search merge, which
+    // write nothing.
+    assert_eq!(code.matches("on(root, CONFIG)").count(), 3);
+    let merge_look = code
+        .split_once("fn names_searxng(")
+        .unwrap()
+        .1
+        .split_once("\n}\n")
+        .unwrap()
+        .0;
+    assert!(merge_look.contains("fs::read(on(root, CONFIG))"));
+    assert!(!merge_look.contains("write") && !merge_look.contains("replace"));
     let reader = code
         .split_once("fn gateway_block_due(")
         .unwrap()
@@ -2814,7 +4341,7 @@ fn the_one_path_lets_agent_main_run_the_launcher_alone() {
     let made = runs.position(&format!(
         "install -d -o lampos -g lampos -m 0755 {START_SOCKET_DIR}"
     ));
-    let restart = runs.position(&format!("systemctl restart {UNIT}"));
+    let restart = runs.position(&format!("systemctl start {UNIT}"));
     assert!(
         made < restart
             && runs.position("systemctl try-restart lamp-tasks.service") < restart
@@ -3092,6 +4619,10 @@ fn every_round_adds_agent_mains_entry_again_with_the_gateway_up() {
     assert!(!approvals(&off).iter().any(|line| line.contains(" add ")));
 }
 
+/// What `ss -Hltn` says of a gateway listening on [`PORT`]: past its
+/// startup ([`past_startup`]) with no start or uptime to read.
+const LISTENING: &str = "LISTEN 0 511 127.0.0.1:18789 0.0.0.0:*";
+
 /// #7135 (c0a4's reboot #3, 22:59:00): a round right after a boot found
 /// the gateway active but not ready ("Config unavailable"), read it as the
 /// entry gone, and asked the one-shot, which reinstalled OpenClaw. Not
@@ -3128,6 +4659,9 @@ fn a_round_reads_a_gateway_not_ready_as_unknown_never_as_the_entry_gone() {
         // Not ready twice, then taken: one round, the entry kept.
         let mut adds = 0;
         let mut run = |argv: &[String]| -> Result<String, String> {
+            if argv[0] == "ss" {
+                return Ok(LISTENING.into());
+            }
             if argv.iter().any(|arg| arg == "add") {
                 adds += 1;
                 if adds < 3 {
@@ -3144,6 +4678,9 @@ fn a_round_reads_a_gateway_not_ready_as_unknown_never_as_the_entry_gone() {
         // Never ready in the round: unknown, nothing marked or asked.
         let mut adds = 0;
         let mut run = |argv: &[String]| -> Result<String, String> {
+            if argv[0] == "ss" {
+                return Ok(LISTENING.into());
+            }
             if argv.iter().any(|arg| arg == "add") {
                 adds += 1;
                 return Err(why.clone());
@@ -3159,6 +4696,9 @@ fn a_round_reads_a_gateway_not_ready_as_unknown_never_as_the_entry_gone() {
     // Another refusal: marked and asked, not tried again.
     let mut adds = 0;
     let mut run = |argv: &[String]| -> Result<String, String> {
+        if argv[0] == "ss" {
+            return Ok(LISTENING.into());
+        }
         if argv.iter().any(|arg| arg == "add") {
             adds += 1;
             return Err("unknown agent".into());
@@ -3977,24 +5517,30 @@ fn a_gateway_unit_loaded_as_written_is_left_alone() {
     assert!(not_loaded(&said).is_empty(), "{said:?}");
 }
 
-/// The `ss` looks the install made, and whether all came before its one
-/// gateway restart.
+/// The old gateway's startup-drain probes end before its stop. The new
+/// instance's separate listening probe follows its single restart.
 fn settle_looks(runs: &Runs) -> usize {
     let lines = runs.lines();
-    let restart = runs.position(&format!("systemctl restart {UNIT}"));
+    let stop = runs.position(&format!("systemctl stop {UNIT}"));
+    let restart = runs.position(&format!("systemctl start {UNIT}"));
     assert_eq!(
         lines
             .iter()
-            .filter(|line| line.starts_with("systemctl restart"))
+            .filter(|line| **line == format!("systemctl start {UNIT}"))
             .count(),
         1,
         "{lines:#?}"
     );
-    let looks: Vec<usize> = (0..lines.len())
-        .filter(|&at| lines[at].starts_with("ss -Hltn"))
-        .collect();
-    assert!(looks.iter().all(|&at| at < restart), "{lines:#?}");
-    looks.len()
+    assert!(stop < restart);
+    assert!(
+        lines[restart + 1..]
+            .iter()
+            .any(|line| line.starts_with("ss -Hltn"))
+    );
+    lines[..stop]
+        .iter()
+        .filter(|line| line.starts_with("ss -Hltn"))
+        .count()
 }
 
 /// The install run on a lamp the round asked it of, 1000 s after the boot,
@@ -4002,8 +5548,7 @@ fn settle_looks(runs: &Runs) -> usize {
 /// per look, the last kept; none: not said) and not listening for
 /// `quiet_looks` looks.
 fn install_settling(began: &[u64], quiet_looks: u32) -> usize {
-    let lamp = Lamp::new();
-    lamp.harness_there();
+    let lamp = earlier_openclaw();
     round(&lamp, &mut Fake::default(), true, 10);
     fs::write(lamp.at(crate::reset_hold::UPTIME), "1000.00 3000.00\n").unwrap();
     let runs = Runs::new(&lamp);
@@ -4313,7 +5858,6 @@ fn between_rounds_the_gateway_follows_the_lamps_agent_and_is_quiet_when_settled(
             &mut systemd,
             gateway,
             false,
-            &mut Runs::new(&lamp).runner(),
             &mut |line: &str| said.push(line.to_owned()),
         );
         (systemd.asked, said)
@@ -4352,7 +5896,6 @@ fn between_rounds_the_gateway_follows_the_lamps_agent_and_is_quiet_when_settled(
         &mut systemd,
         Gateway::Wanted,
         false,
-        &mut Runs::new(&lamp).runner(),
         &mut quiet(),
     );
     assert_eq!(systemd.asked, ["state"]);
@@ -4370,7 +5913,6 @@ fn between_rounds_the_gateway_follows_the_lamps_agent_and_is_quiet_when_settled(
         &mut systemd,
         Gateway::NotWanted,
         false,
-        &mut Runs::new(&lamp).runner(),
         &mut quiet(),
     );
     assert!(
@@ -4382,10 +5924,13 @@ fn between_rounds_the_gateway_follows_the_lamps_agent_and_is_quiet_when_settled(
 }
 
 /// Twelve's P2 on #8116: a gateway started between rounds because OpenClaw
-/// became the lamp's agent gets agent `main`'s entry added at once with the
-/// one run path on, through the running gateway; settled, nothing is run.
+/// became the lamp's agent owes agent `main`'s entry with the one run path
+/// on, but no add runs at its start (lamp-ee17, 27 Nov 22:19: one in its
+/// startup met the gateway's state maintenance and the gateway exited):
+/// nothing is run here, the keeper adds it once past it. Settled, nothing
+/// is owed.
 #[test]
-fn a_gateway_started_for_openclaw_gets_agent_mains_entry_at_once() {
+fn a_gateway_started_for_openclaw_owes_agent_mains_entry_and_adds_none_at_its_start() {
     let lamp = Lamp::new();
     lamp.harness_there();
     tasks_there(&lamp, TASKS_BYTES);
@@ -4402,50 +5947,26 @@ fn a_gateway_started_for_openclaw_gets_agent_mains_entry_at_once() {
         &mut idle,
         Gateway::NotWanted,
         true,
-        &mut Runs::new(&lamp).runner(),
         &mut quiet(),
     );
     assert!(fs::symlink_metadata(lamp.at(WANTS)).is_err());
 
-    let runs = Runs::new(&lamp);
     let mut down = Fake {
         gateway: Some("inactive"),
         active: Some("inactive"),
         ..Fake::default()
     };
-    keep_between_rounds(
-        lamp.root(),
-        &mut down,
-        Gateway::Wanted,
-        true,
-        &mut runs.runner(),
-        &mut quiet(),
-    );
+    let owed = keep_between_rounds(lamp.root(), &mut down, Gateway::Wanted, true, &mut quiet());
     assert!(down.asked.contains(&"start-gateway"), "{:?}", down.asked);
-    assert_eq!(
-        approvals(&runs),
-        [approvals_line("add", "main", SKILL_START)]
-    );
+    assert_eq!(owed, Some(true));
 
-    let runs = Runs::new(&lamp);
     let mut up = Fake {
         gateway: Some("active"),
         active: Some("inactive"),
         ..Fake::default()
     };
-    keep_between_rounds(
-        lamp.root(),
-        &mut up,
-        Gateway::Wanted,
-        true,
-        &mut runs.runner(),
-        &mut quiet(),
-    );
-    assert_eq!(
-        approvals(&runs),
-        Vec::<String>::new(),
-        "settled: nothing run"
-    );
+    let owed = keep_between_rounds(lamp.root(), &mut up, Gateway::Wanted, true, &mut quiet());
+    assert_eq!(owed, None, "settled: nothing owed");
 }
 
 /// #7868 (the first builder, 02:02, point 3), as #7268's `write_waiting`:
@@ -4561,27 +6082,29 @@ fn said_is(default: &str) -> Option<Said> {
 #[test]
 fn an_install_starts_the_gateway_only_while_openclaw_is_wanted() {
     for (by_default, default, starts) in [
-        (true, "hermes", false),
-        (true, "openclaw", true),
-        (false, "hermes", true),
+        (true, Some("hermes"), false),
+        (true, Some("openclaw"), true),
+        (true, None, false),
+        (false, Some("hermes"), true),
     ] {
         let lamp = Lamp::new();
         lamp.harness_there();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false); // First install: there was no gateway.
         let mut systemd = Fake::default();
         after_round_with(
             lamp.root(),
             &lamp.records(),
             sk(true),
-            gateway_wanted(by_default, said_is(default)),
+            gateway_wanted(by_default, default.and_then(said_is)),
             by_default,
             &mut systemd,
-            &mut Runs::new(&lamp).runner(),
+            &mut runs.runner(),
             1,
             Ok(crate::hermes_schedule::Window::Reached),
             &mut quiet(),
         );
         assert_eq!(lamp.asked().map(|ask| ask.by_default), Some(by_default));
-        let runs = Runs::new(&lamp);
         let said = install_said(
             lamp.root(),
             &lamp.records(),
@@ -4589,17 +6112,77 @@ fn an_install_starts_the_gateway_only_while_openclaw_is_wanted() {
             &mut || 2,
             &mut quiet(),
             &kit(),
-            &mut || said_is(default),
+            &mut || default.and_then(said_is),
         )
         .unwrap()
         .unwrap();
-        assert_eq!(said.install, "installed", "{by_default}/{default}");
+        assert_eq!(said.install, "installed", "{by_default}/{default:?}");
+        assert!(present(lamp.root(), sk(true)));
+        assert!(runs.lines().iter().any(|line| line.contains(NPM_CI_ENV)));
         assert_eq!(
             !gateway_starts(&runs).is_empty(),
             starts,
-            "{by_default}/{default}: {:#?}",
+            "{by_default}/{default:?}: {:#?}",
             runs.lines()
         );
+    }
+}
+
+/// The first install after a switch from Hermes (c0a4, #9007): OpenClaw's
+/// gateway was never loaded, so systemd answers its `reset-failed` with
+/// "Unit … not loaded.". That is nothing to reset: the install goes on and
+/// starts the gateway, with no rollback. Also with lamp-tasks not answering
+/// yet (unknown). Any other `reset-failed` refusal still fails it.
+#[test]
+fn a_not_loaded_gateway_has_nothing_to_reset_on_a_first_install() {
+    for default in [Some("openclaw"), None] {
+        let lamp = Lamp::new();
+        lamp.harness_there();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false); // First install: there was no gateway.
+        let mut systemd = Fake::default();
+        after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            sk(true),
+            gateway_wanted(true, default.and_then(said_is)),
+            true,
+            &mut systemd,
+            &mut runs.runner(),
+            1,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut quiet(),
+        );
+        let mut inner = runs.runner();
+        let mut asked_reset = false;
+        let mut run = |argv: &[String]| {
+            if gateway_job(argv, "reset-failed") {
+                asked_reset = true;
+                // What output_of says for systemd's refusal (its stderr).
+                return Err(format!(
+                    "systemctl reset-failed {UNIT}: Failed to reset failed state of unit {UNIT}: Unit {UNIT} not loaded."
+                ));
+            }
+            inner(argv)
+        };
+        let said = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut run,
+            &mut || 2,
+            &mut quiet(),
+            &kit(),
+            &mut || default.and_then(said_is),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(asked_reset, "{default:?}");
+        assert_eq!(said.error, None, "{default:?}: {:#?}", runs.lines());
+        assert_eq!(said.install, "installed", "{default:?}");
+        assert!(present(lamp.root(), sk(true)));
+        if default.is_some() {
+            assert_eq!(gateway_starts(&runs), [format!("systemctl start {UNIT}")]);
+        }
     }
 }
 
@@ -4611,6 +6194,11 @@ fn an_install_starts_the_gateway_only_while_openclaw_is_wanted() {
 fn an_install_restarts_no_gateway_while_hermes_runs() {
     let lamp = Lamp::new();
     lamp.harness_there();
+    let runs = Runs {
+        hermes: "active",
+        ..Runs::new(&lamp)
+    };
+    runs.running.set(false);
     let mut systemd = Fake::default();
     after_round_with(
         lamp.root(),
@@ -4619,16 +6207,12 @@ fn an_install_restarts_no_gateway_while_hermes_runs() {
         Gateway::Unknown,
         true,
         &mut systemd,
-        &mut Runs::new(&lamp).runner(),
+        &mut runs.runner(),
         1,
         Ok(crate::hermes_schedule::Window::Reached),
         &mut quiet(),
     );
     assert!(lamp.asked().is_some_and(|ask| ask.by_default));
-    let runs = Runs {
-        hermes: "active",
-        ..Runs::new(&lamp)
-    };
     let mut said = Vec::new();
     let done = install_said(
         lamp.root(),
@@ -4655,8 +6239,7 @@ fn an_install_restarts_no_gateway_while_hermes_runs() {
 /// one-shot reads it again and never restarts OpenClaw's gateway.
 #[test]
 fn an_install_restarts_no_gateway_switched_away_during_its_wait() {
-    let lamp = Lamp::new();
-    lamp.harness_there();
+    let lamp = earlier_openclaw();
     let mut systemd = Fake::default();
     after_round_with(
         lamp.root(),
@@ -4695,10 +6278,76 @@ fn an_install_restarts_no_gateway_switched_away_during_its_wait() {
     assert_eq!(done.install, "installed", "{said:#?}");
     assert_eq!(gateway_starts(&runs), Vec::<String>::new(), "{said:#?}");
     assert!(
-        said.iter()
-            .any(|line| line.contains("not restarted") && line.contains("no longer")),
+        said.iter().any(|line| line.contains("lamp's agent")
+            && (line.contains("not started") || line.contains("not restarted"))),
         "{said:#?}"
     );
+}
+
+/// One agent gateway at a time (#8693's two-gateway window): the
+/// one-shot's last check and its restart are made under
+/// `hermes_gateway::START_LOCK`. With lamp-update starting Hermes's
+/// gateway this instant (the lock held), or Hermes's start begun but not
+/// yet seen by systemd (Hermes enabled, still `inactive`), it never
+/// restarts OpenClaw's gateway; with neither, it does.
+#[test]
+fn an_install_restarts_no_gateway_while_hermes_is_being_started() {
+    for case in ["lock held", "hermes enabled", "neither"] {
+        let lamp = Lamp::new();
+        lamp.harness_there();
+        let runs = Runs::new(&lamp);
+        runs.running.set(false);
+        let mut systemd = Fake::default();
+        after_round_with(
+            lamp.root(),
+            &lamp.records(),
+            sk(true),
+            Gateway::Wanted,
+            true,
+            &mut systemd,
+            &mut runs.runner(),
+            1,
+            Ok(crate::hermes_schedule::Window::Reached),
+            &mut quiet(),
+        );
+        let held = (case == "lock held")
+            .then(|| hermes_gateway::start_lock(&lamp.records()).expect("the start lock free"));
+        if case == "hermes enabled" {
+            let wants = lamp.at(hermes_gateway::WANTS);
+            fs::create_dir_all(wants.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(
+                format!("/etc/systemd/system/{}", hermes_gateway::UNIT),
+                wants,
+            )
+            .unwrap();
+        }
+        let mut said = Vec::new();
+        let done = install_said(
+            lamp.root(),
+            &lamp.records(),
+            &mut runs.runner(),
+            &mut || 2,
+            &mut |line: &str| said.push(line.to_owned()),
+            &kit(),
+            &mut || said_is("openclaw"),
+        )
+        .unwrap()
+        .unwrap();
+        drop(held);
+        assert_eq!(done.install, "installed", "{case}: {said:#?}");
+        let restarts = gateway_starts(&runs);
+        let why: Vec<_> = said
+            .iter()
+            .filter(|line| line.contains(hermes_gateway::UNIT) && line.contains("not restarted"))
+            .collect();
+        if case == "neither" {
+            assert!(!restarts.is_empty(), "{case}: {said:#?}");
+            assert!(why.is_empty(), "{case}: {said:#?}");
+        } else {
+            assert_eq!(restarts, Vec::<String>::new(), "{case}: {said:#?}");
+            assert_eq!(why.len(), 1, "{case}: {said:#?}");
+        }
+    }
 }
 
 /// One agent gateway at a time, an OpenClaw there: a round that doesn't
@@ -4766,4 +6415,97 @@ fn the_gateway_block_restarts_no_gateway_that_is_not_wanted() {
         "{said:#?}"
     );
     assert_eq!(gateway_starts(&runs), Vec::<String>::new());
+}
+
+/// lamp-ee17, 28 Nov: the install restarted lamp-tasks and then the
+/// gateway at once, before lamp-tasks' merge put the SearXNG plugin in
+/// `plugins.load.paths`; OpenClaw loads plugins only at its start, so it
+/// ran with no `web_search`. With the search token and the plugin there,
+/// the restart now waits for the merge (bounded), said in a line before
+/// it; without the token nothing is waited for.
+#[test]
+fn the_installs_gateway_restart_waits_for_lamp_tasks_search_merge() {
+    let restart_after_wait = |token: &str| {
+        let lamp = Lamp::new();
+        lamp.harness_there();
+        let mut systemd = Fake::default();
+        round(&lamp, &mut systemd, true, 10).unwrap();
+        fs::create_dir_all(lamp.at(SEARCH_TOKEN).parent().unwrap()).unwrap();
+        fs::write(lamp.at(SEARCH_TOKEN), token).unwrap();
+        let runs = Runs::new(&lamp);
+        let lines = RefCell::new(Vec::<String>::new());
+        let said = install_with(
+            lamp.root(),
+            &lamp.records(),
+            &mut runs.runner(),
+            &mut || 20,
+            &mut |line: &str| lines.borrow_mut().push(line.to_owned()),
+            &kit(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(said.install, "installed", "{:#?}", runs.lines());
+        runs.position(&format!("systemctl start {UNIT}"));
+        lines.into_inner()
+    };
+    let lines = restart_after_wait("srch");
+    let waits = lines
+        .iter()
+        .position(|line| line.contains("the restart waits for lamp-tasks' web search merge"))
+        .unwrap_or_else(|| panic!("{lines:#?}"));
+    let gave_up = lines
+        .iter()
+        .position(|line| {
+            line.contains(&format!(
+                "merge not in after {} s: restarted anyway",
+                SEARCH_MERGE_AT_MOST.as_secs()
+            ))
+        })
+        .unwrap_or_else(|| panic!("{lines:#?}"));
+    assert!(waits < gave_up, "{lines:#?}");
+    let lines = restart_after_wait("");
+    assert!(
+        !lines.iter().any(|line| line.contains("web search merge")),
+        "no token, no wait: {lines:#?}"
+    );
+}
+
+/// The merge landing during the wait ends it at the next look; one
+/// already in place waits for nothing.
+#[test]
+fn the_search_merge_wait_ends_once_the_load_path_is_in() {
+    let lamp = Lamp::new();
+    fs::create_dir_all(lamp.at(SEARXNG_DIR)).unwrap();
+    fs::create_dir_all(lamp.at(SEARCH_TOKEN).parent().unwrap()).unwrap();
+    fs::write(lamp.at(SEARCH_TOKEN), "srch").unwrap();
+    fs::create_dir_all(lamp.at(CONFIG).parent().unwrap()).unwrap();
+    fs::write(lamp.at(CONFIG), r#"{"plugins": {"allow": ["openai"]}}"#).unwrap();
+    let merged = serde_json::json!({"plugins": {"load": {"paths": [SEARXNG_DIR]}}}).to_string();
+    let mut pauses = 0;
+    let mut lines = Vec::new();
+    search_merged(
+        lamp.root(),
+        &mut |line: &str| lines.push(line.to_owned()),
+        &mut || {
+            pauses += 1;
+            if pauses == 3 {
+                fs::write(lamp.at(CONFIG), &merged).unwrap();
+            }
+        },
+    );
+    assert_eq!(pauses, 3);
+    assert!(
+        lines
+            .last()
+            .unwrap()
+            .ends_with("merge in after 6 s: restarted with it"),
+        "{lines:#?}"
+    );
+    let mut lines = Vec::new();
+    search_merged(
+        lamp.root(),
+        &mut |line: &str| lines.push(line.to_owned()),
+        &mut || panic!("no wait"),
+    );
+    assert!(lines.is_empty());
 }

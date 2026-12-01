@@ -284,9 +284,21 @@ fn run_service_loop(
                     "verified_privacy_unavailable_cleanup",
                 );
                 eprintln!("lamp-voice: microphones closed until the switch can be read: {error}");
+                // A reading only late is said as that (#9142): only the
+                // privacy worker with `LAMP_PRIVACY_LATE_TOLD=on` says so.
+                let why = error.to_string();
+                let reason = if why.contains(&format!(
+                    "{}{}:",
+                    crate::privacy_bus::UNREADABLE,
+                    crate::privacy_bus::PRIVACY_LATE
+                )) {
+                    crate::privacy_bus::PRIVACY_LATE
+                } else {
+                    "privacy_unreadable"
+                };
                 record(
                     trace,
-                    json!({"kind":"service_cycle_muted","at_us":monotonic_us(),"cycle":cycle,"reason":"privacy_unreadable","why":error.to_string(),"cleanup_verified":true}),
+                    json!({"kind":"service_cycle_muted","at_us":monotonic_us(),"cycle":cycle,"reason":reason,"why":why,"cleanup_verified":true}),
                 )?;
                 flush_cues(trace, cues);
             }
@@ -1187,6 +1199,60 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("verified cleanup failed"));
+    }
+
+    /// #9142 P3: a privacy worker that ended on a reading only late
+    /// (`LAMP_PRIVACY_LATE_TOLD=on`: its fault `privacy switch unreadable:
+    /// privacy_late: ...`, which the conversation hands on as the switch
+    /// unreadable, `lost`). The service closes the cycle and waits, as for
+    /// any unreadable switch, and says it as what it is: `privacy_late`, so
+    /// the sim can say "this computer is too busy for the real voice" and a
+    /// lamp's journal tells load from a switch it cannot read. The voice
+    /// runs on: the next wait and the next conversation come.
+    #[test]
+    fn a_late_privacy_reading_is_said_late_and_the_service_waits_on() {
+        let mut trace = SessionState::default();
+        let waits = Cell::new(0);
+        let active = Cell::new(0);
+        supervise(
+            &mut trace,
+            &mut None,
+            &Termination::inactive(),
+            |_, _| {
+                waits.set(waits.get() + 1);
+                Ok(WaitOutcome::Allowed)
+            },
+            |_, _| {
+                active.set(active.get() + 1);
+                if active.get() == 1 {
+                    crate::service_privacy::finish(
+                        Err(crate::service_privacy::unavailable(format!(
+                            "{}privacy_late: privacy controller lease expired",
+                            crate::privacy_bus::UNREADABLE
+                        ))),
+                        Ok(()),
+                    )
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!((waits.get(), active.get()), (2, 2));
+        let muted: Vec<_> = trace
+            .iter()
+            .filter(|row| row["kind"] == "service_cycle_muted")
+            .collect();
+        assert_eq!(muted.len(), 1);
+        assert_eq!(muted[0]["reason"], "privacy_late");
+        assert_eq!(muted[0]["cleanup_verified"], true);
+        assert!(
+            muted[0]["why"]
+                .as_str()
+                .is_some_and(|why| why.contains("privacy_late")),
+            "{:?}",
+            muted[0]
+        );
     }
 
     #[test]

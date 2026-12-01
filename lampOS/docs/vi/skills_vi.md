@@ -132,12 +132,18 @@ sau:
    **Bốn quy tắc** (người xây dựng đầu tiên duyệt trên #6066):
    - **Mặc định có chừng mực** (`made_skill::mannered`, trong
      `made_skill::paced`): kỹ năng tạo ra tự khởi động (có `[trigger]`,
-     không có `tool`) được đèn gán chừng mực của các lời nhắc có sẵn, không
-     bao giờ bị từ chối vì thiếu chúng: `most_a_day = 3`, `[quiet]`
+     không có `tool`) được đèn gán chừng mực mà các lời nhắc có sẵn từng có,
+     không bao giờ bị từ chối vì thiếu chúng: `most_a_day = 3`, `[quiet]`
      22:00-08:00, `[budget] group = "wellbeing"` với `per_hour = 1`, nên nó
-     chia chung một lần mỗi giờ với các lời nhắc wellbeing, và
+     chỉ chia chung một lần mỗi giờ với các kỹ năng tự tạo khác trong nhóm
+     `[budget]` đó (không kỹ năng đi kèm nào còn ở nhóm này), và
      `[rest] after_ignored = 2` (nghỉ đến sáng sau hai lần chạy không ai để
-     ý), như `skills/sip-of-water`. Mô hình được dặn không đặt cái nào trong
+     ý), như `skills/sip-of-water` trước ngày 27/11 (chủ sở hữu, 27/11:
+     chín lời nhắc wellbeing, Sip of water, Comfort break, Stand up,
+     Stretch break, Rest your eyes, Sit back, Wind down, A meal check và
+     Quiet focus, không còn `most_a_day`, `[budget]`, `[rest]` hay
+     `[quiet]`; mẫu của
+     `made_skill::BEHAVIOUR_TEMPLATE` vẫn giữ chúng). Mô hình được dặn không đặt cái nào trong
      số đó trừ khi yêu cầu tự nói muốn nhiều hơn; cái nó viết bị kẹp vào
      giới hạn, không bao giờ bị từ chối (P2 của Thirteen và App Only trên
      #6103): `most_a_day` vào 1-6, `[budget]` luôn là `wellbeing` với
@@ -425,6 +431,20 @@ sau:
      được nghe, không bao giờ được thêm thay mô hình. Quyền viết inline
      hoặc dạng có dấu chấm, hay `topics` trải trên nhiều dòng, được trả
      lại nguyên như khi đến, và bước kiểm tra nói lý do.
+   - **Lời nhắc lặp lại được cấp quyền lặp** (#9052, lamp-9adf, 30/11:
+     câu mẫu của bước onboarding "remind me to drink water every 30
+     minutes" bị từ chối vì "repeat_reminder is not in [permissions]
+     actions", rồi phần nới lỏng bỏ luôn bước nhắc, nên kỹ năng không còn
+     làm điều được yêu cầu). `made_skill::action_granted`, sau
+     `topic_granted`, đưa `repeat_reminder` vào `[permissions] actions`
+     khi một bước `[[do]]` là `remind = { every = ... }` và mô hình bỏ sót
+     (`made_skill::MADE_ACTIONS`, bước nhắc duy nhất mà brief dạy): thêm
+     vào cuối một `actions` viết trên một dòng, thành một dòng riêng trong
+     `[permissions]`, hoặc thành một bảng `[permissions]` trước bảng đầu
+     tiên. Bước đó vẫn gọi lệnh này bất kể quyền ghi gì, và câu nói lại có
+     nêu nó. Một lời nhắc một lần (`in`, `at`) hay lệnh nào khác không bao
+     giờ được thêm: bước kiểm tra từ chối, và khi nới lỏng, bước đó bị bỏ
+     ra và câu nói lại nói "Left out: ...".
    - **Điều không áp dụng được thì bị bỏ ra** (lamp-74ff, 11/11
      09:48-09:50: "nod when I stand up", yêu cầu từ app, trượt cả ba lần
      sửa, hai lần liền: `speak = true` mà không nói gì, một `for` trên
@@ -3324,12 +3344,31 @@ cả hai người viết.
 
 - **Thứ tự.** DeepSeek viết trước. Khi đèn có agent (target `lamp` của
   phần tasks, đọc bằng `{"op":"targets"}` trước khi hỏi DeepSeek, một lần
-  đọc cục bộ mỗi lần tạo), DeepSeek được một lần thử và không được sửa. Nếu
-  câu trả lời đó không được giữ (phần dọn, kiểm tra, phần nói lại, một
-  `cannot:` của nó, hoặc không trả lời), nó được giao ngay cho agent, với
-  cùng system prompt và yêu cầu, và agent được các lần sửa (tối đa 3,
-  `MOST_REPAIRS`). Câu trả lời của agent đi qua đúng các kiểm tra đó. Khi đèn
-  không có agent, DeepSeek giữ 3 lần sửa và thất bại của nó vẫn như hôm nay.
+  đọc cục bộ mỗi lần tạo), một bản nháp của DeepSeek bị bước kiểm tra từ
+  chối được 2 lần sửa trước, mỗi lần kèm các dòng của bước kiểm tra
+  (`make_skill_local::REPAIRS_BEFORE_AGENT`, #9052: một lần sửa mất vài
+  giây, một lần tạo của agent mất một phút trở lên; trước đây DeepSeek
+  không được lần nào, và bản nháp thiếu trigger bị giao ngay cho agent).
+  Nếu câu trả lời vẫn không được giữ (phần dọn, kiểm tra, phần nói lại, một
+  `cannot:` của nó, hoặc không trả lời), nó được giao cho agent, với cùng
+  system prompt và yêu cầu, và agent được các lần sửa của riêng nó (tối đa
+  3, `MOST_REPAIRS`). Câu trả lời của agent đi qua đúng các kiểm tra đó. Khi
+  đèn không có agent, DeepSeek giữ 3 lần sửa và thất bại của nó vẫn như hôm
+  nay.
+- **Hermes chưa có nhà cung cấp AI thì không bao giờ được giao một lần tạo**
+  (#9052, lamp-9adf, 30/11, ngay sau khi khôi phục cài đặt gốc: mọi lần
+  giao đều kết thúc `run_failed`, "Hermes is not connected to any AI
+  provider yet"). Khôi phục cài đặt gốc cắt `config.yaml` của Hermes về các
+  dòng lúc cài của lamp-update, và lamp-tasks chỉ gộp lại nhà cung cấp của
+  đèn lúc nó khởi động khi đã có token forwarder của lamp-cloud.
+  `Agent::takes` đọc `/var/lib/lampos-hermes/.hermes/config.yaml`
+  (`make_skill_agent::HERMES_SETTINGS`, một lần đọc cục bộ nhỏ mỗi lần
+  tạo): không có khối `model:`, hoặc có mà không có giá trị `provider:`
+  (`make_skill_agent::names_no_provider`), thì nhật ký ghi "the lamp's
+  agent is Hermes, with no AI provider in its settings yet: not handed
+  over, DeepSeek makes it alone", và DeepSeek tự tạo với 3 lần sửa, như khi
+  không có agent. Tệp không có hoặc không đọc được thì coi là chưa biết:
+  vẫn giao như trước.
 - **Một lần tạo cần dịch vụ đã liên kết đi thẳng tới agent** (yêu cầu của
   chủ sở hữu, 13/11; #6797). Khi `LAMP_AGENT_SERVICES=on` và mã riêng của
   kỹ năng tự tạo bật (`LAMP_MADE_SCRIPTS=on`, nên mô hình tạo được bảo làm
@@ -3734,13 +3773,16 @@ cả hai người viết.
   (`made_skill::template_guards`, lấy từ `made_skill::BEHAVIOUR_TEMPLATE`):
   `[[while]]` trên `voice/state` `not_equals = "speaking"` 30 giây và
   `equals = "resting"` 5 giây, trên `room/activity` `state not_equals =
-  "head_down"` với `unknown = "holds"`, topic của chúng do đèn cấp. Lần
+  "head_down"` với `unknown = "holds"`, topic của chúng do đèn cấp (bản
+  thân sip-of-water từ 27/11 chờ đèn im 10 giây, không còn 30, và
+  `cooldown = "30m"`, không còn 45, theo chủ sở hữu, 27/11; mẫu guard chưa đổi,
+  câu `SITTING` dưới đây đã theo 30m). Lần
   gọi thêm cũng được cho biết cách ngồi lâu của sip-of-water, kèm một câu
   trả lời mẫu cho "when I've sat at my desk a long while, remind me to
   stretch" (`make_no_cannot::SITTING`, `SAT_EXAMPLE`; lamp-9adf, 18/11, khi
   một yêu cầu như vậy bị tạo trên việc ai đó đứng dậy): `room/presence`
   `someone` `equals = true` với `for = "30m"` của sip-of-water, mỗi lần
-  ngồi một lần (`rearm = "leaves"`) và `cooldown = "45m"`, không bao giờ là
+  ngồi một lần (`rearm = "leaves"`) và `cooldown = "30m"` (45m trước 27/11), không bao giờ là
   đứng dậy; quay lại bàn vẫn là lúc đến. Mô hình chọn theo ý nghĩa; khi tắt,
   prompt như trước. Quyền
   của nó theo `make_no_cannot` (`net` chỉ khi có `LAMP_TASK_NET`), cần task
@@ -4008,9 +4050,9 @@ cả hai người viết.
   nó bị giới hạn bởi thời gian còn lại.
   Agent không trả lời trong thời gian của nó (10 phút khi có hướng dẫn, 90
   giây khi không), lỗi, hay không có câu trả lời đầu: kỹ
-  năng không được tạo, và điều được nói là thất bại của câu trả lời duy nhất
-  của DeepSeek, vốn không được sửa (khi đèn có agent DeepSeek không được sửa
-  lần nào), nên đây không phải thất bại sau 3 lần sửa như hôm nay. Một lần
+  năng không được tạo, và điều được nói là thất bại của câu trả lời của
+  DeepSeek sau 2 lần sửa (`REPAIRS_BEFORE_AGENT`), không phải thất bại sau
+  3 lần sửa như hôm nay. Một lần
   tạo có thể kéo dài tới 12 phút 30 giây (120 giây của DeepSeek và 10 phút
   30 giây của agent), và tuyến thứ hai chờ câu của lần tạo theo
   đúng mức đó (`make_skill_local::longest_make`).
@@ -4087,7 +4129,7 @@ cả hai người viết.
   a send, which the agent makes with its lamp-services tools", "DeepSeek
   failed: handed to the agent (Hermes)", "made by the agent (Hermes)", "the agent's (Hermes) wasn't
   kept", "the agent (Hermes) made none (no answer within 90 s): DeepSeek's
-  one answer, given no repairs, stands as not made", "DeepSeek's cannot is
+  answer, after its repairs, stands as not made", "DeepSeek's cannot is
   one the brief asks for: not handed to the agent", "no agent on the lamp:
   DeepSeek makes it alone"; lần sửa của agent ghi "by the agent". Với MAKE
   IT của ứng dụng, một lần tạo agent không nhận ghi "...: DeepSeek gets its
@@ -4109,7 +4151,7 @@ cả hai người viết.
   `LAMP_MAKE_SKILL_AGENT` (khi được đặt) và `LAMP_TASKS_DIR` của unit tới được nó mà
   không cần danh sách cho phép của worker, và lamp-tasks nhận dòng của nó,
   vì chỉ nhận dòng của `lamp-voice.service` chạy bằng root. Cùng thứ tự
-  (DeepSeek một lần thử, rồi Hermes), cùng kiểm tra, cùng các lần sửa, giới
+  (bản nháp của DeepSeek và 2 lần sửa, rồi Hermes), cùng kiểm tra, cùng các lần sửa, giới
   hạn và `"guide":true` khi có `LAMP_MAKE_AGENT_GUIDE`. Không nói câu chờ:
   ứng dụng hiện lời hỏi là `making`. Kỹ năng được giữ được bật ngay như mọi
   lần MAKE IT (kỹ năng có mã riêng như trước, `app_make::put_on_line`), và
@@ -4124,8 +4166,8 @@ cả hai người viết.
   vào giới hạn của chúng (`Agent::repairs_if_untaken`, chỉ `for_app` đặt;
   P2 của Heron trên #6788): một lần tạo từ ứng dụng mà DeepSeek làm đúng
   sau một lần sửa không bao giờ bị nói là không tạo được chỉ vì agent không
-  nhận. Lần tạo bằng giọng nói giữ thứ tự của nó: ở đó một câu trả lời của
-  DeepSeek giữ nguyên. Có hiệu lực khi gộp: unit lamp-voice của sản phẩm
+  nhận. Lần tạo bằng giọng nói giữ thứ tự của nó: ở đó câu trả lời của
+  DeepSeek sau 2 lần sửa giữ nguyên. Có hiệu lực khi gộp: unit lamp-voice của sản phẩm
   lại đặt `LAMP_MAKE_SKILL_AGENT=on` (15/11, sau khi #7014 đã tắt nó; một
   lần tạo có code bởi agent qua 3/3 trên lamp-9adf), nên từ PR này mọi đèn
   sản phẩm giao cho agent lần tạo MAKE IT mà DeepSeek không giữ được. Khi
@@ -4134,7 +4176,7 @@ cả hai người viết.
   (`make_skill::WAIT`), và giọng nói trả lời `{"making": true}` trước khi
   bắt đầu tạo, trên một luồng riêng; sau đó `skills.made` đọc `making` tới
   30 phút (`app_make::MAKING_LONGEST_MS`, mà `makingLongest` của ứng dụng
-  theo), xa hơn nhiều so với một lần thử của DeepSeek và 120 giây của
+  theo), xa hơn nhiều so với 120 giây của DeepSeek và 120 giây của
   agent. Khi socket khởi động, nhật ký của coordinator ghi các lần tạo của
   nó có giao cho agent không và có hướng dẫn không. Test:
   `app_make::tests::an_app_make_goes_to_the_agent_only_with_its_switch`,
@@ -4614,8 +4656,9 @@ các kỹ năng nạp và chạy y hệt từng byte như trước. `lamp_skills
 - **Những kỹ năng nào** (`core_agent::PILOTS`), theo nhóm:
   - `pilot`: Sip of water và Stretch break.
   - `nudges`: Stand up, Rest your eyes, Sit back (lời nhắc và lời cảm ơn của
-    nó, mỗi trigger một task, `on = "leaned_in"` và `on = "sat_well"`), Wind
-    down, Comfort break, Meal check (trưa và tối, mỗi bữa một task), Quiet focus
+    nó, mỗi trigger một task, `on = "leaned_in"` và `on = "sat_well"`),
+    Posture (mỗi trigger theo vùng một task: `neck`, `trunk`, `upper_arm`,
+    `lower_arm`, `general`), Wind down, Comfort break, Meal check (trưa và tối, mỗi bữa một task), Quiet focus
     và Stuffy air. Meal check và Quiet focus là kỹ năng cài thêm (từ Store):
     biến thể của chúng chỉ đi theo gói của chúng.
   - Không bao giờ: một phản ứng nhanh; một kỹ năng mà lần kích hoạt chỉ là ánh
@@ -5873,9 +5916,29 @@ trang kỹ năng và `LAMP_CLOUD`); unit `lamp-cloud` của sản phẩm bật n
   có id, tên hay trạng thái thì báo "the Skills Store's answer couldn't be
   read", vì ứng dụng sẽ không bao giờ rút lại được nó.
   **`"preview": true`** không gửi gì: bản chép giống hệt được đọc lại thành
-  `{"preview": {"name", "files": [{"path", "text"}]}}` (tệp không phải văn
-  bản chỉ cho `bytes`; tối đa 65.536 ký tự), để ứng dụng cho chủ đèn xem
-  đúng những gì sẽ rời đi trước khi bấm Send.
+  `{"preview": {"name", "sha256", "files": [{"path", "text"}]}}` (tệp không
+  phải văn bản chỉ cho `bytes`; tối đa 65.536 ký tự), để ứng dụng cho chủ
+  đèn xem đúng những gì sẽ rời đi trước khi bấm Send. Các tệp được đọc
+  nguyên trạng, không qua quy tắc đóng gói của Store (#8629: một kỹ năng tạo
+  bằng giọng nói chỉ có `asks`, không trigger hay tool, từng báo "not packed:
+  skill.toml needs a trigger or a tool" ngay trên trang của nó): khi trình
+  đóng gói từ chối bản chép, phần xem trước vẫn cho thấy các tệp, với
+  `"sha256": null` và lý do trong `"pack_refused"`, còn lệnh gửi vẫn bị từ
+  chối như trước, vì bước kiểm tra đóng gói là của lệnh gửi.
+  **Tệp của mọi kỹ năng (#8629, `skills.files`):** cùng trang kỹ năng, không
+  công tắc riêng, `skills.files {"name"}` liệt kê các tệp thường trong thư
+  mục của kỹ năng thuộc mọi nhóm (`source` là `built-in`, `store`, `made`
+  hay `pushed`), sắp theo đường dẫn, tối đa 500 mục và 500 thư mục được duyệt
+  rồi `"cut": true`; liên kết chỉ được hiển thị là `{"path", "link": true}`,
+  không bao giờ đi theo (tệp được mở với `O_NOFOLLOW`), và kỹ năng mà thư mục
+  của nó là một liên kết thì không phải kỹ năng trên đèn;
+  tệp chấm, `lamp-skill.sig` và thư mục trạng thái không bao giờ được liệt
+  kê. `skills.files {"name", "path"}` trả về một tệp văn bản UTF-8, cắt ở
+  65.536 ký tự với `"cut": true`. Từ chối bằng lời thường: `no skill named
+  NAME on this lamp`, `no file PATH in NAME`, `not a text file: PATH`, và
+  `not a path in the skill` cho `..`, phần bắt đầu bằng dấu chấm, đường dẫn
+  tuyệt đối hay liên kết ở bất kỳ đâu trên đường dẫn. Chi tiết ở
+  [cloud.md](../cloud.md), "A skill's files".
 - **`skills.shared`** (`{}`): `GET {host}/api/v1/skills/mine?limit=100`,
   trang lớn nhất Store cho, mới nhất trước: **chỉ 100 kỹ năng gửi gần
   nhất** hiện ra (với 5 gói một ngày của Store, khoảng hai mươi ngày), các
@@ -6486,9 +6549,14 @@ trong lần ngồi.
   hoãn, nghỉ hay một lời nhắc còn đang được xét, `most_a_day` của ngày, hay
   giờ hoặc khoảng cách của nhóm cản cũng giữ lần giữ của nó, và các giới
   hạn đã giữ cản nó sau lần khởi động lại đúng như trước: sau khi Rest your
-  eyes chạy (45 phút), lần giữ của sip, Stretch break, Stand up và Comfort
-  break được giữ qua một bản cập nhật trong khoảng cách 30 phút của nhóm, và
-  mỗi cái vẫn chờ hết khoảng cách đó. Chỉ một từ `stands_in_for_group` còn
+  eyes chạy (30 phút), lần giữ của nó được giữ qua một bản cập nhật trong
+  `cooldown` 45 phút của nó, và nó vẫn chờ hết cooldown đó. Từ 27/11 cả chín
+  lời nhắc wellbeing, kể cả A meal check và Quiet focus, không còn chung
+  nhóm `[budget]` nào (chủ sở hữu, 27/11): không kỹ năng đi kèm nào còn ở
+  nhóm `[budget]` "wellbeing", nên giờ và khoảng cách của nhóm không cản lời
+  nhắc nào; chỉ `[stop] apart` giữ chúng cách nhau một phút (xem "Các lời
+  nhắc cách nhau"). Chỉ một từ `stands_in_for_group` (không kỹ năng đi kèm
+  nào còn dùng) còn
   chờ, hay một lần đọc dịch vụ đã liên kết còn đang chạy hoặc đã thực hiện
   trong ngày địa phương này (một lần mỗi ngày, #5288), vẫn khiến lần giữ
   của kỹ năng không được ghi, vì chúng không được giữ; nó bắt đầu lại sau
@@ -6798,10 +6866,10 @@ vụ lần chạy (#6432, #6306). Chi tiết đầy đủ ở
   bước khác vẫn làm các bước đó ngay, tác vụ vẫn bị từ chối trên luồng của
   nó.
 - **Không cần cái "có" cho thư mục, khi `LAMP_TASK_NO_YES=on`** (#8475,
-  thiết kế người xây dựng đầu tiên đã duyệt; tắt nếu không đặt, và tắt
-  trong sản phẩm: không unit sản phẩm nào đặt nó cho tới khi phần 2 của
-  #8475 (#8535) được merge, lúc đó mới bật với dòng thử riêng
-  (docs/switches.md); một công tắc, `lamp_services::task_no_yes::on`,
+  thiết kế người xây dựng đầu tiên đã duyệt; tắt nếu không đặt, và bật
+  trong sản phẩm: bốn unit sản phẩm đọc nó, lamp-control, lamp-skills,
+  lamp-services và lamp-voice, đặt nó từ lần bật công tắc của #8475, sau
+  khi phần 2 (#8535) được merge (docs/switches.md); một công tắc, `lamp_services::task_no_yes::on`,
   `lamp_skills::task_no_yes_on`). (1) Tác vụ của kỹ năng không chờ cái
   "có" cho thư mục, dù kỹ năng đến từ đâu (được đẩy lên, từ Store, thêm
   bằng tay, được tạo trên đèn) và dù ai bắt đầu lần chạy (giọng nói,
@@ -7005,8 +7073,20 @@ vụ lần chạy (#6432, #6306). Chi tiết đầy đủ ở
 
 ## Một `[stop]` dùng chung gọi tên một loại (`[stop] kind`, #6543)
 
-Các kỹ năng của một nhóm `[budget]` dùng chung một hàm `[stop]` (như
-`wellbeing_nudges`). Gọi không có `all` thì dừng kỹ năng chạy hoặc được hỏi
+Các kỹ năng của một nhóm `[budget]`, hoặc của một `[stop] group` (#7401),
+dùng chung một hàm `[stop]` (như `wellbeing_nudges`). Từ 27/11 (chủ sở
+hữu, 27/11) cả chín lời nhắc wellbeing (Sip of water, Comfort break, Stand
+up, Stretch break, Rest your eyes, Sit back, Wind down, A meal check và Quiet
+focus) không còn ở nhóm `[budget]` nào: chúng ghi `[stop] group =
+"wellbeing"` và `apart = "1m"`, không có giới hạn chung nào khác (xem "Các
+lời nhắc cách nhau" bên dưới). Stretch break mới có `[stop]` dùng chung này
+(`kind = "stretch"`). Một `[stop] group` cùng tên với một nhóm `[budget]`
+dùng chung hàm của nhóm đó (`lamp_skills::load_each_with`), nên một kỹ năng
+tự tạo còn ở nhóm `[budget]` "wellbeing" vẫn dùng chung `wellbeing_nudges`
+với chúng; không kỹ năng đi kèm nào còn ở nhóm đó. Câu của một lời nhắc như
+vậy không ai nghe (`Engine::unsaid`) trả lại `cooldown` của trigger, như của
+các phản ứng với điều thấy được; trigger có `for` còn giữ cả cơ hội của nó
+(xem bên dưới). Gọi không có `all` thì dừng kỹ năng chạy hoặc được hỏi
 sau cùng, có `all` (hoặc khi chưa kỹ năng nào chạy) thì dừng tất cả, như
 trước. Từ #7473, lời của `all` và `about` của các kỹ năng wellbeing nói với
 mô hình: "the nudges" (số nhiều, hoặc nói chung) là `all`, còn "that one"
@@ -7023,7 +7103,7 @@ nudge', 'no more eye nudges'), give that kind: never all, and never the one
 that came last.", và lời của `kind` bảo đưa loại mỗi khi người dùng gọi tên
 một loại, số ít hay số nhiều (#7473: trên lamp-06c1, chỉ được nghe `about`,
 mô hình dừng cái sau cùng cho "snooze only the eyes nudges", 3 trên 3);
-không có loại thì mô tả là `about`, từng byte. Tám kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `wind-down` và `focus`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt.
+không có loại thì mô tả là `about`, từng byte. Mười kỹ năng wellbeing khai loại của mình (#7473, HOLD của Heron; `posture` từ khi quyết định của chủ sở hữu ngày 23/11 tách nó khỏi Sit back; `stretch` của Stretch break thêm vào theo chủ sở hữu, 27/11): `water`, `eyes`, `stand-up`, `break`, `meal`, `sit-back`, `posture`, `wind-down`, `focus` và `stretch`, nên trên sản phẩm hàm luôn có `kind`, và `about` của chúng nói `all` là cho "the nudges" khi không gọi tên loại nào, nên "no more eye nudges" chỉ dừng nhắc mắt.
 
 **Đèn đọc lời người nói** (#7473, quyết định của chủ sản phẩm, 19/11: trên
 lamp-06c1 mô hình không đưa `kind` lẫn `all`, 0 trên 7), đọc chặt để một câu
@@ -7048,7 +7128,10 @@ câu khác) trước khi lời gọi tới lamp-skills, không gọi mô hình l
 - **Không thì, một loại gọi tên lời nhắc**: từ của loại (`KIND_WORDS`, một
   bảng duy nhất: water: "water", "drink", "drinking", "sip"; eyes: "eye",
   "eyes", "screen"; stand-up: "stand", "standing", "stand up"; break:
-  "break", "breaks"; sit-back: "posture", "sit back", "slouch"; wind-down:
+  "break", "breaks"; stretch: "stretch", "stretches", "stretch break" (từ
+  27/11; từ của một loại đã đọc thì không đọc lại từ bên trong, nên "the
+  stretch break reminders" chỉ là stretch, không thêm Comfort break);
+  sit-back: "sit back", "lean"; posture: "posture", "slouch"; wind-down:
   "wind down", "bedtime", "evening"; meal: "meal", "eat", "food", "lunch",
   "dinner"; focus: "focus") đứng ngay trước "nudge", "reminder" hay "one"
   (số ít hay số nhiều, `NOUNS`), hoặc trước từ của một loại khác như vậy,
@@ -7113,6 +7196,72 @@ và `a_shared_stops_kind_is_passed_on_and_offered_only_when_taken`,
 (`lamp_voice::use_skill`). Bản đầy đủ ở [skills.md](../skills.md), hàng
 `[stop]`.
 
+## Các lời nhắc cách nhau (`[stop] apart`, chủ sở hữu, 27/11)
+
+Khóa mới `[stop] apart` (chủ sở hữu, 27/11: "it must not sound like a machine
+reading out a list"): một khoảng thời gian từ 1 giây tới 1 giờ, chỉ đi với
+`[stop] group` (thiếu `group` thì kỹ năng bị từ chối khi nạp, "[stop] apart
+goes with [stop] group"; ngoài 1s–1h, "[stop] apart is 1s to 1h"). Một thành
+viên của `[stop] group` không bao giờ bắt đầu trong khoảng `apart` lớn nhất
+mà một thành viên bất kỳ của nhóm ghi, tính từ lần bắt đầu của **một thành
+viên khác** có `apart` (chính nó thì không bị cản; thành viên của nhóm
+không ghi `apart`, như Posture, không bị giữ và không giữ ai). Bị giữ lại như khoảng `gap` của một
+nhóm `[budget]` (`Stop::apart_us`, `Engine::apart_ran`): cơ hội của nó được
+giữ và được lấy khi khoảng đó đã qua, nếu trigger vẫn còn giữ. Chỉ lần chạy
+được tính mới đặt và bị cản bởi mốc này (từ của `follows` thì không). Không
+có số đếm nào: không theo giờ, không theo ngày. Một câu không ai nghe
+(`Engine::unsaid`) vẫn giữ mốc (HOLD của Twelve trên #8868, quy tắc 8): lần
+thử lại của nó, sau `UNHEARD_RETRY_US` (30 s), không bị chính mốc của nó
+cản, nhưng thành viên khác vẫn chờ đủ một phút, và các thành viên bị giữ
+chờ theo thứ tự ai đến trước (`Engine::apart_waits`, như `budget-first`
+của `[budget]`), nên trên đèn tắt tiếng các lời nhắc đến cùng lúc thử lại
+cách nhau một phút, lần lượt từng cái, không giới hạn số lần thử (kiểm thử
+`unheard_nudges_due_together_retry_a_minute_apart_and_each_retries`). Không có khóa thì là 0, như trước. Cả chín lời nhắc
+wellbeing (sip-of-water, comfort-break, stand-up, stretch-break,
+rest-your-eyes, sit-back, wind-down, meal-check, quiet-focus) ghi `group =
+"wellbeing"` và `apart = "1m"`: không lời nào trong vòng một phút sau câu
+của lời khác; lời đến sau chờ phút đó rồi nói. Posture (#8377) cũng ở
+`group = "wellbeing"` nhưng không ghi `apart`, nên không bị giữ.
+
+**Câu không ai nghe của một kỹ năng `[stop] group` không có `[budget]`**
+(`Engine::unsaid`, P2 của Reviewer-lead trên #8868): `cooldown` của trigger
+được trả lại như trước. Với trigger có `for` (lần ngồi của các lời nhắc
+wellbeing, cái nghiêng người của Sit back), cơ hội cũng được giữ: lời nhắc
+đến ở tin nhắn kế tiếp của trigger khi các `[[while]]` của nó đúng, không
+chỉ sau khi người đó rời đi rồi quay lại; trigger giữ trên một giá trị
+(`when = "present"`) không có rearm (vùng của Posture) cũng vậy. Nhưng không
+sớm hơn 30 giây sau lần thử không ai nghe (`UNHEARD_RETRY_US`; chủ sở hữu,
+27/11, khoảng 17:15: "Retry no sooner than 30 s"), nên đèn bị tắt tiếng
+không quay sang khuôn mặt mỗi vài giây (kiểm thử
+`a_muted_lamps_unheard_nudge_retries_no_sooner_than_30_s`). Trigger trên một
+lần tăng hoặc có rearm (các phản ứng với điều thấy được) thì cơ hội đã dùng,
+như trước.
+Kiểm thử
+`with_the_switch_an_unsaid_nudge_gives_its_cooldown_back_and_comes_again_while_they_stay`
+(`crates/skills/tests/it/skills.rs`).
+
+**A meal check (1.2.0) và Quiet focus (1.1.0)** (chủ sở hữu, 27/11) bỏ
+`most_a_day`, `[[while]]` `faces_at_most` (có người khác trong khung hình vẫn
+nói), `[quiet]`, `[active]`, `[rest]`, `[budget]` và `[present.budget]`;
+`[[while]]` đèn không nói của chúng là 10 giây (trước là 30 giây). Thời gian
+không đổi: A meal check 11:30–13:30 và 18:30–20:30, ngồi 75 phút; Quiet
+focus 45 phút cúi đầu rồi lần ngẩng lên, `cooldown` 180 phút. Quiet focus
+không còn `stands_in_for_group`, nên lời của nó không còn giữ lại Rest your
+eyes hay Sip of water: lúc ngẩng lên, mỗi lời nhắc đến hạn đều nói, cách
+nhau một phút. Không kỹ năng đi kèm nào còn giữ một nhóm `[budget]`
+"wellbeing".
+
+**Comfort break** (chủ sở hữu, 27/11: "Again 75 min later") không còn
+`rearm` hay `wait`: nói ở phút 60, rồi mỗi 75 phút khi người đó vẫn ngồi
+(60, 135, 210); rời đi rồi quay lại thì bắt đầu đếm 60 phút mới. Ca mới:
+`again-75-minutes-later-while-they-stay`,
+`present-again-75-minutes-later-while-they-stay` và
+`a-new-sitting-counts-60-minutes-afresh`. Câu của nó nói "for a while",
+không nêu thời lượng, nên lần nhắc ở phút 135 và 210 không bao giờ nói
+"about an hour" (P3 của Twelve trên #8868). Nó mang `about` mà cả chín lời
+nhắc wellbeing dùng chung, từng byte, nên kỹ năng nào đứng đầu theo thứ tự
+thư mục thì mô hình vẫn được nói cùng một câu, kể cả Posture (cả mười thành viên dùng chung).
+
 ## Chủ đề người ở bàn đang làm gì (#6543, chưa có bên phát)
 
 Đã khai báo cho #6543 (nhận biết qua đám mây), chưa có phần nào phát:
@@ -7128,11 +7277,11 @@ của tool) và `voice/decision` (các tool mà một lượt nói đã gọi) n
 trong hai chủ đề này trong `[permissions] topics` đều bị từ chối lúc nạp
 (`[permissions] topics: <topic> is never a skill's to read`).
 `humans/doing_more` (mệt, việc ở bàn theo loại thô
-và ăn mừng, `lamp-seen` chỉ phát khi `LAMP_SEEN_MORE_DOINGS=on`, bật trong
-sản phẩm) là một chủ
+và ăn mừng, `lamp-seen` chỉ phát khi `LAMP_SEEN_MORE_DOINGS=on`, tắt trong
+sản phẩm từ 30/11: chủ đèn và sếp thấy các phản ứng làm đèn nói nhiều) là một chủ
 đề riêng: kỹ năng ghi nó hiện quyền dùng `seen_more`, riêng tư và tách khỏi
 `seen`, nên kỹ năng được `humans/doing` không bao giờ nhận nó. Bốn kỹ năng
-phản ứng với điều thấy được đọc nó, là kỹ năng sản phẩm từ lần bật (#7668, bên dưới). **Lời đồng ý seen_more của chủ đèn** (#6543): kỹ năng ghi chủ
+phản ứng với điều thấy được đọc nó, là kỹ năng sản phẩm từ lần bật (#7668, bên dưới), và im lặng khi công tắc tắt trong sản phẩm. **Lời đồng ý seen_more của chủ đèn** (#6543): kỹ năng ghi chủ
 đề này không nhận được gì từ nó cho tới khi chủ đèn đồng ý cho chính kỹ năng
 đó trong app (`skills.seen_more`, [cloud.md](../cloud.md)), giữ theo tên
 trong tệp `seen_more` của `--state-dir`, như lời đồng ý camera (tệp
@@ -7180,30 +7329,24 @@ cửa sổ vừa bị xoá), nên nó hết hạn như khi không có lamp-seen.
 `[[while]]` có `unknown = "holds"` đúng, vì nó chỉ áp dụng cho chủ đề chưa
 từng nói gì; `unknown = "holds_stale"` đúng cả khi giá trị đã hết hạn.
 
-Năm kỹ năng đi kèm đọc chúng như vậy (#6543, phần kỹ năng), mỗi điều kiện có
+Bốn kỹ năng đi kèm đọc chúng như vậy (#6543, phần kỹ năng), mỗi điều kiện có
 `unknown = "holds_stale"`, nên khi không có `lamp-seen`, hoặc nó đã im, mỗi
 kỹ năng chạy đúng như trước: Uống ngụm nước (`drank_s_ago` trên 1799, 30
-phút của các trigger, ở cả hai khối), Đứng dậy (`break_s_ago` trên 5999), Vươn vai
+phút của các trigger, ở cả hai khối), Đứng dậy (`break_s_ago` trên 4199, 70
+phút của trigger, chủ sở hữu, 27/11; trước đó 5999), Vươn vai
 (`break_s_ago` trên 1799: 30 phút của `sooner` theo cái ngáp, không phải 50
 phút của chính nó, nên một cái ngáp vẫn đưa lần vươn vai sớm lên), Hỏi bữa ăn
-(`ate_s_ago` trên 4499, 75 phút của các trigger; phiên bản 1.1.0) và Ngồi
-thẳng lại (`bad_share` của `humans/posture` trên 0.5: chỉ là trigger tốt hơn,
-lời nói vẫn không bao giờ nhắc tới cơ thể). Một lần thấy uống, ăn hay vươn
+(`ate_s_ago` trên 4499, 75 phút của các trigger; phiên bản 1.1.0). Một lần thấy uống, ăn hay vươn
 vai chỉ giữ một lời nhắc lại, không bao giờ thành một lời nói riêng, và không
 lưu gì về một người (quyết định của PM). Nghỉ giải lao (comfort break) không
 đọc chủ đề nào: không việc gì thấy được cho biết lần nghỉ đỡ cần hơn (thấy
-uống nước càng không). Điều kiện của Ngồi thẳng lại cũng giữ lời cảm ơn, vì
-`[[while]]` là của cả kỹ năng: nếu lúc đó tư thế đã được đọc là tốt, lời cảm
-ơn bị bỏ qua. Các ca: `a-sip-when-lamp-seen-saw-no-drink`,
+uống nước càng không). Các ca: `a-sip-when-lamp-seen-saw-no-drink`,
 `quiet-after-a-drink-was-seen`, `a-sip-when-lamp-seen-went-quiet`,
 `a-stand-when-lamp-seen-saw-no-stretch` của Đứng dậy,
 `acts-when-lamp-seen-saw-no-stretch` của Vươn vai,
 `quiet-after-a-stretch-was-seen` của Đứng dậy và Vươn vai,
 `lunch-when-lamp-seen-saw-no-meal` và `not-when-a-meal-was-seen` của Hỏi bữa
-ăn, `a-word-when-the-posture-reads-bad`, `let-be-when-the-posture-reads-well`
-và `a-word-when-lamp-seen-has-no-posture-sample` của Ngồi thẳng lại
-(lamp-seen đang chạy, cửa sổ chưa có mẫu tư thế nào, chủ đề chưa từng nói:
-lời nhắc như trước); kiểm thử
+ăn; kiểm thử
 `a_yawn_still_brings_the_stretch_forward_with_lamp_seen_saying_no_stretch`.
 Mọi ca ghi trước đây không có `humans/doing` hay `humans/posture`, tức chủ đề
 chưa từng nói, và vẫn qua không đổi. Ngưỡng của mỗi bộ đếm bằng đúng `for`
@@ -7211,6 +7354,69 @@ của trigger, không có khoảng dư: nếu lúc đến bàn của lamp-seen (
 khi có `room/stood_up`) muộn hơn lần ngồi mà trigger đếm (lần ngồi này vẫn
 giữ qua các khoảng trống tới 2 phút), lời nhắc phải chờ bộ đếm, và chờ quá
 `wait` của trigger thì mất lời nhắc của lần ngồi đó.
+
+Tư thế (Posture, `skills/posture`, #6543; quyết định của chủ sở hữu ngày
+23/11, "tách chúng ra": Ngồi thẳng lại là khuôn mặt to hơn, kỹ năng này là
+kết quả đọc của mô hình trên cloud; im lặng trong sản phẩm từ 30/11, vì
+`LAMP_SEEN_POSTURE` tắt ở đó, quyết định của chủ sản phẩm ngày 30/11:
+"take it off until we solve it")
+là kỹ năng duy nhất đọc `humans/posture`:
+lời nhắc tư thế của V1, như `motion.py` của V1 gộp `[posture_summary]` vào
+(cửa sổ đã đủ, người vẫn đang ngồi, ít nhất 3 mẫu, `bad_ratio` ít nhất 0.6),
+trên một phút gồm hai lần kiểm tra (quyết định của chủ sở hữu trên #8377,
+27/11, tại lamp-06c1: "we should tell user when they slump for like 1m (two
+posture check right?). Which health check only tell user when they are slump
+for 10m? thay is too late"). Mỗi `region` một trigger (`neck`, `trunk`, `upper_arm`, `lower_arm`, và
+`general` cho một cửa sổ xấu theo mức rủi ro RULA chung mà không vùng nào nổi
+bật, hàng "empty / mixed" của V1; là `none` cho tới quyết định của chủ sở hữu
+ngày 27/11, vì đọc như không có gì sai), mỗi trigger một câu nêu một cách sửa cụ thể (bảng trong `posture.md` của
+V1, cùng quyết định của chủ sở hữu ngày 27/11 trên #8377 cho cổ và `general`:
+đầu cúi xuống như khi nhìn điện thoại thì hại cho cổ, nâng thứ đang nhìn lên
+ngang tầm mắt hoặc ngẩng đầu lên; ngồi tựa ra để ghế đỡ lưng; thả lỏng vai;
+chỉnh bàn phím; và với `general`, ngồi thẳng lưng, vai thả lỏng, một lời về
+tư thế chứ không phải vươn vai). Cổ được tính là cao từ điểm RULA 3 (cúi quá
+20°), các vùng khác từ 4 (`window::NECK_HIGH_SUBSCORE` của lamp-seen), với các `[[while]]` `bad_share` trên
+0.5999 (0.6 trở lên của V1, vì `above` là so sánh ngặt) và `window_s` trên
+59 (đủ một phút của lamp-seen); một giá trị được nói ra đã có nghĩa là có
+người đang ngồi với đủ hai mẫu (`pose::window::MIN_SAMPLES`), nên 0.6 là cả
+hai lần kiểm tra đều xấu. Không có `unknown`: không có lamp-seen thì chủ đề
+không bao giờ được nói, và kỹ năng không nói gì. Giọng nói nghỉ 5 s và đèn im
+10 s; vẫn nói khi có người khác trong khung hình và vào bất kỳ giờ nào (chủ sở
+hữu, 27/11: "what if user working late or early morning? we should tell them
+about bad posture too"); `cooldown` 15 phút ("only 15m cooldown, not 60m") và
+không có `rearm`, mỗi vùng riêng: tư thế xấu chuyển từ cổ sang lưng thì nói
+một lời mới ngay ("neck slump and back slump is two different thing"). Không
+có `[budget]`, nên không bao giờ thuộc giờ của nhóm wellbeing: không chờ nó,
+cũng không dùng nó. Không điều kiện nào đọc các khuôn mặt;
+`humans/faces/tracked` vẫn có trong chủ đề cho lần quay về khuôn mặt
+(`look_at = "face"` đọc nó). Không có `most_a_day` và không có `[rest]` (V1 không có). Câu nói chỉ
+nói "một lúc", không bao giờ một con số, và không gọi tên bệnh nào. `[stop]
+kind = "posture"`, với `[stop] group = "wellbeing"`, nên nó dùng chung
+`wellbeing_nudges` của các lời nhắc wellbeing mà không có `[budget]` riêng (#8377). Các ca trong
+`skills/posture/tests`; kiểm thử
+`posture_reads_the_posture_alone_and_names_a_region_never_a_condition`, và
+ca `a-bad-posture-alone-is-let-be` của Ngồi thẳng lại.
+
+Một lệnh dừng nói ra trước khi Tư thế thành kỹ năng riêng được chuyển sang nó
+một lần (P2 của Reviewer-lead trên #8377): trước đó "posture" và "slouch" là
+từ dừng của Ngồi thẳng lại, nên ai đã nói "stop the posture nudges" thì
+`sit-back` đang tắt, tạm hoãn hoặc đang nghỉ. Ở lần khởi động đầu tiên của
+bản này, khi `DIR/carried` (cạnh `DIR/off`, mỗi dòng một tên, ghi như tệp
+off) chưa có `posture`, `sit-back` đang tắt thì `posture` cũng bị tắt (giữ
+trong `DIR/off`), và một lần tạm hoãn hay nghỉ `[stop.done]` của `sit-back`
+đọc lại cùng các hold cho `posture` cùng thời điểm kết thúc. Sau đó `posture`
+được ghi vào `DIR/carried`, dù có chuyển gì hay không, nên việc chuyển chỉ
+làm một lần: `posture` bật lại thì vẫn bật, và `sit-back` bị dừng sau bản này
+chỉ dừng Ngồi thẳng lại. Nhật ký ghi `lamp-skills: posture is off as sit-back
+was, carried once from before posture was its own skill` (hoặc `is snoozed
+as`), không có thông tin về người nào. Không có `--state-dir` thì không chuyển
+gì. Khi không giữ được lệnh tắt đã chuyển vào `DIR/off`, `posture` không
+được ghi vào `DIR/carried` (P3 của Friday trên #8377): nó tắt cho đến khi
+chương trình dừng, nhật ký ghi `lamp-skills: posture's carried off not kept,
+so the carry is made again at the next start`, và lần khởi động sau chuyển
+lại. Đặt lại (reset) xoá `DIR/carried` cùng phần còn lại của thư mục.
+Kiểm thử trong `crates/skills/tests/it/posture_carry.rs`.
+
 Khi `LAMP_SEEN_BREAK_IS_STANDING=on` (#6543 bước 2, bật trong sản phẩm,
 [seen.md](../seen.md)),
 nghỉ giải lao là đứng dậy, không phải vươn vai: `break_s_ago` đếm từ lúc
@@ -7248,13 +7454,13 @@ như một lần tạm hoãn). Kiểm thử
 (`crates/skills/tests/it/holds.rs`). Mô tả đầy đủ của `[stop.done]` ở
 [skills.md](../skills.md), hàng `[stop]`.
 
-### Bốn phản ứng với điều thấy được (#6543, bật trong sản phẩm, #7668)
+### Bốn phản ứng với điều thấy được (#6543, #7668; im lặng trong sản phẩm từ 30/11)
 
 `seen-drink`, `seen-eat`, `seen-tired` và `seen-celebrate`: phản ứng của
 kỹ năng wellbeing V1 với điều nó thấy, mỗi loại một kỹ năng để mỗi loại có
 lệnh tắt riêng. Đều là `core`, bật, nằm trong `install::PRODUCT_SKILLS`
 (#7668, quyết định của chủ đèn ở c6957458843): được cài trên mọi đèn ở lượt
-cập nhật kế tiếp, và im lặng khi chưa có lời đồng ý để ý bàn làm việc của chủ đèn, lời đồng ý bao gồm cả chúng (quyết định của chủ đèn, 23/11 trên #7668), không cần dòng `seen_more` riêng. Quyết định của chủ đèn trên #7401 (19/11):
+cập nhật kế tiếp; im lặng trong sản phẩm từ 30/11, vì `LAMP_SEEN_MORE_DOINGS` tắt ở đó (chủ đèn và sếp: các phản ứng làm đèn nói nhiều, đọc nhầm ăn/ngáp khi đang nói chuyện); và im lặng khi chưa có lời đồng ý để ý bàn làm việc của chủ đèn, lời đồng ý bao gồm cả chúng (quyết định của chủ đèn, 23/11 trên #7668), không cần dòng `seen_more` riêng. Quyết định của chủ đèn trên #7401 (19/11):
 mỗi lần thấy là một phản ứng, cùng các phán quyết của first builder cho lần
 bật (#7401, 19:05 và 19:10). Mỗi kỹ
 năng đọc `humans/doing_more` (quyền dùng `seen_more`, do lời đồng ý để ý bàn làm việc của chủ đèn trao,
@@ -7336,8 +7542,11 @@ cơ hội bị nó giữ lại thì bị bỏ, không bao giờ được giữ. 
 đó cho tới khi được dùng hoặc hết `wait`, dù các giá trị sau không còn tăng
 (phép thử của trường, `above = 0`, vẫn phải đúng); và `[stop] group`, trong
 kỹ năng không có `[budget]`, để các kỹ năng dưới thư mục skills ghi cùng một
-`group` dùng chung hàm `[stop]` mà không có giới hạn nào (không được đặt cạnh
-`[budget]`; kỹ năng được đẩy lên không dùng chung). Nhịp clip: mặc định
+`group` dùng chung hàm `[stop]` mà không có giới hạn nào, cùng với các kỹ năng
+của nhóm `[budget]` cùng tên (#8377: Tư thế dùng chung hàm của các lời nhắc
+wellbeing; kỹ năng được đẩy lên không dùng chung; từ 27/11 các lời nhắc
+wellbeing lõi cũng vậy, `group = "wellbeing"`, cùng hàm với nhóm `[budget]`
+cùng tên, xem "Một `[stop]` dùng chung gọi tên một loại"). Nhịp clip: mặc định
 một burst mỗi phút; với `LAMP_SEEN_BURST_15S=on` (tối, không unit nào đặt),
 cloud có thể đặt nhịp từ 15 s tới 60 s qua `seen_clip` trong phản hồi
 `/ping` (`{"every_s": N, "until_unix_s": T}`, số giây nguyên). lamp-cloud

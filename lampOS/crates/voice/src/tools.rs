@@ -388,8 +388,10 @@ pub(crate) fn schedule_arguments(tools: Option<&str>, speak: Option<&str>) -> Ve
     flags
 }
 
+/// The six [`SCHEDULE_NAMES`], and `move_reminder` (#8840), which the
+/// executive's catalog offers only with `LAMP_SCHEDULE_MOVE=on`.
 pub fn is_schedule_tool(name: &str) -> bool {
-    SCHEDULE_NAMES.contains(&name)
+    SCHEDULE_NAMES.contains(&name) || name == lamp_actions::schedule::MOVE
 }
 
 fn arguments(
@@ -1774,6 +1776,23 @@ pub const MADE_RUN_WHOM: &str = "the made skill's run";
 pub const FACES_IN_PERSON: &str =
     "Faces are kept and forgotten only when the person asks at the lamp, in person.";
 
+/// What the model is told for a face call in a turn the lamp wrote itself
+/// during the walk Lamp leads by voice (#8871, run 7 on lamp-9adf: "faces
+/// can only be kept when the person asks at the lamp, in person" was said
+/// to a person who had just said yes at setup).
+pub const FACE_ON_THEIR_YES: &str = "Not kept yet: their face is kept on their own spoken yes. \
+     Ask them to look at you and say yes to remembering their face; never say it can't be done.";
+
+/// The refusal of a face call not heard at the lamp: during the walk,
+/// [`FACE_ON_THEIR_YES`]; else [`FACES_IN_PERSON`].
+pub fn faces_not_heard(walk: bool) -> &'static str {
+    if walk {
+        FACE_ON_THEIR_YES
+    } else {
+        FACES_IN_PERSON
+    }
+}
+
 /// [`answer`] for a typed conversation, a text from the Autonomous app
 /// (#1673): nobody at the lamp is the one asking, so nothing is run as
 /// theirs. The memory is the room's, never the person's in view, and a call
@@ -2160,6 +2179,12 @@ fn face_gone_with_everything(settings: &Settings, route: &Route, told: &Value) {
 /// (#8871, `LAMP_ONBOARDING_WALK_V2`): a light call or a skill made is its
 /// "try a skill" and "make a skill" evidence ([`crate::onboarding::walk_v2::tool_ran`]).
 /// Nothing with the switch or the walk off.
+/// Whether `told` answers a `make_skill` that put a skill on: the walk's
+/// evidence even when the call's turn was cut (run 19 on lamp-9adf).
+fn made_on(name: &str, told: &Value) -> bool {
+    name == crate::made_skill::MAKE && told.get("error").is_none() && told["on"] == true
+}
+
 fn walk_evidence(name: &str, heard: bool, told: &mut Value) {
     // Only while the walk is under way (Fifth's P3 on #8911): never a
     // mailbox write per light call after it.
@@ -2298,6 +2323,16 @@ fn run_call_with_scope(
 ) -> (&'static str, (Value, bool)) {
     if !scope_current(lease, request) {
         return ("nobody", (unavailable(), false));
+    }
+    // The walk's "make a skill" (#8871, run 5 on lamp-9adf): a reminder
+    // asked then is made as a skill, the model told so once a request.
+    if let Some(told) = crate::onboarding::walk_v2::reminder_in_make(&call.name, heard, request) {
+        return ("the onboarding walk", (told, true));
+    }
+    // A make begun while the walk leads "make a skill" (run 50 on
+    // lamp-9adf): the walk asks nothing more of the step while it runs.
+    if heard && call.name == crate::made_skill::MAKE {
+        crate::onboarding::walk_v2::make_started();
     }
     if let Route::Memory(socket, _, _, tasks) = route
         && crate::service_records::source::is_tool(&call.name)
@@ -2886,7 +2921,13 @@ fn run_call_with_scope(
         // A face is the person's at the lamp: only words they said there
         // may keep or forget one, never a request the lamp wrote or a text
         // from the app (the reviewer on #1713), as for marks.
-        Route::Faces(..) if !heard => ("the eyes", (json!({"error": FACES_IN_PERSON}), false)),
+        Route::Faces(..) if !heard => (
+            "the eyes",
+            (
+                json!({"error": faces_not_heard(crate::onboarding::walk_v2::on() && crate::onboarding::under_way_now())}),
+                false,
+            ),
+        ),
         Route::Faces(socket, ..) if crate::photo_faces::is_tool(&call.name) => {
             ("the eyes", crate::photo_faces::run(socket, call))
         }
@@ -3001,6 +3042,7 @@ fn run_call_with_scope(
                 && told.0["ok"] == true
                 && let Some(file) = onboarding
             {
+                crate::onboarding::walk_v2::face_saved_now();
                 // The name the eyes kept (Fourth on #4290), else the one asked.
                 crate::onboarding::face_saved(
                     file,
@@ -3143,12 +3185,9 @@ fn run_call_with_scope(
             "the lamp's agent",
             (crate::agent_asks::run(call, request, heard, lease), true),
         ),
-        Route::SeenActivity(posture, offer) => (
+        Route::SeenActivity(posture, _) => (
             "the seen activity yes",
-            (
-                crate::seen_yes::run(call, request, heard, lease, *posture, *offer),
-                true,
-            ),
+            (crate::seen_yes::run(call, request, heard, *posture), true),
         ),
         Route::Decline
         | Route::Clock
@@ -3158,6 +3197,21 @@ fn run_call_with_scope(
         | Route::Nobody => ("nobody", (unavailable(), false)),
     };
     if !scope_current(lease, request) {
+        // A skill made while the walk leads "make a skill" is the step's
+        // evidence however its turn ended (#8871, run 19 on lamp-9adf: a
+        // stray "I'm here." cut the turn as stand-up-reminder was put on,
+        // and the step never closed). Only a make that put a skill on;
+        // every other cut call is still no evidence.
+        // A make refused in a cut turn is the walk's too (run 50 on
+        // lamp-9adf: its refusal went untold and the step waited six
+        // minutes on a make long over).
+        if matches!(route, Route::Executive(_) | Route::MakeLocal(_))
+            && (made_on(&call.name, &result.1.0)
+                || (call.name == crate::made_skill::MAKE && result.1.0.get("error").is_some()))
+        {
+            let mut told = result.1.0.clone();
+            walk_evidence(&call.name, heard, &mut told);
+        }
         return (result.0, (unavailable(), false));
     }
     // After the scope check (Fifth's P3 on #8911): a cut turn's call is no
@@ -3512,7 +3566,35 @@ fn fault(tool: &Tool) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Run 19 on lamp-9adf (30 Nov): stand-up-reminder put on while a
+    /// stray "I'm here." cut its turn: the make is still the walk's
+    /// evidence. Any other cut call, or a make that put nothing on, is not.
+    #[test]
+    fn a_skill_put_on_in_a_cut_turn_is_still_the_walks_evidence() {
+        let made = json!({"made":"stand-up-reminder","on":true,
+            "description":"Tells you to stand up every hour."});
+        assert!(made_on(crate::made_skill::MAKE, &made));
+        assert!(!made_on("light_colour", &json!({"ok": true, "on": true})));
+        assert!(!made_on(
+            crate::made_skill::MAKE,
+            &json!({"made":"x","on":false})
+        ));
+        assert!(!made_on(
+            crate::made_skill::MAKE,
+            &json!({"error":"The lamp's agent couldn't make it just now; try again."})
+        ));
+    }
+
     use super::*;
+
+    /// Run 7 on lamp-9adf: during the walk a face call in a turn the lamp
+    /// wrote is told to ask for their yes, never "only in person".
+    #[test]
+    fn a_face_call_not_heard_during_the_walk_asks_for_their_yes() {
+        assert_eq!(faces_not_heard(true), FACE_ON_THEIR_YES);
+        assert!(!FACE_ON_THEIR_YES.contains("in person"));
+        assert_eq!(faces_not_heard(false), FACES_IN_PERSON);
+    }
 
     #[test]
     fn scoped_dispatch_rejects_wrong_request_and_revoked_scope_before_routing() {
@@ -6902,16 +6984,13 @@ mod tests {
             assert_eq!(route(&off, name), Route::Nobody);
             assert_eq!(answer(&off, &call(name), 7, true), unavailable());
         }
-        // An ordinary "look at my desk, where are my keys" called as a
-        // yes, spoken or typed: no offer was said, so nothing is kept.
+        // A start typed, not spoken at the lamp: nothing is kept (the
+        // spoken one is anyone's, `seen_yes`'s own tests, kept in a test
+        // folder rather than the lamp's).
         let look = call(crate::seen_yes::LOOK);
         assert_eq!(
             answer_typed(&on, &look, crate::messages::REQUESTS_FROM + 1)["note"],
-            crate::seen_yes::OFFER_FIRST
-        );
-        assert_eq!(
-            answer(&on, &look, 70_101, true)["note"],
-            crate::seen_yes::OFFER_FIRST
+            crate::seen_yes::NOT_SPOKEN
         );
         // The offer names posture with its switch.
         let offer = call(crate::seen_yes::OFFER);
@@ -6924,8 +7003,8 @@ mod tests {
     /// The first builder on #7506: with `LAMP_SEEN_ACTIVITY=on` and the
     /// voice's own offer off (`LAMP_SEEN_VOICE_OFFER` unset, as in the
     /// product), no request is offered `offer_desk_noticing` and a call of
-    /// it is nobody's, while the yes (refused with no offer before it) and
-    /// "stop looking" are declared and routed as ever.
+    /// it is nobody's, while the start (anyone's spoken ask, the owner's
+    /// call on #7767) and "stop looking" are declared and routed as ever.
     #[test]
     fn with_the_voice_offer_off_no_request_is_offered_the_desk_offer() {
         let flags = crate::seen_yes::arguments(Some("on"), Some("on"), None);
@@ -6952,19 +7031,16 @@ mod tests {
                 Route::SeenActivity(settings.seen_posture, false)
             );
         }
-        // Heron on #7506: the look's refusal names the app, never the
-        // offer that is not declared, and no refusal names a function the
-        // model was not told.
-        let look = answer(&settings, &call(crate::seen_yes::LOOK), 70_202, true);
-        assert_eq!(look["note"], crate::seen_yes::APP_FIRST);
-        let note = look["note"].as_str().unwrap();
-        assert!(note.contains("in the app"), "{note}");
-        for name in [
-            crate::seen_yes::OFFER,
-            crate::seen_yes::LOOK,
-            crate::seen_yes::STOP,
+        // Heron on #7506: no refusal names a function the model was not
+        // told (the start on a line nobody spoke, the offer's call).
+        let look = answer(&settings, &call(crate::seen_yes::LOOK), 70_202, false);
+        assert_eq!(look["note"], crate::seen_yes::NOT_SPOKEN);
+        for (name, heard) in [
+            (crate::seen_yes::OFFER, true),
+            (crate::seen_yes::LOOK, false),
+            (crate::seen_yes::STOP, true),
         ] {
-            let refused = answer(&settings, &call(name), 70_203, true);
+            let refused = answer(&settings, &call(name), 70_203, heard);
             let said = refused.to_string();
             assert!(!said.contains(crate::seen_yes::OFFER), "{name}: {said}");
         }

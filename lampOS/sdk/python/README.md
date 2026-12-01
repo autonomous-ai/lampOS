@@ -111,6 +111,14 @@ async def main():
 asyncio.run(main())
 ```
 
+**Move the head** (a body lease first; degrees, right and up positive; the body clamps to its reach):
+
+```python
+async with lamp.lease("body"):
+    await lamp.look(yaw=20, pitch=5, wait=True)                      # turn it
+    await lamp.move_poses([{"pitch": 3}, {"yaw": -3}], wait=True)    # a move of your own, from poses
+```
+
 - **Events:** `await lamp.on(name, handler)` (a handler may be a
   coroutine) subscribes, and raises the lamp's refusal, `NoGrantError`
   without the event's grant: `person.*` needs `look`, `phrase.heard` needs
@@ -407,47 +415,134 @@ skills off.
 
 ## Publish your app
 
-**Staged:** built against the Store's developer API as Backend3 specified it on
+**Live:** the Store's developer upload has been on in production since
 20 Nov ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)),
-live on production and checked there end to end on staging; this SDK has been
-run only against a fake Store so far. An app (format 2,
-[docs/apps.md](../../docs/apps.md)) goes to the Skills Store; a skill
-(format 1) goes on through the lamp (`lamp skill push`). Uploads are hidden
-until a reviewer approves them, and public only after a separate ask.
+and apps have been submitted to it with this CLI. Every SDK app goes to the
+Store this way: `lamp login`, `lamp app check`, `lamp app pack`,
+`lamp app submit`, `lamp app status`, `lamp app request-public`. An app
+(format 2, [docs/apps.md](../../docs/apps.md)) goes to the Skills Store; a
+skill (format 1) goes on through the lamp (`lamp skill push`).
+
+**Where it goes:** production, with nothing to set. The CLI signs in at
+`https://apiv2.autonomous.ai/api/v1/customers` and uploads to
+`https://campaign-api.autonomous.ai/api/v1/skills-store/developer`
+(`PRODUCTION` in `lampos/store.py`).
 
 An app's folder holds `app.json` (the manifest without `format`, `kind` and
 `files`), `src/` (its Python), `assets/` (WAV clips) and `skills/` (its
 companion skills). `name` defaults to the folder's; `skills` and `assets` to
 what is there.
 
+### The commands
+
 ```sh
-lamp app check gym-coach            # as the Store's reader checks it, less the signature
-lamp app pack gym-coach             # gym-coach-1.0.0.tar, unsigned: the Store signs it at approval
 lamp login                          # your Autonomous account: an emailed code, never a password
-lamp app submit gym-coach --icon icon.png --cover cover.png --title "Gym coach" --category health
-lamp app status                     # pending, approved or rejected, with the reviewer's note
-lamp app request-public 42          # only for an approved app; the reviewers decide
+lamp app check gym-coach            # as the Store's reader checks it, less the signature: "gym-coach: ok, an app (format 2)"
+lamp app pack gym-coach             # writes gym-coach-1.0.0.tar, unsigned: the Store signs it at approval
+lamp app submit gym-coach --icon icon.png --cover cover.png --title "Gym coach"
+lamp app status                     # each app: id, name and version, review, listing, the reviewer's note
+lamp app request-public 6b09147be088d3093a133674   # only for an approved app: asks staff to make it public
 lamp app studio                     # the same, as a page on this computer
 ```
 
-- **Sign-in:** `lamp login` asks the email, has the account send a code, and
-  asks the code. The token is kept in `~/.config/lampos/store.json`
-  (`$LAMPOS_HOME`), 0600, one per account host, so a staging token never
-  goes to production; codes are rate-limited, so it is kept rather than asked
-  each time. `LAMP_STORE_TOKEN` (or `lamp login --token`) gives one instead.
-  `lamp logout` forgets it.
-- **Submit** runs `lamp app check` first: a package it refuses, an icon not
-  exactly 1024x1024 PNG, a cover not 1600x900, art over 2 MB, a title over
-  100 or a description over 1000 characters is refused here, before anything
-  is sent. A folder is packed for you; a `.tar` goes as it is. The same bytes
-  again answer the same app.
-- **The Store's refusals** are said with what to do: `lampos_package_invalid`
-  with the Store's own reason; `skill_name_exists` (the name is another
-  account's); `developer_app_only` (a skill); `authentication_error` and
-  `device_key_refused` (sign in again); `app_not_found`, `app_not_approved`,
-  `app_already_public`; and the day's limits per account,
-  `developer_daily_limit` (10 accepted uploads), `developer_attempt_limit`
-  (30 attempts), `developer_public_limit` (3 public asks).
+- **`lamp login`** asks your account's email, has the account email you a
+  code, and asks the code (`--email you@example.com` and `--code` skip the
+  questions). The token is kept in `~/.config/lampos/store.json` (under
+  `$LAMPOS_HOME` when it is set), a 0600 file in a 0700 folder, one entry
+  per account host, so a staging token never goes to production. Codes are
+  rate-limited, so the token is kept rather than asked each time.
+  `LAMP_STORE_TOKEN` (or `lamp login --token`) gives one instead.
+  `lamp logout` forgets it. Sign in as yourself: a lamp's key is refused.
+- **`lamp app check FOLDER|TAR`** checks a folder or a packed tar as the
+  Store's reader does, less the signature, with no network. It prints each
+  error and warning; exit 1 if any is refused.
+- **`lamp app pack FOLDER [-o TAR]`** writes the unsigned tar,
+  `NAME-VERSION.tar` by default, and prints its size and sha256.
+- **`lamp app submit FOLDER|TAR`** runs the check first, packs a folder for
+  you (a `.tar` goes as it is), and uploads it. Optional: `--icon` (PNG,
+  exactly 1024x1024, 2 MB at most), `--cover` (PNG, exactly 1600x900, 2 MB at
+  most), `--title` (plain text, up to 100 characters; the package's title
+  if left out), `--description` (plain text, up to 1000 characters; the
+  README if left out), and `--category` (optional: the Store sets the final
+  category at review, so leave it out unless the Store asks for one). A
+  package over 18 MiB, a refused check, wrong art or too long a listing is
+  refused here, before anything is sent, so it costs none of the day's
+  attempts. Sending the same bytes again answers the same app, not a
+  duplicate. Only apps are taken here.
+- **`lamp app status [ID]`** lists your apps, or one, a line each:
+  `6b09147be088d3093a133674  gym-coach 1.0.0  pending  unlisted`, then the reviewer's note.
+  An app's id is a 24-character hex string.
+- **`lamp app request-public ID`** asks for an approved app to go public.
+
+### Review, signing and going public
+
+- **The package is unsigned until approval.** `pack` and `submit` never
+  sign; a developer never signs. A reviewer approves the app and **the
+  Store signs it at approval**. Until then a first version is `pending`
+  and `unlisted`. A new version of an app that is already public comes in
+  public (it keeps the app's listing) but still waits for review like any
+  version. A new icon or cover waits for review too.
+- **What `status` shows:** the review, `pending` (waiting for a reviewer),
+  `approved` or `rejected` (the reviewer's note says why: fix it and submit
+  again); the listing, `unlisted` or `public`; and `public asked` once going
+  public was asked for.
+- **Going public:** only an approved app can ask, with
+  `lamp app request-public ID`. The ask tells staff and changes nothing by
+  itself; asking again changes nothing. Staff decide, after a test on a lamp
+  and the first builder's yes. The developer can only ask.
+- **A new version:** raise `version` (`MAJOR.MINOR.PATCH`) in `app.json`:
+  the Store refuses a version it already has with different bytes, and a
+  lamp installs only a newer version than it has. Pack and submit again; it
+  is reviewed and signed like the first.
+- **`min_build`:** the lowest lamp build (the sequence before the `+` in
+  `lamp.build`) the app runs on; a lamp below it refuses to install the app.
+  An app that uses a newer manifest field (`help`, `npu`, `tools`) sets
+  `min_build` to a build that reads it, or older lamps refuse the manifest
+  ([docs/apps.md](../../docs/apps.md)). Coming: the Store will offer a lamp
+  below the newest version's `min_build` the newest older version it can
+  run, so the app does not disappear for older lamps.
+
+### The Store's refusals
+
+Each is a `StoreError` (a `LampError`), printed as `lamp: ...` with what to
+do; its `code` is the Store's `error_code`:
+
+| code | what to do |
+|---|---|
+| `authentication_error` | not signed in, or the sign-in ran out: `lamp login` again |
+| `device_key_refused` | a lamp's key was used: `lamp login` with your own Autonomous account |
+| `lampos_package_invalid` | the Store's check refused the package; its reason leads the message (`lamp app check` prints the same): fix what it names and submit again |
+| `skill_version_exists` | that version is in the Store with other bytes: raise `version` in `app.json` |
+| `skill_name_exists` | another account owns that name: choose another `name` in `app.json` |
+| `skill_name_reserved` | the name is a lampOS built-in's: choose another `name` |
+| `developer_app_only` | the upload takes apps (format 2) only: a skill is sent from a lamp (`lamp skill push`) |
+| `listing_invalid` | the title or description is too long, or holds markup or a control character: fix it |
+| `skill_media_invalid` | the icon or cover is not a PNG of the right size (1024x1024, 1600x900): fix it |
+| `developer_upload_in_progress` | this account is already sending one: wait and try again |
+| `app_not_found` | no app of yours has that id: `lamp app status` lists yours |
+| `app_not_approved` | asked to go public before approval: wait for the review |
+| `app_already_public` | public already: nothing to do |
+| `developer_daily_limit`, `developer_attempt_limit`, `developer_public_limit` | the day's limits per account (10 accepted uploads, 30 attempts, 3 asks to go public) are used: try again tomorrow |
+| `store`, `unreachable`, `developer_upload_disabled`, `developer_upload_unavailable` | the Store is busy, uploads are off or unavailable, or it is out of reach: try again later |
+| `bad_request` | refused here before sending (art, title, description, size): fix what it names |
+
+### Your first app, from pack to listed
+
+```sh
+lamp app check gym-coach            # fix every error it prints
+lamp app pack gym-coach             # gym-coach-1.0.0.tar
+lamp login                          # you@example.com, then the emailed code
+lamp app submit gym-coach-1.0.0.tar --icon icon.png --cover cover.png
+lamp app status                     # pending, unlisted: a reviewer reads it next
+# once approved (status says approved), and the Store has signed it:
+lamp app request-public 6b09147be088d3093a133674   # staff test it on a lamp; once they say yes, status says public
+```
+
+A rejection's note says what to change: fix it, raise `version` if the
+package changes, and submit again.
+
+### Other Stores, the studio, and code
+
 - **The studio** serves one page on 127.0.0.1, under a random path: drop the
   tar and art in, fill in the listing, read the check, sign in, submit and
   follow the review. It calls the Store through `lamp`, so the token never
@@ -457,7 +552,8 @@ lamp app studio                     # the same, as a page on this computer
   Each must be `https://` (`http://` only for localhost, 127.0.0.1 or
   [::1]), or `lamp` stops with a `bad_url` error before anything is sent. A
   redirect is never followed, so the token goes nowhere else: a 3xx is a
-  `StoreError` with code `store`. Every host, path and error code is in `lampos/store.py`'s constants.
+  `StoreError` with code `store`. Every host, path and error code is in
+  `lampos/store.py`'s constants.
 
 In code: `lampos.app.check(path)`, `lampos.app.pack(folder)`, and
 `lampos.store.Store`: `send_code(email)`, `sign_in(email, code)`,
@@ -644,19 +740,19 @@ its `done` instead (`gesture`, `move` and `play` too, where hello's `limits` say
 | `await lamp.gesture(name, *, wait=False)` | `name`: `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`, `acknowledge`, `curious`, `happy`, `caring`, `surprised`, `confused`, `sleepy`, `excited`, `dance_chill`, `dance_groove`, `dance_hype`, `dance_waltz`, `dance_jazz`, the clips offered to programs; the lamp takes `idle` and `scanning` too, and any other lowercase name the body answers (rule 8: keep `scanning` for when a person asks) | `body` | no |
 | `await lamp.look(at=None, *, yaw=None, pitch=None, wait=False)` | `at`: `face` (needs `look` too), `hand` (needs `look` too: the body follows the hand in view until another look, a `stop` or the lease ends; answered `{"to":"body","follow":"hand"}`, no `done`; needs the body's lease socket on the lamp), `name` or `ahead`. Or `yaw` and `pitch` in degrees, right and up positive, any finite number: the body clamps them to its reach. On stable 11450, `face` and `name` are refused, "not in this release" (`name` stays so: the lamp has no sound direction; `face` on the next build is one turn toward the face in view, its `done` `finished` with where the head got to, or `dropped`, "no face in view"). On 10824 a look on a resting lamp could end `cut_short`, "not there in time: something holds the head", with no hand on it; from 11048 it ends `finished` or `clamped` with where the head stopped. With `wait=True`, the body's `done` instead of the door's answer: `finished` with `yaw`, `pitch` and `clamped`, or `dropped` with why (`the body is not held` when a conversation took the body first). A wait on `look("hand")` is a `bad_request`: a hand-follow has no `done`. | `body` | `body` |
 | `lamp.follow_hand(*, for_ms=10_000, why=None)` | `async with lamp.follow_hand() as following:`, or `await lamp.follow_hand().start()` then `await following.stop()`: a `look` at `hand` under a body lease of its own (`for_ms`, renewed), until the block ends, `stop()`, another look, or the lamp takes the body back. `await following.wait()` says how: `finished`/`stopped`, or `cut_short` with the why. `lamp.stop()` lets go of its lease too. After another look the lease stays held (that look runs under it), and the lamp's own life stands back until `stop()` or the block ends; a new `follow_hand()` lets go of it first. A lamp that takes the look without following (before #4183) is `refused`, and the lease let go. Where the hand is comes as `hand` events | `body`, `look` | its own |
-| `await lamp.move(frames, step_ms, *, wait=False)` | `frames`: 2 frames at least (at most what 10 s allows: 251 at 40 ms) of 5 joints (pitch, roll, yaw, shoulder, elbow) in counts from home, the first and last all 0. `step_ms`: 40–1,000, and 1.5 to 10 s in all. Each joint within the body's reach and speed, else `bad_request` in the body's words | `body` | `body` |
+| `await lamp.move(frames, step_ms, *, wait=False, queue=False)` | `frames`: 2 frames at least (at most what 10 s allows: 251 at 40 ms) of 5 joints (pitch, roll, yaw, shoulder, elbow) in counts from home, the first and last all 0. `step_ms`: 40–1,000, and 1.5 to 10 s in all. Each joint within the body's reach and speed, else `bad_request` in the body's words; `queue=True` waits for your own move playing and starts on the step it ends, no stop between (the lamp's `LAMP_BODY_MOVE_QUEUE`, off as shipped; otherwise a move as before): send it while the first still plays, without `wait` on the first, and each gets its own `done` | `body` | `body` |
 | `await lamp.move_poses(poses, *, hold_ms=400, wait=False)` | A `move` through `poses`, each a dict of the joints it turns in degrees from the standing pose (`pitch` and `shoulder`/`elbow` up, `yaw` right, `roll`; one left out stays put), eased there and back at 80% of the body's speeds, each pose held `hold_ms`; at least 1.5 s, at most 10 s. `LampError` (`bad_request`) before sending for an unknown joint, one farther than a move takes it (pitch and roll 114.3°, yaw 114.3°, shoulder and elbow 87.9° at most before sending (what any lamp may take; the lamp's own reach is the body's and the door refuses past it with the reach in its words: pitch and roll 17.6°, yaw 22.0° (13.2° on 11091), shoulder and elbow 30.8° on a lamp as shipped, 90% of the hardware's range on a dev lamp, and the anti-tip rule still holds)) or poses longer than 10 s. `lampos.poses_to_frames(poses, step_ms=50, hold_ms=400)` gives the frames alone | `body` | `body` |
 | `await lamp.play(name, *, skill=None, wait=False)` | `name`: a move recorded in one of your pushed skills (`moves/NAME.json`; `push_skill`'s answer has `moves`: `kept` and `left_out`); `skill` when two have it. Sent as a `move` of the same frames. From the next build; on the customer build refused, "not routed yet: waits for client packages" | `body` | `body` |
 | `await lamp.joints(lease, within_ms, *, wait=False, **targets)` | `lease`: your held `body` lease. `within_ms`: 0 or more (the body's caps pace each step). `targets`: `pitch`, `roll`, `yaw`, `shoulder`, `elbow` in degrees, −180 to 180, at least one. The head's `yaw` and `pitch` go as a look; `roll`, `shoulder` and `elbow` as the body's pose, taken only while the lamp stands (else `done` `dropped`, with why). Naming both: one `done`, `finished` only when both are. On stable 11450 all five go; stable 11048 and older take only `yaw` and `pitch` and refuse the others, "not routed yet: …". With the body silent for 15 s, name both yaw and pitch. With `wait=True`, the body's `done`, as `look`'s. | `body` | `body` (named) |
-| `await lamp.light(colour, level, for_ms, pattern=None)` | `colour`: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`. `level`: 1–5. `for_ms`: 1–30,000. `pattern`: none (steady), `breathe` (level 2 or up), `candle` (3 or up) or `pulse` (2 or up). Under its level a pattern is `refused`. The ring plays one `pulse` a minute for a computer: a second within the minute shows its colour and level steady, without its pulse. A light never blinks. To hold one longer than 30 s use `lamp.hold_light` (next row); with a loop of your own, send it again before `for_ms` runs out (about every 25 s, `examples/pomodoro.py`) and wake that loop at once on a stop or a skip, or the program answers late; `stop` ends it | `light` | no |
+| `await lamp.light(colour, level=3, for_ms=5000, pattern=None)` | `colour`: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`. `level`: 1–5. `for_ms`: 1–30,000. `pattern`: none (steady), `breathe` (level 2 or up), `candle` (3 or up) or `pulse` (2 or up). Under its level a pattern is `refused`. The ring plays one `pulse` a minute for a computer: a second within the minute shows its colour and level steady, without its pulse. A light never blinks. To hold one longer than 30 s use `lamp.hold_light` (next row); with a loop of your own, send it again before `for_ms` runs out (about every 25 s, `examples/pomodoro.py`) and wake that loop at once on a stop or a skip, or the program answers late; `stop` ends it | `light` | no |
 | `await lamp.hold_light(colour, level, pattern=None, on_error=None)` | The same light, kept on past one ask's 30 s: asked now and again at half the lamp's hold limit until the handle's `stop()`. A refused renewal ends it and goes to `on_error` (else a warning) | `light` | no |
-| `await lamp.ring(pixels, *, for_ms, brightness=None, fade_ms=None)` | `pixels`: one colour per pixel, from pixel 0 around the ring, each `"#rrggbb"` or `(r, g, b)` 0–255, exactly `lamp.ring_pixels` of them (hello's `limits.ring.pixels`, 32 on today's ring). `brightness`: 0–100, 100 by default, under the ring's own ceiling (lower at night). `for_ms`: up to 30,000. `fade_ms`: 1,000–60,000 | `light` | no | as `light` |
+| `await lamp.ring(pixels, *, for_ms=5000, brightness=None, fade_ms=None)` | `pixels`: one colour alone fills the ring: `"#rrggbb"` or `(r, g, b)` as `light_rgb` does, or a `light` name such as `"red"` (level 3); or one colour per pixel, from pixel 0 around the ring, each `"#rrggbb"` or `(r, g, b)` 0–255, exactly `lamp.ring_pixels` of them (hello's `limits.ring.pixels`, 32 on today's ring). `brightness`: 0–100, 100 by default, under the ring's own ceiling (lower at night). `for_ms`: up to 30,000. `fade_ms`: 1,000–60,000 | `light` | no | as `light` |
 | `await lamp.light_rgb(rgb, *, for_ms, brightness=None, fade_ms=None)` | one colour of your own for the whole ring, `"#rrggbb"` or `(r, g, b)` | `light` | no | as `light` |
 | `await lamp.light_off(*, for_ms=30_000)` | put the light out for `for_ms`: a ring of black pixels (there is no level 0 for `light`), so the lamp's own light is back when it lapses or at `stop()`; to keep it out longer (a bedtime wants minutes) ask again before it lapses, about every 25 s as the `light` row says (`examples/pomodoro` does the same for a colour), and wake that loop at once on a stop or a wake-up word, or the lamp answers late. A turn's face, the privacy and mute marks, the camera mark and the person's own light stay on top. A lamp with no pixel ring: `bad_request` | `light` | no | as `ring` |
 | `lamp.ring_pixels` | how many pixels the ring has, from hello; `None` from a lamp before pixel lights | | | |
 | `lamp.language` | the owner's language from hello, one of `"en"`, `"vi"`, `"ja"`, `"zh"`, `"ko"`, `"fr"`, so a program's own lines can follow it; `"en"` from a lamp that says none (one from before this) | | | |
 | `lamp.build` | the lamp's build from hello, the text the owner's app shows (`"143+ab12cd34ef56"`: its update sequence, a plus sign and the first twelve of its commit), to quote in a bug report; `None` from a lamp that says none (one from before this, or one without its update state); `lamp hello` prints it | | | |
-| `await lamp.say(text, *, rephrase=False, wait=False)` | `wait`: returns its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `rephrase=True`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `rephrase=True` keeps | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
+| `await lamp.say(text, *, rephrase=False, wait=False)` | `wait`: returns its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `rephrase=True`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `rephrase=True` keeps `lamp.speak(...)` is the same call under the grant's name. | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
 | `await lamp.camera_snapshot()` | none; returns the camera's newest picture, JPEG bytes about 320 across. Refused while the lamp is private, or with the camera closed. On the fake, `fake.picture = jpeg_bytes` sets the picture it carries; the default is the smallest whole JPEG, which no image library opens. | `camera` | no |
 | `await lamp.camera_stream(on=True, fps=None, size=None)` | `fps`: 1 to 30 a second at most (2); `size`: `640x480` (the default) or `1280x720`. Where the eyes serve every frame (the answer's `fast: true`; not on customer lamps, stable 11450: merged, off by default), each `camera.frame` comes as the camera made it, with the JPEG as `data` (bytes); otherwise the eyes' newest frame, about 1 to 2 a second, with `jpeg` in base64. `fps_now` is the rate lately; each new frame once, until `camera_stream(False)`, `stop` or a `camera.ended` event. Ends with `camera.ended` when the lamp turns private, or after 10 s with the camera closed | `camera` | no |
 | `await lamp.pose(jpeg)` | `jpeg`: the JPEG's bytes. Returns one person's pose in a JPEG of this computer's own (a frame it has), from the lamp's NPU: `{pose, width, height, model, ms}`, `pose` being `{score, keypoints}` (the 17 COCO keypoints in COCO order, each `{x, y, score}` in the picture's own pixels) or `None` with no person, `ms` `{decode, npu, post, total}`. At most 150 KiB of JPEG (204,800 characters of base64 on the wire), checked before sending: a 640x480 frame at high quality fits. Off unless the lamp's `LAMP_NPU` is on (`off`); `preparing` with `retry_ms` while the lamp fetches its model on first use; `unavailable` with no model or no NPU; `rate` (15 a second, 5 warm, 1 hot) and `busy` with `retry_ms`; refused while private and beyond the lamp's own network. In development: unit tests only, not yet on a lamp (2026-11-19). On the fake, `fake.pose`, `fake.pose_size` and `fake.pose_model` set the answer (`None` for nobody); `refuse_next("pose", "preparing", why, 2000)` stands for the lamp's NPU states. | `camera` | no |
@@ -745,9 +841,9 @@ and send it again. Without `retry_ms`, it is a held part, as above.
 | `lamp logout` | forgets the sign-in kept for that Store |
 | `lamp app check FOLDER\|TAR...` | each an app's folder (with `app.json`) or a packed `.tar`, checked as the Store's reader checks it, less the signature |
 | `lamp app pack FOLDER [-o TAR]` | the Store's unsigned tar; `-o`/`--output` names it (`NAME-VERSION.tar`) |
-| `lamp app submit FOLDER\|TAR [--icon PNG] [--cover PNG] [--title T] [--description D] [--category SLUG]` | checks it, then uploads it for review, hidden until approved. `--icon`: PNG, 1024x1024; `--cover`: PNG, 1600x900; each 2 MB at most. `--title` up to 100, `--description` up to 1000 characters |
-| `lamp app status [ID]` | your apps, or one: `review_status`, the reviewer's note, visibility |
-| `lamp app request-public ID` | asks the reviewers to make an approved app public |
+| `lamp app submit FOLDER\|TAR [--icon PNG] [--cover PNG] [--title T] [--description D] [--category SLUG]` | checks it, then uploads it for review; it stays `unlisted`. `--icon`: PNG, 1024x1024; `--cover`: PNG, 1600x900; each 2 MB at most. `--title` up to 100, `--description` up to 1000 characters; `--category` optional, the Store sets the final one at review |
+| `lamp app status [ID]` | your apps, or one: `review_status` (`pending`, `approved`, `rejected`), the reviewer's note, visibility (`unlisted`, `public`), whether going public was asked |
+| `lamp app request-public ID` | asks for an approved app to go public; staff decide |
 | `lamp app studio [--port N] [--no-open]` | the publishing page, on 127.0.0.1 only; `--port` (any free one), `--no-open` prints its address without opening a browser |
 | `lamp app push FOLDER\|TAR [LAMP_ID]` | an app of your own, its folder (packed here) or its tar, unsigned: checked as `lamp app check` does, then put on the paired lamp (`skills` grant) |
 | `lamp app list [LAMP_ID]` | this computer's own pushed apps |

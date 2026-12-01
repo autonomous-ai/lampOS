@@ -438,7 +438,7 @@ with the rest counted into the next line:
 was lit it also says the highest channel value put on the wire, read off the
 encoded frames, with the ceiling and cap in force and the fades begun (most
 end under the resting face, with no black line):
-`lamp-voice ring: lit up to 60 in the last 10 s, ceiling 60, cap 120, 2 fades begun`. A
+`lamp-voice ring: lit up to 30 in the last 10 s, ceiling 30, cap 120, 2 fades begun`. A
 flicker or brightness report can be read from the lamp's journal with no
 camera.
 
@@ -997,7 +997,9 @@ a burst written a second after the one before), and begins with it after
 a restart when the bus has none: a light asked for since always comes
 first, and a file that is not a light the ring has is passed over for
 the first light. Only the person's light is kept, never a test's colour,
-a request or a turn's face. That holds with `LAMP_LIGHT_REQUESTS=on` in
+a request or a turn's face. Sleep reads the same file too, when neither
+the ring nor the bus says the light, to know whether the person turned
+it off (`ring_asleep.rs`, #8634). That holds with `LAMP_LIGHT_REQUESTS=on` in
 both the voice's unit and `lamp-skills`', as the product has them:
 without it a skill's light goes through the actions part on
 `light/command` ([skills.md](skills.md)), and a light a skill dims and
@@ -1061,8 +1063,9 @@ request the lamp has acted on ([tools.md](tools.md)).
 Not shown: a person asking. How the levels look to someone in the room,
 and whether level 5 is a useful light under a ceiling of 24, a camera
 cannot say: it saturates on the ring. The light is not restored after the
-board restarts, unless `LAMP_LIGHT_KEEP=on` (above; not yet seen on a
-lamp).
+board restarts, unless `LAMP_LIGHT_KEEP=on` (above; on in the product
+since #8634; #8747 leg C showed the light kept over a voice restart, and
+a set colour over a board restart is not shown yet).
 
 Seen through the office iMac's camera on lamp-4ace on 2026-10-12 with a
 ceiling of 40: across eight stills of the resting face the dark centre of

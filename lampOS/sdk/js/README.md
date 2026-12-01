@@ -223,6 +223,15 @@ await lamp.on('person.arrived', () => lamp.gesture('greeting'));
 await lamp.closed();
 ```
 
+**Move the head** (a body lease first; degrees, right and up positive; the body clamps to its reach):
+
+```js
+await lamp.withLease(['body'], async () => {
+  await lamp.look({ yaw: 20, pitch: 5 }, { wait: true });                   // turn it
+  await lamp.movePoses([{ pitch: 3 }, { yaw: -3 }], { wait: true });        // a move of your own, from poses
+});
+```
+
 - **Events:** `await lamp.on(name, handler)` resolves once subscribed, and
   rejects with the lamp's refusal, `NoGrantError` without the event's grant:
   `person.*` needs `look`, `phrase.heard` needs `hear`. `lamp.off(name,
@@ -451,13 +460,16 @@ asking only `speak`. What a push needs:
 
 ## Publish your app
 
-**Staged:** built against the Store's developer API as Backend3 specified it on
+**Live:** the Store's developer upload has been on in production since
 20 Nov ([#7415](https://github.com/autonomous-ai/lampOS/issues/7415#issuecomment-7035102128)),
-live on production; this SDK has been run only against a fake Store so far.
-An app (format 2, [docs/apps.md](../../docs/apps.md)) goes to the Skills
-Store; a skill goes on through the lamp. Check and pack the app with the
-Python SDK (`lamp app check DIR`, `lamp app pack DIR`); sign in with
-`lamp login` there or here, then:
+and production is this SDK's default: nothing to set. It signs in at
+`https://apiv2.autonomous.ai/api/v1/customers` and uploads to
+`https://campaign-api.autonomous.ai/api/v1/skills-store/developer`
+(`PRODUCTION` in `src/store.js`). An app (format 2,
+[docs/apps.md](../../docs/apps.md)) goes to the Skills Store; a skill goes on
+through the lamp. Check and pack the app with the Python SDK
+(`lamp app check DIR`, `lamp app pack DIR`); sign in with `lamp login` there
+or here, then:
 
 ```js
 import { readFileSync } from 'node:fs';
@@ -466,12 +478,12 @@ import { sendLoginCode, signIn, submitApp, submissions, requestPublic } from 'la
 await sendLoginCode('you@example.com');           // the account emails a code
 await signIn('you@example.com', '123456');         // the code; never a password. Kept, 0600
 const app = await submitApp(readFileSync('gym-coach-1.0.0.tar'), {
-  title: 'Gym coach', category: 'health',
+  title: 'Gym coach',                              // optional, as are description and category
   icon: readFileSync('icon.png'), cover: readFileSync('cover.png'),
 });
-console.log(app.id, app.review_status);            // pending: hidden until approved
+console.log(app.id, app.review_status);            // pending: waiting for review, unlisted
 const { data, total } = await submissions();       // your apps; submissions(id) for one
-await requestPublic(app.id);                       // only once approved; the reviewers decide
+await requestPublic(app.id);                       // only once approved; staff decide
 ```
 
 - The token is kept in `~/.config/lampos/store.json` (`$LAMPOS_HOME`), the
@@ -493,7 +505,30 @@ await requestPublic(app.id);                       // only once approved; the re
   `device_key_refused` (sign in again), `app_not_found`, `app_not_approved`,
   `app_already_public`, and the day's limits `developer_daily_limit` (10
   accepted uploads), `developer_attempt_limit` (30 attempts) and
-  `developer_public_limit` (3 public asks).
+  `developer_public_limit` (3 public asks): try again tomorrow. Also
+  `skill_version_exists`, `skill_name_reserved`, `listing_invalid`,
+  `skill_media_invalid` and `developer_upload_in_progress`. `store`,
+  `unreachable`, `developer_upload_disabled` or
+  `developer_upload_unavailable`: the Store is busy, uploads are off, or it
+  is out of reach, so try again later. What to do about each is in the Python SDK's
+  [The Store's refusals](../python/README.md#the-stores-refusals).
+- **Signed at approval:** the tar you send is unsigned; a reviewer approves
+  it and the Store signs it then, never the developer. Until then a first
+  version is `pending` and `unlisted`; a new version of an app that is
+  already public stays public in its listing and still waits for review.
+  A new icon or cover waits for review too. An app's `id` is a 24-character
+  hex string. An
+  app's `review_status` is `pending`, `approved` or `rejected` (with
+  `review_note`), its `visibility` `unlisted` or `public`, and
+  `public_requested` says whether going public was asked for.
+- **Going public:** `requestPublic` works only for an approved app, tells
+  staff and changes nothing by itself. Staff decide, after a test on a lamp
+  and the first builder's yes.
+- **A new version:** raise `version` in `app.json`: the Store refuses a
+  version it already has with different bytes (`skill_version_exists`), and
+  a lamp installs only a newer version than it has. `min_build` is the
+  lowest lamp build the app installs on. The walkthrough from `lamp app pack` to listed is the Python SDK's
+  [Your first app, from pack to listed](../python/README.md#your-first-app-from-pack-to-listed).
 
 ### Push it to your own lamp
 
@@ -672,19 +707,19 @@ resolves with its `done` instead, or with the answer where no `done` follows
 | `lamp.gesture(name, { wait })` | `name`: `nod`, `headshake`, `greeting`, `laugh`, `shy`, `stretching`, `acknowledge`, `curious`, `happy`, `caring`, `surprised`, `confused`, `sleepy`, `excited`, `dance_chill`, `dance_groove`, `dance_hype`, `dance_waltz`, `dance_jazz`, the clips offered to programs; the lamp takes `idle` and `scanning` too, and any other lowercase name the body answers (rule 8: keep `scanning` for when a person asks) | `body` | no |
 | `lamp.look(at, { wait })` | `at`: `'face'` (needs `look` too), `'hand'` (needs `look` too; the lamp doesn't track hands yet, so a customer lamp does not take it; against `lamp fake --hands` the body follows the hand in view until another look, a `stop` or the lease ends; answered `{"to":"body","follow":"hand"}`, no `done`; needs the body's lease socket on the lamp), `'name'`, `'ahead'`, or `{ yaw, pitch }` in degrees, right and up positive, any finite number: the body clamps them to its reach. `'name'` is refused, "not in this release" (the lamp has no sound direction), and so is `'face'` on 11091 and older; `'face'` is one turn toward the face in view only on a lamp with a measured `--gaze`: its `done` is `finished` with where the head got to, or `dropped`, "no face in view"; on a customer lamp (stable 12587, no `--gaze`) it is `dropped`, "this lamp's gaze is not measured, so it cannot look at a face"). On 10824 a look on a resting lamp could end `cut_short`, "not there in time: something holds the head", with no hand on it; from 11048 it ends `finished` or `clamped` with where the head stopped. With `{ wait: true }`, the body's `done` instead of the door's answer: `finished` with `yaw`, `pitch` and `clamped`, or `dropped` with why (`the body is not held` when a conversation took the body first). A wait on `look('hand')` is a `bad_request`: a hand-follow has no `done`. | `body` | `body` |
 | `lamp.followHand({ forMs, why })`, `lamp.withHand(body, options)` | `await lamp.followHand().start()` then `await following.stop()`, or `lamp.withHand(async (following) => ...)`: a `look` at `'hand'` under a body lease of its own (`forMs`, default 10,000, renewed), until `stop()`, another look, or the lamp takes the body back. `following.ended` says how: `finished`/`stopped`, or `cut_short` with the why. `lamp.stop()` lets go of its lease too. After another look the lease stays held (that look runs under it), and the lamp's own life stands back until `stop()`; a new `followHand()` lets go of it first. A lamp that takes the look without following (before #4183) is `refused`, and the lease let go. Where the hand is comes as `hand` events | `body`, `look` | its own |
-| `lamp.move(frames, stepMs, { wait })` | `frames`: 2 frames at least (at most what 10 s allows: 251 at 40 ms) of 5 joints in counts from home, the first and last all 0. `stepMs`: 40–1,000, and 1.5 to 10 s in all. Each joint within the body's reach and speed, else `bad_request` in the body's words | `body` | `body` |
+| `lamp.move(frames, stepMs, { wait, queue })` | `frames`: 2 frames at least (at most what 10 s allows: 251 at 40 ms) of 5 joints in counts from home, the first and last all 0. `stepMs`: 40–1,000, and 1.5 to 10 s in all. Each joint within the body's reach and speed, else `bad_request` in the body's words; `queue: true` waits for your own move playing and starts on the step it ends, no stop between (the lamp's `LAMP_BODY_MOVE_QUEUE`, off as shipped; otherwise a move as before): send it while the first still plays, without `wait` on the first, and each gets its own `done` | `body` | `body` |
 | `lamp.movePoses(poses, { holdMs, wait })` | A `move` through `poses`, each an object of the joints it turns in degrees from the standing pose (`pitch` and `shoulder`/`elbow` up, `yaw` right, `roll`; one left out stays put), eased there and back at 80% of the body's speeds, each pose held `holdMs` (400); at least 1.5 s, at most 10 s. A `LampError` (`bad_request`) before sending for an unknown joint, one farther than a move takes it (pitch and roll 114.3°, yaw 114.3°, shoulder and elbow 87.9° at most before sending (what any lamp may take; the lamp's own reach is the body's and the door refuses past it with the reach in its words: pitch and roll 17.6°, yaw 22.0° (13.2° on 11091), shoulder and elbow 30.8° on a lamp as shipped, 90% of the hardware's range on a dev lamp, and the anti-tip rule still holds)) or poses longer than 10 s. `posesToFrames(poses, { stepMs, holdMs })` gives the frames alone | `body` | `body` |
 | `lamp.play(name, { skill, wait })` | `name`: a move recorded in one of your pushed skills (`moves/NAME.json`; `pushSkill`'s answer has `moves`: `kept` and `left_out`); `skill` when two have it. Sent as a `move` of the same frames. From the next build; on the customer build refused, "not routed yet: waits for client packages" | `body` | `body` |
 | `lamp.joints(lease, withinMs, targets, { wait })` | `lease`: your held `body` lease. `withinMs`: 0 or more (the body's caps pace each step). `targets`: `{ pitch, roll, yaw, shoulder, elbow }` in degrees, −180 to 180, at least one. The head's `yaw` and `pitch` go as a look; `roll`, `shoulder` and `elbow` as the body's pose, taken only while the lamp stands (else `done` `dropped`, with why). Naming both: one `done`, `finished` only when both are. On a customer lamp all five go; stable 11048 and older take only `yaw` and `pitch` and refuse the others, "not routed yet: …". With the body silent for 15 s, name both yaw and pitch. With `{ wait: true }`, the body's `done`, as `look`'s. | `body` | `body` (named) |
-| `lamp.light(colour, level, forMs, pattern)` | `colour`: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`. `level`: 1–5. `forMs`: 1–30,000. `pattern`: none (steady), `'breathe'` (level 2 or up), `'candle'` (3 or up) or `'pulse'` (2 or up). Under its level a pattern is `refused`. The ring plays one pulse a minute for a computer: a second within the minute shows its colour and level steady, without its pulse. A light never blinks. To hold one longer than 30 s use `lamp.holdLight` (next row); with a loop of your own, send it again before `for_ms` runs out (about every 25 s, `examples/pomodoro.js`) and wake that loop at once on a stop or a skip, or the program answers late; `stop` ends it | `light` | no |
+| `lamp.light(colour, level = 3, forMs = 5000, pattern)` | `colour`: `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`. `level`: 1–5. `forMs`: 1–30,000. `pattern`: none (steady), `'breathe'` (level 2 or up), `'candle'` (3 or up) or `'pulse'` (2 or up). Under its level a pattern is `refused`. The ring plays one pulse a minute for a computer: a second within the minute shows its colour and level steady, without its pulse. A light never blinks. To hold one longer than 30 s use `lamp.holdLight` (next row); with a loop of your own, send it again before `for_ms` runs out (about every 25 s, `examples/pomodoro.js`) and wake that loop at once on a stop or a skip, or the program answers late; `stop` ends it | `light` | no |
 | `lamp.holdLight(colour, level, pattern, { onError })` | The same light, kept on past one ask's 30 s: asked now and again at half the lamp's hold limit until the handle's `stop()`. A refused renewal ends it and goes to `onError` (else stderr) | `light` | no |
-| `lamp.ring(pixels, { forMs, brightness, fadeMs })` | `pixels`: one colour per pixel, from pixel 0 around the ring, each `'#rrggbb'` or `[r, g, b]` 0–255, exactly `lamp.ringPixels` of them (hello's `limits.ring.pixels`, 32 on today's ring). `brightness`: 0–100, 100 by default, under the ring's own ceiling (lower at night). `forMs`: up to 30,000. `fadeMs`: 1,000–60,000 | `light` | no | as `light` |
+| `lamp.ring(pixels, { forMs = 5000, brightness, fadeMs })` | `pixels`: one colour alone fills the ring: `'#rrggbb'` or `[r, g, b]` as `lightRgb` does, or a `light` name such as `'red'` (level 3); or one colour per pixel, from pixel 0 around the ring, each `'#rrggbb'` or `[r, g, b]` 0–255, exactly `lamp.ringPixels` of them (hello's `limits.ring.pixels`, 32 on today's ring). `brightness`: 0–100, 100 by default, under the ring's own ceiling (lower at night). `forMs`: up to 30,000. `fadeMs`: 1,000–60,000 | `light` | no | as `light` |
 | `lamp.lightRgb(rgb, { forMs, brightness, fadeMs })` | one colour of your own for the whole ring, `'#rrggbb'` or `[r, g, b]` | `light` | no | as `light` |
 | `lamp.lightOff({ forMs = 30000 })` | put the light out for `forMs`: a ring of black pixels (there is no level 0 for `light`), so the lamp's own light is back when it lapses or at `stop()`; to keep it out longer (a bedtime wants minutes) ask again before it lapses, about every 25 s as the `light` row says (`examples/pomodoro` does the same for a colour), and wake that loop at once on a stop or a wake-up word, or the lamp answers late. A turn's face, the privacy and mute marks, the camera mark and the person's own light stay on top. A lamp with no pixel ring: `bad_request` | `light` | no | as `ring` |
 | `lamp.ringPixels` | how many pixels the ring has, from hello; `undefined` from a lamp before pixel lights | | | |
 | `lamp.language` | the owner's language from hello, one of `'en'`, `'vi'`, `'ja'`, `'zh'`, `'ko'`, `'fr'`, so a program's own lines can follow it; `'en'` from a lamp that says none (one from before this) | | | |
 | `lamp.build` | the lamp's build from hello, the text the owner's app shows (`'143+ab12cd34ef56'`: its update sequence, a plus sign and the first twelve of its commit), to quote in a bug report; `null` from a lamp that says none (one from before this, or one without its update state); `lamp hello` prints it | | | |
-| `lamp.say(text, { rephrase, wait })` | `wait`: resolves to its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `{ rephrase: true }`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `{ rephrase: true }` keeps | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
+| `lamp.say(text, { rephrase, wait })` | `wait`: resolves to its `done` once said (`finished`), or `dropped`/`cut_short` with why. `text`: words, at most 900 UTF-8 bytes (about 900 Latin letters, 300 in a three-byte script), the voice's own cap, checked here before sending as the lamp checks it, never stricter; spoken **exactly as written** through the lamp's speech service (no model, no tools) once the person isn't talking. `{ rephrase: true }`: the lamp's model says it in its own words instead, as before. Since #4958 `say` is exact by default; before it, every say was the model's version, which `{ rephrase: true }` keeps `lamp.speak(...)` is the same call under the grant's name. | `speak` | no | 6 a minute, 60 an hour with the rates on; refused in quiet hours where the lamp sets them |
 | `lamp.cameraSnapshot()` | none; resolves to the camera's newest picture, a JPEG `Buffer` about 320 across. Refused while the lamp is private, or with the camera closed. On the fake, `fake.picture = buffer` sets the picture it carries; the default is the smallest whole JPEG, which no image library opens. | `camera` | no |
 | `lamp.cameraStream(on = true, fps, size)` | `fps`: 1 to 30 a second at most (2); `size`: `640x480` (the default) or `1280x720`. Where the eyes serve every frame (the answer's `fast: true`; on in the product's `lamp-eyes.service`, shown on stable 12587), each `camera.frame` comes as the camera made it, with the JPEG as `data` (a Buffer); otherwise the eyes' newest frame, about 1 to 2 a second, with `jpeg` in base64. `fps_now` is the rate lately; each new frame once, until `cameraStream(false)`, `stop` or a `camera.ended` event. Ends with `camera.ended` when the lamp turns private, or after 10 s with the camera closed | `camera` | no |
 | `lamp.pose(jpeg)` | `jpeg`: the JPEG as a `Buffer` or `Uint8Array`. Resolves to one person's pose in a JPEG of this computer's own (a frame it has), from the lamp's NPU: `{pose, width, height, model, ms}`, `pose` being `{score, keypoints}` (the 17 COCO keypoints in COCO order, each `{x, y, score}` in the picture's own pixels) or `null` with no person, `ms` `{decode, npu, post, total}`. At most 150 KiB of JPEG (204,800 characters of base64 on the wire), checked before sending: a 640x480 frame at high quality fits. Off unless the lamp's `LAMP_NPU` is on (`off`); `preparing` with `retry_ms` while the lamp fetches its model on first use; `unavailable` with no model or no NPU; `rate` (15 a second, 5 warm, 1 hot) and `busy` with `retry_ms`; refused while private and beyond the lamp's own network. In development: unit tests only, not yet on a lamp (2026-11-19). On the fake, `fake.pose`, `fake.poseSize` and `fake.poseModel` set the answer (`null` for nobody); `refuse_next('pose', 'preparing', why, 2000)` stands for the lamp's NPU states. | `camera` | no |
@@ -761,9 +796,9 @@ and send it again. Without `retryMs`, it is a held part, as above.
 |---|---|
 | `sendLoginCode(email, opts)` | the account emails a sign-in code |
 | `signIn(email, code, opts)` | the account's token; kept for `lamp` unless `{ keep: false }` |
-| `submitApp(tarBytes, { icon, cover, title, description, category, filename, ...opts })` | an unsigned format-2 tar; the app, `review_status` `pending`, hidden |
+| `submitApp(tarBytes, { icon, cover, title, description, category, filename, ...opts })` | an unsigned format-2 tar; the app, `review_status` `pending`, `unlisted` until approved and made public |
 | `submissions(id, { page, limit, ...opts })` | one app of yours, or `{ data, total }` |
-| `requestPublic(id, opts)` | an approved app's ask to go public |
+| `requestPublic(id, opts)` | an approved app's ask to go public; staff decide |
 | `saveToken`, `keptToken`, `forgetToken`, `endpoints` | the kept sign-in, and where the Store is |
 
 `opts` is `{ token, where }` or `{ token, staging, store, account }`.

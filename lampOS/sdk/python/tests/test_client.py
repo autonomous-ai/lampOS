@@ -1281,6 +1281,22 @@ def test_the_fake_refuses_a_move_whose_frames_lamp_control_cannot_parse_and_keep
     run(go())
 
 
+def test_a_move_may_say_it_waits_for_the_one_playing_sent_only_when_asked(tmp_path):
+    async def go():
+        async with FakeLamp() as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                async with lamp.lease("body", for_ms=5000):
+                    await lamp.move(PLAYABLE, 500)
+                    await lamp.move(PLAYABLE, 500, queue=True)
+                    with pytest.raises(errors.BY_CODE["bad_request"]):
+                        await lamp.request("move", step_ms=500, frames=PLAYABLE, queue="yes")
+                moves = fake.asked("move")
+                assert "queue" not in moves[0] and moves[1]["queue"] is True
+
+    run(go())
+
+
 def test_the_fake_refuses_a_move_the_body_would_drop_with_its_words_before_the_lease(tmp_path):
     from lampos.moves import move_refusal
 
@@ -3454,5 +3470,28 @@ def test_a_token_on_the_tls_door_is_refused_as_the_lamp_does():
             reply = json.loads(await ws.recv())
             assert (reply["error"]["code"], reply["error"]["why"]) == ("bad_request", "token: only on a skill run's socket"), reply
             await ws.close()
+
+    run(go())
+
+
+def test_a_newcomers_first_guesses_work_speak_is_say_light_has_defaults_and_ring_takes_one_colour(tmp_path):
+    async def go():
+        async with FakeLamp(grants=("light", "speak")) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                assert (await lamp.speak("hi"))["to"] == "voice"
+                await lamp.light("warm")
+                await lamp.ring("#ff0000")
+                await lamp.ring((0, 0, 255), for_ms=1_000)
+                await lamp.ring("red", for_ms=2_000)
+                named, whole, tuple_, red = fake.asked("light")
+                assert (red["colour"], red["level"], red["for_ms"]) == ("red", 3, 2_000)
+                assert (named["colour"], named["level"], named["for_ms"]) == ("warm", 3, 5_000)
+                assert (whole["rgb"], whole["for_ms"]) == ("#ff0000", 5_000)
+                assert (tuple_["rgb"], tuple_["for_ms"]) == ("#0000ff", 1_000)
+                assert fake.asked("say")[0]["text"] == "hi"
+                # Pixels still need one per pixel of the ring.
+                with pytest.raises(LampError):
+                    await lamp.ring(["#000000"] * 31)
 
     run(go())

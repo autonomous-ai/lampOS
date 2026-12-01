@@ -229,7 +229,7 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.35rem .
 <label for="category">Category</label><input type="text" id="category" placeholder="a Store category slug">
 <label for="icon">Icon (PNG, 1024 x 1024)</label><input type="file" id="icon" accept="image/png">
 <label for="cover">Cover (PNG, 1600 x 900)</label><input type="file" id="cover" accept="image/png"><div id="art"></div></section>
-<section><h2>3. Submit</h2><p class="muted">The Store checks the package again, then a reviewer reads it. It stays hidden until approved; going public is a separate ask.</p>
+<section><h2>3. Submit</h2><p class="muted">The Store checks the package again, then a reviewer reads it. It stays unlisted; once approved, going public is a separate ask that staff decide.</p>
 <button id="submit" disabled>Submit for review</button><div id="submitmsg"></div></section>
 <section><h2>Your apps</h2><div id="apps" class="muted">Sign in to see them.</div></section>
 <script>
@@ -261,7 +261,7 @@ $('submit').onclick=async()=>{$('submit').disabled=true;$('submitmsg').innerHTML
  canSubmit();apps()};
 async function apps(){const a=await api('apps');if(!a.ok){$('apps').innerHTML='<span class="err">'+esc(a.error)+'</span>';return}
  const list=a.data.data;if(!list.length){$('apps').textContent='None yet.';return}
- $('apps').innerHTML='<table><tr><th>App</th><th>Review</th><th>Shown</th><th></th></tr>'+list.map(x=>'<tr><td>'+esc(x.title||x.name)+' '+esc(x.version)+'<div class="muted">'+esc(x.id)+'</div></td><td>'+esc(x.review_status)+(x.review_note?'<div class="muted">'+esc(x.review_note)+'</div>':'')+'</td><td>'+esc(x.visibility||'hidden')+(x.public_requested?' (public asked)':'')+'</td><td>'+(x.review_status==='approved'&&x.visibility!=='public'&&!x.public_requested?'<button data-id="'+esc(x.id)+'">Ask to go public</button>':'')+'</td></tr>').join('')+'</table>';
+ $('apps').innerHTML='<table><tr><th>App</th><th>Review</th><th>Shown</th><th></th></tr>'+list.map(x=>'<tr><td>'+esc(x.title||x.name)+' '+esc(x.version)+'<div class="muted">'+esc(x.id)+'</div></td><td>'+esc(x.review_status)+(x.review_note?'<div class="muted">'+esc(x.review_note)+'</div>':'')+'</td><td>'+esc(x.visibility||'unlisted')+(x.public_requested?' (public asked)':'')+'</td><td>'+(x.review_status==='approved'&&x.visibility!=='public'&&!x.public_requested?'<button data-id="'+esc(x.id)+'">Ask to go public</button>':'')+'</td></tr>').join('')+'</table>';
  for(const b of $('apps').querySelectorAll('button[data-id]'))b.onclick=async()=>{const r=await api('apps/'+encodeURIComponent(b.dataset.id)+'/request-public',{});if(!r.ok)alert(r.error);apps()}}
 ['icon','cover'].forEach(id=>$(id).onchange=()=>{$('art').textContent=''});
 me();

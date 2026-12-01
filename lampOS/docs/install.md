@@ -179,7 +179,7 @@ build hash taken out. Same board (Orange Pi 4 Pro), two lamps.
   speaker with `off`; bounded recovery kept it up, #1298) and the call's
   wait came from lamp-4ace. The template's
   `@VOICE_OPTIONS@` calls them "the measured options of this lamp"; on two
-  lamps they are one set. The ring's `--ring-channel-ceiling 60` is not among
+  lamps they are one set. The ring's `--ring-channel-ceiling 30` (#8832) is not among
   them: the template carries it itself (#2529), and the voice refuses the flag
   given twice, so it never goes into `@VOICE_OPTIONS@`.
 - Every option of name, ears, air, actions, memory, schedule and controls
@@ -939,6 +939,7 @@ product does it with systemd alone (#811):
 |---|---|---|
 | `lamp-setup.service` | at boot, `WantedBy=multi-user.target`, only while `/var/lib/lampos-setup/done` is missing and setup's two settings exist | the hotspot and setup's own page until the home's Wi-Fi and the person's settings are saved; then writes the marker, and starts each part `lampos.target` wants that is inactive, when the target already runs (setup.md, "The parts a target already up leaves behind") |
 | `lampos-setup-done.path` | at boot, `WantedBy=multi-user.target` | starts `lampos.target` once the marker exists: the moment setup writes it, and at every later boot. A target already active pulls nothing in again; setup itself starts what it left behind (above) |
+| `lamp-body-port.service` | each time the servo port's device appears, `WantedBy=dev-ttyACM0.device`, only once the marker exists | starts `lamp-body` again, after a `reset-failed`, only when it had stopped for good after three failed starts in ten minutes (its `StartLimitBurst`): a lamp whose servo port dropped and came back stayed still until a reboot (lamp-8ffc, 20 Nov, #8594). A body running, starting or never started is left alone, and it never runs on a timer, so a port that is there but broken still stops after three tries. Each failed stop's reason is in lamp-cloud's exit note (`/run/lampos-exits`) |
 | `lamp-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/lampos-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `lamp-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
 | `lamp-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`lamp-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"); off unless `LAMP_WAKING_FACE=on`, and then it exits at once. Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
@@ -1213,7 +1214,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    target (`lamp-setup.service`, `lamp-waking.service`,
    `lamp-setup-wifi-restore.service` and `lamp-setup-recover.service`,
    [setup.md](setup.md)), `lamp-records.timer`, `lamp-selftest.timer`,
-   `lamp-update-back.timer`, `lampos-setup-done.path`, `lamp-region.service`
+   `lamp-update-back.timer`, `lampos-setup-done.path`, `lamp-body-port.service`
+   (#8594, the table above), `lamp-region.service`
    and `lamp-region.path` (#6256, below), and the helpers'
    sockets `lamp-skills-manage.socket`, `lamp-apps-manage.socket`, `lamp-setup-change.socket`,
    `lamp-setup-wifi.socket` and `lamp-eyes-camera.socket` (`install::enabled`;
@@ -1746,6 +1748,14 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `LONG_STEP_WITHIN`, its 20 min running and `MOST_FROZEN`, so a step
        frozen past 20 min is not taken for `timeout` on the thaw
        (`crates/update/src/heat.rs`);
+     - voice and heat pauses apply throughout OpenClaw preparation, including
+       `npm ci`. An existing pause finishes before the installer stops the
+       gateway. During the package switch the installer holds
+       `openclaw-handoff.lock` until the selected gateway is active and
+       listening or its start is deferred to the keeper. The watcher defers
+       new voice and heat pauses during that interval and during rollback.
+       It checks the privacy lease first on every look, including while
+       the handoff lock is held.
      - the privacy reading lost: once a fresh lease with the slide read
        (or a lamp with no slide) was seen on `voice/privacy`, its newest
        lease older than 250 ms (`LOST_AFTER`, its life being 50 ms), one
@@ -2609,34 +2619,93 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      it; tried again in N s"; past the last it is refused as above. A
      refusal of the text is never tried again.
      No switch of its own: it only keeps what the install writes.
-   - **From a pinned lockfile, inside the namespace:** the tree is never
-     resolved freely. The build carries `crates/update/openclaw/package.json`
-     (`openclaw` at 2026.11.2 exactly) and its `package-lock.json` (made
-     once with `npm install --package-lock-only --ignore-scripts`: every
-     package with its registry tarball and sha512 integrity). Before
-     anything is fetched, lamp-update checks the lockfile's SHA-256, that
-     its `openclaw` is the registry tarball with the pinned integrity, and
-     that every other package carries a registry tarball and a sha512
-     integrity or comes bundled inside one that does; any other is
-     `pin_mismatch`. It writes both files in `/var/lib/lampos-openclaw/npm`
-     (root's, 0644), writes `openclaw-ns` first, then runs `npm ci` as
-     `lampos` through `unshare --map-root-user --mount --propagation
-     private /usr/local/lib/lampos/openclaw-ns` with
-     `LAMP_OPENCLAW_NPM_CI=on`, the script's one other mode: behind the
-     same mounts, it runs only the pinned Node's `npm ci --omit=dev
-     --ignore-scripts --no-audit --no-fund --no-update-notifier
-     --loglevel=http` in that folder. npm checks each tarball against the
-     lockfile's integrity, and no package's install script runs (OpenClaw's
-     own preinstall only warns; its postinstall step is finished by
-     OpenClaw itself at its first run, which is the install's `openclaw
-     --version`, in the namespace too). npm never runs as `lampos` outside
-     the namespace. Checked in Docker (Node 24.22.2, linux-x64, 11 Nov):
-     `npm ci --ignore-scripts` from this lockfile added 364 packages in
-     about a minute, `openclaw --version` said `OpenClaw 2026.11.2` and
-     cleared its pending package step, and the lockfile was left as it was.
-     A lamp that had the earlier `npm install --global` layout finds no
-     package at the new path, so its next install sets the old one aside
-     and installs from the lockfile.
+   - **When an update needs npm.** The round checks the OpenClaw command,
+     its package version, the exact installed lockfile, the version in
+     `@openclaw/searxng-plugin/package.json`, and the pinned Node binary and
+     version header. It also checks the wrapper, namespace script, hook
+     shim and unit. At one-shot launch the journal names the first
+     mismatch, or says that the installed gateway needs configuration or
+     launcher maintenance. A matching package tree in `lampos`'s home
+     skips the fetch and npm, including on the next round.
+     Builds 16605 and 16714 shared a lockfile. Build 16748 added the
+     SearXNG plugin to that lock while keeping OpenClaw at 2026.11.2 and
+     Node at 24.22.2. The older gateway could thus serve while legitimately
+     needing a one-time package update. On lamp-52e6 the old installer's
+     generic “not set up” line preceded a live-tree move and a start-limit
+     failure. npm took 297 s. The one-shot finished with the gateway down
+     because the agent selection was unknown. The next update round reset
+     the limit and started the gateway, 14 min 49 s after its exit. These
+     timestamps measure exit to start. [Build 16748 gate journal](https://github.com/autonomous-ai/lampOS/issues/7570#issuecomment-7251571278) · [Unattended recovery](https://github.com/autonomous-ai/lampOS/issues/9007#issuecomment-7252533495)
+   - **Preparing the replacement.** The build carries
+     `crates/update/openclaw/package.json` and `package-lock.json`,
+     with exact pins for OpenClaw and its official SearXNG provider.
+     Before fetching, the installer checks the lockfile SHA-256, the
+     two pinned tarball URLs and integrities, and the sha512 integrity
+     of each dependency or its enclosing bundle. A mismatch gives
+     `pin_mismatch`. With at least 1 GiB available memory and 2 GiB free
+     under `/var/lib`, the installer prepares a fresh
+     `/var/lib/lampos-openclaw.next` beside the live home. It writes the
+     root-owned manifest and lockfile (0644), checks the Node tarball's
+     SHA-256 and unpacks it as `lampos`. Inside a private namespace the
+     staged home is mounted at `/var/lib/lampos-openclaw`. There the
+     pinned Node runs `npm ci --omit=dev --ignore-scripts --no-audit
+     --no-fund --no-update-notifier --loglevel=http` and OpenClaw completes
+     its first package step with `--version`. The installer verifies the
+     command, both package versions and the final lockfile bytes before
+     requesting a gateway stop. On Linux it also flushes the filesystem
+     containing the staged package before cutover. During this work the running gateway
+     continues to use its original files. A preparation error discards
+     the staging directory. In an 11 November Docker run of the earlier
+     lockfile on Linux x64 with Node 24.22.2, npm added 364 packages in
+     about a minute and `--version` reported OpenClaw 2026.11.2.
+   - **Switching and recovery.** The installer holds
+     `/var/lib/lampos-update/openclaw-switch.lock` exclusively while it
+     stops the gateway and waits for systemd to finish the stop. The
+     gateway unit checks the same lock before each start, including a
+     restart requested by `lamp-control`. Each populated `node` and
+     `npm` directory is exchanged atomically with its staged counterpart.
+     A fresh install renames each new directory into place. The lamp's
+     existing state and gateway token stay in its home. The installer
+     writes the entry points, asks lamp-tasks to merge its configuration
+     and releases the switch lock before starting the selected gateway.
+     An unanswered selection before the stop leaves a running gateway
+     serving. If lamp-tasks confirmed OpenClaw immediately before the
+     installer stopped it, a missing reply afterward can resume that
+     service. Once the installer sees another agent selected, it requires
+     a fresh affirmative answer to start OpenClaw, including on rollback.
+     If the selection changes away during startup, the keeper takes over.
+     The installer skips later listener and allow-list checks for that start.
+     After the directory exchanges the installer syncs both parent
+     directories. If activation or startup returns an error, it restores the previous
+     runtime and wrapper scripts when available. If it already asked
+     lamp-tasks to merge the candidate configuration, it asks lamp-tasks to
+     merge again for the restored package. With an older tree that lacks
+     SearXNG it waits up to 90 s for the obsolete plugin path to be removed.
+     If OpenClaw is still selected and Hermes is down and disabled, recovery
+     starts the old gateway and verifies that its unit is active and port
+     18789 is listening. The journal identifies retained recovery files if
+     a directory exchange cannot be reversed. A recovery that fails only
+     after every exchange was reversed keeps no staging tree: it holds
+     just the candidate, and is discarded (#9007). An active install record stays visible to the privacy
+     watcher throughout recovery, including during a concurrent update round.
+     A killed one-shot cannot execute in-process rollback. An interruption
+     between the two atomic renames can leave a new Node alongside the old
+     npm directory. The next attempt rechecks both sets of pins. It reclaims
+     identifiable preparation scratch before measuring free space and keeps
+     a possibly switched tree at `/var/lib/lampos-openclaw.interrupted`.
+     Once the live pins match and the current gateway serves, a one-shot
+     reclaims interrupted staging files, even when no package reinstall is
+     due. When a newer interrupted switch finds the interrupted location
+     already taken by an earlier one, the newer generation takes its
+     place, so a failed or rolled-back try never blocks the next (#9007,
+     c0a4: "already occupied" on every Install). A `node` or `npm` the
+     live home lacks is first moved back from the older generation into
+     that empty name; the live home's own trees are never touched, and no
+     switch runs meanwhile (the install lock is held).
+     An abandoned `installing` record is eligible for a round's retry after
+     70 min, once systemd confirms the one-shot is inactive or failed.
+     During that interval the separate 10 s gateway keeper can still start
+     an inactive OpenClaw gateway when selected and Hermes is down.
    - **The namespace and the PID namespace:** one PID namespace for the
      Gateway and all its panes. OpenClaw 2026.11.2 refuses to open its
      state database from a PID namespace other than its Gateway's
@@ -2710,10 +2779,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      counts toward `StartLimitBurst=5`, so five `gateway` key changes in
      ten minutes end it `failed`; a round that wants it starts a gateway
      it finds `inactive` or `failed` (a `failed` one after its
-     `reset-failed`, said once), which brings it back. The one-shot's
-     restarts of the gateway (the install's, to run the new OpenClaw, and
-     the `gateway` block's `try-restart`, below) wait while a running
-     gateway is still in its startup (#8324): until it listens on 18789,
+     `reset-failed`, said once), which brings it back. Before stopping
+     a selected, running gateway for a package switch or configuration
+     restart, the one-shot lets it finish startup (#8324). It waits until
+     the gateway listens on 18789,
      150 s have passed since systemd started its current process
      (`ExecMainStartTimestampMonotonic` against `/proc/uptime`, both from
      the boot, so a clock set by NTP after a boot with no RTC moves
@@ -2726,7 +2795,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      startup), and a second stop seconds after a start was SIGKILLed and
      left OpenClaw's state unreadable (gate G); a stop 60 s or more after
      the listen took under 10 s. A gateway started long ago and listening,
-     or not running, is restarted at once. With `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT=on` (#8105, off until
+     or not running, is restarted at once. Before the install's (re)start
+     (a new install, lamp-tasks just started again), with lamp-cloud's
+     search token and the SearXNG plugin there, the one-shot also waits
+     for lamp-tasks' merge to name the plugin's folder in
+     `plugins.load.paths` of `openclaw.json` (looking every 2 s, 90 s at
+     most, then restarted anyway, said in one line): OpenClaw loads plugins
+     only at its gateway's start, and a restart right after lamp-tasks'
+     own ran without `web_search` until the next start (lamp-ee17, 28
+     Nov). Without the token or the plugin nothing is waited for. With `LAMP_OPENCLAW_GATEWAY_BY_DEFAULT=on` (#8105, off until
      its row), or `LAMP_HERMES_GATEWAY=on` (on in the product), it runs only while OpenClaw is the lamp's default agent, as
      lamp-tasks says it on its app socket: `serve` asks every 10 s and
      each round once, enables and starts it for `openclaw`, disables and
@@ -2738,16 +2815,34 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      holds the start, said once, tried again at the next look); a round
      does the same before its own steps. While this one-shot is at work a
      wanted gateway is left to it, but an unwanted one is still stopped.
-     The one-shot itself starts or restarts the gateway only while OpenClaw
-     is wanted: the round hands `by_default` in its ask, and the one-shot
-     then asks lamp-tasks right before; another default, it installs the
-     files and starts nothing; no answer, it restarts only a running one
-     (`try-restart`). Wanted, it asks lamp-tasks again right before the
-     restart, after its wait for a gateway still starting (up to 300 s),
-     and restarts nothing when the default moved meanwhile or Hermes's
-     gateway (`lamp-hermes-gateway.service`) is not down (`inactive` or
-     `failed`), journaling "lamp-openclaw-gateway.service not restarted:
-     …" once; a round starts it once both hold. A round asks it for no `gateway` block while OpenClaw
+     The round passes `by_default` to the one-shot. A running installation
+     waits for a known selection before fetching another package. The
+     installer checks the selection and systemd state again immediately
+     before its stop. If selection has become unknown, it leaves the old
+     service up and retries on a later round. After the configuration
+     merge wait the one-shot reads the selection again. After replacing
+     packages it gives a restarting lamp-tasks up to 10 s to answer. For
+     OpenClaw it runs `systemctl reset-failed` and starts the switched
+     gateway once Hermes is down and disabled. A unit systemd has not
+     loaded (OpenClaw's first install on a Hermes lamp) answers `Unit …
+     not loaded.`: nothing to reset, so the install and a recovery go on;
+     any other refusal still fails them (#9007). If the selection is still
+     unknown, the installer restores a gateway it observed running
+     immediately before its stop and verifies the listener. A gateway
+     already down waits for OpenClaw to be selected. The same rules apply
+     when recovering the previous package. Choosing another engine or
+     finding Hermes active or enabled leaves OpenClaw stopped. For a newly installed gateway,
+     the installer checks the systemd unit and the listening socket on port
+     18789 every 2 s for up to 180 s. Those probes run outside OpenClaw.
+     The installer checks the listener again before recording success.
+     A timeout fails the install. If the selected engine changes during
+     startup, the keeper follows the new selection. The check for Hermes and the OpenClaw restart run under
+     `agent-gateway-start.lock` in
+     `/var/lib/lampos-update/`, which Hermes's start by lamp-update also
+     takes, never waiting for it: held, each leaves its start for the
+     next look, so neither starts in the instant after the other's check;
+     the restart also waits while Hermes's gateway is enabled (a start
+     begun but not yet seen by systemd). A round asks it for no `gateway` block while OpenClaw
      isn't wanted. Its unit is written by a round only, never by the one-shot:
      a one-shot that finds an earlier build's unit (a lamp-update ahead
      of its units) changes nothing and takes nothing out, journals
@@ -2791,9 +2886,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        OpenClaw 2026.11.2 admits on a direct loopback connection without a
        pairing approval (its `docs/gateway/protocol/handshake.md`), so no
        one is asked anything.
-     - The token is made once and kept, but an install that set OpenClaw's
-       folder aside makes a new one, so lamp-tasks reads it again at each
-       connect.
+     - A package switch preserves the token in the existing home. A fresh
+       home gets a new token, so lamp-tasks reads it again at each connect.
      - The exec approvals stay as below: the install still adds agent
        `main`'s skill-start entry with the CLI, through the wrapper, and
        lamp-tasks puts it back over its own socket (`exec.approvals.get` and
@@ -2805,6 +2899,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **The forwarder token:** the wrapper exports `LAMP_HERMES_TOKEN` from
      lamp-cloud's `/var/lib/lampos-cloud/hermes-token`, as Hermes's does,
      for the `lampos` provider's `apiKey` (`${LAMP_HERMES_TOKEN}`).
+   - **The search token:** the wrapper also exports `LAMP_SEARCH_TOKEN` from
+     lamp-cloud's `/var/lib/lampos-cloud/search-token`, empty when the file
+     is not there, for the SearXNG plugin's `baseUrl`
+     (`.../v1/search/${LAMP_SEARCH_TOKEN}`, docs/tasks.md); an empty value
+     leaves `web_search` unavailable, never the wrapper failed.
    - **The lamp's skills** behind `LAMP_OPENCLAW_SKILLS` (unset, on on every
      product lamp, read only with `LAMP_OPENCLAW_ON_LAMP` on), as
      `LAMP_HERMES_SKILLS` does for Hermes: on, `openclaw-ns` shows
@@ -2880,7 +2979,10 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      root's, 0755, written whole beside and renamed in by Harness's
      one-shot (the round's sandbox cannot write `/usr/local/lib/lampos`):
      a round compares its bytes and mode with the installed lamp-tasks
-     and asks the one-shot when they differ; with the switch off it is
+     and asks the one-shot when they differ. The one-shot makes it first,
+     before any wait of its own install, so a package preparation
+     deferred for an unconfirmed selection, or an earlier build's unit,
+     never leaves it at an older lamp-tasks (#9041); with the switch off it is
      taken out, and with OpenClaw off it goes with the entry points. The
      launcher's safety depends on lamp-tasks choosing launcher mode first
      in `main()`, by `/proc/self/exe`, and then taking exactly one run id
@@ -2902,9 +3004,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `lamp-skill-run` (#7101; an old `lamp-skill-run` entry, harmless,
      cannot be removed by the CLI once that agent is gone from
      `openclaw.json`, so that remove's failure is expected, journaled
-     once per try, and nothing depends on it). The install runs, as `lampos` through the
-     wrapper (which joins the running gateway), after the gateway's
-     (re)start: `/usr/local/bin/openclaw approvals allowlist add
+     once per try, and nothing depends on it). A newly installed gateway
+     first gets through startup without a joined approvals CLI. When the
+     process is still under 150 s old, the installer keeps the previous
+     approval record and the next round checks again. A missing monotonic
+     start time or uptime leaves the listen as the available signal.
+     When due, the installer runs the commands as `lampos` through the
+     gateway wrapper, beginning with `/usr/local/bin/openclaw approvals allowlist add
      --gateway --agent main /usr/local/lib/lampos/skill-start`, then
      `... remove --gateway --agent main <glob>` and `... remove
      --gateway --agent lamp-skill-run <glob>`; with the switch off,
@@ -2929,7 +3035,11 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      `exec_allowlist` stays false, so the next round asks the one-shot
      again, which then only writes the launcher and edits the allow-list.
      The entry is re-checked every round: with the switch on, the record
-     saying it was added and the gateway active, the round itself runs
+     saying it was added and the gateway active and past its startup
+     (listening on 18789 and 150 s since its start,
+     `openclaw_install::past_startup`: an add in the startup met the
+     gateway's state maintenance and the gateway exited, lamp-ee17, 27
+     Nov; in it, the round leaves the entry to the next), the round itself runs
      the same `approvals allowlist add` (as `lampos`, through the wrapper;
      OpenClaw takes an entry already there without writing), so a factory
      reset that wipes OpenClaw's approvals gets it back on the next
@@ -2956,7 +3066,15 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    - **Records:** `openclaw-install.json` (the record), `openclaw-ask.json`
      (the ask) and `openclaw.lock` (one install at a time), beside
      Hermes's in lamp-update's records.
-   - **Not shown on a lamp.**
+   - **Fleet check for #9007.** On a fleet update from 16605 to the fixed
+     build, record the last successful gateway RPC before the switch and
+     the first successful RPC afterwards, with the probe interval. The
+     updater also journals the local directory-switch duration and the
+     elapsed milliseconds from its stop request to seeing the unit active
+     and port 18789 listening. Record the final unit state and restart
+     count, verify that a repeat round leaves npm alone, and post the next
+     gate's install result. The interval between successful RPCs bounds the
+     client-visible interruption at the recorded probe cadence. [Fleet acceptance criteria](https://github.com/autonomous-ai/lampOS/issues/9007)
 
    **Undone by `lamp-update harness-off`** (as root, #811; the first
    builder's yes on #705, 18 Oct): with that record, as `lampos` with the

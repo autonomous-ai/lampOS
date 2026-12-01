@@ -116,7 +116,7 @@ lamp-control reads each topic on its own thread. A state topic's message that sa
 | `express` | `feeling`, `strength` 0–1 (0.5) | the `feelings` skill's (#3691) move on `mood.sock` `{move}` and its light as a `light/request`, so one set of feelings (below). One action: its move replaces the motion playing, as `gesture` and `move` do (below); below strength 0.0625 there's no move, and the light goes alone | `body`, `light` | no |
 | `gesture` | `name`, a body clip (below; any lowercase name, the body answers one it doesn't have) | `mood.sock` `{gesture}` | `body` | no |
 | `look` | `at`: `face`, `hand`, `name`, `ahead`, or `{yaw, pitch}` in degrees (yaw right and pitch up positive; any finite number, the body clamps it to its reach). `hand` follows it until `stop`, another look or the lease ends | `ahead` and `{yaw, pitch}`: the body's lease socket `{look}`, eased to and held while the lease is, inside the gaze's reach and the pose's bounds (below); `hand` with the lease socket's hold; `face`: the body's lease socket `{look:"face"}`: one turn toward the face the eyes last showed (seen in the last 6 s), by the gaze's measure of the picture, from where the head looked when the picture was taken and inside the same reach, then the usual `done`; with no face in view, a gaze this lamp has not measured (`--gaze` in its body's `lamp.env`: "this lamp's gaze is not measured"), no look under way allowed (`another look is still under way`) or a body not held it is `done` `dropped` with the body's why ("no face in view"); `name` refused, "not in this release: look at who said the lamp's name (the lamp has no sound direction)" | `body` (and `look` for `face` and `hand`) | body |
-| `move` | `step_ms` 40–1,000, `frames` (2 at least; at most the body's 10 s allows, 251 at a 40 ms step) of 5 joints in counts, first and last all 0, lasting 1.5–10 s, each joint within the body's reach and speed | `mood.sock` `{move}`; the door holds it to `moves.rs`'s check first, so a move the body would drop is refused with its words | `body` | body |
+| `move` | `step_ms` 40–1,000, `frames` (2 at least; at most the body's 10 s allows, 251 at a 40 ms step) of 5 joints in counts, first and last all 0, lasting 1.5–10 s, each joint within the body's reach and speed; `queue` (optional, `true`): wait for this computer's own move playing ("A move that waits", below) | `mood.sock` `{move}`, with `"queue": true` when asked; the door holds it to `moves.rs`'s check first, so a move the body would drop is refused with its words | `body` | body |
 | `play` | `name` of a move in one of the client's pushed skills (its `moves/NAME.json`, kept when `skill.push` installed the skill); optional `skill` when two have the name ("Play a recorded move") | the door looks the move up and sends it on `mood.sock` as `{move}` as `move` does: the same lease, rates, pre-check and body check | `body` | body |
 | `joints` | `lease`, `targets` (`pitch`, `roll`, `yaw`, `shoulder`, `elbow`, degrees from home; one at least), `within_ms` (any, 0 or more) | **today:** `yaw` and `pitch` go as the holder's look on the body's lease socket, said `"from":"home"`: the body takes its pose's offset off, so on a standing lamp too they're the degrees `get` `body` says, cut by the body from its pose as every look is, with the look's `done` in the same frame (a joint not named stays where `get` `body` says it is; before the body has said its limits, name both). `roll`, `shoulder` and `elbow` go as the holder's pose on the same socket (`{"pose":{…}}`, lamp-body's `Posing`, docs/body.md), in degrees as `get` `body` counts them (the roll from its found home, the arm from the folded arm): the body takes a pose only while it stands still at its full height, inside the arm's window and the anti-tip rule, and its `done` is `finished` with `roll`, `shoulder`, `elbow` as reached and `clamped` (the body cut the pose, or a joint stopped more than 2° short of what was asked, as its position says), or `dropped` with why (`refused` by the body: not standing, say), or `cut_short`; an arm joint not named stays where the pose has it. A `joints` naming the head and the arm sends both and has one `done`, `finished` only when both are. Each line carries the door's tag (`"tag":N`) for a body that says it says tags back (`"tags":true` on its lease answer), and each answer is matched by it; to an older body, one pose at a time: a second while one is owed is `dropped`, "another pose is still owed, and this body can't tell its answers apart; ask again once it is answered". **Not a goal stream yet:** `within_ms` isn't used (the body eases at its own pace), and each `joints` replaces the look and the pose before it, whose `done` comes `cut_short`, so send one per move, not 40 a second | `body` | body, named |
 | `light` | `colour` (one of 10), `level` 1–5, `pattern`, `for_ms` ≤ 30 s | `light/request` at the priority `lamp-control` stamps | `light` | no |
@@ -153,11 +153,11 @@ the `glad-lift` move, and the light breathing every 6 s for 12 s; `lively` is
   `strength` 0.5 up it is the skill's own move. Below, it is the nearest of
   three smaller ones, three quarters, a half and a quarter of each count,
   each with its own fixed name (`glad-lift-75`, `-50`, `-25`), because the body
-  keeps a sent move by name and allows only 64 changes of one a run
-  (`MOST_REPLACED`). Each still passes `moves.rs`'s check. Under 0.0625 no move
-  is sent, but the light shows and the ask counts against the rate. Nothing
-  is ever bigger than the skill's, and a move's way back past rest (`low`'s
-  lift back) stays the skill's own, so a weak droop still comes up. `low`
+  keeps a sent move by name and allows only 4 MiB of changed moves a run
+  (`MOST_REPLACED_BYTES`). Each still passes `moves.rs`'s check. Under 0.0625
+  no move is sent, but the light shows and the ask counts against the rate.
+  Nothing is ever bigger than the skill's, and a move's way back past rest
+  (`low`'s lift back) stays the skill's own, so a weak droop still comes up. `low`
   goes no smaller than three quarters, so that lift back keeps the lead a
   head needs to come up (about 47 counts on lamp-06c1).
 - **The light** is one step warmer (white to warm) and one level dimmer than
@@ -720,7 +720,12 @@ The product body runs without `--arbitration`, so `body/gesture` names no
 asker: a motion is matched by its name (as asked, `control` for a `move`,
 the scaled feeling's for an `express`), oldest first. A skill's same
 gesture begun in the same 10 s could be taken for the computer's; the body
-plays one at a time, so at most one of the two is told wrong. A computer
+plays one at a time, so at most one of the two is told wrong. A move the
+body refused as it read it is told by its datagram's `mark` instead
+([body.md](body.md)): the door keeps each motion's mark as it sends it, so of
+two `control` moves sent, the refused one is told `dropped`, whichever was
+sent first; one taken for begun gives its `began` to the oldest of its name
+still waiting. A refusal of a mark the door never sent tells nothing. A computer
 that goes is told nothing more; at most 32 motions wait across every
 computer, past which the oldest is told as never begun. Without the body's
 word (no `--bus-root`, or no `--mood-socket`), `motion_done` isn't said, no
@@ -776,7 +781,7 @@ folded, may wait up to that long for its first motion to begin.
 | `express` | `feeling` (a lowercase name, the `feelings` skill's), `strength` 0–1 (0.5) | `body` + `light` | — |
 | `gesture` | `name` (a lowercase name of a body clip, `idle` and `scanning` too; ≤ 64 chars) | `body` | — |
 | `look` | `at`: `"face"` (+ `look`), `"hand"` (+ `look`, followed), `"name"`, `"ahead"`, or `{yaw, pitch}` in degrees (any finite number; the body clamps it to its reach); `"face"` turns once toward the face in view (`done` `dropped`, "no face in view", when there is none); `"name"` is refused in this release, "not in this release: look at who said the lamp's name (the lamp has no sound direction)" | `body` | body |
-| `move` | `step_ms` 40–1,000, `frames` 2 at least (at most what 10 s allows: 251 at 40 ms) of five joints (body counts from home), first and last all 0, lasting 1.5–10 s ((frames − 1) × `step_ms`), within the body's reach and speed (`lamp_body::moves::check`) | `body` | body |
+| `move` | `step_ms` 40–1,000, `frames` 2 at least (at most what 10 s allows: 251 at 40 ms) of five joints (body counts from home), first and last all 0, lasting 1.5–10 s ((frames − 1) × `step_ms`), within the body's reach and speed (`lamp_body::moves::check`); `queue` optional, `true` or `false` (anything else `bad_request`) | `body` | body |
 | `play` | `name` (a recorded move of one of the client's pushed skills), optional `skill` (`a-z0-9-`, ≤ 64) | `body` | body |
 | `joints` | `lease`, `targets` (`pitch`, `roll`, `yaw`, `shoulder`, `elbow`; degrees from −180 to 180, at least one), `within_ms` (0 or more; the body's caps pace each step) | `body` | body |
 | `light` | `colour` (one of the ten), `level` 1–5, optional `pattern` (`breathe`, `candle`, `pulse`), `for_ms` 1–30,000 | `light` | — |
@@ -809,9 +814,11 @@ folded, may wait up to that long for its first motion to begin.
 `move`'s shape is checked here, and the body's move check
 (`crates/body/src/moves.rs`) judges the rest. The door doesn't know the lamp's
 reach, so its pre-check lets a base yaw through up to 250 counts, the most any
-lamp may be given (with `LAMP_BODY_APP_REACH=on` in lamp-control's environment,
-on a dev lamp, every joint up to `moves::CEILING`: 1,300 counts for the head and
-the base, 1,000 for the arm); the body holds the move to its own reach and drops
+lamp may be given (with `LAMP_BODY_APP_REACH=on` and `LAMP_BODY_REACH_MAP=on` in lamp-control's environment,
+the product's since #7513's switch-on, and the lamp's own trusted map file naming it, the body's one gate
+`moves::door_reach_of`: every joint up to `moves::CEILING`, 1,300 counts for the head and the base, 1,000 for the arm;
+without the map, today's reach and a far move refused here as before); the body holds the move to its own reach (the wide
+one only on the joints its reach map guards: shoulder, elbow, pitch; the roll and the yaw today's) and drops
 one past it with the reach in its words (`dropped: past this lamp's reach`; with the switch on but the servos' ranges
 unread, `dropped: this lamp's reach is not known`). The schema's `frame` allows
 1,300 counts either way, the most any lamp may take; the door and the body hold
@@ -891,8 +898,8 @@ listening. The person wins over each, as "Who wins" says.
   (`dropped`, "its asker went away"): no listening cue and no 8 s window.
   A turn already open is left to its `turn.end` and the person.
 - **No microphone the person closed is opened.** `listen.set true` can't
-  open the switch, the button's mute or sleep, as the app's `mic.set`
-  can't.
+  open the switch or a sleep. (The app's `mic.set` may end a sleep, the
+  owner's own control, #9036, but never opens the switch.)
 - **Nothing heard crosses the door:** no audio and no transcript. A
   computer learns what it learns today: its own phrases (`phrase.heard`),
   the name (`name.heard`) and the `done`. The 16-phrase and
@@ -1006,11 +1013,13 @@ body bounds every move itself, whatever the rate:
 
 A computer's new `gesture`, `move` or `express` move interrupts the motion playing: the door sends each to the body with `"replace": true` (`{"gesture":"nod","replace":true,...}`, `{"move":{...},"replace":true,...}`), and holds no slot and refuses none as busy. The body ends what plays, if it is at `skill` priority or lower (another computer's motion, a skill's, the lamp's own idle life), easing it out at once from where it is under its own caps (the gesture step, the arm's step, the anti-tip rule), and plays the new one after; its journal says it once, "gesture stretching ended for nod from control:<client>", and `body/gesture` says the ended one `dropped`, "ended: replaced by a newer motion". The new one is checked from the pose it begins in, as any gesture is, so one that would tip there is still dropped. The person always wins: while someone is talking with the lamp (listening, thinking or speaking), over a gesture paused for that talk, over the conversation's motion (the lamp's glance for its caller, the voice's gestures), a hand on the lamp or the person's own interaction, the body refuses it with why "dropped: the person is using the lamp", with or without `--arbitration`, whatever is playing. A voice gesture still waiting for the lamp to stand is kept by its priority only under `--arbitration`; without it, the talk it belongs to is what refuses the replace. The body honours `replace` only from lamp-control, an asker named `control:<client>` (or `lamp-control/control:<client>` under `--caller-caps`), with or without `--arbitration`; the same mark from a skill or any other asker is taken as absent, and its gesture asked over one playing is dropped by the body as before ("dropped: another gesture plays", or "dropped: busy, skill" with `--arbitration`). `look` and `joints` are not motions here.
 
+**A move that waits** (`"queue": true`; lamp-body's `LAMP_BODY_MOVE_QUEUE`, off in the product until its row): a dance longer than 10 s is several moves, and each join otherwise stalls (the body eases a replaced move back to the stand, at least 700 ms, and a move sent on the last one's `done` waits a round trip, about 0.25 s on lamp-75c9). A `move` with `queue` sent while this computer's own move plays is passed to the body with `"queue": true` beside `"replace": true`; the body does not end the move playing, and starts the new one on the step it ends, with no ease back between ([body.md](body.md), "A move that waits for the one playing"). Send it while the first still plays (a margin of a move's length, not at its end): one asked once the first has ended, or behind another computer's motion, or with the switch off, is a move as before. Each gets its own `done`: the first `finished` at the join, the second when it ends; a queued move may wait up to 20 s to begin (`motion_done::QUEUED_BEGIN_WITHIN`) before it is told `dropped`, "the body did not begin it within 20 s". Anything that ends the first early drops the one waiting, `done` `dropped`, "dropped: the move it waited for did not play out"; a newer queued move takes its place ("dropped: another was asked after it"). With `LAMP_BODY_MOVE_QUEUE` off on the body, a queued ask is a plain replace (the first ends and eases back, as without `queue`); only its `done` waits 20 s to begin, not 10. `play` and `gesture` never wait. Every computer move reaches the body named `control`, and the body keeps 4 MiB of changed moves per run (`MOST_REPLACED_BYTES`, about 1,650 of the largest move, 251 frames): a very long session of different moves can reach "sent moves changed already hold 4096 KB" until lamp-body restarts (a known limit, #8999).
+
 **On stable 10824 and older** there is no replace: a `gesture`, `move` or `express` move asked while the door's last motion still plays is refused `busy`, "busy: a motion plays for N ms more", with `retry_ms` (#4209). Wait `retry_ms` and ask again. The replace above is from the build after 10824.
 
 `express` is counted only in its own class: not in motion, though it moves the body, and not in `light`, though it lights the ring. The ring's own arbitration and the light rate bound its light.
 
-`express` sends the same built-in move each time. The body plays the kept one again (`Sent::keep`) and never counts it against the 64 changed moves a run (`MOST_REPLACED`).
+`express` sends the same built-in move each time. The body plays the kept one again (`Sent::keep`) and never counts it against the 4 MiB of changed moves a run (`MOST_REPLACED_BYTES`).
 
 The ring's one pulse a minute per asker (`lamp_msgs::arbitration` `PULSE_GAP_US`) is separate and stays.
 
@@ -1341,7 +1350,7 @@ a revoke that deletes everything.
 - **Refused** with "this lamp keeps no computer's notes" where lamp-control runs
   without a notes folder (the SDKs' fake lamps keep them in memory).
 - **Changes counted, for the owner's memory** (tracker row C157; the voice's
-  `LAMP_SERVICE_RECORDS_SDK`, off; memory-days.md, "A paired computer's daily
+  `LAMP_SERVICE_RECORDS_SDK`, on in the product since 27 Nov; memory-days.md, "A paired computer's daily
   notes count"). Each kept `notes.set` or `notes.delete` adds one to its
   computer's count, in 15-minute buckets for the last 25 hours, in memory only
   (a count and the time of the last change, never which key); a revoke clears
@@ -1357,6 +1366,8 @@ a revoke that deletes everything.
   `paired_at` in `clients.json` (the same key paired again since makes it
   stale). A keeper's `lamp-control code` is `"keeper"` or not listed. Any other
   `v`, a missing, linked, too large or misshapen file: no computer counts.
+  No writer is built yet, so on a product lamp no computer counts until the
+  pairing side writes it.
 
 ## Skills pushed from a computer (piece 7)
 

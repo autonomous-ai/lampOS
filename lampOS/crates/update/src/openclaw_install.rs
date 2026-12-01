@@ -41,7 +41,8 @@
 //! namespace of its own nor in the lamp's. A restart of the gateway ends
 //! its panes with its namespace. It is given only lamp-cloud's
 //! local forwarder token ([`TOKEN`], as [`TOKEN_ENV`]: the forwarder is the
-//! one Hermes uses). With [`SKILLS_SWITCH`] on, the namespace also shows
+//! one Hermes uses) and its search-only token ([`SEARCH_TOKEN`], as
+//! [`SEARCH_TOKEN_ENV`], empty without the file). With [`SKILLS_SWITCH`] on, the namespace also shows
 //! lamp-skills' socket folder, read-only, as Hermes's does with its own
 //! switch.
 //!
@@ -60,7 +61,10 @@
 //! ([`LOCKFILE`], every package with its sha512 integrity, the file itself
 //! checked by its SHA-256 [`LOCKFILE_SHA256`], its `openclaw` entry
 //! checked against [`PACKAGE_URL`] and [`PACKAGE_INTEGRITY`]), never
-//! resolved freely. npm runs as `lampos` inside OpenClaw's own namespace
+//! resolved freely. The same `npm ci` puts in OpenClaw's official SearXNG
+//! plugin ([`SEARXNG_PACKAGE`] at [`VERSION`], [`SEARXNG_URL`],
+//! [`SEARXNG_INTEGRITY`]), not bundled in OpenClaw 2026.11.2; lamp-tasks
+//! loads it from [`SEARXNG_DIR`] for `web_search` through lamp-cloud. npm runs as `lampos` inside OpenClaw's own namespace
 //! ([`NPM_CI_ENV`], the one mode of [`NS`]), with no package's install
 //! scripts: OpenClaw finishes its own package step at its first run (the
 //! install's `openclaw --version`, in the namespace too).
@@ -83,6 +87,10 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+
+mod activation;
+mod cutover;
+mod staged;
 
 /// The switch, in lamp-update's own unit: `on` exactly.
 pub const SWITCH: &str = "LAMP_OPENCLAW_ON_LAMP";
@@ -168,6 +176,13 @@ pub const TOKEN: &str = hermes_install::TOKEN;
 /// The variable the forwarder's key is given in: the same as Hermes's, so
 /// lamp-tasks' provider entry names `${LAMP_HERMES_TOKEN}`.
 pub const TOKEN_ENV: &str = hermes_install::TOKEN_ENV;
+/// lamp-cloud's search-only token, for its SearXNG-shaped search route.
+/// [`WRAPPER_TEXT`] gives it as [`SEARCH_TOKEN_ENV`], empty when the file
+/// is not there; lamp-tasks names `${LAMP_SEARCH_TOKEN}` in the plugin's
+/// `baseUrl`, so the token is never written in `openclaw.json`.
+pub const SEARCH_TOKEN: &str = "/var/lib/lampos-cloud/search-token";
+/// The variable [`SEARCH_TOKEN`] is given in.
+pub const SEARCH_TOKEN_ENV: &str = "LAMP_SEARCH_TOKEN";
 /// Harness's project, where it starts OpenClaw's panes: as Hermes's.
 pub const WORK: &str = hermes_install::WORK;
 /// The lamp's skills, shown read-only.
@@ -236,7 +251,20 @@ pub const PACKAGE_URL: &str = "https://registry.npmjs.org/openclaw/-/openclaw-20
 /// Its integrity, as the registry gives it (`dist.integrity`): what
 /// [`LOCKFILE`]'s `openclaw` entry must hold, so npm checks the tarball by it.
 pub const PACKAGE_INTEGRITY: &str = "sha512-SgBml4WLp8V1DdAYkrTPLzVdA/iYo3iuHCtm4788GjaG83QZdd1VeOTlue0HBJGdn3SbFE06b6uPs+AM5ShMgg==";
-/// The npm project `npm ci` installs: `openclaw` at [`VERSION`] exactly.
+/// OpenClaw's official SearXNG `web_search` provider plugin, an npm
+/// package of its own (not in OpenClaw's `dist/extensions`), installed by
+/// the same `npm ci` at [`VERSION`], the release built with this OpenClaw
+/// (its `openclaw.build.openclawVersion`). It has no dependencies.
+pub const SEARXNG_PACKAGE: &str = "@openclaw/searxng-plugin";
+/// Its tarball, as [`LOCKFILE`]'s entry must give it.
+pub const SEARXNG_URL: &str =
+    "https://registry.npmjs.org/@openclaw/searxng-plugin/-/searxng-plugin-2026.11.2.tgz";
+/// Its integrity, as the registry gives it (`dist.integrity`).
+pub const SEARXNG_INTEGRITY: &str = "sha512-WFEPd+l2Y4az7YPksRS7NAL/zq/YFRoLYMvFkGPNugXd449wgWHyVZ3D2bXP0A2VJ9rGSzlJRgnPOniTMzAG2g==";
+/// Where `npm ci` puts it: lamp-tasks names it in `plugins.load.paths`.
+pub const SEARXNG_DIR: &str = "/var/lib/lampos-openclaw/npm/node_modules/@openclaw/searxng-plugin";
+/// The npm project `npm ci` installs: `openclaw` and [`SEARXNG_PACKAGE`]
+/// at [`VERSION`] exactly.
 pub const MANIFEST: &str = include_str!("../openclaw/package.json");
 /// Its lockfile, made once on a developer's machine by `npm install
 /// --package-lock-only --ignore-scripts` (npm 11, lockfile version 3) for
@@ -246,7 +274,7 @@ pub const MANIFEST: &str = include_str!("../openclaw/package.json");
 pub const LOCKFILE: &str = include_str!("../openclaw/package-lock.json");
 /// [`LOCKFILE`]'s SHA-256, checked by a test and again before each install.
 pub const LOCKFILE_SHA256: &str =
-    "2a916259319f5f67b1f8a93d3431839a81ea0f233ceb4cbc18676ecb72962fee";
+    "5d1e5567f40384e2f1606a5a87feb78141818f9b2e3123a5108a67c12eacfd04";
 /// Set to `on` for [`NS`], it runs `npm ci` in [`PREFIX`] instead of
 /// OpenClaw: lamp-update's install step, in OpenClaw's namespace.
 pub const NPM_CI_ENV: &str = "LAMP_OPENCLAW_NPM_CI";
@@ -300,7 +328,7 @@ pub const WRAPPER_TEXT: &str = r#"#!/bin/sh
 # lampOS: OpenClaw on the lamp (#6226; lampOS/docs/install.md, "OpenClaw on the lamp"). Written by lamp-update.
 # OpenClaw (its gateway and each Harness pane) runs as its caller (lampos), in a user and mount namespace where it sees
 # only its own folder, its work folder and the skills, no lamp service's files or sockets and no camera, mic or serial
-# device; it is given only lamp-cloud's local forwarder token. Its gateway's unit (LAMP_OPENCLAW_GATEWAY=on) starts it in
+# device; it is given only lamp-cloud's local forwarder and search tokens. Its gateway's unit (LAMP_OPENCLAW_GATEWAY=on) starts it in
 # a PID namespace of its own, and every other call joins the running gateway's namespaces, so OpenClaw sees and can
 # signal only OpenClaw's processes, never a lamp service; with no gateway running, a call fails. It is never run any
 # other way.
@@ -309,8 +337,9 @@ T=$(cat /var/lib/lampos-cloud/hermes-token 2>/dev/null) && [ -n "$T" ] || {
   exit 1
 }
 LAMP_NS_UID=$(id -u) && LAMP_NS_GID=$(id -g) || exit 1
-export LAMP_HERMES_TOKEN="$T" OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state OPENCLAW_NO_AUTO_UPDATE=1 PATH="/var/lib/lampos-openclaw/node/bin:$PATH" LAMP_NS_UID LAMP_NS_GID
-unset T
+S=$(cat /var/lib/lampos-cloud/search-token 2>/dev/null) || S=
+export LAMP_HERMES_TOKEN="$T" LAMP_SEARCH_TOKEN="$S" OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state OPENCLAW_NO_AUTO_UPDATE=1 PATH="/var/lib/lampos-openclaw/node/bin:$PATH" LAMP_NS_UID LAMP_NS_GID
+unset T S
 A=${LAMP_OPENCLAW_GATEWAY-}
 unset LAMP_OPENCLAW_GATEWAY
 if [ "$A" = on ]; then
@@ -618,6 +647,9 @@ User=lampos
 Group=lampos
 Environment=HOME=/var/lib/lampos-openclaw OPENCLAW_STATE_DIR=/var/lib/lampos-openclaw/state LAMP_OPENCLAW_GATEWAY=on
 WorkingDirectory=/var/lib/lampos-openclaw/state
+# The updater holds this lock only across a stopped gateway's package switch.
+# A skipped start is retried after the switch. A terminated installer releases its lock.
+ExecCondition=+/usr/bin/flock --shared --nonblock /var/lib/lampos-update/openclaw-switch.lock /usr/bin/true
 ExecStart=/usr/local/bin/openclaw gateway run
 Restart=always
 RestartSec=10
@@ -877,14 +909,22 @@ pub fn stopped(records: &Path, error: &str, now_unix_ms: u64) -> OpenclawInstall
 
 /// The installed package's version, from its `package.json`.
 fn package_version(root: &Path) -> Option<String> {
-    let bytes = fs::read(on(root, PACKAGE_JSON)).ok()?;
+    package_version_at(&on(root, PACKAGE_JSON))
+}
+
+fn package_version_at(package: &Path) -> Option<String> {
+    let bytes = fs::read(package).ok()?;
     let json: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     json.get("version")?.as_str().map(str::to_owned)
 }
 
 /// The unpacked Node's version, from its `node_version.h` (never run).
 fn node_version(root: &Path) -> Option<String> {
-    let text = fs::read_to_string(on(root, NODE_VERSION_H)).ok()?;
+    node_version_at(&on(root, NODE_VERSION_H))
+}
+
+fn node_version_at(header: &Path) -> Option<String> {
+    let text = fs::read_to_string(header).ok()?;
     let part = |name: &str| {
         text.lines().find_map(|line| {
             let mut words = line.split_whitespace();
@@ -929,14 +969,43 @@ fn unit_path(root: &Path) -> PathBuf {
 /// and namespace script with this build's text (the script's as
 /// [`ns_text`]`(skills)`), and the gateway's unit.
 pub fn present(root: &Path, shown: Shown) -> bool {
-    fs::metadata(on(root, OPENCLAW)).is_ok()
-        && package_version(root).as_deref() == Some(VERSION)
-        && holds(root, LOCKFILE_AT, LOCKFILE)
-        && node_version(root).as_deref() == Some(NODE_VERSION)
-        && holds(root, WRAPPER, &wrapper_text_for(shown))
-        && holds(root, NS, &ns_text(shown))
-        && agent_ns::hook_shim_there(root)
-        && fs::read(unit_path(root)).is_ok_and(|bytes| bytes == unit_text_for(shown).as_bytes())
+    setup_due(root, shown).is_none()
+}
+
+fn package_due(root: &Path, kit: &Kit) -> Option<&'static str> {
+    if !on(root, OPENCLAW).is_file() {
+        Some("the OpenClaw command is missing")
+    } else if package_version(root).as_deref() != Some(kit.version) {
+        Some("the OpenClaw package version differs")
+    } else if !holds(root, LOCKFILE_AT, kit.lockfile) {
+        Some("the installed npm lockfile differs from this build's pinned tree")
+    } else if package_version_at(&on(root, SEARXNG_DIR).join("package.json")).as_deref()
+        != Some(kit.version)
+    {
+        Some("the pinned SearXNG plugin is missing or its version differs")
+    } else if node_version(root).as_deref() != Some(kit.node_version) || !on(root, NODE).is_file() {
+        Some("the pinned Node runtime is missing or its version differs")
+    } else {
+        None
+    }
+}
+
+fn setup_due(root: &Path, shown: Shown) -> Option<&'static str> {
+    package_due(root, &Kit::BUILT).or_else(|| {
+        if !holds(root, WRAPPER, &wrapper_text_for(shown)) {
+            Some("the gateway wrapper needs updating")
+        } else if !holds(root, NS, &ns_text(shown)) {
+            Some("the namespace script needs updating")
+        } else if !agent_ns::hook_shim_there(root) {
+            Some("the hook shim needs updating")
+        } else if !fs::read(unit_path(root))
+            .is_ok_and(|bytes| bytes == unit_text_for(shown).as_bytes())
+        {
+            Some("the gateway unit needs updating")
+        } else {
+            None
+        }
+    })
 }
 
 /// When `serve` starts, as Hermes's: off, an earlier record and ask are
@@ -1042,6 +1111,26 @@ pub fn after_round_with(
     window: Result<crate::hermes_schedule::Window, String>,
     say: &mut dyn FnMut(&str),
 ) -> Option<OpenclawInstall> {
+    // The record precedes the queued start and stays visible to the privacy
+    // watcher through gateway readiness and rollback. The candidate pins
+    // alone cannot finish it. Recover an abandoned record once it is stale
+    // and systemd confirms the one-shot is down.
+    if let Some(pending) = record(records).filter(|said| said.install == "installing") {
+        let stale =
+            now_unix_ms.saturating_sub(pending.at_unix_ms) >= STUCK_AFTER.as_millis() as u64;
+        let finished = stale
+            && matches!(
+                systemd.states(&[harness_install::UNIT.to_owned()]).as_deref(),
+                Ok([state]) if state.unit == harness_install::UNIT
+                    && matches!(state.active.as_str(), "inactive" | "failed")
+            );
+        if !finished {
+            if gateway == Gateway::NotWanted {
+                gateway_idle(root, systemd, say);
+            }
+            return None;
+        }
+    }
     // #8320: whether the unit there before this write already restarted the
     // gateway with lamp-control (`PartOf=`), read before the write.
     let had_part_of = fs::read_to_string(root.join(crate::writer_unit::FOLDER).join(UNIT))
@@ -1091,7 +1180,8 @@ pub fn after_round_with(
     } else {
         before.as_ref().is_some_and(added)
     };
-    let there = present(root, shown);
+    let setup_due = setup_due(root, shown);
+    let there = setup_due.is_none();
     if there {
         keep_gateway(root, systemd, gateway, true, say);
     }
@@ -1103,6 +1193,7 @@ pub fn after_round_with(
         && shown.one_path
         && !allowlist_due
         && gateway != Gateway::NotWanted
+        && past_startup(root, run)
         && keep_run_entry(run, say) == Some(false)
         && let Some(mut said) = before.take()
     {
@@ -1118,9 +1209,13 @@ pub fn after_round_with(
     // asked only while the gateway may run, so the one-shot never works on
     // a gateway the other engine's has replaced. OpenClaw's own files (the
     // launcher) are still kept, so a switch back to OpenClaw is fast.
+    let reclaim_due = there
+        && staged::pending(root)
+        && (gateway == Gateway::Wanted || (gateway == Gateway::Unknown && gateway_active(run)));
     let due = (allowlist_due && gateway != Gateway::NotWanted)
         || launcher_due(root, shown)
-        || (there && gateway != Gateway::NotWanted && gateway_block_due(root));
+        || (there && gateway != Gateway::NotWanted && gateway_block_due(root))
+        || reclaim_due;
     if there && !due {
         if before
             .as_ref()
@@ -1198,7 +1293,12 @@ pub fn after_round_with(
     match harness_install::start(root, systemd) {
         Ok(()) => {
             say(&format!(
-                "OpenClaw {VERSION} is not set up at {OPENCLAW}: {} started to put it there",
+                "OpenClaw {VERSION}: {}. Starting {}",
+                setup_due.unwrap_or(if reclaim_due {
+                    "interrupted staging files await confirmation that the current gateway is serving"
+                } else {
+                    "the installed gateway needs configuration or launcher maintenance"
+                }),
                 harness_install::UNIT
             ));
             record(records)
@@ -1332,17 +1432,15 @@ pub fn keep_gateway(
 /// steps run through the gateway), a wanted gateway is left to it, but an
 /// unwanted one is still stopped and kept disabled: the one-shot never
 /// starts one that isn't wanted (`steps`). A gateway started here with the
-/// one run path on (`one_path`) gets agent `main`'s allow-list entry tried
-/// once at once ([`run_entry_once`]), never waited for (Twelve's P2 on
-/// #8116): whether the entry is still owed (the gateway not ready yet) is
-/// returned (`Some(true)`; `Some(false)` taken, refused or not tried), or
-/// `None` when nothing was started or stopped.
+/// one run path on (`one_path`) owes agent `main`'s allow-list entry, never
+/// added in its startup ([`past_startup`]) and never waited for (Twelve's
+/// P2 on #8116): whether it is owed is returned (`Some(true)`;
+/// `Some(false)` not owed), or `None` when nothing was started or stopped.
 pub fn keep_between_rounds(
     root: &Path,
     systemd: &mut dyn Systemd,
     gateway: Gateway,
     one_path: bool,
-    run: &mut Runner,
     say: &mut dyn FnMut(&str),
 ) -> Option<bool> {
     let there = fs::symlink_metadata(on(root, WRAPPER)).is_ok()
@@ -1380,19 +1478,9 @@ pub fn keep_between_rounds(
         ));
     }
     keep_gateway(root, systemd, gateway, false, say);
-    if gateway != Gateway::Wanted || !one_path {
-        return Some(false);
-    }
-    match run_entry_once(run, say) {
-        Some(false) => {
-            say(&format!(
-                "agent {RUN_AGENT}'s allow-list entry not taken after the gateway started; the next round asks the one-shot"
-            ));
-            Some(false)
-        }
-        Some(true) => Some(false),
-        None => Some(true),
-    }
+    // No add now: a CLI joined to a gateway in its startup can stop it
+    // ([`past_startup`]). The entry is owed, tried at a later look.
+    Some(gateway == Gateway::Wanted && one_path)
 }
 
 /// Whether Harness's one-shot ([`harness_install::UNIT`]) is at work
@@ -1678,8 +1766,9 @@ impl Kit {
 
 /// Whether `lockfile` is the pinned one: its SHA-256 `sha256`, a lockfile
 /// npm 7 or later reads (version 2 or 3), whose project wants `openclaw`
-/// at `version` exactly (as [`MANIFEST`]), and whose `openclaw` is
-/// `version` from [`PACKAGE_URL`] with [`PACKAGE_INTEGRITY`]. Every other
+/// and [`SEARXNG_PACKAGE`] at `version` exactly (as [`MANIFEST`]), whose
+/// `openclaw` is `version` from [`PACKAGE_URL`] with [`PACKAGE_INTEGRITY`]
+/// and whose plugin is from [`SEARXNG_URL`] with [`SEARXNG_INTEGRITY`]. Every other
 /// package of the tree must carry a registry tarball and its integrity,
 /// unless it comes inside another package's tarball (`inBundle`).
 pub fn lockfile_pinned(lockfile: &str, sha256: &str, version: &str) -> Result<(), String> {
@@ -1696,22 +1785,27 @@ pub fn lockfile_pinned(lockfile: &str, sha256: &str, version: &str) -> Result<()
         .as_object()
         .ok_or("the lockfile lists no packages")?;
     let wants = &packages.get("").ok_or("the lockfile has no project")?["dependencies"];
-    if wants != &serde_json::json!({"openclaw": version}) {
+    if wants != &serde_json::json!({"openclaw": version, SEARXNG_PACKAGE: version}) {
         return Err(format!(
-            "the lockfile's project wants {wants}, not openclaw {version}"
+            "the lockfile's project wants {wants}, not openclaw and {SEARXNG_PACKAGE} {version}"
         ));
     }
-    let openclaw = packages
-        .get("node_modules/openclaw")
-        .ok_or("the lockfile has no openclaw")?;
-    let pinned = serde_json::json!([version, PACKAGE_URL, PACKAGE_INTEGRITY]);
-    let given = serde_json::json!([
-        openclaw["version"],
-        openclaw["resolved"],
-        openclaw["integrity"]
-    ]);
-    if given != pinned {
-        return Err(format!("the lockfile's openclaw is {given}, not {pinned}"));
+    for (name, url, integrity) in [
+        ("openclaw", PACKAGE_URL, PACKAGE_INTEGRITY),
+        (SEARXNG_PACKAGE, SEARXNG_URL, SEARXNG_INTEGRITY),
+    ] {
+        let package = packages
+            .get(&format!("node_modules/{name}"))
+            .ok_or(format!("the lockfile has no {name}"))?;
+        let pinned = serde_json::json!([version, url, integrity]);
+        let given = serde_json::json!([
+            package["version"],
+            package["resolved"],
+            package["integrity"]
+        ]);
+        if given != pinned {
+            return Err(format!("the lockfile's {name} is {given}, not {pinned}"));
+        }
     }
     for (name, package) in packages {
         let bundled = package["inBundle"].as_bool() == Some(true);
@@ -1783,6 +1877,12 @@ fn install_said(
         let _ = fs::remove_file(records.join(RECORD));
         None
     } else {
+        let mut cutover = cutover::Cutover::new(root, &mut wanted);
+        let shown = Shown {
+            skills: asked.skills,
+            tasks: asked.tasks,
+            one_path: asked.one_path,
+        };
         let said = steps(
             root,
             records,
@@ -1790,17 +1890,41 @@ fn install_said(
             now_unix_ms,
             say,
             kit,
-            Shown {
-                skills: asked.skills,
-                tasks: asked.tasks,
-                one_path: asked.one_path,
-            },
-            &mut wanted,
+            shown,
+            &mut cutover,
         );
-        if said.install == "failed" {
-            remove_entry_points(root, run, say);
+        if !cutover.accepted {
+            cutover.recover(run, records, say);
+            if said.install == "failed" && !cutover.keep_entry_points(run) {
+                remove_entry_points(root, run, say);
+            }
         }
-        Some(said)
+        // The watch reads this record independently once a second. Keep
+        // "installing" visible through rollback and its gateway checks.
+        drop(cutover);
+        if said.install == "installed"
+            && staged::pending(root)
+            && present(root, shown)
+            && cutover::listening(run)
+        {
+            match staged::after_verified(root) {
+                Ok(()) => say(
+                    "OpenClaw's current runtime is serving; interrupted staging files reclaimed",
+                ),
+                Err(why) => say(&format!(
+                    "OpenClaw's interrupted staging files could not be reclaimed: {why}"
+                )),
+            }
+        }
+        match record(records) {
+            Some(current)
+                if current == said
+                    || (current.install == "failed" && !records.join(ASK).exists()) =>
+            {
+                Some(current)
+            }
+            _ => Some(write(records, said)),
+        }
     };
     let _ = fs::remove_file(records.join(ASK));
     Ok(said)
@@ -1826,37 +1950,17 @@ fn remove_entry_points(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str))
     sync_socket_dir(root, &mut |_| Ok(String::new()), Shown::default(), say);
 }
 
-/// The install, in order: `lampos` and its ids looked up; `curl`, `tar`
-/// and `gzip` looked for as `lampos`, `unshare` at its path; the
-/// namespace tried as `lampos`; the lockfile checked ([`lockfile_pinned`]).
-/// Then, unless the pinned Node and package are in [`PLACE`] already
-/// (`lampos`'s): memory and free space checked, another OpenClaw's Node
-/// and package moved aside to [`ASIDE`], [`PLACE`] and [`STATE`] made
-/// `lampos`'s 0700, the Node tarball fetched, checked and unpacked as
-/// `lampos`, the namespace script written, [`MANIFEST`] and the lockfile
-/// written in [`PREFIX`] (root's, 0644), and `npm ci` run there by the
-/// Node's npm as `lampos` inside the namespace ([`NPM_CI_ENV`]). Then the
-/// gateway's token made once, OpenClaw's config given its `gateway` block,
-/// `openclaw --version` run in the namespace (OpenClaw's first run, which
-/// finishes its package step), the namespace script and the wrapper
-/// written, [`SKILL_START`] made as the one run path wants it
-/// ([`sync_launcher`]), after a new install lamp-tasks started again if it
-/// runs, the gateway (re)started (the round enables it), [`ASIDE`]
-/// removed, and agent `main`'s exec allow-list edited through the running
-/// gateway ([`exec_allowlist`]). OpenClaw there already: only the
-/// launcher and the allow-list, when not done yet.
+/// Inspect the installed pins and entry points. When the package needs
+/// replacing, prepare and exercise the complete runtime in a sibling home.
+/// Drain the old gateway before exchanging either tree, retain its state
+/// and token, and let the selected gateway start once the new config and
+/// entry points are ready. A failed cutover restores a previous installation.
 ///
-/// One agent gateway at a time: `wanted` ([`gateway_wanted`], read right
-/// before) says whether the gateway may be (re)started. Wanted (always with
-/// [`BY_DEFAULT_SWITCH`] off), as above, `wanted` read again right before
-/// the restart, after [`settled`]'s wait, and Hermes's gateway down then
-/// ([`hermes_gateway::down`]): else it is not restarted, said once, and
-/// [`crate::gateway_keeper`] starts it once both hold. Not wanted (another engine the
-/// lamp's default), it is neither started nor restarted: OpenClaw's files
-/// are installed, its allow-list waits for a gateway that runs, and
-/// [`crate::gateway_keeper`] stops one still running. Unknown (lamp-tasks
-/// not answering, as right after lamp-tasks' own restart), only a running one is
-/// restarted (`try-restart`), never one that is down.
+/// The cutover reads [`gateway_wanted`] again under the gateway start lock.
+/// An unanswered selection can resume the running gateway that the installer
+/// itself stopped. Seeing another selection revokes that permission for both
+/// the candidate and rollback. A fresh affirmative selection can start it
+/// while Hermes is down and disabled. The keeper follows later changes.
 #[allow(clippy::too_many_arguments)]
 fn steps(
     root: &Path,
@@ -1866,18 +1970,21 @@ fn steps(
     say: &mut dyn FnMut(&str),
     kit: &Kit,
     shown: Shown,
-    wanted: &mut dyn FnMut() -> Gateway,
+    cutover: &mut cutover::Cutover<'_>,
 ) -> OpenclawInstall {
     // What the record says of agent main's entry before this run: kept
     // when no edit runs (no gateway), so a switch-off's removes stay due.
     let had = record(records).is_some_and(|said| said.exec_allowlist);
+    // First, before any wait or deferral below (#9041): the agent's
+    // launcher never stays an earlier build's lamp-tasks while its
+    // package preparation waits for a selection or a round's unit.
+    sync_launcher(root, shown, say);
     if present(root, shown) && kit.built() {
         say(&format!(
             "OpenClaw {VERSION} is already at {OPENCLAW}: nothing installed"
         ));
-        sync_launcher(root, shown, say);
         sync_socket_dir(root, run, shown, say);
-        gateway_block(root, run, say, wanted);
+        gateway_block(root, run, say, &mut || cutover.selection());
         let before = record(records).filter(|said| said.install == "installed");
         if let Some(said) = &before
             && said.exec_allowlist == shown.one_path
@@ -1887,10 +1994,15 @@ fn steps(
         // Never a failure of the install: an add not done is retried. No
         // gateway running, nothing was run: the record stays as it was, so
         // a switch-off's removes are retried until they run.
-        let ran = exec_allowlist(root, run, shown, say);
+        let ran = if past_startup(root, run) {
+            exec_allowlist(root, run, shown, say)
+        } else {
+            say("OpenClaw's exec allow-list waits for a gateway past startup");
+            None
+        };
         let mut said = before.unwrap_or_else(|| OpenclawInstall::installed(now_unix_ms()));
         said.exec_allowlist = ran.unwrap_or(had);
-        return write(records, said);
+        return said;
     }
     // The gateway's unit is the round's to write (the one-shot may not):
     // an earlier build's unit waits for that round, nothing changed and
@@ -1902,9 +2014,7 @@ fn steps(
         ));
         return record(records)
             .filter(|said| said.install != "installing")
-            .unwrap_or_else(|| {
-                write(records, OpenclawInstall::new("absent", None, now_unix_ms()))
-            });
+            .unwrap_or_else(|| OpenclawInstall::new("absent", None, now_unix_ms()));
     }
     // #8225: what the record goes back to when OpenClaw's config check
     // did not finish, so the next round asks again.
@@ -1917,7 +2027,7 @@ fn steps(
     );
     let mut fail = |error: &str, why: String, say: &mut dyn FnMut(&str)| {
         say(&format!("OpenClaw is not installed: {why}"));
-        write(records, failed(now_unix_ms(), error))
+        failed(now_unix_ms(), error)
     };
     let ids = install::uid_of(run, USER).and_then(|uid| Ok((uid, gid_of(run, USER)?)));
     let (uid, gid) = match ids {
@@ -1943,12 +2053,21 @@ fn steps(
     if let Err(why) = lockfile_pinned(kit.lockfile, kit.lockfile_sha256, kit.version) {
         return fail("pin_mismatch", why, say);
     }
-    let pinned_there = fs::metadata(on(root, OPENCLAW)).is_ok()
-        && package_version(root).as_deref() == Some(kit.version)
-        && holds(root, LOCKFILE_AT, kit.lockfile)
-        && node_version(root).as_deref() == Some(kit.node_version)
-        && owner(root, PLACE).as_deref() == Some(uid.as_str());
+    let pinned_there =
+        package_due(root, kit).is_none() && owner(root, PLACE).as_deref() == Some(uid.as_str());
     if !pinned_there {
+        if cutover.previous && cutover.selection() == Gateway::Unknown {
+            match cutover::running_before_switch(run) {
+                Ok(true) => {
+                    say(
+                        "OpenClaw's package preparation deferred: the gateway is running and lamp-tasks has not confirmed the selection",
+                    );
+                    return unchecked;
+                }
+                Err(why) => return fail("gateway", why, say),
+                Ok(false) => {}
+            }
+        }
         match available_kb(root) {
             Some(available) if available >= NEEDS_AVAILABLE_KB => {}
             available => {
@@ -1960,6 +2079,13 @@ fn steps(
                 };
                 return fail("no_memory", why, say);
             }
+        }
+        if let Err(why) = staged::before_space_check(root, say) {
+            return fail(
+                "serve",
+                format!("prepare the OpenClaw staging path: {why}"),
+                say,
+            );
         }
         match free_kb(run) {
             Some(free) if free >= NEEDS_FREE_KB => {}
@@ -1973,114 +2099,33 @@ fn steps(
                 return fail("no_space", why, say);
             }
         }
-        if let Err(why) = set_aside(root, &uid, say) {
-            return fail("serve", why, say);
-        }
-        for (folder, mode) in [
-            (PLACE, "0700"),
-            (STATE, "0700"),
-            (NODE_DIR, "0755"),
-            (PREFIX, "0755"),
-        ] {
-            if let Err(why) = run(
-                &["install", "-d", "-o", USER, "-g", USER, "-m", mode, folder].map(str::to_owned),
-            ) {
-                return fail("serve", format!("{folder} not made {USER}'s: {why}"), say);
-            }
-        }
-        let downloads = match Downloads::make() {
-            Ok(downloads) => downloads,
-            Err(error) => {
-                return fail(
-                    "serve",
-                    format!("no folder for the fetched files: {error}"),
-                    say,
-                );
-            }
+        let staged = match staged::prepare(root, &uid, &gid, run, say, kit) {
+            Ok(staged) => staged,
+            Err((error, why)) => return fail(error, why, say),
         };
-        let node_file = downloads.file("node.tar.gz");
-        if let Err((error, why)) = fetch_checked(run, kit.node_url, &node_file, &|bytes| {
-            let found = crate::manifest::sha256_hex(bytes);
-            (found == kit.node_sha256)
-                .then_some(())
-                .ok_or(format!("sha256 {found}, not {}", kit.node_sha256))
-        }) {
-            return fail(error, format!("Node {}: {why}", kit.node_version), say);
+        // Finish the old gateway's startup while it can still serve. Draining
+        // it during its first listen can take 80 seconds on a lamp (#8324).
+        if cutover.previous && cutover.selection() != Gateway::NotWanted {
+            settled(root, run, say, false);
         }
-        let node_file = node_file.to_string_lossy().into_owned();
-        let unpack = [
-            "tar",
-            "-xzf",
-            node_file.as_str(),
-            "-C",
-            NODE_DIR,
-            "--strip-components=1",
-            "--no-same-owner",
-        ];
-        if let Err(why) = run(&as_lampos(&unpack)) {
-            return fail(long_error(&why), format!("Node not unpacked: {why}"), say);
-        }
-        let have = node_version(root);
-        if let Some(found) = have.as_deref()
-            && !node_supported(found)
-        {
-            let why = format!(
-                "the Node unpacked is {found}, below what OpenClaw runs on (>=24.16.0 <25 or >=26.1.0)"
-            );
-            return fail("old_node", why, say);
-        }
-        if have.as_deref() != Some(kit.node_version) {
-            let why = format!(
-                "the Node unpacked is {}, not the pinned {}",
-                have.as_deref().unwrap_or("no version"),
-                kit.node_version
-            );
-            return fail("version", why, say);
-        }
-        drop(downloads);
-        // The namespace script first: npm runs inside it.
-        let ns = ns_text(shown);
-        if let Err(why) = write_root_file(root, NS, &ns, 0o755) {
-            return fail("entry", why, say);
-        }
-        for (path, text) in [(MANIFEST_AT, MANIFEST), (LOCKFILE_AT, kit.lockfile)] {
-            if let Err(why) = write_root_file(root, path, text, 0o644) {
-                return fail("serve", why, say);
-            }
-        }
-        let started = std::time::Instant::now();
-        if let Err(why) = run(&in_namespace(&uid, &gid, true, &[])) {
-            return fail(long_error(&why), format!("npm ci: {why}"), say);
-        }
-        say(&format!(
-            "OpenClaw's package installed by npm ci from the pinned lockfile in {} s",
-            started.elapsed().as_secs()
-        ));
-        if !holds(root, LOCKFILE_AT, kit.lockfile) {
-            return fail("installer", format!("{LOCKFILE_AT} changed by npm ci"), say);
-        }
-        if fs::metadata(on(root, OPENCLAW)).is_err() {
+        // Another build or a switch-off may have changed the unit during npm.
+        if !fs::read(unit_path(root)).is_ok_and(|bytes| bytes == unit_text_for(shown).as_bytes()) {
             return fail(
-                "installer",
-                format!("no openclaw at {OPENCLAW} after npm"),
+                "gateway",
+                format!("{UNIT} changed or disappeared during preparation"),
                 say,
             );
         }
-        let have = package_version(root);
-        if have.as_deref() != Some(kit.version) {
-            let why = format!(
-                "the package installed is {}, not the pinned {}",
-                have.as_deref().unwrap_or("no version"),
-                kit.version
-            );
-            return fail("version", why, say);
+        match cutover.activate(staged, &uid, records, run, say) {
+            Ok(true) => {}
+            Ok(false) => return unchecked,
+            Err(why) => return fail("gateway", why, say),
         }
     }
     // The package pinned already, its namespace script gone (a failed
     // install took it out, 52e6; #6405 wrote it only before npm): written
     // again, as `--version` and the gateway run inside it (#7135).
-    if pinned_there
-        && !holds(root, NS, &ns_text(shown))
+    if !holds(root, NS, &ns_text(shown))
         && let Err(why) = write_root_file(root, NS, &ns_text(shown), 0o755)
     {
         return fail("entry", why, say);
@@ -2091,28 +2136,21 @@ fn steps(
     match gateway_config(root, run, say) {
         Err(why) if why.contains(lamp_checked_replace::DID_NOT_FINISH) => {
             say(&format!("OpenClaw is not installed now: {why}"));
-            return write(records, unchecked);
+            return unchecked;
         }
         Err(why) => return fail("config", why, say),
         Ok(_) => {}
     }
-    match run(&in_namespace(&uid, &gid, false, &["--version"])) {
-        Ok(said) => say(&format!(
-            "OpenClaw runs: {}",
-            said.lines().next().unwrap_or("").trim()
-        )),
-        Err(why) => {
-            return fail(
-                "installer",
-                format!("the new OpenClaw does not run: {why}"),
-                say,
-            );
-        }
+    if pinned_there && let Err(why) = run(&in_namespace(&uid, &gid, false, &["--version"])) {
+        return fail(
+            "installer",
+            format!("the installed OpenClaw does not run: {why}"),
+            say,
+        );
     }
     if let Err(why) = write_entry_points(root, shown) {
         return fail("entry", why, say);
     }
-    sync_launcher(root, shown, say);
     sync_socket_dir(root, run, shown, say);
     if !fs::read(unit_path(root)).is_ok_and(|bytes| bytes == unit_text_for(shown).as_bytes()) {
         return fail(
@@ -2125,60 +2163,132 @@ fn steps(
     // the gateway's (re)start: lamp-tasks' runtime folder is made again
     // with it, and the gateway's namespace shows START_SOCKET_DIR as it is
     // when the gateway starts.
-    if !pinned_there
-        && let Err(why) =
+    if !pinned_there {
+        cutover.tasks_merge_requested = true;
+        if let Err(why) =
             run(&["systemctl", "try-restart", "lamp-tasks.service"].map(str::to_owned))
-    {
-        say(&format!("lamp-tasks.service not started again: {why}"));
+        {
+            say(&format!("lamp-tasks.service not started again: {why}"));
+        }
     }
     // Always on (the owner on #6226): started now, or restarted so one
     // running an older OpenClaw runs the new one. The round enables it.
     // A gateway past its start limit refuses a restart: its failed state
     // is reset first (#8238), a no-op for any other.
     // Only while OpenClaw's gateway is wanted (one agent gateway at a time).
-    match wanted() {
-        Gateway::Wanted => {
-            if let Err(why) = run(&["systemctl", "reset-failed", UNIT].map(str::to_owned)) {
-                say(&format!("{UNIT} not reset-failed: {why}"));
-            }
-            settled(root, run, say, false);
-            // Looked at again after `settled`'s wait (up to SETTLE_AT_MOST):
-            // a switch meanwhile, or Hermes's gateway not down (a round
-            // holding OpenClaw's start behind it), and it is not restarted.
-            if wanted() != Gateway::Wanted {
-                say(&format!(
-                    "{UNIT} not restarted: OpenClaw is no longer the lamp's agent; lamp-update starts it once it is"
-                ));
-            } else if !hermes_down(run) {
-                say(&format!(
-                    "{UNIT} not restarted: {} is not down, and one agent gateway runs at a time; lamp-update starts it once it is",
-                    hermes_gateway::UNIT
-                ));
-            } else if let Err(why) = run(&["systemctl", "restart", UNIT].map(str::to_owned)) {
-                return fail("gateway", format!("systemctl restart {UNIT}: {why}"), say);
-            }
+    let gateway = cutover.selection();
+    if gateway != Gateway::NotWanted {
+        if !pinned_there {
+            search_merged(root, say, &mut || std::thread::sleep(SETTLE_SLEEP));
         }
-        Gateway::Unknown => {
+        if pinned_there || !cutover.previous {
             settled(root, run, say, false);
-            if let Err(why) = run(&["systemctl", "try-restart", "--", UNIT].map(str::to_owned)) {
-                return fail(
-                    "gateway",
-                    format!("systemctl try-restart {UNIT}: {why}"),
-                    say,
-                );
-            }
-            say(&format!(
-                "{UNIT} restarted only if it ran: lamp-tasks did not say the lamp's agent; lamp-update starts it once OpenClaw is"
-            ));
         }
-        Gateway::NotWanted => say(&format!(
-            "{UNIT} not started: OpenClaw is not the lamp's agent; lamp-update starts it once it is"
-        )),
     }
+    cutover.allow_start();
+    let mut restarted = false;
+    // Re-read the selection after lamp-tasks' restart and the search merge.
+    let mut selected = cutover.selection();
+    if !pinned_there && selected == Gateway::Unknown {
+        // lamp-tasks has just restarted. Its answer can become available
+        // during the keeper's normal ten-second interval.
+        for _ in 0..KEEP_EVERY.as_secs() / SETTLE_EVERY.as_secs() {
+            std::thread::sleep(SETTLE_SLEEP);
+            selected = cutover.selection();
+            if selected != Gateway::Unknown {
+                break;
+            }
+        }
+    }
+    if selected != Gateway::NotWanted
+        && let Err(why) = reset_failed(run)
+    {
+        return fail(
+            "gateway",
+            format!("systemctl reset-failed {UNIT}: {why}"),
+            say,
+        );
+    }
+    if cutover.may_start(selected) {
+        let start = hermes_gateway::start_lock(records);
+        let at_start = cutover.selection();
+        if !cutover.may_start(at_start) {
+            say(&format!(
+                "{UNIT} not restarted: OpenClaw is no longer the lamp's agent"
+            ));
+        } else if start.is_none() || !hermes_down(run) || hermes_gateway::enabled(root) {
+            say(&format!(
+                "{UNIT} not restarted while {} is starting or enabled; lamp-update starts it when OpenClaw is selected alone",
+                hermes_gateway::UNIT
+            ));
+        } else {
+            if at_start == Gateway::Unknown {
+                say(&format!(
+                    "{UNIT}: lamp-tasks has not answered; restoring the gateway that was running before the package switch"
+                ));
+            }
+            let verb = if pinned_there { "restart" } else { "start" };
+            if let Err(why) = run(&["systemctl", verb, UNIT].map(str::to_owned)) {
+                return fail("gateway", format!("systemctl {verb} {UNIT}: {why}"), say);
+            }
+            restarted = true;
+        }
+    } else if selected == Gateway::Unknown && pinned_there && cutover.may_try_restart() {
+        if let Err(why) = run(&["systemctl", "try-restart", "--", UNIT].map(str::to_owned)) {
+            return fail(
+                "gateway",
+                format!("systemctl try-restart {UNIT}: {why}"),
+                say,
+            );
+        }
+        say(&format!(
+            "{UNIT} restarted only if it ran: lamp-tasks did not say the lamp's agent; lamp-update starts it once OpenClaw is"
+        ));
+    } else if selected == Gateway::Unknown {
+        say(&format!(
+            "{UNIT} left down: lamp-tasks has not confirmed OpenClaw and the installer has no permission to resume it"
+        ));
+    } else if gateway == Gateway::Wanted {
+        say(&format!(
+            "{UNIT} not restarted: OpenClaw is no longer the lamp's agent"
+        ));
+    } else {
+        say(&format!(
+            "{UNIT} not started: OpenClaw is not the lamp's agent"
+        ));
+    }
+    let started_candidate = restarted && !pinned_there;
+    let serving = if started_candidate {
+        match cutover.verify_started(run, say) {
+            Ok(serving) => serving,
+            Err(why) => return fail("gateway", why, say),
+        }
+    } else {
+        false
+    };
+    cutover.serving_or_deferred();
+    // Joined CLIs can send a gateway in early startup into offline maintenance.
+    // Keep the prior approval record until a settled gateway can accept edits.
+    let exec_allowlist = if started_candidate && !serving {
+        // The user selected another agent during startup. The keeper may
+        // already have stopped this gateway.
+        had
+    } else if serving && !past_startup(root, run) {
+        say(
+            "OpenClaw's exec allow-list waits for a gateway past startup; the next round checks it",
+        );
+        had
+    } else {
+        exec_allowlist(root, run, shown, say).unwrap_or(had)
+    };
+    if serving
+        && !cutover::listening(run)
+        && let Err(why) = cutover.verify_started(run, say)
+    {
+        return fail("gateway", why, say);
+    }
+    cutover.accepted = true;
     remove_aside(root, say);
-    // Through the gateway just (re)started; an add not done is retried by
-    // the next round, never a failure of the install.
-    let exec_allowlist = exec_allowlist(root, run, shown, say).unwrap_or(had);
     let shown = match (shown.skills, shown.tasks) {
         (true, true) => {
             "its own folder, its work folder, the skills, lamp-skills' socket and lamp-control's socket"
@@ -2191,13 +2301,10 @@ fn steps(
         "OpenClaw {} on Node {} installed for {USER} at {OPENCLAW}; Harness runs it through {WRAPPER}, its gateway {UNIT} (127.0.0.1:{PORT}) always on, in a namespace that shows it only {shown}",
         kit.version, kit.node_version
     ));
-    write(
-        records,
-        OpenclawInstall {
-            exec_allowlist,
-            ..OpenclawInstall::installed(now_unix_ms())
-        },
-    )
+    OpenclawInstall {
+        exec_allowlist,
+        ..OpenclawInstall::installed(now_unix_ms())
+    }
 }
 
 /// The `openclaw approvals` edits [`exec_allowlist`] runs for `shown`,
@@ -2350,6 +2457,19 @@ const GATEWAY_WAITS: [Duration; 8] = if cfg!(test) {
     lamp_checked_replace::GATEWAY_WAITS
 };
 
+/// `systemctl reset-failed` of the gateway's unit through `run`. A unit
+/// systemd has not loaded (disabled and never started, or its file new:
+/// a Hermes lamp's, or the first install after a switch from Hermes) has
+/// no failed state to reset: systemd says "Unit … not loaded." and exits
+/// 1, which is nothing to reset, not a failed install (c0a4, #9007). Any
+/// other refusal is the caller's to judge.
+fn reset_failed(run: &mut Runner) -> Result<(), String> {
+    match run(&["systemctl", "reset-failed", UNIT].map(str::to_owned)) {
+        Err(why) if why.contains(&format!("Unit {UNIT} not loaded")) => Ok(()),
+        other => other.map(drop),
+    }
+}
+
 /// Whether Hermes's gateway is down, as [`hermes_gateway::gateway_down`]
 /// says it, read through `run`: a state not read is not down.
 fn hermes_down(run: &mut Runner) -> bool {
@@ -2395,6 +2515,33 @@ const SETTLE_SLEEP: Duration = if cfg!(test) {
     SETTLE_EVERY
 };
 
+/// The time since the boot (`/proc/uptime` under `root`), as
+/// [`gateway_start`] counts it; none when it can't be read.
+fn uptime(root: &Path) -> Option<Duration> {
+    fs::read_to_string(on(root, crate::reset_hold::UPTIME))
+        .ok()
+        .and_then(|text| text.split_whitespace().next()?.parse::<f64>().ok())
+        .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+        .map(Duration::from_secs_f64)
+}
+
+/// Whether the running gateway is past its startup, at one look, never
+/// waited for: listening on [`PORT`] and [`SETTLED_AFTER_START`] since
+/// systemd started it (its start or the uptime not read: by the listen
+/// alone), as [`settled`] judges it. An allow-list add before that joins a
+/// gateway still in its startup: on lamp-ee17 (27 Nov, 22:19) each add the
+/// keeper ran there met the gateway's own state maintenance, which then
+/// exited ("undergoing offline maintenance"), in lockstep until systemd's
+/// start limit.
+pub fn past_startup(root: &Path, run: &mut Runner) -> bool {
+    let listening = run(&["ss", "-Hltn", &format!("sport = :{PORT}")].map(str::to_owned))
+        .is_ok_and(|out| !out.trim().is_empty());
+    listening
+        && uptime(root)
+            .zip(gateway_start(run))
+            .is_none_or(|(uptime, start)| uptime.saturating_sub(start) >= SETTLED_AFTER_START)
+}
+
 /// #8324: before a restart of the gateway in Harness's one-shot (the
 /// install's in `steps`, the gateway block's in [`gateway_block`]), a
 /// running gateway still in its first start is waited for until it is past
@@ -2434,11 +2581,7 @@ fn settled(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str), retry: bool
     } else {
         ("restarted", "the restart")
     };
-    let uptime = fs::read_to_string(on(root, crate::reset_hold::UPTIME))
-        .ok()
-        .and_then(|text| text.split_whitespace().next()?.parse::<f64>().ok())
-        .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
-        .map(Duration::from_secs_f64);
+    let uptime = uptime(root);
     let sport = format!("sport = :{PORT}");
     let mut listen_seen: Option<Duration> = None;
     let mut quiet = false;
@@ -2492,6 +2635,70 @@ fn settled(root: &Path, run: &mut Runner, say: &mut dyn FnMut(&str), retry: bool
         std::thread::sleep(SETTLE_SLEEP);
         waited += SETTLE_EVERY;
     }
+}
+
+/// The longest [`search_merged`] waits for lamp-tasks' merge.
+pub const SEARCH_MERGE_AT_MOST: Duration = Duration::from_secs(90);
+
+/// Before the install's (re)start of the gateway, lamp-tasks just started
+/// again: with lamp-cloud's search token ([`SEARCH_TOKEN`], not empty) and
+/// the SearXNG plugin ([`SEARXNG_DIR`]) there, the merge lamp-tasks writes
+/// at its start (web search on, the plugin's folder in
+/// `plugins.load.paths` of [`CONFIG`]) is waited for, looking every
+/// [`SETTLE_EVERY`] and [`SEARCH_MERGE_AT_MOST`] at most, then the gateway
+/// is (re)started either way. OpenClaw loads its plugins only at the
+/// gateway's start, and lamp-tasks' write is checked by OpenClaw (seconds
+/// to a minute): a restart right after lamp-tasks' own left the gateway
+/// without `web_search` until its next start (lamp-ee17, 28 Nov: started
+/// 16:20:38 with `memory-core, openai`; `searxng` only after a switch at
+/// 16:35:22). Without the token or the plugin nothing is waited for.
+/// `pause` sleeps one step.
+fn search_merged(root: &Path, say: &mut dyn FnMut(&str), pause: &mut dyn FnMut()) {
+    let token =
+        fs::metadata(on(root, SEARCH_TOKEN)).is_ok_and(|file| file.is_file() && file.len() > 0);
+    if !token || !on(root, SEARXNG_DIR).is_dir() {
+        return;
+    }
+    let mut waited = Duration::ZERO;
+    loop {
+        if names_searxng(root) {
+            if waited > Duration::ZERO {
+                say(&format!(
+                    "{UNIT}: lamp-tasks' web search merge in after {} s: restarted with it",
+                    waited.as_secs()
+                ));
+            }
+            return;
+        }
+        if waited >= SEARCH_MERGE_AT_MOST {
+            say(&format!(
+                "{UNIT}: lamp-tasks' web search merge not in after {} s: restarted anyway, web_search from its next start",
+                waited.as_secs()
+            ));
+            return;
+        }
+        if waited == Duration::ZERO {
+            say(&format!(
+                "{UNIT}: the restart waits for lamp-tasks' web search merge (the SearXNG plugin loads only at the gateway's start)"
+            ));
+        }
+        pause();
+        waited += SETTLE_EVERY;
+    }
+}
+
+/// Whether [`CONFIG`]'s `plugins.load.paths` names [`SEARXNG_DIR`].
+fn names_searxng(root: &Path) -> bool {
+    fs::read(on(root, CONFIG))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|config| {
+            config
+                .pointer("/plugins/load/paths")?
+                .as_array()
+                .map(|paths| paths.iter().any(|path| path.as_str() == Some(SEARXNG_DIR)))
+        })
+        .unwrap_or(false)
 }
 
 /// When systemd started the gateway's current process, on the monotonic
@@ -2727,8 +2934,9 @@ pub fn integrity_of(bytes: &[u8]) -> String {
 /// ([`NPM_CI_ENV`]). [`install::output_of`] gives each [`STEP_WITHIN`].
 pub fn runs_long_step(argv: &[String]) -> bool {
     let npm_ci = format!("{NPM_CI_ENV}=on");
-    argv.iter()
-        .any(|arg| arg.contains(&format!("/{DOWNLOADS}")) || *arg == npm_ci)
+    argv.iter().any(|arg| {
+        (arg.contains(&format!("/{DOWNLOADS}")) && arg.ends_with("/node.tar.gz")) || *arg == npm_ci
+    })
 }
 
 /// The gateway's token made once (32 random bytes, hex; `lampos`'s, 0600)
@@ -3013,6 +3221,10 @@ fn as_lampos(args: &[&str]) -> Vec<String> {
 /// ([`NS_FLAGS`], then [`NS`] with the caller's ids), but with no token:
 /// with `npm_ci`, [`NS`]'s install mode ([`NPM_CI_ENV`]), else OpenClaw.
 fn in_namespace(uid: &str, gid: &str, npm_ci: bool, args: &[&str]) -> Vec<String> {
+    in_namespace_at(uid, gid, npm_ci, args, NS)
+}
+
+fn in_namespace_at(uid: &str, gid: &str, npm_ci: bool, args: &[&str], script: &str) -> Vec<String> {
     let ids = [format!("LAMP_NS_UID={uid}"), format!("LAMP_NS_GID={gid}")];
     let mut tail: Vec<&str> = ids.iter().map(String::as_str).collect();
     let npm_ci_on = format!("{NPM_CI_ENV}=on");
@@ -3021,7 +3233,7 @@ fn in_namespace(uid: &str, gid: &str, npm_ci: bool, args: &[&str]) -> Vec<String
     }
     tail.push("/usr/bin/unshare");
     tail.extend(NS_FLAGS);
-    tail.push(NS);
+    tail.push(script);
     tail.extend(args);
     as_lampos(&tail)
 }
@@ -3126,64 +3338,6 @@ fn write_entry_points(root: &Path, shown: Shown) -> Result<(), String> {
     write_root_file(root, NS, &ns_text(shown), 0o755)?;
     agent_ns::write_hook_shim(root)?;
     write_root_file(root, WRAPPER, &wrapper_text_for(shown), 0o755)
-}
-
-/// An OpenClaw in [`PLACE`] that is not this build's moved out of the
-/// way. The folder another user's (or not a folder): moved whole to
-/// [`ASIDE`] (a link removed, never followed). Else its Node and package,
-/// when there, moved into [`ASIDE`], its state kept. One there already
-/// from an earlier try is kept, and these removed instead.
-fn set_aside(root: &Path, uid: &str, say: &mut dyn FnMut(&str)) -> Result<(), String> {
-    let place = on(root, PLACE);
-    let Ok(meta) = fs::symlink_metadata(&place) else {
-        return Ok(());
-    };
-    if !meta.is_dir() {
-        return fs::remove_file(&place).map_err(|error| format!("{PLACE}: {error}"));
-    }
-    let aside = on(root, ASIDE);
-    let aside_there = fs::symlink_metadata(&aside).is_ok();
-    if meta.uid().to_string() != uid {
-        if aside_there {
-            say(&format!(
-                "{PLACE} is another user's, and one is already aside at {ASIDE}: this one removed"
-            ));
-            return fs::remove_dir_all(&place)
-                .map_err(|error| format!("{PLACE} not removed: {error}"));
-        }
-        say(&format!(
-            "{PLACE} is another user's: moved aside to {ASIDE}"
-        ));
-        return fs::rename(&place, &aside)
-            .map_err(|error| format!("{PLACE} not moved aside: {error}"));
-    }
-    for (path, name) in [(NODE_DIR, "node"), (PREFIX, "npm")] {
-        let from = on(root, path);
-        if fs::symlink_metadata(&from).is_err() {
-            continue;
-        }
-        if aside_there {
-            let removed = if from.is_dir() && !from.is_symlink() {
-                fs::remove_dir_all(&from)
-            } else {
-                fs::remove_file(&from)
-            };
-            removed.map_err(|error| format!("{path} not removed: {error}"))?;
-            say(&format!(
-                "{path} removed: an earlier one is already aside at {ASIDE}"
-            ));
-        } else {
-            fs::DirBuilder::new()
-                .mode(0o700)
-                .recursive(true)
-                .create(&aside)
-                .map_err(|error| format!("{ASIDE}: {error}"))?;
-            fs::rename(&from, aside.join(name))
-                .map_err(|error| format!("{path} not moved aside: {error}"))?;
-            say(&format!("{path} moved aside to {ASIDE}"));
-        }
-    }
-    Ok(())
 }
 
 /// [`ASIDE`] removed, once the new OpenClaw runs: a link as a link.

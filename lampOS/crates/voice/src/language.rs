@@ -204,6 +204,24 @@ pub fn updating_now(language: Option<Language>) -> &'static str {
     })
 }
 
+/// What the lamp says once its owner's Auto update (#8769) has switched it,
+/// by day, from the new build's voice: once, unasked.
+pub const UPDATE_DONE: &str = "I'm back. The update is done.";
+
+/// [`UPDATE_DONE`] in the languages of [`UPDATING_NOW_WORDS`], said the same way.
+const UPDATE_DONE_WORDS: [&str; 5] = [
+    "Mình quay lại rồi, cập nhật xong rồi nhé.",
+    "戻りました。更新が終わりました。",
+    "我回来了，更新完成了。",
+    "다시 왔어요. 업데이트가 끝났어요.",
+    "Je suis de retour. La mise à jour est terminée.",
+];
+
+/// [`UPDATE_DONE`] in `language`, English for none.
+pub fn update_done(language: Option<Language>) -> &'static str {
+    language.map_or(UPDATE_DONE, |language| UPDATE_DONE_WORDS[language.column()])
+}
+
 /// What a lamp woken by its name says in place of its "hm?"
 /// (`LAMP_SLEEP_HEARS_NAME=on`, migrate-P2, the design owner on #4877): only
 /// from the speech cache ([`crate::say::tts_cache::TtsCache::wake_line`]).
@@ -527,6 +545,18 @@ const FIXED_LINES: &[(&str, [&str; 5])] = &[
             "抱歉，我还没有做那件事。你能再跟我说一次吗？",
             "미안해요, 그건 아직 안 했어요. 다시 한 번 부탁해 줄래요?",
             "Désolée, je ne l'ai pas fait. Vous pouvez me redemander ?",
+        ],
+    ),
+    // What it says when a request ends at a set held after a cancel of the
+    // same request took its old one away (#9003, the first builder's words).
+    (
+        crate::second_provider::CANCELLED_NOT_SET_LINE,
+        [
+            "Mình đã hủy cái cũ, nhưng chưa đặt cái mới.",
+            "前のは取り消したけど、新しいのはまだ設定していないよ。",
+            "旧的我已经取消了，但还没有设置新的。",
+            "이전 건 취소했지만, 새 건 아직 설정하지 않았어요.",
+            "J'ai annulé l'ancien, mais je n'ai pas réglé le nouveau.",
         ],
     ),
     // What it says when a live figure could not be looked up

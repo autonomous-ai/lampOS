@@ -95,7 +95,7 @@ pub fn answer_decided(had_audio: bool, sounded: bool) -> bool {
 /// What the lamp is doing as a turn start is read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StartNow {
-    /// The microphone is not allowed: the switch, the button's mute, sleep.
+    /// The microphone is not allowed: the switch, sleep, another mute.
     pub muted: bool,
     /// The keeper's pause.
     pub paused: bool,

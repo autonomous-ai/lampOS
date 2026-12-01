@@ -929,6 +929,62 @@ fn ready_blocks_through_a_backoff_past_its_deadline() {
     assert!(calls <= 6, "{calls} calls in 900 ms: ready() spins");
 }
 
+/// The agent switch: a back-off grown to 30 s by refused connects while
+/// the gateway was down is forgotten when the lamp's default is switched
+/// to OpenClaw, so the gateway, up now, is dialled at once, not 30 s on.
+#[test]
+fn a_reset_backoff_dials_the_gateway_at_once() {
+    let f = Fake::start();
+    let mut s = session(&f);
+    s.backoff.fails = 6;
+    s.backoff.next_at = Some(Instant::now() + 30 * SECOND);
+    s.reset_backoff();
+    let started = Instant::now();
+    s.ready(2 * SECOND)
+        .expect("dialled at once after the reset");
+    assert!(started.elapsed() < SECOND, "{:?}", started.elapsed());
+    assert_eq!(f.conns(), 1);
+}
+
+/// The lamp's default (2 s from lamp-tasks): refused connects never push
+/// the next try past 2 s; 30 s stays the bound until told.
+#[test]
+fn a_capped_backoff_never_waits_past_its_most() {
+    let port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("t"), "tok").unwrap();
+    let mut s = Session::new(Config {
+        url: format!("ws://127.0.0.1:{port}"),
+        token_path: dir.path().join("t"),
+        ..Config::default()
+    })
+    .with_logger(quiet());
+    let mut waits = Vec::new();
+    for most in [None, Some(2 * SECOND)] {
+        s.backoff.reset();
+        if let Some(most) = most {
+            s.set_backoff_most(most);
+        }
+        let mut longest = Duration::ZERO;
+        for _ in 0..8 {
+            // Each refusal a real dial: the back-off just run out.
+            s.backoff.next_at = None;
+            assert!(matches!(
+                s.ready(Duration::from_millis(50)),
+                Err(Error::NotReady(_))
+            ));
+            let next = s.backoff.next_at.expect("a refusal backs off");
+            longest = longest.max(next.saturating_duration_since(Instant::now()));
+        }
+        waits.push(longest);
+    }
+    assert!(waits[0] > 16 * SECOND, "uncapped: {:?}", waits[0]);
+    assert!(waits[1] <= 2 * SECOND, "capped: {:?}", waits[1]);
+}
+
 #[test]
 fn session_tokens_are_read_from_history_once_a_run_ends() {
     let f = Fake::start();
@@ -1089,4 +1145,77 @@ fn session_tokens_are_summed_from_usage_until_read() {
     assert!(eventually(SECOND, || s.session_tokens() == 10));
     s.reset().unwrap();
     assert_eq!(s.session_tokens(), 0, "a fresh conversation");
+}
+
+// ---- A reset slower than a call, and the gateway's "retry" refusals -----
+
+/// lamp-ee17, 30 Nov 16:29: OpenClaw's `sessions.reset` of a large
+/// transcript took 20.4 s. A reset answered after 12 s (past the 10 s call
+/// bound) still succeeds, and the send after it goes once, after the reply.
+#[test]
+fn a_reset_slower_than_a_call_still_succeeds_and_the_send_follows_it() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let asked: Arc<Mutex<Option<Value>>> = Arc::new(Mutex::new(None));
+    let seen = asked.clone();
+    f.on("sessions.reset", move |req| {
+        *seen.lock().unwrap() = Some(req.clone());
+        Vec::new()
+    });
+    let resetting = std::thread::spawn(move || {
+        let result = s.reset();
+        (s, result)
+    });
+    let req = f.wait_req("sessions.reset", 1, 2 * SECOND);
+    std::thread::sleep(12 * SECOND);
+    assert!(f.reqs("chat.send").is_empty(), "no send under the reset");
+    f.push([res(&req, json!({"ok": true, "key": "agent:main:lamp"}))]);
+    let (mut s, result) = resetting.join().unwrap();
+    assert_eq!(result, Ok(()), "the 12 s reset is waited for");
+    assert!(asked.lock().unwrap().is_some());
+    let run = s.send(&turn("t-reset-1", "write a packing list")).unwrap();
+    assert_eq!(f.reqs("chat.send").len(), 1, "sent once, after the reset");
+    f.push(a_whole_run(&run.0));
+    answered(s.wait(&run, 2 * SECOND).unwrap());
+}
+
+/// The gateway's two "try again" refusals while a reset runs (ee17,
+/// 30 Nov): `chat.send` held behind the reset and answered
+/// `INVALID_REQUEST SessionMutationAuthorizationChangedError ... retry`,
+/// and a second `sessions.reset` answered `UNAVAILABLE ... another
+/// lifecycle mutation in progress`. Both are a busy session, not a broken
+/// one nor a gateway down: the link stays up and its reconnect back-off is
+/// neither grown nor reset.
+#[test]
+fn the_gateways_retry_refusals_are_a_busy_session() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    f.on("chat.send", |req| {
+        vec![res_err(
+            req,
+            "INVALID_REQUEST",
+            "SessionMutationAuthorizationChangedError: session changed before chat.send; retry",
+            json!({}),
+        )]
+    });
+    f.on("sessions.reset", |req| {
+        vec![res_err(
+            req,
+            "UNAVAILABLE",
+            "sessions.reset failed: another lifecycle mutation in progress; try again",
+            json!({}),
+        )]
+    });
+    s.backoff.fails = 3;
+    let sent = s
+        .send(&turn("t-busy-1", "write a packing list"))
+        .unwrap_err();
+    let reset = s.reset().unwrap_err();
+    for e in [&sent, &reset] {
+        assert!(format!("{e:?}").starts_with("Busy("), "{e:?}");
+    }
+    assert!(s.connected());
+    assert_eq!(f.conns(), 1, "never a reconnect");
+    assert_eq!(s.backoff.fails, 3, "the back-off neither grown nor reset");
+    assert!(s.running().is_empty(), "the refused send left no run");
 }

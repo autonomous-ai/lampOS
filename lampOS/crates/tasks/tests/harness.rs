@@ -9478,6 +9478,69 @@ fn with_gateway(
     (runner, looks)
 }
 
+/// A skill's run right after a Gateway start (PR review P3): past the
+/// Gateway wait, the launcher's allow-list add still in flight
+/// (`gateway::Adds`) is waited for, and `harness new openclaw` is asked
+/// only once it landed.
+#[test]
+fn an_openclaw_skill_run_waits_for_the_allowlist_add_in_flight() {
+    let rig = Rig::new();
+    skill_ok_plan(&rig, "stopped");
+    let gateway_ns = rig.root.path().join("openclaw-ns");
+    fs::write(
+        &gateway_ns,
+        format!("#!/bin/sh\n{}", skill_task::AGENT_NS_TASKS_LINE),
+    )
+    .unwrap();
+    let openclaw = one_path_runner(
+        &rig,
+        EngineKind::Openclaw,
+        &[("openclaw", &openclaw_gateway_wrapper(&gateway_ns))],
+        Some("#!/bin/sh\n"),
+    );
+    let (runner, _) = with_gateway(
+        &rig,
+        openclaw,
+        EngineKind::Openclaw,
+        Some(1),
+        Duration::from_secs(10),
+    );
+    let watched = launch_start(&rig, &runner.starts, true, Some("started"));
+    let landed = lamp_tasks::gateway::hold_add_for_tests(Duration::from_millis(1500));
+    let calls = rig.root.path().join("calls.jsonl");
+    let done = Arc::new(AtomicBool::new(false));
+    let ended = done.clone();
+    // Whether the add had landed when `new` was first asked.
+    let at_new = std::thread::spawn(move || {
+        loop {
+            let asked_new = fs::read_to_string(&calls).is_ok_and(|text| {
+                text.lines()
+                    .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                    .any(|call| call["args"][0] == "new")
+            });
+            if asked_new {
+                return Some(landed.load(Ordering::Acquire));
+            }
+            if ended.load(Ordering::Acquire) {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    assert_eq!(
+        runner.run(&skill_run(Duration::from_secs(20)), &|| {}),
+        Ok(0)
+    );
+    done.store(true, Ordering::Release);
+    assert!(watched.join().unwrap().is_some());
+    assert_eq!(
+        at_new.join().unwrap(),
+        Some(true),
+        "`new` asked before the allow-list add landed"
+    );
+    nothing_left(&rig);
+}
+
 /// #6226 for a skill's run (#6685): with OpenClaw the lamp's default, a
 /// skill's run's `harness new openclaw` waits for the Gateway as a spoken
 /// task's launch does (`gateway::launch_with`): one coming up is waited

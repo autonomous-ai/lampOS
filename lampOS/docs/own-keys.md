@@ -62,17 +62,19 @@ The contract posted on #2094 (11:13, with its additions after), which
 
 | Kind | Asked | Success `data` |
 |---|---|---|
-| `keys.set` | `{"service": "deepseek" \| "deepgram" \| "elevenlabs", "key"?, "base_url"?, "voice_id"?, "request_id"?}` (`key` only absent for ElevenLabs' voice alone) | `{"service", "uses": "own", "code": "works", "answer"}` |
+| `keys.set` | `{"service": "deepseek" \| "deepgram" \| "elevenlabs" \| "gemini_voice", "key"?, "base_url"?, "voice_id"?, "request_id"?}` (`key` only absent for a voice alone, ElevenLabs' or Gemini's, #8754) | `{"service", "uses": "own", "code": "works" \| "works_no_tools", "answer"}` (#8735, below) |
 | `keys.remove` | `{"service", "request_id"?}` | `{"service", "uses": "lamp"}` |
-| `keys.get` | `{"request_id"?}` | `{"deepseek": "own" \| "lamp", "deepgram": "own" \| "lamp", "elevenlabs": "own" \| "lamp", "since": {"deepseek": RFC 3339 \| null, "deepgram": …, "elevenlabs": …}, "deepseek_host": host \| null, "voice_id": {"elevenlabs": id \| null}, "offers": [...]}` (#8367, below) |
+| `keys.get` | `{"request_id"?}` | `{"deepseek": "own" \| "lamp", "deepgram": "own" \| "lamp", "elevenlabs": "own" \| "lamp", "gemini_voice": "own" \| "lamp", "since": {"deepseek": RFC 3339 \| null, "deepgram": …, "elevenlabs": …, "gemini_voice": …}, "deepseek_host": host \| null, "voice_id": {"elevenlabs": id \| null, "gemini_voice": name \| null}, "in_use": {"model", "agent", "agent_why", "voice"}, "offers": [...]}` (#8367, #8754, below; `in_use`'s `agent` and each offer's `agent`, #8735 below) |
 
 Each is `starting` at once, then one `success` or `failure` of the same kind
 within 15 s; `request_id` comes back in `data` on each. A `failure` has the
 person's words in `error` and `data.code`: `refused`, `voice_refused`
-(ElevenLabs' voice ID not on that account), `unreached`,
+(ElevenLabs' voice ID not on that account, or a Gemini voice name Google
+doesn't have), `unreached`,
 `not_kept` (the key worked but couldn't be written: the lamp uses its own),
 `bad_field` (the field named), `busy` (one key request at a time),
-`not_allowed` (a peer other than `lamp-cloud`) or `unavailable` (the helper
+`not_allowed` (a peer other than `lamp-cloud`), `not_on_this_lamp` (Phonon
+asked for on a lamp without its service, #8754) or `unavailable` (the helper
 not there or not answering). Without the switch: V1's "not on this lamp" at
 once, with no `starting`. Setup's status says `own_keys` by service as
 `{"code", "answer"}`.
@@ -109,7 +111,7 @@ followed, and the only request setup or the helper makes with the key:
 
 `/etc/lampOS/voice/own/`: `deepseek.key`, `deepseek.url` (the endpoint,
 the old key removed first, so a key never sits beside another key's endpoint) and
-`deepgram.key`. The folder is root's, 0700, each file 0600, written whole and
+`deepgram.key`. The folder is root's alone, 0700, each file 0600 (no group or other reads it), written whole and
 renamed into place. The voice's drop-in loads the folder whole
 (`LoadCredential=own:/etc/lampOS/voice/own`), so each file is the credential
 `own_<file>` in its `CREDENTIALS_DIRECTORY`; `ConfigurationDirectory=` makes
@@ -352,6 +354,175 @@ a 429, a 503 and a 401;
 test (#8367): a real key and voice ID entered from the app by that lamp's
 person, a few turns in that voice, a bad key told plainly, and a remove
 giving the lamp's own voice back.
+
+## Your own voice: Gemini (#8754, built, under `LAMP_OWN_KEYS`)
+
+The person's own Gemini API key and one of Gemini's prebuilt voices, set
+from the app on the same `keys.*` path, speak the lamp's live speech in
+that voice, as their ElevenLabs voice does, and the lamp's own voice comes
+back when it stops working. A service of its own, `gemini_voice`, apart
+from `gemini` (the model, #8420), so a key for one never removes the
+other. The same switch, `LAMP_OWN_KEYS`, and nothing new with it off. Not
+yet run on a lamp.
+
+- **The messages:** `keys.get`'s `offers` gains
+  `{"service": "gemini_voice", "name": "Gemini", "kind": "voice", "models": [], "base_url": false, "fields": ["voice_id"], "voices": [...]}`,
+  `voices` the 30 prebuilt voice names of Google's speech-generation guide
+  ("Voice options", read 26 Nov 2026: Zephyr, Puck, Charon, Kore, Fenrir,
+  Leda, Orus, Aoede, Callirrhoe, Autonoe, Enceladus, Iapetus, Umbriel,
+  Algieba, Despina, Erinome, Algenib, Rasalgethi, Laomedeia, Achernar,
+  Alnilam, Schedar, Gacrux, Pulcherrima, Achird, Zubenelgenubi,
+  Vindemiatrix, Sadachbia, Sadaltager, Sulafat; `lamp_msgs::own_voice::GEMINI_VOICES`).
+  ElevenLabs' offer is as it was, with no `voices`. It also gains
+  `"gemini_voice": "own" | "lamp"`, `since.gemini_voice`,
+  `voice_id.gemini_voice` (the name, not a secret) and `in_use.voice`
+  (`"elevenlabs"`, `"gemini_voice"`, `"phonon"` or `null`). `keys.set` takes
+  `{"service": "gemini_voice", "key"?, "voice_id"?, "request_id"?}` as
+  ElevenLabs' does: a key needs a voice name with it the first time
+  ("Gemini's voice needs a voice name with its key"), and later keeps the
+  voice kept; with no `key` only the voice changes, checked with the kept
+  key, and only beside one, otherwise `bad_field`, "a voice is changed
+  beside a kept Gemini voice key: give the key too". A voice name is 1 to
+  64 letters and digits; no endpoint and no model are taken. `keys.remove`
+  takes `gemini_voice`.
+- **One own voice at a time:** keeping Gemini's voice removes ElevenLabs'
+  files, and keeping ElevenLabs' removes Gemini's voice's, as one own
+  model is kept at a time; so the voice in use is never a guess. Phonon on
+  the lamp (below) is one of them too: choosing it removes a kept Gemini
+  or ElevenLabs voice, and keeping either of those removes Phonon's choice
+  and restarts `lamp-phonon.service`, which then stays stopped.
+- **Where it's kept:** `gemini_voice.key`, `gemini_voice.voice` and
+  `gemini_voice.checked` in `/etc/lampOS/voice/own/`, root's, 0700, each
+  file 0600, which only lamp-voice loads (`LoadCredential=own:`), as
+  `own_gemini_voice.key` and `own_gemini_voice.voice`. No other unit names
+  the folder, so neither the agent runtimes nor any other part running as
+  `lampos` can read the key (the first builder's rule on #7814; test
+  `the_own_voice_keys_are_read_by_the_voice_alone`). Never in a reply, an
+  error, a journal line or a report.
+- **The check:** one request, at most 5 s, no redirect followed:
+  `POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent`
+  with `x-goog-api-key: <key>`, "Hi." said in the voice named
+  (`generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName`),
+  in the speech model the voice speaks in (`lamp_msgs::own_voice::GEMINI_SPEECH_MODEL`,
+  shared by the helper and the voice). 2xx: kept, "that key and voice work:
+  the lamp now speaks in your Gemini voice, and what it says goes to
+  Google's Gemini API under your account and its terms"; its audio is
+  never read. 401, 403, or a 400 whose body says the key (`API_KEY_INVALID`,
+  "valid API key"): "that key was refused". Any other 400: "that key
+  works, but Gemini has no voice by that name; nothing changed", code
+  `voice_refused`. 404, 429, 5xx, a redirect or a timeout: unreached,
+  nothing changed.
+- **The speech:** at the voice's next start, `with_own_keys` reads the
+  key and the name into `hosted.own_gemini_voice`, with one journal line,
+  "Gemini voice: the person's own key and voice, the lamp's own voice kept
+  for when it fails (LAMP_OWN_KEYS)", never the key or the name; no line
+  without the key. The configured voice is not touched, so it stays the
+  lamp's own, for the fallback, and a unit's `LAMP_SECOND_SPEECH` (which
+  clears a configured voice's name) leaves the person's Gemini voice as it
+  is. Every piece goes to Google's own API with their key, in
+  `gemini-3.8-flash-lite-tts` whatever `LAMP_SECOND_SPEECH_MODEL` says
+  (that switch names the configured voice's model), over the language's
+  and the chosen voice. It is never near (`relay_routable`'s speech is off
+  with it), and their key is never the relay's, Live's or the route's own
+  Gemini's. Were both own voices' files somehow there, Gemini's speaks and
+  ElevenLabs' is not put in the lamp's place (a fixed order).
+- **The fallback:** as ElevenLabs', through the same one-per-process state
+  (`net::tts::OwnVoiceLost`). A piece Google refuses for the person's key
+  (401, 403, or a 400 its body says is the key) is said in the lamp's own
+  voice after one line, "Your Gemini voice isn't working right now, so I'm
+  back to my own voice.", and every piece after goes to the lamp's voice
+  until the voice restarts; the journal says "Gemini refused the person's
+  own key or voice (HTTP <status>); the lamp's own voice from now on", and
+  `voice-keys` tells `lamp-health` "your Gemini voice key was refused,
+  using the lamp's own". Any other failure (a plain 400, a 429, a 5xx, a
+  first sound later than 4 s) is asked once more, then gives way the same
+  way, with "the person's own Gemini voice failed a sentence twice (<why>);
+  the lamp's own voice from now on". The lamp's own voice is its one
+  voice as configured: Gemini's own (`LAMP_SECOND_SPEECH=gemini`) or the
+  configured one.
+- **Off:** the kinds are "not on this lamp", the helper refuses, and the
+  voice reads neither file, so the route is as it was.
+- **Every other line the lamp says (#8762's lamp row):** the say
+  service's lines (`/run/lampos-say/say.sock`: a Store app's or a paired
+  computer's exact words, a notice) and the cached fixed lines
+  (`say/tts_cache.rs`, the shutdown's, the sleep line, the owner's fixed
+  lines, the offline rings' clips) are rendered by the speech cache, which
+  reads the person's Gemini key and name the same way (`with_own_keys`),
+  so they are said in the person's Gemini voice too, at Google's own API in
+  `gemini-3.8-flash-lite-tts`; one journal line, "the speech cache keeps
+  its lines in the person's own Gemini voice, apart from the lamp's".
+  Before, only the answers were theirs: every such line was the lamp's
+  own ElevenLabs voice, on the lamp's account. Their key names the voice
+  that rendered them: `own-gemini:<voice>@<address>`, never the lamp's
+  lines or an ElevenLabs voice's. A refusal (401, 403, or a 400 its body
+  says is the key) is a render that failed, never kept under the person's
+  key: that line and every later one is said in the lamp's own voice, kept
+  under the lamp's key, until the voice starts again; one journal line,
+  "the speech cache: Gemini refused the person's own key or voice (HTTP
+  <status>)". The cache runs in the voice's main process, apart from the
+  route's worker, so it sees its own refusals, and says no notice line:
+  that one goes with an answer only. Any other failure (a 429, a
+  5xx, no sound within the render's bound) says that line in the lamp's
+  own voice, never left unsaid, and the next line asks the person's voice
+  again. As the reply path gives way after a piece fails twice, two lines
+  in a row the person's voice fails give way to the lamp's own for 10
+  minutes (`GIVE_WAY_FOR`), so a slow Google costs at most two lines their
+  whole bound (5 s for a short line), never every line; one journal line,
+  "the person's own Gemini voice failed two lines in a row (<why>); the
+  lamp's own voice for the next 600 s, then it again". A line kept in
+  their voice already still plays theirs in that time, and past it theirs
+  is asked again; a line theirs says starts the count over. Unlike the
+  reply path, which keeps the lamp's voice until the voice restarts, the
+  cache tries again, because the lines it keeps are the fixed ones said
+  for days (#8762's review, P3 2). A line said in the lamp's voice in the
+  person's place is never kept under their key: a fixed line is kept under
+  the lamp's key only, and the warming counts it not done, so it is warmed
+  in their voice on a later try (after a minute, then less often, at most
+  hourly), never left the lamp's for the run (P3 3); an offline reminder's
+  clip (#8708) is not kept at all, and is rendered in their voice again
+  after the clips' backoff, so a reminder never rings offline in the
+  lamp's voice under their key (P3 1). A line not kept in the person's
+  voice yet plays the lamp's kept one, as for ElevenLabs. The app's voice preview in a named voice (#7485)
+  always uses the lamp's own key, never the person's.
+
+**Tests:** `crates/setup/src/keys.rs`
+(`the_gemini_voice_check_says_one_word_in_the_voice_with_the_key_in_its_header`),
+`crates/msgs/src/own_voice.rs`
+(`the_gemini_voices_are_thirty_plain_names_once_each`),
+`crates/setup/tests/it/keys.rs`
+(`elevenlabs_is_offered_beside_the_model_services`,
+`a_gemini_voice_key_and_voice_are_checked_kept_and_never_said`,
+`a_gemini_voice_alone_changes_only_the_voice_beside_a_kept_key`,
+`a_refused_gemini_voice_or_key_is_not_kept`,
+`keeping_one_own_voice_removes_the_other`,
+`a_gemini_chat_key_and_a_gemini_voice_key_live_side_by_side`,
+`the_own_voice_keys_are_read_by_the_voice_alone`, and the pin
+`with_the_switch_off_a_gemini_voice_key_changes_nothing`),
+`crates/cloud/src/settings.rs`
+(`keys_line_passes_a_gemini_voice_key_and_voice_or_a_voice_alone`),
+`crates/voice/src/second_config.rs`
+(`the_persons_gemini_voice_key_and_voice_are_kept_beside_the_lamps_voice`,
+`with_both_own_voices_there_the_gemini_one_speaks`),
+`crates/voice/src/second_provider/net/gemini_tts.rs`
+(`the_persons_gemini_voice_reads_a_bad_keys_400_as_the_key_refused`),
+`crates/voice/src/second_provider/services.rs`
+(`the_persons_gemini_voice_failing_twice_or_refused_gives_way_to_the_lamps_own`,
+`the_persons_gemini_voice_is_never_near_and_keeps_the_lamps_voice_behind_it`),
+`crates/voice/src/say/tts_cache.rs`
+(`a_say_line_and_a_fixed_line_are_said_in_the_persons_gemini_voice_while_one_is_kept`,
+`a_refused_gemini_voice_says_its_line_in_the_lamps_own_and_keeps_it_as_the_lamps`,
+`a_gemini_voice_failing_a_line_says_that_line_in_the_lamps_own_and_asks_theirs_again`,
+`two_gemini_failures_in_a_row_give_say_lines_to_the_lamps_own_for_a_while`,
+`a_warm_line_gemini_failed_is_kept_as_the_lamps_and_warmed_in_theirs_again`,
+`the_persons_gemini_render_asks_google_with_their_key_and_voice_and_reads_a_refusal`, and the pin
+`the_lamps_voice_and_the_persons_elevenlabs_voice_render_as_before`),
+`crates/voice/src/ring_clips.rs`
+(`a_clip_the_persons_gemini_voice_failed_is_not_kept_as_theirs`),
+`crates/voice/src/second_provider/probe.rs`
+(`an_own_gemini_voice_key_is_never_sent_to_the_relay`) and
+`crates/voice/src/second_provider/worker.rs`
+(`the_persons_gemini_voice_survives_the_units_speech_route`,
+`a_refused_own_gemini_voice_is_warned_to_lamp_health`).
 
 ## An OpenAI-compatible model (#8362 step 1b, built, on in the product since #8367)
 
@@ -638,6 +809,156 @@ tests that pin it: `setup/tests/it/keys.rs`
   calls.
 - **Not yet run on a lamp:** a real key and model from the app, as for
   OpenRouter.
+
+## The lamp's agent (#8735, built)
+
+With `LAMP_OWN_KEYS=on`, the lamp's agent (OpenClaw or Hermes) chats with
+the person's own model too, through lamp-cloud's forwarder
+(docs/cloud.md, "The person's own model"):
+
+- **The same model as the voice:** the first kept model key in
+  `lamp_msgs::own_model::PRECEDENCE`, the one order the keys helper, the
+  voice and the forwarder all read: OpenAI-compatible, OpenRouter, Gemini,
+  Anthropic, then DeepSeek. Each named service's endpoint is kept there
+  once, too.
+- **Only with tools:** only when that key's check at `keys.set` saw the
+  model make a tool call, the second line of its `.checked` record `tools`
+  (#8735's setup part). Kept before that check, or no tool call: the agent
+  stays on the relay. A Deepgram or ElevenLabs key alone leaves the agent
+  on the relay.
+- **Not the relay's day:** these chats are not counted in the relay's day
+  used, which bounds skills' runs (the lead on #8735).
+- **A refused key:** 401 or 403 from the person's endpoint before anything
+  is passed back sends that chat to the relay, said once in the journal.
+- **How lamp-cloud gets the key:** by credential, as it gets the relay's
+  key. Its unit hands in only each model service's `.key`, `.url`,
+  `.model` and `.checked` from this folder, each as `own_<file>` with a
+  blank fallback, so lamp-cloud starts on a lamp with none. The folder
+  stays root's, 0700.
+- **When a change takes effect:** lamp-cloud reads them at its start. After
+  a person changes their model key, the helper restarts lamp-cloud (#8741),
+  so **the cloud link drops for a few seconds on purpose**, and the agent
+  uses the new route from then. An agent chat in flight is drained first,
+  for up to 10 s; one still running then is cut, said in the journal.
+- **An agent task across that restart:** a task is many chat rounds. The
+  round in flight at the stop ends within the drain, or is cut, said. A
+  round the agent sends in the few seconds before lamp-cloud listens again
+  is refused by the system (the port is closed), and lamp-cloud can't count
+  it. Then the task depends on the runtime. The settings lampOS writes for
+  OpenClaw and Hermes (`crates/tasks/src/openclaw_config.rs`,
+  `hermes_config.rs`) set no model retry. Whether OpenClaw or Hermes
+  retries a refused model request is their own code's, not verified here.
+  If it doesn't retry, the task fails, and lamp-tasks ends the run as
+  failed with the runtime's reason (`direct.rs`, `after_wait`), which the
+  person hears. At the stop, the journal says `the Hermes forwarder:
+  stopped, N chats in flight ended, M cut; a chat sent before lamp-cloud is
+  back is refused`.
+- **Who can read the key:** lamp-cloud's credentials are readable by its
+  user, `lampos`, as the relay's key is. The agent runtimes run as
+  `lampos` too, so they can read the person's model key, as they can read
+  the relay's key today.
+
+## The agent's tool check (#8735, PR2: setup side)
+
+The lamp's agent (OpenClaw, Hermes) breaks on a model that makes no tool
+calls, so a model key is checked for them once, at `keys.set` and at setup
+(the lead's answer to Q3 on #8735). lamp-cloud's forwarder (#8742) gets the
+person's model key by `LoadCredential=`, which systemd copies only at its
+start; the folder stays root's alone, 0700, each file 0600.
+
+- **When:** after a model service's key check works (DeepSeek,
+  OpenAI-compatible, OpenRouter, Gemini, Anthropic; never Deepgram or
+  ElevenLabs), one more request within 6 s of its own (`TOOLS_WITHIN`, so
+  both stay under `lamp-cloud`'s 15 s): `POST <base>/chat/completions` at
+  the endpoint and model just checked, the key as the bearer, as the voice
+  chats. Body: one user line, one tool `ping` with no arguments,
+  `tool_choice: "required"`, `max_tokens: 256`, `stream: false`; DeepSeek's
+  with `thinking: {"type": "disabled"}` (a forced `tool_choice` is refused
+  while it thinks), Gemini's with `reasoning_effort: "minimal"`.
+- **Works:** a 2xx whose `choices[0].message.tool_calls` is a non-empty
+  list. Anything else (no tool call, an error status, a body that isn't
+  JSON, no answer in 6 s) is `works_no_tools`.
+- **`works_no_tools`:** the key is kept and the voice uses it as with
+  `works`; the reply is `success` `{"service", "uses": "own", "code":
+  "works_no_tools", "answer"}`, the answer "that key works for the lamp's
+  voice: <where the data goes>. It made no tool call, so the lamp's agent
+  stays on the lamp's own model".
+- **Kept:** in the key's `<service>.checked`, a second line beside its
+  code: `works` then `tools` or `no_tools`. `checked.<service>` still says
+  the first line alone. A key kept before #8735 has no second line.
+- **`keys.get`:** `in_use` is `{"model": service | null, "agent": "own" |
+  "relay", "agent_why": code | null, "voice": service | null}`, `voice` the
+  own voice kept, one at a time: `phonon` while Phonon is chosen on a lamp
+  where it speaks (installed, in English), else `null` for it. `own` only when the in-use model key's
+  tool check passed; otherwise `relay`, `agent_why` one of `no_model_key`,
+  `tts_only` (an own voice and no model key), `no_tool_calls`, `refused`
+  (the last `keys.set` for that service was refused) or `unchecked` (kept
+  before the tool check: set it again). Each `offers[]` entry adds `agent`:
+  `false` for Deepgram and ElevenLabs and for a kept model key whose tool
+  check failed, `true` otherwise. Never a key.
+- **lamp-cloud restarted:** after a person sets or removes a model key, the
+  helper restarts lamp-voice and lamp-cloud, so the cloud link drops for a
+  few seconds on purpose; an ElevenLabs or Deepgram change restarts only the
+  voice. #8742's forwarder finishes an agent turn in flight before it stops.
+  In detail: after a `keys.set` that kept a model key, or a
+  `keys.remove` of one, the helper restarts lamp-cloud
+  (`systemctl try-restart lamp-cloud.service`) after the voice, under the
+  same update lock (`keys::restart_after`), so the forwarder loads the
+  change. The voice restarts once it has rested 1 s
+  (`change::KEY_CHANGE_QUIET`, #8710), the reply already written and
+  flushed to lamp-cloud before the wait starts. lamp-cloud restarts a fixed
+  5 s (`keys::CLOUD_AFTER_REPLY`) after the voice's restart returns, under
+  the same lock, with no rest waited for: a room with sound (a TV, an
+  office's faint sound giving a 0-word line every ~40 s) never gives an
+  update's 45 s of rest, and lamp-cloud must still load the key (option (b)
+  on #8741). lamp-cloud publishes the reply on its 50 ms online tick while
+  connected, so a connected link has it out well before. With the link down
+  at the change, the reply held only in lamp-cloud's memory is lost at its
+  restart: the app says the lamp didn't answer, though the key was kept, and
+  `keys.get` then tells the truth. That harms only the person who set their
+  own key, so it doesn't block (the own-keys rule); a publish-acked restart
+  (#8742's `Changes::acked` as the signal) is the later step. Its journal
+  line: "lamp-cloud
+  restarted to load the person's model key for the agent (its
+  LoadCredential= is copied only at its start, #8742)". Never for an
+  ElevenLabs or Deepgram key. Restarting lamp-cloud drops the app's link
+  until it reconnects. Tested in `tests/update_lock.rs`
+  (`a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet`,
+  `lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding`).
+- **`lamp-cloud`** passes the helper's `done` through as it is
+  (`settings::ask_keys`), under its 4096-byte read of a reply.
+- **Tests:** `src/keys.rs` (`a_model_check_asks_once_for_a_tool_call`) and
+  `tests/it/keys.rs`
+  (`the_agent_uses_an_own_model_key_only_once_it_made_a_tool_call`). Not yet
+  run against a real service.
+
+## Phonon on the lamp (#8754, built, off until a person chooses it)
+
+A voice with no key: `{"service":"phonon","voice_id":"<name>"}` keeps only
+the voice's name, as `phonon.voice` in this folder. It is offered and
+taken only while the lamp speaks English and only where
+`lamp-phonon.service` is installed (`/etc/systemd/system`,
+`/usr/lib/systemd/system` or `/lib/systemd/system`); without the unit,
+`keys.get` has no Phonon offer and `keys.set` is refused with code
+`not_on_this_lamp`, nothing removed. Choosing it removes a person's own
+ElevenLabs or Gemini voice (key, voice and check), and keeping either of
+those removes it and restarts `lamp-phonon.service` so it stops: one own
+voice at a time. `in_use.voice` is `"phonon"` while it is chosen and
+speaks, with `agent_why` `tts_only` when no model key is kept. While it is chosen, the answers and every other line the lamp
+says itself (the say service's lines and the cached fixed lines, rendered
+by the speech cache in the voice's main process) are said by
+`lamp-phonon`, kept under `phonon:<voice>`, and a line it can't say is
+the lamp's own voice: a reply's piece when `lamp-phonon` is busy or slow,
+a say line in another script, and, for 10 minutes after Phonon fails two
+say lines in a row, every say line not already kept in its voice. Its `offers[]` entry has `"runs": "lamp"`, its
+`voices`, and `"agent": false`. Choosing or removing it restarts
+`lamp-phonon.service` before the voice, in the same quiet moment and under
+the same update lock (`keys::restart_after`, `Done::restart_phonon`):
+lamp-phonon starts only while the choice exists, so a removed choice stops
+it. A lamp without the unit says so in the journal and the voice still
+restarts. Never restarts lamp-cloud. Tested in `tests/update_lock.rs`
+(`a_phonon_choice_restarts_lamp_phonon_then_the_voice_once_quiet`). The
+model, the service and the fallback are in [phonon.md](phonon.md).
 
 ## Updates
 

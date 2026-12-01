@@ -178,9 +178,14 @@ no words have been heard since that ask, even with nudging off
 (`Onboarding::first_note_finished`, `onboarding_note_unsaid` with
 `"first": true`). A line with any letter or number counts; an empty or
 punctuation-only line does not. Words already heard go through the normal
-answer path, without a re-ask claiming nobody has spoken. Any of the note
-played, it is not asked again; the step gate and the 90 s give-up of a heard
-ask are as before.
+answer path, without a re-ask claiming nobody has spoken. With the walk v2
+(`LAMP_ONBOARDING_WALK_V2`) a walk step's first ask is always said whole:
+ended `Unsaid`, it is asked again with its own first line ("Step 3 of 7:
+...") even when words were heard since (run 11 on lamp-9adf, 30 Nov: a line
+that began 0.7 s after "who you are" was handed out retired its ask unsaid,
+was itself held as not said to the lamp, and the step sat asked but never
+heard). Any of the note played, it is not asked again; the step gate and
+the 90 s give-up of a heard ask are as before.
 
 ## Installed walk data
 
@@ -787,8 +792,10 @@ off until a yes, spoken or in the app.
 
 ## Seen activity (#6543)
 
-The owner's yes to lamp-seen looking now and then at what they do at the
-desk (eating, drinking, slouching), kept beside the two above and in their
+The yes to lamp-seen looking now and then at what they do at the
+desk (eating, drinking, slouching), anyone's at the lamp (the owner's call on
+#7767, c7210153642, 27 Nov: "Just one ask and the lamp can turn on and off,
+not mouth or owner check"), kept beside the two above and in their
 shape, but given at any time, never asked at onboarding. Only with
 `LAMP_SEEN_ACTIVITY=on`, lamp-seen's own switch (off unless set; on in the
 product units, lamp-seen's, the voice's and lamp-cloud's); off, no
@@ -796,16 +803,14 @@ function is declared and the app has no such key. The voice's offer,
 `offer_desk_noticing`, has a switch of its own, `LAMP_SEEN_VOICE_OFFER`
 (`on` only; off unless set, and off in the product, the first builder on
 #7506): without it the offer is not declared and a call of it is nobody's,
-so no spoken yes can be taken (`look_at_my_desk` is refused, its note telling the model the yes is in
-the app, under Desk noticing, and naming no undeclared function) and the
-yes comes from the app; "stop looking"
+and one spoken ask ("start looking at my desk", "keep an eye on whether I
+eat") is the yes, `look_at_my_desk` with no offer before it; "stop looking"
 (`stop_looking_at_my_desk`) works either way (test
 `with_the_voice_offer_off_no_request_is_offered_the_desk_offer`). With it on, the offer never comes
 during setup's walk: on the second route `offer_desk_noticing` is left out
 of every chat request while the walk is under way
 (`onboarding::under_way_now`), always, not behind
-`LAMP_SECOND_WHILE_THEY_APPLY`, and given again once it ends; with no offer
-`look_at_my_desk` is refused (test
+`LAMP_SECOND_WHILE_THEY_APPLY`, and given again once it ends (test
 `the_desk_offer_is_never_made_during_setups_walk`).
 
 **Without the yes** (the first builder, c6948639068): Without your yes, the lamp still keeps, on the lamp only, how long you've sat at the desk; it sends nothing. Once a
@@ -816,8 +821,8 @@ picture is taken or sent and nothing from the cloud is in them.
 | | Room sounds | Seen activity |
 |---|---|---|
 | Key, file | `room_sounds`, `room-sounds.json` | `seen_activity`, `seen-activity.json` |
-| Asked | once, at onboarding, on a no-slide lamp | when the person asks the lamp to notice what they do at the desk ("keep an eye on whether I eat"): the model's `offer_desk_noticing` gives it the disclosure to say word for word (`SEEN_DISCLOSURE`, the PM's wording on #6543 with the lead's "you or anyone else" (#1711), naming what the yes covers by the first builder's c6957770745: "I can notice when you eat, drink, take a break, look tired or celebrate, and I react to what I notice. To do that, while you or anyone else is at the desk I'd send a few pictures from my camera to Autonomous's server to be labelled, and they're deleted once they're checked. My light shows each time I send one, and you can tell me to stop any time. Shall I?"; with `LAMP_SEEN_POSTURE=on`, ", and how you're sitting" after "celebrate"), and keeps the offer pending when it was said aloud. The offer counts only when the lamp played the disclosure whole: every word of it, in order, in the lamp's words as played for that turn (`thread`'s `lamp_for`), and the answer not cut, interrupted or barged in (`heard_only`), as a write's read-back is checked (`services::read_back_said`). An offer whose words a newer line cut short, answered in that line's place (a held line's, or one that only declined with `LAMP_CUT_ASK_ANSWERED`), goes with them (`seen_yes::answered_in_place`, as `services::answered_in_place` keeps a read-back): the replay must play the disclosure whole and uncut itself, and the line after it answers the offer (lamp-06c1, 17 Nov: a 0-word line cut the offer before any word of it, the replay played it whole, and the owner's yes found no offer). Retention: confirmed by the owner, who runs the perception server, and accepted by the backend on #6912 (c6906610629). An ordinary look ("look at my desk, where are my keys?") is never an offer |
-| Spoken yes taken | the model's `setup_step` `done` after a clear yes | the model's `look_at_my_desk` (`seen_yes.rs`), only in the very next turn after the offer played whole (the offer goes at the next turn either way, and with no offer pending the call is refused), and only for the owner's own spoken line: seen saying it, or in their voice (`services::owners_yes_now`); in the private room (`LAMP_PRIVACY_ROOM`), their voice by the judge (`services::owners_voice_now`), so a television's line is none. A guest's, a typed or a later yes is refused and nothing is written |
+| Asked | once, at onboarding, on a no-slide lamp | when the person asks the lamp to notice what they do at the desk ("keep an eye on whether I eat"): that ask is the yes (next row); with `LAMP_SEEN_VOICE_OFFER=on` the model may first call `offer_desk_noticing`, which gives it the disclosure to say word for word (`SEEN_DISCLOSURE`, the PM's wording on #6543 with the lead's "you or anyone else" (#1711), naming what the yes covers by the first builder's c6957770745: "I can notice when you eat, drink, take a break, look tired or celebrate, and I react to what I notice. To do that, while you or anyone else is at the desk I'd send a few pictures from my camera to Autonomous's server to be labelled, and they're deleted once they're checked. My light shows each time I send one, and you can tell me to stop any time. Shall I?"; with `LAMP_SEEN_POSTURE=on`, ", and how you're sitting" after "celebrate"), and keeps the offer pending when it was said aloud. The offer counts only when the lamp played the disclosure whole: every word of it, in order, in the lamp's words as played for that turn (`thread`'s `lamp_for`), and the answer not cut, interrupted or barged in (`heard_only`), as a write's read-back is checked (`services::read_back_said`). An offer whose words a newer line cut short, answered in that line's place (a held line's, or one that only declined with `LAMP_CUT_ASK_ANSWERED`), goes with them (`seen_yes::answered_in_place`, as `services::answered_in_place` keeps a read-back): the replay must play the disclosure whole and uncut itself, and the line after it answers the offer (lamp-06c1, 17 Nov: a 0-word line cut the offer before any word of it, the replay played it whole, and the owner's yes found no offer). Retention: confirmed by the owner, who runs the perception server, and accepted by the backend on #6912 (c6906610629). An ordinary look ("look at my desk, where are my keys?") is never an offer |
+| Spoken yes taken | the model's `setup_step` `done` after a clear yes | the model's `look_at_my_desk` (`seen_yes.rs`) on anyone's one spoken ask at the lamp, with or without the offer before it (an offer pending goes at that turn), and no mouth, owner or voice check (the owner's call on #7767, c7210153642). Only a line spoken at the lamp (`heard`): a typed line's or a skill's call is refused (`seen_yes::NOT_SPOKEN`) and nothing is written (test `a_heard_start_with_no_owner_and_no_mouth_turns_it_on`) |
 | Written by | the onboarding storage worker | the same writer (`storage::keep_yes`), from the voice's provider worker: whole, temporary file, mode set, group set, synced, renamed; 0640 root:lampos (0600 with no `lampos` group), `{"version":1,"seen_activity":"yes","at_unix_s":N,"by":"voice"}`. A yes already kept is left as it is |
 | Said back | the walk's or the model's words | by lamp-seen alone, on and off (its said-back record); the model is told to add nothing |
 | Taken back by voice | a "no" or a redo | anyone's "stop looking" (`stop_looking_at_my_desk`) removes the file, the safe side; never declined with its request, as reports' stop. A "stop looking at my desk" or "stop noticing what I'm doing" the model sends as the seen reactions' `seen_remarks` snooze or off (`use_skill`) is this stop instead when the person's own heard line names the looking and not the remarks (`seen_yes::stop_instead`, #8404: lamp-06c1, 23 Nov, 2 of 2 went to the remarks): one of "stop", "don't", "do not", "quit", "no more" directly before "looking", "look", "watching", "watch", "noticing" or "notice", or "desk noticing" anywhere, and none of the remarks' words ("remark(s)", "comment(s)", "commenting", "say(ing)", "talk(ing)", "tell(ing)", "mention(ing)", "lines"), so "stop the remarks" and "don't comment on what I do" stay the remarks' off; English only, only with `LAMP_SEEN_ACTIVITY=on`, and a journal line names it (tests `a_stop_looking_said_as_the_remarks_off_stops_the_desk_noticing`, `a_remarks_off_for_stop_looking_is_the_desk_noticings_stop`) |
@@ -909,52 +914,465 @@ switch off, nothing below changes anything.
   in memory only (`walk_v2::extend`): each ask carries a short, warm
   benefit for the person (the owner: Lamp wins them over). Where you sit
   asks "Sit where you usually do and look at me, so I always know where to
-  find you." and ends "There you are."; touch asks "Pet my head. That's
-  how you can say hi or hush me without a word." and ends "Mmm, nice.";
+  find you." and ends "There you are."; touch asks "Pet my head. A tap
+  wakes me up or gets my attention, and a touch while I talk hushes me."
+  (the owner, 30 Nov) and ends "Mmm, nice.";
   the walk's own face question is "Can I remember your face? Then I'll
   know it's you. It stays on this lamp." (`walk_v2::FACE_ASK`, a question the
   worker's setup save takes a yes to); a step left for later says "We'll
   do this later.". Who you are keeps the file's "What should I call you?"
-  and its consent clauses; how you sound keeps its lines for now.
+  and its consent clauses; how you sound has Call Lamp's lines (below).
 - **Try a skill.** Asked as a note for the model, in its step word: "Say
   'Hey Lamp, turn blue.' See how easy asking is." No "Hey Lamp" is needed during the walk. Done only when a light call (`light_colour`, `light_scene`, any
   `light_*`) answered without an error in a turn of the person's own line
   (`heard`), whatever the words ("make it blue" too): the worker posts
   `{"step":"try_skill","outcome":"done","by":<call>}` to the mailbox
   (`walk_v2::tool_ran`, from `tools::walk_evidence`), and the runner takes it
-  only while it has asked that step. Then the walk says "See? Just ask."
-- **Make a skill.** Asked as a note: "Teach me something you'd like, for
-  example 'remind me to drink water every 30 minutes'." Any skill counts, in any
+  while it leads that step, asked or not yet (run 5 on lamp-9adf: "Hey Lamp,
+  turn blue" came while the walk's let-through line held the turn, and was
+  refused as "not asked yet"). The same holds for every walk step's evidence
+  the worker saw run from the person's line (a skill made, a face saved);
+  the model's own reports still need the step asked. A model turn that asks
+  try or make a skill before the walk's own note ("Step 6 of 7. Try a
+  skill: ...", the safety net finds its ask words) is the step's ask: the
+  walk does not say it again. Then the walk says "See? Just ask."
+  While try a skill is the step, a line holding its colour ("blue",
+  "bleu", "xanh", 青, 蓝, 파란; `walk_v2::try_words`) is the try, whatever
+  comes before it: "Hang on", "Hey ma'am" and "Hey man" are "Hey Lamp"
+  misheard (run 17 on lamp-9adf). It is never taken out or held as the
+  lamp's own echo when the ask just ended with "turn blue" (run 17 sent
+  "Hang on. Turn blue." as "Hang on." and Lamp said "Okay, I'll stop."),
+  every turn's note ends with `walk_v2::TRY_STEP_NOTE` (never refuse,
+  never read "hang on" as stop), and the first round is forced to call
+  `light_colour` pinned to blue (`walk_v2::try_force`, first in the
+  worker's forces), the call that closes the step done (run 17: "I can't
+  turn blue from here").
+- **Make a skill.** Asked as a note: "Let's make a skill. Say, for
+  example, 'remind me to drink water every 30 minutes'." (the owner, 30 Nov:
+  no "teach"; it is simply making one skill) Any skill counts, in any
   words. Done only when `make_skill`, from the person's own line, made a
   skill and put it on (`made`, `on: true`): the worker posts its name and
-  description, and the walk reads it back itself, "I made <name>: it <what
-  it does>. Change it any time in the app." (in another language, "<name>:
-  <what it does>"). While
+  description, and the walk reads it back itself, the name only: "I made
+  <name>. Change it any time in the app." (the name's first three words,
+  about twelve words in all in every language; run 4 on lamp-9adf read
+  back 60 words over 22 s). While
   the walk leads the step, the make's answer to the model says "The lamp
   reads this skill back itself now. Say nothing more.", so it is said once;
-  a make refused gets "Say only this: "Let's start with something simpler,
-  like: remind me to drink water every 30 minutes."" in its place. A vague
+  a make refused gets its own why, then "Let's try another one, like: tell
+  me to stand up every hour." (never the step's own example, which may be
+  the very ask that failed), and the walk's coached re-asks come again
+  (`{"walk":"make_refused"}`; run 5 had two silent minutes after one).
+  While the step is led, a `set_reminder` or `repeat_reminder` from the
+  person's line is refused once in its request, the model told to call
+  `make_skill` with the same words (`walk_v2::reminder_in_make`, run 5:
+  "remind me to drink water every 30 minutes" set a repeating reminder and
+  the step had no evidence); a second call in the same request runs. A vague
   ask gets one short question from the model (its note); asked for ideas,
   "Or: turn the light warm at 8 pm, or tell me to stand up every hour."
-- **Quiet, then later.** For both: no words 10 s after the ask, with the room
-  quiet (`walk_v2::REMIND_QUIET_US`), one reminder: "Just say: turn blue." or
-  the ideas line. The give-up is `STEP_GIVE_UP_US` (90 s) from the ask or the
-  lamp's latest words, plus the longest make for make a skill
-  (`make_skill_local::longest_make`), once the room has been quiet 20 s: with
-  no words heard, asked once more; otherwise, or the second time, `later`,
-  said with the `later` line. The model may only skip them (`setup_step`
-  skipped, said "Okay, we'll skip trying a skill for now." / "… making a
-  skill …"); a model's done is refused.
-- **Tried and not done is later.** With the switch on, a walk step that ends
-  `failed` (who you are, touch, how you sound, try and make a skill; never
-  where you sit) is kept `later` instead (`Onboarding::finish`, the one
-  place), so it is offered again after the walk as a step nobody tried is,
-  and the app shows it as later.
+- **Quiet, then a reminder.** For both: no words 10 s after the ask, with
+  the room quiet (`walk_v2::REMIND_QUIET_US`), one reminder: "Just say: turn
+  blue." or the ideas line. The give-up is `STEP_GIVE_UP_US` (90 s) from the
+  ask or the lamp's latest words, plus the longest make for make a skill
+  (`make_skill_local::longest_make`), once the room has been quiet 20 s:
+  with no words heard, asked once more; then the step is asked again,
+  coached (below). A model's done is refused, and so is its skip.
+- **Every walk step is needed (phase 2).** No walk step ends `later`,
+  `failed` or `skipped`: only `done`, or `not_available` for missing
+  hardware. A step that would end any other way is asked again
+  (`Onboarding::finish`, the one place, `Onboarding::ask_again`): its own
+  failed or later line is never said. Never stuck in silence: with
+  nothing said since the ask, its reminder or the lamp's latest words, a
+  walk step is asked again after a gap that grows gently
+  (`walk_v2::reask_gap_us`: 15 s, then 25, 40, and at most 60 s), with no
+  long silent give-up first (touch's 60 to 70 s give-up and the 90 s
+  give-up are not used with the switch on; the step's evidence still ends
+  it at any time). It is asked with a coached line, a different one each
+  time (`walk_v2::coach`), which stands for the step's own reminder from
+  then on: touch "Pet the top of my head, right
+  here." / "Just a light tap on top." / "Touch the top of my head,
+  gently."; where you sit, try a skill and make a skill each have three
+  too. Who you are has three of its own, simpler each time (run 30 on
+  lamp-9adf: "What should I call you?" said three times the same): "What's
+  your name?" / "Just tell me your first name." / "I'm here when you're
+  ready." (its face part stays optional, with consent: a no to the face
+  is fine). Its first ask carries "Step 3 of 7" on the step's own line
+  (`Onboarding::counted_note` puts the counter after the walk's model note
+  for it, whose example once took it; run 30: the uncounted ask was
+  followed at once by a second "We're on step 3 of 7" line). A clear decline of
+  the name ("I don't want to say", "no name", "skip my name";
+  `walk_v2::declines_name`) is taken at once (the owner's call, 29 Nov):
+  "That's okay, I'll call you friend. Can I remember your face? Then I'll
+  know it's you. It stays on this lamp." (`{"walk":"no_name"}` to the
+  mailbox marks the name told and agreed, the face asked); a yes to it
+  keeps the face under "Friend" (`walk_v2::friend_face_yes`, read by the
+  worker's setup save). A vague answer or silence keeps the coached
+  re-asks.
+  There is no "No worries" line in the walk. A model's `setup_step`
+  skipped of a walk step is refused with `walk_v2::SKIP_REFUSED`: it says
+  "This one's needed. Let's try once more." and asks again.
+- **Missing hardware never stalls it.** A step this lamp's body can't do
+  ends `not_available` with one line (`walk_v2::not_available_line`):
+  touch with no working head pads, "My head pads aren't working right now,
+  so we'll skip touch."; where you sit with no camera, "My camera's off,
+  so I'll learn where you sit later.".
+- **Said in the owner's language.** The coached, missing-hardware and
+  Call Lamp lines are in `in_language::LINES` (vi, ja, zh, ko, fr); the
+  impatience, skip, pause and carry-on lines are the walk's own in each
+  language (`walk_v2::talk_lines`, `walk_v2::carry_on_offer`).
+- **Call Lamp merged (phase 2).** One step: "Say 'Hey Lamp' three times,
+  so I learn your voice from your seat and never miss you."
+  (`walk_v2::NEAR_FIRST`, with its step counter). Three accepted calls,
+  counted down "Got it, two more." then "One more." then "That's me! Say
+  'Hey Lamp' whenever you need me."; no sentence part (the three calls'
+  bar stored ends the step). A missed call is never counted and is
+  coached, varied by the nth miss, its cause and the calls left
+  (`walk_v2::near_coach`; runs 10, 11 and old1 on lamp-9adf, 30 Nov: "Say
+  'Hey Lamp' a bit louder." 3 to 7 times in a step). The first miss says
+  its cause: said over Lamp, "Wait till I finish, then say it."; the name
+  not heard, "Say 'Hey Lamp' a bit louder."; heard too weakly, "Come a
+  little closer."; otherwise "I didn't catch that. Try again when I stop
+  talking.". The second says the cause another way ("Right after I stop,
+  say 'Hey Lamp'.", "Almost! Just 'Hey Lamp', a little closer.", "One more
+  time: 'Hey Lamp'."); the third the calls left ("Let's try again. Just
+  'Hey Lamp'.", "Two to go! Just 'Hey Lamp'.", "Just one more 'Hey
+  Lamp'!"); then the plain miss, "Nearly there. Say 'Hey Lamp' once
+  more.", "Just say 'Hey Lamp'." and the cause once more (never "Just say
+  'Lamp'"). No line is said more than twice in the step, nor twice in a
+  row (`walk_v2::near_coach_fresh`, with the lines said this step): a cut
+  prompt offered again keeps its miss count, and run 16 said "Let's try
+  again. Just 'Hey Lamp'." five times; a line used up gives way to the
+  next fresh one. The step is never
+  ended by its prompts: the kept count starts again from the calls
+  accepted when it reaches the progress file's bound (5), and the misses
+  are counted in memory. Plead, then let through (the owner's call, 29
+  Nov): after 8 misses or 3 minutes since its first prompt
+  (`walk_v2::NEAR_LET_THROUGH_MISSES`, `NEAR_LET_THROUGH_US`), between
+  tries, Lamp says "Let's keep going. I'll keep learning your voice as we
+  talk." (`walk_v2::NEAR_LET_THROUGH`) and the step ends `later`, never
+  asked again in this walk; the app gets it as any `later`. While it
+  waits for a call, a line that begins "Hey Lamp" with a short sentence
+  after it (8 words at most) is a call too (`walk_v2::hey_lamp_first`),
+  never answered as a turn; one the walk reads ("Hey Lamp, pause setup",
+  "Hey Lamp, which step are we on?") is not a call. Each accepted
+  call is told to the app: the heartbeat's `asking` gets `tries`,
+  `{ok, need}`, and a new `at`, and lamp-cloud adds `tries_ok` and
+  `tries_need` to its `onboarding.step` `asked` event.
+  Every `onboarding.step` event under the walk V2 also carries
+  `onboarding_walk_version` and `onboarding_walk_steps`, as `system.info`
+  does, so the app counts the steps from the first event.
+- **Answers go by the conversation (the owner, 30 Nov).** The walk's
+  asks are Lamp's own words, said through the second route and kept in
+  the chat history as the lamp's turns, so the model sees what Lamp asked
+  and the usual follow-up rule takes the answer: 20 s from the end of
+  Lamp's words (`LAMP_FOLLOW_UPS`), each re-ask opening it again the same
+  way. The walk keeps no answer window of its own. "Who you are" is
+  given to the model with its step note (`walk_v2::WHO_STEP_NOTE`: ask
+  their name, read it back, ask to remember their face), and the model
+  takes the answers (a yes in any words, a name inside a question, a
+  question back). With the switch on no timer decides it unanswered:
+  there is no read-back "no yes" end and no face give-up; the step ends
+  only on its evidence (a face saved, the model's `setup_step`, a
+  declined name). Silence gets only the coached re-asks, each after that
+  many seconds of quiet since the last words (15, 25, 40, 60), whatever
+  the model said in between; the 90 s give-up is not used (except "make
+  a skill", where a make the person asked for may be running). The done
+  line, cut by someone speaking, is said again whole once.
+  The note asks one thing per turn: the name; once given, read back once
+  at most and never asked again unless corrected; then the face; on a yes
+  to it `remember_my_face` at once (run 6 on lamp-9adf: the name was
+  re-confirmed again and again). The model's `remember_my_face` is the
+  evidence: with the switch on, the setup save has no read-back gate
+  (`known_faces::run_switched` gives no `SAY_IT_BACK`), so no save is held
+  for a "plain yes" and none is dropped (run 6: "Yeah. That's right." was
+  read as no plain yes, the held save let go, the name lost). With a name
+  told, the safety net's fixed re-ask is the face question
+  (`walk_v2::FACE_ASK`), never "tell me what to call you" again; a model
+  turn that says the name back or asks the face keeps to the step.
+  A face print is biometric: with the switch on, the setup save is kept
+  only on the person's yes to the face question said just before
+  (`known_faces::face_consented`); a save before it is refused with
+  `known_faces::ASK_THE_FACE_FIRST`, which tells the model to ask it (run
+  8 on lamp-9adf: saved right after "My name is John"). The name read back
+  and the face question are one line, and a yes to it is the face's yes
+  (`known_faces::face_agreed`, run 9 on lamp-9adf: "Yes. Sure." to the
+  merged line was taken as the read-back's only). A model turn after the
+  name whose played words ask no face (the name said back alone, or the
+  merged line cut before its question: run 9 played 4 of its 20 words)
+  gets the one merged line from the safety net, twice at most
+  (`walk_v2::MOST_FACE_REASKS`): the third time the step ends done with
+  the name only and the walk moves on (run 18 on lamp-9adf: said ten
+  times in a loop). The yes may answer the face question across a turn
+  with no words of theirs ("Um, excuse me, did anyone say something?" to
+  a sound, `known_faces::face_question`), and the name in that question
+  counts as heard when they told it earlier, in the name checks' window
+  or as the walk keeps it while "who you are" is led
+  (`known_faces::face_question_named`, `walk_v2::who_name_is`; run 18:
+  every "Yes. Sure." to "Tom, can I remember your face?" was refused as
+  the name not heard, since a line asking the face is never a
+  read-back). The face is asked, never
+  announced before the yes: a piece of a model reply such as "Let me
+  remember your face." while "who you are" waits is not said
+  (`walk_v2::face_announced`, run 10 on lamp-9adf: "Good to meet you,
+  John. Let me remember your face. Can I remember your face, John?"; run
+  18: "I'll remember you by face now.", and "let me take a look at
+  you").
+  Once a step has closed, nothing asks it again: a model reply asked
+  before the close (run 10: a stray "Three, three." cut the save's answer,
+  and its reply said "Step 3 of 7: John, good to meet you. Should I
+  remember your face?" under step 4) is dropped at its first piece that
+  names an earlier step's number or asks the face after "who you are"
+  (`walk_v2::after_its_step`), and so is a piece that says the walk's own
+  step number once that step has closed, read from the progress file
+  (run 11: "Step 6 of 7: try a skill ... Blue, as asked." 0.06 s after try
+  a skill closed, before the walk's state moved on; that turn was also
+  taken as make a skill's first ask, so step 7's was never said: a model
+  turn is the step's first ask only with that step's own "step n of N").
+  After a face saved by `remember_my_face`, until the walk asks its next
+  step, every model reply is the code's fixed ack, "Got it, I'll know you
+  now." (`StateLines::saved_ack`, in the walk's language), twice at most,
+  never the model's own words (run 12: "Got it — all set."). The window
+  ends as soon as a later step's ask begins playing
+  (`walk_v2::later_step_asked`; runs 15 and 16: it outlived step 4's
+  ask, and step 5's first ask was replaced by a second ack, so "Step 5 of
+  7" was never said). The guard runs in the second route's worker, a
+  process of its own, so the worker closes it too when it says the walk's
+  own line while a later step is the step (`walk_v2::own_line_said`; run
+  21: closed only in the runner's process, the ack came back). The same
+  call keeps the name the walk's fixed face question asks under, for
+  `walk_v2::who_name_is` in the worker. The worker closes it as soon as the state it
+  is sent says a later step is asked (`walk_v2::set_state`: the step past
+  "who you are", not just done; run 22: it stayed open past touch and a
+  room line got the ack). A piece the walk's own note told the model to
+  say exactly ("Step 5 of 7: …", "Step 6 of 7: …") is the walk's own
+  words: never replaced or dropped by the walk's guards
+  (`walk_v2::walk_quote_holds`; run 22: both dropped three times as a
+  closed step's). While the
+  walk is on, a model piece that says setup is done ("all set", "you're
+  done", "setup is complete", ...) is not said, nor the rest of its reply:
+  only the walk's own done line says it. The walk's own lines are said as
+  they are. On a lamp
+  that keeps faces (and not `LAMP_FACE_NO_ASK`) the face must be asked: the
+  model's `setup_step` done of "who you are" is not taken while no face is
+  saved (`onboarding_report_refused` with `why` `no_face_saved`; run 7: a
+  save failed with no face in view, then the model's done ended it with
+  the name only), unless the face question was asked and the person said
+  no, which ends it done with the name only. With the name told, the
+  silence re-ask is the face question too, said only while a face is in
+  view. A face call in a turn the lamp wrote itself is told to ask for
+  their spoken yes (`tools::FACE_ON_THEIR_YES`), never "faces are kept only
+  when the person asks at the lamp, in person".
+Another voice than the
+  conversation's is not taken as the answer. The window ends when the
+  walk pauses, is left or is done.
+- **What the person says to the walk itself (phase 2).** Answered by the
+  walk's own lines in the second route's worker, no chat asked, each with
+  the step's ask (`walk_v2::talk_words`, from `StateLines::talk`):
+  impatience ("how long?", "this is taking forever", "is this necessary?",
+  "I'm bored", "can we skip this?", opening a short line of 8 words at
+  most, after "Hey Lamp", "ugh" and the like; "what do I do?" the same)
+  gets a pleading line with the real
+  steps left, rotated so none is said twice in a row: "I know, sorry it's
+  taking a bit! Just N more, I promise. It'll help me really get you." /
+  "Please bear with me, only N steps left. After this, I'll know how to
+  help you best." / "Almost done, I promise! N more and we're friends for
+  real."; on the last step "This is the last one, I promise! Then I'm all
+  yours."; "what do I do?" gets "Right now, just this: <ask>"; a plain
+  "skip" gets "This one's needed. Let's try once more. <ask>". A pause
+  ("let's pause", "not now", "I'm busy", "I'm done") and "start over" each
+  wait for one yes ("Pause setup for now? Just say yes."); a no goes on
+  ("Great, let's keep going. <ask>"). Paused (`{"walk":"pause"}` to the
+  mailbox), nothing is asked and the step is kept; when the person is back
+  in view after being away, one offer, "Shall we carry on? We were at
+  <step>." (`walk_v2::carry_on_offer`), once a pause; "carry on", or a yes
+  to it, carries on (`{"walk":"resume"}`) at the same step. A start over
+  posts `{"redo": true}`. "Redo the whole setup", "from the start",
+  "everything" are the whole walk, and a redo is never refused twice in a
+  row (`walk_v2::whole_walk`, `walk_v2::refused_again`); while the walk is
+  under way neither starts over at once: the model is told to ask "Start
+  setup over from the beginning? Just say yes." and the person's yes
+  starts over (`walk_v2::ask_start_over`). Outside the walk a no-step redo
+  is refused every time. A start over clears the walk's pause, coached
+  and re-ask state too.
+- **The model's note on every turn (the owner, 30 Nov).** While the walk
+  is under way, every chat turn, whatever was said, carries the walk's
+  note (`walk_v2::walk_note`, through `walk_v2::steer_note`): "Setup is in
+  progress and must finish: step 6 of 7, Try a skill: <its ask> Done:
+  Wi-Fi, <steps before>. Left after this: <steps after>." Anything else
+  gets one short sentence, then back to this step; never say setup or
+  onboarding is done, never skip, never end setup. Paused, the note says
+  setup is paused, not finished (`walk_v2::PAUSED_NOTE`). Code stays the
+  only authority: only code ends a step, on its evidence, and only code
+  sends `onboarding.done`; a model's done or skip of a walk step is
+  refused and the step asked again, and words like "All set!" end
+  nothing. A restart or a pause resumes at the same step, the note back.
+  The note is for the model alone: never read out, the step's ask never
+  said again inside another answer, and a request that is the step's own
+  (any reminder or skill during "make a skill") just done (run 5, t43:
+  "I'll keep that. teach me something you'd like..." inside a reminder's
+  answer).
+- **Steps the lamp leads say their number once (run 8 on lamp-9adf).**
+  Where you sit, touch and how you sound are led by the lamp's own
+  prompts and evidence (`walk_v2::code_led`): the safety net never checks
+  the model's turns there, their walk note tells the model never to say
+  the step number nor ask the step itself, only to answer in one short
+  sentence, and a "Step n of N" (or "We're on step n of N, <name>:") in a
+  model turn is taken out (`walk_v2::without_step_number`), except in the
+  line the walk gave to say exactly, the step's first. Run 8 heard "Step 5
+  of 7" six times in one how you sound.
+- **Two refused makes end the walk (the owner, 30 Nov).** A fresh lamp
+  could not make either example (#9052). The second make refused while
+  "make a skill" is led ends it `failed` (`walk_v2::MOST_MAKES_REFUSED`,
+  an `onboarding_make_refused` record with `ends`), never asked again in
+  this walk; Lamp says "Sorry, I couldn't make that one right now. Let's
+  try again later." (`walk_v2::MAKE_FAILED_TWICE`); after the first, the
+  re-asks offer only the fallback, "Let's try another one, like: tell me to
+  stand up every hour." (`walk_v2::MAKE_COACH_AFTER_REFUSED`), never the
+  example that failed; then the walk's usual
+  done line, and the app gets the walk's end as ever. The model's own
+  note does the same from the refusal on: its example becomes "tell me to
+  stand up every hour" and `walk_v2::MAKE_REFUSED_NOTE` is added, until
+  the step changes (run 19 on lamp-9adf: the model's answer to a stray
+  line offered the failed example again).
+  A skill put on while "make a skill" is led is the step's evidence
+  however its turn ended: a make cut by another line (run 19: a stray
+  "I'm here." as stand-up-reminder was put on) still posts `made`, so the
+  step closes done, the walk reads it back and says the done line
+  (`tools::made_on`); every other cut call is still no evidence.
+- **The intro said once (run 38 on lamp-9adf).** The opener no longer
+  praises Wi-Fi ("… step one, Wi-Fi. Now step two: …", in all five
+  languages). A cut opener waits (3 s at most) for the words it played,
+  which the worker posts as `{"walk":"played","said":…}` from its
+  said-as-heard count; once they cover the intro's words
+  (`in_language::intro_part`, measured alike in every language by
+  `in_language::measure`, a CJK character one word) the intro counts as
+  heard: the step's own counted line follows at once, and no later ask
+  carries it again (run 38: cut at 38 of 52 words, then "… Wi-Fi" came
+  again with step three). Played words short of it, or no count, say the
+  intro again.
+- **A step never goes dead (run 38 on lamp-9adf).** A step is asked again
+  three times coached (15, 25, 40 s), then once "I'm here when you're
+  ready. Just say 'Hey Lamp'." (60 s), then its coached lines as soft
+  reminders two minutes apart, `walk_v2::MOST_REASKS` (7) in all, each
+  with a face in view. "Make a skill" with words heard (a make may be
+  running) is asked again after two minutes of quiet, never left silent.
+  While a step's ask is open and a face is in view (`waits`), the
+  person's line is its answer in `said_to_me::judge`, with or without the
+  name and however long the silence (run 38: "We remind me to drink water
+  …" after 90 s was held as said to nobody); not another voice's. A hold
+  ("Hold on") is taken only from a line let through as said to Lamp:
+  a line the gate holds never reaches the walk's talk.
+- **A yes to the face question always saves (run 44 on lamp-9adf).**
+  While "who you are" is the step, a plain yes (no question) right after
+  the walk's face question, past at most two lines of no words, makes the
+  model's first round call `remember_my_face` (`walk_v2::face_yes_force`),
+  so the face is kept on the first yes (run 44: "Yes. Sure." was answered
+  "Step 3 of 7: tell me what to call you." twice, no call, and the
+  question went out three times). A plain no right after the face
+  question (the worker notes every face question Lamp says,
+  `walk_v2::lamp_said`) is the walk's: "That's fine. I'll just remember
+  your name.", and `{"walk":"face_no"}` closes "who you are" done with the
+  name only; the face is not asked again, then or after the walk (run 49:
+  "No." got the name asked again, then the face). A wordless cut-in during the walk goes
+  on with the cut line's rest alone, no "Oops, cut off again. Anyway,"
+  before it.
+- **A make that never returns (run 50 on lamp-9adf).** A `make_skill`
+  call heard while "make a skill" is the step posts `{"walk":
+  "make_started"}`: nothing of the step is asked while it runs (no
+  re-ask, and a long answer is not cut back to the step's example), and
+  with no result in `walk_v2::MAKE_RUNS_US` (90 s) the step closes done:
+  "It's taking a bit longer. I'll tell you when it's ready.", then the
+  walk's done line; the make's own line says when it is ready. A make
+  refused in a turn that was cut is still told to the walk
+  (`make_refused`), so its fallback is offered (run 50: the refusal went
+  to the say service unheard and the walk never learned of it).
+- **A loud room (run 39 on lamp-9adf).** When the room talks over more
+  than half of the last 30 s while Lamp is quiet, Lamp says once a walk
+  "It's a bit loud here. Could you turn the TV down?" and carries on.
+  Out of the walk's reach: talk cutting a walk line within a second is the
+  voice's barge-in, which commits on any speech; letting only the name, a
+  stop word, a tap or the button cut an answer in a busy room is the
+  voice's `LAMP_CUT_IN_OVER_BED` with `LAMP_STOP_WORDS=heard-always`.
+- **Walked away (run 34 on lamp-9adf).** Under the walk V2 a re-ask,
+  touch's guide and the walk's reminder need a face seen in the last
+  `REASK_SEEN_US` (10 s): nothing is said to a room about to be left.
+  Once the walk stops with nobody there, its state tells the worker
+  `away`, and room talk without Lamp's name is held as not said to the
+  lamp (`walk_v2::away_now` in `said_to_me::judge`) until a face is back.
+  On their return the step's first ask is a short welcome back ("Welcome
+  back. Pet my head when you're ready.", `walk_v2::welcome_back`), said
+  again whole if cut, never the step's whole first line.
+- **Wait, off-topic, the make's read-back, noise (run 32 on lamp-9adf).**
+  "Wait", "hold on", "hang on", "one sec" and the like, the whole line
+  (`walk_v2::HOLD_ALONE`, after "Hey Lamp" at most; "Hang on. Turn blue."
+  is not one), are answered "Sure, take your time." and post
+  `{"walk":"hold"}`: the runner asks nothing, no first ask, re-ask or
+  "no step n of N" re-ask, until the person speaks again or
+  `walk_v2::HOLD_FOR` (60 s) passes. "Let's continue" within it posts
+  `{"walk":"resume"}` and says "Great, let's keep going." with the step's
+  ask. Mid-walk the model's answer stops after its first sentence once
+  it runs past `MOST_ANSWER_WORDS` (20) words, and the walk's "Great,
+  let's keep going." with the ask is said instead of the rest
+  (`walk_v2::answer_capped`; not while paused, between steps, or after a
+  make refused). A plain make the walk reads back keeps the model's own
+  words ("It's made.") unsaid until the walk's "I made …" line, 20 s at
+  most (`walk_v2::read_back_owed`). A wordless cut-in is left quiet
+  while the walk is under way or its state held, never "Um, excuse me,
+  did anyone say something?" (`walk_v2::wordless_quiet`).
+- **A TV on in the room (run 31 on lamp-9adf).** Under the walk V2 a
+  step's first ask owed `OWED_ASK_US` (10 s) is asked though the room was
+  never 3 s quiet, and a re-ask waits at most twice its gap for quiet
+  (run 31: a TV's talk held step 3's ask four minutes). A step's first
+  ask cut short is said again whole, as an unsaid one is
+  (`first_note_finished`); the intro cut and never heard rides on the
+  next step's first ask, whichever it is ("Hi! … Now step three: what
+  should I call you?"), since "where you sit" may close on the face
+  before it is said again. Out of the walk's reach: the TV's lines are
+  still let through as said to the lamp in the follow-up window and
+  answered; telling them apart needs the voice's own speaker checks.
+- **Call Lamp is never skipped for unsaid prompts (run 22 on
+  lamp-9adf).** Under the walk V2 a prompt that went unsaid is given back
+  and offered again, after 1 s the first three times and 5 s after that,
+  never ended `not_available` for it; the step's let-through still bounds
+  it.
+- **A misheard call is only a try (run 5 on lamp-9adf).** While how you
+  sound waits for a call, a line of at most three words that the detector
+  heard the name in, its words misheard ("Hey, ma'am."), is left to the
+  step like a bare name (`walk_v2::misheard_call`): no chat is asked, so
+  no "Step 5 of 7. Yes?" answers it.
+- **Nothing unasked during the walk (run 5 on lamp-9adf).** While the walk
+  is under way with `LAMP_ONBOARDING_WALK_V2`, the coordinator takes only
+  the says a person asked for (`Says::take_asked`, as the care hold does):
+  a skill's unprompted nudge ("try lifting your phone up toward eye level",
+  "you've been sitting a while", said during "who you are") waits, or
+  expires.
+- **The safety net under the model's asks (the owner, 30 Nov).** The
+  note also says the first ask of a step opens with "Step n of N:" as a
+  prefix only, the same sentence going on to ask the step's question,
+  never the step number alone (run 5 on lamp-9adf: "Step 3 of 7" said
+  alone). On the rest of a turn whose tool call ended its step, until the
+  next step is asked, the note is `walk_v2::JUST_DONE_NOTE`: one short
+  confirming sentence, no step number, nothing of the next step, which
+  the lamp says itself. "Who you are"'s note asks one thing per turn: the
+  name, then the read-back and its yes, and only then the face.
+  When a model turn ends while a step waits (`Onboarding::lamp_turn_ended`,
+  from the coordinator at the end of the lamp's words; the walk's own
+  lines are not checked), code reads its words 1.5 s later, once any
+  step it ended has come through the mailbox. They must hold the step's
+  ask (key words per step in every language: name or face for "who you
+  are", "turn blue", a colour or the light for "try a skill", teach,
+  remind or skill for "make a skill", ...) and must not claim setup done
+  or skipped ("all set", "setup is done", "skipped", ...); the step's
+  first ask must hold its place, n of N (`walk_v2::model_turn_misses`).
+  If any fails, the lamp says the step's fixed short re-ask right after,
+  once, as its own line ("We're on step n of N, <step>: <ask>"), and logs
+  "walk: model turn missed the ask (<why>) in <step>: fixed re-ask" with
+  an `onboarding_model_missed` record, so a run shows how often the model
+  drifts.
 - **Wi-Fi is step one, and every opener says its step.** The counter
   counts Wi-Fi, done by the time Lamp speaks (`in_language::Counter::Wifi`):
   the walk opens "Hi! Let's get to know each other. It takes a few
-  minutes, but it helps me work well for you. We have seven steps. Wi-Fi
-  is done. Now step two: sit where you usually do and look at me.", each
+  minutes, but it helps me work well for you. We have seven steps, and
+  you've already finished step one, Wi-Fi. Now step two: sit where you usually do and look at me.", each
   step after opens "Step 3 of 7: ...", and the last "Step 7 of 7, the last
   one: ...".
   The count follows the steps this lamp offers: with no touch pads, "We
@@ -966,12 +1384,12 @@ switch off, nothing below changes anything.
   ask: "We're on step 5 of 7, Call Lamp: say 'Hey Lamp' when I stop
   talking." for "which step are we on?", "what were we doing?", "where are
   we?"; "Three more, about two minutes. Right now, Call Lamp: …" for "how
-  many more?", "how much longer?", "how long will this take?" (whole);
-  "Not yet. Wi-Fi's done, and we're at step 5 of 7, Call Lamp: …" ("Almost!"
-  with two steps or fewer left) for "is setup done?", "are we finished?"
-  (whole). Only short lines (7 words at most) are read so, and "how long"
-  or "are we done" only as the whole line, so "how long is this movie?" or
-  "is it finished?" about a skill being made stays the model's. The step
+  many more?" ("how much longer?" and "how long?" are impatience, pleaded
+  with, above); "Not yet. Wi-Fi's done, and we're at step 5 of 7, Call
+  Lamp: …" ("Almost!" with two steps or fewer left) for "is setup done?",
+  "are we finished?" (whole). Only short lines (7 words at most) are read
+  so, and "are we done" only as the whole line, so "is it finished?" about
+  a skill being made stays the model's. The step
   names are the owner's: Where you sit, Who you are, Touch, Call Lamp, Try a
   skill, Make a skill. They go to the second route's worker with the walk's
   state (`ProviderInput::WalkUnderWay`'s `state`), and a person's line that
@@ -979,8 +1397,17 @@ switch off, nothing below changes anything.
   Vietnamese ones) is answered with that line as it is, no chat asked, the
   step's ask inside it. The model is never told the steps (#5499). Not on
   the Live route.
-- **The done line.** "All set, <Name>! Thanks for your patience. Find
-  more skills in the Store, in the app." (`walk_v2::done_line`); the name only when it is short to say
+- **The done line.** "All set, <Name>! Thanks for your patience. Your
+  new skill is on, and there are lots more in the Store, in the app. Now
+  it's your turn: say 'Hey Lamp' and ask me anything. Talk to me often,
+  the more we chat, the better I get to know you. Have fun!"
+  (`walk_v2::done_line`,
+  the owner on 30 Nov: the closing said too little; it invites the
+  person to talk to Lamp often, never the head touch, and ends with a warm
+  wish; about 50 words, in
+  all five walk languages). With no skill made (two refused makes) its
+  second sentence is "There are lots of skills in the Store, in the app."
+  The name only when it is short to say
   (one word, at most 10 letters, `walk_v2::short_name`), otherwise "All
   set! ...".
 - **For the app.** The heartbeat's `walk_steps` names the walk's steps after
@@ -989,12 +1416,23 @@ switch off, nothing below changes anything.
   `onboarding_walk_steps` in `system.info` and adds `steps` (each step's
   outcome, no names, no words) to `onboarding.done` ([cloud.md](cloud.md)).
   The `onboarding.step` ids are unchanged; the app counts Wi-Fi itself.
-- **The phone moves first.** The step Lamp asks is on the heartbeat
-  (`asking`) as soon as it is chosen, and lamp-cloud tells the app
-  (`onboarding.step`, outcome `asked`). The walk's first line waits 1.5 s
-  after it (`ASKED_LEAD_US`) and until the walk's id is committed, so the
-  phone leaves its update screen before Lamp speaks; later steps are told
-  as they are asked, with no wait.
+- **The phone moves as Lamp asks.** The owner, 30 Nov: the phone moves
+  to a step's page when Lamp starts saying that step's ask, not when the
+  step before ends. The step is put on the heartbeat (`asking`, `at` the
+  Unix ms its ask began playing) only once a turn that asks it has its
+  first audio at the speaker (`Onboarding::turn_sounded`, `ask_playing`):
+  the walk's own first line of it (its first note, "how you sound"'s call
+  prompt), or any turn whose words say its ask with its own "step n of N"
+  (a model turn, a fixed re-ask; `Onboarding::turn_words`). Never while
+  it is only chosen or its ask queued, and never on another step's number
+  (run 11 on lamp-9adf: make a skill was told on "Step 6 of 7" while
+  "Step 7 of 7" was never said). lamp-cloud tells the app
+  (`onboarding.step`, outcome `asked`) on its next look, within 1 s
+  (`onboarding_done::EVERY`). The record `onboarding_step_told` has the
+  playback start (`playing_at_unix_ms`). The walk's first line still
+  waits 1.5 s once the walk begins (`ASKED_LEAD_US`, so a step's evidence
+  posted before is read first) and for the walk's id to be committed (3 s
+  at most).
 - **Older builds.** Progress files keep the new steps under their ids; an
   older voice reads past a step it doesn't know (#2110), and lamp-update
   still waits for the nine it knows. The heartbeat's and `onboarding.done`'s
@@ -1002,8 +1440,14 @@ switch off, nothing below changes anything.
 
 Tests: `onboarding::tests::a_light_call_and_a_skill_made_from_their_lines_end_the_walk_read_back`,
 `a_light_call_before_try_a_skill_or_a_models_done_ends_nothing`,
-`a_silent_try_is_reminded_once_then_left_for_later`,
-`with_the_walk_v2_a_failed_step_is_kept_for_later_only_with_its_switch`,
+`a_silent_try_is_reminded_then_coached_again_never_left_for_later`,
+`with_the_walk_v2_a_step_not_done_is_asked_again_only_with_its_switch`,
+`with_the_walk_v2_touch_is_coached_until_felt_never_left_for_later`,
+`with_the_walk_v2_a_step_without_its_hardware_completes_with_one_line`,
+`with_the_walk_v2_a_models_skip_is_refused_warmly`,
+`a_walk_paused_by_voice_offers_once_and_carries_on_at_the_same_step`,
+`a_whole_setup_redo_is_never_refused_twice_with_the_walk_v2`,
+`near_flow_tests::with_the_walk_v2_call_lamp_keeps_asking_after_misses_and_is_done_on_three`,
 `the_walk_v2_counts_wifi_as_step_one_and_tells_where_it_stands`,
 `with_the_walk_v2_off_the_walk_is_as_before`, `onboarding::walk_v2::tests`,
 `lamp_msgs` `walk_steps_only_add_a_field_and_the_old_shape_is_unchanged`, and

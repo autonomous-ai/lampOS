@@ -41,7 +41,7 @@ pub const ENVIRONMENT: &str = "LAMP_SETTINGS_CHANGE";
 /// the same helper writes or removes lamp-control's second drop-in, fixed
 /// text, and only while developer access is on (`docs/control.md`, "The
 /// local agent").
-pub const KINDS: [&str; 6] = [
+pub const KINDS: [&str; 7] = [
     "timezone.set",
     "person.name.set",
     "device.rename",
@@ -50,7 +50,14 @@ pub const KINDS: [&str; 6] = [
     "language.set",
     CONTROL_KIND,
     AGENT_KIND,
+    // The owner's Auto update (#8769): `{"on": bool}`, kept by the helper as
+    // lamp-update's off mark (`lamp_msgs::AUTO_UPDATE_OFF`).
+    AUTO_UPDATE_KIND,
 ];
+
+/// The owner's Auto update (#8769): on by default; off, lamp-update switches
+/// only for Update now (`{"on": bool}`).
+pub const AUTO_UPDATE_KIND: &str = "update.auto";
 
 /// The owner's developer setting: lamp-control on or off (`{"on": bool}`).
 pub const CONTROL_KIND: &str = "control.set";
@@ -504,21 +511,29 @@ pub fn keys_line(kind: &str, data: &Value) -> Result<(String, Option<String>), S
                         | "openrouter"
                         | "gemini"
                         | "anthropic"
+                        | "gemini_voice"
+                        | "phonon"
                 )
             })
             .ok_or(
-                "service must be deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini or anthropic",
+                "service must be deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic, gemini_voice or phonon",
             )
     };
     let line = match kind {
         "keys.set" => {
             let service = service()?;
-            // ElevenLabs' voice ID (#8367); with no key, the voice alone,
-            // which the helper changes only beside a kept key.
+            // Phonon runs on the lamp (#8754): a voice's name, never a key.
+            if service == "phonon" && data.get("key").is_some_and(|key| !key.is_null()) {
+                return Err("phonon takes no key".into());
+            }
+            // ElevenLabs' voice ID (#8367), Gemini's voice name or Phonon's
+            // voice name (#8754); with no key, the voice alone, which the
+            // helper changes only beside a kept key (ElevenLabs, Gemini) or by
+            // itself (Phonon).
             let voice_id = match data.get("voice_id") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(id))
-                    if service == "elevenlabs"
+                    if matches!(service, "elevenlabs" | "gemini_voice" | "phonon")
                         && (1..=VOICE_ID_MOST).contains(&id.len())
                         && id.bytes().all(|b| b.is_ascii_alphanumeric()) =>
                 {
@@ -608,6 +623,9 @@ pub fn line(kind: &str, data: &Value) -> Result<String, String> {
     if kind == AGENT_KIND {
         return agent_line(data);
     }
+    if kind == AUTO_UPDATE_KIND {
+        return auto_update_line(data);
+    }
     let (field, key, why) = match kind {
         "timezone.set" => ("timezone", "timezone", "timezone must be text"),
         "person.name.set" => ("name", "person_name", "name must be text"),
@@ -644,6 +662,17 @@ fn agent_line(data: &Value) -> Result<String, String> {
         .ok_or_else(why)?;
     let on = object.get("on").and_then(Value::as_bool).ok_or_else(why)?;
     Ok(json!({ "local_agent": on }).to_string())
+}
+
+/// `update.auto`'s line: exactly one field, `on`, true or false.
+fn auto_update_line(data: &Value) -> Result<String, String> {
+    let why = || "on must be true or false, and the only field".to_owned();
+    let object = data
+        .as_object()
+        .filter(|object| object.len() == 1)
+        .ok_or_else(why)?;
+    let on = object.get("on").and_then(Value::as_bool).ok_or_else(why)?;
+    Ok(json!({ "auto_update": on }).to_string())
 }
 
 /// What the helper's reply line says: its `data`, or why not.
@@ -1527,7 +1556,7 @@ mod tests {
         let reply = changes.take()[0].reply(&identity, "t");
         assert_eq!(
             reply["error"],
-            "service must be deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini or anthropic"
+            "service must be deepseek, deepgram, elevenlabs, openai_compatible, openrouter, gemini, anthropic, gemini_voice or phonon"
         );
         assert_eq!(
             reply["data"],
@@ -1794,6 +1823,44 @@ mod tests {
             );
         }
     }
+
+    /// #8754: `keys.set` takes Gemini's voice with a key and a voice name,
+    /// or a voice name alone, by the same 1-64 letters and digits rule;
+    /// `keys.remove` takes it too. The Gemini model's service takes no voice.
+    #[test]
+    fn keys_line_passes_a_gemini_voice_key_and_voice_or_a_voice_alone() {
+        let line = |data: Value| {
+            serde_json::from_str::<Value>(&keys_line("keys.set", &data).unwrap().0).unwrap()
+        };
+        assert_eq!(
+            line(
+                json!({"service": "gemini_voice", "key": "AIza-planted", "voice_id": "Kore", "request_id": "r3"})
+            ),
+            json!({"set": "gemini_voice", "key": "AIza-planted", "voice_id": "Kore"})
+        );
+        assert_eq!(
+            line(json!({"service": "gemini_voice", "voice_id": "Puck"})),
+            json!({"set": "gemini_voice", "voice_id": "Puck"})
+        );
+        assert_eq!(
+            keys_line("keys.remove", &json!({"service": "gemini_voice"}))
+                .unwrap()
+                .0,
+            r#"{"remove":"gemini_voice"}"#
+        );
+        for data in [
+            json!({"service": "gemini", "key": "AIza-planted", "voice_id": "Kore"}),
+            json!({"service": "gemini_voice", "key": "AIza-planted", "voice_id": "../x"}),
+            json!({"service": "gemini_voice", "key": "AIza-planted", "voice_id": "x".repeat(65)}),
+            json!({"service": "gemini_voice"}),
+        ] {
+            let why = keys_line("keys.set", &data).unwrap_err();
+            assert!(
+                !why.contains("AIza-planted") && !why.contains("xxxx") && !why.contains("../x"),
+                "{why}"
+            );
+        }
+    }
     use super::*;
     use crate::answer::{answer, tests::Fake};
     use crate::online::reply;
@@ -1971,6 +2038,31 @@ mod tests {
         ] {
             assert_eq!(
                 line("control.set_agent", &data),
+                Err("on must be true or false, and the only field".to_owned()),
+                "{data}"
+            );
+        }
+    }
+
+    #[test]
+    fn update_auto_takes_exactly_one_boolean_on() {
+        assert!(KINDS.contains(&"update.auto"));
+        assert_eq!(
+            line("update.auto", &json!({"on": false})),
+            Ok(r#"{"auto_update":false}"#.to_owned())
+        );
+        assert_eq!(
+            line("update.auto", &json!({"on": true})),
+            Ok(r#"{"auto_update":true}"#.to_owned())
+        );
+        for data in [
+            json!({}),
+            json!({"on": "off"}),
+            json!({"on": true, "x": 1}),
+            Value::Null,
+        ] {
+            assert_eq!(
+                line("update.auto", &data),
                 Err("on must be true or false, and the only field".to_owned()),
                 "{data}"
             );
@@ -3273,5 +3365,36 @@ mod tests {
             let took = took.expect("the kept level is said");
             assert!(took < Duration::from_secs(1), "said after {took:?}");
         });
+    }
+
+    /// #8754: `keys.set` takes Phonon with a voice's name and no key, and
+    /// `keys.remove` takes it; a key, a voice in another shape, or no voice
+    /// at all is refused without saying what was sent.
+    #[test]
+    fn keys_line_passes_phonon_with_a_voice_and_no_key() {
+        let line = |data: Value| {
+            serde_json::from_str::<Value>(&keys_line("keys.set", &data).unwrap().0).unwrap()
+        };
+        assert_eq!(
+            line(json!({"service": "phonon", "voice_id": "Freya", "request_id": "p1"})),
+            json!({"set": "phonon", "voice_id": "Freya"})
+        );
+        assert_eq!(
+            keys_line("keys.remove", &json!({"service": "phonon"}))
+                .unwrap()
+                .0,
+            r#"{"remove":"phonon"}"#
+        );
+        for data in [
+            json!({"service": "phonon", "key": "sk-planted-8754", "voice_id": "Freya"}),
+            json!({"service": "phonon", "voice_id": "../x"}),
+            json!({"service": "phonon"}),
+        ] {
+            let why = keys_line("keys.set", &data).unwrap_err();
+            assert!(
+                !why.contains("sk-planted") && !why.contains("../x"),
+                "{why}"
+            );
+        }
     }
 }

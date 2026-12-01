@@ -884,9 +884,10 @@ async fn session(
                             && let Some(steps) = onboarding_step.as_mut()
                             && let Some((walk_id, ended)) = steps.due(looked, crate::chat::now_ms(), || crate::onboarding_step::with_asked(lamp.onboarding_steps(), lamp.onboarding_asking()))
                         {
+                            let walk_steps = lamp.onboarding_walk_steps();
                             for ended in ended {
                                 let event = me
-                                    .data(&now(), crate::onboarding_step::KIND, &Ok(Some(crate::onboarding_step::data(walk_id, &ended))))
+                                    .data(&now(), crate::onboarding_step::KIND, &Ok(Some(crate::onboarding_step::data(walk_id, &ended, &walk_steps))))
                                     .to_string();
                                 let took = handed.publish(&client, account.fd_channel.as_str(), event, None);
                                 say.line(&steps.tried(&ended, took));
@@ -3387,6 +3388,7 @@ mod tests {
             step: step.into(),
             outcome: outcome.into(),
             at,
+            tries: None,
         };
         Fake {
             onboarding_steps: Some((

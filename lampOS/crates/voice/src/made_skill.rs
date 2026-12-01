@@ -4140,7 +4140,9 @@ pub fn paced_with(text: &str, asked: &[(u32, u32)], limits: bool) -> String {
 pub fn paced_for(text: &str, asked: &[(u32, u32)], limits: bool, repeat: Option<u64>) -> String {
     mannered_with(
         &say_paced_with(
-            &topic_granted(&notes_granted(&tidied(&asks_tidied(&asks_lifted(text))))),
+            &action_granted(&topic_granted(&notes_granted(&tidied(&asks_tidied(
+                &asks_lifted(text),
+            ))))),
             repeat,
         ),
         asked,
@@ -4996,16 +4998,31 @@ pub fn topic_granted(text: &str) -> String {
     if !added {
         return text.to_owned();
     }
+    listed_in_permissions(text, &table, "topics", topics, "[trigger]")
+}
+
+/// `text` with `[permissions]`' `key` written as `list` on one line: in
+/// place of its line, or a line of its own in `[permissions]`, or with no
+/// `[permissions]` one before the line `before` ("[trigger]"; "[" for
+/// the first table). Only the same skill (`table`) with that one list
+/// written is taken; else `text` as it came, for the check to say why.
+fn listed_in_permissions(
+    text: &str,
+    table: &toml::Table,
+    key: &str,
+    list: Vec<toml::Value>,
+    before: &str,
+) -> String {
     // Each a basic string, as JSON writes one: the round trip below holds
-    // the text to the same topics.
-    let Some(quoted) = topics
+    // the text to the same list.
+    let Some(quoted) = list
         .iter()
-        .map(|topic| topic.as_str().map(|topic| Value::from(topic).to_string()))
+        .map(|item| item.as_str().map(|item| Value::from(item).to_string()))
         .collect::<Option<Vec<_>>>()
     else {
         return text.to_owned();
     };
-    let line = format!("topics = [{}]", quoted.join(", "));
+    let line = format!("{key} = [{}]", quoted.join(", "));
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     match lines.iter().position(|line| line.trim() == "[permissions]") {
         Some(head) => {
@@ -5014,16 +5031,19 @@ pub fn topic_granted(text: &str) -> String {
                 .position(|line| line.trim_start().starts_with('['))
                 .map_or(lines.len(), |at| head + 1 + at);
             let key_of = |line: &str| line.split_once('=').map(|(key, _)| key.trim().to_owned());
-            match (head + 1..end).find(|&at| key_of(&lines[at]).as_deref() == Some("topics")) {
+            match (head + 1..end).find(|&at| key_of(&lines[at]).as_deref() == Some(key)) {
                 Some(at) => lines[at] = line,
                 None => lines.insert(head + 1, line),
             }
         }
-        None if permissions.is_none() => {
-            let Some(trigger) = lines.iter().position(|line| line.trim() == "[trigger]") else {
+        None if table.get("permissions").is_none() => {
+            let Some(at) = lines
+                .iter()
+                .position(|line| line.trim_start().starts_with(before))
+            else {
                 return text.to_owned();
             };
-            lines.splice(trigger..trigger, [format!("[permissions]\n{line}\n")]);
+            lines.splice(at..at, [format!("[permissions]\n{line}\n")]);
         }
         None => return text.to_owned(),
     }
@@ -5031,18 +5051,67 @@ pub fn topic_granted(text: &str) -> String {
     if text.ends_with('\n') {
         granted_text.push('\n');
     }
-    // Only the same skill with that one topic more is taken.
     let mut expected = table.clone();
     if let toml::Value::Table(permissions) = expected
         .entry("permissions")
         .or_insert_with(|| toml::Value::Table(toml::Table::new()))
     {
-        permissions.insert("topics".to_owned(), toml::Value::Array(topics));
+        permissions.insert(key.to_owned(), toml::Value::Array(list));
     }
     match toml::from_str::<toml::Table>(&granted_text) {
         Ok(granted) if granted == expected => granted_text,
         _ => text.to_owned(),
     }
+}
+
+/// The actions part's call a made skill's step may make, and so be granted
+/// ([`action_granted`]): the repeating reminder (`remind = { every }`,
+/// `repeat_reminder`), the one remind step the brief teaches (#7245). A
+/// one-off (`in`, `at`) stays the lamp's Schedule and is never granted.
+pub const MADE_ACTIONS: [&str; 1] = ["repeat_reminder"];
+
+/// A made skill's `skill.toml` with the actions part's call its own steps
+/// make in its `[permissions] actions` ([`MADE_ACTIONS`]), added when the
+/// model left it out (#9052, lamp-9adf 30 Nov: "remind me to drink water
+/// every 30 minutes" refused on "repeat_reminder is not in [permissions]
+/// actions", and the loosening then left the reminder out, a 30-minute
+/// reminder made a skill that did nothing it was asked). As
+/// [`topic_granted`]: the step makes that call whatever the grant says, so
+/// adding it gives the skill nothing its step didn't name, and the
+/// say-back says it. Any other action is never added: the check refuses
+/// it, and the loosening leaves the step out and says so.
+pub fn action_granted(text: &str) -> String {
+    let Ok(table) = toml::from_str::<toml::Table>(text) else {
+        return text.to_owned();
+    };
+    let every = table
+        .get("do")
+        .and_then(toml::Value::as_array)
+        .is_some_and(|steps| {
+            steps.iter().any(|step| {
+                step.get("remind")
+                    .and_then(|remind| remind.get("every"))
+                    .is_some()
+            })
+        });
+    let mut actions = match table
+        .get("permissions")
+        .map(|granted| granted.get("actions"))
+    {
+        None | Some(None) => Vec::new(),
+        Some(Some(toml::Value::Array(actions))) => actions.clone(),
+        Some(Some(_)) => return text.to_owned(),
+    };
+    let [action] = MADE_ACTIONS;
+    if !every || actions.iter().any(|given| given.as_str() == Some(action)) {
+        return text.to_owned();
+    }
+    actions.push(toml::Value::String(action.to_owned()));
+    let granted = listed_in_permissions(text, &table, "actions", actions, "[");
+    if granted != text {
+        eprintln!("lamp-voice: a made skill granted the action its remind step makes: {action}");
+    }
+    granted
 }
 
 /// The manners a made skill that starts itself is given by the lamp, never
@@ -18583,6 +18652,53 @@ light = { colour = "green", level = 3, for = "20s" }
             topic_granted(&TOML.replace("[trigger]", "[when]")),
             TOML.replace("[trigger]", "[when]")
         );
+    }
+
+    /// #9052 (lamp-9adf, 30 Nov): a repeating reminder written with no
+    /// `repeat_reminder` in its actions is granted it, in whatever form the
+    /// grant has, rather than left out by the loosening; a one-off, or a
+    /// call no made skill may hold, is never added.
+    #[test]
+    fn a_made_reminders_repeat_is_granted() {
+        let actions = |text: &str| -> Vec<String> {
+            let table: toml::Table = toml::from_str(text).unwrap();
+            table["permissions"]["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|action| action.as_str().unwrap().to_owned())
+                .collect()
+        };
+        let water = "asks = [\"start my water breaks\"]\nkind = \"installable\"\n\
+                     version = \"1.0.0\"\n\n[ask]\npolicy = \"nudge\"\n\n[[do]]\n\
+                     remind = { every = \"30m\", words = \"Time for a glass of water.\" }\n";
+        // No [permissions]: one, before the first table.
+        let granted = action_granted(water);
+        assert_eq!(actions(&granted), ["repeat_reminder"]);
+        assert!(
+            granted.contains("[permissions]\nactions = [\"repeat_reminder\"]\n\n[ask]"),
+            "{granted}"
+        );
+        // Granted already: as it came.
+        assert_eq!(action_granted(&granted), granted);
+        // Beside other grants: a line of its own, or added last.
+        let spoken = water.replace("[ask]", "[permissions]\nspeak = true\n\n[ask]");
+        assert_eq!(actions(&action_granted(&spoken)), ["repeat_reminder"]);
+        let other = water.replace(
+            "[ask]",
+            "[permissions]\nactions = [\"list_reminders\"]\n\n[ask]",
+        );
+        assert_eq!(
+            actions(&action_granted(&other)),
+            ["list_reminders", "repeat_reminder"]
+        );
+        // A one-off reminder, or no reminder at all: as it came.
+        let once = water.replace("every = \"30m\"", "in = \"30m\"");
+        assert_eq!(action_granted(&once), once);
+        assert_eq!(action_granted(TOML), TOML);
+        assert_eq!(action_granted("not = toml = at all"), "not = toml = at all");
+        // Paced, and so kept and said, with it.
+        assert_eq!(actions(&paced(water)), ["repeat_reminder"]);
     }
 
     /// lamp-9adf, 11 Nov 17:0x: "when someone sits down, look at them and

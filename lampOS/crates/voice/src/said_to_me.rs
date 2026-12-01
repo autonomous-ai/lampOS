@@ -437,7 +437,24 @@ pub fn pose(pitch: Option<f32>, looking: Option<bool>, looks: usize) -> String {
 /// The rule, on one line (see the module).
 pub fn judge(line: Line<'_>) -> Said {
     let words = line.heard.split_whitespace().count();
-    if named(line) || yes_awaited() {
+    // The walk's asks are Lamp's own words in the conversation: their
+    // answers go by the follow-up rule below, as any (the owner, 30 Nov).
+    if named(line) {
+        return Said::Stands;
+    }
+    // The walk stopped with nobody in view (run 34 on lamp-9adf): room
+    // talk without the name is not said to the lamp.
+    if crate::onboarding::walk_v2::away_now() {
+        return Said::Held(Held::NotSeenSpeaking);
+    }
+    // The walk's step ask open, a face in view (run 38 on lamp-9adf: "We
+    // remind me to drink water every thirty minutes." after 90 s of
+    // silence was held as no conversation): the line is its answer,
+    // however long the silence; not another voice's.
+    if crate::onboarding::walk_v2::holds_answer(line.second_voice) {
+        return Said::Stands;
+    }
+    if yes_awaited() {
         return Said::Stands;
     }
     if line.going_on {

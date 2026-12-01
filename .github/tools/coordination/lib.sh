@@ -21,11 +21,12 @@ coord_writers() {
   print -r -- $SP/writers-allowed.txt
 }
 
-# coord_comments ISSUE OUT [SINCE]: the issue's (or PR's) comments as JSON lines {login, body, created_at}, in order.
+# coord_comments ISSUE OUT [SINCE]: the issue's (or PR's) comments as JSON lines {login, body, created_at, id}, in order.
+# 1 Dec: with each comment's id, so markers.py can find the hand-over comment a holds-handed.tsv row links to.
 coord_comments() {
   rm -f $2
   gh api "repos/$REPO/issues/$1/comments?per_page=100${3:+&since=$3}" --paginate \
-    --jq '.[]|{login:.user.login,body:.body,created_at:.created_at}' > $2.new 2>/dev/null && mv $2.new $2
+    --jq '.[]|{login:.user.login,body:.body,created_at:.created_at,id:.id}' > $2.new 2>/dev/null && mv $2.new $2
 }
 
 # coord_pr_comments PR OUT: the PR's comments and its reviews' bodies as one list of JSON lines {login, body,
@@ -43,9 +44,10 @@ coord_pr_comments() {
 
 # The Queue's issues, oldest first: #4710 hit GitHub's 2,500-comment limit on 5 Nov and the Queue went on in #5385,
 # which hit it on 10 Nov, and #6059, which hit it on 13 Nov; then #6811 (#6809, opened beside it the same minute, is
-# read too), which hit it on 19 Nov at about 00:26 GMT+7; the Queue goes on in #7814.
+# read too), which hit it on 19 Nov at about 00:26 GMT+7, and #7814, which hit it on 30 Nov at 13:07 GMT+7; the
+# Queue goes on in #9075.
 # The one place their numbers live: every one is read, so a HOLD on an older one still counts; the bot posts on the last.
-COORD_QUEUE_ISSUES=(4710 5385 6059 6809 6811 7814)
+COORD_QUEUE_ISSUES=(4710 5385 6059 6809 6811 7814 9075)
 COORD_QUEUE_POST=${COORD_QUEUE_ISSUES[-1]}
 
 # coord_queue OUT: the comments of the last 3 days on every Queue issue, where Queue HOLDs are posted, as one list of

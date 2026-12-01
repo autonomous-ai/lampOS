@@ -112,6 +112,7 @@ pub(crate) struct SessionState {
     /// its next start. The retention heartbeat waits with it.
     pub(crate) device_gone_since_us: Option<u64>,
 }
+
 impl SessionState {
     pub(crate) fn finite() -> Self {
         Self {
@@ -147,11 +148,17 @@ impl SessionState {
             return;
         }
         let ledger = self.ledger.get_or_insert_with(|| {
-            crate::turn_ledger::Ledger::new(crate::turn_ledger::build_number())
+            // The publishing thread starts with the ledger, so the account
+            // is told every ten minutes before any turn ends; the build is
+            // read there, not on this path.
+            crate::turn_ledger::start();
+            crate::turn_ledger::Ledger::new()
         });
-        let finished = match crate::turn_ledger::cases() {
-            Some(mut cases) => ledger.observe(event, &mut cases, crate::turn_ledger::now_min()),
-            None => None,
+        let finished = match (crate::turn_ledger::cases(), crate::turn_ledger::account()) {
+            (Some(mut cases), Some(mut account)) => account.as_mut().and_then(|account| {
+                ledger.observe(event, &mut cases, account, crate::turn_ledger::now_min())
+            }),
+            _ => None,
         };
         if let Some(record) = finished {
             crate::turn_ledger::told(record);

@@ -7,14 +7,19 @@
 //! The order: DeepSeek writes first ([`crate::make_skill_local`]). With
 //! Hermes as the lamp's agent (the tasks part's `lamp` target; only Hermes
 //! has a namespace runner for a make today, so another engine, OpenClaw,
-//! is never handed one and DeepSeek makes it alone) it gets one try and
-//! no repairs: an answer not kept (the tidies, the check, the say-back, its
-//! own `cannot:`, or no answer) goes at once, with the same system prompt
+//! is never handed one and DeepSeek makes it alone) a draft the check
+//! refused gets `make_skill_local::REPAIRS_BEFORE_AGENT` repairs fed the
+//! check's lines first (#9052); an answer still not kept (the tidies, the
+//! check, the say-back, its own `cannot:`, or no answer) then goes, with
+//! the same system prompt
 //! and request, to the agent, which writes the blocks again and gets the
 //! repairs. Its answers go through the very same checks. With no agent on
 //! the lamp DeepSeek keeps its repairs, as today; with no answer from the
 //! agent within [`WRITE_WITHIN`], or its run busy or failed, DeepSeek's
-//! failure stands, said as the agent's ([`not_made_try`]).
+//! failure stands, said as the agent's ([`not_made_try`]). A Hermes whose
+//! settings ([`HERMES_SETTINGS`]) name no AI provider (a factory reset
+//! before lamp-cloud's forwarder token is there) is never handed a make
+//! ([`Agent::takes`]): DeepSeek makes it alone, with its repairs.
 //!
 //! The agent writes in a skill run's namespace (#6643, the first builder's
 //! guard, 12 Nov 18:15): the make goes to lamp-tasks' make socket
@@ -485,6 +490,59 @@ pub const ONE_PATH_ENVIRONMENT: &str = "LAMP_MAKE_AGENT_ONE_PATH";
 /// With [`ONE_PATH_ENVIRONMENT`] on, the engines a make is handed to:
 /// lamp-tasks takes each through the one run path (#7133).
 pub const ONE_PATH_ENGINES: [&str; 2] = [MAKE_ENGINE, "OpenClaw"];
+
+/// Hermes's lasting settings on the lamp (`HERMES_HOME`'s `config.yaml`),
+/// where lamp-tasks merges the lamp's provider in at its start
+/// (`lamp_tasks::hermes_config`), and the one run path's Hermes reads it.
+pub const HERMES_SETTINGS: &str = "/var/lib/lampos-hermes/.hermes/config.yaml";
+
+#[cfg(test)]
+thread_local! {
+    /// [`HERMES_SETTINGS`] as a test of this thread sets it.
+    static HERMES_SETTINGS_HERE: std::cell::RefCell<Option<PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// [`HERMES_SETTINGS`] for this test's thread alone.
+#[cfg(test)]
+pub(crate) fn set_hermes_settings_here(path: Option<PathBuf>) {
+    HERMES_SETTINGS_HERE.with(|here| *here.borrow_mut() = path);
+}
+
+/// Whether Hermes's settings `text` name no model provider: no `model:`
+/// block, or one with no `provider:` value (a factory reset cuts it to
+/// lamp-update's install-time lines, and lamp-tasks merges the provider
+/// back only once lamp-cloud's forwarder token is there).
+pub fn names_no_provider(text: &str) -> bool {
+    let named = |value: &str| !matches!(value.trim(), "" | "\"\"" | "''" | "~" | "null");
+    let mut lines = text.lines();
+    let Some(model) = lines.find_map(|line| line.strip_prefix("model:")) else {
+        return true;
+    };
+    // `model: NAME` in one line names Hermes's own default provider: not
+    // known to be none.
+    if named(model.split('#').next().unwrap_or_default()) {
+        return false;
+    }
+    !lines
+        .take_while(|line| line.trim().is_empty() || line.starts_with([' ', '\t']))
+        .any(|line| line.trim().strip_prefix("provider:").is_some_and(named))
+}
+
+/// Whether the lamp's Hermes surely has no AI provider (#9052, lamp-9adf
+/// 30 Nov, after a factory reset: every hand-over ended `run_failed`,
+/// "Hermes is not connected to any AI provider yet"): its settings read,
+/// and naming none ([`names_no_provider`]). Not there or not read, it is
+/// not known, and the make is handed over as before.
+fn hermes_has_no_provider() -> bool {
+    #[cfg(test)]
+    let path = HERMES_SETTINGS_HERE
+        .with(|here| here.borrow().clone())
+        .unwrap_or_else(|| PathBuf::from(HERMES_SETTINGS));
+    #[cfg(not(test))]
+    let path = PathBuf::from(HERMES_SETTINGS);
+    std::fs::read_to_string(path).is_ok_and(|text| names_no_provider(&text))
+}
 
 /// The rules of a make run: `system` and `brief`; for a repair, the
 /// check's refusal first too ([`crate::made_skill::repair_lead`], M5 on lamp-ee17,
@@ -965,7 +1023,16 @@ impl Agent {
     /// [`Agent::hermes`] for the lamp's agent `engine`, as [`Agent::engine`]
     /// gave it: so a make asks the tasks part once, and tells a lamp with
     /// no agent ([`Agent::engine`] none) from one whose agent isn't taken.
+    /// Hermes with no AI provider ([`hermes_has_no_provider`]) is never
+    /// handed a make: DeepSeek makes it alone, with its repairs.
     pub fn takes(&self, engine: &'static str) -> Option<&'static str> {
+        if engine == MAKE_ENGINE && hermes_has_no_provider() {
+            eprintln!(
+                "lamp-voice: a skill made here: the lamp's agent is {engine}, with no AI provider \
+                 in its settings yet: not handed over, DeepSeek makes it alone"
+            );
+            return None;
+        }
         if engine == MAKE_ENGINE {
             return Some(engine);
         }
@@ -1549,6 +1616,38 @@ pub(crate) mod tests {
         };
         assert_eq!(targets(&none), 1);
         assert_eq!(targets(&refused), 2);
+    }
+
+    /// #9052 (lamp-9adf, 30 Nov, after a factory reset): Hermes's settings
+    /// cut to lamp-update's install-time lines name no provider, and that
+    /// Hermes is never handed a make; with the lamp's provider merged in,
+    /// or settings not read, it is, as before.
+    #[test]
+    fn a_hermes_with_no_provider_takes_no_make() {
+        let cut = "updates:\n  check: false\nplugins:\n  auto_update_check_hours: 0\n";
+        assert!(names_no_provider(cut));
+        assert!(names_no_provider(""));
+        assert!(names_no_provider(
+            "model:\n  default: \"deepseek-flash\"\nother:\n  provider: x\n"
+        ));
+        assert!(names_no_provider("model:\n  provider: \"\"\n"));
+        let lamp =
+            "hooks:\n  - a\nmodel:\n  provider: \"custom:lamp\"\n  default: \"deepseek-flash\"\n";
+        assert!(!names_no_provider(lamp));
+        assert!(!names_no_provider("model: deepseek-chat\n"));
+        let hermes = stub(Some("hermes"), Arc::new(|_: &str| Some("A".into())));
+        let dir = std::env::temp_dir().join(format!("hermes-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let settings = dir.join("config.yaml");
+        std::fs::write(&settings, cut).unwrap();
+        set_hermes_settings_here(Some(settings.clone()));
+        assert_eq!(hermes.agent().hermes(), None);
+        std::fs::write(&settings, lamp).unwrap();
+        assert_eq!(hermes.agent().hermes(), Some("Hermes"));
+        set_hermes_settings_here(Some(dir.join("none.yaml")));
+        assert_eq!(hermes.agent().hermes(), Some("Hermes"));
+        set_hermes_settings_here(None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

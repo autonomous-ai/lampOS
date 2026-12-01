@@ -1,548 +1,338 @@
-# lampOS V2: live interaction release
+# lampOS architecture
 
-Owner scope reaffirmed 2026-10-11: **first deliver natural, responsive live
-interaction with a physical Lamp. Long-running tasks and new memory services are
-future subsystems, not requirements or dependencies of this first release.**
-Memory across days has since been built as its own process, `lamp-memory`
-([memory.md](memory.md)), and the product runs it; the voice works on without it.
+**The system as it runs, as of 1 Dec 2026** (stable 17015; lamp-voice 17097).
 
-Current implementation has separate capture/DSP, speaker, physical privacy and
-Gemini provider processes, optional ring output, and opt-in camera context.
-Several eight-turn real-Lamp blocks and a three-turn camera conversation have
-completed. The latest two short-answer playback cohorts contain no accepted-zero
-speech gaps; earlier cohorts did. The conservative turn-taking baseline suppresses
-overlapping input. Natural interruption and social admission remain unqualified.
+This is the map: what the parts are, how they talk, and where each one's own document is. It's kept up to date (see [Keeping this document current](#keeping-this-document-current)). The October design record, from before the second voice route, skills, tasks, setup, updates and the core loop, is [architecture-2026-10.md](architecture-2026-10.md). The core loop has its own document, [core-loop.md](core-loop.md), with the terms, the target and the rules each step is judged by.
 
-Continuous `serve` and the independent motor worker are integrated. Motor output
-was inactive on 11 Oct; the product moves the body through `lamp-expression` and
-`lamp-body` ("The product today"). Camera startup/teardown corrections passed a native 31-frame check;
-a later conversation queued a fresh camera frame for each of three replies.
-This does not independently verify the model's visual descriptions. Optional
-ring startup and runtime failures now disable presentation while retaining
-healthy voice, with uncertain cleanup kept explicit.
+## The lamp in one picture
 
-The older 378.6-second reference-backlog failure remains recorded. A later
-capture-clock session completed 16 exchanges over 21.6 minutes without a
-reference fault. The latest candidate ordinary-conversation control completed
-8/8 replies with kept-start enabled and no reported playback gaps or extra
-inputs; it did not exercise interruptions. There is no qualified all-day service
-or complete embodied performance. The owner now targets real-user pilot testing
-by approximately 2026-10-12 02:24 UTC. See the
-[latest native evidence](verification/provider-control-20261011/README.md),
-[supervised pilot plan](supervised-pilot.md) and
-[conversation evidence](connected-conversation-20261011.md) for measured limits.
-
-The owner deferred V1 benchmarking. Preserve existing results in
-[benchmark progress](benchmark-progress.md); continue V2 implementation and
-physical acceptance tests. V1 source remains a reference for useful safeguards.
-Source home: [top-level lampOS/](../README.md). Suggested human ownership, based
-on V1 history, is in [team ownership](team-ownership.md).
-
-## The product today (29 Oct)
-
-Most of this page is the 11 Oct V2 design and its evidence. The product's
-units (`deploy/product/`) run the core loop like this; where a section below
-says otherwise, this is what runs.
-
-- **The voice's route is the second one** (`lamp-voice.service`,
-  `LAMP_VOICE_ROUTE=second`): `lamp-voice serve` starts `lamp-voice worker
-  second`, which hears with Deepgram, replies with DeepSeek through the
-  relay (a person's own key only with `LAMP_OWN_KEYS`, on in the product since #8367,
-  [own-keys.md](own-keys.md)) and speaks with
-  ElevenLabs `eleven_v4_turbo`. Gemini Live is the other route
-  (`LAMP_VOICE_ROUTE=gemini`), not the product's.
-- **Wake is its own unit:** `lamp-name` (`--microphone mic2`) listens to
-  `mic2/audio` and says `name/rising` and `name/heard` on the bus; the voice
-  waits for a call with `--call-wait-ms 2000` ([bus.md](bus.md), "On the
-  lamp").
-- **End of turn is confirmed by `lamp-turn-end`:** the voice runs it with
-  `--endpoint smart-turn-fast`, and the silence window stays the fallback
-  ([endpoint-pilot.md](endpoint-pilot.md)).
-- **Motion is outside the core:** `lamp-expression serve --enable` is its own
-  unit and says `expression/body`; `lamp-body` runs `--idle on --look-at-name
-  on` with `LAMP_EXPRESSION_BODY=on`, so the body moves on Expression's word,
-  turns to its name and has its own idle ([body.md](body.md),
-  [expression.md](expression.md)).
-- Memory is `lamp-memory`, as below.
-- **A person's linked services** (Gmail, their calendar, Notion, GitHub and
-  the rest of V1's connectors) are `lamp-services`, on in the product: its
-  tokens in root's store, read through the voice's three functions, a write
-  only on a spoken "send" after a full read-back, held to the owner's voice
-  print (`LAMP_SERVICES`, `LAMP_SERVICES_WRITE`,
-  `LAMP_SAME_VOICE_FOR=services`, [services.md](services.md)).
-
-## Product boundary
-
-**Chat with a physical robot.** Lamp sits in a fixed position on the left or
-right of a desk, beside one person using a computer. Speech, listening, head,
-body and ring form one coherent interaction. Stillness and silence are valid.
-A colleague, a call and computer audio are part of this desk environment.
-
-The product goal is a believable, attentive character the owner can talk with
-throughout the day. Judge whole interactions: noticing an addressed question,
-listening through a hesitation, answering, yielding to a topic change and
-settling again. Voice, light, head and body should express the same intention
-with purposeful timing and variation. Do not turn each state transition into
-a mandatory gesture. Camera, microphones and sensors supply evidence with
-freshness and uncertainty, not invented awareness. Software tests establish
-contracts; observation of the physical performance and the owner's judgment
-establish whether the result feels natural.
-
-The first version includes:
-
-| Experience | Required behavior |
-|---|---|
-| Conversation | The voice route (the product's second route, "The product today" above; Gemini Live on the other) handles short and extended chat, follow-ups, short answers to Lamp's questions, corrections, hesitant speech and topic changes. Keep the current conversation and explicit interaction settings available. |
-| Interruption | The person can start a new addressed question during an answer. Retain the opening words, yield speech promptly and follow the new meaning. Measure and distinguish a listener's brief acknowledgment from an interruption. |
-| Expression | One choreographer coordinates the voice, head, body and ring using actual input/playback events. Use small purposeful gestures with cancellation and repetition limits; no gesture is required on every turn. |
-| Vision | Use fresh camera evidence for desk presence, permitted gaze adjustment and objects the person shows. Admit relevant frames to the live conversation. Report uncertainty and camera unavailability honestly. |
-| Sensors and controls | Acquire the installed sensors efficiently, preserve per-field freshness and respect privacy/touch/button controls. Sensor data supports conversation and local behavior; it does not trigger repetitive unsolicited commentary. |
-| Desk setup | Verify left/right placement, a safe motion envelope, useful sight, hearing and audible speech. A saved pose is not fresh placement or presence evidence. |
-| Social restraint | Remain quiet while the person works, talks to someone else or joins a call. Face presence, recognized voice or a passing mention of Lamp is insufficient on its own. Looking at the monitor must not disqualify clearly addressed speech. |
-| Failure | An admitted request gets a useful answer, relevant clarification, honest failure or recorded user interruption. Lost connections must not leave false listening/working cues or silently lose accepted requests. |
-
-Agentic tasks, Harness/Codex sessions, browser/computer automation, background
-research and Hindsight are deferred. Memory across days is `lamp-memory`
-([memory.md](memory.md)), off the live audio path.
-Local camera/sensor reads and bounded light, volume or posture controls are part
-of the interaction itself. The model must not claim to have run an excluded task.
-No autonomous room search or stock spoken waiting fillers. The body's own small idle (`lamp-body --idle on` in the product, [body.md](body.md)) is not a gesture of the conversation.
-
-## Rust and reuse
-
-The [V1 / ROS 2 reuse decisions](reuse-decisions.md) identify useful contracts,
-legacy hazards and existing Rust candidates. Read that evidence before building
-a new subsystem; source inspection and upstream benchmarks are not Lamp results.
-
-All Lamp-owned runtime code lives in top-level `lampOS/` and will be Rust:
-audio capture/playback coordination, provider transport, conversation control,
-choreography, camera/sensor acquisition, motor/LED control and diagnostics.
-The release has no Python runtime or Python HAL dependency. A temporary Python
-bridge is not the migration plan for this release.
-
-Port tested hardware protocols, calibration interpretation and safety behavior
-as Rust implementations, using the existing code and device fixtures as
-references. Existing constants and tests are evidence to check, not proof that a
-port is correct; verify units, limits, timing and failure behavior on the device.
-Retain useful model assets and established DSP/inference libraries through Rust
-interfaces where appropriate. Review native dependencies, isolate unsafe/FFI,
-and account for their memory and threading. An algorithm whose only available
-integration requires Python must be ported, replaced or explicitly revisited
-before release; do not silently add a Python sidecar.
-
-Treat `lampOS/` as the repository root. Copying this directory into a new
-repository must suffice to build, test and run V2 after its documented device
-configuration and external dependencies are provided. Startup, configuration,
-process supervision and all interaction duties required by V2 live here in Rust;
-no sibling source, Python HAL service or Go os-server service may be required.
-Credentials and per-device calibration are provisioned data, never committed
-secrets or hidden path dependencies. Verify a source-only build outside the
-parent repository.
-
-Fleet management and the existing web UI are outside the first release scope.
-Any setup, UI or update component needed by lampOS must be owned within this
-repository boundary; it cannot become a sibling-service dependency. V2 must
-install and operate while legacy HAL and os-server are stopped. A hidden legacy
-fallback or Python/Go adapter is not an acceptable release. Retiring the old
-implementation is conditional on complete device qualification.
-Keep the existing runtime available for rollback, with exclusive device ownership
-during each run. Rust provides useful ownership tools; bounded resources and
-measured scheduling remain explicit design obligations.
-
-## Runtime responsibilities
-
-The entry point is `lamp-voice`. The target is a small interaction/supervision
-core over Linux, with independent component workers. It is not a new kernel.
-The I/O-free `lamp-turn-owner` crate defines ownership, privacy and cancellation;
-`lamp-voice` integrates that policy with workers. A crate is a code boundary, not
-automatically a process. Different worker roles can share an executable while
-running as separate processes with their own lifetime and resource bounds.
-
-The core is the coordination point. Each named worker below is a separate
-process; the supervisor, interaction controller and choreographer are modules
-inside the one core process. (In the product, the head's and body's
-choreography is `lamp-expression`, its own unit: "The product today".) Owners shown are proposed human assignments.
-
-```text
-                        +---------------------+
-                        | Gemini Live         |
-                        | Cloud service       |
-                        +---------------------+
-                                   ^
-                             WebSocket/TLS
-                                   v
-                        +---------------------+
-                        | Gemini worker       |
-                        | ndtran11-png        |
-                        +---------------------+
-                                   ^
-                           Local request/reply
-                                   v
-INPUT WORKERS           ONE CORE PROCESS          OUTPUT WORKERS
-+-------------------+   +---------------------+   +-------------------+
-| Microphone + DSP  |-->| CORE: lamp-voice     |-->| Speaker           |
-| ndtran11-png      |   | Owner: Leo          |   | ndtran11-png      |
-+-------------------+   |                     |   +-------------------+
-                        | Supervisor          |
-+-------------------+   | Turn controller     |   +-------------------+
-| Camera            |-->| Choreo: Darren      |-->| Ring / light      |
-| loclt1011         |   |                     |   | Darren            |
-+-------------------+   | One shared state    |   +-------------------+
-                        | One current turn    |
-+-------------------+   | Bounded queues      |   +-------------------+
-| Physical privacy  |-->| Permission checks   |-->| Head / body *     |
-| Kyle              |   | Cancellation / Stop |   | Kyle              |
-+-------------------+   +---------------------+   +-------------------+
+```
+ SENSES                       WORLD                  DECIDING                 ACTING
+ mic2 ── voice (wake, words)  ┐                      ┌─ reflexes (instant):   voice: speech-to-text →
+ mic1 ── ears (sound classes) │                      │  wake word, privacy     chat (DeepSeek) → speech
+ camera ─ eyes (faces, look)  ├─ topics ─► lamp-world │  cut, perk-up, light   actions: volume, light,
+ touch ── controls            │   (world/state)      ├─ lamp-policy:          timers, apps
+ air ──── air                 │                      │  the hello by rule;    body + expression: pose,
+ activity ─ seen              ┘                      │  trial: asks, goals    glances, nods, the ring
+                                                     └─ the voice's own       skills · apps · tasks
+                                                        call rules            (agents: OpenClaw,
+                                                                              Hermes, Claude Code)
+        ▲                                                                            │
+        └──────── actions/done · feedback/given · the person's goals ◄───────────────┘
 ```
 
-The left-to-right arrows show observations entering the core and commands leaving
-it. Workers return progress, rejection, completion and failure messages to the
-core. On the Gemini route, the Gemini worker alone owns this diagram's cloud connection; on the product's second route, `lamp-voice worker second` owns its three (speech-to-text, chat, speech). The core
-owns turn admission, cancellation and permissions; the choreographer converts
-that shared state and observed playback progress into purposeful presentation.
+- **Senses** publish what they notice on the bus.
+- **lamp-world** merges them into one snapshot of the moment (`world/state`), with counts and states only.
+- **Deciding** happens in three places today:
+  - reflexes, which never wait;
+  - each program's own rules, the voice's call rules among them;
+  - **lamp-policy**, which in the product decides the lamp's greeting (Welcome back) by hard rules and by the people's own rules about speaking first. In the core loop's trial it also answers the skill runs that triggers start (not a run a person asks for, an add-on, or the lamp's own sleep) and keeps the person's goals.
+- **Actors** do the work and report it. Feedback and goals come back in.
 
-Two explicitly permitted data paths avoid routing large or tightly timed payloads
-through the core:
+The core loop moves deciding into the Policy step by step. Each step has an off switch and a measurement ([core-loop.md](core-loop.md)).
 
-```text
-Speaker ------ accepted playback reference ------> Microphone / DSP
-Camera ------- selected, authorized image --------> Gemini worker
+## The kinds of part
+
+| Kind | What it is | Examples |
+|---|---|---|
+| Hardware | a physical part | two microphones, camera, servos, speaker, ring light, button, head touch pads, air sensor |
+| Driver | the one program that owns a piece of hardware | lamp-voice (mic2, speaker, ring), lamp-ears (mic1), lamp-eyes (camera), lamp-body (servos), lamp-controls (button, pads), lamp-air |
+| Topic | a named stream on the bus that any part may read | `voice/state`, `humans/faces/tracked`, `world/state` |
+| Consumer | reads topics, works something out, publishes a new topic | lamp-name (hears "Hey Lamp"), lamp-world, lamp-seen, lamp-health |
+| Behaviour | continuous local code that turns topics into movement or light | lamp-expression |
+| Service | something asked by a direct call that answers done or not | lamp-actions, lamp-memory, lamp-schedule, the voice's say service |
+| Model | intelligence off the lamp, called over the network | speech-to-text (Deepgram), chat (DeepSeek), speech (ElevenLabs), Jev (the Policy's judge) |
+| Agent | a worker that takes a task and does it over minutes | OpenClaw, Hermes and Claude Code, through lamp-tasks |
+
+## The programs
+
+**One folder is one component, builds one program, runs as one service, and has one document and one owner.** Programs run as separate processes and meet only over the bus, a direct call (a local socket) or a small file. Code is shared as libraries: the libraries listed below this table, and often a program's own crate for its client and types (lamp-voice builds with lamp-actions', lamp-schedule's and lamp-body's crates, for example). On 1 Dec `deploy/product/` declares 64 systemd unit files: 48 services, 7 sockets, 3 timers, 2 paths, 1 target and 3 slices. The table groups them by what they do.
+
+**Senses**
+
+| Program | What it does | Doc |
+|---|---|---|
+| lamp-voice (its capture half) | mic2 with echo cancelling; publishes `mic2/audio` for the wake word and the voice's own state | [second-voice.md](second-voice.md) |
+| lamp-name | hears the call in `mic2/audio` ("Hey Lamp"; "Hi Lamp" and "Hello Lamp" are calls too, by the product owner's rule) and publishes `name/heard` | [name.md](name.md) |
+| lamp-ears | mic1: sound classes, sudden sounds, the room's sound; `microphone.stream` for developer access | [ears.md](ears.md) |
+| lamp-eyes (+ camera helper) | the camera: faces, where they are, turned to the lamp or not, mouth moving, known faces; the picture for a look | [eyes.md](eyes.md) |
+| lamp-controls | the button and the head's touch pads: taps, holds, strokes | [controls.md](controls.md) |
+| lamp-seen | activity at the desk and sitting time; posture, off in the product since 30 Nov | [seen.md](seen.md) |
+| lamp-air (+ its bus clock) | the air sensor | [air.md](air.md) |
+| lamp-npu | the only owner of the board's NPU (`/dev/vipcore`); runs the pose model today, and the eyes' face models are meant to move onto it | [npu.md](npu.md) |
+
+**World and deciding**
+
+| Program | What it does | Doc |
+|---|---|---|
+| lamp-world | one snapshot of the moment, `world/state`, from 17 topics, about once a second and on change. Counts and closed states only. Off by default (`LAMP_WORLD`); in review as #9161 | world.md (#9161) |
+| lamp-policy | in the product: the lamp's hello (Welcome back), decided by hard rules (`--hello-by-rule`) and the people's rules about speaking first (`--rules`), as the answer to the one skill that asks (`skills/ask`). Jev, its judge, is asked only in shadow and never acted on. The core loop's trial adds the runs that triggers start, except add-ons (their judge decides) and the lamp's own sleep, and the person's goals (`LAMP_SKILLS_ASK=policy`, `--gate-by-rule`; #9160, not merged) | [policy.md](policy.md) |
+| lamp-mood | a small, deterministic inner state, published for others to read; it commands nothing | [mood.md](mood.md) |
+| lamp-health | one answer to "how is the lamp", from every part's report and the board's | [health.md](health.md) |
+
+**Acting**
+
+| Program | What it does | Doc |
+|---|---|---|
+| lamp-voice | the conversation: whose turn it is and whom to answer (the call rules), speech-to-text, chat, speech, the say service, and due reminders | [second-voice.md](second-voice.md), [switches.md](switches.md) |
+| lamp-actions | the executive: carries out what the lamp is asked to do to itself (volume, light, timers, apps), checks it happened, and reports the true result | [actions.md](actions.md) |
+| lamp-body (+ body-port) | the servos: standing, turning, gestures and their limits; the lean check before a pose | [body.md](body.md), [lean.md](lean.md) |
+| lamp-expression | posture, glances, nods and the light's face, on one clock with the voice | [expression.md](expression.md) |
+| lamp-waking | the waking face on the ring, until the voice takes it | [ring-choreography.md](ring-choreography.md) |
+| lamp-play | plays a URL's sound | — |
+| lamp-schedule | reminders and timers: kept, made due, delivered | [schedule.md](schedule.md) |
+| lamp-skills (+ manage helper) | runs installed skills: their triggers, their asks to the Policy, their steps | [skills.md](skills.md), [skill-format.md](skill-format.md) |
+| lamp-apps (folders, start, manage, one unit per app) | apps: programs a developer writes with the SDK, published to the Skills Store and installed from the phone app; each runs as its own unprivileged unit (`lamp-app@<name>`) with its grants | [apps.md](apps.md) |
+| lamp-addons | the add-ons' judge | [addons.md](addons.md) |
+| lamp-tasks | long tasks handed to an agent: OpenClaw, Hermes or Claude Code, through their gateways | [tasks.md](tasks.md) |
+| lamp-services | the services a person links in the app (Gmail, Calendar, Drive, Slack, GitHub and others). In the product whoever speaks is taken as the owner (`LAMP_PRIVATE_ROOM=on`, the lamp as a private room); the owner-only checks stay in the code, off | [services.md](services.md) |
+
+**Memory and identity**
+
+| Program | What it does | Doc |
+|---|---|---|
+| lamp-memory | what the lamp remembers across days: remember, recall, forget, scoped to a person or the room | [memory.md](memory.md) |
+| (in lamp-eyes) | known faces, kept on the lamp only | [eyes.md](eyes.md) |
+| (in lamp-voice) | the same voice: voice prints, kept on the lamp only | [same-voice.md](same-voice.md) |
+
+**The lamp's life**
+
+| Program | What it does | Doc |
+|---|---|---|
+| lamp-setup (+ wifi, keys, change, reset, recover) | first-time setup (hotspot, page, face enrolment, which is required) and every change after it | [setup.md](setup.md), [onboarding.md](onboarding.md), [own-keys.md](own-keys.md) |
+| lamp-cloud | the lamp on the company broker: the app sees it and can ask it things; account state | [cloud.md](cloud.md) |
+| lamp-update (+ apply, back, region) | over-the-air updates: signed builds from a channel, a switch that can go back, the region's servers | [updates.md](updates.md), [install.md](install.md) |
+| lamp-keeper (restart from the app) | how the parts are started, watched, paused and stopped as one; restarts the app asks for | [keeper.md](keeper.md) |
+| lamp-records (+ timer) | keeps the lamp's own records within a bound | [records.md](records.md) |
+| lamp-selftest (+ timer) | a passive check five minutes after start and every six hours | [selftest.md](selftest.md) |
+| lamp-control | the developer door: paired computers, grants and leases | [control.md](control.md), [develop.md](develop.md) |
+| lamp-peek | the owner's development monitor | [peek.md](peek.md) |
+
+The code has 58 folders under `crates/`. Besides these programs it holds libraries: `msgs` (every bus message, defined once), `bus`, `ipc`, `audio`, `ring`, `camera`, `gemini` (the first route's link), `turn-end` (Smart Turn), `turn-owner`, `agent-gateway`, `local-time`, `environment`, `checked-replace`. There are also test tools: `voice-eval`, `sim` (the virtual lamp), `sound-fixtures`, `observer`, `memory-bench`, `station`.
+
+## How the parts talk
+
+**Three ways, and only these:**
+1. **The bus,** for anything others may want to know.
+   - A publisher posts a message on a topic without knowing who reads it.
+   - A topic either keeps its latest value (a state, such as `voice/state`) or carries events (such as `name/heard`).
+   - Every message type is declared once in `crates/msgs` with its own check.
+   - A publisher holds a lease and renews it; when it stops, readers get a "source gone" notice.
+   - Each subscriber has a bounded queue, and a full queue counts drops rather than blocking the publisher. A failing reader never freezes a writer.
+   - A message may carry a lifetime (`expires_ms`, from the publisher's declared `lifespan_ms`) and, when the publisher declares it, the boot its time was taken on (`clock`). A reader can tell a stale or foreign value only where these are given; a kept value without a lifespan stays the latest until its publisher replaces it.
+   - See [bus.md](bus.md), [msgs.md](msgs.md).
+2. **A direct call,** for "do this and tell me". A local socket under `/run/lampos-*`, one per service: actions, memory, schedule, the body's gaze and mood, say, skills' and apps' manage helpers, setup's changes, and others. About 30 of them were live on lamp-dbda on 30 Nov.
+3. **A small file,** for what must outlive a restart: settings, the goals file, the schedule, the face store. Each file has one owner.
+
+**On lamp-dbda on 1 Dec at 07:30 the bus held 113 topics, 54 with a live publisher.** [Topics on the bus](#topics-on-the-bus) lists them, with who publishes and who reads each.
+
+**Rule: a part never reaches into another part's process or files.** Raw sound and pictures move only on explicit paths (`mic2/audio`, lamp-eyes' gated readers). Everything else another part sees is a summary. The full list of what leaves the lamp, and when, is in [core-loop.md, Communication](core-loop.md).
+
+## The voice
+
+The product runs the **second route** (`LAMP_VOICE_ROUTE=second`):
+
+```
+mic2 ─► echo cancel ─► speech detector     on the lamp
+          ─► speech-to-text                 Deepgram, streaming from the line's start
+          ─► the call rules ◄── name/heard  on the lamp, on the final words and lamp-name's "Hey Lamp"
+          ─► chat                           DeepSeek, with tools
+          ─► speech ─► speaker              ElevenLabs, streaming
 ```
 
-Local worker channels use Unix sockets. Priority control is separate from data;
-Stop, privacy and authority updates retain their own channel when audio is full.
-Messages carry process identity, ordering and time. Output commands also retain
-turn ownership and expiring permissions, checked again at the hardware boundary.
-Camera payloads have their own bounded stream. These are scheduling and ownership
-contracts, not a claim of zero latency or hard real-time Linux scheduling.
+- **The call** (`LAMP_SIMPLE_CALL`, the product owner's rule of 27 Nov):
+  - a line is answered when lamp-name heard "Hey Lamp" (or "Hi Lamp", "Hello Lamp") at its start. The words alone decide nothing;
+  - after any answer, and after the lamp's own reminders, a 20 s window lets a follow-up in without the name, and each answer renews it;
+  - "OK Lamp" isn't a call.
+- **Where the time goes,** from speech end to the first answer audio (Builder #2's map, #9176; the played eval on lamp-dbda on 1 Dec, direct answers):
+  - deciding the person has finished: about 1.4 s on call lines (Smart Turn v3.2 on the lamp, plus silence timers);
+  - the final transcript: about 0.3 s;
+  - the chat's first event: about 1.0 s;
+  - first text to first speech audio: about 0.4 s;
+  - a tool round adds about 1.1 s.
+  - **Total:** 2.9–3.3 s p50 and 3.5–3.9 s p90, against a target of 1.5 s.
+- **The say service:** other parts (skills, schedule, tasks) ask the voice to say something. A due reminder waits up to 10 s for its skill to ask. With `LAMP_REMINDER_WAITS_FOR_POLICY` it waits for the Policy's say at a pause (#9186).
+- **The first route** (Gemini Live, `crates/gemini`) stays in the code and is off in the product.
 
-`*` The motor worker is connected through an opt-in live supervision path.
-The gesture producer and physical motion qualification are still pending;
-ordinary conversation does not dispatch a motor segment from the core. In the product, `lamp-expression` moves the body on the bus instead. This map does not
-claim every component is deployed.
+## The core loop
 
-```text
-ADDITIONAL WORKERS                PROPOSED OWNER       STATUS
-Perception / gaze                loclt1011            Candidate: face bearing only, eyes.md
-End-of-turn inference            ndtran11-png          In the product: lamp-turn-end, --endpoint smart-turn-fast
-Wake (the lamp's name)           -                    In the product: lamp-name, mic2/audio to name/rising
-Buttons / touch                  Kyle                 Pending
-Environment sensors              Kyle                 Later priority
+The architecture the product owner approved on 30 Nov ([core-loop.md](core-loop.md), parent #9152): **senses → world state → one Policy → actors → `actions/done` and feedback → goals.**
 
-CROSS-COMPONENT RESPONSIBILITIES
-Linux / systemd / install        Elvis (69tc)
-Desk setup UX                    Tony (jolhada)
-Hardware setup / calibration     Kyle
-Whole-system integration         Leo
-Whole-interaction acceptance     Dedicated QA: unassigned
+| Step | Piece | State on 1 Dec |
+|---|---|---|
+| 1. Actions visible | `actions/done` (#9145, PR #9168) | two READ-OKs, CI green; its ROW and v2 (physical controls, volume direction) next |
+| 2. World state | lamp-world (#9161); the voice told the room (#9164); who faces the lamp (#9172, #9183) | ROW PASS on lamp-dbda (#9161); on lamp-dbda in the A/B |
+| 3. Propose and grant | skills ask the Policy by rule (#9160); a reminder waits for the Policy at a 3 s pause (#9186) | the reminder part is on lamp-dbda; by rule is dropped from the trial until it's measured with #9186 |
+| 4. The voice proposes | Jev beside the voice's verdict, in shadow (#9146) | measured, 184 lines: it stays shadow (as the decider it would lose 10 answered calls to rescue 5) |
+| 5. Feedback | `feedback/given` (#9147, PR #9192); implicit signals (#9158, PR #9163) | built, off, in review |
+| 6. Goals | `goals/set`, `goals/state` (#9160, #9164) | built; active with `--gate-by-rule` only |
 
-FUTURE SUBSYSTEMS: outside the live conversation path
-Harness task adapter             Owner: TBD
+## Skills, apps, tasks and the developer platform
 
-OUTSIDE THE LIVE CONVERSATION PATH, BUILT
-Memory across days               Builder fourth       Product unit lamp-memory, memory.md
-```
+- **Skills** ([skills.md](skills.md)): a folder in the open `SKILL.md` format plus `skill.toml` (triggers on bus topics, steps that call services, its own moves and lights). lamp-skills runs them. In the product (`LAMP_SKILLS_ASK=skip`) a skill acts on its own triggers without asking, except the Welcome back hello, which still asks the Policy (`skills/ask`) and acts only on its yes. In the core loop's trial (`policy`) every run a trigger starts asks. A run a person asks for never asks, and neither do add-ons (their judge decides) nor the lamp's own sleep. A skill is data and steps; only format 2 may add a script step, run under the skill's own grants ([skill-format.md](skill-format.md)).
+- **Apps** ([apps.md](apps.md)): programs written with the SDK, from the Skills Store, each running as its own unprivileged unit with the grants the owner gave it.
+- **Tasks** ([tasks.md](tasks.md)): the voice hands a long job to an agent (OpenClaw, Hermes or Claude Code) through lamp-tasks and the agent's gateway, and the lamp says the result when it's done.
+- **The developer platform** ([develop.md](develop.md), [control.md](control.md), [cheat-sheet.md](cheat-sheet.md)):
+  - lamp-control is the door: WebSocket over TLS on port 7731, paired with a code and a spoken pin. It's off until the owner turns developer access on in the app.
+  - It gives grants per capability and leases, where the person always wins.
+  - Clients: the Python and JavaScript SDKs, an MCP server and an agent skill. A virtual lamp (lamp-sim, with the real lamp-control and lamp-body) runs on a computer.
 
-These are **proposed human assignments**, based on the
-[V1 ownership evidence](team-ownership.md), not confirmed staffing. Preserve
-Git account names where the person's name is not established. Darren is proposed
-as the expression owner; V1 ring-driver history supports Leo as its technical
-reviewer. Tony and Kyle share the setup handoff, not one hardware writer.
+## How a change reaches the lamps
 
-The diagram is the V2 responsibility map, not a claim that every worker is
-already deployed. `process` means an independent OS lifetime; the choreographer
-is policy inside the core, not another authority or actuator writer (in the
-product, the head's and body's choreography is `lamp-expression`, its own unit:
-it says `expression/body` (and its state and light) on the bus and writes no
-servo itself; `lamp-body` acts on it). Capture and
-speaker are separate processes even though they share the audio crate. Perception,
-end-of-turn inference and motor gestures still require their own
-integration/qualification gates. The current physical privacy process does not
-imply that every future button/touch behavior is implemented.
+1. A builder's branch, then a PR with two READ-OKs from independent readers and the builder's own ROW on a lamp (or "no row needed").
+2. The train bot merges named PRs onto `lamp-voice` in trains.
+3. Each `lamp-voice` push builds, tests and signs an ARM64 release.
+4. Fifth's gate on lamp-52e6 compares the candidate with stable on the core rows.
+5. The first builder promotes a gated build to the stable feed, 07:00–21:00. A changed updater needs two rounds: stable's updater taking the candidate, and the candidate's updater taking a later build.
+6. Lamps update over the air ([updates.md](updates.md)).
 
+No step is waived ([joining.md](joining.md)).
 
-Keep continuous capture, echo processing and local cancellation independent of
-network calls, inference, presentation and persistent storage. The capture
-worker may contain its tightly coupled DSP/VAD stages; this does not require one
-process per function. Camera acquisition and heavy perception run separately.
-End-of-turn model inference also belongs in a supervised worker, not a thread
-inside the core. One motor worker owns the serialized five-servo bus; each
-actuator bus has exactly one writer. Do not create competing hardware owners
-to make a diagram look more modular.
+## How quality is measured
 
-The core handles small bounded state transitions and scheduling decisions.
-It does not decode images, execute models, wait for disk writes, wait for child
-exit in a live loop, or carry out cloud/tool calls. Logging is diagnostic
-evidence, not the authoritative conversation state. Audio and image payloads
-have bounded data paths; privacy, stop and cancellation have independent priority
-control. Capacity, deadlines, drop/refusal behavior and worker generations are
-explicit contracts. Increasing queues is not a substitute for meeting them.
+- **The scorecard:** eight rows, posted every four hours on #7570.
+  - "Hey Lamp" works
+  - quiet when not called
+  - answers right
+  - answers fast
+  - knows you
+  - setup works
+  - never sees ghosts
+  - ships
+- **The experience eval:** a played set of scenes on lamp-dbda, scored from the lamp's journals in counts and times only:
+  - calls;
+  - a call, a pause, then the question;
+  - follow-ups in the window;
+  - room talk with a timer;
+  - room questions.
+- **The core loop is climbed against the current loop:** the score is bad moments per hour, and the target is the current loop's count ÷ the new loop's ≥ 100. Each change is kept only if it improves the score and no one-person row gets worse (#9152).
 
-### Failure containment requirements
+## Keeping this document current
 
-These are release requirements; current gaps are listed above.
+**This document describes what runs, so it changes with the code:**
+- **A PR that adds, removes or renames a program, a product unit, a topic family or a direct call updates this document in the same PR.** A reader of that PR checks it.
+- **The first builder re-reads it against the lamp** (the unit list, `lamp-bus topics`) at least once a week and after each promote that adds a part. The date at the top says when.
+- [Topics on the bus](#topics-on-the-bus) is generated from `lamp-bus topics` and `lamp-bus info` on a lamp, never written by hand.
 
-| Failure | Required effect |
-|---|---|
-| Camera, perception or an optional environmental sensor | Mark that capability unavailable; retain healthy audio. Never reuse stale observations as current evidence. |
-| Ring | Inhibit further ring output and record degraded presentation; retain healthy conversation. A missing light cannot claim readiness. |
-| Motor | Reject further motion, perform only the qualified local safety action, and retain voice. Do not claim the mechanism physically stopped without evidence. |
-| End-of-turn inference | Use the documented bounded silence fallback; never block capture, privacy or cancellation. |
-| Microphone/audio integrity | Stop accepting input and remove listening readiness; preserve safe controls and report unavailability through a working permitted output. |
-| Gemini transport | Preserve local privacy and controls, report affected turn outcomes, and recover only under the provider's explicit session contract. |
-| Core | Worker authority expires locally, outputs take their safe state, and the OS supervisor may restart a fresh core. Stale callbacks cannot regain authority. |
+## Topics on the bus
 
-Inhibit a failed capability before starting teardown. Recovery has bounded
-attempts and requires actual old-worker exit, a new identity, fresh permissions
-and verified readiness. A cancellation request, a process kill and a completed
-hardware stop are different observations. Never restart a second bus owner
-while the first may still hold the device. Standard Linux scheduling and Rust
-alone do not establish hard real-time behavior; verify service tails under load.
+From lamp-dbda (17042 plus the core loop's A/B overrides) on 1 Dec 2026 at 07:30, by `lamp-bus topics` and `lamp-bus info`.
+- "Published by" and "Read by" are the live publishers and subscribers at that moment, by their bus names.
+- "—" means none was live. A topic can be declared by a reader before any writer, as with `goals/set`.
+- `world/state` and `goals/*` are from the A/B overrides, not yet in the product.
 
-Code enforces privacy, output ownership, expiry, cancellation, readiness and
-motion bounds. Gemini supplies meaning, language and optional expressive intent.
-Whether someone is addressing Lamp remains a fallible perception decision:
-evaluate false acceptance and false rejection, not just prompt compliance.
-Each observation carries its age and uncertainty. Each output retains its turn
-and playback ownership through the final write. A newer turn invalidates old
-speech and conversational gestures without requiring a model-generated stop.
-
-## Future task and memory boundaries
-
-The task service below is a placeholder. Do not add idle services, mock
-production APIs, model dependencies or release gates for it in this phase.
-The memory service is built: see the end of this section. The live interaction
-release must start, converse and handle interruptions without either subsystem
-installed or reachable.
-
-**Task service:** reserve an independent adapter to Harness for long-running
-work. Reuse Harness's task/session registry, routing, execution and recovery
-contracts after inspecting their then-current implementation. Do not build a
-duplicate agent manager now. A task has a durable identity and lifetime separate
-from the current spoken turn. A topic change or interruption of speech does not
-implicitly delete a task or its result. Completion is an event that the
-interaction owner schedules appropriately; Harness or an agent never writes
-directly to the speaker, lights or motors. Agent-engine selection is deferred.
-
-**Memory/context service:** reserve one shared boundary for useful information
-from both conversations and task outcomes. Treat Gemini's active conversation
-context as temporary working context, not Lamp's durable source of truth.
-Do not assume that an engine's session history is automatically shared across
-engines or constitutes an owner memory system. The future service should provide
-a bounded, ready-to-use context snapshot to the conversation layer and relevant
-context to tasks, with provenance and explicit correction/deletion behavior.
-Extraction, persistence and larger retrieval happen outside the live audio path.
-Ordinary conversation must not wait for a memory search on every turn.
-
-This boundary is built as `lamp-memory` (`crates/memory`, the fourth builder's),
-its own process and user. The product unit starts it with `--memory-days`, a
-SQLite store with ranked keyword search and 30 days kept, and the voice uses it
-through the Days client (`LAMP_MEMORY_DAYS=on`). A new session gets a frozen
-note of what it was asked to keep within 300 ms; earlier conversations are
-looked up with a `recall` tool call, not searched on every turn. The design,
-storage, retention and forgetting are in [memory.md](memory.md) and
-[memory-days.md](memory-days.md). Hindsight is not a dependency. Do not claim
-that a preference was saved for future sessions when it was not.
-
-## Qualification
-
-These are V2 acceptance targets, not measured improvements. The owner deferred
-the [V1 comparison protocol](comparison-protocol.md); do not run that comparison
-until it is resumed. Live conversation on the physical Lamp is the primary
-evidence: cached speech
-from the iMac speaker, Lamp's real microphones and Gemini, and the answer from
-Lamp's speaker. A continuous independent room recording establishes the audible
-boundaries. Modified V1 is excluded from the comparison. Component measurements
-diagnose the result; they cannot establish a conversation speedup.
-
-| Measurement boundary | Initial gate |
-|---|---|
-| User speech end to first substantive audible answer word | p50 ≤2 s; p95 ≤4 s. Waiting phrases and nonverbal cues do not count. |
-| Admitted interruption to acoustic speaker silence | p95 ≤200 ms. Also report speech onset to admission, lost opening words and false interruptions. |
-| Valid input/playback state transition to visible ring change | p95 ≤50 ms. Readiness requires actual retained input. |
-| Local control event to controller acceptance under concurrent load | p99 ≤5 ms. Measure physical effects separately. |
-| Motor, camera and sensors | Verify joint safety, control-cycle jitter/overruns, observation age, acquisition cadence and faults on the actual installed hardware. |
-
-Use comparable before/after runs on the same device, voice, model settings and
-fixtures. Start with at least 100 conversational turns and 50 addressed
-interruptions, plus separate acknowledgment and false-interruption cases.
-Report all failures and separate first use, warm turns and reconnection.
-Include extended listening, partial thoughts, mid-sentence corrections,
-camera-off/darkness/occlusion, an object shown at the desk, left/right placement,
-privacy transitions, slow providers and component restart.
-
-Run 4 hours of mixed background speech/calls/media with no unsolicited speech or
-social gestures in that test, and an 8-hour concurrent audio/vision/sensor soak.
-Synthetic voices support repeatable timing tests; real people are needed to
-validate multiple speakers and comfortable body/head/light behavior. Zero
-failures in these samples is not a claim of universal reliability.
-The owner must find the combined experience natural in normal desk use.
-
-Implement in complete, measured slices: first continuous audio with local
-interruption and ring ownership; then safe head/body choreography and fresh
-visual/sensor context; then integrated behavioral and sustained-load
-qualification. An audio-only demo does not complete this release.
-
-## Implemented test tooling
-
-The `lamp-sound-fixtures` crate contains a versioned catalog of 20 desk scenarios and
-24 reusable utterances. Ownership, transport and audio processing now have Rust
-implementations as described below. Gemini transport and a directed voice process
-integration are described in [live runtime](live-runtime.md). The directed runtime
-still has no qualified addressee classifier or integrated
-motor choreography. Its opt-in camera context and ring cues do not qualify the
-complete desk experience. Native checks run in an isolated build directory on
-Lamp; installed HAL services have not been replaced.
-
-The catalog covers two colleagues, speech to another device, calls, media,
-overlapping voices, synthetic ventilation/keyboard noise, hesitant speech,
-short answers, topic-change interruptions, listener acknowledgments, visual
-questions and fast follow-ups. Scenarios specify preconditions, expected
-behavior and a start/speech-start/speech-end trigger. The current renderer
-creates assets; a future runner must observe and execute those triggers.
-
-From `lampOS/`:
-
-```sh
-cargo run -p lamp-sound-fixtures -- list
-cargo run -p lamp-sound-fixtures -- render .cache/acoustic .cache/render-first.json
-cargo run -p lamp-sound-fixtures -- render .cache/acoustic .cache/render-repeat.json
-cargo run -p lamp-sound-fixtures -- verify .cache/acoustic
-```
-
-The ignored `.cache/acoustic/` directory keeps rendered PCM and asset manifests
-on this worktree's disk for reuse. Keep it when cleaning build output; it is not
-under `target/`. Binary audio is not committed. Speech is keyed by text, voice,
-rate, explicit voice revision, macOS build, speech-engine executable hash and
-render version. Mixes are keyed by their audio inputs and composition. Changing
-an expected answer or an event trigger does not regenerate identical audio.
-The renderer uses the installed Mac voices; rendering calls no language model
-or cloud TTS service.
-
-Each cache read verifies the WAV hash, format, frame count and signal metadata.
-A timed interprocess lock prevents duplicate synthesis of the same asset.
-Complete objects publish atomically; failures do not publish partial objects.
-Decoded speech is bounded to 300 seconds per catalog; each scene is at most
-60 seconds. Overlapping sounds are attenuated together to avoid clipping,
-and the attenuation is recorded. Noise has deterministic seeds and a digital
-dBFS level; neither dBA in the room nor acoustic SNR is implied.
-
-Reports preserve their existing contents, record reuse/generation counts and
-explicitly say `rendered_not_run_or_scored`. Assets alone are not evidence that
-Lamp passed a scenario. Acoustic recordings, synchronized observation and
-scoring will be separate run artifacts.
-
-
-## Implemented runtime components
-
-`lamp-turn-owner` is a fixed-size, I/O-free controller with immutable turn and
-output-plan tokens. An asynchronous callback retains its original plan; it cannot
-renew a cancelled turn or an obsolete listening/speaking cue. The final writer
-checks a short output permit against fresh controller authority immediately
-before each bounded write. Capture retention and input admission have independent
-leases, so playback does not turn off hearing. Input leases have a one-second
-ceiling; output and controller authority have 250 ms ceilings. Those are failure
-bounds, not measured interruption latency. Camera and microphone privacy have separate lineages. Capture uses its own
-privacy generation so a coalesced mute/reopen discards retained audio without
-reopening the microphone on every conversation turn.
-Observations distinguish acquisition time, source incarnation, uncertainty and
-freshness. This controller does not infer who someone addresses.
-
-`lamp-ipc` provides connected private Unix datagrams, an 8,192-byte cap, truncation
-rejection, finite kernel queues and nonblocking backpressure. Control and bulk
-PCM use separate endpoints. Timestamps use the same host monotonic clock across
-processes, with independent boot IDs to exclude data from an earlier process.
-`lamp-ipc::camera_authority` also supplies a standalone, currently unused
-single-hold socket witness. One owner shutdown revokes all SCM_RIGHTS duplicates
-of the same observer endpoint; clients only close their own descriptors, never
-shutdown or change shared file-status flags. A fixed 48-byte V3/token/nonce grant
-uses caller-owned connected control streams and deadlines, incremental
-nonblocking steps, exactly one owned FD and exact control EOF. The receiver
-checks liveness before exposing a ticket; final checks use one non-consuming
-`PEEK | DONTWAIT` receive (only WouldBlock permits, other outcomes latch loss).
-The primitive does not authenticate peers or prove camera permission freshness,
-a person's identity, captured-frame origin or request ownership. Callers must
-supply those independent checks and safe close/reopen ordering. It has no Eyes
-or Voice consumer, no enabled feature or new service, and does not resolve the
-Common explicit-close hold by itself. Revocation linearizes at successful owner
-shutdown, not datagram receipt or a later physical camera stop; a subsequent
-close cannot recall bytes already dispatched. There is no hidden connection,
-wait, readiness loop or deadline renewal. Target first/repeat grant and hot-check
-latency remains unmeasured; one syscall is a work bound, not a wall-time bound.
-
-The `lamp-ipc-probe` executable measures real parent/child control roundtrips
-while the bulk endpoint stays full; it has finite deadlines and child cleanup.
-It does not measure speech recognition, model time, audible output or visual cues.
-
-`lamp-audio` wraps Sonora 0.2.0, a pure Rust WebRTC audio-processing port, with
-16 kHz capture and 24 kHz render reference in 10 ms blocks. AEC3 and moderate
-noise suppression are enabled; automatic gain changes are disabled. Reference
-must come from audio actually accepted by the speaker, never generated but
-unplayed provider audio. Delay values outside 0–500 ms are rejected. Lost frames,
-privacy transitions and device faults require explicit discontinuity handling.
-The synthetic benchmark measures cold initialization, first block, warm
-processing percentiles, missed 10 ms budgets and an echo fixture; live room
-alignment, clock drift, double-talk quality and audibility remain unqualified.
-
-The Linux speaker boundary uses safe ALSA bindings and the board's configured
-speaker alias, preserving its mixer path. It requests mono 24 kHz PCM, at most a
-10 ms period and 40 ms buffer, and rejects a negotiated format outside those
-bounds. Each nonblocking write is at most 240 samples and checks ownership at the
-write boundary. Cancellation drops queued audio rather than draining old speech.
-Transport failure latches authority closed. Native tests use ALSA's `null` plugin
-and produce no sound; the physical speaker and its acoustic stop latency still
-require measurement. The complete runtime must enforce one speaker owner and
-service urgent control and expiry independently of new audio arrival.
-
-Queued speaker audio retains the permit for every accepted chunk, including its
-camera lineage and deadline. A newer chunk cannot hide a revoked or expired
-older chunk still in the device buffer. ALSA queue observations retire metadata
-only for frames reported consumed; this is not an acoustic silence measurement.
-A rejected old control or PCM packet cannot stop a newer valid reply. A failed
-hardware discard preserves pending metadata, closes authority and returns an
-error instead of reporting that playback stopped.
-
-`lamp-ring` encodes the installed 32-pixel GRB ring into one 1,028-byte SPI frame.
-It validates the configured channel ceiling (maximum 120), checks fresh output
-ownership at the final write and preserves newer valid cues when stale packets
-arrive. Revocation, expiry and transport loss blank the ring; write failures
-latch it closed. The Linux transport checks SPI mode, bit order and 6.4 MHz
-settings and rejects short writes. Its 10 ms write budget is measured when the
-syscall returns, not a hard timeout. A supervised worker must service control
-and call its expiry tick at least every 10 ms. Cooperative file locking does
-not exclude legacy HAL or boot/shutdown services; cutover must ensure one writer.
-`lamp-voice` now supplies that supervised worker and a bounded phase policy;
-its cooperative tick is 2 ms. Tests cover codec, cancellation, cross-channel
-ordering, stale feedback and fault paths. Physical light timing and brightness
-remain unmeasured. See [ring choreography](ring-choreography.md).
-
-The camera-ticket receiver uses a shared platform-bounded ancillary capacity
-(512FD storage on Darwin,2 elsewhere; still exactly1FD accepted). This covers
-the pinned native Darwin UNIX control-record bound so excess rights are safely
-owned/dropped before rejection, avoiding the cached library's truncated-control
-panic. The grant receiver uses it; the separately prepared Eyes request
-receiver consumes it in its own unqualified integration. A successful
-Darwin unnamed getpeername returns no address in rustix; that is distinct from
-an ENOTCONN syscall error. Family/type/connection/CLOEXEC checks remain required.
-Retained failures and subsequent source repairs are described in reuse-decisions.
-
-The grant sender explicitly sets its dedicated control stream nonblocking after
-checking the original deadline and socket. Darwin MSG_DONTWAIT alone does not
-exclude its full-buffer space wait. Observer flags are never changed. The
-backpressure fixture fills nonblocking, restores a blocking control sender, and
-checks the API under the original one-second deadline. A separate three-second
-control-peer rescue cancels and joins on normal exit or unwinding; it cannot
-revoke a camera witness. Current qualification is recorded on
-[the standalone IPC pull request](https://github.com/autonomous-ai/lampOS/pull/3632).
-
-On Darwin only, the validated first grant send can return EMSGSIZE when the
-UNIX peer has consumed the remaining send high-water mark. For the fixed
-48-byte frame with exactly one descriptor, this is pending under the original
-deadline; no bytes or rights were accepted. Continuation errors still fail. A
-new drain-and-resume control complements the unchanged expiry control.
-
-The recovery control compares the shared observer's NONBLOCK bit, the property
-that control setup must leave unchanged. Darwin descriptor garbage collection
-can change its internal FMARK bit while unrelated rights close, so whole-status
-flag equality is not an application invariant. The original seventeen controls,
-fixed deadlines and exact-once frame/descriptor assertions remain.
+| Topic | Published by | Read by | Kind |
+|---|---|---|---|
+| `account/state` | cloud | — | kept value |
+| `air/state` | air | control, skills | kept value |
+| `apps/call` | — | control | events |
+| `apps/called` | — | — | events |
+| `apps/context` | — | — | events |
+| `apps/help` | — | — | kept value |
+| `apps/remember` | — | — | events |
+| `apps/remembered` | — | control | events |
+| `apps/took` | — | — | events |
+| `apps/tools` | — | control | kept value |
+| `apps/trigger` | — | control | events |
+| `apps/triggers` | control | — | kept value |
+| `attention/addressed` | — | — | events |
+| `board/heat` | health | — | kept value |
+| `board/state` | health | control | kept value |
+| `body/gesture` | — | control, inside_view | events |
+| `body/hand` | body | control, onboarding, skills | kept value |
+| `body/joint_states` | body | control, expression, onboarding | kept value |
+| `body/limits` | — | control | kept value |
+| `body/unplug_state` | — | — | events |
+| `character/energy` | cloud | — | kept value |
+| `controls/gesture` | controls | control | events |
+| `controls/pet` | — | control | events |
+| `controls/state` | controls | skills, voice_hand, voice_privacy | kept value |
+| `controls/touch` | controls | control | events |
+| `controls/touch_state` | controls | expression, voice_hand | kept value |
+| `diagnostics` | — | — | events |
+| `ears/classes` | ears | control, skills, world | kept value |
+| `ears/level` | ears | onboarding | kept value |
+| `ears/sudden` | ears | expression | events |
+| `expression/body` | expression | body | kept value |
+| `expression/light` | expression | — | kept value |
+| `expression/rest_request` | — | expression | events |
+| `expression/rest_state` | expression | — | kept value |
+| `expression/sleep_claim` | — | — | kept value |
+| `expression/state` | expression | lamp_seen, skills | kept value |
+| `eyes/camera_closed` | eyes | — | events |
+| `goals/set` | — | — | events |
+| `goals/state` | — | — | kept value |
+| `humans/doing` | — | skills | kept value |
+| `humans/doing_more` | — | — | kept value |
+| `humans/doing_seen` | — | — | events |
+| `humans/faces/tracked` | eyes | control, expression, lamp_seen, policy, skills | kept value |
+| `humans/familiar` | eyes | world | kept value |
+| `humans/hands/tracked` | — | control | events |
+| `humans/hands/wanted` | — | — | kept value |
+| `humans/posture` | — | — | kept value |
+| `humans/seems` | — | — | kept value |
+| `lamp/health` | health | skills | kept value |
+| `lamp/online` | health | — | kept value |
+| `lamp/pause` | — | control | events |
+| `lamp/selftest` | — | health | kept value |
+| `lamp/shutdown_request` | — | hz | events |
+| `light/command` | — | expression, ring | kept value |
+| `light/drawn` | ring | control | kept value |
+| `light/mark` | — | hz, voice_ring_mark | events |
+| `light/mark_drawn` | — | control, lamp_seen | events |
+| `light/outranked` | — | — | events |
+| `light/reached` | — | — | events |
+| `light/request` | — | — | events |
+| `light/state` | ring | control | kept value |
+| `light/test` | — | ring | events |
+| `memory/forgot` | — | lamp_seen, voice | events |
+| `memory/rules` | — | policy | kept value |
+| `messages/out` | — | cloud | events |
+| `mic2/audio` | voice | name | events |
+| `mood/state` | — | control | events |
+| `name/heard` | name | body, control, expression, inside_view, onboarding | events |
+| `name/near` | name | second | events |
+| `name/rising` | name | inside_view, voice | events |
+| `onboarding/pending` | voice | skills | kept value |
+| `output/caps` | actions | — | kept value |
+| `policy/decisions` | policy | inside_view, skills, voice | events |
+| `privacy/observation` | — | — | events |
+| `privacy/state` | — | — | events |
+| `privacy/switch` | — | — | events |
+| `reports/request` | — | cloud_reports | events |
+| `reports/state` | cloud | — | kept value |
+| `room/activity` | eyes | lamp_seen, skills | kept value |
+| `room/presence` | eyes | lamp_seen, world | kept value |
+| `room/state` | voice | expression, policy, world | kept value |
+| `room/stood_up` | — | control | events |
+| `schedule/due` | schedule | expression, skills, world | kept value |
+| `selftest/speaker` | — | — | events |
+| `selftest/speaker/request` | — | voice | events |
+| `skills/ask` | — | inside_view, policy, voice | events |
+| `skills/events` | skills | inside_view | events |
+| `skills/tasks` | — | — | events |
+| `speaker/audio` | — | — | events |
+| `speaker/state` | actions | — | kept value |
+| `speaker/volume` | — | control | kept value |
+| `tasks/status` | tasks | — | kept value |
+| `update/check` | — | update | events |
+| `update/engine_install` | — | — | events |
+| `update/status` | — | — | kept value |
+| `voice/activity` | voice | expression | kept value |
+| `voice/arrival` | — | — | events |
+| `voice/decision` | — | — | events |
+| `voice/heard` | voice | control, expression, inside_view, policy, skills | events |
+| `voice/line` | voice | control, world | events |
+| `voice/link` | voice | — | kept value |
+| `voice/mute` | voice | control, expression, update, update_hermes, world | kept value |
+| `voice/permission` | — | — | events |
+| `voice/playout` | voice | world | events |
+| `voice/privacy` | voice | control, ears_privacy, lamp_seen, world | kept value |
+| `voice/progress` | voice | expression | kept value |
+| `voice/said` | voice | expression, inside_view, policy, update, update_hermes | events |
+| `voice/sound` | voice | expression, inside_view | events |
+| `voice/state` | voice | control, expression, inside_view, onboarding, policy | kept value |
+| `voice/timing` | voice | inside_view | kept value |
+| `voice/turn` | — | eyes_presence, inside_view, world | events |
+| `voice/turn_record` | — | control | events |
+| `world/state` | lamp_world | inside_view | kept value |

@@ -27,6 +27,94 @@ pub enum Outcome {
     Cancelled,
 }
 
+/// Evidence the voice has or lacks: `unknown` when nothing it saw says either
+/// way, never read as `no` or as a success (#8830).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Evidence {
+    Yes,
+    No,
+    #[default]
+    Unknown,
+}
+
+impl From<bool> for Evidence {
+    fn from(yes: bool) -> Self {
+        if yes { Self::Yes } else { Self::No }
+    }
+}
+
+/// How a turn's end reads as software, apart from the v1 `outcome`: no value
+/// here says the answer was right or that anyone heard it. The cancels are
+/// split by who or what cut the turn; a cancel reason the voice does not list
+/// is `cancelled_other`, never a completion.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Terminal {
+    /// The provider's answer was written to the speaker, the output drained
+    /// and settled, the provider's request complete, with no playback gap.
+    Completed,
+    /// The same, with one or more playback gaps.
+    CompletedWithGaps,
+    /// A local clip only (a skill's sound, an offline reminder), settled,
+    /// with no provider part.
+    CompletedLocal,
+    ProviderFailed,
+    /// Nothing of the provider's answer was written to the speaker.
+    NoAudio,
+    /// The person cut in or stopped it (a word, a tap, the hand).
+    CancelledPerson,
+    /// A mute, a privacy gap, a privacy revocation.
+    CancelledPrivacy,
+    /// A deadline ran out.
+    CancelledDeadline,
+    /// A part failed under it: the runtime, the speaker, the second route.
+    CancelledFault,
+    /// A cancel reason the voice's table does not list.
+    CancelledOther,
+    #[default]
+    Unknown,
+}
+
+/// What a turn's input was admitted as.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    /// The person spoke.
+    Person,
+    /// A task, a reminder or a routine the lamp runs.
+    Task,
+    /// An app or a paired computer's `say`.
+    App,
+    /// A line of the lamp's own (a notice, onboarding).
+    System,
+    /// An origin not on this list.
+    Other,
+    #[default]
+    Unknown,
+}
+
+/// Whether a record's turn was admitted as an input before it finished.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Admission {
+    Admitted,
+    /// It finished with no admission seen (a notice of the lamp's own).
+    Unadmitted,
+    #[default]
+    Unknown,
+}
+
+/// Why an accounting snapshot was sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotReason {
+    /// Every ten minutes while the voice runs, idle or not.
+    Periodic,
+    /// The voice is stopping in order.
+    Stop,
+}
+
 /// Which of the voice's two routes took a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -142,12 +230,92 @@ pub struct TurnRecord {
     pub route: Route,
     /// The lamp's build number.
     pub build: u32,
+    // From here, version 2 (#8830). Each reads as its default from a v1
+    // record, so a missing value is unknown, never a success.
+    /// A random non-zero number the voice draws as its ledger starts, and
+    /// again when `seq` runs out; 0 in a v1 record, which then has no
+    /// identity. Never told to an app or put in a report.
+    #[serde(default)]
+    pub epoch: u64,
+    /// +1 for each record the ledger finalizes in the epoch, from 1, told or
+    /// not, so a gap is a loss; 0 with `epoch` 0.
+    #[serde(default)]
+    pub seq: u64,
+    #[serde(default)]
+    pub admission: Admission,
+    /// What the input was admitted as.
+    #[serde(default)]
+    pub origin: Origin,
+    #[serde(default)]
+    pub terminal: Terminal,
+    /// The voice saw `speaker_first_write`: the speaker accepted the
+    /// provider's audio (ALSA accepted; acoustic onset unmeasured).
+    #[serde(default)]
+    pub provider_wrote: Evidence,
+    /// The voice saw a local clip's first write (a failure notice, a skill's
+    /// sound, an exact line, an offline ring). A missing provider write never
+    /// says no local clip played.
+    #[serde(default)]
+    pub local_wrote: Evidence,
+    /// The provider's audio arrived at the voice, written or not.
+    #[serde(default)]
+    pub provider_audio: Evidence,
+    /// The output drained and settled as the turn ended.
+    #[serde(default)]
+    pub settled: Evidence,
+    /// The provider's request reached its complete end.
+    #[serde(default)]
+    pub provider_complete: Evidence,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playback_gaps: Option<u32>,
+    /// The build's commit, 12 lowercase hex characters, read with `build`;
+    /// none when it can't be read or is not of that form.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_id: Option<String>,
+    /// The kernel's clock was kept by a time client when the turn finished
+    /// (`lamp_ipc::clock_synced`), read with `at_min`.
+    #[serde(default)]
+    pub clock_set: Evidence,
+    /// Failed calls and proofs the 16-a-turn cap left out.
+    #[serde(default)]
+    pub cases_truncated: u32,
+    #[serde(default)]
+    pub proofs_truncated: u32,
+    /// Whether `heard_wrongly`, `name_missed` and `held_then_repeated` were
+    /// worked out; while false they mean nothing.
+    #[serde(default)]
+    pub signals_measured: bool,
 }
 
 impl TurnRecord {
     pub const TYPE: &str = "lamp_msgs/TurnRecord";
-    pub const VERSION: u32 = 1;
+    pub const VERSION: u32 = 2;
     pub const TOPIC: &str = "voice/turn_record";
+
+    /// The fields an app holding `turns` is told (`turns.finished`): version
+    /// 1's, and no other. `epoch`, `seq` and the rest of version 2 stay on
+    /// the lamp, for its recorder.
+    pub const APP_FIELDS: [&str; 18] = [
+        "turn",
+        "at_min",
+        "heard_to_first_sound_ms",
+        "cut_ins",
+        "tool_calls",
+        "tool_timeouts",
+        "tool_errors",
+        "outcome",
+        "words_heard",
+        "words_said",
+        "heard_wrongly",
+        "name_missed",
+        "held_then_repeated",
+        "failed",
+        "proofs",
+        "route",
+        "build",
+        // Lamp Doctor's v1 shape ends here.
+        "ev",
+    ];
 
     /// Something that happened and is over: no value is kept, and none is
     /// promised at any period.
@@ -162,13 +330,144 @@ impl TurnRecord {
         if self.failed.len() > Self::MOST_CASES || self.proofs.len() > Self::MOST_CASES {
             return Err(Invalid("a turn record's cases are at most 16".into()));
         }
+        if (self.epoch == 0) != (self.seq == 0) {
+            return Err(Invalid(
+                "a turn record has both an epoch and a sequence, or neither".into(),
+            ));
+        }
+        if self.build_id.as_deref().is_some_and(|id| !build_id_ok(id)) {
+            return Err(Invalid("a build id is 12 lowercase hex characters".into()));
+        }
+        Ok(())
+    }
+
+    /// The record's key for a recorder: none for a v1 record.
+    pub fn key(&self) -> Option<(u64, u64)> {
+        (self.epoch != 0).then_some((self.epoch, self.seq))
+    }
+}
+
+/// A build id as a record carries it: 12 lowercase hex characters.
+pub fn build_id_ok(id: &str) -> bool {
+    id.len() == 12
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// The voice's own account of its turn records since its epoch (#8830), on
+/// its own topic so no app is ever told it as a turn: what was admitted,
+/// finalized, left open, dropped, told and lost. Counts and fixed names only.
+/// The counters never go down inside an epoch; `unfinished` and `pending`
+/// are gauges. While `saturated` is false, `admitted == finalized + evicted +
+/// unfinished` and `pending == last_seq - published - refused - bus_failed -
+/// lost_queue`; after it, every count is only a lower bound.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnAccounting {
+    /// The records' epoch; a new one is a reset, counted from zero.
+    pub epoch: u64,
+    /// +1 for each snapshot in the epoch, from 1.
+    pub seq: u64,
+    /// The snapshot this one follows in the epoch, 0 for the first; a gap
+    /// says a snapshot was lost.
+    pub prev_seq: u64,
+    pub at_min: u64,
+    pub clock_set: Evidence,
+    /// The wall clock moved by over two minutes against the monotonic one
+    /// since the last snapshot, or went back: its deltas belong to no one
+    /// bucket.
+    pub clock_jump: bool,
+    pub build: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_id: Option<String>,
+    pub reason: SnapshotReason,
+    /// Only on the `stop` snapshot of a voice that stopped in order. It never
+    /// says nothing was lost: turns still open stay in `unfinished`, records
+    /// not yet told in `pending`.
+    pub clean_stop: bool,
+    /// Turns admitted.
+    pub admitted: u32,
+    /// Admitted turns that finished.
+    pub finalized: u32,
+    /// Records of turns that finished with no admission seen.
+    pub finalized_unadmitted: u32,
+    /// Gauge: admitted turns open now.
+    pub unfinished: u32,
+    /// Open turns dropped by the open-turn cap; never finalized.
+    pub evicted: u32,
+    /// Finishes of turns already evicted, dropped and counted here only.
+    pub late_finish: u32,
+    /// The last record's `seq`: the watermark.
+    pub last_seq: u64,
+    /// Records told on the bus.
+    pub published: u32,
+    /// Records refused by their own check, not told.
+    pub refused: u32,
+    /// Records the bus write failed for after the queue took them.
+    pub bus_failed: u32,
+    /// Records the queue had no room for, or with its thread gone.
+    pub lost_queue: u32,
+    /// Gauge: records finalized and not yet told, refused or lost.
+    pub pending: u32,
+    pub cases_truncated: u32,
+    pub proofs_truncated: u32,
+    /// A count reached `u32::MAX` and stopped there.
+    pub saturated: bool,
+}
+
+impl TurnAccounting {
+    pub const TYPE: &str = "lamp_msgs/TurnAccounting";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "voice/turn_accounting";
+
+    /// The newest is kept: a reader that comes late reads the last account.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let bad = |why: &str| Err(Invalid(format!("a turn accounting {why}")));
+        if self.epoch == 0 || self.seq == 0 {
+            return bad("has an epoch and a sequence from 1");
+        }
+        if self.prev_seq >= self.seq {
+            return bad("follows an earlier snapshot");
+        }
+        if self.clean_stop && self.reason != SnapshotReason::Stop {
+            return bad("says a clean stop only when it stops");
+        }
+        if self.build_id.as_deref().is_some_and(|id| !build_id_ok(id)) {
+            return bad("build id is 12 lowercase hex characters");
+        }
+        if !self.saturated {
+            let wide = u64::from;
+            if wide(self.admitted)
+                != wide(self.finalized) + wide(self.evicted) + wide(self.unfinished)
+            {
+                return bad("adds up: admitted is finalized, evicted and unfinished");
+            }
+            let resolved = wide(self.published)
+                + wide(self.refused)
+                + wide(self.bus_failed)
+                + wide(self.lost_queue)
+                + wide(self.pending);
+            if self.last_seq != resolved
+                || self.last_seq != wide(self.finalized) + wide(self.finalized_unadmitted)
+            {
+                return bad("adds up: every record is told, refused, lost or pending");
+            }
+        }
         Ok(())
     }
 }
 
 /// The voice's turn-record topic, for the apps' `turns` grant (#8726).
 pub fn turn_record_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(TurnRecord::TOPIC, TurnRecord::declaration())]
+    vec![
+        (TurnRecord::TOPIC, TurnRecord::declaration()),
+        (TurnAccounting::TOPIC, TurnAccounting::declaration()),
+    ]
 }
 
 /// Something the lamp's other parts journal, as a fixed code the scorer
@@ -481,6 +780,22 @@ mod tests {
             }],
             route: Route::Second,
             build: 15_800,
+            epoch: 0x5eed,
+            seq: 3,
+            admission: Admission::Admitted,
+            origin: Origin::Person,
+            terminal: Terminal::CompletedWithGaps,
+            provider_wrote: Evidence::Yes,
+            local_wrote: Evidence::No,
+            provider_audio: Evidence::Yes,
+            settled: Evidence::Yes,
+            provider_complete: Evidence::Yes,
+            playback_gaps: Some(1),
+            build_id: Some("3e8af97d64bd".into()),
+            clock_set: Evidence::Unknown,
+            cases_truncated: 0,
+            proofs_truncated: 0,
+            signals_measured: false,
         }
     }
 
@@ -500,16 +815,27 @@ mod tests {
         let mut found = Vec::new();
         strings(&value, &mut found);
         found.sort();
-        // The only strings are the outcome and the route, from their lists.
+        // The only strings are names from their lists, and the build id,
+        // which `check` holds to 12 lowercase hex characters.
         assert_eq!(
             found,
             [
+                "3e8af97d64bd",
+                "admitted",
                 "asked_again",
+                "completed_with_gaps",
                 "memory",
+                "no",
+                "person",
                 "response_timeout",
                 "second",
                 "timeout",
-                "tool"
+                "tool",
+                "unknown",
+                "yes",
+                "yes",
+                "yes",
+                "yes"
             ]
         );
         // Nothing but its own fields: none for heard or said text, a person
@@ -570,7 +896,7 @@ mod tests {
     #[test]
     fn a_turn_record_is_an_event_on_voice_turn_record_and_its_cases_are_few() {
         assert_eq!(TurnRecord::TOPIC, "voice/turn_record");
-        assert_eq!(turn_record_topics().len(), 1);
+        assert_eq!(turn_record_topics().len(), 2);
         let mut many = record();
         assert!(many.check().is_ok());
         many.failed = vec![many.failed[0]; TurnRecord::MOST_CASES + 1];
@@ -720,5 +1046,193 @@ mod tests {
         assert_eq!(day_string(20_783), "2026-11-26");
         assert_eq!(day_string(19_782), "2024-02-29");
         assert!(day_ok("2028-02-29") && !day_ok("2027-02-29"));
+    }
+    /// Version 1's record exactly as #8766 wrote it.
+    fn v1_record() -> Value {
+        json!({
+            "turn": 7, "at_min": 29_000_000, "heard_to_first_sound_ms": 1800, "cut_ins": null,
+            "tool_calls": 0, "tool_timeouts": 0, "tool_errors": 0, "outcome": "answered",
+            "words_heard": 3, "words_said": 5, "heard_wrongly": false, "name_missed": false,
+            "held_then_repeated": false, "failed": [], "proofs": [], "route": "unknown", "build": 15800
+        })
+    }
+
+    #[test]
+    fn a_v1_record_reads_as_v2_with_every_new_field_unknown_and_no_identity() {
+        let read: TurnRecord = serde_json::from_value(v1_record()).unwrap();
+        assert!(read.check().is_ok());
+        assert_eq!(read.key(), None);
+        assert_eq!((read.epoch, read.seq), (0, 0));
+        assert_eq!(read.terminal, Terminal::Unknown);
+        assert_eq!(read.admission, Admission::Unknown);
+        assert_eq!(read.origin, Origin::Unknown);
+        for evidence in [
+            read.provider_wrote,
+            read.local_wrote,
+            read.provider_audio,
+            read.settled,
+            read.provider_complete,
+            read.clock_set,
+        ] {
+            assert_eq!(evidence, Evidence::Unknown);
+        }
+        assert_eq!((read.playback_gaps, read.build_id.as_deref()), (None, None));
+        assert!(!read.signals_measured);
+    }
+
+    #[test]
+    fn a_v2_record_is_refused_by_a_v1_reader_and_read_back_whole_by_v2() {
+        // Version 1's reader, as #8766 shipped it: closed.
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        #[allow(dead_code)]
+        struct V1 {
+            turn: u64,
+            at_min: u64,
+            heard_to_first_sound_ms: Option<u32>,
+            cut_ins: Option<u32>,
+            tool_calls: u32,
+            tool_timeouts: u32,
+            tool_errors: u32,
+            outcome: Outcome,
+            words_heard: Option<u32>,
+            words_said: Option<u32>,
+            heard_wrongly: bool,
+            name_missed: bool,
+            held_then_repeated: bool,
+            failed: Vec<FailedCall>,
+            proofs: Vec<Proof>,
+            route: Route,
+            build: u32,
+        }
+        assert!(serde_json::from_value::<V1>(v1_record()).is_ok());
+        let v2 = serde_json::to_value(record()).unwrap();
+        assert!(serde_json::from_value::<V1>(v2.clone()).is_err());
+        assert_eq!(serde_json::from_value::<TurnRecord>(v2).unwrap(), record());
+        assert_eq!(record().key(), Some((0x5eed, 3)));
+    }
+
+    #[test]
+    fn an_identity_is_whole_and_a_build_id_is_twelve_lowercase_hex_or_refused() {
+        let mut half = record();
+        half.seq = 0;
+        assert!(half.check().is_err());
+        half = record();
+        half.epoch = 0;
+        assert!(half.check().is_err());
+        for (id, ok) in [
+            ("3e8af97d64bd", true),
+            ("3e8af97d64b", false),
+            ("3e8af97d64bd5", false),
+            ("3E8AF97D64BD", false),
+            ("3e8af97d64bg", false),
+            ("", false),
+        ] {
+            let mut with = record();
+            with.build_id = Some(id.into());
+            assert_eq!(with.check().is_ok(), ok, "{id}");
+            assert_eq!(build_id_ok(id), ok, "{id}");
+        }
+    }
+
+    #[test]
+    fn an_app_is_told_version_1_fields_only() {
+        let v1: Value = v1_record();
+        for name in v1.as_object().unwrap().keys() {
+            assert!(TurnRecord::APP_FIELDS.contains(&name.as_str()), "{name}");
+        }
+        let v2 = serde_json::to_value(record()).unwrap();
+        let new: Vec<&String> = v2
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|name| v1.get(name.as_str()).is_none())
+            .collect();
+        assert!(new.len() >= 14, "{new:?}");
+        for name in new {
+            assert!(!TurnRecord::APP_FIELDS.contains(&name.as_str()), "{name}");
+        }
+    }
+
+    fn accounting() -> TurnAccounting {
+        TurnAccounting {
+            epoch: 0x5eed,
+            seq: 4,
+            prev_seq: 3,
+            at_min: 29_000_000,
+            clock_set: Evidence::Yes,
+            clock_jump: false,
+            build: 15_800,
+            build_id: Some("3e8af97d64bd".into()),
+            reason: SnapshotReason::Periodic,
+            clean_stop: false,
+            admitted: 10,
+            finalized: 7,
+            finalized_unadmitted: 2,
+            unfinished: 1,
+            evicted: 2,
+            late_finish: 1,
+            last_seq: 9,
+            published: 5,
+            refused: 1,
+            bus_failed: 1,
+            lost_queue: 1,
+            pending: 1,
+            cases_truncated: 0,
+            proofs_truncated: 0,
+            saturated: false,
+        }
+    }
+
+    #[test]
+    fn an_accounting_adds_up_or_is_refused_and_a_saturated_one_is_only_a_lower_bound() {
+        assert!(accounting().check().is_ok());
+        let broken: [fn(&mut TurnAccounting); 8] = [
+            |a| a.evicted += 1,
+            |a| a.unfinished = 0,
+            |a| a.pending += 1,
+            |a| a.finalized_unadmitted += 1,
+            |a| a.prev_seq = a.seq,
+            |a| a.clean_stop = true,
+            |a| a.epoch = 0,
+            |a| a.build_id = Some("x".into()),
+        ];
+        for (n, change) in broken.iter().enumerate() {
+            let mut a = accounting();
+            change(&mut a);
+            assert!(a.check().is_err(), "change {n}");
+        }
+        // Saturated, the counts need not add up any more.
+        let mut full = accounting();
+        full.admitted = u32::MAX;
+        full.finalized = u32::MAX;
+        full.saturated = true;
+        assert!(full.check().is_ok());
+        // A clean stop is told on the stop snapshot, with what is still open.
+        let mut stop = accounting();
+        stop.reason = SnapshotReason::Stop;
+        stop.clean_stop = true;
+        assert!(stop.check().is_ok() && stop.unfinished == 1 && stop.pending == 1);
+    }
+
+    #[test]
+    fn an_accounting_has_its_own_kept_topic_and_is_never_read_as_a_turn() {
+        assert_eq!(TurnAccounting::TOPIC, "voice/turn_accounting");
+        assert_ne!(TurnAccounting::TOPIC, TurnRecord::TOPIC);
+        assert_eq!(TurnAccounting::declaration().kind, Kind::Latest);
+        let told = serde_json::to_value(accounting()).unwrap();
+        assert!(serde_json::from_value::<TurnRecord>(told.clone()).is_err());
+        assert!(serde_json::from_value::<TurnRecord>(v1_record()).is_ok());
+        assert!(serde_json::from_value::<TurnAccounting>(v1_record()).is_err());
+        let mut found = Vec::new();
+        strings(&told, &mut found);
+        // Its only strings are a fixed list's, and the build id.
+        for text in found {
+            assert!(
+                ["yes", "no", "unknown", "periodic", "stop", "3e8af97d64bd"]
+                    .contains(&text.as_str()),
+                "{text}"
+            );
+        }
     }
 }

@@ -121,7 +121,7 @@ const THIS_TASKS_LINE: &str = "the line this run's task names, for this moment";
 /// whose fire is only light, a fixed sound or a move, a fixed line, a
 /// `do.read`, or a skill a conversation calls (its line is the
 /// conversation's reply) never does.
-pub const PILOTS: [Pilot; 10] = [
+pub const PILOTS: [Pilot; 11] = [
     Pilot {
         name: "sip-of-water",
         group: Group::Pilot,
@@ -150,7 +150,7 @@ pub const PILOTS: [Pilot; 10] = [
     Pilot {
         name: "stand-up",
         group: Group::Nudges,
-        fire: "someone has sat at the desk over an hour and a half without getting up, and the \
+        fire: "someone has sat at the desk about seventy minutes without getting up, and the \
                lamp tilts toward them",
         says: "one short, friendly line inviting them to stand up and move about for a minute; \
                never a word about posture",
@@ -163,8 +163,8 @@ pub const PILOTS: [Pilot; 10] = [
     Pilot {
         name: "rest-your-eyes",
         group: Group::Nudges,
-        fire: "someone has looked at the screen about three quarters of an hour, and the lamp \
-               tilts and softens its light",
+        fire: "someone has looked at the screen about half an hour, and the lamp tilts and \
+               softens its light",
         says: "one short, light line suggesting a rest for the eyes, perhaps looking at \
                something far away",
         tasks: &[Task {
@@ -193,6 +193,45 @@ pub const PILOTS: [Pilot; 10] = [
         ],
     },
     Pilot {
+        name: "posture",
+        group: Group::Nudges,
+        fire: "the posture reading has read the last minute at the desk, two checks, as bad",
+        says: THIS_TASKS_LINE,
+        tasks: &[
+            Task {
+                on: Some("neck"),
+                task: "One short, kind line, the way a friend would, saying a head bent down a while, \
+                       as at a phone or the desk, is hard on the neck, and suggesting they lift what \
+                       they're looking at toward eye level, or lift the head; say only a while, \
+                       never a number, name no condition or illness, and never mention a camera.",
+            },
+            Task {
+                on: Some("trunk"),
+                task: "One short, kind line, the way a friend would, suggesting they sit back and let \
+                       the chair support the back; say only a while, never a number, name no \
+                       condition or illness, and never mention a camera.",
+            },
+            Task {
+                on: Some("upper_arm"),
+                task: "One short, kind line, the way a friend would, suggesting they gently let the \
+                       shoulders relax; say only a while, never a number, name no condition or \
+                       illness, and never mention a camera.",
+            },
+            Task {
+                on: Some("lower_arm"),
+                task: "One short, kind line, the way a friend would, suggesting they adjust the \
+                       keyboard so the elbows rest comfortably; say only a while, never a number, \
+                       name no condition or illness, and never mention a camera.",
+            },
+            Task {
+                on: Some("general"),
+                task: "One short, kind line, the way a friend would, suggesting they sit up tall with \
+                       the shoulders relaxed; say only a while, never a number, name no condition \
+                       or illness, and never mention a camera.",
+            },
+        ],
+    },
+    Pilot {
         name: "wind-down",
         group: Group::Nudges,
         fire: "it is the hour before bedtime and someone has been at the desk twenty minutes, \
@@ -206,8 +245,7 @@ pub const PILOTS: [Pilot; 10] = [
     Pilot {
         name: "comfort-break",
         group: Group::Nudges,
-        fire: "someone has sat at the desk a long while, an hour and a half or more, with nobody \
-               else in view",
+        fire: "someone has sat at the desk a long while, an hour or more",
         says: "one short, light line, the way a friend would, that it is a good moment for a \
                short break; name no place and no reason, and nothing about health",
         tasks: &[Task {

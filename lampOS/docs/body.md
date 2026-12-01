@@ -2438,7 +2438,9 @@ What the body does with the request:
   `dropped: the person is using the lamp`. Paused after a gesture was
   taken, the awake window it opened is given back, so the lamp folds as a
   paused body does: before it began, the gesture is dropped (`dropped:
-  paused`); once it plays, it ends first and the lamp folds after it.
+  paused`); once it plays, the pause ends it there, eased out and said
+  (`ended: paused`), and the lamp folds (the first builder, 29 Nov; it played
+  to its end before).
 - The body has no idea of night, or of Expression's sleep: a gesture from
   outside stands a folded lamp up at any hour. What keeps a sleeping lamp
   down at night is only the Policy's unprompted question ("not late at
@@ -2599,6 +2601,20 @@ Off unless exactly `on`; on in the product (row-6893h on lamp-52e6, 15 Nov, leve
   starts from none, and one held at `--speed` eases its pull off. The `--speed` cap itself
   still cuts sharply.
 
+### Gestures that start and stop at rest (`LAMP_BODY_SCURVE`)
+
+Off unless exactly `on`, and only with `LAMP_BODY_ENERGY=on` (it needs the stretch's ceiling above); off, a gesture is played
+as it is today. Its recorded frames were joined by a straight line, so a clip cut from a recording that ends in a big last step
+(`caring` 30 counts in 50 ms, `acknowledge` 33, `excited` 30, `sleepy` 23, `surprised` 20) arrived at nothing at speed, and the
+speed jumped at every stretched step. On, **the same frames** are joined by a monotone cubic (Fritsch-Carlson,
+`Clip::at_shaped`, `clips::Shape`): every frame is hit at its time by all five joints, so no pose, reach or anti-tip check of
+the frames changes; a joint between two frames stays between them (no overshoot); its speed is 0 at the first and last frame and
+at any frame where it holds or turns, and has no jump of speed anywhere else but at the few frames described below. A cubic that goes from rest to its cruise, or from a slow step to a fast one, peaks above the fast step's mean speed, and the quicker clips of energy levels 2 to 5 already sit at the servo's speed, so lengthening every such step cost up to 214 ms (laugh at level 5; the first release's "20 ms" held only at level 1). So a step in the middle of a clip that the cubic would push over the servo's speed is given the straight line's way instead, its two ends eased toward its own mean speed (a quarter at a time, never past it): the same frames at the same times, a jump of speed at that frame as today (3 of 2,354 steps at level 1, 4% at level 5). Only the two steps at a clip's ends, which must start and stop at rest, are ever lengthened, by the least that keeps them under the servo's speed: **no built-in clip is more than 23 ms longer at any energy level 1 to 5** (sleepy at levels 3 to 5; 18 clip, level and whole plays grow at all; the test holds it to 25 ms). `energy::longest_us`, which lamp-skills waits on, counts the longer of the two lengths. First motion comes at most 11 ms later than on the straight line. What it cannot do: the last step of a cut recording is still that
+many counts in that much time, now arriving at rest. Shifts at rest and the wholes play the same way; moves from files and
+skills too (the same `Clip`); the fold, stand and wake (already smoothstep) and the ease out are untouched. The anti-tip check (`cog.rs`) reads the frames, and the cubic leaves the straight segment between two frames (it stays between them in each joint), so the 75c9 ROW's journal is where any refusal would show.
+
+The same switch softens the pose follower's top speed (`follow_step`; looks, gaze, mood poses, app poses). With `LAMP_BODY_ENERGY` the pull already slews, but the speed is then clamped at `--speed` while the pull is still at its most, so the acceleration falls from its full size to nothing in one step (1,776 counts a second squared in a 600-count sweep at `--speed 300`, against a slew of 216). With `LAMP_BODY_SCURVE` the pull starts to fall, at the slew, once the speed it would still gain while falling to nothing is more than the room under the cap, so the speed comes to the cap with no acceleration left: no step of acceleration over one slew, from rest to the cap and back; the top speed is 98.6% of the cap and a 600-count there-and-back arrives 2 steps (40 ms) later. It only slows a joint that is speeding up; the pull toward a goal, braking and a joint at rest are as before.
+
 ### Moves from files
 
 With `--moves DIR` (#940, [skills.md](skills.md)) the body also reads the
@@ -2629,12 +2645,22 @@ report counts. It is held to what the generator promises the clips:
   reach is refused with it in the words (`farther than 250, this lamp's yaw
   reach (--reach)`). The built-in clips keep to 150 and are unchanged.
   A lamp started without `--reach` has a yaw reach of 40 (`Limits::FOLDED`) but its moves are admitted to 150, and only on such a lamp (`Limits::yaw_unset`) is the base held to no less than those 150 whatever is laid over the look (`gesture_yaw_reach`), so an accepted move of 150 is played whole, as before; a lamp started with a `--reach` keeps its yaw as configured, even under 150.
+  With `LAMP_BODY_REACH_MAP=shadow` (#7513; `on` in the product unit since its switch-on) the body reads the lamp's own reach map
+  (`tools/reach`, `reach_map.rs`; `LAMP_BODY_REACH_MAP_FILE`, default `/var/lib/lampos-body/reach-map.json`, root's and read
+  only) and, at full height, says once per change in its journal when the pose it is about to write is outside it, 48 counts
+  in (back inside only 8 counts farther in). `shadow` holds nothing and changes no goal; `LAMP_BODY_REACH_MAP=on` also holds the whole pose where it was last written when a goal would put it outside (the map answers per pose, the other joints at their goals; a lamp already outside passes only goals no farther from the safe poses; nothing is held for a safety move, a fold, the way up or a hand). However the hold ends, back inside, a safety move such as a guard's sit-down, or a hand, it lets go eased: the pitch, shoulder and elbow go from where they were held by at most a clip's own step (`GESTURE_STEP`) in each 20 ms step, never the whole way at once; a joint a hand or a stall holds takes its goal as asked.
   With `LAMP_BODY_APP_REACH=on` (the person, 14:04 on 10 Nov, for the dev lamps
-  75c9 and a63e until the hardware team signs the numbers) a move may instead
-  take each joint 90% of its hardware range from the pose, on each side
+  75c9 and a63e first; on in the product since #7513's switch-on, the first builder's
+  "on by default once one guard has landed": the body takes it only with the lamp's
+  reach map read and holding, `LAMP_BODY_REACH_MAP=on` and `moves::app_reach_enabled`,
+  else one journal line at start and today's reach for every joint, and only for the
+  joints the map holds, the shoulder, the elbow and the head's pitch, `body::app_reach_mapped`;
+  the head's roll and the base's yaw keep today's reach until the map covers them) a move may instead
+  take each of those joints 90% of its hardware range from the pose, on each side
   (`moves::Reach::of_hardware`, `body::app_reach_of`): the head's pitch, roll
-  and the base's yaw from the servos' own stored ranges, read at start (it
-  turns `LAMP_BODY_OWN_RANGES` on), the shoulder and the elbow from the arm's
+  and the base's yaw from the servos' own stored ranges, read at start (where it
+  is taken it turns `LAMP_BODY_OWN_RANGES` on, `body::own_ranges_enabled`; the switch alone, with no map, turns on nothing:
+  no own ranges, a sent move held to today's reach as it is taken, `moves::admission_reach`), the shoulder and the elbow from the arm's
   window (the way between folded and stood up and `ARM_WINDOW_MARGIN` either
   side). On 75c9 (yaw 820..3,268 from 2,015, roll 897..3,153 from 2,044, pitch
   1,457..3,029 from 1,900) that is yaw 1,075 down and 1,127 up (-94 and +99
@@ -2681,15 +2707,67 @@ another playing), the same journal line of why it was taken or dropped, the
 same smoothing and speed limits, and V1's anti-tip rule below as it begins.
 One it cannot play is dropped, and the journal says
 `dropped from the mood socket, a move this body cannot play: move "NAME": WHY`.
+A refused move that names itself (any of the refusals below) is also told on
+`body/gesture` with the step's news, `state` `dropped` and `why`
+`dropped: a move this body cannot play: …` (with its `source` under
+`--arbitration on`), so lamp-control answers its asker `done dropped` with
+that why at once, not after its 10 s lapse (#8999). It also carries `mark`,
+the refused datagram's FNV-1a hash as 16 hex digits
+(`lamp_body::moves::mark`), and lamp-control keeps the same mark of each move
+it sends, so of two of that name sent the refused one is told, whichever was
+sent first (a queued move accepted behind it waits on). A datagram of 16 KiB or more,
+or one that is not a move with a name, still has no name to tell, and
+waits for that lapse. Each refused datagram is told once (the journal line is
+said at most once in 5 s), so an app sending past a limit gets one `dropped`
+for each of its moves. Another app's refused datagram of that name has a mark
+lamp-control never sent, and a refusal with no mark matches nothing: either
+tells lamp-control's computers nothing, and a move of that name playing goes
+on to its own end.
 One with the name of a `--moves` file's move is dropped, and the journal says
 `a --moves file's move has the name`, so one name never means two moves. A
 datagram of 16 KiB or more (`recv` cuts it there) is dropped as
 `a datagram longer than 16 KiB, not read`. The body keeps one sent move a
 name: the same move sent again plays what was kept, and a changed one (the
 skill edited) replaces it. Past 64 names, a move of a new name is dropped
-until the body restarts; past 64 replacements in a run (each replaced move
-stays in memory, as it may still be playing), a changed move is dropped the
-same way, and the kept ones still play.
+until the body restarts; once the moves replaced in a run would hold more
+than 4 MiB (`MOST_REPLACED_BYTES`: each replaced move stays in memory, as it
+may still be playing, its frames and its name, about 1,650 of the largest
+move), a changed move is dropped the same way (`sent moves changed already
+hold 4096 KB`), and the kept ones still play.
+
+### A move that waits for the one playing (`LAMP_BODY_MOVE_QUEUE=on`)
+
+A paired computer's dance longer than 10 s is several moves, and today each join
+stalls: a move asked over one playing ends it and eases it back to the stand
+(`EASE_OUT`, 700 ms or more) before it starts, and one sent on the first's `done`
+waits a round trip (about 0.25 s still on lamp-75c9, 27 Nov, `measure-join`). With
+`LAMP_BODY_MOVE_QUEUE=on` (off in the product until its row; `moves::MOVE_QUEUE`)
+a sent move may say `"queue": true`:
+`{"move":{...},"source":"control:c_1","replace":true,"queue":true}`.
+
+- **Honoured only behind the same asker's move:** from lamp-control (`control:<client>`, as `replace`), while that
+  client's own move plays at the same priority with nothing easing out, or still waits to begin (the lamp rising for
+  it, or behind an ease out), and no gesture is paused. Then that move is not ended or dropped: the new one waits and
+  starts on the step it ends (`Asked::queue`), so the two meet at the stand with
+  nothing between. Asked once the first has ended (easing out, or nothing playing), it is a move as before, with the gap. A dance that crosses the stand with speed there (every joint at 0 at the same instant) passes
+  through it without a stop; one that lands still lands still, with no stall after it.
+- **Otherwise it is asked as unqueued**, exactly as today: behind another asker's motion, with nothing playing, or with
+  the switch off (`queue` is not read), a replace ends what plays and eases it back, and the person still wins.
+- **One waits at a time:** a newer queued move takes its place, and the one waiting is dropped, "dropped: another was
+  asked after it".
+- **Anything the body ends the first for drops it:** a hand, a higher ask, a replace, a conversation beginning, a
+  sit-down, a stop of the body: the waiting move never plays, said "dropped: the move it waited for did not play out"
+  (`moves::QUEUED_FIRST_ENDED`). The owner's pause (the keeper's) drops it at once, "dropped: paused", and gives back
+  the window its queue opened, so the lamp folds after the first. A gesture paused for a turn (#2602) holds both, and
+  it starts when the first plays out after it; a lamp not standing when its turn comes drops it, "dropped: it did not
+  stand when its turn came". The body ties no move to lamp-control's lease: a computer's `stop`, revoke or leaving
+  does not end a move it sent, so its queued move still plays, as the first does (up to 10 s each).
+- **The same checks as any gesture:** it begins where a gesture waiting begins, so the app's reach and V1's anti-tip
+  rule judge it from the pose it begins in, and `LAMP_BODY_ENERGY` plays it livelier as any sent move. The moves
+  check is unchanged: it still begins and ends at nothing.
+- **Said as two gestures:** every computer move is named `control`, so `body/gesture` uses `Glimpse::gesture_began` to
+  say the first `over` and the second `began` on the join's step, though the name reads the same.
+- **Not the voice's gestures:** only a sent move from lamp-control may wait (the first builder, 27 Nov, #7814).
 
 ### Who may ask over whom (#940)
 
@@ -3444,8 +3522,10 @@ it started, and, in a run that will not stand, `asks`.
 **Paused.** Whether or not it publishes, a body that can reach the bus
 reads `lamp/pause` at most once a second ([keeper.md](keeper.md), "Named
 states and the pause"). Paused, every mood is rest and nothing else asked
-of it is taken, and it sees nobody, so a standing lamp folds when its awake
-time runs out even with somebody in front of it; its report says `state`
+of it is taken, and it sees nobody; a gesture or move playing ends eased
+(`ended: paused`) and the awake window is cleared, so a standing lamp folds
+at once, even with somebody in front of it (the first builder's yes of 29 Nov;
+before, it folded only when its awake time ran out); its report says `state`
 `paused`. Nothing kept on the
 topic, or a bus it cannot reach, is not paused.
 

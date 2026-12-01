@@ -14,7 +14,6 @@
 //! run by hand as root on the lamp (`lamp_cloud::face_remove`).
 use lamp_cloud::account::{self, Account};
 use lamp_cloud::lamp::{self, Places, Real, Ring, Texts, Wifi};
-use lamp_cloud::wire::Identity;
 use lamp_cloud::{beat, online, ping, reports, signed_out, skills, update_alerts};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -43,17 +42,6 @@ fn say(line: &str) {
 /// `LAMP_SIGNED_OUT` says); never without a login to reject.
 fn watches_login(telling: bool, services: bool, key: &str) -> bool {
     (telling || services) && !key.is_empty()
-}
-
-fn identity(lamp: &Real) -> Identity {
-    Identity {
-        device: "lamp".into(),
-        version: lamp.build.clone(),
-        id: lamp.device_id.clone(),
-        mac: lamp.hostname(),
-        timezone: lamp.timezone(),
-        local_ip: lamp.local_ip(),
-    }
 }
 
 /// `exit-note UNIT`: systemd's `$SERVICE_RESULT`, `$EXIT_CODE` and
@@ -194,6 +182,10 @@ fn main() -> ExitCode {
     })
     .and_then(|rater| rater.map_err(|why| say(&why)).ok());
     let hermes_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
+    // The person's own model for the agent too (#8735), with LAMP_OWN_KEYS=on:
+    // the model service's files the unit hands in, read once.
+    let hermes_own = (std::env::var(lamp_cloud::settings::KEYS_ENVIRONMENT).as_deref() == Ok("on"))
+        .then(|| lamp_cloud::hermes_llm::OwnKeys::credentials(&credentials));
     let build = std::fs::read_to_string(credentials.join("build"))
         .map(|state| lamp::build(&state))
         .unwrap_or_default();
@@ -201,6 +193,10 @@ fn main() -> ExitCode {
         Some(root) => lamp_bus::Bus::new(&root).ok(),
         None => lamp_bus::Bus::from_environment().ok(),
     };
+    // The build the lamp runs now, for the ping, the app and the reports
+    // alike (#8874, #8884): lamp-update's word on the bus, the credential's
+    // until it says one.
+    let running = lamp::Running::new(bus.clone(), build);
     // Health and crash reports (#1683): only with LAMP_REPORTS=on too, and
     // then only with the person's yes, read at each send.
     let shared = reports::on_from_environment()
@@ -215,10 +211,11 @@ fn main() -> ExitCode {
                     .counting(counting),
             )
         });
-    let reporting = shared
-        .clone()
-        .map(|shared| (shared, reports::Lamp::new(bus.clone())));
-    let report_build = reports::Build::of(&build);
+    let reporting = shared.clone().map(|shared| {
+        let mut sources = reports::Lamp::new(bus.clone());
+        sources.running = Some(running.clone());
+        (shared, sources)
+    });
     let shared_for_alerts = shared.clone();
     // A rejected login said to the app: only with LAMP_SIGNED_OUT=on, and
     // only with a login to reject. Counted and said on the bus also with
@@ -264,6 +261,9 @@ fn main() -> ExitCode {
         .clone()
         .zip(login.as_ref().map(|login| login.watch()));
     let alerts_bus = bus.clone();
+    // The heartbeat's OpenClaw, Hermes and Harness versions (#8881): only
+    // with LAMP_BEAT_ENGINES=on, read from lamp-update's kept status.
+    let beat_bus = ping::engines_on().then(|| bus.clone()).flatten();
     // The energy kept with the character words, said for the body (#6893).
     let energy_bus = bus.clone();
     let alerts_state = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from);
@@ -291,7 +291,7 @@ fn main() -> ExitCode {
         places: Places::default(),
         bus,
         device_id: account.device_id.clone(),
-        build,
+        build: running,
         wifi: Wifi::default(),
         ring: Ring::default(),
         // Skills' lines alone (#1685): only with LAMP_SKILL_MESSAGES=on.
@@ -416,7 +416,7 @@ fn main() -> ExitCode {
             alerts_state,
         )
     });
-    let (identity_tx, me) = watch::channel(identity(&lamp));
+    let (identity_tx, me) = watch::channel(lamp.identity());
     let looking = Real {
         places: lamp.places.clone(),
         bus: None,
@@ -451,18 +451,8 @@ fn main() -> ExitCode {
         attachments: None,
         shutdown: None,
     };
-    runtime.block_on(async move {
-        let looks = async move {
-            loop {
-                tokio::time::sleep(IDENTITY_EVERY).await;
-                identity_tx.send_if_modified(|me| {
-                    let now = identity(&looking);
-                    let changed = *me != now;
-                    *me = now;
-                    changed
-                });
-            }
-        };
+    let stopped = runtime.block_on(async move {
+        let looks = lamp::look(identity_tx, looking, IDENTITY_EVERY);
         let mut said = |line: &str| say(line);
         let mut keep = |next: &Account| {
             if let Some(path) = &rotated
@@ -524,6 +514,7 @@ fn main() -> ExitCode {
             &mut keep,
             &mut heard,
             login.as_mut(),
+            beat_bus,
         );
         let telling = async move {
             match telling {
@@ -543,7 +534,7 @@ fn main() -> ExitCode {
         let staying = online::run(accounts, me, ws_url, &mut lamp, &mut said_too, ping::FIRST);
         let reporting = async move {
             match reporting {
-                Some((shared, sources)) => reports::run(shared, sources, report_build).await,
+                Some((shared, sources)) => reports::run(shared, sources).await,
                 None => std::future::pending().await,
             }
         };
@@ -567,28 +558,45 @@ fn main() -> ExitCode {
             }
         };
         let mut said_hermes = |line: &str| say(line);
+        // systemd's stop (SIGTERM, as at the keys helper's restart after a
+        // model key's change, #8735): the forwarder drains the agent's chats
+        // in flight, then lamp-cloud exits. Without a handler, it exits at once.
+        let stop = async {
+            match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+                Ok(mut terminate) => {
+                    terminate.recv().await;
+                }
+                Err(_) => std::future::pending().await,
+            }
+        };
         let forwarding = async move {
             lamp_cloud::hermes_llm::run(
                 hermes_state.as_deref(),
                 hermes_second.as_deref(),
                 &hermes_key,
+                hermes_own,
+                stop,
                 &mut said_hermes,
             )
             .await
         };
         tokio::select! {
-            () = forwarding => {}
-            () = alerting => {}
-            () = wiping => {}
-            () = pinging => {}
-            () = staying => {}
-            () = looks => {}
-            () = reporting => {}
-            () = telling => {}
-            () = energy => {}
+            () = forwarding => true,
+            () = alerting => false,
+            () = wiping => false,
+            () = pinging => false,
+            () = staying => false,
+            () = looks => false,
+            () = reporting => false,
+            () = telling => false,
+            () = energy => false,
         }
     });
-    ExitCode::from(1)
+    if stopped {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
 
 #[cfg(test)]

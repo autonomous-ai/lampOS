@@ -96,6 +96,7 @@ fn the_pilots_by_group_their_briefs_byte_for_byte() {
             "stand-up",
             "rest-your-eyes",
             "sit-back",
+            "posture",
             "wind-down",
             "comfort-break",
             "meal-check",
@@ -603,4 +604,18 @@ fn the_first_fire_asks_nothing() {
     fs::rename(&folder, &renamed).unwrap();
     assert!(!pre_approved(&renamed));
     task::set_on_here(None);
+}
+
+#[test]
+fn the_posture_brief_names_the_window_lamp_seen_says() {
+    // Fourth's audit on #8377: the brief said ten minutes after the window
+    // became a minute. It names the said window's length, so a change to
+    // one without the other fails here.
+    let posture = pilot("posture").unwrap();
+    let words = match lamp_msgs::HumanPosture::SAID_WINDOW_S {
+        60 => "the last minute",
+        other => panic!("the said window is {other} s: word the posture brief for it"),
+    };
+    assert!(posture.fire.contains(words), "{}", posture.fire);
+    assert!(!posture.fire.contains("ten minutes"), "{}", posture.fire);
 }

@@ -221,9 +221,12 @@ keeper is said so, and its body rests as it stops.
 **Who honours it now.** The body: it reads the kept value at most once a
 second; paused, every mood it is told is rest, and gestures, looks,
 Expression's requests and calls are read and dropped, so nothing from
-before the pause is acted on after it. A standing body folds once its
-awake time has run out (`--awake-seconds`, 90 s on lamp-52e6), as it would
-with nobody there; it is not made to fold sooner. Its report on
+before the pause is acted on after it. A gesture or move already playing
+ends, eased out as a hand ends one, and is said (`ended: paused`); the awake
+window is cleared whatever opened it, so a standing body folds now, not when
+its awake time would have run out (the first builder's yes of 29 Nov to the
+pause-gap note on #7814: before, it stayed up, paused, for up to its 90 s or
+presence's 15 minutes, and a move played on to its end). Its report on
 `diagnostics` says `state` `paused` instead of `ready`.
 
 The voice and Expression read it the same way, with the body's own reader
