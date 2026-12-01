@@ -904,7 +904,7 @@ What a person would notice with each switch on, one plain line per switch counte
 | Switch | What a person would notice |
 |---|---|
 | `LAMP_SKILL_SAY_WAITS` | A skill's unasked remark waits a minute after you finish talking with the lamp, never in a pause. |
-| `LAMP_ACTIONS_DONE` | Records fixed command outcomes and owner-observed changes without keeping their content. Still off; an enabled absolute-volume diagnostic can add a bounded read. |
+| `LAMP_ACTIONS_DONE` | The lamp records actions without words; setting the volume may take slightly longer. |
 | `LAMP_SECOND_OWN_ECHO_CUT_END` | Cut the lamp off to name something it just read out, and it hears your whole line, not just its start. |
 | `LAMP_MEMORY_HITS_ROOM_NOT_ASKER` | Something said in the room is never told back to you as yours, also when it comes up mid-talk. |
 | `LAMP_MEMORY_DONE_YES_AGAIN` | Say yes twice after the lamp kept or forgot something, and it confirms again instead of asking what you meant. |
