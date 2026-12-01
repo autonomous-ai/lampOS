@@ -1,0 +1,8 @@
+# The MuJoCo virtual lamp's python (sim only; the product lamp never loads any of it).
+mujoco==4.0.1
+numpy
+pillow
+# build_assets.py (the CAD -> model step, once per image build):
+trimesh
+fast-simplification
+networkx
