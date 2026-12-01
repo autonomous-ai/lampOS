@@ -769,13 +769,7 @@ struct AnswerWait {
 /// The lamp's name heard (`name/heard` or `name/rising`) while its reply
 /// sounds, with `LAMP_CUT_IN_ADDRESSED` (#9247): a yield over it may commit
 /// a cut-in. One journal line when it was taken.
-fn hear_addressed(
-    mask: &mut PlaybackMask,
-    reply: &Option<Reply>,
-    at_us: u64,
-    on: bool,
-    how: &str,
-) {
+fn hear_addressed(mask: &mut PlaybackMask, reply: &Option<Reply>, at_us: u64, on: bool, how: &str) {
     if !on {
         return;
     }
@@ -14254,7 +14248,13 @@ fn conversation_with_gate_inner(
             )?
         {
             name_began_us = name_began_us.max(Some(began));
-            hear_addressed(&mut playback_mask, reply, clock, addressed_cut_ins, "rising");
+            hear_addressed(
+                &mut playback_mask,
+                reply,
+                clock,
+                addressed_cut_ins,
+                "rising",
+            );
         }
         if fixture_due_us.is_some() {
             let at_rest = reply.is_none()

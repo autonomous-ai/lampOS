@@ -507,7 +507,10 @@ for the lamp:
   does (`PlaybackMask::heard_addressed`), and the journal says
   `its name heard over the answer` or `its name rising over the answer`;
 - the talk near the asker's level, as with `LAMP_CUT_IN_NEAR_ASKER` (no
-  more than 6 dB under, from the sixth block in the clear);
+  more than 6 dB under), judged from the third block in the clear
+  (`ADDRESSED_LEVEL_BLOCKS`), so a short "Wait." from the asker counts;
+- a yield made late in a person's speech (`LAMP_CUT_IN_LATE_YIELD`, #7413),
+  which commits as before;
 - a stop word heard by the words' listener (`LAMP_STOP_WORDS`, off in the
   product), or a forced yield.
 

@@ -130,6 +130,11 @@ pub const NEAR_ASKER_DB: f32 = 6.0;
 /// Blocks of talk in the clear a yield needs before it is judged against
 /// the asker: as many as commit it (`Confirmation::speech_blocks`).
 pub const NEAR_ASKER_BLOCKS: usize = 6;
+
+/// With `LAMP_CUT_IN_ADDRESSED` (#9247), the blocks in the clear from which
+/// a yield's talk is judged against the asker's level: a short "Wait." from
+/// the asker has only a few (Sixth's P2 on #9266).
+pub const ADDRESSED_LEVEL_BLOCKS: usize = 3;
 /// The voice's environment switch, with `on`, for [`NEAR_ASKER_DB`]; off
 /// unless set.
 pub const CUT_IN_NEAR_ASKER_ENVIRONMENT: &str = "LAMP_CUT_IN_NEAR_ASKER";
@@ -927,18 +932,30 @@ impl PlaybackMask {
                 .yield_clear_db
                 .push(f32::from(evidence.capture_level.tenths_of_db()) / 10.0);
         }
+        // With `LAMP_CUT_IN_ADDRESSED` a short "Wait." from the asker has
+        // only a few blocks in the clear: judged from the third (Sixth's
+        // P2 on #9266); `LAMP_CUT_IN_NEAR_ASKER` alone waits for six.
+        let judged_from = if duplex.addressed_only {
+            ADDRESSED_LEVEL_BLOCKS
+        } else {
+            NEAR_ASKER_BLOCKS
+        };
         let below = duplex
             .asker_db
-            .filter(|_| duplex.yield_clear_db.len() >= NEAR_ASKER_BLOCKS)
+            .filter(|_| duplex.yield_clear_db.len() >= judged_from)
             .map(|asker| asker - middle_db(&duplex.yield_clear_db));
         let under = below
-            .filter(|_| duplex.near_asker)
+            .filter(|_| duplex.near_asker && duplex.yield_clear_db.len() >= NEAR_ASKER_BLOCKS)
             .filter(|under| *under > NEAR_ASKER_DB);
         // `LAMP_CUT_IN_ADDRESSED` (#9247): only talk spoken to the lamp
         // commits; the rest is the room's, the answer resumes.
         let room = if duplex.addressed_only {
             !duplex.addressed
                 && !duplex.interruption.yield_was_forced()
+                // A yield made late in a person's speech over the lamp
+                // (`LAMP_CUT_IN_LATE_YIELD`, #7413) commits as before
+                // (Sixth's P2 on #9266).
+                && !duplex.interruption.yield_was_late()
                 && !below.is_some_and(|under| under <= NEAR_ASKER_DB)
         } else {
             under.is_some()
@@ -2661,10 +2678,16 @@ mod tests {
         // Near the asker's level, or the name heard: a cut-in.
         assert_eq!(cut_in(true, Some(-18.0), None), [Step::Yield, Step::Commit]);
         assert_eq!(cut_in(true, None, Some(true)), [Step::Yield, Step::Commit]);
-        assert_eq!(cut_in(true, Some(-12.0), Some(false)), [Step::Yield, Step::Commit]);
+        assert_eq!(
+            cut_in(true, Some(-12.0), Some(false)),
+            [Step::Yield, Step::Commit]
+        );
         // Without the switch: as before, and the name changes nothing.
         assert_eq!(cut_in(false, None, None), [Step::Yield, Step::Commit]);
-        assert_eq!(cut_in(false, Some(-12.0), Some(true)), [Step::Yield, Step::Commit]);
+        assert_eq!(
+            cut_in(false, Some(-12.0), Some(true)),
+            [Step::Yield, Step::Commit]
+        );
     }
 
     /// #9247: the name heard over one yield does not carry to the next.
@@ -2683,9 +2706,15 @@ mod tests {
             steps.extend(hear(mask, sequence, 120, 0.9, &evidence(40, None), true));
             steps.into_iter().map(|(_, step)| step).collect::<Vec<_>>()
         };
-        assert_eq!(talk(&mut mask, &mut sequence, true), [Step::Yield, Step::Commit]);
+        assert_eq!(
+            talk(&mut mask, &mut sequence, true),
+            [Step::Yield, Step::Commit]
+        );
         hear(&mut mask, &mut sequence, 60, 0.1, &evidence(0, None), true);
-        assert_eq!(talk(&mut mask, &mut sequence, false), [Step::Yield, Step::Resume]);
+        assert_eq!(
+            talk(&mut mask, &mut sequence, false),
+            [Step::Yield, Step::Resume]
+        );
     }
 
     /// #4868 (`LAMP_CUT_IN_OVER_BED=on`): the mask hands the switch and the
