@@ -211,7 +211,9 @@ fn code(text: &str) -> String {
         let line = lines[index];
         let next = lines.get(index + 1).map_or("", |next| next.trim_start());
         if line.trim() == "#[cfg(test)]"
-            && (next.starts_with("mod ") || next.starts_with("pub mod "))
+            && (next.starts_with("mod ")
+                || next.starts_with("pub mod ")
+                || next.starts_with("pub(crate) mod "))
             && next.ends_with('{')
         {
             let indent = &lines[index + 1][..lines[index + 1].len() - next.len()];

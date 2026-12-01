@@ -3073,6 +3073,15 @@ impl Attention {
         self.tapped || self.opened || self.named_near_the_start
     }
 
+    /// Whether the line last judged said "Hey Lamp": lamp-name's own hearing
+    /// of the name for its sound, begun within [`HEY_AT_THE_START_US`] of its
+    /// start, as [`Self::simple_called`] reads it, without its tap or a
+    /// computer's turn. For `LAMP_ENDPOINT_PAUSE_JOIN`'s join under
+    /// `LAMP_SIMPLE_CALL` (#9070).
+    pub fn hey_lamp_at_the_start(&self) -> bool {
+        self.named_near_the_start
+    }
+
     /// [`Self::simple_called`] for `request`'s line over
     /// `began_us..=ended_us` that is not the line in hand (a name kept
     /// waiting for the line after it): lamp-name's newest hearing counted for
