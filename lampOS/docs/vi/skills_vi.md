@@ -4080,10 +4080,12 @@ cả hai người viết.
   #7234 tới c6e59f704a), và các lần chạy của nó vẫn nói lời của mọi lần
   chạy như trước. Nó vẫn là script của chính đèn:
   `made_skill::agent_script_only` nhận cả hai nội dung đúng từng byte và
-  không gì lỏng hơn, nên một gói mà voice đã giữ trước bản cập nhật (để
-  bật lên, hay để đặt lại) được cấp `net` vẫn được bật khi
-  `LAMP_MAKE_NO_CANNOT` và `LAMP_TASK_NET_GATEWAY` tắt, không bao giờ bị
-  từ chối là code riêng của nó (P2 của Reviewer-four trên #8706); script
+  không gì lỏng hơn, nên phép kiểm tra của manage helper (`put_on_cap`,
+  `put_on_scripts`) lại cho một gói mà voice đã giữ trước bản cập nhật
+  (để bật lên, hay để đặt lại) được cấp `net` được bật trên đường chỉ có
+  mạng (`LAMP_TASK_NET` và những gì nó cần bật, `LAMP_MAKE_NO_CANNOT` và
+  `LAMP_TASK_NET_GATEWAY` tắt), không bao giờ từ chối nó là internet cho
+  code riêng của nó (P2 của Reviewer-four trên #8706); script
   lệch một byte so với cả hai là code của model ở đó, bị từ chối `net`
   (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
   **Nói một lần cho tới khi điều
@@ -4161,7 +4163,7 @@ cả hai người viết.
   ký tự là 65.601 byte, quá mức đọc, nên mọi lần chạy điều kiện đúng đều
   được nói. Danh sách không phân tích được, hoặc tệp quá 64 KiB (của một
   bản dựng cũ hơn), bắt đầu lại rỗng và được ghi lại (nhật ký
-  `lamp-skills: <file>: … : started again empty`): việc theo dõi đã nói
+  `lamp-skills: <file>: …: started again empty`): việc theo dõi đã nói
   được nói thêm một lần ở lần chạy điều kiện đúng tiếp theo, rồi được
   đánh dấu lại, và lời từ chối không có mạng có thể được nói thêm một lần
   trong ngày đó (`the_told_ledger_stays_readable_past_the_reviewers_size`,

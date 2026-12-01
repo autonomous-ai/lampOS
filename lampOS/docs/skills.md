@@ -7813,11 +7813,13 @@ the same code for both writers.
   `SCRIPT` as lamp-voice had it from #7234 to c6e59f704a), and its runs
   say every run's words as before. It is still the lamp's own script:
   `made_skill::agent_script_only` knows both texts byte for byte and
-  nothing looser, so a package the voice kept before the update (to put
-  on, or to put back) granted `net` still goes on with
-  `LAMP_MAKE_NO_CANNOT` and `LAMP_TASK_NET_GATEWAY` off, never refused as
-  code of its own (Reviewer-four's P2 on #8706); a script one byte off
-  both is the model's code there, refused `net`
+  nothing looser, so the manage helper's check (`put_on_cap`,
+  `put_on_scripts`) lets a package the voice kept before the update (to
+  put on, or to put back) granted `net` on again on the net-only path
+  (`LAMP_TASK_NET` and what it needs on, `LAMP_MAKE_NO_CANNOT` and
+  `LAMP_TASK_NET_GATEWAY` off), never refusing it as the internet for code
+  of its own (Reviewer-four's P2 on #8706); a script one byte off both is
+  the model's code there, refused `net`
   (`a_task_for_the_agent_kept_before_8079_still_goes_on_with_net`).
   **Told once until it stops holding
   (#8089, a reader's P2 on its HOLD):** lamp-skills reads a run's answer
@@ -7887,7 +7889,7 @@ the same code for both writers.
   for every skill ever marked: 800 marks of ten-character names were
   65,601 bytes, past the read, so every holding run was told. A list that
   can't be parsed, or a file past 64 KiB (an older build's), starts again
-  empty and is written back (journal `lamp-skills: <file>: … : started
+  empty and is written back (journal `lamp-skills: <file>: …: started
   again empty`): a watch already told is told once more at its next
   holding run, then marked again, and a no-net refusal may be said once
   more that day (`the_told_ledger_stays_readable_past_the_reviewers_size`,
