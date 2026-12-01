@@ -1,11 +1,41 @@
 {
-  "note": "source-manifest.json pins the measured snapshot, not the later documentation and test expectation correction. No production Rust changed after measurement.",
+  "note": "source-manifest.json pins the original measured snapshot. The privacy review changes runtime context retention; frozen synthetic replay counts were not rerun and do not measure the revised runtime context. Prompt and chat adapter bytes remain unchanged.",
   "changes": [
     {
       "path": "crates/voice/src/process.rs",
       "measured_sha256": "468d4ae2ed366ad1c4dc629bc8ead46f3edf2a1d655447bc1882e9aba30fa002",
-      "final_sha256": "0ba2e74e7e0bc752dae9ebbeebdab0d0fcc2f7044787da2a587b6c25e16a36bd",
-      "reason": "Test-only expected environment ordering corrected; runtime unchanged."
+      "revised_sha256": "0ba2e74e7e0bc752dae9ebbeebdab0d0fcc2f7044787da2a587b6c25e16a36bd",
+      "reason": "Test-only sorted environment expectation correction before first PR."
+    },
+    {
+      "path": "crates/voice/src/second_provider.rs",
+      "measured_sha256": "27ff9a56ecbd734af20fc9570dc4cc3bd27b56a2b588517ad9b147bf7cefc60a",
+      "revised_sha256": "2846eae1fdb5e0e40ad0dd187c5a6dd75c0479f8e11eaa6b5a49256eb73d29fc",
+      "reason": "Privacy review: retain context only after admission and only when admitted or eligible inside the window."
+    },
+    {
+      "path": "crates/voice/src/second_provider/worker.rs",
+      "measured_sha256": "2158938abc91decfdac9b4919f5c387b6b33841f0d5bacce69ddafd604f6a7b2",
+      "revised_sha256": "293fedf2883b6305a4ddaea2aab43e7b0c8973744d82deab37ce7968fa6c29a1",
+      "reason": "Startup diagnostic names the last forwarded packet, not acoustic speech end."
+    },
+    {
+      "path": "crates/voice/src/second_provider/worker/simple_call_tests.rs",
+      "measured_sha256": "997854501bb60204db742e35c35489315a2e882137f28656850d7b98e3ffed42",
+      "revised_sha256": "0a2cb971841c9998ecccc96e54770535aac0afef5d57157ef536ab10c14df9f2",
+      "reason": "Regression tests for idle-context exclusion, eligibility and bare-call continuation risk."
+    },
+    {
+      "path": "crates/voice/src/second_provider/tests/window_words.rs",
+      "measured_sha256": "6ead9475aa0137c4da68b9b57ef12a9dba546d1e65ebf8e7b84c17d315cf9ac4",
+      "revised_sha256": "89fb91eb3f554cc1b39667c73c241d0bc5f523988f66e741b43cd2b8b3234221",
+      "reason": "Regression tests for idle-context exclusion, eligibility and bare-call continuation risk."
+    },
+    {
+      "path": "crates/voice/src/window_words.rs",
+      "measured_sha256": "b540d66ecce1f2400d7a79e3d15580d61cf134d383d53a589883757f50c68a31",
+      "revised_sha256": "dfb07ebfe146e07de0d4633326913731fa15251336697827c70cbaa0bc4cc7a2",
+      "reason": "Privacy eligibility gate and precise packet-boundary diagnostic wording."
     }
   ]
 }

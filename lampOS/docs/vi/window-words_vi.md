@@ -8,7 +8,10 @@ thoại riêng. Tài liệu này không cho phép bật trên đèn.
 Lời gọi trực tiếp và lượt do đèn mở vẫn được ưu tiên. `lamp`, `unknown`, kết quả
 sai định dạng, cấu hình không dùng được, lỗi mạng và kết quả đến muộn giữ nguyên
 quyết định hiện tại. Kết quả chỉ áp dụng cho đúng mã lượt và toàn bộ văn bản cuối;
-không được chuyển sang câu khác. Nhánh câu được giữ để trả lời sau cũng kiểm tra
+không được chuyển sang câu khác. Trong cửa sổ, câu nối tiếp sau lời gọi ngắn
+“Hey Lamp” và “Yes?” của đèn vẫn được xét. Kết luận `room` sai có thể giữ câu
+“set a timer”; bảo vệ lời gọi trực tiếp không bảo đảm cho câu tiếp theo.
+Có kiểm thử hồi quy cho cả kết luận `room` và `lamp` trong chuỗi này. Nhánh câu được giữ để trả lời sau cũng kiểm tra
 điều kiện này trong cửa sổ; nhánh nối lời gọi bên ngoài cửa sổ không đổi.
 
 Tác vụ bắt đầu yêu cầu mô hình khi lời nói kết thúc, bằng văn bản STT đã có,
@@ -29,7 +32,10 @@ không chỉ xét đó là câu hỏi hay đổi chủ đề. `unknown` không �
 Ngữ cảnh chỉ nằm trong RAM: tối đa 64 câu, tổng 32 KiB, mỗi câu tối đa 4 KiB;
 gồm lời STT và các đoạn trả lời lượt nói hiện tại đã chuyển đầy đủ tới loa.
 Không có văn bản lời chủ động hoặc đoạn chưa phát trọn. Không có danh tính, hướng
-nhìn hoặc dữ liệu bộ nhớ lâu dài. Câu chuyện trong phòng bị giữ cũng là ngữ cảnh.
+nhìn hoặc dữ liệu bộ nhớ lâu dài. Chỉ giữ câu được cho qua và câu trong phòng đủ điều kiện bắt đầu trong cửa sổ
+hội thoại. Không giữ lời trong phòng bị bỏ qua lúc đèn đang nhàn rỗi hoặc ngoài
+cửa sổ, kể cả khi có lời gọi ngay trong 20 giây sau đó. Văn bản được giữ sẽ được
+gửi làm ngữ cảnh cho mô hình chat đã cấu hình trong lần xét tiếp theo.
 Không cắt câu quá dài để tạo quyết định giữ. Tối đa một tác vụ mô hình và bốn
 kết quả gắn với văn bản chính xác. Lượt mới hủy tác vụ cũ; thay đổi quyền riêng
 tư, dừng rõ ràng và quên thành công vô hiệu hóa tác vụ cùng bộ đệm. Kết thúc
@@ -64,3 +70,8 @@ bị cắt hay không, sau đó đèn có trả lời câu đó hay không. Đâ
 48 câu, không cộng thêm vào số thành công. Quy tắc xét chữ sau thu âm; giữ câu
 trả lời không chứng minh đã ngăn việc cắt lời ban đầu. Giữ nguyên trạng thái
 `LAMP_CUT_IN_STALE_ONSET` ở cả hai nhánh.
+
+Bằng chứng phát lại ở trên có trước bản sửa quyền riêng tư loại lời ngoài cửa
+sổ khỏi ngữ cảnh. Đầu vào tổng hợp cố định và các số đếm vẫn là bằng chứng lịch
+sử; chưa đo lại qua relay với ngữ cảnh mới. Prompt, adapter và hạn thời gian
+không đổi. Không coi 20/38 là tỷ lệ cải thiện đã đo của bản sửa hoặc trên đèn.

@@ -222,7 +222,21 @@ impl Window {
             }
         }
     }
-    pub(crate) fn heard(&self, token: Token, text: &str) {
+    /// Retain only admitted speech or a line eligible for judgment inside
+    /// the current window. Ignored idle room talk never becomes later context.
+    pub(crate) fn heard_if_eligible(
+        &self,
+        token: Token,
+        text: &str,
+        sound: (u64, u64),
+        admitted: bool,
+    ) {
+        // The candidate reads Heeding; never call it while holding State.
+        if admitted || (self.candidate)(token.request, sound, text) {
+            self.heard(token, text);
+        }
+    }
+    fn heard(&self, token: Token, text: &str) {
         if !self.current(token) {
             return;
         }
@@ -346,7 +360,7 @@ impl Window {
                 state.receipts.pop_front();
             }
             eprintln!(
-                "lamp-voice: request {request} window words: {:?}, {} ms after speech end (LAMP_WINDOW_WORDS)",
+                "lamp-voice: request {request} window words: {:?}, {} ms after last forwarded packet (LAMP_WINDOW_WORDS)",
                 verdict,
                 ended.elapsed().as_millis()
             );

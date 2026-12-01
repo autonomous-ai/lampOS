@@ -86,5 +86,6 @@
       "command": "git diff --check",
       "exit_code": 0
     }
-  ]
+  ],
+  "scope": "Original implementation through e9e16ba4f984fd9306cb12735f941133d5730520, before the privacy review fix. Preserve these historical failures and reruns; fresh review-fix checks are reported separately on the PR."
 }

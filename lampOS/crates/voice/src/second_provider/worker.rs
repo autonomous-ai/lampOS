@@ -5719,7 +5719,7 @@ pub fn serve(
                     }
                     engine = engine.judging_window_words(window);
                     eprintln!(
-                        "lamp-voice second: window words judge on; exact final text, 1 s from speech end; unknown keeps admission (LAMP_WINDOW_WORDS)"
+                        "lamp-voice second: window words judge on; exact final text, 1 s from last forwarded packet; unknown keeps admission (LAMP_WINDOW_WORDS)"
                     );
                 }
                 Err(_) => eprintln!(

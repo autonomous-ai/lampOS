@@ -871,3 +871,64 @@ async fn window_words_privacy_and_stop_discard_a_cached_hold() {
         assert!(!window.room(93, "Room talk"));
     }
 }
+
+#[test]
+fn window_words_context_eligibility_requires_an_open_window() {
+    let _one = crate::provider_worker::tests::one_thread();
+    let now = monotonic_us();
+    for (last_answer, expected) in [(None, false), (Some(5), true), (Some(25), false)] {
+        let h = heeding(true, last_answer);
+        assert_eq!(
+            h.window_words_candidate(90, (now, now + S), "Room talk"),
+            expected
+        );
+    }
+}
+
+#[tokio::test]
+async fn window_words_bare_call_continuation_in_window_can_still_be_misclassified() {
+    let _one = crate::provider_worker::tests::one_thread();
+    for verdict in [
+        crate::window_words::Verdict::Room,
+        crate::window_words::Verdict::Lamp,
+    ] {
+        let mut h = heeding(true, None);
+        let now = monotonic_us();
+        assert_eq!(judged(&mut h, 81, now, "Hey Lamp.", call_at(now)), None);
+        // The lamp has answered the bare call ("Yes?"). Its window takes
+        // precedence over call carry, so this is deliberately still judged.
+        h.lamp_did(crate::second_provider::Did::Said(82, now));
+        let continued = now + 4 * S;
+        let window = crate::window_words::Window::new(
+            Arc::new(move |_| Box::pin(async move { Some(verdict) })),
+            Arc::new(|_, _, _| true),
+        );
+        h.window_words = Some(window.clone());
+        assert!(Heeding::after_the_call(h.called_at, continued));
+        assert!(h.window_words_candidate(83, (continued, continued + S), "Set a timer"));
+        window
+            .resolve(
+                window.token(83),
+                "Set a timer",
+                tokio::time::Instant::now(),
+                (continued, continued + S),
+                None,
+            )
+            .await;
+        let held = verdict == crate::window_words::Verdict::Room;
+        assert_eq!(
+            judged(
+                &mut h,
+                83,
+                continued,
+                "Set a timer",
+                signs(None, crate::room_told::Room::Unknown, vec![])
+            ),
+            held.then_some(crate::window_words::HELD)
+        );
+        assert_eq!(
+            h.simple_lets_out(83, (continued, continued + S), "Set a timer"),
+            !held
+        );
+    }
+}

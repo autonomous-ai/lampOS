@@ -12567,12 +12567,8 @@ async fn spoken(
                 .resolve(token, &text, ended, sound, window_pending.take())
                 .await;
         }
-        // Held room speech is part of the ephemeral conversation too. The
-        // current line is added only after the judge's input was frozen.
         if care_caught {
             window.clear();
-        } else if !echoed && !empty {
-            window.heard(token, &text);
         }
     }
     drop(window_pending);
@@ -12902,6 +12898,22 @@ async fn spoken(
         )
     {
         heeded = Some(DAY_NEAR_HELD);
+    }
+    // Freeze the judge's input before retaining this line, and wait for
+    // admission before keeping out-of-window speech. An idle room line held
+    // before a later call must never enter that call's classifier context.
+    if !echoed
+        && !empty
+        && !held
+        && !care_caught
+        && let (Some(window), Some(token)) = (&shared.window_words, marks.window_words_token)
+    {
+        window.heard_if_eligible(
+            token,
+            &text,
+            said.lock().map_or((0, 0), |said| *said),
+            heeded.is_none(),
+        );
     }
     // A held echo's journal line, with its counts, is said above.
     if let Some(why) = heeded.filter(|_| !echoed) {

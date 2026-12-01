@@ -103,9 +103,28 @@ The packaging test also needed unchanged parent-repository
 [workflow fixtures](workflow-test-fixtures.json). They were copied, not executed.
 [Post-measurement changes](post-measurement-changes.json) distinguish the measured
 snapshot from later documentation and a test-only environment-order correction.
-No production Rust changed after the relay measurement.
+The subsequent privacy review correction changes runtime context eligibility:
+ignored idle room speech is no longer retained. The frozen replay input, prompt
+and adapter were not rerun or tuned. These counts therefore remain the historical
+synthetic-context experiment, not a score of the revised runtime's context.
 
 The [lamp comparison kit](lamp-session.md) is for First's separately booked
 owner-approved session. It pins the script inputs and requires a reviewed ARM64
 artifact's SHA-256 before use. No lamp measurement, activation or read approval
 is claimed by this host receipt. CI state is recorded on the draft PR.
+
+## Review correction
+
+Seventh's [HOLD](https://github.com/autonomous-ai/lampOS/pull/9279#issuecomment-7308280198)
+identified idle room text entering later classifier context. Retention now occurs
+after admission: admitted lines and eligible in-window room speech only. Engine
+regression: ignored idle room line → admitted call → held in-window line → next
+window line; the captured model inputs exclude the idle text and include only
+the permitted prior lines. The bare-call continuation risk is explicitly tested
+and documented, not silently exempted from this sensor.
+
+[Old ARM64 receipt](https://github.com/autonomous-ai/lampOS/pull/9279#issuecomment-7308937891):
+22,541 passed, one switch-table census failure, 128 skipped, 20 selected tests
+unrun. The malformed six-cell row is corrected to its nine-column schema. The
+old binary's integrity receipt is not qualification for the revised source.
+See [review-fix validation](review-fix-validation.json) for local checks; the PR records fresh-head reviews and artifact checks.
