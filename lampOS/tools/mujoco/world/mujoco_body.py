@@ -317,6 +317,7 @@ class Feed:
             try:
                 while True:
                     head = self._read(conn, 4)
+                    if os.environ.get('FEED_DEBUG'): print('feed: head', head, file=sys.stderr, flush=True)
                     if head is None:
                         break
                     n = int.from_bytes(head, "big")
@@ -331,10 +332,12 @@ class Feed:
                         break
                     try:
                         rgb = Image.open(io.BytesIO(jpeg)).convert("RGB").resize((SCREEN_W, SCREEN_H)).tobytes()
-                    except Exception:
+                    except Exception as error:
+                        if os.environ.get('FEED_DEBUG'): print('feed: bad picture', repr(error), len(jpeg), file=sys.stderr, flush=True)
                         continue
                     with self.lock:
                         self.newest, self.at = rgb, time.monotonic()
+                    if os.environ.get('FEED_DEBUG'): print('feed: picture', len(jpeg), file=sys.stderr, flush=True)
             finally:
                 conn.close()
                 with self.lock:
