@@ -337,11 +337,8 @@ impl Onboarding {
             return;
         }
         self.face_flow.face_present = face_present;
-        let active = self.walk_start_allowed()
+        let presentation_current = self.walk_start_allowed()
             && self.face_light_hold()
-            && ((!self.desired.walk_v2_face_fault_paused
-                && !self.committed.walk_v2_face_fault_paused)
-                || self.face_flow.fault_presentation_pending())
             && self.committed.walk_v2_name_decided
             && !self.voice_paused
             && !self.storage_failed
@@ -349,8 +346,17 @@ impl Onboarding {
                 .led
                 .as_ref()
                 .is_some_and(|led| led.step == Step::WhoYouAre && led.asked_us.is_some());
+        let active = presentation_current
+            && ((!self.desired.walk_v2_face_fault_paused
+                && !self.committed.walk_v2_face_fault_paused)
+                || self.face_flow.fault_presentation_pending());
         let eligible = active && permitted && light_ready && face_present;
-        if self.face_flow.gate_eligible && !eligible {
+        // The final fault pauses capture and clears gate_eligible, but its
+        // completed receipt still needs current input authority. Revocation
+        // cannot depend on a capture gate that is already closed by the budget.
+        let receipt_revoked = self.face_flow.finished_fault.is_some()
+            && !(presentation_current && permitted && light_ready && face_present);
+        if (self.face_flow.gate_eligible && !eligible) || receipt_revoked {
             self.face_flow.clear_presentation();
             self.face_flow.fence_pending = true;
         }
@@ -2098,6 +2104,87 @@ pub(super) mod tests {
             f.walk.as_ref().unwrap().committed.walk_v2_face_fault_lines,
             0
         );
+    }
+
+    fn assert_natural_retry_revoked_after_gate_loss(
+        permitted: bool,
+        light_ready: bool,
+        face_present: bool,
+    ) {
+        for count in [1, 2] {
+            for intervening_polls in [0, 3] {
+                for contended in [false, true] {
+                    let mut f = Fixture::new();
+                    f.interrupted();
+                    let walk = f.walk.as_mut().unwrap();
+                    walk.desired.walk_v2_face_fault_lines = count - 1;
+                    walk.save();
+                    walk.drain_storage_for_test(f.now);
+                    let turn = f.bind_recovery();
+                    f.walk.as_mut().unwrap().invitation_finished(
+                        f.boot,
+                        turn,
+                        Delivery::Whole,
+                        f.now,
+                    );
+                    for _ in 0..intervening_polls {
+                        f.tick(true, true);
+                    }
+                    let shared = f.shared.as_ref().unwrap().clone();
+                    let guard = contended.then(|| shared.lock().unwrap());
+                    f.now += 1;
+                    let started = Instant::now();
+                    f.walk.as_mut().unwrap().poll_required_face(
+                        f.now,
+                        permitted,
+                        light_ready,
+                        face_present,
+                    );
+                    eprintln!(
+                        "natural-face-retry-fence count={count} polls={intervening_polls} contended={contended} host-us={}",
+                        started.elapsed().as_micros()
+                    );
+                    drop(guard);
+                    // A later face or reopened privacy gate cannot revive
+                    // the old fault's authority, even after the final offer.
+                    for _ in 0..3 {
+                        f.tick(true, true);
+                    }
+                    let walk = f.walk.as_mut().unwrap();
+                    walk.invitation_finished(f.boot, turn, Delivery::Whole, f.now);
+                    f.now += 1;
+                    assert!(
+                        !walk.required_face_retry_person("yes", f.now, f.now),
+                        "stale natural retry: count={count}, polls={intervening_polls}, contended={contended}"
+                    );
+                    assert_eq!(walk.desired.walk_v2_face_fault_lines, count);
+                    assert_eq!(walk.committed.walk_v2_face_fault_lines, count);
+                    if count == 2 {
+                        assert!(walk.desired.walk_v2_face_fault_paused);
+                        assert!(walk.committed.walk_v2_face_fault_paused);
+                    }
+                    for _ in 0..3 {
+                        f.tick(true, true);
+                        assert_eq!(f.reserves(), 1, "a stale reply starts no capture");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn natural_face_retry_final_fault_receipt_is_revoked_when_a_face_leaves() {
+        assert_natural_retry_revoked_after_gate_loss(true, true, false);
+    }
+
+    #[test]
+    fn natural_face_retry_final_fault_receipt_is_revoked_by_a_privacy_toggle() {
+        assert_natural_retry_revoked_after_gate_loss(false, true, true);
+    }
+
+    #[test]
+    fn natural_face_retry_final_fault_receipt_is_revoked_when_the_ring_loses_readiness() {
+        assert_natural_retry_revoked_after_gate_loss(true, false, true);
     }
 
     #[test]
