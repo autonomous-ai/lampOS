@@ -111,7 +111,11 @@ once its parts have had time to say how they are) and every six hours after, whi
 It is `--occasion first-boot`: nothing lit, played or moved, every part judged from what it
 already says. As `lampos` with `CAP_SYSLOG` alone, keeping its runs in `/var/lib/lamp-selftest`.
 The timer is in `lampos.target` and waits for setup's marker; the service has no `[Install]`, so
-nothing else starts it. Exit 3 (a part not checked) counts as the unit's success; 1 does not.
+nothing else starts it. Exit 3 (a part not checked) and 1 (a part failed) both end the unit as
+succeeded (`SuccessExitStatus=1 3`): a `fail` verdict is the self-test's answer, not a crash, so
+it leaves no exit note and no crash report, and the verdict still reaches the company in every
+health report (`selftest.verdict`, `selftest.failed`). Exit 2, a signal, the timeout and the
+watchdog still end the unit failed and are reported as a crash.
 It never begins inside a conversation (`quiet`, the first builder on #812): it waits
 until `voice/state` has said `resting`, or nothing fresh within 3 s, on five looks in a row,
 one a second, since the voice rests for a moment between the lamp's answer and the person's
@@ -132,7 +136,8 @@ before its person finds out. The factory's run and an on-demand one are started 
 Exit status: 0 every part passed or is not fitted, or a first-boot run was
 left for the next time because the voice stayed in a turn; 1 a part failed,
 or the bus could not be opened; 3 a part could not be checked; 2 the
-arguments were wrong.
+arguments were wrong. The product unit counts 1 and 3 as success and 2 as a
+failure of the unit.
 
 ## Shown on lamps
 
