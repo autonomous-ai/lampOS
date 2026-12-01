@@ -3637,6 +3637,45 @@ s after the words.
   - `decided_at_us` is the end-of-speech decision's time on the
     coordinator's clock, to line the two records up.
 
+### The exchange on the bus (`voice/exchange`, #9211)
+
+The session's trace is root's. So that a product lamp's dev monitor shows
+each turn in → out, as V1's Flow Monitor did, the route also says each
+turn's exchange with its model as `voice/exchange`
+([`VoiceExchange`](msgs.md), `bus_out::ExchangeOut`, `TurnTools` in
+`second_provider.rs`). It goes once a turn, beside the turn's
+`voice/decision`, for a turn the lamp answered (or declined after a tool
+ran, as `voice/decision` counts it) or that failed (`error`, `gave_up`).
+A line held back or declined before any call has none.
+
+- **On the bus, never words:** the request; each tool it called, in the
+  order called, at most 16, names only; and the stages above
+  (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`), read
+  from the same times as `answer_stages`.
+- **Its words go only to lamp-peek, in monitor mode:** the person's line
+  as round 1 sent it to the model (`sent`), the model's whole reply
+  (`reply`), and each call's arguments and the result the next round gave
+  back (`args`, `result`; none when no round came after, as when a
+  hand-over ended the turn). Each piece is at most 2,048 bytes, cut on a
+  whole character, and says when it was cut (`cut: true`).
+  - The route keeps them only when lamp-peek's monitor flag,
+    `/run/lampos-peek/monitor`, is there as the turn begins (one `lstat`,
+    nothing kept between turns), and only for an answered turn.
+  - At the turn's end they go to lamp-peek's words socket,
+    `/run/lampos-peek/words.sock`, only if the flag is still there, looked
+    at again, and only to a listener the kernel names `lamp-peek.service`
+    as `lampos` (`lamp_ipc::monitor`). A flag removed mid-turn stops them.
+  - Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`).
+- **The Gemini Live route** has no exchange: it asks no chat model the
+  lamp can read. Its words heard and said are on `voice/heard` and
+  `voice/said`, as before.
+
+Tests: `an_exchange_has_words_only_when_they_were_kept`,
+`an_exchanges_calls_and_words_are_bounded`
+(`second_provider/tests/exchange_words.rs`);
+`an_exchange_is_on_the_bus_without_words_and_its_words_go_only_to_peek`
+(`bus_out.rs`).
+
 The battery's tool counter reads the journal. Without
 `LAMP_POLICY_HOLDS_ACTIONS`, a call the Live route would hold for the
 Policy is said on this route as that route says one it lets run:

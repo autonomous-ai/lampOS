@@ -116,7 +116,7 @@ history as kind **task**.
 | Section | What it shows | Where it comes from |
 |---|---|---|
 | Overview | The voice's state; the light shown (`on, blue at 3`, `off`); someone here or not; the camera's state, faces in view and who is followed; the lamp's health level and its worst item; the newest turn's first audio and the median of the last ten; any unit running another build than its release; the Harness tasks working, per engine, and how many were just handed over (`1 working (OpenClaw 1, Hermes 0)`, `none working, 1 just handed over`, `none working`) | the kept values below, `light/state`, the turns, `/status`'s rows, `tasks/status` |
-| Timeline | The newest 500 turns, newest first (in monitor mode, older kept ones on `/history`, [below](#kept-turns-7-days-across-a-restart-9211)), step by step as V1's Flow Monitor: **heard**, **understood** (answered or held back, with the record's `admission_basis` and final words' time), **decided** (the path: the tools, or the engine and task handed to), **did** (the light asked for, when it changes, and each skill's stage), **said** (with the record's first audio and how it ended); in the card's events, each step of the task's agent (its number and tool; in monitor mode its arguments and result), its reply or error, at most 50 a task. Each step's time from the end of speech, the slowest wait marked, and the clock time in UTC. In monitor mode only, the words heard and said and the agent's words, and once, on top of the page, "Words anyone says to the lamp show here while this is on." | the bus ([below](#the-timeline-from-the-bus-5883-second-piece)): `voice/decision`, `tasks/step`, `tasks/status` too, joined with the turns' records |
+| Timeline | The newest 500 turns, newest first (in monitor mode, older kept ones on `/history`, [below](#kept-turns-7-days-across-a-restart-9211)), step by step as V1's Flow Monitor: **heard**, **understood** (answered or held back, with the record's `admission_basis` and final words' time), **decided** (the path: the tools, or the engine and task handed to), **exchanged** (the second route's exchange with its model: the line sent, each tool with its arguments and result, the reply, and the stages' times, #9211), **did** (the light asked for, when it changes, and each skill's stage), **said** (with the record's first audio and how it ended); in the card's events, each step of the task's agent (its number and tool; in monitor mode its arguments and result), its reply or error, at most 50 a task. Each step's time from the end of speech, the slowest wait marked, and the clock time in UTC. In monitor mode only, the words heard and said and the agent's words, and once, on top of the page, "Words anyone says to the lamp show here while this is on." | the bus ([below](#the-timeline-from-the-bus-5883-second-piece)): `voice/decision`, `voice/exchange`, `tasks/step`, `tasks/status` too, joined with the turns' records; in monitor mode the exchange's and the steps' words from the [words socket](#words-in-monitor-mode-the-flag-and-the-words-socket-9211) |
 | Turns | In monitor mode (#9211), the kept turns by UTC day, newest first, and by kind (voice turns, begun by the lamp, tasks), each count opening `/history` on that day and kind, and every kept turn (`page::kept_turns`), from the counts the history's writer keeps (no file is read for it). Otherwise, the newest 20 turns, newest first, as V1's Flow: what took the turn (`local_speech`, or the lamp's own: `skill_says`, `lamp_tells_news`...; `lamp_speaks_first` in records from before #2825), then from the end of speech the final words, the first token and the first audio, each with its own time in brackets and the slowest marked; then how it ended (`played`, `no audio`, `failed`, or why it was cut) and what held it, if anything did | monitor mode: `history::History`'s counts ([below](#kept-turns-7-days-across-a-restart-9211)); otherwise the voice's own session records ([below](#turns-from-the-voices-records)) where peek can read them, else the bus's turns, as the Timeline's cards |
 | Tasks | A card for each Harness task the lamp handed over: its number, its engine (OpenClaw, Hermes, Claude, Codex, OpenCode, Devin, Devin Cloud, else the bus name escaped), its state as a badge (working blue; starting, installing, needs input amber; idle green; failed red; stopped, offline, unknown, missing grey), "started N min ago" (`working_s`), "last active N ago" (`last_active_unix_ms`), its progress line's changes and new signs as chips (tests pass, fixed, pull request ...). A task not read yet is "just handed over". Under **Ended**, greyed, each that settled: done (idle), needs input, stopped or failed, with the UTC time and how long ago. No status on the bus says "No word from lamp-tasks"; an empty one "Nothing is being worked on."; one that does not read, that it can't be read. Never a task's words, prompt, folder or answer: `tasks/status` carries none, and nothing else about tasks is read. Under **Skill tasks**, each skill's `do.task` run and each skill's answer at its gate ([below](#a-skills-task-and-its-answer-at-its-gate-7873)) | `tasks/status`, the kept value `lamp-tasks serve --progress` publishes, read each push like the others (no subscriber); `skills/tasks`, through the timeline |
 | Camera | The frame `/cam.svg` draws, faces as boxes | as `/cam` |
@@ -219,9 +219,15 @@ began.
   path.
 - **The agent's steps**, `tasks/step`, joined to the turn by the task's
   number (`voice/decision`'s `task` is `tasks/step`'s `task`): each step's
-  number and tool (40 bytes), its kind (a call, the reply, an error) and,
-  in monitor mode only, its arguments and result (each cut to 120 bytes on
-  a whole character). Outside monitor mode those words are never kept. A
+  number and tool (40 bytes), its kind (the prompt, step 0, #9211; a call;
+  the reply; an error) and, in monitor mode only, its arguments and result
+  (a call's or an error's cut to 120 bytes, the reply, the agent's whole
+  answer, and the prompt to 4,096, each on a whole character). Since #9211
+  those words never come on the bus: in monitor mode they come from the
+  [words socket](#words-in-monitor-mode-the-flag-and-the-words-socket-9211),
+  and a step's bus copy, with none, keeps the words its number already
+  had. Outside monitor mode those words are never kept. The prompt is
+  no end: only a reply or an error ends the agent's work. A
   step whose number came before replaces it. The first 50 steps of a task
   show, by number (`timeline::MOST_STEPS`); later calls are counted ("9
   more"), and a later reply or error is kept as the task's end and shown
@@ -238,8 +244,20 @@ began.
   (`failed` reads ERROR, `needs_input` NEEDS INPUT, `stopped` STOPPED,
   `idle` ends the turn DONE); one in `tasks` or `unread` is still going,
   which keeps its turn from reading STALE.
-- Both topics are read as `lamp_msgs`' own `VoiceDecision` and `TaskStep`
-  (#7267's PR 1, `crates/msgs`).
+- **The exchange with the model** (#9211), `voice/exchange`, joined by the
+  request number: in the card's events, SENT (the person's line as the
+  second route sent it to its model), a TOOL line for each call in the
+  order called (its name; its arguments → its result), REPLY (the model's
+  whole reply), each piece cut at 2,048 bytes and marked "(cut)" when it
+  was, and STAGES (final words, cue, first token, first audio, in ms from
+  the line's end). On the bus it carries the names and times only; the
+  words come in monitor mode from the words socket, and the copy with
+  words stays whichever comes first (`Timeline::exchanged`). Outside
+  monitor mode the words read "words hidden". A turn held back has none.
+  The Gemini Live route has none: its heard and said words are the card's
+  IN and OUT, as before. Drawn by `page::exchange_lines`.
+- The topics are read as `lamp_msgs`' own `VoiceDecision`, `TaskStep` and
+  `VoiceExchange` (#7267's PR 1, #9211, `crates/msgs`).
 
 These come in the same stream push as every section: no new poll.
 
@@ -283,11 +301,14 @@ builder's conditions on #9211 (09:35, 1 Dec):
   kept in its turn's line, not in a line of its own.
 - **Words only of the lamp's own turns** (`history::as_kept`): a turn the
   lamp answered (`voice/turn` answered, never held back) keeps the words
-  heard and said and its agent's arguments and results; so does a turn the
+  heard and said, its exchange's words (the line sent, each call's
+  arguments and result, the reply) and its agent's arguments, results,
+  answer and prompt; so does a turn the
   lamp began itself (no words heard: what it said is its own). A turn it
   held back (room talk not meant for it, the 20 s window not taken), or one
   with no verdict, keeps its steps, times, decision and reason, never a
-  word: a guest talking near the lamp is not kept for 7 days. The live page
+  word (its exchange keeps its tools and times only): a guest talking
+  near the lamp is not kept for 7 days. The live page
   still shows them while they are in memory, as before.
 - **When:** the watcher looks once a second (`watch::KEEP_EVERY`) for kept
   turns not written yet that are over (`Timeline::store_finished`): ended
@@ -595,7 +616,9 @@ Tests: `tools/day-stages-test.sh`. Needs `jq`.
 - Every view, and the one page's stream, is a GET, and every other method is
   refused (405).
 - It never publishes on the bus. Its one mark there is the subscriber socket
-  each reader of an event topic binds (`peek.*` in `<topic>/subs/`).
+  each reader of an event topic binds (`peek.*` in `<topic>/subs/`). In
+  monitor mode it makes its flag and words socket in its own runtime folder
+  (#9211, [above](#words-in-monitor-mode-the-flag-and-the-words-socket-9211)).
 - No setting, no button, no update. V1's `/monitor` lost a lamp's install to
   two clicks.
 - Its unit makes the whole system read-only to it (`ProtectSystem=strict`),
@@ -746,9 +769,51 @@ Environment=LAMP_PEEK=monitor
 - A used, expired or unknown code gets 401: "This link was used or is out of
   date: get a new one in the app." Without a session, every view gets 401 and
   only "Open the dev monitor from its link in the app."
+- **Its flag and words socket** (#9211): [below](#words-in-monitor-mode-the-flag-and-the-words-socket-9211).
 - **Plain HTTP, as V1's monitor was:** on the home network the cookie
   crosses in clear; anyone on that Wi-Fi who reads it can open the page
   until it ends.
+
+### Words in monitor mode: the flag and the words socket (#9211)
+
+The voice and lamp-tasks don't know lamp-peek's mode, and the bus is a
+folder any lamp part may subscribe in. So a turn's exchange with the model
+(`voice/exchange`) and a task's steps (`tasks/step`) go on the bus with
+names, numbers and times only, and their words go to lamp-peek alone
+(`crates/peek/src/words.rs`, `lamp_ipc::monitor`), as the eyes' frames go
+to lamp-control alone (`crates/eyes/src/tap.rs`).
+
+- **The flag**, `/run/lampos-peek/monitor` (beside the admin socket, in
+  the unit's `RuntimeDirectory=lampos-peek`, mode 0700): an empty file,
+  0600, made in monitor mode once the words socket listens, and removed
+  at start in any other mode and when lamp-peek stops. systemd removes the
+  whole folder whenever the unit stops, so turning monitor mode off removes
+  it even if lamp-peek then fails to start. The voice (root) and lamp-tasks
+  (`lampos`, the folder's owner) only look whether it is there (one
+  `lstat`, a plain file only, never kept), before each hand-over: with it
+  gone, nothing connects, and a flag removed mid-turn stops the next.
+  The folder stays 0700: root and its owner are the only lookers, so it
+  needs no wider mode.
+- **The words socket**, `/run/lampos-peek/words.sock`, 0600: one line a
+  connection, `{"topic":…,"message":…}`, the exchange or the step whole,
+  at most 128 KiB, read within 200 ms. A writer hands words over only to a
+  listener the kernel names `lamp-peek.service` as `lampos`
+  (`SO_PEERCRED` and the pid's cgroup). Never waiting: the caller only puts the line in a queue of 8; a thread of its own, `monitor-words`, connects and writes (a write waits at most 50 ms), so a hung lamp-peek or a full backlog never holds a turn or a step. A line that finds the queue full is dropped, and the journal says so once (`lamp_ipc::monitor::Handover`). lamp-peek
+  takes a line only from a connector the kernel names
+  `lamp-voice.service` as root or `lamp-tasks.service` as `lampos`; any
+  other is closed before a byte is read.
+- **Who can turn words on:** only lamp-peek. lamp-tasks runs as `lampos`
+  as lamp-peek does, so it could write in the folder, but a flag or a
+  socket it or any other process put there gets no words: the writers
+  hand them only to `lamp-peek.service`. No app, skill, add-on or
+  lamp-control reads them: they are on no bus topic, and `voice/exchange`
+  is in `lamp-skills`' `NEVER_READ` beside `tasks/step`.
+- **Only the lamp's own turns:** the voice keeps a turn's words only for a
+  turn it answered; a line held back, or declined before any call, gives
+  no exchange at all, so its words go nowhere even with the flag there.
+- **Kept as heard and said words are:** in the timeline's memory, and in
+  the kept history under its rules ([above](#kept-turns-7-days-across-a-restart-9211)):
+  only an answered turn's, or one the lamp began itself.
 
 ## What it cannot see
 
@@ -860,7 +925,25 @@ own, and asks for it over HTTP:
 - Monitor mode (#5883):
   - `monitor_mode_is_off_by_default_and_nothing_listens`: `LAMP_PEEK`
     unset, `off`, `MONITOR` or `monitor ` ends the binary at 0; nothing
-    answers on the port and no admin socket is made.
+    answers on the port and no admin socket is made; a monitor flag left
+    there is removed, and no words socket is made (#9211).
+  - `monitor_mode_makes_its_flag_and_removes_it_when_stopped` (#9211): the
+    flag and the words socket (0600) are there once it listens, and the
+    flag is gone after a SIGTERM.
+  - `words::tests` (#9211):
+    `the_flag_is_made_in_monitor_mode_and_removed_otherwise`;
+    `only_a_writer_let_in_reaches_the_timeline` (a connector not named the
+    voice or lamp-tasks hands nothing over; without words on, nothing is
+    kept). `lamp_ipc::monitor::tests`:
+    `the_flag_is_a_plain_file_looked_at_each_time`,
+    `a_listener_that_is_not_lamp_peek_is_handed_no_words`,
+    `the_flag_removed_stops_the_next_hand_over`,
+    `a_hand_over_never_waits_on_lamp_peek`,
+    `only_lamp_peek_reads_and_only_the_voice_and_lamp_tasks_write`.
+  - `timeline::tests` (#9211):
+    `an_exchanges_words_stay_whichever_copy_comes_first`,
+    `a_prompt_ends_nothing_and_a_reply_keeps_its_answer`;
+    `a_card_shows_its_exchange_words_only_in_monitor_mode`.
   - `monitor_mode_refuses_an_off_lan_peer_and_a_foreign_host`: a peer at
     203.0.113.9 gets 403 on every view, `/in` and the stream; from the
     LAN, `Host` other than the lamp's names or address gets 403, and the

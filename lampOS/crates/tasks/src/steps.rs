@@ -30,14 +30,21 @@
 //! Nothing is written: the positions and the calls still running live in
 //! memory, and the bus event is the only copy. A read that fails publishes
 //! nothing and is tried again at the next.
+//!
+//! #9211: each task's prompt, as lamp-tasks handed it over, is its step 0
+//! (`prompt`), once a run; a reply (the agent's answer) is cut at 4 KB, not
+//! 120 bytes. On the bus a step has no words ([`deliver`]): its arguments,
+//! result, reply and prompt go only to lamp-peek's words socket, while its
+//! monitor flag is there (`lamp_ipc::monitor`).
 use crate::engine::Watched;
 use lamp_msgs::{
-    StepKind, TASK_STEP_MOST_RESULT_BYTES, TASK_STEP_MOST_TOOL_BYTES, TaskStep, cut_whole_chars,
+    StepKind, TASK_STEP_MOST_ANSWER_BYTES, TASK_STEP_MOST_RESULT_BYTES, TASK_STEP_MOST_TOOL_BYTES,
+    TaskStep, cut_whole_chars,
 };
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::Value;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -82,10 +89,13 @@ const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
 /// `steps` run on a thread of their own (`tasks-steps`), never on the
 /// accept loop that serves the voice's socket: every [`LOOK_EVERY`] it takes
 /// the tasks watched now from `watched` and hands each step read, checked
-/// against its type's caps, to `publish`. Ends once `stop` is set.
+/// against its type's caps, to `publish`: first a task's prompt (step 0)
+/// from `prompt` by its number, once ([`Steps::prompts`]). Ends once `stop`
+/// is set.
 pub fn spawn(
     mut steps: Steps,
     watched: impl Fn() -> Vec<Watched> + Send + 'static,
+    prompt: impl Fn(u64) -> Option<String> + Send + 'static,
     mut publish: impl FnMut(&TaskStep) + Send + 'static,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> std::io::Result<std::thread::JoinHandle<()>> {
@@ -100,7 +110,12 @@ pub fn spawn(
                     .map_or(0, |since| {
                         u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
                     });
-                for step in steps.tick(&watched(), now_ms, wall_ms) {
+                let watched = watched();
+                let begun = steps.prompts(&watched, &prompt, wall_ms);
+                for step in begun
+                    .into_iter()
+                    .chain(steps.tick(&watched, now_ms, wall_ms))
+                {
                     if step.check().is_ok() {
                         publish(&step);
                     }
@@ -112,18 +127,25 @@ pub fn spawn(
 
 /// What becomes of one step read (#7930), the reader running with
 /// [`SWITCH`] on only: a tool call's number and the tool's name alone go
-/// to `record` (its task's work record, [`crate::works`]); the step whole,
-/// with its arguments, result or reply text, goes to `publish`
-/// (`tasks/step`).
+/// to `record` (its task's work record, [`crate::works`]); the step with
+/// no words ([`TaskStep::without_words`]) to `publish` (`tasks/step`, the
+/// bus any part may read, #9211); the step whole, with its arguments,
+/// result, reply or prompt, to `words` alone: lamp-peek's words socket,
+/// which takes it only while its monitor flag is there
+/// (`lamp_ipc::monitor::send_words`).
 pub fn deliver(
     step: &TaskStep,
     record: &mut dyn FnMut(u64, u64, &str),
     publish: &mut dyn FnMut(&TaskStep),
+    words: &mut dyn FnMut(&TaskStep),
 ) {
     if step.kind == StepKind::Call && !step.tool.is_empty() {
         record(step.task, u64::from(step.n), &step.tool);
     }
-    publish(step);
+    publish(&step.without_words());
+    if !step.args.is_empty() || !step.result.is_empty() {
+        words(step);
+    }
 }
 
 /// Whether [`SWITCH`] is on in this process's environment, read once: the
@@ -172,6 +194,8 @@ struct Tail {
 pub struct Steps {
     roots: Vec<PathBuf>,
     tails: BTreeMap<u64, Tail>,
+    /// Watched tasks whose prompt went as step 0 in this run (#9211).
+    prompted: BTreeSet<u64>,
     /// Watched tasks whose bound could not be read yet, with when it was
     /// last tried (boot clock): not read at all until it is.
     unbound: BTreeMap<u64, u64>,
@@ -184,9 +208,50 @@ impl Steps {
         Self {
             roots,
             tails: BTreeMap::new(),
+            prompted: BTreeSet::new(),
             unbound: BTreeMap::new(),
             next_ms: 0,
         }
+    }
+
+    /// Step 0 of each watched OpenClaw task new to this run (#9211): its
+    /// prompt as lamp-tasks handed it over, from `prompt` by the task's
+    /// number, cut to [`TASK_STEP_MOST_ANSWER_BYTES`] on a whole character
+    /// and redacted as a result is, timed at its hand-over when that was in
+    /// this boot, else now (`wall_ms`). Once a task a run; none for a task
+    /// `prompt` has no words for. A task that left the watch is forgotten.
+    pub fn prompts(
+        &mut self,
+        watched: &[Watched],
+        prompt: &dyn Fn(u64) -> Option<String>,
+        wall_ms: u64,
+    ) -> Vec<TaskStep> {
+        self.prompted
+            .retain(|id| watched.iter().any(|task| task.task_id == *id));
+        let mut out = Vec::new();
+        for task in watched.iter().filter(|task| task.engine == "openclaw") {
+            if self.prompted.contains(&task.task_id) {
+                continue;
+            }
+            let Some(words) = prompt(task.task_id).filter(|words| !words.trim().is_empty()) else {
+                continue;
+            };
+            self.prompted.insert(task.task_id);
+            out.push(TaskStep {
+                task: task.task_id,
+                engine: "openclaw".into(),
+                n: 0,
+                at_unix_ms: task
+                    .accepted_ago_ms
+                    .map_or(wall_ms, |ago| wall_ms.saturating_sub(ago)),
+                kind: StepKind::Prompt,
+                tool: String::new(),
+                args: String::new(),
+                result: short(&words, TASK_STEP_MOST_ANSWER_BYTES),
+                ok: None,
+            });
+        }
+        out
     }
 
     /// The steps read since the last read, if one is due at `now_ms` (boot
@@ -770,32 +835,45 @@ fn steps_of(
     if tail.since_unix_ms.is_some_and(|since| at < since) {
         return;
     }
-    let mut push =
-        |tail: &mut Tail, n: Option<u32>, kind, tool: &str, args: &str, result: &str, ok| {
-            let n = match n {
-                Some(n) => n,
-                None if tail.n < MOST_STEPS => {
-                    tail.n += 1;
-                    tail.n
-                }
-                None => {
-                    tail.dropped += 1;
-                    return None;
-                }
-            };
-            out.push(TaskStep {
-                task,
-                engine: "openclaw".into(),
-                n,
-                at_unix_ms: at,
-                kind,
-                tool: short(tool, TASK_STEP_MOST_TOOL_BYTES),
-                args: short(args, TASK_STEP_MOST_RESULT_BYTES),
-                result: short(result, TASK_STEP_MOST_RESULT_BYTES),
-                ok,
-            });
-            Some(n)
+    let mut push = |tail: &mut Tail,
+                    n: Option<u32>,
+                    kind: StepKind,
+                    tool: &str,
+                    args: &str,
+                    result: &str,
+                    ok| {
+        let n = match n {
+            Some(n) => n,
+            None if tail.n < MOST_STEPS => {
+                tail.n += 1;
+                tail.n
+            }
+            None => {
+                tail.dropped += 1;
+                return None;
+            }
         };
+        out.push(TaskStep {
+            task,
+            engine: "openclaw".into(),
+            n,
+            at_unix_ms: at,
+            kind,
+            tool: short(tool, TASK_STEP_MOST_TOOL_BYTES),
+            args: short(args, TASK_STEP_MOST_RESULT_BYTES),
+            // The agent's answer whole, up to 4 KB (#9211).
+            result: short(
+                result,
+                if kind == StepKind::Reply {
+                    TASK_STEP_MOST_ANSWER_BYTES
+                } else {
+                    TASK_STEP_MOST_RESULT_BYTES
+                },
+            ),
+            ok,
+        });
+        Some(n)
+    };
     match message["role"].as_str() {
         Some("assistant") => {
             let reply = text_of(&message["content"]);

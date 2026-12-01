@@ -104,8 +104,11 @@ pub fn as_kept(entry: &Entry) -> Entry {
         return kept;
     }
     for (_, step) in &mut kept.steps {
-        if let Step::Heard(words) | Step::Said(words) = step {
-            *words = None;
+        match step {
+            Step::Heard(words) | Step::Said(words) => *words = None,
+            // Its exchange with the model keeps its tools and times only.
+            Step::Exchanged(exchange) => *exchange = exchange.clone().without_words(),
+            _ => {}
         }
     }
     if let Some(agent) = &mut kept.agent {
@@ -705,6 +708,23 @@ mod tests {
             }],
             ..Agent::default()
         });
+        // Its exchange with the model, words and all, as monitor mode
+        // takes it from the words socket: kept with no word.
+        let exchange = lamp_msgs::VoiceExchange {
+            request: 1,
+            calls: vec![lamp_msgs::ExchangeCall {
+                name: "weather".into(),
+                args: Some(lamp_msgs::ExchangeWords::of("a guest's city")),
+                result: Some(lamp_msgs::ExchangeWords::of("a guest's weather")),
+            }],
+            words_ms: Some(300),
+            cue_ms: None,
+            chat_first_ms: Some(900),
+            first_answer_audio_ms: None,
+            sent: Some(lamp_msgs::ExchangeWords::of("a guest's line")),
+            reply: Some(lamp_msgs::ExchangeWords::of("a reply to a guest")),
+        };
+        held.steps.push((1_150, Step::Exchanged(exchange.clone())));
         let mut unjudged = turn(2, 2_000);
         unjudged.steps.remove(1);
         let answered = turn(3, 3_000);
@@ -729,6 +749,7 @@ mod tests {
         ] {
             assert!(!text.contains(gone), "{gone}: {text}");
         }
+        assert!(!text.contains("a reply to a guest"), "{text}");
         let back = History::new(path, MOST_BYTES).load(5_000, 500);
         assert_eq!(
             back[0].steps,
@@ -736,6 +757,7 @@ mod tests {
                 (1_000, Step::Heard(None)),
                 (1_100, Step::Understood(TurnVerdict::HeldBack)),
                 (1_900, Step::Said(None)),
+                (1_150, Step::Exchanged(exchange.without_words())),
             ]
         );
         let agent = back[0].agent.as_ref().unwrap();

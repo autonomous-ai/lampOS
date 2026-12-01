@@ -1702,6 +1702,8 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
     fs::create_dir_all(root.join("bus")).unwrap();
     let port = free_port();
     for switch in [None, Some("off"), Some("MONITOR"), Some("monitor ")] {
+        // A flag left from monitor mode goes with any other mode (#9211).
+        fs::write(root.join("monitor"), b"").unwrap();
         let mut command = Command::new(env!("CARGO_BIN_EXE_lamp-peek"));
         command
             .env_clear()
@@ -1719,7 +1721,42 @@ fn monitor_mode_is_off_by_default_and_nothing_listens() {
             "{switch:?}"
         );
         assert!(!root.join("admin.sock").exists(), "{switch:?}");
+        assert!(!root.join("monitor").exists(), "{switch:?}");
+        assert!(!root.join("words.sock").exists(), "{switch:?}");
     }
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// #9211: monitor mode makes its flag and words socket beside its admin
+/// socket once it listens, and removes the flag when it is stopped.
+#[test]
+fn monitor_mode_makes_its_flag_and_removes_it_when_stopped() {
+    let root = PathBuf::from(format!("/tmp/lpk-mflag-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("bus")).unwrap();
+    let port = free_port();
+    let mut peek = monitor_binary(&root, port);
+    let started = Instant::now();
+    while !root.join("monitor").exists() {
+        assert!(started.elapsed() < WAIT, "no monitor flag");
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(root.join("words.sock").exists());
+    assert_eq!(
+        fs::metadata(root.join("words.sock"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    let stopped = Command::new("kill")
+        .arg(peek.id().to_string())
+        .status()
+        .unwrap();
+    assert!(stopped.success());
+    peek.wait().unwrap();
+    assert!(!root.join("monitor").exists(), "the flag outlived the mode");
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -2985,4 +3022,49 @@ fn one_skill_run_is_taken_by_one_turn_only() {
     let html = page::timeline(&newest, &current(Vec::new()), false);
     assert!(html.contains("task 1795056147470-853891-1"), "{html}");
     assert!(html.contains("task 1795056147468-853891-0"), "{html}");
+}
+
+/// #9211: a card shows its turn's exchange with the model: the line sent,
+/// each tool with its arguments and result, the reply (escaped, a cut one
+/// says so) and the stages' times; without words, the tool's name and the
+/// times only.
+#[test]
+fn a_card_shows_its_exchange_words_only_in_monitor_mode() {
+    use lamp_msgs::{ExchangeCall, ExchangeWords, VoiceExchange};
+    let exchange = VoiceExchange {
+        request: 5,
+        calls: vec![ExchangeCall {
+            name: "weather".into(),
+            args: Some(ExchangeWords::of("{\"city\":\"<Hanoi>\"}")),
+            result: Some(ExchangeWords::of("Warm")),
+        }],
+        words_ms: Some(300),
+        cue_ms: None,
+        chat_first_ms: Some(900),
+        first_answer_audio_ms: Some(1_400),
+        sent: Some(ExchangeWords::of("Weather in Hanoi?")),
+        reply: Some(ExchangeWords::of(&"a".repeat(3_000))),
+    };
+    for words in [true, false] {
+        let mut entry = card_turn(5, 1_000, 900, words);
+        let shown = if words {
+            exchange.clone()
+        } else {
+            exchange.clone().without_words()
+        };
+        entry.steps.push((1_500, timeline::Step::Exchanged(shown)));
+        let html = page::timeline(&[entry], &current(Vec::new()), words);
+        assert!(
+            html.contains("<span class=\"lbl\">TOOL</span> weather"),
+            "{html}"
+        );
+        assert!(
+            html.contains("final words 300 ms · first token 900 ms · first audio 1400 ms"),
+            "{html}"
+        );
+        assert_eq!(html.contains("Weather in Hanoi?"), words, "{html}");
+        assert_eq!(html.contains("&lt;Hanoi&gt;"), words, "{html}");
+        assert!(!html.contains("<Hanoi>"), "{html}");
+        assert_eq!(html.contains("(cut)"), words, "{html}");
+    }
 }

@@ -2716,6 +2716,7 @@ dependencies = [
  "axum",
  "futures-util",
  "lamp-bus",
+ "lamp-ipc",
  "lamp-keeper",
  "lamp-msgs",
  "libc",

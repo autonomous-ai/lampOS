@@ -1,9 +1,10 @@
 //! `tasks/status`: how the work handed over is going, as typed state.
 use lamp_bus::Kind;
 use lamp_msgs::{
-    AgentState, Decision, Sign, StepKind, TASK_STATUS_MOST_TASKS, TASK_STEP_MOST_RESULT_BYTES,
-    TaskProgress, TaskSettled, TaskStatus, TaskStep, cut_whole_chars, declaration_of, first_topics,
-    tasks_topics,
+    AgentState, Decision, ExchangeCall, ExchangeWords, Sign, StepKind, TASK_STATUS_MOST_TASKS,
+    TASK_STEP_MOST_ANSWER_BYTES, TASK_STEP_MOST_RESULT_BYTES, TaskProgress, TaskSettled,
+    TaskStatus, TaskStep, VoiceExchange, cut_whole_chars, declaration_of, first_topics,
+    tasks_topics, turn_topics,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -317,9 +318,25 @@ fn a_step_names_its_task_tool_and_a_short_result() {
         wrong.check().is_err()
     };
     assert!(refused(&|s| s.tool = "x".repeat(41)));
-    assert!(refused(&|s| s.result = "x".repeat(121)));
     assert!(refused(&|s| s.args = "x".repeat(121)));
     assert!(refused(&|s| s.n = 0));
+    // A reply is the agent's answer: up to 4 KB (#9211); a call's or an
+    // error's result stays at 120.
+    assert!(!refused(
+        &|s| s.result = "x".repeat(TASK_STEP_MOST_ANSWER_BYTES)
+    ));
+    assert!(refused(
+        &|s| s.result = "x".repeat(TASK_STEP_MOST_ANSWER_BYTES + 1)
+    ));
+    assert!(refused(&|s| {
+        s.kind = StepKind::Call;
+        s.result = "x".repeat(121);
+    }));
+    assert!(refused(&|s| {
+        s.kind = StepKind::Error;
+        s.tool.clear();
+        s.result = "x".repeat(121);
+    }));
     assert!(refused(&|s| s.engine = "Open Claw".into()));
     // Each kind: a call names its tool; a reply and an error may not.
     let of = |kind, tool: &str| TaskStep {
@@ -335,6 +352,7 @@ fn a_step_names_its_task_tool_and_a_short_result() {
         (StepKind::Call, "call"),
         (StepKind::Reply, "reply"),
         (StepKind::Error, "error"),
+        (StepKind::Prompt, "prompt"),
     ] {
         assert_eq!(serde_json::to_value(kind).unwrap(), word);
     }
@@ -343,4 +361,96 @@ fn a_step_names_its_task_tool_and_a_short_result() {
     assert_eq!(declared.kind, Kind::Event);
     assert!(tasks_topics().contains(&(TaskStep::TOPIC, declared.clone())));
     assert_eq!(declaration_of("tasks/step"), Some(declared));
+}
+
+/// #9211: step 0 is the task's prompt, and only it is numbered 0; on the
+/// bus a step has no words.
+#[test]
+fn step_0_is_the_prompt_and_the_bus_copy_has_no_words() {
+    let prompt = TaskStep {
+        task: 2,
+        engine: "openclaw".into(),
+        n: 0,
+        at_unix_ms: 1_791_964_812_345,
+        kind: StepKind::Prompt,
+        tool: String::new(),
+        args: String::new(),
+        result: "Find three papers on desk lamps.".into(),
+        ok: None,
+    };
+    prompt.check().unwrap();
+    assert!(
+        TaskStep {
+            n: 1,
+            ..prompt.clone()
+        }
+        .check()
+        .is_err()
+    );
+    assert!(
+        TaskStep {
+            kind: StepKind::Reply,
+            ..prompt.clone()
+        }
+        .check()
+        .is_err()
+    );
+    let bare = TaskStep {
+        args: "{\"q\":\"lamps\"}".into(),
+        ..prompt.clone()
+    }
+    .without_words();
+    assert!(bare.args.is_empty() && bare.result.is_empty());
+    assert_eq!((bare.n, bare.kind, bare.task), (0, StepKind::Prompt, 2));
+    assert_eq!(TaskStep::declaration().version, 2);
+}
+
+/// #9211: a turn's exchange on `voice/exchange`; words cut at 2 KB on a
+/// whole character, saying so, and none left in the bus copy.
+#[test]
+fn an_exchange_cuts_its_words_and_its_bus_copy_has_none() {
+    let long = "\u{e9}".repeat(1_100);
+    let words = ExchangeWords::of(&long);
+    assert_eq!(words.text.len(), 2_048);
+    assert!(words.cut);
+    assert!(!ExchangeWords::of("short").cut);
+    let exchange = VoiceExchange {
+        request: 4,
+        calls: vec![ExchangeCall {
+            name: "weather".into(),
+            args: Some(ExchangeWords::of("{\"city\":\"Hanoi\"}")),
+            result: Some(ExchangeWords::of("28 C, clear")),
+        }],
+        words_ms: Some(300),
+        cue_ms: None,
+        chat_first_ms: Some(900),
+        first_answer_audio_ms: Some(1_400),
+        sent: Some(ExchangeWords::of("What is the weather?")),
+        reply: Some(words),
+    };
+    exchange.check().unwrap();
+    let bare = exchange.clone().without_words();
+    bare.check().unwrap();
+    let text = serde_json::to_string(&bare).unwrap();
+    assert_eq!(
+        text,
+        "{\"request\":4,\"calls\":[{\"name\":\"weather\"}],\"words_ms\":300,\"chat_first_ms\":900,\"first_answer_audio_ms\":1400}"
+    );
+    for word in ["sent", "reply", "args", "result", "text", "Hanoi"] {
+        assert!(!text.contains(word), "{word} in {text}");
+    }
+    assert_eq!(serde_json::from_str::<VoiceExchange>(&text).unwrap(), bare);
+    let mut wrong = exchange.clone();
+    wrong.calls[0].name = "Weather now".into();
+    assert!(wrong.check().is_err());
+    let mut wrong = exchange.clone();
+    wrong.sent = Some(ExchangeWords {
+        text: "x".repeat(2_049),
+        cut: false,
+    });
+    assert!(wrong.check().is_err());
+    let declared = VoiceExchange::declaration();
+    assert_eq!(declared.kind, Kind::Event);
+    assert!(turn_topics().contains(&(VoiceExchange::TOPIC, declared.clone())));
+    assert_eq!(declaration_of("voice/exchange"), Some(declared));
 }

@@ -3283,6 +3283,24 @@ impl<P: Persistence> Engine<P> {
             .collect()
     }
 
+    /// The words each of `watched` was handed over with (its launch's
+    /// prompt), by task number, each cut to `most` bytes on a whole
+    /// character: its step 0 on `tasks/step` (#9211, [`crate::steps`]).
+    /// Reads nothing and changes nothing.
+    pub fn prompts(&self, watched: &[Watched], most: usize) -> BTreeMap<u64, String> {
+        self.state
+            .tasks
+            .iter()
+            .filter(|task| watched.iter().any(|seen| seen.task_id == task.id))
+            .map(|task| {
+                (
+                    task.id,
+                    lamp_msgs::cut_whole_chars(&task.launch.prompt, most).to_owned(),
+                )
+            })
+            .collect()
+    }
+
     /// Every task for "tasks now" ([`Recent`]): accepted, and watched, or
     /// with a settled newest answer kept in this boot. One settled in an
     /// earlier boot cannot be dated and is left out. Reads nothing and

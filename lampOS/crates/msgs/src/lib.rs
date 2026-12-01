@@ -87,6 +87,8 @@ mod speaker_check;
 mod tasks;
 pub use speaker_check::*;
 pub use tasks::*;
+mod exchange;
+pub use exchange::*;
 mod selftest;
 pub use selftest::*;
 mod skills;
@@ -1219,12 +1221,13 @@ pub fn hand_topics() -> Vec<(&'static str, Declaration)> {
     ]
 }
 
-/// The voice's turns' verdicts (#1155) and decisions (#7267), apart from
-/// the first topics.
+/// The voice's turns' verdicts (#1155), decisions (#7267) and exchanges
+/// (#9211), apart from the first topics.
 pub fn turn_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (VoiceTurn::TOPIC, VoiceTurn::declaration()),
         (VoiceDecision::TOPIC, VoiceDecision::declaration()),
+        (VoiceExchange::TOPIC, VoiceExchange::declaration()),
     ]
 }
 
