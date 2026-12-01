@@ -38,7 +38,7 @@ one writer per shared hardware bus. A Rust crate alone is not crash isolation.
 
 ## Named V2 architecture map
 
-The [ASCII walkthrough](architecture.md#runtime-responsibilities) separates input
+The [ASCII walkthrough](architecture-2026-10.md#runtime-responsibilities) separates input
 workers, the one core process and output workers, with proposed owners directly
 inside the boxes. The provider connection and two permitted direct data paths
 are shown separately; additional workers and deployment/setup/QA responsibilities
