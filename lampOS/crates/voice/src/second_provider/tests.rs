@@ -44,6 +44,7 @@ mod nudge_claim;
 mod opens_further;
 mod pause_join;
 mod person_scope_seen;
+mod prepared_speaker;
 mod read_back_words;
 mod remember_speaker;
 mod remove_words;
@@ -80,6 +81,7 @@ struct Script {
     samples_heard: Arc<AtomicUsize>,
     chats: Mutex<VecDeque<Vec<net::Result<ChatEvent>>>>,
     asked: Mutex<Vec<Vec<Message>>>,
+    offer: Mutex<(Value, Value)>,
     /// The functions each chat was told without (`Services::chat_without`),
     /// none for a plain chat.
     withheld: Mutex<Vec<&'static [&'static str]>>,
@@ -265,6 +267,27 @@ impl Services for Script {
         // `chat` records an empty withheld list for itself: drop it.
         self.withheld.lock().unwrap().pop();
         stream
+    }
+
+    fn offered_tools(&self, _messages: &[Message], _told: ChatTold) -> Option<(Value, Value)> {
+        Some(self.offer.lock().unwrap().clone())
+    }
+
+    fn chat_watched(
+        &self,
+        messages: Vec<Message>,
+        told: ChatTold,
+        watch: net::Watch,
+    ) -> BoxStream<'static, net::Result<ChatEvent>> {
+        let offer = self.offer.lock().unwrap().clone();
+        if !watch.allows_send(&json!({"tools":offer.0,"tool_choice":offer.1})) {
+            return stream::empty().boxed();
+        }
+        match told {
+            ChatTold::Every => self.chat(messages),
+            ChatTold::Only(only) => self.chat_only(messages, only),
+            ChatTold::Without(without) => self.chat_without(messages, without),
+        }
     }
 
     fn chat(&self, messages: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
@@ -464,6 +487,7 @@ fn start(request: u64) -> ProviderInput {
 }
 fn audio(request: u64, sequence: u64) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: 1,
         sequence,
@@ -3547,6 +3571,7 @@ async fn words_the_heed_holds_end_the_turn_unanswered() {
             unreachable!()
         };
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 1,
             privacy_generation: 1,
             sequence,
@@ -4828,6 +4853,7 @@ fn early_words_stand_only_for_the_same_line_asked_the_same_way() {
     let (early, done) = mpsc::unbounded_channel();
     drop(early);
     let prepared = Prepared {
+        speaker: None,
         words: "lamp what time is it".to_owned(),
         notes: Vec::new(),
         remembered: None,
@@ -6708,6 +6734,7 @@ async fn with_simple_call_a_short_reply_is_judged_by_the_simple_window_not_the_t
         let request = 2;
         engine.submit(start(request));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request,
             privacy_generation: 1,
             sequence: 1,
@@ -15925,6 +15952,7 @@ async fn a_line_begun_while_a_join_waits_for_a_print_still_carries_the_words() {
 /// A frame of the line's sound read at `at_us`.
 fn audio_at(request: u64, sequence: u64, at_us: u64) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: 1,
         sequence,
@@ -17090,6 +17118,7 @@ async fn room_line_after_a_hand_stop(
     let began = stopped_at + after_s * S;
     engine.submit(start_marked(2, false, told, false));
     engine.submit(ProviderInput::Audio {
+        capture_span_us: None,
         request: 2,
         privacy_generation: 1,
         sequence: 1,
@@ -17237,6 +17266,7 @@ async fn a_stop_over_or_just_after_the_answer_gets_the_one_line() {
         }
         engine.submit(start_marked(1, over, false, false));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 1,
             privacy_generation: 1,
             sequence: 1,
@@ -22119,6 +22149,7 @@ fn warm_start(request: u64, session: u64, generation: u64) -> ProviderInput {
 
 fn warm_audio(request: u64, generation: u64, marker: i16) -> ProviderInput {
     ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: generation,
         sequence: 1,
@@ -23240,6 +23271,7 @@ async fn the_lamps_own_send_phrase_heard_back_never_agrees_for_the_person() {
             .store(BEGAN_US - ended_ago_us, Ordering::Relaxed);
         engine.submit(start(2));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 2,
             privacy_generation: 1,
             sequence: 1,
@@ -23399,6 +23431,7 @@ async fn a_read_backs_own_words_in_its_tail_are_held_and_never_sent() {
             .store(BEGAN_US - 300_000, Ordering::Relaxed);
         engine.submit(start(2));
         engine.submit(ProviderInput::Audio {
+            capture_span_us: None,
             request: 2,
             privacy_generation: 1,
             sequence: 1,

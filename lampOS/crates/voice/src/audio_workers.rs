@@ -1478,6 +1478,7 @@ fn capture_loop<D: CaptureDevice>(
                 frame_sequence: frame.sequence,
                 read_completed_at_us: frame.timing.read_completed_at_us,
                 timing: CaptureTiming {
+                    capture_span_us: frame.timing.capture_span_us,
                     first_read_started_at_us: frame.timing.first_read_started_at_us,
                     last_read_started_at_us: frame.timing.last_read_started_at_us,
                     successful_reads: frame.timing.successful_reads,

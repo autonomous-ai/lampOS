@@ -1808,6 +1808,7 @@ fn a_skill_sound_is_refused_while_a_reply_or_a_candidate_is_open() {
     let update = admission
         .observe(
             Activity::Start(vec![ObservedAudio {
+                capture_span_us: None,
                 sequence: 1,
                 captured_at_us: at,
                 samples: [7; lamp_audio::CAPTURE_SAMPLES],

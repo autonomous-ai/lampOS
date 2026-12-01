@@ -10889,6 +10889,9 @@ fn conversation_with_gate_inner(
             // words, when they asked; otherwise they hear `samples`.
             let words_block = stop_words_block(&mut frame);
             let observation = ObservedAudio {
+                capture_span_us: frame.timing.capture_span_us.filter(|span| {
+                    span.belongs_to(snapshot.boot(), frame.epoch, frame.frame_sequence)
+                }),
                 sequence: frame.frame_sequence,
                 captured_at_us: frame.read_completed_at_us,
                 samples: frame
@@ -19106,6 +19109,7 @@ fn queue_input(
     }
     reply.input_sequence += 1;
     queue.push_back(ProviderInput::Audio {
+        capture_span_us: audio.capture_span_us,
         request: reply.owner.turn(),
         privacy_generation,
         sequence: reply.input_sequence,
@@ -20123,6 +20127,7 @@ mod tests {
         let blocks = |read_at: &dyn Fn(u64) -> u64| {
             (1..=(SOFT_START_LEAD_BLOCKS + PRE_ROLL_BLOCKS) as u64)
                 .map(|sequence| ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: read_at(sequence),
                     samples: [0; 160],
@@ -20806,6 +20811,7 @@ mod tests {
             reference: Default::default(),
             samples: vec![3; 160],
             timing: CaptureTiming {
+                capture_span_us: None,
                 first_read_started_at_us: 1,
                 last_read_started_at_us: 1,
                 successful_reads: 1,
@@ -20882,6 +20888,7 @@ mod tests {
                 reference: Default::default(),
                 samples: vec![123; 160],
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,
@@ -21181,6 +21188,7 @@ mod tests {
                 reference: Default::default(),
                 samples: vec![123; 160],
                 timing: CaptureTiming {
+                    capture_span_us: None,
                     first_read_started_at_us: at,
                     last_read_started_at_us: at,
                     successful_reads: 1,
@@ -24073,6 +24081,7 @@ mod tests {
             };
             let activity = detector.push(
                 ObservedAudio {
+                    capture_span_us: None,
                     sequence,
                     captured_at_us: base + sequence,
                     samples: [sequence as i16; 160],
@@ -24276,6 +24285,7 @@ mod tests {
                 Activity::Start(
                     (1..=6)
                         .map(|sequence| ObservedAudio {
+                            capture_span_us: None,
                             sequence,
                             captured_at_us: at - 7 + sequence,
                             samples: [123; 160],

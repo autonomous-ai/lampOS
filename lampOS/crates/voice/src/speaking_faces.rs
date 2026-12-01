@@ -222,6 +222,8 @@ pub type Speakers = Vec<String>;
 
 struct Look {
     at: Instant,
+    /// Frame capture in host monotonic microseconds and publication sequence, when supplied by lamp-eyes.
+    captured: Option<(u64, u64)>,
     /// The eyes' boot its frame was published under; empty for none.
     boot: String,
     /// The passing ids that read speaking in this look.
@@ -344,6 +346,8 @@ const MOST_BOOTS: usize = 8;
 #[derive(Default)]
 pub struct SpeakingFaces {
     looks: Mutex<Looks>,
+    /// Allocated only by a named preparation waiting for the end of its audio.
+    observed: std::sync::OnceLock<tokio::sync::Notify>,
     /// The newest pair [`Self::known_with_boot`] read, name and `boot/f3`,
     /// with when it was read: [`Self::known_lately`]'s, once the known file
     /// has gone stale with the face out of view. Memory only; dropped by
@@ -381,6 +385,16 @@ impl SpeakingFaces {
     /// ([`crate::known_faces::at_desk`]) is still tracked and still read
     /// speaking, but is no other person in view.
     pub fn look_at_desk(&self, at: Instant, frame: Option<((&str, u64), &Faces)>, desk_only: bool) {
+        self.look_captured(at, frame, desk_only, None);
+    }
+
+    pub(crate) fn look_captured(
+        &self,
+        at: Instant,
+        frame: Option<((&str, u64), &Faces)>,
+        desk_only: bool,
+        captured_us: Option<u64>,
+    ) {
         let Ok(mut looks) = self.looks.lock() else {
             return;
         };
@@ -542,6 +556,7 @@ impl SpeakingFaces {
         }
         kept.push_back(Look {
             at,
+            captured: frame.and_then(|((_, seq), _)| Some((captured_us?, seq))),
             boot,
             speaking,
             tracked,
@@ -557,6 +572,73 @@ impl SpeakingFaces {
             speaker_lone,
             follows,
         });
+        if let Some(observed) = self.observed.get() {
+            observed.notify_waiters();
+        }
+    }
+
+    /// The eyes publish on the same monotonic clock as the microphone. Wait for a
+    /// frame through its last sample, then require one uninterrupted, boot-scoped
+    /// track bracketing all the audio. A single competing mouth or lost frame
+    /// makes this unsuitable for sending personal context before final words.
+    pub(crate) async fn completed_speaker(&self, from: u64, to: u64) -> Option<String> {
+        if from == 0 || to <= from || to - from > KEPT.as_micros() as u64 {
+            return None;
+        }
+        let observed = self.observed.get_or_init(Default::default);
+        loop {
+            let changed = observed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            {
+                let looks = self.looks.lock().ok()?;
+                if looks
+                    .kept
+                    .back()
+                    .and_then(|l| l.captured)
+                    .is_some_and(|(us, _)| us >= to)
+                {
+                    let start = looks
+                        .kept
+                        .iter()
+                        .rposition(|l| l.captured.is_some_and(|(us, _)| us <= from))?;
+                    let first = &looks.kept[start];
+                    let [face] = first.tracked.as_slice() else {
+                        return None;
+                    };
+                    let mut previous: Option<(u64, u64)> = None;
+                    let mut samples = 0;
+                    let mut positive = 0;
+                    for look in looks.kept.iter().skip(start) {
+                        let (us, seq) = look.captured?;
+                        if look.boot != first.boot
+                            || look.boot.is_empty()
+                            || look.tracked != first.tracked
+                            || !look.follows.is_empty()
+                            || look.speaking.iter().any(|id| id != face)
+                            || previous.is_some_and(|(at, last)| {
+                                last.checked_add(1) != Some(seq)
+                                    || us <= at
+                                    || us - at > IN_VIEW_BEFORE.as_micros() as u64
+                            })
+                        {
+                            return None;
+                        }
+                        if (from..=to).contains(&us) {
+                            samples += 1;
+                            positive += usize::from(!look.speaking.is_empty());
+                        }
+                        if us >= to {
+                            return (positive >= FEWEST_LOOKS && positive * 2 >= samples)
+                                .then(|| format!("{}/{face}", first.boot));
+                        }
+                        previous = Some((us, seq));
+                    }
+                    return None;
+                }
+            }
+            changed.await;
+        }
     }
 
     /// The faces that read speaking in at least half of the looks from
@@ -693,20 +775,25 @@ impl SpeakingFaces {
     }
 
     pub fn known_with_boot(&self, known: &Path) -> Option<(String, String)> {
+        let pair = self.matched_with_boot(known)?;
+        if let Ok(mut named) = self.named.lock() {
+            *named = Some((pair.0.clone(), pair.1.clone(), Instant::now()));
+        }
+        Some(pair)
+    }
+
+    /// The directly matched pair without refreshing the ordinary line's cached identity.
+    pub(crate) fn matched_with_boot(&self, known: &Path) -> Option<(String, String)> {
         let (name, face, written) = known_with_face_written(known)?;
-        let pair = {
+        {
             let looks = self.looks.lock().ok()?;
             let (boot, _) = looks
                 .boots
                 .iter()
                 .filter(|(_, first)| *first < written)
                 .max_by_key(|(_, first)| *first)?;
-            (name, format!("{boot}/{face}"))
-        };
-        if let Ok(mut named) = self.named.lock() {
-            *named = Some((pair.0.clone(), pair.1.clone(), Instant::now()));
+            Some((name, format!("{boot}/{face}")))
         }
-        Some(pair)
     }
 
     /// [`Self::known_with_boot`], or, with the known file stale or naming
@@ -1464,9 +1551,23 @@ impl Drop for Reader {
     }
 }
 
+/// Accept only camera-origin capture stamps on this host's monotonic clock.
+pub(crate) fn captured_frame_time(message: &lamp_bus::Message, now: u64) -> Option<u64> {
+    if message.expired || message.header.source != "eyes" || message.header.at_us > now {
+        return None;
+    }
+    let at = message
+        .parse::<lamp_msgs::CapturedFaces<serde::de::IgnoredAny>>()
+        .ok()?
+        .frame_capture_monotonic_us?;
+    (at > 0 && at <= message.header.at_us).then_some(at)
+}
+
 /// The reader of `humans/faces/tracked` on the bus at `root`, feeding `eyes`;
 /// `None` when the bus cannot be opened.
 pub fn read_from(eyes: std::sync::Arc<SpeakingFaces>, root: &Path) -> Option<Reader> {
+    let stamped =
+        std::env::var(crate::second_provider::PREPARED_SEEN_ENVIRONMENT).is_ok_and(|v| v == "on");
     let bus = lamp_bus::Bus::new(root).ok()?;
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopped = stop.clone();
@@ -1483,13 +1584,20 @@ pub fn read_from(eyes: std::sync::Arc<SpeakingFaces>, root: &Path) -> Option<Rea
                     .filter(|message| !message.expired)
                     .and_then(|message| {
                         let faces = message.parse::<Faces>().ok()?;
-                        Some((message.header.boot, message.header.seq, faces))
+                        let captured = if stamped {
+                            captured_frame_time(&message, lamp_ipc::monotonic_us())
+                        } else {
+                            None
+                        };
+                        Some((message.header.boot, message.header.seq, faces, captured))
                     });
-                eyes.look(
+                eyes.look_captured(
                     Instant::now(),
                     frame
                         .as_ref()
-                        .map(|(boot, seq, faces)| ((boot.as_str(), *seq), faces)),
+                        .map(|(boot, seq, faces, _)| ((boot.as_str(), *seq), faces)),
+                    crate::known_faces::at_desk_only(),
+                    frame.as_ref().and_then(|(_, _, _, captured)| *captured),
                 );
             }
         })

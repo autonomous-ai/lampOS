@@ -1307,6 +1307,7 @@ mod timed_tests {
             .submit(
                 now_us,
                 ProviderInput::Audio {
+                    capture_span_us: None,
                     request: heard.turn(),
                     privacy_generation: generation,
                     sequence: 1,

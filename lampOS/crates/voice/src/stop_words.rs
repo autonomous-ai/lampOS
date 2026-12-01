@@ -2750,6 +2750,7 @@ mod tests {
 
     fn observed(n: i16) -> crate::activity::ObservedAudio {
         crate::activity::ObservedAudio {
+            capture_span_us: None,
             sequence: n as u64,
             captured_at_us: n as u64 * 10_000,
             samples: block(n),

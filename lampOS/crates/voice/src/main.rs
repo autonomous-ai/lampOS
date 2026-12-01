@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod mic2_clock_bench;
 use lamp_voice::{config::ProviderConfig, process::parse_boot, transport::WorkerChannels};
 use std::{io, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -161,6 +163,12 @@ fn run() -> Result<()> {
         .into());
     }
     match args.as_slice() {
+        #[cfg(unix)]
+        [command,mode] if command=="bench-mic2-clock" && mode=="replay" => {
+            println!("{}", lamp_audio::bench_mic2_mapping(1_000_000)?);
+        }
+        #[cfg(target_os = "linux")]
+        [command, blocks] if command == "bench-mic2-clock" => mic2_clock_bench::run(blocks.parse()?)?,
         // How often a short sound got an answer, from the lamp's own
         // records (#800): one line a short turn, then counts. Reads only;
         // what was heard is printed as kinds, never as words.

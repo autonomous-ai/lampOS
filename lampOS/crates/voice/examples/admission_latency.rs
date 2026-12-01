@@ -33,6 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let audio = (0..30u64)
             .map(|i| ObservedAudio {
+                capture_span_us: None,
                 sequence: trial * 30 + i + 1,
                 captured_at_us: at_us - (29 - i) * 10_000,
                 samples: [i as i16; 160],

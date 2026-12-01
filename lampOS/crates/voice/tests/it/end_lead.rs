@@ -15,6 +15,7 @@ const BLOCK_US: u64 = 10_000;
 
 fn frame(sequence: u64) -> ObservedAudio {
     ObservedAudio {
+        capture_span_us: None,
         sequence,
         captured_at_us: sequence * BLOCK_US,
         samples: [0; 160],

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// The eyes' known file naming A with face `f1`, written by the eyes of
 /// boot [`BOOT`] after their first frame (as `lamp-eyes` writes it), so
 /// `known_with_boot` pairs it with that boot.
-fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
+pub(super) fn known_file(what: &str, eyes: &SpeakingFaces) -> std::path::PathBuf {
     eyes.look(
         Instant::now(),
         Some(((BOOT, 0), &lamp_msgs::Faces { faces: vec![] })),
@@ -134,7 +134,7 @@ fn failed_reader(engine: Engine, known: &std::path::Path, seen: bool) -> Engine 
     engine
 }
 
-fn clean(path: &std::path::Path) {
+pub(super) fn clean(path: &std::path::Path) {
     let _ = std::fs::remove_file(known_face_of(path));
     let _ = std::fs::remove_file(path);
 }

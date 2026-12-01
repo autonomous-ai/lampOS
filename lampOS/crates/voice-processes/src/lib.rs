@@ -25,6 +25,7 @@ pub enum Command {
     ScheduleConsumer,
     Worker,
     ShortTurns,
+    BenchMic2Clock,
     SttCheck,
     Marked,
     TurnTimes,
@@ -48,7 +49,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 17] = [
+    pub const ALL: [Command; 18] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
@@ -57,6 +58,7 @@ impl Command {
         Command::ScheduleConsumer,
         Command::Worker,
         Command::ShortTurns,
+        Command::BenchMic2Clock,
         Command::SttCheck,
         Command::Marked,
         Command::TurnTimes,
@@ -77,6 +79,7 @@ impl Command {
             Command::ProviderCheck => "provider-check",
             Command::ScheduleConsumer => "schedule-consumer",
             Command::Worker => "worker",
+            Command::BenchMic2Clock => "bench-mic2-clock",
             Command::ShortTurns => "short-turns",
             Command::SttCheck => "stt-check",
             Command::Marked => "marked",

@@ -2385,7 +2385,7 @@ order is kept. A written turn is the same from the chat on.
   (`crates/voice/src/second_provider/tests/music_scope.rs`: the speaking
   face that matches keeps the
   prepared round, another's discards it).
-  With `LAMP_PERSON_SCOPE_SEEN=on` a known person's line is never prepared
+  With `LAMP_PERSON_SCOPE_SEEN=on` this switch alone skips every named line
   ("A line is a known person's only when …", below). So with
   `LAMP_SECOND_PREPARED=on` beside the product's switches, only a room's
   line can keep it; the product unit leaves `LAMP_SECOND_PREPARED` off, so
@@ -2395,6 +2395,46 @@ order is kept. A written turn is the same from the chat on.
   paused clock, with a 400 ms `Finalize` answer and a chat's 600 ms to its
   first event, the first answer audio came 600 ms after the line's end,
   against 1,000 ms without it.
+- **A verified desk speaker can get an earlier answer** with
+  `LAMP_SECOND_PREPARED_SEEN=on` (#9179, off in the product). This
+  independent switch covers a named turn under scoped context, speaking-face
+  attribution, seen-speaker scoping and simple calls. A hardware call must
+  already admit the utterance independently of its words. A follow-up relying
+  only on the conversation window goes through final judgment.
+  The tracked-face message carries the driver’s frame capture time on the
+  host monotonic clock. An older eyes message supplies no timing proof.
+  For a direct 16 kHz ALSA hardware input, the microphone requires a measured,
+  reset-on-start link timestamp paired with that clock, a reported accuracy,
+  and agreement with the ADC sample cursor. The worker brackets each block
+  between observations on either side of its samples and carries its epoch and
+  sequence through replay. Missing bounds, data from a plugin or replay
+  without timestamps, or a discontinuity sends the turn through Finalize.
+  The product’s mic2 runs through `plug:device_micro2` (48 kHz to 16 kHz).
+  For the negotiated mono S16 linear ALSA converter with a 480-frame hardware
+  period and 160-frame output period, Voice maps the committed input cursor
+  and unread output backlog to the emitted block. It keeps the existing
+  samples. Each block needs a measured hardware link timestamp paired with
+  host monotonic time. A DMA estimate, another converter, or an unverified
+  cursor leaves the block’s time unknown. A changed hardware trigger requires
+  a fresh capture epoch. One line cannot join blocks from different controller
+  boots. Qualification on a particular USB microphone must be measured.
+  The isolated board check is `tools/mic2-clock-cost.py LAMP_VOICE SHA256`.
+  It measures a synthetic metadata replay first, then two 500-block arms in
+  each condition under the existing Voice privacy lease. CPU time includes the
+  two worker message encodes and decodes using synthetic PCM. It stops if mic2 is
+  busy or permission lapses. Only counts and CPU times leave the process.
+  At 100 blocks per second, one percent of a core is 100,000 CPU ns/block.
+  Report positive capture spans alongside CPU cost.
+  While Nova-3 finalizes, consecutive eyes frames must bracket the microphone
+  audio, show the same single track and positively identify its mouth as the
+  speaker. The fresh matched identity must agree with the admitted person.
+  A second face, missing frame, held identity, delayed match or closed lease
+  leaves the ordinary answer path in charge. Only a verified match can ask
+  personal memory and send the early prompt. Final words, context, notes,
+  tool offer and speaker are checked again before using the response.
+  The lamp speaks and executes tool calls after final authorization.
+  For a lamp replay, count distinct request numbers at “verified personal
+  chat cleared for transport” and “verified personal chat used for round one”.
 - **The chat starts without `CloseStream`'s round trip when it can.** It
   never starts before the coordinator's end of the line: speech to text's
   own end of an utterance comes after 300 ms of silence and would answer a
@@ -7772,7 +7812,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   is read; the final words are asked as ever, and a room's line still
   prepares (Second's P2 on #3437). Cost: the owner's own lines lose the
   early start too, even when their face is seen speaking (reviewer-three's
-  P3 on #3437).
+  P3 on #3437). For verified named turns see `LAMP_SECOND_PREPARED_SEEN` above.
 - **A one-face line hears its person's own reminders**
   (`LAMP_ONE_FACE_REMINDERS=on`, on in the product, the memory owner's call
   on 4 Nov; with `LAMP_PERSON_SCOPE_ONE_FACE`). On a line whose keep is a

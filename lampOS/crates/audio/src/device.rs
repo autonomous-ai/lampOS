@@ -87,6 +87,8 @@ pub enum DeviceState {
 /// One observation taken after a block has been read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CaptureStatus {
+    /// Application sample cursor, reset-on-start link clock, paired monotonic clock, accuracy (ns).
+    pub link: Option<[u64; 4]>,
     pub state: DeviceState,
     /// The driver's status clock, when it has a valid monotonic one. Not the
     /// time a sample was acquired.

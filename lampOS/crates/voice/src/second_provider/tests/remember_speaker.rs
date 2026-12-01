@@ -107,6 +107,7 @@ async fn run(
         });
     }
     engine.submit(ProviderInput::Audio {
+        capture_span_us: None,
         request,
         privacy_generation: 1,
         sequence: 1,

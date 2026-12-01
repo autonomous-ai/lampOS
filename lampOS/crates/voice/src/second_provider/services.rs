@@ -12,6 +12,7 @@ use futures_util::{
     future::BoxFuture,
     stream::{self, BoxStream},
 };
+use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
@@ -101,6 +102,10 @@ pub trait Services: Send + Sync + 'static {
     /// none when nothing is forced. None, from services that cannot say.
     fn forced(&self, messages: &[Message], without: &[&str]) -> Option<Option<&'static str>> {
         let _ = (messages, without);
+        None
+    }
+    /// The full declarations and forced choice the final round would send now.
+    fn offered_tools(&self, _messages: &[Message], _told: ChatTold) -> Option<(Value, Value)> {
         None
     }
     /// A chat request's bytes and tool count on `messages`, told as `told`
@@ -1615,6 +1620,14 @@ impl Services for Net {
 
     fn forced(&self, messages: &[Message], without: &[&str]) -> Option<Option<&'static str>> {
         Some(self.chat.forced(messages, without))
+    }
+
+    fn offered_tools(&self, messages: &[Message], told: ChatTold) -> Option<(Value, Value)> {
+        Some(match told {
+            ChatTold::Every => self.chat.offered_tools(messages, None, &[]),
+            ChatTold::Only(only) => self.chat.offered_tools(messages, Some(only), &[]),
+            ChatTold::Without(without) => self.chat.offered_tools(messages, None, without),
+        })
     }
 
     fn measured(&self, messages: &[Message], told: ChatTold) -> Option<(usize, usize)> {

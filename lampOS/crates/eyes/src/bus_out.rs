@@ -743,12 +743,24 @@ impl BusOut {
     }
 
     /// One look: what the detector found in it.
+    #[cfg(test)]
     pub fn saw(
         &mut self,
         found: &[faces::Face],
         opens: &[Option<f32>],
         filled: (usize, usize),
         now_us: u64,
+    ) {
+        self.saw_frame(found, opens, filled, now_us, 0);
+    }
+
+    pub fn saw_frame(
+        &mut self,
+        found: &[faces::Face],
+        opens: &[Option<f32>],
+        filled: (usize, usize),
+        now_us: u64,
+        captured_us: u64,
     ) {
         let mut diagnostic = None;
         let seen = message_observed(
@@ -760,7 +772,14 @@ impl BusOut {
             self.mouth_diagnostics.then_some(&mut diagnostic),
         );
         self.alive_at_us = now_us;
-        let _ = self.faces.publish_json(now_us, &seen);
+        let _ = self.faces.publish_json(
+            now_us,
+            &lamp_msgs::CapturedFaces {
+                tracked: &seen,
+                frame_capture_monotonic_us: (captured_us > 0 && captured_us <= now_us)
+                    .then_some(captured_us),
+            },
+        );
         if let Some(presence) = self.presence.as_mut() {
             // The faces as published, clamped to the picture, so the
             // journal's height matches `humans/faces/tracked`.
@@ -1251,9 +1270,14 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
         let mut out = BusOut::on(&bus).unwrap();
-        out.saw(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, 5);
+        out.saw_frame(&[face(240.0, 120.0, 160.0, 200.0, 0.0)], &[], PICTURE, 5, 2);
         out.tick(6);
         let latest = bus.latest(Faces::TOPIC).unwrap().unwrap();
+        let stamped: lamp_msgs::CapturedFaces<Faces> = latest.parse().unwrap();
+        assert_eq!(stamped.frame_capture_monotonic_us, Some(2));
+        assert_eq!(latest.header.at_us, 5);
+        let meta: lamp_msgs::CapturedFaces<serde::de::IgnoredAny> = latest.parse().unwrap();
+        assert_eq!(meta.frame_capture_monotonic_us, Some(2));
         let seen: Faces = latest.parse().unwrap();
         assert_eq!(seen.faces.len(), 1);
         assert_eq!(seen.faces[0].facing, Some(true));

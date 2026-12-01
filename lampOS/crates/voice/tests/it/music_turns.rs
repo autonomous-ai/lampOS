@@ -36,6 +36,7 @@ pub fn turns(samples: &[f32]) -> Vec<usize> {
         }
         let probability = vad.analyze(&block);
         let frame = ObservedAudio {
+            capture_span_us: None,
             sequence: n as u64 + 1,
             captured_at_us: (n as u64 + 1) * 10_000,
             samples: block,

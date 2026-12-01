@@ -634,7 +634,8 @@ mod implementation {
             VoiceCommand::ProviderCheck => None,
             // Read-only reports run by hand on a lamp: no output argument,
             // any session file they hold open still protected below.
-            VoiceCommand::ShortTurns
+            VoiceCommand::BenchMic2Clock
+            | VoiceCommand::ShortTurns
             | VoiceCommand::SttCheck
             | VoiceCommand::Marked
             | VoiceCommand::TurnTimes

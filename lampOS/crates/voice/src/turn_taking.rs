@@ -1988,6 +1988,7 @@ mod tests {
         let mut m = mask();
         m.remember_read(1, 1_000_000, 1_010_000, 1_010_000).unwrap();
         let mut frame = ObservedAudio {
+            capture_span_us: None,
             sequence: 1,
             captured_at_us: 1_010_000,
             samples: [0; 160],
@@ -3080,6 +3081,7 @@ mod tests {
         m.remember_read(1, 1_000_000, 1_010_000, 1_010_000).unwrap();
         m.remember_read(2, 1_590_000, 1_600_000, 1_610_001).unwrap();
         let exact = ObservedAudio {
+            capture_span_us: None,
             sequence: 1,
             captured_at_us: 1_010_000,
             samples: [0; 160],
@@ -3125,6 +3127,7 @@ mod tests {
                 .unwrap();
         }
         let evicted = ObservedAudio {
+            capture_span_us: None,
             sequence: 100,
             captured_at_us: 1_010_000,
             samples: [0; 160],
@@ -3167,6 +3170,7 @@ mod tests {
             .unwrap();
         m.remember_read(1, 1_000_000, 1_010_000, 1_020_000).unwrap();
         let original = ObservedAudio {
+            capture_span_us: None,
             sequence: 1,
             captured_at_us: 1_010_000,
             samples: [0; 160],

@@ -79,6 +79,7 @@ pub mod link;
 pub mod net;
 mod own_echo;
 pub mod policy;
+mod prepared_speaker;
 pub mod probe;
 mod second_try;
 mod services;
@@ -2593,6 +2594,7 @@ struct Shared {
     /// A spoken turn's chat begins on the line's early words
     /// ([`Engine::preparing`]).
     prepare: bool,
+    prepare_seen: Option<prepared_speaker::Switch>,
     /// The coordinator is told whether a line's words so far end unfinished
     /// ([`Engine::telling_unfinished_words`]).
     unfinished_words: bool,
@@ -5363,8 +5365,12 @@ fn soft(mut clip: Vec<i16>) -> Vec<i16> {
 /// it has gone quiet for a moment (`ProviderInput::Paused`,
 /// `LAMP_SECOND_EARLY_FINALIZE`).
 enum LinePart {
-    /// The flag distinguishes this request's input from an older carried piece.
-    Sound(Vec<i16>, bool, u64),
+    /// Fresh input carries its sequence and microphone timestamp. Older carried audio has neither.
+    Sound(
+        Vec<i16>,
+        Option<(u64, u64)>,
+        Option<lamp_audio::capture::SampleSpan>,
+    ),
     Pause,
 }
 
@@ -5461,6 +5467,8 @@ struct Marks {
     /// The privacy generation the line began under: a listener kept for it
     /// must be of the same one ([`Kept`]).
     privacy: u64,
+    /// Privacy and content revisions at admission for a verified early chat.
+    prepare_stamp: Option<(u64, u64)>,
     /// Begun over the lamp's audible answer, and not the first after a
     /// stop, which is told that instead, with `--cut-in-told`
     /// (`LAMP_CUT_IN_TOLD`, [`crate::cut_in_told::NOTE`]).
@@ -5883,6 +5891,7 @@ impl Engine {
                 skill_look: None,
                 search_pushed: None,
                 prepare: false,
+                prepare_seen: None,
                 unfinished_words: false,
                 note_tools: false,
                 #[cfg(test)]
@@ -6016,6 +6025,11 @@ impl Engine {
     /// installed authority; a change from the last tells
     /// [`Self::forgetting_on_privacy`]'s hook.
     pub(crate) fn privacy(&mut self, now: (bool, u64, bool, u64)) {
+        if self.privacy != Some(now)
+            && let Some(switch) = &self.shared.prepare_seen
+        {
+            switch.privacy.fetch_add(1, Ordering::AcqRel);
+        }
         // The camera or the microphone not allowed: the privacy switch
         // closed, or a mute (`LAMP_CUT_IN_PROMPT_LOG` stays silent).
         self.shared
@@ -7248,6 +7262,14 @@ impl Engine {
         if let Some(shared) = Arc::get_mut(&mut self.shared) {
             shared.prepare = on;
         }
+        self
+    }
+
+    /// Prepare a named turn only after its completed audio is attributed to its lease.
+    fn preparing_seen(mut self, called: prepared_speaker::Called) -> Self {
+        Arc::get_mut(&mut self.shared)
+            .expect("configured before admission")
+            .prepare_seen = Some(prepared_speaker::Switch::new(called));
         self
     }
 
@@ -9156,6 +9178,7 @@ impl Engine {
                 let sound = Arc::new(AtomicBool::new(false));
                 let checked = self.sounds_checked.then(|| sound.clone());
                 let marks = Arc::new(Marks {
+                    prepare_stamp: prepared_speaker::stamp(&self.shared),
                     cut_in: self.cut_in_told && over_the_lamps_voice && !after_stop,
                     follows_on,
                     sound: sound.clone(),
@@ -9183,7 +9206,7 @@ impl Engine {
                         call.request,
                         call.samples.len() / 16
                     );
-                    let _ = audio.try_send(LinePart::Sound(call.samples.into(), false, 0));
+                    let _ = audio.try_send(LinePart::Sound(call.samples.into(), None, None));
                 }
                 self.kept = Some(match carried {
                     Some(kept) => {
@@ -9214,8 +9237,8 @@ impl Engine {
                             );
                             let _ = audio.try_send(LinePart::Sound(
                                 kept.samples.iter().copied().collect(),
-                                false,
-                                0,
+                                None,
+                                None,
                             ));
                         }
                         // The line began with the sound carried when the
@@ -9301,6 +9324,8 @@ impl Engine {
             ProviderInput::Audio {
                 request,
                 samples,
+                sequence,
+                capture_span_us,
                 read_completed_at_us,
                 ..
             } => {
@@ -9327,7 +9352,11 @@ impl Engine {
                     }
                     keep_sound(&mut kept.samples, &samples, kept_most());
                 }
-                match audio.try_send(LinePart::Sound(samples, true, read_completed_at_us)) {
+                match audio.try_send(LinePart::Sound(
+                    samples,
+                    Some((sequence, read_completed_at_us)),
+                    capture_span_us,
+                )) {
                     Ok(()) => {}
                     // The task already failed the turn itself.
                     Err(mpsc::error::TrySendError::Closed(_)) => turn.audio = None,
@@ -10903,6 +10932,15 @@ async fn spoken(
         .then(|| crate::cut_in_told::NOTE.to_owned())
         .into_iter()
         .collect();
+    // Remember the admission, even if the lease is revoked while STT opens.
+    let named_candidate = shared.prepare_seen.is_some()
+        && shared.scope_seen
+        && scope
+            .as_ref()
+            .and_then(|lease| lease.scope())
+            .and_then(|scope| scope.person())
+            .is_some();
+    let mut early_named_words = None;
     let begun = Instant::now();
     // The listener kept ready for this line, if one is, of this privacy
     // generation, and still open; otherwise its own, opened now. One found
@@ -10961,7 +10999,7 @@ async fn spoken(
         keep_a_listener(&shared, marks.privacy, marks.language);
     }
     // The words before they are final, for a chat begun on them.
-    let mut early = if shared.prepare {
+    let mut early = if shared.prepare || named_candidate {
         listener.early()
     } else {
         None
@@ -10994,6 +11032,9 @@ async fn spoken(
     let mut line_words: Vec<String> = Vec::new();
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
+    let mut coverage = prepared_speaker::AudioCoverage::default();
+    let mut previous_sequence: Option<u64> = None;
+    let mut complete_audio = before.is_none() && continues_from.is_none();
     loop {
         tokio::select! {
             Some(words) = next_said(&mut words_said) => {
@@ -11011,7 +11052,15 @@ async fn spoken(
             }
             part = heard.recv() => match part {
                 None => break,
-                Some(LinePart::Sound(samples, fresh, read_completed_at_us)) => {
+                Some(LinePart::Sound(samples, source, span)) => {
+                    let fresh = source.is_some();
+                    let read_completed_at_us = source.map_or(0, |(_, us)| us);
+                    if named_candidate {
+                        let sequence = source.map(|(seq, _)| seq);
+                        complete_audio &= sequence.is_some() && previous_sequence.is_none_or(|last| last.checked_add(1) == sequence);
+                        previous_sequence = sequence;
+                        complete_audio &= samples.len() == lamp_audio::CAPTURE_SAMPLES && coverage.add(span);
+                    }
                     turn.captured |= fresh && !samples.is_empty();
                     if shared.remember_speaker {
                         // The microphone clock, not STT's delayed queue:
@@ -11041,7 +11090,11 @@ async fn spoken(
                 }
             },
             Some(said) = next_early(&mut early) => {
-                prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
+                if named_candidate {
+                    early_named_words = prepared_speaker::words(said);
+                } else {
+                    prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
+                }
             }
         }
     }
@@ -11078,12 +11131,28 @@ async fn spoken(
             })
         });
     let finish = listener.finish(request);
-    tokio::pin!(finish);
-    let finished = loop {
-        tokio::select! {
-            finished = &mut finish => break finished,
-            Some(said) = next_early(&mut early) => {
-                prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
+    let finished = if named_candidate {
+        let call_span = said.lock().ok().map(|s| *s);
+        let (finished, round) = prepared_speaker::Line {
+            shared: &shared,
+            marks: &marks,
+            scope: scope.as_ref(),
+            audio: coverage.interval.filter(|_| complete_audio),
+            call_span,
+            spoken: (begun, finishing),
+        }
+        .finish(finish, &mut early, early_named_words)
+        .await;
+        prepared = round;
+        finished
+    } else {
+        tokio::pin!(finish);
+        loop {
+            tokio::select! {
+                finished = &mut finish => break finished,
+                Some(said) = next_early(&mut early) => {
+                    prepared = prepared_on(&shared, (request, scope.as_ref()), prepared, said, (&cut_in, &marks));
+                }
             }
         }
     };
@@ -11096,7 +11165,9 @@ async fn spoken(
     };
     // Every early word sent before the words were final counts: a
     // `TurnResumed` just before the end still takes them back.
-    while let Some(said) = early.as_mut().and_then(|early| early.try_recv().ok()) {
+    while !named_candidate
+        && let Some(said) = early.as_mut().and_then(|early| early.try_recv().ok())
+    {
         prepared = prepared_on(
             &shared,
             (request, scope.as_ref()),
@@ -11353,6 +11424,16 @@ async fn spoken(
             Some((eyes, known)) => {
                 let (speakers, pair, alone) =
                     line_sight(eyes, known, begun, finishing, shared.scope_seen).await;
+                if let Some(grant) = prepared.as_ref().and_then(|p| p.speaker.as_ref())
+                    && !grant
+                        .confirmed_at_final(&speakers, pair.as_ref(), finishing)
+                        .await
+                {
+                    eprintln!(
+                        "lamp-voice second: request {request}: the verified early chat is dropped: the final speaker evidence changed"
+                    );
+                    prepared = None;
+                }
                 // `LAMP_SKILL_YES_CARRY`: the lamp's question this line
                 // answers, while a skill's yes is awaited after its
                 // say-back (#7148); a short yes no face was found saying is
@@ -13511,6 +13592,12 @@ async fn spoken(
     // What memory holds for these words: the prepared chat's, when it was
     // begun on them (so its round still stands), else asked now, off the
     // runtime's thread (Fourth's P3 on #2229).
+    if prepared
+        .as_ref()
+        .is_some_and(|p| !p.scope_still_fits(scope.as_ref()))
+    {
+        prepared = None;
+    }
     let remembered = match prepared
         .as_ref()
         .filter(|prepared| plain_words(&prepared.words) == plain_words(&text))
@@ -15471,6 +15558,7 @@ struct Kept {
 
 /// Where the worker reads [`Engine::preparing`]: `on`, and nothing else.
 pub const PREPARED_ENVIRONMENT: &str = "LAMP_SECOND_PREPARED";
+pub const PREPARED_SEEN_ENVIRONMENT: &str = "LAMP_SECOND_PREPARED_SEEN";
 
 /// Where the worker reads [`Engine::waiting_for_a_name`], and the
 /// coordinator whether a sound after such a line's end goes on from it:
@@ -15512,6 +15600,7 @@ pub const FACE_NAME_ENVIRONMENT: &str = "LAMP_SECOND_FACE_NAME";
 /// the person goes on. Neither the rule nor a tool runs early: both change
 /// what the lamp knows or does.
 struct Prepared {
+    speaker: Option<prepared_speaker::Grant>,
     words: String,
     /// The notes beside the words known when it began (a cut-in's, and
     /// memory's for those words).
@@ -15531,6 +15620,9 @@ struct Prepared {
 impl Drop for Prepared {
     fn drop(&mut self) {
         if let Some(task) = self.task.take() {
+            if let Some(grant) = &self.speaker {
+                grant.cancel();
+            }
             task.abort();
         }
     }
@@ -15543,27 +15635,36 @@ impl Prepared {
     fn begin(
         shared: &Shared,
         scope: Option<&crate::memory_scope::ScopeLease>,
-        words: String,
-        notes: &[String],
-        remembered: Option<String>,
+        prompt: PreparedPrompt,
+        speaker: Option<prepared_speaker::Grant>,
     ) -> Self {
-        // The memory's note before the cut-in's, as round 1 tells them.
-        let notes: Vec<String> = remembered.iter().chain(notes).cloned().collect();
-        let mut messages = told(shared, scope).messages();
-        messages.extend(notes.iter().cloned().map(Message::system));
-        messages.push(Message::user(words.clone()));
-        let watch = shared.second_try.map(|_| net::Watch::default());
+        let PreparedPrompt {
+            words,
+            notes,
+            remembered,
+            messages,
+        } = prompt;
+        let watch = match speaker.clone() {
+            Some(grant) => Some(
+                net::Watch::default().guard_send(Arc::new(move |body| grant.allows_send(body))),
+            ),
+            None => shared.second_try.map(|_| net::Watch::default()),
+        };
         let reach = watch.as_ref().map(net::Watch::reach);
         let mut chat = chat_watching(shared, scope, messages.clone(), watch);
         let (kept, events) = mpsc::unbounded_channel();
+        let grant = speaker.clone();
         let task = tokio::spawn(async move {
-            while let Some(event) = chat.next().await {
+            while grant.as_ref().is_none_or(|grant| grant.current())
+                && let Some(event) = chat.next().await
+            {
                 if kept.send(event).is_err() {
                     break;
                 }
             }
         });
         Self {
+            speaker,
             words,
             notes,
             remembered,
@@ -15573,6 +15674,12 @@ impl Prepared {
             task: Some(task),
             reach,
         }
+    }
+
+    fn scope_still_fits(&self, scope: Option<&crate::memory_scope::ScopeLease>) -> bool {
+        self.speaker.as_ref().is_none_or(|grant| {
+            scope.is_some_and(|lease| lease.key() == grant.lease.key()) && grant.current()
+        })
     }
 
     /// Why it can't stand for round 1 asked with `messages`: `base`, its
@@ -16006,6 +16113,86 @@ fn opening_note(
     note.ok()
 }
 
+struct PreparedPrompt {
+    words: String,
+    notes: Vec<String>,
+    remembered: Option<String>,
+    messages: Vec<Message>,
+}
+
+impl PreparedPrompt {
+    fn build(
+        shared: &Shared,
+        scope: Option<&crate::memory_scope::ScopeLease>,
+        request: u64,
+        words: String,
+        notes: &[String],
+        verified_speaker: Option<&str>,
+        allowed: impl Fn() -> bool,
+    ) -> Option<Self> {
+        if !allowed() {
+            return None;
+        }
+        // Memory is asked here, on the early words, off the final
+        // words' path; the final words reuse it when they are these.
+        let remembered = shared
+            .remembered
+            .as_ref()
+            .filter(|_| !held_by_gap(scope))
+            .and_then(|note| note(request, &words, scope));
+        if !allowed() {
+            return None;
+        }
+        // The opening's note as the final words will be told it, so a
+        // chat begun here still fits them (`LAMP_OPENS_FURTHER`).
+        let opens = opening_note(
+            shared,
+            (request, &words, scope),
+            false,
+            false,
+            !notes.is_empty(),
+            false,
+        );
+        // The simple-call worker gives every admitted line the same instruction.
+        // A verified mouth can also predict the quiet-keep instruction without
+        // marking the turn as authorized to write. Final notes must still match.
+        let call = verified_speaker
+            .filter(|_| shared.call_note.is_some())
+            .map(|_| worker::SIMPLE_NOTE.to_owned());
+        let quiet = match verified_speaker {
+            Some(verified) => {
+                crate::keep_quietly::note_for_speaker(scope, |person| person == verified)
+            }
+            None => crate::keep_quietly::note_for(scope, request),
+        };
+        let notes: Vec<_> = remembered
+            .iter()
+            .cloned()
+            .chain(call)
+            .chain(crate::seen_yes::state_note(
+                shared.desk_noticing.as_deref(),
+                &words,
+            ))
+            .chain(quiet)
+            .chain(
+                notes
+                    .iter()
+                    .map(|_| crate::cut_in_told::note(&words).to_owned()),
+            )
+            .chain(opens)
+            .collect();
+        let mut messages = told(shared, scope).messages();
+        messages.extend(notes.iter().cloned().map(Message::system));
+        messages.push(Message::user(words.clone()));
+        Some(Self {
+            words,
+            notes,
+            remembered,
+            messages,
+        })
+    }
+}
+
 /// What a turn's prepared chat is once `said` comes: begun on new early
 /// words, kept on the same, dropped when the person went on.
 fn prepared_on(
@@ -16048,13 +16235,6 @@ fn prepared_on(
             eprintln!(
                 "lamp-voice second: request {request}: its chat is begun on the line's early words"
             );
-            // Memory is asked here, on the early words, off the final
-            // words' path; the final words reuse it when they are these.
-            let remembered = shared
-                .remembered
-                .as_ref()
-                .filter(|_| !held_by_gap(scope))
-                .and_then(|note| note(request, &words, scope));
             // Whether the early words name the lamp, as known before the
             // line's notes, for `LAMP_MAKE_SKILL_ASKED`'s force (#8022 case
             // 2); a line named by a note alone isn't begun early's to stand.
@@ -16063,31 +16243,9 @@ fn prepared_on(
                 crate::attention::called_by_name_on(&words, true)
                     || crate::attention::marked_woken_by_name(request).is_some(),
             );
-            // The opening's note as the final words will be told it, so a
-            // chat begun here still fits them (`LAMP_OPENS_FURTHER`).
-            let opens = opening_note(
-                shared,
-                (request, &words, scope),
-                false,
-                false,
-                !notes.is_empty(),
-                false,
-            );
-            // Its notes as round 1 tells them: the quiet note
-            // (`LAMP_KEEP_QUIETLY`) before the cut-in's, the opening last.
-            // The cut-in's note as these words choose it (#7285).
-            let notes: Vec<String> =
-                crate::seen_yes::state_note(shared.desk_noticing.as_deref(), &words)
-                    .into_iter()
-                    .chain(crate::keep_quietly::note_for(scope, request))
-                    .chain(
-                        notes
-                            .iter()
-                            .map(|_| crate::cut_in_told::note(&words).to_owned()),
-                    )
-                    .chain(opens)
-                    .collect();
-            Some(Prepared::begin(shared, scope, words, &notes, remembered))
+            let prompt =
+                PreparedPrompt::build(shared, scope, request, words, notes, None, || true)?;
+            Some(Prepared::begin(shared, scope, prompt, None))
         }
         net::Early::Resumed => {
             if prepared.is_some() {
@@ -17314,6 +17472,11 @@ impl Services for LettingGo {
         self.0
             .forced(&forgotten_notes_let_go(messages.to_vec()), without)
     }
+    fn offered_tools(&self, messages: &[Message], told: ChatTold) -> Option<(Value, Value)> {
+        self.0
+            .offered_tools(&forgotten_notes_let_go(messages.to_vec()), told)
+    }
+
     fn measured(&self, messages: &[Message], told: ChatTold) -> Option<(usize, usize)> {
         self.0
             .measured(&forgotten_notes_let_go(messages.to_vec()), told)
@@ -20420,6 +20583,7 @@ async fn answer(
     // result, or that its yes did not count, so it does not stand for
     // round 1.
     let prepared_for = prepared
+        .filter(|p| p.scope_still_fits(scope.as_ref()))
         .filter(|_| {
             held_forget_runs.is_none()
                 && kept_at_once.is_none()
@@ -21494,7 +21658,19 @@ async fn answer(
                 },
                 // The round past the cap: words only.
                 _ if words_round => shared.services.chat_only(messages.clone(), &[]),
-                Some(prepared) if round == 1 => {
+                Some(prepared)
+                    if round == 1
+                        && prepared.scope_still_fits(scope.as_ref())
+                        && prepared
+                            .speaker
+                            .as_ref()
+                            .is_none_or(|g| g.tools_still_fit(&messages, told)) =>
+                {
+                    if prepared.speaker.is_some() {
+                        eprintln!(
+                            "lamp-voice second: request {request}: verified personal chat used for round one (LAMP_SECOND_PREPARED_SEEN)"
+                        );
+                    }
                     if let Some(noted) = tools_noted
                         && let Ok(mut noted) = noted.lock()
                     {
@@ -26313,6 +26489,7 @@ mod requested_audio_tests {
                     language: None,
                 });
                 engine.submit(ProviderInput::Audio {
+                    capture_span_us: None,
                     request: 7,
                     privacy_generation: 5,
                     sequence: 1,
@@ -26516,6 +26693,7 @@ mod requested_audio_tests {
                 });
                 if mode != "empty-input" {
                     engine.submit(ProviderInput::Audio {
+                        capture_span_us: None,
                         request: 7,
                         privacy_generation: 5,
                         sequence: 1,
@@ -26650,6 +26828,7 @@ mod requested_audio_tests {
                 language: None,
             });
             engine.submit(ProviderInput::Audio {
+                capture_span_us: None,
                 request: 7,
                 privacy_generation: 5,
                 sequence: 1,

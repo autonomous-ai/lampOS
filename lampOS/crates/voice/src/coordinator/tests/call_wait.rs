@@ -38,6 +38,7 @@ fn hey_lamp_then_quiet(
     let mut trace = SessionState::finite();
     let at = |sequence: u64| 1_000_000 + sequence * 10_000;
     let frame = |sequence: u64| ObservedAudio {
+        capture_span_us: None,
         sequence,
         captured_at_us: at(sequence),
         samples: [0; 160],
@@ -164,6 +165,7 @@ fn only_a_call_whose_wait_ran_out_is_told_to_the_model() {
     assert!(note(Some(&waited), false, 64).is_none());
     let mut queue: VecDeque<ProviderInput> = (0..63)
         .map(|sequence| ProviderInput::Audio {
+            capture_span_us: None,
             request: 7,
             privacy_generation: 3,
             sequence,
