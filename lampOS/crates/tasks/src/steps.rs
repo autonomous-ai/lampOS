@@ -217,6 +217,11 @@ struct Tail {
     /// Another direct run was in flight beside this one: an event that
     /// names no run is never this task's.
     overlapped: bool,
+    /// Times (ms since 1970, both ends in) where this direct run and
+    /// another touch: the later one sent before the earlier one's end, or
+    /// within a read of it. An event that names no run, timed in one, is
+    /// neither's.
+    contested: Vec<(u64, u64)>,
 }
 
 /// A watched task's direct turn by its agent id ([`crate::direct`]);
@@ -355,9 +360,26 @@ impl Steps {
             .collect();
         let flying = |seen: &RunSeen| seen.run.is_some() && !seen.ended;
         let overlap = runs.values().filter(|&seen| flying(seen)).count() > 1;
+        // Back to back: from the later run's send to the earlier one's end
+        // (unknown: for ever), a read's length later, when they touch.
+        let mut contested: BTreeMap<u64, Vec<(u64, u64)>> = BTreeMap::new();
+        for (first, a) in &runs {
+            for (then, b) in &runs {
+                let (Some(a_sent), Some(b_sent)) = (a.sent_unix_ms, b.sent_unix_ms) else {
+                    continue;
+                };
+                let a_end = a.ended_unix_ms.unwrap_or(u64::MAX).saturating_add(EVERY_MS);
+                if first != then && a_sent <= b_sent && b_sent <= a_end {
+                    for id in [first, then] {
+                        contested.entry(*id).or_default().push((b_sent, a_end));
+                    }
+                }
+            }
+        }
         for (id, seen) in &runs {
             if let Some(tail) = self.tails.get_mut(id) {
                 tail.overlapped |= overlap && flying(seen);
+                tail.contested = contested.remove(id).unwrap_or_default();
                 if seen.sent_unix_ms.is_some() {
                     tail.since_unix_ms = seen.sent_unix_ms;
                 }
@@ -771,7 +793,7 @@ fn read(
             tail.undecoded += 1;
         }
         if let Some(event) = json.and_then(|json| serde_json::from_str::<Value>(&json).ok())
-            && its_run(&event, tail)
+            && its_run(&event, created_at, tail)
         {
             steps_of(&event, created_at, task, tail, out);
         }
@@ -805,22 +827,49 @@ fn run_of(event: &Value) -> Option<&str> {
 
 /// Whether `event` is the task's own: always on Harness's path, where the
 /// session's bounds decide; for a direct task, an event naming its run, or
-/// naming none while no other direct run was in flight beside it (its
-/// time is checked by [`steps_of`]).
-fn its_run(event: &Value, tail: &Tail) -> bool {
+/// naming none timed no later than its run's end, never where another
+/// direct run was in flight beside it or touches it (Reviewer-lead's P2
+/// on #9254: the next run's event, before this one's end was read, went
+/// to it). Its start is checked by [`steps_of`].
+fn its_run(event: &Value, created_at: Option<i64>, tail: &Tail) -> bool {
     let Some(seen) = &tail.direct else {
         return true;
     };
-    match run_of(event) {
-        Some(run) => seen.run.as_deref() == Some(run),
-        None if tail.overlapped => {
-            say_once(
-                "two direct runs overlapped in OpenClaw's kept session and an event names no run",
-            );
-            false
-        }
-        None => true,
+    if let Some(run) = run_of(event) {
+        return seen.run.as_deref() == Some(run);
     }
+    let Some(at) = event_at(event, created_at) else {
+        return false;
+    };
+    if seen.ended_unix_ms.is_some_and(|end| at > end) {
+        return false;
+    }
+    if tail.overlapped
+        || tail
+            .contested
+            .iter()
+            .any(|(from, to)| (*from..=*to).contains(&at))
+    {
+        say_once(
+            "two direct runs overlapped or touched in OpenClaw's kept session and an event names no run",
+        );
+        return false;
+    }
+    true
+}
+
+/// When `event` happened, ms since 1970: its message's numeric
+/// `timestamp`, else the row's `created_at`.
+fn event_at(event: &Value, created_at: Option<i64>) -> Option<u64> {
+    let message = if event["type"] == "message" {
+        &event["message"]
+    } else {
+        event
+    };
+    message["timestamp"]
+        .as_i64()
+        .or(created_at)
+        .and_then(unix_ms)
 }
 
 /// The most bytes an event kept compressed is decoded to: past it, it is
@@ -995,11 +1044,7 @@ fn steps_of(
     } else {
         event
     };
-    let Some(at) = message["timestamp"]
-        .as_i64()
-        .or(created_at)
-        .and_then(unix_ms)
-    else {
+    let Some(at) = event_at(event, created_at) else {
         return;
     };
     if tail.since_unix_ms.is_some_and(|since| at < since) {
