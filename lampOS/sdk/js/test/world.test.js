@@ -82,3 +82,16 @@ test('a source that arrives upside down is flipped across y on the wall (not acr
   mirrorFeed(t, false);
   assert.equal(v(t, 0), 0); assert.equal(v(t, 1), 1);
 });
+
+test('the wall camera sends a picture every 200 ms for as long as it is on: 25 pictures in 5 s, then none after Stop', async () => {
+  const sent = []; const queue = [];
+  const stream = { getTracks: () => [{ stop() {} }] };
+  const doc = { createElement: (tag) => (tag === 'video' ? { play: async () => {} } : { getContext: () => ({ drawImage() {} }), toBlob: (cb) => cb(Buffer.from('jpeg')) }) };
+  const room = { show() {}, hideScreen() {} };
+  const wall = await startWallCamera({ mediaDevices: { getUserMedia: async () => stream }, room, send: (b) => sent.push(b), document: doc, every: 200, later: (fn) => { queue.push(fn); return queue.length; } });
+  for (let ms = 200; ms <= 5000; ms += 200) queue.shift()();   // the page's clock: one tick every 200 ms
+  assert.equal(sent.length, 26, 'the first picture at once, then one for each 200 ms of 5 s');
+  wall.stop();
+  while (queue.length) queue.shift()();
+  assert.equal(sent.length, 26, 'nothing after Stop');
+});
